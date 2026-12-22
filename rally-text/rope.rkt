@@ -217,8 +217,9 @@
     (raise-arguments-error who "the range is not inside the text" "from" from "to" to "length" n)))
 
 ;; A new text with from..to replaced by str. t is unchanged.
-(define (text-replace t from to str)
-  (check-range 'text-replace t from to)
+(define (text-replace t from to str) (replace-range 'text-replace t from to str))
+(define (replace-range who t from to str)
+  (check-range who t from to)
   (if (and (= from to) (string=? str "")) t (text (splice (text-root t) from to (string->bytes/utf-8 str)))))
 
 ;; The tree with from..to replaced by the bytes new. The chunks at both edges are re-chunked with
@@ -240,8 +241,8 @@
        (grow left* (bytes-append mid (leaf-bs fst2)) r2)]
       [else (join (join left* (build-leaves (list->vector (chunkify mid)))) right*)])))
 
-(define (text-insert t pos str) (text-replace t pos pos str))
-(define (text-delete t from to) (text-replace t from to ""))
+(define (text-insert t pos str) (replace-range 'text-insert t pos pos str))
+(define (text-delete t from to) (replace-range 'text-delete t from to ""))
 ;; a then b; the two chunks where they meet are re-chunked like an edit's.
 (define (text-append a b)
   (define at (text-length a))

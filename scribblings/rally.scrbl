@@ -3,8 +3,8 @@
           (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw
                      rally/signal rally/action rally/invoker rally/element rally/semantics
                      rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/view
-                     rally/layout rally/input rally/item-source rally/root
-                     rally/host/headless
+                     rally/layout rally/input rally/keys rally/item-source rally/root
+                     rally/host/headless rally/host/window
                      rally/elements/text rally/elements/image rally/elements/button
                      rally/elements/text-field rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow
                      (except-in rally/rally-text/main text?) rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane
@@ -17,7 +17,7 @@
                      racket/place rally/view-data rally/controls/data-view rally/controls/place-view))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/semantics
+@(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/host/headless rally/theme/default rally/root
@@ -30,6 +30,11 @@
 @(data-ev '(require racket/place rally/signal rally/action rally/invoker rally/element rally/elements/signal-view
                     rally/host/headless rally/theme/default
                     rally/view-data rally/controls/data-view rally/controls/place-view))
+@; Its own evaluator too, and environment: the host is chosen from RALLY_HOST the first time it is used.
+@(define win-ev (make-base-eval))
+@(win-ev '(begin (current-environment-variables (environment-variables-copy (current-environment-variables)))
+                 (void (putenv "RALLY_HOST" "headless"))))
+@(win-ev '(require rally/host/window rally/layout rally/elements/text-field rally/theme/default rally/root))
 
 @title{Rally: a GUI framework for Racket}
 @author{Marc Jones}
@@ -197,7 +202,10 @@ Every element accepts these properties:
       announced).}
 @item{Actions: @racket[#:keys], a hash from a key (a character or a symbol such as
       @racket['enter], or a list of modifiers then the key) to an @tech{action} or a thunk, run when the element or one
-      of its descendants has the focus and nothing nearer takes the key;
+      of its descendants has the focus and nothing nearer takes the key. The modifiers are @racket['shift],
+      @racket['control], @racket['alt] and @racket['meta], in any order; @racket['meta] is the system's shortcut key,
+      Command on macOS and Control elsewhere, so @racket['(meta #\s)] is the same binding on each
+      (@racketmodname[rally/keys]). A key written any other way is refused;
       @racket[#:context-menu], a list of actions, or a thunk that returns one, a menu or @racket[#f];
       @racket[#:tooltip].}
 @item{@racket[#:key], a value that identifies the element among its siblings.}]
@@ -1095,7 +1103,6 @@ as a line number, on a baseline. With @racket[right?], @racket[x] is where it en
 
 @subsection{Scrolling}
 @defmodule[rally/elements/scroll-area]
-@defproc[(scroll-area? [v any/c]) boolean?]{}
 @defproc[(scroll-area [#:scroll scroll (or/c 'vertical 'both) 'vertical] [child element?]) element?]{Shows part of a
 larger child, scrolled up and down by the wheel and by its scroll bar: drag the thumb, or press beside it to go a view
 at a time, which goes on while the press is held. Page Up, Page Down, Home and End scroll too, when no element inside
@@ -1109,6 +1116,7 @@ takes the pointer, only inside the view.
 
 It clips the child, so it is a @tech{repaint boundary}, and a @tech{relayout boundary} wherever its own size is fixed
 by what holds it (a pane, a growing child of a column).}
+@defproc[(scroll-area? [v any/c]) boolean?]{Whether @racket[v] is a scroll area.}
 @defproc[(scroll-area-offset [area scroll-area?]) real?]{How far down the child is scrolled, in pixels.}
 @defproc[(scroll-area-offset-x [area scroll-area?]) real?]{How far across; 0 unless the area scrolls both ways.}
 @defproc[(scroll-area-scroll-to! [area scroll-area?] [y real?] [x (or/c #f real?) #f]) boolean?]{Scrolls to
@@ -1544,7 +1552,7 @@ nothing.}
 
 @subsection{Menu bars}
 @defmodule[rally/menu-bar]
-A menu bar as plain data: what @racket[set-menu-bar!] (in @racketfont{rally/host/window}) shows,
+A menu bar as plain data: what @racket[set-menu-bar!] (in @racketmodname[rally/host/window]) shows,
 natively on macOS and drawn by Rally (@racketmodname[rally/elements/menu-strip]) on Windows and
 Linux.
 @defproc[(menu-bar [menu bar-menu*?] ...) menu-bar*?]{A menu bar of these menus, from left to right.}
@@ -1572,11 +1580,12 @@ removed, @litchar{&&} a literal @litchar{&}.}
 @defproc[(menu-label-mnemonic [label string?]) (or/c #f char?)]{The marked letter, in lower case.}
 @defproc[(assign-mnemonics [labels (listof string?)]) (listof (or/c #f char?))]{One distinct
 letter per label: the marked one, else the first letter of a word not yet taken, else any other.}
-@defproc[(shortcut->string [s (or/c #f pair?)] [#:os os (or/c 'macosx 'windows 'unix) (system-type 'os)])
+@defproc[(shortcut->string [s (or/c #f pair?)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)])
          string?]{The shortcut as a menu shows it on @racket[os].}
 @defproc[(shortcut-matches? [s (or/c #f pair?)] [key (or/c char? symbol?)] [mods (listof symbol?)]
-                            [#:os os (or/c 'macosx 'windows 'unix) (system-type 'os)])
-         boolean?]{Whether a key-down of @racket[key] with @racket[mods] is @racket[s].}
+                            [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)])
+         boolean?]{Whether a key-down of @racket[key] with @racket[mods] is @racket[s]: whether the two are one
+@racket[key-chord].}
 
 @examples[#:eval ev
 (menu-label-text "Save &As…")
@@ -1587,7 +1596,7 @@ letter per label: the marked one, else the first letter of a word not yet taken,
 
 @subsection{The drawn menu bar}
 @defmodule[rally/elements/menu-strip]
-On Windows and Linux Rally draws the menu bar: @racketfont{rally/host/window} puts every window's
+On Windows and Linux Rally draws the menu bar: @racketmodname[rally/host/window] puts every window's
 tree below a menu-bar frame, and @racket[set-menu-bar!] updates its strip in place. Each title
 opens a @racket[menu] in a @racket[popup]. Alt pressed and released alone, or F10, puts the focus
 on the bar with the mnemonics underlined; Alt+letter opens a menu; Left, Right, Down, Return and
@@ -1943,6 +1952,180 @@ need not hold an ink that all runs share. @racket[lay-out-text] turns glyph clus
 
 @section{Running an interface}
 
+@subsection[#:tag "windows"]{Windows}
+@defmodule[rally/host/window]
+What an application uses to open windows and to ask the system for things. The operations are the same on every
+@deftech{host}: @racket['cocoa] on macOS, @racket['gtk] (GTK 4) on Linux and @racket['win32] on Windows, each the
+default there, and @racket['headless], which has no windows on a screen and is for tests of an application. The
+environment variable @envvar{RALLY_HOST} names another than the default. The host is chosen when one is first used,
+and only its modules are loaded. The native hosts on macOS and Windows cannot run in a process that has loaded
+@tt{racket/gui}, and say so.
+
+Open the windows and then call @racket[wait-for-windows], on one thread. Everything a host calls, such as an action, a
+timer or an answer, runs on that thread. One that raises is reported on the error port, and the program goes on.
+
+@racketblock[
+(require rally/host/window rally/elements/text rally/theme/default)
+(set-app-name! "Hello")
+(open-window (text "Hello") #:title "Hello" #:theme light-theme)
+(wait-for-windows)]
+
+@defproc[(open-window [tree element?]
+                      [#:title title string? ""]
+                      [#:width width (and/c real? positive?) 480]
+                      [#:height height (and/c real? positive?) 320]
+                      [#:theme theme any/c #f]
+                      [#:follow-appearance follow (or/c #f (-> (or/c 'light 'dark) any/c)) #f]
+                      [#:can-close? can-close? (-> any/c) (lambda () #t)]
+                      [#:on-close on-close (-> any) void]
+                      [#:on-activate on-activate (-> boolean? any) void]
+                      [#:menu-bar? menu-bar? boolean? #t])
+         any/c]{
+Opens a window that shows @racket[tree], and returns it for the functions below. Its size is in logical pixels and
+does not count the title bar.
+
+@racket[theme] is a theme or a procedure of no arguments that gives one. With @racket[follow], the window's theme is
+instead what @racket[follow] gives for the desktop's mode, now and whenever the mode changes.
+
+When the person closes the window with its close box, a key or Quit, @racket[can-close?] is asked first. If it gives
+@racket[#f] or raises, the window stays. A program with unsaved work gives @racket[#f], asks with
+@racket[ask-choice], and calls @racket[window-close!] once it has an answer. Otherwise @racket[on-close] runs, and the
+window closes. @racket[window-close!] calls neither.
+
+@racket[on-activate] gets @racket[#t] when the keyboard starts going to the window, and @racket[#f] when it stops.
+@racket[menu-bar?] says whether the window shows the menu bar on hosts where Rally draws it; a palette or a dialog
+gives @racket[#f].}
+@defproc[(window-close! [window any/c]) any]{Closes the window. One that is closed stays so.}
+@defproc[(window-closed? [window any/c]) boolean?]{}
+@defproc[(set-window-title! [window any/c] [title string?]) void?]{}
+@defproc[(window-content [window any/c]) element?]{The tree the window was opened with.}
+@defproc[(window-root [window any/c]) root?]{The window's @tech{root}, for @racket[root-focus!] and
+@racket[root-set-theme!]. Where Rally draws the menu bar, the root's element holds the bar and the content.}
+@defproc[(window-menu-strip [window any/c]) (or/c #f element?)]{The menu bar Rally draws in the window, or
+@racket[#f] when it draws none there.}
+@defproc[(window-run-frame! [window any/c]) any]{Draws what has changed now, not at the display's next frame.}
+@defproc[(window-set-fullscreen! [window any/c] [on? boolean?] [#:screen screen exact-nonnegative-integer? 0])
+         void?]{Has the window fill the display at the index @racket[screen] of @racket[(screens)], or leave full
+screen. Raises @racket[exn:fail:contract] when there is no such display.}
+@defproc[(set-menu-bar! [bar menu-bar*?]) any]{Shows @racket[bar], made with @racket[menu-bar], as the application's
+menu bar: the system's own on macOS, and one that Rally draws in each window elsewhere. The bar follows the
+@racket[enabled?] signals of its actions. Set another bar to change it.}
+@defproc[(set-app-name! [name string?]) void?]{The name that macOS shows in the menu bar and the Dock. Call it before
+the first window opens. It does nothing on other hosts.}
+@defproc[(current-host) (or/c 'cocoa 'gtk 'win32 'headless)]{}
+
+@subsection{The loop and timers}
+@declare-exporting[rally/host/window]
+@defproc[(wait-for-windows) any]{Runs the windows, and returns when all of them are closed.}
+@defproc[(run-host-step! [#:timeout timeout (or/c #f (>=/c 0)) 0]) any]{One turn of the loop, for a test or a program
+with a loop of its own: waits up to @racket[timeout] seconds for something to do, or for as long as it takes with
+@racket[#f], and does what there is.}
+@defproc[(call-soon [thunk (-> any)]) void?]{Runs @racket[thunk] at the loop's next turn. Another thread may call this,
+to have something done on the windows' thread.}
+@defproc[(call-after [ms (>=/c 0)] [thunk (-> any)]) (-> void?)]{Runs @racket[thunk] once, @racket[ms] milliseconds
+from now. Call the result before then to stop it.}
+@defproc[(set-event-wrapper! [wrap (-> (-> any) any)]) void?]{Has each event, timer and @racket[call-soon] thunk run
+as @racket[(wrap thunk)], where @racket[wrap] must call @racket[thunk]. It lets an application set up what its own code
+needs around everything the host calls.}
+
+@subsection{Dialogs, the clipboard and displays}
+@declare-exporting[rally/host/window]
+@defproc[(choose-file [window (or/c #f any/c)] [mode (or/c 'open 'save 'folder)]
+                      [on-done (-> (or/c #f (listof string?)) any)]
+                      [#:title title (or/c #f string?) #f]
+                      [#:directory directory (or/c #f path-string?) #f]
+                      [#:name name (or/c #f string?) #f]
+                      [#:filters filters (listof (list/c string? (listof string?))) '()]
+                      [#:multiple? multiple? boolean? #f])
+         void?]{
+Shows the system's dialog for files to open, a file to save or a folder, over @racket[window], or over the oldest
+window for @racket[#f]. It returns at once. @racket[on-done] later gets the paths chosen, or @racket[#f] when the person
+cancels. @racket[directory] and @racket[name] are where the dialog starts. Each filter is a label and its patterns, as
+in @racket['(("Markdown" ("*.md" "*.markdown")))].}
+@defproc[(ask-choice [window (or/c #f any/c)] [message string?] [buttons (listof string?)]
+                     [on-done (-> (or/c #f exact-nonnegative-integer?) any)]
+                     [#:title title (or/c #f string?) #f]
+                     [#:detail detail (or/c #f string?) #f]
+                     [#:default default (or/c #f exact-nonnegative-integer?) #f])
+         void?]{
+Asks a question in the system's alert, with one to three @racket[buttons], the one that says yes first. It returns at
+once. @racket[on-done] later gets the index of the button pressed, or @racket[#f] when the alert is dismissed.
+@racket[default] is the index of the button that Return presses.}
+@defproc[(wait-for-answer [start (-> (-> any/c void?) any)]) any/c]{For code that must have an answer before it goes
+on. Calls @racket[start] with a procedure, and runs the loop until that procedure is called; what it was given is the
+result. @racket[(wait-for-answer (lambda (done) (ask-choice w "Save?" '("Save" "Cancel") done)))] gives the index of the
+button. An action may call this, since the loop can run inside itself.}
+@defproc[(clipboard-text) (or/c #f string?)]{The text on the system's clipboard, or @racket[#f] when it holds none.}
+@defproc[(set-clipboard-text! [text string?]) void?]{}
+@defproc[(system-appearance) (or/c 'light 'dark)]{The desktop's mode.}
+@defproc[(screens) (listof host-screen?)]{The displays, the main one first.}
+@defstruct*[host-screen ([x real?] [y real?] [w real?] [h real?] [scale (and/c real? positive?)]) #:transparent]{A
+display's place and size in the desktop's coordinates, and how many device pixels a logical pixel is.}
+
+@subsection{Testing an application's windows}
+@declare-exporting[rally/host/window]
+With @envvar{RALLY_HOST} set to @tt{headless} before the first use of a window, an application's own windows run with
+no screen. Nothing happens until @racket[run-host-step!] or @racket[wait-for-windows] runs, and the clipboard is in
+memory. The functions here whose names begin with @tt{headless} need that host. To test one tree without a window,
+use @racketmodname[rally/host/headless].
+@defproc[(headless-window-key! [window any/c] [key (or/c char? symbol?)]
+                               [#:mods mods (listof (or/c 'shift 'control 'alt 'meta)) '()]) void?]{A key pressed and
+released in the window.}
+@defproc[(headless-window-type! [window any/c] [text string?]) void?]{Text typed in the window.}
+@defproc[(headless-close-box! [window any/c]) void?]{The person closes the window.}
+@defproc[(headless-activate! [window any/c] [on? boolean?]) void?]{The keyboard starts or stops going to the window.}
+@defproc[(headless-control) procedure?]{The test host's control, for what the functions above do not cover. The comment
+at the top of @filepath{host/native/test-backend.rkt} lists the messages it takes.}
+@defparam[current-choice-answer answer (-> string? (listof string?) (or/c #f exact-nonnegative-integer?))]{How the
+headless host answers @racket[ask-choice]: from the message and the buttons. At first every alert is dismissed.}
+@defparam[current-file-choice answer (-> symbol? any/c any/c any/c any/c any/c (or/c #f (listof path-string?)))]{How the
+headless host answers @racket[choose-file]: from the mode, title, directory, name, filters and whether several files
+may be chosen. At first every dialog is cancelled.}
+
+@examples[#:eval win-ev
+(current-host)
+(define (turns) (for ([_ 3]) (run-host-step!)))
+(define field (text-field "draft"))
+(define (ask-first)
+  (ask-choice w "Close without saving?" '("Close" "Cancel")
+              (lambda (i) (when (eqv? i 0) (window-close! w))))
+  #f)
+(define w (open-window (column field) #:title "Notes" #:theme light-theme #:can-close? ask-first))
+(void (root-focus! (window-root w) field))
+(headless-window-type! w " two")
+(turns)
+(text-field-value field)
+(headless-close-box! w)
+(turns)
+(code:line (window-closed? w) (code:comment "the alert was dismissed"))
+(current-choice-answer (lambda (message buttons) 0))
+(headless-close-box! w)
+(turns)
+(window-closed? w)
+(wait-for-answer (lambda (done) (call-after 10 (lambda () (done 'later)))))]
+@subsection{Keys}
+@defmodule[rally/keys]
+Keys as an application writes them and as a host sends them. A key is written as a character or a symbol, or as a
+list of modifiers, in any order, ending in one: @racket['(meta shift #\z)]. @racket['meta] is the system's shortcut
+key: Command on macOS, and Control elsewhere, where a key written with @racket['meta] and the same key written with
+@racket['control] are one. An element's @racket[#:keys], a menu bar's shortcuts and a described view's keys are all
+matched this way.
+
+@defparam[current-key-os os (or/c 'macosx 'windows 'unix)]{The system whose conventions hold: this one, unless a
+test says otherwise.}
+@defproc[(key-chord [key (or/c char? symbol? list?)] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{
+The chord a key as written stands for on @racket[os]: the key alone, or the modifiers in a fixed order and then the
+key, a letter in lower case. Two keys are the same key when their chords are @racket[equal?].}
+@defproc[(pressed-chord [key (or/c char? symbol?)] [mods (listof symbol?)]
+                        [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{The chord of a key-down.}
+@defproc[(key-mods-on [mods (listof symbol?)] [os (or/c 'macosx 'windows 'unix)]) (listof symbol?)]{The modifiers
+as they count on @racket[os]: each once, in a fixed order, Mod as Control outside macOS.}
+
+@examples[#:eval ev
+(key-chord '(shift meta #\S) #:os 'macosx)
+(key-chord '(shift meta #\S) #:os 'windows)
+(equal? (pressed-chord #\s '(control) #:os 'unix) (key-chord '(meta #\s) #:os 'unix))]
+
 @subsection{Events}
 @defmodule[rally/input]
 A canvas's actions receive events as structs.
@@ -1975,6 +2158,8 @@ input. A host makes one per window.
 @defproc[(root-scale [r root?]) (and/c real? positive?)]{How many device pixels a logical pixel is.}
 @defproc[(root-frame! [r root?]) (listof rect?)]{Restyles, lays out and finds what changed;
 returns the damaged rectangles.}
+@defproc[(root-set-theme! [r root?] [theme any/c]) void?]{Shows the tree in @racket[theme] from the next frame: a theme, or a
+procedure of no arguments that gives one.}
 @defproc[(root-focused [r root?]) (or/c #f element?)]{The element with the focus. One that leaves the tree
 loses it.}
 @defproc[(root-focus! [r root?] [el (or/c #f element?)]) any]{Gives @racket[el] the focus, or takes it from

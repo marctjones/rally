@@ -588,6 +588,8 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   signal), and the procedure to run. It has `prop:procedure`, so applying it runs it through the invoker, and it
   fits every `#:action` that takes a thunk today. The five callback shapes (thunks, `#:on-change`, hashes of
   `(el arg)`, `#:keys` thunks, context-menu thunks) become actions and value callbacks.
+- A key is written with its modifiers in any order, and `'meta` is the system's shortcut key; `keys.rkt` turns a
+  key as written and a key as pressed into one chord, for `#:keys`, the menu bar and described views alike (#163).
 - `#:keys` maps keys to actions; a context menu is a list of actions; the menu bar data in `menu-bar.rkt` is
   built from actions. Done when the menu bar, a toolbar and a context menu in one test come from one list of
   actions on every host.

@@ -147,3 +147,7 @@
   (check-equal? sel (caret 0))
   (define-values (h3 c3 sel3) (history-redo h2))
   (check-equal? sel3 (caret 5)))
+
+(test-case "make-selection checks the index of the main range (#161)"
+  (for ([main '(1 -1 #f)])
+    (check-exn #rx"make-selection: contract violation" (lambda () (make-selection (list (caret 0)) main)))))

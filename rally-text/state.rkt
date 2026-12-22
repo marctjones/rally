@@ -51,11 +51,11 @@
 (struct transaction-listener (name proc))
 
 (struct config (fields providers filters listeners))
-(define (make-config exts)
+(define (make-config who exts)
   (define flat (flatten exts))
   (for ([e flat])
     (unless (or (state-field? e) (decoration-provider? e) (transaction-filter? e) (transaction-listener? e))
-      (raise-argument-error 'make-editor-state "a state field, decoration provider, transaction filter or listener" e)))
+      (raise-argument-error who "a state field, decoration provider, transaction filter or listener" e)))
   (config (remove-duplicates (filter state-field? flat) eq?) (filter decoration-provider? flat)
           (filter transaction-filter? flat) (filter transaction-listener? flat)))
 
@@ -91,7 +91,7 @@
 (define (make-editor-state [doc ""] #:selection [sel #f] #:properties [props empty-property-set] #:extensions [exts '()])
   (define t (cond [(text? doc) doc] [(string? doc) (string->text doc)] [(bytes? doc) (bytes->text doc)]
                   [else (raise-argument-error 'make-editor-state "(or/c text? string? bytes?)" doc)]))
-  (define s0 (editor-state t (or sel (selection-cursor 0)) props (hasheq) (make-config exts)))
+  (define s0 (editor-state t (or sel (selection-cursor 0)) props (hasheq) (make-config 'make-editor-state exts)))
   (check-selection 'make-editor-state (editor-state-selection s0) (text-length t))
   (init-fields s0 (config-fields (editor-state-config s0)) (hasheq)))
 
@@ -101,7 +101,7 @@
     (struct-copy editor-state s [fields (hash-set (editor-state-fields s) f (if (procedure? init) (init s) init))])))
 
 (define (state-reconfigure s exts)
-  (define cfg (make-config exts))
+  (define cfg (make-config 'state-reconfigure exts))
   (define kept (for/hasheq ([f (config-fields cfg)] #:when (hash-has-key? (editor-state-fields s) f))
                  (values f (hash-ref (editor-state-fields s) f))))
   (init-fields (struct-copy editor-state s [config cfg]) (config-fields cfg) kept))
@@ -126,6 +126,7 @@
                            "change set" (changes-length cs) "document" len))
   (when sel (check-selection 'make-transaction sel (changes-new-length cs)))
   (for ([e effs]) (unless (effect? e) (raise-argument-error 'make-transaction "a list of effects" effs)))
+  ;; of two annotations of one type the later wins
   (transaction s cs sel effs (for/hasheq ([a anns]) (values (car a) (cdr a)))))
 
 (define (transaction-annotation tr type [default #f]) (hash-ref (transaction-annotations tr) type default))
@@ -235,13 +236,14 @@
 (define (history-extension #:group-ms [group-ms 500])
   (if (= group-ms 500) history-field (state-field 'history #:init (cons empty-history #f) #:update (history-update group-ms))))
 
-(define (find-history-field s)
+(define (find-history-field who s)
   (or (for/first ([f (config-fields (editor-state-config s))] #:when (eq? (state-field-name f) 'history)) f)
-      (raise-arguments-error 'undo-transaction "the state has no history extension")))
-(define (state-history s) (car (state-field-ref s (find-history-field s))))
+      (raise-arguments-error who "the state has no history extension")))
+(define (state-history s) (history-of 'state-history s))
+(define (history-of who s) (car (state-field-ref s (find-history-field who s))))
 
-(define (move-transaction s step event)
-  (define-values (h2 cs sel) (step (state-history s)))
+(define (move-transaction who s step event)
+  (define-values (h2 cs sel) (step (history-of who s)))
   (and h2 (make-transaction s #:changes cs #:selection sel
                             #:effects (list (effect history-move-effect h2))
                             #:annotations (list (cons user-event-annotation event)))))
@@ -249,10 +251,10 @@
 ;; A transaction that changes nothing but ends the step that may still take typing: the next edit is
 ;; a step of its own, however soon it comes (an application's change of a document's language, for one).
 (define (history-boundary-transaction s)
-  (make-transaction s #:effects (list (effect history-move-effect (state-history s)))))
+  (make-transaction s #:effects (list (effect history-move-effect (history-of 'history-boundary-transaction s)))))
 
 ;; A transaction that undoes the last step, or #f when there is none.
-(define (undo-transaction s) (move-transaction s history-undo 'undo))
+(define (undo-transaction s) (move-transaction 'undo-transaction s history-undo 'undo))
 ;; A transaction that redoes the step last undone (or child, another branch), or #f.
-(define (redo-transaction s [child #f]) (move-transaction s (lambda (h) (history-redo h child)) 'redo))
+(define (redo-transaction s [child #f]) (move-transaction 'redo-transaction s (lambda (h) (history-redo h child)) 'redo))
 

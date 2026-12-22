@@ -120,8 +120,11 @@
 ;; Contracts the properties share.
 (define size/c (or/c #f (>=/c 0)))
 (define (callback/c n) (or/c #f (procedure-arity-includes/c n)))
-;; A key binding's key: a char or a symbol, or a list of modifiers ending in one.
-(define key-spec/c (or/c char? symbol? (listof (or/c char? symbol?))))
+;; A key binding's key: a char or a symbol, or a list of modifiers, in any order, ending in one (keys.rkt says
+;; which key each stands for). A key that is not last, or a modifier that is none of the four, is refused here,
+;; where it is written, not left never to match (rally #163).
+(define key-spec/c
+  (or/c char? symbol? (*list/c (or/c 'shift 'control 'alt 'meta) (or/c char? symbol?))))
 
 ;; Every element's properties.
 (define base-properties
