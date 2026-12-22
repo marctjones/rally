@@ -2026,7 +2026,8 @@ new set; given a signal the set is the application's, and changes only when it s
 shortcut modifier (Command on macOS, Control elsewhere) with a click adds a row or takes it away. Shift with a click, an
 arrow, Page Up or Down, Home or End chooses the rows from the anchor to that row, the anchor being the row last
 clicked, added or taken away. The shortcut modifier with A chooses every row that can be chosen, and Space adds or takes
-away the current row. A press on one of several chosen rows leaves them chosen until its click, so that
+away the current row. In a list of many thousand rows, give the source short keys, such as numbers: a set of long strings or
+paths that begin alike is slow to make. A press on one of several chosen rows leaves them chosen until its click, so that
 @racket[#:drag-row] can give them all. A row is drawn selected, and told so to @racket[#:row]'s function and to
 assistive technology, when it is in the set. The list changes the set only by these gestures, and never adds a row that cannot be
 chosen. A key stays in the set when its row is hidden by a closed branch or a search, or goes: an application that

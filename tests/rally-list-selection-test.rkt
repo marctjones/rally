@@ -185,3 +185,48 @@
              (lambda ()
                (make-headless (column (list-view #:role 'menu #:selection 'many #:source (list-source '(a b))))
                               #:width 200 #:height 200 #:theme light-theme))))
+
+;; The set is made from the last one by what joins and leaves (rally #328): it has to be the one made from the rows alone.
+(test-case "any run of ranges chooses what each range holds, over rows that cannot be chosen, other sets and changed rows"
+  (on-mac
+   (define n 40)
+   (define (can? x) (not (zero? (modulo x 7))))
+   (define items (mutable-items (range n)))
+   (define keys (signal (set)))
+   (define el (list-view #:row-height 20 #:grow 1 #:selection 'many #:source (list-source items #:enabled? can?)
+                         #:selected-keys keys #:on-select-keys (lambda (ks) (signal-set! keys ks))))
+   (define hl (make-headless (column el) #:width 200 #:height 200 #:theme light-theme))
+   (root-focus! (headless-root hl) el)
+   (define rnd (make-pseudo-random-generator))
+   (parameterize ([current-pseudo-random-generator rnd])
+     (random-seed 328)
+     (for ([step (in-range 300)])
+       (define at (random n))
+       (define anchor (hash-ref (element-data el) 'anchor #f))
+       (define now (items->list items))
+       (case (random 8)
+         [(0) (list-view-select! el (list-ref now at))]
+         [(1) (signal-set! keys (set 1 2 3))]
+         [(2) (items-set! items at (list-ref now at)) (items-move! items at (random n))]
+         [(3) (headless-key! hl #\a #:mods '(meta))
+              (check-equal? (signal-ref keys) (for/set ([x (in-list now)] #:when (can? x)) x))]
+         [else
+          (when (and anchor (member anchor now))
+            (headless-key! hl (list-ref '(up down home end page-up page-down) (random 6)) #:mods '(shift))
+            (define a (index-of now anchor)) (define b (index-of now (property el 'selected)))
+            (check-equal? (signal-ref keys)
+                          (for/set ([x (in-list (take (drop now (min a b)) (add1 (abs (- a b)))))] #:when (can? x)) x)
+                          (format "step ~a" step)))]))
+     (void (headless-frame! hl)))))
+
+(test-case "a range that grows by a row asks for that row, not for all of it"
+  (on-mac
+   (define asked 0)
+   (define-values (el hl _heard) (make #:source (list-source (build-vector 5000 values) #:enabled? (lambda (x) (set! asked (add1 asked)) #t))))
+   (root-focus! (headless-root hl) el)
+   (headless-key! hl 'home) (headless-key! hl 'end #:mods '(shift))
+   (check-equal? (set-count (property el 'selected-keys)) 5000)
+   (set! asked 0)
+   (headless-key! hl 'up #:mods '(shift))
+   (check-equal? (set-count (property el 'selected-keys)) 4999)
+   (check-true (< asked 200) (format "~a rows asked" asked))))
