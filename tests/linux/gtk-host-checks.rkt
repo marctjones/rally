@@ -120,6 +120,28 @@
         (sh "xdotool type --window ~a --delay 20 'hello'" wid) (run 500)
         (sh "xdotool key BackSpace") (run 300)
         (check-equal? (text-field-value field) "hell"))
+      (test-case "a menu longer than the window opens past its edge, and a click there reaches it (#253)"
+        (define picked #f)
+        (define more (button "More" #:context-menu (for/list ([i 14]) (menu-item (format "Entry ~a" i) (lambda () (set! picked i))))))
+        (define w2 (open-native-window gtk-backend (column #:padding 8 #:align 'start more) #:title "Rally GTK small"
+                                       #:width 200 #:height 60 #:theme light-theme))
+        (run 500)
+        (define wid2 (sh "xdotool search --name 'Rally GTK small' | head -1"))
+        ;; GTK's own title bar is part of the X window, and Rally's points start below it
+        (define top (- (string->number (cadr (regexp-match #rx"HEIGHT=([0-9]+)" (sh "xdotool getwindowgeometry --shell ~a" wid2)))) 60))
+        (define-values (mx my) (centre more))
+        (sh "xdotool mousemove --window ~a ~a ~a click 3" wid2 mx (+ top my)) (run 400)
+        (define r2 (native-window-root w2))
+        (check-equal? (length (root-overlays r2)) 1)
+        (check-equal? (length (gtk-window-popup-widgets (native-window-handle w2))) 1)
+        (define b (element-absolute-bounds (car (root-overlays r2))))
+        (check-true (> (rect-h b) 200) (format "whole: ~s" b))
+        (sh "xdotool mousemove --window ~a ~a ~a click 1" wid2 (exact-round (+ (rect-x b) 20)) (exact-round (+ top (rect-bottom b) -12)))
+        (run 400)
+        (check-equal? picked 13)
+        (check-equal? (gtk-window-popup-widgets (native-window-handle w2)) '())
+        (native-window-close! w2)
+        (run 100))
       (test-case "the input method composes and commits: Control+Shift+U, a code point, space"
         (set-text-field-value! field "")
         (run 200)
