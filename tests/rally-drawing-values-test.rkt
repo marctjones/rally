@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Rally's own drawing values (#364): colours, fonts, paths and pictures are immutable, equal when they say the same, and
 ;; owe nothing to racket/draw; and a name that racket/draw's objects had says what replaced it.
-(require rackunit "pixels.rkt" file/convertible syntax/macro-testing
+(require rackunit (only-in "pixels.rkt" get-argb-pixels) file/convertible syntax/macro-testing
          "../draw.rkt" "../editor.rkt" "../fonts.rkt" (submod "../gfx.rkt" recording) "../tools/surface.rkt")
 
 (test-case "colours: strings and numbers say the same, names in any case and with spaces"

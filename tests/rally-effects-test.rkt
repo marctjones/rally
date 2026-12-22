@@ -3,7 +3,7 @@
 ;; what the drawing surface makes of them, and that a window shows after each change what painting all of it would.
 (require rackunit "pixels.rkt" racket/class racket/draw racket/list racket/math
          "../color.rkt" "../paint.rkt" "../motion.rkt" "../geom.rkt" "../theme.rkt" "../style.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording)
-         "../private/display-difference.rkt" "../private/shadow-tile.rkt" "../private/element.rkt" "../layout.rkt" "../root.rkt"
+         "../private/display-difference.rkt" "../cairo/shadow-tile.rkt" "../private/element.rkt" "../layout.rkt" "../root.rkt"
          (only-in "../controls/base.rkt" element-look) "../elements/button.rkt" "../elements/scroll-area.rkt" "../elements/text.rkt" "../elements/popup.rkt" "../elements/text-field.rkt" "../controls/text-area.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
 (define black (parse-color "black"))

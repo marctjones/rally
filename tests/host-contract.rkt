@@ -7,7 +7,7 @@
 ;;   (check-host-contract b #:clipboard? c? #:maximizes? m?)   opens and closes windows of b. c?: also writes the
 ;;                                             clipboard, which on a person's machine is theirs. m?: whether
 ;;                                             a window can be maximized: not on X11 with no window manager
-(require rackunit racket/class racket/draw "../geom.rkt" "../system-look.rkt" "../host/native/backend.rkt" "../host/native/placement.rkt" "../accessibility-bridge.rkt")
+(require rackunit "pixels.rkt" "../geom.rkt" "../system-look.rkt" "../host/native/backend.rkt" "../host/native/placement.rkt" "../accessibility-bridge.rkt")
 (provide check-host-contract)
 
 (define (check-host-contract b #:clipboard? [clipboard? #f] #:maximizes? [maximizes? #t])
@@ -38,13 +38,13 @@
     ((backend-window-request-frame! b) h)
     (check-equal? (length (filter frame? (pump-until frame?))) 1 "the next request is answered too"))
 
-  (test-case (string-append label ": it shows a bitmap at the window's scale, whole or in part, again and again")
+  (test-case (string-append label ": it shows a frame at the window's scale, whole or in part, again and again")
     (define-values (w ht) ((backend-window-size b) h))
     (define (whole v) (inexact->exact (ceiling v)))
-    (define bm (make-bitmap (whole w) (whole ht) #f #:backing-scale ((backend-window-scale b) h)))
+    (define shown (image-frame (make-image (whole w) (whole ht) #:opaque? #t #:scale ((backend-window-scale b) h))))
     (define all (rect 0 0 (whole w) (whole ht)))
     (for ([damage (in-list (list (list all) (list (rect 5 5 10 10) (rect 50 50 4 4)) '() (list (rect -5 -5 5000 5000))))])
-      ((backend-window-present! b) h bm damage))
+      ((backend-window-present! b) h shown damage))
     (check-true #t))
 
   (test-case (string-append label ": the input method, title and menu bar take every value the driver sends")
@@ -109,8 +109,8 @@
     (define w (open "Maximized" 300 200 #:x x #:y y #:maximized? #t))
     ;; Windows shows a window with its first frame
     (define-values (sw sh) ((backend-window-size b) w))
-    ((backend-window-present! b) w (make-bitmap (inexact->exact (ceiling sw)) (inexact->exact (ceiling sh)) #f
-                                                #:backing-scale ((backend-window-scale b) w))
+    ((backend-window-present! b) w (image-frame (make-image (inexact->exact (ceiling sw)) (inexact->exact (ceiling sh)) #:opaque? #t
+                                                            #:scale ((backend-window-scale b) w)))
                                  (list (rect 0 0 sw sh)))
     (define p (settled w))
     (check-equal? (placement-state p) 'maximized)
@@ -122,7 +122,7 @@
   (test-case (string-append label ": limits, an owner and an icon are taken, and a window comes to the front")
     (define fixed (open "Fixed" 200 120 #:resizable? #f))
     (define least (open "Least" 200 120 #:min-width 150 #:min-height 100))
-    (define owned (open "Owned" 100 80 #:owner h #:icon (make-bitmap 32 32)))
+    (define owned (open "Owned" 100 80 #:owner h #:icon (image-picture (make-image 32 32))))
     (define modal (open "Modal" 100 80 #:owner h #:modal? #t))
     (define nested (open "Nested" 100 80 #:owner modal #:modal? #t))
     (for ([w (in-list (list fixed least owned modal nested))])
@@ -133,7 +133,7 @@
     (for-each close! (list nested modal owned least fixed)))
 
   (when (backend-popups b)
-    (test-case (string-append label ": a popup goes past the window's edge, where it is told, and shows a transparent bitmap (#253)")
+    (test-case (string-append label ": a popup goes past the window's edge, where it is told, and shows a transparent frame (#253)")
       (define surfaces (backend-popups b))
       (define-values (room-w room-h) ((popup-surfaces-room surfaces) h))
       (define-values (w ht) ((backend-window-size b) h))
@@ -141,9 +141,9 @@
       (define (at p) (define-values (x y) ((popup-surfaces-position surfaces) p)) (list x y))
       (define (check-at p x y) (check-true (and (near? (car (at p)) x) (near? (cadr (at p)) y)) (format "~s, not ~s" (at p) (list x y))))
       (define (show! p pw ph)
-        (define bm (make-bitmap pw ph #t #:backing-scale ((backend-window-scale b) h)))
-        ((popup-surfaces-present! surfaces) p bm (list (rect 0 0 pw ph)))
-        ((popup-surfaces-present! surfaces) p bm (list (rect 5 5 10 10))))
+        (define shown (image-frame (make-image pw ph #:scale ((backend-window-scale b) h))))
+        ((popup-surfaces-present! surfaces) p shown (list (rect 0 0 pw ph)))
+        ((popup-surfaces-present! surfaces) p shown (list (rect 5 5 10 10))))
       ;; under a button at the bottom, then a longer one, and one beside it
       (define p ((popup-surfaces-open! surfaces) h (rect 10 (- ht 20) 60 20) 90 70 'below 'ltr))
       (show! p 90 70)

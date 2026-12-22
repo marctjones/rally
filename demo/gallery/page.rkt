@@ -10,7 +10,7 @@
 ;;
 ;; A check runs on a new copy of the page in an off-screen window, so the app can run them while the page is in use.
 ;; It fails by raising, as expect does. An error in one of the page's own callbacks fails it too.
-(require racket/class racket/contract/base racket/list racket/math
+(require racket/contract/base racket/list racket/math
          "../../element.rkt" "../../test.rkt" "../../main.rkt" "../../draw.rkt" (only-in "../../controls/menu.rkt" menu-activate! menu-entries menu-item? menu-item-label))
 (provide
  (contract-out
@@ -123,10 +123,7 @@
 
 ;; The picture as bytes, to compare.
 (define (pixels hl)
-  (define b (headless-picture hl))
-  (define w (image-width b)) (define h (image-height b))
-  (define bytes (make-bytes (* 4 w h)))
-  (get-argb-pixels b 0 0 w h bytes)
+  (define-values (w h bytes) (picture-pixels (headless-picture hl)))
   bytes)
 
 ;; ---- timing -----------------------------------------------------------------------------------------

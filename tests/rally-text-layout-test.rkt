@@ -4,7 +4,8 @@
 ;; joins, never pixel numbers, which follow the machine's fonts.
 (require rackunit "pixels.rkt" racket/list racket/promise racket/string "../color.rkt" "../font.rkt" "../geom.rkt" "../gfx.rkt" "../text-layout.rkt"
          "../text-lib.rkt" "../field-model.rkt" "../elements/text-field.rkt" "../private/element.rkt" "../root.rkt" "../input.rkt"
-         "../host/headless.rkt" "../theme/default.rkt" "../fonts.rkt" "../layout.rkt" (only-in "../elements/text.rkt" text))
+         "../host/headless.rkt" "../theme/default.rkt" "../fonts.rkt" "../layout.rkt" "../private/current-backend.rkt" "../private/drawing-backend.rkt"
+         (only-in "../private/shaped-text.rkt" make-layout-line) (only-in "../elements/text.rkt" text))
 
 (define plain (font #:size 16 #:family 'sans-serif))
 (define (lay s #:width [w #f] #:direction [d 'auto]) (lay-out-text (list (styled-run s plain "black")) #:width w #:direction d))
@@ -221,11 +222,11 @@
       (define cs (layout-line-clusters ln))
       (define right (for/fold ([m (layout-line-x ln)]) ([c (in-vector cs)]) (max m (+ (cluster-x c) (cluster-w c)))))
       (check-= (+ (layout-line-x ln) (layout-line-width ln)) right 0.01 (format "~s ~a ~a" s wrap direction))))
-  (define lazy (text-shaper 'lazy
-                            (lambda (runs width direction indent)
-                              (values #f (list (make-layout-line 0 2 0 0 20 10 8 (delay (error "read")))) 'handle))
-                            (lambda (g handle line x y ink) (void))))
-  (define l (lay-out-text lazy (list (styled-run "ab" plain "black"))))
+  (define lazy
+    (struct-copy drawing-backend (current-drawing-backend)
+      [shape (lambda (runs width direction indent)
+               (values #f (list (make-layout-line 0 2 0 0 20 10 8 (delay (error "read")))) 'handle))]))
+  (define l (parameterize ([current-drawing-backend lazy]) (lay-out-text (list (styled-run "ab" plain "black")))))
   (check-equal? (text-layout-width l) 20)
   (draw-text-layout! (image-gfx (make-image 10 10)) l 0 0)
   (check-exn #rx"read" (lambda () (text-layout-hit l 1 1))))

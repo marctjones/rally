@@ -4,12 +4,12 @@
 ;; the input method and VoiceOver are driven through the very methods they call on the view. What a
 ;; person must still check by hand (2x on a Retina display, VoiceOver speaking,
 ;; typing Japanese with the system's input method) is listed in the findings for rally #52.
-(require rackunit racket/class racket/draw racket/list (only-in racket/math exact-round) ffi/unsafe ffi/unsafe/objc
+(require rackunit racket/class racket/list (only-in racket/math exact-round) ffi/unsafe ffi/unsafe/objc
          "../../geom.rkt" "../../private/element-author.rkt" "../../signal.rkt" "../../layout.rkt" "../../root.rkt" "../../action.rkt" "../../menu-bar.rkt"
          "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../controls/choice.rkt" "../../drag.rkt" "../../system-look.rkt" (only-in "../../theme.rkt" theme-axis) "../../elements/popup.rkt" "../../elements/text.rkt" "../../elements/text-field.rkt" "../../elements/slider.rkt" "../../elements/progress.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-ask-choice! native-window-handle native-window-frame-times open-windows)
-         "../on-screen.rkt" "../host-contract.rkt" "../../host/native/backend.rkt" "support.rkt")
+         "../on-screen.rkt" "../host-contract.rkt" "../pixels.rkt" "../../host/native/backend.rkt" "support.rkt")
 
 (import-class NSApplication NSAppearance NSNotificationCenter NSWorkspace)
 
@@ -82,11 +82,11 @@
   (check-true (> (rect-w (element-bounds ok)) 0))
   (check-true (pair? (native-window-frame-times w)) "frames ran")
   (define hl (make-headless (tree (button "OK") (text-field #:value "ab")) #:width 320 #:height 160 #:scale scale #:theme light-theme))
-  (define bm (headless-bitmap hl))
+  (define bm (headless-picture hl))
   (define px (make-bytes 4))
   (for ([p (in-list (list (list 3 3) (list 40 20) (list 60 52) (list 300 150)))])
     (define-values (x y) (values (inexact->exact (floor (* scale (car p)))) (inexact->exact (floor (* scale (cadr p))))))
-    (send bm get-argb-pixels x y 1 1 px #f #t #:unscaled? #t)
+    (get-argb-pixels bm x y 1 1 px #:unscaled? #t)
     (check-equal? (presented-argb h x y) (bytes->list px) (format "pixel ~a" p))))
 
 ;; ---- input -------------------------------------------------------------------------------------------
@@ -1044,7 +1044,7 @@
   (define (tick!) (when (session?) (set! ticks (add1 ticks))) (unless over? (call-after 10 tick!)))
   (define other (thread (lambda () (let loop () (sleep 0.01) (when (session?) (set! turns (add1 turns))) (loop)))))
   (tick!)
-  ((from "backend.rkt" 'start-session!) h2 e (drag-data #:text "a") '(copy move) (make-bitmap 40 20 #:backing-scale 2))
+  ((from "backend.rkt" 'start-session!) h2 e (drag-data #:text "a") '(copy move) (image-picture (make-image 40 20 #:scale 2)))
   (check-true (session?))
   (for ([i (in-range 20)]) (call-after (+ 100 (* 20 i)) (lambda () (post-mouse! win2 6 100 (- 60 i)))))
   (call-after 700 (lambda () (post-mouse! win2 2 100 40)))

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The gallery's pages of looks: themes, effects and right-to-left text.
-(require racket/class racket/contract/base racket/list
+(require racket/contract/base racket/list (only-in racket/math exact-floor)
          "page.rkt" "../../element.rkt" "../../main.rkt" "../../draw.rkt" (only-in "../../test.rkt" element-theme fluent-theme headless-picture headless-frame! headless-key! headless-root high-contrast-theme root-focus! root-set-theme!) "../../editor.rkt")
 (provide (contract-out [look-pages (listof page?)]))
 
@@ -116,9 +116,11 @@
 ;; The colour at a place of an element, as the window shows it.
 (define (colour-at hl el x y)
   (define b (element-absolute-bounds el))
-  (define px (make-bytes 4))
-  (get-argb-pixels (headless-picture hl) (+ (rect-x b) x) (+ (rect-y b) y) 1 1 px)
-  (cdr (bytes->list px)))
+  (define p (headless-picture hl))
+  (define-values (wide high pixels) (picture-pixels p))
+  (define (pixel v) (exact-floor (* (picture-scale p) v)))
+  (define at (* 4 (+ (pixel (+ (rect-x b) x)) (* wide (pixel (+ (rect-y b) y))))))
+  (bytes->list (subbytes pixels at (+ at 3))))
 
 (define effects
   (page 'effects "Effects" #:icon 'copy #:about "Shadows, gradients and opacity, by name from the theme or written where they are used."

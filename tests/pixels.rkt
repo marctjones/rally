@@ -6,9 +6,10 @@
 ;;                                                          with #:unscaled? the image's own pixels
 ;;   (image-width i) (image-height i) (image-scale i)       the first two in units
 ;;   (make-image w h #:scale 1 #:opaque? #f)                a canvas, clear, or white when opaque?
+;;   (image-picture i)                                    it as a picture
 ;;   (image-gfx canvas)                                     the surface that draws on it. What is drawn is on it once it is read
 (require "../gfx.rkt" (submod "../gfx.rkt" recording) "../picture.rkt" "../private/current-backend.rkt" "../private/drawing-backend.rkt")
-(provide get-argb-pixels image-width image-height image-scale make-image image-gfx image-frame)
+(provide get-argb-pixels image-width image-height image-scale make-image image-gfx image-frame image-picture)
 
 ;; painted: how many of the surface's operations are on the frame
 (struct canvas (frame gfx [painted #:mutable]))
@@ -21,7 +22,7 @@
   ((drawing-backend-paint (frame-backend f)) f (list-tail ops (canvas-painted c)) '())
   (set-canvas-painted! c (length ops))
   f)
-(define (->picture i)
+(define (image-picture i)
   (cond [(picture? i) i]
         [else (define f (if (canvas? i) (image-frame i) i)) ((drawing-backend-read-frame (frame-backend f)) f)]))
 
@@ -34,7 +35,7 @@
 (define pixels-of (let ([kept (make-weak-hasheq)])   ; a picture does not change
   (lambda (p) (hash-ref! kept p (lambda () (call-with-values (lambda () (picture-pixels p)) list))))))
 (define (get-argb-pixels i x y w h bs #:unscaled? [unscaled? #f])
-  (define p (->picture i))
+  (define p (image-picture i))
   (define step (if unscaled? 1 (picture-scale p)))
   (define all (pixels-of p)) (define wide (car all)) (define high (cadr all)) (define rgba (caddr all))
   (for* ([row (in-range h)] [column (in-range w)])
