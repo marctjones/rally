@@ -4058,7 +4058,7 @@ chooses the next item whose label starts with it. Those typed within a second of
 @margin-note{Everything here may still change before the first stable release.}
 
 An element type names a kind of element where no element is made yet: @racket[inputs] takes one, so a list whose
-@racket[#:row] gives inputs writes @racket[(inputs button-type "Go")]. A theme's rules name a type by its symbol instead,
+@racket[#:row] gives inputs writes @racket[(inputs button-type (inputs text-type "Go"))]. A theme's rules name a type by its symbol instead,
 @racket['button], which is @racket[element-type-name] of the type.
 
 @defthing[stack-type element-type?]{The type of a @racket[row] and a @racket[column], for a theme's rules or

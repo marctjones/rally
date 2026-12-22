@@ -17,9 +17,28 @@ Early work: the API is not stable. The design, as built and as it is changing, i
 
 ## Install
 
+Rally needs Racket 9.0 or later. On Linux it also needs GTK 4, which GNOME has; macOS and Windows need nothing more.
+
 ```sh
 raco pkg install --auto https://github.com/marctjones/rally.git
 ```
+
+That installs the `main` branch and builds the manual, which `raco docs rally` then opens. A program requires `rally`:
+
+```racket
+#lang racket/base
+(require rally)
+(void (open-window (column #:padding 12 (text "Hello")) #:title "Hello" #:width 300 #:height 200))
+(wait-for-windows)
+```
+
+`rally` is for an application. There are five more modules for particular work: `rally/editor` (editing text),
+`rally/draw` (what a canvas paints), `rally/element` (a new kind of element), `rally/test` (tests without a window) and
+`rally/description` (an interface sent as data). The manual has a section for each.
+
+Screen readers work on macOS as installed. On Linux and Windows they need a small library that is not shipped built
+yet: with Rust installed, run `cargo build --release` in `native/rally-accesskit` of the installed package
+(`raco pkg show rally` says where it is). Without it everything else works.
 
 To learn it, start with "Getting started" in the manual ([its source](scribblings/tutorial.scrbl)). It makes a small
 application in steps, whose programs are in [demo/tutorial](demo/tutorial), and has recipes for common tasks.
@@ -45,7 +64,7 @@ racket demo/editor.rkt README.md
 
 [demo/apps](demo/apps) holds small complete applications to use and to read: a file each, and
 [files.rkt](demo/apps/files.rkt) for what those with a document do to open and save it. In a program of your own, write
-`rally/signal` where they write `"../../signal.rkt"`.
+`rally` where they write `"../../main.rkt"`, and so on for the other public modules.
 
 ```sh
 racket demo/apps/notepad.rkt     # a text editor: files, find and replace, word wrap, zoom
