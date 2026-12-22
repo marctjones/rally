@@ -22,6 +22,11 @@
           [turns-open? (-> boolean?)]
           [give-turns (->* () (#:until (-> any/c) #:most (>=/c 0)) void?)]))
 
+;; A turn ends when the other threads all wait again. (sleep 0) would not do: with no thread ready to run it comes
+;; straight back, and the scheduler looks at whose sleep is over only as Racket code runs, which none does while the
+;; OS waits. So timers and sleeping threads stood still. A thread that never waits gets longest-turn.
+(define longest-turn 0.004)   ; seconds
+
 (define open? #f)
 (define (turns-open?) open?)
 
@@ -41,7 +46,7 @@
        (let leave () (when (in-atomic-mode?) (set! depth (add1 depth)) (end-atomic) (leave))))
      (lambda ()
        (let loop ()
-         (sleep 0)
+         (sync/timeout longest-turn (system-idle-evt))
          (unless (or (done?) (>= (current-inexact-monotonic-milliseconds) limit)) (loop))))
      (lambda ()
        (for ([_ (in-range depth)]) (start-atomic))
@@ -103,4 +108,18 @@
     (check-false inner))
   (test-case "a raise inside shuts it again"
     (check-exn exn:fail? (lambda () (call-dispatching (lambda () (error "boom")))))
-    (check-false (turns-open?)) (check-false (in-atomic-mode?))))
+    (check-false (turns-open?)) (check-false (in-atomic-mode?)))
+  (test-case "a thread that sleeps, and one that waits with a timeout, go on while the OS waits"
+    (define os-wait
+      (if (eq? (system-type 'os) 'windows)
+          (get-ffi-obj 'Sleep (ffi-lib "kernel32") (_fun _uint32 -> _void))
+          (let ([usleep (get-ffi-obj 'usleep #f (_fun _uint32 -> _int))]) (lambda (ms) (usleep (* 1000 ms))))))
+    (define-values (slept waited) (values 0 0))
+    (define c (make-custodian))
+    (parameterize ([current-custodian c])
+      (thread (lambda () (let loop () (sleep 0.01) (set! slept (add1 slept)) (loop))))
+      (thread (lambda () (let loop () (sync/timeout 0.02 never-evt) (set! waited (add1 waited)) (loop)))))
+    (call-dispatching (lambda () (for ([_ (in-range 60)]) (os-wait 8) (give-turns))))
+    (custodian-shutdown-all c)
+    (check-true (> slept 15) (format "~a sleeps of 10 ms in half a second" slept))
+    (check-true (> waited 8) (format "~a waits of 20 ms in half a second" waited))))

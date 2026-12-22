@@ -751,4 +751,6 @@
            choose-file! ask-choice!
            screens set-fullscreen! set-cursor!
            ;; the system answers at once
-           (lambda (on-text) (on-text (clipboard-text)))))
+           (lambda (on-text) (on-text (clipboard-text)))
+           ;; dragging to and from other applications: rally #16
+           (lambda (w data actions picture) #f) void))

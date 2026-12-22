@@ -607,4 +607,6 @@
            (lambda (gw shape)
              (unless (gwin-closed? gw)
                (call-as-atomic (lambda () (gtk_widget_set_cursor_from_name (gwin-area gw) (symbol->string shape))))))
-           request-clipboard-text!))
+           request-clipboard-text!
+           ;; dragging to and from other applications: rally #16
+           (lambda (gw data actions picture) #f) void))
