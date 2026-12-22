@@ -1427,7 +1427,8 @@ A theme may then hold functions, so it is no longer only data.
    value may say how it mixes with another.
 
 Beside them: a frame may become a few kept layers; each optional host service is a value with a headless stand-in
-(#38); input events say device and phase (#360). Composed controls and the command palette go to the kit (#362), which
+(#38); input events have room for device and phase, which is built (section 6), and hosts
+that say them (#360). Composed controls and the command palette go to the kit (#362), which
 uses only promised names; services with no window go to `rally-platform`; rich text with tables waits for Rackmac
 (#363).
 
