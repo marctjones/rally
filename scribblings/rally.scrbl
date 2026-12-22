@@ -1260,7 +1260,9 @@ kept
 @racket[text-commands] or a procedure, as its key would. The result is @racket[#f] when the command had nothing to do
 here.}
 @defproc[(text-view-dispatch! [view text-view?] [tr transaction?]) any]{Applies a transaction made from
-@racket[(text-view-document view)], as an edit of this view's.}
+@racket[(text-view-document view)], as an edit of this view's. When it sets a selection, the caret goes there and is
+scrolled into sight. When it sets none, as an edit by a program should not, the caret and the scroll stay with the
+characters they were at, and so they do when that edit is undone.}
 
 @subsection[#:tag "text-decorations"]{Decorating a text}
 @defmodule[rally/text-decoration]
