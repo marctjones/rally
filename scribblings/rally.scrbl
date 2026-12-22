@@ -99,7 +99,21 @@ marks it, and the thunk runs once, when something next needs the value.}
 A read-only signal of @racket[f] applied to the values of the @racket[s]s.}
 @defproc[(signal-observe! [s signal?] [f (-> any/c any/c)]) (-> void?)]{Calls @racket[f] with each
 new value of @racket[s]; the result stops observing. @racket[f] is called through the
-@tech{invoker}, so an observer that raises does not stop the others.}
+@tech{invoker}, so an observer that raises does not stop the others.
+
+An observation lasts until it is stopped. The program need keep neither @racket[s] nor the result: while a
+@racket[computed] signal is observed, the signals it read keep it, and so does each signal in between. A computed signal
+that nobody observes is kept only by the program, and is collected once the program lets go of it. An observation that
+is to end with a view goes in @racket[while-attached!].}
+@defproc[(signal-observe-weakly! [s signal?] [f (-> any/c any/c)]) (-> void?)]{Observes @racket[s] without keeping it, for
+a view that may be dropped without a word, as Rally's own elements do. The observation lasts while the program keeps the
+result or @racket[s].}
+
+@examples[#:eval ev
+(define document (signal "Untitled"))
+(void (signal-observe! (signal-map string-upcase document) displayln))
+(collect-garbage)
+(signal-set! document "letter")]
 
 @defform[(with-transaction body ...+)]{Runs the @racket[body]s so that observers see the signals
 they change only once, after the last one, in a consistent state.}
