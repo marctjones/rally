@@ -440,7 +440,8 @@
           (again (add1 n))]
          [else
           (define left (- tx 2))
-          (layout-child! layer (bc 0 (+ tw 4 pad-x) 0 (full-height el)))
+          ;; no further than where a press is on the scroll bar
+          (layout-child! layer (bc 0 (max 0 (min (+ tw 4 pad-x) (- (view-width el) scroll-bar-reach left))) 0 (full-height el)))
           (place-child! layer left 0)
           (for ([s (in-list now)] [e (in-list kids)])
             (define at (flow-shown-bounds s))

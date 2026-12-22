@@ -220,7 +220,8 @@ layout or input, is defined with @racket[define-element]; do that when no compos
                             (code:line #:merge-children? #t) (code:line #:exclude-children? #t)
                             (code:line #:out-of-flow? #t)
                             (code:line #:relayout-boundary? #t) (code:line #:repaint-boundary? #t)
-                            (code:line #:child-boundaries? #t)])]{
+                            (code:line #:child-boundaries? #t)
+                            (code:line #:damage-differences? #t)])]{
 Defines the constructor @racket[name], the predicate @racketidfont{name?} and the descriptor
 @racketidfont{name-type}. An element that shows text or rows must give @racket[#:semantics].
 
@@ -236,7 +237,13 @@ an element above it runs. A painter may therefore draw from its element's proper
 and from those of the elements above it. When it draws from anything else (a child's state, a value kept
 outside the tree), the code that changes that must call @racket[invalidate!] on the element.
 
-The last three declare a boundary (@secref["boundaries"]). @racket[#:relayout-boundary?] says the
+@racket[#:damage-differences?] is for a painter that draws many parts, such as the rows of a text. When the
+element is marked for paint, Rally runs the painter, compares what it draws with what it drew last, and repaints
+only where the two differ. Draw each part inside a clip of its own (@racket[call-with-clip]), since a part that
+holds text counts as all of the clip it is in. An image is compared by identity, so draw a new image and do not
+draw into one that was shown.
+
+@racket[#:relayout-boundary?], @racket[#:repaint-boundary?] and @racket[#:child-boundaries?] declare a boundary (@secref["boundaries"]). @racket[#:relayout-boundary?] says the
 element's size does not follow its content. @racket[#:repaint-boundary?] says it clips its children to
 its bounds, whatever its @racket[#:clip-children?] says. @racket[#:child-boundaries?] says it clips
 each child to that child's bounds. Most types declare nothing: an element laid out under tight

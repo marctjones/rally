@@ -43,7 +43,7 @@
           (inside (rect (min x0 x1) (min y0 y1) (abs (- x1 x0)) (abs (- y1 y0))) (add1 width) dx dy clip)]
          [(vector 'smoothing _) (list area)]   ; holds for all that is drawn after it
          [_ (list clip)]))))
-  (compare was now 0 0 area))
+  (remove-duplicates (compare was now 0 0 area)))
 
 ;; r grown by margin, for what a fill's or a pen's edge spreads, out to whole points and cut by clip: a list of one or none.
 (define (inside r margin dx dy clip)

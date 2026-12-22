@@ -377,3 +377,18 @@
   (define content ((semantics-text-runs (element-semantics el))))
   (check-equal? (text-content-caret content) 3)
   (check-equal? (string-append* (map text-run-text (text-content-runs content))) (doc-string el) "the runs are of the document alone"))
+
+(test-case "a wide element in a text that does not wrap ends at the scroll bar, which takes a press beside it"
+  (define pressed 0)
+  (define el (text-view (text-document lines) #:grow 1 #:wrap? #f
+                        #:decorations (decoration-set (list (virtual-text 0 (make-string 10 #\w))
+                                                            (virtual-text 0 (inline-view (inputs button-type #:key 'wide #:width 380 (inputs text-type "Wide") #:action (lambda () (set! pressed (add1 pressed))))) #:joins 'after)))))
+  (define hl (show el))
+  (define b (find-type el button-type))
+  (define at (element-absolute-bounds b))
+  (check-true (> (rect-right at) 398) (format "it reaches under the bar: ~a" at))
+  (define y (+ (rect-y at) (/ (rect-h at) 2)))
+  (for ([x (in-range 388 400)]) (headless-click! hl x y))
+  (check-equal? pressed 0)
+  (headless-click! hl 380 y)
+  (check-equal? pressed 1))
