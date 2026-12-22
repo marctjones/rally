@@ -542,6 +542,13 @@ read as it is at last, so a translator asks `items-index-after` where a changed 
 is. The list view brings a flat list's rows up to date by what changed: the row at the top stays there and the
 selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again. When the data
 says "read it all again" the list looks for the row that was at its top by its key and stays at it.
+
+Dragging rows (#247) is the application's to decide and the list's to locate. `#:drag-row` is asked what the
+row a press began on drags; `#:drop-row` is a `row-drop` whose `over` is asked whether a drop may go before, on
+or after a row, the list trying the likeliest place first and the others when that is refused, so one question
+serves a list that is put in order (no drop on a row) and a tree of folders (only on a row). The list draws the
+line or the frame and opens a closed branch a drag rests on. It moves no data itself: the drop handler changes
+the items, and the list follows as for any change.
 `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
 `grid-selection` and `cell-edit` values the view reports; it is to move to the same items (#110). A list's `#:row (item selected?)` gives a row's element (#137): the
 list makes the rows in view its children in its layout, keeps each under its row's key while the row shows, the item
@@ -639,13 +646,14 @@ Two threads therefore make AppKit calls, though never at the same moment. What m
 
 **Frame pacing.** `host/native/frame-clock.rkt` decides when a window that asked for a frame gets it: the first after a pause at
 once, the next at the display's tick, or after 100 ms when the display does not tick. On Windows an OS thread waits for the compositor
-(`DwmFlush`) and posts the tick as a message; Cocoa does not use the clock yet (#74).
+(`DwmFlush`) and posts the tick as a message. On macOS each window has a clock, and a display link of its view, which follows the
+display the window is on and is paused while no frame is wanted (macOS 14 and later; before, the clock goes by time) (#74).
 
 **Dialogs on Windows** are calls that return when the person has answered, so each runs on an OS thread of its own, which makes
 only foreign calls and posts a message at its end (`host/win32/dialogs.rkt`). Its COM calls, for the folder dialog, go through
 `host/win32/com.rkt`: `ffi/unsafe/com` keeps objects with custodians, which such a thread has not.
 
-Known gaps: frame pacing on Cocoa (#74); the Windows loops, dialogs and pacing above have not run on a Windows machine since they
+Known gaps: the Windows loops, dialogs and pacing above have not run on a Windows machine since they
 were rewritten (#54).
 
 **Packaged programs.** A program that uses Rally is packaged with `raco exe` and `raco distribute`
@@ -890,7 +898,9 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   passed (`change-rebase`). Reversing only the one step would not do: two steps that built on each other could then not
   be undone in both orders. So undoing all steps in any order gives exactly the start.
 - **Characters keep their identity in that pass.** Text that an undo puts back and a later step had taken out is the same
-  text, so an edit made inside it since keeps its place (`changes-compose-undo`). A change set therefore also
+  text, so an edit made inside it since keeps its place (`changes-compose-undo`). It is known by name and not by what
+  it says, since of two equal letters side by side the wrong one could come back (#258): the reverse of a deletion
+  names the characters it puts back, and the operations carry the names along. A change set therefore also
   remembers on which side of deleted text its insertion stands.
 - A new edit takes Redo away only from the queues that want it. For the others the undone steps are first put on the
   path as done and undone.
