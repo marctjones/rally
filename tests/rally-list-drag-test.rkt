@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Dragging a row of a list or a tree, and dropping before, on or after one (rally #247).
 (require rackunit racket/list
-         "../drag.rkt" "../element.rkt" "../geom.rkt" "../root.rkt" "../layout.rkt" "../items.rkt" "../item-source.rkt"
+         "../drag.rkt" "../element.rkt" "../geom.rkt" "../gfx.rkt" "../root.rkt" "../layout.rkt" "../items.rkt" "../item-source.rkt"
          "../elements/list-view.rkt" "../elements/text.rkt" "../elements/button.rkt" "../host/headless.rkt" "../theme/default.rkt"
          racket/class)
 
@@ -51,6 +51,26 @@
   (check-false (has-state? el 'drop-target) "a row the application refuses is no target")
   (check-equal? (root-cursor (headless-root hl)) 'not-allowed)
   (void (headless-up! hl 40 (mid-row 1))))
+
+;; rally #277
+(test-case "the mark of where a drop would go is above a row's own element, however opaque that is"
+  (define el
+    (list-view #:row-height 20 #:grow 1 #:source (list-source '(a b c))
+               #:row (lambda (item selected?) (column #:width 300 #:height 20 #:backdrop (lambda (el g w h) (fill-rect! g "white" 0 0 w h))))
+               #:drag-row (lambda (item) (drag (drag-data #:value item)))
+               #:drop-row (row-drop #:over (lambda (e item place) (and (not (eq? place 'on)) 'move)) #:on-drop void)))
+  (define hl (show el))
+  (define (at y) (define px (make-bytes 4)) (send (headless-bitmap hl) get-argb-pixels 200 y 1 1 px) (cdr (bytes->list px)))
+  (define white '(255 255 255))
+  (check-equal? (map at '(39 40 41)) (list white white white))
+  (drag! hl 40 (mid-row 0) 40 42 #:hold? #t)            ; to the top of c's row: between b and c
+  (check-false (equal? (at 39) white))
+  (check-equal? (at 39) (at 40) "a line 2 px high")
+  (check-equal? (at 42) white)
+  (headless-move! hl 40 22)                             ; and between a and b
+  (check-equal? (map at '(39 40)) (list white white) "it moved")
+  (check-false (equal? (at 20) white))
+  (void (headless-up! hl 40 22)))
 
 (test-case "a tree takes a drop on a folder, and a closed folder a drag rests on opens"
   (define kids (hasheq 'docs '(a.txt) 'src '(main.rkt)))

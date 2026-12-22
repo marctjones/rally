@@ -36,6 +36,7 @@
   [view-move (->* (text-view-state? position/c) (affinity/c #:extend? any/c #:goal-x (or/c #f real?)) text-view-state?)]
   [view-map (-> text-view-state? changes? text-view-state?)]
   [view-replace (->* (view-context? string?) (#:from position/c #:to position/c #:event symbol?) transaction?)]
+  [view-drop (->* (view-context? string? position/c) (#:moved (or/c #f (cons/c position/c position/c))) transaction?)]
   [view-scroll (-> text-view-state? text-flow? real? (>=/c 0) text-view-state?)]
   [view-rows (-> text-flow? (or/c #f (>/c 0)) (>/c 0))]
   [view-scroll-fraction (-> text-view-state? text-flow? (or/c #f (>/c 0)) (>/c 0) (real-in 0 1))]
@@ -228,7 +229,17 @@
 (define (view-replace c str #:from [from (view-selection-from (view-context-state c))] #:to [to (view-selection-to (view-context-state c))]
                       #:event [event 'typing])
   (make-transaction (with-view-selection c) #:changes (list (list from to str)) #:selection (selection-cursor (+ from (string-length str)))
-                    #:annotations (list (cons source-annotation 'person) (cons user-event-annotation event) (cons time-annotation (view-context-time c)))))
+                    #:annotations (signed c event)))
+(define (signed c event)
+  (list (cons source-annotation 'person) (cons user-event-annotation event) (cons time-annotation (view-context-time c))))
+;; The transaction that puts str in at pos and selects it. moved: the range it was dragged from, which goes in the same
+;; edit; pos is not inside it.
+(define (view-drop c str pos #:moved [moved #f])
+  (define at (if (and moved (>= pos (cdr moved))) (- pos (- (cdr moved) (car moved))) pos))
+  (make-transaction (with-view-selection c)
+                    #:changes (cons (list pos pos str) (if moved (list (list (car moved) (cdr moved) "")) '()))
+                    #:selection (selection-single at (+ at (string-length str)))
+                    #:annotations (signed c 'drop)))
 ;; The document with the view's own selection, which undo then brings back.
 (define (with-view-selection c)
   (define d (view-context-document c)) (define s (view-context-state c))

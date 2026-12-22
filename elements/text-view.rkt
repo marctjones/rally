@@ -30,11 +30,14 @@
 ;; An element in the text (inline-view in text-decoration.rkt) is a child of the view while its row is in view, or while
 ;; it has the focus. It is made from its inputs when its row first shows, and kept, with its state, when it scrolls away.
 ;; With a border in its look, as the style class 'field gives it, it is drawn as a box to type in: controls/text-area.rkt.
+;; A press on the selection drags its text once it moves (rally #248), and puts the caret there if it does not. Text
+;; dropped on the view goes in where the pointer is, as one edit; a text that is only read gives copies and takes none.
+;; #:drag and #:drop come first.
 ;; Tab is not used, so the focus can leave; a program editor binds it in its keymap.
 (require racket/class racket/contract/base (only-in racket/draw make-color) racket/list racket/math racket/string
          "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) "../text-lib.rkt"
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../pango-text.rkt"
-         "../controls/base.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt")
+         "../controls/base.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt")
 (define position/c exact-nonnegative-integer?)
 (provide text-view text-view-type
          (contract-out
@@ -80,6 +83,10 @@
      given]))
 (define (moved! el c)
   (put! el 'view (view-map (view el) c))
+  (define g (ref el 'dragged))
+  (when g
+    (define (to p side) (changes-map-pos c p #:side side))
+    (put! el 'dragged (struct-copy dragged g [from (to (dragged-from g) 'after)] [to (to (dragged-to g) 'before)])))
   (define s (ref el 'sources))
   (when s (put! el 'sources (cons (car s) (map-sources (cdr s) c)))))
 (define (map-sources sources c) (for/list ([s (in-list sources)]) (if (decoration-set? s) (decoration-set-map s c) s)))
@@ -235,7 +242,8 @@
         [(eq? r 'paste) (paste-clipboard! el (lambda (s) (dispatch! el (paste-transaction (context el) s)))) #t]
         [else (and r #t)]))
 (define (paste-transaction c s)
-  (view-replace c (regexp-replace* #rx"\r\n?" s "\n") #:event 'paste))
+  (view-replace c (line-breaks-of s) #:event 'paste))
+(define (line-breaks-of s) (regexp-replace* #rx"\r\n?" s "\n"))
 (define (text-view-run! el command)
   (define proc (if (symbol? command)
                    (hash-ref text-commands command (lambda () (raise-argument-error 'text-view-run! "the name of a text command" command)))
@@ -319,8 +327,12 @@
 (define (on-bar? el x)
   (and (if (bar-left? el) (< x scroll-bar-reach) (>= x (- (view-width el) scroll-bar-reach))) (bar-place el) #t))
 (define (on-pointer-down el e)
-  (claim-press! el)
-  (cond [(and (eq? (pointer-event-button e) 'left) (on-bar? el (event-x e)))
+  (define drags? (and (eq? (pointer-event-button e) 'left) (= (pointer-event-clicks e) 1) (not (mod? e 'shift))
+                      (drags-at? el (event-x e) (event-y e))))
+  (put! el 'pressed-on drags?)
+  (unless drags? (claim-press! el))
+  (cond [drags? (void)]
+        [(and (eq? (pointer-event-button e) 'left) (on-bar? el (event-x e)))
          (scroll-bar-press! el (bar-of el) (event-y e))]
         [else (text-down! el e)]))
 (define (text-down! el e)
@@ -373,7 +385,72 @@
     (drag-to! el p side)
     (put! el 'holding? #t)
     (element-wake! el hold-step (lambda (now) (hold! el now)) #:from now)))
-(define (drop! el) (for ([k '(drag held holding?)]) (put! el k #f)) (scroll-bar-release! el) (element-wake! el 0 #f))
+(define (let-go! el) (for ([k '(drag held holding? pressed-on)]) (put! el k #f)) (scroll-bar-release! el) (element-wake! el 0 #f))
+
+;; ---- dragging text ----------------------------------------------------------------------------------
+;; 'pressed-on, in the element's data: the button went down on the selection, and has not moved yet nor been let go.
+;; 'drop-at: where what is over the view would go, (cons position side).
+
+;; 'dragged: what is being dragged out, and where it is in the document; edits meanwhile move it (moved!).
+(struct dragged (data from to))
+
+(define (drags-at? el x y)
+  (define s (view el))
+  (and (element-enabled? el) (not (text-view-state-preedit s)) (< (view-selection-from s) (view-selection-to s))
+       (not (on-bar? el x)) (not (gutter-column el x))
+       (for/or ([r (in-list (range-bounds el (view-selection-from s) (view-selection-to s)))])
+         (and (<= (rect-x r) x (rect-right r)) (<= (rect-y r) y) (< y (rect-bottom r))))))
+(define (drag-of el x y)
+  (and (ref el 'pressed-on)
+       (let* ([s (view el)] [from (view-selection-from s)] [to (view-selection-to s)]
+              [data (drag-data #:text (text-ref-string (editor-state-text (text-view-document el)) from to))])
+         (put! el 'pressed-on #f)
+         (put! el 'dragged (dragged data from to))
+         (text-drag data #:actions (if (accepts? el (view-replace (context el) "" #:event 'drop)) '(move copy) '(copy))
+                    #:on-end (lambda (action) (dragged-away! el action))))))
+;; Whether the document would take tr: a text that is only read takes none, and its filters may refuse one.
+(define (accepts? el tr) (and (not (property el 'read-only?)) (state-filter (transaction-start tr) tr) #t))
+;; Elsewhere took it: what was moved goes, if it is still there as it was.
+(define (dragged-away! el action)
+  (define d (text-view-document el))   ; first, since it brings the range up to date
+  (define g (ref el 'dragged))
+  (put! el 'dragged #f)
+  (when (and g (eq? action 'move) (<= (dragged-from g) (dragged-to g))
+             (string=? (drag-data-text (dragged-data g)) (text-ref-string (editor-state-text d) (dragged-from g) (dragged-to g))))
+    (dispatch! el (view-replace (context el) "" #:from (dragged-from g) #:to (dragged-to g) #:event 'drop))))
+
+(define (set-drop-at! el at)
+  (unless (equal? at (ref el 'drop-at)) (put! el 'drop-at at) (invalidate! el '(paint))))
+;; What e's drop would do: (values action position side transaction). The transaction is #f when the drop leaves the text
+;; as it is, on the very text that is dragged. The action is #f when the view does not take it. That is known before the
+;; drop, since what a source is told was moved it deletes.
+(define (drop-of-event el e)
+  (define s (dropped-text (drop-event-data e)))
+  (define action (and s (not (text-view-state-preedit (view el))) (drop-event-action e)))
+  (cond
+    [(not action) (values #f #f #f #f)]
+    [else
+     (define-values (p side) (position-at el (drop-event-x e) (drop-event-y e)))
+     (define g (ref el 'dragged))
+     (define own (and g (eq? (dragged-data g) (drop-event-data e)) (cons (dragged-from g) (dragged-to g))))
+     (define moved (and own (eq? action 'move) own))
+     (define idle? (and own (if moved (<= (car own) p (cdr own)) (< (car own) p (cdr own)))))
+     (define tr (and (not idle?) (view-drop (context el) (line-breaks-of s) p #:moved moved)))
+     (if (if tr (accepts? el tr) (not (property el 'read-only?))) (values action p side tr) (values #f #f #f #f))]))
+(define (drop-of el)
+  (drop-target
+   #:over (lambda (e)
+            (define-values (action p side tr) (drop-of-event el e))
+            (set-drop-at! el (and tr (cons p side)))
+            action)
+   #:on-leave (lambda () (set-drop-at! el #f))
+   #:on-drop (lambda (e _action)
+               (define r (element-root-of el))
+               (when r (root-focus! r el))
+               (define-values (_a _p _s tr) (drop-of-event el e))
+               (define g (ref el 'dragged))
+               (when (and g (eq? (dragged-data g) (drop-event-data e))) (put! el 'dragged #f))   ; nothing is left for dragged-away!
+               (when tr (dispatch! el tr)))))
 
 ;; ---- the scroll bar -------------------------------------------------------------------------------
 
@@ -426,9 +503,14 @@
     [(pointer-move)
      (cond [(not (and on? (has-state? el 'pressed))) #f]
            [(scroll-bar-move! el (bar-of el) (event-y e)) #t]
+           [(ref el 'pressed-on) #t]
            [(ref el 'drag) (drag-at! el (event-x e) (event-y e)) #t]
            [else #f])]
-    [(pointer-up) (when (scroll-bar-dragged el) (invalidate! el '(paint))) (drop! el) #f]
+    [(pointer-up) (when (scroll-bar-dragged el) (invalidate! el '(paint))) 
+     (when (ref el 'pressed-on)
+       (define-values (p side) (position-at el (event-x e) (event-y e)))
+       (set-view! el (view-move (view el) p side)))
+     (let-go! el) #f]
     [(wheel)
      (define s (text-view-state-of el))
      (define moved (view-scroll s (flow-of el) (* wheel-step (wheel-event-dy e)) (view-height el)))
@@ -438,7 +520,7 @@
      #t]
     [(focus) (invalidate! el '(paint)) #f]
     [(blur)
-     (drop! el)
+     (let-go! el)
      (put! el 'view (struct-copy text-view-state (view el) [preedit #f]))
      (invalidate! el '(arrange paint)) #f]
     [else #f]))
@@ -567,6 +649,8 @@
   (define sel (look-ref (element-look el 'selection) 'background))
   (define caret-row (flow-row-at f (text-view-state-caret s) (text-view-state-affinity s)))
   (hash-remove! (element-data el) 'caret-rect)
+  (define drop-at (let ([at (ref el 'drop-at)]) (and at (<= (car at) (text-length (text-flow-text f))) at)))
+  (define drop-row (and drop-at (flow-row-at f (car drop-at) (cdr drop-at))))
   (define (paint-row r y)
     (define rh (flow-row-height r))
     (define line-ground (text-style-background (row-look-style (flow-row-look r))))
@@ -589,6 +673,8 @@
             (define at (flow-shown-bounds b))
             (when (for/or ([sp (in-list covered)]) (<= (car sp) (+ (rect-x at) 0.5) (+ (car sp) (cdr sp))))
               (fill-rect! g tint (+ x (rect-x at)) (+ y (rect-y at)) (rect-w at) (rect-h at)))))
+        (when (eq? r drop-row)
+          (fill-rect! g (look-ref look 'foreground) (floor (+ x (flow-caret-x f r (car drop-at) (cdr drop-at)))) (+ y 1) 1 (- rh 2)))
         (when (eq? r caret-row)
           (define cx (floor (+ x (flow-caret-x f r (text-view-state-caret s) (text-view-state-affinity s)))))
           (put! el 'caret-rect (rect cx y 1 rh))
@@ -704,9 +790,11 @@
   #:paint paint
   #:on-event on-event
   #:edits edits-of
+  #:drag drag-of
+  #:drop drop-of
   #:cursor (lambda (el x y)
              (cond [(ref el 'drag) 'text]            ; a selection being dragged, wherever it has got to
-                   [(or (scroll-bar-dragged el) (on-bar? el x) (gutter-column el x)) 'default]
+                   [(or (scroll-bar-dragged el) (on-bar? el x) (gutter-column el x) (drags-at? el x y)) 'default]
                    [else 'text]))
   #:focusable? #t
   #:relayout-boundary? #t

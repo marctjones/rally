@@ -10,7 +10,7 @@
 ;; longer. Two clips, or two translations, that are alike are compared by what is in them. An operation that does not
 ;; say where it draws (a text layout, a path) counts as all of the clip it is in, so a painter that gives each part its
 ;; own clip gets damage no larger than the parts that changed.
-(require racket/contract/base racket/list racket/match "../geom.rkt")
+(require racket/contract/base racket/list racket/match "../geom.rkt" (only-in "../paint.rkt" shadow-reach))
 (provide (contract-out [display-difference (-> list? list? rect? (listof rect?))]))
 
 (define (display-difference was now area)
@@ -26,6 +26,9 @@
       [((vector 'clip x y w h in-p) (vector 'clip x y w h in-q))
        (define inner (rect-intersect clip (rect (+ x dx) (+ y dy) w h)))
        (if (rect-empty? inner) '() (compare in-p in-q dx dy inner))]
+      [((vector 'opacity a x y w h in-p) (vector 'opacity a x y w h in-q))
+       (define inner (rect-intersect clip (rect (+ x dx) (+ y dy) w h)))
+       (if (rect-empty? inner) '() (compare in-p in-q dx dy inner))]
       [((vector 'translate x y in-p) (vector 'translate x y in-q)) (compare in-p in-q (+ dx x) (+ dy y) clip)]
       [(_ _) (if (same? p q) '() (places (list p q) dx dy clip))]))
   ;; where the operations draw
@@ -34,6 +37,10 @@
      (for/list ([op (in-list ops)])
        (match op
          [(vector 'clip x y w h _) (inside (rect x y w h) 0 dx dy clip)]
+         [(vector 'opacity _ x y w h _) (inside (rect x y w h) 1 dx dy clip)]
+         [(vector 'shadow shadows x y w h _)
+          (define-values (l t r b) (shadow-reach shadows))
+          (inside (rect (- x l) (- y t) (+ l w r) (+ t h b)) 1 dx dy clip)]
          [(vector 'translate x y inner) (places inner (+ dx x) (+ dy y) clip)]
          [(or (vector 'fill-rect _ x y w h) (vector 'fill-rounded-rect _ x y w h _) (vector 'image-scaled _ x y w h))
           (inside (rect x y w h) 1 dx dy clip)]
@@ -66,6 +73,7 @@
     [(_ _) #:when (eq? p q) #t]
     [((vector 'drawn a _) (vector 'drawn b _)) (equal? a b)]
     [((vector 'clip x y w h a) (vector 'clip x y w h b)) (same-list? a b)]
+    [((vector 'opacity o x y w h a) (vector 'opacity o x y w h b)) (same-list? a b)]
     [((vector 'translate x y a) (vector 'translate x y b)) (same-list? a b)]
     [(_ _) (equal? p q)]))
 (define (same-list? a b) (and (= (length a) (length b)) (andmap same? a b)))

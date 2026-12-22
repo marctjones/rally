@@ -112,14 +112,14 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `motion.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `private/style-names.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
+| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `paint.rkt`, `private/shadow-tile.rkt`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `private/style-names.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
-| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
+| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
-| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/` and `demo/apps/` |
+| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/`, `demo/apps/` and `demo/tutorial/` |
 
 Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt`,
 `info.rkt`, `test.rkt` and `live.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
@@ -288,7 +288,7 @@ one built-in that has a minimum; a wrapping panel would be another (#216). Panel
 and `grow`; start and end, so `'rtl` reverses a row) and `grid` (pixel, auto and fractional tracks).
 
 **Themes and element styles** (`theme.rkt`, `style.rkt`, `theme/`): a theme is an immutable value of colour
-roles, fonts, a type ramp, metrics, axes (scheme, density, OS, reduced motion, primary modifier, dialog button
+roles, effects, fonts, a type ramp, metrics, axes (scheme, density, OS, reduced motion, primary modifier, dialog button
 order) and one element style per element type. An element style is an ordered list of rules; a rule matches on
 states, part and style class only, and the last match wins. `resolve-look` is pure and memoised, so elements in
 one state share one map. Lookup never walks to another element type. The default theme is Fluent-inspired, with
@@ -296,6 +296,36 @@ tokens imported from a pinned Avalonia release by `tools/import-fluent-tokens.rk
 `tools/import-fluent-icons.rkt`; licences are in `THIRD-PARTY-NOTICES.md`. Rules are written with `element-style` or
 `define-element-style`, which check state, property and theme names at expansion; `rule*` builds one at run time,
 unchecked. Gap: a theme's axes and roles have no schema (#33).
+
+**Paints, shadows and opacity** (`paint.rkt`, #21, #260, #261). A paint is a colour or a gradient, and a shadow is
+CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whose colours may be roles.
+
+- A theme names them as its *effects* (`make-theme`'s `#:effects`); `theme-value` turns a name, or a value with roles in
+  it, into what is drawn. A background and a border take any paint. Text, icons and single lines stay one colour.
+- A gradient runs over the box of its shape, or over a number of pixels from one edge, so that the shade along the
+  bottom of a button is the same at every size.
+- `shadow`, `shadow-radius` and `opacity` are properties of every element, so an element style can set them by state, and an
+  application can on anything. A shadow follows the type's `#:outline`, which a button's focus margin is outside of.
+- A shadow is a rounded box blurred three times by a box blur, which is near a Gaussian. What is between the corners is
+  the same all along, so one small image, kept by its blur, corners and colour, is drawn as nine pieces at any size: a menu
+  that grows a row blurs nothing. A menu's shadow of 220 by 300 takes 2 ms at 2x, and the blur 10 ms, once.
+- `opacity` is of a group: the subtree is drawn on an image of its own and laid down once, so what overlaps in it does not
+  show through. That costs an image as large as what is repainted, about 5 ms for 220 by 300 at 2x and 60 for a window:
+  it is for a part of a window, not for all of one.
+- A shadow is outside its element's bounds, which is all that damage knew. The root keeps the few elements that have a
+  shadow or are not opaque in a table. When one changes, moves, comes or goes, by itself or with what holds it, its shadow's extent is
+  damage too, cut by whatever clips the element; and a paint goes into an element whose shadows meet the damage though its
+  bounds do not. A window with none pays for an empty table. `tests/rally-effects-test.rkt` makes random changes and
+  compares each frame with one painted whole.
+- A type whose painter draws outside its bounds says how far with `#:overflow`, by its state and style (a ring round what
+  has the focus, #272). The same table holds it, so damage, a repaint boundary's clip and a group take it in.
+- A recorded list has both as operations (`shadow` and `opacity`), so a later backend draws them its own way.
+- High contrast has no shadow and plain outlines, by its effects and not by a test in a painter. The default theme uses
+  them lightly: an outline for buttons, a shadow for menus, lists in popups and tooltips. One rule in a theme turns a
+  popup's shadow off, for when a system's window throws its own (#253).
+- A transition may cover them ("Motion" below). A gradient is in the look a painter reads, like any colour. The root draws
+  shadows and opacity itself, so it moves them itself, with the same step (`private/on-the-way.rkt`), and runs no painter
+  for it.
 
 **Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `key-event`,
 `focus-event`, `text-event` (an input method's composition or commit), `edit-event` (Copy, Paste, Undo and the like,
@@ -362,6 +392,9 @@ part copied, because Cairo holds a cut line to extents that leave out the letter
 `root-paint!` lays the ground of each damaged rectangle as it paints it, since two may overlap. What is left is a shade
 in a slanted edge's pixels at the clip, which is how Cairo reckons them.
 
+An element draws below its children. A type may also draw above them (`#:paint-over`, #277), for what they must not cover: a
+list's mark of where a drop would go. That is a second list, made by the same run, compared and replayed like the first.
+
 `tests/rally-damage-difference-test.rkt` compares the window with one painted whole after each kind of change, and
 `tests/rally-replay-check-test.rkt`
 runs the other headless suites and, after every paint, compares each list kept in the window with what its painter
@@ -424,7 +457,7 @@ what opens, progress. Hover and press answer at once. Other frameworks' motion i
 - **At once** are: the first showing, a new theme, a theme with `reduced-motion?` (every duration is 0), and a root whose
   clock is `#f`, which is the headless host's default. A test that looks at motion gives a clock and sets it.
 - **A turn on the way** starts from what is on the screen and takes the whole time.
-- **What moves.** Numbers and colours, colours by their alpha so that one that fades keeps its hue. What cannot be mixed, such as
+- **What moves.** Numbers, colours, gradients that run the same way, and shadows (`interpolate`), colours by their alpha so that one that fades keeps its hue. What cannot be mixed, such as
   a font, changes at once. For a value that no style property says, `motion-value` (a switch's knob) and `motion-phase` (a busy
   progress bar). A value that changes sizes marks `measure`, so `reveal` lays out its surroundings each
   frame; its content keeps its size and only changes place.
@@ -777,6 +810,10 @@ runs without a screen reader's support and `accesskit-available?` says why.
   680 and 950 before, macOS, 2026-12-21).
 - `tests/rally-manual-test.rkt` resolves both manuals together and fails when one names a binding of Rally's that
   neither documents, so a new public name used in the prose gets its entry in the same commit.
+- The manual's tutorial (`scribblings/tutorial.scrbl`, #256) shows the programs in `demo/tutorial/` from their files
+  (`scribblings/program.rkt`), and `tests/rally-tutorial-test.rkt` uses each as a person would. The recipes are examples that run when
+  the manual is made. The programs name modules by relative path, and the one function `shown-path` writes them as a reader requires
+  them, so moving a module (#29) changes its path in the programs and nothing in the prose.
 - Everything runs headless; CI and agents never need a window. `raco test tests` (Linux: `xvfb-run -a raco test
   tests`). The full suite runs on the owner's laptop against `develop`, not on GitHub's runners.
 - Pixels are asserted with probes and contrast checks, never golden images. Structure is asserted on layout, the

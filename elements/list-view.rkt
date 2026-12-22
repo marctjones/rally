@@ -139,6 +139,7 @@
 (define (changed! el changes)
   (define data (element-data el))
   (hash-remove! data 'extents) (hash-remove! data 'ordinals)
+  (hash-remove! data 'chosen-range)
   ;; an item that changed inside is the same item: its row's element is made again
   (define updated
     (let loop ([cs changes] [acc '()])
@@ -516,7 +517,30 @@
     (define key (key-at el i)) (define keys (property el 'selected-keys))
     (hash-set! (element-data el) 'anchor key)
     (set-keys! el (if (set-member? keys key) (set-remove keys key) (set-add keys key)))))
-;; The rows from the anchor to row i are the chosen: read from those rows, so the cost is the range's length.
+;; The rows from one to another, both among them, are the chosen. 'chosen-range in the element's data remembers which
+;; rows, by their places, the last such set was made of. While those rows and that set are still the list's, the next
+;; set is made from it by the rows that join and leave, so that Shift with an arrow costs one row however many are
+;; chosen (rally #328).
+(define (choose-between! el one other)
+  (define lo (min one other)) (define hi (add1 (max one other)))
+  (define rs (list-view-rows el)) (define s (src el))
+  (define (add keys from to)
+    (for*/fold ([keys keys]) ([j (in-range from to)] [r (in-value (rows-ref rs j))] [it (in-value (source-row-item r))]
+                              #:when (and (source-enabled? s it) (not (source-separator? s it))))
+      (set-add keys (source-row-key r))))
+  (define (take-away keys from to) (for/fold ([keys keys]) ([j (in-range from to)]) (set-remove keys (source-row-key (rows-ref rs j)))))
+  (define was (hash-ref (element-data el) 'chosen-range #f))
+  (define keys
+    (cond
+      [(and was (eq? (chosen-range-rows was) rs) (eq? (chosen-range-keys was) (property el 'selected-keys))
+            (< lo (chosen-range-hi was)) (< (chosen-range-lo was) hi))      ; they share a row
+       (define lo0 (chosen-range-lo was)) (define hi0 (chosen-range-hi was))
+       (add (add (take-away (take-away (chosen-range-keys was) lo0 lo) hi hi0) lo lo0) hi0 hi)]
+      [else (add (set) lo hi)]))
+  (hash-set! (element-data el) 'chosen-range (chosen-range rs keys lo hi))
+  (set-keys! el keys))
+(struct chosen-range (rows keys lo hi))   ; from lo up to but not hi
+;; Chooses the rows from the anchor to row i.
 ;; (With no anchor yet, or one whose row has gone, the range is from the current row.)
 (define (choose-to! el i)
   (define anchor (or (let ([k (hash-ref (element-data el) 'anchor #f)]) (and k (rows-index (list-view-rows el) k)))
@@ -526,9 +550,10 @@
   (cond
     [(not anchor) (choose-only! el i)]
     [else
-     (set-keys! el (for/set ([j (in-range (min anchor i) (add1 (max anchor i)))] #:when (can-choose? el j)) (key-at el j)))]))
+     (choose-between! el anchor i)]))
 (define (choose-all! el)
-  (set-keys! el (for/set ([j (in-range (n-rows el))] #:when (can-choose? el j)) (key-at el j))))
+  (define n (n-rows el))
+  (if (zero? n) (set-keys! el (set)) (choose-between! el 0 (sub1 n))))
 
 (define (select-index! el i #:choose [choose 'only])
   (when (many? el)
@@ -929,14 +954,19 @@
                       (invoke-callback (row-drop-on-drop d) e action
                                        (and (car at) (source-row-item (rows-ref (list-view-rows el) (car at)))) (cadr at)))))))
 
-;; The mark of where a drop would go: a line between rows, from the row's indent, or a frame round the row.
-(define (paint-drop-mark! el g w looks)
-  (define at (hash-ref (element-data el) 'drop-at #f))
+;; The mark of where a drop would go, above the rows' own elements: a line between rows, from the row's indent, or a
+;; frame round the row, cut below the headings.
+(define (paint-drop-mark el g w h)
+  (define at (element-datum el 'drop-at #f))
+  (when at
+    (define color (look-ref (element-look el 'indicator) 'background (look-ref (element-look el) 'foreground)))
+    (define top (header-h el))
+    (if (car at)
+        (call-with-clip g 0 top w (max 0 (- h top)) (lambda () (mark-row el g w at color)))
+        (stroke-rounded-rect! g color 2 3 3 (- w 6) (- h 6) 4))))
+(define (mark-row el g w at color)
   (define rs (list-view-rows el))
-  (define color (look-ref (hash-ref looks 'indicator) 'background (look-ref (hash-ref looks 'look) 'foreground)))
   (cond
-    [(not at) (void)]
-    [(not (car at)) (stroke-rounded-rect! g color 2 3 3 (- w 6) (- (rect-h (element-bounds el)) 6) 4)]
     [(and (< (car at) (rows-count rs)) (< (caddr at) (rows-count rs)))
      (define rr (row-rect el (caddr at)))
      (define x0 (+ 4 (* indent (source-row-depth (rows-ref rs (car at))))))
@@ -1280,6 +1310,7 @@
   #:intrinsic intrinsic
   #:layout layout
   #:paint paint
+  #:paint-over paint-drop-mark
   #:drag drag-at
   #:drop drop-of
   #:on-event on-event

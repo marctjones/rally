@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Popups that reach past the window's edge (rally #253), over the test backend with popups of its own: which overlays get
 ;; one, where it goes, what is painted in it and in the window, that the pointer over it is the window's, and when it closes.
-(require rackunit racket/list racket/class
+(require rackunit racket/list racket/class (only-in racket/math exact-floor)
          "../action.rkt" "../signal.rkt" "../geom.rkt" "../drag.rkt" "../element.rkt" "../layout.rkt" "../root.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../controls/choice.rkt" "../elements/popup.rkt" "../elements/text-field.rkt" "../elements/text.rkt" "../elements/signal-view.rkt"
          "../theme/default.rkt"
@@ -243,3 +243,20 @@
   (check-equal? (drag-data-text (cadr (ctl 'dragged-out))) "pear")
   (ctl 'post! (host-drag-ended h #f)) (drain! b)
   (native-window-close! nw))
+
+(test-case "an overlay throws its shadow in the window, and none in a popup, which would cut it off (#330)"
+  ;; how much ink a note with nothing but its shadow puts on its own corner, in the window or in a popup
+  (define (corner y)
+    (define note (column #:shadow 'shadow-flyout #:width 80 #:height 40))
+    (define-values (b ctl nw h) (fixture (column #:grow 1 (text "x")) #:h 150))
+    (root-open-overlay! (native-window-root nw) note #:anchor (rect 40 y 0 0) #:placement 'pointer)
+    (drain! b)
+    (define pop (ctl 'popups h))
+    (define bm (car (last (ctl 'presents (if (pair? pop) (car pop) h)))))
+    (define at (bounds-of note))
+    (define px (make-bytes 4))
+    (send bm get-argb-pixels (if (pair? pop) 40 (exact-floor (+ (car at) 40))) (if (pair? pop) 39 (exact-floor (+ (cadr at) 39))) 1 1 px)
+    (native-window-close! nw)
+    (list (pair? pop) (if (pair? pop) (positive? (bytes-ref px 0)) (< (bytes-ref px 1) 235))))
+  (check-equal? (corner 40) '(#f #t))
+  (check-equal? (corner 140) '(#t #f)))

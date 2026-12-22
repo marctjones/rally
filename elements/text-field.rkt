@@ -26,6 +26,9 @@
 ;; Keys: typing, Backspace and Delete (with Alt, by word), Left and Right (as drawn or in reading order,
 ;; text-layout.rkt's current-caret-order; with Alt, by word; with Shift, extending), Home and End, the shortcut modifier (Command on macOS, Control elsewhere) with
 ;; A, C, X, V, Z and Shift-Z. Enter calls on-enter. The pointer places the caret; a drag selects.
+;; A second click selects the word, a third all of the text, and a drag then goes by words (rally #326).
+;; A press on the selection drags its text once it moves (rally #248), and puts the caret there if it does not; a password
+;; is not dragged. Text dropped on the field goes in where the pointer is, as one edit. #:drag and #:drop come first.
 ;; A right press, on the selection or off it, opens a menu of the editing commands (edit-menu.rkt); #:context-menu gives
 ;; another, and #f none.
 ;; #:suggestions is a list-view that a popup of the kind 'suggestions shows while the field is typed in, as
@@ -37,10 +40,10 @@
 ;; the selection and underlined, with the caret at its selected part, until it is committed (inserted
 ;; as one edit) or emptied. The painter keeps the caret's rectangle under 'caret-rect in the
 ;; element's data, where the host finds it for the candidate window (root.rkt's root-caret-rect).
-(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../signal.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt"
+(require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../signal.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt"
          (only-in "../keys.rkt" default-text-keymap keymap-lookup)
          "../field-model.rkt" "../text-layout.rkt" "../pango-text.rkt"
-         (only-in "../text-lib.rkt" grapheme-next grapheme-previous)
+         (only-in "../text-lib.rkt" grapheme-next grapheme-previous editor-state-text) (only-in "../text-view-state.rkt" word-range)
          (only-in "../action.rkt" edit/c) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../look.rkt" focus-margin box-pad-x text-pad-y)
          "../controls/base.rkt")
 (provide (rename-out [make-text-field text-field]) text-field-type text-field?
@@ -312,12 +315,13 @@
 (define (position-at el x)
   (define l (lay (shown-text el (field-text (state el))) (font el)))
   (text-layout-hit l (- x focus-margin box-pad-x (origin l (scroll-of el) (inner-w el))) 0))
-;; Whether x is on the selection as it is drawn, which may be in two pieces.
+;; Whether x is on the selection as it was last drawn, which may be in two pieces. A field that had not the keyboard
+;; showed none, though a press has given it the keyboard by the time it asks.
 (define (on-selection? el x)
   (define-values (from to) (field-range (state el)))
   (define l (lay (shown-text el (field-text (state el))) (font el)))
   (define tx (- x focus-margin box-pad-x (origin l (scroll-of el) (inner-w el))))
-  (and (< from to) (for/or ([s (in-list (text-layout-selection l from to))]) (<= (rect-x s) tx (rect-right s)))))
+  (and (< from to) (hash-ref (element-data el) 'selection-drawn? #f) (for/or ([s (in-list (text-layout-selection l from to))]) (<= (rect-x s) tx (rect-right s)))))
 ;; Its own menu: a password can be put in, but not taken out.
 (define (own-menu el) (edit-menu #:commands (if (property el 'obscured?) '(paste select-all) edit-commands)))
 
@@ -325,6 +329,100 @@
 (define (place-at! el x extend?)
   (define-values (pos side) (position-at el x))
   (update! el (field-place (state el) pos #:extend? extend?) side))
+
+;; What the nth click at position p selects: nothing, the word, all of the text. The words of a password are not shown
+;; by what is selected either.
+(define (unit-at el p n)
+  (define all (string-length (text-field-text el)))
+  (cond [(= n 1) (values p p)]
+        [(or (>= n 3) (property el 'obscured?)) (values 0 all)]
+        [else (word-range (editor-state-text (state el)) p)]))
+;; A press selects such a unit, and 'press in the element's data is (list n from to) until the button is let go; the
+;; pointer, as it moves, extends the selection from that unit to the one it is over.
+(define (press-at! el x clicks)
+  (define n (min 3 clicks))
+  (define-values (p side) (position-at el x))
+  (define-values (from to) (unit-at el p n))
+  (hash-set! (element-data el) 'press (list n from to))
+  (if (= n 1) (update! el (field-place (state el) p) side) (select! el from to)))
+(define (extend-to! el x)
+  (define press (hash-ref (element-data el) 'press #f))
+  (define-values (n a b) (if press (apply values press) (values 1 #f #f)))
+  (cond
+    [(= n 1) (place-at! el x #t)]
+    [else
+     (define-values (p _side) (position-at el x))
+     (define-values (from to) (unit-at el p n))
+     (if (< from a) (select! el b from) (select! el a (max to b)))]))
+(define (select! el anchor caret) (update! el (field-place (field-place (state el) anchor) caret #:extend? #t)))
+
+;; ---- dragging text ----------------------------------------------------------------------------------
+;; 'pressed-on, in the element's data: the button went down on the selection, and has not moved yet nor been let go.
+;; 'dragged: what is being dragged out, (vector data text from to), with the field's text as it was then.
+;; 'drop-at: where what is over the field would go, (cons position side).
+
+(define (drags-at? el x)
+  (and (element-enabled? el) (not (property el 'obscured?)) (not (composition el)) (on-selection? el x)))
+(define (drag-of el x y)
+  (define d (element-data el))
+  (and (hash-ref d 'pressed-on #f)
+       (let* ([st (state el)] [data (drag-data #:text (field-selected-text st))])
+         (define-values (from to) (field-range st))
+         (hash-remove! d 'pressed-on)
+         (hash-set! d 'dragged (vector data (field-text st) from to))
+         (text-drag data #:actions '(move copy) #:on-end (lambda (action) (dragged-away! el action))))))
+;; Elsewhere took it: what was moved goes, if the text is still the one it was dragged from.
+(define (dragged-away! el action)
+  (define was (dragged el))
+  (hash-remove! (element-data el) 'dragged)
+  (when (and was (eq? action 'move))
+    (define-values (from to) (values (vector-ref was 2) (vector-ref was 3)))
+    (update! el (field-delete (field-place (field-place (state el) from) to #:extend? #t) 'back)))
+  ;; what the field put off when it was left
+  (unless (has-state? el 'focused) (settle! el) (hash-remove! (element-data el) 'scroll) (invalidate! el '(paint))))
+(define (dragged el)
+  (define was (hash-ref (element-data el) 'dragged #f))
+  (and was (string=? (vector-ref was 1) (text-field-text el)) was))
+
+(define (set-drop-at! el at)
+  (unless (equal? at (hash-ref (element-data el) 'drop-at #f))
+    (if at (hash-set! (element-data el) 'drop-at at) (hash-remove! (element-data el) 'drop-at))
+    (invalidate! el '(paint))))
+;; Where e's text would go: (values position side moved), moved the range that goes from this same field. The position is
+;; #f when a drop there leaves the text as it is: on the very text that is dragged.
+(define (drop-place el e action)
+  (define-values (p side) (position-at el (drop-event-x e)))
+  (define was (dragged el))
+  (define own (and was (eq? (vector-ref was 0) (drop-event-data e)) (cons (vector-ref was 2) (vector-ref was 3))))
+  (define moved (and own (eq? action 'move) own))
+  (values (and (not (and own (if moved (<= (car own) p (cdr own)) (< (car own) p (cdr own))))) p) side moved))
+(define (drop-of el)
+  (drop-target
+   #:over (lambda (e)
+            (define action (and (dropped-text (drop-event-data e)) (not (composition el)) (drop-event-action e)))
+            (define-values (p side _moved) (if action (drop-place el e action) (values #f #f #f)))
+            (set-drop-at! el (and p (cons p side)))
+            action)
+   #:on-leave (lambda () (set-drop-at! el #f))
+   #:on-drop (lambda (e action)
+               (define-values (p _side moved) (drop-place el e action))
+               (define own? (let ([was (dragged el)]) (and was (eq? (vector-ref was 0) (drop-event-data e)))))
+               (when own? (hash-remove! (element-data el) 'dragged))   ; nothing is left for dragged-away!
+               (define r (element-root-of el))
+               (when r (root-focus! r el))
+               (when p
+                 (update! el (field-drop (state el) (dropped-text (drop-event-data e)) (min p (string-length (text-field-text el)))
+                                         #:moved moved #:line-breaks (property el 'line-breaks)))))))
+
+;; A sideways step of the wheel, which a drag held at the field's edge takes too: a line too long for the box moves.
+;; #f when it cannot.
+(define (scroll-sideways! el steps)
+  (define l (lay (shown-text el (text-field-text el)) (font el)))
+  (define hidden (- (text-layout-width l) (inner-w el)))
+  (define now (- (origin l (scroll-of el) (inner-w el))))
+  (define next (max 0 (min hidden (+ now (* steps wheel-step)))))
+  (and (> hidden 0) (not (= next now))
+       (begin (hash-set! (element-data el) 'scroll next) (invalidate! el '(paint accessibility)) #t)))
 
 ;; One key on a field state, for any element that edits a line of text (this field, a grid's cell
 ;; editor): the next state, #t when the key was used with no change of state (a copy), 'paste when the
@@ -421,16 +519,29 @@
     [(compose commit) (and (element-enabled? el) (on-text el e))]
     [(copy cut paste select-all undo redo) (and (element-enabled? el) (on-edit el e))]
     [(pointer-down)
-     (claim-press! el)
-     ;; the other button keeps a selection it is pressed on, for the menu about it
-     (unless (and (eq? (pointer-event-button e) 'right) (on-selection? el (event-x e)))
-       (place-at! el (event-x e) (mod? e 'shift)))
+     (hash-remove! (element-data el) 'pressed-on)
+     (hash-remove! (element-data el) 'press)
+     (cond
+       [(and (eq? (pointer-event-button e) 'left) (= (pointer-event-clicks e) 1) (not (mod? e 'shift)) (drags-at? el (event-x e)))
+        (hash-set! (element-data el) 'pressed-on #t)]
+       [else
+        (claim-press! el)
+        ;; the other button keeps a selection it is pressed on, for the menu about it
+        (unless (and (eq? (pointer-event-button e) 'right) (on-selection? el (event-x e)))
+          (if (mod? e 'shift) (place-at! el (event-x e) #t) (press-at! el (event-x e) (pointer-event-clicks e))))])
      #t]
     [(pointer-move)
-     (cond [(has-state? el 'pressed) (place-at! el (event-x e) #t) #t]
-           [else #f])]
+     (cond [(not (has-state? el 'pressed)) #f]
+           [else (unless (hash-ref (element-data el) 'pressed-on #f) (extend-to! el (event-x e))) #t])]
+    [(pointer-up)
+     (when (hash-ref (element-data el) 'pressed-on #f)
+       (hash-remove! (element-data el) 'pressed-on)
+       (place-at! el (event-x e) #f))
+     #f]
+    [(wheel) (and (not (zero? (wheel-event-dx e))) (scroll-sideways! el (wheel-event-dx e)))]
     ;; the menu about the field takes the keys for a while: the field is not left
-    [(blur) (unless (has-state? el 'menu) (settle! el) (hash-remove! (element-data el) 'scroll))
+    ;; nor is one whose text is on its way elsewhere, which the text it was dragged from has to wait for
+    [(blur) (unless (or (has-state? el 'menu) (hash-ref (element-data el) 'dragged #f)) (settle! el) (hash-remove! (element-data el) 'scroll))
             (hash-remove! (element-data el) 'composition)
             (invalidate! el '(paint)) #f]
     [else #f]))
@@ -497,6 +608,9 @@
                               [context-menu own-menu #:contract (or/c #f list? (takes/c (-> (or/c #f list? element?))) (takes/c (-> element? (or/c #f list? element?))))]))
   #:content 'value
   #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x) (* 2 focus-margin)) (+ (hash-ref (element-look el) 'control-height) (* 2 focus-margin))))
+  #:outline (lambda (el w h)
+              (define box-height (look-ref (element-look el) 'control-height 22))
+              (rect focus-margin (floor (/ (- h box-height) 2)) (max 0 (- w (* 2 focus-margin))) box-height))
   #:paint (lambda (el g w h)
             (define st (state el))
             (define-values (from to) (field-range st))
@@ -517,9 +631,20 @@
                  (draw-text-input* g w h (shown-text el (field-text st)) (scroll-of el) from to (field-caret st)
                                    (element-look el) (element-look el 'selection) (element-look el 'placeholder)
                                    #:placeholder (property el 'placeholder) #:focused? focused? #:affinity (affinity-of el))]))
+            (hash-set! (element-data el) 'selection-drawn? (and focused? (not c) (< from to)))
+            (define at (hash-ref (element-data el) 'drop-at #f))
+            (when at
+              (define l (lay (shown-text el (field-text st)) (font el)))
+              (define x (+ focus-margin box-pad-x (origin l (scroll-of el) (inner-w el)) (rect-x (text-layout-caret l (min (car at) (string-length (field-text st))) (cdr at)))))
+              (fill-rect! g (look-ref (element-look el) 'foreground) (floor (max (+ focus-margin box-pad-x) (min x (+ focus-margin box-pad-x (inner-w el)))))
+                          (rect-y caret-rect) 1 (rect-h caret-rect)))
             (hash-set! (element-data el) 'caret-rect caret-rect))
   #:on-event on-event
-  #:cursor (lambda (el x y) 'text)
+  #:cursor (lambda (el x y)
+             (define pressed-on? (hash-ref (element-data el) 'pressed-on #f))
+             (if (or pressed-on? (and (not (has-state? el 'pressed)) (drags-at? el x))) 'default 'text))
+  #:drag drag-of
+  #:drop drop-of
   #:states (lambda (el) (if (text-field-problem el) '(invalid) '()))
   #:active-row (lambda (el) (let ([s (open-suggestions el)]) (and s (property s 'selected) (focus-in s))))
   #:edits (lambda (el) (cond [(not (element-enabled? el)) (hasheq)]

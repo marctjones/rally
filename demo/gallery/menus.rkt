@@ -225,7 +225,7 @@
                   (expect "there" (length (overlay-rects hl)) 1)
                   (headless-click! hl x y)
                   (expect "gone" (overlay-rects hl) '()))))
-        #:gaps (list (gap 21 "Shadows") (gap 253 "Popups that reach outside the window")
+        #:gaps (list (gap 253 "Popups that reach outside the window")
                      (gap 67 "What is open keeps its size when the window moves to a screen of another scale"))))
 
 (define menu-pages (list menus popups))

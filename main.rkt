@@ -3,6 +3,7 @@
 ;; racket/draw, so it runs on Cairo today and on any backend racket/draw gains.
 ;;
 ;;   gfx.rkt          the drawing layer: stateless fills, strokes, paths, images, clips, text
+;;   paint.rkt        gradients and shadows, as values
 ;;   color.rkt        colours as numbers: "#AARRGGBB", compositing, accent shades, WCAG contrast
 ;;   fonts.rkt        the bundled Inter, registered for this process
 ;;   icon.rkt         Fluent UI System Icons (a subset, icons/fluent.rkt), drawn as paths
@@ -18,5 +19,5 @@
 ;;   layout.rkt, elements/, controls/, theme/default.rkt, style.rkt, view.rkt   what a window is made of
 ;;   accessibility.rkt, input.rkt, root.rkt, host/headless.rkt   the tree as read, events, frames, tests
 ;;   host/window.rkt  windows, on the operating system's own host
-(require "gfx.rkt" "color.rkt" "icon.rkt" "theme.rkt" "look.rkt" "field-model.rkt")
-(provide (all-from-out "gfx.rkt" "color.rkt" "icon.rkt" "theme.rkt" "look.rkt" "field-model.rkt"))
+(require "gfx.rkt" "color.rkt" "paint.rkt" "icon.rkt" "theme.rkt" "look.rkt" "field-model.rkt")
+(provide (all-from-out "gfx.rkt" "color.rkt" "paint.rkt" "icon.rkt" "theme.rkt" "look.rkt" "field-model.rkt"))
