@@ -72,8 +72,7 @@
 ;;   frame-kinds                         what window-present! and present! can show besides a frame of pixels in memory, the best
 ;;                                       first, by the names of frame-kind (private/drawing-backend.rkt)
 ;;   (start!)  (event-evt) -> evt  (pump!) -> (listof host-event)
-;;   (set-clipboard-text! s)
-;;   (request-clipboard-text! on-text)   the only way to read it (rally #61)
+;;   the clipboard is a service: a clipboard.rkt clipboard in services (rally #43, #61)
 ;;   (choose-file! h mode title directory name filters multiple? token)
 ;;       an open or save dialog that does not block: mode 'open or 'save; title, directory, name
 ;;       strings or #f; filters (listof (list label (listof glob))), e.g. '(("Markdown" ("*.md")));
@@ -204,12 +203,10 @@
                  open-window window-present! window-size window-scale window-set-title! window-close!
                  window-request-frame! window-set-input-rect! window-set-input-enabled!
                  window-set-menu-bar! window-attach-accessibility!
-                 set-clipboard-text! appearance choose-file! ask-choice!
+                 appearance choose-file! ask-choice!
                  ;; appended (positional): full screen and displays
                  screens window-set-fullscreen!
                  window-set-cursor!
-                 ;; (request-clipboard-text! on-text): calls on-text once, at once or later from a pump
-                 request-clipboard-text!
                  window-placement window-to-front!
                  window-begin-drag! window-answer-drag!
                  popups   ; a popup-surfaces, or #f
@@ -286,7 +283,6 @@
      [window-set-input-enabled! (-> any/c boolean? any)]
      [window-set-menu-bar! (-> any/c (or/c #f menu-bar*?) any)]
      [window-attach-accessibility! (-> any/c (-> accessibility-update?) (or/c #f (-> accessibility-update? any)))]
-     [set-clipboard-text! (-> string? any)]
      [appearance (-> system-look?)]
      [choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
                        (listof (list/c string? (listof string?))) boolean? any/c any)]
@@ -295,7 +291,6 @@
      [screens (-> (listof host-screen?))]
      [window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)]
      [window-set-cursor! (-> any/c cursor/c any)]
-     [request-clipboard-text! (-> (-> (or/c #f string?) any) any)]
      [window-placement (-> any/c placement?)]
      [window-to-front! (-> any/c any)]
      [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f picture?) boolean?)]

@@ -14,7 +14,7 @@
                      (only-in rally/view keyed-children!)
                      (only-in rally/elements/menu-strip menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-strip menu-bar-frame-content menu-bar-frame? menu-strip? menu-strip-open-index menu-strip-active-index menu-strip-open-menu menu-strip-title-rect menu-bar-frame-type menu-strip-type)
                      (only-in rally/private/drawing-backend frame frame?)
-                     (only-in rally/host/native/backend backend backend? backend-name backend-start! backend-event-evt backend-pump! backend-open-window backend-window-present! backend-window-size backend-window-scale backend-window-set-title! backend-window-close! backend-window-request-frame! backend-window-set-input-rect! backend-window-set-input-enabled! backend-window-set-menu-bar! backend-window-attach-accessibility! backend-set-clipboard-text! backend-appearance backend-choose-file! backend-ask-choice! backend-screens backend-window-set-fullscreen! backend-window-set-cursor! backend-request-clipboard-text! backend-window-placement backend-window-to-front! backend-window-begin-drag! backend-window-answer-drag! backend-popups backend-window-set-edited! backend-window-set-file! backend-window-resize! popup-surfaces popup-surfaces? popup-surfaces-room popup-surfaces-open! popup-surfaces-place! popup-surfaces-position popup-surfaces-present! popup-surfaces-close! make-window-options window-options window-options? window-options-title window-options-width window-options-height window-options-x window-options-y window-options-screen window-options-maximized? window-options-min-width window-options-min-height window-options-resizable? window-options-owner window-options-modal? window-options-icon window-options-place? host-event? host-pointer host-pointer? host-pointer-window host-pointer-type host-pointer-x host-pointer-y host-pointer-button host-pointer-clicks host-pointer-mods host-wheel host-wheel? host-wheel-window host-wheel-x host-wheel-y host-wheel-dx host-wheel-dy host-wheel-mods host-key host-key? host-key-window host-key-type host-key-key host-key-mods host-text host-text? host-text-window host-text-type host-text-text host-text-start host-text-length host-resize host-resize? host-resize-window host-resize-w host-resize-h host-resize-scale host-frame host-frame? host-frame-window host-close host-close? host-close-window host-focus host-focus? host-focus-window host-focus-in? host-appearance host-appearance? host-appearance-look host-menu host-menu? host-menu-window host-menu-id host-accessibility-action host-accessibility-action? host-accessibility-action-window host-accessibility-action-id host-accessibility-action-action host-accessibility-action-arg host-file-chosen host-file-chosen? host-file-chosen-window host-file-chosen-token host-file-chosen-paths host-choice-made host-choice-made? host-choice-made-window host-choice-made-token host-choice-made-index host-drag-over host-drag-over? host-drag-over-window host-drag-over-x host-drag-over-y host-drag-over-data host-drag-over-actions host-drag-over-mods host-drag-leave host-drag-leave? host-drag-leave-window host-drop host-drop? host-drop-window host-drop-x host-drop-y host-drop-data host-drop-actions host-drop-mods host-drag-ended host-drag-ended? host-drag-ended-window host-drag-ended-action host-popup-moved host-popup-moved? host-popup-moved-window host-popups-dismissed host-popups-dismissed? host-popups-dismissed-window)
+                     (only-in rally/host/native/backend backend backend? backend-services backend-name backend-start! backend-event-evt backend-pump! backend-open-window backend-window-present! backend-window-size backend-window-scale backend-window-set-title! backend-window-close! backend-window-request-frame! backend-window-set-input-rect! backend-window-set-input-enabled! backend-window-set-menu-bar! backend-window-attach-accessibility! backend-appearance backend-choose-file! backend-ask-choice! backend-screens backend-window-set-fullscreen! backend-window-set-cursor! backend-window-placement backend-window-to-front! backend-window-begin-drag! backend-window-answer-drag! backend-popups backend-window-set-edited! backend-window-set-file! backend-window-resize! popup-surfaces popup-surfaces? popup-surfaces-room popup-surfaces-open! popup-surfaces-place! popup-surfaces-position popup-surfaces-present! popup-surfaces-close! make-window-options window-options window-options? window-options-title window-options-width window-options-height window-options-x window-options-y window-options-screen window-options-maximized? window-options-min-width window-options-min-height window-options-resizable? window-options-owner window-options-modal? window-options-icon window-options-place? host-event? host-pointer host-pointer? host-pointer-window host-pointer-type host-pointer-x host-pointer-y host-pointer-button host-pointer-clicks host-pointer-mods host-wheel host-wheel? host-wheel-window host-wheel-x host-wheel-y host-wheel-dx host-wheel-dy host-wheel-mods host-key host-key? host-key-window host-key-type host-key-key host-key-mods host-text host-text? host-text-window host-text-type host-text-text host-text-start host-text-length host-resize host-resize? host-resize-window host-resize-w host-resize-h host-resize-scale host-frame host-frame? host-frame-window host-close host-close? host-close-window host-focus host-focus? host-focus-window host-focus-in? host-appearance host-appearance? host-appearance-look host-menu host-menu? host-menu-window host-menu-id host-accessibility-action host-accessibility-action? host-accessibility-action-window host-accessibility-action-id host-accessibility-action-action host-accessibility-action-arg host-file-chosen host-file-chosen? host-file-chosen-window host-file-chosen-token host-file-chosen-paths host-choice-made host-choice-made? host-choice-made-window host-choice-made-token host-choice-made-index host-drag-over host-drag-over? host-drag-over-window host-drag-over-x host-drag-over-y host-drag-over-data host-drag-over-actions host-drag-over-mods host-drag-leave host-drag-leave? host-drag-leave-window host-drop host-drop? host-drop-window host-drop-x host-drop-y host-drop-data host-drop-actions host-drop-mods host-drag-ended host-drag-ended? host-drag-ended-window host-drag-ended-action host-popup-moved host-popup-moved? host-popup-moved-window host-popups-dismissed host-popups-dismissed? host-popups-dismissed-window)
                      (only-in rally/host/native/placement fit-window placement-screen-index centred-in)
                      (only-in rally/host/native/driver open-native-window native-window? native-window-root native-window-handle open-windows can-close/c native-window-request-close! native-window-resize! native-window-close! native-window-title native-window-set-title! native-window-render! native-window-placement native-window-to-front! native-window-frame-times native-host-run! native-host-own-loop! native-host-call native-host-step! native-host-wait native-host-queue! native-host-after! native-window-choose-file! native-window-ask-choice! native-set-clipboard-text! native-screens native-system-look native-request-clipboard-text)
                      (only-in rally/host/native/test-backend make-test-backend)
@@ -3017,6 +3017,7 @@ What is between two of these values is @racket[interpolate]'s to say, and a @tec
 (gradient-stops (theme-value light-theme (linear-gradient '((0 . accent) (1 . "white")))))]
 
 @include-section["effects.scrbl"]
+@include-section["clipboard.scrbl"]
 @include-section["bundle.scrbl"]
 
 @subsection{The drawing surface}
@@ -4303,18 +4304,8 @@ does not have is @racket['()], the time now, or 0.}
 @defproc[(mod? [e event?] [m symbol?]) boolean?]{Whether modifier @racket[m] was held.}
 @deftogether[(@defthing[shortcut-mod symbol?] @defproc[(shortcut? [e event?]) boolean?])]{This system's modifier for
 shortcuts, @racket['meta] on macOS and @racket['control] elsewhere, and whether it was held.}
-@defstruct*[clipboard ([read (-> (-> (or/c #f string?) any) any)] [write (-> string? any)])]{Where text fields and text
-views copy to and paste from. @racket[(read on-text)] calls @racket[on-text] once with the text, or @racket[#f], at once
-or later; nothing reads a clipboard any other way, since a system may answer only after another program has handed over
-the text. @racket[(write s)] sets it.}
-@defproc[(memory-clipboard [text (or/c #f string?) #f]) clipboard?]{A clipboard that keeps its text in memory and
-answers at once, for a program or a test that wants its own.}
-@defparam[current-clipboard c clipboard?]{The clipboard in use. At first it is the system's in a program with a window,
-and one in memory in a program without, such as a headless test.}
-@defproc[(call-with-clipboard-text [on-text (-> (or/c #f string?) any)]) any]{Calls @racket[on-text] with the current
-clipboard's text, or @racket[#f]. In a program with a window @racket[on-text] may run later, on the host's thread. Paste
-in text fields, text views and a grid's cell editor uses it.}
-@defproc[(copy-to-clipboard! [text string?]) any]{Sets the current clipboard's text.}
+The clipboard that text fields and text views copy to and paste from is @racket[current-clipboard], with
+@racket[copy-to-clipboard!] and @racket[call-with-clipboard-text]: see @secref["clipboard"].
 @defproc[(set-system-clipboard! [c clipboard?]) void?]{For a host: what @racket[current-clipboard] is at first uses
 @racket[c] from now on.}
 
@@ -5261,7 +5252,6 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [window-set-menu-bar! (-> any/c (or/c #f list?) any)]
                      [window-attach-accessibility! (-> any/c (-> accessibility-update?)
                                                        (or/c #f (-> accessibility-update? any)))]
-                     [set-clipboard-text! (-> string? any)]
                      [appearance (-> system-look?)]
                      [choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
                                        (listof (list/c string? (listof string?))) boolean? any/c any)]
@@ -5270,7 +5260,6 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [screens (-> (listof host-screen?))]
                      [window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)]
                      [window-set-cursor! (-> any/c cursor/c any)]
-                     [request-clipboard-text! (-> (-> (or/c #f string?) any) any)]
                      [window-placement (-> any/c placement?)]
                      [window-to-front! (-> any/c any)]
                      [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f picture?) boolean?)]
@@ -5279,7 +5268,8 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [window-set-edited! (or/c #f (-> any/c boolean? any))]
                      [window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
                      [window-resize! (-> any/c (and/c rational? positive?) (and/c rational? positive?) any)]
-                     [window-set-secure-input! (or/c #f (-> any/c boolean? any))])]{
+                     [window-set-secure-input! (or/c #f (-> any/c boolean? any))]
+                     [services list?])]{
 The fields, in order:
 @itemlist[
 @item{@racket[frame-kinds] names what the backend can show besides a frame of pixels in memory, the best first. It may be
@@ -5303,8 +5293,8 @@ detail, the buttons' labels, the index of the default one and a title.}
 or leaves full screen for @racket[#f].}
 @item{@racket[window-set-cursor!] gives the pointer its shape over the window's content. It is called only when the shape
 changes.}
-@item{@racket[request-clipboard-text!] asks for the clipboard's text without waiting for it: it calls its argument once, with
-the text or @racket[#f], at once or later from the host's loop. A paste uses it.}
+@item{@racket[services] lists what else the system offers, each a value of a struct of its own: the clipboard is a
+@racket[clipboard] there, which answers a request without waiting for it, at once or later from a pump.}
 @item{@racket[window-placement] says where a window is, so that @racket[open-window] puts another there, and
 @racket[window-to-front!] brings one forward, with the keyboard.}
 @item{@racket[window-begin-drag!] hands a drag that has left the window to the system, while the button is held: what is dragged,

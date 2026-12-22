@@ -69,6 +69,7 @@
    "keys.rkt" 1
    "drag.rkt" 1
    "host/service.rkt" 1
+   "clipboard.rkt" 1
    "semantics.rkt" 1
    "private/constructor.rkt" 1
    "private/live-loader.rkt" 1
