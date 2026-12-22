@@ -38,8 +38,7 @@
 
 ;; What is missing that belongs to no one page. tools/gallery-gaps.rkt compares these and the pages' with the issues.
 (define general-gaps
-  (list (gap 21 "Shadows")
-        (gap 39 "The system's accent colour, followed as it changes") (gap 41 "The system's own fonts and text size")
+  (list (gap 39 "The system's accent colour, followed as it changes") (gap 41 "The system's own fonts and text size")
         (gap 64 "The pointer's shape on Linux, still to be tried") (gap 60 "Details of keys and pointers on Linux")
         (gap 58 "Sharp text on Linux at scales such as 125%") (gap 15 "An inspector, and themes that reload as they are edited")))
 ;; The general ones and the pages', each issue once.

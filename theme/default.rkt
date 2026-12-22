@@ -13,6 +13,7 @@
 ;;   light-theme  dark-theme  high-contrast-theme     the default accent, compact, this system
 ;;   default-control-themes                           type name -> rules
 ;;   semantic-roles                                   the role names every theme defines
+;;   effect-names                                     the outline and the shadows every theme defines (below)
 ;;   motion-durations  type-sizes                     the motion and type tokens
 ;;
 ;; Colours, three layers (design §10, "Tokens"):
@@ -26,9 +27,9 @@
 ;; A translucent token is flattened onto the window's ground: Rally draws on one opaque canvas.
 ;; High contrast is Rally's own: every token maps to one of eight system colours, modelled on
 ;; Windows' "High Contrast Black" and "High Contrast White", so a test can hold its text to 7:1.
-(require racket/class racket/draw "../theme.rkt" "../style.rkt" "../motion.rkt" "../color.rkt" "../fonts.rkt" "../system-look.rkt" "fluent-tokens.rkt")
+(require racket/class racket/draw "../theme.rkt" "../style.rkt" "../motion.rkt" "../color.rkt" "../paint.rkt" "../fonts.rkt" "../system-look.rkt" "fluent-tokens.rkt")
 (provide fluent-theme system-theme light-theme dark-theme high-contrast-theme default-control-themes
-         semantic-roles motion-durations type-sizes)
+         semantic-roles effect-names motion-durations type-sizes)
 
 ;; ---- element styles ---------------------------------------------------------------------------------
 
@@ -48,9 +49,9 @@
                   [#:class error foreground 'error]
                   [#:states (disabled) foreground 'text-disabled])
    'button
-   (element-style [background 'control border 'stroke foreground 'text radius 'radius-md padding-x 14]
+   (element-style [background 'control border 'control-line foreground 'text radius 'radius-md padding-x 14]
                   [#:states (hover) background 'control-hover]
-                  [#:states (pressed) background 'control-pressed foreground 'text-2]
+                  [#:states (pressed) background 'control-pressed border 'stroke foreground 'text-2]
                   [#:class accent background 'accent border 'accent foreground 'on-accent]
                   [#:class accent #:states (hover) background 'accent-hover border 'accent-hover]
                   [#:class accent #:states (pressed) background 'accent-pressed border 'accent-pressed]
@@ -133,12 +134,12 @@
                   [#:part selection background 'selection foreground 'on-selection]
                   [#:part scroll-bar background 'stroke-strong])
    'choice
-   (element-style [background 'control border 'stroke foreground 'text radius 'radius-sm padding-x 10]
+   (element-style [background 'control border 'control-line foreground 'text radius 'radius-sm padding-x 10]
                   [#:states (hover) background 'control-hover]
-                  [#:states (pressed) background 'control-pressed]
-                  [#:states (disabled) background 'control-disabled foreground 'text-disabled])
+                  [#:states (pressed) background 'control-pressed border 'stroke]
+                  [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled])
    'menu
-   (element-style [background 'surface border 'stroke foreground 'text radius 'radius-md padding-x 'list-inset]
+   (element-style [background 'surface border 'stroke foreground 'text radius 'radius-md padding-x 'list-inset shadow 'shadow-flyout]
                   [#:part selected background 'subtle-hover foreground 'text]
                   [#:part detail foreground 'text-2]
                   [#:part disabled foreground 'text-disabled])
@@ -221,9 +222,12 @@
                   [#:part active border 'text-2]
                   [#:part editor background 'surface border 'accent foreground 'text radius 0]
                   [#:part editor-selection background 'selection foreground 'on-selection])
+   ;; its painter has its own colours (tooltip.rkt); this is its shadow
+   'tooltip
+   (element-style [shadow 'shadow-card shadow-radius 'radius-md])
    ;; a list in a popup (a choice's): a surface with a border
    'popup-list
-   (element-style [background 'surface border 'stroke foreground 'text radius 'radius-md padding-x 'list-inset]
+   (element-style [background 'surface border 'stroke foreground 'text radius 'radius-md padding-x 'list-inset shadow 'shadow-flyout]
                   [#:part hover background 'subtle-hover foreground 'text]
                   [#:part selected background 'subtle-hover foreground 'text]
                   [#:part selected-hover background 'subtle-pressed foreground 'text]
@@ -354,6 +358,21 @@
                       'accent-hover (of 'hotlight) 'accent-pressed (of 'hotlight)
                       'shadow (make-object color% 0 0 0 0.0))))
 
+;; ---- effects --------------------------------------------------------------------------------------------
+
+;; What an element style names where one colour is not enough (docs/DESIGN.md §6 "Paints, shadows and opacity"): the
+;; outline of a button, a little stronger along the edge away from the light, and two shadows, for what lies on the window
+;; and for what is above it. High contrast has a plain outline, and nothing throws a shadow.
+(define (effects-of scheme)
+  (define (token name) (hash-ref (hash-ref fluent-palette scheme) name))
+  (if (memq scheme '(high-contrast high-contrast-light))
+      (hasheq 'control-line 'stroke 'shadow-card '() 'shadow-flyout '())
+      (hasheq 'control-line (linear-gradient #:from (if (eq? scheme 'light) 'bottom 'top) #:length 3
+                                             (list (cons 0 (token 'control-stroke-color-secondary)) (cons 1 (token 'control-stroke-color-default))))
+              'shadow-card (list (shadow #:y 2 #:blur 4) (shadow #:blur 2))
+              'shadow-flyout (list (shadow #:y 8 #:blur 16) (shadow #:blur 2)))))
+(define effect-names (hash-keys (effects-of 'high-contrast)))
+
 ;; ---- metrics, type and motion ---------------------------------------------------------------------------
 
 (define density-metrics
@@ -392,6 +411,7 @@
    #:bold-font (hash-ref ramp 'body-strong)
    #:type ramp
    #:controls default-control-themes
+   #:effects (effects-of scheme)
    #:metrics (hash-union (hash-union density-set (radii os))
                          (for/hasheq ([(k v) (in-hash motion-durations)])
                            (values (string->symbol (format "motion-~a" k)) (if reduced-motion? 0 v))))

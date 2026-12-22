@@ -1,10 +1,10 @@
 #lang racket/base
 ;; Rally's retained tree, properties, element styles, layout, input and the headless host
 ;; (the proving slice's first half, design §5, §6 and §12). No window: everything runs headless.
-(require rackunit racket/class racket/draw racket/list
+(require rackunit racket/class racket/draw racket/list (only-in racket/math exact-round)
          "../geom.rkt" "../private/element.rkt" "../layout.rkt" "../style.rkt"
          "../theme.rkt" "../root.rkt" "../input.rkt"
-         "../controls/base.rkt" "../controls/simple.rkt" "../theme/default.rkt"
+         "../controls/base.rkt" "../controls/simple.rkt" (only-in "../elements/text-field.rkt" text-field) "../theme/default.rkt"
          "../host/headless.rkt")
 
 ;; A fixed-size leaf for layout tests.
@@ -595,7 +595,7 @@
   (check-equal? (rings) '(#f #t) "Tab shows where it went")
   (press! b)
   (check-equal? (rings) '(#f #f) "and a press on it hides the ring")
-  (headless-key! hl 'space)
+  (headless-key! hl #\space)
   (check-equal? (rings) '(#f #t) "the next key shows it"))
 
 (test-case "marks are as big as the theme says, and a list's text stands clear of its mark (#270, #271)"
@@ -611,3 +611,18 @@
   (check-equal? (sizes 'touch) '((24 24) (48 24) (24 24)))
   (define-values (own theirs) (resolve-look light-theme 'list-view #f '() #f))
   (check-equal? (hash-ref own 'padding-x (hash-ref theirs 'padding-x #f)) 'list-inset))
+
+(test-case "a control is as big as its box, in line with a label, and its focus ring goes outside it (#272)"
+  (define l (text "Name")) (define f (text-field "")) (define b (button "OK")) (define c (checkbox "On"))
+  (define hl (make-headless (column #:padding 20 l f b c) #:width 300 #:height 200 #:theme light-theme))
+  (headless-frame! hl)
+  (for ([el (list l f b c)]) (check-equal? (rect-x (element-absolute-bounds el)) 20))
+  (check-equal? (rect-h (element-bounds b)) (theme-metric light-theme 'control-height))
+  (define (at x y) (define px (make-bytes 4)) (send (headless-bitmap hl) get-argb-pixels x y 1 1 px) px)
+  (define y (exact-round (+ (rect-y (element-absolute-bounds b)) 10)))
+  (define ground (at 18 y))
+  (headless-key! hl 'tab) (headless-key! hl 'tab)
+  (check-true (has-state? b 'focus-visible))
+  (check-not-equal? (at 18 y) ground "the ring is outside the box")
+  (headless-key! hl 'tab)
+  (check-equal? (at 18 y) ground "and goes with the focus"))

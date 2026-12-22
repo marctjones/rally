@@ -160,6 +160,7 @@
                                               (signal-set! selection i)
                                               (when report (report (car (list-ref choices i)))))))
            (construct checkbox (view-data-key v) (given v 'label "") arguments)))
+     (when choice? (own-signal! el 'selection selection))
      (set-live-element! self el)])
   (node v placed arguments '() self selection))
 

@@ -57,7 +57,7 @@
 (require racket/contract/base racket/match racket/math racket/string racket/list
          "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt"
          "../grid-source.rkt" (only-in "../signal.rkt" signal-observe! signal-peek) "../field-model.rkt" (only-in "../accessibility.rkt" vnode) "../private/scroll-bar.rkt"
-         (only-in "../look.rkt" text-size fit-text draw-label! box-pad-x focus-margin)
+         (only-in "../look.rkt" text-size fit-text draw-label! box-pad-x)
          "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input* text-input-edit text-input-key text-input-arrow text-input-scroll line-break-symbols))
 (define index/c exact-nonnegative-integer?)
 (provide grid-view grid-view-type
@@ -475,9 +475,8 @@
 ;; ---- keys ---------------------------------------------------------------------------------------
 
 (define (plain-char? e k)
-  (and (or (and (char? k) (not (char-iso-control? k))) (eq? k 'space))
+  (and (char? k) (not (char-iso-control? k))
        (not (mod? e 'control)) (not (mod? e 'meta))))
-(define (key-char k) (if (eq? k 'space) #\space k))
 
 (define (on-edit-key el e)
   (define k (key-event-key e))
@@ -536,11 +535,11 @@
          (go-to! el (sub1 (nrows el)) (sub1 (ncols el)) #:extend? shift?)
          (go-to! el (grid-selection-end-row s) (sub1 (ncols el)) #:extend? shift?))
      #t]
-    [(memq k '(page-down next))
+    [(eq? k 'page-down)
      (define n (grid-view-visible-rows el))
      (scroll-rows! el n)
      (move! el n 0 #:extend? shift?) #t]
-    [(memq k '(page-up prior))
+    [(eq? k 'page-up)
      (define n (grid-view-visible-rows el))
      (scroll-rows! el (- n))
      (move! el (- n) 0 #:extend? shift?) #t]
@@ -551,7 +550,7 @@
      (when (and f (property el 'on-edit) (element-enabled? el)) (perform f (grid-selection-range s)))
      (and f #t)]
     [(plain-char? e k)
-     (and (grid-view-begin-edit! el (string (key-char k))) #t)]
+     (and (grid-view-begin-edit! el (string k)) #t)]
     [else #f]))
 
 ;; Input methods: a composition starts an edit (replacing the cell's text, as typing does) and is
@@ -795,7 +794,7 @@
   (define look (element-look el))
   (define line (look-ref (element-look el 'gridline) 'border (look-ref look 'border)))
   (define strip (or (look-ref (element-look el 'heading) 'background) (look-ref look 'background)))
-  (define thumb (look-ref look 'border))
+  (define thumb (or (look-ref look 'border) (look-ref look 'foreground)))
   (define vh (view-h el))
   ;; the strip down the side, and its edge towards the cells
   (define left (view-x el))
@@ -836,9 +835,9 @@
         (values text (field-caret st) from to #f)))
   (define shown* (display-text shown))
   (define-values (tw th) (text-size shown* font))
-  (define ew (max 0 (min (max (rect-w cr) (+ (exact-ceiling tw) (* 2 (+ box-pad-x focus-margin)) 2)) (- w (rect-x cr)))))
+  (define ew (max 0 (min (max (rect-w cr) (+ (exact-ceiling tw) (* 2 box-pad-x) 2)) (- w (rect-x cr)))))
   (define affinity (if comp 'before (hash-ref (data el) 'affinity 'after)))
-  (define scroll (text-input-scroll shown* font #f caret (max 0 (- ew (* 2 (+ box-pad-x focus-margin)))) affinity))
+  (define scroll (text-input-scroll shown* font #f caret (max 0 (- ew (* 2 box-pad-x))) affinity))
   (define caret-rect
     (call-with-translation g (rect-x cr) (rect-y cr)
       (lambda ()
@@ -921,7 +920,7 @@
                         (for/list ([p (in-list cols)]) (cell-node r (car p) (cdr p) y)))))))
 
 (define-element grid-view
-  #:keeps '(top left edit)
+  #:keeps '(top left down across edit)
   #:properties (append look-properties
                   (properties [source (vector-grid-source '()) measure paint accessibility #:contract grid-source?]
                               [selection #f paint accessibility #:contract (or/c #f grid-selection?)]

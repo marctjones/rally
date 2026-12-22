@@ -39,6 +39,7 @@
                  [make (lambda (v) (raise-argument-error 'signal-view "#:make" v)) measure
                        #:contract (takes/c (-> any/c (or/c element? inputs?)))]
                  [keep? #f #:contract boolean?])
+  #:keeps '(kept)
   #:intrinsic (lambda (el) (intrinsic-size (signal-view-child el)))
   #:min-content (lambda (el) (min-content-width (signal-view-child el)))
   #:layout (lambda (el c)
@@ -78,6 +79,17 @@
      (keyed-children! (keyword-apply stack stack-kws stack-vals '()) v #:key key #:make make)))
    stack-type #:rest signal-and-make/c))
 
+;; With #:keep?, 'kept is a table: value -> (cons el child), el the signal-view that made the child. One made again from
+;; changed code has the table of the one before it (#:keeps): it makes its own child for a value when that is shown, which
+;; takes over what the person did to the earlier one.
+(define (kept-child el keep v made)
+  (define was (hash-ref keep v #f))
+  (cond [(and was (eq? (car was) el)) (cdr was)]
+        [else (define k (made))
+              (when was (carry-state! (cdr was) k))
+              (hash-set! keep v (cons el k))
+              k]))
+
 ;; The element made for the value now, made on first need.
 (define (signal-view-child el)
   (define v (property el 'value))
@@ -93,7 +105,7 @@
              ;; a kept child stays as it is, for its own value to come back to
              [(or keep (not (hash-ref data 'child #f))) (inputs->element k)]
              [else (update-element! (hash-ref data 'child) k)]))
-     (define k (if keep (hash-ref! keep v made) (made)))
+     (define k (if keep (kept-child el keep v made) (made)))
      (hash-set! data 'shown v)
      (hash-set! data 'child k)
      (unless (equal? (element-children el) (list k)) (set-children! el (list k)))

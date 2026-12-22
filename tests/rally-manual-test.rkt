@@ -8,9 +8,11 @@
 (define-runtime-path rally-manual "../scribblings/rally.scrbl")
 (define-runtime-path rally-text-manual "../rally-text/scribblings/rally-text.scrbl")
 
-;; Whether a tag is one these two manuals have to define.
+;; Whether a tag is one these two manuals have to define. A section of another manual is named with that manual, as the
+;; Guide's on #lang is, to which a program that is shown whole links.
 (define (ours? tag)
-  (or (memq (car tag) '(part tech))
+  (or (eq? (car tag) 'tech)
+      (and (eq? (car tag) 'part) (not (regexp-match? #rx"^[(]part [(]\"[(]lib (?!rally/)" (format "~s" tag))))
       (regexp-match? #rx"\"rally(/|\")" (format "~s" tag))))
 
 (define (undefined-tags manuals)

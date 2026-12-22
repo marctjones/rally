@@ -7,6 +7,8 @@
 ;;   make-field-state       text -> a state, caret at the end, with undo
 ;;   field-text  field-caret  field-anchor  field-range  field-selected-text
 ;;   field-insert           replace the selection with text (typing, paste)
+;;   field-drop             text put in at a position, and selected; #:moved: the range it was dragged from, which goes
+;;                          in the same edit
 ;;   field-delete           'back 'forward 'word-back 'word-forward 'to-start: the selection, or that much
 ;;   field-move             'left 'right 'word-left 'word-right 'start 'end, #:extend? for Shift. In reading order:
 ;;                          'left is back. What an arrow key does in right-to-left text needs the text's layout
@@ -31,6 +33,11 @@
   [field-range (-> editor-state? (values pos/c pos/c))]
   [field-selected-text (-> editor-state? string?)]
   [field-insert (->* (editor-state? string?) (#:event symbol? #:time (or/c #f real?) #:line-breaks breaks/c) editor-state?)]
+  [field-drop (->i ([st editor-state?] [s string?] [pos (st) (and/c pos/c (<=/c (string-length (field-text st))))])
+                   (#:moved [moved (or/c #f (cons/c pos/c pos/c))] #:line-breaks [mode breaks/c])
+                   #:pre/name (pos moved) "a place that is not inside what is moved"
+                   (or (unsupplied-arg? moved) (not moved) (<= pos (car moved)) (>= pos (cdr moved)))
+                   [_ editor-state?])]
   [field-delete (->* (editor-state? (or/c 'back 'forward 'word-back 'word-forward 'to-start)) (#:time (or/c #f real?)) editor-state?)]
   [field-move (->* (editor-state? (or/c 'left 'right 'word-left 'word-right 'start 'end)) (#:extend? any/c) editor-state?)]
   [field-place (->* (editor-state? exact-integer?) (#:extend? any/c) editor-state?)]
@@ -74,6 +81,13 @@
 (define (field-insert st s #:event [event 'typing] #:time [time #f] #:line-breaks [mode 'space])
   (define-values (from to) (field-range st))
   (replace st from to s event time mode))
+
+(define (field-drop st s pos #:moved [moved #f] #:line-breaks [mode 'space])
+  (define ins (one-line s mode))
+  (define at (if (and moved (>= pos (cdr moved))) (- pos (- (cdr moved) (car moved))) pos))
+  (state-dispatch st (make-transaction st #:changes (cons (list pos pos ins) (if moved (list (list (car moved) (cdr moved) "")) '()))
+                                       #:selection (selection-single at (+ at (string-length ins)))
+                                       #:annotations (anns 'drop #f))))
 
 ;; ---- words: a run of letters and digits, as both platforms' Option/Ctrl-arrow step ----
 (define (word-char? c) (or (char-alphabetic? c) (char-numeric? c) (memq (char-general-category c) '(mn mc me))))   ; marks belong to their letter

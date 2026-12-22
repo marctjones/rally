@@ -2,12 +2,17 @@
 ;; A theme: the colours, fonts and metrics rally's controls are drawn with, as one immutable value.
 ;; Pure, racket/draw only.
 ;;
-;;   (make-theme #:colors h #:font f #:bold-font b #:metrics m #:type t #:axes a #:controls c)
+;;   (make-theme #:colors h #:font f #:bold-font b #:metrics m #:type t #:axes a #:controls c
 ;;                                         h: role -> a color%, a colour name, "#RRGGBB" or "#AARRGGBB";
 ;;                                         m: metric name -> number (see default-metrics);
 ;;                                         t: type role ('caption 'body ...) -> font%;
 ;;                                         a: the axes the theme was made for (below)
-;;   theme-color  theme-font  theme-bold-font  theme-metric  theme-type  theme-axis
+;;               #:effects e)               e: name -> a colour, a role, a gradient, a shadow or a list of shadows
+;;                                         (paint.rkt), which may name roles: what an element style may name where
+;;                                         one colour is not enough
+;;   theme-color  theme-font  theme-bold-font  theme-metric  theme-type  theme-axis  theme-effects
+;;   (theme-value t v)                     what v stands for: a role's colour, a metric or an effect by its name, a
+;;                                         gradient or shadows with their roles as colours; anything else is itself
 ;;
 ;; Axes (design §10, "Per-platform adaptation"): data, not code branches. 'scheme (light, dark,
 ;; high-contrast, high-contrast-light), 'density (compact, normal, touch), 'os (macos, windows, linux), 'reduced-motion?,
@@ -27,14 +32,16 @@
 ;;
 ;; The roles controls use: window (what everything is drawn on), surface (a box's fill), text, text-2 (quieter text), text-disabled,
 ;; stroke (outlines and rules), line-highlight (a sunk fill), selection, accent (focus, the chosen
-;; item), match (behind what a search found), success, error. An app's theme may hold more; a role missing falls back to `text`.
-(require racket/class racket/draw racket/contract/base "color.rkt" "text-style.rkt")
+;; item), match (behind what a search found), success, error, shadow (what a shadow is made of). An app's theme may hold
+;; more; a role missing falls back to `text`, and a theme with no shadow role draws no shadow.
+(require racket/class racket/draw racket/contract/base "color.rkt" "paint.rkt" "text-style.rkt")
 ;; What is built is checked in full, once. What is read is not: every control reads its theme on every
 ;; frame, and walking the palette on each read doubled the frame's time.
 (define font/c (is-a?/c font%))
 (define role->rules/c (hash/c symbol? list? #:immutable #t #:flat? #t))
 (define metrics/c (hash/c symbol? real? #:immutable #t #:flat? #t))
 (define axes/c (hash/c symbol? any/c #:immutable #t #:flat? #t))
+(define effects/c (hash/c symbol? (or/c symbol? color/c gradient? shadow? (listof shadow?)) #:immutable #t #:flat? #t))
 (provide
  (contract-out
   [theme? (-> any/c boolean?)]
@@ -47,8 +54,10 @@
   [make-theme (->* (#:colors (hash/c symbol? color/c #:flat? #t))
                    (#:font font/c #:bold-font (or/c #f font/c) #:metrics metrics/c #:controls role->rules/c
                     #:type (hash/c symbol? font/c #:flat? #t) #:axes axes/c
-                    #:text-styles (hash/c symbol? text-style? #:flat? #t))
+                    #:text-styles (hash/c symbol? text-style? #:flat? #t) #:effects effects/c)
                    theme?)]
+  [theme-effects (-> theme? hash?)]
+  [theme-value (-> theme? any/c any/c)]
   [theme-color (-> theme? symbol? (or/c string? (is-a?/c color%)))]
   [theme-metric (-> theme? symbol? real?)]
   [theme-type (-> theme? symbol? font/c)]
@@ -59,6 +68,7 @@
   [default-metrics metrics/c]
   [default-axes axes/c]
   [theme-control-rules (-> theme? symbol? (values list? list?))]
+  [theme-style-names (-> theme? (listof symbol?))]
   [theme-refine (-> theme? symbol? list? theme?)]
   [theme-set-control (-> theme? symbol? list? theme?)]
   [current-theme (-> theme?)]
@@ -68,7 +78,7 @@
 
 ;; controls: element type name -> its element style, a list of rules (style.rkt's `rule`), in order;
 ;; app-rules: the same, appended by the application (theme-refine), applied after them.
-(struct theme (colors font bold-font metrics controls app-rules type-ramp axes text-styles))
+(struct theme (colors font bold-font metrics controls app-rules type-ramp axes text-styles effects))
 (define theme/c (or/c theme? (-> theme?)))
 
 ;; Metrics a control's layout reads from its theme, with rally's own values.
@@ -106,16 +116,24 @@
 
 (define (make-theme #:colors colors #:font [font (make-font #:size 13 #:family 'system)]
                     #:bold-font [bold #f] #:metrics [metrics default-metrics] #:controls [controls (hasheq)]
-                    #:type [type (hasheq)] #:axes [axes (hasheq)] #:text-styles [text-styles (hasheq)])
-  (theme (for/hasheq ([(k v) (in-hash colors)]) (values k (parse-color v))) font (or bold (bold-of font))
+                    #:type [type (hasheq)] #:axes [axes (hasheq)] #:text-styles [text-styles (hasheq)]
+                    #:effects [effects (hasheq)])
+  (define roles (for/hasheq ([(k v) (in-hash colors)]) (values k (parse-color v))))
+  (theme roles font (or bold (bold-of font))
          (for/fold ([m default-metrics]) ([(k v) (in-hash metrics)]) (hash-set m k v))
          controls (hasheq) type
          (for/fold ([a default-axes]) ([(k v) (in-hash axes)]) (hash-set a k v))
-         (for/fold ([m default-text-styles]) ([(k v) (in-hash text-styles)]) (hash-set m k v))))
+         (for/fold ([m default-text-styles]) ([(k v) (in-hash text-styles)]) (hash-set m k v))
+         (for/hasheq ([(k v) (in-hash effects)])
+           (values k (cond [(symbol? v) (role-color roles v)] [(color/c v) (parse-color v)]
+                           [else (resolve-roles v (lambda (role) (role-color roles role)))])))))
 
 ;; An element type's rules: the element style's, then the application's.
 (define (theme-control-rules t type)
   (values (hash-ref (theme-controls t) type '()) (hash-ref (theme-app-rules t) type '())))
+;; The element styles t has rules for, in alphabetical order.
+(define (theme-style-names t)
+  (sort (hash-keys (for/fold ([m (theme-controls t)]) ([(k v) (in-hash (theme-app-rules t))]) (hash-set m k v))) symbol<?))
 ;; t with rules appended for an element type, applied after the theme's own.
 (define (theme-refine t type rules)
   (struct-copy theme t [app-rules (hash-update (theme-app-rules t) type (lambda (rs) (append rs rules)) '())]))
@@ -123,9 +141,18 @@
 (define (theme-set-control t type rules)
   (struct-copy theme t [controls (hash-set (theme-controls t) type rules)]))
 
-(define (theme-color t role)
-  (define c (theme-colors t))
-  (hash-ref c role (lambda () (hash-ref c 'text "black"))))
+(define (theme-color t role) (role-color (theme-colors t) role))
+(define (role-color colors role)
+  (hash-ref colors role (lambda () (if (eq? role 'shadow) no-color (hash-ref colors 'text "black")))))
+(define no-color (parse-color "#00000000"))
+(define (theme-value t v)
+  (cond
+    [(symbol? v)
+     (hash-ref (theme-colors t) v
+               (lambda () (hash-ref (theme-metrics t) v (lambda () (hash-ref (theme-effects t) v v)))))]
+    [(or (gradient? v) (shadow? v) (and (pair? v) (list? v) (andmap shadow? v)))
+     (resolve-roles v (lambda (role) (theme-color t role)))]
+    [else v]))
 (define (theme-metric t key) (hash-ref (theme-metrics t) key))
 ;; A type role's font ('caption 'body 'body-strong 'subtitle 'title 'display); the theme's font for a
 ;; role it has no ramp entry for.
@@ -138,7 +165,7 @@
 (define default-theme
   (make-theme #:colors (hasheq 'window "#FFFFFF" 'surface "#F8F8F6" 'text "#2A2A28" 'text-2 "#686860" 'text-disabled "#888880"
                                'stroke "#DCDCD4" 'line-highlight "#EFEFE9" 'selection "#D5E3D3" 'match "#F6E8B4"
-                               'accent "#4A7C4A" 'success "#3A5C3A" 'error "#7A3526")))
+                               'accent "#4A7C4A" 'success "#3A5C3A" 'error "#7A3526" 'shadow "#24000000")))
 
 (define theme-source #f)
 (define (set-theme-source! thunk) (set! theme-source thunk))

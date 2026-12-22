@@ -147,7 +147,7 @@
   (key! hl 'page-down)
   (define one (scroll-area-offset area))
   (check-true (< 100 one 200))
-  (key! hl 'next)
+  (key! hl 'page-down)
   (check-equal? (scroll-area-offset area) (* 2 one))
   (key! hl 'page-up)
   (check-equal? (scroll-area-offset area) one)

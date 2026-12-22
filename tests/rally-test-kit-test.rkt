@@ -144,4 +144,4 @@
   ;; the glyphs' own widths, not each made whole
   (define-values (w h) (text-size "Quarterly report" (theme-font (test-theme))))
   (check-= w 105.93 0.05)
-  (check-equal? (sizes 1) '((106.0 19.0) (127.0 30.0))))
+  (check-equal? (sizes 1) '((106.0 19.0) (121.0 24.0))))

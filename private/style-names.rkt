@@ -16,9 +16,13 @@
     motion-fast motion-normal motion-loop))
 (define fonts '(bold caption body body-strong subtitle title display))
 
-;; Each look property (controls/base.rkt), and transition, and the theme names its value may be.
+;; The effects of the default theme (theme/default.rkt): an outline that a border may be, and shadows.
+(define lines '(control-line))
+(define shadows '(shadow-card shadow-flyout))
+
+;; Each look property (controls/base.rkt), transition, and those of every element that a style is most use for, and the theme names its value may be.
 (define style-properties
-  (hasheq 'background colours 'border colours 'foreground colours 'focus colours
+  (hasheq 'background (append lines colours) 'border (append lines colours) 'foreground colours 'focus colours
           'radius metrics 'border-width metrics 'control-height metrics 'padding-x metrics
-          'font fonts
+          'font fonts 'shadow shadows 'shadow-radius metrics 'opacity '()
           'transition #f))   ; a rule's own: motion.rkt's transitions, which name no colour or metric directly

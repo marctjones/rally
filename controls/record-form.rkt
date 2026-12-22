@@ -15,7 +15,7 @@
 ;; the two for a field of a struct. Its entry makes the control: text-entry, text-area-entry, number-entry, check-entry,
 ;; choice-entry, or one of an application's own.
 (require racket/contract/base racket/list (for-syntax racket/base racket/syntax syntax/parse)
-         "../element.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
+         "../element.rkt" (only-in "../private/element.rkt" own-signal!) "../layout.rkt" "../root.rkt" "../signal.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
          "simple.rkt" "choice.rkt" "number-field.rkt" "text-area.rkt" "base.rkt")
 (define report/c (-> any/c any))
 (provide
@@ -103,6 +103,7 @@
                                                (lambda (m) (signal-set! problem (and m (cons (signal-ref value) m))))))
           (define message
             (signal-map (lambda (p v) (if (and p (equal? (car p) v)) (cdr p) "")) problem value))
+          (own-signal! control 'problem problem)
           (vector f control message)))
       (define el
         (apply pass grid #:columns (list 'auto (fr 1)) #:rows (if (null? fields) (list 'auto) (append* (for/list ([_ (in-list fields)]) (list 'auto message-height))))
@@ -119,6 +120,7 @@
                    (list (put! control (* 2 i) 1)
                          (text message #:style-class 'error #:live 'polite #:visible? (signal-map (lambda (m) (not (string=? m ""))) message)
                                #:grid-row (add1 (* 2 i)) #:grid-column 1)))))))
+      (unless (signal? record) (own-signal! el 'record shown))
       (hash-set! (element-data el) 'form-controls (for/list ([c (in-list controls)]) (cons (vector-ref c 0) (vector-ref c 1))))
       el)))
 

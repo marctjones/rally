@@ -34,7 +34,7 @@
 ;;   (source-has-separators? src)
 ;;
 ;; Keys are compared with equal?, so a key may be a path, a string, a number.
-(require racket/contract/base racket/function racket/format "items.rkt" (only-in "signal.rkt" signal? signal-peek))
+(require racket/contract/base racket/function racket/format racket/fixnum "items.rkt" (only-in "signal.rkt" signal? signal-peek))
 (define item-fn/c (-> any/c any/c))
 (define item-pred/c (-> any/c any/c))
 (provide
@@ -128,14 +128,23 @@
 ;; n: a thunk, since a flat source's rows are read from the data as it is now. revs: the data's revision
 ;; signals with the revision each had when rs was made or last caught up, (mcons signal revision).
 ;; data: a flat source's items, whose changes can be told; #f for a tree. arriving: signals of whether more may come.
-(struct rows (n at [keys #:mutable] parent-of revs data arriving))
+;; codes: each row's key's hash code, once a key has been looked for.
+(struct rows (n at [codes #:mutable] parent-of revs data arriving))
 (define (rows-count rs) ((rows-n rs)))
 (define (rows-ref rs i) ((rows-at rs) i))
 (define (rows-parent-index rs i) ((rows-parent-of rs) i))
 (define (rows-index rs key)
-  (unless (rows-keys rs)
-    (set-rows-keys! rs (for/hash ([i (in-range (rows-count rs))]) (values (source-row-key (rows-ref rs i)) i))))
-  (hash-ref (rows-keys rs) key #f))
+  (define codes (or (rows-codes rs) (let ([made (key-codes rs)]) (set-rows-codes! rs made) made)))
+  (define code (equal-hash-code key))
+  (for/first ([i (in-range (sub1 (fxvector-length codes)) -1 -1)]
+              #:when (and (fx= (fxvector-ref codes i) code) (equal? key (source-row-key (rows-ref rs i)))))
+    i))
+;; Not a hash table of the keys (rally #313). Racket hashes only a part of a long string, so the paths of 20,000 files
+;; in one folder have a few hundred codes between them, and a table spends 100 ms comparing them as it is filled. To
+;; compute the codes takes 5 ms, and to look along them for the few keys a list asks for is quicker than a frame.
+(define (key-codes rs)
+  (define n (rows-count rs))
+  (for/fxvector #:length n ([i (in-range n)]) (equal-hash-code (source-row-key (rows-ref rs i)))))
 (define (rows-watch rs) (append (map mcar (rows-revs rs)) (rows-arriving rs)))
 (define (rows-arriving? rs) (and (ormap signal-peek (rows-arriving rs)) #t))
 (define (arriving xs) (let ([a (items-arriving xs)]) (if a (list a) '())))
@@ -150,7 +159,7 @@
      (define w (car behind))
      (define changes (items-changes-since (rows-data rs) (mcdr w)))
      (set-mcdr! w (signal-peek (mcar w)))
-     (set-rows-keys! rs #f)
+     (set-rows-codes! rs #f)
      (or changes 'reset)]))
 
 (define (source-rows s expanded)

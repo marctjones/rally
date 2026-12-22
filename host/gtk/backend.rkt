@@ -24,6 +24,7 @@
                        [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
                        [gtk-window-popup-widgets (c:-> any/c (listof any/c))]
+                       [gtk-set-app-name! (c:-> string? void?)]
                        [gtk-window-draw-scale (c:-> any/c (or/c #f real?))]
                        [gtk-window-draw-times (c:-> any/c (listof real?))]))
 
@@ -93,6 +94,9 @@
          (get-ffi-obj "gtk_container_add" #f _fpointer (lambda () #f))
          #t)))
 
+;; The name a program gave itself; GTK takes one, before the first window
+(define app-name #f)
+(define (gtk-set-app-name! s) (set! app-name s))
 (define (start!)
   (unless started?
     (define ok (gtk-available?))
@@ -105,9 +109,9 @@
       (define-values (_dir run-file _must-be-dir?) (split-path (find-system-path 'run-file)))
       (g_set_prgname (path->string run-file)))
     (unless (gtk_init_check) (error 'gtk-backend "gtk_init_check failed"))
-    ;; the name GTK files recent documents under; an application sets its own with RALLY_APP_NAME
-    (unless (g_get_application_name)
-      (g_set_application_name (or (getenv "RALLY_APP_NAME") "Rally")))
+    ;; the name GTK files recent documents under: set-app-name!'s, else RALLY_APP_NAME. Set unasked, since
+    ;; g_get_application_name answers with the program name when none is set.
+    (g_set_application_name (or app-name (getenv "RALLY_APP_NAME") "Rally"))
     (start-appearance!)
     (strip-popovers!)
     (set! started? #t)))
@@ -244,27 +248,36 @@
                 (post! (host-popups-dismissed gw)))))
   (gtk_widget_add_controller win frame-press)
 
-  ;; keys, through the input method while a text field has the focus
+  ;; keys, through the input method while a text field has the focus. A key the input method took is
+  ;; not told as pressed, so it is not told as released either (rally #60).
+  (define down (make-hasheqv))   ; keycode -> the key told as pressed
   (connect! key "key-pressed" key-type
             (lambda (c kv code state data)
               (define k (keyval->key kv))
-              (and k (begin (post! (host-key gw 'key-down k (mods-of state))) #t))))
+              (and k (begin (hash-set! down code k) (post! (host-key gw 'key-down k (mods-of state))) #t))))
   (connect! key "key-released" key-up-type
             (lambda (c kv code state data)
-              (define k (keyval->key kv))
-              (when k (post! (host-key gw 'key-up k (mods-of state))))))
+              ;; the key as it was pressed: a modifier let go first must not change its name
+              (define k (hash-ref down code #f))
+              (when k (hash-remove! down code) (post! (host-key gw 'key-up k (mods-of state))))))
   (gtk_widget_add_controller area key)
   (gtk_im_context_set_client_widget im area)
   (gtk_im_context_set_use_preedit im #t)
   (connect! im "commit" commit-type (lambda (ctx s data) (post! (host-text gw 'commit s 0 0))))
+  ;; GTK ends a composition with an empty change and then an end: one empty 'compose says it
+  (define composing? #f)
+  (define (compose! s cursor)
+    (when (or composing? (not (string=? s "")))
+      (set! composing? (not (string=? s "")))
+      (post! (host-text gw 'compose s cursor 0))))
   (connect! im "preedit-changed" void-type
             (lambda (ctx data)
               (define-values (p attrs cursor) (gtk_im_context_get_preedit_string ctx))
               (define s (cast p _pointer _string/utf-8))
               (g_free p)
               (when attrs (pango-attr-list-unref attrs))
-              (post! (host-text gw 'compose s cursor 0))))
-  (connect! im "preedit-end" void-type (lambda (ctx data) (post! (host-text gw 'compose "" 0 0))))
+              (compose! s cursor)))
+  (connect! im "preedit-end" void-type (lambda (ctx data) (compose! "" 0)))
   (define focus (gtk_event_controller_focus_new))
   (connect! focus "enter" void-type (lambda (c data) (when (gwin-input? gw) (gtk_im_context_focus_in im)) (post! (host-focus gw #t)) (let ([a (bridge-of gw)]) (when a (accesskit-set-window-focused! a #t)))))
   (connect! focus "leave" void-type (lambda (c data) (when (gwin-input? gw) (gtk_im_context_focus_out im)) (post! (host-focus gw #f)) (let ([a (bridge-of gw)]) (when a (accesskit-set-window-focused! a #f)))))

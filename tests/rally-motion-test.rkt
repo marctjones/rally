@@ -133,7 +133,7 @@
 
 ;; Where the mark in a list view of what was drawn stands: the last filled shape's x and width.
 (define (last-dot el)
-  (define op (last (filter (lambda (op) (eq? (vector-ref op 0) 'fill-rounded-rect)) (cdr (element-painted el)))))
+  (define op (last (filter (lambda (op) (eq? (vector-ref op 0) 'fill-rounded-rect)) (painted-under (element-painted el)))))
   (values (vector-ref op 2) (vector-ref op 4)))
 (test-case "the knob is off at the start and on at the end, both ways"
   (for ([direction '(ltr rtl)])

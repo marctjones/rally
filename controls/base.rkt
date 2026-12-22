@@ -11,8 +11,7 @@
 ;;
 ;;   look-properties                 the properties below, for a control's #:properties
 ;;   (element-look el [part])   the resolved look; with a part, that part's element-style rules
-;;   (resolve-look-value t v)   one value resolved against theme t
-(require racket/class racket/list racket/draw racket/contract/base "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width) "../property.rkt" "../text-style.rkt" "../private/constructor.rkt" "../private/element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt" "../moving.rkt")
+(require racket/class racket/list racket/draw racket/contract/base "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width focus-margin) "../property.rkt" "../text-style.rkt" "../private/constructor.rkt" "../private/element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt" "../moving.rkt")
 ;; Only that it is an immutable hash: a painter is handed one many times a frame.
 (define look/c (and/c hash? immutable?))
 (define box-drawer/c (-> gfx? real? real? real? real? look/c any))
@@ -20,15 +19,16 @@
  (contract-out
   [look-properties (listof property-spec?)]
   [element-look (->* (element?) ((or/c #f symbol?)) look/c)]
-  [resolve-look-value (-> theme? any/c any/c)]
   [look-ref (->* (look/c symbol?) (any/c) any/c)]
   [draw-box* box-drawer/c]
   [draw-focus-ring* box-drawer/c]
   [draw-text-in (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c #:end? any/c) any)]
   [focused? (-> element? boolean?)]
+  [ring-overflow (-> element? real?)]
   [control-procedure (->* (symbol? element-type? (listof property-spec?) procedure?) (#:wraps? boolean?) constructor?)]))
 
-;; background, border, foreground: a colour role or a colour; radius: a metric name or a number;
+;; background, border: a paint, which is a colour or a gradient (paint.rkt), or the name of a role or an effect of the
+;; theme's; foreground: a colour role or a colour; radius: a metric name or a number;
 ;; font: #f for the theme's, 'bold for its bold font, or a type role ('caption 'body 'body-strong
 ;; 'subtitle 'title 'display), a font%, or a text-style laid over the theme's font, (text-style #:size 1.5) for one
 ;; half as large again; focus: the focus ring's colour; border-width in pixels;
@@ -48,32 +48,34 @@
          [padding-x 0 measure paint]))
 (define look-names (map property-spec-name look-properties))
 
-(define (resolve-look-value t v)
-  (cond
-    [(and (symbol? v) (hash-has-key? (theme-colors t) v)) (theme-color t v)]
-    [(and (symbol? v) (hash-has-key? (theme-metrics t) v)) (theme-metric t v)]
-    [else v]))
-
 ;; An element with 'look-from draws with its parent's look (or one part of it). What the style's 'transition covers is
 ;; on its way there (moving.rkt); reader is the element that asked, which is the one to draw again.
+;; A theme need have no rule for a type or a part (rally #318). An element's look has every property all the same, with #f
+;; for a background or a border that is not drawn. A part's has what its rules give, and its element's font and
+;; control-height where they give none and it has them. It may lack a foreground, which its painter answers for: selected text without one
+;; keeps its own colours. An element that draws with its parent's part has nobody to ask, so it gets the parent's.
 (define (element-look el [part #f]) (look-for el part el))
 (define (look-for el part reader)
   (define t (element-theme el))
   (define from (property el 'look-from))
   (cond
     [(and from (not part) (element-parent el))
-     (look-for (element-parent el) (if (eq? from 'parent) #f from) reader)]
+     (define look (look-for (element-parent el) (if (eq? from 'parent) #f from) reader))
+     (if (look-ref look 'foreground)
+         look
+         (hash-set look 'foreground (look-ref (look-for (element-parent el) #f reader) 'foreground)))]
     [part
      ;; a part's rules, for the element's states and style class, resolved as the element's own are
      (define-values (s th)
        (resolve-look t (or (property el 'style) (element-type-name (element-type el))) part
                      (element-style-states el) (property el 'style-class)))
-     (define m (for/fold ([m th]) ([(k v) (in-hash s)]) (hash-set m k v)))
-     (moving el part (for/hasheq ([(k v) (in-hash m)]) (values k (resolve-font t k (resolve-look-value t v)))) reader)]
+     (define m (for/fold ([m (for/fold ([m th]) ([(k v) (in-hash s)]) (hash-set m k v))]) ([k (in-list '(font control-height))])
+                 (if (or (hash-has-key? m k) (not (type-property (element-type el) k))) m (hash-set m k (property el k)))))
+     (moving el part (for/hasheq ([(k v) (in-hash m)]) (values k (resolve-font t k (theme-value t v)))) reader)]
     [else
      (define look
        (for/hasheq ([n (in-list look-names)])
-         (values n (resolve-font t n (resolve-look-value t (property el n))))))
+         (values n (resolve-font t n (theme-value t (property el n))))))
      (define spec (hash-ref (element-style-map el) 'transition #f))   ; the style's to say: no property of an element
      (if spec (moving el #f (hash-set look 'transition spec) reader) look)]))
 (define (moving el part look reader)
@@ -117,6 +119,9 @@
 ;; Whether el draws the focus ring: it has the focus, the person is using the keyboard (root.rkt's note-input!), and it is
 ;; enabled. What says where typing goes (a caret, a field's edge, a grid's active cell) shows for 'focused, however it came.
 (define (focused? el) (and (has-state? el 'focus-visible) (element-enabled? el) #t))
+;; The #:overflow of a type whose painter draws the ring round its whole box. A control's size is its box's, so that boxes,
+;; labels and headings share an edge; the ring goes outside it while it shows (#272).
+(define (ring-overflow el) (if (focused? el) focus-margin 0))
 
 ;; ---- controls as functions -----------------------------------------------------------------------
 

@@ -27,7 +27,7 @@
                         (and (action? act) (menu-label-text (action-title act)))))
       (define toggle? (hash-ref opts '#:toggle? #f))
       ;; the name is the tooltip of an icon alone; a caller's #:tooltip wins
-      (pass button #:style 'icon-button #:min-width 0 #:style-class 'subtle
+      (pass button #:style 'icon-button #:min-width 0
             #:name label #:action act #:toggle? toggle? #:role (if toggle? 'toggle-button 'button)
             #:tooltip (and label (not caption) label)
             (image name #:look-from 'parent)
