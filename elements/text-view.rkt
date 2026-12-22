@@ -156,8 +156,8 @@
   (define old (view el))
   (put! el 'view s)
   (put! el 'revealed? reveal?)
-  (put! el 'unsettled? #f)
-  (when reveal? (reveal! el))
+  (put! el 'unsettled? (and reveal? (not (laid-out? el)) 'reveal))   ; with no size yet, there is no telling what is in sight
+  (when (and reveal? (laid-out? el)) (reveal! el))
   (invalidate! el '(arrange paint accessibility))
   (unless (and (= (text-view-state-anchor old) (text-view-state-anchor s)) (= (text-view-state-caret old) (text-view-state-caret s)))
     (run-callback! el 'on-selection (view-selection-from s) (view-selection-to s)))
@@ -177,11 +177,13 @@
   (cond
     [(laid-out? el) (set-view! el #:reveal? #f (view-scroll s (flow-of el) 0 (view-height el)))]
     [else (put! el 'view s) (put! el 'reported top) (put! el 'revealed? #f) (put! el 'unsettled? #t)]))
-;; A place given before the view had a size, held to a row's start and to the text's end now that it has one.
+;; Before the view had a size: a caret to show ('reveal), or a place to scroll to, held to a row's start and to the
+;; text's end. Done now that it has one.
 (define (settle-scroll! el)
-  (when (ref el 'unsettled?)
+  (define what (ref el 'unsettled?))
+  (when what
     (put! el 'unsettled? #f)
-    (put! el 'view (view-scroll (view el) (flow-of el) 0 (view-height el)))))
+    (if (eq? what 'reveal) (reveal! el) (put! el 'view (view-scroll (view el) (flow-of el) 0 (view-height el))))))
 
 (define (reveal! el)
   (define s (view el))

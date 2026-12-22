@@ -35,9 +35,10 @@
         "host/window.rkt" 8 "demo/editor.rkt" 9 "demo/gallery.rkt" 9 "test.rkt" 9 "main.rkt" 9 "info.rkt" 9))
 (define (layer-of rel)
   ;; a native backend (host/gtk/, host/cocoa/, host/win32/) is OS calls under the driver's interface: layer 3
-  ;; and the gallery's pages (demo/gallery/) are part of an application: layer 9
+  ;; and the gallery's pages (demo/gallery/) and the example applications (demo/apps/): layer 9
   (cond [(hash-ref layers rel #f)]
         [(string-prefix? rel "demo/gallery/") 9]
+        [(string-prefix? rel "demo/apps/") 9]
         [(string-prefix? rel "scribblings/") 9]
         [(or (string-prefix? rel "host/gtk/") (string-prefix? rel "host/cocoa/") (string-prefix? rel "host/win32/")) 3]
         [else #f]))
