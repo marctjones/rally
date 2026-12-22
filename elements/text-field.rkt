@@ -462,7 +462,7 @@
                                                        #:extend? #t))))))))
 
 (define-element text-field
-  #:keeps '(state for edited? scroll affinity)
+  #:keeps '(state for edited? problem scroll affinity)
   #:properties (append look-properties
                   (properties [value "" style paint accessibility] [obscured? #f paint accessibility #:contract boolean?] [line-breaks 'space paint #:contract (or/c 'space 'keep)] [placeholder "" paint accessibility #:contract string?]
                               [format #f #:contract (or/c #f (takes/c (-> any/c string?)))]

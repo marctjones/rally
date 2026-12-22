@@ -1055,7 +1055,9 @@ are as sections 4 and 5 say, and `tools/engine-bench.rkt` gives the same times a
   those that the names in body lead to. What is outside it is neither laid out nor painted, unless its size changes. New elements take the state
   of the old ones: matched under matching parents, by key or as the next of their type, and then anywhere in the place,
   since a view may put a field in a new row. An element type says what else it `#:keeps`, such as a field's document and
-  caret. A signal defined in a view stays by itself, and `(view-state key make)` keeps anything else.
+  caret, and a control names the signals it made for a caller who gave none (`own-signal!`). `tests/rally-kept-state-test.rkt`
+  finds what was not said: it asks the modules for every public element and control, uses each at random, makes it again
+  and compares the two. A signal defined in a view stays by itself, and `(view-state key make)` keeps anything else.
 - **Views as data** need none of this: a description is rendered again and the skip check (#146) keeps what is the same.
 - **Where an element was made (#152).** The loader marks each call in the application's code with its place in the file, and
   an element notes the calls going on when it is made: `element-sources`, the innermost first.

@@ -608,9 +608,12 @@
 (define (root-hovered r) (still-in r (root-hover r)))
 (define (set-hover! r el)
   (unless (eq? el (root-hover r))
-    (when (root-hover r) (remove-state! (root-hover r) 'hover))
+    (define before (root-hover r))
+    (when before (remove-state! before 'hover))
     (set-root-hover! r el)
-    (when el (add-state! el 'hover))))
+    (when el (add-state! el 'hover))
+    ;; told as an event too, for what is lit in a part of it: a list's row, a stepper's half
+    (when (still-in r before) (route! r before (make-pointer-event 'pointer-leave #:x -1 #:y -1)))))
 
 ;; The shape the pointer has where it is: what the element it is over says, else the nearest container that says. A
 ;; press keeps the shape of what was pressed, so a divider's stays while it is dragged. Over a disabled element, the

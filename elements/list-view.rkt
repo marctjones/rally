@@ -688,13 +688,19 @@
   (and (not (and (memq (event-type e) '(pointer-down click)) (on-row-control? el e)))
        (on-own-event el e)))
 
+;; The row under the pointer is now i.
+(define (light! el i)
+  (unless (eqv? i (hash-ref (element-data el) 'hover #f))
+    (hash-set! (element-data el) 'hover i)
+    (invalidate! el '(paint))))
+
 (define (on-own-event el e)
   (case (event-type e)
     [(key-down) (on-key el e)]
     [(wheel)
      (scroll-to! el (+ (scroll-offset el) (* wheel-step (wheel-event-dy e))))
      ;; other rows came under the pointer
-     (when (hash-ref (element-data el) 'hover #f) (hash-set! (element-data el) 'hover (row-at el (event-x e) (event-y e))))
+     (when (hash-ref (element-data el) 'hover #f) (light! el (row-at el (event-x e) (event-y e))))
      #t]
     [(pointer-down)
      (define i (row-at el (event-x e) (event-y e)))
@@ -722,10 +728,9 @@
        ;; list, and a description (data-view.rkt) has nothing to say about it.
        [(menu? el) (unless (let ([hold (hash-ref (element-data el) 'select-hold #f)]) (and hold (hold i (event-x e) (event-y e))))
                      (when (enabled-row? el i) (select-index! el i)))]
-       [(not (eqv? i (hash-ref (element-data el) 'hover #f)))
-        (hash-set! (element-data el) 'hover i) (invalidate! el '(paint))])
+       [else (light! el i)])
      #f]
-    [(pointer-leave) (hash-set! (element-data el) 'hover #f) (invalidate! el '(paint)) #f]
+    [(pointer-leave) (light! el #f) #f]
     [else #f]))
 
 ;; ---- rows as elements (#:row; rally #137) ------------------------------------------------------------
@@ -903,7 +908,7 @@
            #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size)))
 
 (define-element list-view
-  #:keeps '(top)
+  #:keeps '(top shift)
   #:properties (append look-properties
                   (properties [source (list-source '()) measure paint accessibility #:contract item-source?]
                          [expanded (hash) measure paint accessibility #:contract (and/c hash? immutable?)]

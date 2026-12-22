@@ -35,7 +35,8 @@
   (define (over! half)
     (unless (eq? half (element-datum el 'over #f)) (hash-set! (element-data el) 'over half) (invalidate! el '(paint))))
   (case (event-type e)
-    [(pointer-down pointer-move) (over! (half-at el (event-y e)))]
+    [(pointer-down) (over! (half-at el (event-y e)))]
+    [(pointer-move) (over! (and (has-state? el 'hover) (half-at el (event-y e))))]   ; a press is followed outside it too
     [(pointer-leave) (over! #f)])
   (hold-behavior el e
     (lambda ()
