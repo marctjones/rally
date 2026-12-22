@@ -584,7 +584,7 @@ them. Names follow the glossary adopted 2026-12-20.
 | `tooltip` | `tooltip.rkt` | the root's tooltip box (layer 2, so the root can make one) |
 
 Not built, each with an issue: a dialog inside the window (#215), a wrapping panel (#216),
-wrapping labels (#217), choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
+choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
 Controls: checkbox, switch and radio group
 (`controls/simple.rkt`), number field, combo box, record form, icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
 (`controls/data-view.rkt`, `controls/place-view.rkt`; section 11, C3).
@@ -605,7 +605,18 @@ read as it is at last, so a translator asks `items-index-after` where a changed 
 (`list-source`, `tree-source`) says what a row tells of an item, as closures; its data is any items, read where it
 is. The list view brings a flat list's rows up to date by what changed: the row at the top stays there and the
 selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again. When the data
-says "read it all again" the list looks for the row that was at its top by its key and stays at it.
+says "read it all again" the list finds the reader's place from the rows that were in view: the first that is
+still there stays where it was when they kept their order (a search, a tree), and when they did not (a sort) the
+selected row stays where it was if it was in view, and otherwise the list stays as far down as it was.
+
+Choosing several rows (#218): `#:selection 'many` adds a set of keys (`#:selected-keys`, `#:on-select-keys`)
+beside `#:selected`, which stays the current row's key in both modes, so nothing written for one row changes.
+The set is by key, so it needs no upkeep as rows move; a range is read from the rows between the anchor and the
+row. "Selected", for a row's look, its `#:row` element and assistive technology, means in the set.
+
+Sorting by a heading (#219) is the same division: `#:on-sort` tells a click on a heading with the direction it
+asks for, `#:sorted` says what the rows are sorted by and draws the mark, and the sorting is `items-sort` under
+the source with its order a signal. The list holds no order of its own.
 
 Dragging rows (#247) is the application's to decide and the list's to locate. `#:drag-row` is asked what the
 row a press began on drags; `#:drop-row` is a `row-drop` whose `over` is asked whether a drop may go before, on
@@ -840,7 +851,8 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   built from actions. Done when the menu bar, a toolbar and a context menu in one test come from one list of
   actions on every host.
 - A text field and a text view have a context menu of their own (#254, `edit-menu.rkt`): the standard editing commands,
-  which the element it opens at runs. While it is open that element has the state `menu`, so its selection goes on showing.
+  which the element it opens at runs. The same list is an application's Edit menu (#286): its actions have an `#:edit` and no
+  `#:run`, so the element with the focus does them and where none does they are grey. While it is open that element has the state `menu`, so its selection goes on showing.
 - Every word Rally itself shows or tells a screen reader is in `words.rkt`, and `current-words` replaces any of them
   (#254). A test holds that no element or control has a name or a label in words of its own.
 - An action's procedure is called only by the one invoker.
@@ -935,6 +947,9 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   the others' changes, and scrolls to the place ("Undo by source", below).
 - **Repainting.** The view is a relayout and a repaint boundary. Its painter reads its own properties and state only
   (#147).
+- Finding and replacing (#285): a search is a value of the text package (`rally-text/search.rkt`), asked of any text, with a
+  bad pattern a search that finds nothing and says why; `search-source` marks its matches in view, and Replace All is one
+  transaction. The find bar is the application's.
 - What it does not know: grammar, document structure, Markdown styles and link opening. Those reach it as decorations
   and commands.
 - **Cost** of a keystroke with its frame, headless, 900 by 800 at scale 2 on the owner's Mac: 2 ms in a text of 60,000

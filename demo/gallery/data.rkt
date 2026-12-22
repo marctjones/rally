@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of data: lists, trees and the data grid. Each shows far more rows than fit, since only those in
 ;; view are made.
-(require racket/contract/base racket/list racket/string
+(require racket/contract/base racket/list racket/string racket/set (only-in "../../keys.rkt" current-key-os)
          "page.rkt" "../../element.rkt" "../../geom.rkt" "../../signal.rkt" "../../layout.rkt" "../../item-source.rkt" "../../items.rkt" "../../elements/button.rkt" "../../elements/text.rkt" "../../grid-source.rkt" "../../root.rkt"
          "../../controls/simple.rkt" "../../controls/tree.rkt" "../../controls/data-grid.rkt"
          "../../elements/list-view.rkt" "../../drag.rkt" "../../elements/grid-view.rkt" "../../elements/text-field.rkt" "../../host/headless.rkt")
@@ -25,6 +25,7 @@
   (define query (signal ""))
   (define chosen (signal #f))
   (define opened (signal #f))
+  (define several (signal (set)))     ; the keys of the rows chosen: Shift or the shortcut modifier with a click
   ;; What other toolkits call a filter model: the people a search keeps, as items that follow the search. The list
   ;; is told what left and what came, so it keeps its selection and its place.
   (define keep?
@@ -33,7 +34,19 @@
                   (if (string=? q "") (lambda (p) #t) (lambda (p) (regexp-match? rx (person-name p)))))
                 query))
   (define found (items-filter keep? people))
-  (define source (list-source found #:key person-number #:label person-name
+  ;; What other toolkits call a sort model: a click on a heading sets the order, a signal, and the people found are
+  ;; sorted by it. The list shows the mark and keeps its selection.
+  (define sorted (signal (cons 2 'ascending)))
+  (define less?
+    (signal-map (lambda (by)
+                  (define before? (case (car by)
+                                    [(0) (lambda (a b) (string<? (person-name a) (person-name b)))]
+                                    [(1) (lambda (a b) (string<? (person-city a) (person-city b)))]
+                                    [else (lambda (a b) (< (person-number a) (person-number b)))]))
+                  (if (eq? (cdr by) 'ascending) before? (lambda (a b) (before? b a))))
+                sorted))
+  (define in-order (items-sort less? found))
+  (define source (list-source in-order #:key person-number #:label person-name
                               #:cells (lambda (p) (list (person-city p) (number->string (person-number p))))))
   (column #:gap 8 #:grow 1
           (row #:gap 8 #:align 'center
@@ -46,14 +59,18 @@
                                          [p (format "~a, ~a" (person-name p) (person-city p))]
                                          [else "Nothing chosen"]))
                                  chosen opened)
-                     #:key 'chosen))
+                     #:key 'chosen)
+               (text (signal-map (lambda (ks) (if (> (set-count ks) 1) (format "~a chosen" (count-text (set-count ks))) "")) several)
+                     #:key 'several #:style-class 'secondary))
           (list-view #:key 'list #:grow 1 #:name "People" #:source source #:columns '(("Name" #f) ("City" 160) ("Number" 90))
                      #:empty "No one has that name"
+                     #:selection 'many #:selected-keys several #:on-select-keys (lambda (ks) (signal-set! several ks))
+                     #:sorted sorted #:on-sort (lambda (column direction) (signal-set! sorted (cons column direction)))
                      #:on-select (lambda (p) (with-transaction (signal-set! opened #f) (signal-set! chosen p)))
                      #:on-activate (lambda (p) (signal-set! opened p)))))
 
 (define lists
-  (page 'lists "Lists" #:icon 'navigation #:about "100,000 people in columns: scroll, filter, choose with the keyboard or by typing a name."
+  (page 'lists "Lists" #:icon 'navigation #:about "100,000 people in columns: scroll, filter, press a heading to sort, choose with the keyboard or by typing a name, and several with Shift or the shortcut key."
         #:view lists-view
         #:exercise (exercise "Scroll five rows with the wheel"
                              (lambda (el r) (define l (part el 'list)) (lambda (i) (wheel! r l 7))))
@@ -73,6 +90,29 @@
                   (expect "the second" (said el 'chosen) "Grace Lovelace, London")
                   (headless-key! hl 'enter)
                   (expect "Return opens it" (said el 'chosen) "Opened Grace Lovelace")))
+         (check "a press on a heading sorts by it, and again the other way; the chosen row stays chosen"
+                (lambda (hl el)
+                  (define l (part el 'list))
+                  (define b (element-absolute-bounds l))
+                  (define (first-name) (person-name (source-row-item (rows-ref (list-view-rows l) 0))))
+                  (headless-click! hl (+ (rect-x b) 20) (+ (rect-y b) 30))
+                  (define chosen (said el 'chosen))
+                  (headless-click! hl (+ (rect-x b) 30) (+ (rect-y b) 8))
+                  (expect "sorted by name" (property l 'sorted) (cons 0 'ascending))
+                  (expect "an A first" (string-prefix? (first-name) "A") #t)
+                  (headless-click! hl (+ (rect-x b) 30) (+ (rect-y b) 8))
+                  (expect "the other way" (property l 'sorted) (cons 0 'descending))
+                  (expect "no A first" (string-prefix? (first-name) "A") #f)
+                  (expect "still chosen" (said el 'chosen) chosen)))
+         (check "Shift with Down chooses a second row, and the shortcut with A all of them"
+                (lambda (hl el)
+                  (define l (part el 'list))
+                  (define b (element-absolute-bounds l)) (define r0 (list-view-row-rect l 0))
+                  (headless-click! hl (+ (rect-x b) 20) (+ (rect-y b) (rect-y r0) (/ (rect-h r0) 2)))
+                  (headless-key! hl 'down #:mods '(shift))
+                  (expect "two" (said el 'several) "2 chosen")
+                  (headless-key! hl #\a #:mods (list (if (eq? (current-key-os) 'macosx) 'meta 'control)))
+                  (expect "all" (said el 'several) "100,000 chosen")))
          (check "End goes to the last of 100,000, and the wheel comes back"
                 (lambda (hl el)
                   (define l (part el 'list))
