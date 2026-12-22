@@ -2,7 +2,7 @@
 ;; Frame time on the host RALLY_HOST names (rally #52): the same tree and inputs on every host.
 ;; The racket/gui host it was first compared with is gone; its numbers are in rally #52.
 ;;
-;;   RALLY_HOST=cocoa racket tools/host-bench.rkt [frames]
+;;   RALLY_HOST=cocoa racket tools/host-bench.rkt [frames]      with RALLY_HIDDEN=1 nothing shows on a Mac's screen
 ;;
 ;; The window is 1200x800 points: a form of 24 rows (a label, a text field, a checkbox each) beside a
 ;; list of 10,000 rows. Each scenario runs its frames after 20 warm-up frames:

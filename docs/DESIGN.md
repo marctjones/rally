@@ -665,6 +665,12 @@ backend fields are appended last because the struct is positional. `host/native/
 OS. `host/headless.rkt` is the older offscreen host for tests of one tree. Host checks that need a real desktop run
 in child processes from `tests/macos/`, `tests/linux/`, `tests/windows/` and `tests/headless/`.
 
+On macOS `RALLY_HIDDEN=1` runs checks, benches or a demo with nothing to see: its windows, popups, sheets and alerts are on their
+display with all that gives them (a display link, a scale, a work area), but transparent and open to the pointer beneath. It
+includes `RALLY_NO_ACTIVATE=1`, which only leaves the keyboard alone. `tests/rally-cocoa-host-test.rkt` sets it. Two things show
+all the same: a native menu, whose check is in `tests/macos/native-menu-checks.rkt` and runs with `RALLY_VISIBLE_CHECKS=1`, and a
+window made full screen, which no check does (#309).
+
 `backend.rkt` is a contract: it states each procedure, event and value a host gives, and that a frame is a
 `racket/draw` bitmap (the drawing seam, #134). `tests/host-contract.rkt` checks any backend's behaviour against it;
 the test backend is checked everywhere and each OS's backend in its own checks. Every procedure given to the OS is
