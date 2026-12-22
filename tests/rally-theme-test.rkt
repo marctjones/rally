@@ -235,3 +235,19 @@
                 (format "~a ~a on ~a: ~a" (car s) name ground (contrast-ratio (theme-color t ink) (theme-color t ground)))))
   (for ([s (in-list schemes)])
     (check-false (equal? (color->hex (theme-color (cdr s) 'match)) (color->hex (theme-color (cdr s) 'selection))) "told from the selection")))
+
+(test-case "what is not a theme is refused where it is given (#33)"
+  (define (blames rx thunk) (check-exn (lambda (x) (and (exn:fail:contract? x) (regexp-match? rx (exn-message x)))) thunk))
+  (blames #rx"make-root: contract violation" (lambda () (make-root (column) #:theme 'dark)))
+  (blames #rx"make-headless: contract violation" (lambda () (make-headless (column) #:theme "dark")))
+  (blames #rx"theme" (lambda () (column #:theme 'dark)))
+  (define r (make-root (column) #:theme (lambda () light-theme)))
+  (check-equal? (theme-axis (element-theme (root-element r)) 'scheme) 'light)
+  (blames #rx"root-set-theme!: contract violation" (lambda () (root-set-theme! r 'dark)))
+  (blames #rx"root-set-theme!: broke its own contract|root-set-theme!: contract violation"
+          (lambda () (root-set-theme! r (lambda () 'dark)) (element-theme (root-element r))))
+  (root-set-theme! r #f)
+  (check-true (theme? (element-theme (root-element r)))))
+
+(test-case "a window given no theme has text that can be read on its ground"
+  (check-true (>= (contrast-ratio (theme-color default-theme 'text) (theme-color default-theme 'window)) 4.5)))

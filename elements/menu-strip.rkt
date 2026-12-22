@@ -229,7 +229,7 @@
          [(shortcut-command el key mods)
           => (lambda (c)
                (when (or (data el 'open) (data el 'active)) (close-menu! el) (leave! el))
-               (perform (menu-command*-action c))
+               (root-perform! (root-of el) (menu-command*-action c))
                #t)]
          [else #f])])))
 

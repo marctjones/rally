@@ -5,10 +5,10 @@
 ;; person must still check by hand (2x on a Retina display, a live resize, VoiceOver speaking,
 ;; typing Japanese with the system's input method) is listed in the findings for rally #52.
 (require rackunit racket/class racket/draw ffi/unsafe ffi/unsafe/objc
-         "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
+         "../../geom.rkt" "../../element.rkt" "../../layout.rkt" "../../root.rkt" "../../action.rkt" "../../menu-bar.rkt"
          "../../controls/simple.rkt" "../../elements/text-field.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
-         (only-in "../../host/native/driver.rkt" native-window-handle native-window-frame-times open-windows)
+         (only-in "../../host/native/driver.rkt" native-window-ask-choice! native-window-handle native-window-frame-times open-windows)
          "../host-contract.rkt")
 
 (define cocoa (build-path (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d)
@@ -240,6 +240,26 @@
   (perform-menu-command! "Clear Recent") (settle)
   (check-equal? (car ran) 'clear))
 
+(test-case "a menu command edits the front window's focused field, and works after the window the bar was set for closed (#83)"
+  (define ran '())
+  (define edit (for/list ([id '(select-all cut)] [key '(#\a #\x)])
+                 (action id (symbol->string id) #:keys `((meta ,key)) #:edit id #:enabled? #f #:run (lambda () (set! ran (cons id ran))))))
+  (define plain (action 'plain "Plain" #:run (lambda () (set! ran (cons 'plain ran)))))
+  (define kept (clipboard-text))
+  (set-menu-bar! (menu-bar (bar-menu "Edit" edit plain)))
+  (define other (text-field "second"))
+  (define w3 (open-window (column other) #:width 200 #:height 80 #:theme light-theme))
+  (root-focus! (window-root w3) other) (settle)
+  (check-true (car (menu-item-state "cut")) "offered, though the application's own is not enabled")
+  (define before (text-field-value name))
+  (perform-menu-command! "select-all") (perform-menu-command! "cut") (settle)
+  (check-equal? (list (text-field-value other) (text-field-value name) ran) (list "" before '()))
+  (check-equal? (clipboard-text) "second")
+  (window-close! w3) (settle)
+  (perform-menu-command! "Plain") (settle)
+  (check-equal? ran '(plain))
+  (set-clipboard-text! (or kept "")))
+
 ;; ---- host services: the work queue, timers, the clipboard, the appearance, the file panels ----------
 
 (test-case "call-soon and call-after run on the driver's thread; a cancelled timer never runs"
@@ -282,12 +302,13 @@
   (for ([_ (in-range 50)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.02))
   (check-false got)
   (define saved 'none)
-  (choose-file w 'save (lambda (ps) (set! saved ps)) #:name "note.md")
+  (choose-file w 'save (lambda (ps) (set! saved ps)) #:name "note.md" #:filters '(("Markdown" ("*.md"))))
   (for ([_ (in-range 50)] #:break (tell nswin attachedSheet)) (run-host-step! #:timeout 0.02))
   (define save-sheet (tell nswin attachedSheet))
   (check-not-false save-sheet)
   (when save-sheet
     (check-equal? (ns->string (tell save-sheet nameFieldStringValue)) "note.md")
+    (check-equal? (tell #:type _long (tell save-sheet allowedContentTypes) count) 1 "the filter's type, as content types (#76)")
     (tellv save-sheet cancel: #f))
   (for ([_ (in-range 50)] #:break (not (eq? saved 'none))) (run-host-step! #:timeout 0.02))
   (check-false saved))
@@ -301,6 +322,38 @@
                  (lambda (done) (ask-choice w "Save changes?" '("Save" "Don't Save" "Cancel") done
                                             #:detail "Your changes will be lost." #:default 0)))
                 1))
+
+(import-class NSButton NSApplication)
+(define (press-alert-button! alert-window title)
+  (let look ([v (tell alert-window contentView)])
+    (define kids (tell v subviews))
+    (for/or ([i (in-range (tell #:type _long kids count))])
+      (define k (tell kids objectAtIndex: #:type _long i))
+      (cond [(and (tell #:type _bool k isKindOfClass: (tell NSButton class)) (equal? (ns->string (tell k title)) title))
+             (tellv k performClick: #f) #t]
+            [else (look k)]))))
+(define (windows-on-screen)
+  (define ws (tell (tell NSApplication sharedApplication) windows))
+  (for*/list ([i (in-range (tell #:type _long ws count))] [x (in-value (tell ws objectAtIndex: #:type _long i))]
+              #:when (tell #:type _bool x isVisible))
+    x))
+
+(test-case "an alert over no window stands alone, and the loop goes on meanwhile (#75)"
+  (define got 'none)
+  (define ticks 0)
+  (define before (windows-on-screen))
+  (native-window-ask-choice! (from "backend.rkt" 'cocoa-backend) "Cannot open the file" '("Try Again" "Cancel")
+                             (lambda (i) (set! got i)) #:detail "It is not there." #:default 0)
+  (define (alone) (for/first ([x (in-list (windows-on-screen))] #:unless (member x before)) x))
+  (call-after 20 (lambda () (set! ticks (add1 ticks))))
+  (for ([_ (in-range 50)] #:break (and (alone) (= ticks 1))) (run-host-step! #:timeout 0.02))
+  (check-equal? ticks 1 "a timer runs while the alert is up")
+  (check-eq? got 'none)
+  (define a (alone))
+  (check-true (and a (press-alert-button! a "Cancel")))
+  (for ([_ (in-range 50)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.02))
+  (check-equal? got 1)
+  (check-false (alone) "it is gone once answered"))
 
 ;; ---- resize and close ------------------------------------------------------------------------------
 

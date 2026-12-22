@@ -63,7 +63,7 @@
 ;;   (window-set-fullscreen! w on? #:screen i)   w fills display i (default: the main one), or leaves
 ;;                                       full screen; the window hears of its new size as a resize
 ;;   (ask-choice w message buttons on-done #:title #:detail #:default)
-;;       the OS's alert over window w (or the oldest open one), not blocking: buttons 1 to 3
+;;       the OS's alert over window w (or the oldest open one, or alone), not blocking: buttons 1 to 3
 ;;       labels, the affirmative first; #:default the index Return presses. (on-done index) runs
 ;;       later, index 0-based, or #f when dismissed
 ;;   (wait-for-answer start) -> v    start: (done -> any) begins a request that calls (done v)
@@ -72,7 +72,7 @@
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../element.rkt" element?)
          "../signal.rkt"
-         (only-in "../root.rkt" root? root-element) "native/driver.rkt" "native/test-backend.rkt"
+         (only-in "../theme.rkt" theme/c) (only-in "../root.rkt" root? root-element) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale)
@@ -89,8 +89,8 @@
   [screens (-> (listof host-screen?))]
   [window-set-fullscreen! (->* (any/c boolean?) (#:screen exact-nonnegative-integer?) void?)]
   [current-host (-> (or/c 'cocoa 'gtk 'win32 'headless))]
-  [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme any/c
-                                #:follow-appearance (or/c #f (-> mode/c any/c)) #:can-close? (-> any/c) #:on-close (-> any)
+  [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme (or/c #f theme/c)
+                                #:follow-appearance (or/c #f (-> mode/c (or/c #f theme/c))) #:can-close? (-> any/c) #:on-close (-> any)
                                 #:on-activate (-> boolean? any) #:menu-bar? boolean?)
                     any/c)]
   [window-root (-> any/c root?)]
@@ -283,14 +283,12 @@
 (define (choose-file w mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
                      #:filters [filters '()] #:multiple? [multiple? #f])
   (define d (and dir (if (path? dir) (path->string dir) dir)))
-  ;; a dialog belongs to a window: w, or else the oldest open one
-  (define nw (or w (oldest-window)))
-  (if nw
-      (native-window-choose-file! nw mode on-done #:title title #:directory d #:name name
-                                  #:filters filters #:multiple? multiple?)
-      (call-soon (lambda () (on-done #f))))
-  (void))
-(define (oldest-window) (let ([ws (open-windows (backend))]) (and (pair? ws) (car ws))))
+  (native-window-choose-file! (dialog-owner w) mode on-done #:title title #:directory d #:name name
+                              #:filters filters #:multiple? multiple?))
+;; What a dialog is over: w, or else the oldest open window; with no window open it stands alone.
+(define (dialog-owner w)
+  (define open (open-windows (backend)))
+  (cond [(and w (memq w open)) w] [(pair? open) (car open)] [else (backend)]))
 (define (system-appearance) ((backend-appearance (backend))))
 (define (screens) (native-screens (backend)))
 (define (window-set-fullscreen! w on? #:screen [i 0])
@@ -301,11 +299,5 @@
   (void))
 
 (define (ask-choice w message buttons on-done #:title [title #f] #:detail [detail #f] #:default [default #f])
-  (define nw (or w (oldest-window)))
-  (if nw
-      (native-window-ask-choice! nw message buttons on-done #:title title #:detail detail #:default default)
-      ;; no window to attach it to: dismissed (headless: answered as with one)
-      (let ([answer (and (eq? host 'headless) ((current-choice-answer) message buttons))])
-        (call-soon (lambda () (on-done answer)))))
-  (void))
+  (native-window-ask-choice! (dialog-owner w) message buttons on-done #:title title #:detail detail #:default default))
 (define (wait-for-answer start) (native-host-wait (backend) start))

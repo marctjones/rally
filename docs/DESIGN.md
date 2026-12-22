@@ -267,10 +267,12 @@ tokens imported from a pinned Avalonia release by `tools/import-fluent-tokens.rk
 unchecked. Gap: a theme's axes and roles have no schema (#33).
 
 **Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `key-event`,
-`focus-event`, `text-event` (an input method's composition or commit). Hosts normalise once; the root routes to
+`focus-event`, `text-event` (an input method's composition or commit), `edit-event` (Copy, Paste, Undo and the like,
+chosen from a menu, #83). Hosts normalise once; the root routes to
 the target and bubbles through ancestors until a handler answers `#t`. That protocol is for element authors.
 Applications pass actions, bind keys with `#:keys` (a key to an action or a thunk), and give `#:context-menu` a
-list of actions.
+list of actions. An action that is a standard editing command says so (`#:edit 'copy`): a menu offers it to the
+element with the focus first (`root-perform!`), and runs the application's own procedure when no element takes it.
 
 **The root and the frame** (`root.rkt`): one root per window holds the tree and runs a frame in phases, each
 skipped when clean: style, layout, damage (at most six rectangles), then the accessibility update. Handlers only
@@ -307,6 +309,13 @@ caret two slivers. The rows are not elements, so the element tree, hit testing a
 An element that is hidden keeps no list, since something else is then on screen in its place. A move is still damage
 where the element was and where it is. Damaged rectangles that touch are joined only when that adds little: a scroll
 thumb's strip beside a row stays apart.
+
+Painting through a clip gives the pixels painting without one would, so what is on screen does not depend on which
+rectangles it was painted in (#188, #191). Three rules see to it. An image's surface starts `'aligned`, and a smoothing
+mode ends with the clip or translation it was set in. Text that a clip cuts is drawn whole on a scratch image and its
+part copied, because Cairo holds a cut line to extents that leave out the letters' faintest pixels on macOS. And
+`root-paint!` lays the ground of each damaged rectangle as it paints it, since two may overlap. What is left is a shade
+in a slanted edge's pixels at the clip, which is how Cairo reckons them.
 
 `tests/rally-damage-difference-test.rkt` compares the window with one painted whole after each kind of change, and
 `tests/rally-replay-check-test.rkt`

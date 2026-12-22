@@ -73,7 +73,7 @@
 (define (as-item e)
   (cond [(action? e)
          (define keys (action-keys e))
-         (menu-item (action-title e) e (action-enabled-now? e) (and (pair? keys) (shortcut->string (car keys)))
+         (menu-item (action-title e) e (action-offered? e) (and (pair? keys) (shortcut->string (car keys)))
                     (action-check-now e) (action-icon e))]
         [(menu-command*? e)
          (define s (menu-command*-shortcut e))
@@ -192,8 +192,16 @@
   (cond
     [(submenu-at el i) (enter-submenu! el i)]
     [(and (menu-item? e) (menu-item-enabled? e))
+     (define r (root-of el))
+     ;; what the first menu of the chain was opened at (a context menu's element)
+     (define from (let up ([m el])
+                    (define parent (hash-ref (element-data m) 'menu-parent #f))
+                    (if parent (up parent) (hash-ref (element-data m) 'opened-at #f))))
      (close-up! el)
-     (perform (menu-item-action e))])
+     ;; an editing command goes to the element with the focus, or to what the menu opened at
+     (if r
+         (root-perform! r (menu-item-action e) #:from from)
+         (perform (menu-item-action e)))])
   (void))
 
 ;; The letters the entries mark, each bound to run its entry; extra bindings (a bar's) are kept. Right goes

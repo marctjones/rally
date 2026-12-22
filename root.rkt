@@ -40,16 +40,15 @@
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
 (require racket/contract/base racket/list "geom.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" (only-in "keys.rkt" current-key-os key-chord pressed-chord) "theme.rkt" "tooltip.rkt"
-         (only-in "gfx.rkt" call-with-clip call-with-translation) (submod "gfx.rkt" recording) "private/display-difference.rkt")
+         (only-in "gfx.rkt" call-with-clip call-with-translation fill-rect!) (submod "gfx.rkt" recording) "private/display-difference.rkt")
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define key/c (or/c char? symbol?))
-(define theme/c any/c)                                   ; a theme, or a thunk giving one
 (provide
  tooltip-delay
  (contract-out
   [make-root (->* (element?) (#:width real/c #:height real/c #:scale (and/c real? positive?)
-                              #:theme theme/c #:request-frame (-> any))
+                              #:theme (or/c #f theme/c) #:request-frame (-> any))
                   root?)]
   [root? (-> any/c boolean?)]
   [root-element (-> root? element?)]
@@ -67,6 +66,7 @@
   [root-key! (->* (root? (or/c 'key-down 'key-up 'char) key/c) (#:mods mods/c) any)]
   [root-text-input! (->* (root? (or/c 'compose 'commit) string?)
                          (#:start exact-nonnegative-integer? #:length exact-nonnegative-integer?) any)]
+  [root-perform! (->* (root? procedure?) (#:from (or/c #f element?)) any)]
   [root-caret-rect (-> root? (or/c #f rect?))]
   [root-focus! (-> root? (or/c #f element?) any)]
   [element-root-of (-> element? (or/c #f root?))]
@@ -76,7 +76,7 @@
   [focus-order (-> root? (listof element?))]
   [fire! (-> element? event? any)]
   [element-theme (-> element? any/c)]
-  [root-set-theme! (-> root? theme/c void?)]
+  [root-set-theme! (-> root? (or/c #f theme/c) void?)]
   [root-theme-changed! (-> root? void?)]
   [root-open-overlay! (->* (root? element? (or/c #f real?) (or/c #f real?))
                            (#:on-dismiss (-> any) #:focus (or/c #f element?) #:anchor (or/c #f rect?)
@@ -308,15 +308,17 @@
   (set-root-damage! r '())
   d)
 
-;; Paints the tree into surface g, inside each damage rectangle (all of it when rects is #f). A clip
-;; that cuts no glyph changes no pixel of text (measured on Linux and macOS, design §9), so the
-;; damage clip is safe.
+;; Paints the tree into surface g, inside each damage rectangle (all of it when rects is #f), over the
+;; theme's window colour. The ground of a rectangle is laid as it is painted and not before: two may
+;; overlap, and what shows partly, as a round corner does, may not be drawn twice on one ground (rally #191).
 (define (root-paint! r g [rects #f])
+  (define ground (theme-color (element-theme (root-element r)) 'window))
   (set-root-surface! r g)   ; what damage-differences! measures as
   (define all (rect 0 0 (root-width r) (root-height r)))
   (for ([clip (in-list (or rects (list all)))])
     (call-with-clip g (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip)
                     (lambda ()
+                      (fill-rect! g ground (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip))
                       (paint-element (root-element r) g clip 0 0 #f)
                       (for ([o (in-list (reverse (root-overlays r)))]) (paint-element (overlay-element o) g clip 0 0 #f)))))
   (define check (current-replay-check))
@@ -553,6 +555,14 @@
 
 ;; ---- the keyboard and the focus ---------------------------------------------------------------------
 
+;; Runs what a menu item holds. An action that is a standard editing command goes first to the element with the
+;; focus and up from it, or to from and up (what a context menu opened at); the action itself runs when none takes it.
+(define (root-perform! r f #:from [from #f])
+  (define edit (and (action? f) (action-edit f)))
+  (define el (or (still-in r from) (root-focused r)))
+  (unless (and edit el (route! r el (edit-event edit (current-inexact-milliseconds))))
+    (perform f)))
+
 ;; The element with the focus: in the tree, or awaited there by the next frame.
 (define (root-focused r) (if (root-focus-awaited? r) (root-focus r) (still-in r (root-focus r))))
 
@@ -721,7 +731,8 @@
      => (lambda (found)
           (define menu (context-menu-of (car found)))
           (cond
-            [menu (root-open-overlay! r menu #f #f #:anchor (rect x y 0 0) #:placement 'pointer #:focus menu)
+            [menu (hash-set! (element-data menu) 'opened-at el)
+                  (root-open-overlay! r menu #f #f #:anchor (rect x y 0 0) #:placement 'pointer #:focus menu)
                   #t]
             [else #f]))]
     [else #f]))
