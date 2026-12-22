@@ -1729,10 +1729,11 @@ a row comes into view, and again when the row's item changes or it becomes selec
 scrolls out of view lets its element go, so 100,000 rows still cost a page of them. When it gives
 @racket[inputs] the element made before is brought up to date in what differs and stays, with its focus and
 what was typed in it; an element it gives replaces the one before. The list still draws the row's
-background and the selection, and a press on a row's text selects the row, while a button in a row is
-pressed itself. The source's label stays the row's name for assistive technology, type-ahead and Find, and
-what in the row can be acted on (a button, a field) is told under the row. A menu, a tab strip and a list
-with separators draw their own rows and refuse @racket[row].
+background and the selection. A press on a row's plain content selects the row; a control in a row (a button, a
+field: whatever takes the focus) takes its own presses, which neither select nor activate the row. When an item
+changes (@racket[items-set!], @racket[items-touch!]) only its row is asked for again. The source's label stays the row's name for assistive technology, type-ahead and Find, and
+what in the row can be acted on (a button, a field) is told under the row. A menu, a tab strip, a list
+with separators and one with @racket[#:columns] draw their own rows and refuse @racket[row].
 
 @examples[#:eval ev
 (define tasks (mutable-items '("Write" "Send")))
