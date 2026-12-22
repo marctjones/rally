@@ -1,6 +1,6 @@
 #lang scribble/manual
 @(require "../../scribblings/constructor-entry.rkt"
-          (for-label racket/base racket/contract/base rally rally/draw rally/element rally/rally-kit/main))
+          (for-label racket/base racket/contract/base rally rally/draw rally/editor rally/element rally/rally-kit/main))
 
 @title{rally-kit: controls made of Rally's parts}
 @author{Marc Jones}
@@ -209,6 +209,8 @@ which closes the notice and calls it. @racket[time] is how long it stays, in mil
 @racket[#:on-go] with it, but for the last, which is where the person is. @racket[#:label] gives a place's words. Of more than
 @racket[#:most] places, or more than there is width for, the first and the last ones show, and the others are in a menu
 between them.}
+
+@include-section["console.scrbl"]
 
 @section{Pages}
 
