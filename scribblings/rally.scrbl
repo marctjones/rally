@@ -292,8 +292,9 @@ holds text counts as all of the clip it is in. An image is compared by identity,
 draw into one that was shown.
 
 @racket[#:relayout-boundary?], @racket[#:repaint-boundary?] and @racket[#:child-boundaries?] declare a boundary (@secref["boundaries"]). @racket[#:relayout-boundary?] says the
-element's size does not follow its content. @racket[#:repaint-boundary?] says it clips its children to
-its bounds, whatever its @racket[#:clip-children?] says. @racket[#:child-boundaries?] says it clips
+element's size does not follow its content. @racket[#:repaint-boundary?] says that what it draws and its
+children end at its bounds, whatever its @racket[#:clip-children?] says; give it to an element that shows part of its
+content, such as the rows in view of a long list, since nothing repaints what an element drew outside its bounds. @racket[#:child-boundaries?] says it clips
 each child to that child's bounds. Most types declare nothing: an element laid out under tight
 constraints is a relayout boundary, and one whose @racket[#:clip-children?] is true is a repaint
 boundary.}
@@ -1852,7 +1853,9 @@ cell's name and its whole text, editable. Typing in the bar edits the cell, whic
 it is typed; Return commits and gives the focus back to the grid, the shortcut modifier with Return
 commits to every selected cell, Escape puts the cell's text back. The bar keeps line breaks. It follows
 the grid: to say that the data changed, after an edit or an undo, give the grid a new @racket[#:revision],
-such as a signal's next value.
+such as a signal's next value. The keywords that place an element among others, such as @racket[#:grow], @racket[#:width],
+@racket[#:key] and @racket[#:visible?], and those for a whole subtree, such as @racket[#:enabled?] and @racket[#:theme],
+are the data grid's own; the rest are its @racket[grid-view]'s.
 @examples[#:eval ev
 (define dg (data-grid #:source (vector-grid-source '(("x" "y"))) #:on-edit void))
 (text-field-value (data-grid-cell-bar dg))]}

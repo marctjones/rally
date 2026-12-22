@@ -442,7 +442,9 @@ spreading:
   that affects `arrange`. A text view does when it scrolls or its text changes, since elements in the text move
   (#174). In an element that is no boundary it is the same as `measure`.
 - An element type may declare itself a boundary in `define-element` (`#:relayout-boundary?`,
-  `#:repaint-boundary?`, `#:child-boundaries?`). Otherwise the rules above decide. Applications do not set
+  `#:repaint-boundary?`, `#:child-boundaries?`). One that is a repaint boundary by its type has what it draws itself
+  clipped too, since damage is reckoned from its bounds: a list, a grid and a text view show a last row in part (#199).
+  Otherwise the rules above decide. Applications do not set
   boundaries.
 - Display lists (#134) stay internal. They are how the engine replays a clean subtree, and they are not public
   API. Tests read them through a test-only module.
