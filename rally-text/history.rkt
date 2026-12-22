@@ -18,7 +18,8 @@
 ;; step of its own (kind 'undo) that says which steps it undid, and redo records one (kind 'redo) that says which it
 ;; gave back. Nothing recorded is rewritten. Which edits on the path are undone is therefore read off the path: the
 ;; newest of these that names an edit decides. Such a step's change is worked out as one goal, "the value without
-;; the edits that are undone": in one pass from the oldest of them to the current node, each of them and every 'undo
+;; the edits that are undone": in one pass to the current node, from the oldest of them or of the edits that an 'undo
+;; or 'redo in the pass is about, each of them and every 'undo
 ;; and 'redo is taken back (composed with its inverse) and every other change is passed (change-rebase). Working out
 ;; the goal, and not only the reverse of the one step, is what lets steps that built on one another be undone in any
 ;; order: undoing all of them composes to exactly the inverse of all, so it always gives the value of the start.
@@ -161,8 +162,13 @@
         (hash-has-key? out id)
         ;; one about an edit that has left the record (fold-oldest) is part of what stays
         (andmap (lambda (t) (hash-has-key? (history-nodes h) t)) (hnode-targets n))))
-  (define oldest (for/fold ([oldest (apply min ids)]) ([id (in-hash-keys out)]) (min oldest id)))
-  (define from-oldest (for/fold ([l '()]) ([id (in-list path)] #:break (< id oldest)) (cons id l)))
+  ;; Where the pass begins: at the oldest edit to take back, and before the oldest that an 'undo or 'redo in the pass is
+  ;; about. A 'redo can be taken back only together with the 'undo it answers.
+  (define-values (from-oldest _oldest)
+    (for/fold ([l '()] [oldest (for/fold ([oldest (apply min ids)]) ([id (in-hash-keys out)]) (min oldest id))])
+              ([id (in-list path)] #:break (< id oldest))
+      (define n (node h id))
+      (values (cons id l) (if (and (pair? (hnode-targets n)) (taken-back? id n)) (apply min oldest (hnode-targets n)) oldest))))
   (let loop ([ids from-oldest] [y #f])
     (cond
       [(null? ids) (values (and y (not (change-empty? y)) y) #f)]
