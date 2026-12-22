@@ -9,7 +9,7 @@
          "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../elements/text-field.rkt" "../../elements/slider.rkt" "../../elements/progress.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-ask-choice! native-window-handle native-window-frame-times open-windows)
-         "../host-contract.rkt")
+         "../host-contract.rkt" "../../host/native/backend.rkt")
 
 (define cocoa (build-path (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d)
                           'up 'up "host" "cocoa"))
@@ -207,6 +207,36 @@
   (check-not-false (find "AXMenuItem" "Deep"))
   (check-false (tell #:type _BOOL (find "AXMenuItem" "Zoom") accessibilityPerformShowMenu) "a plain command has no menu to show")
   (window-close! w4) (settle))
+
+;; ---- frames ----------------------------------------------------------------------------------------
+
+(test-case "frames keep to the display's refresh while they are asked for, and the display link stops when they are not (#74)"
+  (define b (from "backend.rkt" 'cocoa-backend))
+  (define refresh-of (from "backend.rkt" 'window-refresh))
+  (define w ((backend-open-window b) "Rally frames" 200 100))
+  ;; the frames w gets in ms when each asks for the next, after `wait`; the driver's own window has its events taken too
+  (define (frames ms)
+    (define until (+ (current-inexact-monotonic-milliseconds) ms))
+    ((backend-window-request-frame! b) w)
+    (let loop ([n 0])
+      (define left (- until (current-inexact-monotonic-milliseconds)))
+      (cond [(<= left 0) n]
+            [else (sync/timeout (/ left 1000.0) ((backend-event-evt b)))
+                  (define here (count (lambda (e) (and (host-frame? e) (eq? (host-frame-window e) w))) ((backend-pump! b))))
+                  (when (positive? here) ((backend-window-request-frame! b) w))
+                  (loop (+ n here))])))
+  (frames 100)
+  (define fastest (tell #:type _NSInteger (tell (nswin-of w) screen) maximumFramesPerSecond))
+  (define n (frames 1000))
+  (printf "cocoa host: ~a frames in a second, on a display of ~a\n" n fastest)
+  (check-true (<= 8 n (+ fastest 3)) (format "~a frames, on a display of ~a" n fastest))
+  (define (rest) (sleep 0.3) ((backend-pump! b)))
+  (rest)
+  (check-equal? (refresh-of w) 'paused)
+  (check-equal? (count host-frame? (rest)) 0)
+  ((backend-window-close! b) w)
+  ((backend-window-request-frame! b) w)
+  (check-equal? (count host-frame? (rest)) 0 "a closed window gets none"))
 
 ;; ---- the menu bar --------------------------------------------------------------------------------
 
