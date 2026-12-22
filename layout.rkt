@@ -8,6 +8,11 @@
 ;;   (place-child! el x y)             x, y in the parent's coordinates; edges rounded, not sizes
 ;;   (relayout! el) -> boolean         a relayout boundary laid out again in place (root.rkt's frame)
 ;;   (intrinsic-size el) -> size       cached until el's size may have changed
+;;   (min-content-width el) -> w or #f  how narrow el can be, when it can be narrower than that
+;;
+;; Height for a width is what layout-child! answers under a bounded width. A parent that would hand
+;; out more than it has (a row whose children do not fit, a grid's auto columns) takes width back from
+;; the children that have a minimum, so that they wrap (rally #216, #217).
 ;;
 ;; The panels: stack (a row or a column, gaps not margins, children stretch across by default and
 ;; share leftover space by their `grow`), and grid (pixel, auto and fractional tracks; children name
@@ -20,6 +25,7 @@
           [place-child! (-> element? real? real? any)]
           [relayout! (-> element? boolean?)]
           [intrinsic-size (-> element? size?)]
+          [min-content-width (-> element? (or/c #f (>=/c 0)))]
           [in-flow-children (-> element? (listof element?))]
           [row? (-> any/c boolean?)]
           [column? (-> any/c boolean?)]
@@ -97,6 +103,35 @@
      (set-element-intrinsic! el s*)
      s*]))
 
+;; ---- narrower than natural -------------------------------------------------------------------------
+
+(define (min-content-width el)
+  (cond
+    [(not (element-visible? el)) #f]
+    [else
+     (define cached (element-min-content el))
+     (cond
+       [(not (eq? cached 'unknown)) cached]
+       [else
+        ;; a width that was given is the width
+        (define m (and (not (property el 'width)) ((element-type-min-content (element-type el)) el)))
+        (define v (and m (min (property el 'max-width) (max (property el 'min-width) m))))
+        ;; a leaf is cheap to ask again, and most are asked only once
+        (when (pair? (element-children el)) (set-element-min-content! el v))
+        v])]))
+;; The width el cannot go under: its minimum, or its natural width when it has none.
+(define (narrowest el) (or (min-content-width el) (size-w (intrinsic-size el))))
+
+;; Natural widths cut to fit avail together: each gives up in proportion to what it has above its
+;; minimum, and none goes under it.
+(define (shrink naturals minimums avail)
+  (define over (- (apply + naturals) avail))
+  (define slack (for/sum ([n (in-list naturals)] [m (in-list minimums)]) (max 0 (- n m))))
+  (if (or (<= over 0) (<= slack 0))
+      naturals
+      (for/list ([n (in-list naturals)] [m (in-list minimums)])
+        (- n (* (max 0 (- n m)) (min 1 (/ over slack)))))))
+
 ;; ---- stack ------------------------------------------------------------------------------------------
 
 ;; orientation: 'vertical or 'horizontal; gap between children; padding around them;
@@ -119,6 +154,15 @@
   (define cross (for/fold ([m 0]) ([s (in-list sizes)]) (max m (if (eq? o 'vertical) (size-w s) (size-h s)))))
   (if (eq? o 'vertical) (size (+ cross (* 2 pad)) (+ main (* 2 pad))) (size (+ main (* 2 pad)) (+ cross (* 2 pad)))))
 
+(define (stack-min-content el)
+  (define-values (o gap pad align) (stack-properties el))
+  (define kids (in-flow-children el))
+  (and (for/or ([k (in-list kids)]) (min-content-width k))
+       (+ (* 2 pad)
+          (if (eq? o 'vertical)
+              (for/fold ([m 0]) ([k (in-list kids)]) (max m (narrowest k)))
+              (+ (for/sum ([k (in-list kids)]) (narrowest k)) (* gap (max 0 (sub1 (length kids)))))))))
+
 (define (stack-layout el c0)
   (define-values (o gap pad align) (stack-properties el))
   (define v? (eq? o 'vertical))
@@ -137,10 +181,25 @@
   (define (cross-of s) (if v? (size-w s) (size-h s)))
   (define gaps (* gap (max 0 (sub1 (length kids)))))
   (define growing (filter (lambda (k) (> (property k 'grow) 0)) kids))
-  ;; first the children that do not grow, at their natural main size
-  (define fixed
-    (for/hasheq ([k (in-list kids)] #:unless (memq k growing))
+  ;; in a row of a given width, the children that can go narrower than natural are sized after the rest
+  (define narrowable
+    (if (and (not v?) (< main-max +inf.0))
+        (for/list ([k (in-list kids)] #:unless (memq k growing) #:when (min-content-width k)) k)
+        '()))
+  ;; first the other children that do not grow, at their natural main size
+  (define rigid
+    (for/hasheq ([k (in-list kids)] #:unless (or (memq k growing) (memq k narrowable)))
       (values k (layout-child! k (child-c k 0 +inf.0)))))
+  (define fixed
+    (cond
+      [(null? narrowable) rigid]
+      [else
+       (define room (- main-max gaps (for/sum ([s (in-hash-values rigid)]) (main-of s))
+                       (for/sum ([k (in-list growing)]) (or (min-content-width k) 0))))
+       (define naturals (for/list ([k (in-list narrowable)]) (size-w (intrinsic-size k))))
+       (define widths (shrink naturals (map min-content-width narrowable) (max 0 room)))
+       (for/fold ([h rigid]) ([k (in-list narrowable)] [n (in-list naturals)] [w (in-list widths)])
+         (hash-set h k (layout-child! k (if (= w n) (child-c k 0 +inf.0) (child-c k w w)))))]))
   (define used (+ gaps (for/sum ([s (in-hash-values fixed)]) (main-of s))))
   ;; then the growing ones share what is left, by weight (natural size when nothing bounds the stack)
   (define total-weight (for/sum ([k (in-list growing)]) (property k 'grow)))
@@ -174,6 +233,7 @@
 (define-element stack
   #:properties (properties [orientation 'vertical measure #:contract (or/c 'vertical 'horizontal)] [gap 0 measure #:contract (>=/c 0)] [padding 0 measure #:contract (>=/c 0)] [align 'stretch measure #:contract (or/c 'start 'center 'end 'stretch)])
   #:intrinsic stack-intrinsic
+  #:min-content stack-min-content
   #:layout stack-layout
   #:role 'group)
 
@@ -238,12 +298,45 @@
                           (lambda (k) (property k 'grid-row)) (lambda (k) (property k 'row-span))))
   (size (+ (span-size cs cgap 0 (length cs)) (* 2 pad)) (+ (span-size rs rgap 0 (length rs)) (* 2 pad))))
 
+(define (column-of k) (property k 'grid-column))
+(define (column-span-of k) (property k 'column-span))
+
+(define (grid-min-content el)
+  (define-values (cols rows cgap rgap pad) (grid-tracks el))
+  (define kids (in-flow-children el))
+  (and (for/or ([k (in-list kids)]) (min-content-width k))
+       (let ([cs (track-sizes cols kids +inf.0 cgap narrowest column-of column-span-of)])
+         (+ (span-size cs cgap 0 (length cs)) (* 2 pad)))))
+
+;; The column widths when the natural ones do not fit: the auto columns give width up, and each share
+;; of what is left keeps at least what its children cannot go under.
+(define (fit-columns cols widths kids avail gap)
+  (cond
+    [(or (= avail +inf.0)
+         (<= (span-size widths gap 0 (length widths)) avail)
+         (not (for/or ([k (in-list kids)]) (min-content-width k))))
+     widths]
+    [else
+     (define least (track-sizes cols kids +inf.0 gap narrowest column-of column-span-of))
+     (define taken (+ (* gap (max 0 (sub1 (length cols))))
+                      (for/sum ([t (in-list cols)] [w (in-list widths)] [l (in-list least)])
+                        (cond [(number? t) w] [(fr? t) l] [else 0]))))
+     (define autos (for/list ([t (in-list cols)] [w (in-list widths)] #:when (eq? t 'auto)) w))
+     (define lows (for/list ([t (in-list cols)] [l (in-list least)] #:when (eq? t 'auto)) l))
+     (for/fold ([out '()] [cut (shrink autos lows (max 0 (- avail taken)))] #:result (reverse out))
+               ([t (in-list cols)] [w (in-list widths)] [l (in-list least)])
+       (cond [(eq? t 'auto) (values (cons (car cut) out) (cdr cut))]
+             [(fr? t) (values (cons l out) cut)]
+             [else (values (cons w out) cut)]))]))
+
 (define (grid-layout el c0)
   (define-values (cols rows cgap rgap pad) (grid-tracks el))
   (define c (bc-deflate c0 (* 2 pad) (* 2 pad)))
   (define kids (shown el))
-  (define cs (track-sizes cols kids (bc-max-w c) cgap (lambda (k) (size-w (intrinsic-size k)))
-                          (lambda (k) (property k 'grid-column)) (lambda (k) (property k 'column-span))))
+  (define cs (fit-columns cols
+                          (track-sizes cols kids (bc-max-w c) cgap (lambda (k) (size-w (intrinsic-size k)))
+                                       column-of column-span-of)
+                          kids (bc-max-w c) cgap))
   ;; rows: a child's natural height at the width its columns give it
   (define (height-at k)
     (size-h (layout-child! k (bc 0 (span-size cs cgap (property k 'grid-column) (property k 'column-span)) 0 +inf.0))))
@@ -264,5 +357,6 @@
   #:properties (properties [columns (list (fr 1)) measure] [rows (list 'auto) measure]
                  [column-gap 0 measure] [row-gap 0 measure] [padding 0 measure #:contract (>=/c 0)])
   #:intrinsic grid-intrinsic
+  #:min-content grid-min-content
   #:layout grid-layout
   #:role 'group)

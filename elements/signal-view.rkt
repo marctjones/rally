@@ -87,6 +87,7 @@
                        #:contract (procedure-arity-includes/c 1)]
                  [keep? #f #:contract boolean?])
   #:intrinsic (lambda (el) (intrinsic-size (signal-view-child el)))
+  #:min-content (lambda (el) (min-content-width (signal-view-child el)))
   #:layout (lambda (el c)
              (define k (signal-view-child el))
              (define s (layout-child! k c))
