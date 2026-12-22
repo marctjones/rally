@@ -57,6 +57,6 @@
     (if p ((hash-ref (element-data p) 'reconcile) lst) signal-drop))
   (link! parent 'children
          (lambda ()
-           (begin0 (signal-observe! items follow!)
+           (begin0 (signal-observe-weakly! items follow!)
                    (invoke-callback (lambda () (follow! (signal-peek items)))))))
   parent)

@@ -219,7 +219,7 @@ theme differs, and elements in one state share one merged style map.
 | `signal-post!` | set from another thread: queued, and made on the interface thread as one transaction |
 | `(computed thunk)`, `(signal-map f s ...)` | read-only derived signals; they record what they read |
 | `signal?`, `writable-signal?` | predicates; `signal-set!` on a derived one is a contract violation |
-| `(signal-observe! s proc)` | observe; the result stops the observation |
+| `(signal-observe! s proc)` | observe, until the result is called |
 | `with-transaction`, `call-with-transaction` | changes inside notify once, after the outermost ends |
 
 A Rally transaction batches notifications. It is not a Rackmac kernel transaction and has no undo.
@@ -228,6 +228,11 @@ A change marks what depends on it; a computed signal recomputes only when someth
 change, and after everything it reads, so a diamond is computed once and never sees a mixed state (#119).
 Observers run through the one invoker, so one that fails stops no other (#135). A host sets posted changes at the
 start of its turn, and `set-signal-wake!` is how it hears of them.
+
+A computed signal keeps what it read. What it read keeps it only while it is held: while it has an observer, or something
+held is computed from it (#280). So an observer hears until it is stopped, whatever the program keeps, and a computed
+signal nobody observes is collected. A view's own observers do not hold (`signal-observe-weakly!`): a computed signal's
+thunk often refers to the view, and a view that is dropped without a word must go with it.
 
 ### Views
 

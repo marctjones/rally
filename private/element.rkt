@@ -380,7 +380,7 @@
           [else signal-drop]))
   (link! el name
          (lambda ()
-           (begin0 (signal-observe! o follow!)
+           (begin0 (signal-observe-weakly! o follow!)
                    (invoke-callback (lambda ()
                                       (define v (signal-peek o))
                                       (unless (equal? v (hash-ref (element-locals el) name none)) (follow! v))))))))
