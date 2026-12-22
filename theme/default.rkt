@@ -350,7 +350,7 @@
   (or (for/first ([i (in-range 51)] #:do [(define s (if (zero? i) c (color-shade c (* i dl))))] #:when (ok? s)) s) c))
 (define (readable? text ground) (>= (contrast-ratio text ground) 4.5))
 
-(define (hash-union a b) (for/fold ([a a]) ([(k v) (in-hash b)]) (hash-set a k v)))
+(define (hash-union a . more) (for*/fold ([a a]) ([b (in-list more)] [(k v) (in-hash b)]) (hash-set a k v)))
 
 ;; High contrast: eight system colours, and the fills under the pointer and pressed, which are greys.
 (define hc-black

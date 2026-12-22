@@ -201,6 +201,11 @@
 ;; ---- GDK ------------------------------------------------------------------------------------------
 (define-gtk gdk_surface_get_scale (_fun _pointer -> _double))    ; GTK 4.12 and later
 (define-gtk gdk_keyval_to_unicode (_fun _uint -> _uint32))
+(define-gtk gtk_event_controller_key_get_group (_fun _pointer -> _uint))
+;; display, keycode, modifiers, layout group -> found?, keyval; the group, level and modifiers used are not asked for
+(define-gtk gdk_display_translate_key
+  (_fun _pointer _uint _uint _int (keyval : (_ptr o _uint)) _pointer _pointer _pointer
+        -> (found? : _gboolean) -> (values found? keyval)))
 (define-gtk gdk_display_get_default (_fun -> _pointer))
 ;; displays and full screen
 (define-gtk gdk_display_get_monitors (_fun _pointer -> _pointer))          ; a GListModel, not owned
