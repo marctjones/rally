@@ -162,7 +162,7 @@
 (define commit-type (callback-type (_fun _pointer _string/utf-8 _pointer -> _void) (void)))
 (define notify-type (callback-type (_fun _pointer _pointer _pointer -> _void) (void)))
 
-(define (open-window title w h render-now)
+(define (open-window title w h)
   (start!)
   (define callbacks (box '()))
   (parameterize ([current-keep callbacks]) (open-window* title w h callbacks)))

@@ -208,7 +208,7 @@
 ;; ---- gdi32 ------------------------------------------------------------------------------------------
 (define-gdi32 CreateCompatibleDC (_wfun _HDC -> _HDC))
 (define-gdi32 DeleteDC (_wfun _HDC -> _BOOL))
-(define-gdi32 CreateDIBSection (_wfun _HDC _BITMAPINFOHEADER-pointer _UINT (bits : (_ptr o _pointer)) _HANDLE _DWORD
+(define-gdi32 CreateDIBSection (_wfun _HDC _BITMAPINFOHEADER-pointer _UINT (bits : (_ptr o _pointer atomic-interior)) _HANDLE _DWORD
                                      -> (bm : _HBITMAP) -> (values bm bits)))
 (define-gdi32 SelectObject (_wfun _HDC _HGDIOBJ -> _HGDIOBJ))
 (define-gdi32 DeleteObject (_wfun _HGDIOBJ -> _BOOL))
@@ -219,13 +219,13 @@
 ;; ---- kernel32 ---------------------------------------------------------------------------------------
 (define-kernel32 GetModuleHandleW (_wfun _pointer -> _HINSTANCE))
 (define-kernel32 GetCurrentProcess (_wfun -> _HANDLE))
-(define-kernel32 GetProcessHandleCount (_wfun _HANDLE (n : (_ptr o _DWORD)) -> (ok : _BOOL) -> (and (not (zero? ok)) n)))
+(define-kernel32 GetProcessHandleCount (_wfun _HANDLE (n : (_ptr o _DWORD atomic-interior)) -> (ok : _BOOL) -> (and (not (zero? ok)) n)))
 (define-kernel32 GlobalAlloc (_wfun _UINT _size -> _HGLOBAL))
 (define-kernel32 GlobalFree (_wfun _HGLOBAL -> _HGLOBAL))
 (define-kernel32 GlobalLock (_wfun _HGLOBAL -> _pointer))
 (define-kernel32 GlobalUnlock (_wfun _HGLOBAL -> _BOOL))
 (define-kernel32 CreateActCtxW (_fun #:save-errno 'windows _ACTCTXW-pointer -> _HANDLE))
-(define-kernel32 ActivateActCtx (_wfun _HANDLE (cookie : (_ptr o _uintptr)) -> (ok : _BOOL) -> (and (not (zero? ok)) cookie)))
+(define-kernel32 ActivateActCtx (_wfun _HANDLE (cookie : (_ptr o _uintptr atomic-interior)) -> (ok : _BOOL) -> (and (not (zero? ok)) cookie)))
 (define-kernel32 DeactivateActCtx (_wfun _DWORD _uintptr -> _BOOL))
 (define-kernel32 LoadLibraryW (_wfun _LPCWSTR -> _pointer))
 (define-kernel32 GetProcAddress (_wfun _pointer _string/utf-8 -> _pointer))

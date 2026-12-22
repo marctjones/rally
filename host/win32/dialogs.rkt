@@ -83,7 +83,7 @@
 
 ;; ---- alerts -----------------------------------------------------------------------------------------
 (define _TaskDialogIndirect
-  (_wfun _TASKDIALOGCONFIG-pointer (button : (_ptr o _int)) _pointer _pointer -> (hr : _HRESULT) -> (values hr button)))
+  (_wfun _TASKDIALOGCONFIG-pointer (button : (_ptr o _int atomic-interior)) _pointer _pointer -> (hr : _HRESULT) -> (values hr button)))
 (define INVALID_HANDLE_VALUE (cast -1 _intptr _pointer))
 
 ;; (cons activation-context TaskDialogIndirect) or #f, found once

@@ -32,8 +32,7 @@
 ;;
 ;; Frames: a root asks for a frame (its #:request-frame), the driver asks the backend once
 ;; (window-request-frame!), and the backend's frame clock answers with a host-frame event, so a
-;; burst of input costs one frame per vsync. render! is also the render-now a backend may call
-;; inside an OS callback (live resize).
+;; burst of input costs one frame per vsync.
 (require racket/contract/base racket/list racket/math racket/class racket/draw
          "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt"
          "../../accessibility-bridge.rkt" (only-in "../../input.rkt" set-system-clipboard!) "backend.rkt")
@@ -103,8 +102,7 @@
                             #:on-activate [on-activate void])
   (ensure-started! b)
   (define nw-box (box #f))
-  (define (render-now) (let ([nw (unbox nw-box)]) (when nw (render! nw))))
-  (define handle ((backend-open-window b) title w h render-now))
+  (define handle ((backend-open-window b) title w h))
   (define-values (cw ch) ((backend-window-size b) handle))
   (define scale ((backend-window-scale b) handle))
   (define t (if follow (follow ((backend-appearance b))) theme))

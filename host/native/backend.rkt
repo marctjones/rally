@@ -10,10 +10,9 @@
 ;; Threads: the OS calls a backend from its own event loop, often in atomic mode. A backend only
 ;; translates and queues; the driver's thread syncs on (backend-event-evt b), then calls
 ;; (backend-pump! b), which runs the OS loop's ready work and returns the queued host events, oldest
-;; first. A backend that must draw synchronously inside an OS callback (macOS live resize and Windows'
-;; sizing loop run nested loops, in which no Racket thread runs) calls the render-now procedure
-;; open-window was given. That frame runs in atomic mode, so what it runs (styles, layout, painting,
-;; bound signals) must not block; it is the one thing a callback does besides queueing.
+;; first. No callback runs Rally code. Where the OS runs a loop of its own inside a dispatch (a window's
+;; edge dragged, a native menu open), the backend gives the other threads turns from a callback
+;; (turns.rkt), which is why a backend dispatches on a Racket thread that does nothing else.
 ;; Every procedure a backend gives the OS is made with callback.rkt, so no raise reaches the OS.
 ;;
 ;; This is the whole of what a host must provide, and the contract on `backend` states it: the driver
@@ -21,7 +20,7 @@
 ;; checks any backend's behaviour against it.
 ;;
 ;; Windows. Sizes and positions are in points (logical pixels); a scale may be fractional (1.25).
-;;   (open-window title w h render-now) -> handle        render-now: (-> void), see above
+;;   (open-window title w h) -> handle
 ;;   (window-present! h bitmap damage)   the drawing seam: the driver draws, the backend shows.
 ;;                                       bitmap (frame/c): a racket/draw bitmap at the window's scale, its
 ;;                                       pixels w*scale x h*scale; damage: rects in points changed
@@ -140,7 +139,7 @@
      [start! (-> any)]
      [event-evt (-> evt?)]
      [pump! (-> (listof host-event?))]
-     [open-window (-> string? point/c point/c (-> any) any/c)]
+     [open-window (-> string? point/c point/c any/c)]
      [window-present! (-> any/c frame/c (listof rect?) any)]
      [window-size (-> any/c (values point/c point/c))]
      [window-scale (-> any/c scale/c)]
