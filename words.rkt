@@ -5,7 +5,8 @@
 ;;   (word 'cut)               "Cut"
 ;;   (word 'quit "Notes")      "Quit Notes": where the text has ~a, what is given goes in, in order
 ;;   (current-words)           a parameter: a table from a word's name to its text, for the words that are to be others.
-;;                             A name it has not is said in English
+;;                             A name it has not is said in English. A text may be a procedure of what is given, for the
+;;                             plurals a language has: (lambda (n) (plural n "..." "...")), of platform-lib.rkt
 ;;   english-words             all of them, in English
 ;;
 ;; Set the parameter before the first window opens: a window's own thread takes it over from there.
@@ -15,8 +16,8 @@
           [words/c flat-contract?]
           [current-words (parameter/c words/c)]
           [word (->i ([name (lambda (v) (hash-has-key? english-words v))])
-                     #:rest [what (listof string?)]
-                     #:pre/name (name what) "a string for each ~a in the text"
+                     #:rest [what (listof (or/c string? exact-integer?))]
+                     #:pre/name (name what) "a string or a number for each ~a in the text"
                      (= (length what) (places (hash-ref english-words name)))
                      [_ string?])]))
 
@@ -24,6 +25,7 @@
   (hasheq
    ;; the editing commands
    'undo "Undo" 'redo "Redo" 'cut "Cut" 'copy "Copy" 'paste "Paste" 'select-all "Select All"
+   'open-recent "Open Recent" 'help "Help"
    ;; the application menu on macOS, of an application's name
    'hide "Hide ~a" 'quit "Quit ~a"
    ;; what only a screen reader says
@@ -70,11 +72,16 @@
      (and (hash? v) (immutable? v)
           (for/and ([(name text) (in-hash v)])
             (define english (hash-ref english-words name #f))
-            (and english (string? text) (= (places text) (places english))))))))
+            (and english
+                 (if (procedure? text)
+                     (procedure-arity-includes? text (places english))
+                     (and (string? text) (= (places text) (places english))))))))))
 
 (define current-words (make-parameter english-words))
 (define (word name . what)
   (define text (hash-ref (current-words) name (lambda () (hash-ref english-words name))))
+  (if (procedure? text) (apply text what) (put-in text (for/list ([w (in-list what)]) (if (string? w) w (number->string w))))))
+(define (put-in text what)
   ;; between the pieces, so a ~a in what is given stays
   (string-append* (let next ([pieces (string-split text "~a" #:trim? #f)] [what what])
                     (if (null? what) pieces (list* (car pieces) (car what) (next (cdr pieces) (cdr what)))))))
@@ -86,5 +93,8 @@
   (check-equal? (word 'from-to "~a" "9") "From ~a to 9")
   (parameterize ([current-words (hasheq 'cut "Ausschneiden" 'quit "~a beenden")])
     (check-equal? (list (word 'cut) (word 'copy) (word 'quit "Notes")) '("Ausschneiden" "Copy" "Notes beenden")))
+  (parameterize ([current-words (hasheq 'too-many-decimals (lambda (n) (if (< n 5) "few" "many")))])
+    (check-equal? (list (word 'too-many-decimals 2) (word 'too-many-decimals 5)) '("few" "many")))
+  (check-equal? (word 'too-many-decimals 2) "At most 2 decimals")
   (check-false (words/c (hasheq 'cutt "Cut")) "no such word")
   (check-false (words/c (hasheq 'quit "Beenden")) "it has to say what is quit"))
