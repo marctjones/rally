@@ -4055,12 +4055,14 @@ keeps which are open. The data itself is any @tech{items}: a list, a vector, a t
 @racket[items-arriving] says; in a tree, to any open branch.}
 @defproc[(rows-changes! [rows rows?]) (or/c 'reset (listof items-change?))]{For the author of a view over
 an item source: what happened to the data since @racket[rows] were made by @racket[source-rows], or
-since this was last asked. @racket['()] when nothing did. For a flat source, the changes, oldest first,
-after which @racket[rows] are as the data is now. @racket['reset] when the rows are to be made again:
-the data of a tree changed, or more happened than can be told.}
+since this was last asked. @racket['()] when nothing did. Otherwise the changes, oldest first, after
+which @racket[rows] are as the data is now. They are about rows: a folder that moves in a tree takes
+the rows open under it along, and one that gets its first file is updated. @racket['reset] when the
+rows are to be made again, since more happened than can be told.}
 @defproc[(rows-watch [rows rows?]) (listof signal?)]{The signals that change when the data under
 @racket[rows] does, for a view to observe while it is shown. Empty for data that never
-changes. The signals of @racket[items-arriving] are among them.}
+changes. In a tree each open branch may have one, so after @racket[rows-changes!] tells of changes there
+may be others: while the list is @racket[eq?] to the one before, there are not. The signals of @racket[items-arriving] are among them.}
 
 @subsubsection{Reading a source}
 For an element that shows an item source.

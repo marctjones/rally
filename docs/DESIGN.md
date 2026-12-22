@@ -758,8 +758,10 @@ drops is no change, a changed sort key is a move), and takes its predicate or or
 or a column heading changes a list without resetting it. The source tells several changes at once and can only be
 read as it is at last, so a translator asks `items-index-after` where a changed item ended up. `item-source.rkt`
 (`list-source`, `tree-source`) says what a row tells of an item, as closures; its data is any items, read where it
-is. The list view brings a flat list's rows up to date by what changed: the row at the top stays there and the
-selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again. When the data
+is. The list view brings its rows up to date by what changed: the row at the top stays there and the selected row
+is found where it went, at the cost of a page of rows. A tree's rows are kept with the open branch each is in, so a
+change of one branch's items is a stretch of rows put in, taken out, moved or made again (#221), and the rows of the
+other branches are not read; opening or closing a branch still walks them all. When the data
 says "read it all again" the list finds the reader's place from the rows that were in view: the first that is
 still there stays where it was when they kept their order (a search, a tree), and when they did not (a sort) the
 selected row stays where it was if it was in view, and otherwise the list stays as far down as it was.
