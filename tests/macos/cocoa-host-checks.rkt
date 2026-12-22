@@ -522,6 +522,18 @@
   (step-until (lambda () over?) 5000)
   (settle)
   (check-true (> ticks 10) (format "~a timers while the menu was open" ticks))
+  ;; again with the program idle: this thread waits, so the only other one is asleep whenever a turn comes
+  (settle 30)   ; the first menu has faded
+  (define woken 0)
+  (define other (thread (lambda ()
+                          (let loop ()
+                            (sleep 0.01)
+                            (when (tracking?) (set! woken (add1 woken)))
+                            (when (< woken 20) (loop)))
+                          (tellv (tell pop menu) cancelTracking))))
+  (post-mouse! win2 1 (NSPoint-x at) (NSPoint-y at))
+  (check-not-false (sync/timeout 5 other) "a sleeping thread woke while the menu was open")
+  (settle)
   (window-close! w2) (settle))
 
 ;; ---- the text view (#123) ----------------------------------------------------------------------------

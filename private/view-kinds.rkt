@@ -33,7 +33,7 @@
 ;; What no description gives: how things look, and what only the element's own code can use.
 (define everywhere-omitted
   (append (map property-spec-name look-properties)
-          '(theme scale style look-from cursor clip-children? context-menu)))
+          '(theme scale style look-from cursor drag drop clip-children? context-menu)))
 
 (define choice-pair/c (cons/c plain-data? string?))
 (define items/c (listof item?))
@@ -83,7 +83,11 @@
 
 ;; A property that holds a procedure and nothing like an arbitrary value.
 (struct anything ())
-(define (callback-property? p) (and (property-accepts? p void) (not (property-accepts? p (anything)))))
+;; Not one that computes part of the view (a list's #:row, which gives a row's element): that is no event, and
+;; a description, which holds no procedure and no element, has nothing to say of it.
+(define view-functions '(row))
+(define (callback-property? p)
+  (and (property-accepts? p void) (not (property-accepts? p (anything))) (not (memq (property-spec-name p) view-functions))))
 ;; ---- checking ---------------------------------------------------------------------------------------
 
 ;; v, when it is a description Rally can draw; else an error that says where it is wrong. The whole of
