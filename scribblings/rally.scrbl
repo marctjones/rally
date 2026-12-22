@@ -2622,6 +2622,30 @@ one signal edit one text, each with its own caret, selection and scroll: a view 
 moves its places by what changed. A caller that does not store the new document has refused the edit, and the caret, the
 selection and the scroll are as they were before it.
 
+What changed in a document that the view did not make it works out from the two texts, as one edit from the first
+difference to the last. An application that keeps the text and its undo itself knows more, and says it with
+@racket[change]: the transaction that leads from the document before to the one it gives now. The caret, the selection
+and the decorations then keep their places between several edits, and when the transaction has a selection, that becomes the view's and is
+scrolled into sight, as after an Undo. Of two views of one text, give a selection only to the one that is to go there. @racket[on-change] is not called.
+Set the document and the change in one @racket[with-transaction], or make both from one signal. Each transaction is
+used once, and only when it starts at the text the view holds and gives the new one; otherwise it is ignored, so an old
+one may stay. It may start at any document with that text.
+
+@examples[#:eval ev #:label "The application makes two edits at once, and the caret between them stays with its word:"
+(define shown (signal (text-document "red cat, red dog")))
+(define made (signal #f))
+(define pets (text-view shown #:change made))
+(define pets-window (make-headless pets #:width 300 #:height 60 #:theme light-theme))
+(text-view-select! pets 8 8)
+(define (apply-edits! edits)
+  (define before (signal-ref shown))
+  (define edit (make-transaction before #:changes edits))
+  (with-transaction
+    (signal-set! shown (apply-transaction before edit))
+    (signal-set! made edit)))
+(apply-edits! '((0 3 "black") (9 12 "black")))
+(text-view-selection pets)]
+
 @racket[decorations] are this view's own (see @secref["text-decorations"]); what the document's extensions provide is
 shown in every view of it. Decorations that the application has not made anew after an edit move with the text
 meanwhile. @racket[gutter] lists the columns at the left, each a name and a width in digits, and @racket[on-gutter]
