@@ -54,7 +54,7 @@
   (define common-states '(hover pressed focused focus-visible disabled drop-target menu))
   (define common-parts '(focus-ring))
   ;; draw is a part's, and what follows is not: it is read from the element
-  (define element-properties '(backdrop opacity shadow shadow-radius))
+  (define element-properties '(backdrop effects opacity shadow shadow-radius))
   (define (common-properties part?) (append (if part? '(draw) element-properties) '(transition) look-property-names))
   (define-syntax-class clause
     (pattern [(~alt (~optional (~seq #:states (state:id ...)))

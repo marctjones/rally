@@ -48,6 +48,7 @@
    "fonts.rkt" 0
    "icon.rkt" 0
    "icons/fluent.rkt" 0
+   "effect.rkt" 0
    "motion.rkt" 0
    "system-look.rkt" 0
    "private/on-the-way.rkt" 0

@@ -83,7 +83,7 @@
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
 (require racket/list racket/string racket/contract/base (for-syntax racket/base racket/syntax "style-declaration.rkt")
-         "../property.rkt" "../geom.rkt" "../cursor.rkt" (only-in "../drag.rkt" drag? drop-target?) (only-in "../theme.rkt" theme?) (only-in "../paint.rkt" shadow?) "../signal.rkt" "../invoker.rkt" "../action.rkt" (only-in "../keys.rkt" key-spec/c) "../semantics.rkt" "constructor.rkt" "interface-thread.rkt")
+         "../property.rkt" "../geom.rkt" "../cursor.rkt" (only-in "../drag.rkt" drag? drop-target?) (only-in "../theme.rkt" theme?) (only-in "../effect.rkt" filter-value?) (only-in "../paint.rkt" shadow?) "../signal.rkt" "../invoker.rkt" "../action.rkt" (only-in "../keys.rkt" key-spec/c) "../semantics.rkt" "constructor.rkt" "interface-thread.rkt")
 (provide define-element properties (struct-out element-type-struct) base-type element-types run-callback!
          current-live-redefinition? element-type-replaced? refresh-type! set-element-made-hook! carry-state! own-signal!
          element? element-id (rename-out [type-of element-type]) element-key set-element-key! element-parent element-children
@@ -225,6 +225,8 @@
          [opacity 1 paint #:contract (real-in 0 1)]
          [shadow #f paint #:contract (or/c #f symbol? shadow? (listof shadow?))]
          [shadow-radius #f paint #:contract (or/c #f symbol? (>=/c 0))]
+         ;; effects: filters (effect.rkt) on the picture of the element and all in it, or the theme's name for some
+         [effects #f paint #:contract (or/c #f symbol? (listof filter-value?))]
          ;; backdrop: (el g w h -> any), drawn under the element's own paint and its children (a
          ;; toolbar's band, drawn from its element style by a control function)
          [backdrop #f paint #:incomparable #:contract (or/c #f (takes/c (-> element? gfx? real? real? any)))]

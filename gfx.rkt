@@ -37,7 +37,8 @@
 ;;   #(glass x y w h radius sigma saturation tint)   see draw-glass!
 ;;   #(clip x y w h list)                    #(translate dx dy list)
 ;;   #(opacity alpha x y w h list)
-(require racket/contract/base racket/file racket/port (only-in "color.rkt" color/c rgba?) "paint.rkt" "path.rkt" "picture.rkt"
+;;   #(layer keeper version filters matrix x y w h list)   see draw-layer!
+(require racket/contract/base racket/file racket/port (only-in "color.rkt" color/c rgba?) (only-in "effect.rkt" filter-value?) (only-in "geom.rkt" rect?) "paint.rkt" "path.rkt" "picture.rkt"
          (only-in (submod "picture.rkt" stored) picture-at-scale) "private/current-backend.rkt" "private/drawing-backend.rkt" "private/shaped-text.rkt")
 (define dim/c (and/c real? (not/c negative?)))
 (define size/c (and/c real? positive?))
@@ -153,6 +154,8 @@
     [recorded (-> gfx? list?)]
     [draw-list! (-> gfx? list? real? real? void?)]
     [draw-shaped-text! (-> gfx? shaped-text? (or/c #f exact-nonnegative-integer?) real? real? (or/c #f rgba?) void?)]
+    [struct layer-keeper ([version exact-nonnegative-integer?] [ops list?] [box rect?])]
+    [draw-layer! (-> gfx? (or/c #f layer-keeper?) exact-nonnegative-integer? (listof filter-value?) (or/c #f vector?) real? real? dim/c dim/c list? void?)]
     [draw-glass! (-> gfx? real? real? real? real? dim/c dim/c dim/c color/c void?)]))
   (define (make-gfx w h scale) (gfx w h scale '()))
   ;; An empty surface that measures as `over` does.
@@ -168,6 +171,12 @@
   (define (draw-shaped-text! g text line x y ink) (record! g (vector 'text text line x y ink)))
   ;; What is under the rounded box so far, blurred (sigma, in units) with its colours stronger or weaker (saturation, 1 for as
   ;; they are), and tint over it. A backend without the feature blur lays only the tint.
+  ;; What ops draw, all of it in the box, as one picture: filters (effect.rkt's that change a picture) are laid on it, and matrix,
+  ;; #f for none, moves it. keeper: #f, or what stands for this picture from frame to frame, so that a backend may keep it
+  ;; and draw ops again only when the version is another. The backend lets go of the picture when nothing holds the keeper.
+  (define (draw-layer! g keeper version filters matrix x y w h ops)
+    (record! g (vector 'layer keeper version filters matrix x y w h ops)))
+  (struct layer-keeper ([version #:mutable] [ops #:mutable] [box #:mutable]))
   (define (draw-glass! g x y w h radius sigma saturation tint) (record! g (vector 'glass x y w h radius sigma saturation tint))))
 
 (module+ test

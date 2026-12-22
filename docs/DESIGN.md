@@ -370,8 +370,22 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   shadows and opacity itself, so it moves them itself, with the same step (`private/on-the-way.rkt`), and runs no painter
   for it.
 
-**Planned** (13.3, 13.5): the backend draws shadows, effects become values, and blur of what is already painted is one
-more display list operation, which widens damage by its reach.
+- **Filters** (`effect.rkt`, #358, #263): the property `effects` is a list of immutable values from a closed set, or the
+  theme's name for one: `blur`, `saturate`, `tint` and `fade` change the picture of the element and all in it, then `shift`,
+  `scale` and `rotate` move it. A fade is folded into the element's opacity. The root's one table holds them with the shadows,
+  and one display list operation, `layer`, draws them. Layout knows nothing of them.
+- What a blur or a matrix touches is painted as a whole: a change anywhere in it damages all that the outermost such
+  element shows. A point goes back through the matrices for hits and events, and what assistive technology, a popup and an
+  input method are told goes forward through them (`element-shown-bounds`). A focus ring in a filtered element is cut
+  by a container that clips.
+- **A kept layer** (#303): while an element's opacity or filters are on their way, its layer has a keeper, and the backend keeps
+  the picture. Each frame records the element's list again, from the painters' kept lists, and compares it with the last;
+  the picture is drawn again only when they differ. When the motion ends the keeper goes, and the picture with it, so
+  there are never more kept pictures than moving elements. A kept picture has the window's scale; one that has stopped is
+  drawn at the size it shows, so its text is sharp.
+- Cairo draws the plain version: fades and moves, no blur, saturation or tint, and it keeps no picture.
+
+**Planned** (13.5): blur of what is already painted (#262), which widens damage by its reach.
 
 **Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `key-event`,
 `focus-event`, `text-event` (an input method's composition or commit), `edit-event` (Copy, Paste, Undo and the like,
