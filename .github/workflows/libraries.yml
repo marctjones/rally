@@ -75,8 +75,48 @@ jobs:
             packages/*.CHECKSUM
           if-no-files-found: error
 
+  # Skia is linked by each system's own compiler. The older Ubuntu, for its older glibc.
+  skia:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: x86_64-linux, os: ubuntu-22.04, arch: x64, targets: x86_64-unknown-linux-gnu, platforms: x86_64-linux }
+          - { name: aarch64-linux, os: ubuntu-22.04-arm, arch: arm64, targets: aarch64-unknown-linux-gnu, platforms: aarch64-linux }
+          - { name: windows, os: windows-latest, arch: x64, targets: x86_64-pc-windows-msvc aarch64-pc-windows-msvc, platforms: win32-x86_64 win32-arm64 }
+    name: skia (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          architecture: ${{ matrix.arch }}
+          variant: CS
+          distribution: full
+      - name: What Skia is linked to
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig-dev libfreetype-dev
+      - name: Rust
+        run: |
+          rustup component add rust-docs
+          rustup target add ${{ matrix.targets }}
+      - name: Build the packages
+        run: racket tools/native-packages.rkt --dest packages --only skia ${{ matrix.platforms }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-skia-${{ matrix.name }}
+          path: |
+            packages/*.zip
+            packages/*.CHECKSUM
+          if-no-files-found: error
+
   load:
-    needs: build
+    needs: [build, skia]
     strategy:
       fail-fast: false
       matrix:
@@ -138,7 +178,7 @@ jobs:
           gh release view "$RELEASE" >/dev/null 2>&1 ||
             gh release create "$RELEASE" --target "$GITHUB_SHA" --prerelease \
               --title "Prebuilt libraries, ${RELEASE#libraries-}" \
-              --notes "AccessKit (screen readers, Linux and Windows), Skia (drawing, macOS) and SQLite with FTS5 (rally/platform/search), as Racket packages. The manual says how to install them."
+              --notes "AccessKit (screen readers, Linux and Windows), Skia (drawing) and SQLite with FTS5 (rally/platform/search), as Racket packages. The manual says how to install them."
           have=$(gh release view "$RELEASE" --json assets -q '.assets[].name')
           for zip in packages/*.zip; do
             if ! grep -qxF "$(basename "$zip")" <<< "$have"; then
@@ -149,13 +189,15 @@ jobs:
   # What a user does: install from the public addresses, with nothing built.
   public:
     needs: publish
-    if: ${{ !cancelled() && needs.publish.result != 'failure' }}
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { platform: x86_64-linux, os: ubuntu-24.04, arch: x64 }
-          - { platform: aarch64-linux, os: ubuntu-24.04-arm, arch: arm64 }
+          - { platform: x86_64-linux, os: ubuntu-24.04, arch: x64, libraries: rally-platform-sqlite rally-accesskit rally-skia }
+          - { platform: aarch64-linux, os: ubuntu-24.04-arm, arch: arm64, libraries: rally-platform-sqlite rally-accesskit rally-skia }
+          - { platform: win32-x86_64, os: windows-latest, arch: x64, libraries: rally-platform-sqlite rally-accesskit rally-skia }
+          - { platform: aarch64-macosx, os: macos-latest, arch: arm64, libraries: rally-platform-sqlite rally-skia }
     name: public install (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -169,8 +211,8 @@ jobs:
           distribution: full
       - name: Install from the release
         run: |
-          base="${{ github.server_url }}/${{ github.repository }}/releases/download/${RELEASE:-libraries-0.1}"
-          for library in rally-platform-sqlite rally-accesskit; do
+          base="${{ github.server_url }}/${{ github.repository }}/releases/download/$RELEASE"
+          for library in ${{ matrix.libraries }}; do
             raco pkg install --batch "$base/$library-${{ matrix.platform }}.zip"
           done
           raco pkg install --batch --auto --no-docs --link --name rally-platform "$PWD/rally-platform"
