@@ -606,5 +606,5 @@
            ;; cursor.rkt's names are CSS's, which are GTK's
            (lambda (gw shape)
              (unless (gwin-closed? gw)
-               (call-as-atomic (lambda () (gtk_widget_set_cursor_from_name (gwin-area gw) (symbol->string shape)))))))
+               (call-as-atomic (lambda () (gtk_widget_set_cursor_from_name (gwin-area gw) (symbol->string shape))))))
            request-clipboard-text!))
