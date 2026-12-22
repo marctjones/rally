@@ -303,6 +303,7 @@
 (define (on-bar? el x)
   (and (if (bar-left? el) (< x scroll-bar-reach) (>= x (- (view-width el) scroll-bar-reach))) (bar-place el) #t))
 (define (on-pointer-down el e)
+  (claim-press! el)
   (cond [(and (eq? (pointer-event-button e) 'left) (on-bar? el (event-x e)))
          (scroll-bar-press! el (bar-of el) (event-y e))]
         [else (text-down! el e)]))
