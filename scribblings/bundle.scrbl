@@ -1,5 +1,5 @@
 #lang scribble/manual
-@(require (for-label racket/base rally rally/platform/updates))
+@(require (for-label racket/base rally rally/editor rally/draw rally/element rally/test rally/platform/updates))
 
 @title{An application people can install}
 

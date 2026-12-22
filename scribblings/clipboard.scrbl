@@ -1,6 +1,6 @@
 #lang scribble/manual
 @; Included by rally.scrbl
-@(require (for-label racket/base racket/contract/base rally rally/draw))
+@(require (for-label racket/base racket/contract/base rally rally/editor rally/draw rally/element rally/test))
 
 @title[#:tag "clipboard"]{The clipboard}
 @declare-exporting[rally]
@@ -42,6 +42,7 @@ form. A procedure makes the value when it is wanted, at most once, so a form tha
 something reads it. A host that cannot wait for another program to ask calls the procedure when the clip is copied; the
 Mac's does.}
 @defproc[(clip? [v any/c]) boolean?]{}
+@defproc[(clip-part? [v any/c]) boolean?]{Whether @racket[v] is a part of a clip.}
 @defproc[(clip-forms [c clip?]) (listof clip-form/c)]{The forms a clip has, in its order.}
 @defproc[(clip-ref [c clip?] [form clip-form/c]) any/c]{The clip's value in a form, or @racket[#f] when it has none.}
 @defproc[(clip-first [c clip?] [wanted (listof clip-form/c)]) (values (or/c #f clip-form/c) any/c)]{The first of
@@ -56,10 +57,15 @@ holds, best first. A form of another program's own is listed when its name is a 
 For plain text alone there are @racket[set-clipboard-text!] and @racket[request-clipboard-text].
 
 @defproc[(clipboard? [v any/c]) boolean?]{Whether @racket[v] is a clipboard.}
+
+All the forms reach other programs, on every system. A picture is copied as PNG, and on Windows as a bitmap on white too, for
+the programs that know only that; it is read from PNG, or from TIFF on macOS, a bitmap on Windows and JPEG, BMP or GIF on Linux.
+
+@section{Which clipboard is in use}
+@declare-exporting[rally/test rally]
+@margin-note{Everything here may still change before the first stable release.}
+
 @defproc[(memory-clipboard [content (or/c #f string? clip?) #f]) clipboard?]{A clipboard that keeps its clip in memory
 and answers at once, for a program or a test that wants its own. The headless host has one.}
 @defparam[current-clipboard c clipboard?]{The clipboard in use. At first it is the system's in a program with a window,
 and one in memory in a program without, such as a headless test.}
-
-All the forms reach other programs, on every system. A picture is copied as PNG, and on Windows as a bitmap on white too, for
-the programs that know only that; it is read from PNG, or from TIFF on macOS, a bitmap on Windows and JPEG, BMP or GIF on Linux.

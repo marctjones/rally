@@ -9,11 +9,11 @@
 (define-runtime-path rally-text-manual "../rally-text/scribblings/rally-text.scrbl")
 
 ;; Whether a tag is one these two manuals have to define. A section of another manual is named with that manual, as the
-;; Guide's on #lang is, to which a program that is shown whole links.
+;; Guide's on #lang is, to which a program that is shown whole links. The platform package has a manual of its own.
 (define (ours? tag)
   (or (eq? (car tag) 'tech)
       (and (eq? (car tag) 'part) (not (regexp-match? #rx"^[(]part [(]\"[(]lib (?!rally/)" (format "~s" tag))))
-      (regexp-match? #rx"\"rally(/|\")" (format "~s" tag))))
+      (regexp-match? #px"\"rally(/(?!platform/)|\")" (format "~s" tag))))
 
 (define (undefined-tags manuals)
   (define docs (for/list ([m (in-list manuals)]) (dynamic-require m 'doc)))
@@ -29,21 +29,23 @@
 ;; with it, a constructor's, made from the constructor (constructor-entry), or a structure's that has it as a field. A module
 ;; is documented when the manual has a defmodule for it: the six public modules (rally #333; rally itself is main.rkt), and
 ;; those that are not public. The text model's names, which rally/editor also gives, have their entries in its own manual.
-;; The manual's own text and that of each file it includes, which is where a newer chapter is.
+;; The manual's own text and that of each file it includes, which is where a newer chapter is, and so on down.
 (define rally-source
-  (let ([main (file->string rally-manual)])
-    (define-values (folder _name _dir?) (split-path rally-manual))
-    (apply string-append main
-           (for/list ([file (in-list (regexp-match* #rx"@include-(?:sub)?section[[]\"([^\"]+)\"[]]" main #:match-select cadr))])
-             (file->string (build-path folder file))))))
+  (let source ([file rally-manual])
+    (define text (file->string file))
+    (define-values (folder _name _dir?) (split-path file))
+    (apply string-append text
+           (for/list ([included (in-list (regexp-match* #rx"@include-(?:sub)?section[[]\"([^\"]+)\"[]]" text #:match-select cadr))])
+             (source (build-path folder included))))))
 (define src (string-append rally-source (file->string rally-text-manual)))
 (define documented (cons "main" (regexp-match* #rx"@defmodule[[]rally/([^]]+)[]]" rally-source #:match-select cadr)))
 (define (read-at i) (with-handlers ([exn:fail:read? (lambda (e) #f)]) (read (open-input-string (substring src i)))))
 (define structure-names ; what the entry of a structure stands for: its name, predicate and accessors
   (for*/hash ([at (in-list (regexp-match-positions* #rx"@defstruct[*](?=[[])" src))]
-              [entry (in-value (read-at (cdr at)))] #:when (and entry (symbol? (car entry)))
+              [entry (in-value (read-at (cdr at)))] #:when entry
+              [name (in-value (if (pair? (car entry)) (caar entry) (car entry)))]   ; (name parent) for one that has a parent
               [suffix (in-list (list* "" "?" (for/list ([f (in-list (cadr entry))]) (format "-~a" (car f)))))])
-    (values (format "~a~a" (car entry) suffix) #t)))
+    (values (format "~a~a" name suffix) #t)))
 (define (entry? name)
   (or (regexp-match? (regexp (string-append "@def(proc|param|thing|form|idform)[[][(]?" (regexp-quote name) "[]) \n]")) src)
       (made-entry? name)

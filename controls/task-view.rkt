@@ -7,7 +7,7 @@
 ;;              #:done summary-view
 ;;              #:failed (lambda (e) (text (exn-message e))))
 ;;
-;; (work input) runs on a thread of its own, a parallel one, for the value the signal holds. When that
+;; (work input) runs on a thread of its own, for the value the signal holds. When that
 ;; changes, or the view leaves its root, the run is cancelled: its thread, ports and processes end, and
 ;; nothing it had to say arrives. A view that comes back runs the work again only if it had not
 ;; finished for the input there is.
@@ -67,14 +67,14 @@
 
 ;; Runs (work i) under a custodian of its own and calls tell! with its outcome on the interface thread.
 ;; Gives the procedure that cancels it. What the work opened is closed when it ends, either way.
+;; Not a parallel thread (#:pool): shutting down the custodian of one that runs can stop all of Racket 9.3 for good.
 (define (start-run work i tell!)
   (define c (make-custodian))
   (define answer (signal #f #:equal? eq?))
   (define (end!) (stop) (custodian-shutdown-all c))
   (define stop (signal-observe! answer (lambda (o) (end!) (tell! o))))
   (parameterize ([current-custodian c] [current-subprocess-custodian-mode 'kill])
-    (thread #:pool 'own
-            (lambda ()
+    (thread (lambda ()
               (signal-post! answer (with-handlers ([void (lambda (e) (outcome 'failed e))])
                                      (outcome 'done (work i)))))))
   end!)

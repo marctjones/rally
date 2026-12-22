@@ -1,6 +1,6 @@
 #lang scribble/manual
 @; Elements that move, come and go, and springs (rally #359). Included by rally.scrbl, in "Transitions".
-@(require (for-label racket/base racket/contract/base rally rally/element))
+@(require (for-label racket/base racket/contract/base rally rally/editor rally/draw rally/element rally/test))
 
 @title[#:tag "motion-place"]{Moving, coming and going}
 @declare-exporting[rally/element rally]

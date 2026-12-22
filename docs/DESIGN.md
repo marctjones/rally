@@ -309,10 +309,12 @@ An element is attached while a root holds its tree, as the window's tree or as a
 - **`subscribe!`** (`subscribe.rkt`, layer 1; #140) hears any Racket event for as long as its element is in a root. A
   thread waits for the event and the callback runs on the interface thread. Each value taken is heard, in order; at
   most 100 wait for the interface thread, and beyond that the source is not asked for more.
-- **`task-view`** (`controls/task-view.rkt`; #140) shows the result of work on a parallel thread, with a view for the
+- **`task-view`** (`controls/task-view.rkt`; #140) shows the result of work on a thread of its own, with a view for the
   meantime and one for a failure. A new input, or leaving the root, shuts the run's custodian down. Each run posts to a
   signal of its own, so an answer that was already on its way when the run was cancelled reaches nobody. What the view
   shows is computed from the last finished run and the input there is now, so a result is never shown for another input.
+  The thread is not a parallel one (`#:pool`): on Racket 9.3, shutting down the custodian of a parallel thread that runs can
+  stop the whole program for good. Arriving items and a text's completions run their work the same way.
 - Threads are killed as a matter of course here, so nothing an application's thread calls may hold a lock while it
   runs: `signal-post!` and the native host's queue swap a box whole.
 

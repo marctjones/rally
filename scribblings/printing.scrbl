@@ -1,6 +1,6 @@
 #lang scribble/manual
 @; Pages, PDF and the print dialog (rally #283). Included by rally.scrbl.
-@(require (for-label racket/base racket/contract/base rally rally/draw rally/test))
+@(require (for-label racket/base racket/contract/base rally rally/editor rally/draw rally/element rally/test))
 
 @title[#:tag "printing"]{Printing}
 @declare-exporting[rally]
@@ -55,6 +55,7 @@ pages of its own, and mix them with those of @racket[paginate].}
 
 @section[#:tag "printing-in-a-test"]{In a test}
 @declare-exporting[rally/test]
+@margin-note{Everything here may still change before the first stable release.}
 
 @defparam[current-print-answer answer (-> string? (listof print-page?) boolean?)]{What the
 headless host's print dialog answers for a title and pages. By default it is @racket[#f], as when the person cancels.}

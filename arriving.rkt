@@ -11,7 +11,7 @@
 ;;   (fetch-while-attached! el found input work)
 ;;       (work i arrive!) for the value i of the signal input: again when it changes, stopped when el leaves its window
 ;;
-;; The work runs as task-view's does: on a parallel thread, under a custodian of its own, so that stopping it ends its
+;; The work runs as task-view's does: on an ordinary thread, under a custodian of its own, so that stopping it ends its
 ;; thread, ports and processes. arrive! puts items in a buffer; the interface's thread takes all there is as one change,
 ;; however often it was called.
 (require racket/contract/base racket/generic racket/list "private/element-author.rkt" "items.rkt" "signal.rkt")
@@ -83,8 +83,7 @@
   (define unobserve (signal-observe! news look!))
   (set-arriving-stop! a (lambda () (unobserve) (custodian-shutdown-all custodian)))
   (parameterize ([current-custodian custodian] [current-subprocess-custodian-mode 'kill])
-    (thread #:pool 'own
-            (lambda ()
+    (thread (lambda ()
               (set-box! ended (with-handlers ([void as-exn]) (work arrive!) 'done))
               (tell!))))
   (void))
