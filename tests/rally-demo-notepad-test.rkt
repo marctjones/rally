@@ -2,7 +2,7 @@
 ;; Notepad (demo/apps/notepad.rkt) in a window of the headless host, used as a person uses it: the menus, the keys, the
 ;; dialogs and the files on disk.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit racket/file racket/list "../demo/apps/notepad.rkt" "../host/window.rkt" "../test.rkt" "../accessibility.rkt")
+(require rackunit racket/file racket/list "../demo/apps/notepad.rkt" "../host/window.rkt" "../test.rkt" (only-in "../keys.rkt" current-key-os) "../accessibility.rkt")
 
 (define dir (make-temporary-file "rally-notepad-~a" 'directory))
 (define (file name) (build-path dir name))
@@ -27,9 +27,7 @@
 (define (contents w)          ; what Copy takes after Select All
   (define editor (find w #:name "Text"))
   (press! editor '(meta #\a)) (press! editor '(meta #\c)) (turns)
-  (define copied #f)
-  (request-clipboard-text (lambda (s) (set! copied s))) (turns)
-  copied)
+  (wait-for-answer request-clipboard-text))
 (define (choose! w menu item)
   (click! (find w #:role 'menu-item #:name menu))
   (click! (find (find w #:role 'menu) #:name item))
@@ -84,7 +82,8 @@
   (with-notepad (w (if (link-exists? link) link p))
     (check-true (says? w "Windows line ends"))
     (check-equal? (contents w) "one\ntwo\n")
-    (press! (find w #:name "Text") 'home) (press! w '(meta up)) (type! w "0") (press! w 'enter)
+    ;; to the start of the text, by the keys of the system the test runs on
+    (press! (find w #:name "Text") (if (eq? (current-key-os) 'macosx) '(meta up) '(meta home))) (type! w "0") (press! w 'enter)
     (press! w '(meta #\s)) (turns)
     (check-equal? (file->bytes p) (bytes-append #"\357\273\277" #"0\r\none\r\ntwo\r\n"))
     (unless (eq? (system-type 'os) 'windows)
