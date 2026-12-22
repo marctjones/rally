@@ -56,7 +56,8 @@
                   [#:class subtle background #f border #f]
                   [#:class subtle #:states (hover) background 'subtle-hover]
                   [#:class subtle #:states (pressed) background 'subtle-pressed]
-                  [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled])
+                  [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled]
+                  [#:class subtle #:states (disabled) background #f border #f])
    'checkbox
    (element-style [foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]

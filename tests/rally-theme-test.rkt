@@ -276,3 +276,7 @@
 
 (test-case "a window given no theme has text that can be read on its ground"
   (check-true (>= (contrast-ratio (theme-color default-theme 'text) (theme-color default-theme 'window)) 4.5)))
+
+(test-case "a quiet button has no box while it is disabled either"
+  (define-values (_style th) (resolve-look light-theme 'button #f '(disabled) 'subtle))
+  (check-equal? (map (lambda (k) (hash-ref th k)) '(background border foreground)) '(#f #f text-disabled)))
