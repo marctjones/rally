@@ -41,6 +41,7 @@
   ("theme/default.rkt" rally rally/test settled)
   ("keys.rkt" rally settled)
   ("words.rkt" rally settled)
+  ("system-look.rkt" rally may-change)     ; what the desktop says about looks (#39, #41): new
   ("drag.rkt" rally rally/element may-change)
   ("motion.rkt" rally rally/element may-change)
   ("reload.rkt" rally may-change)
@@ -123,6 +124,7 @@
   ("elements/text-field.rkt" "^text-input-" rally/element settled)
   ;; a canvas that draws text as the controls do (demo/apps/minesweeper.rkt): until the painters have one home
   ("look.rkt" "^(draw-label!|text-size|fit-text|ink)$" rally/draw may-change)
+  ("system-look.rkt" "^(unit-rgb->hex|usual-text-size)$" internal)
   ;; newest
   ("items.rkt" "^items-(filter|sort|map|index-after)$" rally may-change)
   ("text-lib.rkt" "^(undo-queue|person-queue|history-queues)" rally/editor may-change)
