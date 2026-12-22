@@ -86,40 +86,84 @@
 
 ;; ---- parts: the sections with each replacement's insertions and deletions in their order --------------
 
-;; A part is a kept run (its length), an insertion (a string) or a deletion (del, its length). Parts are built newest
-;; first; only two of one sort that touch merge.
-;; A trace (its text) takes no room on either side. It marks where characters were that neither document has, while an
-;; undo is worked out (changes-compose-undo): a step still to be passed may have put them back, and only the trace
-;; says on which side of its neighbours. Nothing else looks at one.
-(struct del (length) #:transparent)
-(struct trace (text) #:transparent)
-(define (put-trace acc str)
-  (cond [(string=? str "") acc] [(and (pair? acc) (trace? (car acc))) (cons (trace (string-append (trace-text (car acc)) str)) (cdr acc))]
-        [else (cons (trace str) acc)]))
+;; A part is a kept run (its length), an insertion or a deletion. Parts are built newest first; only two of one sort
+;; that touch merge.
+;; A trace (its characters) takes no room on either side. It marks where characters were that neither document has,
+;; while an undo is worked out (changes-compose-undo): a step still to be passed may have put them back, and only the
+;; trace says on which side of its neighbours. Nothing else looks at one.
+;;
+;; Which characters those of an insertion or a deletion are is said by ids, a list of runs in order that covers them
+;; all. A run is so many characters of one token from a place on, or of #f: characters nobody has taken out yet. The
+;; inverse of a deletion names what it puts in again, and every operation carries the names along, so a character put
+;; back is known by its name. What it says would not do: of two equal ones side by side the wrong one could come back.
+(struct run (token start length) #:transparent)
+(struct token ())
+(struct ins (text ids) #:transparent)
+(struct del (length ids) #:transparent)
+(struct trace (text ids) #:transparent)
+(define (nameless n) (if (zero? n) '() (list (run #f 0 n))))
+(define (join-ids a b)
+  (cond [(null? a) b] [(null? b) a]
+        [else
+         (define-values (front l) (split-at-right a 1))
+         (define-values (x y) (values (car l) (car b)))
+         (if (and (eq? (run-token x) (run-token y)) (or (not (run-token x)) (= (+ (run-start x) (run-length x)) (run-start y))))
+             (append front (cons (run (run-token x) (run-start x) (+ (run-length x) (run-length y))) (cdr b)))
+             (append a b))]))
+(define (run-from r n) (run (run-token r) (if (run-token r) (+ (run-start r) n) 0) (- (run-length r) n)))
+(define (run-to r n) (run (run-token r) (run-start r) n))
+;; the first n characters' ids, and the others'
+(define (split-ids ids n)
+  (let loop ([ids ids] [n n] [front '()])
+    (cond [(zero? n) (values (reverse front) ids)]
+          [(<= (run-length (car ids)) n) (loop (cdr ids) (- n (run-length (car ids))) (cons (car ids) front))]
+          [else (values (reverse (cons (run-to (car ids) n) front)) (cons (run-from (car ids) n) (cdr ids)))])))
+
+(define (put-text acc make is? text ids text-of ids-of)
+  (cond [(string=? text "") acc]
+        [(and (pair? acc) (is? (car acc)))
+         (cons (make (string-append (text-of (car acc)) text) (join-ids (ids-of (car acc)) ids)) (cdr acc))]
+        [else (cons (make text ids) acc)]))
+(define (put-ins acc text ids) (put-text acc ins ins? text ids ins-text ins-ids))
+(define (put-trace acc text ids) (put-text acc trace trace? text ids trace-text trace-ids))
 (define (put-keep acc n)
   (cond [(zero? n) acc] [(and (pair? acc) (exact-integer? (car acc))) (cons (+ n (car acc)) (cdr acc))] [else (cons n acc)]))
-(define (put-ins acc str)
-  (cond [(string=? str "") acc] [(and (pair? acc) (string? (car acc))) (cons (string-append (car acc) str) (cdr acc))] [else (cons str acc)]))
-(define (put-del acc n)
-  (cond [(zero? n) acc] [(and (pair? acc) (del? (car acc))) (cons (del (+ n (del-length (car acc)))) (cdr acc))] [else (cons (del n) acc)]))
+(define (put-del acc n ids)
+  (cond [(zero? n) acc]
+        [(and (pair? acc) (del? (car acc)))
+         (cons (del (+ (del-length (car acc)) n) (join-ids (del-ids (car acc)) ids)) (cdr acc))]
+        [else (cons (del n ids) acc)]))
 
 (define (parts/traces c) (or (changes-placed c) (default-parts (in-vector (changes-secs c)))))
 (define (parts c)
   (define all (parts/traces c))
-  (if (ormap trace? all) (reverse (for/fold ([acc '()]) ([p (in-list all)]) (put-part acc p))) all))
-(define (put-part acc p)      ; but a trace
-  (cond [(string? p) (put-ins acc p)] [(del? p) (put-del acc (del-length p))] [(trace? p) acc] [else (put-keep acc p)]))
+  (if (ormap trace? all) (reverse (for/fold ([acc '()]) ([p (in-list all)] #:unless (trace? p)) (put-part acc p))) all))
+(define (put-part acc p)
+  (cond [(ins? p) (put-ins acc (ins-text p) (ins-ids p))] [(del? p) (put-del acc (del-length p) (del-ids p))]
+        [(trace? p) (put-trace acc (trace-text p) (trace-ids p))] [else (put-keep acc p)]))
 (define (default-parts secs)
   (for/fold ([acc '()] #:result (reverse acc)) ([s secs])
-    (if (rep? s) (put-del (put-ins acc (rep-ins s)) (rep-del s)) (put-keep acc s))))
+    (if (rep? s)
+        (put-del (put-ins acc (rep-ins s) (nameless (rep-ilen s))) (rep-del s) (nameless (rep-del s)))
+        (put-keep acc s))))
 (define (finish-parts acc)
   (define placed (reverse acc))
   (define secs (for/fold ([acc '()]) ([p (in-list placed)])
-                 (cond [(string? p) (add-rep acc 0 p)] [(del? p) (add-rep acc (del-length p) "")] [(trace? p) acc] [else (add-keep acc p)])))
+                 (cond [(ins? p) (add-rep acc 0 (ins-text p))] [(del? p) (add-rep acc (del-length p) "")] [(trace? p) acc] [else (add-keep acc p)])))
   (finish secs (if (equal? placed (default-parts (in-list (reverse secs)))) #f placed)))
 ;; How much of the document it is for, and of the one it gives, a part takes up.
-(define (before-length p) (cond [(or (string? p) (trace? p)) 0] [(del? p) (del-length p)] [else p]))
-(define (after-length p) (cond [(string? p) (string-length p)] [(or (del? p) (trace? p)) 0] [else p]))
+(define (before-length p) (cond [(or (ins? p) (trace? p)) 0] [(del? p) (del-length p)] [else p]))
+(define (after-length p) (cond [(ins? p) (string-length (ins-text p))] [(or (del? p) (trace? p)) 0] [else p]))
+;; The first n characters of p, and p without them, #f when that is all of it.
+(define (split-part p n)
+  (define size (max (before-length p) (after-length p)))
+  (cond
+    [(= n size) (values p #f)]
+    [(ins? p) (define-values (a b) (split-ids (ins-ids p) n))
+              (values (ins (substring (ins-text p) 0 n) a) (ins (substring (ins-text p) n) b))]
+    [(del? p) (define-values (a b) (split-ids (del-ids p) n)) (values (del n a) (del (- size n) b))]
+    [else (values n (- size n))]))
+(define (cons-rest p l) (if p (cons p l) l))
 
 (define (changes-empty len)
   (unless (exact-nonnegative-integer? len) (raise-argument-error 'changes-empty "exact-nonnegative-integer?" len))
@@ -191,12 +235,17 @@
 ;; The change set that undoes c, given the text c was applied to.
 (define (changes-invert c t)
   (check-len 'changes-invert c t)
+  (define fresh (token))
   (finish-parts
    (for/fold ([acc '()] [at 0] #:result acc) ([p (in-list (parts c))])
-     (values (cond [(string? p) (put-del acc (string-length p))]
-                   [(del? p) (put-ins acc (text-ref-string t at (+ at (del-length p))))]
+     (values (cond [(ins? p) (put-del acc (after-length p) (ins-ids p))]
+                   [(del? p) (put-ins acc (text-ref-string t at (+ at (del-length p))) (named (del-ids p) fresh at))]
                    [else (put-keep acc p)])
              (+ at (before-length p))))))
+;; ids with those of no token given names of `fresh`, by where they are in the document.
+(define (named ids fresh at)
+  (for/fold ([l '()] [at at] #:result (reverse l)) ([r (in-list ids)])
+    (values (cons (if (run-token r) r (run fresh at (run-length r))) l) (+ at (run-length r)))))
 
 ;; ---- compose --------------------------------------------------------------------------------------
 
@@ -213,85 +262,105 @@
                            "first gives" (changes-new-len a) "second is for" (changes-len b))))
 ;; undo?: b, and its traces, come first at one place, and what a inserts and b deletes leaves a trace.
 (define (compose-parts as bs undo?)
-  (define (less p n) (if (string? p) (substring p n) (if (del? p) (del (- (del-length p) n)) (- p n))))
-  (define (rest-of l n size) (if (= n size) (cdr l) (cons (less (car l) n) (cdr l))))
   (let loop ([as as] [bs bs] [acc '()])
     (define a (and (pair? as) (car as)))
     (define b (and (pair? bs) (car bs)))
     (cond
-      [(trace? b) (loop as (cdr bs) (put-trace acc (trace-text b)))]
-      [(and undo? (string? b)) (loop as (cdr bs) (put-ins acc b))]
-      [(del? a) (loop (cdr as) bs (put-del acc (del-length a)))]
-      [(string? b) (loop as (cdr bs) (put-ins acc b))]
+      [(or (trace? b) (and undo? (ins? b))) (loop as (cdr bs) (put-part acc b))]
+      [(del? a) (loop (cdr as) bs (put-part acc a))]
+      [(ins? b) (loop as (cdr bs) (put-part acc b))]
       [(not a) acc]
       [else
-       (define-values (asize bsize) (values (after-length a) (before-length b)))
-       (define n (min asize bsize))
-       (loop (rest-of as n asize) (rest-of bs n bsize)
-             (cond [(and (string? a) (del? b)) (if undo? (put-trace acc (substring a 0 n)) acc)]
-                   [(string? a) (put-ins acc (substring a 0 n))]
-                   [(del? b) (put-del acc n)]
-                   [else (put-keep acc n)]))])))
+       (define n (min (after-length a) (before-length b)))
+       (define-values (a1 a2) (split-part a n))
+       (define-values (b1 b2) (split-part b n))
+       (loop (cons-rest a2 (cdr as)) (cons-rest b2 (cdr bs))
+             (cond [(and (ins? a) (del? b)) (if undo? (put-trace acc (ins-text a1) (ins-ids a1)) acc)]
+                   [(ins? a) (put-part acc a1)]
+                   [else (put-part acc b1)]))])))      ; a deletion, or kept by both
 
 ;; undo, then b, where undo takes back `undone`. As the text goes this is changes-compose. It differs in what it says
-;; stays: what undo deletes, undone had put in, so where b puts the same characters in again at that place they are
+;; stays: what undo deletes, undone had put in, so where b puts the same characters in again (the same by name) they are
 ;; kept, and a change made inside them since keeps its place. And what b puts in was there before undone put anything
 ;; beside it, so at one place it comes first.
 (define (changes-compose-undo undo b undone)
   (check-compose undo b)
-  (define-values (known _at)     ; (cons start string), what undone put in, in the document it gave
+  (define-values (known _at)     ; (cons start ids), what undone put in, in the document it gave
     (for/fold ([known '()] [at 0] #:result (values (reverse known) at)) ([p (in-list (parts undone))])
-      (values (if (string? p) (cons (cons at p) known) known) (+ at (after-length p)))))
+      (values (if (ins? p) (cons (cons at (ins-ids p)) known) known) (+ at (after-length p)))))
+  (define (end-of k) (+ (car k) (for/sum ([r (in-list (cdr k))]) (run-length r))))
   ;; waiting: the insertions and traces, newest first, since the last part that is neither
   (let loop ([ps (reverse (compose-parts (parts undo) (parts/traces b) #t))] [at 0] [known known] [waiting '()] [acc '()])
-    (define ahead (dropf known (lambda (k) (<= (+ (car k) (string-length (cdr k))) at))))
+    (define ahead (dropf known (lambda (k) (<= (end-of k) at))))
     (define p (and (pair? ps) (car ps)))
     (cond
       [(not p) (finish-parts (append waiting acc))]
-      [(or (string? p) (trace? p)) (loop (cdr ps) at ahead (cons p waiting) acc)]
+      [(or (ins? p) (trace? p)) (loop (cdr ps) at ahead (cons p waiting) acc)]
       [else
        (define end (+ at (before-length p)))
        (loop (cdr ps) end ahead '()
              (if (and (del? p) (pair? waiting) (pair? ahead) (< (caar ahead) end))
-                 (keep-same acc (known-text ahead at end) (reverse waiting))
+                 (keep-same acc (known-ids ahead at end) (reverse waiting))
                  (put-part (append waiting acc) p)))])))
 
-;; The characters of [from, to), #f for one that is not known.
-(define (known-text known from to)
-  (define v (make-vector (- to from) #f))
-  (for ([k (in-list known)] #:break (>= (car k) to))
-    (for ([i (in-range (max from (car k)) (min to (+ (car k) (string-length (cdr k)))))])
-      (vector-set! v (- i from) (string-ref (cdr k) (- i (car k))))))
-  v)
+;; The ids of the characters of [from, to), nameless where they are not known.
+(define (known-ids known from to)
+  (let loop ([known known] [from from])
+    (define start (if (pair? known) (min to (max from (caar known))) to))
+    (cond
+      [(>= from to) '()]
+      [(< from start) (append (nameless (- start from)) (loop known start))]
+      [else
+       (define-values (_ rest) (split-ids (cdar known) (- from (caar known))))
+       (define size (for/sum ([r (in-list rest)]) (run-length r)))
+       (define-values (here _2) (split-ids rest (min size (- to from))))
+       (append here (loop (cdr known) (+ from size)))])))
 
-;; Deleting the characters old where the insertions and traces new stand before them: each old character that new
+;; Deleting the characters `old` (ids) where the insertions and traces `new` stand before them: each old one that new
 ;; still has further on is that one. An inserted one is kept, one with a trace is deleted at its place.
 (define (keep-same acc old new)
-  (define text (apply string-append (map (lambda (p) (if (trace? p) (trace-text p) p)) new)))
-  (define traced (for/fold ([l '()] [at 0] #:result (reverse l)) ([p (in-list new)])   ; (cons from to) of each trace
-                   (define end (+ at (string-length (if (trace? p) (trace-text p) p))))
-                   (values (if (trace? p) (cons (cons at end) l) l) end)))
-  (define places (make-hasheqv))       ; a character -> where it is in text, those already passed left out
-  (for ([k (in-range (sub1 (string-length text)) -1 -1)]) (hash-update! places (string-ref text k) (lambda (l) (cons k l)) '()))
-  (define (find ch from)
-    (define l (dropf (hash-ref places ch '()) (lambda (k) (< k from))))
-    (hash-set! places ch l)
-    (and (pair? l) (car l)))
-  (define (traced? k) (for/or ([t (in-list traced)]) (and (<= (car t) k) (< k (cdr t)))))
-  ;; [from, to) of text, as the insertions and traces it is
-  (define (put-new acc from to)
-    (define-values (acc* at)
-      (for/fold ([acc acc] [at from]) ([t (in-list traced)] #:when (and (< at (cdr t)) (< (car t) to)))
-        (define-values (start end) (values (max at (car t)) (min to (cdr t))))
-        (values (put-trace (put-ins acc (substring text at start)) (substring text start end)) end)))
-    (put-ins acc* (substring text at to)))
-  ;; gone: characters of old to delete, once what new has before the next one it knows is in
-  (for/fold ([acc acc] [j 0] [gone 0] #:result (put-del (put-new acc j (string-length text)) gone)) ([ch (in-vector old)])
-    (define k (find ch j))
+  ;; the part of `new` that has the first characters of r there are, and which: those of r before them, how many
+  (define (meets r p)
+    (for/fold ([at 0] [found #f] #:result found) ([q (in-list (if (ins? p) (ins-ids p) (trace-ids p)))])
+      (define from (max (run-start r) (run-start q)))
+      (define to (min (+ (run-start r) (run-length r)) (+ (run-start q) (run-length q))))
+      (values (+ at (run-length q))
+              (if (and (eq? (run-token r) (run-token q)) (< from to) (or (not found) (< (- from (run-start r)) (car found))))
+                  (list (- from (run-start r)) (+ at (- from (run-start q))) (- to from))
+                  found))))
+  (define (split p n)
+    (cond [(zero? n) (values #f p)]
+          [(ins? p) (split-part p n)]
+          [(= n (string-length (trace-text p))) (values p #f)]
+          [else (define-values (a b) (split-ids (trace-ids p) n))
+                (values (trace (substring (trace-text p) 0 n) a) (trace (substring (trace-text p) n) b))]))
+  (define (put-gone acc gone) (for/fold ([acc acc]) ([r (in-list (reverse gone))]) (put-del acc (run-length r) (list r))))
+  (define (put-all acc l) (for/fold ([acc acc]) ([p (in-list l)]) (if p (put-part acc p) acc)))
+  ;; gone: characters of old to delete, newest first, once what new has before the next one it knows is in
+  (let loop ([acc acc] [old old] [new new] [gone '()])
     (cond
-      [k (define here (put-del (put-new acc j k) gone))
-         (values (if (traced? k) (put-del here 1) (put-keep here 1)) (add1 k) 0)]
-      [else (values acc j (add1 gone))])))
+      [(null? old) (put-gone (put-all acc new) gone)]
+      [else
+       (define r (car old))
+       (define-values (passed p found)
+         (if (run-token r)
+             (for/fold ([passed '()] [part #f] [found #f] #:result (values (reverse passed) part found)) ([p (in-list new)] #:break found)
+               (define m (meets r p))
+               (if m (values passed p m) (values (cons p passed) #f #f)))
+             (values '() #f #f)))
+       (cond
+         [(not found) (loop acc (cdr old) new (cons r gone))]
+         [else
+          (define-values (skip at n) (apply values found))
+          (define-values (before from-there) (split p at))
+          (define-values (same after) (split from-there n))
+          (define gone* (if (zero? skip) gone (cons (run-to r skip) gone)))
+          (define here (put-gone (put-all acc (append passed (list before))) gone*))
+          (define left (- (run-length r) skip n))
+          (loop (if (ins? same) (put-keep here n) (put-del here n (trace-ids same)))
+                (if (zero? left) (cdr old) (cons (run-from r (+ skip n)) (cdr old)))
+                (cons-rest after (drop new (add1 (length passed))))
+                '())])])))
 
 (define (changes-compose* len cs) (for/fold ([acc (changes-empty len)]) ([c (in-list cs)]) (changes-compose acc c)))
 
@@ -305,23 +374,19 @@
   (unless (= (changes-len a) (changes-len b))
     (raise-arguments-error 'changes-rebase "the change sets are for documents of different lengths"
                            "first" (changes-len a) "second" (changes-len b)))
-  (define (less l n)     ; l without the first n characters of its first part
-    (define left (- (before-length (car l)) n))
-    (cond [(zero? left) (cdr l)] [(del? (car l)) (cons (del left) (cdr l))] [else (cons left (cdr l))]))
   (let loop ([as (parts/traces a)] [bs (parts b)] [a* '()] [b* '()])
     (cond
-      [(and (pair? as) (trace? (car as))) (loop (cdr as) bs (put-trace a* (trace-text (car as))) b*)]
-      [(and (pair? as) (string? (car as)))
-       (loop (cdr as) bs (put-ins a* (car as)) (put-keep b* (string-length (car as))))]
-      [(and (pair? bs) (string? (car bs)))
-       (loop as (cdr bs) (put-keep a* (string-length (car bs))) (put-ins b* (car bs)))]
+      [(and (pair? as) (trace? (car as))) (loop (cdr as) bs (put-part a* (car as)) b*)]
+      [(and (pair? as) (ins? (car as))) (loop (cdr as) bs (put-part a* (car as)) (put-keep b* (after-length (car as))))]
+      [(and (pair? bs) (ins? (car bs))) (loop as (cdr bs) (put-keep a* (after-length (car bs))) (put-part b* (car bs)))]
       [(null? as) (values (finish-parts a*) (finish-parts b*))]
       [else
        (define n (min (before-length (car as)) (before-length (car bs))))
-       (define a-del? (del? (car as))) (define b-del? (del? (car bs)))
-       (loop (less as n) (less bs n)
-             (cond [b-del? a*] [a-del? (put-del a* n)] [else (put-keep a* n)])
-             (cond [a-del? b*] [b-del? (put-del b* n)] [else (put-keep b* n)]))])))
+       (define-values (a1 a2) (split-part (car as) n))
+       (define-values (b1 b2) (split-part (car bs) n))
+       (loop (cons-rest a2 (cdr as)) (cons-rest b2 (cdr bs))
+             (if (del? b1) a* (put-part a* a1))
+             (if (del? a1) b* (put-part b* b1)))])))
 
 ;; ---- mapping --------------------------------------------------------------------------------------
 

@@ -109,3 +109,16 @@
   (check-equal? (heard!) '((end #f)))
   (post! (host-drag-ended h3 'move))
   (check-equal? (heard!) '() "told once"))
+
+(test-case "a window that waits for a modal one takes no drop, and the source hears that"
+  (drag-out!)
+  (post! (host-drag-over h2 fx fy 'own both '()))
+  (check-equal? (control 'drag-answer h2) 'move)
+  (define asks (open-native-window b (text "Sure?") #:title "Ask" #:width 100 #:height 60 #:theme light-theme #:owner w2 #:modal? #t))
+  (turns)
+  (post! (host-drag-over h2 fx fy 'own both '()))
+  (check-equal? (control 'drag-answer h2) #f)
+  ;; the drop was on its way already
+  (post! (host-drop h2 fx fy 'own both '()) (host-drag-ended h1 'move))
+  (check-equal? (heard!) '((left) (end #f)))
+  (native-window-close! asks) (turns))

@@ -115,7 +115,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), text styles (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `private/style-names.rkt`, `private/range.rkt` |
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
-| 3 Runtime | the root, function views, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `view.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
+| 3 Runtime | the root, function views, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `view.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
@@ -535,10 +535,23 @@ removes, moves and updates after a revision, or `#f` for "read it all again". A 
 while it is in a root, which asks for a frame, and the frame asks what changed, once, however many changes there
 were. So no change is lost or seen half-made, a source keeps no view alive, and a source filled from another thread
 has only to post to the signal. Methods have fallbacks, so more can be added (a count not yet known and cancelling,
-#153). `mutable-items` is the one Rally provides, a treelist with a log of its last changes. `item-source.rkt`
+#153). `mutable-items` is the one Rally provides, a treelist with a log of its last changes. `items-filter`, `items-sort` and
+`items-map` (#255) are items made from other items: each keeps what it needs to read a row in O(1) (the kept
+positions, the order and the keys), translates its source's changes into its own when asked (an insert the filter
+drops is no change, a changed sort key is a move), and takes its predicate or order as a signal, so a search field
+or a column heading changes a list without resetting it. The source tells several changes at once and can only be
+read as it is at last, so a translator asks `items-index-after` where a changed item ended up. `item-source.rkt`
 (`list-source`, `tree-source`) says what a row tells of an item, as closures; its data is any items, read where it
 is. The list view brings a flat list's rows up to date by what changed: the row at the top stays there and the
-selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again.
+selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again. When the data
+says "read it all again" the list looks for the row that was at its top by its key and stays at it.
+
+Dragging rows (#247) is the application's to decide and the list's to locate. `#:drag-row` is asked what the
+row a press began on drags; `#:drop-row` is a `row-drop` whose `over` is asked whether a drop may go before, on
+or after a row, the list trying the likeliest place first and the others when that is refused, so one question
+serves a list that is put in order (no drop on a row) and a tree of folders (only on a row). The list draws the
+line or the frame and opens a closed branch a drag rests on. It moves no data itself: the drop handler changes
+the items, and the list follows as for any change.
 `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
 `grid-selection` and `cell-edit` values the view reports; it is to move to the same items (#110). A list's `#:row (item selected?)` gives a row's element (#137): the
 list makes the rows in view its children in its layout, keeps each under its row's key while the row shows, the item
@@ -620,22 +633,32 @@ scheduler's can give no turns, so while there is such a drag the pump does the w
 This depends on Racket CS beyond its documentation, which says that a callback runs in atomic mode and that `start-atomic` and
 `end-atomic` nest, not that a callback may end the atomic mode it was entered in. `tests/rally-turns-test.rkt` holds each Racket
 to it on every OS, with no window: 600 turns from callbacks under a C function and 600 under the OS's own loop, while other
-threads sleep, collect, raise and are called back. Tried: Racket CS 9.3 on macOS (arm64), which passes; not yet on Windows or
-Linux, nor on another version. Run it before moving to a new Racket. There is no second way to fall back to: if it fails, the
+threads sleep, collect, raise and are called back. Tried: Racket CS 9.3 on macOS (arm64) and Linux (x86_64), which pass;
+not yet on Windows, nor on another version. Run it before moving to a new Racket. There is no second way to fall back to: if it fails, the
 hosts have to change (#155 describes the documented alternative).
 
 Two threads therefore make AppKit calls, though never at the same moment. What must be seen whole by the other
 (an autorelease pool, a present, an accessibility update) is atomic: `with-autorelease`.
 
+**Where windows are, and whose** (#252). `open-window` gives a backend one immutable `window-options`. A window's place is
+a `placement` (`host/native/placement.rkt`): its corner in its display, in that display's points, since displays of different
+scales share no desktop measured in points; its content's size; and its state. A window given a place is brought wholly
+into the display's work area by one pure function, `fit-window`, to which a backend tells what its frame adds. Wayland
+tells no position, so x and y are `#f` on GTK. An owned window closes with its owner. A modal one is a rule in the driver
+(`blocker`): the owner's input is dropped, and a press, a key or the close box there brings the modal window forward. The
+OS is told too (`EnableWindow`, GTK's `modal` in a window group of the two), but no host runs a loop for it, so nothing
+else stops.
+
 **Frame pacing.** `host/native/frame-clock.rkt` decides when a window that asked for a frame gets it: the first after a pause at
 once, the next at the display's tick, or after 100 ms when the display does not tick. On Windows an OS thread waits for the compositor
-(`DwmFlush`) and posts the tick as a message; Cocoa does not use the clock yet (#74).
+(`DwmFlush`) and posts the tick as a message. On macOS each window has a clock, and a display link of its view, which follows the
+display the window is on and is paused while no frame is wanted (macOS 14 and later; before, the clock goes by time) (#74).
 
 **Dialogs on Windows** are calls that return when the person has answered, so each runs on an OS thread of its own, which makes
 only foreign calls and posts a message at its end (`host/win32/dialogs.rkt`). Its COM calls, for the folder dialog, go through
 `host/win32/com.rkt`: `ffi/unsafe/com` keeps objects with custodians, which such a thread has not.
 
-Known gaps: frame pacing on Cocoa (#74); the Windows loops, dialogs and pacing above have not run on a Windows machine since they
+Known gaps: the Windows loops, dialogs and pacing above have not run on a Windows machine since they
 were rewritten (#54).
 
 **Packaged programs.** A program that uses Rally is packaged with `raco exe` and `raco distribute`
@@ -746,6 +769,10 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
 - `#:keys` maps keys to actions; a context menu is a list of actions; the menu bar data in `menu-bar.rkt` is
   built from actions. Done when the menu bar, a toolbar and a context menu in one test come from one list of
   actions on every host.
+- A text field and a text view have a context menu of their own (#254, `edit-menu.rkt`): the standard editing commands,
+  which the element it opens at runs. While it is open that element has the state `menu`, so its selection goes on showing.
+- Every word Rally itself shows or tells a screen reader is in `words.rkt`, and `current-words` replaces any of them
+  (#254). A test holds that no element or control has a name or a label in words of its own.
 - An action's procedure is called only by the one invoker.
 - Built with thunks still accepted wherever an action is, so an application can change over one command at a time.
 - Two actions are `equal?` when their fields are, the procedure and an `enabled?` signal by identity. That is the
@@ -869,7 +896,9 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   passed (`change-rebase`). Reversing only the one step would not do: two steps that built on each other could then not
   be undone in both orders. So undoing all steps in any order gives exactly the start.
 - **Characters keep their identity in that pass.** Text that an undo puts back and a later step had taken out is the same
-  text, so an edit made inside it since keeps its place (`changes-compose-undo`). A change set therefore also
+  text, so an edit made inside it since keeps its place (`changes-compose-undo`). It is known by name and not by what
+  it says, since of two equal letters side by side the wrong one could come back (#258): the reverse of a deletion
+  names the characters it puts back, and the operations carry the names along. A change set therefore also
   remembers on which side of deleted text its insertion stands.
 - A new edit takes Redo away only from the queues that want it. For the others the undone steps are first put on the
   path as done and undone.

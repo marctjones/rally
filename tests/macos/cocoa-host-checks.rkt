@@ -9,7 +9,7 @@
          "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../drag.rkt" "../../elements/text.rkt" "../../elements/text-field.rkt" "../../elements/slider.rkt" "../../elements/progress.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-ask-choice! native-window-handle native-window-frame-times open-windows)
-         "../host-contract.rkt")
+         "../host-contract.rkt" "../../host/native/backend.rkt")
 
 (define cocoa (build-path (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d)
                           'up 'up "host" "cocoa"))
@@ -207,6 +207,36 @@
   (check-not-false (find "AXMenuItem" "Deep"))
   (check-false (tell #:type _BOOL (find "AXMenuItem" "Zoom") accessibilityPerformShowMenu) "a plain command has no menu to show")
   (window-close! w4) (settle))
+
+;; ---- frames ----------------------------------------------------------------------------------------
+
+(test-case "frames keep to the display's refresh while they are asked for, and the display link stops when they are not (#74)"
+  (define b (from "backend.rkt" 'cocoa-backend))
+  (define refresh-of (from "backend.rkt" 'window-refresh))
+  (define w ((backend-open-window b) (make-window-options "Rally frames" 200 100)))
+  ;; the frames w gets in ms when each asks for the next, after `wait`; the driver's own window has its events taken too
+  (define (frames ms)
+    (define until (+ (current-inexact-monotonic-milliseconds) ms))
+    ((backend-window-request-frame! b) w)
+    (let loop ([n 0])
+      (define left (- until (current-inexact-monotonic-milliseconds)))
+      (cond [(<= left 0) n]
+            [else (sync/timeout (/ left 1000.0) ((backend-event-evt b)))
+                  (define here (count (lambda (e) (and (host-frame? e) (eq? (host-frame-window e) w))) ((backend-pump! b))))
+                  (when (positive? here) ((backend-window-request-frame! b) w))
+                  (loop (+ n here))])))
+  (frames 100)
+  (define fastest (tell #:type _NSInteger (tell (nswin-of w) screen) maximumFramesPerSecond))
+  (define n (frames 1000))
+  (printf "cocoa host: ~a frames in a second, on a display of ~a\n" n fastest)
+  (check-true (<= 8 n (+ fastest 3)) (format "~a frames, on a display of ~a" n fastest))
+  (define (rest) (sleep 0.3) ((backend-pump! b)))
+  (rest)
+  (check-equal? (refresh-of w) 'paused)
+  (check-equal? (count host-frame? (rest)) 0)
+  ((backend-window-close! b) w)
+  ((backend-window-request-frame! b) w)
+  (check-equal? (count host-frame? (rest)) 0 "a closed window gets none"))
 
 ;; ---- the menu bar --------------------------------------------------------------------------------
 
@@ -425,6 +455,51 @@
   (check-true (window-closed? w))
   (printf "cocoa host: ~a frames, median ~a ms\n" (length (native-window-frame-times w))
           (let ([l (sort (native-window-frame-times w) <)]) (if (null? l) 0 (list-ref l (quotient (length l) 2))))))
+
+(test-case "AppKit is told what a window is allowed, and which window it belongs to (#252)"
+  (define owner (open-window (column (text "owner")) #:title "Rally owner" #:width 400 #:height 300 #:x 400 #:y 90 #:theme light-theme))
+  (define find (open-window (column (text "find")) #:title "Rally owned" #:width 200 #:height 100 #:theme light-theme
+                            #:owner owner #:min-width 150 #:min-height 80 #:resizable? #f))
+  (define (ns w) (nswin-of (native-window-handle w)))
+  (define least (tell #:type (from "ffi.rkt" '_NSSize) (ns find) contentMinSize))
+  (settle)
+  (check-equal? (NSSize-width least) 150.0)
+  (check-true (ptr-equal? (tell (ns find) parentWindow) (ns owner)))
+  (check-equal? (bitwise-and 14 (tell #:type _NSUInteger (ns find) styleMask)) 2 "a close box, and neither of the others")
+  (check-equal? (placement-state (window-placement find)) 'normal)
+  ;; over its owner's middle, and it goes along when the owner is moved
+  (define-values (o f) (values (window-placement owner) (window-placement find)))
+  (check-= (- (placement-x f) (placement-x o)) 100 1)
+  (tellv (ns owner) setFrameOrigin: #:type _NSPoint (make-NSPoint 300.0 300.0))
+  (settle)
+  (define-values (o1 f1) (values (window-placement owner) (window-placement find)))
+  (check-false (= (placement-x o1) (placement-x o)))
+  (check-= (- (placement-x f1) (placement-x o1)) (- (placement-x f) (placement-x o)) 1)
+  (check-= (- (placement-y f1) (placement-y o1)) (- (placement-y f) (placement-y o)) 1)
+  (window-close! owner)
+  (check-true (window-closed? find)))
+
+(test-case "a window that is zoomed keeps the place it goes back to, and goes back there (#252)"
+  (define w (open-window (column (text "zoom")) #:title "Rally zoom" #:width 400 #:height 300 #:x 400 #:y 90 #:theme light-theme))
+  (settle)
+  (define before (window-placement w))
+  (define ns (nswin-of (native-window-handle w)))
+  (tellv ns zoom: #f)
+  (settle)
+  (check-equal? (window-placement w) (struct-copy placement before [state 'maximized]))
+  (tellv ns zoom: #f)
+  (settle)
+  (check-equal? (window-placement w) before)
+  (window-close! w)
+  ;; opened zoomed, it goes back to that place too
+  (define again (open-window (column (text "zoom")) #:title "Rally zoom" #:theme light-theme
+                             #:placement (struct-copy placement before [state 'maximized])))
+  (settle)
+  (check-equal? (placement-state (window-placement again)) 'maximized)
+  (tellv (nswin-of (native-window-handle again)) zoom: #f)
+  (settle)
+  (check-equal? (window-placement again) before)
+  (window-close! again))
 
 (define in-atomic-mode? (dynamic-require 'ffi/unsafe/atomic 'in-atomic-mode?))
 ;; Mouse events in a window's own coordinates, put in AppKit's queue as the window server puts them, so the loop
@@ -768,6 +843,12 @@
   (settle)
   (check-equal? log '((left) (left) (copy "plum")))
   (check-false (root-dragged (window-root w2)))
+  ;; AppKit tells of another application's drag inside its wait for events, so once more from the run loop
+  (define (soon! ms method) (tellv v2 performSelector: #:type _SEL method withObject: info afterDelay: #:type _double (/ ms 1000.0)))
+  (set! log '())
+  (soon! 30 (selector draggingEntered:)) (soon! 90 (selector draggingUpdated:)) (soon! 150 (selector performDragOperation:))
+  (step-until (lambda () (pair? (cdr (append log '(1))))) 3000)
+  (check-equal? log '((left) (copy "plum")) "a drag that comes while the program is idle")
   (tellv pb releaseGlobally)
   (window-close! w2) (settle))
 

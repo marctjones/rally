@@ -14,11 +14,12 @@
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe racket/class racket/draw
          "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "drag.rkt"
-         "../../geom.rkt" "../../drag.rkt" "../native/backend.rkt" "../native/turns.rkt")
+         "../../geom.rkt" "../../drag.rkt" "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt")
 (provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
-         window-present-path window-accessibility window-closed? window-cursor start-session! session?)
+         window-present-path window-accessibility window-closed? window-cursor window-refresh
+         start-session! session?)
 
-(import-class NSObject NSView NSWindow NSArray NSTrackingArea NSPasteboard NSEvent NSScreen NSCursor)
+(import-class NSObject NSView NSWindow NSArray NSTrackingArea NSPasteboard NSEvent NSScreen NSCursor NSRunLoop)
 
 ;; ---- a window's state -----------------------------------------------------------------------------
 
@@ -27,8 +28,11 @@
                 [caret #:mutable]          ; the caret (points, y down) the driver last set, or #f
                 [composition #:mutable]    ; (vector text start length) or #f
                 [accessibility #:mutable]  ; accessibility.rkt's bridge, or #f
-                [frame-queued? #:mutable] [closed? #:mutable]
+                clock link                 ; native/frame-clock.rkt's clock, and the display link that ticks it, or #f
+                [closed? #:mutable]
                 [cursor #:mutable]         ; the pointer's shape over the view, a cursor.rkt name
+                [normal #:mutable]         ; the frame to go back to, while it is zoomed or in full screen, or #f
+                [sent? #:mutable]          ; whether set-fullscreen! moved it to the display it fills
                 [drag-in #:mutable]        ; what the drag over it carries: a drag-data, 'own, or #f
                 [answer #:mutable]))       ; what the driver last answered it, or 'asked
 
@@ -89,12 +93,14 @@
    #:while (lambda () session)))
 (define (end-session! w operation)
   (set! session #f)
-  (queue-event! (host-drag-ended w (let ([done (mask->actions operation)]) (and (pair? done) (car done))))))
+  (tell-now! (host-drag-ended w (let ([done (mask->actions operation)]) (and (pair? done) (car done))))))
 
 ;; A drag is over the view: what a drop there would do, as an NSDragOperation. AppKit wants it now. The driver is given
 ;; time to say when AppKit was called by the pump, as in a session of this process; otherwise this is what it said
 ;; last, and AppKit asks again many times a second.
 (define slowest-answer 50)   ; ms
+;; AppKit may tell of a drag inside the wait for events, which queueing alone does not end.
+(define (tell-now! e) (queue-event! e) (post-dummy-event))
 (define (drag-over view info entered?)
   (define w (owner-of view))
   (cond
@@ -111,7 +117,7 @@
        [(and (window-drag-in w) (pair? actions))
         (define last-answer (window-answer w))
         (set-window-answer! w 'asked)
-        (queue-event! (drag-event host-drag-over w view info actions))
+        (tell-now! (drag-event host-drag-over w view info actions))
         (give-turns #:until (lambda () (or (window-closed? w) (not (eq? (window-answer w) 'asked)))) #:most slowest-answer)
         (when (eq? (window-answer w) 'asked) (set-window-answer! w last-answer))
         (action->operation (window-answer w))]
@@ -121,12 +127,12 @@
   (make w (NSPoint-x p) (NSPoint-y p) (window-drag-in w) actions (mods-of (tell #:type _NSUInteger NSEvent modifierFlags))))
 (define (drag-left view)
   (define w (owner-of view))
-  (when w (set-window-drag-in! w #f) (set-window-answer! w #f) (queue-event! (host-drag-leave w))))
+  (when w (set-window-drag-in! w #f) (set-window-answer! w #f) (tell-now! (host-drag-leave w))))
 (define (dropped view info)
   (define w (owner-of view))
   (define actions (mask->actions (tell #:type _NSUInteger info draggingSourceOperationMask)))
   (define taken? (and w (window-drag-in w) (window-answer w) (pair? actions)))
-  (cond [taken? (queue-event! (drag-event host-drop w view info actions)) (set-window-drag-in! w #f) (set-window-answer! w #f)]
+  (cond [taken? (tell-now! (drag-event host-drop w view info actions)) (set-window-drag-in! w #f) (set-window-answer! w #f)]
         [else (drag-left view)])
   (and taken? #t))
 
@@ -232,16 +238,23 @@
   [-a _void (scrollWheel: [_id e]) (guarded (void) (wheel self e))]
   [-a _void (keyDown: [_id e]) (guarded (void) (key-down self e))]
   [-a _void (keyUp: [_id e]) (guarded (void) (key self e 'key-up))]
-  ;; NSDraggingDestination
-  [-a _NSUInteger (draggingEntered: [_id info]) (guarded 0 (drag-over self info #t))]
-  [-a _NSUInteger (draggingUpdated: [_id info]) (guarded 0 (drag-over self info #f))]
-  [-a _void (draggingExited: [_id info]) (guarded (void) (drag-left self))]
-  [-a _BOOL (performDragOperation: [_id info]) (guarded #f (dropped self info))]
+  ;; NSDraggingDestination: a drag from another application comes while Racket waits for events
+  [-a #:while-waiting _NSUInteger (draggingEntered: [_id info]) (guarded 0 (drag-over self info #t))]
+  [-a #:while-waiting _NSUInteger (draggingUpdated: [_id info]) (guarded 0 (drag-over self info #f))]
+  [-a #:while-waiting _void (draggingExited: [_id info]) (guarded (void) (drag-left self))]
+  [-a #:while-waiting _BOOL (performDragOperation: [_id info]) (guarded #f (dropped self info))]
   ;; NSDraggingSource
-  [-a _NSUInteger (draggingSession: [_id s] sourceOperationMaskForDraggingContext: [_NSInteger context])
+  [-a #:while-waiting _NSUInteger (draggingSession: [_id s] sourceOperationMaskForDraggingContext: [_NSInteger context])
       (guarded 0 (actions->mask (or session '())))]
-  [-a _void (draggingSession: [_id s] endedAtPoint: [_NSPoint p] operation: [_NSUInteger operation])
+  [-a #:while-waiting _void (draggingSession: [_id s] endedAtPoint: [_NSPoint p] operation: [_NSUInteger operation])
       (guarded (void) (when session (end-session! (window-of-view self) operation)))]
+  [-a #:while-waiting _void (rallyFrame: [_id link])
+      (guarded (void)
+        (tellv link setPaused: #:type _BOOL #t)     ; the clock starts it again when a frame was wanted
+        (define w (owner-of self))
+        (when w
+          (clock-tick! (window-clock w))
+          (post-dummy-event)))]                     ; ends the wait, so that the driver gets the frame
   ;; NSTextInputClient
   [-a _void (insertText: [_id s] replacementRange: [_NSRange r])
       (guarded (void) (insert-text! self (or (ns->string s) "")))]
@@ -305,10 +318,22 @@
           ;; gets the time to draw the content for it, on its own thread
           (when (tell #:type _BOOL self inLiveResize)
             (define size (cons (ceiling vw) (ceiling vh)))
-            (give-turns #:until (lambda () (or (window-closed? w) (equal? (window-shown w) size))) #:most slowest-frame))))]
+            (call-with-frames-at-once (window-clock w) w      ; no tick comes while AppKit waits here
+              (lambda () (give-turns #:until (lambda () (or (window-closed? w) (equal? (window-shown w) size))) #:most slowest-frame))))))]
   [-a _void (windowDidChangeBackingProperties: [_id n])
       (guarded (void) (let ([w (owner-of self)])
                         (when w (define-values (vw vh) (size-of w)) (queue-event! (host-resize w vw vh (scale-of w))))))]
+  ;; its frame before a zoom or full screen, which AppKit does not tell: a program that keeps the window's place needs it
+  [-a _BOOL (windowShouldZoom: [_id sender] toFrame: [_NSRect r])
+      (guarded #t (let ([w (owner-of self)]) (when w (note-normal-frame! w)) #t))]
+  [-a _void (windowWillEnterFullScreen: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (note-normal-frame! w))))]
+  ;; AppKit goes back to the frame the window had when it entered, which for one sent to another display is not its own
+  [-a _void (windowDidExitFullScreen: [_id n])
+      (guarded (void)
+        (define w (owner-of self))
+        (when (and w (window-sent? w))
+          (set-window-sent?! w #f)
+          (tellv self setFrame: #:type _NSRect (window-normal w) display: #:type _BOOL #t)))]
   [-a _void (windowDidBecomeKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (queue-event! (host-focus w #t)))))]
   [-a _void (windowDidResignKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (queue-event! (host-focus w #f)))))])
 
@@ -319,19 +344,23 @@
 (define NSTitledWindowMask 1) (define NSClosableWindowMask 2) (define NSMiniaturizableWindowMask 4)
 (define NSResizableWindowMask 8) (define NSBackingStoreBuffered 2)
 
-(define (open-window title width height)
+(define (open-window o)
   (with-autorelease
+    (define-values (width height) (values (window-options-width o) (window-options-height o)))
+    (define owner (window-options-owner o))
     (define frame (make-NSRect (make-NSPoint 0.0 0.0) (make-NSSize (exact->inexact width) (exact->inexact height))))
     (define nswin (tell (tell RallyWindow alloc)
                         initWithContentRect: #:type _NSRect frame
                         styleMask: #:type _NSUInteger (bitwise-ior NSTitledWindowMask NSClosableWindowMask
-                                                                   NSMiniaturizableWindowMask NSResizableWindowMask)
+                                                                   ;; one that belongs to another goes to the Dock with it
+                                                                   (if owner 0 NSMiniaturizableWindowMask)
+                                                                   (if (window-options-resizable? o) NSResizableWindowMask 0))
                         backing: #:type _NSUInteger NSBackingStoreBuffered
                         defer: #:type _BOOL #f))
     (tellv nswin setReleasedWhenClosed: #:type _BOOL #f)
     (tellv nswin setDelegate: nswin)
     (tellv nswin setAcceptsMouseMovedEvents: #:type _BOOL #t)
-    (tellv nswin setTitle: #:type _NSString title)
+    (tellv nswin setTitle: #:type _NSString (window-options-title o))
     (define view (tell (tell RallyView alloc) initWithFrame: #:type _NSRect frame))
     (tellv view setWantsLayer: #:type _BOOL #t)
     (tellv view setLayerContentsPlacement: #:type _NSInteger 11)    ; top left: no stretching while resizing
@@ -344,45 +373,115 @@
                      owner: view userInfo: #f))
     (tellv view addTrackingArea: ta)
     (tellv ta release)
-    (tellv nswin center)
-    (define w (window nswin view (make-presenter view) #f #f #f #f #f #f 'default #f #f))
+    (tellv nswin setContentMinSize: #:type _NSSize (make-NSSize (exact->inexact (window-options-min-width o))
+                                                                (exact->inexact (window-options-min-height o))))
+    (if (window-options-place? o) (place! nswin o) (tellv nswin center))
+    (define link (display-link view))
+    (define clock (make-frame-clock (lambda () (when link (tellv link setPaused: #:type _BOOL #f)))
+                                    (lambda (w) (queue-event! (host-frame w)))
+                                    #:at-latest (if link 100 16)))
+    (define w (window nswin view (make-presenter view) #f #f #f #f clock link #f 'default #f #f #f #f))
     (accept-drags! view)
     (set-ivar! view owner w)
     (set-ivar! nswin owner w)
     (set! windows (cons w windows))
     (promote-to-gui!)
-    (if no-activate? (tellv nswin orderFrontRegardless) (tellv nswin makeKeyAndOrderFront: #f))
+    (bring-forward! nswin)
+    ;; once it is on the screen: Stage Manager moves a window as it appears, and one moved is no longer zoomed
+    (when (window-options-maximized? o) (tellv nswin zoom: #f))
+    (when owner
+      (tellv (window-ns-window owner) addChildWindow: nswin ordered: #:type _NSInteger NSWindowAbove))
     (tellv nswin makeFirstResponder: view)
     w))
+(define NSWindowAbove 1)
+(define (bring-forward! nswin)
+  (if no-activate? (tellv nswin orderFrontRegardless) (tellv nswin makeKeyAndOrderFront: #f)))
+(define (to-front! w)
+  (unless (window-closed? w) (with-autorelease (bring-forward! (window-ns-window w)))))
+
+;; AppKit's y goes up from the main display's bottom left; a place is from its own display's top left, y down.
+(define (place! nswin o)
+  (define sc (list-ref (ns-screens) (or (window-options-screen o) 0)))
+  (define s (tell #:type _NSRect sc frame))
+  (define content (make-NSRect (make-NSPoint 0.0 0.0) (make-NSSize 100.0 100.0)))
+  (define framed (NSRect-size (tell #:type _NSRect nswin frameRectForContentRect: #:type _NSRect content)))
+  (define-values (fw fh) (values (- (NSSize-width framed) 100) (- (NSSize-height framed) 100)))
+  (define-values (x y w h)
+    (fit-window (window-options-x o) (window-options-y o) (window-options-width o) (window-options-height o) (work-area sc)
+                #:frame-width fw #:frame-height fh
+                #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)))
+  (define-values (left top) (values (+ (NSPoint-x (NSRect-origin s)) x)
+                                    (- (+ (NSPoint-y (NSRect-origin s)) (NSSize-height (NSRect-size s))) y)))
+  (tellv nswin setFrame: #:type _NSRect (make-NSRect (make-NSPoint (exact->inexact left) (exact->inexact (- top h fh)))
+                                                     (make-NSSize (exact->inexact (+ w fw)) (exact->inexact (+ h fh))))
+         display: #:type _BOOL #f))
+
+;; A window without the resizing edge is zoomed for ever, as AppKit sees it.
+(define (zoomed? nswin)
+  (and (not (zero? (bitwise-and (tell #:type _NSUInteger nswin styleMask) NSResizableWindowMask)))
+       (tell #:type _BOOL nswin isZoomed)))
+(define (note-normal-frame! w)
+  (define nswin (window-ns-window w))
+  (unless (or (window-sent? w) (fullscreen? nswin) (zoomed? nswin))
+    (set-window-normal! w (tell #:type _NSRect nswin frame))))
+(define (window-place w)
+  (with-autorelease
+    (define nswin (window-ns-window w))
+    (define state (cond [(fullscreen? nswin) 'fullscreen] [(zoomed? nswin) 'maximized] [else 'normal]))
+    (define f (or (and (not (eq? state 'normal)) (window-normal w)) (tell #:type _NSRect nswin frame)))
+    (define content (NSRect-size (tell #:type _NSRect nswin contentRectForFrameRect: #:type _NSRect f)))
+    (define all (ns-screens))
+    (define (holds? sc)   ; the frame's middle
+      (define r (tell #:type _NSRect sc frame))
+      (define-values (x y) (values (+ (NSPoint-x (NSRect-origin f)) (/ (NSSize-width (NSRect-size f)) 2))
+                                   (+ (NSPoint-y (NSRect-origin f)) (/ (NSSize-height (NSRect-size f)) 2))))
+      (and (<= 0 (- x (NSPoint-x (NSRect-origin r))) (NSSize-width (NSRect-size r)))
+           (<= 0 (- y (NSPoint-y (NSRect-origin r))) (NSSize-height (NSRect-size r)))))
+    (define sc (or (findf holds? all) (car all)))
+    (define s (tell #:type _NSRect sc frame))
+    (define-values (dx dy) (screen-corner sc (car all)))
+    (placement (rect dx dy (NSSize-width (NSRect-size s)) (NSSize-height (NSRect-size s)))
+               (- (NSPoint-x (NSRect-origin f)) (NSPoint-x (NSRect-origin s)))
+               (- (+ (NSPoint-y (NSRect-origin s)) (NSSize-height (NSRect-size s)))
+                  (+ (NSPoint-y (NSRect-origin f)) (NSSize-height (NSRect-size f))))
+               (NSSize-width content) (NSSize-height content) state)))
+
+;; Calls the view's rallyFrame: at each refresh of the display the window is on, in the loops AppKit runs to track the
+;; mouse too, while it is not paused. A view has one from macOS 14 on; before, #f, and the clock goes by time.
+(define-foundation NSRunLoopCommonModes _id)
+(define (display-link view)
+  (and (tell #:type _BOOL view respondsToSelector: #:type _SEL (selector displayLinkWithTarget:selector:))
+       (let ([link (retain (tell view displayLinkWithTarget: view selector: #:type _SEL (selector rallyFrame:)))])
+         (tellv link setPaused: #:type _BOOL #t)
+         (tellv link addToRunLoop: (tell NSRunLoop mainRunLoop) forMode: NSRunLoopCommonModes)
+         link)))
+
+;; What the display link is doing: 'running, 'paused, or #f when there is none (tests)
+(define (window-refresh w)
+  (and (window-link w) (if (tell #:type _BOOL (window-link w) isPaused) 'paused 'running)))
 
 (define (window-close! w)
   (unless (window-closed? w)
     (with-autorelease
       (set-window-closed?! w #t)
       (set! windows (remq w windows))
+      (clock-close! (window-clock w))
+      (when (window-link w) (tellv (window-link w) invalidate) (release (window-link w)))
       (when (window-accessibility w) (ax-detach! (window-accessibility w)))
       (set-ivar! (window-ns-view w) owner #f)
       (set-ivar! (window-ns-window w) owner #f)
+      (define parent (tell (window-ns-window w) parentWindow))
+      (when parent (tellv parent removeChildWindow: (window-ns-window w)))
       (tellv (window-ns-window w) orderOut: #f)
       (tellv (window-ns-window w) close))))
 
-;; No frame clock yet: a frame asked for is answered at the next pump (rally issue on vsync pacing).
-(define (request-frame! w)
-  (unless (window-frame-queued? w)
-    (set-window-frame-queued?! w #t)
-    (queue-event! (host-frame w))))
+;; Each window has a clock of its own, since two may be on displays that refresh at different rates.
+(define (request-frame! w) (unless (window-closed? w) (clock-request! (window-clock w) w)))
 
 ;; Whole, as far as AppKit's own drawing of the layer (updateLayer) can see
 (define (present! w bm damage)
   (with-autorelease (present-bitmap! (window-presenter w) bm damage))
   (set-window-shown! w (cons (exact->inexact (send bm get-width)) (exact->inexact (send bm get-height)))))
-
-;; A frame event handed to the driver is no longer queued: the next request queues another (the
-;; driver presents only when something was damaged, so presenting cannot be what clears it).
-(define (pump-events!)
-  (define es (pump!))
-  (for ([e (in-list es)] #:when (host-frame? e)) (set-window-frame-queued?! (host-frame-window e) #f))
-  es)
 
 ;; The menu bar is the application's, whichever window it was set for: an action comes back as a host-menu event
 ;; for the window that has the keyboard, or is in front, now. Its id is the action itself.
@@ -466,12 +565,22 @@
 (define (screens)
   (with-autorelease
     (define all (ns-screens))
-    (define main-h (if (null? all) 0 (NSSize-height (NSRect-size (tell #:type _NSRect (car all) frame)))))
     (for/list ([sc (in-list all)])
-      (define r (tell #:type _NSRect sc frame))
-      (define o (NSRect-origin r)) (define z (NSRect-size r))
-      (host-screen (NSPoint-x o) (- main-h (+ (NSPoint-y o) (NSSize-height z))) (NSSize-width z) (NSSize-height z)
-                   (tell #:type _CGFloat sc backingScaleFactor)))))
+      (define z (NSRect-size (tell #:type _NSRect sc frame)))
+      (define-values (x y) (screen-corner sc (car all)))
+      (host-screen x y (NSSize-width z) (NSSize-height z) (tell #:type _CGFloat sc backingScaleFactor) (work-area sc)))))
+;; A display's top left corner in the desktop, y down from the main one's.
+(define (screen-corner sc main)
+  (define r (tell #:type _NSRect sc frame))
+  (define main-h (NSSize-height (NSRect-size (tell #:type _NSRect main frame))))
+  (values (NSPoint-x (NSRect-origin r)) (- main-h (+ (NSPoint-y (NSRect-origin r)) (NSSize-height (NSRect-size r))))))
+;; What the menu bar and the Dock leave of it, from its top left corner, y down.
+(define (work-area sc)
+  (define r (tell #:type _NSRect sc frame))
+  (define v (tell #:type _NSRect sc visibleFrame))
+  (define (top q) (+ (NSPoint-y (NSRect-origin q)) (NSSize-height (NSRect-size q))))
+  (rect (- (NSPoint-x (NSRect-origin v)) (NSPoint-x (NSRect-origin r))) (- (top r) (top v))
+        (NSSize-width (NSRect-size v)) (NSSize-height (NSRect-size v))))
 
 (define NSWindowStyleMaskFullScreen (arithmetic-shift 1 14))
 (define NSWindowCollectionBehaviorFullScreenPrimary (arithmetic-shift 1 7))
@@ -485,7 +594,9 @@
     (cond
       [i
        (define sc (list-ref (ns-screens) i))
+       (note-normal-frame! w)
        (when (fullscreen? nsw) (tellv nsw toggleFullScreen: #:type _pointer #f))
+       (set-window-sent?! w #t)
        (tellv nsw setCollectionBehavior: #:type _NSUInteger
               (bitwise-ior (tell #:type _NSUInteger nsw collectionBehavior) NSWindowCollectionBehaviorFullScreenPrimary))
        (tellv nsw setFrame: #:type _NSRect (tell #:type _NSRect sc visibleFrame) display: #:type _BOOL #t)
@@ -524,7 +635,7 @@
 (add-quit-hook! (lambda () (for ([w (in-list windows)]) (queue-event! (host-close w)))))
 
 (define cocoa-backend
-  (backend 'cocoa (lambda () (start!) (observe-appearance!)) event-evt pump-events!
+  (backend 'cocoa (lambda () (start!) (observe-appearance!)) event-evt pump!
            open-window present! size-of scale-of
            (lambda (w s) (with-autorelease (tellv (window-ns-window w) setTitle: #:type _NSString s)))
            window-close! request-frame!
@@ -535,4 +646,4 @@
            screens set-fullscreen! set-cursor!
            ;; the system answers at once
            (lambda (on-text) (on-text (clipboard-text)))
-           begin-drag! set-window-answer!))
+           window-place to-front! begin-drag! set-window-answer!))

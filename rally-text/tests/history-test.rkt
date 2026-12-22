@@ -134,19 +134,18 @@
   (check-equal? (str d2) "Xhello!")
   (check-equal? (str (undo d2 helper)) "Xhello"))
 
-;; Every character here is a different one: equal ones side by side can still be taken for each other (#258).
+;; With few letters, so that equal ones stand side by side: which of them comes back must not be guessed (#258).
 (test-case "undo and then redo through one queue gives the same text, whatever came before"
   (for ([seed (in-range 1500)])
     (random-seed seed)
-    (define next #x4E00)
-    (define (fresh n) (build-string n (lambda (_) (set! next (add1 next)) (integer->char next))))
-    (for/fold ([d (start "ABCDE" #:queues (list mine helper))]) ([_ (in-range 14)])
+    (define (letters n) (build-string n (lambda (_) (string-ref "ab" (random 2)))))
+    (for/fold ([d (start "abba" #:queues (list mine helper))]) ([_ (in-range 14)])
       (define n (text-length (doc-t d)))
       (define q (if (zero? (random 2)) mine helper))
       (define-values (from r) (values (random (add1 n)) (random 10)))
       (define next-d
         (cond [(< r 6) (define to (min n (+ from (random 4))))
-                       (define s (fresh (random 4)))
+                       (define s (letters (random 4)))
                        (if (and (= from to) (string=? s "")) d (edit d (undo-queue-name q) from to s))]
               [(< r 8) (or (undo d q) d)]
               [else (or (redo d q) d)]))
@@ -155,6 +154,17 @@
         (check-equal? (and u #t) (history-can-undo? (doc-h next-d) #:queue q))
         (when u (check-equal? (str (redo u q)) (str next-d) (format "seed ~a" seed))))
       next-d)))
+
+(test-case "of two equal characters side by side, Redo brings back the one Undo took (#258)"
+  (define bot (undo-queue 'bot (lambda (source) (eq? source 'bot))))
+  (define d (edit (undo (edit (edit (start "hello" #:queues (list mine helper bot)) 'helper 0 0 "yz") 'bot 0 1 "yz") bot) 'person 0 1 ""))
+  (check-equal? (str d) "zhello")
+  (check-equal? (str (undo d helper)) "hello")
+  (check-equal? (str (redo (undo d helper) helper)) "zhello")
+  ;; also when it was undone, and another edit made, before it was redone
+  (define e (edit (redo (edit (undo (edit (start "hello") 'helper 5 5 "z") helper) 'person 5 5 "c") helper) 'helper 4 6 ""))
+  (check-equal? (str e) "hellc")
+  (check-equal? (str (redo (undo e))) (str e)))
 
 (test-case "the selection to restore is where the undone step was"
   (define d (edit (edit (start "abc") 'person 3 3 "def") 'helper 0 0 ">>"))

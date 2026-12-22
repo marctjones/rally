@@ -30,9 +30,10 @@
 ;;
 ;; Context menus: a right-button press, Shift-F10 or the Menu key sends 'context-menu to the element
 ;; under the pointer or with the focus. When no handler takes it, the nearest element (it or an
-;; ancestor) whose 'context-menu property is set gets the menu: the property is a procedure
-;; (el ev -> element or #f) that builds the menu element (controls/menu.rkt's `menu`), and the root
-;; opens it at the pointer as a modal overlay that takes the focus.
+;; ancestor) whose 'context-menu property is set gets the menu: the property is a list of actions, or a
+;; procedure, of nothing or of the element, that gives one or a menu element (controls/menu.rkt's `menu`), and
+;; the root opens it at the pointer as a modal overlay that takes the focus. While it is open the element it
+;; opened at has the state 'menu, so that one which shows a selection only with the focus can go on showing it.
 ;; Drag and drop (drag.rkt): a left press that moves on an element that says what it #:drags starts a drag; the nearest
 ;; element under the pointer whose #:drop takes it is its target and has the state 'drop-target.
 ;;   (root-drag-over! r x y data)  (root-drop! r x y data)  (root-drag-leave! r)   for a host, a drag from elsewhere;
@@ -904,9 +905,11 @@
     [taken #t]
     [(and (eq? type 'key-down) (eq? key 'escape) (pair? (modal-overlays r))) (dismiss-top! r) #t]
     [(and (eq? type 'key-down) (or (eq? key 'menu) (and (eq? key 'f10) (equal? mods '(shift)))))
-     ;; the keyboard's context menu: at the focused element's lower left
+     ;; the keyboard's context menu: under the focused element's caret, else at its lower left
      (define el (or f (root-element r)))
-     (define b (element-absolute-bounds el))
+     (define caret (root-caret-rect r))
+     (define at (and caret (rect-intersect caret (element-absolute-bounds el))))
+     (define b (if (and at (not (rect-empty? at))) (rect-translate at -4 0) (element-absolute-bounds el)))
      (context-menu! r el (+ (rect-x b) 4) (rect-bottom b) e)]
     [(and (eq? type 'key-down) (null? mods) (roving-key! r f key)) #t]
     [(and (eq? type 'key-down) (eq? key 'tab) (null? (remq 'shift mods)))
@@ -982,6 +985,7 @@
       (when (and cap (or (eq? cap el) (memq el (element-ancestors cap)))) (release-capture! r)))
     (set-hover! r #f)
     (set-element-owner! el #f)
+    (let ([at (element-datum el 'opened-at #f)]) (when at (remove-state! at 'menu)))
     (set-root-accessibility-dirty?! r #t)
     (when (let ([f (root-focus r)]) (and f (or (eq? f el) (memq el (element-ancestors f)))))
       (root-focus! r (still-in r (overlay-return-focus o))))
@@ -998,10 +1002,12 @@
 ;; ---- context menus -------------------------------------------------------------------------------
 
 ;; What a 'context-menu property asks for, as a menu element or #f: a list of actions and separators,
-;; or a thunk that gives a list, an element or #f. The menu itself is a control (controls/menu.rkt, a
+;; or a procedure, of nothing or of el, that gives a list, an element or #f. The menu itself is a control (controls/menu.rkt, a
 ;; higher layer), which registers how a list becomes one when it is loaded; every window host loads it.
-(define (context-menu-of m edits)
-  (define v (if (procedure? m) (perform #:default #f m) m))
+(define (context-menu-of m el edits)
+  (define v (cond [(not (procedure? m)) m]
+                  [(procedure-arity-includes? m 0) (perform #:default #f m)]
+                  [else (perform #:default #f m el)]))
   (cond [(not (or (pair? v) (element? v))) #f]
         [context-menu-maker (context-menu-maker v edits)]
         [(element? v) v]
@@ -1018,11 +1024,12 @@
     [(route! r el ce) #t]
     [(for/or ([a (in-list (cons el (element-ancestors el)))])
        (define m (property a 'context-menu))
-       (and m (element-enabled? a) (list m)))
+       (and m (element-enabled? a) (cons m a)))
      => (lambda (found)
-          (define menu (context-menu-of (car found) (root-edits r #:from el)))
+          (define menu (context-menu-of (car found) (cdr found) (root-edits r #:from el)))
           (cond
             [menu (hash-set! (element-data menu) 'opened-at el)
+                  (add-state! el 'menu)
                   (root-open-overlay! r menu #f #f #:anchor (rect x y 0 0) #:placement 'pointer #:focus menu #:from el)
                   #t]
             [else #f]))]

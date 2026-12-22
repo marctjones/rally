@@ -18,7 +18,7 @@
 ;; Alt alone comes as the key 'alt, for the bar's Alt.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule
-         "../native/backend.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" "ffi.rkt")
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../geom.rkt" "ffi.rkt")
 (provide (contract-out [gtk-backend backend?]
                        [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
@@ -112,7 +112,8 @@
 ;; ---- windows ------------------------------------------------------------------------------------
 (struct gwin (window area im key [surface #:mutable] [pw #:mutable] [ph #:mutable] [s #:mutable]
               [w #:mutable] [h #:mutable] [input? #:mutable] [closed? #:mutable] [native-surface #:mutable]
-              [draw-scale #:mutable] [tick #:mutable] [tick-id #:mutable] [callbacks #:mutable] [draw-times #:mutable])
+              [draw-scale #:mutable] [tick #:mutable] [tick-id #:mutable] [callbacks #:mutable] [draw-times #:mutable]
+              bar)   ; the height GTK's own title bar adds to the content's
   #:authentic)
 (define (gtk-window-widget gw) (gwin-window gw))
 ;; The device scale of the Cairo target GTK last gave the draw function: equal to the frame's scale
@@ -162,20 +163,43 @@
 (define commit-type (callback-type (_fun _pointer _string/utf-8 _pointer -> _void) (void)))
 (define notify-type (callback-type (_fun _pointer _pointer _pointer -> _void) (void)))
 
-(define (open-window title w h)
+;; Where a window goes is the desktop's to say: Wayland takes no position, and GTK 4 asks for none on X11.
+(define (open-window o)
   (start!)
   (define callbacks (box '()))
-  (parameterize ([current-keep callbacks]) (open-window* title w h callbacks)))
-(define (open-window* title w h callbacks)
+  (define-values (w h)
+    (cond [(window-options-place? o)
+           (define-values (_x _y w h)
+             (fit-window #f #f (window-options-width o) (window-options-height o)
+                         (host-screen-work (list-ref (screens) (or (window-options-screen o) 0)))
+                         #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)))
+           (values w h)]
+          [else (values (window-options-width o) (window-options-height o))]))
+  (parameterize ([current-keep callbacks]) (open-window* o w h callbacks)))
+(define (open-window* o w h callbacks)
   (define win (gtk_window_new))
-  (gtk_window_set_title win title)
-  (gtk_window_set_default_size win (exact-round w) (exact-round h))
+  (gtk_window_set_title win (window-options-title o))
   (define area (gtk_drawing_area_new))
   (gtk_widget_set_focusable area #t)
   (gtk_window_set_child win area)
+  ;; a window that cannot be resized has the size its content asks for
+  (define-values (least-w least-h)
+    (if (window-options-resizable? o)
+        (values (exact-ceiling (window-options-min-width o)) (exact-ceiling (window-options-min-height o)))
+        (values (exact-round w) (exact-round h))))
+  (gtk_widget_set_size_request area least-w least-h)
+  (gtk_window_set_resizable win (window-options-resizable? o))
+  (define owner (window-options-owner o))
+  (when owner (gtk_window_set_transient_for win (gwin-window owner)))
+  (when (window-options-modal? o) (make-modal! win (gwin-window owner)))
+  ;; GTK makes its title bar as the window is realized, and counts it in the window's size
+  (gtk_widget_realize win)
+  (define bar (max 0 (- (gtk_widget_measure win) least-h)))
+  (gtk_window_set_default_size win (exact-round w) (+ (exact-round h) bar))
+  (when (window-options-maximized? o) (gtk_window_maximize win))
   (define im (gtk_im_multicontext_new))
   (define key (gtk_event_controller_key_new))
-  (define gw (gwin win area im key #f 0 0 1 (exact-round w) (exact-round h) #f #f #f #f #f #f callbacks '()))
+  (define gw (gwin win area im key #f 0 0 1 (exact-round w) (exact-round h) #f #f #f #f #f #f callbacks '() bar))
   ;; one frame-clock callback per window, made once: a callback made per frame would be kept forever
   (set-gwin-tick! gw (cb (lambda (w clock data) (set-gwin-tick-id! gw #f) (post! (host-frame gw)) #f) tick-type))
 
@@ -266,6 +290,34 @@
             (lambda (o p data) (post! (host-resize gw (gwin-w gw) (gwin-h gw) (scale-of gw)))))
   (gtk_widget_grab_focus area)
   gw)
+
+;; GTK's modal window takes the input of every window in its group, and all are in one until told: the two get a group of
+;; their own, or the owner's when it has one, so other windows of the program go on.
+(define (make-modal! win owner)
+  (cond
+    [(gtk_window_has_group owner) (gtk_window_group_add_window (gtk_window_get_group owner) win)]
+    [else
+     (define group (gtk_window_group_new))
+     (gtk_window_group_add_window group owner)
+     (gtk_window_group_add_window group win)
+     (g_object_unref group)])
+  (gtk_window_set_modal win #t))
+
+(define (window-place gw)
+  (call-as-atomic
+   (lambda ()
+     (define win (gwin-window gw))
+     (define-values (w h) (gtk_window_get_default_size win))
+     (define display (gdk_display_get_default))
+     (define m (and (gwin-native-surface gw) (gdk_display_get_monitor_at_surface display (gwin-native-surface gw))))
+     (define all (screens))
+     (placement (cond [m (monitor-rect m)]
+                      [(pair? all) (let ([s (car all)]) (rect (host-screen-x s) (host-screen-y s) (host-screen-w s) (host-screen-h s)))]
+                      [else (rect 0 0 1 1)])
+                #f #f (max 1 w) (max 1 (- h (gwin-bar gw)))
+                (cond [(gtk_window_is_fullscreen win) 'fullscreen] [(gtk_window_is_maximized win) 'maximized] [else 'normal])))))
+(define (to-front! gw)
+  (unless (gwin-closed? gw) (call-as-atomic (lambda () (gtk_window_present (gwin-window gw))))))
 
 (define pango-attr-list-unref
   (let ([f (with-handlers ([exn:fail? (lambda (e) #f)])
@@ -560,12 +612,16 @@
              (define m (g_list_model_get_item model i))
              (begin0 (proc m) (g_object_unref m))))))))
 
+(define (monitor-rect m)
+  (define r (make-GdkRectangle 0 0 0 0))
+  (gdk_monitor_get_geometry m r)
+  (rect (GdkRectangle-x r) (GdkRectangle-y r) (GdkRectangle-width r) (GdkRectangle-height r)))
+;; GTK 4 does not say what panels leave free: the work area is the whole display
 (define (screens)
   (map-monitors (lambda (m)
-                  (define r (make-GdkRectangle 0 0 0 0))
-                  (gdk_monitor_get_geometry m r)
-                  (host-screen (GdkRectangle-x r) (GdkRectangle-y r) (GdkRectangle-width r) (GdkRectangle-height r)
-                               (gdk_monitor_get_scale_factor m)))))
+                  (define r (monitor-rect m))
+                  (host-screen (rect-x r) (rect-y r) (rect-w r) (rect-h r) (gdk_monitor_get_scale_factor m)
+                               (rect 0 0 (rect-w r) (rect-h r))))))
 
 (define (set-fullscreen! gw i)
   (call-as-atomic
@@ -608,5 +664,6 @@
              (unless (gwin-closed? gw)
                (call-as-atomic (lambda () (gtk_widget_set_cursor_from_name (gwin-area gw) (symbol->string shape))))))
            request-clipboard-text!
+           window-place to-front!
            ;; dragging to and from other applications: rally #16
            (lambda (gw data actions picture) #f) void))

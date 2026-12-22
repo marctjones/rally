@@ -40,6 +40,8 @@
 ;;       is the procedure the driver hands each accessibility-update (accessibility-bridge.rkt) to,
 ;;       or #f when this OS has no bridge. Actions come back as host-accessibility-action events,
 ;;       so they run on the driver's thread.
+;;   (window-placement h) -> placement   where it is (placement.rkt), as open-window takes it back
+;;   (window-to-front! h)                in front of the program's other windows, with the keyboard
 ;; Process-wide.
 ;;   (start!)  (event-evt) -> evt  (pump!) -> (listof host-event)
 ;;   (clipboard-text) -> string or #f    (set-clipboard-text! s)
@@ -55,9 +57,10 @@
 ;;       button Return presses, or #f; detail and title strings or #f. When it closes the backend
 ;;       posts (host-choice-made window token index), index 0-based, or #f when dismissed
 ;;   (appearance) -> 'light or 'dark     changes come as host-appearance events
-;;   (screens) -> (listof host-screen)   the displays, the main one (with the menu bar) first; each
-;;                                       one's x y w h in points in the desktop's coordinates and its
-;;                                       scale
+;;   (screens) -> (listof host-screen)   the displays, the main one (with the menu bar) first: x y, where it is
+;;                                       in the desktop; w h, its size in its own points; its scale; and
+;;                                       work, the rectangle of it that menu bars, docks and task bars
+;;                                       leave free, from its own top left corner
 ;;   (window-set-fullscreen! h screen)   screen: an index into (screens): the window fills that
 ;;                                       display (a slide show, a presenter view); #f: it leaves full
 ;;                                       screen. The size change comes as a host-resize event
@@ -91,10 +94,12 @@
 ;;   (host-drag-ended window action)                     the drag that window handed out is over; action: what the
 ;;                                                       other application did, or #f. After the host-drop, if any
 (require racket/contract/base racket/class (only-in racket/draw bitmap%)
-         "../../geom.rkt" "../../cursor.rkt" "../../drag.rkt" (only-in "../../menu-bar.rkt" menu-bar*?)
+         "placement.rkt" "../../geom.rkt" "../../cursor.rkt" "../../drag.rkt" (only-in "../../menu-bar.rkt" menu-bar*?)
          (only-in "../../accessibility-bridge.rkt" accessibility-update?))
 
 (define point/c real?)
+(define extent/c (and/c rational? positive?))
+(define least/c (and/c rational? (>=/c 0)))
 (define scale/c (and/c real? positive?))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 ;; What the driver draws a frame in and a backend shows.
@@ -117,7 +122,23 @@
 (struct host-drag-leave (window) #:transparent)
 (struct host-drop (window x y data actions mods) #:transparent)
 (struct host-drag-ended (window action) #:transparent)
-(struct host-screen (x y w h scale) #:transparent)
+(struct host-screen (x y w h scale work) #:transparent)
+
+;; What open-window is given: a window as the program wants it. width and height are its content's. x and y are its top
+;; left corner in the display screen (an index into (screens)); #f is the middle; with none of the three, where the
+;; system puts windows. A window given a place is brought wholly into the display's work area (fit-window).
+;; maximized?: it opens so, and x to height are what it goes back to. min-width min-height: the content's, for the
+;; person's resizing. owner: a window (as open-window gave it) that this one stays in front of, or #f. modal?: the owner takes
+;; no input meanwhile; the driver sees to that, and a backend only tells the system, if it has a way. icon: a bitmap or
+;; #f, where windows have icons of their own (Windows).
+(struct window-options (title width height x y screen maximized? min-width min-height resizable? owner modal? icon) #:transparent)
+(define (make-window-options title width height #:x [x #f] #:y [y #f] #:screen [screen #f] #:maximized? [maximized? #f]
+                             #:min-width [min-width 0] #:min-height [min-height 0] #:resizable? [resizable? #t]
+                             #:owner [owner #f] #:modal? [modal? #f] #:icon [icon #f])
+  (window-options title width height x y screen maximized? min-width min-height resizable? owner modal? icon))
+;; Whether the program said where: a backend asks the system for a place otherwise.
+(define (window-options-place? o)
+  (and (or (window-options-x o) (window-options-y o) (window-options-screen o)) #t))
 
 (define (host-event? v)
   (or (host-pointer? v) (host-wheel? v) (host-key? v) (host-text? v) (host-resize? v) (host-frame? v)
@@ -135,6 +156,7 @@
                  window-set-cursor!
                  ;; (request-clipboard-text! on-text): calls on-text once, at once or later from a pump
                  request-clipboard-text!
+                 window-placement window-to-front!
                  window-begin-drag! window-answer-drag!))
 
 (provide
@@ -161,7 +183,18 @@
   [struct host-drop ([window any/c] [x real?] [y real?] [data (or/c drag-data? 'own)]
                      [actions (non-empty-listof drop-action/c)] [mods mods/c])]
   [struct host-drag-ended ([window any/c] [action (or/c #f drop-action/c)])]
-  [struct host-screen ([x real?] [y real?] [w real?] [h real?] [scale scale/c])]
+  [struct host-screen ([x real?] [y real?] [w real?] [h real?] [scale scale/c] [work rect?])]
+  [struct window-options ([title string?] [width extent/c] [height extent/c] [x (or/c #f rational?)] [y (or/c #f rational?)]
+                          [screen (or/c #f exact-nonnegative-integer?)] [maximized? boolean?]
+                          [min-width least/c] [min-height least/c] [resizable? boolean?] [owner any/c] [modal? boolean?]
+                          [icon (or/c #f frame/c)])
+    #:omit-constructor]
+  [make-window-options (->* (string? extent/c extent/c)
+                            (#:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
+                             #:maximized? boolean? #:min-width least/c #:min-height least/c #:resizable? boolean?
+                             #:owner any/c #:modal? boolean? #:icon (or/c #f frame/c))
+                            window-options?)]
+  [window-options-place? (-> window-options? boolean?)]
   [frame/c contract?]
   [host-event? (-> any/c boolean?)]
   [struct backend
@@ -169,7 +202,7 @@
      [start! (-> any)]
      [event-evt (-> evt?)]
      [pump! (-> (listof host-event?))]
-     [open-window (-> string? point/c point/c any/c)]
+     [open-window (-> window-options? any/c)]
      [window-present! (-> any/c frame/c (listof rect?) any)]
      [window-size (-> any/c (values point/c point/c))]
      [window-scale (-> any/c scale/c)]
@@ -191,5 +224,7 @@
      [window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)]
      [window-set-cursor! (-> any/c cursor/c any)]
      [request-clipboard-text! (-> (-> (or/c #f string?) any) any)]
+     [window-placement (-> any/c placement?)]
+     [window-to-front! (-> any/c any)]
      [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f frame/c) boolean?)]
      [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)])]))
