@@ -2,7 +2,7 @@
 ;; The gallery's page of widgets that Rally has no name for, since a few of its parts make them: each with its code, under the
 ;; names other toolkits give it. To use one, copy the code.
 (require racket/contract/base racket/list racket/string
-         "example.rkt" "page.rkt" "../../main.rkt" (only-in "../../test.rkt" element-semantics element-theme focus-order headless-key! headless-root root-focus! root-overlays semantics-name semantics-role semantics-states) "../../editor.rkt" "../../draw.rkt" "../../element.rkt")
+         "example.rkt" "example-tabs.rkt" "page.rkt" "../../main.rkt" (only-in "../../test.rkt" element-semantics element-theme focus-order headless-key! headless-root root-focus! root-overlays semantics-name semantics-role semantics-states) "../../editor.rkt" "../../draw.rkt" "../../element.rkt")
 (provide (contract-out [part-pages (listof page?)]))
 
 (define group-box
@@ -116,31 +116,13 @@
         (list 'links "Links in a text" "QLabel's rich text, SwiftUI's Text with a link, Avalonia's Inlines" link-label)
         (list 'tags "Wrapping panel" "Avalonia's WrapPanel, GtkFlowBox, Qt's flow layout" tag-panel)))
 
-(define code-font (text-style #:family 'code #:size 6/7))
-(define (example-tab id name others made)
-  (tab name
-       (lambda ()
-         (column #:key id #:gap 10 #:padding 10 #:grow 1
-                 (text (string-append "Elsewhere: " others) #:style-class 'secondary)
-                 (column #:align 'stretch ((example-make made)))
-                 (text "The code" #:style-class 'heading)
-                 (text-view (text-document (example-code made)) #:key (list id 'code) #:name (string-append "The code of the " (string-downcase name))
-                            #:read-only? #t #:font code-font #:grow 1)))))
-
-(define (parts-view)
-  (tabs #:key 'examples #:name "Widgets" #:grow 1 (for/list ([e (in-list examples)]) (apply example-tab e))))
-;; Shows the example with this id, and answers its part of the page.
-(define (show! hl el id)
-  (define strip (tabs-strip (part el 'examples)))
-  (focus-on! hl strip) (headless-key! hl 'home)
-  (for ([_ (in-range (index-where examples (lambda (e) (eq? (car e) id))))]) (headless-key! hl 'right))
-  (part el id))
+(define entries (for/list ([e (in-list examples)]) (list (first e) (second e) (string-append "Elsewhere: " (third e)) (fourth e))))
+(define (show! hl el id) (show-example! hl el entries id))
 
 (define parts-page
   (page 'parts "Made of parts" #:icon 'copy #:about "Common widgets that a few of Rally's parts make, each with the whole of its code."
-        #:view parts-view
-        #:exercise (exercise "Go from one example to the next"
-                             (lambda (el r) (root-focus! r (tabs-strip (part el 'examples))) (lambda (i) (press! r 'right))))
+        #:view (lambda () (example-tabs entries))
+        #:exercise example-exercise
         #:checks
         (list
          (check "a group box is a group with a name, and holds what is in it"
@@ -198,11 +180,6 @@
                   (define width (rect-w (element-bounds panel)))
                   (define bounds (map element-bounds (element-children panel)))
                   (expect "inside" (andmap (lambda (b) (<= (+ (rect-x b) (rect-w b)) (+ width 1))) bounds) #t)))
-         (check "the code shown is the code that ran"
-                (lambda (hl el)
-                  (for ([e (in-list examples)])
-                    (define code (example-code (last e)))
-                    (expect "it reads" (pair? (for/list ([form (in-port read (open-input-string code))]) form)) #t)
-                    (expect "it starts at the margin" (regexp-match? #rx"^[(]" code) #t)))))))
+         (example-code-check entries))))
 
 (define part-pages (list parts-page))

@@ -55,6 +55,8 @@
    "theme.rkt" 0
    "look.rkt" 0
    "text-lib.rkt" 0
+   "platform-lib.rkt" 0
+   "private/recovery.rkt" 0
    "field-model.rkt" 0
    "text-layout.rkt" 0
    "text-style.rkt" 0
@@ -62,6 +64,7 @@
    "text-decoration.rkt" 1
    "invoker.rkt" 1
    "signal.rkt" 1
+   "settings.rkt" 1
    "action.rkt" 1
    "keys.rkt" 1
    "drag.rkt" 1
@@ -153,6 +156,7 @@
    "theme/default.rkt" 5
    "theme/fluent-tokens.rkt" 5
    "host/window.rkt" 8
+   "host/documents.rkt" 8
    "demo/editor.rkt" 9
    "demo/gallery.rkt" 9
    "test.rkt" 9
@@ -216,13 +220,24 @@
       (define target (simplify-path (build-path (path-only p) m)))
       (check-true (string-prefix? (path->string target) (path->string text-dir)) (format "~a requires ~a" p m)))))
 
+;; rally-kit/ is made of what any program can use of Rally (#362).
+(test-case "rally-kit requires Rally's public modules and itself only"
+  (define kit-dir (build-path rally "rally-kit"))
+  (for ([p (in-directory kit-dir (lambda (d) (not (regexp-match? #rx"/compiled$" (path->string d)))))]
+        #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
+    (for ([m (in-list (regexp-match* #px"\"((?:\\.\\./)+[a-z/-]*[a-z-]+[.]rkt)\"" (code-of p) #:match-select cadr))])
+      (define target (simplify-path (build-path (path-only p) m)))
+      (check-true (or (string-prefix? (path->string target) (path->string kit-dir))
+                      (and (member target (for/list ([f '("main.rkt" "draw.rkt" "element.rkt" "editor.rkt" "description.rkt")]) (build-path rally f))) #t))
+                  (format "~a requires ~a" p m)))))
+
 ;; rally-platform/ is its own package with its own layering test (rally-platform/rally/platform/tests/).
 (test-case "rally modules require only their own layer or lower ones"
   (define files (for*/list ([p (in-directory rally)]
                             #:when (regexp-match? #rx"[.]rkt$" (path->string p))
                             ;; "/"-separated on every platform, as the table names them
                             [rel (in-value (string-join (map path->string (explode-path (find-relative-path rally (simple-form-path p)))) "/"))]
-                            #:unless (regexp-match? #rx"(^|/)(compiled|tests|tools|[.]git)/|^rally-(platform|text)/" rel))
+                            #:unless (regexp-match? #rx"(^|/)(compiled|tests|tools|[.]git)/|^rally-(platform|text|kit)/" rel))
                   rel))
   (check-true (> (length files) 20) "the listing finds the modules")
   (for ([rel (in-list files)])

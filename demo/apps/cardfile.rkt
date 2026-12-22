@@ -7,7 +7,7 @@
 ;;
 ;; The file is JSON: a list of objects with a string for each field.
 (require racket/contract/base racket/list racket/match racket/string json
-         "files.rkt" "../../main.rkt")
+         "../../main.rkt")
 (provide (contract-out [open-cardfile (->* () ((or/c #f path-string?)) any/c)]))
 
 ;; ---- cards ------------------------------------------------------------------------------------------
@@ -103,7 +103,6 @@
 ;; Opens a window on the cards in the file at path, or on none, and returns it.
 (define (open-cardfile [path #f])
   (define state (signal (history '() '() '() #f)))
-  (define saved (signal '()))                     ; the cards as the file has them
   (define chosen (signal #f))                     ; a card's id, or #f
   (define query (signal ""))
   (define order (signal 0))
@@ -121,9 +120,6 @@
   ;; the form of the chosen card, and what is typed in it that is not right yet, which is in no card
   (define form
     (record-form fields (signal-map (lambda (c) (or c blank)) current) #:name "Card" #:visible? chosen? #:on-change (lambda (new) (edit! new))))
-  (define unsaved?
-    (signal-map (lambda (now saved typed) (not (and (equal? now saved) (null? typed)))) cards saved (record-form-pending form)))
-
   ;; ---- what a person can do
   (define (add!)
     (when (right?)
@@ -162,18 +158,15 @@
   (define (show! cs)
     (with-transaction
       (signal-set! state (history '() cs '() #f))
-      (signal-set! saved cs)
       (signal-set! query "")
       (signal-set! chosen (and (pair? cs) (card-id (first (signal-peek shown))))))
     (record-form-reset! form))
-  (define files
-    (document-files (lambda () window) #:unsaved? unsaved? #:untitled "Cards.json" #:ready? right?
-                    #:new! (lambda () (show! '()))
-                    #:read! (lambda (path) (show! (read-cards path)))
-                    #:write! (lambda (path)
-                               (define cs (signal-peek cards))
-                               (write-cards! path cs)
-                               (signal-set! saved cs))))
+  ;; what is typed and not right yet is something to save as well, though it is in no card and is not written
+  (define file
+    (document (signal-map cons cards (record-form-pending form))
+              #:new (lambda () '()) #:read read-cards #:write (lambda (now path) (write-cards! path (car now))) #:show! show!
+              #:same? (lambda (saved now) (and (equal? (car saved) (car now)) (null? (cdr now))))
+              #:file-name "Cards.json" #:ready? right?))
 
   (define add (action 'add "New &Card" #:icon 'add #:keys '((meta shift #\n)) #:run add!))
   (define delete (action 'delete "&Delete Card" #:icon 'delete #:enabled? chosen? #:run delete!))
@@ -201,7 +194,7 @@
                                  (if (= n (length some)) (format "~a card~a" n (if (= n 1) "" "s")) (format "~a of ~a cards" (length some) n)))
                                cards shown))))
   (define window
-    (open-window
+    (open-document-window file
      (column (toolbar #:name "Cards" add delete menu-separator undo redo)
              (split-pane #:grow 1 #:position 270 #:min 200 #:max 420
                          (column #:padding 8 #:gap 8
@@ -214,14 +207,12 @@
                                  form
                                  (text "Choose a card, or make a new one." #:visible? (signal-map not chosen?))))
              status)
-     #:title (files-name files) #:edited? unsaved? #:file (files-path files)
-     #:width 760 #:height 480 #:can-close? (files-leave! files)))
+     #:width 760 #:height 480))
   (set-menu-bar!
-   (menu-bar (bar-menu "&File" (files-new files) (files-open files) menu-separator (files-save files) (files-save-as files) menu-separator
-                       (files-close files))
+   (menu-bar (bar-menu "&File" (document-menu file))
              (bar-menu "&Edit" undo redo menu-separator (edit-menu #:commands '(cut copy paste select-all)) menu-separator find)
              (bar-menu "&Card" add delete)))
-  (if path (files-open-path! files path) (focus! search))
+  (if path (document-open! file path) (focus! search))
   window)
 
 (module+ main

@@ -38,6 +38,7 @@
  (only-in "elements/stepper.rkt" stepper stepper-style-names stepper-type stepper?)
  (only-in "elements/text-field.rkt" invalid invalid-message invalid? parse-with set-text-field-value! text-field text-field-check! text-field-enter-value! text-field-pending? text-field-problem text-field-reset! text-field-select-all! text-field-style-names text-field-text text-field-type text-field-value text-field?)
  (only-in "grid-source.rkt" cell-edit cell-edit-range cell-edit-text cell-edit? cell-selection column-letters grid-range grid-range-bottom grid-range-cells grid-range-contains? grid-range-count grid-range-left grid-range-right grid-range-top grid-range? grid-selection grid-selection-clamp grid-selection-column grid-selection-contains? grid-selection-end-column grid-selection-end-row grid-selection-range grid-selection-row grid-selection-single? grid-selection? grid-source grid-source-align grid-source-cell grid-source-cell-kind grid-source-column-label grid-source-columns grid-source-editable? grid-source-presents grid-source-revision grid-source-row-label grid-source-rows grid-source? items-grid-source vector-grid-source)
+ (only-in "host/documents.rkt" document document-action document-check! document-close! document-kept document-leave! document-menu document-new! document-open! document-path document-recover! document-save! document-save-as! document-title document-unsaved document? leave-documents! offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!)
  (only-in "host/native/watchdog.rkt" current-watchdog-limit)
  (only-in "host/window.rkt" ask-choice call-after call-now call-soon choose-file datum->placement focus! host-screen host-screen-h host-screen-scale host-screen-w host-screen-work host-screen-x host-screen-y host-screen? open-window placement placement->datum placement-height placement-screen placement-state placement-width placement-x placement-y placement? request-clipboard-text screens set-app-name! set-clipboard-text! set-menu-bar! set-window-title! system-appearance wait-for-windows window-active? window-close! window-closed? window-content window-height window-placement window-request-close! window-resize! window-root window-set-fullscreen! window-to-front! window-width window?)
  (only-in "inspector.rkt" current-source-opener open-inspector)
@@ -51,6 +52,7 @@
  (only-in "private/element-author.rkt" append-child! element-children element? inputs insert-child! invalidate! property remove-child! set-children! set-property! while-attached!)
  (only-in "reload.rkt" current-live-redefinition? define-once element-sources live-require rally-reload! reloadable reloaded reloaded-files reloaded-problems reloaded-types reloaded-views reloaded? view-state)
  (only-in "root.rkt" element-root-of root-focused root?)
+ (only-in "settings.rkt" keep-settings! setting)
  (only-in "signal.rkt" call-with-transaction computed signal signal-drop signal-map signal-observe! signal-observe-weakly! signal-peek signal-post! signal-ref signal-set! signal-update! signal? with-transaction writable-signal?)
  (only-in "subscribe.rkt" subscribe!)
  (only-in "system-look.rkt" make-system-look system-look system-look-accent system-look-font-face system-look-high-contrast? system-look-reduced-motion? system-look-scheme system-look-text-scale system-look?)
@@ -203,6 +205,22 @@
  dock-tabs?
  dock-type
  dock?
+ document
+ document-action
+ document-check!
+ document-close!
+ document-kept
+ document-leave!
+ document-menu
+ document-new!
+ document-open!
+ document-path
+ document-recover!
+ document-save!
+ document-save-as!
+ document-title
+ document-unsaved
+ document?
  drag
  drag-data
  drag-data-files
@@ -348,8 +366,10 @@
  items-sort
  items-touch!
  items?
+ keep-settings!
  key-spec/c
  keyed-view
+ leave-documents!
  light-theme
  list-source
  list-view
@@ -385,6 +405,8 @@
  number-field
  number-field-text-field
  number-field?
+ offer-recovery!
+ open-document-window
  open-inspector
  open-window
  parse-with
@@ -421,6 +443,11 @@
  record-form-pending
  record-form-reset!
  record-form?
+ recoveries
+ recovery-discard!
+ recovery-path
+ recovery-time
+ recovery?
  reloadable
  reloaded
  reloaded-files
@@ -458,6 +485,7 @@
  set-text-field-value!
  set-theme-source!
  set-window-title!
+ setting
  shortcut->string
  shortcut/c
  signal
@@ -594,4 +622,5 @@
  wrap-row
  wrap-row-type
  wrap-row?
- writable-signal?)
+ writable-signal?
+ write-file!)

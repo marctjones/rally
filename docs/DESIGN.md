@@ -97,9 +97,10 @@ modules it covers (#154, #62).
 
 | Package | Where | What it holds | May require |
 | --- | --- | --- | --- |
-| `rally` | the repository root (collection `rally`) | the toolkit | `base`, `draw-lib`, the text package |
+| `rally` | the repository root (collection `rally`) | the toolkit | `base`, `draw-lib`, the text package, the platform services |
 | `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling, numbers, dates and plurals | `racket/base` and the foreign interface |
 | `rally-text` | `rally-text/` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
+| `rally-kit` | `rally-kit/` | controls made of Rally's parts: the command palette, badges, cards and more. All may change | the public modules of `rally` only |
 | `rally-accesskit-<platform>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
 | `rally-skia-<platform>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it. macOS only so far | Rust and Skia |
 | `rally-platform-sqlite-<platform>` | `rally-platform/rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
@@ -109,14 +110,21 @@ library among Racket's own as it is installed (`copy-foreign-libs`), where `host
 `rally/platform/search` find it by name, after one that was built in the source folder. They are not published yet, so
 neither `rally` nor `rally-platform` depends on them (#338, #90).
 
-**Planned** (13.3, 13.5): `rally-racket-draw`, font packages and a kit of composed controls
-(`rally-kit`, a working name). `rally` stops requiring `draw-lib` once Skia is the default and Cairo has had one more
+`rally-kit/` (#362) ships inside the `rally` package until the split (#1) and loads Rally's public modules by path, as the
+demos do. A program requires `rally/rally-kit/main`. The layering test holds it to the public modules. Its words are its own
+table (`current-kit-words`).
+
+**Planned** (13.3): `rally-racket-draw` and font packages. `rally` stops requiring `draw-lib` once Skia is the default and Cairo has had one more
 release.
 
 Rally's modules reach `rally-text` through `text-lib.rkt`, and Rackmac's by path inside this repository
 (`../rally/rally-text/`), so every way of installing gives a process one copy of its structs. Until the split (#1)
 `rally-text/` ships inside the `rally` package. Installing it by itself as well would load a second copy, whose
 editor states Rally's elements do not recognise.
+
+They reach `rally-platform` the same way, through `platform-lib.rkt`, which names only what Rally itself uses: folders for
+documents' copies and settings, and how numbers are written. `rally/platform/...` from the same checkout is the same module. From
+another copy it is a second one, whose parameters Rally does not see, so what a test sets is in `rally/test`.
 
 The split of the root into `rally-lib`, host packages and `rally-doc` is #1. Until then the root is the `rally`
 package and `info.rkt` omits `rally-platform/` from compiling and testing.
@@ -129,13 +137,13 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
-| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
+| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
+| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `describe.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/description-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/dialog.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
-| 8 Windows | the host facade | `host/window.rkt` |
+| 8 Windows | the host facade, and what a program does with files | `host/window.rkt`, `host/documents.rkt` |
 | 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `inspector.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/`, `demo/apps/` and `demo/tutorial/` |
 
 Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt`,
@@ -777,7 +785,8 @@ tabs and the stepper use them, so a type of an application's own acts as they do
 ### Suggestions (#214)
 
 The list under a field that is typed in is a popup of the kind `'suggestions` (section 8's table of kinds is in `root.rkt`), and the
-field is told of it: `#:suggestions` is the `list-view` that the popup shows. That one property gives the rest. While the list is
+field is told of it: `#:suggestions` is the `list-view` that the popup shows. (It may as well be a list beside the field, in the
+same window, as in the kit's command palette, #362.) That one property gives the rest. While the list is
 open the field hands it Up, Down, the paging keys and, when a row is chosen, Return, so what a key does in a list is written
 once; the field is `expanded` and `controls` the list; and its `#:active-row` is `(focus-in list)`, so assistive technology is
 told the focus is on the list's row while the keys are, and on the field while it is typed in. `controls/combo-box.rkt` puts the
@@ -844,6 +853,19 @@ any thread, so that only queues the close.
 Its size (`window-width`, `window-height`), its `window-placement` and `window-active?` are read-only signals, asked as `system-appearance` is: a
 function reads the signal, so a `computed` that calls it follows it. The first three answer what the system says at that moment, so they
 are right directly after `window-resize!`; the signal is set when the backend tells of a change, by `host-resize`, `host-move` or `host-focus`.
+
+**Documents** (#347, `host/documents.rkt`). A program gives a signal of its content, an immutable value, and how that is read and written.
+What the document is to the outside is one more immutable value in a signal, its `standing`: the file, the content that file has, what the file was
+when it was read or written, and when a copy was last kept. Unsaved is a comparison of two contents, so undo undoes it.
+
+- A copy of unsaved work is written on a thread from the content as it was, a few seconds after a change. It is in a folder of its own whose
+  `lock` file the process holds a lock on (`private/recovery.rkt`). The system lets go of that however the process ends, so a copy whose lock is free was
+  left behind, and no process id is compared.
+- The person's own file is written only by Save, or by itself with `#:autosave?`, and never over what another program wrote without a question.
+- Every question goes through `ask!`, one at a time for each document.
+
+**Settings** (#347, `settings.rkt`) are signals that `keep-settings!` ties to a file. Until a program calls it, nothing is read or written, so a test
+that requires a module with settings touches no file.
 
 **One interface thread** (#365). `private/interface-thread.rkt` names it. There is none until a window opens or a loop turns; until then a
 program builds what it likes on any thread. From then on what changes what shows checks it and raises on another thread, naming
@@ -1491,7 +1513,7 @@ A theme may then hold functions, so it is no longer only data.
 
 Beside them: a frame may become a few kept layers; each optional host service is a value with a headless stand-in
 (#38); input events have room for device and phase, which is built (section 6), and hosts
-that say them (#360). Composed controls and the command palette go to the kit (#362), which
+that say them (#360). Composed controls and the command palette go to the kit (#362; begun, in `rally-kit/`), which
 uses only promised names; services with no window go to `rally-platform`; rich text with tables waits for Rackmac
 (#363).
 
