@@ -80,7 +80,8 @@
           'list-inset 12       ; a flat list's text from its edge
           'list-indent 16      ; per tree level
           'list-marker 2       ; the selected row's accent marker
-          'control-height 22)) ; a button's, a field's and a pop-up's box (density sets it in a Fluent theme)
+          'control-height 22   ; a button's, a field's and a pop-up's box (density sets it in a Fluent theme)
+          'motion-fast 150 'motion-normal 250 'motion-loop 2000)) ; how long a change takes, and once round, in ms
 
 (define default-axes
   (hasheq 'scheme 'light 'density 'compact 'os (case (system-type 'os) [(macosx) 'macos] [(windows) 'windows] [else 'linux])

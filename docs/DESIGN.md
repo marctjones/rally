@@ -112,11 +112,11 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), text styles (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `private/style-names.rkt`, `private/range.rkt` |
+| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `motion.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `private/style-names.rkt`, `private/range.rkt` |
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
-| 3 Runtime | the root, function views, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `view.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
-| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
+| 3 Runtime | the root, what an element shows while it changes, function views, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
+| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
 | 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/` |
@@ -397,6 +397,32 @@ keys are pure functions over that data, so they are right in any script and agre
 - Text that is over its box by less than a pixel is drawn whole: a box is placed on whole device pixels, which at a
   scale of 1.5 can take a third of a pixel from the width its text asked for.
 
+### Motion
+
+Built (#32). A style says which properties take time, as data (`motion.rkt`): `transition (transition 'motion-fast #:of
+'(background) #:easing 'linear)` in a rule, like any other property. The default theme has three
+named durations (fast, normal and, for what goes round, loop) and one easing, and uses them where motion says something: a switch,
+what opens, progress. Hover and press answer at once. Other frameworks' motion is advice, not a target (Marc, 2026-12-21).
+
+- **Where the values in between live.** A resolved look is shared by every element in one state and says where the look is
+  going. What an element shows on the way is in its own `element-data` (`moving.rkt`), so the shared maps and their cache do not know of time.
+  A style with no transition costs one hash lookup per look read.
+- **One time per frame.** The root reads its clock at the start of a frame, and all that is laid out or painted in it has that time
+  (`element-frame-time`). Animation starts in the painter or layout that finds a new target, not in the event that
+  caused it, so any cause animates: the pointer, a signal, a theme's rule.
+- **Frames only while something moves.** A painter that shows a value that is not there yet calls `element-animate!`; the root marks that
+  element at the start of the next frame, and asks the host for one through the same `request-frame` as any change. An element that is not
+  painted, being hidden or scrolled away, does not ask, so nothing runs for it. Hosts know nothing of motion; how evenly frames come is their pacing (#74, #101).
+- **At once** are: the first showing, a new theme, a theme with `reduced-motion?` (every duration is 0), and a root whose
+  clock is `#f`, which is the headless host's default. A test that looks at motion gives a clock and sets it.
+- **A turn on the way** starts from what is on the screen and takes the whole time.
+- **What moves.** Numbers and colours, colours by their alpha so that one that fades keeps its hue. What cannot be mixed, such as
+  a font, changes at once. For a value that no style property says, `motion-value` (a switch's knob) and `motion-phase` (a busy
+  progress bar). A value that changes sizes marks `measure`, so `reveal` lays out its surroundings each
+  frame; its content keeps its size and only changes place.
+
+Not built: the system's reduced motion setting (#274), a list's selection mark and wheel (#275).
+
 ### Containing a change
 
 Two rules bound how far one change spreads. Marc approved both on 2026-12-21, before C1. They are contracts that
@@ -512,6 +538,7 @@ them. Names follow the glossary adopted 2026-12-20.
 | `split-pane` | `elements/split-pane.rkt` | two panes and a divider |
 | `slider` | `elements/slider.rkt` | a value along a track, by steps (`private/range.rkt`); drag, press and keys |
 | `progress` | `elements/progress.rkt` | how far work has come, or that it goes on |
+| `reveal` | `elements/reveal.rkt` | content that opens and closes, and slides (section 6, "Motion") |
 | `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
 | `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source: selection, keys, type-ahead |
@@ -657,6 +684,8 @@ runs without a screen reader's support and `accesskit-available?` says why.
   tests`). The full suite runs on the owner's laptop against `develop`, not on GitHub's runners.
 - Pixels are asserted with probes and contrast checks, never golden images. Structure is asserted on layout, the
   accessibility tree and display lists, which are text (`private/display-list.rkt`).
+- Time is the test's: the headless host has no clock unless a test gives one, so a change shows in the next frame, and a test of
+  motion sets the time and looks (`tests/rally-motion-test.rkt`). Nothing sleeps.
 - Property tests (rackcheck) for layout invariants, item-source changes and, from C2, `dock-apply`.
 - Budgets: the owner's typing gate is about 16 ms from keystroke to screen for small and normal documents; huge
   files are best effort. A 100,000-row list scrolls within 8 ms a frame with memory proportional to the viewport.
