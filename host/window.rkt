@@ -58,7 +58,7 @@
 ;;       window w where the OS can;
 ;;       it does not block: (on-done paths) runs later, paths a list of path strings or #f if
 ;;       cancelled. filters: (list (list label (list glob ...)) ...), e.g. '(("Markdown" ("*.md")))
-;;   (system-appearance) -> 'light or 'dark
+;;   (system-appearance) -> what the desktop says of looks now (system-look.rkt); a computed that asks follows it
 ;;   (screens) -> (listof host-screen)   the displays, the main one first: host-screen-x -y -w -h
 ;;                                       (points, desktop coordinates) and host-screen-scale
 ;;   (window-set-fullscreen! w on? #:screen i)   w fills display i (default: the main one), or leaves
@@ -73,14 +73,13 @@
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../element.rkt" element?)
          "../signal.rkt"
-         (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" light-theme dark-theme) (only-in "../root.rkt" root? root-element root-edits root-add-frame-hook!) "native/driver.rkt" "native/test-backend.rkt"
-         (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance backend-screens
+         (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../system-look.rkt" system-look?) (only-in "../root.rkt" root? root-element root-edits root-add-frame-hook!) "native/driver.rkt" "native/test-backend.rkt"
+         (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale)
          (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-content
                   menu-bar-frame-strip))
 (define size/c (and/c real? positive?))
-(define mode/c (or/c 'light 'dark))
 (define filters/c (listof (list/c string? (listof string?))))
 (define paths/c (or/c #f (listof string?)))
 (provide
@@ -91,7 +90,7 @@
   [window-set-fullscreen! (->* (any/c boolean?) (#:screen exact-nonnegative-integer?) void?)]
   [current-host (-> (or/c 'cocoa 'gtk 'win32 'headless))]
   [open-window (->* (element?) (#:title string? #:width size/c #:height size/c #:theme (or/c #f theme/c)
-                                #:follow-appearance (or/c #f (-> mode/c (or/c #f theme/c))) #:can-close? (-> any/c) #:on-close (-> any)
+                                #:follow-appearance (or/c #f (-> system-look? (or/c #f theme/c))) #:can-close? (-> any/c) #:on-close (-> any)
                                 #:on-activate (-> boolean? any) #:menu-bar? boolean?)
                     any/c)]
   [window-root (-> any/c root?)]
@@ -112,7 +111,7 @@
                     (#:title (or/c #f string?) #:directory (or/c #f path-string?)
                      #:name (or/c #f string?) #:filters filters/c #:multiple? boolean?)
                     void?)]
-  [system-appearance (-> mode/c)]
+  [system-appearance (-> system-look?)]
   [ask-choice (->* ((or/c #f any/c) string? (and/c (listof string?) pair? (lambda (l) (<= (length l) 3)))
                     (-> (or/c #f exact-nonnegative-integer?) any))
                    (#:title (or/c #f string?) #:detail (or/c #f string?)
@@ -237,16 +236,13 @@
                      #:menu-bar? [bar? #t])
   (define frame (and bar? (draws-menu-bar?) (menu-bar-frame tree #:bar current-bar)))
   (define w (open-native-window (backend) (or frame tree) #:title title #:width width #:height height
-                                #:theme theme #:follow-appearance (or follow (and (not theme) (not (has-theme-source?)) default-look))
+                                #:theme theme #:follow-appearance (or follow (and (not theme) (not (has-theme-source?)) system-theme))
                                 #:can-close? can-close? #:on-close on-close
                                 #:on-activate (lambda (in?) (when in? (set! front w) (note-edits! w)) (on-activate in?))))
   (unless (draws-menu-bar?) (root-add-frame-hook! (native-window-root w) (lambda (r) (note-edits! w))))
   (cond [frame (hash-set! frames w frame)]
         [(and current-bar (not (draws-menu-bar?))) (set-bar! w current-bar)])
   w)
-
-;; How a window looks when the program does not say.
-(define (default-look mode) (if (eq? mode 'dark) dark-theme light-theme))
 
 (define (window-root w) (native-window-root w))
 (define (window-content w)
@@ -307,7 +303,7 @@
 (define (dialog-owner w)
   (define open (open-windows (backend)))
   (cond [(and w (memq w open)) w] [(pair? open) (car open)] [else (backend)]))
-(define (system-appearance) ((backend-appearance (backend))))
+(define (system-appearance) (native-system-look (backend)))
 (define (screens) (native-screens (backend)))
 (define (window-set-fullscreen! w on? #:screen [i 0])
   (define n (length (screens)))

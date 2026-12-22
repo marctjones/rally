@@ -10,7 +10,7 @@
 ;;   theme-color  theme-font  theme-bold-font  theme-metric  theme-type  theme-axis
 ;;
 ;; Axes (design §10, "Per-platform adaptation"): data, not code branches. 'scheme (light, dark,
-;; high-contrast), 'density (compact, normal, touch), 'os (macos, windows, linux), 'reduced-motion?,
+;; high-contrast, high-contrast-light), 'density (compact, normal, touch), 'os (macos, windows, linux), 'reduced-motion?,
 ;; and what follows from the OS: 'primary-modifier (cmd or ctrl), 'dialog-buttons (the order of
 ;; affirmative and cancel: '(cancel ok) on macOS and GNOME, '(ok cancel) on Windows),
 ;; 'overlay-scrollbars?. A theme made without them answers the defaults in default-axes.

@@ -2,7 +2,7 @@
 ;; The gallery (demo/gallery.rkt): every page's own checks, and the application around the pages. Headless.
 (require (except-in rackunit check) racket/list racket/string
          "../demo/gallery.rkt" "../demo/gallery/page.rkt" "../action.rkt" "../controls/choice.rkt" "../controls/simple.rkt" "../element.rkt" "../elements/list-view.rkt" "../host/headless.rkt"
-         "../root.rkt" "../theme/default.rkt" "../layout.rkt")
+         "../root.rkt" "../theme/default.rkt" "../system-look.rkt" "../layout.rkt")
 
 (for ([p (in-list gallery-pages)])
   (test-case (page-title p)
@@ -82,7 +82,7 @@
   (click! hl c) (headless-key! hl 'down) (headless-key! hl 'down) (headless-key! hl 'enter)
   (check-false (choice-open? c))
   (check-eq? (element-theme (gallery-view g)) dark-theme)
-  (check-eq? (gallery-theme g 'light) dark-theme "a chosen theme stays when the system's changes")
+  (check-eq? (gallery-theme g (make-system-look)) dark-theme "a chosen theme stays when the system's changes")
   (click! hl (part (gallery-view g) 'rtl))
   (check-eq? (property (gallery-page-element g) 'direction) 'rtl))
 

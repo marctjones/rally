@@ -208,7 +208,7 @@
             (bar-menu "&View" (a 'split) menu-separator (a 'fold) (a 'unfold))))
 
 (module+ main
-  (require racket/cmdline "../host/window.rkt" "../theme/default.rkt")
+  (require racket/cmdline "../host/window.rkt")
   (define paths (command-line #:program "editor" #:args files files))
   (define window #f)
   (define e (make-editor #:choose-path (lambda (mode name done)
@@ -219,9 +219,7 @@
     (editor-open! e #:text (string-join '("# Rally's demo editor" "" "Type here. **Split** shows this text twice; **Fold** hides what is selected."
                                           "" "(define (greet name)" "  (string-append \"Hello, \" name))   ; a comment" "") "\n")))
   (set-app-name! "Rally Editor")
-  (define (theme mode) (if (eq? mode 'dark) dark-theme light-theme))
-  (set! window (open-window (editor-view e) #:title "Rally Editor" #:width 900 #:height 640
-                            #:theme (theme (system-appearance)) #:follow-appearance theme))
+  (set! window (open-window (editor-view e) #:title "Rally Editor" #:width 900 #:height 640))
   (set-menu-bar! (editor-menu-bar e))
   (window-run-frame! window)
   (define v (editor-text-view e))

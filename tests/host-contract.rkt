@@ -6,7 +6,7 @@
 ;;
 ;;   (check-host-contract b #:clipboard? c?)   opens and closes one window of b. c?: also writes the
 ;;                                             clipboard, which on a person's machine is theirs
-(require rackunit racket/class racket/draw "../geom.rkt" "../host/native/backend.rkt" "../accessibility-bridge.rkt")
+(require rackunit racket/class racket/draw "../geom.rkt" "../system-look.rkt" "../host/native/backend.rkt" "../accessibility-bridge.rkt")
 (provide check-host-contract)
 
 (define (check-host-contract b #:clipboard? [clipboard? #f])
@@ -55,7 +55,7 @@
     (check-true #t))
 
   (test-case (string-append label ": the desktop is described")
-    (check-not-false (memq ((backend-appearance b)) '(light dark)))
+    (check-pred system-look? ((backend-appearance b)))
     (check-true (pair? ((backend-screens b)))))
 
   (when clipboard?

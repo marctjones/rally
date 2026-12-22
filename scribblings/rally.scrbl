@@ -3,7 +3,7 @@
           (for-label rally/words rally/edit-menu racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic
                      rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/controls/base
                      rally/element rally/subscribe rally/controls/task-view rally/semantics
-                     rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/view
+                     rally/accessibility rally/style rally/system-look rally/theme rally/theme/default rally/geom rally/gfx rally/view
                      rally/layout rally/input rally/drag rally/keys rally/item-source rally/items rally/root
                      rally/host/headless rally/host/window
                      rally/elements/text rally/elements/image rally/elements/button
@@ -23,7 +23,7 @@
 @(define ev (make-base-eval))
 @(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/controls/base
                rally/element rally/subscribe rally/controls/task-view rally/semantics
-               rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
+               rally/accessibility rally/style rally/system-look rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/items rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/controls/record-form rally/controls/number-field rally/behavior rally/host/headless rally/theme/default rally/root
                rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
@@ -930,12 +930,19 @@ given none. @racket[source] is asked each time the theme is read; @racket[#f] ta
 @defproc[(has-theme-source?) boolean?]{Whether the program has set one.}
 @subsection{Rally's own themes}
 @defmodule[rally/theme/default]
-@defproc[(fluent-theme [#:scheme scheme (or/c 'light 'dark 'high-contrast) 'light]
+@defproc[(fluent-theme [#:scheme scheme (or/c 'light 'dark 'high-contrast 'high-contrast-light) 'light]
                        [#:accent accent (or/c #f color/c) #f]
                        [#:density density (or/c 'compact 'normal 'touch) 'compact]
                        [#:os os (or/c 'macos 'windows 'linux) (theme-axis default-theme 'os)]
                        [#:reduced-motion? reduced-motion? boolean? #f]
-                       [#:font-face font-face (or/c #f string?) #f]) theme?]{Rally's own theme.}
+                       [#:font-face font-face (or/c #f string?) #f]
+                       [#:text-scale text-scale (>/c 0) 1]) theme?]{Rally's own theme. @racket[text-scale] makes all text,
+and the controls that hold it, so many times as large.}
+@defproc[(system-theme [look system-look?] [#:density density (or/c 'compact 'normal 'touch) 'compact]) theme?]{That theme as
+the desktop asks for it, which a window has when the program gives it none. High contrast has colours of its own and wins
+over the accent. The accent is made darker, or lighter in a dark scheme, until text on it can be read, whatever colour the
+person chose. A program that changes only a part of the theme starts from this one:
+@racket[(open-window view #:follow-appearance (lambda (look) (theme-refine (system-theme look) 'button _rules)))].}
 @deftogether[(@defthing[light-theme theme?] @defthing[dark-theme theme?] @defthing[high-contrast-theme theme?])]{It, with the
 default accent, compact, for this system.}
 @defthing[default-control-themes (hash/c symbol? list?)]{Its rules for each element type, by the type's name, to give
@@ -947,7 +954,28 @@ its movements take, in milliseconds.}
 
 @examples[#:eval ev
 (theme-metric light-theme 'control-height)
-(theme-axis dark-theme 'scheme)]
+(theme-axis dark-theme 'scheme)
+(theme-axis (system-theme (make-system-look #:scheme 'dark #:high-contrast? #t)) 'scheme)
+(color->hex (theme-color (system-theme (make-system-look #:accent "#FFC600")) 'accent))]
+
+@subsection{What the desktop asks for}
+@defmodule[rally/system-look]
+@defstruct*[system-look ([scheme (or/c 'light 'dark)] [high-contrast? boolean?] [accent (or/c #f string?)]
+                         [font-face (or/c #f string?)] [text-scale (real-in 1/2 4)] [reduced-motion? boolean?])
+            #:transparent #:omit-constructor]{What a desktop says of how things look. @racket[accent] is the colour the person
+chose, as @racket["#RRGGBB"], and @racket[font-face] the name of the interface font; each is @racket[#f] where the desktop
+gives none that can be used. @racket[text-scale] is how much larger than usual text is to be. A program gets one from
+@racket[system-appearance] or in @racket[#:follow-appearance] and mostly hands it to @racket[system-theme].
+
+What each desktop tells: macOS the scheme, the contrast, the accent and the motion; GNOME and others with GTK all six; Windows
+the scheme, the accent and the text size.}
+@defproc[(make-system-look [#:scheme scheme (or/c 'light 'dark) 'light] [#:high-contrast? high-contrast? boolean? #f]
+                           [#:accent accent (or/c #f string?) #f] [#:font-face font-face (or/c #f string?) #f]
+                           [#:text-scale text-scale (real-in 1/2 4) 1] [#:reduced-motion? reduced-motion? boolean? #f])
+         system-look?]{One made by hand, for a test or a backend. Two that say the same are @racket[equal?].}
+@defthing[usual-text-size real?]{For a backend: how many pixels high ordinary text is at a @racket[text-scale] of 1.}
+@defproc[(unit-rgb->hex [red real?] [green real?] [blue real?]) string?]{For a backend: an accent from its parts, each between 0
+and 1.}
 
 @subsection{Fonts}
 @defmodule[rally/fonts]
@@ -3041,7 +3069,7 @@ timer or an answer, runs on that thread. One that raises is reported on the erro
                       [#:width width (and/c real? positive?) 480]
                       [#:height height (and/c real? positive?) 320]
                       [#:theme theme (or/c #f theme/c) #f]
-                      [#:follow-appearance follow (or/c #f (-> (or/c 'light 'dark) (or/c #f theme/c))) #f]
+                      [#:follow-appearance follow (or/c #f (-> system-look? (or/c #f theme/c))) #f]
                       [#:can-close? can-close? (-> any/c) (lambda () #t)]
                       [#:on-close on-close (-> any) void]
                       [#:on-activate on-activate (-> boolean? any) void]
@@ -3050,9 +3078,10 @@ timer or an answer, runs on that thread. One that raises is reported on the erro
 Opens a window that shows @racket[tree], and returns it for the functions below. Its size is in logical pixels and
 does not count the title bar.
 
-Given neither @racket[theme] nor @racket[follow], the window has @racket[light-theme] or @racket[dark-theme], as the
-desktop's mode is; if the program called @racket[set-theme-source!] first, it has that theme. With @racket[follow], the
-window's theme is instead what @racket[follow] gives for the desktop's mode, now and whenever the mode changes.
+Given neither @racket[theme] nor @racket[follow], the window looks as the desktop asks for: light or dark, with its
+accent colour, contrast, font and text size (@racket[system-theme]). If the program called @racket[set-theme-source!]
+first, it has that theme. With @racket[follow], the window's theme is instead what @racket[follow] gives for the
+desktop's @racket[system-look], now and whenever that changes.
 
 When the person closes the window with its close box, a key or Quit, @racket[can-close?] is asked first. If it gives
 @racket[#f] or raises, the window stays. A program with unsaved work gives @racket[#f], asks with
@@ -3125,7 +3154,8 @@ result. @racket[(wait-for-answer (lambda (done) (ask-choice w "Save?" '("Save" "
 button. An action may call this, since the loop can run inside itself.}
 @defproc[(clipboard-text) (or/c #f string?)]{The text on the system's clipboard, or @racket[#f] when it holds none.}
 @defproc[(set-clipboard-text! [text string?]) void?]{}
-@defproc[(system-appearance) (or/c 'light 'dark)]{The desktop's mode.}
+@defproc[(system-appearance) system-look?]{What the desktop says now of how things look. A @racket[computed] signal that asks
+follows it.}
 @defproc[(screens) (listof host-screen?)]{The displays, the main one first.}
 @defstruct*[host-screen ([x real?] [y real?] [w real?] [h real?] [scale (and/c real? positive?)]) #:transparent]{A
 display's place and size in the desktop's coordinates, and how many device pixels a logical pixel is.}
@@ -3677,7 +3707,7 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                                                        (or/c #f (-> accessibility-update? any)))]
                      [clipboard-text (-> (or/c #f string?))]
                      [set-clipboard-text! (-> string? any)]
-                     [appearance (-> (or/c 'light 'dark))]
+                     [appearance (-> system-look?)]
                      [choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
                                        (listof (list/c string? (listof string?))) boolean? any/c any)]
                      [ask-choice! (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)
@@ -3730,9 +3760,9 @@ desktop's coordinates.}
               @defstruct*[host-frame ([window any/c]) #:transparent]
               @defstruct*[host-close ([window any/c]) #:transparent]
               @defstruct*[host-focus ([window any/c] [in? boolean?]) #:transparent]
-              @defstruct*[host-appearance ([mode (or/c 'light 'dark)]) #:transparent])]{The window has another size or scale; a
+              @defstruct*[host-appearance ([look system-look?]) #:transparent])]{The window has another size or scale; a
 frame that was asked for may be drawn; the person wants the window closed, which it is not yet; the keyboard goes to the window
-or no longer does; and the desktop turned light or dark.}
+or no longer does; and what the desktop says of looks changed, in any part.}
 @deftogether[(@defstruct*[host-menu ([window any/c] [id any/c]) #:transparent]
               @defstruct*[host-accessibility-action ([window any/c] [id exact-integer?] [action symbol?] [arg any/c]) #:transparent]
               @defstruct*[host-file-chosen ([window any/c] [token any/c] [paths (or/c #f (listof string?))]) #:transparent]
@@ -3744,7 +3774,7 @@ chosen; assistive technology asks an element for an action; and a dialog closed,
 Everything here runs on the thread that runs the loop, except @racket[native-host-queue!], which any thread may call.
 @defproc[(open-native-window [b backend?] [el element?] [#:title title string? "Rally"] [#:width width real? 640]
                              [#:height height real? 480] [#:theme theme (or/c #f theme/c) #f]
-                             [#:follow-appearance follow (or/c #f (-> (or/c 'light 'dark) (or/c #f theme/c))) #f]
+                             [#:follow-appearance follow (or/c #f (-> system-look? (or/c #f theme/c))) #f]
                              [#:can-close? can-close? (-> any/c) (lambda () #t)] [#:on-close on-close (-> any) void]
                              [#:on-activate on-activate (-> boolean? any) void]) native-window?]{Opens a window. The arguments are
 those of @racket[open-window] in @racketmodname[rally/host/window].}
@@ -3785,6 +3815,8 @@ or over none when a backend is given. @racket[on-done] gets the answer, or @rack
 @deftogether[(@defproc[(native-clipboard-text [b backend?]) (or/c #f string?)]
               @defproc[(native-set-clipboard-text! [b backend?] [text string?]) void?]
               @defproc[(native-screens [b backend?]) (listof host-screen?)])]{}
+@defproc[(native-system-look [b backend?]) system-look?]{What the desktop says of looks, read from a signal, so a
+@racket[computed] signal that asks follows it.}
 @defproc[(native-request-clipboard-text [b backend?] [on-text (-> (or/c #f string?) any)]) void?]{Asks for the
 clipboard's text without waiting for it: @racket[on-text] is called once with the text, or @racket[#f] when the clipboard
 holds none, at once or later from the host's loop. A paste uses it.}
@@ -3794,7 +3826,7 @@ holds none, at once or later from the host's loop. A paste uses it.}
 A backend whose windows are only records. It shows that the driver needs nothing more than the interface, and lets a test play
 the part of the system. This module also provides @racket[current-file-choice] and @racket[current-choice-answer], which
 @racketmodname[rally/host/window] describes.
-@defproc[(make-test-backend [#:scale scale (and/c real? positive?) 1] [#:appearance appearance (or/c 'light 'dark) 'light]
+@defproc[(make-test-backend [#:scale scale (and/c real? positive?) 1] [#:appearance appearance system-look? (make-system-look)]
                             [#:accessibility? accessibility? boolean? #t]
                             [#:screens screens (listof host-screen?) (list (host-screen 0 0 1440 900 scale))])
          (values backend? procedure?)]{A backend, and a procedure @racket[_control] for the test, which takes one of these, with a
@@ -3804,7 +3836,7 @@ the part of the system. This module also provides @racket[current-file-choice] a
 @item{@racket['windows]: the open windows, the oldest first.}
 @item{@racket['resize!], a window, a width, a height and perhaps a scale: the person resizes it.}
 @item{@racket['close!] and a window: the person closes it.}
-@item{@racket['appearance!] and @racket['light] or @racket['dark]: the desktop changes.}
+@item{@racket['appearance!] and a @racket[system-look]: the desktop changes.}
 @item{@racket['title], @racket['cursor], @racket['presents], @racket['accessibility] or @racket['fullscreen], and a window: its
 title; the pointer's shape over it; the last
 frames shown, each a list of the bitmap and the rectangles that changed, the newest first; the last accessibility updates; and the
