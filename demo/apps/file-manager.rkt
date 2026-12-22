@@ -7,8 +7,8 @@
 ;;
 ;; A double click opens a document in the program it belongs to, but never runs a program. A file can be dragged out of
 ;; the list, to a program that takes files.
-(require racket/contract/base racket/file racket/list racket/match racket/path racket/string
-         "../../action.rkt" "../../drag.rkt" "../../element.rkt" "../../host/window.rkt" "../../item-source.rkt" "../../items.rkt" "../../layout.rkt" "../../menu-bar.rkt"
+(require racket/contract/base racket/file racket/list racket/match racket/path racket/set racket/string
+         "../../action.rkt" "../../drag.rkt" "../../edit-menu.rkt" "../../element.rkt" "../../host/window.rkt" "../../item-source.rkt" "../../items.rkt" "../../layout.rkt" "../../menu-bar.rkt"
          "../../root.rkt" "../../signal.rkt" "../../controls/icon-button.rkt" "../../controls/simple.rkt" "../../controls/tree.rkt"
          "../../elements/list-view.rkt" "../../elements/split-pane.rkt"
          "../../rally-platform/rally/platform/files.rkt")
@@ -33,15 +33,20 @@
   (path->string (or name (entry-path e))))
 (define (hidden? e) (string-prefix? (entry-name e) "."))
 
-;; Folders come first, whatever the order.
+;; The columns of the list. An order is (cons column direction), as the list has it; folders come first in all of them.
+(define columns '(("Name" #f) ("Size" 80 end) ("Changed" 150 end)))
+(define by-name '(0 . ascending))
 (define ((entry<? order) a b)
   (define (name e) (string-foldcase (entry-name e)))
-  (define (more? what) (let ([x (or (what a) -1)] [y (or (what b) -1)]) (or (> x y) (and (= x y) (string<? (name a) (name b))))))
+  (define (by what)
+    (define-values (x y) (values (or (what a) -1) (or (what b) -1)))
+    (cond [(= x y) (string<? (name a) (name b))] [up? (< x y)] [else (> x y)]))
+  (define up? (eq? (cdr order) 'ascending))
   (cond [(not (eq? (entry-folder? a) (entry-folder? b))) (entry-folder? a)]
-        [else (case order
-                [(name) (string<? (name a) (name b))]
-                [(size) (more? entry-size)]
-                [(date) (more? entry-seconds)])]))
+        [else (case (car order)
+                [(0) (if up? (string<? (name a) (name b)) (string>? (name a) (name b)))]
+                [(1) (by entry-size)]
+                [else (by entry-seconds)])]))
 
 (define (size-text n)
   (define (in unit name) (format "~a ~a" (let ([tenths (quotient (* 10 n) unit)]) (if (< tenths 100) (/ (floor tenths) 10.0) (quotient tenths 10))) name))
@@ -75,9 +80,10 @@
   (define top (signal (plain start)))            ; the folder at the top of the tree
   (define here (signal (signal-peek top)))       ; the folder in the list
   (define open (signal (hash)))                  ; the folders open in the tree
-  (define chosen (signal #f))                    ; the path chosen in the list
+  (define current (signal #f))                   ; the path the keyboard is on in the list
+  (define chosen (signal (set)))                 ; the paths chosen in it
   (define trouble (signal #f))                   ; why the last file did not open
-  (define order (signal 'name))
+  (define order (signal by-name))
   (define hidden-too? (signal #f))
 
   ;; ---- the folders read so far
@@ -89,7 +95,7 @@
                (lambda ()
                  (define entries (mutable-items))
                  (define some (items-filter shown? entries))
-                 (place entries (items-sort (entry<? 'name) (items-filter entry-folder? some)) (items-sort less? some) (signal 'unread)))))
+                 (place entries (items-sort (entry<? by-name) (items-filter entry-folder? some)) (items-sort less? some) (signal 'unread)))))
   (define (read! path)
     (match-define (place entries _ _ news) (place-of path))
     (unless (eq? (signal-peek news) 'reading)
@@ -109,7 +115,8 @@
     (when way
       (for-each read-once! way)
       (signal-update! open (lambda (o) (for/fold ([o o]) ([p (in-list (drop-right way 1))]) (hash-set o p #t))))
-      (choose-entry! #f)
+      (signal-set! current #f)
+      (choose-entries! (set))
       (signal-set! here path)))
   (define (look-into! path)
     (signal-set! open (hash path #t))
@@ -118,17 +125,23 @@
   (define (parent-of path)
     (define way (way-down (signal-peek top) path))
     (and way (pair? (cdr way)) (list-ref way (- (length way) 2))))
-  (define (chosen-entry [path (signal-ref chosen)])
-    (for/first ([e (in-list (items->list (place-files (place-of (signal-ref here)))))] #:when (equal? (entry-path e) path)) e))
+  (define (entries-here)           ; as the list has them; what is computed from them follows them
+    (define files (place-files (place-of (signal-ref here))))
+    (signal-ref (items-revision files))
+    (items->list files))
+  (define (chosen-entries)
+    (define paths (signal-ref chosen))
+    (filter (lambda (e) (set-member? paths (entry-path e))) (entries-here)))
 
-  (define (choose-entry! path)
+  (define (choose-entries! paths)
     (signal-set! trouble #f)
-    (signal-set! chosen path))
-  (define (open-entry! path)
-    (cond [(entry-folder? (chosen-entry path)) (go! path)]
+    (signal-set! chosen paths))
+  (define (open-entry! e)
+    (define path (entry-path e))
+    (cond [(entry-folder? e) (go! path)]
           [else
            (signal-set! trouble #f)
-           (define (say why) (call-soon (lambda () (when (equal? (signal-peek chosen) path) (signal-set! trouble (format why (file-name-from-path path)))))))
+           (define (say why) (call-soon (lambda () (when (equal? (signal-peek current) path) (signal-set! trouble (format why (file-name-from-path path)))))))
            (thread (lambda ()          ; the system may take seconds to answer
                      (with-handlers ([exn:fail? (lambda (_) (say "~a could not be opened."))])
                        (if (runs-when-opened? path) (say "~a is a program, and is not run from here.") (open-file path)))))
@@ -136,7 +149,8 @@
 
   ;; ---- commands
   (define open-chosen
-    (action 'open "&Open" #:keys '((meta down)) #:enabled? (signal-map values chosen) #:run (lambda () (open-entry! (signal-peek chosen)))))
+    (action 'open "&Open" #:keys '((meta down)) #:enabled? (computed (lambda () (= (length (chosen-entries)) 1)))
+            #:run (lambda () (open-entry! (car (chosen-entries))))))
   (define up
     (action 'up "&Enclosing Folder" #:keys '((meta up)) #:enabled? (computed (lambda () (signal-ref top) (and (parent-of (signal-ref here)) #t)))
             #:run (lambda () (go! (parent-of (signal-peek here))))))
@@ -148,9 +162,9 @@
                                  (lambda (paths) (when paths (look-into! (plain (car paths)))))))))
   (define copy-path
     (action 'copy-path "&Copy Path" #:keys '((meta #\c)) #:edit 'copy
-            #:run (lambda () (set-clipboard-text! (path->string (or (signal-peek chosen) (signal-peek here)))))))
-  (define (by id title value)
-    (action id title #:checked? (signal-map (lambda (o) (eq? o value)) order) #:run (lambda () (signal-set! order value))))
+            #:run (lambda ()
+                    (define paths (map entry-path (chosen-entries)))
+                    (set-clipboard-text! (string-join (map path->string (if (null? paths) (list (signal-peek here)) paths)) "\n")))))
   (define show-hidden
     (action 'show-hidden "Show &Hidden Files" #:checked? hidden-too? #:run (lambda () (signal-update! hidden-too? not))))
 
@@ -176,7 +190,7 @@
                   [_ "Reading…"]))))
   (define files
     (list-view #:name "Files" #:grow 1
-               #:columns '(("Name" #f) ("Size" 90) ("Changed" 150))
+               #:columns columns #:sorted order #:on-sort (lambda (column direction) (signal-set! order (cons column direction)))
                #:source (signal-map (lambda (path)
                                       (list-source (place-files (place-of path))
                                                    #:label entry-name #:key entry-path
@@ -184,21 +198,24 @@
                                                    #:cells (lambda (e) (list (size-text (entry-size e)) (date-text (entry-seconds e))))))
                                     here)
                #:empty (signal-map (lambda (news) (or news "Nothing here")) news)
-               #:selected chosen
-               #:on-select (lambda (e) (choose-entry! (entry-path e)))
-               #:on-activate (lambda (e) (open-entry! (entry-path e)))
-               #:drag-row (lambda (e) (drag (drag-data #:text (path->string (entry-path e)) #:files (list (entry-path e))) #:actions '(copy)))))
+               #:selection 'many #:selected current #:on-select (lambda (e) (signal-set! current (entry-path e)))
+               #:selected-keys chosen #:on-select-keys choose-entries!
+               #:on-activate open-entry!
+               #:drag-row (lambda (e)         ; all that are chosen, when it is one of them
+                             (define es (chosen-entries))
+                             (define paths (map entry-path (if (member e es) es (list e))))
+                             (drag (drag-data #:text (string-join (map path->string paths) "\n") #:files paths) #:actions '(copy)))))
   (define about
     (computed (lambda ()
-                (define there (place-files (place-of (signal-ref here))))
-                (define revision (items-revision there))
-                (when revision (signal-ref revision))
-                (define n (items-count there))
-                (define e (and (signal-ref chosen) (chosen-entry)))
-                (cond [(or (signal-ref news) (signal-ref trouble)) => values]
-                      [(and e (entry-size e)) (format "~a, ~a" (entry-name e) (size-text (entry-size e)))]
-                      [e (entry-name e)]
-                      [else (format "~a ~a" n (if (= n 1) "item" "items"))]))))
+                (define n (length (entries-here)))
+                (define es (chosen-entries))
+                (define size (size-text (for/fold ([all #f]) ([e (in-list es)] #:when (entry-size e)) (+ (or all 0) (entry-size e)))))
+                (define what
+                  (match es
+                    ['() (format "~a ~a" n (if (= n 1) "item" "items"))]
+                    [(list e) (entry-name e)]
+                    [_ (format "~a of ~a chosen" (length es) n)]))
+                (or (signal-ref news) (signal-ref trouble) (if (equal? size "") what (string-append what ", " size))))))
   (define (title-of path) (entry-name (entry path #t #f #f)))
   (define window
     (open-window #:title (title-of (signal-peek here)) #:width 860 #:height 540 #:min-width 480 #:min-height 260
@@ -209,9 +226,8 @@
        (split-pane #:position 240 #:min 140 #:max 480 #:grow 1 folders files)
        (row #:padding 8 (text about #:live 'polite #:style-class 'secondary)))))
   (set-menu-bar! (menu-bar (bar-menu "&File" open-chosen choose up refresh)
-                           (bar-menu "&Edit" copy-path)
-                           (bar-menu "&View" (by 'by-name "By &Name" 'name) (by 'by-size "By &Size" 'size) (by 'by-date "By &Date Changed" 'date)
-                                     menu-separator show-hidden)))
+                           (bar-menu "&Edit" copy-path (edit-menu #:commands '(select-all)))
+                           (bar-menu "&View" show-hidden)))
   (while-attached! files
     (lambda () (signal-observe! here (lambda (p) (set-window-title! window (title-of p))))))
   (look-into! (signal-peek top))
@@ -229,12 +245,14 @@
 (module+ test
   (require rackunit)
   (define (named name #:folder? [folder? #f] #:size [size 0] #:seconds [seconds 0]) (entry (build-path "/t" name) folder? size seconds))
-  (test-case "folders first; by name without regard to case; the largest and the latest first"
+  (test-case "folders first; by name without regard to case, by size, by date, and the other way round"
     (define all (list (named "b" #:size 1 #:seconds 9) (named "Z" #:folder? #t #:size #f) (named "A" #:size 5 #:seconds 1) (named "c" #:size 5)))
     (define (in order) (map entry-name (sort all (entry<? order))))
-    (check-equal? (in 'name) '("Z" "A" "b" "c"))
-    (check-equal? (in 'size) '("Z" "A" "c" "b"))
-    (check-equal? (in 'date) '("Z" "b" "A" "c")))
+    (check-equal? (in by-name) '("Z" "A" "b" "c"))
+    (check-equal? (in '(0 . descending)) '("Z" "c" "b" "A"))
+    (check-equal? (in '(1 . descending)) '("Z" "A" "c" "b"))
+    (check-equal? (in '(1 . ascending)) '("Z" "b" "A" "c"))
+    (check-equal? (in '(2 . descending)) '("Z" "b" "A" "c")))
   (test-case "sizes"
     (check-equal? (map size-text '(#f 0 1 999 1000 1550 15500 2000000 3000000000)) '("" "0 bytes" "1 byte" "999 bytes" "1.0 KB" "1.5 KB" "15 KB" "2.0 MB" "3.0 GB")))
   (test-case "the way down to a folder"

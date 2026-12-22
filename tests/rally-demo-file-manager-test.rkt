@@ -2,7 +2,7 @@
 ;; File Manager (demo/apps/file-manager.rkt) in a window of the headless host, over a temporary folder: the tree, the list,
 ;; the orders, a folder that is slow and one that cannot be read. How it sorts and writes sizes is tested in the module.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit racket/file "../demo/apps/file-manager.rkt" "../host/window.rkt" "../test.rkt" "../accessibility.rkt" "../drag.rkt" "../element.rkt"
+(require rackunit racket/file racket/list "../demo/apps/file-manager.rkt" "../host/window.rkt" "../test.rkt" "../accessibility.rkt" "../drag.rkt" "../element.rkt"
          "../rally-platform/rally/platform/files.rkt")
 
 ;; top: letters (old (attic (box.txt)), new.txt), pictures (empty), big.bin, a.txt, .hidden
@@ -65,7 +65,9 @@
 (test-case "other orders, hidden files, and what is said of the file chosen"
   (with-files (w top)
     (until w "the first folder" (lambda () (says? w "4 items")))
-    (choose! w "View" "By Size")
+    (click! (find w #:role 'column-header #:name "Size"))
+    (check-true (starts? (files w) "letters" "pictures" "a.txt" "big.bin"))
+    (click! (find w #:role 'column-header #:name "Size"))
     (check-true (starts? (files w) "letters" "pictures" "big.bin" "a.txt"))
     (click! (file w "big.bin"))
     (check-true (says? w "big.bin, 1.5 KB"))
@@ -92,12 +94,23 @@
       (press! w '(meta down))
       (until w "the second call" (lambda () (= (length (test-files-calls said)) 2))))))
 
-(test-case "a file dragged out is the file, to be copied"
+(test-case "several files: said together, copied and dragged together; a drag of another file is of that one"
   (with-files (w top)
     (until w "the first folder" (lambda () (says? w "4 items")))
-    (define d ((property (handle-element (find w #:role 'list #:name "Files")) 'drag-row) (entry (build-path top "a.txt") #f 1 0)))
-    (check-equal? (drag-data-files (drag-dragged d)) (list (build-path top "a.txt")))
-    (check-equal? (drag-actions d) '(copy))))
+    (define (path name) (simplify-path (build-path top name)))
+    (define (dragged name)
+      ((property (handle-element (find w #:role 'list #:name "Files")) 'drag-row)
+       (findf (lambda (e) (equal? (entry-path e) (path name))) (read-folder (simplify-path top)))))
+    (click! (file w "a.txt"))
+    (click! (file w "big.bin") #:mods '(shift))
+    (check-true (says? w "2 of 4 chosen, 1.5 KB"))
+    (press! w '(meta #\c))
+    (check-equal? (wait-for-answer request-clipboard-text) (format "~a\n~a" (path "a.txt") (path "big.bin")))
+    (check-equal? (drag-data-files (drag-dragged (dragged "big.bin"))) (list (path "a.txt") (path "big.bin")))
+    (check-equal? (drag-data-files (drag-dragged (dragged "letters"))) (list (path "letters")))
+    (check-equal? (drag-actions (dragged "a.txt")) '(copy))
+    (choose! w "Edit" "Select All")
+    (check-true (says? w "4 of 4 chosen, 1.5 KB"))))
 
 (test-case "Refresh shows what has changed since"
   (with-files (w top)
