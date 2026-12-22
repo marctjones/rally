@@ -75,7 +75,7 @@
     (choose-file w 'folder (lambda (ps) (set! got ps)) #:directory "/tmp" #:multiple? #t)
     (for ([_ (in-range 10)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.05)))
   ;; one folder only: #:multiple? is an open dialog's
-  (check-equal? got '("folder:/tmp:#f")))
+  (check-equal? got (list (format "folder:~a:#f" (path->complete-path "/tmp")))))
 
 (test-case "system-appearance is the backend's, and a following window gets a theme for it"
   (check-equal? (system-appearance) (make-system-look))

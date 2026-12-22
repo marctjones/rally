@@ -63,6 +63,7 @@ jobs:
       - name: Japanese input, for the input method's check (#102)
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         continue-on-error: true
+        timeout-minutes: 15     # a download from Windows Update; without it the check says it was skipped
         shell: pwsh
         run: Add-WindowsCapability -Online -Name 'Language.Basic~~~ja-JP~0.0.1.0'
       - name: Real windows

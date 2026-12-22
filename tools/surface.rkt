@@ -36,7 +36,9 @@
   [rewrite-program! (-> table? (listof public?) path-string? (listof string?))]))
 
 (define rally-root (simplify-path (build-path (path-only (variable-reference->module-source (#%variable-reference))) 'up)))
-(define (rel p) (path->string (find-relative-path rally-root (simplify-path p))))
+;; "/" between the parts on every system, as the table has them
+(define (slashed p) (string-replace (path->string p) "\\" "/"))
+(define (rel p) (slashed (find-relative-path rally-root (simplify-path p))))
 
 ;; ---- what the modules export today ----------------------------------------------------------------------------
 
@@ -188,8 +190,7 @@
              #:when (regexp-match? #rx"[.](rkt|scrbl)$" (path->string p))
              #:unless (regexp-match? #rx"(^|/)compiled/|^rally-platform/" (rel p)))
     p))
-(define (relative-to from-dir to) (path->string (find-relative-path (simplify-path from-dir) (simplify-path to))))
-(define (as-require-string from-dir to) (regexp-replace* #rx"\\\\" (relative-to from-dir to) "/"))
+(define (as-require-string from-dir to) (slashed (find-relative-path (simplify-path from-dir) (simplify-path to))))
 
 ;; Each "x/y.rkt" string in text that names a file, as resolve gives it a new target (or #f to leave it).
 (define (rewrite-path-strings text old-dir new-dir target)

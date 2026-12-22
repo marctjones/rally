@@ -76,9 +76,10 @@
 
 (test-case "a file keeps its line ends, its byte order mark and its permissions"
   (define p (file-with "dos.txt" (bytes-append #"\357\273\277" #"one\r\ntwo\r\n")))
-  (file-or-directory-permissions p #o600)
   (define link (file "link.txt"))
-  (unless (eq? (system-type 'os) 'windows) (make-file-or-directory-link p link))
+  (unless (eq? (system-type 'os) 'windows)
+    (file-or-directory-permissions p #o600)
+    (make-file-or-directory-link p link))
   (with-notepad (w (if (link-exists? link) link p))
     (check-true (says? w "Windows line ends"))
     (check-equal? (contents w) "one\ntwo\n")

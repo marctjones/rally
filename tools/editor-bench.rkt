@@ -93,6 +93,7 @@
   (define row (list (percentile key 1/2) (percentile key 95/100) (last key) (percentile loop 1/2) (percentile loop 95/100)))
   (printf "~a~a\n" (~a name #:width 11) (string-append* (for/list ([v row]) (~r v #:precision '(= 2) #:min-width 10))))
   (printf ";; ~s\n" `(editor-bench (host ,(current-host)) (scenario ,name) ,@(map list '(key-p50 key-p95 key-max loop-p50 loop-p95) row)))
+  (flush-output)     ; one that is stopped has said how far it got
   (car row))
 
 (printf "host ~a, window 1000x700 at scale ~a, ~a keys a scenario, budget ~a ms\n" (current-host)

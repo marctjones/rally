@@ -121,6 +121,10 @@
   (define env (environment-variables-copy (current-environment-variables)))
   (environment-variables-set! env #"RALLY_HOST" #"headless")
   (define out (open-output-string))
-  (check-true (parameterize ([current-environment-variables env] [current-output-port out])
-                (system* (find-exe) (path->string bench) "--keys" "5" "--report")))
+  (define control
+    (list-ref (parameterize ([current-environment-variables env])
+                (process*/ports out (open-input-string "") out (find-exe) (path->string bench) "--keys" "5" "--report"))
+              4))
+  (unless (sync/timeout 120 (thread (lambda () (control 'wait)))) (control 'kill))
+  (check-eq? (control 'status) 'done-ok (get-output-string out))
   (check-equal? (length (regexp-match* #rx"\\(editor-bench " (get-output-string out))) 6))
