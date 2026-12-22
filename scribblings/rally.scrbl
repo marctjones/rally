@@ -1,7 +1,7 @@
 #lang scribble/manual
 @(require scribble/example
           (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw
-                     rally/signal rally/action rally/invoker rally/element rally/semantics
+                     rally/signal rally/action rally/invoker rally/element rally/subscribe rally/controls/task-view rally/semantics
                      rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/view
                      rally/layout rally/input rally/keys rally/item-source rally/root
                      rally/host/headless rally/host/window
@@ -17,7 +17,7 @@
                      racket/place rally/view-data rally/controls/data-view rally/controls/place-view))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/semantics
+@(ev '(require racket/contract/base rally/keys rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/host/headless rally/theme/default rally/root
@@ -224,6 +224,9 @@ Every element accepts these properties:
 @item{State: @racket[#:enabled?], @racket[#:visible?].}
 @item{Look: @racket[#:style] (the element style's name), @racket[#:style-class],
       @racket[#:theme], @racket[#:direction], @racket[#:look-from].}
+@item{@racket[#:cursor], the pointer's shape over the element and what is in it, a @racket[cursor/c]; or a procedure
+      of a position in the element that gives one, for an element whose parts differ. With @racket[#f], as it is at
+      first, the element's type decides (an I-beam over text that can be selected), or else its container.}
 @item{Meaning: @racket[#:name], @racket[#:role], @racket[#:presents] (the value the element stands
       for), @racket[#:labelled-by] and @racket[#:described-by] (lists of elements or their
       @racket[#:key]s), @racket[#:live] (@racket['polite] or @racket['assertive], to have its changes
@@ -258,7 +261,8 @@ layout or input, is defined with @racket[define-element]; do that when no compos
                             (code:line #:relayout-boundary? #t) (code:line #:repaint-boundary? #t)
                             (code:line #:child-boundaries? #t)
                             (code:line #:damage-differences? #t)
-                            (code:line #:edits (lambda (el) edits))])]{
+                            (code:line #:edits (lambda (el) edits))
+                            (code:line #:cursor (lambda (el x y) shape))])]{
 Defines the constructor @racket[name], the predicate @racketidfont{name?} and the descriptor
 @racketidfont{name-type}. An element that shows text or rows must give @racket[#:semantics].
 
@@ -273,6 +277,9 @@ style changes, after its layout runs, after @racket[(invalidate! el '(paint))], 
 an element above it runs. A painter may therefore draw from its element's properties, states and style
 and from those of the elements above it. When it draws from anything else (a child's state, a value kept
 outside the tree), the code that changes that must call @racket[invalidate!] on the element.
+
+@racket[#:cursor] gives the pointer's shape at a point, a @racket[cursor/c], or @racket[#f] to leave it to the container.
+While the element is pressed it is asked wherever the pointer has got to.
 
 @racket[#:edits] is for an element that edits text: the standard editing commands it takes, as an @racket[edits/c], by
 which menus show Copy, Undo and the like as enabled or grey. Its @racket[#:on-event] gets an @racket[edit-event] for each
@@ -344,7 +351,7 @@ as the repaint boundaries around it show them (@secref["boundaries"]).}
               @defproc[(element-visible? [el element?]) boolean?]
               @defproc[(element-enabled? [el element?]) boolean?]
               @defproc[(element-focusable? [el element?]) any/c])]{@racket[element-data] is a mutable
-hash for the element's own state.}
+hash for the element's own state, made when it is first asked for.}
 
 @deftogether[(@defproc[(element-parent [el element?]) (or/c #f element?)]
               @defproc[(element-children [el element?]) (listof element?)]
@@ -408,6 +415,40 @@ back. Both procedures are called through the @tech{invoker}.
 (define h (make-headless window-content #:theme light-theme))
 (remove-child! window-content label)
 (void (headless-frame! h))]
+
+@subsection{Hearing events while a view is shown}
+@defmodule[rally/subscribe]
+@defproc[(subscribe! [el element?] [evt evt?] [proc procedure?] [#:once? once? any/c #f]) element?]{Calls
+@racket[proc] with each value that @racket[evt] gives while @racket[el] is in a @tech{root}, and returns
+@racket[el]. @racket[evt] is anything @racket[sync] takes: a channel,
+a place, a timer. It is waited for on a thread, and @racket[proc] runs on the interface thread, through
+the @tech{invoker}, so it may set signals and change elements. When @racket[evt] gives several values at once,
+@racket[proc] takes as many arguments.
+
+Values keep their order. Each one taken is given to @racket[proc], also when @racket[el] is leaving; those that come
+while @racket[el] is in no root stay where they come from. An event that stays ready once it is, such as the end of a
+thread, would be heard again and again: use @racket[#:once?], which hears the first value and no other. An event whose
+own wrapper raises is reported and heard no more. A wrapper (@racket[wrap-evt]) runs on the waiting thread and must not
+wait itself, because the subscription waits for it when it ends.}
+
+@examples[#:eval ev
+(define messages (make-channel))
+(define last-message (signal "none yet"))
+(define status (subscribe! (text last-message) messages (lambda (m) (signal-set! last-message m))))
+(define h (make-headless status #:theme light-theme))
+(channel-put messages "3 files changed")]
+@(ev '(sleep 0.05))
+@examples[#:eval ev #:label #f
+(void (headless-frame! h))
+(property status 'text)]
+
+A clock is an event made anew each time it is waited for:
+@racketblock[
+(subscribe! view
+            (guard-evt (lambda () (alarm-evt (+ (current-inexact-milliseconds) 1000))))
+            (lambda (_) (signal-set! now (current-seconds))))]
+
+To show the result of slow work, use @racket[task-view].
 
 @subsection[#:tag "rebuilding"]{Rebuilding without redoing}
 
@@ -900,7 +941,9 @@ meanwhile. @racket[gutter] lists the columns at the left, each a name and a widt
 is called with the column and the line, counted from 1, when one is clicked. @racket[measure] is the widest a row may be,
 in digits; the text is centred then. Without @racket[wrap?] the view scrolls sideways. In a @racket[read-only?] view the
 caret and the selection work, and edits do nothing.}
-@defproc[(text-document [text string? ""] [#:extensions extensions list? '()]) editor-state?]{A document with undo.}
+@defproc[(text-document [text string? ""] [#:extensions extensions list? '()]) editor-state?]{A document with undo. A
+program's own edits are kept out of undo with @tt{add-to-history-annotation} (@tt{rally-text}): Undo then takes back what the
+person did and leaves the program's. A new @racket[text-document], for another text, starts with nothing to undo.}
 @defproc[(text-view? [v any/c]) boolean?]{Whether @racket[v] is a text view.}
 @deftogether[(@defproc[(text-view-document [view text-view?]) editor-state?]
               @defproc[(text-view-selection [view text-view?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]
@@ -1191,13 +1234,15 @@ out of sight scrolls it into view.
 The child is laid out at the view's width, so text in it wraps. With @racket[scroll] @racket['both] it is laid out at
 its own width where that is more, and scrolls sideways as well, by the wheel and by a second bar along the bottom.
 The bars are there only when the child does not fit, and take their room from the view; the child is drawn, and
-takes the pointer, only inside the view.
+takes the pointer, only inside the view. The bar for up and down is on the right, and on the left when the
+@racket[#:direction] is @racket['rtl]; a view that scrolls sideways then starts at the child's right end.
 
 It clips the child, so it is a @tech{repaint boundary}, and a @tech{relayout boundary} wherever its own size is fixed
 by what holds it (a pane, a growing child of a column).}
 @defproc[(scroll-area? [v any/c]) boolean?]{Whether @racket[v] is a scroll area.}
 @defproc[(scroll-area-offset [area scroll-area?]) real?]{How far down the child is scrolled, in pixels.}
-@defproc[(scroll-area-offset-x [area scroll-area?]) real?]{How far across; 0 unless the area scrolls both ways.}
+@defproc[(scroll-area-offset-x [area scroll-area?]) real?]{How far across, from the child's left end, or from
+its right end when the direction is @racket['rtl]; 0 unless the area scrolls both ways.}
 @defproc[(scroll-area-scroll-to! [area scroll-area?] [y real?] [x (or/c #f real?) #f]) boolean?]{Scrolls to
 @racket[y], and to @racket[x] where one is given, each kept within what there is to scroll. Answers whether anything
 moved.}
@@ -1448,8 +1493,8 @@ than its label.}
 directions: only the rows and columns on screen are read, drawn or given to assistive technology,
 so a million rows cost what thirty do. Column letters run across the top and row numbers down the
 side; @racket[frozen-rows] rows stay at the top. Dragging a heading's right edge resizes a column;
-a double click there fits it. When the rows or the columns do not all fit there is a scroll bar down the right or
-along the bottom, in a strip of its own beside the cells: drag its thumb to any row or column of a long table, or
+a double click there fits it. When the rows or the columns do not all fit there is a scroll bar down the right (the
+left when the @racket[#:direction] is @racket['rtl]) or along the bottom, in a strip of its own beside the cells: drag its thumb to any row or column of a long table, or
 press beside the thumb to go a view at a time. The grid scrolls by whole rows and columns.
 
 The selection is a rectangle with an active cell. Arrows move and Shift-arrows extend; the
@@ -1620,7 +1665,9 @@ bar's @racket[menu-command], @racket['separator], or a submenu whose entries are
                        [#:enabled? enabled? any/c #t])
          bar-submenu*?]{A submenu: a row that shows a menu of its own beside it while it is highlighted. Right,
 Return, Space, its mnemonic or a click goes into that menu; Left or Escape comes back out, one level. A command
-chosen at any depth closes every menu, as does a press outside them. Submenus nest. One that is not
+chosen at any depth closes every menu, as does a press outside them. A pointer that moves from the row toward
+the submenu keeps it open while it crosses the rows below; a row it stops on is taken up after 300 milliseconds.
+Submenus nest. One that is not
 @racket[enabled?] shows and does not open. @racket[bar-submenu], from @racketmodname[rally/menu-bar], makes the
 same value from actions and commands, so a menu bar's list serves a context menu.}
 @defproc[(menu-open-submenu [m menu?]) (or/c #f menu?)]{The submenu showing beside @racket[m] now.}
@@ -1938,6 +1985,42 @@ every common property.}
 (eq? new-message (cadr (element-children (signal-view-child view))))
 (eval:error (render-view (text/data 7)))]
 
+@subsection{Showing the result of slow work}
+@defmodule[rally/controls/task-view]
+@defproc[(task-view [input signal?] [work (-> any/c any/c)]
+                    [#:pending pending (-> (or/c element? inputs?))]
+                    [#:done done (-> any/c (or/c element? inputs?))]
+                    [#:failed failed (-> any/c (or/c element? inputs?))]
+                    [#:keep-last? keep-last? any/c #f]) signal-view?]{
+Runs @racket[(work (signal-ref input))] on a thread of its own, on another processor when there is one, and shows
+what @racket[done] makes of its result. Until then it shows what @racket[pending] gives, and if @racket[work] raises,
+what @racket[failed] makes of the raised value. These three run on the interface thread; @racket[work] does not, so it
+must not touch elements or signals. Accepts every common property.
+
+When @racket[input] changes, or the view leaves its @tech{root}, the run is cancelled: its thread ends, the ports and
+processes it opened are closed, and its result is never shown. A view that comes back starts again only if it had no
+result for the input there is. With @racket[#:keep-last?] the last result stays until the next is there, in place of the
+pending view, as for a preview that follows typing.
+
+What @racket[work] opened is closed when it returns, so its result should be a plain value. To let a person try again
+after a failure, make the attempt part of the input: @racket[(signal-map list path attempt)].}
+
+@examples[#:eval ev
+(define path (signal "notes.txt"))
+(define summary
+  (task-view path (lambda (p) (sleep 0.02) (string-length p))
+             #:pending (lambda () (text "Counting..."))
+             #:done (lambda (n) (text (format "~a letters" n)))
+             #:failed (lambda (e) (text "Could not be read"))))
+(define h (make-headless summary #:theme light-theme))
+(define (shown) (property (signal-view-child summary) 'text))
+(void (headless-frame! h))
+(shown)]
+@(ev '(sleep 0.2))
+@examples[#:eval ev #:label #f
+(void (headless-frame! h))
+(shown)]
+
 @subsection{Showing a view from another place}
 @defmodule[rally/controls/place-view]
 @defproc[(place-view [channel place-channel?]) signal-view?]{Shows the last @tech{description} put on the other
@@ -2245,6 +2328,13 @@ as they count on @racket[os]: each once, in a fixed order, Mod as Control outsid
 (key-chord '(shift meta #\S) #:os 'macosx)
 (key-chord '(shift meta #\S) #:os 'windows)
 (equal? (pressed-chord #\s '(control) #:os 'unix) (key-chord '(meta #\s) #:os 'unix))]
+
+@subsection{The pointer's shape}
+@defmodule[rally/cursor]
+@defthing[cursor/c flat-contract? #:value (or/c 'default 'text 'pointer 'col-resize 'row-resize 'crosshair 'grab 'grabbing 'not-allowed)]{
+The shapes, by their CSS names: the arrow, the I-beam, the hand over a link, the two for dragging an edge sideways or up
+and down, a cross, an open and a closed hand, and one for what cannot be done. Each system shows its own picture for
+it. An element's @racket[#:cursor] takes one.}
 
 @subsection{Events}
 @defmodule[rally/input]

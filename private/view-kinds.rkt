@@ -33,7 +33,7 @@
 ;; What no description gives: how things look, and what only the element's own code can use.
 (define everywhere-omitted
   (append (map property-spec-name look-properties)
-          '(theme scale style look-from clip-children? context-menu)))
+          '(theme scale style look-from cursor clip-children? context-menu)))
 
 (define choice-pair/c (cons/c plain-data? string?))
 (define items/c (listof item?))

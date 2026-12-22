@@ -17,8 +17,9 @@
 ;;               one leaf's size changed (how many layout hooks run, how many elements paint)
 ;;   pane        a keystroke's worth: a leaf grows inside a fixed-size clipped pane beside other
 ;;               panes; the layouts and paints outside the pane are the count (#133, #147)
+;;   memory      bytes an element takes, in trees of about 100,000: new, and after a first frame
 ;;   window      a window of real controls, painted whole (the frame C1 made 6% slower)
-(require racket/list racket/format racket/string racket/cmdline
+(require racket/list racket/math racket/format racket/string racket/cmdline
          "../private/element.rkt" "../layout.rkt" "../root.rkt" "../view.rkt" "../signal.rkt" "../geom.rkt"
          "../host/headless.rkt" "../controls/simple.rkt" "../elements/text-field.rkt" "../theme/default.rkt"
          "../elements/list-view.rkt" "../item-source.rkt" (only-in "../look.rkt" label-layouts-made))
@@ -39,7 +40,7 @@
 (define outside-layouts 0)   ; of those, on elements marked 'outside
 (define outside-paints 0)
 (define (count! el what)
-  (define out? (hash-ref (element-data el) 'outside #f))
+  (define out? (element-datum el 'outside #f))
   (cond [(eq? what 'layout) (set! layouts (add1 layouts)) (when out? (set! outside-layouts (add1 outside-layouts)))]
         [else (set! paints (add1 paints)) (when out? (set! outside-paints (add1 outside-paints)))]))
 (define (reset-counts!) (set! layouts 0) (set! paints 0) (set! outside-layouts 0) (set! outside-paints 0))
@@ -79,6 +80,19 @@
     (printf "~a ~a: ~a ms  layouts ~a paints ~a  outside: layouts ~a paints ~a\n"
             (~a name #:min-width 14) (~a n #:min-width 7 #:align 'right)
             (~r (median times) #:precision 2 #:min-width 9) layouts paints outside-layouts outside-paints)
+    (flush-output)))
+
+;; The bytes each element of a tree takes: (make) builds the tree, and what it returns is all that is kept.
+(define (measure-memory name make)
+  (when (or (not only) (member "memory" only))
+    (define (used) (for ([_ (in-range 3)]) (collect-garbage)) (current-memory-use))
+    (make)   ; what a first one leaves behind, a type's caches and a font, is not the elements'
+    (define before (used))
+    (define kept (make))
+    (define after (used))
+    (define n (count-elements (if (pair? kept) (car kept) kept)))
+    (printf "~a ~a: ~a bytes an element\n" (~a "memory " name #:min-width 28) (~a n #:min-width 7 #:align 'right)
+            (exact-round (/ (- after before) n)))
     (flush-output)))
 
 (define (leaves n) (for/list ([i (in-range n)]) (leaf)))
@@ -151,6 +165,19 @@
              (lambda (s) (set-property! (first-leaf (car s)) 'tint 1) (headless-frame! (cadr s))))
     (measure "deep-theme" n setup
              (lambda (s) (root-set-theme! (headless-root (cadr s)) dark-theme) (headless-frame! (cadr s))))))
+
+(let ()
+  (define n 100000)
+  (define (shown t) (list t (rooted t)))
+  (define (labelled) (apply column (for/list ([_ (in-range (quotient n 10))]) (apply row (for/list ([i (in-range 9)]) (text "Label"))))))
+  (define (buttons) (apply column (for/list ([_ (in-range (quotient n 100))]) (apply row (for/list ([i (in-range 9)]) (button "Button"))))))
+  (measure-memory "leaves" (lambda () (apply cstack (leaves n))))
+  (measure-memory "leaves, 3 properties" (lambda () (apply cstack (for/list ([i (in-range n)]) (leaf #:w 3 #:h 3 #:tint 1)))))
+  (measure-memory "tree" (lambda () (deep-tree n)))
+  (measure-memory "tree, shown" (lambda () (shown (deep-tree n))))
+  (measure-memory "labels" labelled)
+  (measure-memory "labels, shown" (lambda () (shown (labelled))))
+  (measure-memory "buttons, shown" (lambda () (shown (buttons)))))
 
 ;; A leaf grows inside a fixed-size, clipped pane; four other panes of 200 leaves sit beside it,
 ;; under three levels of panels.

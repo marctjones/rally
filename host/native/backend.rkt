@@ -34,6 +34,8 @@
 ;;                                       window sits beside it; r a geom rect or #f
 ;;   (window-set-input-enabled! h on?)   a text field has the focus: route keys through the input method
 ;;   (window-set-menu-bar! h menus)      menus: rally/menu-bar data, or #f; replaced in place
+;;   (window-set-cursor! h shape)        the pointer's shape while it is over the window's content, a
+;;                                       cursor.rkt name; asked for only when it changes
 ;;   (window-attach-accessibility! h full) -> adapter or #f
 ;;       full: (-> accessibility-update), the whole tree, for a bridge that (re)starts; the answer
 ;;       is the procedure the driver hands each accessibility-update (accessibility-bridge.rkt) to,
@@ -74,7 +76,7 @@
 ;;   (host-file-chosen window token paths)               a file dialog closed (choose-file!)
 ;;   (host-choice-made window token index)               an alert closed (ask-choice!)
 (require racket/contract/base racket/class (only-in racket/draw bitmap%)
-         "../../geom.rkt" (only-in "../../menu-bar.rkt" menu-bar*?)
+         "../../geom.rkt" "../../cursor.rkt" (only-in "../../menu-bar.rkt" menu-bar*?)
          (only-in "../../accessibility-bridge.rkt" accessibility-update?))
 
 (define point/c real?)
@@ -109,7 +111,8 @@
                  window-set-menu-bar! window-attach-accessibility!
                  clipboard-text set-clipboard-text! appearance choose-file! ask-choice!
                  ;; appended (positional): full screen and displays
-                 screens window-set-fullscreen!))
+                 screens window-set-fullscreen!
+                 window-set-cursor!))
 
 (provide
  (contract-out
@@ -156,4 +159,5 @@
      [ask-choice! (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)
                       (or/c #f string?) any/c any)]
      [screens (-> (listof host-screen?))]
-     [window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)])]))
+     [window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)]
+     [window-set-cursor! (-> any/c cursor/c any)])]))

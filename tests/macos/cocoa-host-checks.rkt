@@ -269,6 +269,17 @@
   (check-equal? ran '(plain))
   (set-clipboard-text! (or kept "")))
 
+(test-case "the pointer's shape reaches the view, which has a cursor rectangle of it (#64)"
+  (define shape (from "backend.rkt" 'window-cursor))
+  (define (move-to! el)
+    (define b (element-absolute-bounds el))
+    (tellv view mouseMoved: (mouse-event 5 (+ (rect-x b) 20) (+ (rect-y b) (/ (rect-h b) 2)))) (settle))
+  (move-to! name)
+  (check-eq? (shape h) 'text)
+  (tellv nswin resetCursorRects)
+  (move-to! ok)
+  (check-eq? (shape h) 'default))
+
 ;; ---- host services: the work queue, timers, the clipboard, the appearance, the file panels ----------
 
 (test-case "call-soon and call-after run on the driver's thread; a cancelled timer never runs"

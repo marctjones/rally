@@ -97,7 +97,7 @@
 (define (full-w el) (rect-w (element-bounds el)))
 (define (full-h el) (rect-h (element-bounds el)))
 
-;; The scroll bars (rally #106) are strips along the right and bottom edges, there when the rows or the
+;; The scroll bars (rally #106) are strips along the right (under direction 'rtl the left) and bottom edges, there when the rows or the
 ;; columns do not all fit, and the cells have what is left: view-w by view-h. Whether each is needed turns
 ;; on the other, so it is settled in one place, and kept until something it reckons with changes.
 (define bar-size 10)
@@ -131,6 +131,10 @@
 (define (bar-across? el) (cdr (or (settled-bars) (bars el))))
 (define (view-w el) (- (full-w el) (if (bar-down? el) bar-size 0)))
 (define (view-h el) (- (full-h el) (if (bar-across? el) bar-size 0)))
+;; Where the view starts across the grid. All that follows reckons x from there; events are brought into it as they
+;; come in (view-x-of), and what is told to others taken out of it. The columns run from the left either way.
+(define (view-x el) (if (and (eq? (property el 'direction) 'rtl) (bar-down? el)) bar-size 0))
+(define (view-x-of el e) (- (event-x e) (view-x el)))
 
 ;; The gutter fits the longest row number.
 (define (gutter-w el)
@@ -175,6 +179,9 @@
 (define (column-x el c)
   (for/first ([p (in-list (shown-columns el))] #:when (= (car p) c)) (cdr p)))
 (define (grid-view-cell-rect el r c)
+  (define inside (cell-rect el r c))
+  (and inside (rect-translate inside (view-x el) 0)))
+(define (cell-rect el r c)
   (define y (and (< r (nrows el)) (row-y el r)))
   (define x (and y (column-x el c)))
   (and x (rect x y (col-w el c) (row-h el))))
@@ -270,14 +277,15 @@
               (lambda (way) (set-left! el (+ (grid-view-left el) (* way (max 1 (sub1 (columns-fitting el)))))))))
 ;; A press at x y on a bar: -> whether it was (the corner between the two bars is no one's, and taken).
 (define (bar-press! el x y)
-  (define on-down? (and (bar-down? el) (>= x (view-w el))))
+  (define on-down? (and (bar-down? el) (beside-view? el x)))
   (define on-across? (and (bar-across? el) (>= y (view-h el))))
   (cond [(and on-down? on-across?) #t]
         [on-down? (when (>= y (body-top el)) (scroll-bar-press! el (down-bar el) (- y (body-top el)))) #t]
         [on-across? (when (>= x (gutter-w el)) (scroll-bar-press! el (across-bar el) (- x (gutter-w el)))) #t]
         [else #f]))
+(define (beside-view? el x) (or (< x 0) (>= x (view-w el))))
 (define (on-bar? el x y)
-  (or (and (bar-down? el) (>= x (view-w el))) (and (bar-across? el) (>= y (view-h el)))))
+  (or (and (bar-down? el) (beside-view? el x)) (and (bar-across? el) (>= y (view-h el)))))
 
 ;; ---- the selection --------------------------------------------------------------------------------
 
@@ -533,7 +541,7 @@
                      (if (eq? (grid-source-cell-kind (src el) r c) 'header) bold font)))))))
 
 (define (on-pointer-down el e)
-  (define x (event-x e)) (define y (event-y e))
+  (define x (view-x-of el e)) (define y (event-y e))
   (cond [(on-bar? el x y) (when (eq? (pointer-event-button e) 'left) (bar-press! el x y)) #t]
         [else (on-cell-pointer-down el e x y)]))
 (define (on-cell-pointer-down el e x y)
@@ -569,10 +577,10 @@
   (cond
     [(and (has-state? el 'pressed)
           (or (scroll-bar-move! el (down-bar el) (- (event-y e) (body-top el)))
-              (scroll-bar-move! el (across-bar el) (- (event-x e) (gutter-w el)))))
+              (scroll-bar-move! el (across-bar el) (- (view-x-of el e) (gutter-w el)))))
      #t]
     [(and d (has-state? el 'pressed))
-     (define x (event-x e)) (define y (event-y e))
+     (define x (view-x-of el e)) (define y (event-y e))
      (case (vector-ref d 0)
        [(resize) (set-column-width! el (vector-ref d 1) (+ (vector-ref d 3) (- x (vector-ref d 2))))]
        [else
@@ -589,7 +597,7 @@
     [else #f]))
 
 (define (on-click el e)
-  (define x (event-x e)) (define y (event-y e))
+  (define x (view-x-of el e)) (define y (event-y e))
   (cond
     [(not (= (pointer-event-clicks e) 2)) #t]
     [(on-bar? el x y) #t]                         ; two quick presses on a bar are two pages, not an edit
@@ -624,7 +632,14 @@
 
 (define display-text line-break-symbols)
 
-(define (paint el g w h) (parameterize ([settled-bars (bars el)]) (paint-grid el g w h)))
+(define (paint el g w h)
+  (parameterize ([settled-bars (bars el)])
+    (define bg (look-ref (element-look el) 'background))
+    (when bg (fill-rect! g bg 0 0 w h))
+    (call-with-clip g (view-x el) 0 (view-w el) h
+      (lambda () (call-with-translation g (view-x el) 0 (lambda () (paint-grid el g (view-w el) h)))))
+    (paint-bars el g w h)))
+;; The cells and the headings, in the view's coordinates; w is its width.
 (define (paint-grid el g w h)
   (define look (element-look el))
   (define (part p) (element-look el p))
@@ -634,8 +649,6 @@
   (define font (look-ref look 'font))
   (define ink (look-ref look 'foreground))
   (define line (look-ref lines 'border (look-ref look 'border)))
-  (define bg (look-ref look 'background))
-  (when bg (fill-rect! g bg 0 0 w h))
   (define s (src el))
   (define rh (row-h el))
   (define gw (gutter-w el))
@@ -678,13 +691,13 @@
   ;; the active cell's ring, and the editor over it
   (when sel
     (define r (grid-selection-row sel)) (define c (grid-selection-column sel))
-    (define cr (grid-view-cell-rect el r c))
+    (define cr (cell-rect el r c))
     (when (and cr (not e))
       (define ring (if (focused? el) (look-ref look 'focus) (look-ref active 'border (look-ref look 'focus))))
       (stroke-rect! g ring 2 (+ (rect-x cr) 1) (+ (rect-y cr) 1) (- (rect-w cr) 2) (- (rect-h cr) 2))))
   (when e
-    (define cr (grid-view-cell-rect el (vector-ref e 0) (vector-ref e 1)))
-    (when cr (paint-editor! el g cr e editor (view-w el))))
+    (define cr (cell-rect el (vector-ref e 0) (vector-ref e 1)))
+    (when cr (paint-editor! el g cr e editor w)))
   ;; the headings: letters across the top, numbers down the side, the corner
   (when (headings? el)
     (define hbg (look-ref heading 'background))
@@ -707,23 +720,29 @@
       (fill-rect! g hline 0 (- hh 1) w 1)
       (fill-rect! g hline (- gw 1) 0 1 h)))
   (when (and (zero? (nrows el)) (property el 'empty))
-    (text-in! (property el 'empty) gw hh (- w gw) font (look-ref heading 'foreground ink) 'start))
-  ;; the bars: a strip each in the headings' look, and the thumb
-  (define strip (or (look-ref heading 'background) bg))
+    (text-in! (property el 'empty) gw hh (- w gw) font (look-ref heading 'foreground ink) 'start)))
+;; The bars, over the grid: a strip each in the headings' look, and the thumb; and the border around it all.
+(define (paint-bars el g w h)
+  (define look (element-look el))
+  (define line (look-ref (element-look el 'gridline) 'border (look-ref look 'border)))
+  (define strip (or (look-ref (element-look el 'heading) 'background) (look-ref look 'background)))
   (define thumb (look-ref look 'border))
-  (define vw (view-w el)) (define vh (view-h el))
+  (define vh (view-h el))
+  ;; the strip down the side, and its edge towards the cells
+  (define left (view-x el))
+  (define side (if (> left 0) 0 (view-w el)))
   (when (bar-down? el)
-    (when strip (fill-rect! g strip vw 0 bar-size h))
-    (when line (fill-rect! g line vw 0 1 h))
+    (when strip (fill-rect! g strip side 0 bar-size h))
+    (when line (fill-rect! g line (if (> left 0) (sub1 left) side) 0 1 h))
     (define place ((scroll-bar-place (down-bar el))))
     (when (and place thumb)
-      (fill-rounded-rect! g thumb (+ vw 3) (+ (body-top el) (car place) 2) 4 (max 0 (- (cdr place) 4)) 2)))
+      (fill-rounded-rect! g thumb (+ side 3) (+ (body-top el) (car place) 2) 4 (max 0 (- (cdr place) 4)) 2)))
   (when (bar-across? el)
     (when strip (fill-rect! g strip 0 vh w bar-size))
     (when line (fill-rect! g line 0 vh w 1))
     (define place ((scroll-bar-place (across-bar el))))
     (when (and place thumb)
-      (fill-rounded-rect! g thumb (+ gw (car place) 2) (+ vh 3) (max 0 (- (cdr place) 4)) 4 2)))
+      (fill-rounded-rect! g thumb (+ left (gutter-w el) (car place) 2) (+ vh 3) (max 0 (- (cdr place) 4)) 4 2)))
   (when (look-ref look 'border)
     (stroke-rect! g (look-ref look 'border) 1 0.5 0.5 (- w 1) (- h 1))))
 
@@ -755,7 +774,7 @@
                           box (element-look el 'editor-selection) box
                           #:focused? (focused? el) #:marked marked #:affinity affinity))))
   (hash-set! (data el) 'caret-rect
-             (rect (+ (rect-x cr) (rect-x caret-rect)) (+ (rect-y cr) (rect-y caret-rect))
+             (rect (+ (view-x el) (rect-x cr) (rect-x caret-rect)) (+ (rect-y cr) (rect-y caret-rect))
                    (rect-w caret-rect) (rect-h caret-rect))))
 
 ;; ---- size ---------------------------------------------------------------------------------------
@@ -786,7 +805,8 @@
   (define s (src el))
   (define sel (grid-view-selection el))
   (define range (and sel (grid-selection-range sel)))
-  (define cols (shown-columns el))
+  (define left (view-x el))
+  (define cols (for/list ([p (in-list (shown-columns el))]) (cons (car p) (+ left (cdr p)))))
   (define rh (row-h el)) (define gw (gutter-w el)) (define w (view-w el))
   (define (cell-node r c x y)
     (define key (list 'cell r c))
@@ -807,7 +827,7 @@
                            a))))
   (append
    (if (headings? el)
-       (list (vnode '(headings) 'row #f #:bounds (rect 0 0 w (heading-h el))
+       (list (vnode '(headings) 'row #f #:bounds (rect left 0 w (heading-h el))
                     #:children (for/list ([p (in-list cols)])
                                  (vnode (list 'heading (car p)) 'column-header (grid-source-column-label s (car p))
                                         #:bounds (rect (cdr p) 0 (col-w el (car p)) (heading-h el))
@@ -815,7 +835,7 @@
        '())
    (for/list ([r (in-list (shown-rows el))])
      (define y (row-y el r))
-     (vnode (list 'row r) 'row (grid-source-row-label s r) #:bounds (rect 0 y w rh) #:row-index r
+     (vnode (list 'row r) 'row (grid-source-row-label s r) #:bounds (rect left y w rh) #:row-index r
             #:text (lambda () (row-text s r))
             #:states (if (and range (<= (grid-range-left range) 0) (>= (grid-range-right range) (sub1 (ncols el)))
                               (<= (grid-range-top range) r (grid-range-bottom range)))
@@ -823,7 +843,7 @@
             #:children (append
                         (if (headings? el)
                             (list (vnode (list 'row-label r) 'row-header (grid-source-row-label s r)
-                                         #:bounds (rect 0 y gw rh) #:row-index r))
+                                         #:bounds (rect left y gw rh) #:row-index r))
                             '())
                         (for/list ([p (in-list cols)]) (cell-node r (car p) (cdr p) y)))))))
 
@@ -849,6 +869,11 @@
   #:intrinsic intrinsic
   #:paint paint
   #:on-event on-event
+  #:cursor (lambda (el x y)
+             (define d (and (has-state? el 'pressed) (hash-ref (data el) 'drag #f)))
+             (cond [d (if (eq? (vector-ref d 0) 'resize) 'col-resize 'default)]
+                   [(and (< y (heading-h el)) (not (on-bar? el x y)) (edge-at el x)) 'col-resize]
+                   [else 'default]))
   #:edits (lambda (el)
             (cond [(not (element-enabled? el)) (hasheq)]
                   [(grid-view-editing? el) (field-edits (vector-ref (edit el) 2))]

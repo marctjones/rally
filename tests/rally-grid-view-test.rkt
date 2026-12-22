@@ -312,3 +312,12 @@
     (key! hl 'down) (key! hl 'right 'shift) (key! hl 'enter) (key! hl #\w)
     (headless-paint-all! hl)
     (check-true (grid-view-editing? el))))
+
+(test-case "the pointer shows where a drag resizes a column (#64)"
+  (define-values (el hl log) (setup (people)))
+  (define r (headless-root hl))
+  (define a (element-absolute-bounds el))
+  (define (at x y) (root-pointer! r 'pointer-move (+ (rect-x a) x) (+ (rect-y a) y)) (root-cursor r))
+  (define heading (for/list ([x (in-range 0 200)]) (at x 5)))
+  (check-equal? (remove-duplicates heading) '(default col-resize) "over the headings, both")
+  (check-equal? (remove-duplicates (for/list ([x (in-range 0 200)]) (at x 60))) '(default) "over the cells, the arrow"))
