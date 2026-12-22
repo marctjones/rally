@@ -205,7 +205,7 @@
 (define-gtk gtk_event_controller_key_get_group (_fun _pointer -> _uint))
 ;; display, keycode, modifiers, layout group -> found?, keyval; the group, level and modifiers used are not asked for
 (define-gtk gdk_display_translate_key
-  (_fun _pointer _uint _uint _int (keyval : (_ptr o _uint)) _pointer _pointer _pointer
+  (_fun _pointer _uint _uint _int (keyval : (_ptr o _uint atomic-interior)) _pointer _pointer _pointer
         -> (found? : _gboolean) -> (values found? keyval)))
 (define-gtk gdk_display_get_default (_fun -> _pointer))
 ;; displays and full screen
