@@ -318,6 +318,13 @@ An element that is hidden keeps no list, since something else is then on screen 
 where the element was and where it is. Damaged rectangles that touch are joined only when that adds little: a scroll
 thumb's strip beside a row stays apart.
 
+Painting through a clip gives the pixels painting without one would, so what is on screen does not depend on which
+rectangles it was painted in (#188, #191). Three rules see to it. An image's surface starts `'aligned`, and a smoothing
+mode ends with the clip or translation it was set in. Text that a clip cuts is drawn whole on a scratch image and its
+part copied, because Cairo holds a cut line to extents that leave out the letters' faintest pixels on macOS. And
+`root-paint!` lays the ground of each damaged rectangle as it paints it, since two may overlap. What is left is a shade
+in a slanted edge's pixels at the clip, which is how Cairo reckons them.
+
 `tests/rally-damage-difference-test.rkt` compares the window with one painted whole after each kind of change, and
 `tests/rally-replay-check-test.rkt`
 runs the other headless suites and, after every paint, compares each list kept in the window with what its painter

@@ -17,8 +17,9 @@
 ;;   text       none here: a text shaper draws it (text-layout.rkt), onto what gfx-bitmap-target names
 ;;
 ;; Every drawing call is stateless: it names its own color, width and font, so no call depends on
-;; what an earlier one left behind. The one exception is the smoothing mode, a property of the
-;; surface (like a canvas's antialiasing), which persists until it is set again.
+;; what an earlier one left behind. The one exception is the smoothing mode. An image's surface starts
+;; 'aligned, and a mode holds until it is set again or the clip or the translation it was set in ends, so
+;; what one element's painter sets does not reach the next one (rally #188).
 ;;
 ;; Values: a color is a color% or a color name (what ui/tokens.rkt's `token` returns); a font is a
 ;; font% (what theme.rkt's `ui-font` returns); an image is a bitmap%. These are racket/draw's
@@ -75,7 +76,12 @@
 
 ;; A surface that draws into an image (from make-image or read-bitmap); `image-gfx-done!` is not
 ;; needed: racket/draw flushes on every call.
-(define (image-gfx img) (surface (new bitmap-dc% [bitmap img])))
+;; It starts 'aligned: unsmoothed, as racket/draw starts, a pen's edge that falls on a clip's edge can be drawn a pixel
+;; wider than without the clip, and Rally repaints through clips.
+(define (image-gfx img)
+  (define dc (new bitmap-dc% [bitmap img]))
+  (send dc set-smoothing 'aligned)
+  (surface dc))
 
 ;; A surface for measuring text outside a paint (layout runs before anything is drawn). Text
 ;; measured here matches text drawn on any surface at the same font.
@@ -201,6 +207,7 @@
     [else
      (define dc (gfx-dc g))
      (define old (send dc get-clipping-region))
+     (define smoothing (send dc get-smoothing))
      (define r (new region% [dc dc]))
      (send r set-rectangle x y (max 0 w) (max 0 h))
      (when old (send r intersect old))
@@ -214,7 +221,7 @@
            (list x0 y0 (- x1 x0) (- y1 y0))))
      (send dc set-clipping-region r)
      (set-gfx-clip! g inner)
-     (dynamic-wind void thunk (lambda () (send dc set-clipping-region old) (set-gfx-clip! g outer)))]))
+     (dynamic-wind void thunk (lambda () (send dc set-clipping-region old) (send dc set-smoothing smoothing) (set-gfx-clip! g outer)))]))
 
 ;; Runs thunk with the origin moved by (dx, dy), and restores it afterwards.
 (define (call-with-translation g dx dy thunk)
@@ -223,8 +230,9 @@
     [else
      (define dc (gfx-dc g))
      (define-values (ox oy) (send dc get-origin))
+     (define smoothing (send dc get-smoothing))
      (send dc set-origin (+ ox dx) (+ oy dy))
-     (dynamic-wind void thunk (lambda () (send dc set-origin ox oy)))]))
+     (dynamic-wind void thunk (lambda () (send dc set-origin ox oy) (send dc set-smoothing smoothing)))]))
 
 ;; ---- added for the chrome's controls (rackmac/ui/controls/, #536) -----------------------------
 ;; Kept apart from the interface above, with its own provide, so additions from parallel work on

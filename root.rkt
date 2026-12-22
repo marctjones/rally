@@ -41,7 +41,7 @@
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
 (require racket/contract/base racket/list "geom.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" (only-in "keys.rkt" current-key-os key-chord pressed-chord) "theme.rkt" "tooltip.rkt"
-         (only-in "gfx.rkt" call-with-clip call-with-translation) (submod "gfx.rkt" recording) "private/display-difference.rkt")
+         (only-in "gfx.rkt" call-with-clip call-with-translation fill-rect!) (submod "gfx.rkt" recording) "private/display-difference.rkt")
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define key/c (or/c char? symbol?))
@@ -319,15 +319,17 @@
   (set-root-damage! r '())
   d)
 
-;; Paints the tree into surface g, inside each damage rectangle (all of it when rects is #f). A clip
-;; that cuts no glyph changes no pixel of text (measured on Linux and macOS, design §9), so the
-;; damage clip is safe.
+;; Paints the tree into surface g, inside each damage rectangle (all of it when rects is #f), over the
+;; theme's window colour. The ground of a rectangle is laid as it is painted and not before: two may
+;; overlap, and what shows partly, as a round corner does, may not be drawn twice on one ground (rally #191).
 (define (root-paint! r g [rects #f])
+  (define ground (theme-color (element-theme (root-element r)) 'window))
   (set-root-surface! r g)   ; what damage-differences! measures as
   (define all (rect 0 0 (root-width r) (root-height r)))
   (for ([clip (in-list (or rects (list all)))])
     (call-with-clip g (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip)
                     (lambda ()
+                      (fill-rect! g ground (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip))
                       (paint-element (root-element r) g clip 0 0 #f)
                       (for ([o (in-list (reverse (root-overlays r)))]) (paint-element (overlay-element o) g clip 0 0 #f)))))
   (define check (current-replay-check))
