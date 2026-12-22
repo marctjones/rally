@@ -34,7 +34,9 @@
    'colors "Colors" 'black "Black" 'gray "Gray" 'white "White" 'red "Red" 'orange "Orange" 'yellow "Yellow"
    'green "Green" 'teal "Teal" 'blue "Blue" 'purple "Purple" 'pink "Pink" 'brown "Brown"
    'red-part "Red" 'green-part "Green" 'blue-part "Blue" 'hex "Hexadecimal color"
-   'not-a-color "Six digits from 0 to 9 and A to F"))
+   'not-a-color "Six digits from 0 to 9 and A to F"
+   ;; a progress ring and a shortcut recorder
+   'percent "~a%" 'busy "Busy" 'press-keys "Press the keys" 'no-shortcut "No shortcut"))
 
 (define (places text) (length (regexp-match* #rx"~a" text)))
 
