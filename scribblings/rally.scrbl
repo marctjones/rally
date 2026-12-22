@@ -81,6 +81,7 @@ different in the first stable release; the others are settled.
 New here? Start with @secref["tutorial"], which makes a small application step by step. The other sections are the reference.
 
 @include-section["tutorial.scrbl"]
+@include-section["coming-from.scrbl"]
 
 @section[#:tag "module-rally"]{Applications: @racketidfont{rally}}
 @defmodule[rally]
