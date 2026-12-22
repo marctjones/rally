@@ -23,6 +23,9 @@
 ;;
 ;; Windows are driven while wait-for-windows (or run-host-step!) runs on the thread that opened them.
 ;;
+;; A window is a value of its own type, window?, which prints with its title. Closing one that is closed does nothing;
+;; every other operation on it is an error of whoever asks. It is an event, ready once the window has closed.
+;;
 ;;   (current-host) -> 'cocoa, 'gtk, 'win32 or 'headless
 ;;   (set-event-wrapper! wrap)   each event, call-soon thunk, timer and tick runs as (wrap thunk): an
 ;;       application runs them outside whatever it was doing when it entered the loop (rackmac: a command)
@@ -54,7 +57,7 @@
 ;;                           before the first window opens
 ;;   (window-request-close! w)    closes it as the person does, for a program's own Close command
 ;;   (window-resize! w width height)   its content's size from now on; #f for one is what the content takes by itself
-;;   (window-root w)  (window-close! w)  (window-closed? w)  (window-run-frame! w)
+;;   (window? v)  (window-root w)  (window-close! w)  (window-closed? w)  (window-run-frame! w)
 ;;   (focus! el)  (focus! el w)       el gets the keyboard focus, in the window it is in. Where it is in none yet, because
 ;;                                    a signal was set just now that shows it, w is the window that is about to
 ;;   (window-placement w)             where w is, for #:placement; in a file with placement->datum and
@@ -104,13 +107,16 @@
 (define least/c (or/c (>=/c 0) 'content))
 (define filters/c (listof (list/c string? (listof string?))))
 (define paths/c (or/c #f (listof string?)))
+;; What every operation on a window takes but the closing ones: closing a closed window is fine, and anything else is an error.
+(define open/c (flat-named-contract 'open-window? (lambda (v) (and (native-window? v) (not (native-window-closed? v))))))
 (provide
  current-file-choice current-choice-answer
  host-screen host-screen? host-screen-x host-screen-y host-screen-w host-screen-h host-screen-scale host-screen-work
  (struct-out placement) placement->datum datum->placement
  (contract-out
+  [rename native-window? window? (-> any/c boolean?)]
   [screens (-> (listof host-screen?))]
-  [window-set-fullscreen! (->* (any/c boolean?) (#:screen exact-nonnegative-integer?) void?)]
+  [window-set-fullscreen! (->* (open/c boolean?) (#:screen exact-nonnegative-integer?) void?)]
   [current-host (-> (or/c 'cocoa 'gtk 'win32 'headless))]
   [open-window (->* (element?) (#:title (or/c string? signal?) #:edited? (or/c boolean? signal?) #:file (or/c #f path-string? signal?)
                                 #:width (or/c size/c 'content) #:height (or/c size/c 'content) #:theme (or/c #f theme/c)
@@ -118,21 +124,21 @@
                                 #:on-activate (-> boolean? any) #:menu-bar? boolean?
                                 #:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
                                 #:placement (or/c #f placement?) #:min-width least/c #:min-height least/c #:resizable? boolean?
-                                #:owner any/c #:modal? boolean? #:icon (or/c #f frame/c))
-                    any/c)]
-  [window-placement (-> any/c placement?)]
-  [window-to-front! (-> any/c void?)]
-  [window-root (-> any/c root?)]
-  [focus! (->* (element?) (any/c) any)]
-  [window-content (-> any/c element?)]
-  [window-menu-strip (-> any/c (or/c #f element?))]
-  [window-close! (-> any/c any)]
-  [window-request-close! (-> any/c void?)]
-  [window-resize! (-> any/c (or/c #f size/c) (or/c #f size/c) void?)]
-  [set-window-title! (-> any/c string? void?)]
+                                #:owner (or/c #f open/c) #:modal? boolean? #:icon (or/c #f frame/c))
+                    native-window?)]
+  [window-placement (-> open/c placement?)]
+  [window-to-front! (-> open/c void?)]
+  [window-root (-> open/c root?)]
+  [focus! (->* (element?) ((or/c #f open/c)) any)]
+  [window-content (-> open/c element?)]
+  [window-menu-strip (-> open/c (or/c #f element?))]
+  [window-close! (-> native-window? any)]
+  [window-request-close! (-> native-window? void?)]
+  [window-resize! (-> open/c (or/c #f size/c) (or/c #f size/c) void?)]
+  [set-window-title! (-> open/c string? void?)]
   [root-window-title (-> root? (or/c #f string?))]
-  [window-closed? (-> any/c boolean?)]
-  [window-run-frame! (-> any/c any)]
+  [window-closed? (-> native-window? boolean?)]
+  [window-run-frame! (-> open/c any)]
   [set-menu-bar! (-> menu-bar*? any)]
   [wait-for-windows (-> any)]
   [run-host-step! (->* () (#:timeout (or/c #f (>=/c 0))) any)]
@@ -140,23 +146,23 @@
   [call-after (-> (>=/c 0) (-> any) (-> void?))]
   [request-clipboard-text (-> (-> (or/c #f string?) any) void?)]
   [set-clipboard-text! (-> string? void?)]
-  [choose-file (->* ((or/c #f any/c) (or/c 'open 'save 'folder) (-> paths/c any))
+  [choose-file (->* ((or/c #f open/c) (or/c 'open 'save 'folder) (-> paths/c any))
                     (#:title (or/c #f string?) #:directory (or/c #f path-string?)
                      #:name (or/c #f string?) #:filters filters/c #:multiple? boolean?)
                     void?)]
   [system-appearance (-> system-look?)]
-  [ask-choice (->* ((or/c #f any/c) string? (and/c (listof string?) pair? (lambda (l) (<= (length l) 3)))
+  [ask-choice (->* ((or/c #f open/c) string? (and/c (listof string?) pair? (lambda (l) (<= (length l) 3)))
                     (-> (or/c #f exact-nonnegative-integer?) any))
                    (#:title (or/c #f string?) #:detail (or/c #f string?)
                     #:default (or/c #f exact-nonnegative-integer?))
                    void?)]
   [wait-for-answer (-> (-> (-> any/c void?) any) any/c)]
   [headless-control (-> procedure?)]
-  [headless-close-box! (-> any/c void?)]
-  [headless-activate! (-> any/c boolean? void?)]
+  [headless-close-box! (-> open/c void?)]
+  [headless-activate! (-> open/c boolean? void?)]
   [set-event-wrapper! (-> (-> (-> any) any) void?)]
-  [headless-window-key! (->* (any/c key/c) (#:mods (listof (or/c 'shift 'control 'alt 'meta))) void?)]
-  [headless-window-type! (-> any/c string? void?)]
+  [headless-window-key! (->* (open/c key/c) (#:mods (listof (or/c 'shift 'control 'alt 'meta))) void?)]
+  [headless-window-type! (-> open/c string? void?)]
   [set-app-name! (-> string? void?)]))
 
 (define-runtime-module-path-index cocoa-backend-module "cocoa/backend.rkt")
@@ -306,7 +312,7 @@
 (define (root-window-title r)
   (for/first ([w (in-list (open-windows (backend)))] #:when (eq? (native-window-root w) r)) (native-window-title w)))
 (define (set-window-title! w s) (native-window-set-title! w s))
-(define (window-closed? w) (not (memq w (open-windows (backend)))))
+(define (window-closed? w) (native-window-closed? w))
 (define (window-run-frame! w) (native-window-render! w))
 (define (window-placement w) (native-window-placement w))
 (define (window-to-front! w) (native-window-to-front! w))
@@ -360,10 +366,10 @@
   (define d (and dir (if (path? dir) (path->string dir) dir)))
   (native-window-choose-file! (dialog-owner w) mode on-done #:title title #:directory d #:name name
                               #:filters filters #:multiple? multiple?))
-;; What a dialog is over: w, or else the oldest open window; with no window open it stands alone.
+;; What a dialog is over: w, or for #f the oldest open window; with no window open it stands alone.
 (define (dialog-owner w)
   (define open (open-windows (backend)))
-  (cond [(and w (memq w open)) w] [(pair? open) (car open)] [else (backend)]))
+  (cond [w w] [(pair? open) (car open)] [else (backend)]))
 (define (system-appearance) (native-system-look (backend)))
 (define (screens) (native-screens (backend)))
 (define (window-set-fullscreen! w on? #:screen [i 0])
