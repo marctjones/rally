@@ -21,6 +21,13 @@ Early work: the API is not stable. The design, as built and as it is changing, i
 raco pkg install --auto https://github.com/marctjones/rally.git
 ```
 
+To learn it, start with "Getting started" in the manual ([its source](scribblings/tutorial.scrbl)). It makes a small
+application in steps, whose programs are in [demo/tutorial](demo/tutorial), and has recipes for common tasks.
+
+```sh
+raco scribble --htmls --dest manual scribblings/rally.scrbl     # then open manual/rally/index.html
+```
+
 ## Develop
 
 ```sh

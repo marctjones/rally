@@ -119,7 +119,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
-| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/` and `demo/apps/` |
+| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/`, `demo/apps/` and `demo/tutorial/` |
 
 Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt`,
 `info.rkt`, `test.rkt` and `live.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
@@ -760,6 +760,10 @@ runs without a screen reader's support and `accesskit-available?` says why.
   680 and 950 before, macOS, 2026-12-21).
 - `tests/rally-manual-test.rkt` resolves both manuals together and fails when one names a binding of Rally's that
   neither documents, so a new public name used in the prose gets its entry in the same commit.
+- The manual's tutorial (`scribblings/tutorial.scrbl`, #256) shows the programs in `demo/tutorial/` from their files
+  (`scribblings/program.rkt`), and `tests/rally-tutorial-test.rkt` uses each as a person would. The recipes are examples that run when
+  the manual is made. The programs name modules by relative path, and the one function `shown-path` writes them as a reader requires
+  them, so moving a module (#29) changes its path in the programs and nothing in the prose.
 - Everything runs headless; CI and agents never need a window. `raco test tests` (Linux: `xvfb-run -a raco test
   tests`). The full suite runs on the owner's laptop against `develop`, not on GitHub's runners.
 - Pixels are asserted with probes and contrast checks, never golden images. Structure is asserted on layout, the

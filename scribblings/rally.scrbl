@@ -66,6 +66,10 @@ This manual covers the parts of Rally that applications use. The library is youn
 are required by path within the @racket[rally] collection, and their names may still move before
 a first release.
 
+New here? Start with @secref["tutorial"], which makes a small application step by step. The other sections are the reference.
+
+@include-section["tutorial.scrbl"]
+
 @section{Signals}
 @defmodule[rally/signal]
 
@@ -712,7 +716,7 @@ An element or a row as a host's adapter reads it.}
 (accessibility-node-name row1)
 (accessibility-node-presents row1)]
 
-@section{Element styles}
+@section[#:tag "styles"]{Element styles}
 @defmodule[rally/style]
 
 How an element type looks is an ordered list of rules. A rule matches on the element's states, a part
@@ -1288,7 +1292,10 @@ the button takes its title when it has no other content, and is enabled when the
 (@racket[action]'s @racket[#:edit]) goes first to the element with the focus. A press on the button takes the focus there
 unless @racket[focus-on-press?] is @racket[#f]. With @racket[tab-stop?] @racket[#f] the button never has the focus, for one whose
 work the keys do elsewhere, such as the arrow of a @racket[combo-box]. A button that opens a menu says so to assistive technology with
-@racket[has-popup?], and with @racket[expanded?] whether the menu is open.}
+@racket[has-popup?], and with @racket[expanded?] whether the menu is open.
+
+In Rally's themes a button with the @racket[#:style-class] @racket['accent] is the one that the window is for, such as Save, and one with
+@racket['subtle] has no box until the pointer is over it.}
 
 @deftogether[(@defproc[(button? [v any/c]) boolean?] @defthing[button-type element-type?])]{A @racket[checkbox] and an
 @racket[icon-button] are buttons too.}
@@ -4639,7 +4646,7 @@ node as last sent.}
 (void (root-frame! r))
 (names (car updates))]
 
-@subsection{AccessKit}
+@subsection[#:tag "accesskit"]{AccessKit}
 @defmodule[rally/host/native/accesskit]
 The bridge on Linux and Windows. It hands each update to @hyperlink["https://accesskit.dev"]{AccessKit}, through the library in
 @filepath{native/rally-accesskit}. macOS has a bridge of its own.
