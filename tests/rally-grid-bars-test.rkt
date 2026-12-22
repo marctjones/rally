@@ -189,5 +189,6 @@
   (check-equal? stale '())
   ;; a grid that needs no bar down the side starts at its left edge
   (define-values (small _hl) (setup 3 50))
+  (define before (grid-view-cell-rect small 0 0))
   (set-property! small 'direction 'rtl)
-  (check-equal? (rect-x (grid-view-cell-rect small 0 0)) (rect-x ltr)))
+  (check-equal? (grid-view-cell-rect small 0 0) before))
