@@ -180,13 +180,10 @@
 ;; Rows and columns: the stack element type laid out along one axis. They take a stack's keywords
 ;; but #:orientation; `stack` itself is for controls whose axis is a parameter (a toolbar).
 (define (axis-procedure name orientation)
-  (define-values (req all) (procedure-keywords stack))
-  (procedure-rename
-   (procedure-reduce-keyword-arity
-    (make-keyword-procedure
-     (lambda (kws vals . kids) (keyword-apply stack kws vals kids #:orientation orientation)))
-    (arity-at-least 0) '() (remq '#:orientation all))
-   name))
+  (element-constructor-of name
+                          (make-keyword-procedure
+                           (lambda (kws vals . kids) (keyword-apply stack kws vals kids #:orientation orientation)))
+                          stack-type #:without '(orientation)))
 (define row (axis-procedure 'row 'horizontal))
 (define column (axis-procedure 'column 'vertical))
 (define (row? v) (and (stack? v) (eq? (property v 'orientation) 'horizontal)))
@@ -260,9 +257,10 @@
     (place-child! k (+ pad (if rtl? (- w x cw) x)) (+ pad (list-ref ys (min r (length rs))))))
   (bc-constrain c0 (size (+ w (* 2 pad)) (+ (span-size rs rgap 0 (length rs)) (* 2 pad)))))
 
+(define tracks/c (listof (or/c (>=/c 0) 'auto fr?)))
 (define-element grid
-  #:properties (properties [columns (list (fr 1)) measure] [rows (list 'auto) measure]
-                 [column-gap 0 measure] [row-gap 0 measure] [padding 0 measure #:contract (>=/c 0)])
+  #:properties (properties [columns (list (fr 1)) measure #:contract tracks/c] [rows (list 'auto) measure #:contract tracks/c]
+                 [column-gap 0 measure #:contract (>=/c 0)] [row-gap 0 measure #:contract (>=/c 0)] [padding 0 measure #:contract (>=/c 0)])
   #:intrinsic grid-intrinsic
   #:layout grid-layout
   #:role 'group)

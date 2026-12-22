@@ -3,7 +3,8 @@
 ;; are, and no reference to a binding or a module of Rally's, a section or a term may be left without a target.
 ;; Nothing is written, and Racket's own manuals are not loaded, so references to Racket's bindings are not judged.
 ;; Loading a manual runs its examples; one that fails without eval:error fails here as well.
-(require rackunit racket/list racket/class racket/file racket/runtime-path scribble/base-render scribble/html-render)
+(require rackunit racket/list racket/class racket/file racket/runtime-path scribble/base-render scribble/html-render
+         (only-in "../element.rkt" constructor?))
 (define-runtime-path rally-manual "../scribblings/rally.scrbl")
 (define-runtime-path rally-text-manual "../rally-text/scribblings/rally-text.scrbl")
 
@@ -23,7 +24,7 @@
   (check-equal? (filter ours? (undefined-tags (list rally-manual rally-text-manual))) '()))
 
 ;; Every public name of every module the manual documents has an entry (rally #62, #154): a definition form that starts
-;; with it, or a structure's that has it as a field. A module is documented when the manual has a defmodule for it.
+;; with it, a constructor's, made from the constructor (constructor-entry), or a structure's that has it as a field. A module is documented when the manual has a defmodule for it.
 (define-runtime-path rally-root "..")
 (define src (file->string rally-manual))
 (define documented (regexp-match* #rx"@defmodule[[]rally/([^]]+)[]]" src #:match-select cadr))
@@ -35,7 +36,9 @@
     (values (format "~a~a" (car entry) suffix) #t)))
 (define (entry? name)
   (or (regexp-match? (regexp (string-append "@def(proc|param|thing|form|idform)[[][(]?" (regexp-quote name) "[]) \n]")) src)
+      (made-entry? name)
       (hash-has-key? structure-names name)))
+(define (made-entry? name) (regexp-match? (regexp (string-append "@constructor-entry[[][(][^ ]+ " (regexp-quote name) "[)]")) src))
 (define (undocumented module)
   (define path (build-path rally-root (string-append module ".rkt")))
   (dynamic-require path (void))
@@ -55,12 +58,27 @@
   (define sections (regexp-split #rx"@defmodule[[]" src))
   (define twice
     (for*/list ([section (in-list sections)]
-                [names (in-value (regexp-match* #px"@def(?:proc|param|thing|form|idform)\\[\\(?([^\\s\\])]+)" section #:match-select cadr))]
+                [names (in-value (regexp-match* #px"@(?:def(?:proc|param|thing|form|idform)\\[\\(?|constructor-entry\\[\\(\\S+ )([^\\s\\])]+)" section #:match-select cadr))]
                 [again (in-value (check-duplicates names))] #:when again)
       again))
   (check-equal? twice '()))
 
-;; An entry lists the keywords its function takes, and no other. An element's constructor (it takes #:style-class) also
+;; An element's or a control's entry is made from its constructor (scribblings/constructor-entry.rkt, rally #34), so it
+;; has every keyword of the constructor's own, with the contract and default the code has. One written by hand would not
+;; follow the code. keyed-view alone is: its #:key names an item, and it makes a stack with the keywords of one.
+(test-case "every constructor's entry in the manual is made from it"
+  (define constructors
+    (for*/list ([m (in-list documented)]
+                [path (in-value (build-path rally-root (string-append m ".rkt")))]
+                [exports (in-value (let-values ([(vars stxs) (module->exports path)]) vars))]
+                [phase (in-list exports)] #:when (eqv? (car phase) 0)
+                [name (in-list (map car (cdr phase)))]
+                #:when (constructor? (dynamic-require path name)))
+      name))
+  (check-not-false (memq 'button constructors))
+  (check-equal? (remove-duplicates (filter (lambda (n) (not (made-entry? (symbol->string n)))) constructors)) '(keyed-view)))
+
+;; An entry written by hand lists the keywords its function takes, and no other. An element's constructor (it takes #:style-class) also
 ;; takes every common property, which the manual says once, so only what it does not take counts there.
 (define entry-keywords ; name -> the keywords of its entry
   (for*/hasheq ([at (in-list (regexp-match-positions* #rx"@defproc(?=[[])" src))]

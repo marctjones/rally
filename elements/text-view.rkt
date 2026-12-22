@@ -659,8 +659,10 @@
                             [gutter '() arrange paint #:contract (listof (cons/c symbol? (>/c 0)))]
                             [wrap? #t arrange paint #:contract boolean?] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
                             [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?]
-                            [on-change #f #:contract (callback/c 2)] [on-selection #f #:contract (callback/c 2)] [on-scroll #f #:contract (callback/c 1)]
-                            [on-gutter #f #:contract (callback/c 2)]))
+                            [on-change #f #:contract (or/c #f (takes/c (-> editor-state? transaction? any)))]
+                            [on-selection #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? exact-nonnegative-integer? any)))]
+                            [on-scroll #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))]
+                            [on-gutter #f #:contract (or/c #f (takes/c (-> symbol? exact-positive-integer? any)))]))
   #:content 'document
   #:intrinsic (lambda (el) natural-size)
   #:layout lay-out

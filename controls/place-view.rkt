@@ -19,7 +19,7 @@
 ;; channel; the last of them is drawn when the view is back.
 (require racket/contract/base racket/place
          "../element.rkt" "../signal.rkt" "../view-data.rkt" "../elements/signal-view.rkt" "base.rkt" "data-view.rkt")
-(provide (contract-out [place-view (unconstrained-domain-> signal-view?)]))
+(provide place-view)
 
 (define place-view
   (control-procedure 'place-view signal-view-type '()
