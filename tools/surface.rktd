@@ -133,6 +133,7 @@
   ("gfx.rkt" "^((render|read|write)-picture|write-pdf)$" rally/draw may-change)
   ("inspector.rkt" "^(inspect-on-key!|make-window-inspector|window-inspector.*)$" internal)
   ("menu-bar.rkt" "[*]" internal)
+  ("menu-bar.rkt" "^menu-label-text$" rally/element may-change)   ; an action's title as it is read (#362)
   ;; windows: what only a test uses
   ("host/native/watchdog.rkt" "watchdog(\\?|-.*!)$|^make-" internal)
   ("host/window.rkt" "^headless-" rally/test settled)

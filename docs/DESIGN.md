@@ -100,6 +100,7 @@ modules it covers (#154, #62).
 | `rally` | the repository root (collection `rally`) | the toolkit | `base`, `draw-lib`, the text package |
 | `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling, numbers, dates and plurals | `racket/base` and the foreign interface |
 | `rally-text` | `rally-text/` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
+| `rally-kit` | `rally-kit/` | controls made of Rally's parts: the command palette, badges, cards and more. All may change | the public modules of `rally` only |
 | `rally-accesskit-<platform>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
 | `rally-skia-<platform>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it. macOS only so far | Rust and Skia |
 | `rally-platform-sqlite-<platform>` | `rally-platform/rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
@@ -109,8 +110,11 @@ library among Racket's own as it is installed (`copy-foreign-libs`), where `host
 `rally/platform/search` find it by name, after one that was built in the source folder. They are not published yet, so
 neither `rally` nor `rally-platform` depends on them (#338, #90).
 
-**Planned** (13.3, 13.5): `rally-racket-draw`, font packages and a kit of composed controls
-(`rally-kit`, a working name). `rally` stops requiring `draw-lib` once Skia is the default and Cairo has had one more
+`rally-kit/` (#362) ships inside the `rally` package until the split (#1) and loads Rally's public modules by path, as the
+demos do. A program requires `rally/rally-kit/main`. The layering test holds it to the public modules. Its words are its own
+table (`current-kit-words`).
+
+**Planned** (13.3): `rally-racket-draw` and font packages. `rally` stops requiring `draw-lib` once Skia is the default and Cairo has had one more
 release.
 
 Rally's modules reach `rally-text` through `text-lib.rkt`, and Rackmac's by path inside this repository
@@ -763,7 +767,8 @@ tabs and the stepper use them, so a type of an application's own acts as they do
 ### Suggestions (#214)
 
 The list under a field that is typed in is a popup of the kind `'suggestions` (section 8's table of kinds is in `root.rkt`), and the
-field is told of it: `#:suggestions` is the `list-view` that the popup shows. That one property gives the rest. While the list is
+field is told of it: `#:suggestions` is the `list-view` that the popup shows. (It may as well be a list beside the field, in the
+same window, as in the kit's command palette, #362.) That one property gives the rest. While the list is
 open the field hands it Up, Down, the paging keys and, when a row is chosen, Return, so what a key does in a list is written
 once; the field is `expanded` and `controls` the list; and its `#:active-row` is `(focus-in list)`, so assistive technology is
 told the focus is on the list's row while the keys are, and on the field while it is typed in. `controls/combo-box.rkt` puts the
@@ -1477,7 +1482,7 @@ A theme may then hold functions, so it is no longer only data.
 
 Beside them: a frame may become a few kept layers; each optional host service is a value with a headless stand-in
 (#38); input events have room for device and phase, which is built (section 6), and hosts
-that say them (#360). Composed controls and the command palette go to the kit (#362), which
+that say them (#360). Composed controls and the command palette go to the kit (#362; begun, in `rally-kit/`), which
 uses only promised names; services with no window go to `rally-platform`; rich text with tables waits for Rackmac
 (#363).
 
