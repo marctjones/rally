@@ -110,6 +110,7 @@
   ("elements/toolbar-panel.rkt" internal)   ; controls/toolbar.rkt's own
   ("fonts.rkt" internal)
   ("text-flow.rkt" internal)
+  ("clipboard.rkt" rally may-change)       ; what is copied, in several forms (#43): new
   ("host/service.rkt" internal)         ; host services as values (#38): for a service's own module
   ("platform-lib.rkt" internal)         ; rally-platform's services, for Rally's own modules
   ("cairo/" internal)
@@ -146,6 +147,9 @@
   ("menu-bar.rkt" "^menu-label-text$" rally/element may-change)   ; an action's title as it is read (#362)
   ;; windows: what only a test uses
   ("host/native/watchdog.rkt" "watchdog(\\?|-.*!)$|^make-" internal)
+  ("clipboard.rkt" "^(text-clipboard|clip-part[?])$" internal)
+  ("input.rkt" "clipboard" rally/element rally/test may-change)   ; the clipboard has forms now (#43)
+  ("clipboard.rkt" "^set-system-clipboard!$" internal)
   ("host/window.rkt" "^headless-" rally/test settled)
   ("host/window.rkt" "^current-(choice-answer|file-choice)$" rally/test settled)
   ("host/window.rkt" "^(current-host-loop|run-host-step!|window-run-frame!|wait-for-answer)$" rally/test settled)
@@ -194,6 +198,7 @@
   ;; newest
   ("items.rkt" "^items-(filter|sort|map|index-after|arriving)$" rally may-change)
   ("text-lib.rkt" "^(undo-queue|person-queue|history-queues)" rally/editor may-change)
+  ("text-lib.rkt" "^(undo-plan|undo-at-transaction|history-(steps|undo-plan|undo-at|node-relies-on)|relies-on-annotation|change-depends[?]|changes-depend[?])" rally/editor may-change)
   ("text-lib.rkt" "^(search-|text-search)" rally/editor may-change))
 
  (renames)

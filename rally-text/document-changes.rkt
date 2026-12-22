@@ -29,6 +29,7 @@
   [(define (change-apply c d) (apply-change c d))
    (define (change-rebase a b [back #f]) (rebase a b back))
    (define (change-compose a b [undone #f]) (compose a b undone))
+   (define (change-depends? c back) (and (dchange? back) (depends? c back)))
    (define (change-joins? a b) (and (dchange? b) (alike? a b)))
    (define (change-empty? c) (and (not (dchange-sets? c)) (changes-empty? (dchange-text c))))
    (define (change-map-selection c sel) (and sel (selection-map sel (dchange-text c))))])
@@ -149,6 +150,17 @@
      (if (and undone (not (alike? a b)))
          (dchange text left (cons (stages-of a) (stages-of b)) (or (dchange-sets? a) (dchange-sets? b)))
          (plain-change text left))]))
+;; By the text; and by the properties, when c sets one only on what the earlier change put in, or one that the earlier
+;; change set there.
+(define (depends? c back)
+  (define-values (ct bt) (values (dchange-text c) (dchange-text back)))
+  (define steps (dchange-steps c))
+  (or (changes-depend? ct bt)
+      (and (pair? steps)
+           (let*-values ([(ct* bt*) (changes-rebase ct bt)] [(left) (map-steps steps bt*)])
+             (or (< (length left) (length steps))
+                 (for*/or ([b (in-list (map-steps (dchange-steps back) ct*))] [s (in-list left)])
+                   (and (equal? (pstep-key s) (pstep-key b)) (< (max (pstep-from s) (pstep-from b)) (min (pstep-to s) (pstep-to b))))))))))
 ;; Whether both only insert text or both only delete it, as when typing is taken back: one change set then takes
 ;; properties where the two do.
 (define (alike? a b)
