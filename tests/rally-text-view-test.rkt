@@ -5,6 +5,8 @@
          "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../elements/text-view.rkt" "../element.rkt" "../layout.rkt"
          "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" (only-in "../keys.rkt" current-key-os default-text-keymap) "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt" "../theme/default.rkt" "../private/display-list.rkt")
 
+;; what a paste would get: these clipboards answer at once
+(define (clip) (define got 'none) (call-with-clipboard-text (lambda (s) (set! got s))) got)
 (define (show el #:width [w 400] #:height [h 200])
   (define hl (make-headless el #:width w #:height h #:theme light-theme))
   (root-focus! (headless-root hl) el) (headless-frame! hl) hl)
@@ -58,7 +60,7 @@
   (text-view-dispatch! el (undo-transaction (text-view-document el) #:queue program))
   (check-equal? (doc-string el) (string-append "mine" lines))
   ;; a paste is the person's too
-  ((current-clipboard) "pasted ")
+  (copy-to-clipboard! "pasted ")
   (text-view-select! el 0 0)
   (key! hl #\v (shortcut-mod))
   (check-equal? (history-node-source (state-history (text-view-document el))) 'person)
@@ -94,7 +96,7 @@
   (key! hl 'down) (check-true (<= 29 (cdr (selection el)) 33) "back to about where it was")
   (key! hl 'down) (check-equal? (selection el) '(38 . 38))
   (key! hl 'up 'shift) (check-equal? (selection el) '(38 . 20))
-  (key! hl #\c (shortcut-mod)) (check-equal? ((current-clipboard)) "\nanother long line")
+  (key! hl #\c (shortcut-mod)) (check-equal? (clip) "\nanother long line")
   (key! hl 'left) (check-equal? (selection el) '(20 . 20))
   (key! hl #\a (shortcut-mod)) (check-equal? (selection el) '(0 . 38))
   (key! hl #\x (shortcut-mod)) (check-equal? (doc-string el) "")
@@ -171,7 +173,7 @@
   (check-equal? (semantics-text (element-semantics el)) text "what is read is the text, not what is shown for it")
   (root-focus! (headless-root hl) el)
   (text-view-select! el 0 21) (key! hl #\c (shortcut-mod))
-  (check-equal? ((current-clipboard)) "def f(x):\n  return x\n" "and so is what is copied")
+  (check-equal? (clip) "def f(x):\n  return x\n" "and so is what is copied")
   ;; the fold and the hint move with an edit before the application has made new ones
   (text-view-select! el 0 0) (type! hl "# ")
   (check-equal? (map text-run-start (runs el)) '(0 23)))
@@ -344,7 +346,7 @@
   (check-true (> (rect-x (at)) (+ 10 (rect-x before))))
   (check-= (- (rect-x (caret-at hl el 13)) (rect-x (caret-at hl el 8))) 40 1)
   (text-view-select! el 4 13) (key! hl #\c (shortcut-mod))
-  (check-equal? ((current-clipboard)) "see [img]" "what is copied is the text"))
+  (check-equal? (clip) "see [img]" "what is copied is the text"))
 
 (test-case "elements in a long text: only those in view are in the tree, each keeps its state, and Tab reaches it"
   (define text (string-join (for/list ([i 300]) (format "line ~a" i)) "\n"))

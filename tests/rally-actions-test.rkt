@@ -3,12 +3,14 @@
 ;; context menu, and the three agree on titles, shortcuts and what is enabled. Headless.
 (require rackunit racket/list
          "../element.rkt" "../action.rkt" "../signal.rkt" "../layout.rkt" "../root.rkt" "../menu-bar.rkt"
-         "../accessibility.rkt" "../geom.rkt" (only-in "../input.rkt" current-clipboard)
+         "../accessibility.rkt" "../geom.rkt" (only-in "../input.rkt" current-clipboard memory-clipboard call-with-clipboard-text)
          "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/grid-view.rkt" "../grid-source.rkt"
          (only-in "../rally-text/state.rkt" editor-state-string) (only-in "../keys.rkt" default-text-keymap)
          "../elements/button.rkt" "../elements/menu-strip.rkt" "../controls/toolbar.rkt" "../controls/menu.rkt"
          "../controls/icon-button.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
+;; what a paste would get: these clipboards answer at once
+(define (clip) (define got 'none) (call-with-clipboard-text (lambda (s) (set! got s))) got)
 (define ran '())
 (define (note id) (lambda () (set! ran (cons id ran))))
 (define dirty? (signal #f))
@@ -176,8 +178,7 @@
              [key '((meta #\c) (meta #\x) (meta #\v) (meta #\a) (meta #\z) (meta shift #\z))])
     (action id title #:keys (list key) #:edit id #:enabled? on? #:run (note id))))
 (define (call-with-clipboard proc)
-  (define kept "")
-  (parameterize ([current-clipboard (case-lambda [() kept] [(s) (set! kept s)])]) (proc)))
+  (parameterize ([current-clipboard (memory-clipboard "")]) (proc)))
 
 (test-case "a menu's editing command goes to the focused element, by click and by shortcut, else to the application"
   (call-with-clipboard
@@ -194,7 +195,7 @@
      (choose! 3)
      (headless-key! hl #\x #:mods '(control))
      (check-equal? (text-field-value field) "" "chosen, or by its shortcut, though the application's own is not enabled")
-     (check-equal? ((current-clipboard)) "word")
+     (check-equal? (clip) "word")
      (choose! 2)
      (check-equal? (text-field-value field) "word")
      (choose! 4)
@@ -220,11 +221,11 @@
      (define r (headless-root hl))
      (root-focus! r tv) (headless-frame! hl)
      (for ([a (edit-actions)] #:unless (eq? (action-id a) 'cut)) (root-perform! r a))
-     (check-equal? ((current-clipboard)) "")
+     (check-equal? (clip) "")
      (check-equal? (reverse ran) '(undo redo))
      (for ([a (edit-actions)] #:when (memq (action-id a) '(select-all))) (root-perform! r a))
      (for ([a (edit-actions)] #:when (memq (action-id a) '(cut))) (root-perform! r a))
-     (check-equal? ((current-clipboard)) "some text")
+     (check-equal? (clip) "some text")
      (check-equal? (editor-state-string (text-view-document tv)) ""))))
 
 (test-case "a grid edits its cell with them; its data is the application's"
@@ -241,7 +242,7 @@
      (check-equal? ran '(copy))
      (check-equal? (grid-view-selection gv) (grid-selection 0 0 1 1))
      (headless-key! hl 'enter) (edit! 'select-all) (edit! 'cut)
-     (check-equal? (list (grid-view-draft gv) ((current-clipboard))) '("" "00"))
+     (check-equal? (list (grid-view-draft gv) (clip)) '("" "00"))
      (check-equal? ran '(copy)))))
 
 (test-case "a context menu's editing command is for the element it opened at"
@@ -257,7 +258,7 @@
      (root-pointer! r 'pointer-down x y #:button 'right) (headless-frame! hl)
      (menu-activate! (car (root-overlays r)) 0)
      (check-equal? ran '(copy) "not the focused field's, which is elsewhere")
-     (check-equal? ((current-clipboard)) ""))))
+     (check-equal? (clip) ""))))
 
 (test-case "Cut with nothing selected changes nothing"
   (define field (text-field "word"))
@@ -335,7 +336,7 @@
      (root-focus! r field) (text-field-select-all! field) (headless-frame! hl)
      (define-values (x y) (center (first (element-children bar))))
      (headless-click! hl x y) (headless-frame! hl)
-     (check-equal? (list ((current-clipboard)) ran) '("word" ()))
+     (check-equal? (list (clip) ran) '("word" ()))
      (check-eq? (root-focused r) field)
      (define-values (x2 y2) (center (second (element-children bar))))
      (headless-click! hl x2 y2)

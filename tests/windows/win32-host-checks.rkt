@@ -220,7 +220,7 @@
 
 (check-case "the clipboard is Windows' (CF_UNICODETEXT, CRLF lines); the appearance is the setting's"
   (set-clipboard-text! "rally on win32\nsecond line \U1F600")
-  (check-equal? (clipboard-text) "rally on win32\nsecond line \U1F600")
+  (check-equal? (wait-for-answer request-clipboard-text) "rally on win32\nsecond line \U1F600")
   (check-not-false (memq (system-appearance) '(light dark))))
 
 ;; ---- loops Windows runs itself, and dialogs ------------------------------------------------------------
