@@ -3,7 +3,7 @@
 ;; same view written with constructors makes, what happens comes back as data, and drawing an equal
 ;; description again does nothing.
 (require rackunit racket/list racket/match
-         "../view-data.rkt" "../controls/data-view.rkt" "../private/view-kinds.rkt" "../property.rkt"
+         "../view-data.rkt" "../controls/data-view.rkt" "../private/view-kinds.rkt" "../property.rkt" (only-in "../controls/menu.rkt" menu menu-entries menu-item-check menu-item-icon)
          (only-in "../private/view-values.rkt" [view-data forged])
          "../element.rkt" (only-in "../private/element.rkt" fresh-element-id set-element-owner! element-type-props) "../geom.rkt"
          "../signal.rkt" "../action.rkt" "../invoker.rkt" "../layout.rkt" "../root.rkt" "../item-source.rkt" "../accessibility.rkt" "../semantics.rkt"
@@ -301,3 +301,20 @@
                 '((row) (column) (text) (button action on-change) (field on-change on-enter)
                         (list on-activate on-expand on-select) (table on-activate on-select) (form))
                 "a new callback of an element is a new event of its description: say what value it gives"))
+
+(test-case "an action of a description may be a check item and have an icon (#190)"
+  (define (fruit pinned?)
+    (list/data (list (item 'a "Apple")) #:key 'fruit #:height 100
+               #:actions (list (action-data 'pin "Pin" #:checked? pinned? #:icon 'eye) (action-data 'eat "Eat"))))
+  (define-values (s hl child events) (show (fruit #f)))
+  (define (entries)
+    (define given (property (child) 'context-menu))
+    (menu-entries (menu (if (procedure? given) (given) given))))
+  (check-equal? (map menu-item-check (entries)) '(off #f))
+  (check-equal? (map menu-item-icon (entries)) '(eye #f))
+  (signal-set! s (fruit #t))
+  (headless-frame! hl)
+  (check-equal? (map menu-item-check (entries)) '(on #f) "a new description changes it")
+  ;; what is not a check state or an icon's name is refused where it is written
+  (check-exn exn:fail:contract? (lambda () (action-data 'pin "Pin" #:checked? 'on)))
+  (check-exn exn:fail:contract? (lambda () (action-data 'pin "Pin" #:icon 'no-such-icon))))

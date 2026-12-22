@@ -15,7 +15,7 @@
 ;; The keywords are read from the elements' property tables (private/view-kinds.rkt) while this module
 ;; compiles. When it runs no element module is instantiated, so a place that only describes views
 ;; loads no drawing library. Values are checked against the elements' contracts where the view is drawn.
-(require racket/contract/base "action.rkt" "private/view-values.rkt"
+(require racket/contract/base "action.rkt" (only-in "icon.rkt" icon-name?) "private/view-values.rkt"
          (for-syntax racket/base racket/syntax "private/view-kinds.rkt" "property.rkt"))
 (provide
  (contract-out
@@ -37,19 +37,23 @@
   [item-presents (-> item? any/c)]
   [item-text (-> item? any/c)]
   [item-children (-> item? any/c)]
-  [action-data (->* (symbol? string?) (#:keys (listof shortcut/c) #:enabled? boolean?) action-data?)]
+  [action-data (->* (symbol? string?)
+                    (#:keys (listof shortcut/c) #:enabled? boolean? #:checked? (or/c 'none boolean?) #:icon (or/c #f icon-name?))
+                    action-data?)]
   [action-data? (-> any/c boolean?)]
   [action-data-id (-> action-data? any/c)]
   [action-data-title (-> action-data? any/c)]
   [action-data-keys (-> action-data? any/c)]
   [action-data-enabled? (-> action-data? any/c)]
+  [action-data-checked? (-> action-data? any/c)]
+  [action-data-icon (-> action-data? any/c)]
   [struct view-event ([id symbol?] [key plain-data?] [value plain-data?])]))
 
 (define (item key label #:cells [cells '()] #:detail [detail #f] #:icon [icon #f] #:enabled? [enabled? #t]
               #:presents [presents #f] #:text [text #f] #:children [children '()])
   (item* key label cells detail icon enabled? presents text children))
-(define (action-data id title #:keys [keys '()] #:enabled? [enabled? #t])
-  (action-data* id title keys enabled?))
+(define (action-data id title #:keys [keys '()] #:enabled? [enabled? #t] #:checked? [checked? 'none] #:icon [icon #f])
+  (action-data* id title keys enabled? checked? icon))
 
 (define unset (string->uninterned-symbol "unset"))
 (define event-id/c (or/c #f symbol?))

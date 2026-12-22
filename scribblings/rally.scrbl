@@ -1933,13 +1933,18 @@ copying the row gives; without it, the label.}
               @defproc[(item-presents [i item?]) any/c]
               @defproc[(item-text [i item?]) any/c]
               @defproc[(item-children [i item?]) any/c])]{What the item was given.}
-@defproc[(action-data [id symbol?] [title string?] [#:keys keys list? '()] [#:enabled? enabled? boolean? #t])
-         action-data?]{Something to do with the selected row. Its event's value is that row's key.}
+@defproc[(action-data [id symbol?] [title string?] [#:keys keys list? '()] [#:enabled? enabled? boolean? #t]
+                      [#:checked? checked? (or/c 'none boolean?) 'none] [#:icon icon (or/c #f icon-name?) #f])
+         action-data?]{Something to do with the selected row. Its event's value is that row's key. With a boolean
+for @racket[checked?] it is a check item in the row's menu, on or off: the description says which, and a new
+description changes it. @racket[icon] is shown before its title.}
 @deftogether[(@defproc[(action-data? [v any/c]) boolean?]
               @defproc[(action-data-id [a action-data?]) any/c]
               @defproc[(action-data-title [a action-data?]) any/c]
               @defproc[(action-data-keys [a action-data?]) any/c]
-              @defproc[(action-data-enabled? [a action-data?]) any/c])]{What the action was given.}
+              @defproc[(action-data-enabled? [a action-data?]) any/c]
+              @defproc[(action-data-checked? [a action-data?]) any/c]
+              @defproc[(action-data-icon [a action-data?]) any/c])]{What the action was given.}
 
 @defstruct*[view-event ([id symbol?] [key plain-data?] [value plain-data?]) #:prefab]{Something happened in a
 described view: @racket[id] is the symbol the description gave, @racket[key] the key of the part it

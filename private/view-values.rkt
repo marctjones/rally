@@ -24,8 +24,9 @@
 (struct item (key label cells detail icon enabled? presents text children) #:prefab
   #:name item-struct #:constructor-name item*)
 
-;; A command on a list's selection, by its id.
-(struct action-data (id title keys enabled?) #:prefab #:name action-data-struct #:constructor-name action-data*)
+;; A command on a list's selection, by its id. checked?: 'none for a plain command, else whether the check item
+;; is on; icon: an icon's name or #f (action.rkt's #:checked? and #:icon, as data).
+(struct action-data (id title keys enabled? checked? icon) #:prefab #:name action-data-struct #:constructor-name action-data*)
 
 ;; What happened in a described view: the id the description gave for it, the key of the element it
 ;; happened in, and the new value or the row.
