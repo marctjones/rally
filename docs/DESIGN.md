@@ -402,8 +402,15 @@ spreading:
 value, states, bounds, actions and extra properties; plain unnamed containers flatten into their parent; a
 virtualised view gives the rows in view as virtual nodes whose ids stay stable per row key.
 `accessibility-bridge.rkt` diffs the tree after each frame that may have changed it and sends AccessKit's
-`TreeUpdate` shape; actions come back as host events and run as input would. Bridges: AccessKit on Cocoa, GTK and
-Win32 through `native/rally-accesskit` and `host/native/accesskit.rkt`.
+`TreeUpdate` shape; actions come back as host events and run as input would. Bridges: AccessKit on GTK and Win32
+through `native/rally-accesskit` and `host/native/accesskit.rkt`; on Cocoa Rally's own, `host/cocoa/accessibility.rkt`,
+one NSAccessibilityElement per node.
+
+A text's runs are the rows in view, so an update stays small. macOS's clients also ask about the rest: how long the text
+is, any range of it, any line, where a range is on the screen (#180). For those an update carries `live`, which gives a
+node as it was built, with its whole text and its `text-bounds` to be read when asked. `host/cocoa/ax-text.rkt` turns
+characters into the UTF-16 units clients count, and numbers the lines: rows where they are known, the text's own lines
+elsewhere.
 
 A type says what it means with one hook, `#:semantics`, which returns a `semantics` struct (section 11), and
 `#:merge-children?` or `#:exclude-children?`. A virtualised view adds `#:rows`, the rows in view as `vnode`s, and
@@ -520,7 +527,7 @@ Each element type may give one hook:
 
 - `semantics` is an immutable, contracted struct: `role`, `name`, `value`, `states`, `actions`, `presents`, `text`,
   and from #150 `relations` (labelled by, described by, ...), `live` (announce a change) and `text-runs` (text to
-  move through, with its selection).
+  move through, with its selection), and from #180 `text-bounds` (where a range of it is drawn).
 - `presents` is **opaque to Rally**: any value, carried and never inspected. `text` is a string, a thunk giving
   one, or `#f`. Rally defines no generic over the presented value and never requires the kernel's
   `gen:presentable`; Rackmac fills both fields from it when it builds an element.

@@ -376,6 +376,7 @@ and tests all read the same value.
                     [#:actions actions semantic-actions/c (hasheq)] [#:presents presents any/c #f]
                     [#:text text semantic-text/c #f] [#:relations relations hash? (hasheq)]
                     [#:live live live/c #f] [#:text-runs text-runs (or/c #f (-> text-content?)) #f]
+                    [#:text-bounds text-bounds (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? (listof rect?))) #f]
                     [#:extras extras (listof (cons/c symbol? any/c)) '()]) semantics?]{
 @itemlist[
 @item{@racket[role] is a name from AccessKit's vocabulary. Without a @racket[name], Rally uses the
@@ -386,7 +387,9 @@ and tests all read the same value.
 @item{@racket[text] may be a thunk; it runs only when something asks for the text.}
 @item{@racket[relations] maps a @racket[relation/c] to a list of elements or their @racket[#:key]s.}
 @item{@racket[live] has a change of the name or value announced.}
-@item{@racket[text-runs] gives text a person can move through, with its selection.}]}
+@item{@racket[text-runs] gives text a person can move through, with its selection.}
+@item{@racket[text-bounds] gives the rectangles, in the element's coordinates, where a range of that text is drawn, as far
+as it is in view. For two equal positions it gives the caret's place, of no width.}]}
 @deftogether[(@defproc[(semantics? [v any/c]) boolean?]
               @defproc[(semantics-role [s semantics?]) symbol?]
               @defproc[(semantics-name [s semantics?]) (or/c #f string?)]
@@ -399,12 +402,14 @@ and tests all read the same value.
               @defproc[(semantics-relations [s semantics?]) hash?]
               @defproc[(semantics-live [s semantics?]) live/c]
               @defproc[(semantics-text-runs [s semantics?]) (or/c #f (-> any))]
+              @defproc[(semantics-text-bounds [s semantics?]) (or/c #f procedure?)]
               @defproc[(semantics-extras [s semantics?]) (listof pair?)])]{@racket[semantics-text] runs
 a thunk; @racket[semantics-text-source] gives the thunk.}
 @defstruct*[text-run ([start exact-nonnegative-integer?] [text string?] [bounds (or/c #f rect?)]) #:transparent]{
 A line of text, or a part of one: where it starts in the whole text, and its rectangle.}
 @defstruct*[text-content ([runs (listof text-run?)] [anchor exact-nonnegative-integer?]
-                          [caret exact-nonnegative-integer?]) #:transparent]{Text and its selection.
+                          [caret exact-nonnegative-integer?] [length exact-nonnegative-integer?]) #:transparent]{Text and its selection.
+@racket[length] is the whole text's, of which the runs may be only the part in view.
 The runs are of the text alone. What an element shows in it besides, such as a hint or a picture, is a node under the
 element's own with a @racket[text-range].}
 @deftogether[(@defthing[relation/c flat-contract?] @defthing[semantic-actions/c flat-contract?]
@@ -443,7 +448,7 @@ extra property @racket[text-range].}
 @defstruct*[accessibility-node ([id exact-positive-integer?] [role symbol?] [name (or/c #f string?)]
                                 [value any/c] [states (listof symbol?)] [bounds rect?] [actions any/c]
                                 [extras (listof pair?)] [children list?] [relations hash?] [live live/c]
-                                [presents any/c] [text semantic-text/c] [content any/c])]{
+                                [presents any/c] [text semantic-text/c] [content any/c] [text-bounds any/c])]{
 An element or a row as a host's adapter reads it.}
 @deftogether[(@defproc[(accessibility-root [el element?]) accessibility-node?]
               @defproc[(accessibility-nodes [el element?]) (listof accessibility-node?)]

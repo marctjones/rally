@@ -38,6 +38,7 @@
 ;;   (accessibility-node-read-text n)     n's text now: its own, else its value, else its children's,
 ;;                                        a line each, else its name: what Copy of a region gives
 ;;   (accessibility-node-read-content n)  its text-content now, or #f
+;;   (accessibility-node-text-bounds n)   its semantics' text-bounds, in surface coordinates, or #f
 (require racket/contract/base racket/list racket/string "private/element.rkt" "geom.rkt" "semantics.rkt")
 (define index/c (or/c #f exact-nonnegative-integer?))
 (define text-range/c (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))
@@ -46,7 +47,7 @@
   [struct accessibility-node
     ([id exact-positive-integer?] [role symbol?] [name (or/c #f string?)] [value any/c] [states (listof symbol?)]
      [bounds rect?] [actions any/c] [extras (listof pair?)] [children list?]
-     [relations hash?] [live live/c] [presents any/c] [text semantic-text/c] [content any/c])]
+     [relations hash?] [live live/c] [presents any/c] [text semantic-text/c] [content any/c] [text-bounds any/c])]
   [vnode (->* (any/c symbol? (or/c #f string?))
               (#:value (or/c #f string? real?) #:states (listof symbol?) #:bounds rect?
                #:actions semantic-actions/c #:presents any/c #:text semantic-text/c
@@ -66,7 +67,7 @@
   [accessibility-node-read-text (-> accessibility-node? string?)]
   [accessibility-node-read-content (-> accessibility-node? (or/c #f text-content?))]))
 
-(struct accessibility-node (id role name value states bounds actions extras children relations live presents text content)
+(struct accessibility-node (id role name value states bounds actions extras children relations live presents text content text-bounds)
   #:transparent)
 (struct virtual-node (key semantics bounds children))
 (define vnode? virtual-node?)
@@ -118,6 +119,7 @@
              #:relations relations
              #:live (or (semantics-live own) (property el 'live))
              #:text-runs (semantics-text-runs own)
+             #:text-bounds (semantics-text-bounds own)
              #:extras (let ([r (hash-ref (element-data el) 'text-range #f)])
                         (if r (cons (cons 'text-range r) (semantics-extras own)) (semantics-extras own)))))
 (define (set-element-text-range! el r) (hash-set! (element-data el) 'text-range r))
@@ -176,7 +178,9 @@
                                   (element-id e)))]
                  #:unless (null? ids))
      (values rel ids))
-   (semantics-live s) (semantics-presents s) (semantics-text-source s) (semantics-text-runs s)))
+   (semantics-live s) (semantics-presents s) (semantics-text-source s) (semantics-text-runs s)
+   (let ([f (semantics-text-bounds s)])
+     (and f (lambda (from to) (for/list ([b (in-list (f from to))]) (rect-translate b (rect-x bounds) (rect-y bounds))))))))
 
 (define (virtual el origin v)
   (define b (virtual-node-bounds v))
@@ -187,7 +191,7 @@
    (rect (+ (rect-x origin) (rect-x b)) (+ (rect-y origin) (rect-y b)) (rect-w b) (rect-h b))
    (semantics-actions s) (semantics-extras s)
    (for/list ([c (in-list (virtual-node-children v))]) (virtual el origin c))
-   (hasheq) #f (semantics-presents s) (semantics-text-source s) #f))
+   (hasheq) #f (semantics-presents s) (semantics-text-source s) #f #f))
 
 ;; A node for el, or its children's nodes when el is a plain container with no name.
 (define (nodes-of el)
