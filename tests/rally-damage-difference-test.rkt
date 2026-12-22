@@ -4,7 +4,8 @@
 (require rackunit racket/class racket/list racket/string
          "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording) "../private/display-difference.rkt" "../private/element.rkt"
          "../layout.rkt" "../root.rkt" "../text-lib.rkt" "../text-view-state.rkt" "../text-decoration.rkt" "../text-style.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type)
-         "../elements/text-view.rkt" "../host/headless.rkt" "../theme/default.rkt")
+         "../elements/text-view.rkt" "../host/headless.rkt" "../theme/default.rkt" "../theme.rkt"
+         "../text-layout.rkt" "../pango-text.rkt")
 
 (define (bytes-of bm)
   (define w (* (send bm get-width) (inexact->exact (send bm get-backing-scale))))
@@ -30,8 +31,10 @@
   (check-equal? (display-difference (record (rows "a" "red")) (record (rows "b" "red")) area) (list (rect 0 0 60 20)))
   (for ([r (in-list (display-difference (record (rows "a" "red")) (record (rows "a" "blue")) area))])
     (check-equal? r (rect 9 24 3 12)))
-  (check-equal? (display-difference '() (record (lambda (g) (gfx-set-smoothing! g 'aligned))) area) (list area)
-                "smoothing holds for all that follows"))
+  (define ((smoothed mode) g)
+    (call-with-clip g 5 5 20 20 (lambda () (gfx-set-smoothing! g mode) (stroke-line! g "red" 1 6 6 9 9))))
+  (check-equal? (display-difference (record (smoothed 'aligned)) (record (smoothed 'smoothed)) area) (list (rect 5 5 20 20))
+                "smoothing holds for all that follows in its clip"))
 
 (test-case "an operation added or taken away leaves the ones around it alone"
   (define ((fills . xs) g) (for ([x (in-list xs)]) (fill-rect! g "red" x 0 4 4)))
@@ -50,6 +53,7 @@
   (for ([r (in-list many)])
     (check-true (for/or ([m (in-list merged)]) (equal? (rect-union m r) m)) "each is covered")))
 
+(define shade 20)   ; of 255
 ;; What the damage is for: painting the new list in the difference, over the old one's pixels, gives the new one's.
 (test-case "painting the difference gives the pixels of painting it all"
   (define colors '#("red" "green" "blue" "white"))
@@ -84,8 +88,58 @@
       (paint! bm was (list area))
       (paint! bm now (display-difference was now area))
       (paint! fresh now (list area))
-      (paint! fresh now (display-difference was now area))   ; a slanted line's pixels at a clip's edge depend on the clip
-      (check-true (equal? (bytes-of bm) (bytes-of fresh)) (format "~a: ~s ~s" i was now)))))
+      ;; a slanted edge's pixel at a clip's edge may be a shade off, as the rasteriser reckons it: no more than that
+      (check-true (for/and ([a (in-bytes (bytes-of bm))] [b (in-bytes (bytes-of fresh))]) (<= (abs (- a b)) shade)) (format "~a: ~s ~s" i was now)))))
+
+(test-case "a pen's edge is the same inside a clip that ends beside it as without one (#188)"
+  (define (shot clip draw)
+    (define bm (make-image 60 60)) (define g (image-gfx bm))
+    (if clip (call-with-clip g clip clip 13 13 (lambda () (draw g))) (draw g))
+    bm)
+  (define (inside bm at) (let ([bs (make-bytes (* 4 13 13))]) (send bm get-argb-pixels at at 13 13 bs) bs))
+  (for* ([draw (list (lambda (g) (stroke-rect! g "red" 1 10.5 10.5 30 30)) (lambda (g) (stroke-rect! g "red" 2 10 10 30 30))
+                     (lambda (g) (stroke-rounded-rect! g "red" 1 10.5 10.5 30 30 6)) (lambda (g) (stroke-line! g "red" 2 20 10 20 50)))]
+         [at (in-range 0 45)])
+    (check-true (equal? (inside (shot at draw) at) (inside (shot #f draw) at)) (format "~a" at))))
+
+(test-case "a smoothing mode ends with the clip or the translation it was set in, replayed or drawn"
+  (define (line g) (stroke-line! g "red" 1 5.3 5 5.3 30))
+  (define ((after wrap) g) (wrap g (lambda () (gfx-set-smoothing! g 'smoothed))) (line g))
+  (define (pixels draw) (let ([bm (make-image 60 60)]) (draw (image-gfx bm)) (bytes-of bm)))
+  (for ([wrap (list (lambda (g thunk) (call-with-clip g 40 40 5 5 thunk)) (lambda (g thunk) (call-with-translation g 1 1 thunk)))])
+    (check-equal? (pixels (after wrap)) (pixels line))
+    (check-equal? (pixels (lambda (g) (replay! g (record (after wrap)) #:within (rect 0 0 30 30)))) (pixels line)))
+  (check-not-equal? (pixels (lambda (g) (gfx-set-smoothing! g 'smoothed) (line g))) (pixels line) "the mode shows"))
+
+(test-case "a line of text has the same pixels inside a clip that cuts it as without one (#188)"
+  (for* ([scale '(1 2)] [str '("Hamburgefonstiv (){}[] @#%&")])
+    (define l (lay-out-text pango-shaper (list (styled-run str (theme-font light-theme) "black"))))
+    (define (shot clip)
+      (define bm (make-image 240 30 #:scale scale)) (define g (image-gfx bm))
+      (fill-rect! g "white" 0 0 240 30)
+      (define (text) (draw-text-layout! g l 5.4 4))
+      (if clip (call-with-clip g (rect-x clip) (rect-y clip) (rect-w clip) (rect-h clip) text) (text))
+      bm)
+    (define (inside bm c)
+      (define-values (x y w h) (apply values (map (lambda (v) (* scale v)) (list (rect-x c) (rect-y c) (rect-w c) (rect-h c)))))
+      (define bs (make-bytes (* 4 w h)))
+      (send bm get-argb-pixels x y w h bs #f #f #:unscaled? #t)
+      bs)
+    (define whole (shot #f))
+    (for ([clip (append (for/list ([h (in-range 6 28 3)]) (rect 0 0 240 h))
+                        (for/list ([y (in-range 6 28 3)]) (rect 0 y 240 (- 30 y)))
+                        (for/list ([w (in-range 7 200 9)]) (rect 0 0 w 30)))])
+      (check-true (equal? (inside (shot clip) clip) (inside whole clip)) (format "~a at scale ~a" clip scale)))
+    ;; and nothing outside it
+    (check-true (for/and ([b (in-bytes (inside (shot (rect 0 0 60 30)) (rect 60 0 180 30)))]) (= b 255)))))
+
+(test-case "damage rectangles that overlap paint a round corner once (#191)"
+  (define hl (make-headless (row (button "Save" #:style-class 'accent)) #:width 80 #:height 80 #:theme light-theme))
+  (define (pixels) (bytes-of (headless-bitmap hl)))
+  (headless-paint-all! hl)
+  (define once (pixels))
+  (root-paint! (headless-root hl) (image-gfx (headless-bitmap hl)) (list (rect 0 0 80 60) (rect 0 20 80 60)))
+  (check-true (equal? (pixels) once)))
 
 ;; ---- the text view ------------------------------------------------------------------------------------
 
