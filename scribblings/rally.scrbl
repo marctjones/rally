@@ -1413,6 +1413,17 @@ style, whose background fills the row.}
               @defproc[(gutter-mark? [v any/c]) boolean?])]{What a line shows in one column of the gutter.}
 @defproc[(line-number-source [#:column column symbol? 'numbers] [#:style style (or/c symbol? text-style?) 'line-number])
          decoration-source/c]{Numbers the lines in a column of the gutter.}
+@defproc[(search-source [search text-search?] [#:style style (or/c symbol? text-style?) 'match] [#:priority priority real? 1])
+         decoration-source/c]{Marks every match of a @racket[text-search] that is in view. The searching itself, with
+@racket[search-next], @racket[search-count] and @racket[search-replacements], is in the text package.}
+@examples[#:eval ev
+(define fish (text-document "one fish, two fish"))
+(define a-search (text-search "fish"))
+(define found (text-view fish #:decorations (search-source a-search)))
+(define next (search-next a-search (editor-state-text fish) 5))
+(text-view-select! found (car next) (cdr next))
+(define found-window (make-headless found #:width 200 #:height 40 #:theme light-theme))
+(headless-bitmap found-window)]
 @defthing[decoration-source/c contract?]{A @racket[decoration-set?] or a procedure of a text and two positions that
 returns a list of decorations.}
 @deftogether[(@defstruct*[styled ([style (or/c symbol? text-style?)] [priority real?])]

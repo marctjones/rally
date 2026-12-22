@@ -853,6 +853,9 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   the others' changes, and scrolls to the place ("Undo by source", below).
 - **Repainting.** The view is a relayout and a repaint boundary. Its painter reads its own properties and state only
   (#147).
+- Finding and replacing (#285): a search is a value of the text package (`rally-text/search.rkt`), asked of any text, with a
+  bad pattern a search that finds nothing and says why; `search-source` marks its matches in view, and Replace All is one
+  transaction. The find bar is the application's.
 - What it does not know: grammar, document structure, Markdown styles and link opening. Those reach it as decorations
   and commands.
 - **Cost** of a keystroke with its frame, headless, 900 by 800 at scale 2 on the owner's Mac: 2 ms in a text of 60,000

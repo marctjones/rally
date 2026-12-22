@@ -93,7 +93,7 @@
   (define d (doc-of e pane))
   (define view
     (text-view (doc-state d) #:grow 1 #:name "Text" #:gutter '((numbers . 4))
-               #:decorations (signal-map (lambda (marks query) (list marks syntax-source (matches-source query) (line-number-source)))
+               #:decorations (signal-map (lambda (marks query) (list marks syntax-source (search-source (text-search query)) (line-number-source)))
                                          (doc-marks d) (editor-query e))
                #:on-change (lambda (state tr)
                              (with-transaction
@@ -145,25 +145,6 @@
               [m (in-list (regexp-match-positions* (car rule) s))])
     (style-range (+ start (car m)) (+ start (cdr m)) (cdr rule))))
 
-(define ((matches-source query) t from to)
-  (cond
-    [(string=? query "") '()]
-    [else
-     (define n (string-length query))
-     (define start (max 0 (- from n)))
-     (for/list ([m (in-list (regexp-match-positions* (regexp-quote query #f) (text-ref-string t start (min (text-length t) (+ to n)))))])
-       (style-range (+ start (car m)) (+ start (cdr m)) 'match #:priority 1))]))
-
-;; The next match after pos, going on from the start: (cons from to), or #f. Reads the text in stretches.
-(define (find-next t query pos)
-  (define n (string-length query)) (define len (text-length t)) (define stretch 100000)
-  (define rx (regexp-quote query #f))
-  (define (look from to)
-    (and (< from to)
-         (let ([m (regexp-match-positions rx (text-ref-string t from (min len (+ from stretch n))))])
-           (if m (cons (+ from (caar m)) (+ from (cdar m))) (look (+ from stretch) to)))))
-  (and (> n 0) (or (look pos len) (look 0 pos))))
-
 ;; ---- actions ----------------------------------------------------------------------------------------
 
 (define (make-actions e)
@@ -189,7 +170,7 @@
      (on-view 'find-next "Find &Next" '((meta #\g))
               (lambda (v d)
                 (define-values (_a caret) (text-view-selection v))
-                (define m (find-next (editor-state-text (signal-peek (doc-state d))) (signal-peek (editor-query e)) caret))
+                (define m (search-next (text-search (signal-peek (editor-query e))) (editor-state-text (signal-peek (doc-state d))) caret))
                 (when m (text-view-select! v (car m) (cdr m)))))
      (on-view 'split "Spl&it" '((meta #\\))
               (lambda (v d)
