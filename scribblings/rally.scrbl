@@ -1305,6 +1305,10 @@ that are pasted or set, drawn as symbols (@racket[line-break-symbols]); by defau
 a menu of the editing commands (@racket[edit-menu]), of which a password's field offers Paste and Select All;
 @racket[#:context-menu] gives another, and @racket[#f] none.
 
+The selection can be dragged, within the field and out of it, and text dropped on the field goes in where the pointer is, as one
+step for Undo (@secref["drag"]). A password's field takes text and gives none. A drag with files in it is left to what the field is
+in, and the field's own @racket[#:drag] and @racket[#:drop], when given, come first.
+
 A field can hold a value that is not text. @racket[#:format] gives a value's text, and @racket[#:parse] a text's value, or
 an @racket[invalid] when it is none. @racket[#:validate] says what is wrong with a value, or @racket[#f]. Then
 @racket[value], @racket[#:on-change] and @racket[#:on-enter] are about values, and only right ones are reported. What is typed
@@ -1406,6 +1410,11 @@ one that stays, the selection from its start to its end, and what is in it.}
 @defproc[(field-insert [st editor-state?] [s string?] [#:event event symbol? 'typing] [#:time time (or/c #f real?) #f]
                        [#:line-breaks line-breaks (or/c 'space 'keep) 'space]) editor-state?]{Puts @racket[s] in place of the
 selection. Edits less than half a second apart by their @racket[time], in milliseconds, are undone together.}
+@defproc[(field-drop [st editor-state?] [s string?] [position exact-nonnegative-integer?]
+                     [#:moved moved (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) #f]
+                     [#:line-breaks line-breaks (or/c 'space 'keep) 'space]) editor-state?]{Puts @racket[s] in at @racket[position]
+and selects it. When it was dragged from this same text, @racket[moved] is the range it came from, which goes in the same
+edit; @racket[position] is in the text as it was, and not inside that range.}
 @defproc[(field-delete [st editor-state?] [what (or/c 'back 'forward 'word-back 'word-forward 'to-start)]
                        [#:time time (or/c #f real?) #f]) editor-state?]{Deletes the selection, or @racket[what] when there is
 none.}
@@ -1465,7 +1474,10 @@ shown in every view of it. Decorations that the application has not made anew af
 meanwhile. @racket[gutter] lists the columns at the left, each a name and a width in digits, and @racket[on-gutter]
 is called with the column and the line, counted from 1, when one is clicked. @racket[measure] is the widest a row may be,
 in digits; the text is centred then. @racket[lines] is the height it asks for, in lines of its font. Without @racket[wrap?] the view scrolls sideways. In a @racket[read-only?] view the
-caret and the selection work, and edits do nothing.}
+caret and the selection work, and edits do nothing.
+
+The selection can be dragged, and dropped text goes in where the pointer is, as in a @racket[text-field]. A view that is
+@racket[read-only?], or whose document's filters refuse the edit, takes no drop, and what is dragged out of it is a copy.}
 @defproc[(text-document [text string? ""] [#:extensions extensions list? '()]) editor-state?]{A document with undo. A
 program's own edits are kept out of undo with @tt{add-to-history-annotation} (@tt{rally-text}): Undo then takes back what the
 person did and leaves the program's. A new @racket[text-document], for another text, starts with nothing to undo.}
@@ -1660,6 +1672,10 @@ text as laid out, the rows in a page, whether to extend the selection, and the e
 @defproc[(view-replace [c view-context?] [text string?] [#:from from exact-nonnegative-integer? _selection-start]
                        [#:to to exact-nonnegative-integer? _selection-end] [#:event event symbol? 'typing]) transaction?]{
 The edit that puts @racket[text] in place of a range, the selection when none is given, and the caret after it.}
+@defproc[(view-drop [c view-context?] [text string?] [pos exact-nonnegative-integer?]
+                    [#:moved moved (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) #f]) transaction?]{
+The edit that puts @racket[text] in at @racket[pos] and selects it. When it was dragged from this same text, @racket[moved] is
+the range it came from, which goes in the same edit; @racket[pos] is not inside it.}
 @defproc[(view-move [state text-view-state?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]
                     [#:extend? extend? any/c #f] [#:goal-x goal-x (or/c #f real?) #f]) text-view-state?]{The state with
 the caret at @racket[pos], and the selection's other end left behind when @racket[extend?].}
@@ -3873,7 +3889,8 @@ Any element can be dragged from, and any element can take what is dropped on it.
 element has moved a few pixels, with the place of the press, and answers with a @racket[drag] or @racket[#f]. @racket[#:drop] is a
 @racket[drop-target]. The nearest element under the pointer that takes the drag is its target; it has the state
 @racket['drop-target], which an @tech{element style} can show. Escape ends a drag, and so does letting go where nothing takes it.
-A list or another view that scrolls does so while a drag is held near its edge.
+A list or another view that scrolls does so while a drag is held near its edge. A @racket[text-field] and a @racket[text-view]
+drag their selection and take text by themselves.
 
 A drag may leave the window, for another window of the program or for another application, and a target may be given text or files from
 one. Neither needs code of its own. Other applications see a drag's text and files; its @racket[value] goes only to the program's
