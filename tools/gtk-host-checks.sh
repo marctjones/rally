@@ -11,6 +11,9 @@ set -u
 cd "$(dirname "$0")/.."
 status=0
 here=$PWD
+# what this script itself writes goes when it ends (#331)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 python=$(command -v python3.12 || command -v python3)
 # a GTK or GLib critical is a bug in how Rally calls them: fail on one instead of only printing it
 export G_DEBUG=fatal-criticals
@@ -33,8 +36,7 @@ RALLY_FAKE_PORTAL=1 xvfb-run -a -s "-screen 0 1280x1024x24" raco test tests/linu
 xvfb-run -a -s "-screen 0 1280x1024x24" raco test tests/linux/demo-editor-checks.rkt || status=1
 
 echo "== Wayland (headless Weston, scale 2)"
-export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$(mktemp -d)}
-chmod 700 "$XDG_RUNTIME_DIR"
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$work}
 if command -v weston >/dev/null; then
   weston --backend=headless --socket=rally-wl --width=1280 --height=1024 --scale=2 >/tmp/rally-weston.log 2>&1 &
   weston=$!
@@ -49,7 +51,7 @@ fi
 
 echo "== Wayland (Sway)"
 if command -v sway >/dev/null && command -v xdotool >/dev/null; then
-  config=$(mktemp)
+  config=$work/sway-config
   printf '%s\n' 'output * mode --custom 1280x1024 scale 1' 'default_border none' 'xwayland disable' 'focus_follows_mouse no' >"$config"
   export RALLY_SWAY_CONFIG=$config
   xvfb-run -a -s "-screen 0 1280x1024x24" bash -c '
@@ -65,7 +67,6 @@ if command -v sway >/dev/null && command -v xdotool >/dev/null; then
     raco test tests/linux/demo-editor-checks.rkt || status=1
     kill $sway
     exit $status' || status=1
-  rm "$config"
 else
   echo "skipped: sway or xdotool is not installed"
 fi

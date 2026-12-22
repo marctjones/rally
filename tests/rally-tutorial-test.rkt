@@ -2,7 +2,7 @@
 ;; The programs of the manual's tutorial (demo/tutorial/), each used on the headless host. The test that the tutorial
 ;; itself shows, for the last of them, runs here too.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit racket/file racket/list racket/runtime-path "../host/window.rkt" "../private/test-kit.rkt"
+(require "temp.rkt" rackunit racket/file racket/list racket/runtime-path "../host/window.rkt" "../private/test-kit.rkt"
          (prefix-in one: "../demo/tutorial/step-1.rkt") (prefix-in two: "../demo/tutorial/step-2.rkt")
          (prefix-in three: "../demo/tutorial/step-3.rkt") (prefix-in four: "../demo/tutorial/step-4.rkt")
          (prefix-in five: "../demo/tutorial/step-5.rkt")

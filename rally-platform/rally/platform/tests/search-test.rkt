@@ -2,7 +2,7 @@
 ;; The search service on the bundled SQLite (built by tools/build-sqlite.rkt before the tests run):
 ;; the same answers on every OS for diacritics, prefixes, ranking and snippets, plus the database
 ;; interface (parameters, values, transactions, read-only files, custodians, threads).
-(require rackunit racket/file racket/list rally/platform/search)
+(require "temp.rkt" rackunit racket/file racket/list rally/platform/search)
 
 (define (with-temp-db proc)
   (define dir (make-temporary-directory "rally-search-~a"))

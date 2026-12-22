@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The paper-size service: the system's answer is a known size, the Linux lookup order, and the
 ;; test backend.
-(require rackunit racket/file rally/platform/paper)
+(require "temp.rkt" rackunit racket/file rally/platform/paper)
 
 (test-case "the system's default is a known paper size"
   (check-not-false (memq (default-paper-size) known-paper-sizes)))
