@@ -22,7 +22,10 @@
             (text "A grid: tracks by content, in shares, and a cell over two" #:style-class 'heading)
             (grid #:columns (list auto (fr 1) (fr 2)) #:rows (list auto auto) #:column-gap 4 #:row-gap 4
                   (tile "By content" #:key 'auto) (tile "1 share" #:key 'fr1 #:grid-column 1) (tile "2 shares" #:key 'fr2 #:grid-column 2)
-                  (tile "Below" #:grid-row 1) (tile "Over both" #:key 'span #:grid-row 1 #:grid-column 1 #:column-span 2))))
+                  (tile "Below" #:grid-row 1) (tile "Over both" #:key 'span #:grid-row 1 #:grid-column 1 #:column-span 2))
+            (text "A label that wraps" #:style-class 'heading)
+            (text "Drag the divider: this paragraph takes as many lines as the width left to it needs, and what is below it moves down."
+                  #:key 'note #:wrap? #t)))
   (define wide
     (scroll-area #:key 'scroll #:grow 1 #:scroll 'both
                  (apply column #:gap 4 #:padding 8
@@ -62,6 +65,12 @@
                   (expect "moved" (near? (split-pane-position s) 430) #t)
                   (headless-move! hl 2000 y) (headless-up! hl 2000 y) (headless-frame! hl)
                   (expect "its limit" (split-pane-position s) 600)))
+         (check "a label that wraps takes more lines when it has less width"
+                (lambda (hl el)
+                  (define (tall) (rect-h (element-bounds (part el 'note))))
+                  (define before (tall))
+                  (focus! hl (part el 'split)) (for ([_ 18]) (headless-key! hl 'left))
+                  (expect "taller" (> (tall) before) #t)))
          (check "the focus scrolls to what is out of sight, both ways"
                 (lambda (hl el)
                   (define a (part el 'scroll))

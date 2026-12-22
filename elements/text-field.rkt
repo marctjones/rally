@@ -403,6 +403,7 @@
     [(compose commit) (and (element-enabled? el) (on-text el e))]
     [(copy cut paste select-all undo redo) (and (element-enabled? el) (on-edit el e))]
     [(pointer-down)
+     (claim-press! el)
      ;; the other button keeps a selection it is pressed on, for the menu about it
      (unless (and (eq? (pointer-event-button e) 'right) (on-selection? el (event-x e)))
        (place-at! el (event-x e) (mod? e 'shift)))
