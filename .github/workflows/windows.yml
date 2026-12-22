@@ -1,0 +1,67 @@
+# Rally on Windows (#371), where nobody has a machine: compiles it there, runs the test suite, and opens real windows and sends them
+# made-up input. Starts only from a tag try-windows-N, or by hand; never on a push to a branch.
+#
+# Every step runs whatever the one before found, and its whole output is in the artifact `logs`.
+name: windows
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['try-windows-*']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      RALLY_NO_ACTIVATE: '1'
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          variant: CS
+          distribution: full
+      - name: Libraries (AccessKit, SQLite)
+        run: |
+          mkdir logs
+          cargo build --release --manifest-path native/rally-accesskit/Cargo.toml
+          racket rally-platform/rally/platform/tools/build-sqlite.rkt
+      - name: Packages
+        run: |
+          raco pkg install --scope user --auto --batch --no-docs --skip-installed rackcheck-lib
+          raco pkg install --scope user --auto --batch --no-docs --link --name rally-platform "$PWD/rally-platform"
+          raco pkg install --scope user --auto --batch --no-setup --link --name rally "$PWD"
+      # in batches: the raco launcher refuses a command line over 1024 characters
+      - name: Compile
+        run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make 2>&1 | tee logs/compile.txt
+      # each file in a process of its own, so that one that hangs or crashes does not end the others
+      - name: Test suite
+        if: ${{ !cancelled() }}
+        timeout-minutes: 40
+        env:
+          RALLY_ON_SCREEN: '1'   # nobody is at this screen
+        run: raco test -j 4 --timeout 300 tests rally-text/tests 2>&1 | tee logs/suite.txt
+      - name: rally-platform
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: raco test -j 2 --timeout 120 rally-platform/rally/platform 2>&1 | tee logs/platform.txt
+      - name: Real windows
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        env:
+          RALLY_HOST: win32
+          RALLY_ON_SCREEN: '1'
+        run: raco test tests/windows/win32-host-checks.rkt 2>&1 | tee logs/windows.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: logs
+          path: logs

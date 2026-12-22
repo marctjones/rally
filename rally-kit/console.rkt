@@ -31,7 +31,7 @@
 (provide console make-transcript transcript? transcript-output transcript-error-output transcript-input transcript-add!
          transcript-value! transcript-clear! transcript-enter! transcript-text transcript-history value-content)
 
-(define-control console text-view-type #:without '(on-change read-only?)
+(define-control console text-view-type #:without '(on-change read-only? change)
   (properties [keymap #f #:contract (or/c #f text-keymap/c)])
   (lambda (opts pass t)
     (define keymap (or (hash-ref opts '#:keymap) (default-text-keymap)))

@@ -39,7 +39,9 @@ impl Fonts {
     }
 }
 
-struct Line { from: usize, to: usize, x: f64, top: f64, width: f64, height: f64, baseline: f64 }
+struct Line { from: usize, to: usize, x: f64, top: f64, width: f64, height: f64, baseline: f64, spaces: Vec<Space> }
+/// White space a line ends in, which Skia neither draws nor counts in the line's width: the byte it is at, and its place.
+struct Space { at: usize, x: f64, width: f64 }
 struct Style { bytes: Range<usize>, flags: u32, ink: Option<u32> }
 pub enum Mark { Glyphs(TextBlob), Bar(Rect) }
 /// Something to draw, of one line, where it is in the paragraph, in a colour of its own or in the drawing's.
@@ -103,23 +105,25 @@ impl Shaped {
         let shift = |by: f64| if rtl { 0.0 } else { by };
         let mut parts = vec![Part { para: lay(0, within(first)), from: 0, to: text.len(), line: 0, lines: usize::MAX, x: shift(first), y: 0.0 }];
         let mut lines: Vec<Line> = Vec::new();
-        add_lines(&mut lines, &parts[0], 0, &units, width < 0.0);
+        add_lines(&mut lines, &mut parts[0], 0, &units, &text, rtl, within(first));
         if indent != 0.0 && lines.len() > 1 {
             let (next, y) = (lines[1].from, lines[1].top);
             let from = text.char_indices().nth(next).map_or(text.len(), |c| c.0);
             lines.truncate(1);
             (parts[0].to, parts[0].lines) = (from, 1);
             parts.push(Part { para: lay(from, within(others)), from, to: text.len(), line: 1, lines: usize::MAX, x: shift(others), y });
-            add_lines(&mut lines, &parts[1], units.of_char(next), &units, false);
+            add_lines(&mut lines, &mut parts[1], units.of_char(next), &units, &text, rtl, within(others));
         }
         // Skia tells no line of a paragraph with no text. It has one, the line of a space with no width: the paragraph's own
-        // baseline is a fraction off that of a line with text.
+        // baseline is a fraction off that of a line with text. That line is laid out from the left: one set against a right edge
+        // that is nowhere is no line.
         if text.is_empty() {
+            ps.set_text_align(TextAlign::Left);
             let mut b = ParagraphBuilder::new(&ps, fonts.all.clone());
             b.add_text(" ");
             let mut space = b.build();
             space.layout(f32::INFINITY);
-            lines = space.get_line_metrics().iter().map(|l| Line { from: 0, to: 0, x: parts[0].x, top: 0.0, width: 0.0, height: l.height, baseline: l.baseline }).collect();
+            lines = space.get_line_metrics().iter().map(|l| Line { from: 0, to: 0, x: parts[0].x + if rtl { within(first).max(0.0) } else { 0.0 }, top: 0.0, width: 0.0, height: l.height, baseline: l.baseline, spaces: Vec::new() }).collect();
         }
         Ok(Shaped { parts, text, styles, boxes, rtl, lines, pieces: None })
     }
@@ -135,31 +139,40 @@ impl Shaped {
     pub fn origin(&self, line: usize) -> Option<(f64, f64)> { self.lines.get(line).map(|l| (l.x, l.baseline)) }
 
     pub fn tell_clusters(&mut self, out: &mut [f64]) -> usize {
-        // glyphs, and boxes: line, byte, x, width
-        let mut all: Vec<(usize, usize, f64, f64)> = Vec::new();
+        let level = if self.rtl { unicode_bidi::Level::rtl() } else { unicode_bidi::Level::ltr() };
+        let bidi = unicode_bidi::BidiInfo::new(&self.text, Some(level));
+        let rtl = |byte: usize| bidi.levels.get(byte).is_some_and(|l| l.is_rtl());
+        // glyphs, boxes, and the spaces lines end in: line, byte, x, width, right to left
+        let mut all: Vec<(usize, usize, f64, f64, bool)> = Vec::new();
         for part in &mut self.parts {
             let (from, dx, dy) = (part.from, part.x, part.y);
+            let pens = part.pens();
+            let mut told = 0;
             part.visit(|line, i| {
+                let (gs, starts, x) = (i.glyphs(), i.utf8_starts(), i.origin().x);
+                // the same glyphs come in the same order there, but for the boxes, which have none here
+                told += pens[told..].windows(gs.len().max(1)).position(|w| w.iter().zip(gs).all(|(p, g)| p.0 == line && p.1 == *g)).unwrap_or(0);
+                let ps = &pens[told..told + gs.len()];
+                told += gs.len();
                 // positions are from the run's origin, and its advance is where it ends in the paragraph
-                let (ps, starts, x) = (i.positions(), i.utf8_starts(), i.origin().x);
-                for g in 0..i.count() {
-                    let next = if g + 1 < i.count() { ps[g + 1].x } else { i.advance_x() - x };
-                    let (byte, left, w) = (from + starts[g] as usize, dx + (x + ps[g].x) as f64, (next - ps[g].x) as f64);
+                for g in 0..gs.len() {
+                    let next = if g + 1 < gs.len() { ps[g + 1].2 } else { i.advance_x() - x };
+                    let (byte, left, w) = (from + starts[g] as usize, dx + (x + ps[g].2) as f64, (next - ps[g].2) as f64);
                     match all.last_mut() {
                         Some(c) if c.0 == line && c.1 == byte => c.3 += w,      // a letter and its mark
-                        _ => all.push((line, byte, left, w)),
+                        _ => all.push((line, byte, left, w, rtl(byte))),
                     }
                 }
             });
             for (b, at) in part.para.get_rects_for_placeholders().iter().zip(self.boxes.iter().filter(|at| **at >= from)) {
                 if *at >= part.to { break }
                 let line = self.lines.iter().rposition(|l| l.top <= dy + b.rect.center_y() as f64).unwrap_or(0);
-                all.push((line, *at, dx + b.rect.left as f64, b.rect.width() as f64));
+                all.push((line, *at, dx + b.rect.left as f64, b.rect.width() as f64, rtl(*at)));
             }
         }
+        // they go the paragraph's way, whatever is before them (rule L1 of Unicode's bidirectional algorithm)
+        for (n, l) in self.lines.iter().enumerate() { all.extend(l.spaces.iter().map(|s| (n, s.at, s.x, s.width, self.rtl))) }
         all.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.total_cmp(&b.2)));
-        let level = if self.rtl { unicode_bidi::Level::rtl() } else { unicode_bidi::Level::ltr() };
-        let bidi = unicode_bidi::BidiInfo::new(&self.text, Some(level));
         let mut starts: Vec<usize> = all.iter().map(|c| c.1).collect();
         starts.sort_unstable();
         let char_at = |byte: usize| self.text[..byte].chars().count();
@@ -168,8 +181,7 @@ impl Shaped {
             let from = if ascii { c.1 } else { char_at(c.1) };
             let next = starts.partition_point(|s| *s <= c.1);
             let end = starts.get(next).map(|b| if ascii { *b } else { char_at(*b) }).unwrap_or(usize::MAX).min(self.lines[c.0].to).max(from);
-            let rtl = bidi.levels.get(c.1).is_some_and(|l| l.is_rtl());
-            to.copy_from_slice(&[c.0 as f64, from as f64, end as f64, c.2, c.3, rtl as u8 as f64]);
+            to.copy_from_slice(&[c.0 as f64, from as f64, end as f64, c.2, c.3, c.4 as u8 as f64]);
         }
         6 * all.len()
     }
@@ -186,13 +198,48 @@ impl Part {
         let (first, lines) = (self.line, self.lines);
         self.para.visit(|line, info| if let Some(i) = info { if line < lines { f(first + line, i) } });
     }
+    /// Where the pen is at each glyph, from its run's origin, in the order of visit: line, glyph, x. What visit tells is where
+    /// the glyph is drawn, and a mark is drawn away from the pen, over a letter.
+    fn pens(&mut self) -> Vec<(usize, u16, f32)> {
+        let (first, lines) = (self.line, self.lines);
+        let mut out = Vec::new();
+        self.para.extended_visit(|line, info| if let Some(i) = info {
+            if line < lines { out.extend(i.glyphs().iter().zip(i.positions()).map(|(g, p)| (first + line, *g, p.x))) }
+        });
+        out
+    }
 }
-/// Puts a part's lines after those there are. start: the UTF-16 unit it starts at; unbroken: it was laid out in no width.
-fn add_lines(lines: &mut Vec<Line>, part: &Part, start: usize, units: &Units, unbroken: bool) {
+/// Puts a part's lines after those there are. start: the UTF-16 unit it starts at; width: what it was laid out in, or below 0.
+///
+/// Skia leaves the white space a line ends in out of the line. The caret goes through it, so it has its width here, as far as
+/// there is room, and is part of the line's; but for the last of it where the line wraps, which has none.
+fn add_lines(lines: &mut Vec<Line>, part: &mut Part, start: usize, units: &Units, text: &str, rtl: bool, width: f64) {
     let mut top = part.y;
-    for l in part.para.get_line_metrics().iter() {
-        lines.push(Line { from: units.chars(start + l.start_index), to: units.chars(start + l.end_index), x: part.x + if unbroken { 0.0 } else { l.left },
-                          top, width: l.width, height: l.height, baseline: part.y + l.baseline });
+    let metrics = part.para.get_line_metrics();
+    for (n, l) in metrics.iter().enumerate() {
+        let (from, to, inked) = (units.chars(start + l.start_index), units.chars(start + l.end_index), units.chars(start + l.end_excluding_whitespaces));
+        let mut spaces: Vec<Space> = Vec::new();
+        let mut taken = 0.0;
+        if inked.max(from) < to {
+            let byte = |c: usize| text.char_indices().nth(c).map_or(text.len(), |c| c.0);
+            let (mut at, end) = (byte(inked.max(from)), byte(to));
+            let room = if width < 0.0 { f64::INFINITY } else { (width - l.width).max(0.0) };
+            while at < end {
+                let cluster = part.para.get_glyph_cluster_at(at - part.from);
+                let next = cluster.as_ref().map_or(0, |c| part.from + c.text_range.end).max(at + 1).min(end);
+                let next = (next..end).find(|b| text.is_char_boundary(*b)).unwrap_or(end);
+                let w = if next == end && n + 1 < metrics.len() { 0.0 } else { cluster.map_or(0.0, |c| c.bounds.width() as f64).min(room - taken) };
+                spaces.push(Space { at, x: taken, width: w });
+                taken += w;
+                at = next;
+            }
+        }
+        // in right-to-left text they are at the line's left; a line of no width starts at 0, and its letters move to make room
+        let before = if rtl { taken } else { 0.0 };
+        let x = part.x + if width < 0.0 { 0.0 } else { l.left - before };
+        if width < 0.0 { part.x += before }
+        for s in &mut spaces { s.x = if rtl { x + taken - s.x - s.width } else { x + l.width + s.x } }
+        lines.push(Line { from, to, x, top, width: l.width + taken, height: l.height, baseline: part.y + l.baseline, spaces });
         top += l.height;
     }
 }
