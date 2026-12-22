@@ -1132,4 +1132,6 @@
   ;; a list of several takes Select All from a menu, as it takes the shortcut
   #:edits (lambda (el) (if (and (many? el) (element-enabled? el)) (hasheq 'select-all (positive? (n-rows el))) (hasheq)))
   #:rows a11y-rows
-  #:active-row (lambda (el) (let ([on (heading-on el)]) (if on (heading-key on) (property el 'selected)))))
+  #:active-row (lambda (el)
+                 (define on (heading-on el))
+                 (if on (heading-key on) (property el 'selected))))
