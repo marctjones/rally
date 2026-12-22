@@ -1,0 +1,39 @@
+# rally-skia
+
+Skia for Rally: rust-skia 0.159.0 behind twelve C functions, nine that every system has and three for the Mac's GPU.
+Rally does not use it yet. It waits for the renderer interface (#364, step 4). What was measured before it was
+built is on the branch `claude/skia-trial`, in the README there.
+
+    cargo build --release      a prebuilt Skia is fetched; no C++ compiler builds it
+    cargo test --release
+    racket smoke.rkt           the built library from Racket
+
+## The interface
+
+Everything goes over as numbers: a list of f64 words, and ids for shaped text and pictures. State belongs to the
+thread that made it. A function that cannot do its work says so in its answer, and `rs_error` says why; bad input does not
+crash it. Pointers and the sizes given with them are trusted.
+
+| Function | What it does |
+|---|---|
+| `rs_font` | makes a font file's bytes known by a family name |
+| `rs_shape` | shapes a paragraph of runs, wrapped or not; gives an id and the lines. Direction 0 is left to right, 1 right to left, -1 the first letter's |
+| `rs_lines` | the lines again, for more than there was room for |
+| `rs_clusters` | the glyph clusters, for carets and selections. Only when asked |
+| `rs_forget` | lets go of shaped text or a picture |
+| `rs_image` | copies pixels in as a picture |
+| `rs_paint` | lays a display list on pixels in memory (premultiplied BGRA), whole or only the damage |
+| `rs_pdf` | writes a PDF of display lists, a page each. Its text can be searched, Arabic too |
+| `rs_error` | why the last call could not |
+| `rs_gpu_open`, `rs_gpu_paint`, `rs_gpu_close` | macOS: the same list into a Metal texture the host owns. When it cannot, `rs_paint` still can |
+
+The words of a run, a line and a cluster are at the top of `src/text.rs`; those of a display list at the top of `src/frame.rs`.
+
+## What a caller has to know
+
+- Text that is all of one colour is shaped without it, and each drawing names it. A run may have a colour of its own.
+- Glass blurs what is under it. Damage that touches glass has to take in all of the glass and three sigma around it.
+- In memory a wide blur is made at half or a quarter of the size; the tests hold it within 12 of 255 of the full one. On the
+  GPU it is made at full size. On paper there is only the tint.
+- Rounded corners cut by a clip can differ by up to 4 of 255 from the same corners drawn whole.
+- Outlines and lines are put on whole pixels as racket/draw's `'aligned` does; operation 15 turns that off.
