@@ -941,7 +941,9 @@ meanwhile. @racket[gutter] lists the columns at the left, each a name and a widt
 is called with the column and the line, counted from 1, when one is clicked. @racket[measure] is the widest a row may be,
 in digits; the text is centred then. Without @racket[wrap?] the view scrolls sideways. In a @racket[read-only?] view the
 caret and the selection work, and edits do nothing.}
-@defproc[(text-document [text string? ""] [#:extensions extensions list? '()]) editor-state?]{A document with undo.}
+@defproc[(text-document [text string? ""] [#:extensions extensions list? '()]) editor-state?]{A document with undo. A
+program's own edits are kept out of undo with @tt{add-to-history-annotation} (@tt{rally-text}): Undo then takes back what the
+person did and leaves the program's. A new @racket[text-document], for another text, starts with nothing to undo.}
 @defproc[(text-view? [v any/c]) boolean?]{Whether @racket[v] is a text view.}
 @deftogether[(@defproc[(text-view-document [view text-view?]) editor-state?]
               @defproc[(text-view-selection [view text-view?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]

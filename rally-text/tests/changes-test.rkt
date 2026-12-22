@@ -126,3 +126,23 @@
   (check-exn #rx"overlap" (lambda () (changes 6 '((2 4 "a") (3 5 "b")))))
   (check-exn #rx"changes: contract violation" (lambda () (changes 6 '((2 4)))))
   (check-exn #rx"changes-map-pos: contract violation" (lambda () (changes-map-pos c 1 #:side 'left))))
+
+(test-case "rebase: two changes of one document meet in one text, either way round (#161)"
+  (run-property "rebase" #:runs 500
+    (lambda (rng run)
+      (define s (random-text-string rng 25))
+      (define len (string-length s))
+      (define a (changes len (random-specs rng len #:touching? #t)))
+      (define b (changes len (random-specs rng len #:touching? #t)))
+      (define-values (a* b*) (changes-rebase a b))
+      (define t (string->text s))
+      ;; the oracle: at each place a's insertion, b's insertion, then the character unless either deletes it
+      (define (ins c i) (apply string-append (for/list ([r (changes-replacements c)] #:when (= (car r) i)) (caddr r))))
+      (define (del? c i) (for/or ([r (changes-replacements c)]) (and (<= (car r) i) (< i (cadr r)))))
+      (define both
+        (apply string-append
+               (for/list ([i (in-range (add1 len))])
+                 (string-append (ins a i) (ins b i) (if (or (= i len) (del? a i) (del? b i)) "" (string (string-ref s i)))))))
+      (check-equal? (text->string (changes-apply a* (changes-apply b t))) both)
+      (check-equal? (text->string (changes-apply b* (changes-apply a t))) both)))
+  (check-exn #rx"changes-rebase: .*different lengths" (lambda () (changes-rebase (changes-empty 1) (changes-empty 2)))))

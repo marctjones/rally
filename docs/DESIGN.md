@@ -701,6 +701,8 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   ones after an edit, the view moves the old ones, so a fold does not slip off its text.
 - **Two views of one text** share a signal of the document. Each has its own caret; one given a document it did not make
   maps its places through the difference between the two (`changes-between` in `rally-text`).
+- **Undo is the person's.** A change kept out of undo (a program's, or someone else's) stays when the person undoes:
+  their steps are carried through it, each when undo comes to it (`changes-rebase`, `history-map`; #161).
 - **Repainting.** The view is a relayout and a repaint boundary. Its painter reads its own properties and state only
   (#147).
 - What it does not know: grammar, document structure, Markdown styles and link opening. Those reach it as decorations
