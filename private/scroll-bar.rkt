@@ -43,8 +43,13 @@
 ;; What is held: the thumb, `grip` below its top, at `fraction` of the way; or the track, at y.
 (struct on-thumb (grip fraction))
 (struct on-track (y))
-(define (held el) (hash-ref (element-data el) 'scroll-bar #f))
 (define (hold! el v) (hash-set! (element-data el) 'scroll-bar v))
+;; A hold lasts as long as the press: an element that lost the pointer without hearing it let go (it left the
+;; tree and came back, a popup took the pointer) holds nothing.
+(define (held el)
+  (define h (hash-ref (element-data el) 'scroll-bar #f))
+  (cond [(or (not h) (has-state? el 'pressed)) h]
+        [else (hold! el #f) #f]))
 
 ;; Never less than a finger can take, never the whole track: a thumb that fills it cannot be moved.
 (define (scroll-thumb track visible total fraction)
@@ -63,7 +68,8 @@
            (hold! el (on-thumb (- y top) (/ top (max 1 (- ((scroll-bar-track bar)) len)))))]
           [else
            (hold! el (on-track y))
-           (page-on! el bar (current-inexact-milliseconds) scroll-hold-delay)])))
+           ;; the first page is now, before the element is marked as pressed
+           (page-on! el bar (on-track y) (current-inexact-milliseconds) scroll-hold-delay)])))
 
 (define (scroll-bar-move! el bar y)
   (define h (held el))
@@ -73,28 +79,30 @@
      (when place
        (define fraction (max 0 (min 1 (/ (- y (on-thumb-grip h)) (max 1 (- ((scroll-bar-track bar)) (cdr place)))))))
        (hold! el (on-thumb (on-thumb-grip h) fraction))
+       ;; the thumb is drawn where the pointer has it, which may move while what is scrolled, counted in
+       ;; whole pixels or rows, does not
+       (unless (= fraction (on-thumb-fraction h)) (invalidate! el '(paint)))
        ((scroll-bar-to-fraction! bar) fraction))
      #t]
     [(on-track? h) (hold! el (on-track y)) #t]
     [else #f]))
 
 (define (scroll-bar-release! el)
-  (define h (held el))
+  (define h (hash-ref (element-data el) 'scroll-bar #f))
   (when h
     (hold! el #f)
     (element-wake! el 0 #f))
   (on-thumb? h))
 
 ;; A press beside the thumb goes a view towards it, again and again while it is held, until the thumb is there.
-(define (page-on! el bar now wait)
-  (define h (held el))
+(define (page-on! el bar h now wait)
   (define place ((scroll-bar-place bar)))
   (when (and (on-track? h) place (element-enabled? el))
     (define y (on-track-y h))
     (define way (cond [(< y (car place)) -1] [(>= y (+ (car place) (cdr place))) 1] [else 0]))
     (unless (= way 0)
       ((scroll-bar-page! bar) way)
-      (element-wake! el wait (lambda (now) (page-on! el bar now scroll-hold-step)) #:from now))))
+      (element-wake! el wait (lambda (now) (page-on! el bar (held el) now scroll-hold-step)) #:from now))))
 
 (module+ test
   (require rackunit)

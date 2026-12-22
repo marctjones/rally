@@ -70,7 +70,7 @@
     ;; a press on the bar: the gutter is the area's own, its child is laid out beside it
     [(pointer-down)
      (cond [(and (eq? (pointer-event-button e) 'left) (hash-ref (element-data el) 'bar? #f)
-                 (>= (event-x e) (- (rect-w (element-bounds el)) scroll-bar-reach)))
+                 (>= (event-x e) (- (rect-w (element-bounds el)) gutter)))
             (scroll-bar-press! el (bar-of el) (event-y e))
             #t]
            [else #f])]

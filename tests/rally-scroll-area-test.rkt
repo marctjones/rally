@@ -6,20 +6,23 @@
          "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../controls/simple.rkt" "../elements/scroll-area.rkt"
          "../private/display-list.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
-;; A view 200 high over 100 buttons, with the pointer's calls.
+;; A view 300 by 200 over n buttons, set in from the window's corner by pad, so that the area's own
+;; coordinates are not the window's.
+(define pad 7)
 (define (setup [n 100])
   (define clicked '())
   (define kids (for/list ([i n]) (button (format "Button ~a" i) #:action (lambda () (set! clicked (cons i clicked))))))
   (define area (scroll-area #:grow 1 (apply column #:gap 2 kids)))
-  (define hl (make-headless (column area) #:width 300 #:height 200 #:theme light-theme))
+  (define hl (make-headless (column #:padding pad area) #:width (+ 300 (* 2 pad)) #:height (+ 200 (* 2 pad)) #:theme light-theme))
   (headless-frame! hl)
   (values hl area (lambda () clicked)))
-(define (pointer! hl type x y) (root-pointer! (headless-root hl) type x y) (headless-frame! hl))
+;; the pointer, in the area's coordinates
+(define (pointer! hl type x y) (root-pointer! (headless-root hl) type (+ x pad) (+ y pad)) (headless-frame! hl))
 (define (content-height area) (size-h (element-size (car (element-children area)))))
 (define (end area) (- (content-height area) 200))
 ;; the thumb as drawn: its top and bottom
 (define (thumb area)
-  (define op (for/first ([op (in-list (element-display-list area))] #:when (eq? (car op) 'fill-rounded-rect)) op))
+  (define op (for/first ([op (in-list (element-kept-display-list area))] #:when (eq? (car op) 'fill-rounded-rect)) op))
   (and op (cons (list-ref op 3) (+ (list-ref op 3) (list-ref op 5)))))
 
 (test-case "dragging the thumb scrolls, a little for a little, to the end and back, and lets go"
@@ -90,7 +93,39 @@
 
 (test-case "a press on the content is the content's, and the wheel still scrolls"
   (define-values (hl area clicked) (setup))
-  (headless-click! hl 40 10)
+  (headless-click! hl (+ pad 40) (+ pad 10))
   (check-equal? (clicked) '(0))
-  (root-pointer! (headless-root hl) 'wheel 40 40 #:dy 3) (headless-frame! hl)
+  (root-pointer! (headless-root hl) 'wheel (+ pad 40) (+ pad 40) #:dy 3) (headless-frame! hl)
   (check-equal? (scroll-area-offset area) 48))
+
+(test-case "content a few pixels too tall: the thumb follows each step of the pointer, and what is on screen is what is drawn"
+  ;; 5 px more than the view: the thumb has 20 px to travel, so most steps of the pointer move no content
+  (define area (scroll-area #:grow 1 (column #:height 205 (button "One"))))
+  (define hl (make-headless (column #:padding pad area) #:width (+ 300 (* 2 pad)) #:height (+ 200 (* 2 pad)) #:theme light-theme))
+  (headless-frame! hl)
+  (define over (end area))
+  (check-= over 5 0)
+  (pointer! hl 'pointer-down 295 4)
+  (define-values (stale compared)
+    (call-with-replay-check
+     (lambda ()
+       (define tops (for/list ([y (in-range 4 30)]) (pointer! hl 'pointer-move 295 y) (car (thumb area))))
+       (check-equal? tops (sort tops <))
+       (check-true (> (length (remove-duplicates tops)) (* 2 over)) "the thumb moved more often than the content could"))))
+  (check-equal? stale '())
+  (check-true (> compared 0))
+  (check-equal? (scroll-area-offset area) 5)
+  (pointer! hl 'pointer-up 295 30)
+  (check-false (root-next-deadline (headless-root hl))))
+
+(test-case "a hold does not outlive its press: when the pointer is lost, the thumb goes with the content again"
+  (define-values (hl area clicked) (setup))
+  (pointer! hl 'pointer-down 295 6)
+  (pointer! hl 'pointer-move 295 60)
+  (define held-at (scroll-area-offset area))
+  (check-true (> held-at 0))
+  (remove-state! area 'pressed)                 ; as when a popup takes the pointer: no pointer-up is heard
+  (scroll-area-scroll-to! area 0) (headless-frame! hl)
+  (check-= (car (thumb area)) 2 0.01 "at the top, with the content")
+  (pointer! hl 'pointer-move 295 150)
+  (check-equal? (scroll-area-offset area) 0 "and the pointer moves nothing"))
