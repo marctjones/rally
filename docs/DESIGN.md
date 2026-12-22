@@ -275,7 +275,11 @@ An element is attached while a root holds its tree, as the window's tree or as a
 
 **Layout** (`layout.rkt`): single-pass box constraints. A parent calls `layout-child!` with constraints, gets a
 size, and calls `place-child!`; edges, not sizes, are rounded to device pixels. A cached, side-effect-free
-`intrinsic-size` serves auto tracks and leaves. Panels: `row` and `column` (one element type, `stack`, with gaps
+`intrinsic-size` serves auto tracks and leaves. Height for a width is what `layout-child!` answers under a
+bounded width. An element that can be narrower than its natural width says how narrow (`#:min-content`,
+`min-content-width`), and what would hand out more room than it has takes width back from those: a row whose
+children do not fit, a grid's auto columns, and a scroll area that goes both ways (#217). A wrapping label is the
+one built-in that has a minimum; a wrapping panel would be another (#216). Panels: `row` and `column` (one element type, `stack`, with gaps
 and `grow`; start and end, so `'rtl` reverses a row) and `grid` (pixel, auto and fractional tracks).
 
 **Themes and element styles** (`theme.rkt`, `style.rkt`, `theme/`): a theme is an immutable value of colour
@@ -597,6 +601,13 @@ pump is a Racket thread that does nothing but dispatch, the OS is asked to call 
 on Cocoa, a window timer on Windows), and that callback leaves atomic mode and lets the other threads run. Only the pump waits on top of native
 frames, so they unwind in order. A resize callback queues the new size and gives turns until the driver has presented a
 frame of it, at most 100 ms. No callback runs a frame or application code (#155).
+
+This depends on Racket CS beyond its documentation, which says that a callback runs in atomic mode and that `start-atomic` and
+`end-atomic` nest, not that a callback may end the atomic mode it was entered in. `tests/rally-turns-test.rkt` holds each Racket
+to it on every OS, with no window: 600 turns from callbacks under a C function and 600 under the OS's own loop, while other
+threads sleep, collect, raise and are called back. Tried: Racket CS 9.3 on macOS (arm64), which passes; not yet on Windows or
+Linux, nor on another version. Run it before moving to a new Racket. There is no second way to fall back to: if it fails, the
+hosts have to change (#155 describes the documented alternative).
 
 Two threads therefore make AppKit calls, though never at the same moment. What must be seen whole by the other
 (an autorelease pool, a present, an accessibility update) is atomic: `with-autorelease`.

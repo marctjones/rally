@@ -284,6 +284,7 @@ layout or input, is defined with @racket[define-element]; do that when no compos
 @defform[(define-element name option ...)
          #:grammar ([option (code:line #:properties properties-expr) (code:line #:content property-name)
                             (code:line #:intrinsic (el . -> . size)) (code:line #:layout (el bc . -> . size))
+                            (code:line #:min-content (el . -> . (or/c #f width)))
                             (code:line #:paint (el g w h . -> . any)) (code:line #:hit (el x y . -> . boolean))
                             (code:line #:on-event (el event . -> . boolean))
                             (code:line #:focusable? boolean-or-proc) (code:line #:states (el . -> . symbols))
@@ -311,6 +312,10 @@ style changes, after its layout runs, after @racket[(invalidate! el '(paint))], 
 an element above it runs. A painter may therefore draw from its element's properties, states and style
 and from those of the elements above it. When it draws from anything else (a child's state, a value kept
 outside the tree), the code that changes that must call @racket[invalidate!] on the element.
+
+@racket[#:min-content] is for an element that can be narrower than its natural width, as a text that wraps is: the
+narrowest it can be without cutting anything, or @racket[#f]. A panel passes its children's up. See
+@racket[min-content-width].
 
 @racket[#:cursor] gives the pointer's shape at a point, a @racket[cursor/c], or @racket[#f] to leave it to the container.
 While the element is pressed it is asked wherever the pointer has got to.
@@ -1030,6 +1035,12 @@ element's own coordinates. Its edges are moved to whole device pixels.}
 @defproc[(intrinsic-size [el element?]) size?]{The size @racket[el] would have with all the room it wants. It is what a type's
 @racket[#:intrinsic] hook gives, within the element's own @racket[#:width], @racket[#:height] and least sizes, and is kept
 until something in @racket[el] changes.}
+@defproc[(min-content-width [el element?]) (or/c #f (>=/c 0))]{How narrow @racket[el] can be without cutting anything,
+when that is less than its natural width: a text that wraps, or a panel that holds one. @racket[#f] when @racket[el]
+is as narrow as it gets, or was given a @racket[#:width]. A row whose children do not fit, and a grid's
+@racket[auto] columns, take width back from the children that have one, in proportion to what each can give up; a
+scroll area that scrolls both ways lays its content out at its own width, or at this minimum when that is more. An
+element answers how tall it is for a width where it always has, in @racket[layout-child!] under that width.}
 @defproc[(relayout! [el element?]) boolean?]{For a host: lays out a @tech{relayout boundary} where it stands, under the
 constraints it had. The result is whether it kept its size; if not, its parent must be laid out.}
 
@@ -1080,7 +1091,15 @@ that compose them.
 @constructor-entry[(rally/elements/text text) #:content (text) ([content (or/c string? signal?)])
                    element?]{A line or paragraph of text, in the
 element style's font and colour. Accepts every common property. Given more width than its text needs, it draws at the
-start edge: the left, or the right where its @racket[#:direction] is @racket['rtl].}
+start edge: the left, or the right where its @racket[#:direction] is @racket['rtl].
+
+A label is one line, cut with an ellipsis, unless @racket[#:wrap?] is true: then it goes over as many lines as its
+width needs and keeps the line breaks it has. It goes no narrower than its longest word. Lines that do not fit in a
+height it was given are not drawn.}
+@examples[#:eval ev #:label "A paragraph that follows the window's width:"
+(define note (text "A paragraph in a dialog goes onto as many lines as its width needs." #:wrap? #t))
+(define narrow (make-headless (column note) #:width 160 #:height 120 #:theme light-theme))
+(> (rect-h (element-bounds note)) 40)]
 @deftogether[(@defproc[(text? [v any/c]) boolean?] @defthing[text-type element-type?])]{Whether @racket[v] is such an
 element, and its type. The @racket[text?] of @racketmodname[rally/rally-text/main] is another: an editor's text.}
 @defproc[(draw-text* [g gfx?] [w real?] [h real?] [s string?] [look (and/c hash? immutable?)]
@@ -1273,7 +1292,9 @@ kept
 @racket[text-commands] or a procedure, as its key would. The result is @racket[#f] when the command had nothing to do
 here.}
 @defproc[(text-view-dispatch! [view text-view?] [tr transaction?]) any]{Applies a transaction made from
-@racket[(text-view-document view)], as an edit of this view's.}
+@racket[(text-view-document view)], as an edit of this view's. When it sets a selection, the caret goes there and is
+scrolled into sight. When it sets none, as an edit by a program should not, the caret and the scroll stay with the
+characters they were at, and so they do when that edit is undone.}
 
 @subsection[#:tag "text-decorations"]{Decorating a text}
 @defmodule[rally/text-decoration]
