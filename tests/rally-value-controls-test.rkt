@@ -162,7 +162,7 @@
   (parameterize ([current-clipboard own])
     (text-field-select-all! f)
     (for ([k "cx"]) (headless-key! hl k #:mods (list (shortcut-mod)))))
-  (define kept (let ([got #f]) ((clipboard-read own) (lambda (s) (set! got s))) got))
+  (define kept (let ([got #f]) ((clipboard-read own) '(text) (lambda (form s) (set! got s))) got))
   (check-equal? kept "before") (check-equal? (text-field-value f) "my secret"))
 
 (test-case "password: a key that goes by word goes to the end, so it does not show where words are"

@@ -146,7 +146,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | Layer | What | Modules |
 | --- | --- | --- |
 | 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt` |
-| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, what a text's decorations say (section 11, C2), and what a host service is | `property.rkt`, `drag.rkt`, `host/service.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
+| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, what a text's decorations say (section 11, C2), and what a host service is | `property.rkt`, `drag.rkt`, `host/service.rkt`, `clipboard.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `describe.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/description-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/dialog.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
@@ -836,9 +836,12 @@ the default is the native host of the OS. Only the chosen host's modules are ins
   while the window is maximized or full screen until it goes back, so no host has to (#300).
 - The loop: `wait-for-windows`, `run-host-step!`, `call-soon`, `call-now`, `call-after` (returns a cancel thunk),
   `current-event-wrapper` (an application wraps every event, timer and tick: Rackmac runs them as commands).
-- The clipboard elements copy to (`current-clipboard`, `input.rkt`) is the backend's once the driver has started it, and
-  in memory in a tree with no window. One a program sets itself wins. A paste does not wait for it: elements ask with `call-with-clipboard-text`, and a
-  backend answers when the system does (`request-clipboard-text!`, #61). Nothing reads it by waiting: a program asks with `request-clipboard-text`, and `current-clipboard` holds a `clipboard` struct whose read takes a continuation.
+- The clipboard (`clipboard.rkt`, #43): what is copied is a `clip`, one immutable value with the same content in several forms
+  (`'text 'html 'rtf 'picture 'files`, or a program's own type), and a reader asks for the forms it understands, best first
+  (`set-clipboard!`, `request-clipboard`, `request-clipboard-forms`). A part's value may be a procedure, called only when the
+  form is wanted. A `clipboard` is three procedures that never wait (#61) and is a host service: `current-clipboard` is the
+  backend's once the driver has started it, and in memory in a tree with no window; one a program sets itself wins. macOS
+  has every form; GTK and Win32 plain text so far.
 - Services: `set-menu-bar!` (native on macOS, drawn elsewhere), `request-clipboard-text`, `set-clipboard-text!`,
   `choose-file`, `ask-choice`, `wait-for-answer`, `system-appearance`. Headless answers come from parameters such
   as `current-file-choice` and `current-choice-answer`.
@@ -1225,6 +1228,10 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   Mac, in a Cocoa window of 1000 by 700 at scale 2, from the key to the frame handed to the window system: 3 ms in a
   page of prose and in 60,000 lines, 6 ms with the text shown twice, 7 ms with 1,000 styled ranges in view, 9 ms in one
   line of 100,000 characters (medians, 2026-12-21). GTK and Windows are still to be run.
+- **Where a position is, and drawing over the text** (#351). `text-view-position-rect`, `text-view-range-rects` and
+  `text-view-position-at` answer from the rows in view, in the view's coordinates, with document positions even while an
+  input method composes; a position in a fold or out of view has no rectangle. `#:overlay` is a painter the view runs as
+  its type's `#:paint-over`, so it is recorded with the view's own painting and is drawn again whenever that is.
 
 ### C2. Undo by source (#203)
 
@@ -1268,8 +1275,14 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   the undo itself 3 to 4 ms. After that undo the next is worked out from the start, once, in 2 ms.
   A program's change in the background takes 0.03 to 0.05 ms, also in 3,000 separate places; the undo past those takes 17 ms,
   and 48 ms with 1,000 links.
-- After the first stable release: any older step, with the steps that build on it (#204; a history list shows them, then
-  undoes them together); lists, keyed values, whole values and dock layouts (#205); the history list element (#206).
+- **Any older step** can be undone (`history-undo-at`, #204). `history-undo-plan` says first what would go. What takes the
+  step back is carried through the later steps, and each is asked whether it builds on that (`change-depends?`): it
+  deletes or edits what the step put in, or removes the place where it took something out. One that does is taken back
+  too, so one pass finds the indirect ones, and gives the change. Only what a program declares (`#:relies-on`) is
+  stored. The dependents go too (`'with`, for a history list), stay (`'only`), or stop it (`'refuse`, the default, for a
+  program). A text property builds on a step when it is set only on what that typed, or over the same property it set.
+  The time past 10,000 later steps has not been measured (budget 16 ms).
+- Next: lists, keyed values, whole values and dock layouts (#205); the history list element (#206).
 
 ### C2. The dock (#124, as amended)
 
