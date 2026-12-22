@@ -55,7 +55,7 @@
                             [kind 'text #:contract (or/c 'text 'number 'check 'choice)]
                             [choices '() #:contract (listof choice-pair/c)])
                 ;; procedures that answer, which no event's id can stand for
-                '(format parse validate on-problem on-step range))
+                '(format parse validate on-problem on-step range on-edit suggestions))
    ;; (sorting by a heading, rally #219, and choosing several rows, rally #218, are not in the data views yet:
    ;; rally #291)
    'list (kind list-view-type 'items #f list-own '(source columns sorted on-sort selection selected-keys on-select-keys))

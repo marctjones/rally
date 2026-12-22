@@ -259,4 +259,6 @@
 (define (accessibility-focus-id el)
   (and el
        (let* ([f (element-type-active-row (element-type el))] [k (and f (f el))])
-         (if k (virtual-id el k) (element-id el)))))
+         (cond [(focus-in? k) (accessibility-focus-id (focus-in-element k))]
+               [k (virtual-id el k)]
+               [else (element-id el)]))))

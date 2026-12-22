@@ -151,7 +151,7 @@
 ;; ---- a password -------------------------------------------------------------------------------------
 
 (test-case "password: dots are drawn and told, and it cannot be copied"
-  (define kept "before")
+  (define own (memory-clipboard "before"))
   (define f (text-field "" #:name "Password" #:obscured? #t)) (define hl (open f)) (focus! hl f)
   (for ([c "my secret"]) (headless-key! hl c))
   (check-equal? (text-field-value f) "my secret")
@@ -159,9 +159,10 @@
   (check-equal? (accessibility-node-value n) (make-string 9 #\u2022))
   (check-not-false (memq 'protected (accessibility-node-states n)))
   (check-equal? (hash-ref (root-edits (headless-root hl)) 'copy) #f)
-  (parameterize ([current-clipboard (case-lambda [() kept] [(s) (set! kept s)])])
+  (parameterize ([current-clipboard own])
     (text-field-select-all! f)
     (for ([k "cx"]) (headless-key! hl k #:mods (list (shortcut-mod)))))
+  (define kept (let ([got #f]) ((clipboard-read own) (lambda (s) (set! got s))) got))
   (check-equal? kept "before") (check-equal? (text-field-value f) "my secret"))
 
 (test-case "password: a key that goes by word goes to the end, so it does not show where words are"

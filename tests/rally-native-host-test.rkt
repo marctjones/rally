@@ -7,9 +7,9 @@
          "../action.rkt" "../signal.rkt" "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../accessibility-bridge.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt"
          "../elements/image.rkt" "../elements/split-pane.rkt"
-         (only-in "../input.rkt" shortcut-mod current-clipboard) (only-in "../rally-text/state.rkt" editor-state-string)
+         (only-in "../input.rkt" shortcut-mod current-clipboard memory-clipboard) (only-in "../rally-text/state.rkt" editor-state-string)
          "../theme/default.rkt"
-         "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt")
+         "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/placement.rkt" "../host/native/test-backend.rkt")
 
 (define (fixture #:scale [scale 1] #:follow? [follow? #f])
   (define-values (b ctl) (make-test-backend #:scale scale))
@@ -263,6 +263,9 @@
   (native-host-step! b #:timeout 2)
   (check-equal? ran '(from-thread)))
 
+;; the test backend answers at once
+(define (clipboard-of b) (define got 'none) (native-request-clipboard-text b (lambda (s) (set! got s))) got)
+
 (test-case "copy and paste in a text field and a text view go through the backend's clipboard (#184)"
   (define-values (b ctl) (make-test-backend))
   (define field (text-field "from a field"))
@@ -274,22 +277,22 @@
     (ctl 'post! (host-key h 'key-down key (list (shortcut-mod)))) (drain! b))
   (drain! b)
   (press! field #\a) (press! field #\c)
-  (check-equal? (native-clipboard-text b) "from a field")
+  (check-equal? (clipboard-of b) "from a field")
   (press! view #\a) (press! view #\c)
-  (check-equal? (native-clipboard-text b) "from a view")
+  (check-equal? (clipboard-of b) "from a view")
   (native-set-clipboard-text! b "from another program")
   (press! field #\a) (press! field #\v)
   (check-equal? (text-field-value field) "from another program")
   (press! view #\a) (press! view #\v)
   (check-equal? (editor-state-string (text-view-document view)) "from another program")
-  (parameterize ([current-clipboard (case-lambda [() "the program's own"] [(s) (void)])])
+  (parameterize ([current-clipboard (memory-clipboard "the program's own")])
     (press! field #\a) (press! field #\v)
     (check-equal? (text-field-value field) "the program's own")))
 
 (test-case "the clipboard and file dialogs go through the backend"
   (define-values (b ctl nw ok field pressed) (fixture))
   (native-set-clipboard-text! b "copied")
-  (check-equal? (native-clipboard-text b) "copied")
+  (check-equal? (clipboard-of b) "copied")
   (define got 'none)
   (parameterize ([current-file-choice (lambda (mode title dir name filters multiple?)
                                         (and (eq? mode 'save) (list (string-append "/tmp/" name))))])
@@ -312,7 +315,7 @@
   (check-equal? got '(("/tmp/a.md") 1)))
 
 (test-case "the displays, and full screen on one of them: the root takes the display's size, and back"
-  (define two (list (host-screen 0 0 1440 900 2) (host-screen 1440 0 1920 1080 1)))
+  (define two (list (host-screen 0 0 1440 900 2 (rect 0 25 1440 875)) (host-screen 1440 0 1920 1080 1 (rect 0 0 1920 1080))))
   (define-values (b ctl) (make-test-backend #:screens two))
   (check-equal? (native-screens b) two)
   (define nw (open-native-window b (column (button "OK")) #:width 400 #:height 300 #:theme light-theme))
@@ -327,3 +330,119 @@
   (drain! b)
   (check-false (ctl 'fullscreen h))
   (check-equal? (root-size) '(400 300)))
+
+;; ---- where windows are, and windows that belong to another (#252) ---------------------------------------
+
+(define displays (list (host-screen 0 0 1440 900 2 (rect 0 25 1440 875)) (host-screen 1440 0 1920 1080 1 (rect 0 0 1920 1080))))
+(define (plain) (column (button "OK")))
+(define (corner p) (list (placement-x p) (placement-y p)))
+
+(test-case "a window opens where another was, on the same display, or on the main one when that is gone"
+  (define-values (b ctl) (make-test-backend #:screens displays))
+  (define nw (open-native-window b (plain) #:width 400 #:height 300 #:x 100 #:y 50 #:screen 1))
+  (define h (native-window-handle nw))
+  (check-equal? (native-window-placement nw) (placement (rect 1440 0 1920 1080) 100 50 400 300 'normal))
+  (ctl 'move! h 1500 700)
+  (ctl 'resize! h 420 310)
+  (define p (datum->placement (placement->datum (native-window-placement nw))))
+  (define again (open-native-window b (plain) #:width 10 #:height 10 #:x 0 #:y 0 #:placement p))
+  (check-equal? (native-window-placement again) (placement (rect 1440 0 1920 1080) 1500 700 420 310 'normal))
+  (define-values (b1 _ctl) (make-test-backend))
+  (define moved (open-native-window b1 (plain) #:placement p))
+  (check-equal? (native-window-placement moved) (placement (rect 0 0 1440 900) 1020 590 420 310 'normal) "brought in"))
+
+(test-case "a maximized or full-screen window opens so again, and goes back to its place"
+  (define-values (b ctl) (make-test-backend #:screens displays))
+  (define nw (open-native-window b (plain) #:width 400 #:height 300 #:x 100 #:y 50))
+  (define h (native-window-handle nw))
+  (define (reopened)
+    (define w (open-native-window b (plain) #:placement (native-window-placement nw)))
+    (drain! b)
+    w)
+  (define (size w) (call-with-values (lambda () ((backend-window-size b) (native-window-handle w))) list))
+  (ctl 'maximize! h #t)
+  (define large (reopened))
+  (check-equal? (placement-state (native-window-placement large)) 'maximized)
+  (check-equal? (size large) '(1440 875))
+  (ctl 'maximize! (native-window-handle large) #f)
+  (check-equal? (native-window-placement large) (placement (rect 0 0 1440 900) 100 50 400 300 'normal))
+  (check-equal? (size large) '(400 300))
+  ((backend-window-set-fullscreen! b) h 0)
+  (define full (reopened))
+  (check-equal? (native-window-placement full) (placement (rect 0 0 1440 900) 100 50 400 300 'fullscreen))
+  (check-equal? (size full) '(1440 900)))
+
+(test-case "a window's smallest size holds, and the options reach the system"
+  (define-values (b ctl) (make-test-backend))
+  (define nw (open-native-window b (plain) #:width 400 #:height 300 #:min-width 200 #:min-height 100 #:resizable? #f))
+  (define h (native-window-handle nw))
+  (ctl 'resize! h 50 50)
+  (define-values (w ht) ((backend-window-size b) h))
+  (check-equal? (list w ht) '(200 100))
+  (check-false (window-options-resizable? (ctl 'options h))))
+
+(test-case "what cannot be is refused"
+  (define-values (b ctl) (make-test-backend))
+  (check-exn #rx"needs an owner" (lambda () (open-native-window b (plain) #:modal? #t)))
+  (check-exn #rx"no display" (lambda () (open-native-window b (plain) #:screen 1)))
+  (define nw (open-native-window b (plain)))
+  (native-window-close! nw)
+  (check-exn #rx"owner is closed" (lambda () (open-native-window b (plain) #:owner nw)))
+  (check-exn #rx"window is closed" (lambda () (native-window-placement nw))))
+
+(test-case "an owned window opens over its owner's middle, and closes with it, told so while it is still there"
+  (define-values (b ctl) (make-test-backend #:screens displays))
+  (define said '())
+  (define ((says who)) (set! said (cons who said)))
+  (define nw (open-native-window b (plain) #:width 400 #:height 300 #:x 100 #:y 50 #:screen 1 #:on-close (says 'owner)))
+  (define places #f)
+  (define find (open-native-window b (plain) #:width 200 #:height 100 #:owner nw
+                                   #:on-close (lambda () (set! places (corner (native-window-placement find))) ((says 'find)))))
+  (define inner (open-native-window b (plain) #:width 100 #:height 50 #:owner find #:on-close (says 'inner)))
+  (check-eq? (window-options-owner (ctl 'options (native-window-handle find))) (native-window-handle nw))
+  (ctl 'close! (native-window-handle nw))
+  (drain! b)
+  (check-equal? (reverse said) '(owner find inner))
+  (check-equal? places '(200 150))
+  (check-equal? (ctl 'windows) '())
+  (check-equal? (open-windows b) '()))
+
+(test-case "a window waits for its modal one: no input, no closing, and asking for it brings the modal one forward"
+  (define-values (b ctl nw ok field pressed) (fixture))
+  (define h (native-window-handle nw))
+  (drain! b)
+  (define-values (x y) (centre ok))
+  (define (click!)
+    (ctl 'post! (host-pointer h 'pointer-down x y 'left 1 '()))
+    (ctl 'post! (host-pointer h 'pointer-up x y 'left 1 '()))
+    (drain! b))
+  (root-focus! (native-window-root nw) field)
+  ;; pressed when the modal window opens: the press ends, and is no click
+  (ctl 'post! (host-pointer h 'pointer-down x y 'left 1 '()))
+  (drain! b)
+  (define modal (open-native-window b (plain) #:width 100 #:height 50 #:owner nw #:modal? #t))
+  (define other (open-native-window b (plain) #:width 100 #:height 50))
+  (define (front) (ctl 'front))
+  (ctl 'post! (host-pointer h 'pointer-up x y 'left 1 '()))
+  (drain! b)
+  (check-equal? (pressed) 0)
+  (check-eq? (front) (native-window-handle other) "a release asks for nothing")
+  (click!)
+  (check-equal? (pressed) 0)
+  (check-eq? (front) (native-window-handle modal))
+  (for ([ask (in-list (list (host-key h 'key-down #\a '()) (host-close h) (host-focus h #t)))])
+    (native-window-to-front! other)
+    (ctl 'post! ask)
+    (drain! b)
+    (check-eq? (front) (native-window-handle modal) (format "~s" ask)))
+  (check-equal? (text-field-value field) "")
+  (check-not-false (memq nw (open-windows b)))
+  ;; a modal window over the modal one: both wait for that
+  (define inner (open-native-window b (plain) #:width 50 #:height 50 #:owner modal #:modal? #t))
+  (native-window-to-front! other)
+  (click!)
+  (check-eq? (front) (native-window-handle inner))
+  (native-window-close! modal)
+  (check-false (memq inner (open-windows b)))
+  (click!)
+  (check-equal? (pressed) 1 "and then the owner is itself again"))

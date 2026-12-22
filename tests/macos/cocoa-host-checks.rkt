@@ -334,7 +334,7 @@
   (define before (text-field-value name))
   (perform-menu-command! "select-all") (perform-menu-command! "cut") (settle)
   (check-equal? (list (text-field-value other) (text-field-value name) ran) (list "" before '()))
-  (check-equal? (clipboard-text) "second")
+  (check-equal? (wait-for-answer request-clipboard-text) "second")
   (window-close! w3) (settle)
   (perform-menu-command! "Plain") (settle)
   (check-equal? ran '(plain)))
@@ -363,7 +363,7 @@
 
 (test-case "the clipboard is NSPasteboard's; the appearance is NSApp's"
   (set-clipboard-text! "rally on cocoa")
-  (check-equal? (clipboard-text) "rally on cocoa")
+  (check-equal? (wait-for-answer request-clipboard-text) "rally on cocoa")
   ;; and it is what a field copies to and pastes from (#184)
   (define held (text-field-value name))
   (define (command! s code) (type! s code #:flags (arithmetic-shift 1 20)))
@@ -371,7 +371,7 @@
   (command! "a" 0) (command! "v" 9)
   (check-equal? (text-field-value name) "rally on cocoa")
   (type! "!" 18) (command! "a" 0) (command! "c" 8)
-  (check-equal? (clipboard-text) "rally on cocoa!")
+  (check-equal? (wait-for-answer request-clipboard-text) "rally on cocoa!")
   (set-text-field-value! name held)
   (check-not-false (memq (system-appearance) '(light dark))))
 
@@ -455,6 +455,51 @@
   (check-true (window-closed? w))
   (printf "cocoa host: ~a frames, median ~a ms\n" (length (native-window-frame-times w))
           (let ([l (sort (native-window-frame-times w) <)]) (if (null? l) 0 (list-ref l (quotient (length l) 2))))))
+
+(test-case "AppKit is told what a window is allowed, and which window it belongs to (#252)"
+  (define owner (open-window (column (text "owner")) #:title "Rally owner" #:width 400 #:height 300 #:x 400 #:y 90 #:theme light-theme))
+  (define find (open-window (column (text "find")) #:title "Rally owned" #:width 200 #:height 100 #:theme light-theme
+                            #:owner owner #:min-width 150 #:min-height 80 #:resizable? #f))
+  (define (ns w) (nswin-of (native-window-handle w)))
+  (define least (tell #:type (from "ffi.rkt" '_NSSize) (ns find) contentMinSize))
+  (settle)
+  (check-equal? (NSSize-width least) 150.0)
+  (check-true (ptr-equal? (tell (ns find) parentWindow) (ns owner)))
+  (check-equal? (bitwise-and 14 (tell #:type _NSUInteger (ns find) styleMask)) 2 "a close box, and neither of the others")
+  (check-equal? (placement-state (window-placement find)) 'normal)
+  ;; over its owner's middle, and it goes along when the owner is moved
+  (define-values (o f) (values (window-placement owner) (window-placement find)))
+  (check-= (- (placement-x f) (placement-x o)) 100 1)
+  (tellv (ns owner) setFrameOrigin: #:type _NSPoint (make-NSPoint 300.0 300.0))
+  (settle)
+  (define-values (o1 f1) (values (window-placement owner) (window-placement find)))
+  (check-false (= (placement-x o1) (placement-x o)))
+  (check-= (- (placement-x f1) (placement-x o1)) (- (placement-x f) (placement-x o)) 1)
+  (check-= (- (placement-y f1) (placement-y o1)) (- (placement-y f) (placement-y o)) 1)
+  (window-close! owner)
+  (check-true (window-closed? find)))
+
+(test-case "a window that is zoomed keeps the place it goes back to, and goes back there (#252)"
+  (define w (open-window (column (text "zoom")) #:title "Rally zoom" #:width 400 #:height 300 #:x 400 #:y 90 #:theme light-theme))
+  (settle)
+  (define before (window-placement w))
+  (define ns (nswin-of (native-window-handle w)))
+  (tellv ns zoom: #f)
+  (settle)
+  (check-equal? (window-placement w) (struct-copy placement before [state 'maximized]))
+  (tellv ns zoom: #f)
+  (settle)
+  (check-equal? (window-placement w) before)
+  (window-close! w)
+  ;; opened zoomed, it goes back to that place too
+  (define again (open-window (column (text "zoom")) #:title "Rally zoom" #:theme light-theme
+                             #:placement (struct-copy placement before [state 'maximized])))
+  (settle)
+  (check-equal? (placement-state (window-placement again)) 'maximized)
+  (tellv (nswin-of (native-window-handle again)) zoom: #f)
+  (settle)
+  (check-equal? (window-placement again) before)
+  (window-close! again))
 
 (define in-atomic-mode? (dynamic-require 'ffi/unsafe/atomic 'in-atomic-mode?))
 ;; Mouse events in a window's own coordinates, put in AppKit's queue as the window server puts them, so the loop
