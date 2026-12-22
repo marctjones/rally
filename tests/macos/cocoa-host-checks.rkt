@@ -6,15 +6,17 @@
 ;; typing Japanese with the system's input method) is listed in the findings for rally #52.
 (require rackunit racket/class racket/draw racket/list ffi/unsafe ffi/unsafe/objc
          "../../geom.rkt" "../../element.rkt" "../../signal.rkt" "../../layout.rkt" "../../root.rkt" "../../action.rkt" "../../menu-bar.rkt"
-         "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../elements/text-field.rkt" "../../elements/slider.rkt" "../../elements/progress.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt"
+         "../../controls/simple.rkt" "../../controls/toolbar.rkt" "../../drag.rkt" "../../elements/text.rkt" "../../elements/text-field.rkt" "../../elements/slider.rkt" "../../elements/progress.rkt" "../../elements/text-view.rkt" (only-in "../../text-lib.rkt" editor-state-string decoration-set) (only-in "../../text-decoration.rkt" virtual-text) "../../theme/default.rkt" "../../system-look.rkt" (only-in "../../theme.rkt" theme-axis)
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-ask-choice! native-window-handle native-window-frame-times open-windows)
-         "../host-contract.rkt" "../../host/native/backend.rkt")
+         "../on-screen.rkt" "../host-contract.rkt" "../../host/native/backend.rkt")
 
+(import-class NSApplication NSAppearance NSNotificationCenter NSWorkspace)
 (define cocoa (build-path (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d)
                           'up 'up "host" "cocoa"))
 (define (from file name) (dynamic-require (build-path cocoa file) name))
 
+(unless (on-screen? "the Cocoa host's checks") (exit 0))
 (check-eq? (current-host) 'cocoa "RALLY_HOST=cocoa selects the Cocoa host")
 
 (define _NSPoint (from "ffi.rkt" '_NSPoint))
@@ -389,7 +391,30 @@
   (type! "!" 18) (command! "a" 0) (command! "c" 8)
   (check-equal? (wait-for-answer request-clipboard-text) "rally on cocoa!")
   (set-text-field-value! name held)
-  (check-not-false (memq (system-appearance) '(light dark))))
+  (check-regexp-match #px"^#[0-9A-F]{6}$" (system-look-accent (system-appearance)) "the accent NSColor answers"))
+
+(test-case "a window that follows the desktop is told of NSApp's appearance as it changes, and of nothing when nothing did"
+  (define looks '())       ; what it was told, newest first
+  (define w2 (open-window (column (text "follows")) #:width 200 #:height 100
+                          #:follow-appearance (lambda (look) (set! looks (cons look looks)) (system-theme look))))
+  (define (scheme) (theme-axis (element-theme (root-element (window-root w2))) 'scheme))
+  (define (appear! name)
+    (tellv (tell NSApplication sharedApplication) setAppearance:
+           (and name (tell NSAppearance appearanceNamed: #:type _NSString name)))
+    (for ([_ (in-range 5)]) (run-host-step! #:timeout 0.02))
+    (list (system-look-scheme (system-appearance)) (scheme)))
+  (unless (system-look-high-contrast? (system-appearance))
+    (check-equal? (appear! "NSAppearanceNameDarkAqua") '(dark dark))
+    (check-equal? (appear! "NSAppearanceNameAqua") '(light light))
+    ;; an unchanged look is no event
+    (set! looks '())
+    (tellv (tell NSNotificationCenter defaultCenter) postNotificationName: #:type _NSString "NSSystemColorsDidChangeNotification" object: #f)
+    (tellv (tell (tell NSWorkspace sharedWorkspace) notificationCenter)
+           postNotificationName: #:type _NSString "NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification" object: #f)
+    (for ([_ (in-range 5)]) (run-host-step! #:timeout 0.02))
+    (check-equal? looks '()))
+  (appear! #f)
+  (window-close! w2))
 
 (test-case "a panel's file types come from the filters' *.ext globs"
   (define-values (exts any?) ((from "panels.rkt" 'filter-extensions) '(("Text" ("*.md" "*.txt")) ("All" ("*.*")))))
@@ -427,7 +452,7 @@
                                             #:detail "Your changes will be lost." #:default 0)))
                 1))
 
-(import-class NSButton NSApplication)
+(import-class NSButton)
 (define (press-alert-button! alert-window title)
   (let look ([v (tell alert-window contentView)])
     (define kids (tell v subviews))
@@ -786,3 +811,123 @@
   (check-false (changed? (content 0 '("one\n" "two\n")) (content 4 '("two\n" "three\n"))) "scrolled")
   (check-false (changed? (content 0 '("one two\n")) (content 0 '("one " "two\n"))) "wrapped anew")
   (check-true (changed? (content 0 '("one\n" "two\n")) (content 4 '("twa\n" "three\n")))))
+
+;; ---- drag and drop (#16) -----------------------------------------------------------------------------------
+;; What AppKit gives a view under a drag is an object with these methods, so one of our own stands for it, with a
+;; pasteboard of its own: the person's clipboard and pointer are left alone. A person must still drag by hand between
+;; Rally and another application, and between two Rally windows.
+(import-class NSObject)
+(define-objc-class RallyCheckDrag NSObject
+  [source pasteboard at operations]
+  [-a _pointer (draggingSource) source]
+  [-a _id (draggingPasteboard) pasteboard]
+  [-a _NSPoint (draggingLocation) at]
+  [-a _NSUInteger (draggingSourceOperationMask) operations])
+
+(test-case "a dragging pasteboard holds text and files, as Rally writes and reads them"
+  (define-values (drag-items pasteboard-data) (values (from "drag.rkt" 'drag-items) (from "drag.rkt" 'pasteboard-data)))
+  (define (there-and-back data)
+    (define pb (tell (objc_lookUpClass "NSPasteboard") pasteboardWithUniqueName))
+    (tellv pb clearContents)
+    (define items (drag-items data))
+    (tellv pb writeObjects: (tell (objc_lookUpClass "NSArray") arrayWithObjects: #:type (_list i _id) items count: #:type _NSUInteger (length items)))
+    (begin0 (pasteboard-data pb) (tellv pb releaseGlobally)))
+  ;; the file system's own spelling of a letter with an accent comes back
+  (define (spelled d) (drag-data #:text (drag-data-text d) #:files (map string-normalize-nfc (drag-data-files d))))
+  (for ([d (list (drag-data #:text "naïve ✓\nline two") (drag-data #:files '("/tmp/a b.txt" "/tmp/dïr/#100% ?.txt"))
+                 (drag-data #:text "both" #:files '("/tmp/c")))])
+    (check-equal? (spelled (there-and-back d)) d))
+  (check-false (there-and-back (drag-data #:value 'mine)) "a value stays in the process"))
+
+(test-case "what may be done with a drag, as AppKit's masks"
+  (define-values (mask->actions actions->mask) (values (from "drag.rkt" 'mask->actions) (from "drag.rkt" 'actions->mask)))
+  (for ([as '((copy) (move) (move copy))]) (check-equal? (mask->actions (actions->mask as)) as))
+  (check-equal? (mask->actions 0) '())
+  (check-equal? (mask->actions 2) '() "only a link")
+  (check-equal? (mask->actions 32) '(move) "the Trash took it"))
+
+(define (drag-window #:source [source #f] title heard)
+  (define a (text "from" #:height 40 #:drag source))
+  (define b (text "to" #:height 40
+                  #:drop (drop-target #:over drop-event-action #:on-leave (lambda () (heard 'left))
+                                      #:on-drop (lambda (e action) (heard action (drag-data-text (drop-event-data e)))))))
+  (define w2 (open-window (column #:align 'stretch a b) #:title title #:width 200 #:height 80 #:theme light-theme))
+  (settle)
+  (values w2 (native-window-handle w2)))
+
+(test-case "a drag from another application is answered as the driver last said, and dropped"
+  (define log '()) (define (heard . v) (set! log (append log (list v))))
+  (define-values (w2 h2) (drag-window "Rally drop" heard))
+  (define v2 (view-of h2))
+  (define pb (tell (objc_lookUpClass "NSPasteboard") pasteboardWithUniqueName))
+  (tellv pb retain)
+  (tellv pb clearContents)
+  (void (tell #:type _bool pb setString: #:type _NSString "plum" forType: #:type _NSString "public.utf8-plain-text"))
+  (define info (tell (tell RallyCheckDrag alloc) init))
+  ;; source is left unset, which reads as #f: Racket 9.3 reads a variable whose first value is #f from a bad address
+  (set-ivar! info pasteboard pb) (set-ivar! info operations 17)   ; move or copy
+  (define (at! y) (set-ivar! info at (make-NSPoint 100.0 (exact->inexact y))))               ; y up from the window's bottom
+  (define (over!) (begin0 (tell #:type _NSUInteger v2 draggingUpdated: info) (settle 2)))
+  (at! 20)
+  (check-equal? (tell #:type _NSUInteger v2 draggingEntered: info) 0 "nothing is known yet")
+  (settle 2)
+  (check-equal? (over!) 1 "a copy: the other application keeps its own")
+  (at! 60) (over!)
+  (check-equal? (over!) 0 "nothing takes it there")
+  (check-false (tell #:type _bool v2 performDragOperation: info))
+  (settle)
+  (check-equal? log '((left)))
+  (check-equal? (tell #:type _NSUInteger v2 draggingEntered: info) 0)
+  (at! 20) (over!)
+  (check-equal? (over!) 1)
+  (check-true (tell #:type _bool v2 performDragOperation: info))
+  (settle)
+  (check-equal? log '((left) (left) (copy "plum")))
+  (check-false (root-dragged (window-root w2)))
+  ;; AppKit tells of another application's drag inside its wait for events, so once more from the run loop
+  (define (soon! ms method) (tellv v2 performSelector: #:type _SEL method withObject: info afterDelay: #:type _double (/ ms 1000.0)))
+  (set! log '())
+  (soon! 30 (selector draggingEntered:)) (soon! 90 (selector draggingUpdated:)) (soon! 150 (selector performDragOperation:))
+  (step-until (lambda () (pair? (cdr (append log '(1))))) 3000)
+  (check-equal? log '((left) (copy "plum")) "a drag that comes while the program is idle")
+  (tellv pb releaseGlobally)
+  (window-close! w2) (settle))
+
+(test-case "a drag that leaves goes to AppKit only while the button is held"
+  (define ended '())
+  (define-values (w2 h2) (drag-window "Rally not held" void
+                                      #:source (lambda (x y) (drag (drag-data #:text "a") #:on-end (lambda (a) (set! ended (cons a ended)))))))
+  (define win2 (nswin-of h2))
+  (post-mouse! win2 1 100 60) (settle 2)
+  (post-mouse! win2 6 110 60) (settle 2)
+  (post-mouse! win2 6 -20 60) (settle 2)
+  (check-true (drag-data? (root-dragged (window-root w2))) "no button is really down here, so it is still the window's own")
+  (post-mouse! win2 2 -20 60) (settle)
+  (check-equal? ended '(#f))
+  (window-close! w2) (settle))
+
+;; AppKit runs a drag from inside its wait for events. The session is begun as the backend does, only with no button
+;; held; it ends with the mouse-up posted here.
+(test-case "while AppKit has a drag, timers and threads run, and the driver hears of its end"
+  (define-values (w2 h2) (drag-window "Rally session" void))
+  (define win2 (nswin-of h2))
+  (define e (tell NSEvent mouseEventWithType: #:type _NSUInteger 6 location: #:type _NSPoint (make-NSPoint 100.0 60.0)
+                  modifierFlags: #:type _NSUInteger 0 timestamp: #:type _double (/ (current-inexact-monotonic-milliseconds) 1000.0)
+                  windowNumber: #:type _NSInteger (tell #:type _NSInteger win2 windowNumber) context: #f
+                  eventNumber: #:type _NSInteger 0 clickCount: #:type _NSInteger 1 pressure: #:type _float 1.0))
+  (define-values (ticks turns over?) (values 0 0 #f))
+  (define session? (from "backend.rkt" 'session?))
+  (define (tick!) (when (session?) (set! ticks (add1 ticks))) (unless over? (call-after 10 tick!)))
+  (define other (thread (lambda () (let loop () (sleep 0.01) (when (session?) (set! turns (add1 turns))) (loop)))))
+  (tick!)
+  ((from "backend.rkt" 'start-session!) h2 e (drag-data #:text "a") '(copy move) (make-bitmap 40 20 #:backing-scale 2))
+  (check-true (session?))
+  (for ([i (in-range 20)]) (call-after (+ 100 (* 20 i)) (lambda () (post-mouse! win2 6 100 (- 60 i)))))
+  (call-after 700 (lambda () (post-mouse! win2 2 100 40)))
+  (step-until (lambda () (not (session?))) 8000)
+  (set! over? #t)
+  (kill-thread other)
+  (check-false (session?) "it ended")
+  (check-true (> ticks 15) (format "~a timers during the drag" ticks))
+  (check-true (> turns 15) (format "~a turns of another thread" turns))
+  (window-close! w2) (settle))

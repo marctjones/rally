@@ -7,7 +7,7 @@
          "../elements/text.rkt" "../elements/image.rkt" "../elements/button.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt"
          "../elements/scroll-area.rkt" "../elements/split-pane.rkt" "../elements/popup.rkt" "../elements/list-view.rkt"
          "../elements/grid-view.rkt" "../elements/signal-view.rkt" "../elements/dock.rkt" "../elements/menu-strip.rkt"
-         "../controls/simple.rkt" "../controls/choice.rkt" "../controls/icon-button.rkt" "../controls/toolbar.rkt" "../controls/tabs.rkt"
+         "../controls/simple.rkt" "../controls/text-area.rkt" "../controls/choice.rkt" "../controls/icon-button.rkt" "../controls/toolbar.rkt" "../controls/tabs.rkt"
          "../controls/tree.rkt" "../controls/data-grid.rkt" "../controls/data-view.rkt" "../controls/task-view.rkt" "../controls/place-view.rkt")
 
 (define-element dial
@@ -19,7 +19,7 @@
         (cons grid (lambda (f) (f #:columns (list 10 auto (fr 1)))))
         (cons text (lambda (f) (f "a"))) (cons image (lambda (f) (f 'folder #:size 12))) (cons canvas (lambda (f) (f void)))
         (cons button (lambda (f) (f "OK" #:action void))) (cons text-field (lambda (f) (f (signal "a") #:placeholder "b")))
-        (cons text-view (lambda (f) (f (text-document "a")))) (cons scroll-area (lambda (f) (f (text "a"))))
+        (cons text-area (lambda (f) (f "a" #:lines 2))) (cons text-view (lambda (f) (f (text-document "a")))) (cons scroll-area (lambda (f) (f (text "a"))))
         (cons split-pane (lambda (f) (f #:position 100 (text "a") (text "b")))) (cons popup (lambda (f) (f #:open? #f (text "a"))))
         (cons list-view (lambda (f) (f #:source (list-source '(1 2))))) (cons grid-view (lambda (f) (f #:frozen-rows 1)))
         (cons signal-view (lambda (f) (f (signal "a") text #:keep? #t))) (cons keyed-view (lambda (f) (f (signal '("a")) text #:key values)))

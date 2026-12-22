@@ -36,11 +36,13 @@ menu bar. [tools/editor-bench.rkt](tools/editor-bench.rkt) times a keystroke in 
 racket demo/editor.rkt README.md
 ```
 
-[demo/apps](demo/apps) holds small complete applications, one file each, to use and to read. In a program of your own,
-write `rally/signal` where they write `"../../signal.rkt"`.
+[demo/apps](demo/apps) holds small complete applications to use and to read: a file each, and
+[files.rkt](demo/apps/files.rkt) for what those with a document do to open and save it. In a program of your own, write
+`rally/signal` where they write `"../../signal.rkt"`.
 
 ```sh
 racket demo/apps/notepad.rkt     # a text editor: files, find and replace, word wrap, zoom
+racket demo/apps/cardfile.rkt    # people on cards: a searched and sorted list, a form that checks its fields, undo, files
 racket demo/apps/calculator.rkt  # a calculator: a grid of buttons over one pure function
 racket demo/apps/minesweeper.rkt # a game: an element of its own for the field, by mouse and by keyboard
 ```

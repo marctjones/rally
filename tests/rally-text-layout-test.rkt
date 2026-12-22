@@ -4,7 +4,7 @@
 ;; joins, never pixel numbers, which follow the machine's fonts.
 (require rackunit racket/class racket/draw racket/list racket/promise racket/string "../color.rkt" "../geom.rkt" "../gfx.rkt" "../text-layout.rkt" "../pango-text.rkt"
          "../text-lib.rkt" "../field-model.rkt" "../elements/text-field.rkt" "../private/element.rkt" "../root.rkt" "../input.rkt"
-         "../host/headless.rkt" "../theme/default.rkt")
+         "../host/headless.rkt" "../theme/default.rkt" "../fonts.rkt" "../layout.rkt" (only-in "../elements/text.rkt" text))
 
 (define font (make-font #:size 16 #:family 'swiss #:size-in-pixels? #t))
 (define (lay s #:width [w #f] #:direction [d 'auto]) (lay-out-text pango-shaper (list (styled-run s font "black")) #:width w #:direction d))
@@ -338,3 +338,22 @@
   (check-true (> (bytes-length written) (+ 500 (bytes-length (pdf)))))
   (check-true (regexp-match? #rx#"/Subtype */Image" written) "the emoji")
   (check-false (regexp-match? #rx#"/Subtype */Image" (pdf (lay salaam))) "letters are outlines"))
+(test-case "a text is as wide at 1 device pixel a unit as at 2, and its ink ends where it was measured to (#41)"
+  (define inter (ensure-inter!))
+  (check-true (string? inter) "the font that comes with Rally")
+  (for ([theme (in-list (list (fluent-theme #:font-face inter) (fluent-theme #:font-face inter #:text-scale 3/2)))])
+    ;; the measured width, and where the ink ends in units
+    (define (shown scale)
+      (define label (text "Quarterly figures, in thousands"))
+      (define hl (make-headless (row label) #:width 500 #:height 60 #:scale scale #:theme theme))
+      (define bm (headless-bitmap hl))
+      (define-values (w h) (values (* scale 500) (* scale 60)))
+      (define bs (make-bytes (* 4 w h)))
+      (send bm get-argb-pixels 0 0 w h bs #:unscaled? #t)
+      (define (ink? x) (for/or ([y (in-range h)]) (< (bytes-ref bs (+ 1 (* 4 (+ x (* y w))))) 128)))
+      (values (rect-w (element-bounds label)) (/ (add1 (for/last ([x (in-range w)] #:when (ink? x)) x)) scale)))
+    (define-values (w1 ink1) (shown 1))
+    (define-values (w2 ink2) (shown 2))
+    (check-= w1 w2 1 "the measure")
+    (check-= ink1 ink2 1 "the ink")
+    (check-= w2 ink2 3 "the two agree, but for the room beside the last letter")))
