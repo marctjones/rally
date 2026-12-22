@@ -5092,6 +5092,17 @@ over the window, has left it, or was dropped there; and the drag this window han
               @defstruct*[host-popups-dismissed ([window any/c]) #:transparent])]{The system has put a popup of the window elsewhere; and the
 person turned to what closes menus, as the window's title bar.}
 
+@subsection{What a window shows}
+@declare-exporting[rally/private/drawing-backend]
+
+@defstruct*[frame ([backend any/c] [wide exact-positive-integer?] [high exact-positive-integer?]
+                   [scale (and/c rational? (>/c 0))] [transparent? boolean?] [kind symbol?]
+                   [pointer cpointer?] [stride (or/c #f exact-positive-integer?)] [own any/c])
+            #:omit-constructor]{What a root is painted on and @racket[window-present!] puts in a window. It is @racket[wide] by
+@racket[high] device pixels, @racket[scale] to a point. A frame of the kind @racket['pixels] has them at @racket[pointer], in rows of
+@racket[stride] bytes: four bytes each, blue, green, red and alpha, with the colours multiplied by the alpha. The drawing
+backend makes frames, and @racket[own] is for it alone.}
+
 @subsection{Where a window opens}
 @defmodule[rally/host/native/placement]
 
