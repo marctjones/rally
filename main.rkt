@@ -22,10 +22,12 @@
  (only-in "drag.rkt" drag drag-data drag-data-files drag-data-text drag-data-value drag-data? drag? drop-action/c drop-event drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y drop-event? drop-target drop-target?)
  (only-in "edit-menu.rkt" edit-commands edit-menu)
  (only-in "elements/button.rkt" button-style-names button-text button-type)
+ (only-in "elements/dialog.rkt" dialog dialog-layer-style-names dialog-shown? dialog?)
  (only-in "elements/dock.rkt" dock dock-dividers dock-focus-pane! dock-pane-element dock-tab dock-tab-element dock-tab-style-names dock-tab-type dock-tab? dock-type dock?)
  (only-in "elements/grid-view.rkt" grid-view grid-view-active-cell grid-view-begin-edit! grid-view-cancel-edit! grid-view-cell-rect grid-view-column-width grid-view-commit! grid-view-draft grid-view-editing? grid-view-left grid-view-scroll-to! grid-view-select! grid-view-selection grid-view-set-draft! grid-view-style-names grid-view-top grid-view-type grid-view-visible-rows grid-view?)
  (only-in "elements/image.rkt" canvas canvas-type canvas? image image-type image?)
  (only-in "elements/list-view.rkt" column/c list-view list-view-expand! list-view-row-at list-view-row-rect list-view-rows list-view-scroll-to! list-view-select! list-view-style-names list-view-top list-view-type list-view-visible-rows list-view? popup-list-style-names row-drop row-drop? tab-list-style-names)
+ (only-in "elements/menu-strip.rkt" menu-strip-style-names)
  (only-in "elements/popup.rkt" popup popup-content popup-shown? popup-type popup?)
  (only-in "elements/progress.rkt" progress progress-style-names progress-type progress?)
  (only-in "elements/reveal.rkt" reveal reveal-type reveal?)
@@ -42,7 +44,7 @@
  (only-in "item-source.rkt" item-source? list-source rows? tree-source)
  (only-in "items.rkt" gen:items items->list items-append! items-arriving items-change items-change-at items-change-count items-change-kind items-change-to items-change? items-changes-since items-count items-filter items-index-after items-insert! items-map items-move! items-ref items-remove! items-reset! items-revision items-set! items-sort items-touch! items? mutable-items mutable-items-treelist mutable-items?)
  (only-in "keys.rkt" current-key-os default-text-keymap key-spec/c)
- (only-in "layout.rkt" auto column column? fr fr-weight fr? grid grid-type grid? px row row? stack stack-type stack?)
+ (only-in "layout.rkt" auto column column? fr fr-weight fr? grid grid-type grid? px row row? stack stack-type stack? wrap-row wrap-row-type wrap-row?)
  (only-in "live.rkt" run-live)
  (only-in "menu-bar.rkt" bar-menu menu-bar menu-separator? shortcut->string)
  (only-in "motion.rkt" cubic-bezier cubic-bezier? easing/c transition transition?)
@@ -130,6 +132,10 @@
  default-text-styles
  default-theme
  define-once
+ dialog
+ dialog-layer-style-names
+ dialog-shown?
+ dialog?
  dock
  dock-apply
  dock-close-edit
@@ -366,6 +372,7 @@
  menu-separator
  menu-separator?
  menu-set-entries!
+ menu-strip-style-names
  menu-style-names
  menu?
  motion-durations
@@ -574,4 +581,7 @@
  window?
  with-transaction
  words/c
+ wrap-row
+ wrap-row-type
+ wrap-row?
  writable-signal?)

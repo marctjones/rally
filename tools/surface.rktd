@@ -53,6 +53,7 @@
   ("controls/record-form.rkt" rally may-change)
   ("controls/combo-box.rkt" rally may-change)
   ("elements/popup.rkt" rally may-change)
+  ("elements/dialog.rkt" rally may-change)   ; a dialog inside the window (#215): new
   ;; an editor
   ("elements/text-view.rkt" rally/editor settled)
   ("text-view-state.rkt" rally/editor settled)
@@ -115,11 +116,13 @@
   ("*" "^struct:" internal)
   ;; an element's type is what inputs takes, so whoever gives a list's row as inputs names one (#336)
   ("elements/menu-strip.rkt" "-type$" internal)
+  ("elements/menu-strip.rkt" "-style-names$" rally may-change)
   ("elements/toolbar-panel.rkt" "-type$" internal)
   ("elements/text-view.rkt" "-type$" rally/editor rally/element may-change)
   ("elements/" "-type$" rally rally/element may-change)
   ("controls/" "-type$" rally rally/element may-change)
-  ("layout.rkt" "^(grid|stack)-type$" rally rally/element may-change)
+  ("layout.rkt" "^(grid|stack|wrap-row)-type$" rally rally/element may-change)
+  ("layout.rkt" "^wrap-row" rally may-change)
   ("layout.rkt" "^(natural-size|layouts-run)$" internal)
   ("theme.rkt" "^same-theme[?]$" internal)
   ("font.rkt" "^(weight|slant)/c$" internal)

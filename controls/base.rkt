@@ -25,7 +25,7 @@
   [draw-text-in! (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c #:end? any/c) any)]
   [focused? (-> element? boolean?)]
   [ring-overflow (-> element? real?)]
-  [control-procedure (->* (symbol? element-type? (listof property-spec?) procedure?) (#:wraps? boolean?) constructor?)]))
+  [control-procedure (->* (symbol? element-type? (listof property-spec?) procedure?) (#:wraps? boolean? #:without (listof symbol?)) constructor?)]))
 
 (define look-names (map property-spec-name look-properties))
 
@@ -120,12 +120,13 @@
 ;; gets a second such procedure, `place`, for the panel. The caller's keywords that say where the control is among its
 ;; siblings, or that hold for a whole subtree (placing-keywords), go to it and the others to `pass`, so a control that is
 ;; asked to grow, or to hide, does so whole (rally #201).
+;; #:without names the primitive's properties that are not the caller's to give.
 (define placing-keywords
   (append '(#:key #:visible? #:enabled? #:width #:height #:min-width #:min-height #:max-width #:max-height
             #:grow #:align-self #:grid-row #:grid-column #:row-span #:column-span)
           (for/list ([p (in-list (type-properties base-type))] #:when (property-spec-inherits? p))
             (string->keyword (symbol->string (property-spec-name p))))))
-(define (control-procedure name prim own build #:wraps? [wraps? #f])
+(define (control-procedure name prim own build #:wraps? [wraps? #f] #:without [without '()])
   (define mine (for/hasheq ([p (in-list own)]) (values (property-keyword p) p)))
   (define defaults (for/hasheq ([(k p) (in-hash mine)] #:unless (property-spec-required? p)) (values k (property-spec-default p))))
   (define proc
@@ -141,7 +142,7 @@
           (define-values (placing others) (partition (lambda (p) (memq (car p) placing-keywords)) given))
           (apply build opts (passing others) (passing placing) args)]
          [else (apply build opts (passing given) args)]))))
-  (element-constructor-of name proc prim #:own own #:result element?))
+  (element-constructor-of name proc prim #:own own #:without without #:result element?))
 ;; Calls a constructor with the keywords it is given, over which `given` win, a list of (cons keyword value).
 (define (passing given)
   (make-keyword-procedure

@@ -131,6 +131,7 @@
   [root-dismiss-overlay! (-> root? element? any)]
   [overlay-kind/c flat-contract?]
   [rename root-overlays* root-overlays (-> root? (listof element?))]
+  [root-modal (-> root? (or/c #f element?))]
   [root-tick! (-> root? real? any)]
   [root-next-deadline (-> root? (or/c #f real?))]
   [element-wake! (->* (element? real/c (or/c #f (-> real? any))) (#:from real?) void?)]
@@ -204,12 +205,17 @@
 ;;   'menu          goes into it        reaches it      closes it, and goes no further
 ;;   'suggestions   stays where it is   reaches it      closes it, and still reaches what it hit
 ;;   'tooltip       stays where it is   goes through    nothing
+;;   'modal         goes into it        reaches it      nothing: it covers all of the window (rally #215)
+;;
+;; A modal one is laid out as large as the window and lies at its corner, whatever its anchor. Until it closes the pointer
+;; reaches nothing behind it, Tab stays in it, a key with no focus goes to it, and assistive technology is told of nothing
+;; behind it. Escape is its own to answer, and turning to another window leaves it open.
 ;;
 ;; Escape that nothing takes closes the topmost menu or suggestions. Suggestions also close when the wheel turns
 ;; outside them or the focus goes elsewhere. The element that suggestions opened for is not outside: a press in the
 ;; field, or on the button that opens and closes its list, is the field's to answer. However one is closed but by
 ;; the program, it is dismiss!, which calls its on-dismiss.
-(define overlay-kind/c (or/c 'menu 'suggestions 'tooltip))
+(define overlay-kind/c (or/c 'menu 'suggestions 'tooltip 'modal))
 (struct overlay (element anchor placement kind on-dismiss return-focus from))
 (define ((of-kind? . kinds) o) (and (memq (overlay-kind o) kinds) #t))
 (define tooltip-delay 500)
@@ -673,22 +679,27 @@
     (if (and host (pair? (root-overlays r))) ((popup-host-room host)) (values 0 0)))
   (for/fold ([on-surface? #f]) ([o (in-list (reverse (root-overlays r)))])
     (define el (overlay-element o))
+    (define modal? ((of-kind? 'modal) o))
     (define anchor (let ([a (overlay-anchor o)]) (if (procedure? a) (a) a)))
     (define-values (most-w most-h)
       (if host (values (max room-w (root-width r)) (max room-h (root-height r))) (values (root-width r) (root-height r))))
     ;; as wide as its content wants to be: one that takes all the width it is offered would be as wide as the display
-    (define s (layout-child! el (constraints 0 (min most-w (size-w (intrinsic-size el))) 0 most-h)))
+    (define s (layout-child! el (if modal?
+                                     (tight (root-width r) (root-height r))
+                                     (constraints 0 (min most-w (size-w (intrinsic-size el))) 0 most-h))))
     (define-values (w h) (values (size-w s) (size-h s)))
     (define direction (property el 'direction))
     (define (beside where) (popup-position anchor w h where #:placement (overlay-placement o) #:direction direction))
     (define (fits?) (let-values ([(x y) (beside everywhere)]) (equal? (rect-intersect (rect x y w h) window) (rect x y w h))))
-    (define surface? (and host (or on-surface? (and (memq el (root-surfaced r)) #t) (not (fits?)))))
+    (define surface? (and host (not modal?) (or on-surface? (and (memq el (root-surfaced r)) #t) (not (fits?)))))
     (when (and surface? (not (memq el (root-surfaced r))))
       (set-root-surfaced! r (cons el (root-surfaced r)))
       (note-damage! r el)    ; it leaves the window, and its shadow with it (effect-goal)
       (effect-due! r el))
     (define-values (x y)
-      (if surface? ((popup-host-place! host) el anchor w h (overlay-placement o) direction) (beside window)))
+      (cond [modal? (values 0 0)]
+            [surface? ((popup-host-place! host) el anchor w h (overlay-placement o) direction)]
+            [else (beside window)]))
     (place-child! el x y)
     (define b (element-bounds el))
     (unless (equal? b (element-datum el 'placed #f))
@@ -890,8 +901,8 @@
 ;; The deepest visible one at (x, y) that found? takes, given the point in the element.
 (define (root-find r x y found?)
   (for/or ([top (in-list (tops-in-reach r))]) (find-in top x y found?)))
-;; The trees the pointer can reach, the topmost first: down to a menu, and the menus it opened from, or to the window's
-;; own when there is none.
+;; The trees the pointer can reach, the topmost first: down to a menu, and the menus it opened from, or to a modal one, or
+;; to the window's own when there is none.
 (define (tops-in-reach r)
   (let down ([os (root-overlays r)] [under-menu? #f])
     (cond
@@ -900,6 +911,7 @@
        (define el (overlay-element (car os)))
        (case (overlay-kind (car os))
          [(menu) (cons el (down (cdr os) #t))]
+         [(modal) (if under-menu? '() (list el))]
          [(suggestions) (if under-menu? (down (cdr os) #t) (cons el (down (cdr os) #f)))]
          [(tooltip) (down (cdr os) under-menu?)])])))
 (define (find-in top x y found?)
@@ -1313,7 +1325,8 @@
 ;; One walk down: `only` is the one element the roving groups above allow (#f: any; 'none: none),
 ;; and a subtree that is hidden or disabled is not entered.
 (define (focus-order r)
-  (define top (if (pair? (menus r)) (overlay-element (car (menus r))) (root-element r)))
+  (define holding (findf (of-kind? 'menu 'modal) (root-overlays r)))
+  (define top (if holding (overlay-element holding) (root-element r)))
   (let walk ([el top] [only #f] [after '()])
     (cond
       [(not (and (element-visible? el) (property el 'enabled?))) after]
@@ -1381,10 +1394,15 @@
 
 ;; type: 'key-down 'key-up 'char. A key nothing takes: Tab and Shift-Tab move the focus.
 ;; Where a key goes while nothing has the focus: the application's own tree. An element that Rally puts around that one,
-;; as the drawn menu bar's frame, names it under 'content in its element-data, and hears what it leaves.
+;; as the drawn menu bar's frame, names it under 'content in its element-data, and hears what it leaves. While a modal
+;; overlay is open, to that.
 (define (unfocused-target r)
-  (define top (root-element r))
+  (define top (or (root-modal r) (root-element r)))
   (element-datum top 'content top))
+;; The element of the topmost modal overlay, or #f.
+(define (root-modal r)
+  (define o (findf (of-kind? 'modal) (root-overlays r)))
+  (and o (overlay-element o)))
 
 (define (root-key! r type key #:mods [mods '()])
   (define e (make-key-event type key #:mods mods))
@@ -1468,7 +1486,8 @@
   (invalidate-subtree! el '(measure paint style accessibility))
   (set-root-layout?! r #t)
   (set-hover! r #f)
-  (when focus (root-focus! r focus))
+  ;; nothing behind a modal one keeps the keys, also when nothing in it takes them
+  (when (or focus (eq? kind 'modal)) (root-focus! r focus))
   ((root-request r)))
 
 (define (overlay-of r el) (findf (lambda (o) (eq? (overlay-element o) el)) (root-overlays r)))
@@ -1485,7 +1504,7 @@
     (set-element-owner! el #f)
     (let ([at (element-datum el 'opened-at #f)]) (when at (remove-state! at 'menu)))
     (set-root-accessibility-dirty?! r #t)
-    (when (let ([f (root-focus r)]) (and f (or (eq? f el) (memq el (element-ancestors f)))))
+    (when (let ([f (root-focus r)]) (if f (within? f el) ((of-kind? 'modal) o)))
       (root-focus! r (still-in r (overlay-return-focus o))))
     ((root-request r))))
 

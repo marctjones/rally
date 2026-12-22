@@ -30,12 +30,12 @@
  (only-in "invoker.rkt" current-invoker direct-invoker guarded-invoker invoke-callback invoker/c)
  (only-in "item-source.rkt" rows-arriving? rows-changes! rows-count rows-index rows-parent-index rows-ref rows-watch source-cells source-checked source-children source-detail source-dimmed? source-enabled? source-has-children? source-has-separators? source-icon source-key source-label source-popup source-presents source-roots source-row source-row-depth source-row-item source-row-key source-row-kind source-row? source-rows source-separator? source-text source-tree?)
  (only-in "keys.rkt" key-chord key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign?)
- (only-in "layout.rkt" grid-type in-flow-children intrinsic-size layout-child! min-content-width place-child! relayout! stack-type)
+ (only-in "layout.rkt" grid-type in-flow-children intrinsic-size layout-child! min-content-width place-child! relayout! stack-type wrap-row-type)
  (only-in "menu-bar.rkt" shortcut-matches?)
  (only-in "motion.rkt" cubic-bezier cubic-bezier-x1 cubic-bezier-x2 cubic-bezier-y1 cubic-bezier-y2 cubic-bezier? ease easing/c interpolate mixable? transition transition-duration transition-easing transition-for transition-of transition-value/c transition?)
  (only-in "moving.rkt" motion-phase motion-value moving-look)
  (only-in "private/element-author.rkt" add-state! append-child! claim-press! clear-property! constructor-own-properties constructor-properties constructor? define-element element-absolute-bounds element-ancestors element-binding element-bounds element-children element-data element-descendants element-enabled? element-focusable? element-id element-inputs element-key element-owner element-parent element-root element-size element-type element-type-has-rows? element-type-has-semantics? element-type-name element-type-properties element-type? element-visible? element? focus-in focus-in-element focus-in? has-state? inputs inputs->element inputs-arguments inputs-children inputs-key inputs-type inputs? insert-child! invalidate! properties property property-source remove-child! remove-state! run-callback! same-inputs? set-children! set-property! set-state! set-uncontrolled! takes/c update-element! while-attached!)
- (only-in "root.rkt" element-after-layout! element-animate! element-frame-time element-root-of element-theme element-wake! fire! focus-order make-root overlay-kind/c popup-host popup-host-close! popup-host-place! popup-host-room popup-host? root-accessibility-changed! root-add-frame-hook! root-add-key-hook! root-caret-rect root-close! root-close-overlay! root-cursor root-dismiss-overlay! root-dismiss-overlays! root-drag-ended! root-drag-leave! root-drag-over! root-drag-preview root-dragged root-drop! root-edits root-element root-focus! root-focused root-frame! root-height root-hit root-hovered root-key! root-natural-size root-needs-frame? root-next-deadline root-open-overlay! root-overlays root-paint! root-paint-element! root-paint-popup! root-perform! root-pointer! root-popup-damage root-remove-frame-hook! root-remove-key-hook! root-resize! root-scale root-set-popup-host! root-set-theme! root-text-input! root-theme-changed! root-tick! root-tooltip root-width root? tooltip-delay)
+ (only-in "root.rkt" element-after-layout! element-animate! element-frame-time element-root-of element-theme element-wake! fire! focus-order make-root overlay-kind/c popup-host popup-host-close! popup-host-place! popup-host-room popup-host? root-accessibility-changed! root-add-frame-hook! root-add-key-hook! root-caret-rect root-close! root-close-overlay! root-cursor root-dismiss-overlay! root-dismiss-overlays! root-drag-ended! root-drag-leave! root-drag-over! root-drag-preview root-dragged root-drop! root-edits root-element root-focus! root-focused root-frame! root-height root-hit root-hovered root-key! root-modal root-natural-size root-needs-frame? root-next-deadline root-open-overlay! root-overlays root-paint! root-paint-element! root-paint-popup! root-perform! root-pointer! root-popup-damage root-remove-frame-hook! root-remove-key-hook! root-resize! root-scale root-set-popup-host! root-set-theme! root-text-input! root-theme-changed! root-tick! root-tooltip root-width root? tooltip-delay)
  (only-in "semantics.rkt" live/c normalize-actions read-text semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs semantics-text-source semantics-value semantics? text-content text-content-anchor text-content-caret text-content-length text-content-runs text-content? text-run text-run-bounds text-run-start text-run-text text-run?)
  (only-in "style.rkt" apply-style! clear-style-cache! define-element-style define-style-names element-style resolve-look style-rule style-rule-class style-rule-part style-rule-states style-rule-values style-rule?)
  (only-in "theme.rkt" call-with-theme current-theme default-axes default-metrics default-text-styles default-theme has-theme-source? make-theme set-theme-source! theme-axes theme-axis theme-bold-font theme-color theme-colors theme-control-rules theme-effects theme-font theme-metric theme-metrics theme-refine theme-set-control theme-style-names theme-text-style theme-type theme-value theme/c theme?))
@@ -350,6 +350,7 @@
  root-hit
  root-hovered
  root-key!
+ root-modal
  root-natural-size
  root-needs-frame?
  root-next-deadline
@@ -525,4 +526,5 @@
  wheel-notch
  wheel-phase/c
  wheel-step
- while-attached!)
+ while-attached!
+ wrap-row-type)
