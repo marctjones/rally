@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The Win32 host's checks (Windows, RALLY_HOST=win32, a process of its own:
-;; tests/rally-win32-host-test.rkt runs this). Input is sent to the window as Windows sends it
+;; run it by itself, with raco test). Input is sent to the window as Windows sends it
 ;; (SendMessageW for one message, PostMessageW for the message loop's own path, with the thread's
 ;; keyboard state set for modifiers); dialogs are answered by a Racket thread, which runs while they are
 ;; up; UI Automation is asked from another process (Windows PowerShell's
