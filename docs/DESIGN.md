@@ -387,8 +387,9 @@ keys are pure functions over that data, so they are right in any script and agre
 ### Motion
 
 Built (#32). A style says which properties take time, as data (`motion.rkt`): `transition (transition 'motion-fast #:of
-'(background) #:easing 'linear)` in a rule, like any other property. Marc has not reviewed the default theme's choice of what
-moves; it follows Avalonia's Fluent theme, where sizes and places move, a choice's ground fades and buttons change at once.
+'(background) #:easing 'linear)` in a rule, like any other property. The default theme has three
+named durations (fast, normal and, for what goes round, loop) and one easing, and uses them where motion says something: a switch,
+what opens, progress. Hover and press answer at once. Other frameworks' motion is advice, not a target (Marc, 2026-12-21).
 
 - **Where the values in between live.** A resolved look is shared by every element in one state and says where the look is
   going. What an element shows on the way is in its own `element-data` (`moving.rkt`), so the shared maps and their cache do not know of time.

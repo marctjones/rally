@@ -2,7 +2,7 @@
 ;; The gallery's page of motion: the same controls twice, on the same signals, as designed and with reduced motion.
 (require racket/contract/base racket/list
          "page.rkt" "../../element.rkt" "../../geom.rkt" "../../gfx.rkt" "../../motion.rkt" "../../root.rkt" "../../signal.rkt" "../../layout.rkt" "../../style.rkt"
-         "../../theme.rkt" "../../theme/default.rkt" "../../controls/choice.rkt" "../../controls/simple.rkt" "../../elements/image.rkt" "../../elements/progress.rkt"
+         "../../theme.rkt" "../../theme/default.rkt" "../../controls/simple.rkt" "../../elements/image.rkt" "../../elements/progress.rkt"
          "../../elements/reveal.rkt" "../../elements/scroll-area.rkt" "../../elements/slider.rkt" "../../host/headless.rkt")
 (provide (contract-out [motion-pages (listof page?)]))
 
@@ -13,7 +13,7 @@
 (define usual (with-fading light-theme))
 (define calm (with-fading (fluent-theme #:scheme 'light #:reduced-motion? #t)))
 
-(struct state (on? size open? done))
+(struct state (on? open? done))
 
 (define (panel key title theme s)
   (define ((keep! to) v) (signal-set! to v))
@@ -22,12 +22,11 @@
           #:backdrop (lambda (el g w h) (fill-rect! g (theme-color (property el 'theme) 'window) 0 0 w h))
           (text title #:style-class 'subtitle)
           (switch "A knob that slides" #:key (list key 'switch) #:checked? (state-on? s) #:on-change (keep! (state-on? s)))
-          (radio-group '("A dot" "that grows") #:name (name "Dot") #:selection (state-size s) #:on-change (keep! (state-size s)))
           (slider #:key (list key 'slider) #:name (name "Done") #:width 220 #:value (state-done s) #:on-change (keep! (state-done s)))
           (progress #:key (list key 'progress) #:name (name "Work done") #:width 220 #:value (signal-map (lambda (v) (/ v 100)) (state-done s)))
           (text "How much is left is not known")
           (progress #:key (list key 'busy) #:name (name "Working") #:width 220 #:value #f)
-          (row #:gap 6 (button "Fades" #:style-class 'fading) (choice '("A choice" "fades too") #:name (name "Choice")))
+          (button "Fades under the pointer" #:style-class 'fading)
           (column #:gap 0 #:align 'start
                   (button #:key (list key 'expander) #:style-class 'subtle #:expanded? (state-open? s)
                           #:action (lambda () (signal-update! (state-open? s) not))
@@ -38,7 +37,7 @@
                   (text "and what is below makes room" #:style-class 'secondary))))
 
 (define (motion-view)
-  (define s (state (signal #f) (signal 0) (signal #f) (signal 40)))
+  (define s (state (signal #f) (signal #f) (signal 40)))
   (scroll-area #:grow 1
     (row #:gap 12 #:align 'stretch (panel 'usual "As designed" usual s) (panel 'calm "Reduced motion" calm s))))
 

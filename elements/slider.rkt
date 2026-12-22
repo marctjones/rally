@@ -10,7 +10,7 @@
 ;; it is given (one way: the change is reported through on-change and shows when the caller stores it) or, given a plain
 ;; value, its own. A value that is not on a step shows as the nearest that is. #:format says a value in words, for
 ;; assistive technology.
-;; Element style 'slider: the part 'track is the line, 'fill the line up to the thumb, 'thumb the thumb and its dot, whose diameter is 'size.
+;; Element style 'slider: the part 'track is the line, 'fill the line up to the thumb, 'thumb the thumb and its dot.
 (require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../private/range.rkt"
          "../semantics.rkt" "../input.rkt" "../controls/base.rkt" (only-in "../look.rkt" focus-margin))
 (provide slider slider-type
@@ -97,9 +97,7 @@
   (define (dot c d) (when c (fill-rounded-rect! g c (- (+ x (if horizontal? at across)) (/ d 2)) (- (+ y (if horizontal? across at)) (/ d 2)) d d (/ d 2))))
   (dot (look-ref knob 'border) thumb)
   (dot (look-ref knob 'background) (- thumb 2))
-  (gfx-set-smoothing! g 'smoothed)   ; its size changes by fractions of a pixel
-  (dot (look-ref knob 'foreground) (look-ref knob 'size (/ thumb 2)))
-  (gfx-set-smoothing! g 'aligned))
+  (dot (look-ref knob 'foreground) (/ thumb 2)))
 
 (define-element slider
   #:properties (append look-properties

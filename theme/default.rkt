@@ -30,8 +30,8 @@
 
 ;; ---- element styles ---------------------------------------------------------------------------------
 
-;; One element style per element type, in the order the rules apply (the last match wins). What takes time to change is
-;; what Avalonia's Fluent theme animates: the size and place of a control's parts more than its colours. A button answers at once.
+;; One element style per element type, in the order the rules apply (the last match wins). Only what goes from
+;; one place to another takes time (a switch, with its colours; what opens; progress); elsewhere hover and press answer at once.
 (define default-control-themes
   (hasheq
    'text
@@ -69,47 +69,40 @@
                   [#:part box #:states (disabled) background 'control-disabled border 'stroke]
                   [#:part box #:states (checked disabled) background 'text-disabled border 'text-disabled])
    'switch
-   (element-style #:with-properties (size)
-                  [foreground 'text]
+   (element-style [foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]
-                  [#:part box background 'control border 'stroke-strong foreground 'stroke-strong size 8
-                   transition (list (transition 'motion-fast #:of '(position size))
-                                    (transition 'motion-faster #:of '(background border foreground) #:easing 'linear))]
-                  [#:part box #:states (hover) background 'control-hover size 9]
-                  [#:part box #:states (pressed) background 'control-pressed size 11]
+                  [#:part box background 'control border 'stroke-strong foreground 'stroke-strong transition (transition 'motion-fast)]
+                  [#:part box #:states (hover) background 'control-hover]
+                  [#:part box #:states (pressed) background 'control-pressed]
                   [#:part box #:states (checked) background 'accent border 'accent foreground 'on-accent]
                   [#:part box #:states (checked hover) background 'accent-hover border 'accent-hover]
                   [#:part box #:states (checked pressed) background 'accent-pressed border 'accent-pressed]
                   [#:part box #:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled]
                   [#:part box #:states (checked disabled) background 'text-disabled border 'text-disabled foreground 'on-accent])
    'radio-button
-   (element-style #:with-properties (size)
-                  [foreground 'text]
+   (element-style [foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]
-                  [#:part box background 'control border 'stroke-strong foreground 'on-accent size 0
-                   transition (transition 'motion-fast #:of '(size))]
+                  [#:part box background 'control border 'stroke-strong foreground 'on-accent]
                   [#:part box #:states (hover) background 'control-hover]
                   [#:part box #:states (pressed) background 'control-pressed]
-                  [#:part box #:states (checked) background 'accent border 'accent size 6]
-                  [#:part box #:states (checked hover) background 'accent-hover border 'accent-hover size 7]
-                  [#:part box #:states (checked pressed) background 'accent-pressed border 'accent-pressed size 5]
+                  [#:part box #:states (checked) background 'accent border 'accent]
+                  [#:part box #:states (checked hover) background 'accent-hover border 'accent-hover]
+                  [#:part box #:states (checked pressed) background 'accent-pressed border 'accent-pressed]
                   [#:part box #:states (disabled) background 'control-disabled border 'stroke]
                   [#:part box #:states (checked disabled) background 'text-disabled border 'text-disabled])
    'slider
-   (element-style #:with-properties (size)
-                  [#:part track background 'stroke-strong]
+   (element-style [#:part track background 'stroke-strong]
                   [#:part fill background 'accent]
-                  [#:part thumb background 'surface border 'stroke-strong foreground 'accent size 8
-                   transition (transition 'motion-fast #:of '(size))]
-                  [#:part thumb #:states (hover) foreground 'accent-hover size 10]
-                  [#:part thumb #:states (pressed) foreground 'accent-pressed size 6]
+                  [#:part thumb background 'surface border 'stroke-strong foreground 'accent]
+                  [#:part thumb #:states (hover) foreground 'accent-hover]
+                  [#:part thumb #:states (pressed) foreground 'accent-pressed]
                   [#:part track #:states (disabled) background 'stroke]
                   [#:part fill #:states (disabled) background 'text-disabled]
-                  [#:part thumb #:states (disabled) border 'stroke foreground 'text-disabled size 8])
+                  [#:part thumb #:states (disabled) border 'stroke foreground 'text-disabled])
    'progress
    (element-style [#:part track background 'control border 'stroke-strong]
                   [#:part fill background 'accent
-                   transition (list (transition 'motion-fast #:of '(value)) (transition 2000 #:of '(busy) #:easing 'ease))]
+                   transition (list (transition 'motion-fast #:of '(value)) (transition 'motion-loop #:of '(busy) #:easing 'linear))]
                   [#:part fill #:states (disabled) background 'text-disabled])
    'reveal
    (element-style [transition (transition 'motion-normal #:of '(open))])
@@ -126,8 +119,7 @@
                   [#:part selection background 'selection foreground 'on-selection]
                   [#:part scroll-bar background 'stroke-strong])
    'choice
-   (element-style [background 'control border 'stroke foreground 'text radius 'radius-sm padding-x 10
-                   transition (transition 'motion-faster #:of '(background) #:easing 'linear)]
+   (element-style [background 'control border 'stroke foreground 'text radius 'radius-sm padding-x 10]
                   [#:states (hover) background 'control-hover]
                   [#:states (pressed) background 'control-pressed]
                   [#:states (disabled) background 'control-disabled foreground 'text-disabled])
@@ -346,8 +338,8 @@
 
 ;; Type ramp (design §10): pixel sizes; body-strong is body in semibold.
 (define type-sizes (hasheq 'caption 12 'body 14 'body-strong 14 'subtitle 20 'title 28 'display 40))
-;; Motion (design §10): durations in milliseconds, all zero under reduced motion.
-(define motion-durations (hasheq 'faster 83 'fast 167 'normal 250 'slow 500))
+;; Motion (design §10): durations in milliseconds (loop: once round, for what goes on), all zero under reduced motion.
+(define motion-durations (hasheq 'fast 150 'normal 250 'loop 2000))
 
 (define (type-ramp face)
   (define (font px weight)

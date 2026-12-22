@@ -4,19 +4,18 @@
 (require rackunit racket/class racket/list (only-in "../gfx.rkt" image-gfx)
          "../motion.rkt" "../moving.rkt" "../color.rkt" "../geom.rkt" "../signal.rkt" "../layout.rkt" "../style.rkt" "../theme.rkt" "../root.rkt"
          "../private/element.rkt" "../theme/default.rkt" "../host/headless.rkt"
-         "../controls/base.rkt" "../controls/simple.rkt" "../elements/image.rkt" "../elements/progress.rkt" "../elements/reveal.rkt" "../elements/slider.rkt")
+         "../controls/base.rkt" "../controls/simple.rkt" "../elements/image.rkt" "../elements/progress.rkt" "../elements/reveal.rkt")
 
 ;; ---- values -----------------------------------------------------------------------------------------
 
-(test-case "easing: every curve goes from 0 to 1 and never back, as its name says"
-  (for ([e (list 'linear 'ease 'accelerate 'decelerate (cubic-bezier 0.25 0.1 0.25 1))])
+(test-case "easing: from 0 to 1 and never back, unless a curve of one's own says so"
+  (for ([e (list 'linear 'decelerate (cubic-bezier 0.25 0.1 0.25 1))])
     (define ys (for/list ([i (in-range 21)]) (ease e (/ i 20))))
     (check-equal? (list (first ys) (last ys)) '(0 1))
     (check-true (apply <= ys) (format "~a" e)))
   (check-equal? (ease 'linear 1/3) 1/3)
-  (check-= (ease 'ease 1/2) 1/2 1e-4)
   (check-true (> (ease 'decelerate 0.2) 0.6))
-  (check-true (< (ease 'accelerate 0.8) 0.4)))
+  (check-true (> (ease (cubic-bezier 0.3 1.6 0.6 1) 0.7) 1) "a curve may go past its end"))
 
 (test-case "numbers and colours mix; a colour comes out of nothing; a font does not mix"
   (check-equal? (interpolate 10 20 1/4) 25/2)
@@ -136,7 +135,7 @@
 (define (last-dot el)
   (define op (last (filter (lambda (op) (eq? (vector-ref op 0) 'fill-rounded-rect)) (cdr (element-painted el)))))
   (values (vector-ref op 2) (vector-ref op 4)))
-(test-case "the knob is off at the start and on at the end, both ways, and grows under the pointer"
+(test-case "the knob is off at the start and on at the end, both ways"
   (for ([direction '(ltr rtl)])
     (define s (switch "Dark" #:direction direction))
     (define-values (hl at) (window s))
@@ -146,11 +145,7 @@
     (check-= (middle) off 0.01)
     (set-property! s 'checked? #t) (at 0) (at 30)
     (check-true (< (min off on) (middle) (max off on)))
-    (at 167) (check-= (middle) on 0.01)
-    (define b (element-absolute-bounds s))
-    (headless-move! hl (+ (rect-x b) 8) (+ (rect-y b) 8)) (at 400)
-    (define-values (x d) (last-dot mark))
-    (check-= d 9 0.01)))
+    (at 167) (check-= (middle) on 0.01)))
 
 (test-case "a progress bar goes to its new value"
   (define v (signal 0)) (define p (progress #:name "Work" #:width 200 #:value v))
@@ -177,19 +172,6 @@
   (at2 700) (define-values (x w) (last-dot still))
   (check-equal? (list x w) '(67 67))
   (check-false (moving? hl2)))
-
-(test-case "a radio button's dot grows, and a slider's under the pointer"
-  (define chosen (signal 0))
-  (define g (radio-group '("One" "Two") #:name "Which" #:selection chosen))
-  (define-values (hl at) (window g))
-  (define second-mark (first (element-children (second (element-children g)))))
-  (signal-set! chosen 1) (at 0) (at 30)
-  (define-values (x d) (last-dot second-mark))
-  (check-true (< 0 d 6) (format "~a" d))
-  (at 200) (define-values (x2 d2) (last-dot second-mark)) (check-equal? d2 6)
-  (define s (slider #:name "Zoom")) (define-values (hl2 at2) (window s))
-  (headless-move! hl2 12 10) (at2 200)
-  (define-values (x3 d3) (last-dot s)) (check-equal? d3 10))
 
 ;; ---- reveal -----------------------------------------------------------------------------------------
 

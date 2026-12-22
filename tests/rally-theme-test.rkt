@@ -190,10 +190,10 @@
     (check-equal? (send (theme-font light-theme) get-face) "Inter")))
 
 (test-case "motion tokens, all zero under reduced motion"
-  (check-equal? (theme-metric light-theme 'motion-fast) 167)
-  (check-equal? (theme-metric light-theme 'motion-slow) 500)
+  (check-equal? (theme-metric light-theme 'motion-fast) 150)
+  (check-equal? (theme-metric light-theme 'motion-loop) 2000)
   (define calm (fluent-theme #:reduced-motion? #t))
-  (for ([k '(motion-faster motion-fast motion-normal motion-slow)]) (check-equal? (theme-metric calm k) 0))
+  (for ([k '(motion-fast motion-normal motion-loop)]) (check-equal? (theme-metric calm k) 0))
   (check-true (theme-axis calm 'reduced-motion?)))
 
 (test-case "icons: the imported subset draws, and directional ones mirror right to left"

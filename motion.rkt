@@ -5,12 +5,12 @@
 ;;
 ;;   (transition 'motion-fast)                                every property, in the theme's 'motion-fast ms
 ;;   (transition 80 #:of '(background border) #:easing 'linear)   these two, in 80 ms
-;;       An element style's rule says it: [background 'control transition (transition 'motion-faster)]. The value is
+;;       An element style's rule says it: [background 'control transition (transition 'motion-fast)]. The value is
 ;;       one, or a list of which the first that covers a property counts
 ;;   (transition-for spec name)   the one of a rule's value that covers name, or #f
 ;;   (ease easing t)              how far along a change is at the fraction t of its time
-;;       easing: 'linear, 'ease (slow, fast, slow), 'accelerate, 'decelerate (fast, then slow: what a control does
-;;       that answers a person) or a cubic-bezier, whose points are CSS's
+;;       easing: 'decelerate (fast, then slow: what a control does that answers a person), 'linear, or a
+;;       cubic-bezier of an application's own, whose points are CSS's
 ;;   (mixable? a b)  (interpolate a b t)   numbers and colours; #f is no colour, so a colour comes out of nothing.
 ;;       What cannot be mixed (a font) is b at once
 (require racket/class racket/draw racket/math racket/contract/base "color.rkt")
@@ -33,7 +33,7 @@
 
 (struct transition (duration of easing) #:transparent)
 (struct cubic-bezier (x1 y1 x2 y2) #:transparent)
-(define easing/c (or/c 'linear 'ease 'accelerate 'decelerate cubic-bezier?))
+(define easing/c (or/c 'linear 'decelerate cubic-bezier?))
 (define transition-value/c (or/c #f transition? (listof transition?)))
 
 (define (make-transition duration #:of [of #t] #:easing [easing 'decelerate]) (transition duration of easing))
@@ -44,17 +44,17 @@
 
 ;; ---- easing -----------------------------------------------------------------------------------------
 
-;; Fluent 2's curves of these names: easy ease, accelerate mid and decelerate mid.
-(define curves
-  (hasheq 'ease (cubic-bezier 0.33 0 0.67 1) 'accelerate (cubic-bezier 1 0 1 1) 'decelerate (cubic-bezier 0 0 0 1)))
+(define decelerate (cubic-bezier 0 0 0 1))
 
 (define (ease easing t)
   (cond
     [(or (eq? easing 'linear) (<= t 0) (>= t 1)) t]
     [else
-     (define c (if (symbol? easing) (hash-ref curves easing) easing))
+     (define c (if (eq? easing 'decelerate) decelerate easing))
      ;; the curve gives x and y by a parameter; x only grows with it, so halving finds the one for x = t
-     (define (at p1 p2 s) (let ([r (- 1.0 s)]) (+ (* 3 r r s p1) (* 3 r s s p2) (* s s s))))
+     (define (at p1 p2 s)
+       (define r (- 1.0 s))
+       (+ (* 3 r r s p1) (* 3 r s s p2) (* s s s)))
      (define s
        (for/fold ([lo 0.0] [hi 1.0] #:result (/ (+ lo hi) 2)) ([_ (in-range 20)])
          (define mid (/ (+ lo hi) 2))

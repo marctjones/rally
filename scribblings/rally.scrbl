@@ -716,8 +716,8 @@ in a theme for reduced motion (@racket[fluent-theme]). The window draws only whi
 
 @defproc[(transition [duration (or/c symbol? (>=/c 0))] [#:of of (or/c #t (listof symbol?)) #t]
                      [#:easing easing easing/c 'decelerate]) transition?]{The properties named in @racket[of], or all of them, take
-@racket[duration]: milliseconds, or the name of a metric of the theme's. Rally's themes have @racket['motion-faster] (83 ms),
-@racket['motion-fast] (167), @racket['motion-normal] (250) and @racket['motion-slow] (500).}
+@racket[duration]: milliseconds, or the name of a metric of the theme's. Rally's themes have @racket['motion-fast]
+(150 ms), @racket['motion-normal] (250 ms), and @racket['motion-loop] for once round of what goes on.}
 @deftogether[(@defproc[(transition? [v any/c]) boolean?]
               @defproc[(transition-duration [t transition?]) (or/c symbol? (>=/c 0))]
               @defproc[(transition-of [t transition?]) (or/c #t (listof symbol?))]
@@ -740,8 +740,8 @@ in a theme for reduced motion (@racket[fluent-theme]). The window draws only whi
 (headless-bitmap soft-window)
 (root-needs-frame? (headless-root soft-window))]
 
-@defthing[easing/c flat-contract?]{How a change goes along in its time: @racket['linear]; @racket['ease], slow at both ends;
-@racket['accelerate]; @racket['decelerate], fast and then slow, which suits what answers a person; or a @racket[cubic-bezier].}
+@defthing[easing/c flat-contract?]{How a change goes along in its time: @racket['decelerate], fast and then slow, which suits
+what answers a person; @racket['linear]; or a @racket[cubic-bezier] of your own.}
 @defstruct*[cubic-bezier ([x1 (real-in 0 1)] [y1 real?] [x2 (real-in 0 1)] [y2 real?]) #:transparent]{A curve by its two middle
 points, as in CSS. One whose @racket[y1] or @racket[y2] is outside 0 to 1 may go past the end and come back.}
 @defproc[(ease [easing easing/c] [t (real-in 0 1)]) real?]{How far along the change is at the fraction @racket[t] of its time.}
@@ -2241,7 +2241,7 @@ reads as a switch; a checkbox suits a choice that waits for a button such as Sav
 @deftogether[(@defproc[(draw-switch-mark [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:on on real?] [#:from-end? from-end? any/c]) any]
               @defproc[(draw-radio-mark [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:checked? checked? any/c]) any])]{The painters
 of a switch's pill and a radio button's circle. @racket[on] is how far the switch's knob is from the side for off, 0, to the side
-for on, 1; the off side is the right with @racket[from-end?]. The look's @racket['size] is the diameter of the knob or the dot.}
+for on, 1; the off side is the right with @racket[from-end?].}
 
 @subsection{Choices}
 @defmodule[rally/controls/choice]

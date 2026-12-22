@@ -13,7 +13,7 @@
     accent-text on-accent focus-outer focus-inner success caution match error smoke selection on-selection shadow))
 (define metrics
   '(radius-sm radius-md list-row-pad list-pad list-inset list-indent list-marker control-height
-    motion-faster motion-fast motion-normal motion-slow))
+    motion-fast motion-normal motion-loop))
 (define fonts '(bold caption body body-strong subtitle title display))
 
 ;; Each look property (controls/base.rkt), and transition, and the theme names its value may be.

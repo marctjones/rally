@@ -45,12 +45,6 @@
   (define mark (canvas (lambda (g w h look) (draw g w h look el mark)) #:width mark-w #:height mark-h #:look-from 'box))
   (define el (pass button #:style style #:min-width 0 #:role style #:toggle? #t #:center? #f mark label))
   el)
-;; A round mark of diameter d about (x, y), at fractions of a pixel: it moves and grows.
-(define (dot! g colour x y d)
-  (when (and colour (> d 0))
-    (gfx-set-smoothing! g 'smoothed)
-    (fill-rounded-rect! g colour (- x (/ d 2)) (- y (/ d 2)) d d (/ d 2))
-    (gfx-set-smoothing! g 'aligned)))
 (define ((styled? style) v) (and (button? v) (eq? (property v 'style) style)))
 
 (define checkbox
@@ -64,11 +58,14 @@
 
 (define-values (switch-w switch-h) (values 30 16))
 ;; A pill with a knob: on says how far the knob is from the start, where it is off (0), to the end (1), or a little
-;; past them, where a transition's curve goes. The look's 'size is the knob's.
+;; past them, where a transition's curve goes.
 (define (draw-switch-mark g w h look #:on on #:from-end? from-end?)
   (define r (/ h 2))
   (draw-box* g 0 0 w h (hash-set look 'radius r))
-  (dot! g (look-ref look 'foreground) (+ r (* (if from-end? (- 1 on) on) (- w h))) r (look-ref look 'size (- h 8))))
+  (define d (- h 8))
+  (gfx-set-smoothing! g 'smoothed)   ; on its way the knob is between two pixels
+  (fill-rounded-rect! g (look-ref look 'foreground) (+ 4 (* (if from-end? (- 1 on) on) (- w h))) 4 d d (/ d 2))
+  (gfx-set-smoothing! g 'aligned))
 (define switch
   (control-procedure 'switch button-type '()
     (lambda (opts pass content)
@@ -80,10 +77,9 @@
 
 ;; ---- radio buttons --------------------------------------------------------------------------------
 
-;; The look's 'size is the dot's, 0 while the button is not chosen.
 (define (draw-radio-mark g w h look #:checked? checked?)
   (draw-box* g 0 0 w h (hash-set look 'radius (/ w 2)))
-  (dot! g (look-ref look 'foreground) (/ w 2) (/ h 2) (look-ref look 'size (if checked? (- w 8) 0))))
+  (when checked? (fill-rounded-rect! g (look-ref look 'foreground) 4 4 (- w 8) (- h 8) (/ (- w 8) 2))))
 
 ;; Calls a button's constructor with these two more keywords.
 (define (passing-with #:checked? checked? #:on-change on-change)
