@@ -26,7 +26,6 @@
           [scroll-area-scroll-to! (->* (scroll-area? real?) ((or/c #f real?)) boolean?)]))
 
 (define gutter 10)
-(define wheel-step 16)
 
 (define (data el) (element-data el))
 (define (offset el) (hash-ref (data el) 'offset 0))
@@ -137,11 +136,19 @@
          [(end) (scroll-area-scroll-to! el (max-offset el))]
          [else #f])))
 
+;; Where the wheel takes an offset, a whole number of pixels: what is left of one is kept for the next, since a
+;; trackpad moved slowly asks for less than a pixel at a time.
+(define (wheeled! el key from by)
+  (define to (+ from (hash-ref (data el) key 0) by))
+  (define whole (exact-round to))
+  (hash-set! (data el) key (- to whole))
+  whole)
+
 (define (on-event el e)
   (case (event-type e)
     [(wheel)
-     (scroll-area-scroll-to! el (+ (offset el) (* wheel-step (wheel-event-dy e)))
-                             (and (both? el) (+ (offset-x el) (onward el (* wheel-step (wheel-event-dx e))))))
+     (scroll-area-scroll-to! el (wheeled! el 'rest (offset el) (* wheel-step (wheel-event-dy e)))
+                             (and (both? el) (wheeled! el 'rest-x (offset-x el) (onward el (* wheel-step (wheel-event-dx e))))))
      #t]
     [(key-down) (on-key el e)]
     ;; a press on a bar: the strips are the area's own, the view is laid out beside them. The corner

@@ -294,7 +294,9 @@ unchecked. Gap: a theme's axes and roles have no schema (#33).
 
 **Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `key-event`,
 `focus-event`, `text-event` (an input method's composition or commit), `edit-event` (Copy, Paste, Undo and the like,
-chosen from a menu, #83). Hosts normalise once; the root routes to
+chosen from a menu, #83). Hosts normalise once: a wheel's
+notches and a trackpad's pixels both come as steps of `wheel-step` pixels, or parts of one, and everything that scrolls
+scrolls by pixels (#267, #268); the root routes to
 the target and bubbles through ancestors until a handler answers `#t`. That protocol is for element authors.
 Applications pass actions, bind keys with `#:keys` (a key to an action or a thunk), and give `#:context-menu` a
 list of actions. An action that is a standard editing command says so (`#:edit 'copy`): a menu offers it to the

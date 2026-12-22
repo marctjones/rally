@@ -44,7 +44,7 @@
 ;; is placed beside the caret.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule racket/draw/unsafe/cairo-lib
-         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt"
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt" (only-in "../../input.rkt" wheel-notch)
          "ffi.rkt" "menu.rkt" "dialogs.rkt" "ime.rkt" "icon.rkt")
 (provide (contract-out [win32-backend backend?]
                        [win32-available? (c:-> (or/c #t string?))]
@@ -414,11 +414,11 @@
   (define p (make-POINT (GET_X_LPARAM lp) (GET_Y_LPARAM lp)))   ; screen coordinates
   (ScreenToClient hwnd p)
   (define s (scale-of w))
-  ;; WHEEL_DELTA (120) a notch; three lines a notch, as the other hosts give; up (away) is negative
+  ;; WHEEL_DELTA (120) a notch, a precision touchpad's messages parts of one; up (away) is negative
   (define notches (/ (signed16 (HIWORD wp)) 120.0))
   (post! (if horizontal?
-             (host-wheel w (/ (POINT-x p) s) (/ (POINT-y p) s) (* 3 notches) 0 (pointer-mods))
-             (host-wheel w (/ (POINT-x p) s) (/ (POINT-y p) s) 0 (* -3 notches) (pointer-mods))))
+             (host-wheel w (/ (POINT-x p) s) (/ (POINT-y p) s) (* wheel-notch notches) 0 (pointer-mods))
+             (host-wheel w (/ (POINT-x p) s) (/ (POINT-y p) s) 0 (* -1 wheel-notch notches) (pointer-mods))))
   0)
 
 (define (handle w hwnd m wp lp)
