@@ -522,7 +522,7 @@ them. Names follow the glossary adopted 2026-12-20.
 Not built, each with an issue: a dialog inside the window (#215), a wrapping panel (#216),
 wrapping labels (#217), choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
 Controls: checkbox, switch and radio group
-(`controls/simple.rkt`), number field, record form, icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
+(`controls/simple.rkt`), number field, combo box, record form, icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
 (`controls/data-view.rkt`, `controls/place-view.rkt`; section 11, C3).
 
 Data views read protocols that hold no view state. The data is `items.rkt`'s `gen:items` (#137), a `racket/generic`
@@ -585,6 +585,16 @@ Element types do not inherit. What several of them do with an event is a functio
 used the event, keeps what it needs between events in the element's data, and draws nothing. The button, the lists, the dock's
 tabs and the stepper use them, so a type of an application's own acts as they do. A number field (`controls/number-field.rkt`,
 #212) is a text field with `#:on-step` and a `stepper` beside it.
+
+### Suggestions (#214)
+
+The list under a field that is typed in is a popup of the kind `'suggestions` (section 8's table of kinds is in `root.rkt`), and the
+field is told of it: `#:suggestions` is the `list-view` that the popup shows. That one property gives the rest. While the list is
+open the field hands it Up, Down, the paging keys and, when a row is chosen, Return, so what a key does in a list is written
+once; the field is `expanded` and `controls` the list; and its `#:active-row` is `(focus-in list)`, so assistive technology is
+told the focus is on the list's row while the keys are, and on the field while it is typed in. `controls/combo-box.rkt` puts the
+two together: what is typed, whether the list was asked for, and the choices are signals, and what the list shows and whether it
+is open follow from them, so choices that arrive late open it by themselves.
 
 ## 9. Hosts
 
@@ -837,6 +847,13 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   element's theme and direction unless it was given its own (#195): a context menu, a popup, a toolbar's menu, a
   submenu and a tooltip all pass it. Right to left, a submenu opens to the left, the arrows that go in and out
   swap, as do the bar's arrows between menus, and a text wider than its string starts at the right (#200).
+- **What an overlay does with the focus and the pointer** is its kind (#214). A `'menu` takes both, and a press outside closes it
+  and goes no further. `'suggestions` can be pressed but leave the focus where it is, and a press outside closes them and
+  still reaches what it hit. A `'tooltip` has neither. There is no flag beside the kind. The element that suggestions opened for is not
+  outside them, or the button that closes a list would close it at the press and open it again at the click. An overlay is
+  given what it is beside, a rectangle or a thunk that is asked in each frame, and never a place of its own, so where it goes
+  is for the root (and, with #253, the host) to say. Whoever closes one but the program goes through `root-dismiss-overlay!`'s
+  procedure, which tells its opener.
 - **Held past the edge**, a selection goes on every 50 ms, faster further out. The clock is the root's
   (`element-wake!`), so nothing runs unless an element asked for it.
 - **Shown and written.** A piece keeps which characters shown stand for which in the text. The caret passes a replaced
