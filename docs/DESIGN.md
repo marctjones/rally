@@ -554,7 +554,7 @@ them. Names follow the glossary adopted 2026-12-20.
 | `tooltip` | `tooltip.rkt` | the root's tooltip box (layer 2, so the root can make one) |
 
 Not built, each with an issue: a dialog inside the window (#215), a wrapping panel (#216),
-wrapping labels (#217), choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
+choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
 Controls: checkbox, switch and radio group
 (`controls/simple.rkt`), number field, combo box, record form, icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
 (`controls/data-view.rkt`, `controls/place-view.rkt`; section 11, C3).
