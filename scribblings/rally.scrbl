@@ -1926,7 +1926,7 @@ What an application uses to open windows and to ask the system for things. The o
 default there, and @racket['headless], which has no windows on a screen and is for tests of an application. The
 environment variable @envvar{RALLY_HOST} names another than the default. The host is chosen when one is first used,
 and only its modules are loaded. The native hosts on macOS and Windows cannot run in a process that has loaded
-@racketmodname[racket/gui #:indirect], and say so.
+@tt{racket/gui}, and say so.
 
 Open the windows and then call @racket[wait-for-windows], on one thread. Everything a host calls, such as an action, a
 timer or an answer, runs on that thread. One that raises is reported on the error port, and the program goes on.
@@ -2103,7 +2103,7 @@ input. A host makes one per window.
 @defproc[(root-scale [r root?]) (and/c real? positive?)]{How many device pixels a logical pixel is.}
 @defproc[(root-frame! [r root?]) (listof rect?)]{Restyles, lays out and finds what changed;
 returns the damaged rectangles.}
-@defproc[(root-set-theme! [r root?] [theme any/c]) any]{Shows the tree in @racket[theme] from the next frame: a theme, or a
+@defproc[(root-set-theme! [r root?] [theme any/c]) void?]{Shows the tree in @racket[theme] from the next frame: a theme, or a
 procedure of no arguments that gives one.}
 @defproc[(root-focused [r root?]) (or/c #f element?)]{The element with the focus. One that leaves the tree
 loses it.}
