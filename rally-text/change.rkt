@@ -12,23 +12,29 @@
 ;;   (change-compose a b [undone]) a, then b, as one change; #f when one change cannot say both. Without it steps never
 ;;                                 join. undone, when given, is the change that a takes back: what a takes out and b
 ;;                                 puts in again is then the same thing, which the result leaves where it is.
+;;   (change-depends? c back)      whether the change c builds on an earlier one, given as `back`, the change that takes
+;;                                 the earlier one back, for the value c is for: c deletes or edits what it put in, or
+;;                                 removes the place where it took something out. Without it, and whatever it says, c
+;;                                 also builds on what change-rebase cannot tell it apart from.
 ;;   (change-joins? a b)           whether their composition says all that a and then b say, also to a change that is
 ;;                                 rebased past it. Without it, it does.
 ;;   (change-empty? c)             whether c does nothing
 ;;   (change-map-selection c sel)  a selection carried through c; without it, unchanged
 (require racket/generic)
-(provide gen:change change? change-apply change-rebase change-compose change-joins? change-empty? change-map-selection)
+(provide gen:change change? change-apply change-rebase change-compose change-depends? change-joins? change-empty? change-map-selection)
 
 (define-generics change
   (change-apply change value)
   (change-rebase change other [back])
   (change-compose change later [undone])
+  (change-depends? change back)
   (change-joins? change later)
   (change-empty? change)
   (change-map-selection change selection)
   #:fallbacks
   [(define (change-rebase c other [back #f]) (values #f #f))
    (define (change-compose c later [undone #f]) #f)
+   (define (change-depends? c back) #f)
    (define (change-joins? c later) #t)
    (define (change-empty? c) #f)
    (define (change-map-selection c selection) selection)])

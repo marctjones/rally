@@ -33,13 +33,13 @@
          transaction-filter transaction-filter? transaction-listener transaction-listener?
          effect-type effect-type? effect effect? effect-value effect-of? effect-map
          annotation-type annotation-type? user-event-annotation add-to-history-annotation time-annotation
-         source-annotation label-annotation group-annotation
+         source-annotation label-annotation group-annotation relies-on-annotation
          make-transaction transaction? transaction-start transaction-changes transaction-selection
          transaction-effects transaction-annotation transaction-doc-changed? transaction-new-selection
          transaction-with-selection
          apply-transaction state-dispatch state-dispatch/filtered state-filter
          set-property-effect remove-property-effect
-         history-extension history-field undo-transaction redo-transaction state-history
+         history-extension history-field undo-transaction redo-transaction undo-at-transaction state-history
          history-boundary-transaction)
 
 ;; ---- extensions -----------------------------------------------------------------------------------
@@ -90,6 +90,8 @@
 (define label-annotation (annotation-type 'label))
 ;; Any value: the changes of one source with one group are undone together, as a program's in one run.
 (define group-annotation (annotation-type 'group))
+;; A list of steps (numbers of the history's nodes) the change was made from, which its text does not show.
+(define relies-on-annotation (annotation-type 'relies-on))
 
 ;; ---- states and transactions ----------------------------------------------------------------------
 
@@ -255,7 +257,8 @@
                                    ;; a change that sets no selection has none to bring back: undoing it maps the one there is
                                    #:selection-before (and (transaction-selection tr) (editor-state-selection start))
                                    #:selection-after (transaction-selection tr)
-                                   #:time (or time 0))
+                                   #:time (or time 0)
+                                   #:relies-on (transaction-annotation tr relies-on-annotation '()))
                    (if (token? group) (hash-set runs source (run ev time group)) (hash-remove runs source)))])))
 
 (define (make-history-field group-ms h)
@@ -290,6 +293,9 @@
 ;; A transaction that undoes the queue's last step, or #f when there is none. Without a queue, the first.
 (define (undo-transaction s #:queue [q #f])
   (move-transaction 'undo-transaction s (lambda (h d) (history-undo h d #:queue q)) 'undo))
+;; A transaction that undoes the step id, for the person unless another source is given, or #f (history-undo-at).
+(define (undo-at-transaction s id #:dependents [dependents 'refuse] #:source [source 'person])
+  (move-transaction 'undo-at-transaction s (lambda (h d) (history-undo-at h d id #:dependents dependents #:source source)) 'undo))
 ;; A transaction that redoes the queue's step last undone (or child, another branch), or #f.
 (define (redo-transaction s [child #f] #:queue [q #f])
   (move-transaction 'redo-transaction s (lambda (h d) (history-redo h d child #:queue q)) 'redo))

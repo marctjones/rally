@@ -48,3 +48,31 @@ such a point.}
               @defproc[(rotate-degrees [f rotate?]) rational?]
               @defproc[(rotate-origin [f rotate?]) (cons/c rational? rational?)])]{Whether a value is a filter, or one of a kind, and
 what it was made from.}
+
+@section[#:tag "materials"]{Materials}
+
+A material is a ground that lets through, blurred, what is behind it. An element style gives one where it gives a paint, as the
+@racket[background], and a theme may name one among its @racket[#:effects]:
+@racketblock[(theme-refine light-theme 'toolbar
+               (element-style [background (material (list (blur 24) (saturate 1.6) (tint 'surface 0.72))
+                                                    #:fallback 'surface)]))]
+It always says what is there instead, the @racket[#:fallback], for glass is not always to be had: not in high contrast, nor for a
+person who asked the desktop for less transparency, nor drawn by Cairo, which cannot blur, nor in a window whose frames
+took too long with glass in them (three in a row over 40 ms, which is logged). No program and no painter has to ask.
+
+Glass is of what the window shows under the element, so the window paints the whole of it again when anything there changes, or
+in the element itself. It is cheap over what is still, and dear over what scrolls. In an element that has @racket[#:effects] or
+an @racket[#:opacity], glass lets through only what is drawn in that element. Text on glass is on any colour at all: a tint
+strong enough to read it by is the theme's to choose, against black and against white. The default theme has glass behind
+a dialog only, where there is no text on it.
+
+@defproc[(material [source (or/c 'window 'sidebar 'menu 'popover 'hud 'titlebar (listof (or/c blur? saturate? tint?)))]
+                   [#:fallback fallback (or/c #f symbol? color/c gradient?)]) material?]{Glass made with filters, each kind once at
+most: a blur, then a saturation, then a tint, in whatever order they are given. A name in place of the filters is the
+system's own glass, over what is behind the window; until a host has it, that shows the fallback. A fallback of @racket[#f] is
+nothing at all.}
+@deftogether[(@defproc[(material? [v any/c]) boolean?]
+              @defproc[(material-source [m material?]) (or/c symbol? (listof filter-value?))]
+              @defproc[(material-fallback [m material?]) (or/c #f symbol? color/c gradient?)]
+              @defthing[system-materials (listof symbol?)])]{Whether a value is a material, what it was made from, and the names of
+the system's.}

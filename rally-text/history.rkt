@@ -37,12 +37,18 @@
 ;; What Undo and Redo of a queue would do is a plan, and a menu bar asks for it after every frame. Working one out walks
 ;; the path, so a history remembers the plans it was asked for, and a step of another source or a change in the
 ;; background rebases them past itself: that is one more turn of the pass that made them. Everything else forgets them.
+;;
+;; Any step may be undone, not only a queue's latest (history-undo-at). Which later steps build on it is found and not
+;; stored, in one pass over them (footprint): what takes the step back is carried along, each later step is asked whether
+;; it builds on that (change-depends?), and one that does is taken back too, so that what builds on it is found as well.
+;; What the change that comes out does is then all of it undone. Only what a program declares (#:relies-on) is stored.
 (require racket/list racket/match "change.rkt")
 (provide undo-queue undo-queue? undo-queue-name person-queue
          history? make-history empty-history history-queues history-limit history-record history-map history-undo history-redo
          history-can-undo? history-can-redo? history-undo-step history-redo-step history-obstacle
          history-current history-children history-node-time history-node-source history-node-label history-node-undoes
-         history-node-count)
+         history-node-count history-steps history-node-relies-on
+         history-undo-plan history-undo-at (struct-out undo-plan))
 
 (struct undo-queue (name wants?)
   #:guard (lambda (name wants? who)
@@ -55,7 +61,8 @@
 ;; kind: 'edit, 'undo or 'redo, and #f for the root. targets: the edits an 'undo or a 'redo is about.
 ;; split?: whether other nodes have its source and group.
 ;; pending: what the background did at the step's end nearer the current node, a list of held, newest first.
-(struct hnode (parent kind changes inverse sel-before sel-after time source label group split? targets children last-child pending)
+;; relies-on: the steps that the program which made this one said it relied on.
+(struct hnode (parent kind changes inverse sel-before sel-after time source label group split? targets children last-child pending relies-on)
   #:transparent)
 ;; groups: the newest node of each source and group, so that a step whose group is spread over several nodes is known.
 ;; memo: the plans known for it.
@@ -79,7 +86,7 @@
   (when (check-duplicates queues eq? #:key undo-queue-name)
     (raise-arguments-error 'make-history "two queues have one name" "queues" (map undo-queue-name queues)))
   (unless (or (not limit) (exact-positive-integer? limit)) (raise-argument-error 'make-history "(or/c exact-positive-integer? #f)" limit))
-  (history (hasheqv 0 (hnode #f #f #f #f #f #f 0 #f #f #f #f '() '() #f '())) 0 1 0 queues limit (hash) (memo (hasheq) (hasheq))))
+  (history (hasheqv 0 (hnode #f #f #f #f #f #f 0 #f #f #f #f '() '() #f '() '())) 0 1 0 queues limit (hash) (memo (hasheq) (hasheq))))
 (define empty-history (make-history))
 
 (define (node h id) (hash-ref (history-nodes h) id))
@@ -94,6 +101,16 @@
 (define (history-node-undoes h [id (history-current h)])
   (define n (public-node 'history-node-undoes h id))
   (if (eq? (hnode-kind n) 'undo) (hnode-targets n) '()))
+
+;; The edits on the path, newest first: those that q wants, and with undone? also those that are undone.
+(define (history-steps h #:queue [q #f] #:undone? [undone? #f])
+  (define queue (and q (queue-of 'history-steps h q)))
+  (define path (path-of h))
+  (define undone (if undone? (hasheqv) (undone-on h path)))
+  (for*/list ([id (in-list path)] [n (in-value (node h id))]
+              #:when (and (eq? (hnode-kind n) 'edit) (not (hash-has-key? undone id)) (or (not queue) (wants? queue (hnode-source n)))))
+    id))
+(define (history-node-relies-on h [id (history-current h)]) (hnode-relies-on (public-node 'history-node-relies-on h id)))
 
 (define (wants? q source) (and ((undo-queue-wants? q) source) #t))
 (define (kept? h source) (for/or ([q (in-list (history-queues h))]) (wants? q source)))
@@ -217,7 +234,7 @@
   (for/hasheqv ([(id undone?) (in-hash said)] #:when undone?) (values id #t)))
 
 ;; The change of the current value that leaves out the edits `out` (a hash of numbers), with every 'undo and 'redo on
-;; the path taken back, or #f when there is nothing to change. ids: the edits this is about, in `out` or no longer.
+;; the path taken back; it may be one that does nothing. ids: the edits this is about, in `out` or no longer.
 ;; When one of the kind's changes cannot be passed or joined: #f, and the number of the step in the way ('background
 ;; when it is none).
 (define (goal h path out ids)
@@ -235,7 +252,7 @@
       (values (cons id l) (if (and (pair? (hnode-targets n)) (taken-back? id n)) (apply min oldest (hnode-targets n)) oldest))))
   (let loop ([ids from-oldest] [y #f])
     (cond
-      [(null? ids) (values (and y (not (change-empty? y)) y) #f)]
+      [(null? ids) (values y #f)]
       [else
        (define n (node h (car ids)))
        (define past
@@ -263,7 +280,8 @@
 ;; Without it, whether there is something to undo is as change-empty? has it.
 (define no-value (string->uninterned-symbol "no-value"))
 (define (for-value y v)
-  (cond [(or (not y) (eq? v no-value)) y]
+  (cond [(not y) #f]
+        [(eq? v no-value) (and (not (change-empty? y)) y)]
         [else (define y* (plain y v)) (and (not (change-empty? y*)) y*)]))
 
 (define (plan-undo h q [v no-value])
@@ -324,13 +342,97 @@
                      [(for-value y v) => (lambda (y) (struct-copy plan p [change y]))]
                      [else (again h q v)])]))))
 
+;; ---- any step, with those that build on it -----------------------------------------------------------
+
+;; What undoing a step comes to. steps: the edits that go, newest first: the step, with the rest of its group, and,
+;; unless only those are to go, the ones that build on them. dependents: those that build on them, newest first, also
+;; where they stay. change: what to apply to the current value, #f when it is not to be done: with dependents, and none
+;; may go; or with an obstacle, as history-obstacle says it.
+(struct undo-plan (steps dependents change obstacle) #:transparent)
+
+;; The edits of id's group that `edit?` holds for, on the path; id itself without a group.
+(define (group-of h path id edit?)
+  (define n (node h id))
+  (if (and (hnode-group n) (or (hnode-split? n) (not (eqv? id (hash-ref (history-groups h) (group-key n) #f)))))
+      (filter (lambda (i) (let ([m (node h i)]) (and (edit? i) (equal? (hnode-group m) (hnode-group n)) (equal? (hnode-source m) (hnode-source n))))) path)
+      (list id)))
+
+;; The live edits that build on ids, newest first; the change that undoes ids and those, when the pass gives it (when
+;; nothing on its way is undone), else #f; and the obstacle in the way of the pass, or #f. live?: whether an edit stands.
+(define (footprint h path ids live?)
+  (define from-oldest (let ([oldest (apply min ids)]) (for/fold ([l '()]) ([id (in-list path)] #:break (< id oldest)) (cons id l))))
+  (define (depends? n y relies?) (or relies? (change-depends? (hnode-changes n) y)))
+  ;; gone: the edits taken back on the way, an undone one too, for what puts it back must not count
+  (let loop ([left from-oldest] [y #f] [gone (for/hasheqv ([id (in-list ids)]) (values id #t))] [found '()] [whole? #t])
+    (cond
+      [(null? left) (values found (and whole? y) #f)]
+      [else
+       (define id (car left))
+       (define n (node h id))
+       (define edit? (eq? (hnode-kind n) 'edit))
+       (define (gone? i) (hash-has-key? gone i))
+       (define known? (if edit? (gone? id) (ormap gone? (hnode-targets n))))
+       ;; one that y cannot be told apart from builds on it
+       (define passed
+         (and y (not known?) (not (and edit? (depends? n y (ormap gone? (hnode-relies-on n)))))
+              (let-values ([(y* _) (change-rebase y (hnode-changes n) (hnode-inverse n))]) y*)))
+       (define past
+         (cond [passed passed]
+               [y (change-compose (hnode-inverse n) y (hnode-changes n))]
+               [else (hnode-inverse n)]))
+       (define new? (and edit? (not known?) (not passed)))
+       (define found* (if (and new? (live? id)) (cons id found) found))
+       (define-values (y* _) (if past (pass past (reverse (hnode-pending n))) (values #f #f)))
+       (if y*
+           (loop (cdr left) y* (if new? (hash-set gone id #t) gone) found* (and whole? edit? (live? id)))
+           (values found* #f (if past 'background id)))])))
+
+;; What undoing the step id comes to, or #f when it is no edit on the path or is undone. dependents: 'with undoes also
+;; what builds on it, 'only leaves that, and 'refuse does nothing when there is any.
+(define (plan-at who h v id dependents)
+  (public-node who h id)
+  (unless (memq dependents '(with only refuse)) (raise-argument-error who "(or/c 'with 'only 'refuse)" dependents))
+  (define path (path-of h))
+  (define undone (undone-on h path))
+  (define (live? id) (and (eq? (hnode-kind (node h id)) 'edit) (not (hash-has-key? undone id))))
+  (cond
+    [(not (and (memv id path) (live? id))) #f]
+    [else
+     (define step (group-of h path id live?))
+     (define (group-too ids) (sort (remove-duplicates (append-map (lambda (id) (group-of h path id live?)) ids)) >))
+     ;; what is undone with a dependent, as one of its group, may have dependents too
+     (define-values (found y0 stuck)
+       (let loop ([ids step])
+         (define-values (found y stuck) (footprint h path ids live?))
+         (define all (group-too (append ids found)))
+         (if (or stuck (= (length all) (+ (length ids) (length found))))
+             (values (remove* step all) y stuck)
+             (loop all))))
+     (define steps (if (eq? dependents 'with) (group-too (append step found)) step))
+     (define-values (y obstacle)
+       (cond [(and (eq? dependents 'refuse) (pair? found)) (values #f #f)]
+             [(and y0 (or (null? found) (eq? dependents 'with))) (values y0 #f)]
+             [(and stuck (not (eq? dependents 'only))) (values #f stuck)]
+             [else (goal h path (for/fold ([out undone]) ([id (in-list steps)]) (hash-set out id #t)) steps)]))
+     (undo-plan steps found (and y (plain y v)) obstacle)]))
+(define (history-undo-plan h v id #:dependents [dependents 'refuse]) (plan-at 'history-undo-plan h v id dependents))
+
+;; As history-undo, for the step id: three #f when there is nothing to undo or the plan has no change. The change may be
+;; one that does nothing, when others have since taken out all the step did; the step is undone all the same. source: who
+;; undoes it, for that is whose Redo gives it back.
+(define (history-undo-at h v id #:dependents [dependents 'refuse] #:source [source (hnode-source (public-node 'history-undo-at h id))])
+  (define p (plan-at 'history-undo-at h v id dependents))
+  (cond [(and p (undo-plan-change p))
+         (record-goal h 'undo (undo-plan-steps p) (undo-plan-change p) v #:source source #:label (hnode-label (node h id)))]
+        [else (values #f #f #f)]))
+
 ;; What h knows for q, worked out the first time.
 (define (known-plan h q known remember! work-out)
   (define m (history-memo h))
   (hash-ref (known m) q (lambda () (let ([p (work-out)]) (remember! m (hash-set (known m) q p)) p))))
-(define (undo-plan h q)
+(define (known-undo h q)
   (known-plan h q memo-undos set-memo-undos! (lambda () (or (own-plan h q) (plan-undo h q)))))
-(define (redo-plan h q) (known-plan h q memo-redos set-memo-redos! (lambda () (plan-redo h q))))
+(define (known-redo h q) (known-plan h q memo-redos set-memo-redos! (lambda () (plan-redo h q))))
 ;; The usual plan, to take back the current step, for which no path is walked; #f when it is another.
 (define (own-plan h q)
   (define cur (history-current h))
@@ -360,16 +462,16 @@
   (if (eq? v no-value) (estimated) (from-value)))
 
 (define (history-undo-step h #:queue [q #f])
-  (define p (undo-plan h (queue-of 'history-undo-step h q)))
+  (define p (known-undo h (queue-of 'history-undo-step h q)))
   (and p (plan-change p) (car (plan-ids p))))
 (define (history-redo-step h #:queue [q #f])
   (define queue (queue-of 'history-redo-step h q))
   (define down (steps-down h queue))
-  (define p (and (not down) (redo-plan h queue)))
+  (define p (and (not down) (known-redo h queue)))
   (cond [down (last down)] [(and p (plan-change p)) (last (plan-ids p))] [else #f]))
 ;; Asked after every frame, by a menu bar for one.
 (define (history-can-undo? h #:queue [q #f])
-  (define p (undo-plan h (queue-of 'history-can-undo? h q)))
+  (define p (known-undo h (queue-of 'history-can-undo? h q)))
   (and p (plan-change p) #t))
 (define (history-can-redo? h #:queue [q #f])
   (define queue (queue-of 'history-can-redo? h q))
@@ -382,7 +484,7 @@
 ;; The step that keeps Undo of the queue from its next step, because the kind of change cannot tell the two apart:
 ;; its number, 'background when it is no step, or #f when nothing does.
 (define (history-obstacle h #:queue [q #f])
-  (define p (undo-plan h (queue-of 'history-obstacle h q)))
+  (define p (known-undo h (queue-of 'history-obstacle h q)))
   (and p (plan-obstacle p)))
 
 ;; ---- recording --------------------------------------------------------------------------------------
@@ -415,7 +517,7 @@
       (struct-copy history h [root next]
                    [groups (if (and (hnode-group n) (eqv? next (hash-ref groups (group-key n) #f))) (hash-remove groups (group-key n)) groups)]
                    [nodes (hash-set nodes next (struct-copy hnode n [parent #f] [kind #f] [changes #f] [inverse #f] [sel-before #f]
-                                                            [targets '()] [pending '()]))]))]))
+                                                            [targets '()] [pending '()] [relies-on '()]))]))]))
 
 ;; The undone steps below the current node, put on the path as done and then undone, so that what is recorded next
 ;; leaves them to be redone. The value stays v.
@@ -424,7 +526,7 @@
   (define (undo-of id n v*)
     (define-values (_v back) (change-apply (hnode-inverse n) v*))
     (hnode #f 'undo (hnode-inverse n) back (hnode-sel-after n) (hnode-sel-before n) (hnode-time n)
-           (hnode-source n) (hnode-label n) #f #f (list id) '() #f '()))
+           (hnode-source n) (hnode-label n) #f #f (list id) '() #f '() '()))
   (let down ([h h] [v v] [laid '()])
     (define id (hnode-last-child (node h (history-current h))))
     (define settled (and id (settle h id #f v)))
@@ -436,9 +538,13 @@
       [else (for/fold ([h h]) ([l (in-list laid)]) (add-step h (apply undo-of l)))])))
 
 ;; Records a change of v, the current node's value. It joins the current step when that has the same source and
-;; group (or, with group?, whatever its group), nothing came after it, and the kind of change can say both.
+;; group (or, with group?, whatever its group), nothing came after it, and the kind of change can say both. relies-on:
+;; the steps it is to go with, though the change does not show it.
 (define (history-record h c v #:source [source 'person] #:label [label #f] #:group [group #f]
-                        #:selection-before [sb #f] #:selection-after [sa #f] #:time [time 0] #:group? [group? #f])
+                        #:selection-before [sb #f] #:selection-after [sa #f] #:time [time 0] #:group? [group? #f]
+                        #:relies-on [relies-on '()])
+  (unless (list? relies-on) (raise-argument-error 'history-record "a list of steps" relies-on))
+  (for ([id (in-list relies-on)]) (public-node 'history-record h id))
   (define cur (history-current h))
   (define n (node h cur))
   (cond
@@ -467,12 +573,12 @@
        [(change-empty? inverse) h]     ; it changed nothing, such as taking away a property that was not there
        [(and (eq? (hnode-kind n) 'edit) (null? (hnode-children n)) (equal? source (hnode-source n))
              (or group? (and group (equal? group (hnode-group n))))
-             (join (settle h cur #t v) c v label sa time))
+             (join (settle h cur #t v) c v label sa time (remv cur relies-on)))
         => (lambda (h2) (recorded h2 #f))]
        [else
         (recorded (add-step (if keep-redo? (lay-out h v) h)
                             (hnode #f 'edit c inverse sb sa time source label group
-                                   (and group (hash-has-key? (history-groups h) (cons source group))) '() '() #f '()))
+                                   (and group (hash-has-key? (history-groups h) (cons source group))) '() '() #f '() relies-on))
                   keep-redo?)])]))
 
 ;; The change y of v as change-apply gives changes, without what a composed one may carry of the changes it is made of.
@@ -482,7 +588,7 @@
   y*)
 
 ;; h, or #f, with the change c of v added to the current step; #f when it cannot be.
-(define (join h c v label sa time)
+(define (join h c v label sa time relies-on)
   (define n (and h (node h (history-current h))))
   (define changes (and n (change-compose (hnode-changes n) c)))
   (define-values (after back) (if changes (change-apply c v) (values #f #f)))
@@ -491,12 +597,13 @@
   (and inverse
        (put-node h (history-current h)
                  (struct-copy hnode n [changes changes] [inverse inverse] [sel-after sa] [time time]
-                              [label (or label (hnode-label n))]))))
+                              [label (or label (hnode-label n))]
+                              [relies-on (remove-duplicates (append (hnode-relies-on n) relies-on))]))))
 
 ;; ---- undo and redo ----------------------------------------------------------------------------------
 
 ;; Records that the edits ids are undone, or redone, by the change y of the value v.
-(define (record-goal h kind ids y v)
+(define (record-goal h kind ids y v #:source [source (hnode-source (node h (car ids)))] #:label [label (hnode-label (node h (car ids)))])
   (define path (path-of h))
   (define-values (oldest newest) (values (node h (last ids)) (node h (car ids))))
   (define undo? (eq? kind 'undo))
@@ -506,14 +613,14 @@
         (carry-selection h path (last ids) #t (hnode-sel-before oldest) y)
         (carry-selection h path (car ids) #f (hnode-sel-after newest) y)))
   (values (with-plans (add-step (if (hnode-last-child (node h (history-current h))) (lay-out h v) h)
-                                (hnode #f kind y inverse #f sel (hnode-time newest) (hnode-source newest) (hnode-label newest) #f #f ids '() #f '())))
+                                (hnode #f kind y inverse #f sel (hnode-time newest) source label #f #f ids '() #f '() '())))
           y sel))
 
 ;; Three #f when the queue has nothing to undo (or history-obstacle says what is in the way); otherwise the history
 ;; with its latest step undone, the change to apply to v, the current value, and the selection to restore.
 (define (history-undo h v #:queue [q #f])
   (define queue (queue-of 'history-undo h q))
-  (define known (undo-plan h queue))
+  (define known (known-undo h queue))
   (define change (and known (for-value (plan-change known) v)))
   (define p (cond [change (struct-copy plan known [change change])]
                   [(and known (not (plan-obstacle known))) (plan-undo h queue v)]     ; that it does nothing was not known
@@ -565,7 +672,7 @@
      (result (down h child))]
     [(steps-down h queue v) => (lambda (ids) (result (for/fold ([h h]) ([id (in-list ids)]) (down h id))))]
     [else
-     (define known (redo-plan h queue))
+     (define known (known-redo h queue))
      (define change (and known (for-value (plan-change known) v)))
      (define p (cond [change (struct-copy plan known [change change])]
                      [(and known (not (plan-obstacle known))) (plan-redo h queue v)]
