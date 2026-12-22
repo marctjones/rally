@@ -1,6 +1,6 @@
 #lang scribble/manual
 @(require scribble/example "constructor-entry.rkt"
-          (for-label rally/words rally/edit-menu racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic
+          (for-label rally/words rally/edit-menu racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic racket/set
                      rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/controls/base
                      rally/element rally/subscribe rally/controls/task-view rally/semantics
                      rally/accessibility rally/style rally/theme rally/theme/default rally/geom rally/gfx rally/paint rally/view
@@ -147,7 +147,7 @@ An @deftech{action} is one command, wherever it shows. A button, a toolbar, a me
 menu and a key binding all take the same value, so its title, its keys and whether it can run now are
 said once.
 
-@defproc[(action [id symbol?] [title string?] [#:run run (-> any)]
+@defproc[(action [id symbol?] [title string?] [#:run run (-> any) #f]
                  [#:keys keys (listof shortcut/c) '()]
                  [#:enabled? enabled? (or/c boolean? signal?) #t]
                  [#:checked? checked? (or/c 'none boolean? signal?) 'none]
@@ -166,7 +166,8 @@ with the title as the button's name, and before the title in a menu.
 
 A standard editing command says which one it is with @racket[edit]. Chosen from a menu, or by its shortcut in the
 menu bar, it goes first to the element with the focus: Copy copies from the text field the person is in, and
-@racket[run] is for when no element there takes it. In a context menu the element is the one the menu opened at.
+@racket[run] is for when no element there takes it, and may be left out: the command is then not enabled there. Any other
+action needs a @racket[run]. @racket[edit-menu] makes the usual ones. In a context menu the element is the one the menu opened at.
 A menu shows such a command as enabled while that element has something for it to do, so Copy is grey until something is
 selected. @racket[enabled?] says so only when no element takes the command.
 
@@ -1108,7 +1109,9 @@ With no theme given it is the one from @racket[set-theme-source!], or else @rack
 @deftogether[(@defthing[default-theme theme?] @defthing[default-metrics hash?] @defthing[default-axes hash?]
               @defthing[default-text-styles hash?])]{What
 @racket[make-theme] starts from. The axes are what a theme was made
-for, such as @racket['scheme] and @racket['density].}
+for, such as @racket['scheme] and @racket['density]. Among the metrics are @racket['control-height], a button's or a field's;
+@racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; and @racket['list-inset], how far a
+list's or a menu's text is from its sides.}
 @defproc[(set-theme-source! [source (or/c #f (-> theme?))]) void?]{Sets the theme of every window and drawing that is
 given none. @racket[source] is asked each time the theme is read; @racket[#f] takes it away.}
 @defproc[(has-theme-source?) boolean?]{Whether the program has set one.}
@@ -1326,7 +1329,8 @@ icon by name, or a bitmap. Decorative to assistive technology unless it has a @r
                    element?]{Runs @racket[(draw g w h look)] to paint its box. With @racket[on-pointer], it
 takes the pointer events over it, in its own coordinates; with @racket[on-key], it can take the
 focus and receives its keys. A ring just inside the box shows that it has the focus; give @racket[#:focus-ring? #f]
-when the drawing shows that itself.}
+when the drawing shows that itself. Without a @racket[#:width] and @racket[#:height] it is 16 by 16 or, with
+@racket[#:aspect], as high as its element style's @racket[control-height] and that many times as wide, so that a theme sizes it.}
 @constructor-entry[(rally/elements/image icon) #:content (picture) ([name (or/c icon-name? signal?)])
                    element?]{The same as @racket[image].}
 @deftogether[(@defproc[(image? [v any/c]) boolean?] @defproc[(canvas? [v any/c]) boolean?]
@@ -1627,6 +1631,17 @@ style, whose background fills the row.}
               @defproc[(gutter-mark? [v any/c]) boolean?])]{What a line shows in one column of the gutter.}
 @defproc[(line-number-source [#:column column symbol? 'numbers] [#:style style (or/c symbol? text-style?) 'line-number])
          decoration-source/c]{Numbers the lines in a column of the gutter.}
+@defproc[(search-source [search text-search?] [#:style style (or/c symbol? text-style?) 'match] [#:priority priority real? 1])
+         decoration-source/c]{Marks every match of a @racket[text-search] that is in view. The searching itself, with
+@racket[search-next], @racket[search-count] and @racket[search-replacements], is in the text package.}
+@examples[#:eval ev
+(define fish (text-document "one fish, two fish"))
+(define a-search (text-search "fish"))
+(define found (text-view fish #:decorations (search-source a-search)))
+(define next (search-next a-search (editor-state-text fish) 5))
+(text-view-select! found (car next) (cdr next))
+(define found-window (make-headless found #:width 200 #:height 40 #:theme light-theme))
+(headless-bitmap found-window)]
 @defthing[decoration-source/c contract?]{A @racket[decoration-set?] or a procedure of a text and two positions that
 returns a list of decorations.}
 @deftogether[(@defstruct*[styled ([style (or/c symbol? text-style?)] [priority real?])]
@@ -2081,6 +2096,70 @@ changes (@racket[items-set!], @racket[items-touch!]) only its row is asked for a
 what in the row can be acted on (a button, a field) is told under the row. A menu, a tab strip, a list
 with separators and one with @racket[#:columns] draw their own rows and refuse @racket[row].
 
+With @racket[#:selection 'many] several rows can be chosen (rally #218). @racket[#:selected] stays what it is with
+@racket['one]: the key of the current row, the one the keyboard moves and assistive technology calls active.
+@racket[#:selected-keys] is the immutable set of the keys of the rows chosen, and @racket[#:on-select-keys] hears the
+new set; given a signal the set is the application's, and changes only when it sets it. A click chooses one row. The
+shortcut modifier (Command on macOS, Control elsewhere) with a click adds a row or takes it away. Shift with a click, an
+arrow, Page Up or Down, Home or End chooses the rows from the anchor to that row, the anchor being the row last
+clicked, added or taken away. The shortcut modifier with A chooses every row that can be chosen, and Space adds or takes
+away the current row. A press on one of several chosen rows leaves them chosen until its click, so that
+@racket[#:drag-row] can give them all. A row is drawn selected, and told so to @racket[#:row]'s function and to
+assistive technology, when it is in the set. The list changes the set only by these gestures, and never adds a row that cannot be
+chosen. A key stays in the set when its row is hidden by a closed branch or a search, or goes: an application that
+hides rows decides whether they stay chosen. With no anchor yet, a range is from the current row. Select All from a
+menu (an action with @racket[#:edit 'select-all]) reaches a list of several that has the focus. Choosing all reads
+every row's key (a third of a second for 100,000). A menu, a tab strip and a list with separators choose one, and
+refuse @racket['many].
+
+@(ev '(require racket/set))
+@examples[#:eval ev
+(define picked (signal (set "b")))
+(define several
+  (list-view #:source (list-source '("a" "b" "c" "d")) #:row-height 20 #:selection 'many
+             #:selected-keys picked #:on-select-keys (lambda (keys) (signal-set! picked keys))))
+(define several-window (make-headless several #:width 200 #:height 100 #:theme light-theme))
+(code:comment "a click on a, then Shift with Down twice")
+(void (headless-click! several-window 30 10)
+      (headless-key! several-window 'down #:mods '(shift))
+      (headless-key! several-window 'down #:mods '(shift)))
+(sort (set->list (signal-peek picked)) string<?)
+(property several 'selected)]
+
+A list with @racket[#:columns] can be sorted by a press on a heading (rally #219). The application sorts; the list
+tells the press and shows the mark. @racket[#:on-sort] is called with the column's index and @racket['ascending] or
+@racket['descending] when a heading is clicked: the sorted column's heading asks for the other direction, another's for
+@racket['ascending]. @racket[#:sorted] is @racket[#f] or @racket[(cons column direction)], what the rows are sorted by
+now, and puts a mark after that heading. The list keeps no order of its own: the application sets @racket[#:sorted]
+from what it hears, and sorts with @racket[items-sort] under the source, its order a signal. With @racket[#:on-sort]
+each heading is told to assistive technology as a @racket['column-header] that can be pressed, the sorted one with the
+state @racket['sorted-ascending] or @racket['sorted-descending].
+
+When its data changes by more than it can tell (a search over many rows, another order, any change under a tree), the
+list finds the reader's place again from the rows that were in view. When those still there are in the order they
+had, the order was kept, and the first of them stays where it was on screen. In another order, as after a sort, the
+selected row stays where it was on screen if it was in view; otherwise the list stays as far down as it was. A list
+at its start stays at its start.
+
+@examples[#:eval ev
+(define fruit-order (signal #f))
+(define fruit-less?
+  (signal-map (lambda (by) (cond [(not by) (lambda (a b) #f)]
+                                 [(eq? (cdr by) 'ascending) string<?]
+                                 [else string>?]))
+              fruit-order))
+(define fruit-sorted (items-sort fruit-less? (vector "pear" "apple" "fig")))
+(define by-heading
+  (list-view #:columns '(("Fruit" #f)) #:row-height 20
+             #:source (list-source fruit-sorted)
+             #:sorted fruit-order
+             #:on-sort (lambda (column direction) (signal-set! fruit-order (cons column direction)))))
+(define fruit-window (make-headless by-heading #:width 200 #:height 100 #:theme light-theme))
+(code:comment "a click on the heading")
+(void (headless-click! fruit-window 30 10))
+(signal-peek fruit-order)
+(items->list fruit-sorted)]
+
 @examples[#:eval ev
 (define tasks (mutable-items '("Write" "Send")))
 (define todo
@@ -2321,9 +2400,8 @@ sorted or added to. Nothing is computed until something reads the result, and th
 @racket[keep?] says yes to. An insert asks @racket[keep?] of the new items only, and one that keeps none is no change;
 an update that makes an item kept is an insert, and one that drops it a remove. @racket[keep?] may be a signal of a
 procedure (the text of a search field, mapped): when it changes every item is asked once, and what left and what came
-is told as removes and inserts, or, past 128 of them, as "read it all again". A list view then looks for the row that
-was at its top by its key, so a search leaves the reader where they were when that row is still there; the selection,
-a key, is kept in either case. A @racket[keep?] that raises leaves the result to be made again at the next read.
+is told as removes and inserts, or, past 128 of them, as "read it all again". A list view then finds the reader's place
+again from the rows that were in view: see @racket[list-view]. The selection, a key, is kept in either case. A @racket[keep?] that raises leaves the result to be made again at the next read.
 
 @examples[#:eval ev
 (define numbers (mutable-items '(1 2 3 4)))
@@ -2935,7 +3013,10 @@ theme's colours, metrics and fonts are already replaced by what they stand for. 
                                      [look (and/c hash? immutable?)] [#:center? center? any/c #f] [#:end? end? any/c #f]) any])]{Draws a box,
 the ring outside one, and a line of text in one, cut with an ellipsis when it is too long. The text is at the left, in the
 middle, or with @racket[end?] at the right, where a right-to-left text starts.}
-@defproc[(focused? [el element?]) boolean?]{Whether to draw @racket[el]'s focus ring: it has the focus and is enabled.}
+@defproc[(focused? [el element?]) boolean?]{Whether to draw @racket[el]'s focus ring: it has the focus, the
+person last used the keyboard and not the pointer, and it is enabled. A press gives the focus without a ring, and the next
+key shows it. What marks where typing goes, such as a caret or a field's edge, goes by the state @racket['focused] instead, which
+an element with the focus has either way.}
 
 @examples[#:eval ev
 (define-element tag
@@ -3602,22 +3683,25 @@ is the key itself, extending.}
 (keymap-lookup (default-text-keymap #:os 'macosx) 'left '(alt shift) #:os 'macosx)
 (keymap-lookup (default-text-keymap #:os 'windows) 'left '(control) #:os 'windows)]
 
-@subsection{The menu of a text}
+@subsection{The editing commands}
 @defmodule[rally/edit-menu]
-A text field and a text view open this menu at a right press, at the Menu key and at Shift-F10.
+The usual commands of an Edit menu, made once: a list for a menu of a menu bar, a @racket[toolbar] or a
+@racket[#:context-menu]. A text field and a text view open it at a right press, at the Menu key and at Shift-F10.
 
 @defproc[(edit-menu [#:commands commands (listof edit/c) edit-commands]
                     [#:keymap keymap (and/c hash? immutable?) (default-text-keymap)]) (listof (or/c action? 'separator))]{The
-standard editing commands as a list of @tech{actions} for a @racket[#:context-menu]: those in @racket[commands], in the
-usual order whatever theirs is, in Rally's words (@racket[word]), each with the key @racket[keymap] has for it. The element that
-the menu opens at runs them, and a command is grey when that element has nothing for it to do. Put more before it or after it
+standard editing commands as a list of @tech{actions} and separators: those in @racket[commands], in the
+usual order whatever theirs is, in Rally's words (@racket[word]), each with the key @racket[keymap] has for it. The element with
+the focus runs them, or the one that a context menu opens at, and a command is grey when that element has nothing for it to do. Put more before it or after it
 for a menu that has both.}
 @defthing[edit-commands (listof edit/c)]{All of them, in the order of the menu.}
 
 @examples[#:eval ev
 (define spelling (list (action 'fix "receive" #:run void) menu-separator))
 (define note (text-field "recieve" #:context-menu (lambda () (append spelling (edit-menu #:commands '(cut copy paste))))))
-(map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-menu))]
+(map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-menu))
+(define find (action 'find "&Find" #:keys '((meta #\f)) #:run void))
+(define bar (menu-bar (bar-menu "&Edit" (edit-menu) menu-separator find)))]
 
 @subsection{Rally's own words}
 @defmodule[rally/words]
@@ -3901,7 +3985,8 @@ entries given as @racket[#:context-menu] becomes a menu. @racketmodname[rally/co
 @defmodule[rally/behavior]
 Element types do not inherit from each other. What many of them do with an event is a procedure that a type's
 @racket[#:on-event] calls. Each one takes the element and the event, and answers whether it used the event. It draws nothing;
-a painter reads the element's states @racket['hover], @racket['pressed] and @racket['focused]. The children of a panel need none
+a painter reads the element's states @racket['hover], @racket['pressed], @racket['focused] and
+@racket['focus-visible] (@racket[focused?]). The children of a panel need none
 of these for the arrow keys: give the panel @racket[#:roving].
 
 @defproc[(press-behavior [el element?] [e event?] [press! (-> any)] [#:return? return? any/c #t]) boolean?]{A click, Space or

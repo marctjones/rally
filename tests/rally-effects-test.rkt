@@ -321,7 +321,7 @@
     (define hl (make-headless r #:width 300 #:height 200 #:theme theme))
     (define ground (bytes-of (headless-bitmap hl)))
     (define p (column #:style 'menu #:width 100 #:height 60 #:backdrop (lambda (el g w h) (fill-rect! g "white" 0 0 w h))))
-    (root-open-overlay! (headless-root hl) p 80 60)
+    (root-open-overlay! (headless-root hl) p #:anchor (rect 80 60 0 0))
     (check-whole hl "open")
     (define beside (grey (headless-bitmap hl) 130 124))
     (root-close-overlay! (headless-root hl) p)

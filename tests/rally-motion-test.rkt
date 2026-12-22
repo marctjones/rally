@@ -141,7 +141,7 @@
     (define-values (hl at) (window s))
     (define mark (first (element-children s)))
     (define (middle) (define-values (x d) (last-dot mark)) (+ x (/ d 2)))
-    (define-values (off on) (if (eq? direction 'ltr) (values 8 22) (values 22 8)))
+    (define-values (off on) (if (eq? direction 'ltr) (values 8 24) (values 24 8)))
     (check-= (middle) off 0.01)
     (set-property! s 'checked? #t) (at 0) (at 30)
     (check-true (< (min off on) (middle) (max off on)))
