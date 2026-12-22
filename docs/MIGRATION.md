@@ -1,6 +1,7 @@
 # From 0.7 to 0.8
 
-- Skia draws everything, and Cairo is gone. Without Skia's library Rally does not start: `(require rally)` raises an error that says so.
+- Skia draws everything, and Cairo is gone. Without Skia's library Rally does not start: `(require rally)` raises an error that says so;
+  installing Rally brings the library.
 - `use-drawing-backend!` and the environment variable `RALLY_DRAWING` are gone. Take the call out; the variable does nothing.
 - `rally` no longer depends on `draw-lib`. A program that uses `racket/draw` itself names `draw-lib` in its own `info.rkt`.
 

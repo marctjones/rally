@@ -107,8 +107,8 @@ modules it covers (#154, #62).
 
 `tools/native-packages.rkt` makes the last three, for Linux and Windows from any system and for macOS on a Mac. Each puts its
 library among Racket's own as it is installed (`copy-foreign-libs`), where `host/native/accesskit.rkt`, `skia/library.rkt` and
-`rally/platform/search` find it by name, after one that was built in the source folder. They are not published yet, so
-neither `rally` nor `rally-platform` depends on them (#338, #90).
+`rally/platform/search` find it by name, after one that was built in the source folder. They are published with
+a release, and `rally` and `rally-platform` depend on them by address (#338, #90).
 
 `rally-kit/` (#362) ships inside the `rally` package until the split (#1) and loads Rally's public modules by path, as the
 demos do. A program requires `rally/rally-kit/main`. The layering test holds it to the public modules. Its words are its own
