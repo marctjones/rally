@@ -42,7 +42,7 @@
 ;; element's data, where the host finds it for the candidate window (root.rkt's root-caret-rect).
 (require racket/contract/base racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../signal.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt"
          (only-in "../keys.rkt" default-text-keymap keymap-lookup)
-         "../field-model.rkt" "../text-layout.rkt" "../pango-text.rkt"
+         "../field-model.rkt" "../text-layout.rkt"
          (only-in "../text-lib.rkt" grapheme-next grapheme-previous editor-state-text) (only-in "../text-view-state.rkt" word-range)
          (only-in "../action.rkt" edit/c) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../look.rkt" focus-margin box-pad-x text-pad-y)
          "../controls/base.rkt")
@@ -93,7 +93,7 @@
                    (for/list ([from (in-list (list 0 a b))] [to (in-list (list a b n))] [i (in-list (list ink ink2 ink))] #:when (< from to))
                      (styled-run (substring s from to) font i))
                    (list (styled-run s font ink))))
-  (lay-out-text (current-text-shaper) runs))
+  (lay-out-text runs))
 
 ;; Where the line's left edge goes in a box inner-w wide. scroll: how much of a line too long for the box is hidden
 ;; at its left, or #f to show the line's start, which is at the right in right-to-left text.

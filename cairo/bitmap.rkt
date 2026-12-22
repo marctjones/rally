@@ -3,8 +3,8 @@
 ;; Racket loop: at 1200x800 points and scale 2 that is 15 million steps, about 40 ms, for each step of a resize, before
 ;; the first pixel of the frame is drawn (rally #257). Here cairo fills it.
 ;;
-;;   (make-surface-bitmap w h #:alpha? #f #:backing-scale 1.0)  -> bitmap%, white, or clear with alpha?
-;;   (make-pixel-bitmap wide high scale)                        -> bitmap%, clear, of wide x high of its own pixels, whatever the scale
+;;   (make-pixel-bitmap wide high scale #:opaque? #f)   -> bitmap%, clear, or white when opaque?, of wide x high of its
+;;                                                         own pixels, whatever the scale
 ;;
 ;; It is racket/draw's "alternate kind" of bitmap, whose surface is made elsewhere, as racket/gui's are: it is drawn on,
 ;; drawn and presented like any other. Its pixels are read (get-argb-pixels) through a copy, so what is read more than
@@ -13,11 +13,8 @@
          (only-in racket/draw/private/bitmap make-alternate-bitmap-kind)
          (only-in racket/draw/private/local get-cairo-surface get-cairo-alpha-surface release-bitmap-storage))
 (provide (contract-out
-          [make-surface-bitmap (->* (exact-positive-integer? exact-positive-integer?)
-                                    (#:alpha? any/c #:backing-scale (and/c real? positive?))
-                                    (is-a?/c bitmap%))]
-          [make-pixel-bitmap (-> exact-positive-integer? exact-positive-integer? (and/c real? positive?) (is-a?/c bitmap%))]
-          [surface-bitmap? (-> any/c boolean?)]))
+          [make-pixel-bitmap (->* (exact-positive-integer? exact-positive-integer? (and/c real? positive?)) (#:opaque? any/c)
+                                  (is-a?/c bitmap%))]))
 
 (define surface-bitmap%
   (class bitmap%
@@ -43,10 +40,6 @@
       (when s (cairo_surface_destroy s))
       (end-atomic))))
 
-(define (surface-bitmap? v) (is-a? v surface-bitmap%))
-(define (make-surface-bitmap w h #:alpha? [alpha? #f] #:backing-scale [scale 1.0])
-  (define (pixels v) (max 1 (inexact->exact (ceiling (* scale v)))))
-  (make-object surface-bitmap% w h alpha? scale (pixels w) (pixels h)))
-(define (make-pixel-bitmap wide high scale)
+(define (make-pixel-bitmap wide high scale #:opaque? [opaque? #f])
   (define (logical n) (max 1 (inexact->exact (ceiling (/ n scale)))))
-  (make-object surface-bitmap% (logical wide) (logical high) #t scale wide high))
+  (make-object surface-bitmap% (logical wide) (logical high) (not opaque?) scale wide high))

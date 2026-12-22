@@ -52,7 +52,8 @@
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
 (require racket/class racket/contract/base racket/list (only-in "color.rkt" rgba-alpha) "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "drag.rkt" (only-in "keys.rkt" key-lookup key/c) "theme.rkt" "tooltip.rkt" "paint.rkt" "private/on-the-way.rkt"
-         (only-in "gfx.rkt" call-with-clip call-with-translation clear-rect! call-with-opacity draw-shadow! fill-rect! gfx?) (submod "gfx.rkt" recording) "private/display-difference.rkt")
+         (only-in "gfx.rkt" call-with-clip call-with-translation call-with-opacity draw-shadow! fill-rect! gfx?) (submod "gfx.rkt" recording)
+         "private/display-difference.rkt" "private/drawing-backend.rkt")
 (define real/c (and/c real? (not/c negative?)))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (provide
@@ -74,14 +75,14 @@
   [root-resize! (->* (root? real/c real/c) ((and/c real? positive?)) void?)]
   [root-frame! (-> root? (listof rect?))]
   [root-natural-size (->* (root?) ((or/c #f (>=/c 0))) (values real? real?))]
-  [root-paint! (->* (root? any/c) ((or/c #f (listof rect?))) void?)]
+  [root-paint! (->* (root? frame?) ((or/c #f (listof rect?))) boolean?)]
   [root-needs-frame? (-> root? boolean?)]
   [struct popup-host ([room (-> (values real? real?))]
                       [place! (-> element? rect? real? real? symbol? (or/c 'ltr 'rtl) (values real? real?))]
                       [close! (-> element? any)])]
   [rename set-root-popups! root-set-popup-host! (-> root? (or/c #f popup-host?) void?)]
   [root-popup-damage (-> root? (listof (cons/c element? (listof rect?))))]
-  [root-paint-popup! (-> root? element? gfx? (listof rect?) void?)]
+  [root-paint-popup! (-> root? element? frame? (listof rect?) boolean?)]
   [root-dismiss-overlays! (-> root? void?)]
   [root-pointer! (->* (root? (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave 'wheel) real? real?)
                       (#:button (or/c 'left 'right 'middle) #:clicks exact-positive-integer? #:mods mods/c
@@ -98,7 +99,7 @@
   [root-drag-ended! (-> root? (or/c #f drop-action/c) void?)]
   [rename set-root-drag-out! root-set-drag-out! (-> root? (-> drag? any/c) void?)]
   [root-drag-preview (-> root? (or/c #f element?))]
-  [root-paint-element! (-> root? element? any/c void?)]
+  [root-paint-element! (-> root? element? frame? boolean?)]
   [root-perform! (->* (root? procedure?) (#:from (or/c #f element?)) any)]
   [root-edits (->* (root?) (#:from (or/c #f element?)) edits/c)]
   [root-caret-rect (-> root? (or/c #f rect?))]
@@ -429,9 +430,8 @@
         (define (draw!)
           (call-with-translation g (rect-x at) (rect-y at)
             (lambda ()
-              (define within (rect-translate q (- (rect-x at)) (- (rect-y at))))
-              (replay! g (painted-under what) #:within within)
-              (replay! g (painted-over what) #:within within))))
+              (draw-list! g (painted-under what) 0 0)
+              (draw-list! g (painted-over what) 0 0))))
         (call-with-clip g (rect-x q) (rect-y q) (rect-w q) (rect-h q)
           (lambda () (if (= opacity 1) (draw!) (call-with-opacity g opacity (rect-x q) (rect-y q) (rect-w q) (rect-h q) draw!))))))
     (call-with-theme (element-theme el) paint!)))
@@ -716,10 +716,22 @@
     (perform (window-watcher-on-frame w)
              (frame-work (- (current-inexact-milliseconds) (car began)) (- (layouts-run) (cadr began)) (- records (caddr began)) (cadddr began)))))
 
-;; Paints the tree into surface g, inside each damage rectangle (all of it when rects is #f), over the
-;; theme's window colour. The ground of a rectangle is laid as it is painted and not before: two may
+;; Lays what draw! draws, on a surface that measures as frame does, on frame, in one call to its backend, once `clear` is
+;; made transparent. -> whether it could, as the backend's paint says.
+(define (paint-on! frame draw! [clear '()])
+  (define scale (frame-scale frame))
+  (define g (make-gfx (/ (frame-wide frame) scale) (/ (frame-high frame) scale) scale))
+  (draw! g)
+  ((drawing-backend-paint (frame-backend frame)) frame (recorded g) clear))
+
+;; Paints the tree on a frame, inside each damage rectangle (all of it when rects is #f), over the
+;; theme's window colour. -> #f when what the frame was on is lost: all of it is to be painted on another. The ground of a rectangle is laid as it is painted and not before: two may
 ;; overlap, and what shows partly, as a round corner does, may not be drawn twice on one ground (rally #191).
-(define (root-paint! r g [rects #f]) (in-frame r (lambda () (paint-root! r g rects))))
+(define (root-paint! r frame [rects #f])
+  (in-frame r (lambda ()
+    (define painted? (paint-on! frame (lambda (g) (paint-root! r g rects))))
+    (end-work! r)
+    painted?)))
 (define (paint-root! r g rects)
   (define ground (theme-color (element-theme (root-element r)) 'window))
   (set-root-surface! r g)   ; what damage-differences! measures as
@@ -735,26 +747,28 @@
                       (for ([o (in-list (reverse (root-overlays r)))] #:unless (memq (overlay-element o) (root-surfaced r)))
                         (paint! (overlay-element o) g clip))
                       (paint-watcher! r g))))
-  (end-work! r)
   (define check (current-replay-check))
   (when check
     (check-replays (root-element r) g check)
     (for ([o (in-list (root-overlays r))]) (check-replays (overlay-element o) g check))))
 
-;; Paints an overlay that has a popup of the host's into g, whose top left corner is the overlay's, inside each of rects,
+;; Paints an overlay that has a popup of the host's on a frame, whose top left corner is the overlay's, inside each of rects,
 ;; which are in surface coordinates, as root-popup-damage gives them. Its corners may be round, so the ground is clear.
-(define (root-paint-popup! r el g rects)
+(define (root-paint-popup! r el frame rects)
   (define b (element-bounds el))
   (define past (find-past-clips r))
   (define covers (effect-covers r past))
-  (define (paint!)
+  ;; what is clear is so before any of it is painted, so no part may be painted twice
+  (define apart
+    (if (for*/or ([c (in-list rects)] [d (in-list rects)]) (and (not (eq? c d)) (not (rect-empty? (rect-intersect c d)))))
+        (list (for/fold ([all (car rects)]) ([c (in-list (cdr rects))]) (rect-union all c)))
+        rects))
+  (define (paint! g)
     (call-with-translation g (- (rect-x b)) (- (rect-y b))
       (lambda ()
-        (for ([c (in-list rects)])
-          (clear-rect! g (rect-x c) (rect-y c) (rect-w c) (rect-h c))
+        (for ([c (in-list apart)])
           (call-with-clip g (rect-x c) (rect-y c) (rect-w c) (rect-h c) (lambda () (paint-element el g c 0 0 #f (root-effects r) covers past) (paint-watcher! r g)))))))
-  (in-frame r paint!)
-  (void))
+  (in-frame r (lambda () (paint-on! frame paint! (for/list ([c (in-list apart)]) (rect-translate c (- (rect-x b)) (- (rect-y b))))))))
 
 ;; Under `current-replay-check`: after a paint, every element on screen whose list is kept, in the damage
 ;; or not, is compared with what its painter draws now. One still marked for paint is left out: damage
@@ -836,14 +850,12 @@
           (draw-shadow! g (effect-shadows fx) (+ x (rect-x o)) (+ y (rect-y o)) (rect-w o) (rect-h o) (effect-radius fx)))
         ;; damage is reckoned from bounds, so what an element that shows part of its content draws ends at its own (rally #199), or as far out as it says
         (define (draw! ops)
-          (define (replay-in! c)
-            (call-with-translation g x y (lambda () (replay! g ops #:within (rect-translate c (- x) (- y))))))
           (cond
             [(null? ops) (void)]
             [(element-type-repaint-boundary? (element-type el))
              (define own (rect-intersect clip (grown (rect x y (rect-w b) (rect-h b)) (effect-overflow fx))))
-             (call-with-clip g (rect-x own) (rect-y own) (rect-w own) (rect-h own) (lambda () (replay-in! own)))]
-            [else (replay-in! clip)]))
+             (call-with-clip g (rect-x own) (rect-y own) (rect-w own) (rect-h own) (lambda () (draw-list! g ops x y)))]
+            [else (draw-list! g ops x y)]))
         (draw! (painted-under drawn))
         (define below (max above (painted-stamp (element-painted el))))
         (define kids (element-children el))
@@ -1146,13 +1158,14 @@
   (define d (root-dragging r))
   (define preview (and d (dragging-given d) (drag-preview (dragging-given d))))
   (and preview (root-element-overlay r preview) preview))
-;; el and what is in it alone, with its top left at g's.
-(define (root-paint-element! r el g)
+;; el and what is in it alone, with its top left at the frame's.
+(define (root-paint-element! r el frame)
   (define b (element-bounds el))
   ;; el is an overlay's: its bounds are in the surface's coordinates, as what the effects cover is
-  (call-with-translation g (- (rect-x b)) (- (rect-y b))
-    (lambda () (paint-element el g b 0 0 #f (root-effects r) (effect-covers r '()) '())))
-  (void))
+  (paint-on! frame
+    (lambda (g)
+      (call-with-translation g (- (rect-x b)) (- (rect-y b))
+        (lambda () (paint-element el g b 0 0 #f (root-effects r) (effect-covers r '()) '()))))))
 (define (root-element-overlay r el) (findf (lambda (o) (eq? (overlay-element o) el)) (root-overlays r)))
 ;; What shows what is dragged goes clear of the pointer.
 (define (preview-place x y) (rect (+ x 12) (+ y 12) 0 0))

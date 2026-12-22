@@ -36,7 +36,7 @@
 ;; Tab is not used, so the focus can leave; a program editor binds it in its keymap.
 (require racket/contract/base racket/list racket/math racket/string
          "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) "../text-lib.rkt"
-         "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../pango-text.rkt"
+         "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt"
          "../controls/base.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt")
 (define position/c exact-nonnegative-integer?)
 (provide text-view text-view-type
@@ -127,7 +127,7 @@
   (define sel-ink (look-ref (element-look el 'selection) 'foreground #f))
   (define selection (and (active? el) (not (equal? sel-ink (look-ref look 'foreground))) (cons (view-selection-from s) (view-selection-to s))))
   (define key (list (text-view-document el) (text-view-state-preedit s) (and (text-view-state-preedit s) (view-selection-from s)) (and selection sel-ink selection)
-                    (sources el) w (property el 'wrap?) (property el 'line-spacing) (font el) (look-ref look 'foreground) (element-theme el) (current-text-shaper) (ref el 'sizes 0)))
+                    (sources el) w (property el 'wrap?) (property el 'line-spacing) (font el) (look-ref look 'foreground) (element-theme el) (ref el 'sizes 0)))
   (define memo (ref el 'flow))
   (cond
     [(and memo (= (length key) (length (car memo))) (andmap same? key (car memo))) (values (cadr memo) (cddr memo))]
@@ -144,7 +144,7 @@
                    (list (decoration-set (list (style-range (car selection) (cdr selection) (text-style #:color sel-ink) #:priority 1001)))) '())))
      (define f
        (make-text-flow (if c (changes-apply c (editor-state-text d)) (editor-state-text d))
-                       #:shaper (current-text-shaper) #:theme (element-theme el) #:font (font el) #:ink (look-ref look 'foreground)
+                       #:theme (element-theme el) #:font (font el) #:ink (look-ref look 'foreground)
                        #:width (and (property el 'wrap?) w) #:spacing (property el 'line-spacing)
                        #:sources (append (if c (map-sources all c) all) extra)
                        #:view-size (lambda (v) (known-size el v))

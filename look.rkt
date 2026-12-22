@@ -4,12 +4,12 @@
 ;; it is handed, through gfx.rkt only. The painters of a box and of the
 ;; focus ring are in controls/base.rkt.
 ;;
-;; Text is a text layout (text-layout.rkt), shaped by the current shaper, in every control (below).
+;; Text is a text layout (text-layout.rkt), shaped by the drawing backend, in every control (below).
 ;; Text that is too wide is shortened with "…" (`fit-text`) and not left to a clip to cut. At text
 ;; sizes like 15 px the ink runs a few pixels below the font's extent, so every box leaves at least
 ;; `text-pad-y` below its text.
 (require racket/contract/base "font.rkt" "gfx.rkt" "theme.rkt"
-         "color.rkt" "text-layout.rkt" "pango-text.rkt")
+         "color.rkt" "text-layout.rkt")
 (define dim/c (and/c real? (not/c negative?)))
 (provide
  (contract-out
@@ -34,7 +34,7 @@
 
 ;; ---- text ------------------------------------------------------------------------------------------
 ;;
-;; Every label is a text layout (text-layout.rkt), shaped by the current shaper: letters are joined and
+;; Every label is a text layout (text-layout.rkt), shaped by the drawing backend: letters are joined and
 ;; ordered as their script asks, in a button as in a text field. A layout costs about as much as four
 ;; of the old measurements, so layouts are kept: a label is laid out once for its size and its
 ;; drawing, and a list's rows are not laid out again when the list is drawn again.
@@ -42,7 +42,7 @@
 ;; One line of s. A line break in a label is drawn as a space.
 (define (one-line s) (if (regexp-match? #rx"[\n\r\u2028\u2029]" s) (regexp-replace* #rx"[\n\r\u2028\u2029]" s " ") s))
 
-;; The layouts kept, by text, font and shaper, and the places a text may be cut at.
+;; The layouts kept, by text and font, and the places a text may be cut at.
 ;; Two generations: when the young one is full it becomes the old one, and what was not asked for
 ;; since the last turn goes. A cache at the edge: it changes no answer, only when the work is done.
 (define keep-limit 4096)
@@ -67,17 +67,16 @@
 ;; The same before its colour is known, which is all a measurement asks. One layout serves every colour, so a label
 ;; is laid out once, and not again in a new theme.
 (define (measured s font)
-  (define shaper (current-text-shaper))
-  (kept (vector s font shaper)
+  (kept (cons s font)
         (lambda ()
           (set! made (add1 made))
-          (lay-out-text shaper (list (styled-run (one-line s) font "black"))))))
+          (lay-out-text (list (styled-run (one-line s) font "black"))))))
 (define (label-width s font) (text-layout-width (measured s font)))
 
 ;; The line every label in a font is placed by: a label whose script needs a taller font keeps the
 ;; baseline of the plain text beside it, and a row of labels has one height.
 (define (plain-line font)
-  (kept (vector 'line font (current-text-shaper))
+  (kept (cons 'line font)
         (lambda () (car (text-layout-lines (measured "Xg" font))))))
 
 ;; s's width, and the height of a line of `font`, as two values. No surface is asked: a layout
@@ -115,7 +114,7 @@
 ;; with the width of the text up to there in the whole layout. That width is a first guess: the
 ;; letters before a cut may be shaped otherwise once the rest is gone.
 (define (cuts s font)
-  (kept (vector 'cuts s font (current-text-shaper))
+  (kept (vector 'cuts s font)
         (lambda ()
           (define l (measured s font))
           (for/fold ([so-far 0] [out '()] #:result out)

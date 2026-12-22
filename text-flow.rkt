@@ -3,7 +3,7 @@
 ;; #148). Pure: a text-flow is an immutable value made of a text, its decorations and how to show them, and every
 ;; question about places on the screen is a function of it. A text view asks; nothing here knows an element.
 ;;
-;;   (make-text-flow text #:theme #:font #:ink #:shaper #:width #:sources #:spacing #:cache)
+;;   (make-text-flow text #:theme #:font #:ink #:width #:sources #:spacing #:cache)
 ;;                                   #:view-size says how large an element shown in the text is: (inline-view -> w h)
 ;;   (flow-row-at f pos affinity)    the row that shows a position
 ;;   (flow-row-after f row)  (flow-row-before f row)      its neighbours, or #f
@@ -25,7 +25,7 @@
 (define position/c exact-nonnegative-integer?)
 (provide
  (contract-out
-  [make-text-flow (->* (rope? #:shaper text-shaper? #:theme theme? #:font font? #:ink color/c)
+  [make-text-flow (->* (rope? #:theme theme? #:font font? #:ink color/c)
                        (#:width (or/c #f (>=/c 0)) #:sources (listof decoration-source/c) #:spacing (>=/c 1) #:cache flow-cache?
                         #:view-size (-> inline-view? (values (>=/c 0) (>=/c 0))))
                        text-flow?)]
@@ -67,7 +67,7 @@
 
 ;; runs memoises what one flow has worked out: a start -> its piece, a range -> its decorations,
 ;; a source's index -> what it was asked and answered. line: a box of the line last asked about, as (cons start end), or #f.
-(struct text-flow (text shaper theme font ink width sources spacing cache view-size pieces ranges line base))
+(struct text-flow (text theme font ink width sources spacing cache view-size pieces ranges line base))
 ;; Layouts by what was laid out, kept from one flow to the next: an edit makes a new flow, and nearly every piece of
 ;; it is laid out already. Two generations, so what was not used lately goes.
 (struct flow-cache ([young #:mutable] [old #:mutable]))
@@ -83,12 +83,12 @@
         (hash-set! (flow-cache-young c) key v)
         v)))
 
-(define (make-text-flow text #:shaper shaper #:theme theme #:font font #:ink ink #:width [width #f] #:sources [sources '()]
+(define (make-text-flow text #:theme theme #:font font #:ink ink #:width [width #f] #:sources [sources '()]
                         #:spacing [spacing 1.25] #:cache [cache (make-flow-cache)]
                         #:view-size [view-size (lambda (v) (values 16 16))])
-  (define plain (car (text-layout-lines (cache-ref! cache (list 'plain shaper font)
-                                                    (lambda () (lay-out-text shaper (list (styled-run "Xg" font "black"))))))))
-  (text-flow text shaper theme font ink width sources spacing cache view-size (make-hasheqv) (make-hash) (box #f) plain))
+  (define plain (car (text-layout-lines (cache-ref! cache (list 'plain font)
+                                                    (lambda () (lay-out-text (list (styled-run "Xg" font "black"))))))))
+  (text-flow text theme font ink width sources spacing cache view-size (make-hasheqv) (make-hash) (box #f) plain))
 
 ;; ---- styles ---------------------------------------------------------------------------------------
 
@@ -257,9 +257,9 @@
   (define width (and (text-flow-width f) (max 20 (- (text-flow-width f) shift))))
   (define-values (segs runs paints spots) (shown f start end decorations (row-look-style look) width))
   (define direction (line-direction f start))
-  (define key (list runs width direction (- w1 w2) (text-flow-shaper f)))
+  (define key (list runs width direction (- w1 w2)))
   (define layout (cache-ref! (text-flow-cache f) key
-                             (lambda () (lay-out-text (text-flow-shaper f) runs #:width width #:direction direction #:indent (- w1 w2)))))
+                             (lambda () (lay-out-text runs #:width width #:direction direction #:indent (- w1 w2)))))
   (define lines (text-layout-lines layout))
   ;; the last row of a piece that stops short of its line may not be full: the next piece starts with it
   (define-values (kept next)
@@ -290,7 +290,7 @@
 (define (prefix-width f p) (if (string? p) (if (string=? p "") 0 (text-layout-width (lay-plain f p 'dim))) p))
 (define (lay-plain f s style)
   (define run (styled-run s (flow-style-font f style) (flow-style-ink f style)))
-  (cache-ref! (text-flow-cache f) (list 'plain run) (lambda () (lay-out-text (text-flow-shaper f) (list run)))))
+  (cache-ref! (text-flow-cache f) (list 'plain run) (lambda () (lay-out-text (list run)))))
 
 ;; A paragraph reads the way its first letter does, and every piece of it as the first one.
 (define (line-direction f pos)

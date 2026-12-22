@@ -2,7 +2,7 @@
 ;; Blurred boxes for shadows (layer 0; docs/DESIGN.md §6 "Paints, shadows and opacity"). All measures are device pixels.
 ;;
 ;;   (shadow-tile color blur corner w h)   the shadow of a w x h box whose corners have this radius, in color,
-;;       for gfx.rkt's draw-shadow!
+;;       for paint.rkt
 ;;   shadow-tile-image                     its image: a larger box has a smaller one, whose middle row and column are drawn wider
 ;;   shadow-tile-columns, shadow-tile-rows  the pieces to draw, along x and along y: each a list of where it starts in the image
 ;;       and how long it is there, then where it goes, from the box's own left or top, and how long it is made
