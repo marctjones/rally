@@ -75,6 +75,27 @@ chosen one, where the arrows choose. @racket[#:selection] is the index of the ch
 group, whose choices a screen reader calls ``1 of 5'', ``2 of 5'' and so on. @racket[0] is no star yet, which a person cannot
 choose. With @racket[#:read-only?] it is a picture with that name.}
 
+@constructor-entry[(rally/rally-kit/check-list check-list) ([items (or/c list? items? signal?)])
+                   element?]{Items of which any number are checked, in one stop for Tab: the arrows move, and Space, Return or a
+click checks and unchecks. @racket[#:checked] is an immutable set of the items checked, or a signal of one, and
+@racket[#:label] gives an item's words.}
+
+@constructor-entry[(rally/rally-kit/property-list property-list) ([entries (listof (or/c property-row? property-group?))])
+                   element?]{The settings of one thing, a label and a field each. The labels are @racket[#:label-width] wide.}
+@deftogether[(@defproc[(property-row [label string?] [value any/c]
+                                     [#:on-change on-change (or/c #f (-> any/c any)) #f]
+                                     [#:choices choices (or/c #f (listof string?)) #f]
+                                     [#:min min real? -inf.0] [#:max max real? +inf.0]
+                                     [#:step step (and/c rational? positive?) 1]
+                                     [#:decimals decimals exact-nonnegative-integer? 0]
+                                     [#:slider? slider? boolean? #f]) property-row?]
+              @defproc[(property-row? [v any/c]) boolean?]
+              @defproc[(property-group [title string?] [rows (listof property-row?)] [#:open? open? boolean? #t]) property-group?]
+              @defproc[(property-group? [v any/c]) boolean?])]{One setting, and several under a title that opens and closes
+them. @racket[value] is a value or a signal of one, and it says what the field is: a boolean a check box, a string a text field,
+a number a number field, or a slider with @racket[#:slider?]; with @racket[#:choices] it is a choice among those. A change by the
+person calls @racket[#:on-change].}
+
 @section{Messages and places}
 
 @constructor-entry[(rally/rally-kit/info-bar info-bar) ([message (or/c string? signal?)])
