@@ -23,14 +23,13 @@
                        [popup-content (-> popup? (or/c #f element?))]))
 
 (define (popup-content el) (let ([ks (element-children el)]) (and (pair? ks) (car ks))))
-(define (root-of el) (let ([o (element-owner (element-root el))]) (and o (o 'root))))
 
 ;; Whether its content is open in the window now.
 (define (popup-shown? el) (and (hash-ref (element-data el) 'shown #f) #t))
 
 ;; The content is kept while closed, so it keeps its state (a selection, a scroll) between openings.
 (define (sync! el)
-  (define r (root-of el))
+  (define r (element-root-of el))
   (define content (hash-ref! (element-data el) 'content (lambda () (popup-content el))))
   ;; the content is never among the popup's children: closed, it is in no tree (so not in the
   ;; accessibility tree either); open, it is an overlay

@@ -113,7 +113,7 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 | Layer | What | Modules |
 | --- | --- | --- |
 | 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), text styles (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `private/style-names.rkt`, `private/range.rkt` |
-| 1 Tree | properties, the invoker, signals, actions, semantics, elements, and what a text's decorations say (section 11, C2) | `property.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `element.rkt`, `subscribe.rkt` |
+| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
 | 3 Runtime | the root, function views, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `view.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
@@ -315,6 +315,13 @@ before the frame that adds it (#166): it has the keys from then, and loses them 
 that closes ends a press only if the pressed element was in it (#178), and then the element is pressed no more; a
 press elsewhere goes on, so a tooltip that goes away does not interrupt a drag.
 
+**Drag and drop** (`drag.rkt`, #16): the root runs every drag, so a view only says what a press on it drags (`#:drag`) and
+what it takes (`#:drop`). A press becomes a drag once it has moved 5 pixels, unless an element claimed it for itself
+(`claim-press!`: a text's selection, a divider, a scroll bar). The press ends then, with no click. The target is the nearest element
+under the pointer that takes the data; the state `drop-target` is on it. A drag that leaves the window is offered to the
+host, and one from outside comes in by the same procedures (`root-drag-over!`, `root-drop!`), so a target cannot tell them apart
+and needs no code of its own for either. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
+
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text) over
 `racket/draw`; the only module that sends to a `dc<%>`. Native hosts present the frame bitmap; Cairo stays the
 rasteriser (owner, 2026-12-21: native hosts do not mean Skia). Each element has a display list (#134): the root runs an element's painter into a
@@ -512,10 +519,10 @@ them. Names follow the glossary adopted 2026-12-20.
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
 | `tooltip` | `tooltip.rkt` | the root's tooltip box (layer 2, so the root can make one) |
 
-Not built, each with an issue: a number field (#212), a dialog inside the window (#215), a wrapping panel (#216),
+Not built, each with an issue: a dialog inside the window (#215), a wrapping panel (#216),
 wrapping labels (#217), choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
 Controls: checkbox, switch and radio group
-(`controls/simple.rkt`), icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
+(`controls/simple.rkt`), number field, record form, icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
 (`controls/data-view.rkt`, `controls/place-view.rkt`; section 11, C3).
 
 Data views read protocols that hold no view state. The data is `items.rkt`'s `gen:items` (#137), a `racket/generic`
@@ -525,10 +532,16 @@ removes, moves and updates after a revision, or `#f` for "read it all again". A 
 while it is in a root, which asks for a frame, and the frame asks what changed, once, however many changes there
 were. So no change is lost or seen half-made, a source keeps no view alive, and a source filled from another thread
 has only to post to the signal. Methods have fallbacks, so more can be added (a count not yet known and cancelling,
-#153). `mutable-items` is the one Rally provides, a treelist with a log of its last changes. `item-source.rkt`
+#153). `mutable-items` is the one Rally provides, a treelist with a log of its last changes. `items-filter`, `items-sort` and
+`items-map` (#255) are items made from other items: each keeps what it needs to read a row in O(1) (the kept
+positions, the order and the keys), translates its source's changes into its own when asked (an insert the filter
+drops is no change, a changed sort key is a move), and takes its predicate or order as a signal, so a search field
+or a column heading changes a list without resetting it. The source tells several changes at once and can only be
+read as it is at last, so a translator asks `items-index-after` where a changed item ended up. `item-source.rkt`
 (`list-source`, `tree-source`) says what a row tells of an item, as closures; its data is any items, read where it
 is. The list view brings a flat list's rows up to date by what changed: the row at the top stays there and the
-selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again.
+selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again. When the data
+says "read it all again" the list looks for the row that was at its top by its key and stays at it.
 `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
 `grid-selection` and `cell-edit` values the view reports; it is to move to the same items (#110). A list's `#:row (item selected?)` gives a row's element (#137): the
 list makes the rows in view its children in its layout, keeps each under its row's key while the row shows, the item
@@ -541,8 +554,30 @@ back or its element is made again, which an element's id would not be; its name,
 source and the list, the same for a row the list draws and one an element shows, so type-ahead, Find and a screen
 reader agree. The element's plain texts are left out, since the name already says them; a button or a field in the
 row is a real node under the row, focused and pressed as anywhere. Planned: choosing several rows
-(#218); rows of varying height (#138); rows that arrive over time (#153);
-`#:format`, `#:parse` and `#:validate` on `text-field` and a `record-form` helper (#139).
+(#218); rows of varying height (#138); rows that arrive over time (#153).
+
+### Forms without two-way binding (#139)
+
+A `text-field` holds a value of any kind: `#:format` gives a value's text, `#:parse` a text's value or `(invalid message)`,
+and `#:validate` says what is wrong with a value, or `#f`. The value goes one way, from the application to the field, and
+`on-change` reports only values that parse and pass, so an application's state is never half typed.
+
+- The field remembers which value its text stands for. The text stays as typed for as long as that is its value; another
+  value from outside replaces it, and leaving the field turns it into the value's own text without reporting anything.
+- A wrong text is not called wrong while it is first typed. The problem shows when the field is left or Enter is pressed, or by
+  `text-field-check!`, and goes at the keystroke that puts it right. Showing means the state `'invalid` for the theme,
+  `on-problem`, and AccessKit's `invalid` and `description` (`accessibilityHelp` on macOS).
+- `record-form` (`controls/record-form.rkt`) is a list of fields over an immutable record: a label, a getter, a functional
+  setter and an entry that makes the control. `record-field` writes getter and setter with `struct-copy`. It reports a whole new
+  record. A new kind of entry is a `form-entry`, a function, so the form knows no list of control types.
+
+### Behaviours (#143)
+
+Element types do not inherit. What several of them do with an event is a function in `behavior.rkt` (layer 3) that an
+`#:on-event` composes: `press-behavior`, `hold-behavior`, `roving-behavior`, `type-ahead-behavior`. A behaviour answers whether it
+used the event, keeps what it needs between events in the element's data, and draws nothing. The button, the lists, the dock's
+tabs and the stepper use them, so a type of an application's own acts as they do. A number field (`controls/number-field.rkt`,
+#212) is a text field with `#:on-step` and a `stepper` beside it.
 
 ## 9. Hosts
 
@@ -631,6 +666,8 @@ runs without a screen reader's support and `accesskit-available?` says why.
   `rally/test` (`test.rkt`), for Rally's tests and an application's. It reads the tree the accessibility bridge sends, and
   clicks through the pointer's own hit test, so a test cannot press what is scrolled away or covered. It acts alike on the
   offscreen host and on a window of the headless window host. New tests of controls use it, not coordinates.
+  Its `wait-until` blocks on what can change the tree (posted signals, deadlines, the host's events), so no test sleeps or
+  polls to see something come; `test-theme` has the bundled Inter and one system's measures, for tests of sizes (#45).
 
 ## 11. The core redesign's changes
 
