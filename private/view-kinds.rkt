@@ -40,31 +40,55 @@
 (define columns/c (non-empty-listof (or/c string? column/c)))
 
 ;; rows of heights of their own need a procedure, or #:row's elements, so a description gives one height or none
-(define list-own (properties [items '() #:contract items/c] [actions '() #:contract (listof action-data?)]
+(define (some-of? v all) (and (pair? v) (list? v) (andmap (lambda (x) (and (memq x all) #t)) v)))
+(define (id-or-false? v) (or (not v) (symbol? v)))
+(define (drag-ok? d)
+  (and (drag-description? d)
+       (string-or-false? (drag-description-text d)) (string-or-false? (drag-description-html d))
+       (list? (drag-description-files d)) (andmap path-string? (drag-description-files d))
+       (or (drag-description-text d) (drag-description-html d) (pair? (drag-description-files d)) (drag-description-value d)) #t
+       (some-of? (drag-description-actions d) '(move copy)) (id-or-false? (drag-description-on-end d))))
+(define (row-drag-ok? d)
+  (and (row-drag-description? d) (symbol? (row-drag-description-tag d))
+       (some-of? (row-drag-description-actions d) '(move copy)) (id-or-false? (row-drag-description-on-end d))))
+(define (drop-ok? d)
+  (and (drop-description? d) (symbol? (drop-description-id d))
+       (let ([takes (drop-description-takes d)])
+         (and (pair? takes) (list? takes)
+              (for/and ([t (in-list takes)])
+                (or (and (memq t '(text html rtf files value)) #t)
+                    (and (list? t) (= (length t) 2) (eq? (car t) 'value) (symbol? (cadr t)))))))
+       (some-of? (drop-description-actions d) '(move copy)) (some-of? (drop-description-places d) '(before on after))))
+(define (string-or-false? v) (or (not v) (string? v)))
+
+;; What an element takes as procedures and a description gives as data (rally #249), for every kind.
+(define drag-own (properties [drag #f #:contract (or/c #f drag-ok?)] [drop #f #:contract (or/c #f drop-ok?)]))
+(define list-own (properties [drag-row #f #:contract (or/c #f row-drag-ok?)] [drop-row #f #:contract (or/c #f drop-ok?)]
+                              [items '() #:contract items/c] [actions '() #:contract (listof action-data?)]
                              [row-height #f #:contract (or/c #f (>/c 0))]
                              ;; the set of the rows chosen, as a list: a set is no plain data
                              [selected-keys '() #:contract (listof plain-data?)]))
 (define kinds
   (hasheq
-   'row (kind stack-type #f #t '() '(orientation))
-   'column (kind stack-type #f #t '() '(orientation))
-   'text (kind text-type 'text #f '() '())
+   'row (kind stack-type #f #t drag-own '(orientation))
+   'column (kind stack-type #f #t drag-own '(orientation))
+   'text (kind text-type 'text #f drag-own '())
    'button (kind button-type 'label #f
-                 (properties [label #f #:contract (or/c #f string?)] [icon #f #:contract (or/c #f icon-name?)])
+                 (append drag-own (properties [label #f #:contract (or/c #f string?)] [icon #f #:contract (or/c #f icon-name?)]))
                  ;; the last three are how a control made of a button describes itself
                  '(center? actions value expanded?))
    ;; kind 'text takes a string, 'number a real, 'check a boolean and 'choice one of the choices' values
    'field (kind text-field-type 'value #f
-                (properties [value #f #:contract plain-data?] [label #f #:contract (or/c #f string?)]
+                (append drag-own (properties [value #f #:contract plain-data?] [label #f #:contract (or/c #f string?)]
                             [kind 'text #:contract (or/c 'text 'number 'check 'choice)]
-                            [choices '() #:contract (listof choice-pair/c)])
+                            [choices '() #:contract (listof choice-pair/c)]))
                 ;; procedures that answer, which no event's id can stand for
                 '(format parse validate on-problem on-step range on-edit suggestions))
    ;; only a table has headings to sort by
-   'list (kind list-view-type 'items #f list-own '(source columns sorted on-sort))
+   'list (kind list-view-type 'items #f (append drag-own list-own) '(source columns sorted on-sort))
    'table (kind list-view-type 'items #f
-                (append list-own (properties [columns '("") #:contract columns/c])) '(source expanded on-expand))
-   'form (kind grid-type #f #t '() '(columns rows))))
+                (append drag-own list-own (properties [columns '("") #:contract columns/c])) '(source expanded on-expand))
+   'form (kind grid-type #f #t drag-own '(columns rows))))
 (define view-kinds '(row column text button field list table form))
 
 (define (kind-of k) (hash-ref kinds k (lambda () (raise-argument-error 'view-kind (format "one of ~a" view-kinds) k))))
@@ -156,7 +180,6 @@
        (string-or-false? (item-detail i)) (string-or-false? (item-text i))
        (or (not (item-icon i)) (icon-name? (item-icon i))) (boolean? (item-enabled? i))
        (list? (item-children i)) (andmap item-ok? (item-children i))))
-(define (string-or-false? v) (or (not v) (string? v)))
 (define (action-ok? a)
   (and (action-data? a) (symbol? (action-data-id a)) (string? (action-data-title a))
        (list? (action-data-keys a)) (andmap shortcut? (action-data-keys a)) (boolean? (action-data-enabled? a))

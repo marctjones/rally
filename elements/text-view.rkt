@@ -15,7 +15,7 @@
 ;;       #:measure       the widest a row may be, in digits, or #f; the text is then centred
 ;;       #:lines         how many lines of its font it asks room for, where its height is not given; #f: 100 pixels
 ;;       #:read-only?    the caret and the selection work and edits do nothing
-;;       #:on-selection  (lambda (from to) ...) after either changes
+;;       #:on-selection  (lambda (from to) ...) after the selection changes: the ends of its main range
 ;;       #:on-scroll     (lambda (position) ...) after another row is the top one: where in the text it starts
 ;;       #:completions   (lambda (document position) ...) says what could be typed at the caret: a (completions from
 ;;                       choices) of text-view-state.rkt, or #f. It is asked as the person types a word, and by the command
@@ -29,6 +29,8 @@
 ;;                       to draw something else, give another procedure
 ;;
 ;;   (text-view-document el)  (text-view-selection el) -> anchor, caret  (text-view-select! el anchor caret)
+;;   (text-view-set-selection! el selection)   several ranges at once, a selection of the text package (rally #355);
+;;                                     (text-view-state-selection (text-view-state-of el)) is what is selected now
 ;;   (text-view-scroll-to! el position)   shows the row that holds position at the top, or as near it as the text's end
 ;;                                     allows; before the view is first laid out too
 ;;   (text-view-run! el 'undo)         runs a command, as its key would
@@ -50,10 +52,13 @@
 ;; A press on the selection drags its text once it moves (rally #248), and puts the caret there if it does not. Text
 ;; dropped on the view goes in where the pointer is, as one edit; a text that is only read gives copies and takes none.
 ;; #:drag and #:drop come first.
+;; Typing, deleting, moving and the clipboard act at every caret. Alt with a click adds one, or takes away the one that is
+;; there; with a drag it adds a selection; Alt and Shift with a drag select a rectangle from the caret on. What the view
+;; tells of one place, on-selection, the completions and the input method's, is of the main one, the last one added.
 ;; Tab is not used, so the focus can leave; a program editor binds it in its keymap.
 (require racket/contract/base racket/list racket/math racket/string
          "../signal.rkt" "../invoker.rkt" "../item-source.rkt" "list-view.rkt"
-         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) "../text-lib.rkt"
+         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) "../text-lib.rkt" (only-in "../words.rkt" word)
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt"
          "../controls/base.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt")
 (define position/c exact-nonnegative-integer?)
@@ -65,6 +70,7 @@
           [text-view-state-of (-> text-view? text-view-state?)]
           [text-view-selection (-> text-view? (values position/c position/c))]
           [text-view-select! (-> text-view? position/c position/c any)]
+          [text-view-set-selection! (-> text-view? selection? any)]
           [text-view-scroll-to! (-> text-view? position/c any)]
           [text-view-dispatch! (-> text-view? transaction? any)]
           [text-view-run! (-> text-view? (or/c symbol? procedure?) boolean?)]
@@ -114,6 +120,16 @@
 
 (define (view el) (ref el 'view initial-text-view-state))
 (define (text-view-state-of el) (text-view-document el) (view el))
+;; Whether one range is all of the selection; its ranges, and those of them that are not empty as (cons from to).
+(define (ranges-of s) (selection-ranges (text-view-state-selection s)))
+(define (one-range? s) (null? (cdr (ranges-of s))))
+(define (selected-spans s) (for/list ([r (in-list (ranges-of s))] #:unless (sel-range-empty? r)) (cons (sel-range-from r) (sel-range-to r))))
+;; Where the caret is when it is all there is of the selection, else #f.
+(define (lone-caret s) (and (one-range? s) (= (text-view-state-anchor s) (text-view-state-caret s)) (text-view-state-caret s)))
+(define (same-selection? a b) (equal? (text-view-state-selection a) (text-view-state-selection b)))
+;; The selection held to a text of n characters.
+(define (selection-within sel n)
+  (if (selection-length-ok? sel n) sel (selection-update sel (lambda (r _i) (sel-range (min n (sel-range-anchor r)) (min n (sel-range-head r)))))))
 (define (text-view-selection el) (let ([s (text-view-state-of el)]) (values (text-view-state-anchor s) (text-view-state-caret s))))
 
 ;; The view's own sources, as given or as moved by the edits since.
@@ -148,8 +164,9 @@
   (define-values (_x w) (text-column el))
   (define look (element-look el))
   (define sel-ink (look-ref (element-look el 'selection) 'foreground #f))
-  (define selection (and (active? el) (not (equal? sel-ink (look-ref look 'foreground))) (cons (view-selection-from s) (view-selection-to s))))
-  (define key (list (text-view-document el) (text-view-state-preedit s) (and (text-view-state-preedit s) (view-selection-from s)) (and selection sel-ink selection)
+  ;; what is selected, where its ink is another than the text's
+  (define inked (if (and (active? el) (not (equal? sel-ink (look-ref look 'foreground)))) (selected-spans s) '()))
+  (define key (list (text-view-document el) (text-view-state-preedit s) (and (text-view-state-preedit s) (view-selection-from s)) (and (pair? inked) (cons sel-ink inked))
                     (sources el) w (property el 'wrap?) (property el 'line-spacing) (font el) (look-ref look 'foreground) (element-theme el) (ref el 'sizes 0)))
   (define memo (ref el 'flow))
   (cond
@@ -160,11 +177,15 @@
      (define from (view-selection-from s))
      (define c (and p (changes-single (editor-state-length d) from (view-selection-to s) (preedit-text p))))
      (define all (append own (sources el)))
+     ;; the composition stands in place of the main range, so that one has no ink
+     (define ink
+       (let ([these (if p (filter (lambda (span) (not (= (car span) from))) inked) inked)])
+         (if (null? these) '()
+             (list (decoration-set (for/list ([span (in-list these)]) (style-range (car span) (cdr span) (text-style #:color sel-ink) #:priority 1001)))))))
      (define extra
        (append (if (and p (not (string=? (preedit-text p) "")))
                    (list (decoration-set (list (style-range from (+ from (string-length (preedit-text p))) 'composition #:priority 1000)))) '())
-               (if (and selection (not p) (< (car selection) (cdr selection)))
-                   (list (decoration-set (list (style-range (car selection) (cdr selection) (text-style #:color sel-ink) #:priority 1001)))) '())))
+               (if c (map-sources ink c) ink)))
      (define f
        (make-text-flow (if c (changes-apply c (editor-state-text d)) (editor-state-text d))
                        #:theme (element-theme el) #:font (font el) #:ink (look-ref look 'foreground)
@@ -172,7 +193,7 @@
                        #:sources (append (if c (map-sources all c) all) extra)
                        #:view-size (lambda (v) (known-size el v))
                        #:cache (or (ref el 'cache) (let ([k (make-flow-cache)]) (put! el 'cache k) k))))
-     (define state (if p (view-move (view-map s c) (+ from (min (preedit-start p) (string-length (preedit-text p)))) 'before) s))
+     (define state (if p (view-composing (view-map s c) (+ from (min (preedit-start p) (string-length (preedit-text p))))) s))
      (put! el 'flow (cons key (cons f (and p state))))
      (values f (and p state))]))
 (define (same? a b) (or (eq? a b) (and (or (pair? a) (number? a)) (equal? a b))))
@@ -188,15 +209,14 @@
 ;; A new state, with the caret in sight unless only the scroll changed.
 (define (set-view! el s #:reveal? [reveal? #t] #:edit? [edit? #f])
   (define old (view el))
-  (unless (or edit? (and (= (text-view-state-anchor old) (text-view-state-anchor s)) (= (text-view-state-caret old) (text-view-state-caret s))
-                         (eq? (text-view-state-preedit old) (text-view-state-preedit s))))
+  (unless (or edit? (and (same-selection? old s) (eq? (text-view-state-preedit old) (text-view-state-preedit s))))
     (close-completions! el))
   (put! el 'view s)
   (put! el 'revealed? reveal?)
   (put! el 'unsettled? (and reveal? (not (laid-out? el)) 'reveal))   ; with no size yet, there is no telling what is in sight
   (when (and reveal? (laid-out? el)) (reveal! el))
   (invalidate! el '(arrange paint accessibility))
-  (unless (and (= (text-view-state-anchor old) (text-view-state-anchor s)) (= (text-view-state-caret old) (text-view-state-caret s)))
+  (unless (same-selection? old s)
     (run-callback! el 'on-selection (view-selection-from s) (view-selection-to s)))
   (report-scroll! el))
 
@@ -241,34 +261,35 @@
       ;; An edit that says where the caret goes puts it there, in sight. Any other, a program's for one, leaves this
       ;; view's caret and scroll with their characters: the document's own selection is not where this view's is.
       (define sel (transaction-selection tr*))
-      (define r (and sel (selection-main sel)))
-      (define s (if r
-                    (struct-copy text-view-state (view el) [anchor (sel-range-anchor r)] [caret (sel-range-head r)]
-                                 [affinity (if (transaction-doc-changed? tr*) 'before 'after)] [preedit #f])
+      (define s (if sel
+                    (struct-copy text-view-state (view-ranges (view el) (selection-ranges sel) (selection-main-index sel)
+                                                              (if (transaction-doc-changed? tr*) 'before 'after))
+                                 [preedit #f])
                     (view el)))
       (put! el 'view s)
       ;; the application hears of it before the caret is revealed, since new decorations may move the rows
       (set-uncontrolled! el 'document new)
       (run-callback! el 'on-change new tr*)
-      (put! el 'view (struct-copy text-view-state before [anchor (min (text-view-state-anchor before) (editor-state-length (text-view-document el)))]
-                                  [caret (min (text-view-state-caret before) (editor-state-length (text-view-document el)))]))
-      (set-view! el s #:reveal? (and r #t) #:edit? #t)
+      (put! el 'view (struct-copy text-view-state before
+                                  [selection (selection-within (text-view-state-selection before) (editor-state-length (text-view-document el)))]))
+      (set-view! el s #:reveal? (and sel #t) #:edit? #t)
       (completions-after-edit! el tr*))))
 
 (define (text-view-dispatch! el tr) (dispatch! el tr))
 (define (text-view-select! el anchor caret)
   (define n (editor-state-length (text-view-document el)))
   (set-view! el (view-move (view-move (view el) (min anchor n)) (min caret n) 'after #:extend? #t)))
+(define (text-view-set-selection! el selection)
+  (define sel (selection-within selection (editor-state-length (text-view-document el))))
+  (set-view! el (view-ranges (view el) (selection-ranges sel) (selection-main-index sel) 'after)))
 
 ;; Applies what a command returned: #f when the key was not for it.
 (define (perform! el r)
   (cond [(text-view-state? r) (set-view! el r) #t]
         [(transaction? r) (dispatch! el r) #t]
-        [(eq? r 'paste) (paste-clipboard! el (lambda (s) (dispatch! el (paste-transaction (context el) s)))) #t]
+        [(eq? r 'paste) (paste-clipboard! el (lambda (s) (dispatch! el (view-paste (context el) (line-breaks-of s))))) #t]
         [(eq? r 'complete) (and (property el 'completions) (begin (ask-completions! el) #t))]
         [else (and r #t)]))
-(define (paste-transaction c s)
-  (view-replace c (line-breaks-of s) #:event 'paste))
 (define (line-breaks-of s) (regexp-replace* #rx"\r\n?" s "\n"))
 (define (text-view-run! el command)
   (define proc (if (symbol? command)
@@ -303,7 +324,7 @@
 ;; Those, each with whether there is anything for it to do now.
 (define (edits-of el)
   (define d (text-view-document el)) (define s (view el))
-  (define selected? (not (= (text-view-state-anchor s) (text-view-state-caret s))))
+  (define selected? (pair? (selected-spans s)))
   (define writable? (not (property el 'read-only?)))
   (define h (with-handlers ([exn:fail:contract? (lambda (e) #f)]) (state-history d)))   ; a document may keep none
   (define ready (hasheq 'copy selected? 'cut (and selected? writable?) 'paste writable? 'select-all (positive? (editor-state-length d))
@@ -367,33 +388,76 @@
   (define x (event-x e)) (define y (event-y e))
   (define-values (p side) (position-at el x y))
   (define column (gutter-column el x))
+  (define s (view el))
+  (define adds? (and (eq? (pointer-event-button e) 'left) (mod? e 'alt)))
   (cond
     [column
      (define t (editor-state-text (text-view-document el)))
      (run-callback! el 'on-gutter column (rope-offset->line t (flow-row-start (row-at-y el (flow-of el) y))))]
-    [(mod? e 'shift) (put! el 'drag (list 1 (text-view-state-anchor (view el)) (text-view-state-anchor (view el)))) (drag-to! el p side)]
+    [(and adds? (mod? e 'shift))
+     (define from (text-view-state-anchor s))
+     (define from-side (if (= from (text-view-state-caret s)) (text-view-state-affinity s) 'after))
+     (define f (flow-of el))
+     (put! el 'drag (selecting 1 from from '() (list from from-side (flow-caret-x f (flow-row-at f from from-side) from from-side))))
+     (drag-on! el x y)]
+    [(mod? e 'shift) (let ([a (text-view-state-anchor s)]) (put! el 'drag (selecting 1 a a '() #f))) (drag-to! el p side)]
     ;; the other button keeps a selection it is pressed on, for a context menu about it
-    [(and (eq? (pointer-event-button e) 'right) (< (view-selection-from (view el)) (view-selection-to (view el)))
-          (<= (view-selection-from (view el)) p (view-selection-to (view el))))
+    [(and (eq? (pointer-event-button e) 'right) (for/or ([span (in-list (selected-spans s))]) (<= (car span) p (cdr span))))
      (void)]
+    [(and adds? (= (pointer-event-clicks e) 1) (not (one-range? s)) (selection-range-at (text-view-state-selection s) p))
+     => (lambda (i) (text-view-set-selection! el (selection-drop (text-view-state-selection s) i)))]
     [else
      (define n (min 3 (pointer-event-clicks e)))
      (define-values (from to) (unit-at el p n))
-     (put! el 'drag (list n from to))
-     (set-view! el (if (= n 1) (view-move (view el) p side) (view-move (view-move (view el) from) to 'before #:extend? #t)))]))
+     (put! el 'drag (selecting n from to (if adds? (ranges-of s) '()) #f))
+     (drag-to! el p side)]))
+;; A selection being dragged out ('drag, in the element's data): the clicks it began with, and the unit it began on, from
+;; and to; the ranges that stay beside it; and for a rectangle its first corner, (list position side x), else #f.
+(struct selecting (clicks from to beside corner))
 ;; Extends the selection from the unit the drag began on to the one at p.
 (define (drag-to! el p side)
   (define d (ref el 'drag))
   (when d
-    (define-values (n a b) (apply values d))
+    (define n (selecting-clicks d)) (define a (selecting-from d)) (define b (selecting-to d)) (define beside (selecting-beside d))
     (define-values (from to) (unit-at el p n))
     (define back? (< from a))
-    (set-view! el (view-move (view-move (view el) (if back? b a)) (if back? from (max to b)) (if (= n 1) side 'before) #:extend? #t))))
+    (define anchor (if back? b a)) (define head (if back? from (max to b)))
+    (define caret-side (if (= n 1) side 'before))
+    (set-view! el (if (null? beside)
+                      (view-move (view-move (view el) anchor) head caret-side #:extend? #t)
+                      (view-ranges (view el) (append beside (list (sel-range anchor head))) (length beside) caret-side)))))
+;; To the point (x, y) of the view, where the pointer is.
+(define (drag-on! el x y)
+  (define d (ref el 'drag))
+  (cond
+    [(and d (selecting-corner d)) (drag-rectangle! el (selecting-corner d) x y)]
+    [else (define-values (p side) (position-at el x y)) (drag-to! el p side)]))
+;; A range in each row between the corner's and the one at y, from the corner's x to this one. Rows too short to have
+;; any of it get none, unless all are: then each has a caret.
+(define (drag-rectangle! el corner x y)
+  (define f (flow-of el)) (define s (view el))
+  (define-values (tx _w) (text-column el))
+  (define-values (pos side x0) (apply values corner))
+  (define x1 (+ (- x tx) (text-view-state-scroll-x s)))
+  (define r0 (flow-row-at f pos side)) (define r1 (row-at-y el f y))
+  (define up? (< (flow-row-start r1) (flow-row-start r0)))
+  (define end (flow-row-start (if up? r0 r1)))
+  (define all   ; (cons range side), from the top down
+    (let loop ([r (if up? r1 r0)])
+      (cond [(and r (<= (flow-row-start r) end))
+             (define-values (a _side) (flow-hit f r x0))
+             (define-values (b b-side) (flow-hit f r x1))
+             (cons (cons (sel-range a b) b-side) (loop (flow-row-after f r)))]
+            [else '()])))
+  (define wide (filter (lambda (c) (not (sel-range-empty? (car c)))) all))
+  (define cells (if (null? wide) all wide))
+  (define main (if up? 0 (sub1 (length cells))))
+  (set-view! el (view-ranges s (map car cells) main (cdr (list-ref cells main))
+                             (for/hasheqv ([c (in-list cells)]) (values (sel-range-head (car c)) (cons (cdr c) #f))))))
 ;; The selection follows the pointer. Held past the edge, the text goes on scrolling, faster the further out it is.
 (define (drag-at! el x y)
   (define h (rect-h (element-bounds el)))
-  (define-values (p side) (position-at el x (max 0 (min y (sub1 h)))))
-  (drag-to! el p side)
+  (drag-on! el x (max 0 (min y (sub1 h))))
   (put! el 'held (cons x y))
   (define past (cond [(< y 0) y] [(>= y h) (- y h -1)] [else 0]))
   (define sideways? (and (not (property el 'wrap?)) (not (<= 0 x (view-width el)))))
@@ -409,8 +473,7 @@
     (unless (= past 0)
       (define step (min (view-height el) (+ 6 (/ (abs past) 2))))
       (put! el 'view (view-scroll (text-view-state-of el) (flow-of el) (if (< past 0) (- step) step) (view-height el))))
-    (define-values (p side) (position-at el x (max 0 (min y (sub1 h)))))
-    (drag-to! el p side)
+    (drag-on! el x (max 0 (min y (sub1 h))))
     (put! el 'holding? #t)
     (element-wake! el hold-step (lambda (now) (hold! el now)) #:from now)))
 (define (let-go! el) (for ([k '(drag held holding? pressed-on)]) (put! el k #f)) (scroll-bar-release! el) (element-wake! el 0 #f))
@@ -424,7 +487,8 @@
 
 (define (drags-at? el x y)
   (define s (view el))
-  (and (element-enabled? el) (not (text-view-state-preedit s)) (< (view-selection-from s) (view-selection-to s))
+  ;; of several selections none is dragged: a press starts a new one
+  (and (element-enabled? el) (not (text-view-state-preedit s)) (one-range? s) (< (view-selection-from s) (view-selection-to s))
        (not (on-bar? el x)) (not (gutter-column el x))
        (for/or ([r (in-list (range-bounds el (view-selection-from s) (view-selection-to s)))])
          (and (<= (rect-x r) x (rect-right r)) (<= (rect-y r) y) (< y (rect-bottom r))))))
@@ -674,15 +738,23 @@
   (define x (- tx (text-view-state-scroll-x s)))
   (define rows (rows-in-view el f))
   (define focused? (typing? el))
-  (define from (view-selection-from s)) (define to (view-selection-to s))
   (define sel-look (element-look el 'selection))
   (define sel (look-ref sel-look 'background))
-  (define caret-row (flow-row-at f (text-view-state-caret s) (text-view-state-affinity s)))
+  ;; of a selection of many ranges, those in view: a state for each, with the row its caret is in
+  (define top (if (pair? rows) (flow-row-start (caar rows)) 0))
+  (define bottom (if (pair? rows) (flow-row-end (car (last rows))) 0))
+  (define ranges
+    (for/list ([q (in-list (view-singles s))] #:when (and (<= (view-selection-from q) bottom) (>= (view-selection-to q) top)))
+      (cons q (flow-row-at f (text-view-state-caret q) (text-view-state-affinity q)))))
   (hash-remove! (element-data el) 'caret-rect)
   (define drop-at (let ([at (ref el 'drop-at)]) (and at (<= (car at) (rope-length (text-flow-text f))) at)))
   (define drop-row (and drop-at (flow-row-at f (car drop-at) (cdr drop-at))))
   (define (paint-row r y)
     (define rh (flow-row-height r))
+    (define spans (for*/list ([q+row (in-list ranges)] [q (in-value (car q+row))]
+                              #:when (and (< (view-selection-from q) (view-selection-to q))
+                                          (<= (view-selection-from q) (flow-row-end r)) (> (view-selection-to q) (flow-row-start r))))
+                    (cons (view-selection-from q) (view-selection-to q))))
     (define line-ground (text-style-background (row-look-style (flow-row-look r))))
     (when line-ground (fill-rect! g (flow-color f line-ground) 0 y w rh))
     (when (pair? (property el 'gutter)) (paint-gutter el g f r y))
@@ -690,14 +762,15 @@
       (lambda ()
         (draw-flow-row! g f r x y
           #:under (lambda ()
-                    (when (< from to)
+                    (for ([span (in-list spans)])
+                      (define from (car span)) (define to (cdr span))
                       (for ([sp (in-list (flow-spans f r from to))]) (draw-look! g (+ x (car sp)) y (cdr sp) rh sel-look (fill-ground #f)))
                       ;; a line break that is selected shows as a little more than the line
                       (when (and (flow-row-last? r) (<= from (flow-row-end r)) (> to (flow-row-end r)))
                         (draw-look! g (+ x (if (flow-row-rtl? r) -6 (flow-row-width r))) y 6 rh sel-look (fill-ground #f))))))
         ;; an image covers what is under it, so a selected one is tinted
-        (when (and sel (< from to))
-          (define covered (flow-spans f r from to))
+        (when (and sel (pair? spans))
+          (define covered (append* (for/list ([span (in-list spans)]) (flow-spans f r (car span) (cdr span)))))
           (define tint (color-with-alpha sel 0.5))
           (for ([b (in-list (flow-row-shown r))] #:when (inline-image? (flow-shown-content b)))
             (define at (flow-shown-bounds b))
@@ -705,10 +778,12 @@
               (fill-rect! g tint (+ x (rect-x at)) (+ y (rect-y at)) (rect-w at) (rect-h at)))))
         (when (eq? r drop-row)
           (fill-rect! g (look-ref look 'foreground) (floor (+ x (flow-caret-x f r (car drop-at) (cdr drop-at)))) (+ y 1) 1 (- rh 2)))
-        (when (eq? r caret-row)
-          (define cx (floor (+ x (flow-caret-x f r (text-view-state-caret s) (text-view-state-affinity s)))))
-          (put! el 'caret-rect (rect cx y 1 rh))
-          (when (and focused? (= from to)) (fill-rect! g (look-ref look 'foreground) cx (+ y 1) 1 (- rh 2)))))))
+        (for ([q+row (in-list ranges)] #:when (eq? r (cdr q+row)))
+          (define q (car q+row)) (define caret (text-view-state-caret q))
+          (define cx (floor (+ x (flow-caret-x f r caret (text-view-state-affinity q)))))
+          ;; the main one is where the input method's window goes
+          (when (= caret (text-view-state-caret s)) (put! el 'caret-rect (rect cx y 1 rh)))
+          (when (and focused? (= caret (text-view-state-anchor q))) (fill-rect! g (look-ref look 'foreground) cx (+ y 1) 1 (- rh 2)))))))
   (define edge (if (boxed? el) 1 0))
   (when (boxed? el)
     (draw-box! g 0 0 w h look)
@@ -780,8 +855,7 @@
   (define c (ref el 'completer))
   (when c ((completer-cancel c)) (set-completer-cancel! c void))
   (cond
-    [(and source (typing? el) (not (property el 'read-only?)) (not (text-view-state-preedit s))
-          (= (text-view-state-anchor s) (text-view-state-caret s)))
+    [(and source (typing? el) (not (property el 'read-only?)) (not (text-view-state-preedit s)) (lone-caret s))
      (define d (text-view-document el)) (define pos (text-view-state-caret s))
      (set-completer-cancel! (completer-of el) (start-work (lambda () (source d pos)) (lambda (v) (completions-arrived! el d pos v))))]
     [else (close-completions! el)]))
@@ -793,7 +867,7 @@
   (cond
     [(and r (completions? v) (pair? (completions-choices v)) (<= (completions-from v) pos)
           (eq? d (text-view-document el)) (typing? el) (not (text-view-state-preedit s))
-          (= pos (text-view-state-anchor s) (text-view-state-caret s)))
+          (eqv? pos (lone-caret s)))
      (define was (completer-shown c))
      (signal-set! (completer-choices c) (list->vector (completions-choices v)))
      (signal-set! (completer-chosen c) 0)
@@ -937,15 +1011,21 @@
 ;; shows and which of its like it is.
 (define (shown-nodes el)
   (define seen (make-hash))
-  (for*/list ([s (in-list (shown-in-view el))]
-              [c (in-value (flow-shown-content s))]
-              [name (in-value (cond [(string? c) (string-trim c)] [(inline-image? c) (inline-image-description c)] [else ""]))]
-              #:unless (equal? name ""))
-    (define role (if (string? c) 'label 'image))
-    (define n (hash-ref seen (cons role name) 0))
-    (hash-set! seen (cons role name) (add1 n))
-    (vnode (list role name n) role name #:bounds (flow-shown-bounds s)
-           #:text-range (cons (flow-shown-from s) (flow-shown-to s)))))
+  (append
+   (selections-node el)
+   (for*/list ([s (in-list (shown-in-view el))]
+               [c (in-value (flow-shown-content s))]
+               [name (in-value (cond [(string? c) (string-trim c)] [(inline-image? c) (inline-image-description c)] [else ""]))]
+               #:unless (equal? name ""))
+     (define role (if (string? c) 'label 'image))
+     (define n (hash-ref seen (cons role name) 0))
+     (hash-set! seen (cons role name) (add1 n))
+     (vnode (list role name n) role name #:bounds (flow-shown-bounds s)
+            #:text-range (cons (flow-shown-from s) (flow-shown-to s))))))
+;; A text has one selection for a screen reader, the main one. That there are more is said, whenever their number changes.
+(define (selections-node el)
+  (define n (length (ranges-of (text-view-state-of el))))
+  (if (> n 1) (list (vnode 'selections 'label (word 'selections n) #:live 'polite)) '()))
 
 ;; The rows in view are its runs, with places counted in the whole text; the text itself is read only when asked for.
 (define (text-view-semantics el)

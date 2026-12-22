@@ -10,7 +10,9 @@
 ;;              #:on-clear (lambda (range) ...)           Delete: empty the cells of a grid-range
 ;;              #:on-column-resize (lambda (col width) ...)
 ;;              #:on-draft (lambda (text-or-#f) ...)      the cell editor's text as it changes
-;;              #:on-key (lambda (key-event) ...))        a key the grid does not use; #t if it was used
+;;              #:on-key (lambda (key-event) ...)         a key the grid does not use; #t if it was used
+;;              #:drag-cells (lambda (what range) ...)    what the selection drags; #:drop-cells a grid-drop (below)
+;;              )
 ;;
 ;; It shows the source's cells with column letters across the top and row numbers down the side
 ;; (#:headings? #f hides both), header rows in a medium weight, row headers shaded and section rows
@@ -57,13 +59,21 @@
 ;; 'cell nodes (and 'column-header and 'row-header ones), each with its row and column index, the
 ;; actions 'select and, when editable, 'set-value.
 (require racket/contract/base racket/match racket/math racket/string racket/list
-         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt" "../private/text-drag.rkt"
+         "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt"
          "../grid-source.rkt" (only-in "../signal.rkt" signal-observe! signal-peek) "../field-model.rkt" (only-in "../accessibility.rkt" vnode) "../private/scroll-bar.rkt"
          (only-in "../look.rkt" text-size fit-text draw-label! box-pad-x)
          "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input! text-input-edit text-input-key text-input-arrow text-input-scroll text-input-hit text-input-on-selection? text-input-press text-input-drag line-break-symbols))
 (define index/c exact-nonnegative-integer?)
-(provide grid-view grid-view-type grid-view-style-names
+;; Where a drop goes: a cell, or before a row or a column, which may be one past the last.
+(define grid-place/c
+  (or/c (list/c 'cell index/c index/c) (list/c 'before-row index/c) (list/c 'before-column index/c)))
+(provide grid-view grid-view-type grid-view-style-names grid-place/c
          (contract-out
+          [rename make-grid-drop grid-drop
+                  (-> #:over (-> drop-event? grid-place/c (or/c #f drop-action/c))
+                      #:on-drop (-> drop-event? drop-action/c grid-place/c any)
+                      grid-drop?)]
+          [grid-drop? (-> any/c boolean?)]
           [grid-view? (-> any/c boolean?)]
           [grid-view-selection (-> grid-view? (or/c #f grid-selection?))]
           [grid-view-active-cell (-> grid-view? (or/c #f (cons/c index/c index/c)))]
@@ -599,10 +609,13 @@
 
 (define (on-pointer-down el e)
   (define x (view-x-of el e)) (define y (event-y e))
+  (define cells-held?
+    (and (eq? (pointer-event-button e) 'left) (= (pointer-event-clicks e) 1) (not (mod? e 'shift)) (hold-cells! el e x y)))
   (define held? (and (eq? (pointer-event-button e) 'left) (= (pointer-event-clicks e) 1) (not (mod? e 'shift)) (on-draft-selection? el x y)))
   (release-selection! el)
-  (unless held? (claim-press! el))
-  (cond [held? (hold-selection! el) #t]
+  (unless (or held? cells-held?) (claim-press! el))
+  (cond [cells-held? #t]
+        [held? (hold-selection! el) #t]
         [(on-bar? el x y) (when (eq? (pointer-event-button e) 'left) (bar-press! el x y)) #t]
         [else (on-cell-pointer-down el e x y)]))
 (define (on-cell-pointer-down el e x y)
@@ -682,7 +695,10 @@
     [(copy cut paste select-all undo redo) (and (element-enabled? el) (on-edit-command el e))]
     [(pointer-down) (on-pointer-down el e)]
     [(pointer-move) (on-pointer-move el e)]
-    [(pointer-up) (when (release-selection! el) (press-editor! el (view-x-of el e) 1 #f))
+    [(pointer-up) (let ([held (let-cells-go! el)])
+                    ;; it moved nothing: the press it was
+                    (when held (on-cell-pointer-down el (car held) (view-x-of el (car held)) (event-y (car held)))))
+                  (when (release-selection! el) (press-editor! el (view-x-of el e) 1 #f))
                   (hash-remove! (data el) 'drag) (when (scroll-bar-release! el) (invalidate! el '(paint))) #t]
     [(click) (on-click el e)]
     [(wheel)
@@ -693,6 +709,154 @@
     [(blur) (unless (dragged-out? el) (grid-view-commit! el)) (invalidate! el '(paint)) #f]
     [(focus) (invalidate! el '(paint)) #f]
     [else #f]))
+
+;; ---- dragging cells, and dropping among them (rally #278) ----------------------------------------
+;;
+;;   #:drag-cells (what range -> drag or #f)   what the selection drags. A press that moves selects a range, so a drag
+;;       begins where one would not: on the edge of the selected range (what is 'cells), or on the heading of rows or
+;;       columns that are selected whole ('rows, 'columns). Asked at the press; one let go without moving is a click.
+;;   #:drop-cells (grid-drop #:over (e place -> 'move, 'copy or #f) #:on-drop (e action place -> any))
+;;       place: '(cell r c), '(before-row r) or '(before-column c), where r and c may be one past the last. Over the
+;;       cells the cell is asked first, then the nearer line between two rows, then between two columns; over the
+;;       headings and past the last row or column only the lines. A range of the grid's own, dragged by its edge, keeps
+;;       its place under the pointer: the cell is where its first cell would go.
+;; Like #:on-edit, on-drop changes the application's data; the grid moves nothing itself.
+;;
+;; In the element's data: 'cells-held, (cons event drag), from such a press until it moves or is let go; 'cells-out,
+;; (vector data down across rows columns), the range on its way and where in it the press was; 'cells-drop, the place marked.
+
+(struct grid-drop (over on-drop))
+(define (make-grid-drop #:over over #:on-drop on-drop) (grid-drop over on-drop))
+
+;; What a press at (x, y) of the view would drag: 'cells, 'rows, 'columns or #f.
+(define (held-at el x y)
+  (define s (and (property el 'drag-cells) (element-enabled? el) (not (grid-view-editing? el)) (not (on-bar? el x y))
+                 (grid-view-selection el)))
+  (define range (and s (grid-selection-range s)))
+  (define-values (what r c) (if range (hit el x y) (values #f #f #f)))
+  (define-values (top left bottom right)
+    (if range
+        (values (grid-range-top range) (grid-range-left range) (grid-range-bottom range) (grid-range-right range))
+        (values 0 0 0 0)))
+  (case what
+    [(row-heading) (and (<= top r bottom) (= left 0) (= right (sub1 (ncols el))) 'rows)]
+    [(column-heading) (and (<= left c right) (= top 0) (= bottom (sub1 (nrows el))) (not (edge-at el x)) 'columns)]
+    [(cell)
+     (define cr (cell-rect el r c))
+     ;; whether index i, whose near and far sides are at `at` and at + size, has the pointer p on a side of from ... to
+     (define (on-side? p at size i from to)
+       (or (and (<= (- p at) edge-grab) (or (= i from) (= i (add1 to))))
+           (and (<= (- (+ at size) p) edge-grab) (or (= i to) (= i (sub1 from))))))
+     (and cr
+          (or (and (<= top r bottom) (on-side? x (rect-x cr) (rect-w cr) c left right))
+              (and (<= left c right) (on-side? y (rect-y cr) (rect-h cr) r top bottom)))
+          'cells)]
+    [else #f]))
+
+(define (hold-cells! el e x y)
+  (hash-remove! (data el) 'cells-held)
+  (define what (held-at el x y))
+  (define range (and what (grid-selection-range (grid-view-selection el))))
+  (define d (and what (perform #:default #f (property el 'drag-cells) what range)))
+  (and d (hash-set! (data el) 'cells-held (cons e d)) #t))
+(define (let-cells-go! el)
+  (begin0 (hash-ref (data el) 'cells-held #f) (hash-remove! (data el) 'cells-held)))
+
+;; The element's #:drag: the held press moved.
+(define (drag-cells el x y)
+  (define held (let-cells-go! el))
+  (define range (and held (grid-selection-range (grid-view-selection el))))
+  (when range
+    (define-values (what r c) (hit el x y #:clamp? #t))
+    (define (within i from to) (if (exact-integer? i) (- (max from (min i to)) from) 0))
+    (hash-set! (data el) 'cells-out
+               (vector (drag-dragged (cdr held))
+                       (within r (grid-range-top range) (grid-range-bottom range))
+                       (within c (grid-range-left range) (grid-range-right range))
+                       (add1 (- (grid-range-bottom range) (grid-range-top range)))
+                       (add1 (- (grid-range-right range) (grid-range-left range))))))
+  (and held (cdr held)))
+;; The range of this grid's own that e drags, or #f.
+(define (own-cells el e)
+  (define out (hash-ref (data el) 'cells-out #f))
+  (and out (eq? (vector-ref out 0) (drop-event-data e)) out))
+
+;; The places to ask about for a drop at (x, y) of the view, the likeliest first.
+(define (drop-places el e x y)
+  (define-values (what r c) (hit el x y #:clamp? #t))
+  (define-values (inside _r _c) (hit el x y))
+  (define (row-line) (if (> y (+ (row-top el r) (/ (row-h el) 2))) (add1 r) r))
+  (define (column-line) (if (> x (+ (column-left el c) (/ (col-w el c) 2))) (add1 c) c))
+  (define (cell)
+    (define out (own-cells el e))
+    (define (placed i down count all) (max 0 (min (- i down) (- all count))))
+    (if out
+        (list 'cell (placed r (vector-ref out 1) (vector-ref out 3) (nrows el)) (placed c (vector-ref out 2) (vector-ref out 4) (ncols el)))
+        (list 'cell r c)))
+  (cond
+    [(on-bar? el x y) '()]
+    [(zero? (nrows el)) '((before-row 0))]
+    [(zero? (ncols el)) '((before-column 0))]
+    [else
+     (case what
+       [(row-heading) (list (list 'before-row (row-line)))]
+       [(column-heading) (list (list 'before-column (column-line)))]
+       [(cell) (append (if inside (list (cell)) '()) (list (list 'before-row (row-line)) (list 'before-column (column-line))))]
+       [else '()])]))
+;; Where a row and a column begin, in view or not.
+(define (row-top el r)
+  (if (< r (frozen el)) (+ (heading-h el) (* r (row-h el))) (- (+ (body-top el) (* (- r (frozen el)) (row-h el))) (scroll-y el))))
+(define (column-left el c) (- (+ (gutter-w el) (columns-before el c)) (scroll-x el)))
+
+;; Where a drop at e would go and how: (values place action), both #f when it is not taken.
+(define (cells-drop-at el e)
+  (define over (grid-drop-over (property el 'drop-cells)))
+  (define taken
+    (for/or ([place (in-list (drop-places el e (- (drop-event-x e) (view-x el)) (drop-event-y e)))])
+      (define action (perform #:default #f over e place))
+      (and action (cons place action))))
+  (if taken (values (car taken) (cdr taken)) (values #f #f)))
+(define (set-cells-drop! el place)
+  (unless (equal? place (hash-ref (data el) 'cells-drop #f))
+    (if place (hash-set! (data el) 'cells-drop place) (hash-remove! (data el) 'cells-drop))
+    (invalidate! el '(paint))))
+(define (cells-drop-of el)
+  (define d (property el 'drop-cells))
+  (define (over! e)
+    (define-values (place action) (cells-drop-at el e))
+    ;; the mark of a range of the grid's own is as large as the range
+    (define out (own-cells el e))
+    (set-cells-drop! el (and place (if (and out (eq? (car place) 'cell)) (append place (list (vector-ref out 3) (vector-ref out 4))) place)))
+    action)
+  (and d
+       (drop-target #:over over!
+                    #:on-leave (lambda () (set-cells-drop! el #f))
+                    #:on-drop (lambda (e action)
+                                (define-values (place asked) (cells-drop-at el e))
+                                (set-cells-drop! el #f)
+                                (when place (perform (grid-drop-on-drop d) e action place))))))
+
+;; The mark, over the cells and the headings: a frame round the cells, or a line between two rows or columns.
+(define (paint-cells-drop el g w h)
+  (define at (hash-ref (data el) 'cells-drop #f))
+  (define color (and at (look-ref (element-look el) 'focus (look-ref (element-look el) 'foreground))))
+  (define hh (heading-h el)) (define gw (gutter-w el))
+  (when color
+    (match at
+      [(list 'cell r c sizes ...)
+       (define-values (rows columns) (if (pair? sizes) (values (car sizes) (cadr sizes)) (values 1 1)))
+       (define top (if (< r (frozen el)) hh (body-top el)))
+       (define x (column-left el c)) (define y (row-top el r))
+       (call-with-clip g gw top (max 0 (- w gw)) (max 0 (- h top))
+         (lambda ()
+           (stroke-rect! g color 2 (+ x 1) (+ y 1) (- (columns-before el (+ c columns)) (columns-before el c) 2)
+                         (- (* rows (row-h el)) 2))))]
+      [(list 'before-row r)
+       (define y (- (if (zero? r) hh (+ (row-top el (sub1 r)) (row-h el))) 1))
+       (when (>= y (sub1 hh)) (fill-rect! g color 0 y w 2))]
+      [(list 'before-column c)
+       (define x (- (column-left el c) 1))
+       (when (>= x (sub1 gw)) (fill-rect! g color x 0 2 h))])))
 
 ;; ---- painting -----------------------------------------------------------------------------------
 
@@ -797,6 +961,7 @@
     (when hline
       (fill-rect! g hline 0 (- hh 1) w 1)
       (fill-rect! g hline (- gw 1) 0 1 h)))
+  (paint-cells-drop el g w h)
   (when (and (zero? (nrows el)) (property el 'empty))
     (text-in! (property el 'empty) gw hh (- w gw) font (look-ref heading 'foreground ink) 'start)))
 ;; The bars, over the grid: a strip each in the headings' look, and the thumb; and the border around it all.
@@ -854,8 +1019,9 @@
              'keep
              (lambda () (grid-view-commit! el))))
 (define (drop-of el)
-  (and (grid-view-editing? el)
-       (text-line-drop el (line-of el) #:at? (lambda (x y) (let ([x (- x (view-x el))]) (and (not (on-bar? el x y)) (on-editor? el x y)))))))
+  (if (grid-view-editing? el)
+      (text-line-drop el (line-of el) #:at? (lambda (x y) (let ([x (- x (view-x el))]) (and (not (on-bar? el x y)) (on-editor? el x y)))))
+      (cells-drop-of el)))
 (define (place-in-editor! el st side)
   (hash-set! (data el) 'affinity side)
   (update-draft! el st))
@@ -999,17 +1165,20 @@
                               [on-clear #f #:contract (or/c #f (takes/c (-> grid-range? any)))]
                               [on-column-resize #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? (>/c 0) any)))]
                               [on-draft #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))]
-                              [on-key #f #:contract (or/c #f (takes/c (-> key-event? any/c)))]))
+                              [on-key #f #:contract (or/c #f (takes/c (-> key-event? any/c)))]
+                              [drag-cells #f #:contract (or/c #f (takes/c (-> (or/c 'cells 'rows 'columns) grid-range? (or/c #f drag?))))]
+                              [drop-cells #f #:contract (or/c #f grid-drop?)]))
   #:content 'source
   #:intrinsic intrinsic
   #:paint paint
   #:on-event on-event
-  #:drag (lambda (el x y) (drag-selection el (line-of el)))
+  #:drag (lambda (el x y) (or (drag-selection el (line-of el)) (drag-cells el (- x (view-x el)) y)))
   #:drop drop-of
   #:cursor (lambda (el x y)
              (define d (and (has-state? el 'pressed) (hash-ref (data el) 'drag #f)))
              (cond [d (case (vector-ref d 0) [(resize) 'col-resize] [(text) 'text] [else 'default])]
                    [(selection-held? el) 'default]
+                   [(held-at el (- x (view-x el)) y) 'grab]
                    [(and (not (on-bar? el x y)) (on-editor? el (- x (view-x el)) y))
                     (if (on-draft-selection? el (- x (view-x el)) y) 'default 'text)]
                    [(and (< y (heading-h el)) (not (on-bar? el x y)) (edge-at el x)) 'col-resize]
