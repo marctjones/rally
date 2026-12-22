@@ -35,7 +35,7 @@
 ;; inside an OS callback (live resize).
 (require racket/contract/base racket/list racket/math racket/class racket/draw
          "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../geom.rkt" "../../gfx.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt"
-         "../../accessibility-bridge.rkt" "backend.rkt")
+         "../../accessibility-bridge.rkt" (only-in "../../input.rkt" set-system-clipboard!) "backend.rkt")
 
 (struct native-window (backend handle root [bitmap #:mutable] [pending? #:mutable]
                        [closed? #:mutable] [times #:mutable] [session #:mutable] follow on-close on-activate))
@@ -87,7 +87,9 @@
     ((backend-start! b))
     (hash-set! started b #t)
     ;; a signal written from another thread (signal-post!) is set here, on the host's thread
-    (set-signal-wake! (lambda () (native-host-queue! b run-posted-signals!)))))
+    (set-signal-wake! (lambda () (native-host-queue! b run-posted-signals!)))
+    ;; what elements copy and paste is the system's clipboard
+    (set-system-clipboard! (case-lambda [() (native-clipboard-text b)] [(s) (native-set-clipboard-text! b s)]))))
 
 ;; The displays: the OS is asked once its window system has started (GTK knows none before).
 (define (native-screens b) (ensure-started! b) ((backend-screens b)))

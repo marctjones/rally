@@ -5,7 +5,8 @@
 ;; run, and the theme follows the desktop's appearance. No window system needed.
 (require rackunit racket/list racket/class racket/draw
          "../signal.rkt" "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../accessibility-bridge.rkt"
-         "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt"
+         "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt"
+         (only-in "../input.rkt" shortcut-mod current-clipboard) (only-in "../rally-text/state.rkt" editor-state-string)
          "../theme/default.rkt"
          "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt")
 
@@ -204,6 +205,29 @@
   (thread (lambda () (sleep 0.05) (native-host-queue! b (lambda () (note! 'from-thread)))))
   (native-host-step! b #:timeout 2)
   (check-equal? ran '(from-thread)))
+
+(test-case "copy and paste in a text field and a text view go through the backend's clipboard (#184)"
+  (define-values (b ctl) (make-test-backend))
+  (define field (text-field "from a field"))
+  (define view (text-view (text-document "from a view")))
+  (define nw (open-native-window b (column field view) #:width 300 #:height 200 #:theme light-theme))
+  (define h (car (ctl 'windows)))
+  (define (press! el key)
+    (root-focus! (native-window-root nw) el)
+    (ctl 'post! (host-key h 'key-down key (list shortcut-mod))) (drain! b))
+  (drain! b)
+  (press! field #\a) (press! field #\c)
+  (check-equal? (native-clipboard-text b) "from a field")
+  (press! view #\a) (press! view #\c)
+  (check-equal? (native-clipboard-text b) "from a view")
+  (native-set-clipboard-text! b "from another program")
+  (press! field #\a) (press! field #\v)
+  (check-equal? (text-field-value field) "from another program")
+  (press! view #\a) (press! view #\v)
+  (check-equal? (editor-state-string (text-view-document view)) "from another program")
+  (parameterize ([current-clipboard (case-lambda [() "the program's own"] [(s) (void)])])
+    (press! field #\a) (press! field #\v)
+    (check-equal? (text-field-value field) "the program's own")))
 
 (test-case "the clipboard and file dialogs go through the backend"
   (define-values (b ctl nw ok field pressed) (fixture))

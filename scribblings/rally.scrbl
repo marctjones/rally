@@ -1064,6 +1064,7 @@ as a line number, on a baseline. With @racket[right?], @racket[x] is where it en
 
 @subsection{Scrolling}
 @defmodule[rally/elements/scroll-area]
+@defproc[(scroll-area? [v any/c]) boolean?]{}
 @defproc[(scroll-area [#:scroll scroll (or/c 'vertical 'both) 'vertical] [child element?]) element?]{Shows part of a
 larger child, scrolled up and down by the wheel and by its scroll bar: drag the thumb, or press beside it to go a view
 at a time, which goes on while the press is held. Page Up, Page Down, Home and End scroll too, when no element inside
@@ -1903,6 +1904,12 @@ A canvas's actions receive events as structs.
 @defproc[(event? [v any/c]) boolean?]{Whether @racket[v] is any of these.}
 @defproc[(event-type [e event?]) symbol?]{}
 @defproc[(mod? [e event?] [m symbol?]) boolean?]{Whether modifier @racket[m] was held.}
+@defparam[current-clipboard clip (case-> (-> (or/c #f string?)) (-> string? any))]{The clipboard that text fields and
+text views copy to and paste from: @racket[(clip)] is its text or @racket[#f], and @racket[(clip s)] sets it. At first it
+is the system's in a program with a window, and one in memory in a program without, such as a headless test. A program
+may set one of its own.}
+@defproc[(set-system-clipboard! [clip (case-> (-> (or/c #f string?)) (-> string? any))]) void?]{For a host: what
+@racket[current-clipboard] is at first goes to @racket[clip] from now on.}
 
 @subsection{Roots}
 @defmodule[rally/root]
