@@ -47,6 +47,8 @@ impl Shaped {
         let rtl = match direction { 0 => false, 1 => true, _ => unicode_bidi::get_base_direction(text.as_str()) == unicode_bidi::Direction::Rtl };
         let mut ps = ParagraphStyle::new();
         ps.set_apply_rounding_hack(false);     // or a line is as wide as whole units
+        // with no width there is no right edge to set right-to-left text against
+        if width < 0.0 { ps.set_text_align(TextAlign::Left); }
         ps.set_text_direction(if rtl { TextDirection::RTL } else { TextDirection::LTR });
         if let Some(r) = runs.first_chunk::<RUN>() {     // the height of a paragraph with no text
             ps.set_text_style(&style(r, families.get(..r[3] as usize).ok_or("a family's name runs past the end")?, false));
@@ -76,11 +78,20 @@ impl Shaped {
         para.layout(if width < 0.0 { f32::INFINITY } else { width as f32 });
         let units = Units::new(&text);
         let mut top = 0.0;
-        let lines = para.get_line_metrics().iter().map(|l| {
+        let mut lines: Vec<Line> = para.get_line_metrics().iter().map(|l| {
             let line = Line { from: units.chars(l.start_index), to: units.chars(l.end_index), x: if width < 0.0 { 0.0 } else { l.left }, top, width: l.width, height: l.height, baseline: l.baseline };
             top += l.height;
             line
         }).collect();
+        // Skia tells no line of a paragraph with no text. It has one, the line of a space with no width: the paragraph's own
+        // baseline is a fraction off that of a line with text.
+        if text.is_empty() {
+            let mut b = ParagraphBuilder::new(&ps, fonts.all.clone());
+            b.add_text(" ");
+            let mut space = b.build();
+            space.layout(f32::INFINITY);
+            lines = space.get_line_metrics().iter().map(|l| Line { from: 0, to: 0, x: 0.0, top: 0.0, width: 0.0, height: l.height, baseline: l.baseline }).collect();
+        }
         Ok(Shaped { para, text, styles, boxes, rtl, lines, pieces: None })
     }
 

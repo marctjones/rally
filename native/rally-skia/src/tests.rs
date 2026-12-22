@@ -75,7 +75,30 @@ fn direction_is_the_first_letters() {
     assert_eq!(shape(&[plain("abc")], -1.0, 1).1[1], 1.0, "told");
     let (_, out) = shape(&[plain("שלום")], 300.0, -1);
     assert!((out[4] + out[6] - 300.0).abs() < 1.0, "a line that wraps is flush right: {out:?}");
-    assert_eq!(shape(&[plain("שלום")], -1.0, -1).1[4], 0.0, "one that does not starts at 0");
+}
+
+#[test]
+fn right_to_left_text_with_no_width_is_a_line_that_starts_at_0() {
+    for (t, direction) in [("שלום", -1), ("مرحبا abc", -1), ("abc", 1)] {
+        let (id, out) = shape(&[plain(t)], -1.0, direction);
+        assert_eq!((out[0], out[1], out[4]), (1.0, 1.0, 0.0), "{t}: {out:?}");
+        assert_eq!(out[3], t.chars().count() as f64, "{t}");
+        let cs = clusters(id);
+        assert!(cs.iter().all(|c| c[3] > -0.5 && c[3] + c[4] < out[6] + 0.5), "{t}: {cs:?} in {}", out[6]);
+        assert!(Shot::of(&text_op(id, BLACK)).count(|p| p.0 < 128) > 40, "{t} is drawn");
+    }
+}
+
+#[test]
+fn text_that_is_empty_has_a_line_as_high_as_its_font() {
+    let (_, some) = shape(&[plain("x")], -1.0, -1);
+    for width in [-1.0, 300.0] {
+        let (id, none) = shape(&[plain("")], width, -1);
+        assert_eq!(none[..7], [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "{none:?}");
+        assert!((none[7] - some[7]).abs() < 0.01 && (none[8] - some[8]).abs() < 0.01, "{none:?} beside {some:?}");
+        assert!(clusters(id).is_empty());
+        assert_eq!(Shot::of(&text_op(id, BLACK)).count(|p| p.0 < 255), 0);
+    }
 }
 
 #[test]
