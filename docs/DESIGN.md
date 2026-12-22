@@ -566,6 +566,13 @@ on Cocoa, a window timer on Windows), and that callback leaves atomic mode and l
 frames, so they unwind in order. A resize callback queues the new size and gives turns until the driver has presented a
 frame of it, at most 100 ms. No callback runs a frame or application code (#155).
 
+This depends on Racket CS beyond its documentation, which says that a callback runs in atomic mode and that `start-atomic` and
+`end-atomic` nest, not that a callback may end the atomic mode it was entered in. `tests/rally-turns-test.rkt` holds each Racket
+to it on every OS, with no window: 600 turns from callbacks under a C function and 600 under the OS's own loop, while other
+threads sleep, collect, raise and are called back. Tried: Racket CS 9.3 on macOS (arm64), which passes; not yet on Windows or
+Linux, nor on another version. Run it before moving to a new Racket. There is no second way to fall back to: if it fails, the
+hosts have to change (#155 describes the documented alternative).
+
 Two threads therefore make AppKit calls, though never at the same moment. What must be seen whole by the other
 (an autorelease pool, a present, an accessibility update) is atomic: `with-autorelease`.
 
