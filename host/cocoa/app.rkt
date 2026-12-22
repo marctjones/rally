@@ -23,9 +23,11 @@
 ;;       events itself for as long as (going?): AppKit runs a drag from inside the fetch, for as long as the button is held,
 ;;       and a fetch of the scheduler's, or of its sleep, could give no turns
 ;;   (promote-to-gui!)   a regular application: a Dock icon, the menu bar, in front
+;;   (show! w)  (show-child! w parent)  (show-panel! asker w parent handler)   the only ways a window comes on the screen
 ;;   app  no-activate?  (add-quit-hook! thunk)   Quit (Command-Q) runs the hooks
 (require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt" "../native/callback.rkt" "../native/turns.rkt")
-(provide set-app-name! app start! event-evt pump! queue-event! call-on-pump! promote-to-gui! post-dummy-event no-activate? frontmost-window)
+(provide set-app-name! app start! event-evt pump! queue-event! call-on-pump! promote-to-gui! post-dummy-event no-activate? frontmost-window
+         show! show-child! show-panel!)
 
 (import-class NSObject NSApplication NSEvent NSDate NSUserDefaults NSDictionary NSArray NSRunLoop
               NSAutoreleasePool NSThread NSProcessInfo NSMenu NSMenuItem)
@@ -60,7 +62,38 @@
 ;; RALLY_NO_ACTIVATE=1 (tests, benchmarks): never take the focus from the person at the machine: an
 ;; accessory application (no Dock icon, no menu bar of its own), windows ordered in without
 ;; becoming key.
-(define no-activate? (equal? (getenv "RALLY_NO_ACTIVATE") "1"))
+(define no-activate? (or (equal? (getenv "RALLY_NO_ACTIVATE") "1") (equal? (getenv "RALLY_HIDDEN") "1")))
+;; RALLY_HIDDEN=1 (the same, and more): nothing shows. Each window is where it would be, on its display, so it has
+;; that display's link, scale and work area; but it is as good as transparent, lets the pointer through, and is left
+;; out of Mission Control. A native menu shows all the same: AppKit makes its window. So does a window made full
+;; screen, for which the display changes to another space (#309).
+(define hidden? (equal? (getenv "RALLY_HIDDEN") "1"))
+
+;; ---- windows on the screen -----------------------------------------------------------------------------
+
+;; Every window of the host comes on the screen by one of these three (tests/rally-layering-test.rkt).
+(define (conceal! nswin)
+  (when hidden?
+    (tellv nswin setAlphaValue: #:type _CGFloat (/ 1.0 255.0))   ; not 0: that is a window nobody can see, which gets no frames
+    (tellv nswin setHasShadow: #:type _BOOL #f)
+    (tellv nswin setIgnoresMouseEvents: #:type _BOOL #t)
+    (tellv nswin setCollectionBehavior: #:type _NSUInteger (bitwise-ior NSWindowCollectionBehaviorTransient
+                                                                        NSWindowCollectionBehaviorIgnoresCycle))))
+(define NSWindowCollectionBehaviorTransient (arithmetic-shift 1 3))
+(define NSWindowCollectionBehaviorIgnoresCycle (arithmetic-shift 1 6))
+(define (show! nswin)
+  (conceal! nswin)
+  (if no-activate? (tellv nswin orderFrontRegardless) (tellv nswin makeKeyAndOrderFront: #f)))
+(define NSWindowAbove 1)
+(define (show-child! nswin parent)
+  (conceal! nswin)
+  (tellv parent addChildWindow: nswin ordered: #:type _NSInteger NSWindowAbove))
+;; asker is a file panel or an alert, whose window is nswin; a sheet of parent, or a file panel by itself without one
+(define (show-panel! asker nswin parent handler)
+  (conceal! nswin)
+  (if parent
+      (tellv asker beginSheetModalForWindow: parent completionHandler: #:type _pointer handler)
+      (tellv asker beginWithCompletionHandler: #:type _pointer handler)))
 
 (define-callback-class RallyAppDelegate NSObject
   []

@@ -685,9 +685,14 @@ the window's scale, frame pacing, input routing, the accessibility session), ove
 backend from its own loop, often in atomic mode; the driver's thread syncs on the backend's event and pumps it. New
 backend fields are appended last because the struct is positional. `host/native/test-backend.rkt` is the headless
 OS. `host/headless.rkt` is the older offscreen host for tests of one tree. Host checks that need a real desktop run
-in child processes from `tests/macos/`, `tests/linux/`, `tests/windows/` and `tests/headless/`. On a Mac whatever opens a
-window (the Cocoa checks, the packaged program, the benches) is skipped, and says so, unless `RALLY_ON_SCREEN=1` asks for it
-(`tests/on-screen.rkt`), so `raco test tests` opens none (#309).
+in child processes from `tests/macos/`, `tests/linux/`, `tests/windows/` and `tests/headless/`.
+
+On a Mac whatever opens a window (the Cocoa checks, the packaged program, the benches) is skipped, and says so, unless a setting
+asks for it (`tests/on-screen.rkt`), so `raco test tests` opens none (#309). `RALLY_ON_SCREEN=1` runs it all as it is.
+`RALLY_HIDDEN=1` runs it, or a demo, with nothing to see: windows, popups, sheets and alerts are on their display with all that
+gives them (a display link, a scale, a work area), but transparent and open to the pointer beneath. It includes
+`RALLY_NO_ACTIVATE=1`, which only leaves the keyboard alone. Two things would show all the same: a native menu, whose check is in
+`tests/macos/native-menu-checks.rkt` and needs `RALLY_ON_SCREEN=1`, and a window made full screen, which no check does.
 
 `backend.rkt` is a contract: it states each procedure, event and value a host gives, and that a frame is a
 `racket/draw` bitmap (the drawing seam, #134). `tests/host-contract.rkt` checks any backend's behaviour against it;
@@ -724,6 +729,19 @@ tells no position, so x and y are `#f` on GTK. An owned window closes with its o
 (`blocker`): the owner's input is dropped, and a press, a key or the close box there brings the modal window forward. The
 OS is told too (`EnableWindow`, GTK's `modal` in a window group of the two), but no host runs a loop for it, so nothing
 else stops.
+
+**Popups past the window's edge** (#253). A menu, a list or a tooltip is an overlay of its window's root wherever it shows, and its
+place is in the window's points, which may lie outside the window. So hits, focus, themes, accessibility and dismissal have one
+rule each. Only two things differ: who places it, and where it is painted. When it does not fit in the window on its own side of its
+anchor, or is above another that did not, the root asks its `popup-host` (`root.rkt`), which the driver makes from the backend's
+`popup-surfaces`: a borderless panel on macOS, a `GtkPopover` without its look on GTK. The system places it, since on Wayland only
+the compositor can, and the root takes the answer. It gets a frame of its own, transparent at the round corners, and the
+pointer over it is posted as the window's, shifted by its place. One that has a surface keeps it until it closes, so it does not
+jump. The rest stay in the window, which is cheaper and is all there is on Windows (#295) and in a headless window.
+A person who turns to the title bar or to another window, or a modal window that opens, closes them (`root-dismiss-overlays!`).
+
+An overlay is as wide as its content's natural width, at most the room there is: content that takes all it is offered would be as
+wide as the display. A menu that fits its window stays in it even where the window itself hangs off the display.
 
 **Frame pacing.** `host/native/frame-clock.rkt` decides when a window that asked for a frame gets it: the first after a pause at
 once, the next at the display's tick, or after 100 ms when the display does not tick. On Windows an OS thread waits for the compositor
@@ -798,6 +816,9 @@ Each element type may give one hook:
 - `semantics` is an immutable, contracted struct: `role`, `name`, `value`, `states`, `actions`, `presents`, `text`,
   and from #150 `relations` (labelled by, described by, ...), `live` (announce a change) and `text-runs` (text to
   move through, with its selection), and from #180 `text-bounds` (where a range of it is drawn).
+- What a live node now says is computed once (`accessibility-bridge.rkt`) and every host speaks it (#168): Cocoa posts
+  an announcement, the AccessKit bridge gives it to a node of the window's own. An element without a description of its
+  own gets what its describing elements say (#167).
 - `presents` is **opaque to Rally**: any value, carried and never inspected. `text` is a string, a thunk giving
   one, or `#f`. Rally defines no generic over the presented value and never requires the kernel's
   `gen:presentable`; Rackmac fills both fields from it when it builds an element.
@@ -849,7 +870,7 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   actions on every host.
 - A text field and a text view have a context menu of their own (#254, `edit-menu.rkt`): the standard editing commands,
   which the element it opens at runs. The same list is an application's Edit menu (#286): its actions have an `#:edit` and no
-  `#:run`, so the element with the focus does them and where none does they are grey. While it is open that element has the state `menu`, so its selection goes on showing.
+  `#:run`, so the element with the focus does them and where none does they are grey, or go to the menu's `#:run`: an application's one text. While it is open that element has the state `menu`, so its selection goes on showing.
 - Every word Rally itself shows or tells a screen reader is in `words.rkt`, and `current-words` replaces any of them
   (#254). A test holds that no element or control has a name or a label in words of its own.
 - An action's procedure is called only by the one invoker.
@@ -947,6 +968,8 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 - Finding and replacing (#285): a search is a value of the text package (`rally-text/search.rkt`), asked of any text, with a
   bad pattern a search that finds nothing and says why; `search-source` marks its matches in view, and Replace All is one
   transaction. The find bar is the application's.
+- Zoom (#284) is `#:font` given a `text-style`, a value or a signal: laid over the theme's font where any control's look is
+  resolved, so it is no feature of this view. Styles in decorations are factors of the element's font and follow it.
 - What it does not know: grammar, document structure, Markdown styles and link opening. Those reach it as decorations
   and commands.
 - **Cost** of a keystroke with its frame, headless, 900 by 800 at scale 2 on the owner's Mac: 2 ms in a text of 60,000

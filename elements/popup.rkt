@@ -53,9 +53,14 @@
       (set-property! content 'theme t)))
   (cond
     [(and want? (not shown))
-     (when (property el 'match-width?) (set-property! content 'min-width (max 0 (rect-w (anchor-of el)))))
      (hash-set! (element-data el) 'shown r)
-     (root-open-overlay! r content #:anchor (lambda () (anchor-of el)) #:placement (property el 'placement)
+     (root-open-overlay! r content
+                         ;; asked in each frame, after the window's layout, since what it is beside may move or grow
+                         #:anchor (lambda ()
+                                    (define a (anchor-of el))
+                                    (when (property el 'match-width?) (set-property! content 'min-width (rect-w a)))
+                                    a)
+                         #:placement (property el 'placement)
                          #:kind (property el 'kind) #:from el
                          #:focus (and (eq? (property el 'kind) 'menu)
                                       (findf element-focusable? (cons content (element-descendants content))))
@@ -68,7 +73,7 @@
   (define own (property el 'anchor))
   (define a (if own (rect-translate own (rect-x b) (rect-y b)) b))
   (define inset (if (property el 'match-width?) focus-margin 0))
-  (rect (+ (rect-x a) inset) (rect-y a) (- (rect-w a) (* 2 inset)) (- (rect-h a) inset)))
+  (rect (+ (rect-x a) inset) (rect-y a) (max 0 (- (rect-w a) (* 2 inset))) (max 0 (- (rect-h a) inset))))
 (define (hide! el)
   (define shown (hash-ref (element-data el) 'shown #f))
   (when shown

@@ -304,6 +304,8 @@
   [-a _id (accessibilityMinValue) (guarded #f (number-extra (node-of self) 'min))]
   [-a _id (accessibilityMaxValue) (guarded #f (number-extra (node-of self) 'max))]
   [-a _id (accessibilityValueDescription) (guarded #f (let ([s (extra-of (node-of self) 'value-text)]) (and s (ns-string s))))]
+  [-a _NSInteger (accessibilitySortDirection)   ; NSAccessibilitySortDirection
+      (guarded 0 (let ([n (node-of self)]) (cond [(has? n 'sorted-ascending) 1] [(has? n 'sorted-descending) 2] [else 0])))]
   [-a _NSInteger (accessibilityOrientation)
       (guarded 0 (let ([n (node-of self)]) (cond [(has? n 'vertical) 1] [(has? n 'horizontal) 2] [else 0])))]
   [-a _void (setAccessibilityValue: [_id v])

@@ -3,6 +3,8 @@
 ;;
 ;;   RALLY_HOST=cocoa RALLY_ON_SCREEN=1 racket tools/editor-bench.rkt [--keys n] [--budget ms] [--report]
 ;;
+;; With RALLY_HIDDEN=1 nothing shows on a Mac's screen.
+;;
 ;; The editor's whole window, 1000 x 700 points, with line numbers, syntax styles, a status bar that follows the caret,
 ;; and its menu bar. Each scenario types into a text, a new line now and then, after 30 keys to warm up:
 ;;   note        a page of prose
