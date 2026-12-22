@@ -1,7 +1,7 @@
 #lang racket/base
 ;; An element that shows part of its content draws nothing outside its bounds (#199): damage is reckoned from the
 ;; bounds, so what is drawn past them stays on the screen when the element has scrolled or gone.
-(require rackunit "pixels.rkt" racket/class racket/draw racket/string
+(require rackunit "pixels.rkt" racket/string
          "../geom.rkt" "../gfx.rkt" "../layout.rkt" "../private/element.rkt" "../host/headless.rkt" "../theme/default.rkt"
          "../item-source.rkt" "../grid-source.rkt" "../elements/list-view.rkt" "../elements/grid-view.rkt"
          "../elements/text.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/scroll-area.rkt"

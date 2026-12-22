@@ -2,12 +2,15 @@
 ;; The processes backend for Linux and other Unix systems.
 ;; - alive?: kill(pid, 0); ESRCH means gone, EPERM means alive but not ours.
 ;; - memory: the resident pages of /proc/<pid>/statm times the page size (#f where there is no /proc).
-;; - launch: under a limit, /bin/sh sets RLIMIT_AS with `ulimit -v` and execs the command in the same
+;; - launch, under a limit, where systemd runs the person's session and hands out memory control (cgroup v2): systemd-run
+;;   puts itself in a scope, a control group of its own, and execs the command in the same process. The kernel ends the
+;;   command when it and what it starts hold more memory than the limit, and systemd tells of it afterwards.
+;; - launch, under a limit, elsewhere: /bin/sh sets RLIMIT_AS with `ulimit -v` and execs the command in the same
 ;;   process, so the limit holds from the command's first instruction (no window in which a limit set
 ;;   after start, as prlimit would, has not yet applied). An allocation past it fails in the worker;
 ;;   the OS does not report that as the reason, so a failed limited worker answers 'unknown.
-(require (rename-in racket/contract/base [-> c->]) racket/file racket/string ffi/unsafe
-         "../processes.rkt")
+(require (rename-in racket/contract/base [-> c->]) racket/file racket/string racket/port ffi/unsafe
+         "../processes.rkt" "spawn.rkt")
 (provide (contract-out [unix-processes-backend (c-> processes-backend?)]
                        [posix-alive? (c-> exact-nonnegative-integer? boolean?)]))
 
@@ -26,16 +29,63 @@
     (define fields (string-split (file->string f)))
     (* (string->number (cadr fields)) (getpagesize))))
 
-(define limit-script "ulimit -v \"$1\" && shift && exec \"$@\"")
-
 (define (launch exe args limit out in err)
-  (define-values (sp o i e)
-    (if limit
-        (apply subprocess out in err "/bin/sh" "-c" limit-script "sh"
-               (number->string (quotient limit 1024)) (path->string exe) args)
-        (apply subprocess out in err exe args)))
+  (define-values (command more limited)
+    (cond [(not limit) (values exe args (lambda (code) #f))]
+          [(scopes?) (in-scope exe args limit)]
+          [else (under-ulimit exe args limit)]))
+  (define-values (sp o i e) (apply subprocess out in err command more))
+  (define asked #f)      ; what was said once the worker had ended: a box of it
   (values sp o i e
-          (lambda () (if (eqv? (subprocess-status sp) 0) #f 'unknown))))
+          (lambda ()
+            (unless asked (set! asked (box (let ([code (subprocess-status sp)]) (and (not (eqv? code 0)) (limited code))))))
+            (unbox asked))))
+
+;; Each of the two: a command and its arguments that become the worker, and a procedure from its exit code, when that is not
+;; 0, to whether the limit ended it.
+
+(define limit-script "ulimit -v \"$1\" && shift && exec \"$@\"")
+(define (under-ulimit exe args limit)
+  (values "/bin/sh" (list* "-c" limit-script "sh" (number->string (quotient limit 1024)) (path->string exe) args) (lambda (code) 'unknown)))
+
+(define getuid (get-ffi-obj "getuid" #f (_fun -> _uint32) (lambda () (lambda () 0))))
+(define (systemd-run) (find-program "systemd-run" '("/usr/bin/systemd-run")))
+(define (systemctl) (find-program "systemctl" '("/usr/bin/systemctl")))
+;; Whether this person has a systemd of their own that may limit memory.
+(define (scopes?)
+  (define uid (getuid))
+  (define runtime (getenv "XDG_RUNTIME_DIR"))
+  (define controllers (format "/sys/fs/cgroup/user.slice/user-~a.slice/user@~a.service/cgroup.controllers" uid uid))
+  (and runtime (file-exists? (build-path runtime "systemd" "private")) (systemd-run) (systemctl)
+       (with-handlers ([exn:fail:filesystem? (lambda (_) #f)]) (member "memory" (string-split (file->string controllers))))
+       #t))
+
+(define getpid (get-ffi-obj "getpid" #f (_fun -> _int) (lambda () (lambda () 0))))
+(define scopes-made 0)
+(define (in-scope exe args limit)
+  (set! scopes-made (add1 scopes-made))
+  (define unit (format "rally-worker-~a-~a-~a.scope" (current-milliseconds) (getpid) scopes-made))
+  (values (systemd-run)
+          (list* "--user" "--scope" "--quiet" (string-append "--unit=" unit) "-p" (format "MemoryMax=~a" limit) "-p" "MemorySwapMax=0"
+                 "--" (path->string exe) args)
+          (lambda (code) (scope-limited unit code))))
+
+;; A scope that ended well is forgotten at once; one that ran out of memory stays, failed, until it is reset. systemd hears of
+;; the end a little after we do. Before systemd 253 a scope did not keep why it failed.
+(define SIGKILLED 137)
+(define (scope-limited unit code)
+  (define (state) (define-values (sp out in err) (subprocess #f #f #f (systemctl) "--user" "show" "-p" "ActiveState" "-p" "Result" unit))
+    (close-output-port in)
+    (begin0 (port->lines out) (close-input-port out) (close-input-port err) (subprocess-wait sp)))
+  (let loop ([left 20])
+    (define said (state))
+    (cond
+      [(member "Result=oom-kill" said)
+       (start-program (systemctl) (list "--user" "reset-failed" unit))
+       #t]
+      [(and (positive? left) (not (member "ActiveState=inactive" said)) (not (member "ActiveState=failed" said))) (sleep 0.1) (loop (sub1 left))]
+      [(eqv? code SIGKILLED) 'unknown]
+      [else #f])))
 
 (define (unix-processes-backend)
   (make-processes-backend #:name 'unix #:alive? posix-alive? #:memory statm-memory #:launch launch))

@@ -6,7 +6,7 @@
 ;;   (make-system-look #:scheme 'light #:high-contrast? #f #:accent #f #:font-face #f #:text-scale 1 #:reduced-motion? #f
 ;;                     #:reduced-transparency? #f)
 ;;       scheme: 'light or 'dark; accent: "#RRGGBB", or #f when the desktop names none; font-face: the interface
-;;       font's name, or #f when it has none that the drawing backend can draw with, as Cairo on macOS (rally #305); text-scale: how much larger than usual the person wants
+;;       font's name, or #f when it has none that the drawing backend can draw with (rally #305); text-scale: how much larger than usual the person wants
 ;;       text; reduced-motion?: whether they asked for less movement; reduced-transparency?: for plain grounds in place of glass
 ;; Two that say the same are equal?.
 (require racket/contract/base racket/math)

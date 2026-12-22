@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What draws for Rally (layer 0; docs/DESIGN.md §6 "Drawing", rally #364 and #372): one value that holds everything a
-;; rasteriser does, so that another can take its place. Cairo's is cairo/backend.rkt; private/current-backend.rkt says
-;; which one is in use. All that goes in is Rally's own data: display lists (gfx.rkt says what their operations are),
+;; rasteriser does, so that another can take its place. Skia's is skia/backend.rkt, and private/current-backend.rkt
+;; has it in use. All that goes in is Rally's own data: display lists (gfx.rkt says what their operations are),
 ;; pictures, and runs of text (private/shaped-text.rkt).
 ;;
 ;;   name           a symbol

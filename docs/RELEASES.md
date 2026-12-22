@@ -2,6 +2,91 @@
 
 Rally is in beta: names and behaviour may change from one version to the next. The newest version is first.
 
+## 0.7.1, beta (22 December 2026)
+
+- Installing Rally ends without an error, and builds its manual. In 0.7 the manual named a module of `rally-platform`, a package of its
+  own, so `raco pkg install` ended with an error and without the manual unless that package was there (#340).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.7.1"`. This was tried on a Mac with
+nothing of Rally's installed. No library code has changed since 0.7, so the test suite was not run again. The libraries are still
+those of [rally-native-0.7](https://github.com/marctjones/rally/releases/tag/rally-native-0.7).
+
+## 0.7, beta (22 December 2026)
+
+Windows and Linux brought up to the Mac. Nearly all of what 0.6 listed as never run there has run now, and what that found is fixed.
+
+**What to know first**
+
+- A program written for 0.6.1 needs no change. Its pixels change on Windows and Linux.
+- The libraries have to be installed again, from
+  [rally-native-0.7](https://github.com/marctjones/rally/releases/tag/rally-native-0.7): the Skia fixes below are in them. Where the ones
+  for 0.6.1 are installed, give the new address to `raco pkg update`. On Linux, Skia needs glibc 2.35 or later.
+- Windows was tried on GitHub's machines, with the whole test suite, real windows and made-up input. Nobody has used it there by hand.
+- Linux was tried on GNOME Shell 46 and KDE's KWin 5.27, in a virtual machine without a real screen or a graphics card. The whole test suite has
+  not run on Linux with Skia.
+- The test suite passes on a Mac with the headless host, which opens no windows: 126 files, on 3981f74. The 11 that the version and the
+  manual's new addresses touch ran again after that. Six files were left out, as in 0.6.1.
+- On Windows everything passes on 2c51d1c (run 10): 1535 tests of the suite, 160 of `rally-platform`, 39 checks of real windows and 3 of a bundled
+  program and its installer (#371). After it only the version, the libraries' address and these notes changed.
+
+### New
+
+**Windows**
+
+- Text, files and a program's own values can be dragged to and from other programs (#311).
+- The interface follows the person's contrast theme, their setting for animations and the system's interface font (#306).
+- A program made with `raco rally-bundle` has a manifest of its own: sharp on every screen, today's dialogs, UTF-8 and long paths (#103).
+
+**Linux**
+
+- A second start brings the window it opened, or the one last used, to the front (#344).
+- `reveal!` in `rally-platform` shows a file without `gdbus` or `dbus-send` (#99).
+- Where systemd runs the session with cgroup v2, a worker's memory limit holds for the worker and what it starts together. From systemd 253 on,
+  `worker-memory-limited?` says when that limit ended it. Elsewhere both are as before (#94).
+
+### Fixed
+
+- Skia on Windows and Linux: a part of a window drawn again now matches the whole, no lines are left behind at scales such as 125%, 150% and 175%,
+  outlines are whole pixels wide, and a tab is as wide as eight spaces (#371, #382).
+- Linux: a window that opens in the background is no longer told that it is the active one (#316).
+
+### Seen to work for the first time
+
+These came with 0.6 or 0.6.1 and had only been compiled for the system named.
+
+**On Windows**
+
+- Popups that reach past the window's edge, and menus inside menus in the menu bar (#295, #194).
+- Composing Japanese with Windows' own input method (#102).
+- One running copy: a second start hands its file to the first (#344).
+- The installer: it installs for one person, is offered for the program's files, and removes itself again (#349).
+- 200 windows opened and closed, twice, leave no handle behind (#113).
+- Another program reads a window's content and presses its buttons through UI Automation, the way a screen reader does.
+
+**On Linux**
+
+- Skia, on X11, Weston, Sway and GNOME Shell (#382).
+- On GNOME and KDE: typing, menus past the window's edge, owned and modal windows, maximizing, and copy and paste with another program (#316).
+- On GNOME: drags to and from another program, fractional scales, dead keys, composing Japanese and Korean, a finger's taps and pans, and a
+  double-clicked file that opens in the running copy (#44, #383, #344).
+
+### What has not run
+
+- With real devices, on either system: a touch screen, a pen, a touchpad, two monitors of different scaling, a graphics card, and a printer
+  (#383, #59).
+- A screen reader used by a person, on either system.
+- The Flatpak that `raco rally-bundle` makes (#349).
+- On Windows: a double click on a file in Explorer, the jump list's recent files, and where the candidate window of an input method stands.
+- On KDE: a second start coming to the front.
+
+### Known problems
+
+- The Windows installer is not signed, so Windows warns about it (#349).
+- Windows: files that a program only promises, such as an attachment dragged from Outlook, are not taken (#343). Notifications have no buttons.
+- Linux: a drag begun with a finger stays inside its window (#383).
+- Work that can be cancelled still runs on an ordinary thread, not on a processor of its own, because Racket 9.3 can freeze when a parallel thread is stopped
+  (#396).
+
 ## 0.6.1, beta (22 December 2026)
 
 Fixes for what the test suite found in 0.6, and for a freeze found on the way.
@@ -14,7 +99,8 @@ Fixes for what the test suite found in 0.6, and for a freeze found on the way.
 - Skia, the screen reader library and the search library can be installed ready built, from
   [rally-native-0.6.1](https://github.com/marctjones/rally/releases/tag/rally-native-0.6.1). The manual says how. Rally draws with
   Skia wherever its library is installed.
-- The test suite passes: 130 files, on a Mac with the headless host, which opens no windows. Six files were left out: those of
+- The test suite passes: 124 files, on a Mac with the headless host, which opens no windows. (These notes first said 130, which counted six
+  helper files.) Two files were not run by mistake, the tutorial's and the search test of `rally-text`; both pass in 0.7. Six more were left out: those of
   the three window systems, two that would use the person's own keychain and Trash, and the search test of `rally-platform`, which
   needs the search library installed.
 

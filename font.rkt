@@ -7,14 +7,13 @@
 ;;                  these, the one to prefer first: a character the first has not is looked for in the next
 ;;       size       in logical pixels
 ;;       weight     100 (thin) to 1000, or a name: 'light is 300, 'normal 400, 'semibold 600, 'bold 700
-;;       features   OpenType features by their tags, as (hash "tnum" 1) for figures of one width; Pango on macOS passes
-;;                  them over
+;;       features   OpenType features by their tags, as (hash "tnum" 1) for figures of one width
 ;;   (font-with f #:weight 'bold)   f, but for what is given
 (require racket/contract/base racket/list)
 (define weights (hasheq 'thin 100 'ultralight 200 'light 300 'semilight 350 'book 380 'normal 400 'medium 500 'semibold 600
                         'bold 700 'ultrabold 800 'heavy 900 'ultraheavy 1000))
 (define kind/c (or/c 'system 'monospace 'serif 'sans-serif))
-;; Pango reads a list of families with commas between them, and so does CSS: no family has one in its name.
+;; A list of families is written with commas between them, for Skia's library and in CSS: no family has one in its name.
 (define name/c (and/c string? #px"^[^,\0]+$"))
 (define family/c (or/c name/c kind/c))
 (define families/c (or/c family/c (non-empty-listof family/c)))

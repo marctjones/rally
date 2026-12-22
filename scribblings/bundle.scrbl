@@ -1,5 +1,5 @@
 #lang scribble/manual
-@(require (for-label racket/base rally rally/editor rally/draw rally/element rally/test rally/platform/updates))
+@(require (for-label racket/base rally rally/editor rally/draw rally/element rally/test))
 
 @title{An application people can install}
 
@@ -55,10 +55,14 @@ A tray icon needs @tt{--talk-name=org.kde.StatusNotifierWatcher}, and progress o
 On Windows the program's file gets a manifest of its own, which says that it draws its own pixels on every monitor and takes today's
 dialogs, UTF-8 and long paths.
 
+When the program fails while it starts, the application says what went wrong in a box, on each system, since the person who opened
+it sees no terminal. Then the error goes where it always does. Started from a terminal, it is told there alone. An error in a program
+that is running, such as in an action, shows no box.
+
 The Windows installer is for the person who runs it, and asks for no administrator's password. An administrator installs for
 everybody with @tt{/ALLUSERS}. Inno Setup's makers ask those who use it for business to buy a licence.
 
-None of the three has been run yet.
+The Windows installer has been run, with the example. The Mac's disk image has not.
 
 @section{Signing it yourself}
 
@@ -94,5 +98,5 @@ signtool sign /a /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 dist\Ta
 @section{New versions}
 
 Installing a newer version replaces the older one and keeps the person's settings, as long as the identifier is the same. To tell
-people that there is one, a program asks @racketmodname[rally/platform/updates] and shows the page to get it from. The Flatpak needs
+people that there is one, a program asks @racketidfont{rally/platform/updates}, of the package @tt{rally-platform}, and shows the page to get it from. The Flatpak needs
 @tt{--share=network} for that; one from a repository is updated by the system.

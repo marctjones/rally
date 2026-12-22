@@ -5,14 +5,14 @@
 (require rackunit racket/list
          "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt"
          "../elements/text.rkt" "../elements/text-view.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt" "../elements/progress.rkt" "../item-source.rkt"
-         "../theme/default.rkt" "../host/headless.rkt" "../host/native/accesskit.rkt")
+         "../theme/default.rkt" "../host/headless.rkt" "../host/native/accesskit.rkt" "../host/native/accesskit-text.rkt")
 
-(define (json-of tree)
+(define (json-of tree #:texts [texts (make-texts)] #:whole? [whole? #t])
   (define hl (make-headless tree #:theme light-theme))
   (define got #f)
   (define s (attach-accessibility! (headless-root hl) (lambda (u) (set! got u))))
   (detach-accessibility! s)
-  (hash-ref (update->json got #t) 'nodes))
+  (hash-ref (update->json got #t #:texts texts #:whole? whole?) 'nodes))
 (define (node nodes id) (cadr (assv id nodes)))
 (define (prop n k) (hash-ref (hash-ref n 'properties) k #f))
 
@@ -20,7 +20,8 @@
   (define label (text "Name" #:key 'l))
   (define status (text "Saved" #:live 'polite))
   (define field (text-field "Zoë Ann" #:labelled-by '(l)))
-  (define nodes (json-of (column label field status)))
+  (define texts (make-texts))
+  (define nodes (json-of (column label field status) #:texts texts))
   (define f (node nodes (element-id field)))
   (check-equal? (prop f 'labelledBy) (list (element-id label)))
   (check-equal? (prop f 'label) "Name")
@@ -37,7 +38,7 @@
                                          'data (hasheq 'setTextSelection
                                                        (hasheq 'anchor (hasheq 'node run-id 'characterIndex 0)
                                                                'focus (hasheq 'node run-id 'characterIndex 3))))
-                                 '(0))
+                                 texts)
                 '(0 . 3)))
 
 (test-case "a label's text is its value, where AccessKit reads it from"
@@ -53,14 +54,46 @@
 
 (test-case "a long text is several runs, and a position in a later one comes back whole"
   (define field (text-field (make-string 450 #\a)))
-  (define nodes (json-of (column field)))
+  (define texts (make-texts))
+  (define nodes (json-of (column field) #:texts texts))
   (define f (node nodes (element-id field)))
   (define runs (prop f 'children))
   (check-equal? (map (lambda (id) (string-length (prop (node nodes id) 'value))) runs) '(200 200 50))
   (define (at id n) (hasheq 'node id 'characterIndex n))
   (check-equal? (action-argument (hasheq 'data (hasheq 'setTextSelection (hasheq 'anchor (at (third runs) 10) 'focus (at (first runs) 5))))
-                                 '(0 200 400))
+                                 texts)
                 '(410 . 5)))
+
+(test-case "a text view's whole text is told, and where the characters in view are (#307)"
+  (define words (apply string-append (for/list ([i 300]) (format "line ~a\n" i))))
+  (define view (text-view (text-document words)))
+  (define texts (make-texts))
+  (define hl (make-headless (column #:padding 20 view) #:theme light-theme #:width 300 #:height 200))
+  (define got #f)
+  (define s (attach-accessibility! (headless-root hl) (lambda (u) (set! got u))))
+  (define (sent #:whole? [whole? #t]) (hash-ref (update->json got #:texts texts #:whole? whole?) 'nodes))
+  (define (runs-of nodes) (prop (node nodes (element-id view)) 'children))
+  (define nodes (sent))
+  (define runs (runs-of nodes))
+  (check-equal? (apply string-append (for/list ([id (in-list runs)]) (prop (node nodes id) 'value))) words)
+  (define top (node nodes (first runs)))
+  (check-equal? (prop top 'textDirection) "leftToRight")
+  (check-equal? (length (prop top 'characterPositions)) (length (prop top 'characterLengths)))
+  (check-true (apply <= (prop top 'characterPositions)))
+  (check-true (> (first (prop top 'characterWidths)) 0))
+  (check-true (> (hash-ref (prop top 'bounds) 'x0) 20) "in the window, not in the view")
+  (check-false (prop (node nodes (last runs)) 'bounds) "out of view")
+  ;; a key sends the node and the line that it changed, and the others keep their ids
+  (text-view-select! view 0 0)
+  (accessibility-action! s (element-id view) 'replace-selection "A")
+  (headless-frame! hl)
+  (define after (sent))
+  (check-equal? (length after) 2)
+  (check-equal? (runs-of after) runs)
+  (check-equal? (prop (node after (first runs)) 'value) "Aline 0\n")
+  (detach-accessibility! s)
+  (define fresh (text-view (text-document words)))
+  (check-true (< (length (prop (node (json-of (column fresh) #:whole? #f) (element-id fresh)) 'children)) 100) "nobody listens: what is in view"))
 
 (test-case "an empty field has one empty run for its caret"
   (define field (text-field ""))

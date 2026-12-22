@@ -8,6 +8,7 @@
   [make-windows-application (-> app? path-string? path?)]
   [make-installer (-> app? path-string? path?)]
   [setup-script (-> app? (or/c 'x86_64 'aarch64 'i386) string?)]))
+(module+ checks (provide find-inno-setup))     ; tests/windows/bundle-checks.rkt
 
 (define (exe-name a) (format "~a.exe" (app-name a)))
 (define (script-path a folder) (build-path (path->complete-path folder) (format "~a.iss" (app-name a))))

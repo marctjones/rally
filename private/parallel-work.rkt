@@ -1,6 +1,6 @@
 #lang racket/base
-;; Work on a thread with a processor core of its own, which can be stopped at any time. For task-view, arriving items and
-;; a text's completions.
+;; Work on a thread with a processor core of its own, which can be stopped at any time. For task-view and arriving
+;; items.
 ;;
 ;;   (define stop! (start-parallel-work work))    runs (work) under a custodian of its own
 ;;   (stop!)                                      ends its threads, ports and processes; again does nothing
@@ -8,6 +8,9 @@
 ;; On Racket 9.3 (rally #396) custodian-shutdown-all keeps a lock that covers all custodians while it waits for a parallel
 ;; thread to stop. The thread cannot stop if it wants that lock, as it does to open a file or to make a large string, and
 ;; then all of Racket waits for good. kill-thread keeps no such lock. So stop! first kills the threads.
+;;
+;; All of Racket waits in stop! until each thread is where it can stop: 10 ms is usual, and 200 ms was seen, for work that
+;; does nothing but open files. So it is not for work that is stopped as the person types.
 (provide start-parallel-work)
 
 (define (start-parallel-work work)

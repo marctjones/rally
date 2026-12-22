@@ -16,14 +16,12 @@
 ;;       WM_GETOBJECT itself); evt is never ready: AccessKit posts message m to the window, whose
 ;;       window procedure calls pump!
 ;;   (accesskit-close! a)   frees the adapter (on Windows, takes its subclass off the window)
-;;   (update->json u [full? #f] #:announcer slot)   the TreeUpdate as a jsexpr (for tests)
-;;   (action-argument js starts)   an ActionRequest's argument for the element's action (for tests)
+;;   (update->json u [full? #f] #:announcer slot #:texts texts #:whole? #t)   the TreeUpdate as a jsexpr (for tests)
+;;   (action-argument js texts)   an ActionRequest's argument for the element's action (for tests)
 ;;   (accesskit-set-window-focused! a on?)
 ;;
-;; Relations name nodes by id. An element with text-runs (a text input) gets its text as AccessKit has
-;; it: child nodes of the role textRun, each with its characters' lengths in UTF-8 bytes and where its words
-;; start, and a textSelection from anchor to caret. A run's id is made from its element's, so it is the
-;; same from one update to the next. AccessKit counts characters in a byte, so a long run is several.
+;; Relations name nodes by id. An element with text-runs (a text input) gets its text as child nodes (accesskit-text.rkt) and
+;; a textSelection from anchor to caret.
 ;; Selecting a row by its key ('select on a list, tree or grid) has no AccessKit action: the rows' own do.
 ;;
 ;; AccessKit takes a label's text from its value, not its label: a label node with no value of its own
@@ -33,7 +31,7 @@
 ;; coordinates (points), which AccessKit takes as the window's client coordinates.
 (require (for-syntax racket/base) racket/contract/base racket/list racket/match racket/string racket/runtime-path json
          (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/port
-         "../../geom.rkt" "../../semantics.rkt" "../../accessibility.rkt" "../../accessibility-bridge.rkt")
+         "../../geom.rkt" "../../semantics.rkt" "../../accessibility.rkt" "../../accessibility-bridge.rkt" "accesskit-text.rkt")
 (provide
  (contract-out
   [accesskit-available? (-> (or/c #t string?))]
@@ -43,8 +41,9 @@
                                (values procedure? evt? (-> void?) any/c))]
   [accesskit-close! (-> any/c void?)]
   [accesskit-set-window-focused! (-> any/c boolean? void?)]
-  [update->json (->* (accessibility-update?) (boolean? #:window-name (or/c #f string?) #:announcer (integer-in 0 1)) jsexpr?)]
-  [action-argument (-> jsexpr? (or/c #f (listof exact-nonnegative-integer?)) any/c)]
+  [update->json (->* (accessibility-update?)
+                     (boolean? #:window-name (or/c #f string?) #:announcer (integer-in 0 1) #:texts texts? #:whole? any/c) jsexpr?)]
+  [action-argument (-> jsexpr? texts? any/c)]
   [role->accesskit (-> symbol? string?)]))
 
 ;; ---- the library ------------------------------------------------------------------------------------
@@ -52,8 +51,8 @@
 ;; path listed while packaging, and fail on one that is not there, so it is listed then only when it has
 ;; been built (it never is for the Cocoa host, which does not use it; rally #169). A running program always
 ;; names it: it cannot tell from here where the packaged copy went, and the name is what finds that.
-;; The second is the one that a package for this platform installs among Racket's libraries (rally #338). What was
-;; built here comes first, so that whoever changes the library runs the changed one.
+;; The others are what a package for this platform installs among Racket's libraries (rally #338), under the name of its set
+;; (tools/native-packages.rkt), and 0.7's. What was built here comes first, so that whoever changes the library runs the changed one.
 (define-runtime-path-list lib-files #:runtime?-id running?
   (let ([file (string-append "../../native/rally-accesskit/target/release/"
                              ;; cargo names a Windows DLL without the lib prefix
@@ -65,16 +64,18 @@
       (and (path? here)
            (let-values ([(folder name dir?) (split-path here)]) (file-exists? (build-path folder file)))))
     (if (or running? (built?)) (list file) '())))
-(define-runtime-path installed-lib
-  (list 'so (if (eq? (system-type 'os) 'windows) "rally_accesskit" "librally_accesskit")))
+(define-runtime-path-list installed-libs
+  (let ([name (if (eq? (system-type 'os) 'windows) "rally_accesskit" "librally_accesskit")])
+    (list (list 'so (string-append name "-8")) (list 'so name))))
 (define lib
   (let ([given (getenv "RALLY_ACCESSKIT_LIB")])
-    (for/or ([l (in-list (if given (list given) (list (car lib-files) installed-lib)))])
+    (for/or ([l (in-list (if given (list given) (cons (car lib-files) installed-libs)))])
       (ffi-lib l #:fail (lambda () #f)))))
 (define (fn name type) (and lib (get-ffi-obj name lib type (lambda () #f))))
 (define ak-new (fn "rally_ak_new" (_fun _string _string f:-> _pointer)))
 (define ak-update (fn "rally_ak_update" (_fun _pointer _string/utf-8 f:-> _int)))
 (define ak-focused (fn "rally_ak_set_window_focused" (_fun _pointer _int f:-> _void)))
+(define ak-active (fn "rally_ak_is_active" (_fun _pointer f:-> _int)))
 (define ak-fd (fn "rally_ak_action_fd" (_fun _pointer f:-> _int)))
 (define ak-take (fn "rally_ak_take_action" (_fun _pointer f:-> _pointer)))
 (define ak-free-string (fn "rally_ak_free_string" (_fun _pointer f:-> _void)))
@@ -121,43 +122,6 @@
 
 (define keyed-views '(list list-box tree grid menu))   ; their 'select takes a row's key
 
-;; ---- text ----
-
-;; A text node's runs as AccessKit takes them: (list id start text bounds), at most 200 characters each
-;; (AccessKit's word starts are bytes), at least one, so an empty field has a place for its caret.
-(define run-length 200)
-(define run-id-step (expt 2 40))      ; an element's id is far below, and the sum fits a JSON number
-(define (run-id node k) (+ node (* (add1 k) run-id-step)))
-(define (run-id->index id) (sub1 (quotient id run-id-step)))
-(define (text-pieces n)
-  (define c (accessibility-node-content n))
-  (define pieces
-    (for*/list ([r (in-list (text-content-runs c))]
-                [text (in-value (text-run-text r))]
-                [at (in-range 0 (max 1 (string-length text)) run-length)])
-      (list (+ (text-run-start r) at) (substring text at (min (string-length text) (+ at run-length)))
-            (or (text-run-bounds r) (accessibility-node-bounds n)))))
-  (for/list ([p (in-list (if (null? pieces) (list (list 0 "" (accessibility-node-bounds n))) pieces))] [k (in-naturals)])
-    (cons (run-id (accessibility-node-id n) k) p)))
-
-;; A position in the element's text as AccessKit's: the run that holds it (the later one, between two).
-(define (position->json pieces p)
-  (define piece (or (for/last ([x (in-list pieces)] #:when (<= (cadr x) p)) x) (car pieces)))
-  (hasheq 'node (car piece) 'characterIndex (min (- p (min p (cadr piece))) (string-length (caddr piece)))))
-
-(define (word-starts text)
-  (for/list ([i (in-range (string-length text))]
-             #:when (and (not (char-whitespace? (string-ref text i)))
-                         (or (zero? i) (char-whitespace? (string-ref text (sub1 i))))))
-    i))
-(define (piece->json p)
-  (match-define (list id start text b) p)
-  (list id (hasheq 'role "textRun" 'actions 0 'childActions 0 'flags 0
-                   'properties (let ([h (hasheq 'value text
-                                                'characterLengths (for/list ([c (in-string text)]) (char-utf-8-length c))
-                                                'wordStarts (word-starts text))])
-                                 (if (rect-empty? b) h (hash-set h 'bounds (rect->json b)))))))
-
 (define (rect->json b)
   (hasheq 'x0 (exact->inexact (rect-x b)) 'y0 (exact->inexact (rect-y b))
           'x1 (exact->inexact (+ (rect-x b) (rect-w b))) 'y1 (exact->inexact (+ (rect-y b) (rect-h b)))))
@@ -181,7 +145,7 @@
   (define name (or (accessibility-node-name n) (and window? window-name)))
   (define text-label? (and (not window?) (eq? (accessibility-node-role n) 'label)))
   (define props
-    (for/fold ([h (hasheq 'children (append (accessibility-node-children n) (map car pieces)))])
+    (for/fold ([h (hasheq 'children (append (accessibility-node-children n) (map piece-id pieces)))])
               ([kv (in-list
                     (list* (cons 'label (and (not text-label?) name))
                           (cons 'value (cond [(string? v) v] [(assq 'value-text extras) => cdr] [else (and text-label? name)]))
@@ -209,8 +173,7 @@
                           (cons 'textSelection
                                 (and (pair? pieces)
                                      (let ([c (accessibility-node-content n)])
-                                       (hasheq 'anchor (position->json pieces (text-content-anchor c))
-                                               'focus (position->json pieces (text-content-caret c))))))
+                                       (selection->json pieces (text-content-anchor c) (text-content-caret c)))))
                           (cons 'bounds (and (not (rect-empty? b)) (rect->json b)))
                           (relation-props n)))]
                     #:when (cdr kv))
@@ -230,16 +193,19 @@
                                           (accessibility-node-actions n)))
                 'flags (flag-bits states) 'properties props*)))
 
-(define (update->json u [full? #f] #:window-name [window-name #f] #:announcer [slot 0])
+(define (update->json u [full? #f] #:window-name [window-name #f] #:announcer [slot 0] #:texts [texts (make-texts)] #:whole? [whole? #t])
   (define root (accessibility-update-root u))
   (define said (accessibility-update-announcements u))
   (hasheq 'nodes (append
                   (append*
                    (for/list ([n (in-list (accessibility-update-nodes u))])
                      (define window? (= (accessibility-node-id n) root))
-                     (define pieces (if (accessibility-node-content n) (text-pieces n) '()))
+                     (define-values (pieces changed)
+                       (if (accessibility-node-content n)
+                           (take-text! texts n ((accessibility-update-live u) (accessibility-node-id n)) whole?)
+                           (values '() '())))
                      (define json (node->json n window? window-name pieces))
-                     (cons (if window? (with-announcers json) json) (map piece->json pieces))))
+                     (cons (if window? (with-announcers json) json) (map piece->json changed))))
                   (if (or full? (pair? said)) (announcer-nodes said slot) '()))
           'tree (and full? (hasheq 'root root 'toolkitName "Rally" 'toolkitVersion 'null))
           'treeId "00000000-0000-0000-0000-000000000000"
@@ -249,7 +215,7 @@
 ;; AccessKit's adapters announce a live node only when its name changes, so a changed value would be
 ;; silent (#168). The window has two nodes of its own for it; each announcement goes to the other one,
 ;; so the same words said twice are two announcements. No node of Rally's tree is marked live.
-(define announcer-ids (list (- run-id-step 2) (- run-id-step 1)))
+(define announcer-ids (list (- first-piece-id 2) (- first-piece-id 1)))
 (define (with-announcers node)
   (define json (cadr node))
   (define props (hash-ref json 'properties))
@@ -265,14 +231,11 @@
                                      (hasheq 'children '()))))))
 
 ;; An action's argument as Rally's actions take it: a string, a number, or for set-selection a pair of
-;; the anchor and the caret, in the element's own text. starts: where that text's runs start, or #f.
-(define (action-argument js starts)
-  (define (position p)
-    (define k (run-id->index (hash-ref p 'node)))
-    (and starts (< -1 k (length starts)) (+ (list-ref starts k) (hash-ref p 'characterIndex))))
+;; the anchor and the caret, in the element's own text.
+(define (action-argument js texts)
   (match (hash-ref js 'data #f)
     [(hash-table ['setTextSelection (hash-table ['anchor a] ['focus f])])
-     (define from (position a)) (define to (position f))
+     (define from (place-of texts a)) (define to (place-of texts f))
      (and from to (cons from to))]
     [(hash-table ['value v]) v]
     [(hash-table ['numericValue v]) v]
@@ -283,23 +246,28 @@
 
 (define (make-accesskit-adapter post-action! #:toolkit [toolkit "Rally"] #:window-name [window-name (lambda () #f)]
                                 #:hwnd [hwnd #f] #:wake-message [wake-message 0])
-  (define p (if hwnd (ak-new-window toolkit "0.6.1" hwnd wake-message) (ak-new toolkit "0.6.1")))
+  (define p (if hwnd (ak-new-window toolkit "0.7.1" hwnd wake-message) (ak-new toolkit "0.7.1")))
   (define a (ak p))
   (define first? #t)
-  (define starts (make-hasheqv))   ; a text node's id -> where each of its runs starts
+  (define texts (make-texts))
+  (define last-update #f)
+  (define text-nodes (make-hasheqv))   ; id -> the node, as it came last, of each that has a text
   (define slot 0)                  ; the announcer node that speaks next
   (define (adapter u)
     (when (ak-ptr a) (adapter* u)))
   (define (adapter* u)
-    (define js (update->json u first? #:window-name (window-name) #:announcer slot))
+    (set! last-update u)
+    (for ([id (in-list (accessibility-update-removed u))]) (forget-text! texts id) (hash-remove! text-nodes id))
+    (for ([n (in-list (accessibility-update-nodes u))] #:when (accessibility-node-content n)) (hash-set! text-nodes (accessibility-node-id n) n))
+    (define js (update->json u first? #:window-name (window-name) #:announcer slot #:texts texts #:whole? (not (zero? (ak-active p)))))
     (when (pair? (accessibility-update-announcements u)) (set! slot (- 1 slot)))
     (set! first? #f)
     (define status (ak-update p (jsexpr->string (if (hash-ref js 'tree #f) js (hash-remove js 'tree)) #:null 'null)))
-    (unless (zero? status) (log-error "rally: AccessKit refused a tree update (~a); assistive technology sees the last one" status))
-    (for ([n (in-list (accessibility-update-nodes u))])
-      (hash-set! starts (accessibility-node-id n)
-                 (and (accessibility-node-content n) (map cadr (text-pieces n)))))
-    (for ([id (in-list (accessibility-update-removed u))]) (hash-remove! starts id)))
+    (unless (zero? status) (log-error "rally: AccessKit refused a tree update (~a); assistive technology sees the last one" status)))
+  ;; an assistive technology has come: the texts again, whole
+  (define (tell-texts!)
+    (when last-update
+      (adapter* (struct-copy accessibility-update last-update [nodes (hash-values text-nodes)] [removed '()] [announcements '()]))))
   (define fd (ak-fd p))
   (define evt (if (>= fd 0) (unsafe-fd->evt fd 'read) never-evt))
   (define (pump!)
@@ -309,13 +277,13 @@
         (define js (string->jsexpr (cast s _pointer _string/utf-8)))
         (ak-free-string s)
         (define action (string->symbol (hash-ref js 'action)))
+        (when (eq? action 'activated) (tell-texts!))
         (define rally (case action
                         [(click) 'press] [(focus) 'focus] [(expand) 'expand] [(collapse) 'collapse]
                         [(setValue) 'set-value] [(showContextMenu) 'show-menu]
                         [(increment) 'increment] [(decrement) 'decrement]
                         [(setTextSelection) 'set-selection] [(replaceSelectedText) 'replace-selection] [else #f]))
-        (define target (hash-ref js 'targetNode))
-        (when rally (post-action! target rally (action-argument js (hash-ref starts target #f))))
+        (when rally (post-action! (hash-ref js 'targetNode) rally (action-argument js texts)))
         (loop))))
   (values adapter evt pump! a))
 

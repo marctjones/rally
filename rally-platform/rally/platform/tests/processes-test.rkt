@@ -56,8 +56,8 @@
   (unless stopped (worker-kill! w))
   (check-not-equal? (worker-wait w) 0)
   (check-equal? (port->string (worker-stdout w)) "")
-  ;; Windows and macOS say why; on Linux the OS does not
-  (check-equal? (worker-memory-limited? w) (if (eq? (system-type) 'unix) 'unknown #t)))
+  ;; Windows and macOS say why; Linux does where systemd runs the session
+  (check-not-false (memq (worker-memory-limited? w) (if (eq? (system-type) 'unix) '(#t unknown) '(#t)))))
 
 (test-case "the test backend records calls and answers as told"
   (define-values (b ctl) (make-test-processes-backend))

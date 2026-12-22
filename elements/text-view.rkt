@@ -74,7 +74,7 @@
          "../signal.rkt" "../invoker.rkt" "../item-source.rkt" "list-view.rkt"
          "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../action.rkt" action) (only-in "../menu-bar.rkt" menu-separator) "../text-lib.rkt" (only-in "../words.rkt" word)
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt"
-         "../controls/base.rkt" "../behavior.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../private/parallel-work.rkt" "../drag.rkt")
+         "../controls/base.rkt" "../behavior.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt")
 (define position/c exact-nonnegative-integer?)
 (provide text-view text-view-type text-view-style-names
          (contract-out
@@ -991,12 +991,16 @@
 (define (text-view-completion-list el) (let ([c (open-completions el)]) (and c (completer-list c))))
 
 ;; Runs (work) on a thread of its own, under a custodian of its own, and calls tell! with what it gave on the interface
-;; thread. Gives the procedure that cancels it, after which nothing arrives. As controls/task-view.rkt runs its work.
+;; thread. Gives the procedure that cancels it, after which nothing arrives.
+;; An ordinary thread, not private/parallel-work.rkt's: each key typed in a word stops the work before it, and stopping a
+;; parallel thread can hold up all of Racket for longer than a key may take (rally #396).
 (define (start-work work tell!)
+  (define c (make-custodian))
   (define answer (signal #f #:equal? eq?))
-  (define (end!) (unobserve) (stop-work!))
-  (define unobserve (signal-observe! answer (lambda (b) (end!) (tell! (unbox b)))))
-  (define stop-work! (start-parallel-work (lambda () (signal-post! answer (box (invoke-callback #:default #f work))))))
+  (define (end!) (stop) (custodian-shutdown-all c))
+  (define stop (signal-observe! answer (lambda (b) (end!) (tell! (unbox b)))))
+  (parameterize ([current-custodian c] [current-subprocess-custodian-mode 'kill])
+    (thread (lambda () (signal-post! answer (box (invoke-callback #:default #f work))))))
   end!)
 
 ;; Asks what could be typed at the caret. The list that is open stays until the answer is there.

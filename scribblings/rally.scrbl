@@ -457,7 +457,7 @@ its movements take, in milliseconds.}
                          [reduced-transparency? boolean?])
             #:transparent #:omit-constructor]{What a desktop says of how things look. @racket[accent] is the colour the person
 chose, as @racket["#RRGGBB"], and @racket[font-face] the name of the interface font; each is @racket[#f] where the desktop
-gives none that can be used, as macOS's font cannot when Rally draws with Cairo. @racket[text-scale] is how much larger than usual text is to be. A program gets one from
+gives none that can be used. @racket[text-scale] is how much larger than usual text is to be. A program gets one from
 @racket[system-appearance] or in @racket[#:follow-appearance] and mostly hands it to @racket[system-theme].
 
 What each desktop tells: macOS the scheme, the contrast, the accent, the motion and the transparency; GNOME and others with GTK all but the transparency; Windows
@@ -3125,7 +3125,7 @@ the steps it was made of.}
 
 @subsection{Pictures}
 @declare-exporting[rally/draw]
-@margin-note{May still change before the first stable release: @racket[write-pdf], @racket[use-drawing-backend!].}
+@margin-note{May still change before the first stable release: @racket[write-pdf].}
 
 A @deftech{picture} is pixels and their size: a photograph, a thumbnail, something pasted. It cannot change, and two with the
 same pixels are @racket[equal?]. An icon is not a picture: a program names it, and it is sharp at every size.
@@ -3142,36 +3142,27 @@ none of these.}
 of that size, transparent to begin with.}
 @defproc[(write-pdf [width (and/c real? positive?)] [height (and/c real? positive?)] [#:title title string? ""] [draw (-> gfx? any)] ...)
          bytes?]{What a PDF file holds that has a page for each @racket[draw]. The page's size is in points, 72 to the inch, and a
-surface's unit is one point. The text in it is text and not outlines, and its fonts are in the file. On macOS
-a search of one that Cairo wrote does not find a word in which letters are joined, as the ffi of "office".
+surface's unit is one point. The text in it is text and not outlines, and its fonts are in the file.
 
 @examples[#:eval ev #:label "Two pages of A4:"
 (define (page title)
   (lambda (g) (draw-text-layout! g (lay-out-text (list (styled-run title (font #:size 24) "black"))) 72 72)))
 (define report (write-pdf 595 842 #:title "Report" (page "Summary") (page "Details")))
 (subbytes report 0 5)]}
-@defproc[(use-drawing-backend! [name (or/c 'cairo 'skia)]) symbol?]{Chooses what draws everything, and gives the name of what
-now does. Without this it is Skia where Skia's library is there, and Cairo where it is not; the environment variable
-@envvar{RALLY_DRAWING}, @tt{cairo} or @tt{skia}, says another. Cairo stays for one release. A program chooses
-before it opens a window, lays out text or makes a picture: text that one has laid out cannot be drawn by the other.
-
-Skia needs a library that Rally does not come with. To install it already built, give @exec{raco pkg install} the address of
-the file for your computer, here a Mac with Apple silicon:
-
-@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/rally-native-0.6.1/rally-skia-aarch64-macosx.zip}
-
-The others end in @tt{x86_64-macosx}, @tt{x86_64-linux} and @tt{aarch64-linux} (both need glibc 2.35 or later),
-@tt{win32-x86_64} and @tt{win32-arm64}. To build it instead, run @exec{cargo build --release} in Rally's folder
-@filepath{native/rally-skia}; @envvar{RALLY_SKIA_LIB} can name one that is elsewhere. When it is not there, the log says so as an error and what was
-in use stays. Skia draws OpenType features on every system.
-
-On macOS Skia draws windows on the GPU when it can, and the log, at the level @racket['info], says so or why not. With the environment
-variable @envvar{RALLY_GPU} set to @tt{off} it draws on the processor. When a GPU stops working, windows go on in memory.}
 @deftogether[(@defproc[(pixels->picture [w exact-positive-integer?] [h exact-positive-integer?] [pixels bytes?]
                                         [#:scale scale (>/c 0) 1]) picture?]
               @defproc[(picture-pixels [p picture?]) (values exact-positive-integer? exact-positive-integer? bytes?)])]{From
 and to pixels: how many there are in a row, how many rows, and red, green, blue and alpha for each, a byte apiece. A colour that
 is partly transparent may come back a little different.}
+
+@subsection{What draws}
+
+Skia draws everything. Its library is a package of its own, already built, that installing Rally brings for your computer: macOS, Linux with glibc 2.35 or
+later, or Windows, each on Intel, AMD or ARM. One that @exec{cargo build --release} makes in Rally's folder
+@filepath{native/rally-skia} goes before it, and @envvar{RALLY_SKIA_LIB} can name one that is elsewhere. Without it Rally does not start, and the error says why.
+
+On macOS Skia draws windows on the GPU when it can, and the log, at the level @racket['info], says so or why not. With the environment
+variable @envvar{RALLY_GPU} set to @tt{off} it draws on the processor. When a GPU stops working, windows go on in memory.
 
 @subsection[#:tag "font-values"]{Fonts as values}
 @declare-exporting[rally/draw]
@@ -3185,7 +3176,7 @@ A family is a name, or @racket['system], @racket['monospace], @racket['serif] or
 system has is taken, and a character it lacks is looked for in the others or in the system's fonts. The size is in logical pixels.
 A weight is a number or @racket['thin], @racket['ultralight], @racket['light], @racket['semilight], @racket['book],
 @racket['normal], @racket['medium], @racket['semibold], @racket['bold], @racket['ultrabold], @racket['heavy] or
-@racket['ultraheavy]. @racket[features] are OpenType's, by their tags; they are passed over on macOS for now.}
+@racket['ultraheavy]. @racket[features] are OpenType's, by their tags.}
 @defproc[(font-with [f font?] [#:family family (or/c string? symbol? (listof (or/c string? symbol?))) (font-families f)]
                     [#:size size (>/c 0) (font-size f)] [#:weight weight (or/c (integer-in 100 1000) symbol?) (font-weight f)]
                     [#:slant slant (or/c 'normal 'slant 'italic) (font-slant f)]
@@ -5194,6 +5185,10 @@ same @racket[x], @racket[y], @racket[font] and @racket[color]: the letter that c
 text and the least room below it, the width of the focus ring, and how far
 outside a box that ring reaches. The window's edge cuts it, so give a container that much @racket[#:padding] when controls are at that edge.}
 
+@defproc[(box-top [h real?] [inner real?]) real?]{Where a box @racket[inner] high starts in a height of @racket[h] to be in its
+middle: a whole number, and @racket[0] when the box is up to half a unit higher than @racket[h], as an element made for it can be
+at a scale such as 1.75.}
+
 @examples[#:eval ev
 (define-values (w h) (text-size "Quarterly report"))
 (fit-text "Quarterly report" (* 2/3 w))
@@ -5698,8 +5693,7 @@ settings portal, and without one the mode is light. GTK 4 cannot share a process
 @bold{Windows.} It is for Windows 10 and 11. A window's scale follows the display it is on.
 A window has an icon of its own there, given as @racket[#:icon].
 
-On Linux and Windows a screen reader needs the library in @filepath{native/rally-accesskit}, which
-@exec{cargo build --release} makes in that folder, with Rust 1.89 or later. Without it the program runs as usual, and @racket[accesskit-available?] says
+On Linux and Windows a screen reader needs the AccessKit library, which installing Rally brings (@secref["accesskit"]). Without it the program runs as usual, and @racket[accesskit-available?] says
 what is missing.
 
 With @envvar{RALLY_NO_ACTIVATE} set to @tt{1}, a program on macOS or Windows opens its windows without taking the keyboard from the
@@ -5804,15 +5798,8 @@ node as last sent.}
 @defmodule[rally/host/native/accesskit]
 
 The bridge on Linux and Windows. It hands each update to @hyperlink["https://accesskit.dev"]{AccessKit}, through the library in
-@filepath{native/rally-accesskit}: the one built there, else one that is installed among Racket's libraries. macOS has a bridge of its own.
-
-To install it already built, give @exec{raco pkg install} the address of the file for your computer, here a Linux one on
-Intel or AMD:
-
-@commandline{raco pkg install https://github.com/marctjones/rally/releases/download/rally-native-0.6.1/rally-accesskit-x86_64-linux.zip}
-
-The others end in @tt{aarch64-linux}, @tt{win32-x86_64} and @tt{win32-arm64}. To build it instead, run
-@exec{cargo build --release} in @filepath{native/rally-accesskit}.
+@filepath{native/rally-accesskit}: the one that @exec{cargo build --release} makes there, else the package that installing Rally
+brings, already built. macOS has a bridge of its own.
 @defproc[(accesskit-available?) (or/c #t string?)]{@racket[#t], or why it cannot be used, such as that the library is not built.}
 @defproc[(make-accesskit-adapter [post-action! (-> exact-integer? symbol? any/c any)] [#:toolkit toolkit string? "Rally"]
                                  [#:window-name window-name (-> (or/c #f string?)) (lambda () #f)]

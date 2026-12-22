@@ -131,7 +131,6 @@
   ("host/backdrop.rkt" internal)        ; the system's glass, which a material names (#262)
   ("host/service.rkt" internal)         ; host services as values (#38): for a service's own module
   ("platform-lib.rkt" internal)         ; rally-platform's services, for Rally's own modules
-  ("cairo/" internal)
   ("skia/" internal)
   ("look.rkt" internal)                 ; but see names: what a canvas needs to draw a label as a control does
   ("field-model.rkt" internal))
@@ -169,8 +168,7 @@
   ("theme.rkt" "^(same-theme[?]|theme-material)$" internal)
   ("font.rkt" "^(weight|slant)/c$" internal)
   ("color.rkt" "^color-string[?]$" internal)
-  ;; surfaces over racket/draw's objects: Rally's own
-  ("gfx.rkt" "^(write-pdf|use-drawing-backend!)$" rally/draw may-change)
+  ("gfx.rkt" "^write-pdf$" rally/draw may-change)
   ("inspector.rkt" "^(inspect-on-key!|make-window-inspector|window-inspector.*)$" internal)
   ("menu-bar.rkt" "[*]" internal)
   ("menu-bar.rkt" "^menu-bar-with-application$" internal)
@@ -267,6 +265,7 @@
   (rally/draw ->gfx "render-picture for a surface to draw on; the package rally-racket-draw will draw on racket/draw's (#353)")
   (rally/draw gfx-bitmap-target "the drawing calls of rally/draw: a surface no longer shows what is behind it")
   (rally/draw clear-rect! "render-picture, whose picture is clear to begin with")
+  (rally/draw use-drawing-backend! "nothing: Skia draws everything")
   (rally/draw text-shaper "lay-out-text without a shaper: the drawing backend shapes")
   (rally/element copy-to-clipboard! "set-clipboard-text!, of rally")
   (rally/element call-with-clipboard-text "request-clipboard-text, of rally")

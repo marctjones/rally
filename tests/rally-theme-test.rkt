@@ -2,7 +2,7 @@
 ;; Rally M2's exit tests (design §12): the imported tokens, the contrast matrix over every control
 ;; theme in every scheme, and a theme switch on a live tree; with the density, OS, type and motion
 ;; axes and the bundled font. Headless: no window.
-(require rackunit "pixels.rkt" syntax/macro-testing racket/class racket/draw racket/list racket/set
+(require rackunit "pixels.rkt" syntax/macro-testing racket/list racket/set
          "../color.rkt" "../font.rkt" "../paint.rkt" "../theme.rkt" "../text-style.rkt" "../material.rkt" "../style.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt"
          "../fonts.rkt" "../system-look.rkt" "../geom.rkt" "../icon.rkt"
          "../controls/base.rkt" "../controls/simple.rkt" "../elements/text-field.rkt"

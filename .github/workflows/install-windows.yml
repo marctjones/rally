@@ -1,0 +1,90 @@
+# Rally installed on a fresh Windows machine as the README says, tried, and removed (#340). Nothing is checked out or built before.
+# Starts only from a tag try-install-N, and installs what that tag names; never on a push to a branch.
+#
+# After the install, every step runs whatever the one before found. The whole output is in the artifact `install-logs`.
+name: install on windows
+
+on:
+  push:
+    tags: ['try-install-*']
+
+permissions:
+  contents: read
+
+# the same group as windows.yml's: one Windows run at a time
+concurrency:
+  group: windows
+  cancel-in-progress: false
+
+jobs:
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          variant: CS
+          distribution: full
+      - name: Install, with the manual
+        id: install
+        run: |
+          mkdir logs
+          start=$SECONDS
+          raco pkg install --auto --batch "https://github.com/${{ github.repository }}.git#${{ github.ref_name }}" 2>&1 | tee logs/install.txt
+          echo "It took $((SECONDS - start)) seconds" | tee -a logs/install.txt
+          raco pkg show -a -u -l | tee -a logs/install.txt
+          ls "$(cygpath "$(racket -l racket/base -l pkg/lib -e '(display (pkg-directory "rally"))')")/doc/rally/index.html"
+      - name: What it runs with
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          cat > state.rkt <<'END'
+          #lang racket/base
+          ; Rally does not start without Skia's library
+          (require rally rally/host/native/accesskit)
+          (void (open-window (column #:padding 12 (text "Hello")) #:title "Hello" #:width 300 #:height 200))
+          (call-after 2000 (lambda () (exit 0)))
+          (printf "AccessKit: ~a\n" (accesskit-available?))
+          (wait-for-windows)
+          END
+          racket -W warning state.rkt 2>&1 | tee logs/state.txt
+          grep -q "AccessKit: #t" logs/state.txt
+      # a program that is still there after ten seconds has started; what it says goes to the log
+      - name: The README's program, the gallery and the applications start
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          cat > hello.rkt <<'END'
+          #lang racket/base
+          (require rally)
+          (void (open-window (column #:padding 12 (text "Hello")) #:title "Hello" #:width 300 #:height 200))
+          (wait-for-windows)
+          END
+          rally=$(cygpath "$(racket -l racket/base -l pkg/lib -e '(display (pkg-directory "rally"))')")
+          for file in hello.rkt "$rally/demo/gallery.rkt" "$rally"/demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
+            code=0
+            timeout 10 racket "$(cygpath -w "$file")" > out.txt 2>&1 || code=$?
+            echo "$(basename "$file"): $code"; cat out.txt
+          done 2>&1 | tee logs/programs.txt
+          ! grep -E "^[a-z-]+\.rkt: " logs/programs.txt | grep -v ": 124$"
+      - name: Without AccessKit a program runs as usual
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          raco pkg remove --force rally-accesskit-win32-x86_64 2>&1 | tee logs/without.txt
+          racket -W warning state.rkt 2>&1 | tee -a logs/without.txt
+          grep -q "AccessKit: librally_accesskit is neither installed nor built" logs/without.txt
+      - name: Removing it leaves nothing behind
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          raco pkg remove --auto rally 2>&1 | tee logs/remove.txt
+          raco pkg show -a -u | tee -a logs/remove.txt
+          home=$(cygpath "$(racket -e '(display (find-system-path (quote addon-dir)))')")
+          find "$home" -not -path '*/.trash*' \( -iname '*rally*' -o -iname '*skia*' \) | tee logs/left.txt
+          [ ! -s logs/left.txt ]
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: install-logs
+          path: logs

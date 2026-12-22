@@ -11,7 +11,7 @@
 (define-runtime-path rally-dir "..")
 (define (accesskit-libraries folder)
   (if (directory-exists? folder)
-      (find-files (lambda (p) (regexp-match? #rx"rally_accesskit[.](so|dylib|dll)$" (path->string p))) folder)
+      (find-files (lambda (p) (regexp-match? #rx"rally_accesskit(-[0-9]+)?[.](so|dylib|dll)$" (path->string p))) folder)
       '()))
 
 (define dir (make-temporary-file "rally-packaged-~a" 'directory))

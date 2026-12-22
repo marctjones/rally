@@ -12,7 +12,7 @@ Whether a process is alive, how much memory it holds, and starting a worker unde
   (list (list @bold{Service} @bold{macOS} @bold{Windows} @bold{Linux})
         (list @racket[process-alive?] "kill(pid, 0)" "GetExitCodeProcess" "kill(pid, 0)")
         (list @racket[process-memory] "proc_pid_rusage" "K32GetProcessMemoryInfo" "/proc/pid/statm")
-        (list "memory limit" "a watchdog on the footprint" "a Job Object" "RLIMIT_AS"))]
+        (list "memory limit" "a watchdog on the footprint" "a Job Object" "a systemd scope, or RLIMIT_AS"))]
 
 @section{Asking About a Process}
 
@@ -38,7 +38,9 @@ Starts the program at @racket[command] (a path to the program; @envvar{PATH} is 
 worker has a pipe instead. With @racket[mb], the system holds the worker to @racket[mb] megabytes:
 
 @itemlist[
- @item{On Linux and other Unix systems, @tt{/bin/sh} sets @tt{RLIMIT_AS} (address space) and execs
+ @item{On Linux where systemd runs the session and may limit memory (control groups, version 2), the worker is in a scope
+       of its own. The system ends it when it and the programs it starts hold more memory than the limit.}
+ @item{On other Linux and Unix systems, @tt{/bin/sh} sets @tt{RLIMIT_AS} (address space) and execs
        the program in the same process, so the limit holds from its first instruction. An allocation
        past the limit fails in the worker.}
  @item{On Windows, the worker joins a Job Object that limits its committed memory and ends it if
@@ -61,7 +63,7 @@ output, or @racket[#f] if a port was given.}
 @defproc[(worker-memory-limited? [w worker?]) (or/c #t #f 'unknown)]{
 Whether the system stopped @racket[w] for exceeding its limit: @racket[#f] while it runs, when it
 had no limit, or when it exited with code 0. On Windows the job reports the limit being hit and on
-macOS the watchdog knows; on Linux the system does not tell, so a limited worker that failed answers
+macOS the watchdog knows. On Linux systemd reports it, from version 253 on; without that, a limited worker that failed answers
 @racket['unknown].}
 
 @section[#:tag "processes-backends"]{Backends}

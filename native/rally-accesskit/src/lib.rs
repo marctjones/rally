@@ -24,7 +24,8 @@
 //!   void rally_ak_set_window_focused(RallyAk *, int focused);
 //!   void rally_ak_set_window_bounds(RallyAk *, double x, double y, double w, double h);
 //!   int  rally_ak_action_fd(RallyAk *);      readable while actions are queued (Linux; -1 elsewhere)
-//!   char *rally_ak_take_action(RallyAk *);   the oldest action as JSON, or NULL
+//!   char *rally_ak_take_action(RallyAk *);   the oldest action as JSON, or NULL; {"action":"activated"}
+//!                                is not one: an assistive technology has just asked for the tree
 //!   int  rally_ak_is_active(RallyAk *);      an assistive technology has asked for the tree
 //!   void rally_ak_free_string(char *);
 //!   void rally_ak_free(RallyAk *);
@@ -105,11 +106,16 @@ pub struct RallyAk {
     adapter: accesskit_windows::SubclassingAdapter,
 }
 
-struct Activation(Arc<Mutex<Shared>>, Arc<AtomicBool>);
+struct Activation(Arc<Mutex<Shared>>, Arc<AtomicBool>, Waker);
+/// Queued as an action when an assistive technology first asks: Rally then sends the texts whole.
+const ACTIVATED: &str = r#"{"action":"activated"}"#;
 impl accesskit::ActivationHandler for Activation {
     fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
         self.1.store(true, Ordering::SeqCst);
-        self.0.lock().unwrap().full()
+        let mut s = self.0.lock().unwrap();
+        s.actions.push_back(ACTIVATED.into());
+        signal(&self.2);
+        s.full()
     }
 }
 
@@ -196,7 +202,7 @@ pub unsafe extern "C" fn rally_ak_new(toolkit_name: *const c_char, toolkit_versi
     let (shared, active) = new_shared(toolkit_name, toolkit_version);
     let waker = Waker::Fd(Arc::new(make_fd()));
     let adapter = accesskit_unix::Adapter::new(
-        Activation(Arc::clone(&shared), Arc::clone(&active)),
+        Activation(Arc::clone(&shared), Arc::clone(&active), waker.clone()),
         Actions(Arc::clone(&shared), waker.clone()),
         Deactivation(Arc::clone(&active)),
     );
@@ -220,7 +226,7 @@ pub unsafe extern "C" fn rally_ak_new_window(
     let waker = Waker::Window(hwnd as isize, wake_message);
     let adapter = accesskit_windows::SubclassingAdapter::new(
         accesskit_windows::HWND(hwnd),
-        Activation(Arc::clone(&shared), Arc::clone(&active)),
+        Activation(Arc::clone(&shared), Arc::clone(&active), waker.clone()),
         Actions(Arc::clone(&shared), waker.clone()),
     );
     Box::into_raw(Box::new(RallyAk { shared, active, waker, adapter }))

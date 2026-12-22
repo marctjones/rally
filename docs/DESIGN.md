@@ -28,13 +28,13 @@ earlier section that begins **Planned** says what section 13 will change there; 
 
 ## 1. What Rally is
 
-Rally is a widget toolkit for Racket: a retained tree of elements, drawn by Rally itself through `racket/draw`,
+Rally is a widget toolkit for Racket: a retained tree of elements, drawn by Rally itself with Skia,
 in windows opened by Rally's own native hosts on macOS (AppKit), Linux (GTK 4) and Windows (Win32), and in a
 headless host for tests. It has signals for state, function views, layout, themes, input routing with focus,
 an accessibility tree bridged to screen readers through AccessKit, inline input-method composition, and data
 views (list, tree, grid) that virtualise their rows.
 
-Drawing goes through a replaceable backend (13.3): Skia where its library is, and otherwise `racket/draw`'s Cairo.
+Drawing goes through a replaceable backend (13.3), of which there is one: Skia's.
 
 Three facts bound everything else:
 
@@ -70,9 +70,8 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    `contract-out` with real contracts, has a Scribble entry with an example that runs on the headless host, and
    has rackunit tests (approved 2026-12-20). Code moved into Rally from Rackmac keeps all three, and gains what it
    lacks.
-7. **Classes and the foreign interface stay in `host/`.** `racket/class` appears only where `racket/draw`
-   requires it (`gfx.rkt`, the only module that sends to a `dc<%>`) and inside the hosts. `ffi/unsafe` appears
-   only under `host/` (and in `rally-platform`, a separate package with the same rule for its `private/`
+7. **Classes and the foreign interface stay in `host/`.** `racket/class` appears only inside the hosts. `ffi/unsafe` appears
+   only under `host/`, in the drawing backend (`skia/`) and what it shares with a host (and in `rally-platform`, a separate package with the same rule for its `private/`
    backends).
    **Planned** (13.3): `racket/class` and the foreign interface are allowed only in hosts and drawing backends, and the
    exception for `gfx.rkt` goes. A module outside `host/` that needs the foreign interface is a named backend module.
@@ -97,7 +96,7 @@ modules it covers (#154, #62).
 
 | Package | Where | What it holds | May require |
 | --- | --- | --- | --- |
-| `rally` | the repository root (collection `rally`) | the toolkit | `base`, `draw-lib`, the text package, the platform services |
+| `rally` | the repository root (collection `rally`) | the toolkit | `base`, the text package, the platform services |
 | `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, paper, credentials, spelling, numbers, dates and plurals, news of updates | `racket/base`, `json`, `net/url` and the foreign interface |
 | `rally-text` | `rally-text/` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
 | `rally-kit` | `rally-kit/` | controls made of Rally's parts: the command palette, badges, cards, a console and more. All may change | the public modules of `rally` only |
@@ -108,8 +107,8 @@ modules it covers (#154, #62).
 
 `tools/native-packages.rkt` makes the last three, for Linux and Windows from any system and for macOS on a Mac. Each puts its
 library among Racket's own as it is installed (`copy-foreign-libs`), where `host/native/accesskit.rkt`, `skia/library.rkt` and
-`rally/platform/search` find it by name, after one that was built in the source folder. They are not published yet, so
-neither `rally` nor `rally-platform` depends on them (#338, #90).
+`rally/platform/search` find it by name, after one that was built in the source folder. They are published with
+a release, and `rally` and `rally-platform` depend on them by address (#338, #90).
 
 `rally-kit/` (#362) ships inside the `rally` package until the split (#1) and loads Rally's public modules by path, as the
 demos do. A program requires `rally/rally-kit/main`. The layering test holds it to the public modules. Its words are its own
@@ -122,8 +121,7 @@ the folder out of what it compiles, and until the split Racket compiles it where
 tokens in chunks with the lexer's mode at each end, and after an edit reads on only until it meets an old chunk in the
 mode that chunk was read in.
 
-**Planned** (13.3): font packages. `rally` stops requiring `draw-lib` once Skia is the default and Cairo has had one more
-release.
+**Planned** (13.3): font packages.
 
 Rally's modules reach `rally-text` through `text-lib.rkt`, and Rackmac's by path inside this repository
 (`../rally/rally-text/`), so every way of installing gives a process one copy of its structs. Until the split (#1)
@@ -145,10 +143,10 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `print-page.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `cairo/`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `private/one-copy.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/option-names.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt`, the door's format and its client `private/door-wire.rkt`, `door-link.rkt` |
+| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `print-page.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/shaped-text.rkt`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/recovery.rkt`, `private/one-copy.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/option-names.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt`, the door's format and its client `private/door-wire.rkt`, `door-link.rkt` |
 | 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, what a text's decorations say (section 11, C2), and what a host service is | `property.rkt`, `drag.rkt`, `host/service.rkt`, `host/print-service.rkt`, `host/global-keys.rkt`, `host/app-progress.rkt`, `clipboard.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows a text view's state, and what a program shows outside its windows | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `host/notifications.rkt`, `host/tray.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
-| 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
+| 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, `host/native/accesskit-text.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
 | 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `describe.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/description-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/dialog.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens, and a tree as pages of paper | `theme/default.rkt`, `theme/fluent-tokens.rkt`, `pages.rkt` |
 | 8 Windows | the host facade, and what a program does with files and printers | `host/window.rkt`, `host/application.rkt`, `host/documents.rkt`, `host/document-set.rkt`, `host/print.rkt`, the door for scripts `host/door.rkt` |
@@ -313,8 +311,9 @@ An element is attached while a root holds its tree, as the window's tree or as a
   meantime and one for a failure. A new input, or leaving the root, shuts the run's custodian down. Each run posts to a
   signal of its own, so an answer that was already on its way when the run was cancelled reaches nobody. What the view
   shows is computed from the last finished run and the input there is now, so a result is never shown for another input.
-  Arriving items and a text's completions run their work the same way, through `private/parallel-work.rkt`. It kills the
-  threads before it shuts the custodian down: on Racket 9.3 the custodian alone can stop the whole program for good (#396).
+  Arriving items run their work the same way, through `private/parallel-work.rkt`. It kills the threads before it shuts
+  the custodian down: on Racket 9.3 the custodian alone can stop the whole program for good (#396). All of Racket waits
+  while a parallel thread stops, so a text's completions, which are stopped as the person types, use an ordinary thread.
 - Threads are killed as a matter of course here, so nothing an application's thread calls may hold a lock while it
   runs: `signal-post!` and the native host's queue swap a box whole.
 
@@ -409,7 +408,6 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   the picture is drawn again only when they differ. When the motion ends the keeper goes, and the picture with it, so
   there are never more kept pictures than moving elements. A kept picture has the window's scale; one that has stopped is
   drawn at the size it shows, so its text is sharp.
-- Cairo draws the plain version: fades and moves, no blur, saturation or tint, and it keeps no picture.
 
 - **Materials** (`material.rkt`, #262): a `background` may be glass over what is painted under the element: a blur, a
   saturation and a tint, always with a plain fallback. `material-shown` alone decides between them, by high contrast, reduced
@@ -485,10 +483,9 @@ promised are written once they are dropped (#293). Over a window of the same pro
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text). They draw
 nothing: each is kept as an operation of a display list, plain data. One value, a `drawing-backend`
 (`private/drawing-backend.rkt`), does everything a rasteriser does: it shapes text, lays a list on a frame, reads and writes
-pictures, and writes a PDF. `private/current-backend.rkt` says which one is in use: Skia's where its library is, and otherwise Cairo's (`cairo/`, the only
-folder that requires `racket/draw`), unless `RALLY_DRAWING` is `cairo` or `skia` or a program calls `use-drawing-backend!`. Skia's (`skia/`) turns a list into numbers for a library of
+pictures, and writes a PDF. `private/current-backend.rkt` has the one in use, Skia's (`skia/`), which turns a list into numbers for a library of
 Rally's own (`native/rally-skia`), which draws on the processor or on the Mac's GPU. Without the
-library the log says so and Cairo is used. Each element has a display list (#134): the root runs an element's painter on a
+library nothing can be drawn, and requiring Rally raises an error that says so. Each element has a display list (#134): the root runs an element's painter on a
 `gfx`, keeps what it drew on the element, and replays it for as long as the element is clean, so damage
 that passes over an unchanged element runs none of its code. A painter runs again when its element was marked for
 paint, when its layout ran, or when an ancestor's painter ran after its own, since an element may draw by what is
@@ -511,13 +508,11 @@ thumb's strip beside a row stays apart.
 
 Painting through a clip gives the pixels painting without one would, so what is on screen does not depend on which
 rectangles it was painted in (#188, #191). A few rules see to it. An image's surface starts `'aligned`, and a smoothing
-mode ends with the clip or translation it was set in. Text that a clip cuts is drawn whole on a scratch image and its
-part copied, because Cairo holds a cut line to extents that leave out the letters' faintest pixels on macOS. And
+mode ends with the clip or translation it was set in. And
 `root-paint!` lays the ground of each damaged rectangle as it paints it, since two may overlap. Skia reckons a
 smoothed edge from where the clip's bounds cut the shape, so on pixels in memory `native/rally-skia/src/frame.rs` holds the clip
 itself: it lays it round one drawing at a time, as a region with the bounds of the whole canvas. Its paints of one colour
-give it as a shader, which keeps Skia from the older way of drawing it has on Windows and Linux, where an edge is rounded otherwise in runs than in pairs. What is left is a shade in a slanted
-edge's pixels at the clip on Cairo, and 1 of 255 in a pixel, seldom, of a picture that is turned or scaled.
+give it as a shader, which keeps Skia from the older way of drawing it has on Windows and Linux, where an edge is rounded otherwise in runs than in pairs. What is left is 1 of 255 in a pixel, seldom, of a picture that is turned or scaled.
 
 An element that does not clip shows children that its layout put past its edge. `layout.rkt` keeps which those are
 (`overflowing-elements`), and the root counts them where it reckons what an element shows: in its damage, in whether a paint goes
@@ -533,8 +528,7 @@ draws at that moment, so a control that changes what it draws and marks nothing 
 through `private/display-list.rkt`.
 
 A frame (`frame`, in `private/drawing-backend.rkt`) is what a window, a popup or a picture is drawn on: pixels in memory, or a
-texture on a GPU of a kind that the window backend lists in `frame-kinds` (#372). Cairo makes
-pixels only. A window of another size needs another frame, and `make-frame` may give that the memory of the one before, so a drag of
+texture on a GPU of a kind that the window backend lists in `frame-kinds` (#372). A window of another size needs another frame, and `make-frame` may give that the memory of the one before, so a drag of
 the window's edge does not take memory for all its pixels at each step. The backend's `paint` answers `#f` when a texture is lost, and so does the host's `window-present!`; the driver then
 paints all of it again in memory and goes on there.
 
@@ -552,18 +546,16 @@ place, width and direction, as immutable data. The caret, a click, a selection's
 keys are pure functions over that data, so they are right in any script and agree with one another.
 
 - What needs a font engine is the drawing backend's `shape`: it gives the glyph clusters of each line, and a handle that only
-  that backend draws. Cairo's (`cairo/text.rkt`) uses the Pango that `racket/draw` loads (Marc, 2026-12-20: Pango through the
-  foreign interface).
+  that backend draws. Skia's is `skia/text.rkt`.
 - In a display list a text is one operation: the shaped text, a line's number or `#f`, a place and an ink. Shaped text
   (`private/shaped-text.rkt`) is equal to another made from the same runs, width, direction and indent, so lists are
   compared as data. It holds no colour that all its runs share; the operation does, so a new colour shapes nothing again.
-- A layout is drawn by the backend that measured it, through Pango and not through `racket/draw`'s own text drawing, which picks
-  other fallback fonts and does not say where its glyphs went. In a PDF the text is text and its fonts are embedded, but on
-  macOS a word with a ligature, as the ffi of "office", is not found by a search of Cairo's (#202); Skia's has it. Skia
+- A layout is drawn by the backend that measured it. In a PDF the text is text and its fonts are embedded, and a search finds
+  a word with a ligature, as the ffi of "office" (#202). Skia
   has no first-line indent, so its library lays out such a paragraph as two, its first line and the rest (#377).
 - A flow asks a decoration source that is a procedure about blocks of 1,024 characters, once each, and answers the
   smaller ranges it needs from them: a source may read a whole line to answer, and a long line is asked about often.
-- Grapheme boundaries come from `rally-text` everywhere, not from Pango, whose rules differ in Indic scripts: the
+- Grapheme boundaries come from `rally-text` everywhere, not from the drawing backend, whose rules may differ, as Pango's did in Indic scripts: the
   pure models and the drawn caret stop at the same places. A ligature's width is shared among its characters.
 - A position where two directions meet, or where a line wraps, has two places. The view holds which, its *affinity*;
   the text model does not.
@@ -573,8 +565,8 @@ keys are pure functions over that data, so they are right in any script and agre
   tooltips as well as the text field, through `look.rkt` (`text-size`, `fit-text`, `draw-label!`). `gfx.rkt` has no
   text calls. Text too wide is cut between two characters as the reader sees them, at the end as it is read. All
   labels in a font sit on the baseline of a plain line, whatever script they hold, so a row has one height.
-- A layout costs about 15 µs for a short label, of which Pango's own work is about 13 (#173; 45 before it). A
-  line has its width from Pango, and its clusters are read when a caret, a click or a cut first asks for them, which a
+- A layout cost about 15 µs for a short label with Pango (#173); Skia's was not measured. A
+  line has its width from the backend, and its clusters are read when a caret, a click or a cut first asks for them, which a
   label seldom does. A layout does not hold the ink its runs share: it is given when it is drawn, so one layout
   serves a label in every colour. `look.rkt` keeps layouts by text and font, and the places a text may be cut at, in a
   bounded store. A label is laid out once, when it is measured; a list drawn again, a theme switch and a column
@@ -714,6 +706,11 @@ is, any range of it, any line, where a range is on the screen (#180). For those 
 node as it was built, with its whole text and its `text-bounds` to be read when asked. `host/cocoa/ax-text.rkt` turns
 characters into the UTF-16 units clients count, and numbers the lines: rows where they are known, the text's own lines
 elsewhere.
+
+AccessKit answers its clients from the tree it holds, so `host/native/accesskit-text.rkt` sends it more while somebody listens
+(#307): the text around the rows in view, a paragraph a node, up to 200,000 characters, and where each character in view is.
+Without it a screen reader could not read past the screen, and places in the text would move when it scrolls. The nodes keep
+their ids through an edit, and only those that changed are sent. A longer text is told as far as it is in view.
 
 A type says what it means with one hook, `#:semantics`, which returns a `semantics` struct (section 11), and
 `#:merge-children?` or `#:exclude-children?`. A virtualised view adds `#:rows`, the rows in view as `vnode`s, and
@@ -899,7 +896,7 @@ the default is the native host of the OS. Only the chosen host's modules are ins
   the one place where it becomes a theme, and what a window has that is given none. A person may choose any accent, so
   `system-theme` moves it until text on it has a contrast of 4.5:1; the contrast tests run over the accents systems offer.
   A new thing to follow is a field there, not another event. macOS's own font, San Francisco, can be
-  drawn with Skia, whose fonts are CoreText's, and not with Cairo, where Inter stands in (#305).
+  drawn with Skia, whose fonts are CoreText's (#305).
   Windows' contrast themes have no scheme: the window colour says it (#306, `host/win32/look.rkt`).
 
 Underneath, `host/native/driver.rkt` does everything that is the same on every OS (the root, the frame at
@@ -1319,7 +1316,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 - **Cost** of a keystroke with its frame, headless, 900 by 800 at scale 2 on the owner's Mac: 2 ms in a text of 60,000
   lines, 3 ms in a line of 100,000 characters, 6 ms with 1,000 styled ranges in view (medians; the slowest 9 ms).
 - **Images and elements** in a range's place or as virtual content (#174) are a run of the paragraph that is only room
-  (`make-box-run`; Pango's shape attribute), so wrapping, direction and the caret treat them as one character. The flow
+  (`make-box-run`), so wrapping, direction and the caret treat them as one character. The flow
   draws the images. An element is given as inputs with a key. The flow asks how large it is and never makes one; the
   view makes, lays out and places those in view in its own layout, and lays the rows out again when one is another size
   than they were laid out with. They are children of a layer that clips at the text's edges. Out of view they leave the
@@ -1589,7 +1586,8 @@ They are in section 3's table.
 
 `rally-bundle/` is a command beside Rally, `raco rally-bundle description.rktd`, that nothing in Rally requires. The
 description is data: program, name, identifier, version, icons, file types, and what a Flatpak may do. On each system it makes
-that system's application, with `raco exe` and the steps of `raco distribute`, and then a file to install it from:
+that system's application, as `raco exe` and `raco distribute` do, and then a file to install it from. It calls what `raco exe` calls
+(`compiler/embed`), because only so can `start.rkt` start the program and tell in a box what fails before there is a window (#398):
 
 - **macOS:** an `.app` with its Info.plist rewritten, and a disk image made with `hdiutil`.
 - **Linux:** a folder laid out as `/usr` is, and a Flatpak of it. Flatpak and not AppImage, because GNOME's runtime brings the GTK 4
@@ -1689,7 +1687,7 @@ section 6 "Drawing").
   backend draws.
 - A frame is pixels: a pointer, width, height, row length and scale, in premultiplied BGRA. It may have transparent
   areas. It can be a GPU texture instead, which Skia makes on macOS.
-- No drawing call takes or returns another library's object. With Skia in use `racket/draw` is
+- No drawing call takes or returns another library's object. `racket/draw` is
   not loaded, which `tests/rally-without-racket-draw-test.rkt` holds. That stands in for a third backend in plain Racket, once planned.
 - One test suite judges every backend: measured sizes, caret positions, right-to-left order, clipping and sampled
   pixels. No screenshots are compared.
@@ -1708,10 +1706,10 @@ package, `rally-racket-draw` (#353, built; section 3). Icons stay names that Ral
 | 3 | Text as data (done) | 0.2 |
 | 4 | The backend interface; Cairo moves behind it (done) | 0.2 |
 | 5 | The Skia backend, through `rally-skia`, a small Rust library with a C interface Rally defines, built for each system so users build nothing (the backend is done; the libraries for all three systems are packaged but not published) | 0.3 |
-| 6 | Skia becomes the default (done, where its library is installed or built); Cairo stays selectable for one release | 0.3 |
+| 6 | Skia becomes the default (done); Cairo stays selectable for one release (done), and is removed (done, #386) | 0.3 to 0.8 |
 | 7 | Glass, then the GPU only where a measurement shows a need | 0.3 |
 
-On Linux, GTK still loads Cairo and Pango for itself.
+On Linux, GTK still loads Cairo and Pango for itself, and the GTK host puts a finished frame in its window with GTK's Cairo.
 
 Four font families are always installed: Inter, Source Serif 4, JetBrains Mono and Noto Sans Symbols. They ship
 unmodified, with their licences. Larger collections (office-compatible widths, world scripts, CJK, emoji) are optional
@@ -1751,7 +1749,7 @@ uses only promised names; services with no window go to `rally-platform`; rich t
 
 **Glass** (#262) is a material: a paint of filters, which always carries a plain fallback paint. The system draws the
 glass behind a window (macOS, Windows 11, some Wayland compositors), where Rally leaves pixels transparent and tells
-the host the regions. Rally draws the glass over its own content; only a backend that can blur does, and Cairo paints a
+the host the regions. Rally draws the glass over its own content; only a backend that can blur does, and another paints a
 more opaque tint. High contrast, reduced transparency, a host or backend without the effect, or frames repeatedly over
 budget select the fallback, by one pure function. A tint keeps a text contrast of 4.5:1 over black and over white. Until
 a measurement at 4K holds the typing budget, the default theme uses Rally's glass only over still content.
