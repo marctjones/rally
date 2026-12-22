@@ -2,8 +2,9 @@
 ;; Items that change (rally #137): a list view follows its data's changes by what changed, so that a
 ;; change in a long list costs a page of rows, and the rows in view and the selection stay where they are.
 (require rackunit (rename-in rackcheck [property property*]) racket/list
+         (only-in "../element.rkt" [property el-property])
          "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../items.rkt" "../item-source.rkt" "../signal.rkt"
-         "../accessibility.rkt" "../elements/list-view.rkt" "../theme/default.rkt" "../host/headless.rkt")
+         "../accessibility.rkt" "../elements/list-view.rkt" "../elements/text.rkt" "../elements/button.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
 (define (shown el w h)
   (define hl (make-headless (column el) #:width w #:height h #:theme light-theme))
@@ -28,7 +29,7 @@
   (headless-frame! hl)
   (check-equal? (list-view-top el) 50001 "the rows in view are the rows that were in view")
   (check-equal? (first (names el)) "Row 50000")
-  (check-equal? (property el 'selected) 50004)
+  (check-equal? (el-property el 'selected) 50004)
   (check-equal? (for/list ([row (in-list (fifth (accessibility-tree el)))] #:when (memq 'selected (flatten (fourth row)))) (second row))
                 '("Row 50004") "the selected row is still the selected row")
   (check-true (< asked 100) (format "asked the source ~a times" asked))
@@ -113,9 +114,9 @@
   (check-equal? picked '(a) "Down from c, now the first row, selects the row after it")
   (items-remove! data 1)
   (headless-frame! hl)
-  (check-equal? (property el 'selected) 'a "the key is the application's to change")
+  (check-equal? (el-property el 'selected) 'a "the key is the application's to change")
   (headless-key! hl 'down)
-  (check-equal? (property el 'selected) 'c "with no selected row, Down starts at the top"))
+  (check-equal? (el-property el 'selected) 'c "with no selected row, Down starts at the top"))
 
 (test-case "a menu, whose rows are measured, is measured again when its data changes"
   (define data (mutable-items '("Open" "Save")))
@@ -172,6 +173,151 @@
   (check-equal? (headless-frame! hl) '())
   (check-equal? (names el) '("x" "y")))
 
+;; ---- rows as elements -------------------------------------------------------------------------------
+
+(define (texts-under el) (for/list ([k (in-list (element-children el))]) (el-property k 'text)))
+
+(test-case "#:row: each row in view is an element the function made, kept while it is in view"
+  (define made '())
+  (define data (mutable-items (range 1000)))
+  (define el (list-view #:row-height 20 #:grow 1 #:source (list-source data) #:selected 2
+                        #:row (lambda (item selected?)
+                                (set! made (cons (cons item selected?) made))
+                                (text (format "~a~a" item (if selected? "!" ""))))))
+  (define hl (shown el 300 100))
+  (check-equal? (texts-under el) '("0" "1" "2!" "3" "4" "5") "five rows and the one that shows in part")
+  (check-equal? (length made) 6 "no row out of view is made")
+  (check-equal? (rect-y (element-bounds (third (element-children el)))) 40)
+  (check-equal? (rect-h (element-bounds (third (element-children el)))) 20)
+  ;; nothing changes: nothing is made
+  (set! made '())
+  (headless-frame! hl)
+  (check-equal? made '())
+  ;; the selection moves: the two rows it touches are made again, the others kept
+  (define kept (first (element-children el)))
+  (root-focus! (headless-root hl) el)
+  (headless-key! hl 'down)
+  (check-equal? (sort made < #:key car) '((2 . #f) (3 . #t)))
+  (check-eq? (first (element-children el)) kept)
+  (check-equal? (texts-under el) '("0" "1" "2" "3!" "4" "5"))
+  ;; scrolling: the rows that come into view are made, those that stay are the same elements
+  (set! made '())
+  (define was-4 (fifth (element-children el)))
+  (list-view-scroll-to! el 8)
+  (headless-frame! hl)
+  (check-equal? (texts-under el) '("4" "5" "6" "7" "8" "9"))
+  (check-eq? (first (element-children el)) was-4)
+  (check-equal? (sort (map car made) <) '(6 7 8 9))
+  ;; the data changes: an insert makes one row; an update makes that row again
+  (set! made '())
+  (items-insert! data 6 'new)
+  (headless-frame! hl)
+  (check-equal? (texts-under el) '("4" "5" "new" "6" "7" "8"))
+  (check-equal? (map car made) '(new))
+  (set! made '())
+  (items-touch! data 5)
+  (headless-frame! hl)
+  (check-equal? (map car made) '(5) "after an update, its row is made again")
+  ;; a controlled selection, set by the application
+  (set! made '())
+  (set-property! el 'selected 5)
+  (headless-frame! hl)
+  (check-equal? (texts-under el) '("4" "5!" "new" "6" "7" "8")))
+
+(test-case "#:row: a press on a row's plain content selects the row; a control in a row takes its own presses"
+  (define pressed '()) (define activated '())
+  (define (list-of row-of)
+    (list-view #:row-height 30 #:grow 1 #:source (list-source '(a b c)) #:row row-of #:activate-on 'click
+               #:on-activate (lambda (item) (set! activated (cons item activated)))))
+  (define (go-of el i) (second (element-children (list-ref (element-children el) i))))
+  (define (click-on! hl target) (define at (element-absolute-bounds target)) (headless-click! hl (+ (rect-x at) 5) (+ (rect-y at) 5)))
+  ;; rows that are plain elements, made again when the selection changes
+  (define plain
+    (list-of (lambda (item selected?)
+               (row (text (symbol->string item) #:grow 1)
+                    (button (if selected? "Go!" "Go") #:action (lambda () (set! pressed (cons item pressed))))))))
+  (define hl (shown plain 300 200))
+  (click-on! hl (go-of plain 2))
+  (check-equal? pressed '(c) "the first press of a button in a row that is not selected presses it")
+  (check-false (el-property plain 'selected) "and does not select the row")
+  (check-equal? activated '() "or activate it")
+  (headless-click! hl 40 45)
+  (check-equal? (el-property plain 'selected) 'b)
+  (check-equal? activated '(b))
+  (check-equal? (button-text (go-of plain 1)) "Go!")
+  ;; rows that are inputs: the selection changes the row's element, which stays
+  (define kept
+    (list-of (lambda (item selected?)
+               (inputs stack-type #:orientation 'horizontal (inputs text-type (symbol->string item) #:grow 1)
+                       (inputs button-type (inputs text-type (if selected? "Go!" "Go"))
+                               #:action (lambda () (set! pressed (cons item pressed))))))))
+  (define hl2 (shown kept 300 200))
+  (define go (go-of kept 1))
+  (headless-click! hl2 40 45)
+  (check-eq? (go-of kept 1) go)
+  (check-equal? (button-text go) "Go!")
+  ;; assistive technology: a row is named by its source; its button is a node under it, its text is not
+  (define rows (fifth (accessibility-tree kept)))
+  (check-equal? (map second rows) '("a" "b" "c"))
+  (check-equal? (map first (fifth (first rows))) '(button))
+  (check-equal? (length rows) 3 "no row's element is a node beside the rows")
+  (set! pressed '())
+  (define under-c (first (accessibility-node-children (third (accessibility-node-children (accessibility-root kept))))))
+  ((hash-ref (accessibility-node-actions under-c) 'press) #f)
+  (check-equal? pressed '(c) "the button under a row is pressed through the accessibility tree"))
+
+(test-case "#:row: another function makes the rows again; an update asks only for its rows"
+  (define made '())
+  (define data (mutable-items '(a b c d)))
+  (define f (signal (lambda (item selected?) (set! made (cons item made)) (text (format "1 ~a" item)))))
+  (define el (list-view #:row-height 20 #:grow 1 #:source (list-source data) #:row f))
+  (define hl (shown el 200 200))
+  (set! made '())
+  (items-touch! data 1)
+  (items-insert! data 0 'z)
+  (headless-frame! hl)
+  (check-equal? (sort made symbol<?) '(b z) "the item that changed, where it is now, and the new one")
+  (signal-set! f (lambda (item selected?) (text (format "2 ~a" item))))
+  (headless-frame! hl)
+  (check-equal? (texts-under el) '("2 z" "2 a" "2 b" "2 c" "2 d")))
+
+(test-case "#:row: the focus in a row that scrolls out of view comes to the list"
+  (define el (list-view #:row-height 30 #:grow 1 #:source (list-source (range 100))
+                        #:row (lambda (item selected?) (button (number->string item)))))
+  (define hl (shown el 200 120))
+  (define b (first (element-children el)))
+  (root-focus! (headless-root hl) b)
+  (headless-frame! hl)
+  (check-eq? (root-focused (headless-root hl)) b)
+  (list-view-scroll-to! el 50)
+  (headless-frame! hl)
+  (check-eq? (root-focused (headless-root hl)) el))
+
+(test-case "#:row: a tree's rows start after the chevron, deeper rows further in"
+  (define src (tree-source '(a) (lambda (it) (if (eq? it 'a) '(a1) '())) #:leaf? (lambda (it) (eq? it 'a1))))
+  (define el (list-view #:grow 1 #:source src #:expanded (hash 'a #t) #:row (lambda (item selected?) (text (symbol->string item)))))
+  (define hl (shown el 300 200))
+  (define xs (for/list ([k (in-list (element-children el))]) (rect-x (element-bounds k))))
+  (check-true (< (first xs) (second xs)))
+  (check-equal? (- (second xs) (first xs)) 16))
+
+(test-case "#:row: without it again, the list draws its rows itself and has no children"
+  (define f (signal (lambda (item selected?) (text "x"))))
+  (define el (list-view #:grow 1 #:source (list-source '(a b)) #:row f))
+  (define hl (shown el 200 200))
+  (check-equal? (length (element-children el)) 2)
+  (signal-set! f #f)
+  (headless-frame! hl)
+  (check-equal? (element-children el) '()))
+
+(test-case "#:row: a function that gives no element, and a menu, are refused with the reason"
+  (check-exn #rx"did not give an element or inputs"
+             (lambda () (shown (list-view #:grow 1 #:source (list-source '(a)) #:row (lambda (item selected?) "a")) 200 200)))
+  (check-exn #rx"one height"
+             (lambda () (shown (list-view #:role 'menu #:source (list-source '(a)) #:row (lambda (item selected?) (text "a"))) 200 200)))
+  (check-exn #rx"#:columns"
+             (lambda () (shown (list-view #:grow 1 #:columns '(("A" #f)) #:source (list-source '(a)) #:row (lambda (item selected?) (text "a"))) 200 200))))
+
 ;; ---- properties ---------------------------------------------------------------------------------------
 
 ;; A change, as numbers that are fitted to the list's length when it is made.
@@ -210,13 +356,30 @@
      (define n (rows-count now))
      (check-true (<= 0 (list-view-top el) (max 0 (- n (list-view-visible-rows el)))) "the list is scrolled to rows it has")
      ;; what assistive technology is told is what a new view of the same data would tell
-     (define again (list-view #:row-height 20 #:grow 1 #:source (list-source (items->list data)) #:selected (property el 'selected)))
+     (define again (list-view #:row-height 20 #:grow 1 #:source (list-source (items->list data)) #:selected (el-property el 'selected)))
      (define hl2 (shown again 200 100))
      (when (positive? n)
        (list-view-scroll-to! again (source-row-key (rows-ref scratch (min (sub1 n) (+ (list-view-top el) (sub1 (list-view-visible-rows el))))))))
      (headless-frame! hl2)
      (check-equal? (list-view-top again) (list-view-top el))
      (check-equal? (accessibility-tree el) (accessibility-tree again)))))
+
+(test-case "property: with #:row, the list's children are the rows in view, in order, after any run of changes"
+  (check-property
+   (make-config #:tests 100)
+   (property* ([start (gen:integer-in 0 40)] [ops (gen:list gen:op #:max-length 20)] [scrolls (gen:list gen:natural #:max-length 20)])
+     (define data (mutable-items (range start)))
+     (define el (list-view #:row-height 20 #:grow 1 #:source (list-source data)
+                           #:row (lambda (item selected?) (text (format "~a" item)))))
+     (define hl (shown el 200 100))
+     (for ([op (in-list ops)] [i (in-naturals)])
+       (apply-op! data op)
+       (define n (items-count data))
+       (when (and (positive? n) (< i (length scrolls))) (list-view-scroll-to! el (items-ref data (modulo (list-ref scrolls i) n))))
+       (headless-frame! hl)
+       (define top (list-view-top el))
+       (check-equal? (texts-under el)
+                     (for/list ([j (in-range top (min n (+ top (list-view-visible-rows el) 1)))]) (format "~a" (items-ref data j))))))))
 
 (test-case "property: a tree's rows after any run of changes are the rows made from scratch"
   (check-property

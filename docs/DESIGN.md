@@ -526,8 +526,18 @@ has only to post to the signal. Methods have fallbacks, so more can be added (a 
 is. The list view brings a flat list's rows up to date by what changed: the row at the top stays there and the
 selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again.
 `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
-`grid-selection` and `cell-edit` values the view reports; it is to move to the same items (#110). Planned: a row view
-function, so a row can hold any element (#137); rows of varying height (#138);
+`grid-selection` and `cell-edit` values the view reports; it is to move to the same items (#110). A list's `#:row (item selected?)` gives a row's element (#137): the
+list makes the rows in view its children in its layout, keeps each under its row's key while the row shows, the item
+is `equal?` and the selection is as it was, and asks again otherwise; `inputs` update the element in place, so a
+field in a row keeps its focus. The list draws the row's background, selection and chevron; events climb from the
+row's element to the list, so a press on plain content selects. A row is one node for assistive technology, named by
+the source, with what can be acted on in its element under it (`vnode`'s `#:element`). Decided with #137: the row's
+node stays the virtual one. Its id comes from the row's key, so it is the same node when the row scrolls away and
+back or its element is made again, which an element's id would not be; its name, position and selection come from the
+source and the list, the same for a row the list draws and one an element shows, so type-ahead, Find and a screen
+reader agree. The element's plain texts are left out, since the name already says them; a button or a field in the
+row is a real node under the row, focused and pressed as anywhere. Planned: choosing several rows
+(#218); rows of varying height (#138); rows that arrive over time (#153);
 `#:format`, `#:parse` and `#:validate` on `text-field` and a `record-form` helper (#139).
 
 ## 9. Hosts
@@ -952,6 +962,4 @@ The renames and the split into those modules are listed on #29.
   capability-checked host services (clipboard read, key observation outside a view's region, opening files with
   the system), with permission prompts drawn where confined views cannot draw. Rackmac's trust work (its Core 4)
   decides whether Rally needs them.
-- Row views for virtualised views (#137): `#:rows` gives virtual nodes today, and a row that holds elements will
-  need its elements' nodes instead.
 - gui-easy's operators in a later `rally/compat`, and contacting gui-easy's authors before Rally is announced.
