@@ -625,6 +625,8 @@
   #:on-event on-event
   #:cursor (lambda (el x y)
              (if (or (selection-held? el) (and (not (has-state? el 'pressed)) (drags-at? el x))) 'default 'text))
+  #:pans (lambda (el)
+           (if (> (text-layout-width (lay (shown-text el (text-field-text el)) (font el))) (inner-w el)) '(x) '()))
   #:drag (lambda (el x y) (drag-selection el (line-of el)))
   #:drop (lambda (el) (text-line-drop el (line-of el)))
   #:states (lambda (el) (if (text-field-problem el) '(invalid) '()))
