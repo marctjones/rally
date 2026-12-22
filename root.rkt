@@ -251,6 +251,8 @@
                          [(damaged) (note-damage! r (car args))
                                     (when (style-moves? (car args) 'place) (effect-due! r (car args)))
                                     ((root-request r))]
+                         ;; its children were damaged as they were placed, before what filters show of them could be told
+                         [(overflowed) (damage-reshaped! r (car args))]
                          [(leaving) (note-leaving! r (car args))]
                          [(subtree) (apply note-subtree! r args)]
                          [(layout) (note-layout! r (car args))]
@@ -312,6 +314,7 @@
 ;; repaint boundary damages nothing outside it; and what is outside its bounds of it and of what is in it, for an element that moves, comes or goes.
 (define (note-damage! r el)
   (add-damage! r (element-damage-bounds el))
+  (for ([k (in-list (overflow-in r el))]) (add-damage! r (element-damage-bounds k)))
   (note-effects! r el)
   (damage-reshaped! r el))
 (define (add-damage! r b) (unless (rect-empty? b) (set-root-damage! r (cons b (root-damage r)))))
@@ -512,6 +515,8 @@
   (unless (equal? was now)
     (define (damage-cover!) (add-damage! r (effect-ink r el)) (damage-reshaped! r el))
     (damage-cover!)
+    ;; what in it shows past it is about to be drawn elsewhere, so where it was is damaged while that can be told
+    (unless (and (equal? (effect-offset was) (effect-offset now)) (equal? (effect-filters was) (effect-filters now))) (note-effects! r el))
     (if (equal? now no-effect) (hash-remove! (root-effects r) el) (hash-set! (root-effects r) el now))
     (set-root-reshaped! r (if (reshapes? now) (hash-set (root-reshaped r) el #t) (hash-remove (root-reshaped r) el)))
     (unless (equal? (effect-under was) (effect-under now)) (note-under! r el (effect-under now)))
@@ -603,6 +608,13 @@
   (define blurred (grown q (filters-reach filters)))
   (define filtered (if m (matrix-box m blurred) blurred))
   (rect-translate filtered (car (effect-offset fx)) (cdr (effect-offset fx))))
+;; The elements on screen that lie past the edge of the one they are in, where that is el or in el; el #f: all of them.
+(define (overflow-in r el)
+  (for*/list ([p+kids (in-list (overflowing-elements))]
+              [p (in-value (car p+kids))]
+              #:when (and (or (not el) (eq? p el) (memq el (element-ancestors p))) (still-in r p) (element-shown? p))
+              [k (in-list (cdr p+kids))] #:when (and (eq? (element-parent k) p) (element-visible? k)))
+    k))
 ;; All that el and what is in it show, in the coordinates of its parent.
 (define (shown-box r el)
   (define box (content-box r el)) (define fx (effect-of r el))
@@ -611,7 +623,9 @@
 (define (content-box r el)
   (define effects (root-effects r))
   (define (with-cover box e fx) (rect-with box (carried r e (if (reshapes? fx) (content-box r e) (effect-cover r e)) el)))
-  (define own (rect-with (element-bounds el) (own-cover r el)))
+  (define own
+    (for/fold ([box (rect-with (element-bounds el) (own-cover r el))]) ([k (in-list (overflow-in r el))])
+      (rect-with box (carried r k (element-bounds k) el))))
   ;; many have effects when a list's rows move, each with little in it: then what is in el is gone through instead
   (if (< (hash-count effects) 64)
       (for/fold ([box own]) ([(e fx) (in-hash effects)] #:when (and (spills? fx) (memq el (element-ancestors e)))) (with-cover box e fx))
@@ -681,7 +695,8 @@
 (define (effect-ink r el)
   (define cover (effect-cover r el))
   (cond [(rect-empty? cover) cover]
-        [(reshapes? (effect-of r el)) (carried r el (content-box r el) #f)]
+        ;; the edge of a picture that is turned or scaled is smoothed, half a pixel past where it is
+        [(reshapes? (effect-of r el)) (grown (carried r el (content-box r el) #f) 1)]
         [else (rect-with (cut-by-ancestors el cover) (drawn-ink r el))]))
 
 ;; What el's painter draws outside its bounds (#:overflow) also shows past an ancestor that clips, on each side where the
@@ -767,7 +782,7 @@
     (set-root-glazed! r (hash-remove (root-glazed r) el))
     (hash-remove! (element-data el) 'glass)))
 
-;; For a paint: each element whose subtree shows outside its bounds -> what that covers in the surface, up to the first
+;; For a paint: each element whose subtree shows outside its bounds, by an effect or since it did not fit -> what that covers in the surface, up to the first
 ;; ancestor that clips, or to the top for what shows past those. A paint goes into an element when the damage meets its
 ;; bounds or this.
 (define (effect-covers r past)
@@ -788,7 +803,10 @@
   (define with-effects
     (for/fold ([covers past-covers]) ([(el fx) (in-hash (root-effects r))] #:when (and (spills? fx) (not (in-reshaped? r el))))
       (with-ink covers el (effect-ink r el))))
-  (for/fold ([covers with-effects]) ([g (in-list (root-ghosts r))] #:unless (in-reshaped? r (ghost-parent g)))
+  (define with-overflow
+    (for/fold ([covers with-effects]) ([k (in-list (overflow-in r #f))] #:unless (or (hash-ref (root-reshaped r) k #f) (in-reshaped? r k)))
+      (with-ink covers k (element-damage-bounds k))))
+  (for/fold ([covers with-overflow]) ([g (in-list (root-ghosts r))] #:unless (in-reshaped? r (ghost-parent g)))
     (with-ink covers (ghost-parent g) (ghost-ink r g))))
 ;; What a paint goes by, the same for every element of it. effects, covers, past: root-effects, effect-covers and
 ;; find-past-clips; ghosts: ghosts-by-parent.
@@ -972,6 +990,15 @@
   (set-root-layout?! r #t)
   ((root-request r))
   (values (size-w s) (size-h s)))
+;; What is drawn on part of a pixel changes that pixel, and a clip takes whole ones: a rectangle grown to the pixels it touches.
+(define (whole-pixels b scale)
+  (define (down v) (/ (floor (+ (* v scale) 1e-3)) scale))
+  (define (up v) (/ (ceiling (- (* v scale) 1e-3)) scale))
+  (cond
+    [(rect-empty? b) b]
+    [else (define x (down (rect-x b))) (define y (down (rect-y b)))
+          (define whole (rect x y (- (up (rect-right b)) x) (- (up (rect-bottom b)) y)))
+          (if (for/and ([part (in-list (list rect-x rect-y rect-w rect-h))]) (= (part whole) (part b))) b whole)]))
 (define (make-frame! r)
   ;; Layout can insert elements (a signal-view makes its child when measured): they are styled and laid
   ;; out again before anything paints, so no element is ever drawn without its style. A few passes at most.
@@ -997,7 +1024,7 @@
   (for ([h (in-list (root-frame-hooks r))]) (h r))
   (damage-differences! r)
   (define window (rect 0 0 (root-width r) (root-height r)))
-  (define (within b) (merge-damage (for/list ([d (in-list (root-damage r))]) (rect-intersect d b))))
+  (define (within b) (merge-damage (for/list ([d (in-list (root-damage r))]) (whole-pixels (rect-intersect d b) (root-scale r)))))
   (define d (with-glass r (within window) window))
   (set-root-popup-damage! r (for*/list ([el (in-list (root-surfaced r))] [d (in-value (within (popup-box el)))] #:unless (null? d))
                               (cons el d)))

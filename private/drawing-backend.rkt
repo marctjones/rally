@@ -19,7 +19,9 @@
 ;;   read-picture   bytes of a file -> a picture at scale 1, or #f when they hold none
 ;;   write-picture  picture, 'png or 'jpeg -> bytes of a file
 ;;   make-frame     wide high scale transparent? kinds -> a frame. kinds: what the host can show besides pixels, the best
-;;                  first, by the names of frame-kind
+;;                  first, by the names of frame-kind. And, if there is one, an old frame that nobody will draw on or read
+;;                  again: its memory may become the new one's, so that a window being resized does not take new memory
+;;                  for all its pixels at each step
 ;;   paint          frame, display list, rectangles -> #t. The rectangles, none of which overlap, are made transparent
 ;;                  first; then the list is laid over what the frame holds. When it returns, a frame of pixels can be
 ;;                  read. #f: what the frame was on is lost (a GPU's memory can be); make another, and paint all of it
@@ -45,7 +47,7 @@
      [shape (-> (listof styled-run?) (or/c #f (>=/c 0)) (or/c 'auto 'ltr 'rtl) real? (values boolean? (listof layout-line?) any/c))]
      [read-picture (-> bytes? (or/c #f picture?))]
      [write-picture (-> picture? (or/c 'png 'jpeg) bytes?)]
-     [make-frame (-> count/c count/c scale/c boolean? (listof symbol?) frame?)]
+     [make-frame (->* (count/c count/c scale/c boolean? (listof symbol?)) ((or/c #f frame?)) frame?)]
      [paint (-> frame? list? (listof rect?) boolean?)]
      [read-frame (-> frame? picture?)]
      [write-pdf (-> (listof pdf-page?) string? bytes?)])]

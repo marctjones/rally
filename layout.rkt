@@ -9,6 +9,7 @@
 ;;   (relayout! el) -> boolean         a relayout boundary laid out again in place (root.rkt's frame)
 ;;   (intrinsic-size el) -> size       cached until el's size may have changed
 ;;   (min-content-width el) -> w or #f  how narrow el can be, when it can be narrower than that
+;;   (overflowing-elements)            of every tree: each with the children its layout put past its edge
 ;;
 ;; Height for a width is what layout-child! answers under a bounded width. A parent that would hand
 ;; out more than it has (a row whose children do not fit, a grid's auto columns) takes width back from
@@ -24,6 +25,7 @@
          (contract-out
           [layout-child! (-> element? constraints? size?)]
           [layouts-run (-> exact-nonnegative-integer?)]
+          [overflowing-elements (-> (listof (cons/c element? (listof element?))))]
           [place-child! (-> element? real? real? any)]
           [relayout! (-> element? boolean?)]
           [intrinsic-size (-> element? size?)]
@@ -78,9 +80,29 @@
          (mark-repaint! el)
          (invalidate! el '(paint)))
      (set-element-size! el s)
+     (note-overflow! el s)
      (set-element-last-c! el c)
      (clear-flag! el 'measure) (clear-flag! el 'arrange)
      s]))
+
+;; The elements that have children past their edge, with those children: a frame looks for these, since what an element that
+;; does not clip shows is otherwise reckoned from its bounds (root.rkt). A type that always cuts its children off has none.
+(define overflowing (make-ephemeron-hasheq))
+(define (overflowing-elements) (if (hash-empty? overflowing) '() (hash->list overflowing)))
+(define (note-overflow! el s)
+  (define type (element-type el))
+  (define past
+    (if (or (element-type-repaint-boundary? type) (element-type-child-boundaries? type))
+        '()
+        (for/list ([k (in-list (element-children el))] #:when (past-edge? (element-bounds k) s)) k)))
+  (cond [(pair? past)
+         (hash-set! overflowing el past)
+         (define owner (element-owner (element-root el)))
+         (when owner (owner 'overflowed el))]
+        [(hash-has-key? overflowing el) (hash-remove! overflowing el)]))
+(define (past-edge? b s)
+  (and (not (rect-empty? b))
+       (or (< (rect-x b) 0) (< (rect-y b) 0) (> (rect-right b) (size-w s)) (> (rect-bottom b) (size-h s)))))
 
 ;; Lays a relayout boundary out again where it stands, under the constraints it last had: the root
 ;; does this for a boundary that something below marked. #t when its size is what it was, so nothing

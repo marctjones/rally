@@ -11,7 +11,7 @@
 (provide (contract-out [open-cairo (--> drawing-backend?)]))
 
 ;; A frame's own is its bitmap%.
-(define (make-cairo-frame wide high scale transparent? kinds)
+(define (make-cairo-frame wide high scale transparent? kinds [old #f])
   (define image (make-pixel-bitmap wide high scale #:opaque? (not transparent?)))
   (define surface (send image get-handle))
   (frame cairo-backend wide high scale transparent? 'pixels

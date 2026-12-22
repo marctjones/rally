@@ -79,7 +79,7 @@
   (define (presented) (car (car (ctl 'presents h))))
   (turns!)
   (define (drag! i) (ctl 'resize! h (- 1200 (* 4 (modulo i 20))) 800 2) (turns!))
-  (check-budget "a step of a resize" (megabytes drag!) 13.5)                ; 10.9, of which the bitmap counts for 3.8
+  (check-budget "a step of a resize" (megabytes drag!) 5.2)                 ; 4.2: the frame's pixels, 15 MB, are the last one's memory
   (drag! 3)
   (define bm (presented))
   (check-equal? (list (image-width bm) (image-height bm)) '(1188 800))
