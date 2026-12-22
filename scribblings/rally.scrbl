@@ -30,7 +30,7 @@
                      (only-in rally/root root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots set-context-menu-maker! root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/font rally/path rally/picture (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/dialog rally/elements/progress rally/elements/reveal rally/motion rally/moving rally/controls/base
+@(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/font rally/path rally/picture (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/text-span rally/elements/slider rally/elements/dialog rally/elements/progress rally/elements/reveal rally/motion rally/moving rally/controls/base
                rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/system-look rally/theme rally/geom rally/gfx rally/paint rally/layout
                rally/elements/list-view rally/item-source rally/items rally/arriving rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
@@ -490,7 +490,7 @@ that compose them.
 @subsection{Text}
 @declare-exporting[rally]
 
-@constructor-entry[(rally/elements/text text) #:content (text) ([content (or/c string? signal?)])
+@constructor-entry[(rally/elements/text text) #:content (text) ([content (or/c text-content/c signal?)])
                    element?]{A line or paragraph of text, in the
 element style's font and colour. Accepts every common property. Given more width than its text needs, it draws at the
 start edge: the left, or the right where its @racket[#:direction] is @racket['rtl]. With @racket[#:align] it draws in the
@@ -505,6 +505,29 @@ height it was given are not drawn. @racket[#:align] places each line on its own.
 (> (rect-h (element-bounds note)) 40)]
 @deftogether[(@defproc[(text? [v any/c]) boolean?])]{Whether @racket[v] is such an
 element. An editor's text is a @racket[rope?].}
+
+A label may have several styles, and links. Its content is then a list of strings and spans, which wrap as one paragraph. It is
+plain data, so a signal may hold it. A screen reader reads one text with its links in it. Tab stops at each link, and Return,
+Space or a click runs it. These names may still change before the first stable release.
+@defproc[(text-span [text string?] [style (or/c symbol? text-style?) plain-text-style]) text-span?]{A stretch of a label in
+@racket[style], or in the style that the theme has under that name (@racket[theme-text-style]). An underline is always one plain
+line.}
+@defproc[(text-link [text string?] [run (or/c action? (-> any))] [style (or/c symbol? text-style?) plain-text-style]) text-span?]{A
+stretch that is pressed. One of an action that cannot run now is shown as plain text and takes no press. For a link that stands
+alone, make a label of nothing else.}
+@deftogether[(@defproc[(text-span? [v any/c]) boolean?]
+              @defproc[(text-span-text [s text-span?]) string?]
+              @defproc[(text-span-style [s text-span?]) (or/c symbol? text-style?)]
+              @defproc[(text-span-action [s text-span?]) (or/c #f action? (-> any))])]{}
+@defthing[text-content/c flat-contract?]{A string, a span, or a list of those.}
+@defproc[(text-content-string [content text-content/c]) string?]{The words alone.}
+@examples[#:eval ev
+(define advice
+  (list "Read " (text-span "all" (text-style #:weight 'bold)) " of " (text-link "the manual" void) " first."))
+(text-content-string advice)
+(define hint (text advice #:wrap? #t))
+(define hint-window (make-headless (column hint) #:width 120 #:height 90 #:theme light-theme))
+(map (lambda (link) (semantics-name (element-semantics link))) (element-children hint))]
 
 @subsubsection[#:style 'unnumbered]{Text, from @racketmodname[rally/element]}
 @declare-exporting[rally/element]

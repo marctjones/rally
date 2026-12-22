@@ -87,6 +87,16 @@
                    #:default (action 'create "Create" #:enabled? named? #:run create!)
                    (text-field name #:name "Name" #:placeholder "Name" #:on-edit (lambda (s) (signal-set! name s)))))))
 
+(define link-label
+  (example
+   (define opened (signal "Nothing opened"))
+   (column #:gap 8
+           (text (list "Prices are " (text-span "without" (text-style #:weight 'bold)) " tax. Read "
+                       (text-link "how we work them out" (lambda () (signal-set! opened "Opened the prices"))) ", or "
+                       (text-link "ask us" (lambda () (signal-set! opened "Opened a letter"))) ".")
+                 #:key 'prices #:wrap? #t)
+           (text opened #:key 'opened))))
+
 (define tag-panel
   (example
    (wrap-row #:gap 6 #:line-gap 6
@@ -103,6 +113,7 @@
         (list 'split "Split button" "Avalonia's SplitButton, AdwSplitButton, a QToolButton with a menu" split-button)
         (list 'status "Status bar" "QStatusBar, racket/gui's status line" status-bar)
         (list 'dialog-box "Dialog" "QDialog, AdwDialog, SwiftUI's sheet, Avalonia's DialogHost" dialog-box)
+        (list 'links "Links in a text" "QLabel's rich text, SwiftUI's Text with a link, Avalonia's Inlines" link-label)
         (list 'tags "Wrapping panel" "Avalonia's WrapPanel, GtkFlowBox, Qt's flow layout" tag-panel)))
 
 (define code-font (text-style #:family 'code #:size 6/7))
@@ -175,6 +186,12 @@
                   (type! hl "Taxes") (headless-key! hl 'enter)
                   (expect "closed" (dialog-shown? d) #f) (expect "made" (said x 'made) "Made Taxes")
                   (click! hl (part x 'ask)) (headless-key! hl 'escape) (expect "Escape" (dialog-shown? d) #f)))
+         (check "a link in a text is found by its name, and Return runs it"
+                (lambda (hl el)
+                  (define x (show! hl el 'links))
+                  (define ask (findf (lambda (e) (equal? (semantics-name (element-semantics e)) "ask us")) (element-children (part x 'prices))))
+                  (expect "role" (semantics-role (element-semantics ask)) 'link)
+                  (focus-on! hl ask) (headless-key! hl 'enter) (expect "opened" (said x 'opened) "Opened a letter")))
          (check "a wrapping panel goes on in a new line, inside its width"
                 (lambda (hl el)
                   (define panel (findf wrap-row? (element-descendants (show! hl el 'tags))))
@@ -186,7 +203,6 @@
                   (for ([e (in-list examples)])
                     (define code (example-code (last e)))
                     (expect "it reads" (pair? (for/list ([form (in-port read (open-input-string code))]) form)) #t)
-                    (expect "it starts at the margin" (regexp-match? #rx"^[(]" code) #t)))))
-        #:gaps (list (gap 220 "A link"))))
+                    (expect "it starts at the margin" (regexp-match? #rx"^[(]" code) #t)))))))
 
 (define part-pages (list parts-page))
