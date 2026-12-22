@@ -35,6 +35,7 @@
   ("menu-bar.rkt" rally settled)
   ("edit-menu.rkt" rally settled)
   ("dock-layout.rkt" rally settled)
+  ("text-span.rkt" rally may-change)       ; several styles and links in one label (#345): new
   ("item-source.rkt" rally settled)
   ("items.rkt" rally settled)
   ("arriving.rkt" rally may-change)        ; rows that are still being fetched (#153): new
