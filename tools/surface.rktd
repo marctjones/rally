@@ -139,6 +139,9 @@
   ("elements/text-view.rkt" "-type$" rally/editor rally/element may-change)
   ("elements/text-view.rkt" "^text-view-(position-rect|range-rects|position-at)$" rally/editor may-change)   ; where a position is on screen (#351): new
   ("elements/text-view.rkt" "^text-view-completion" rally/editor may-change)                                  ; a list at the caret (#352): new
+  ("elements/text-view.rkt" "^text-view-set-selection!$" rally/editor may-change)                             ; several selections at once (#355): new
+  ("text-view-state.rkt" "^view-(singles|composing)$" internal)
+  ("text-view-state.rkt" "^(at-each-caret|view-ranges|view-paste|text-view-state-others)$" rally/editor may-change)
   ("text-view-state.rkt" "^(completions?|completions?-.*|completions?[?]|word-completions)$" rally/editor may-change)
   ("elements/" "-type$" rally rally/element may-change)
   ("controls/" "-type$" rally rally/element may-change)

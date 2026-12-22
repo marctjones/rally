@@ -1266,6 +1266,14 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   so the focus and the input method stay with the text; the view passes it Up, Down, Page Up and Page Down, takes Return
   and Tab as accepting, and the root's Escape dismisses it. Accepting is one transaction with the event `'complete`.
   The chosen entry is the view's active row, which is what a screen reader follows.
+- **Several selections** (#355). A view's state holds the text package's selection value: sorted ranges that never overlap,
+  one of them the main one. `text-view-state-anchor` and `-caret` are the main range's, so code that knows one caret goes
+  on working. A movement is written for one caret and made one for all by `at-each-caret`; an edit goes through
+  `multi-transaction`, one change set and so one step of undo. Where each other caret is drawn and which x it keeps to
+  is in the state's `others`. A screen reader has the main range as the text's selection and a polite live node with the
+  number of them; the hosts' own ways to tell several selections are not used. Alt-click, Alt-drag, Alt-Shift-drag and
+  Alt-Mod-Up and -Down are bound by default; the two commands that select matches are not, since applications
+  use Mod-D and Mod-Shift-L for other things.
 
 ### C2. Undo by source (#203)
 
