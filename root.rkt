@@ -603,13 +603,16 @@
 ;; The element with the focus: in the tree, or awaited there by the next frame.
 (define (root-focused r) (if (root-focus-awaited? r) (root-focus r) (still-in r (root-focus r))))
 
-;; A roving group's focusable descendants, and the one Tab stops at: the last focused, or the first.
+;; A roving group's focusable descendants, and the one Tab stops at: the last focused, or the first; in a group with the
+;; role 'radio-group, the checked one while there is one.
 (define (roving-items g)
   (filter (lambda (k) (and (element-focusable? k) (element-visible? k))) (element-descendants g)))
 (define (roving-current g)
   (define its (roving-items g))
   (define last-one (element-datum g 'roving-current #f))
-  (if (and last-one (memq last-one its)) last-one (and (pair? its) (car its))))
+  (or (and (radio? g) (findf (lambda (k) (memq 'checked (element-style-states k))) its))
+      (if (and last-one (memq last-one its)) last-one (and (pair? its) (car its)))))
+(define (radio? g) (eq? (property g 'role) 'radio-group))
 (define (roving-group el)
   (for/first ([a (in-list (element-ancestors el))] #:when (property a 'roving)) a))
 
@@ -630,7 +633,8 @@
          (for/foldr ([acc after]) ([k (in-list (element-children el))]) (walk k below acc)))
        (if (and (or (not only) (eq? only el)) (element-focusable? el)) (cons el rest) rest)])))
 
-;; An arrow key along a roving group's axis, Home or End, moves the focus within the group.
+;; An arrow key along a roving group's axis, Home or End, moves the focus within the group. Among radio buttons an arrow
+;; along either axis does, and chooses the one it comes to (WAI-ARIA's radio group).
 (define (roving-key! r f key)
   (define g (and f (roving-group f)))
   (and g
@@ -641,10 +645,16 @@
               [its (roving-items g)]
               [i (or (for/first ([k (in-list its)] [j (in-naturals)] #:when (eq? k f)) j) 0)]
               [n (length its)])
+         (define-values (next* prev*) (if (radio? g) (values (list 'down (if rtl? 'left 'right)) (list 'up (if rtl? 'right 'left)))
+                                          (values (list next) (list prev))))
          (define j (cond [(zero? n) #f]
-                         [(eq? key next) (modulo (add1 i) n)] [(eq? key prev) (modulo (sub1 i) n)]
+                         [(memq key next*) (modulo (add1 i) n)] [(memq key prev*) (modulo (sub1 i) n)]
                          [(eq? key 'home) 0] [(eq? key 'end) (sub1 n)] [else #f]))
-         (and j (begin (root-focus! r (list-ref its j)) #t)))))
+         (when j
+           (define to (list-ref its j))
+           (root-focus! r to)
+           (when (and (radio? g) (not (memq 'checked (element-style-states to)))) (fire! to (make-pointer-event 'click))))
+         (and j #t))))
 
 ;; el may be one that the next frame adds (a view a signal was just set to, which its signal-view makes
 ;; or places in layout): it has the focus from now, keys included, and keeps it if that frame adds it.
