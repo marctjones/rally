@@ -12,7 +12,8 @@
 ;;   (turns-open?)              whether give-turns would do anything here
 ;;
 ;; Racket CS runs a callback in atomic mode, which is a count of how often it was entered: this leaves
-;; it, sleeps, and enters it again as often. Native frames must be left in the order they were entered,
+;; it, sleeps a moment, and enters it again as often. Racket's documentation does not promise that this
+;; works in a callback: tests/rally-turns-test.rkt checks it on every OS. Native frames must be left in the order they were entered,
 ;; so only one thread may ever wait on top of some, and it is the pump's: the others' foreign calls,
 ;; made during a turn, are over before the pump goes on, because each callback of theirs is atomic. An OS
 ;; loop that one of those calls starts gets no turns, since turns are shut while one is being given.
@@ -41,7 +42,9 @@
        (let leave () (when (in-atomic-mode?) (set! depth (add1 depth)) (end-atomic) (leave))))
      (lambda ()
        (let loop ()
-         (sleep 0)
+         ;; not (sleep 0): with no other thread ready that returns at once, before Racket looks whether a
+         ;; sleeping thread is due, so an idle program's timers would stand still
+         (sleep 0.0001)
          (unless (or (done?) (>= (current-inexact-monotonic-milliseconds) limit)) (loop))))
      (lambda ()
        (for ([_ (in-range depth)]) (start-atomic))

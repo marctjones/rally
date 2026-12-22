@@ -52,6 +52,7 @@
   ;; for a host: run what other threads posted, and hear when something is posted
   [run-posted-signals! (-> void?)]
   [set-signal-wake! (-> (-> any) void?)]
+  [signals-posted-evt evt?]
   ;; for tests: how many observers and computed signals hang on s
   [signal-observer-count (-> signal? exact-nonnegative-integer?)])
  ;; for weak observers (element.rkt, view.rkt): an observer that returns it is removed
@@ -238,16 +239,22 @@
 (define posted (box '()))
 (define wake void)
 (define (set-signal-wake! f) (set! wake f))
+;; Ready while something is posted, for a loop that waits without a host's (rally/test). Taking what was posted empties
+;; it first, so a post in between leaves it ready once too often, never once too few.
+(define waiting (make-semaphore 0))
+(define signals-posted-evt (semaphore-peek-evt waiting))
 
 (define (signal-post! s v)
   (define write (cons s v))
   (let loop ()
     (define old (unbox posted))
     (unless (box-cas! posted old (cons write old)) (loop)))
+  (semaphore-post waiting)
   (wake)
   (void))
 
 (define (run-posted-signals!)
+  (let empty () (when (semaphore-try-wait? waiting) (empty)))
   (define writes
     (let loop ()
       (define old (unbox posted))

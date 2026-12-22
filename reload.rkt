@@ -132,7 +132,9 @@
               ;; the rest of a list is no call of its own first
               (let rest ([t (cdr e)] [uses uses1] [known? known1?])
                 (define te (if (syntax? t) (syntax-e t) t))
-                (cond [(pair? te) (let-values ([(u k) (walk (car te) uses known?)]) (rest (cdr te) u k))]
+                (cond [(pair? te)
+                       (define-values (u k) (walk (car te) uses known?))
+                       (rest (cdr te) u k)]
                       [else (values uses known?)]))]
              [else (values uses known?)])))
        (with-syntax ([(use ...) (let loop ([us uses] [seen '()])

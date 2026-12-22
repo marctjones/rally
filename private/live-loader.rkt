@@ -157,7 +157,9 @@
 (struct view-run (table counts))
 (define current-run (make-parameter #f))
 (define (call-with-view-state table view) (parameterize ([current-run (view-run table (make-hash))]) (view)))
-(define (view-state-table) (let ([r (current-run)]) (and r (view-run-table r))))
+(define (view-state-table)
+  (define r (current-run))
+  (and r (view-run-table r)))
 
 ;; What (define name (signal ...)) inside a procedure gives: in a view, the signal of the run before, as above.
 (define (kept-local path name text make)

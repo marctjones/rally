@@ -6,7 +6,7 @@
 ;; as `racket app.rkt argument ...` does, its main submodule included, and at each save of a file under app.rkt's directory
 ;; (or those given with --under) loads what changed and brings the windows up to date. What it did, and what is wrong
 ;; with code that does not load, goes to the error port.
-(require racket/contract/base racket/list racket/string "reload.rkt" "private/live-loader.rkt" "host/window.rkt")
+(require racket/contract/base racket/list racket/path racket/string "reload.rkt" "private/live-loader.rkt" "host/window.rkt")
 (provide (contract-out [run-live (->* (path-string?) (#:under (listof path-string?) #:arguments (listof string?)) any)]))
 
 (define (run-live path #:under [dirs (list (directory-of path))] #:arguments [arguments '()])
@@ -21,11 +21,13 @@
   (run 'main)
   (stop))
 
-(define (directory-of path) (let-values ([(dir _name _dir?) (split-path (path->complete-path path))]) dir))
+(define (directory-of path)
+  (define-values (dir _name _dir?) (split-path (path->complete-path path)))
+  dir)
 (define (reload-and-tell!)
   (define r (rally-reload!))
   (define (names what xs) (if (null? xs) '() (list (format "~a ~a" what (string-join (map (lambda (x) (format "~a" x)) xs) ", ")))))
-  (define said (append (names "loaded" (for/list ([f (in-list (reloaded-files r))]) (let-values ([(_d n _?) (split-path f)]) n)))
+  (define said (append (names "loaded" (map file-name-from-path (reloaded-files r)))
                        (names "types" (reloaded-types r)) (names "views" (reloaded-views r))))
   (when (pair? said) (eprintf "rally: ~a\n" (string-join said "; ")))
   ;; what was raised has gone to the invoker, which logs it

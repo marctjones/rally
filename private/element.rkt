@@ -9,6 +9,8 @@
 ;;     #:properties     (properties [name default affect ... maybe #:inherits] ...)
 ;;     #:content   the property a first positional argument sets: (button "OK")
 ;;     #:intrinsic (el -> size)         natural size, side-effect free (cached by the layout)
+;;     #:min-content (el -> width or #f)  the narrowest it can be without cutting anything, when that is
+;;                                      less than its natural width (a text that wraps); #f, the default, when not
 ;;     #:layout    (el bc -> size)      size under constraints; a panel lays out and places its children
 ;;     #:paint     (el g w h -> any)    draws at the element's origin, under its theme. What it drew is kept and
 ;;                                      drawn again while the element is unchanged (root.rkt's display
@@ -18,6 +20,8 @@
 ;;     #:on-event  (el ev -> boolean)   the type's own handling of a routed event; #t stops it
 ;;     #:cursor    (el x y -> cursor/c or #f)   the pointer's shape at a point (element coordinates); #f, the
 ;;                                      default, leaves it to the container. A #:cursor property comes first
+;;     #:drag      (el x y -> drag or #f)   what a press at a point drags, once it moves (drag.rkt). A #:drag property comes first
+;;     #:drop      (el -> drop-target or #f)   what may be dropped on it. A #:drop property comes first
 ;;     #:edits     (el -> hasheq)       the editing commands (action.rkt's edit/c) it takes, each with whether there
 ;;                                      is anything for it to do now: menus show Copy enabled by it. Its #:on-event
 ;;                                      handles the edit-event of each
@@ -68,12 +72,12 @@
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
 (require racket/list racket/string racket/contract/base (for-syntax racket/base racket/syntax)
-         "../property.rkt" "../geom.rkt" "../cursor.rkt" (only-in "../theme.rkt" theme?) "../signal.rkt" "../invoker.rkt" "../action.rkt" "../semantics.rkt" "constructor.rkt")
+         "../property.rkt" "../geom.rkt" "../cursor.rkt" (only-in "../drag.rkt" drag? drop-target?) (only-in "../theme.rkt" theme?) "../signal.rkt" "../invoker.rkt" "../action.rkt" "../semantics.rkt" "constructor.rkt")
 (provide define-element properties (struct-out element-type-struct) base-type element-types run-callback!
          current-live-redefinition? element-type-replaced? refresh-type! set-element-made-hook! carry-state! own-signal!
          element? element-id (rename-out [type-of element-type]) element-key set-element-key! element-parent element-children
          element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c!
-         element-intrinsic set-element-intrinsic! element-flags element-data element-datum element-states
+         element-intrinsic set-element-intrinsic! element-min-content set-element-min-content! element-flags element-data element-datum element-states
          element-style-map (rename-out [set-style-map! set-element-style-map!])
          element-owner (rename-out [set-owner! set-element-owner!]) check-free!
          while-attached! settle-life! link!
@@ -81,7 +85,7 @@
          property set-property! clear-property! property-source watch-properties!
          append-child! insert-child! remove-child! set-children! element-ancestors element-root
          element-absolute-bounds element-descendants
-         add-state! remove-state! has-state? set-state!
+         add-state! remove-state! has-state? set-state! claim-press!
          invalidate! invalidate-subtree! clear-flag! flag?
          element-painted set-element-painted! mark-repaint! damage!
          element-boundary? set-element-boundary?! element-clips? element-clip-rect set-element-clip-rect! element-damage-bounds element-clip-bounds element-shown?
@@ -95,7 +99,7 @@
 
 (struct element-type (name source props content intrinsic layout paint hit on-event focusable? states
                       role semantics merge-children? exclude-children? rows active-row out-of-flow?
-                      relayout-boundary? repaint-boundary? child-boundaries? damage-differences? edits cursor keeps
+                      relayout-boundary? repaint-boundary? child-boundaries? damage-differences? edits cursor drag drop min-content keeps
                       [next #:auto #:mutable])   ; the type that replaced this one, or #f
   #:auto-value #f
   #:name element-type-struct #:constructor-name element-type*)
@@ -180,6 +184,10 @@
          ;; the pointer's shape over the element and what is in it, or (x y -> shape or #f) for one that differs
          ;; from place to place; #f: the type's own, or the container's
          [cursor #f paint #:contract (or/c #f cursor/c (takes/c (-> real? real? (or/c #f cursor/c))))]
+         ;; drag and drop (drag.rkt): (x y -> drag or #f), asked when a left press there begins to move; and what may be
+         ;; dropped on the element or on what is in it
+         [drag #f #:contract (or/c #f (takes/c (-> real? real? (or/c #f drag?))))]
+         [drop #f #:contract (or/c #f drop-target?)]
          ;; what assistive technology, Find and tests are told, beyond the type's own semantics: a
          ;; name; the elements (or their #:key) that label and describe it; whether changes in the
          ;; subtree are announced; the value it stands for, opaque to Rally
@@ -217,7 +225,8 @@
 (define base-type
   (element-type* 'element #f (for/hasheq ([p (in-list base-properties)]) (values (property-spec-name p) p)) #f
           default-intrinsic default-layout (lambda (el g w h) (void)) (lambda (el x y) #t)
-          (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f #f #f #f #f (lambda (el) (hasheq)) (lambda (el x y) #f) '()))
+          (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f #f #f #f #f (lambda (el) (hasheq)) (lambda (el x y) #f)
+          (lambda (el x y) #f) (lambda (el) #f) (lambda (el) #f) '()))
 
 ;; An element type: its own properties over the base properties every element has, and its hooks,
 ;; each defaulting to the base's. Element types do not inherit from one another: behaviour two types
@@ -230,13 +239,14 @@
                            #:rows [rows #f] #:active-row [active-row #f] #:out-of-flow? [out-of-flow? #f]
                            #:relayout-boundary? [relayout-boundary? #f] #:repaint-boundary? [repaint-boundary? #f]
                            #:child-boundaries? [child-boundaries? #f] #:damage-differences? [damage-differences? #f]
-                           #:edits [edits #f] #:cursor [cursor #f] #:keeps [keeps '()])
+                           #:edits [edits #f] #:cursor [cursor #f] #:drag [drag #f] #:drop [drop #f]
+                           #:min-content [min-content #f] #:keeps [keeps '()])
   (define (hook who v arity)
     (unless (or (not v) (procedure-arity-includes? v arity))
       (raise-argument-error name (format "a procedure of ~a argument~a for ~a" arity (if (= arity 1) "" "s") who) v)))
   (hook '#:intrinsic intrinsic 1) (hook '#:layout layout 2) (hook '#:paint paint 4) (hook '#:hit hit 3)
   (hook '#:on-event on-event 2) (hook '#:states states 1) (hook '#:semantics semantics 1)
-  (hook '#:edits edits 1) (hook '#:cursor cursor 3) (hook '#:rows rows 1) (hook '#:active-row active-row 1)
+  (hook '#:min-content min-content 1) (hook '#:edits edits 1) (hook '#:cursor cursor 3) (hook '#:drag drag 3) (hook '#:drop drop 1) (hook '#:rows rows 1) (hook '#:active-row active-row 1)
   (when (procedure? focusable?) (hook '#:focusable? focusable? 1))
   (define base base-type)
   (element-type* name source
@@ -248,7 +258,9 @@
                  focusable? (or states (element-type-states base))
                  (or role (element-type-role base)) semantics merge? exclude? rows active-row out-of-flow?
                  (and relayout-boundary? #t) (and repaint-boundary? #t) (and child-boundaries? #t) (and damage-differences? #t)
-                 (or edits (element-type-edits base)) (or cursor (element-type-cursor base)) keeps))
+                 (or edits (element-type-edits base)) (or cursor (element-type-cursor base))
+                 (or drag (element-type-drag base)) (or drop (element-type-drop base))
+                 (or min-content (element-type-min-content base)) keeps))
 
 (define-syntax (define-element stx)
   (syntax-case stx ()
@@ -261,6 +273,13 @@
               (make-element-type 'name #:source (variable-reference->module-source (#%variable-reference)) opt ...)))
            (define (pred v) (element-is? v cls))
            (define name (element-constructor cls))))]))
+
+;; The narrowest width of each container that was asked (layout.rkt's min-content-width), until what
+;; it holds may have changed. Beside the element and not in it: few are ever asked.
+(define min-contents (make-weak-hasheq))
+(define (element-min-content el [none 'unknown]) (hash-ref min-contents el none))
+(define (set-element-min-content! el w) (hash-set! min-contents el w))
+(define (forget-min-content! el) (hash-remove! min-contents el))
 
 ;; ---- elements -------------------------------------------------------------------------------------
 
@@ -877,6 +896,12 @@
   (unless (has-state? el s) (set-element-states! el (cons s (element-states el))) (invalidate! el '(style paint accessibility))))
 (define (remove-state! el s)
   (when (has-state? el s) (set-element-states! el (remq s (element-states el))) (invalidate! el '(style paint accessibility))))
+;; For a type whose own #:on-event follows the pointer while it is pressed (a text's selection, a divider), called at
+;; the 'pointer-down: the press drags nothing by #:drag, neither el nor what el is in.
+(define (claim-press! el)
+  (define owner (element-owner (element-root el)))
+  (when owner (owner 'claim-press))
+  (void))
 (define (set-state! el s on?) (if on? (add-state! el s) (remove-state! el s)))
 
 (define all-kinds '(measure paint style accessibility))
@@ -905,14 +930,16 @@
   (define owner (element-owner (element-root el)))
   (when (or (memq 'measure kinds) (memq 'arrange kinds))
     (set-element-intrinsic! el #f)
+    (forget-min-content! el)
     (define stop
       (let climb ([e el])
         (define p (element-parent e))
         (cond
           [(not p) e]
           [else
-           (define asked? (and (element-intrinsic p) (not (fixed-size? p))))
+           (define asked? (and (or (element-intrinsic p) (real? (element-min-content p #f))) (not (fixed-size? p))))
            (set-element-intrinsic! p #f)
+           (forget-min-content! p)
            (unless (flag? p 'measure) (set-element-flags! p (cons 'measure (element-flags p))))
            (if (and owner (eq? (element-boundary? p) #t) (not asked?)) p (climb p))])))
     (when owner (owner 'layout stop)))
@@ -972,7 +999,7 @@
     (set-element-flags! e (if (eq? kinds all-kinds)
                               all-kinds
                               (for/fold ([fs flags]) ([k (in-list kinds)]) (if (memq k fs) fs (cons k fs)))))
-    (when measure? (set-element-intrinsic! e #f))
+    (when measure? (set-element-intrinsic! e #f) (forget-min-content! e))
     (for ([k (in-list (element-children e))]) (mark! k))))
 ;; invalidate! for el and all its descendants: one walk down, one climb, and the owner hears of el
 ;; and then once of the subtree ('subtree el kinds), not once of each element.
