@@ -37,6 +37,23 @@
   [(not (eq? ok? #t)) (skip ok?)]
   [else
    (check-host-contract gtk-backend #:clipboard? #t)
+   (when xdotool?
+     (test-case "with no window open, an alert and a file dialog stand alone and answer (#75)"
+       ;; there is no window manager and no other window: the new dialog has the keyboard
+       (define (answer key)
+         (thread (lambda () (sleep 1.5) (sh "xdotool key ~a" key))))
+       (define (ask key)
+         (native-host-wait gtk-backend
+                           (lambda (done)
+                             (native-window-ask-choice! gtk-backend "Quit?" '("Quit" "Stay") done #:default 0)
+                             (answer key))))
+       (check-equal? (ask "Return") 0)
+       (check-false (ask "Escape"))
+       (check-false (native-host-wait gtk-backend
+                                      (lambda (done)
+                                        (native-window-choose-file! gtk-backend 'open done #:title "Open alone")
+                                        (answer "Escape"))))
+       (run 300)))
    (define presses 0)
    (define ok (button "OK" #:action (lambda () (set! presses (add1 presses)))))
    (define field (text-field ""))

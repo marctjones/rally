@@ -471,7 +471,7 @@
      (set! dialog-count (add1 dialog-count))
      (hash-set! dialogs dialog-count (list gw mode multiple? token d))
      ((case mode [(save) gtk_file_dialog_save] [(folder) gtk_file_dialog_select_folder] [else (if multiple? gtk_file_dialog_open_multiple gtk_file_dialog_open)])
-      d (gwin-window gw) #f dialog-done dialog-count))))
+      d (and gw (not (gwin-closed? gw)) (gwin-window gw)) #f dialog-done dialog-count))))
 
 ;; ---- alerts: GtkAlertDialog, modal on the window ----------------------------------------------
 ;; GNOME's alerts have no title, so `title` is not shown. No cancel button is set: Escape or closing
