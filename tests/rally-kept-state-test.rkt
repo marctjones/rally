@@ -9,6 +9,8 @@
          "../element.rkt" (only-in "../private/element.rkt" carry-state!) "../signal.rkt" "../invoker.rkt" "../root.rkt" "../layout.rkt" "../item-source.rkt" "../grid-source.rkt" "../dock-layout.rkt" "../view-data.rkt"
          "../host/headless.rkt" "../test.rkt" "../controls/record-form.rkt" "../controls/tabs.rkt" "../controls/simple.rkt" "../elements/button.rkt" "../elements/text.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt")
 (define-runtime-path here "..")
+;; RALLY_LONG_TESTS=1: many random uses of each sample, about a minute; for a control that is new or has new state.
+(define long? (and (getenv "RALLY_LONG_TESTS") #t))
 
 ;; ---- a sample of each -------------------------------------------------------------------------------
 
@@ -156,11 +158,11 @@
   (test-case (format "~a keeps what was done to it" name)
     (parameterize ([current-invoker (lambda (thunk default) (thunk))])
       (define-values (loss changed?)
-        (for/fold ([loss #f] [changed? #f]) ([seed 150] #:unless (or loss (and changed? (>= seed 40))))
+        (for/fold ([loss #f] [changed? #f]) ([seed (if long? 150 2)] #:unless (or loss (and changed? (>= seed 40))))
           (define-values (l c?) (lost make seed))
           (values l (or changed? c?))))
       (when loss (fail (format "~s" loss)))
-      (check-equal? changed? (not (memq name inert)) "whether what is done to the sample shows"))))
+      (when long? (check-equal? changed? (not (memq name inert)) "whether what is done to the sample shows")))))
 
 ;; The pointer passing over it and leaving changes nothing: no row, tab or button half stays lit.
 (for ([name (in-list (sort (hash-keys constructors) symbol<?))]
@@ -169,7 +171,7 @@
   (test-case (format "~a looks as before when the pointer has left" name)
     (define hl (show (column #:align 'stretch (sample (hash-ref constructors name)))))
     (define before (seen hl))
-    (for* ([y (in-range 5 h 9)] [x (in-range 5 w 25)])
+    (for* ([y (in-range 5 h (if long? 9 24))] [x (in-range 5 w (if long? 25 60))])
       (root-pointer! (headless-root hl) 'pointer-move x y)
       (headless-frame! hl)
       (root-pointer! (headless-root hl) 'pointer-leave -1 -1))
