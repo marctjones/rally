@@ -28,6 +28,13 @@
 ;;                                       before it returns, so the driver may draw again at once.
 ;;   (window-size h) -> (values w h)     (window-scale h) -> positive real
 ;;   (window-set-title! h s)  (window-close! h)  (window-request-frame! h)
+;;   (window-resize! h w ht)             gives its content another size, no smaller than the smallest it was opened with. Its
+;;                                       corner stays, unless the window would leave what is free of its display. Asked of a
+;;                                       window whose state is 'normal; the backend answers with a host-resize
+;;   (window-set-edited! h on?)          the system's own mark for unsaved changes; the field is #f where there is none, and
+;;                                       then the driver puts one in the title
+;;   (window-set-file! h path)           the file the window shows, a string, or #f for none; the field is #f where a
+;;                                       window's frame shows no file
 ;;       request-frame: the backend answers with one host-frame event at its next frame-clock tick
 ;;   (window-set-input-rect! h r)        the caret, in points, so the input method's candidate
 ;;                                       window sits beside it; r a geom rect or #f
@@ -136,7 +143,8 @@
                  window-set-cursor!
                  ;; (request-clipboard-text! on-text): calls on-text once, at once or later from a pump
                  request-clipboard-text!
-                 window-placement window-to-front!))
+                 window-placement window-to-front!
+                 window-set-edited! window-set-file! window-resize!))
 
 (provide
  (contract-out
@@ -197,4 +205,7 @@
      [window-set-cursor! (-> any/c cursor/c any)]
      [request-clipboard-text! (-> (-> (or/c #f string?) any) any)]
      [window-placement (-> any/c placement?)]
-     [window-to-front! (-> any/c any)])]))
+     [window-to-front! (-> any/c any)]
+     [window-set-edited! (or/c #f (-> any/c boolean? any))]
+     [window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
+     [window-resize! (-> any/c extent/c extent/c any)])]))

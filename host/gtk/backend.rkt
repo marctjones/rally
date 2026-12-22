@@ -319,6 +319,21 @@
                       [else (rect 0 0 1 1)])
                 #f #f (max 1 w) (max 1 (- h (gwin-bar gw)))
                 (cond [(gtk_window_is_fullscreen win) 'fullscreen] [(gtk_window_is_maximized win) 'maximized] [else 'normal])))))
+;; A request: the compositor has the last word on a window's size, and gives no way to move it, so one that grows may
+;; reach past the display's edge.
+(define (resize! gw w h)
+  (unless (gwin-closed? gw)
+    (define work
+      (let ([at (placement-screen (window-place gw))])
+        (for/or ([s (in-list (screens))])
+          (and (= (host-screen-x s) (rect-x at)) (= (host-screen-y s) (rect-y at)) (host-screen-work s)))))
+    (define-values (_x _y w1 h1) (if work (fit-window #f #f w h work) (values #f #f w h)))
+    (define-values (dw dh) (values (exact-ceiling w1) (exact-ceiling h1)))
+    (call-as-atomic
+     (lambda ()
+       ;; a window that cannot be resized has the size its content asks for
+       (unless (gtk_window_get_resizable (gwin-window gw)) (gtk_widget_set_size_request (gwin-area gw) dw dh))
+       (gtk_window_set_default_size (gwin-window gw) dw (+ dh (gwin-bar gw)))))))
 (define (to-front! gw)
   (unless (gwin-closed? gw) (call-as-atomic (lambda () (gtk_window_present (gwin-window gw))))))
 
@@ -645,4 +660,4 @@
              (unless (gwin-closed? gw)
                (call-as-atomic (lambda () (gtk_widget_set_cursor_from_name (gwin-area gw) (symbol->string shape))))))
            request-clipboard-text!
-           window-place to-front!))
+           window-place to-front! #f #f resize!))

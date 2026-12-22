@@ -143,6 +143,27 @@
   (headless-close-box! w3) (turns 2)
   (check-equal? closed 1 "closed by the program, so on-close does not run"))
 
+(test-case "a program's own Close asks as the close box does, and an answer may come later (#282)"
+  (define asked 0) (define closed 0) (define go! #f)
+  (define w (open-window (column (text "unsaved")) #:can-close? (lambda (close!) (set! asked (add1 asked)) (set! go! close!))
+                         #:on-close (lambda () (set! closed (add1 closed)))))
+  (window-request-close! w) (turns 2)
+  (check-equal? (list asked closed (window-closed? w)) '(1 0 #f))
+  (headless-close-box! w) (turns 2)
+  (check-equal? (list asked closed (window-closed? w)) '(2 0 #f) "the person said Cancel, and tries again")
+  (go!) (go!)
+  (check-equal? (list asked closed (window-closed? w)) '(2 1 #t) "closed once")
+  (window-request-close! w)
+  (check-equal? (list asked closed) '(2 1) "a closed window asks nothing")
+  (define w2 (open-window (column (text "z")) #:on-close (lambda () (set! closed (add1 closed)))))
+  (window-request-close! w2)
+  (check-equal? (list closed (window-closed? w2)) '(2 #t))
+  (define owner (open-window (column (text "owner"))))
+  (define ask (open-window (column (text "ask")) #:owner owner #:modal? #t))
+  (window-request-close! owner)
+  (check-false (window-closed? owner) "it waits for its modal window")
+  (window-close! ask) (window-close! owner))
+
 (test-case "#:on-close runs when the person closes a window, not when the program does"
   (define closed 0)
   (define w3 (open-window (column (text "z")) #:on-close (lambda () (set! closed (add1 closed)))))

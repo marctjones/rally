@@ -7,7 +7,7 @@
 ;; The state is a handful of signals, made in open-notepad. What can be worked out from them, such as the title and
 ;; whether there is something to save, is computed, never stored. The views show signals, and the actions change them.
 (require racket/contract/base racket/date racket/file racket/list racket/math racket/path racket/string
-         "../../action.rkt" (only-in "../../element.rkt" while-attached!) "../../host/window.rkt" "../../layout.rkt" "../../menu-bar.rkt" "../../root.rkt" "../../signal.rkt"
+         "../../action.rkt" "../../host/window.rkt" "../../layout.rkt" "../../menu-bar.rkt" "../../root.rkt" "../../signal.rkt"
          "../../text-decoration.rkt" (except-in "../../text-lib.rkt" text?) "../../text-style.rkt" "../../theme.rkt"
          "../../controls/simple.rkt" "../../controls/icon-button.rkt" "../../controls/toolbar.rkt"
          "../../elements/text-field.rkt" "../../elements/text-view.rkt" "../../text-view-state.rkt" "../../theme/default.rkt")
@@ -78,7 +78,6 @@
 
   (define unsaved? (signal-map (lambda (d s) (not (changes-empty? (changes-between s (editor-state-text d))))) document saved))
   (define name (signal-map (lambda (w) (if (place-path w) (path->string (file-name-from-path (place-path w))) "Untitled")) where))
-  (define title (signal-map (lambda (n unsaved?) (if unsaved? (string-append n " \u2022") n)) name unsaved?))
   (define font
     (signal-map (lambda (percent fixed?)
                   (text-style-font (theme-font light-theme) (text-style #:size (/ percent 100) #:family (and fixed? 'code))))
@@ -163,7 +162,7 @@
             #:run (lambda () (leave-text! (lambda () (choose-file window 'open (lambda (paths) (when paths (open! (first paths))))))))))
   (define save (action 'save "&Save" #:keys '((meta #\s)) #:run save!))
   (define save-as (action 'save-as "Save &As\u2026" #:keys '((meta shift #\s)) #:run save-as!))
-  (define close (action 'close "&Close" #:keys '((meta #\w)) #:run (lambda () (leave-text! (lambda () (window-close! window))))))
+  (define close (action 'close "&Close" #:keys '((meta #\w)) #:run (lambda () (window-request-close! window))))
   (define undo (action 'undo "&Undo" #:keys '((meta #\z)) #:edit 'undo #:run (edit! 'undo)))
   (define redo (action 'redo "&Redo" #:keys '((meta shift #\z)) #:edit 'redo #:run (edit! 'redo)))
   (define cut (action 'cut "Cu&t" #:keys '((meta #\x)) #:edit 'cut #:run (edit! 'cut)))
@@ -209,13 +208,8 @@
              (text (signal-map (lambda (percent) (format "~a%" percent)) zoom))))
 
   (define window
-    (open-window (column find-bar editor status) #:title (signal-peek title) #:width 720 #:height 560
-                 #:can-close? (lambda ()
-                                (define free? (not (signal-peek unsaved?)))
-                                (unless free? (close))
-                                free?)))
-  (define (show-title! t) (set-window-title! window t))
-  (while-attached! editor (lambda () (show-title! (signal-peek title)) (signal-observe! title show-title!)))
+    (open-window (column find-bar editor status) #:title name #:edited? unsaved? #:file (signal-map place-path where)
+                 #:width 720 #:height 560 #:can-close? leave-text!))
   (set-menu-bar!
    (menu-bar (bar-menu "&File" new open menu-separator save save-as menu-separator close)
              (bar-menu "&Edit" undo redo menu-separator cut copy paste select-all menu-separator

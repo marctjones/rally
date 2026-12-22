@@ -479,6 +479,40 @@
   (window-close! owner)
   (check-true (window-closed? find)))
 
+(test-case "a window gets another size, its corner staying, and a zoomed one when it goes back (#300)"
+  (define w2 (open-window (column #:align 'start (column #:width 260 #:height 90)) #:title "Rally size" #:width 300 #:height 200
+                          #:x 400 #:y 120 #:theme light-theme))
+  (settle)
+  (define r (window-root w2))
+  (define (now) (settle) (list (root-width r) (root-height r)))
+  (define before (window-placement w2))
+  (window-resize! w2 360 240)
+  (check-equal? (map exact-round (now)) '(360 240))
+  (check-= (placement-x (window-placement w2)) (placement-x before) 1)
+  (check-= (placement-y (window-placement w2)) (placement-y before) 1)
+  (window-resize! w2 #f #f)
+  (check-equal? (map exact-round (now)) '(260 90))
+  (define n (nswin-of (native-window-handle w2)))
+  (tellv n zoom: #f) (settle)
+  (check-equal? (placement-state (window-placement w2)) 'maximized)
+  (window-resize! w2 380 250) (settle)
+  (check-equal? (placement-state (window-placement w2)) 'maximized)
+  (tellv n zoom: #f)
+  (check-equal? (map exact-round (now)) '(380 250))
+  (window-close! w2) (settle))
+
+(test-case "the close box has the dot for unsaved changes, and the title the file's icon (#281)"
+  (define unsaved? (signal #f))
+  (define here (path->complete-path (find-system-path 'run-file)))
+  (define w2 (open-window (column (text "x")) #:title "Notes" #:edited? unsaved? #:file here #:theme light-theme))
+  (define n (nswin-of (native-window-handle w2)))
+  (check-false (tell #:type _BOOL n isDocumentEdited))
+  (signal-set! unsaved? #t)
+  (check-true (tell #:type _BOOL n isDocumentEdited))
+  (check-equal? (ns->string (tell n title)) "Notes")
+  (check-equal? (ns->string (tell (tell n representedURL) path)) (path->string here))
+  (window-close! w2) (settle))
+
 (test-case "a window that is zoomed keeps the place it goes back to, and goes back there (#252)"
   (define w (open-window (column (text "zoom")) #:title "Rally zoom" #:width 400 #:height 300 #:x 400 #:y 90 #:theme light-theme))
   (settle)

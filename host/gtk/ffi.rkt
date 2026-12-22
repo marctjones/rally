@@ -51,6 +51,7 @@
 (define-gtk gtk_window_get_default_size (_fun _pointer (w : (_ptr o _int atomic-interior)) (h : (_ptr o _int atomic-interior))
                                               -> _void -> (values w h)))
 (define-gtk gtk_window_set_resizable (_fun _pointer _gboolean -> _void))
+(define-gtk gtk_window_get_resizable (_fun _pointer -> _gboolean))
 (define-gtk gtk_window_set_transient_for (_fun _pointer _pointer -> _void))
 (define-gtk gtk_window_set_modal (_fun _pointer _gboolean -> _void))
 (define-gtk gtk_window_has_group (_fun _pointer -> _gboolean))

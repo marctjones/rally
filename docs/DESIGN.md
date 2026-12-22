@@ -630,8 +630,13 @@ is open follow from them, so choices that arrive late open it by themselves.
 `host/window.rkt` is the facade every application uses. `RALLY_HOST` picks `cocoa`, `gtk`, `win32` or `headless`;
 the default is the native host of the OS. Only the chosen host's modules are instantiated.
 
-- `open-window tree #:title #:width #:height #:theme #:follow-appearance #:can-close? #:on-close #:on-activate #:menu-bar?`,
-  `window-root`, `window-content`, `window-close!`, `window-run-frame!`, `set-window-title!`, `set-app-name!`.
+- `open-window tree #:title #:edited? #:file #:width #:height #:theme #:follow-appearance #:can-close? #:on-close #:on-activate #:menu-bar?`,
+  `window-root`, `window-content`, `window-close!`, `window-request-close!`, `window-run-frame!`, `set-window-title!`, `set-app-name!`.
+- What a window says of its document (`#:title`, `#:edited?`, `#:file`) is a value or a signal, which the driver follows until it
+  closes (#281). Closing has one entry, `window-request-close!`, which the close box and a program's own Close command share; a
+  `#:can-close?` that has to ask the person is given what closes the window, and calls it with the answer (#282).
+- `window-resize!` gives a window another size, or its content's natural one (`root-natural-size`). The driver keeps a size asked for
+  while the window is maximized or full screen until it goes back, so no host has to (#300).
 - The loop: `wait-for-windows`, `run-host-step!`, `call-soon`, `call-after` (returns a cancel thunk),
   `set-event-wrapper!` (an application wraps every event, timer and tick: Rackmac runs them as commands).
 - The clipboard elements copy to (`current-clipboard`, `input.rkt`) is the backend's once the driver has started it, and

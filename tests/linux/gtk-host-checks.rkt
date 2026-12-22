@@ -91,6 +91,18 @@
      (run 100)
      (check-false (memq find (open-windows gtk-backend))))
 
+   (test-case "a window gets another size, also one that the person cannot resize (#300)"
+     (for ([resizable? '(#t #f)])
+       (define w (open-native-window gtk-backend (column #:align 'start (column #:width 260 #:height 90)) #:width 300 #:height 200
+                                     #:resizable? resizable? #:theme light-theme))
+       (define (size) (run 500) (list (root-width (native-window-root w)) (root-height (native-window-root w))))
+       (run 300)
+       (native-window-resize! w 360 240)
+       (check-equal? (size) '(360 240))
+       (native-window-resize! w #f #f)
+       (check-equal? (size) '(260 90))
+       (native-window-close! w)))
+
    (test-case "a window draws Rally's tree at the window's size and scale"
      (check-true (pair? (native-window-frame-times nw)) "a frame was presented")
      (check-true (> (rect-w (element-bounds ok)) 0))

@@ -37,7 +37,7 @@
   (with-notepad (w #f)
     (check-equal? (title-of w) "Untitled")
     (type! w "ab") (turns)
-    (check-equal? (title-of w) "Untitled \u2022")
+    (check-equal? (title-of w) "\u2022 Untitled")
     (check-true (says? w "Line 1, column 3"))
     (press! w '(meta #\z)) (turns)
     (check-equal? (title-of w) "Untitled")))
@@ -107,7 +107,7 @@
     (type! w "mine")
     (choosing (build-path dir "nowhere" "x.txt") (lambda () (answering "OK" (lambda () (press! w '(meta #\s)) (turns)))))
     (check-equal? asked '("The text was not saved."))
-    (check-equal? (title-of w) "Untitled \u2022")
+    (check-equal? (title-of w) "\u2022 Untitled")
     (check-equal? (contents w) "mine")))
 
 (test-case "Find goes round, both ways, and Escape goes back to the text"

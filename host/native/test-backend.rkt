@@ -11,6 +11,7 @@
 ;;            (control 'close! h)     the person closes h (its close box): queue host-close
 ;;            (control 'title h)      (control 'accessibility h) the updates the bridge was handed
 ;;            (control 'fullscreen h) the index of the screen h fills, or #f
+;;            (control 'edited? h)  (control 'file h)     what it says of its document
 ;;            (control 'cursor h)     the pointer's shape over h
 ;;            (control 'options h)    the window-options it was opened with
 ;;            (control 'move! h x y [screen])  the person moves it: its corner in a display, the one it is in by default
@@ -18,6 +19,7 @@
 ;;            (control 'front)        the window that was opened, or brought to the front, last and is open still
 ;;   A window has no frame, and one with no place opens in the middle of the first display. 'resize! keeps to the
 ;;   smallest size, as a person's resizing does.
+;;   #:edited-mark?: whether it has a mark of its own for unsaved changes (default #f, so the title has it)
 ;;   #:screens: the displays (screens answers them); default one 1440 x 900 display
 ;;   current-file-choice: what a file dialog answers, a procedure
 ;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
@@ -28,18 +30,20 @@
 (provide current-file-choice current-choice-answer
          (contract-out
           [make-test-backend (->* () (#:scale (and/c real? positive?) #:appearance (or/c 'light 'dark)
-                                  #:accessibility? boolean? #:screens (listof host-screen?))
+                                  #:accessibility? boolean? #:screens (listof host-screen?) #:edited-mark? boolean?)
                                   (values backend? procedure?))]))
 
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
               [updates #:mutable] [closed? #:mutable] [fullscreen #:mutable] [restore #:mutable] [cursor #:mutable]
-              options [x #:mutable] [y #:mutable] [screen #:mutable] [maximized? #:mutable]) #:transparent)
+              options [x #:mutable] [y #:mutable] [screen #:mutable] [maximized? #:mutable]
+              [edited? #:auto #:mutable] [file #:auto #:mutable]) #:transparent)
 
 ;; The newest records only, so a long test holds no growing history.
 (define (keep-recent l) (if (> (length l) 64) (take l 64) l))
 
 (define (make-test-backend #:scale [scale0 1] #:appearance [mode 'light] #:accessibility? [a11y? #t]
-                           #:screens [screens (list (host-screen 0 0 1440 900 scale0 (rect 0 0 1440 900)))])
+                           #:screens [screens (list (host-screen 0 0 1440 900 scale0 (rect 0 0 1440 900)))]
+                           #:edited-mark? [mark? #f])
   (define queue '())
   (define sema (make-semaphore 0))
   (define wins '())
@@ -115,7 +119,17 @@
                (placement (rect (host-screen-x s) (host-screen-y s) (host-screen-w s) (host-screen-h s))
                           (twin-x t) (twin-y t) (car size) (cdr size)
                           (cond [(twin-fullscreen t) 'fullscreen] [(twin-maximized? t) 'maximized] [else 'normal])))
-             (lambda (t) (set! order (cons t (remq t order))) (post! (host-focus t #t)))))
+             (lambda (t) (set! order (cons t (remq t order))) (post! (host-focus t #t)))
+             (and mark? set-twin-edited?!)
+             set-twin-file!
+             ;; the corner stays where the window has room
+             (lambda (t w h)
+               (define o (twin-options t))
+               (define-values (x y w1 h1)
+                 (fit-window (twin-x t) (twin-y t) w h (host-screen-work (list-ref screens (twin-screen t)))
+                             #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)))
+               (set-twin-x! t x) (set-twin-y! t y) (set-twin-w! t w1) (set-twin-h! t h1)
+               (post! (host-resize t w1 h1 (twin-scale t))))))
   (define (control msg . args)
     (case msg
       [(post!) (post! (car args))]
@@ -123,6 +137,8 @@
       [(windows) (filter (lambda (t) (not (twin-closed? t))) wins)]
       [(presents) (twin-presents (car args))]
       [(title) (twin-title (car args))]
+      [(edited?) (twin-edited? (car args))]
+      [(file) (twin-file (car args))]
       [(fullscreen) (twin-fullscreen (car args))]
       [(cursor) (twin-cursor (car args))]
       [(options) (twin-options (car args))]

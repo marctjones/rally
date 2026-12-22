@@ -17,7 +17,7 @@
 (provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
          window-present-path window-accessibility window-closed? window-cursor window-refresh)
 
-(import-class NSObject NSView NSWindow NSArray NSTrackingArea NSPasteboard NSEvent NSScreen NSCursor NSRunLoop)
+(import-class NSObject NSView NSWindow NSArray NSTrackingArea NSPasteboard NSEvent NSScreen NSCursor NSRunLoop NSURL)
 
 ;; ---- a window's state -----------------------------------------------------------------------------
 
@@ -246,7 +246,9 @@
         (define w (owner-of self))
         (when (and w (window-sent? w))
           (set-window-sent?! w #f)
-          (tellv self setFrame: #:type _NSRect (window-normal w) display: #:type _BOOL #t)))]
+          (tellv self setFrame: #:type _NSRect (window-normal w) display: #:type _BOOL #t))
+        ;; it is out of full screen only now, after the last of its new sizes was told
+        (when w (define-values (vw vh) (size-of w)) (queue-event! (host-resize w vw vh (scale-of w)))))]
   [-a _void (windowDidBecomeKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (queue-event! (host-focus w #t)))))]
   [-a _void (windowDidResignKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (queue-event! (host-focus w #f)))))])
 
@@ -308,6 +310,20 @@
 (define NSWindowAbove 1)
 (define (bring-forward! nswin)
   (if no-activate? (tellv nswin orderFrontRegardless) (tellv nswin makeKeyAndOrderFront: #f)))
+;; Its frame's corner stays, unless the window would leave the display's work area.
+(define (resize! w cw ch)
+  (unless (window-closed? w)
+    (with-autorelease
+      (define nswin (window-ns-window w))
+      (define p (window-place w))
+      (define least (tell #:type _NSSize nswin contentMinSize))
+      (define all (ns-screens))
+      (define i (for/first ([sc (in-list all)] [i (in-naturals)]
+                            #:when (let-values ([(x y) (screen-corner sc (car all))])
+                                     (and (= x (rect-x (placement-screen p))) (= y (rect-y (placement-screen p))))))
+                  i))
+      (place! nswin (make-window-options "" cw ch #:x (placement-x p) #:y (placement-y p) #:screen (or i 0)
+                                         #:min-width (NSSize-width least) #:min-height (NSSize-height least))))))
 (define (to-front! w)
   (unless (window-closed? w) (with-autorelease (bring-forward! (window-ns-window w)))))
 
@@ -558,4 +574,10 @@
            screens set-fullscreen! set-cursor!
            ;; the system answers at once
            (lambda (on-text) (on-text (clipboard-text)))
-           window-place to-front!))
+           window-place to-front!
+           ;; the dot in the close box, and the file's icon beside the title
+           (lambda (w on?) (with-autorelease (tellv (window-ns-window w) setDocumentEdited: #:type _BOOL on?)))
+           (lambda (w path)
+             (with-autorelease
+               (tellv (window-ns-window w) setRepresentedURL: (and path (tell NSURL fileURLWithPath: #:type _NSString path)))))
+           resize!))
