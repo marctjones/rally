@@ -57,6 +57,17 @@ fn color(v: f64) -> Color { Color::new(v as u32) }
 fn point(x: f64, y: f64) -> Point { Point::new(x as f32, y as f32) }
 fn linear() -> SamplingOptions { SamplingOptions::from(FilterMode::Linear) }
 
+/// A paint of one colour, with smooth edges. On Windows and Linux Skia has a second, older way to draw on BGRA pixels, which rounds
+/// a smooth edge's pixels one way in pairs and another in runs, so a part painted again would differ from the whole by a shade. A
+/// paint that asks for dither is never drawn that way, and one colour is not dithered.
+fn solid(ink: Color) -> Paint {
+    let mut p = Paint::default();
+    p.set_anti_alias(true);
+    p.set_color(ink);
+    p.set_dither(cfg!(not(target_os = "macos")));
+    p
+}
+
 /// Reads words; None past the end.
 struct Reader<'a> { ops: &'a [f64], at: usize }
 impl<'a> Reader<'a> {
@@ -64,17 +75,17 @@ impl<'a> Reader<'a> {
     fn f(&mut self) -> Option<f32> { self.n().map(|v| v as f32) }
     fn take(&mut self, n: usize) -> Option<&'a [f64]> { let r = self.ops.get(self.at..self.at.checked_add(n)?)?; self.at += n; Some(r) }
     fn paint(&mut self) -> Option<Paint> {
+        let kind = self.n()? as i32;
+        let at = match kind { 0 => return Some(solid(color(self.n()?))), 1 => self.take(4)?, 2 => self.take(3)?, _ => return None };
         let mut p = Paint::default();
         p.set_anti_alias(true);
-        let kind = self.n()? as i32;
-        let at = match kind { 0 => { p.set_color(color(self.n()?)); return Some(p) } 1 => self.take(4)?, 2 => self.take(3)?, _ => return None };
         let n = self.n()? as usize;
         let stops = self.take(n.checked_mul(2)?)?;
         let (ps, cs): (Vec<f32>, Vec<Color>) = stops.chunks_exact(2).map(|s| (s[0] as f32, color(s[1]))).unzip();
         #[allow(deprecated)]
         let sh = if kind == 1 { Shader::linear_gradient((point(at[0], at[1]), point(at[2], at[3])), cs.as_slice(), ps.as_slice(), TileMode::Clamp, None, None) }
                  else { Shader::radial_gradient(point(at[0], at[1]), at[2] as f32, cs.as_slice(), ps.as_slice(), TileMode::Clamp, None, None) };
-        match sh { Some(sh) => { p.set_shader(sh); } None => { p.set_color(*cs.last()?); } }   // a gradient of no length
+        match sh { Some(sh) => { p.set_shader(sh); } None => { p = solid(*cs.last()?); } }   // a gradient of no length
         Some(p)
     }
     fn stroke(&mut self) -> Option<Paint> { let mut p = self.paint()?; p.set_style(PaintStyle::Stroke); p.set_stroke_width(self.f()?); Some(p) }
@@ -210,8 +221,7 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRec
                 let t = s.texts.get_mut(&(o[0] as u32))?;
                 let only = if o[1] < 0.0 { None } else { Some(o[1] as usize) };
                 let (x, y) = match only { None => (o[2], o[3]), Some(l) => { let (left, base) = t.origin(l)?; (o[2] - left, o[3] - base) } };
-                let mut p = Paint::default();
-                p.set_anti_alias(true);
+                let mut p = solid(color(o[4]));
                 for piece in t.pieces().iter().filter(|p| only.is_none_or(|l| p.line == l)) {
                     p.set_color(piece.ink.map(Color::new).unwrap_or(color(o[4])));
                     match &piece.mark {
@@ -222,9 +232,7 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRec
             }
             8 => {
                 let o = r.take(10)?;
-                let mut p = Paint::default();
-                p.set_anti_alias(true);
-                p.set_color(color(o[0]));
+                let mut p = solid(color(o[0]));
                 if o[3] > 0.0 { p.set_mask_filter(MaskFilter::blur(BlurStyle::Normal, o[3] as f32 / 2.0, None)); }
                 let b = rect(&o[5..9]).with_offset(point(o[1], o[2])).with_outset((o[4] as f32, o[4] as f32));
                 let q = if o[9] > 0.0 { (o[9] + o[4]).max(0.0) as f32 } else { 0.0 };

@@ -513,7 +513,8 @@ mode ends with the clip or translation it was set in. Text that a clip cuts is d
 part copied, because Cairo holds a cut line to extents that leave out the letters' faintest pixels on macOS. And
 `root-paint!` lays the ground of each damaged rectangle as it paints it, since two may overlap. Skia reckons a
 smoothed edge from where the clip's bounds cut the shape, so on pixels in memory `native/rally-skia/src/frame.rs` holds the clip
-itself: it lays it round one drawing at a time, as a region with the bounds of the whole canvas. What is left is a shade in a slanted
+itself: it lays it round one drawing at a time, as a region with the bounds of the whole canvas. Its paints of one colour ask for
+dither, which keeps Skia from the older way of drawing it has on Windows and Linux, where an edge is rounded otherwise in runs than in pairs. What is left is a shade in a slanted
 edge's pixels at the clip on Cairo, and 1 of 255 in a pixel, seldom, of a picture that is turned or scaled.
 
 An element that does not clip shows children that its layout put past its edge. `layout.rkt` keeps which those are
