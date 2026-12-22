@@ -433,7 +433,9 @@
     [(pointer-move)
      (define i (row-at el (event-x e) (event-y e)))
      (cond
-       [(menu? el) (when (enabled-row? el i) (select-index! el i))]
+       ;; a menu may hold its selection while the pointer is on its way to an open submenu
+       [(menu? el) (unless (let ([hold (property el 'select-hold)]) (and hold (hold i (event-x e) (event-y e))))
+                     (when (enabled-row? el i) (select-index! el i)))]
        [(not (eqv? i (hash-ref (element-data el) 'hover #f)))
         (hash-set! (element-data el) 'hover i) (invalidate! el '(paint))])
      #f]
@@ -525,6 +527,9 @@
                          [columns #f measure paint #:contract (or/c #f (listof (list/c string? (or/c #f (>/c 0)))))]
                          [empty #f paint #:contract (or/c #f string?)]
                          [on-select #f #:contract (callback/c 1)]
+                         ;; the 'menu role: asked at each pointer move with the row (or #f) and the place; a
+                         ;; true answer leaves the selection where it is
+                         [select-hold #f #:contract (or/c #f (procedure-arity-includes/c 3))]
                          [on-activate #f #:contract (callback/c 1)]
                          [on-expand #f #:contract (callback/c 2)]
                          [activate-on 'double #:contract (or/c 'double 'click)]))

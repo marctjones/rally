@@ -182,10 +182,63 @@
 ;; The highlight moved to entry i: its submenu shows, and any other goes. A menu the pointer has come into
 ;; takes the keys.
 (define (highlighted! el i)
+  (aim-clear! el)   ; a key or the pointer chose: nothing waits
   (show-submenu! el i)
   (define r (root-of el))
   (when (and r (hash-ref (element-data el) 'menu-parent #f) (not (eq? (root-focused r) el)))
     (root-focus! r el)))
+
+;; ---- the pointer on its way to a submenu (#197) -----------------------------------------------------------
+;; A straight line from a submenu's row to an item lower in the submenu crosses the rows below it. So while a
+;; submenu is open, a move that heads for it leaves the highlight where it is: one that lands inside the
+;; triangle from the pointer's last place to the two corners of the submenu's near edge. The row under the
+;; pointer is taken up after aim-delay ms without the pointer reaching the submenu.
+;; element-data: 'menu-aim, the pointer's last place as (cons x y); 'menu-aim-row, the row held back.
+
+(define aim-delay 300)
+(define aim-slop 4)   ; the triangle reaches this far above and below the submenu
+
+(define (inside-triangle? px py ax ay bx by cx cy)
+  (define (side x1 y1 x2 y2) (- (* (- px x2) (- y1 y2)) (* (- x1 x2) (- py y2))))
+  (define d1 (side ax ay bx by)) (define d2 (side bx by cx cy)) (define d3 (side cx cy ax ay))
+  (not (and (or (< d1 0) (< d2 0) (< d3 0)) (or (> d1 0) (> d2 0) (> d3 0)))))
+
+;; Nothing is held back any more.
+(define (aim-clear! el)
+  (when (hash-ref (element-data el) 'menu-aim-row #f)
+    (hash-remove! (element-data el) 'menu-aim-row)
+    (element-wake! el 0 #f)))
+
+;; list-view's select-hold: the pointer moved to (x, y) in el, over row i or none. #t: leave the highlight.
+(define (aim-hold? el i x y)
+  (define last (hash-ref (element-data el) 'menu-aim #f))
+  (hash-set! (element-data el) 'menu-aim (cons x y))
+  ;; the pointer is in this menu, so its opener holds nothing back for it
+  (define parent (hash-ref (element-data el) 'menu-parent #f))
+  (when parent (aim-clear! parent))
+  (define open (open-sub el))
+  (define heading?
+    (and open last i (not (= i (car open)))
+         (let* ([mine (element-absolute-bounds el)] [its (element-absolute-bounds (cdr open))]
+                ;; the submenu's near edge, in el's coordinates
+                [edge (- (if (>= (rect-x its) (+ (rect-x mine) (/ (rect-w mine) 2))) (rect-x its) (rect-right its))
+                         (rect-x mine))]
+                [top (- (rect-y its) (rect-y mine) aim-slop)]
+                [bottom (+ (- (rect-bottom its) (rect-y mine)) aim-slop)])
+           (and (not (and (= x (car last)) (= y (cdr last))))
+                (inside-triangle? x y (car last) (cdr last) edge top edge bottom)))))
+  (cond
+    [heading?
+     (hash-set! (element-data el) 'menu-aim-row i)
+     (element-wake! el aim-delay
+                    (lambda (now)
+                      (define row (hash-ref (element-data el) 'menu-aim-row #f))
+                      (hash-remove! (element-data el) 'menu-aim-row)
+                      (when row (void (list-view-select! el row)))))
+     #t]
+    ;; the pointer has not moved: what was held stays held
+    [(and last (= x (car last)) (= y (cdr last))) (and (hash-ref (element-data el) 'menu-aim-row #f) #t)]
+    [else (aim-clear! el) #f]))
 
 ;; Runs entry i, as a click on it does: a submenu is gone into; for a command the menus close, each with its
 ;; on-close, and then the action runs.
@@ -237,6 +290,7 @@
   (hash-set! (element-data el) 'menu-entries entries)
   (hash-set! (element-data el) 'menu-on-close on-close)
   (hash-set! (element-data el) 'menu-keys keys)
+  (set-property! el 'select-hold (lambda (i x y) (aim-hold? el i x y)))
   (bind-keys! el)
   el)
 

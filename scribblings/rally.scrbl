@@ -1620,7 +1620,9 @@ bar's @racket[menu-command], @racket['separator], or a submenu whose entries are
                        [#:enabled? enabled? any/c #t])
          bar-submenu*?]{A submenu: a row that shows a menu of its own beside it while it is highlighted. Right,
 Return, Space, its mnemonic or a click goes into that menu; Left or Escape comes back out, one level. A command
-chosen at any depth closes every menu, as does a press outside them. Submenus nest. One that is not
+chosen at any depth closes every menu, as does a press outside them. A pointer that moves from the row toward
+the submenu keeps it open while it crosses the rows below; a row it stops on is taken up after 300 milliseconds.
+Submenus nest. One that is not
 @racket[enabled?] shows and does not open. @racket[bar-submenu], from @racketmodname[rally/menu-bar], makes the
 same value from actions and commands, so a menu bar's list serves a context menu.}
 @defproc[(menu-open-submenu [m menu?]) (or/c #f menu?)]{The submenu showing beside @racket[m] now.}
