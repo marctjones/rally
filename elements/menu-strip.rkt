@@ -60,9 +60,17 @@
 (define (titles el) (map (lambda (m) (menu-label-text (bar-menu*-label m))) (menus el)))
 (define (mnemonics el) (assign-mnemonics (map bar-menu*-label (menus el))))
 
+;; What the element that had the focus before the bar took it does with the editing commands now. Kept while a
+;; menu is open, when the focus is the menu's.
+(define (edits-now el)
+  (define r (root-of el))
+  (or (data el 'edits)
+      (if r (root-edits r #:from (data el 'return-focus)) (hasheq))))
+
 ;; The menu's entries for controls/menu.rkt: labels keep their marks (the menu shows them without),
 ;; shortcuts become text in the system's terms.
 (define (entries-of el i)
+  (define edits (edits-now el))
   (define os (property el 'os))
   (let entries ([items (bar-menu*-items (list-ref (menus el) i))])
     (for/list ([c (in-list items)])
@@ -71,7 +79,7 @@
         [(bar-submenu*? c) (struct-copy bar-submenu* c [items (entries (bar-submenu*-items c))])]
         [else
          (menu-item (menu-command*-label c) (menu-command*-action c)
-                    #:enabled? (menu-command*-enabled? c)
+                    #:enabled? (menu-command-ready? c edits)
                     #:shortcut (let ([s (menu-command*-shortcut c)]) (and s (shortcut->string s #:os os)))
                     #:check (menu-command-check c)
                     #:icon (menu-command*-icon c))]))))
@@ -116,6 +124,7 @@
   (define p (data el 'popup)) (define m (data el 'menu)) (define r (root-of el))
   (data! el 'open #f) (data! el 'popup #f) (data! el 'menu #f)
   (when m (menu-close-submenu! m))
+  (data! el 'edits #f)
   (when (and r m (memq m (root-overlays r))) (root-close-overlay! r m))
   (when (and p (memq p (element-children el))) (remove-child! el p))
   (changed! el))
@@ -123,6 +132,7 @@
 (define (open-menu! el i #:keyboard? keyboard?)
   (close-menu! el)
   (define n (length (menus el)))
+  (define edits (edits-now el))
   (define m (menu (entries-of el i)
                   #:on-close (lambda () (ran! el))
                   #:keys (hash 'left (lambda () (step! el -1)) 'right (lambda () (step! el 1)))))
@@ -134,6 +144,7 @@
     (set-property! m 'selected first-on))
   (define p (popup #:open? #t #:anchor (menu-strip-title-rect el i) #:placement 'below m))
   (set-property! p 'on-dismiss (lambda () (dismissed! el p)))
+  (data! el 'edits edits)
   (data! el 'open i) (data! el 'popup p) (data! el 'menu m)
   (when (data el 'active) (data! el 'active i))
   (append-child! el p)

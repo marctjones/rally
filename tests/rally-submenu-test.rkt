@@ -354,3 +354,23 @@
   (signal-set! on #t)
   (menu-set-entries! m given)
   (check-eq? (check-of m) 'on))
+
+(test-case "an editing command inside a submenu is greyed when the focused element has nothing for it (#193)"
+  (define copy (action 'copy "Copy" #:edit 'copy #:keys '((meta #\c)) #:run void))
+  (define all (action 'select-all "Select All" #:edit 'select-all #:run void))
+  ;; the data, for a host
+  (define ready (menu-bar-ready (menu-bar-commands (menu-bar (bar-menu "Edit" (bar-submenu "More" copy all))))
+                                (hasheq 'copy #f 'select-all #t)))
+  (check-equal? (map menu-command*-enabled? (bar-items-commands (bar-menu*-items (car (menu-bar*-menus ready)))))
+                '(#f #t))
+  ;; a context menu: nothing is selected in the field, so Copy has nothing to do
+  (define field (text-field "words" #:context-menu (list (bar-submenu "More" copy all))))
+  (define hl (make-headless (column #:padding 8 field) #:width 600 #:height 400 #:theme light-theme))
+  (define r (headless-root hl))
+  (root-focus! r field)
+  (headless-frame! hl)
+  (define b (element-absolute-bounds field))
+  (headless-right-click! hl (+ (rect-x b) 10) (+ (rect-y b) 10)) (headless-frame! hl)
+  (define m (last (root-overlays r)))
+  (key! hl 'down)
+  (check-equal? (map menu-item-enabled? (menu-entries (menu-open-submenu m))) '(#f #t)))

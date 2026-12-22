@@ -12,8 +12,9 @@
 ;; of either is taken as its items, so one list of actions makes a toolbar, a menu and a context menu:
 ;; (toolbar (list save menu-separator close)). The button shows the action's icon, with its title as the
 ;; name and tooltip, or the title when it has no icon; an action that is on or off (#:checked?) is a toggle
-;; that shows its state, and pressing it runs the action, which is what changes the state. A submenu
-;; (bar-submenu, menu-submenu) in the list is a button with its title that opens its menu below it.
+;; that shows its state, and pressing it runs the action, which is what changes the state. A press leaves the focus
+;; where it is, so a toolbar's Copy copies from the text field the person is in. A submenu (bar-submenu,
+;; menu-submenu) in the list is a button with its title that opens its menu below it.
 ;;
 ;; It accepts every keyword of a stack. The element style 'toolbar styles its band (part 'band: the
 ;; background and the line on its edge) and 'toolbar-separator the divider between groups.
@@ -64,10 +65,10 @@
   (define check (action-checked? a))
   (define on (cond [(eq? check 'none) #f] [(signal? check) check] [else (signal check)]))
   (define icon (action-icon a))
-  (cond [(and icon on) (icon-button icon #:action a #:toggle? #t #:checked? on)]
-        [icon (icon-button icon #:action a)]
-        [on (button #:action a #:style-class 'subtle #:min-width 0 #:toggle? #t #:checked? on #:role 'toggle-button)]
-        [else (button #:action a #:style-class 'subtle #:min-width 0)]))
+  (cond [(and icon on) (icon-button icon #:action a #:focus-on-press? #f #:toggle? #t #:checked? on)]
+        [icon (icon-button icon #:action a #:focus-on-press? #f)]
+        [on (button #:action a #:focus-on-press? #f #:style-class 'subtle #:min-width 0 #:toggle? #t #:checked? on #:role 'toggle-button)]
+        [else (button #:action a #:focus-on-press? #f #:style-class 'subtle #:min-width 0)]))
 (define (toolbar? v) (and (stack? v) (eq? (property v 'style) 'toolbar)))
 
 ;; A thin divider between groups of a toolbar; decorative.

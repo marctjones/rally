@@ -266,3 +266,77 @@
   (root-focus! r field)
   (root-perform! r (action 'cut "Cut" #:edit 'cut #:run void))
   (check-equal? (text-field-value field) "word"))
+
+;; ---- which editing commands have something to do (#193) ----------------------------------------------
+
+(define (enabled-in entries) (for/list ([e (in-list entries)] #:when (and (menu-item? e) (menu-item-enabled? e))) (menu-item-label e)))
+
+(test-case "a drawn menu shows the editing commands that the focused element has something to do for"
+  (define field (text-field "word")) (define other (button "Other"))
+  (define f (menu-bar-frame (column field other) #:os 'unix
+                            #:bar (menu-bar (bar-menu "File" save) (bar-menu "Edit" (edit-actions #:enabled? #f)))))
+  (define hl (make-headless f #:width 400 #:height 300 #:theme light-theme))
+  (define r (headless-root hl))
+  (define strip (menu-bar-frame-strip f))
+  (define (shown)       ; opened with the keyboard, from the menu beside it, then closed
+    (headless-key! hl 'f10) (headless-key! hl 'down) (headless-key! hl 'right) (headless-frame! hl)
+    (begin0 (enabled-in (menu-entries (menu-strip-open-menu strip)))
+            (headless-key! hl 'escape) (headless-key! hl 'escape) (headless-frame! hl)))
+  (root-focus! r field) (headless-frame! hl)
+  (check-equal? (shown) '("Paste" "Select All") "nothing is selected and nothing was typed")
+  (check-eq? (root-focused r) field)
+  (text-field-select-all! field)
+  (check-equal? (shown) '("Copy" "Cut" "Paste" "Select All"))
+  (headless-key! hl #\a) (headless-frame! hl)
+  (check-equal? (shown) '("Paste" "Select All" "Undo"))
+  ;; with the pointer, the focus still in the field
+  (text-field-select-all! field) (headless-frame! hl)
+  (define a (element-absolute-bounds strip)) (define t (menu-strip-title-rect strip 1))
+  (headless-click! hl (+ (rect-x a) (rect-x t) 4) (+ (rect-y a) (rect-y t) 4)) (headless-frame! hl)
+  (check-equal? (enabled-in (menu-entries (menu-strip-open-menu strip))) '("Copy" "Cut" "Paste" "Select All" "Undo"))
+  (headless-key! hl 'escape) (headless-frame! hl)
+  (root-focus! r other) (headless-frame! hl)
+  (check-equal? (shown) '() "no element takes them, and the application's own are not enabled"))
+
+(test-case "a context menu does, for the element it opened at; a read-only text is only copied"
+  (define tv (text-view (text-document "some text") #:read-only? #t #:height 60 #:context-menu (edit-actions)))
+  (define hl (make-headless (column tv) #:width 300 #:height 100 #:theme light-theme))
+  (define r (headless-root hl))
+  (define (shown)
+    (define-values (x y) (center tv))
+    (root-pointer! r 'pointer-down x y #:button 'right) (headless-frame! hl)
+    (begin0 (enabled-in (menu-entries (car (root-overlays r))))
+            (headless-key! hl 'escape) (headless-frame! hl)))
+  (headless-frame! hl)
+  (text-view-select! tv 0 0)
+  (check-equal? (shown) '("Select All"))
+  (text-view-select! tv 0 4)
+  (check-true (hash-ref (root-edits r #:from tv) 'copy)))
+
+(test-case "a grid takes Select All, and the rest while it edits a cell"
+  (define gv (grid-view #:source (grid-source #:rows (lambda () 2) #:columns (lambda () 2) #:cell (lambda (r c) (format "~a~a" r c)))
+                        #:on-edit void))
+  (define hl (make-headless gv #:width 300 #:height 100 #:theme light-theme))
+  (define r (headless-root hl))
+  (root-focus! r gv) (headless-frame! hl)
+  (check-equal? (root-edits r) (hasheq 'select-all #t))
+  (headless-key! hl 'enter)
+  (check-equal? (hash-ref (root-edits r) 'paste) #t)
+  (check-equal? (hash-ref (root-edits r) 'copy) #f))
+
+(test-case "a toolbar's Copy copies from the focused field, which keeps the focus"
+  (call-with-clipboard
+   (lambda ()
+     (set! ran '())
+     (define field (text-field "word"))
+     (define bar (toolbar (take (edit-actions #:enabled? #f) 1) (button "Plain")))
+     (define hl (make-headless (column field bar) #:width 300 #:height 100 #:theme light-theme))
+     (define r (headless-root hl))
+     (root-focus! r field) (text-field-select-all! field) (headless-frame! hl)
+     (define-values (x y) (center (first (element-children bar))))
+     (headless-click! hl x y) (headless-frame! hl)
+     (check-equal? (list ((current-clipboard)) ran) '("word" ()))
+     (check-eq? (root-focused r) field)
+     (define-values (x2 y2) (center (second (element-children bar))))
+     (headless-click! hl x2 y2)
+     (check-eq? (root-focused r) (second (element-children bar)) "a button of the program's own takes it, as anywhere"))))

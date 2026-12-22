@@ -87,6 +87,8 @@
 ;; a label is measured and drawn without them, and reading them costs as much again as the shaping (#173).
 (struct layout-line (from to x top width height baseline clusters*) #:constructor-name make-layout-line #:omit-define-syntaxes)
 (define (layout-line-clusters ln) (force (layout-line-clusters* ln)))
+;; A line of a text-layout. in-order?*: a promise of whether its clusters, from left to right, are in the text's order.
+(struct cut-line (in-order?*) #:super struct:layout-line)
 ;; shape: runs, wrap width, direction, indent and whether the runs share one ink, to whether the paragraph is right to
 ;; left, its lines and a handle. A handle does not hold a shared ink, so that one serves a label in every colour.
 ;; draw: a surface, the handle, a line's index or #f for all, a place, and the shared ink or #f.
@@ -104,8 +106,11 @@
   (define ink (shared-ink runs))
   (define-values (rtl? lines handle) ((text-shaper-shape shaper) runs width direction indent (and ink #t)))
   (define cut (for/list ([ln (in-list lines)])
-                (make-layout-line (layout-line-from ln) (layout-line-to ln) (layout-line-x ln) (layout-line-top ln) (layout-line-width ln)
-                                  (layout-line-height ln) (layout-line-baseline ln) (delay (by-grapheme text ln)))))
+                (define clusters (delay (by-grapheme text ln)))
+                (cut-line (layout-line-from ln) (layout-line-to ln) (layout-line-x ln) (layout-line-top ln) (layout-line-width ln)
+                          (layout-line-height ln) (layout-line-baseline ln) clusters
+                          (delay (let ([cs (force clusters)])
+                                   (for/and ([c (in-vector cs)] [next (in-vector cs 1)]) (<= (cluster-to c) (cluster-from next))))))))
   (text-layout text cut rtl?
                (for/fold ([w 0]) ([ln (in-list cut)]) (max w (+ (layout-line-x ln) (layout-line-width ln))))
                (for/fold ([h 0]) ([ln (in-list cut)]) (max h (+ (layout-line-top ln) (layout-line-height ln))))
@@ -253,12 +258,24 @@
      (define c (or (for/first ([c (in-vector cs)] #:when (< x (+ (cluster-x c) (cluster-w c)))) c) (vector-ref cs (sub1 n))))
      (side-of c (if (< x (+ (cluster-x c) (/ (cluster-w c) 2))) 'left 'right))]))
 
+;; The line's clusters, from the left, but for those at its start that end at from or before. In a line whose clusters
+;; are in the text's order they are found by halving: a row with many styles asks once for each.
+(define (clusters-from ln from)
+  (define cs (layout-line-clusters ln))
+  (in-vector cs (if (force (cut-line-in-order?* ln))
+                    (let loop ([low 0] [high (vector-length cs)])
+                      (define middle (quotient (+ low high) 2))
+                      (cond [(= low high) low]
+                            [(> (cluster-to (vector-ref cs middle)) from) (loop low middle)]
+                            [else (loop (add1 middle) high)]))
+                    0)))
 (define (text-layout-selection l from0 to0)
   (define from (min from0 to0)) (define to (max from0 to0))
   (append*
    (for/list ([ln (in-list (text-layout-lines l))])
      (define spans   ; from left to right, neighbours joined, the last one first
-       (for/fold ([out '()]) ([c (in-vector (layout-line-clusters ln))]
+       (for/fold ([out '()]) ([c (clusters-from ln from)]
+                              #:break (and (force (cut-line-in-order?* ln)) (>= (cluster-from c) to))
                               #:when (and (< (cluster-from c) to) (> (cluster-to c) from)))
          (define a (cluster-x c)) (define b (+ a (cluster-w c)))
          (if (and (pair? out) (<= (- a (cdar out)) 0.01))

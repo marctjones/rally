@@ -133,8 +133,8 @@ with the title as the button's name, and before the title in a menu Rally draws.
 A standard editing command says which one it is with @racket[edit]. Chosen from a menu, or by its shortcut in the
 menu bar, it goes first to the element with the focus: Copy copies from the text field the person is in, and
 @racket[run] is for when no element there takes it. In a context menu the element is the one the menu opened at.
-A menu shows such a command as one that can be chosen even while @racket[enabled?] is false, because the element
-with the focus may take it.
+A menu shows such a command as enabled while that element has something for it to do, so Copy is grey until something is
+selected. @racket[enabled?] says so only when no element takes the command.
 
 Two actions are @racket[equal?] when their fields are, with @racket[run] and an @racket[enabled?]
 signal compared by identity.}
@@ -149,8 +149,12 @@ signal compared by identity.}
 plain command. Inside a computed signal it follows the action's signal.}
 @defproc[(action-icon [a action?]) (or/c #f icon-name?)]{}
 @defproc[(action-edit [a action?]) (or/c #f edit/c)]{}
-@defproc[(action-offered? [a action?]) boolean?]{Whether a menu lets the person choose it now: while it is enabled,
-and always for an editing command.}
+@defproc[(action-offered? [a action?]) boolean?]{Whether its shortcut in a menu bar, or its button, may run it now: while
+it is enabled, and always for an editing command.}
+@defproc[(action-ready? [a action?] [edits edits/c]) boolean?]{Whether a menu shows it as enabled, where the elements take
+@racket[edits].}
+@defthing[edits/c flat-contract? #:value (hash/c edit/c boolean? #:immutable #t)]{The editing commands that an element
+takes, each with whether there is anything for it to do now.}
 @defthing[edit/c flat-contract? #:value (or/c 'copy 'cut 'paste 'select-all 'undo 'redo)]{The standard editing commands.}
 @defthing[shortcut/c flat-contract?]{A key (a character or a symbol such as @racket['f5]), or a list
 of @racket['shift], @racket['control], @racket['alt] and @racket['meta] that ends in one.
@@ -253,7 +257,8 @@ layout or input, is defined with @racket[define-element]; do that when no compos
                             (code:line #:out-of-flow? #t)
                             (code:line #:relayout-boundary? #t) (code:line #:repaint-boundary? #t)
                             (code:line #:child-boundaries? #t)
-                            (code:line #:damage-differences? #t)])]{
+                            (code:line #:damage-differences? #t)
+                            (code:line #:edits (lambda (el) edits))])]{
 Defines the constructor @racket[name], the predicate @racketidfont{name?} and the descriptor
 @racketidfont{name-type}. An element that shows text or rows must give @racket[#:semantics].
 
@@ -268,6 +273,10 @@ style changes, after its layout runs, after @racket[(invalidate! el '(paint))], 
 an element above it runs. A painter may therefore draw from its element's properties, states and style
 and from those of the elements above it. When it draws from anything else (a child's state, a value kept
 outside the tree), the code that changes that must call @racket[invalidate!] on the element.
+
+@racket[#:edits] is for an element that edits text: the standard editing commands it takes, as an @racket[edits/c], by
+which menus show Copy, Undo and the like as enabled or grey. Its @racket[#:on-event] gets an @racket[edit-event] for each
+it is asked to do.
 
 @racket[#:damage-differences?] is for a painter that draws many parts, such as the rows of a text. When the
 element is marked for paint, Rally runs the painter, compares what it draws with what it drew last, and repaints
@@ -805,12 +814,15 @@ when the drawing shows that itself.}
                  [#:toggle? toggle? boolean? #f]
                  [#:checked? checked? (or/c boolean? signal?) #f]
                  [#:on-change on-change (or/c #f (-> boolean? any)) #f]
+                 [#:focus-on-press? focus-on-press? boolean? #t]
                  [content (or/c #f string? signal? element?)] ...)
          element?]{Something a person presses with a click, Space or Return. Its content is any
 elements; a string, or a signal of one, becomes text in the button's look. A toggle reports its
 new state through @racket[on-change]; given a signal for @racket[checked?] it shows the signal,
 so the caller stores the change. @racket[action] runs on every activation. Given an @tech{action},
-the button takes its title when it has no other content, and is enabled when the action is.}
+the button takes its title when it has no other content, and is enabled when the action is. A standard editing command
+(@racket[action]'s @racket[#:edit]) goes first to the element with the focus. A press on the button takes the focus there
+unless @racket[focus-on-press?] is @racket[#f].}
 
 @subsection{Text fields}
 @defmodule[rally/elements/text-field]
@@ -1665,6 +1677,9 @@ is now, for a host. Read inside a @racket[computed] signal, it follows the actio
 @racket['(meta #\o)] is Command-O on macOS and Control-O elsewhere. A command that is on or off is
 @racket[checkable?], so that it is a check item while it is off too; a checked one is checkable. A drawn menu
 shows @racket[icon]; the macOS menu bar does not.}
+@deftogether[(@defproc[(menu-command-ready? [c menu-command*?] [edits edits/c]) boolean?]
+              @defproc[(menu-bar-ready [bar menu-bar*?] [edits edits/c]) menu-bar*?])]{Whether a command has anything to
+do where the elements take @racket[edits], and a bar of commands with each enabled when it has.}
 @defproc[(menu-command-check [c menu-command*?]) (or/c #f 'off 'on)]{@racket[#f] for a plain command.}
 @defthing[menu-separator 'separator]{A line between groups of a menu.}
 @deftogether[(@defstruct*[menu-bar* ([menus (listof bar-menu*?)]) #:transparent]
@@ -1744,7 +1759,8 @@ assistive technology reads and which is its tooltip; given an @tech{action}, its
 controls, one stop in the Tab order; the arrow keys move along it. An @tech{action} becomes a button,
 @racket['separator] a line, and a list is spliced in, so a menu's list of actions makes a toolbar. The button
 shows the action's icon, named by its title, or the title when it has none. An action that is on or off is a
-toggle that shows the action's state; pressing it runs the action. A submenu (@racket[bar-submenu]) is a button
+toggle that shows the action's state; pressing it runs the action. A press on an action's button leaves the focus where it
+is, so a Copy button copies from the text field the person is in. A submenu (@racket[bar-submenu]) is a button
 with its title that opens its menu below it.}
 @defproc[(toolbar-separator [#:orientation orientation (or/c 'vertical 'horizontal) 'vertical])
          element?]{}

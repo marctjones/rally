@@ -849,6 +849,11 @@
   #:intrinsic intrinsic
   #:paint paint
   #:on-event on-event
+  #:edits (lambda (el)
+            (cond [(not (element-enabled? el)) (hasheq)]
+                  [(grid-view-editing? el) (field-edits (vector-ref (edit el) 2))]
+                  [(current el) (hasheq 'select-all #t)]
+                  [else (hasheq)]))
   #:focusable? #t
   #:role 'grid
   ;; 'select takes a key as the rows' nodes have them: '(cell r c), or '(row r) for the whole row

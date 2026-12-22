@@ -73,7 +73,7 @@
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base (for-syntax racket/base) "../menu-bar.rkt" (only-in "../element.rkt" element?)
          "../signal.rkt"
-         (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" light-theme dark-theme) (only-in "../root.rkt" root? root-element) "native/driver.rkt" "native/test-backend.rkt"
+         (only-in "../theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" light-theme dark-theme) (only-in "../root.rkt" root? root-element root-edits root-add-frame-hook!) "native/driver.rkt" "native/test-backend.rkt"
          (only-in "native/backend.rkt" backend-window-set-menu-bar! backend-appearance backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale)
@@ -239,7 +239,8 @@
   (define w (open-native-window (backend) (or frame tree) #:title title #:width width #:height height
                                 #:theme theme #:follow-appearance (or follow (and (not theme) (not (has-theme-source?)) default-look))
                                 #:can-close? can-close? #:on-close on-close
-                                #:on-activate on-activate))
+                                #:on-activate (lambda (in?) (when in? (set! front w) (note-edits! w)) (on-activate in?))))
+  (unless (draws-menu-bar?) (root-add-frame-hook! (native-window-root w) (lambda (r) (note-edits! w))))
   (cond [frame (hash-set! frames w frame)]
         [(and current-bar (not (draws-menu-bar?))) (set-bar! w current-bar)])
   w)
@@ -259,6 +260,16 @@
 (define (window-closed? w) (not (memq w (open-windows (backend)))))
 (define (window-run-frame! w) (native-window-render! w))
 
+;; A bar that is the application's shows what the editing commands can do in the window at the front (root-edits).
+;; Looked at after each of its frames, which every change of focus or selection asks for, and shown at the loop's
+;; next turn: a frame may be drawn inside an OS callback. A drawn bar asks its own window when a menu opens.
+(define front #f)
+(define edits (signal (hasheq)))
+(define (note-edits! w)
+  (when (or (eq? w front) (not front) (window-closed? front))
+    (define now (root-edits (native-window-root w)))
+    (unless (equal? now (signal-peek edits)) (call-soon (lambda () (signal-set! edits now))))))
+
 (define (set-bar! w mb)
   (define f (hash-ref frames w #f))
   (if f
@@ -266,7 +277,9 @@
       ((backend-window-set-menu-bar! (backend)) (native-window-handle w) mb)))
 (define (set-menu-bar! mb)
   (stop-following)
-  (set! live-bar (computed (lambda () (menu-bar-commands mb))))
+  (set! live-bar (computed (lambda ()
+                             (define commands (menu-bar-commands mb))
+                             (if (draws-menu-bar?) commands (menu-bar-ready commands (signal-ref edits))))))
   (set! stop-following (signal-observe! live-bar show-bar!))
   (show-bar! (signal-ref live-bar)))
 (define (show-bar! mb)

@@ -262,4 +262,16 @@
 (define (menu-highlight m) (property m 'selected))
 
 ;; An element's #:context-menu given as a list is built here.
-(set-context-menu-maker! menu)
+;; One that comes made has its editing
+;; commands shown as the element it opens at can do them now.
+(set-context-menu-maker!
+ (lambda (given edits)
+   ;; the editing commands inside submenus too
+   (define (ready e)
+     (define a (and (menu-item? e) (menu-item-action e)))
+     (cond [(and (action? a) (action-edit a)) (struct-copy menu-item e [enabled? (action-ready? a edits)])]
+           [(bar-submenu*? e) (bar-submenu* (bar-submenu*-label e) (map ready (bar-submenu*-items e)) (bar-submenu*-enabled? e))]
+           [else e]))
+   (define el (if (list? given) (menu given) given))
+   (when (menu? el) (menu-set-entries! el (map ready (menu-entries el))))
+   el))

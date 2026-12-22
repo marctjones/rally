@@ -117,12 +117,16 @@
 
 ;; ---- fills and strokes ------------------------------------------------------------------------
 
+;; what a fill has for an outline, and an outline for a fill
+(define no-pen (make-pen #:style 'transparent))
+(define no-brush (make-brush #:style 'transparent))
+
 (define (fill-rect! g color x y w h)
   (cond
     [(gfx-ops g) (record! g (vector 'fill-rect color x y w h))]
     [else
      (define dc (gfx-dc g))
-     (send dc set-pen color 1 'transparent)
+     (send dc set-pen no-pen)
      (send dc set-brush color 'solid)
      (send dc draw-rectangle x y w h)]))
 
@@ -141,7 +145,7 @@
     [else
      (define dc (gfx-dc g))
      (send dc set-pen color width 'solid)
-     (send dc set-brush color 'transparent)
+     (send dc set-brush no-brush)
      (send dc draw-rectangle x y w h)]))
 
 (define (stroke-rounded-rect! g color width x y w h radius)
@@ -150,7 +154,7 @@
     [else
      (define dc (gfx-dc g))
      (send dc set-pen color width 'solid)
-     (send dc set-brush color 'transparent)
+     (send dc set-brush no-brush)
      (send dc draw-rounded-rectangle x y w h radius)]))
 
 ;; ---- paths ------------------------------------------------------------------------------------
@@ -169,7 +173,7 @@
     [(gfx-ops g) (record! g (vector 'fill-path color path dx dy))]
     [else
      (define dc (gfx-dc g))
-     (send dc set-pen color 1 'transparent)
+     (send dc set-pen no-pen)
      (send dc set-brush color 'solid)
      (send dc draw-path (gfx-path-p path) dx dy 'winding)]))
 
@@ -244,7 +248,7 @@
     [(gfx-ops g) (record! g (vector 'fill-rounded-rect color x y w h radius))]
     [else
      (define dc (gfx-dc g))
-     (send dc set-pen color 1 'transparent)
+     (send dc set-pen no-pen)
      (send dc set-brush color 'solid)
      (send dc draw-rounded-rectangle x y w h radius)]))
 

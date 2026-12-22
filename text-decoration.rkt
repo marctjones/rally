@@ -74,5 +74,5 @@
   (decoration-line pos (line-look prefix wrap-prefix gutter style)))
 
 (define ((line-number-source #:column [column 'numbers] #:style [style 'line-number]) t from to)
-  (for/list ([n (in-range (text-offset->line t from) (add1 (text-offset->line t to)))])
-    (line-decoration (text-line->offset t n) #:gutter (list (gutter-mark column (number->string n) #:style style)))))
+  (for/list ([line (in-list (text-lines-in t from to))])
+    (line-decoration (vector-ref line 1) #:gutter (list (gutter-mark column (number->string (vector-ref line 0)) #:style style)))))

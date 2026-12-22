@@ -14,16 +14,35 @@
 ;;   (set-menu-bar! mb on-action)    on-action: (thunk -> any), called in atomic mode
 ;;   (menu-bar-items)            every NSMenuItem the bar holds, in order (tests: identity, count)
 ;;   (menu-item-state title)     (list enabled? checked? key-equivalent) of the first command so titled
+;;       with #:open? #t, as while its menu is open
 ;;   (perform-menu-command! title)  run that command's action as a click would (tests)
-(require ffi/unsafe racket/list "ffi.rkt" "app.rkt" "../../menu-bar.rkt")
+;;
+;; An editing command (action.rkt's #:edit) with nothing to do is grey only while its menu is open. AppKit gives a
+;; disabled item's key equivalent to nobody, and what there is to do is known a frame late: Command-A and
+;; Command-C pressed quickly must both arrive.
+(require ffi/unsafe racket/list "ffi.rkt" "app.rkt" "../../menu-bar.rkt" (only-in "../../action.rkt" action? action-edit))
 (define on-action void)
 (provide set-menu-bar! menu-bar-items menu-item-state perform-menu-command!)
 
 (import-class NSObject NSMenu NSMenuItem NSProcessInfo)
 
 (define actions (make-hasheqv)) ; tag -> thunk
+(define grey (make-hasheqv))    ; tag -> #t: an editing command with nothing to do
+(define open-menus '())         ; the NSMenus that are open: a menu and the submenus open from it
+(define (menu-open? menu) (for/or ([m (in-list open-menus)]) (ptr-equal? m menu)))
+;; menu's own items; a submenu's are shown when it opens in its turn
+(define (show-grey! menu)
+  (define open? (menu-open? menu))
+  (for ([j (in-range (tell #:type _NSInteger menu numberOfItems))])
+    (define it (tell menu itemAtIndex: #:type _NSInteger j))
+    (when (hash-ref grey (tell #:type _NSInteger it tag) #f)
+      (tellv it setEnabled: #:type _BOOL (not open?)))))
 (define-callback-class RallyMenuTarget NSObject
   []
+  [-a _void (menuWillOpen: [_id menu]) (guarded (void) (unless (menu-open? menu) (set! open-menus (cons menu open-menus))) (show-grey! menu))]
+  [-a _void (menuDidClose: [_id menu]) (guarded (void)
+                                               (set! open-menus (filter (lambda (m) (not (ptr-equal? m menu))) open-menus))
+                                               (show-grey! menu))]
   [-a _void (rallyMenuAction: [_id item])
       (guarded (void)
         (define f (hash-ref actions (tell #:type _NSInteger item tag) #f))
@@ -77,13 +96,18 @@
 ;; Sets an existing command item to show c, touching only what differs. off?: it is inside a submenu that
 ;; is not enabled.
 (define (update-command! it c tag off?)
+  (define a (menu-command*-action c))
+  (define grey? (and (action? a) (action-edit a) (not (menu-command*-enabled? c))))
+  (if grey? (hash-set! grey tag #t) (hash-remove! grey tag))
   (define label (menu-label-text (menu-command*-label c)))   ; macOS has no mnemonics
   (unless (equal? (tell #:type _NSString it title) label) (tellv it setTitle: #:type _NSString label))
   (define-values (key mask) (key-equivalent (menu-command*-shortcut c)))
   (unless (equal? (tell #:type _NSString it keyEquivalent) key) (tellv it setKeyEquivalent: #:type _NSString key))
   (unless (= (tell #:type _NSUInteger it keyEquivalentModifierMask) mask)
     (tellv it setKeyEquivalentModifierMask: #:type _NSUInteger mask))
-  (define on? (and (not off?) (menu-command*-enabled? c)))
+  (define on? (and (not off?)
+                   (or (menu-command*-enabled? c)
+                       (and grey? (not (let ([m (tell it menu)]) (and m (menu-open? m))))))))
   (unless (eq? (tell #:type _BOOL it isEnabled) on?) (tellv it setEnabled: #:type _BOOL on?))
   (define st (if (menu-command*-checked? c) 1 0))
   (unless (= (tell #:type _NSInteger it state) st) (tellv it setState: #:type _NSInteger st))
@@ -110,6 +134,7 @@
      (tellv it setTitle: #:type _NSString label)
      (define sub (tell (tell NSMenu alloc) initWithTitle: #:type _NSString label))
      (tellv sub setAutoenablesItems: #:type _BOOL #f)
+     (tellv sub setDelegate: target)   ; as a menu of the bar: its editing commands grey while it is open
      (tellv it setSubmenu: sub)
      (tellv sub release)   ; the item holds it
      (update-submenu! it c next-tag! off?)
@@ -154,6 +179,7 @@
     (ensure-main-menu!)
     (define menus (menu-bar*-menus mb))
     (hash-clear! actions)
+    (hash-clear! grey)
     ;; a command's tag is its place in the whole bar, counted through the submenus
     (define tag 0)
     (define (next-tag!) (set! tag (add1 tag)) tag)
@@ -167,6 +193,7 @@
            (define it (tell (tell NSMenuItem alloc) init))
            (define sub (tell (tell NSMenu alloc) initWithTitle: #:type _NSString label))
            (tellv sub setAutoenablesItems: #:type _BOOL #f)
+           (tellv sub setDelegate: target)
            (tellv it setSubmenu: sub)
            (tellv main-menu addItem: it)
            (set! shown (append shown (list (mcons it sub))))
@@ -199,10 +226,13 @@
               #:when (and (command-item? it) (equal? (tell #:type _NSString it title) title)
                           (not (tell it submenu))))
     it))
-(define (menu-item-state title)
+(define (menu-item-state title #:open? [open? #f])
   (define it (find-command title))
-  (and it (list (tell #:type _BOOL it isEnabled) (= 1 (tell #:type _NSInteger it state))
-                (tell #:type _NSString it keyEquivalent))))
+  (when (and it open?) (tellv target menuWillOpen: (tell it menu)))
+  (begin0
+    (and it (list (tell #:type _BOOL it isEnabled) (= 1 (tell #:type _NSInteger it state))
+                  (tell #:type _NSString it keyEquivalent)))
+    (when (and it open?) (tellv target menuDidClose: (tell it menu)))))
 (define (perform-menu-command! title)
   (define it (find-command title))
   (when it
