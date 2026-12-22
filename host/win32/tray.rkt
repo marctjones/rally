@@ -5,21 +5,13 @@
 ;;
 ;; The menu opens inside the message that asks for it, and Windows loops until it is closed: a timer gives Racket's other threads
 ;; turns meanwhile, as in a window's menu.
-(require ffi/unsafe "ffi.rkt" "service-window.rkt" "notify-icon.rkt" "icon.rkt" "menu.rkt" "../tray.rkt" "../native/turns.rkt"
+(require ffi/unsafe "ffi.rkt" "service-window.rkt" "notify-icon.rkt" "icon.rkt" "menu.rkt" "look.rkt" "../tray.rkt" "../native/turns.rkt"
          (only-in "../../menu-bar.rkt" menu-command*-action) (only-in "../native/backend.rkt" host-call))
 (provide win32-tray)
 
 (define SM_CXSMICON 49)
 (define turn-timer 1)
 (define turn-interval 10)   ; ms
-
-;; Whether the taskbar is light, which has a setting apart from that for programs.
-(define (light-taskbar?)
-  (define v (malloc 4 'raw)) (define n (malloc 4 'raw))
-  (ptr-set! n _uint32 4)
-  (define r (RegGetValueW HKEY_CURRENT_USER "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize" "SystemUsesLightTheme"
-                          RRF_RT_REG_DWORD #f v n))
-  (begin0 (and (zero? r) (= 1 (ptr-ref v _uint32))) (free v) (free n)))
 
 (define (win32-tray post!)
   (define icon #f) (define title "") (define items '()) (define click? #f) (define press! void)

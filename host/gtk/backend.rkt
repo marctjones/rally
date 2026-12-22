@@ -356,8 +356,9 @@
 ;; its parents hear too, and the area would hear each press twice. A Wayland compositor takes no anchor outside the parent's
 ;; surface, so the parent of one whose anchor is on another popup, past the window's edge, is that popup.
 ;; parent: a gpop, or #f for the window; at: where it is and size: how large, in the window's content; margins: how much
-;; further its area reaches on each side, (list left top right bottom).
-(struct gpop (window parent popover area store [at #:mutable] [size #:mutable] [margins #:mutable] [open? #:mutable] callbacks) #:authentic)
+;; further its area reaches on each side, (list left top right bottom); asked: what aim! was last told;
+;; waiting: the popups on it that are shown when it has its new size.
+(struct gpop (window parent popover area store [at #:mutable] [size #:mutable] [margins #:mutable] [asked #:mutable] [waiting #:mutable] [open? #:mutable] callbacks) #:authentic)
 (define (gtk-window-popup-widgets gw) (map gpop-popover (gwin-popups gw)))
 (define (gtk-window-popup-frames gw)
   (for/list ([p (in-list (gwin-popups gw))]) (let ([st (gpop-store p)]) (list (store-pw st) (store-ph st) (store-s st)))))
@@ -368,7 +369,7 @@
   (gtk_css_provider_load_from_data css text)
   (gtk_style_context_add_provider_for_display (gdk_display_get_default) css GTK_STYLE_PROVIDER_PRIORITY_USER)
   (g_object_unref css))
-;; The CSS class of a popover with margins. GTK makes the surface of a popover larger by the reach of its contents' box-shadow,
+;; The CSS class for margins, of a popover's contents and of the area in it. GTK makes the surface of a popover larger by the reach of its contents' box-shadow,
 ;; which it leaves out of its place, its size for the compositor and its input. So the contents has a shadow that reaches as far
 ;; as margins and is transparent, and the area, which draws the real one, reaches as far past the contents by its own margin.
 ;; min-width and min-height keep its least size from being less than nothing.
@@ -378,13 +379,22 @@
     (lambda ()
       (define-values (left top right bottom) (apply values margins))
       (define name (format "rally-margins-~a-~a-~a-~a" left top right bottom))
-      (define contents (format "popover.rally-popup.~a > contents" name))
       (add-css! (string->bytes/utf-8
                  (string-append
-                  (format "~a { box-shadow: -~apx -~apx transparent, ~apx ~apx transparent; } " contents left top right bottom)
-                  (format "~a > * { margin: -~apx -~apx -~apx -~apx; min-width: ~apx; min-height: ~apx; }"
-                          contents top right bottom left (+ left right) (+ top bottom)))))
+                  (format "popover.rally-popup > contents.~a { box-shadow: -~apx -~apx transparent, ~apx ~apx transparent; } "
+                          name left top right bottom)
+                  (format "popover.rally-popup > contents > .~a { margin: -~apx -~apx -~apx -~apx; min-width: ~apx; min-height: ~apx; }"
+                          name top right bottom left (+ left right) (+ top bottom)))))
       name)))
+;; Each widget has the class itself, and is measured again: a new class on the popover would reach them with the next frame
+;; only, and a popover that is shown with its old size and then finds itself too small closes.
+(define (set-margins! p margins)
+  (define area (gpop-area p))
+  (for ([widget (in-list (list (gtk_widget_get_parent area) area))])
+    (gtk_widget_remove_css_class widget (margin-class (gpop-margins p)))
+    (gtk_widget_add_css_class widget (margin-class margins)))
+  (gtk_widget_queue_resize area)
+  (set-gpop-margins! p margins))
 
 (define (popup-room gw)
   (define r (placement-screen (window-place gw)))
@@ -407,7 +417,7 @@
        (define popover (gtk_popover_new))
        (define area (gtk_drawing_area_new))
        (define parent (parent-of gw anchor))
-       (define p (gpop gw parent popover area (new-store CAIRO_FORMAT_ARGB32) '(0 . 0) '(0 . 0) '(0 0 0 0) #t callbacks))
+       (define p (gpop gw parent popover area (new-store CAIRO_FORMAT_ARGB32) '(0 . 0) '(0 . 0) '(0 0 0 0) '() '() #t callbacks))
        (gtk_widget_add_css_class popover "rally-popup")
        (gtk_popover_set_autohide popover #f)
        (gtk_popover_set_has_arrow popover #f)
@@ -431,6 +441,7 @@
          (connect! s "layout" layout-type
                    (lambda (s w h data)
                      (when (gpop-open? p)
+                       (show-waiting! p)
                        ;; those on it move with it, and an older one is noted before what is on it
                        (define popups (reverse (gwin-popups gw)))
                        (define was (map gpop-at popups))
@@ -439,10 +450,32 @@
        p))))
 (define (popup-place! p anchor w h placement direction margins)
   (when (gpop-open? p)
-    (call-as-atomic (lambda ()
-                      (aim! p anchor w h placement direction margins)
-                      (gtk_popover_present (gpop-popover p))
-                      (note-place! p)))))
+    (call-as-atomic
+     (lambda ()
+       (define (aim-it!) (aim! p anchor w h placement direction margins))
+       (cond
+         [(equal? margins (gpop-margins p)) (aim-it!) (gtk_popover_present (gpop-popover p)) (note-place! p)]
+         [else (show-again! p aim-it!)])))))
+(define (popups-on p) (filter (lambda (q) (eq? (gpop-parent q) p)) (gwin-popups (gpop-window p))))
+;; Hides p, calls aim-it!, and shows p again, and the popups on it when it has its size: GDK keeps an anchor inside it. On Wayland GDK reads a popup's margins only when the popup
+;; is shown: one that stays gets a surface too small for new ones, and closes. Margins move nothing, so p counts as where it
+;; was until GDK tells of its place.
+(define (show-again! p aim-it!)
+  (define on-it (popups-on p))
+  (hide! p)
+  (aim-it!)
+  (gtk_popover_popup (gpop-popover p))
+  (set-gpop-waiting! p (reverse on-it)))
+(define (show-waiting! p)
+  (define on-it (gpop-waiting p))
+  (set-gpop-waiting! p '())
+  (for ([q (in-list on-it)] #:when (gpop-open? q)) (show-again! q (lambda () (apply aim! q (gpop-asked q))))))
+;; Hides p, those on it first, which GTK wants, and says nothing of it.
+(define (hide! p)
+  (for-each hide! (popups-on p))
+  (set-gpop-open?! p #f)
+  (gtk_popover_popdown (gpop-popover p))
+  (set-gpop-open?! p #t))
 
 ;; Where the content's corner is in the widget the popup belongs to, in that widget's points.
 (define (content-corner p)
@@ -455,10 +488,8 @@
 ;; Tells GTK where the popup goes and how large it is.
 (define (aim! p anchor w h placement direction margins)
   (define popover (gpop-popover p))
-  (unless (equal? margins (gpop-margins p))
-    (gtk_widget_remove_css_class popover (margin-class (gpop-margins p)))
-    (gtk_widget_add_css_class popover (margin-class margins))
-    (set-gpop-margins! p margins))
+  (set-gpop-asked! p (list anchor w h placement direction margins))
+  (unless (equal? margins (gpop-margins p)) (set-margins! p margins))
   (define rtl? (eq? direction 'rtl))
   (define-values (left top) (content-corner p))
   (set-gpop-size! p (cons w h))
@@ -490,7 +521,7 @@
   (when (gpop-open? p)
     (set-gpop-open?! p #f)
     (define gw (gpop-window p))
-    (for ([q (in-list (gwin-popups gw))] #:when (eq? (gpop-parent q) p)) (popup-close! q))   ; GTK wants them gone first
+    (for-each popup-close! (popups-on p))   ; GTK wants them gone first
     (set-gwin-popups! gw (remq p (gwin-popups gw)))
     (call-as-atomic (lambda ()
                       (gtk_popover_popdown (gpop-popover p))

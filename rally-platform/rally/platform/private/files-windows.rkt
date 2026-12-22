@@ -40,9 +40,11 @@
 (define FO_DELETE 3)
 (define FOF_SILENT #x4) (define FOF_NOCONFIRMATION #x10) (define FOF_ALLOWUNDO #x40)
 (define FOF_NOERRORUI #x400)
+;; The shell hands out window messages while it works, and a window's procedure may collect: nothing given to it may move (rally #113).
 (define-cstruct _SHFILEOPSTRUCTW
   ([hwnd _pointer] [wFunc _uint] [pFrom _pointer] [pTo _pointer] [fFlags _uint16]
-   [fAnyOperationsAborted _int] [hNameMappings _pointer] [lpszProgressTitle _pointer]))
+   [fAnyOperationsAborted _int] [hNameMappings _pointer] [lpszProgressTitle _pointer])
+  #:malloc-mode 'atomic-interior)
 (define-win SHFileOperationW shell32 (_fun _SHFILEOPSTRUCTW-pointer -> _int))
 
 (define (recycle! p)
@@ -59,24 +61,27 @@
 ;; ---- reveal and open ------------------------------------------------------------------------
 
 (define-win CoInitializeEx ole32 (_fun _pointer _uint32 -> _int32))
-(define-win ILCreateFromPathW shell32 (_fun #:save-errno 'windows _string/utf-16 -> _pointer))
+(define-win ILCreateFromPathW shell32 (_fun #:save-errno 'windows _pointer -> _pointer))
 (define-win ILFree shell32 (_fun _pointer -> _void))
 (define-win SHOpenFolderAndSelectItems shell32 (_fun _pointer _uint _pointer _uint32 -> _int32))
 (define-win ShellExecuteW shell32
-  (_fun _pointer _string/utf-16 _string/utf-16 _pointer _pointer _int -> _intptr))
+  (_fun _pointer _pointer _pointer _pointer _pointer _int -> _intptr))
 (define COINIT_APARTMENTTHREADED #x2)
 (define SW_SHOWNORMAL 1)
 
+(define (call-with-wide s proc)
+  (define p (utf16-pointer s))
+  (begin0 (proc p) (free p)))
 (define (select-in-explorer! p)
   (CoInitializeEx #f COINIT_APARTMENTTHREADED)   ; S_FALSE when already initialised: fine
-  (define pidl (ILCreateFromPathW (path->string p)))
+  (define pidl (call-with-wide (path->string p) ILCreateFromPathW))
   (unless pidl (win-error 'reveal! (format "ILCreateFromPathW on ~a" p) (saved-errno)))
   (define hr (SHOpenFolderAndSelectItems pidl 0 #f 0))
   (ILFree pidl)
   (unless (zero? hr) (win-error 'reveal! "SHOpenFolderAndSelectItems" hr)))
 
 (define (shell-open! target)
-  (define r (ShellExecuteW #f "open" target #f #f SW_SHOWNORMAL))
+  (define r (call-with-wide "open" (lambda (verb) (call-with-wide target (lambda (t) (ShellExecuteW #f verb t #f #f SW_SHOWNORMAL))))))
   ;; ShellExecute returns a value above 32 on success
   (unless (> r 32) (win-error 'open (format "ShellExecuteW on ~a" target) r)))
 

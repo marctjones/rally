@@ -141,6 +141,7 @@
 (define GTK_ALIGN_START 1) (define GTK_ALIGN_END 2)
 (define-gtk gtk_widget_add_css_class (_fun _pointer _string -> _void))
 (define-gtk gtk_widget_remove_css_class (_fun _pointer _string -> _void))
+(define-gtk gtk_widget_queue_resize (_fun _pointer -> _void))
 (define-gtk gtk_widget_get_parent (_fun _pointer -> _pointer))
 (define-gtk gtk_widget_set_overflow (_fun _pointer _int -> _void))
 (define GTK_OVERFLOW_VISIBLE 0)
