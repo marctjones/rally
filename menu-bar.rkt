@@ -31,8 +31,8 @@
 ;;   (shortcut->string s #:os os) -> "Ctrl+Shift+Z" (os 'windows or 'unix), "⇧⌘Z" (os 'macosx)
 ;;   (shortcut-matches? s key mods #:os os) -> whether a key-down of key with mods is shortcut s
 (require racket/contract/base racket/list racket/string
-         (only-in "action.rkt" action action? action-title action-keys action-enabled-now?))
-(define os/c (or/c 'macosx 'windows 'unix))
+         (only-in "action.rkt" action action? action-title action-keys action-enabled-now?)
+         (only-in "keys.rkt" os/c current-key-os key-chord pressed-chord key-mods-on))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (define shortcut/c (or/c #f (and/c pair? (lambda (l) (let ([k (car (reverse l))]) (or (char? k) (symbol? k)))))))
 (provide
@@ -120,11 +120,9 @@
 
 ;; ---- shortcuts in Mod terms ---------------------------------------------------------------------
 
-(define (this-os) (let ([o (system-type 'os)]) (if (memq o '(macosx windows)) o 'unix)))
-
-;; Mod and Control are one key outside macOS.
-(define (os-mods mods os)
-  (remove-duplicates (for/list ([m (in-list mods)]) (if (and (eq? m 'meta) (not (eq? os 'macosx))) 'control m))))
+;; What 'meta means on each system, and when two keys are one, is keys.rkt's to say.
+(define (this-os) (current-key-os))
+(define os-mods key-mods-on)
 
 (define key-names
   (hasheq 'enter "Enter" 'escape "Esc" 'tab "Tab" 'backspace "Backspace" 'delete "Del" 'insert "Ins"
@@ -157,11 +155,7 @@
 
 ;; A letter's case comes from Shift, so it is compared without case; the modifiers as a set.
 (define (shortcut-matches? s key mods #:os [os (this-os)])
-  (and s
-       (let ([k (shortcut-key s)])
-         (if (and (char? k) (char? key)) (char-ci=? k key) (equal? k key)))
-       (let ([want (os-mods (shortcut-mods s) os)] [have (os-mods mods os)])
-         (and (= (length want) (length have)) (andmap (lambda (m) (memq m have)) want) #t))))
+  (and s (equal? (key-chord s #:os os) (pressed-chord key mods #:os os))))
 
 (module+ test
   (require rackunit)
