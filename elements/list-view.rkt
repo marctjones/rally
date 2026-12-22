@@ -986,6 +986,12 @@
   (and (not (and (memq (event-type e) '(pointer-down click)) (on-row-control? el e)))
        (on-own-event el e)))
 
+;; The row under the pointer is now i.
+(define (light! el i)
+  (unless (eqv? i (hash-ref (element-data el) 'hover #f))
+    (hash-set! (element-data el) 'hover i)
+    (invalidate! el '(paint))))
+
 (define (on-own-event el e)
   (when (memq (event-type e) '(pointer-down blur)) (set-heading! el #f))
   ;; a press that became a drag had no click to end it: what it kept (see pointer-down) is kept no longer
@@ -1043,7 +1049,7 @@
              (hover-at! el (event-x e) (event-y e))
              (unless (eqv? i was) (invalidate! el '(paint)))])
      #f]
-    [(pointer-leave) (hash-set! (element-data el) 'hover #f) (invalidate! el '(paint)) #f]
+    [(pointer-leave) (light! el #f) #f]
     [else #f]))
 
 ;; The row under the pointer, and where that is: a layout that places rows of other heights finds the row there again.
@@ -1283,7 +1289,7 @@
            #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size))))
 
 (define-element list-view
-  #:keeps '(top)
+  #:keeps '(top shift anchor)
   #:properties (append look-properties
                   (properties [source (list-source '()) measure paint accessibility #:contract item-source?]
                          [expanded (hash) measure paint accessibility #:contract (and/c hash? immutable?)]

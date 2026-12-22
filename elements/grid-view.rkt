@@ -921,7 +921,7 @@
                         (for/list ([p (in-list cols)]) (cell-node r (car p) (cdr p) y)))))))
 
 (define-element grid-view
-  #:keeps '(top left edit)
+  #:keeps '(top left down across edit)
   #:properties (append look-properties
                   (properties [source (vector-grid-source '()) measure paint accessibility #:contract grid-source?]
                               [selection #f paint accessibility #:contract (or/c #f grid-selection?)]

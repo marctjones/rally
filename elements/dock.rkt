@@ -153,8 +153,9 @@
           (data! t 'press #t)
           (go! t))])
      #t]
-    [(pointer-move)
-     (unless (eq? (over?) (data t 'over-close?)) (data! t 'over-close? (over?)) (invalidate! t '(paint)))
+    [(pointer-move pointer-leave)
+     (define on-close? (and (has-state? t 'hover) (over?)))
+     (unless (eq? on-close? (data t 'over-close?)) (data! t 'over-close? on-close?) (invalidate! t '(paint)))
      #t]
     [(pointer-up)
      (cond

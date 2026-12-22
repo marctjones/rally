@@ -18,7 +18,7 @@
 ;; The channel is read while the view is in a root (subscribe.rkt). Out of one, descriptions wait on the
 ;; channel; the last of them is drawn when the view is back.
 (require racket/contract/base racket/place
-         "../element.rkt" "../signal.rkt" "../invoker.rkt" "../subscribe.rkt" "../view-data.rkt" "../private/view-kinds.rkt"
+         "../element.rkt" (only-in "../private/element.rkt" own-signal!) "../signal.rkt" "../invoker.rkt" "../subscribe.rkt" "../view-data.rkt" "../private/view-kinds.rkt"
          "../elements/signal-view.rkt" "base.rkt" "data-view.rkt")
 (provide place-view)
 
@@ -28,7 +28,9 @@
       (unless (place-channel? ch) (raise-argument-error 'place-view "place-channel?" ch))
       (define described (signal (column/data)))
       (define (take! v) (signal-set! described (check-view v)))
-      (subscribe! (pass data-view #:on-event (lambda (e) (place-channel-put ch e)) described)
+      (define el (pass data-view #:on-event (lambda (e) (place-channel-put ch e)) described))
+      (own-signal! el 'described described)   ; made again, it shows the last one: the place does not send it twice
+      (subscribe! el
                   (wrap-evt ch (lambda (v) (cons v (waiting-on ch))))
                   (lambda (vs) (for ([v (in-list vs)]) (invoke-callback take! v)))))))
 
