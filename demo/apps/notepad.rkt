@@ -111,6 +111,16 @@
   (define (zoom! next) (lambda () (signal-update! zoom (lambda (now) (or (next now) now)))))
   (define time-and-date
     (action 'time "Time and &Date" #:keys '(f5) #:run (lambda () (insert! (date->string (current-date) #t)))))
+  ;; on paper the text has a size of its own, whatever the zoom
+  (define (print!)
+    (define font (text-style #:size 3/4 #:family (and (signal-peek fixed?) 'code)))
+    (define lines (string-split (rope->string (text-now)) "\n" #:trim? #f))
+    (define pages
+      (paginate (apply column (for/list ([l (in-list lines)]) (text (if (string=? l "") " " l) #:font font #:wrap? #t)))
+                #:footer (lambda (n count) (text (format "Page ~a of ~a" n count) #:font font #:align 'center))))
+    (unless (print-pages! window pages #:title (signal-peek (document-title file)))
+      (ask-choice window "This system has no print dialog that Notepad can use." '("OK") void)))
+  (define print (action 'print "&Print\u2026" #:keys '((meta #\p)) #:run print!))
   (define find (action 'find "&Find and Replace\u2026" #:keys '((meta #\f)) #:run show-find!))
   (define next (action 'find-next "Find &Next" #:keys '((meta #\g)) #:enabled? searching? #:run find-next!))
   (define previous (action 'find-previous "Find Pre&vious" #:keys '((meta shift #\g)) #:enabled? searching? #:run find-previous!))
@@ -149,7 +159,7 @@
 
   ;; the menus are those of the window at the front
   (define menus
-    (menu-bar (bar-menu "&File" (document-menu file))
+    (menu-bar (bar-menu "&File" (document-menu file) menu-separator print)
               (bar-menu "&Edit" (edit-menu #:run (lambda (command) (text-view-run! editor command))) menu-separator
                         find next previous menu-separator time-and-date)
               (bar-menu "&View" word-wrap fixed-width menu-separator zoom-in zoom-out actual-size menu-separator status-bar)))

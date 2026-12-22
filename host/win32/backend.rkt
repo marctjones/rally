@@ -45,7 +45,7 @@
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/class racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule (only-in "../../private/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride)
          "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../geom.rkt" "../../system-look.rkt" (only-in "../../keys.rkt" sign?) (only-in "../../input.rkt" wheel-notch)
-         "ffi.rkt" "menu.rkt" "dialogs.rkt" "ime.rkt" "icon.rkt" (only-in "../../private/interface-thread.rkt" host-custodian))
+         "ffi.rkt" "menu.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "../../private/interface-thread.rkt" host-custodian))
 (provide (contract-out [win32-backend backend?]
                        [win32-available? (c:-> (or/c #t string?))]
                        [win32-handle-counts (c:-> (hash/c symbol? exact-nonnegative-integer?))]
@@ -910,4 +910,4 @@
            ;; dragging to and from other applications: rally #311
            (lambda (w data actions picture) #f) void
            #f #f #f resize! set-secure-input!
-           '()))
+           (list (win32-print-service show-dialog! owner))))

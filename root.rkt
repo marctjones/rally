@@ -1031,6 +1031,11 @@
 ;; list kept for it and what its painter draws now. The two differ when something the painter reads
 ;; changed and nothing marked the element for paint.
 (define current-replay-check (make-parameter #f))
+;; For pages.rkt: draws the whole tree on g, whatever the root's size, with nothing over it.
+(module+ printing
+  (provide (contract-out [root-draw-tree! (-> root? gfx? void?)]))
+  (define (root-draw-tree! r g) (void (paint-element (root-element r) g everywhere 0 0 #f (scene-of r)))))
+
 (module+ checking
   (provide record-element (contract-out [current-replay-check (parameter/c (or/c #f (-> element? list? list? any)))])))
 
