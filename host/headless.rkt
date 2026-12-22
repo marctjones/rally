@@ -3,7 +3,8 @@
 ;; injected by the test. What a test drives here is what a window drives: the same root, the same
 ;; frame, the same painters. racket/draw only.
 ;;
-;;   (make-headless el #:width w #:height h #:scale s #:theme t)  -> headless
+;;   (make-headless el #:width w #:height h #:scale s #:theme t #:clock now)  -> headless
+;;       now: the time in ms, for a test to set, by which transitions run; without one a change shows at once
 ;;   (headless-frame! hl)      one frame: style, layout, paint the damage; -> the damage painted
 ;;   (headless-bitmap hl)      the backing bitmap (w*s x h*s pixels)
 ;;   (headless-click! hl x y) (headless-move! hl x y) (headless-key! hl key #:mods m)
@@ -19,7 +20,8 @@
 (define (at/c) (-> headless? real? real? damage/c))
 (provide
  (contract-out
-  [make-headless (->* (element?) (#:width size/c #:height size/c #:scale (and/c real? positive?) #:theme (or/c #f theme/c))
+  [make-headless (->* (element?) (#:width size/c #:height size/c #:scale (and/c real? positive?) #:theme (or/c #f theme/c)
+                                        #:clock (or/c #f (-> real?)))
                       headless?)]
   [headless? (-> any/c boolean?)]
   [headless-root (-> headless? root?)]
@@ -40,8 +42,8 @@
 
 (define (backing w h scale) (make-bitmap (max 1 w) (max 1 h) #f #:backing-scale scale))
 
-(define (make-headless el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f])
-  (define r (make-root el #:width w #:height h #:scale scale #:theme theme))
+(define (make-headless el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f] #:clock [clock #f])
+  (define r (make-root el #:width w #:height h #:scale scale #:theme theme #:clock clock))
   (define hl (headless r (backing w h scale) 0))
   (headless-frame! hl)
   hl)

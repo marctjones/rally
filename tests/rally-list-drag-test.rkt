@@ -179,9 +179,14 @@
   (drag! hl 40 (mid-row 1) 40 195 #:hold? #t)            ; held at the lower edge
   (headless-tick! hl 100) (headless-tick! hl 200) (headless-tick! hl 300)
   (check-true (> (list-view-top el) top) "the drag scrolled the list")
-  (define now-top (list-view-top el))
+  ;; the list scrolls by pixels (#266), so the row at the pointer is the one whose rectangle holds it, the ninth or
+  ;; the tenth below the first row in view
+  (define there (list-view-row-at el 40 195))
+  (define there-rect (list-view-row-rect el there))
+  (check-true (<= (rect-y there-rect) 195 (+ (rect-y there-rect) (rect-h there-rect) -1)) "the row's rectangle holds the pointer")
+  (check-true (<= 9 (- there (list-view-top el)) 10))
   (headless-up! hl 40 195)
-  (check-equal? (car heard) (+ now-top 9) "the row there now"))
+  (check-equal? (car heard) there "the row there now"))
 
 (test-case "a plain row element that was kept for the press is asked for again when the press becomes a drag"
   (define selected (box #f))

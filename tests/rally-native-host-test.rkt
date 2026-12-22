@@ -7,7 +7,7 @@
          "../action.rkt" "../signal.rkt" "../geom.rkt" "../element.rkt" "../layout.rkt" "../root.rkt" "../accessibility-bridge.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt"
          "../elements/image.rkt" "../elements/split-pane.rkt"
-         (only-in "../input.rkt" shortcut-mod current-clipboard) (only-in "../rally-text/state.rkt" editor-state-string)
+         (only-in "../input.rkt" shortcut-mod current-clipboard memory-clipboard) (only-in "../rally-text/state.rkt" editor-state-string)
          "../theme/default.rkt"
          "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/placement.rkt" "../host/native/test-backend.rkt")
 
@@ -263,6 +263,9 @@
   (native-host-step! b #:timeout 2)
   (check-equal? ran '(from-thread)))
 
+;; the test backend answers at once
+(define (clipboard-of b) (define got 'none) (native-request-clipboard-text b (lambda (s) (set! got s))) got)
+
 (test-case "copy and paste in a text field and a text view go through the backend's clipboard (#184)"
   (define-values (b ctl) (make-test-backend))
   (define field (text-field "from a field"))
@@ -274,22 +277,22 @@
     (ctl 'post! (host-key h 'key-down key (list (shortcut-mod)))) (drain! b))
   (drain! b)
   (press! field #\a) (press! field #\c)
-  (check-equal? (native-clipboard-text b) "from a field")
+  (check-equal? (clipboard-of b) "from a field")
   (press! view #\a) (press! view #\c)
-  (check-equal? (native-clipboard-text b) "from a view")
+  (check-equal? (clipboard-of b) "from a view")
   (native-set-clipboard-text! b "from another program")
   (press! field #\a) (press! field #\v)
   (check-equal? (text-field-value field) "from another program")
   (press! view #\a) (press! view #\v)
   (check-equal? (editor-state-string (text-view-document view)) "from another program")
-  (parameterize ([current-clipboard (case-lambda [() "the program's own"] [(s) (void)])])
+  (parameterize ([current-clipboard (memory-clipboard "the program's own")])
     (press! field #\a) (press! field #\v)
     (check-equal? (text-field-value field) "the program's own")))
 
 (test-case "the clipboard and file dialogs go through the backend"
   (define-values (b ctl nw ok field pressed) (fixture))
   (native-set-clipboard-text! b "copied")
-  (check-equal? (native-clipboard-text b) "copied")
+  (check-equal? (clipboard-of b) "copied")
   (define got 'none)
   (parameterize ([current-file-choice (lambda (mode title dir name filters multiple?)
                                         (and (eq? mode 'save) (list (string-append "/tmp/" name))))])

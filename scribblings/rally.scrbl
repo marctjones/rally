@@ -8,7 +8,7 @@
                      rally/host/headless rally/host/window
                      rally/elements/text rally/elements/image rally/elements/button
                      rally/elements/text-field rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow
-                     (except-in rally/rally-text/main text?) rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane rally/elements/slider rally/elements/progress
+                     (except-in rally/rally-text/main text?) rally/text-layout rally/pango-text rally/elements/scroll-area rally/elements/split-pane rally/elements/slider rally/elements/progress rally/elements/reveal rally/motion rally/moving
                      rally/elements/popup rally/elements/list-view rally/elements/signal-view
                      rally/controls/simple rally/controls/choice rally/controls/menu
                      rally/controls/icon-button rally/controls/toolbar rally/controls/tabs rally/controls/record-form rally/controls/number-field rally/controls/combo-box rally/elements/stepper rally/behavior
@@ -18,10 +18,10 @@
                      racket/place rally/view-data rally/controls/data-view rally/controls/place-view
                      json (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer) rally/accessibility-bridge rally/host/native/backend (except-in rally/host/native/placement placement->datum datum->placement struct:placement placement placement? placement-screen placement-x placement-y placement-width placement-height placement-state) (except-in rally/host/native/driver set-event-wrapper!)
                      (except-in rally/host/native/test-backend current-file-choice current-choice-answer)
-                     rally/host/native/accesskit rally/host/native/callback rally/test))
+                     rally/host/native/accesskit rally/host/native/callback rally/test rally/reload rally/live))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/controls/base
+@(ev '(require racket/contract/base rally/keys rally/words rally/edit-menu rally/text-layout rally/pango-text (only-in racket/draw make-font) (only-in racket/list first) rally/signal rally/action rally/invoker rally/color rally/look rally/fonts rally/icon rally/field-model rally/property rally/elements/slider rally/elements/progress rally/elements/reveal rally/motion rally/moving rally/controls/base
                rally/element rally/subscribe rally/controls/task-view rally/semantics
                rally/accessibility rally/style rally/theme rally/geom rally/gfx rally/layout
                rally/elements/list-view rally/item-source rally/items rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
@@ -48,6 +48,8 @@
 @; The driver and the test backend, which need no window system.
 @(define drag-ev (make-base-eval))
 @(drag-ev '(require rally/test rally/drag rally/signal rally/layout rally/elements/text rally/elements/button rally/host/headless))
+@(define live-ev (make-base-eval))
+@(live-ev '(require racket/file rally/reload rally/signal rally/root rally/element rally/elements/text rally/host/headless rally/theme/default))
 @(define host-ev (make-base-eval))
 @(host-ev '(require rally/geom rally/layout rally/elements/button rally/elements/text rally/theme/default rally/root rally/signal
                     rally/accessibility rally/accessibility-bridge rally/host/native/backend rally/host/native/placement rally/host/native/driver
@@ -705,7 +707,7 @@ and a style class, and the last match wins.
                     [match (code:line #:states (state ...)) (code:line #:part part) (code:line #:class class)])]{
 A list of rules. A quoted @racket[value] is a name of the theme's: a colour role, a metric or a type
 role. States, properties and theme names are checked when the module is compiled; names of your own
-are declared first.}
+are declared first. The properties are those of a @tech{look}, and @racket['transition] (@secref["motion"]).}
 @defform[(define-element-style name own ... clause ...)]{Defines @racket[name] as
 @racket[(element-style own ... clause ...)].}
 @defproc[(rule* [#:states states (listof symbol?) '()] [#:part part (or/c #f symbol?) #f]
@@ -727,6 +729,94 @@ rules set, and what the theme's do.}
 (define-values (own theirs) (resolve-look my-theme 'button #f '(hover) 'danger))
 (hash-ref own 'background)
 (eval:error (element-style [backgruond 'error]))]
+
+@subsection[#:tag "motion"]{Transitions}
+@defmodule[rally/motion]
+
+A look changes at once unless the style says that it takes time. The property @racket['transition] of a rule says so: its value
+is a @deftech{transition}, or a list of them, of which the first that covers a property counts.
+Numbers and colours go from the old value to the new one. A change on the way turns
+back from what is on the screen. The first showing and a change of theme are at once, and so is everything
+in a theme for reduced motion (@racket[fluent-theme]). The window draws only while something moves, and only that.
+
+@defproc[(transition [duration (or/c symbol? (>=/c 0))] [#:of of (or/c #t (listof symbol?)) #t]
+                     [#:easing easing easing/c 'decelerate]) transition?]{The properties named in @racket[of], or all of them, take
+@racket[duration]: milliseconds, or the name of a metric of the theme's. Rally's themes have @racket['motion-fast]
+(150 ms), @racket['motion-normal] (250 ms), and @racket['motion-loop] for once round of what goes on.}
+@deftogether[(@defproc[(transition? [v any/c]) boolean?]
+              @defproc[(transition-duration [t transition?]) (or/c symbol? (>=/c 0))]
+              @defproc[(transition-of [t transition?]) (or/c #t (listof symbol?))]
+              @defproc[(transition-easing [t transition?]) easing/c])]{What it was made from.}
+
+@examples[#:eval ev #:label "Buttons of the class soft whose colours fade:"
+(define-element-style soft-style
+  [#:class soft transition (transition 'motion-fast #:of '(background foreground) #:easing 'linear)]
+  [#:class soft #:states (hover) background 'accent foreground 'on-accent])
+(define now 0)
+(define soft-window
+  (make-headless (column (button "Soft" #:key 'soft #:style-class 'soft)) #:width 80 #:height 30
+                 #:theme (theme-refine light-theme 'button soft-style) #:clock (lambda () now)))
+(void (headless-move! soft-window 20 10))
+(set! now 80)
+(void (headless-frame! soft-window))
+(headless-bitmap soft-window)
+(set! now 200)
+(void (headless-frame! soft-window))
+(headless-bitmap soft-window)
+(root-needs-frame? (headless-root soft-window))]
+
+@defthing[easing/c flat-contract?]{How a change goes along in its time: @racket['decelerate], fast and then slow, which suits
+what answers a person; @racket['linear]; or a @racket[cubic-bezier] of your own.}
+@defstruct*[cubic-bezier ([x1 (real-in 0 1)] [y1 real?] [x2 (real-in 0 1)] [y2 real?]) #:transparent]{A curve by its two middle
+points, as in CSS. One whose @racket[y1] or @racket[y2] is outside 0 to 1 may go past the end and come back.}
+@defproc[(ease [easing easing/c] [t (real-in 0 1)]) real?]{How far along the change is at the fraction @racket[t] of its time.}
+@deftogether[(@defproc[(mixable? [a any/c] [b any/c]) boolean?]
+              @defproc[(interpolate [a any/c] [b any/c] [t real?]) any/c])]{Whether there is anything between two values, and what
+is there: numbers, and colours, of which @racket[#f] is none at all. A value that cannot be mixed is @racket[b] at once.}
+@deftogether[(@defthing[transition-value/c flat-contract?]
+              @defproc[(transition-for [value transition-value/c] [name symbol?]) (or/c #f transition?)])]{What a rule may give for
+@racket['transition], and the one in it that covers a property.}
+
+@examples[#:eval ev
+(ease 'decelerate 1/4)
+(interpolate 10 20 (ease 'linear 1/4))
+(mixable? 'left 'right)]
+
+@subsection{Moving an element's own parts}
+@defmodule[rally/moving]
+For authors of elements. A painter that reads its look with @racket[element-look] has done all that a style's transitions ask. These
+are for what no style's property says, such as where a knob is. Call them in a @racket[#:paint] or @racket[#:layout] hook. They
+answer for the time of the frame, and while something is still on its way they have the element drawn again in the next.
+@defproc[(motion-value [el element?] [name symbol?] [v any/c] [#:part part (or/c #f symbol?) #f] [#:draws draws element? el]
+                       [#:affects affects (listof (or/c 'measure 'arrange 'paint)) '(paint)]) any/c]{@racket[v], on the way from what it was in
+the last frame. The transition is the one in @racket[el]'s style, or in its @racket[part]'s, that covers @racket[name]; without one it is
+@racket[v] at once. @racket[draws] is the element to draw again, when @racket[el] is not the one that draws, and
+@racket[affects] what to do with it: a layout that uses the value gives @racket['(measure)].}
+@defproc[(motion-phase [el element?] [name symbol?] [#:part part (or/c #f symbol?) #f] [#:draws draws element? el]) (or/c #f real?)]{For
+what goes round for as long as it shows: from 0 to 1 in the transition's time, and again. It is @racket[#f] when
+nothing may move, and the painter draws a picture that stands still.}
+@defproc[(moving-look [el element?] [part (or/c #f symbol?)] [look (and/c hash? immutable?)] [#:draws draws element? el])
+         (and/c hash? immutable?)]{A @tech{look} on its way there, by its @racket['transition]. @racket[element-look] calls it.}
+
+@examples[#:eval ev #:label "A lamp whose light grows:"
+(define-element lamp
+  #:properties (append look-properties (properties [lit? #f paint]))
+  #:intrinsic (lambda (el) (size 60 20))
+  #:paint (lambda (el g w h)
+            (define lit (motion-value el 'light (if (property el 'lit?) 1 0)))
+            (fill-rect! g (look-ref (element-look el) 'background) 0 0 (* w lit) h)))
+(define-element-style lamp-style
+  [background 'accent transition (transition 100 #:easing 'linear)])
+(define now 0)
+(define a-lamp (lamp))
+(define lamp-window
+  (make-headless (row a-lamp) #:width 60 #:height 20 #:theme (theme-refine light-theme 'lamp lamp-style)
+                 #:clock (lambda () now)))
+(set-property! a-lamp 'lit? #t)
+(void (headless-frame! lamp-window))
+(set! now 50)
+(void (headless-frame! lamp-window))
+(headless-bitmap lamp-window)]
 
 @section[#:tag "drawing"]{Drawing}
 
@@ -926,7 +1016,8 @@ given none. @racket[source] is asked each time the theme is read; @racket[#f] ta
                        [#:density density (or/c 'compact 'normal 'touch) 'compact]
                        [#:os os (or/c 'macos 'windows 'linux) (theme-axis default-theme 'os)]
                        [#:reduced-motion? reduced-motion? boolean? #f]
-                       [#:font-face font-face (or/c #f string?) #f]) theme?]{Rally's own theme.}
+                       [#:font-face font-face (or/c #f string?) #f]) theme?]{Rally's own theme. With
+@racket[reduced-motion?] nothing in it takes time, for a person who asked for less motion.}
 @deftogether[(@defthing[light-theme theme?] @defthing[dark-theme theme?] @defthing[high-contrast-theme theme?])]{It, with the
 default accent, compact, for this system.}
 @defthing[default-control-themes (hash/c symbol? list?)]{Its rules for each element type, by the type's name, to give
@@ -1649,7 +1740,7 @@ three parts; the least is at the right or the bottom with @racket[from-end?].}
 @defmodule[rally/elements/progress]
 @constructor-entry[(rally/elements/progress progress) ()
                    element?]{How far work has come, from 0 to 1, or @racket[#f] while that is not known. It takes no input. Give it
-a @racket[#:name].}
+a @racket[#:name]. While it is not known a part of the bar goes along it, or stands still in a theme for reduced motion.}
 
 @examples[#:eval ev #:label #f
 (define copied (signal 0))
@@ -1657,7 +1748,26 @@ a @racket[#:name].}
 (signal-set! copied 1/2)]
 @deftogether[(@defproc[(progress? [v any/c]) boolean?] @defthing[progress-type element-type?]
               @defproc[(draw-progress* [g gfx?] [w real?] [h real?] [value (or/c #f (real-in 0 1))] [track (and/c hash? immutable?)] [fill (and/c hash? immutable?)]
-                                       [#:from-end? from-end? any/c #f]) any])]{The last is its painter.}
+                                       [#:from-end? from-end? any/c #f] [#:phase phase (or/c #f (real-in 0 1)) #f]) any])]{The last is its painter.
+With no @racket[value], @racket[phase] is how far the moving part has come, or @racket[#f] for one that stands still.}
+
+@subsection{Content that opens and closes}
+@defmodule[rally/elements/reveal]
+@constructor-entry[(rally/elements/reveal reveal) ([child (or/c #f element?)] ...)
+                   element?]{A column of the children that shows while @racket[#:open?] is true: the inside of an expander, or a line that says what
+is wrong. It slides out from under what is above it, and what is below makes room. While it is closed it takes no room, and
+neither Tab nor a screen reader comes to it. The transition of the element style @racket['reveal] that covers
+@racket['open] says how long it takes.}
+
+@examples[#:eval ev #:label "An expander:"
+(define more? (signal #f))
+(define options
+  (column (button "Options" #:expanded? more? #:action (lambda () (signal-update! more? not)))
+          (reveal #:open? more? #:gap 4 (checkbox "Keep a copy") (checkbox "Tell me when it is done"))))
+(define h (make-headless options #:width 200 #:height 100 #:theme light-theme))
+(void (headless-click! h 20 10))
+(headless-bitmap h)]
+@deftogether[(@defproc[(reveal? [v any/c]) boolean?] @defthing[reveal-type element-type?])]{}
 
 @subsection{Split panes}
 @defmodule[rally/elements/split-pane]
@@ -1882,8 +1992,9 @@ row was in a branch that closes, the branch is selected.}
 @deftogether[(@defproc[(list-view-scroll-to! [l list-view?] [key any/c]) any]
               @defproc[(list-view-top [l list-view?]) exact-nonnegative-integer?]
               @defproc[(list-view-visible-rows [l list-view?]) exact-nonnegative-integer?]
-              @defproc[(list-view-row-rect [l list-view?] [i exact-nonnegative-integer?]) rect?])]{Scrolls until a row shows; and the first row
-in view, how many fit, and where row @racket[i] is in the view's coordinates.}
+              @defproc[(list-view-row-rect [l list-view?] [i exact-nonnegative-integer?]) rect?])]{Scrolls until a row shows whole; and the first
+row in view, how many fit whole, and where row @racket[i] is in the view's coordinates. A list scrolls by pixels, so the first
+row in view may show in part: it then starts above the view.}
 @defproc[(list-view-row-at [l list-view?] [x real?] [y real?]) (or/c #f exact-nonnegative-integer?)]{The index of the row at a
 point of the view, or @racket[#f] where there is none: for an application that handles a drag over the list itself.}
 @(ev '(require rally/drag (only-in racket/list index-of)))
@@ -2148,7 +2259,8 @@ so a million rows cost what thirty do. Column letters run across the top and row
 side; @racket[frozen-rows] rows stay at the top. Dragging a heading's right edge resizes a column;
 a double click there fits it. When the rows or the columns do not all fit there is a scroll bar down the right (the
 left when the @racket[#:direction] is @racket['rtl]) or along the bottom, in a strip of its own beside the cells: drag its thumb to any row or column of a long table, or
-press beside the thumb to go a view at a time. The grid scrolls by whole rows and columns.
+press beside the thumb to go a view at a time. The grid scrolls by pixels, so the first row and column in
+view may show in part; the keys bring the active cell fully into view.
 
 The selection is a rectangle with an active cell. Arrows move and Shift-arrows extend; the
 shortcut modifier with an arrow goes to the edge of the data; Home, End, Page Up, Page Down, Tab
@@ -2194,8 +2306,8 @@ reports it, to the cell it began in or, with @racket[all?], to every selected ce
 @defproc[(grid-view-scroll-to! [g grid-view?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) void?]{}
 @defproc[(grid-view-select! [g grid-view?] [key any/c]) boolean?]{Selects the cell or row a key
 names, @racket['(cell row column)] or @racket['(row row)], and scrolls to it; @racket[#f] when there is none.}
-@defproc[(grid-view-top [g grid-view?]) exact-nonnegative-integer?]{The first scrolling row in view.}
-@defproc[(grid-view-left [g grid-view?]) exact-nonnegative-integer?]{The first column in view.}
+@defproc[(grid-view-top [g grid-view?]) exact-nonnegative-integer?]{The first scrolling row in view, whole or in part.}
+@defproc[(grid-view-left [g grid-view?]) exact-nonnegative-integer?]{The first column in view, whole or in part.}
 @defproc[(grid-view-visible-rows [g grid-view?]) exact-positive-integer?]{}
 @defproc[(grid-view-column-width [g grid-view?] [column exact-nonnegative-integer?]) (>/c 0)]{}
 @defproc[(grid-view-cell-rect [g grid-view?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?])
@@ -2321,9 +2433,10 @@ reads as a switch; a checkbox suits a choice that waits for a button such as Sav
 @deftogether[(@defproc[(radio-group? [v any/c]) boolean?]
               @defproc[(radio-group-selection [g radio-group?]) (or/c #f exact-nonnegative-integer?)])]{The last is which one is chosen.}
 
-@deftogether[(@defproc[(draw-switch-mark [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:checked? checked? any/c] [#:from-end? from-end? any/c]) any]
+@deftogether[(@defproc[(draw-switch-mark [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:on on real?] [#:from-end? from-end? any/c]) any]
               @defproc[(draw-radio-mark [g gfx?] [w real?] [h real?] [look (and/c hash? immutable?)] [#:checked? checked? any/c]) any])]{The painters
-of a switch's pill, whose off side is the right with @racket[from-end?], and a radio button's circle.}
+of a switch's pill and a radio button's circle. @racket[on] is how far the switch's knob is from the side for off, 0, to the side
+for on, 1; the off side is the right with @racket[from-end?].}
 
 @subsection{Choices}
 @defmodule[rally/controls/choice]
@@ -2703,7 +2816,8 @@ among its siblings or hold for all that is in it, such as @racket[#:grow] and @r
 @racket[font], @racket[control-height] and @racket[padding-x]. Give them, with an element's own, to @racket[#:properties].}
 @defproc[(element-look [el element?] [part (or/c #f symbol?) #f]) (and/c hash? immutable?)]{The @deftech{look} of an element
 now, or of one of its parts, such as a list's @racket['selected] rows: a hash from the names above to values. The names of a
-theme's colours, metrics and fonts are already replaced by what they stand for.}
+theme's colours, metrics and fonts are already replaced by what they stand for. In a painter, what the style has a
+@tech{transition} for is on its way (@secref["motion"]).}
 @deftogether[(@defproc[(look-ref [look (and/c hash? immutable?)] [name symbol?] [default any/c #f]) any/c]
               @defproc[(resolve-look-value [t theme?] [v any/c]) any/c])]{A value of a look, and what a name stands for in a theme;
 what is no name of the theme's is returned as it is.}
@@ -3207,7 +3321,10 @@ once. @racket[on-done] later gets the index of the button pressed, or @racket[#f
 on. Calls @racket[start] with a procedure, and runs the loop until that procedure is called; what it was given is the
 result. @racket[(wait-for-answer (lambda (done) (ask-choice w "Save?" '("Save" "Cancel") done)))] gives the index of the
 button. An action may call this, since the loop can run inside itself.}
-@defproc[(clipboard-text) (or/c #f string?)]{The text on the system's clipboard, or @racket[#f] when it holds none.}
+@defproc[(request-clipboard-text [on-text (-> (or/c #f string?) any)]) void?]{Asks for the text on the system's
+clipboard without waiting for it, since the program that owns it may take a while to hand it over: @racket[on-text] is
+called once with the text, or @racket[#f] when the clipboard holds none, at once or later from the host's loop. Code that
+must have it before going on asks with @racket[(wait-for-answer request-clipboard-text)].}
 @defproc[(set-clipboard-text! [text string?]) void?]{}
 @defproc[(system-appearance) (or/c 'light 'dark)]{The desktop's mode.}
 @defproc[(screens) (listof host-screen?)]{The displays, the main one first.}
@@ -3420,7 +3537,15 @@ A canvas's actions receive events as structs.
                            [clicks exact-nonnegative-integer?] [mods (listof symbol?)]
                            [time real?])]{}
 @defstruct*[wheel-event ([x real?] [y real?] [dx real?] [dy real?] [mods (listof symbol?)]
-                         [time real?])]{}
+                         [time real?])]{A wheel turned, or fingers moved over a trackpad. The amounts are in steps of
+@racket[wheel-step] pixels, and may be parts of one: scroll by @racket[(* wheel-step (wheel-event-dy e))].}
+@deftogether[(@defthing[wheel-step (and/c real? positive?)]
+              @defthing[wheel-notch (and/c real? positive?)])]{How many pixels a step of the wheel scrolls, and how many steps a
+notch of a wheel is. A host turns what its system reports into steps with these: notches times @racket[wheel-notch], a
+trackpad's pixels over @racket[wheel-step].
+@examples[#:eval ev
+(require rally/input)
+(* wheel-notch wheel-step)]}
 @defstruct*[key-event ([type symbol?] [key (or/c char? symbol?)] [mods (listof symbol?)]
                        [time real?])]{}
 @defstruct*[edit-event ([type edit/c] [time real?])]{An editing command chosen from a menu (@racket[action]'s
@@ -3445,19 +3570,20 @@ does not have is @racket['()], the time now, or 0.}
 @defproc[(mod? [e event?] [m symbol?]) boolean?]{Whether modifier @racket[m] was held.}
 @deftogether[(@defthing[shortcut-mod symbol?] @defproc[(shortcut? [e event?]) boolean?])]{This system's modifier for
 shortcuts, @racket['meta] on macOS and @racket['control] elsewhere, and whether it was held.}
-@defparam[current-clipboard clip (case-> (-> (or/c #f string?)) (-> string? any))]{The clipboard that text fields and
-text views copy to and paste from: @racket[(clip)] is its text or @racket[#f], and @racket[(clip s)] sets it. At first it
-is the system's in a program with a window, and one in memory in a program without, such as a headless test. A program
-may set one of its own.}
-@defproc[(call-with-clipboard-text [on-text (-> (or/c #f string?) any)]) any]{Calls @racket[on-text] with the
-clipboard's text, or @racket[#f], without waiting for it. In a program with a window a paste goes this way, since the
-system may answer only after another program has handed over the text, so @racket[on-text] may run later, on the
-host's thread. With a clipboard the program set itself, or none from a system, @racket[on-text] runs at once. Paste in
-text fields, text views and a grid's cell editor uses it.}
-@defproc[(set-system-clipboard! [clip (case-> (-> (or/c #f string?)) (-> string? any))]
-                                [read (-> (-> (or/c #f string?) any) any) (lambda (on-text) (on-text (clip)))]) void?]{
-For a host: what @racket[current-clipboard] is at first goes to @racket[clip] from now on, and
-@racket[call-with-clipboard-text] to @racket[read].}
+@defstruct*[clipboard ([read (-> (-> (or/c #f string?) any) any)] [write (-> string? any)])]{Where text fields and text
+views copy to and paste from. @racket[(read on-text)] calls @racket[on-text] once with the text, or @racket[#f], at once
+or later; nothing reads a clipboard any other way, since a system may answer only after another program has handed over
+the text. @racket[(write s)] sets it.}
+@defproc[(memory-clipboard [text (or/c #f string?) #f]) clipboard?]{A clipboard that keeps its text in memory and
+answers at once, for a program or a test that wants its own.}
+@defparam[current-clipboard c clipboard?]{The clipboard in use. At first it is the system's in a program with a window,
+and one in memory in a program without, such as a headless test.}
+@defproc[(call-with-clipboard-text [on-text (-> (or/c #f string?) any)]) any]{Calls @racket[on-text] with the current
+clipboard's text, or @racket[#f]. In a program with a window @racket[on-text] may run later, on the host's thread. Paste
+in text fields, text views and a grid's cell editor uses it.}
+@defproc[(copy-to-clipboard! [text string?]) any]{Sets the current clipboard's text.}
+@defproc[(set-system-clipboard! [c clipboard?]) void?]{For a host: what @racket[current-clipboard] is at first uses
+@racket[c] from now on.}
 
 @subsection[#:tag "drag"]{Drag and drop}
 @defmodule[rally/drag]
@@ -3521,9 +3647,13 @@ A @deftech{root} owns one element tree in one surface: it runs frames, paints da
 input. A host makes one per window.
 @defproc[(make-root [el element?] [#:width width real? 400] [#:height height real? 300]
                     [#:scale scale real? 1] [#:theme theme (or/c #f theme/c) #f]
-                    [#:request-frame request-frame (-> any) void])
-         root?]{@racket[el] may not be in a container or another root.}
+                    [#:request-frame request-frame (-> any) void]
+                    [#:clock clock (or/c #f (-> real?)) current-inexact-milliseconds])
+         root?]{@racket[el] may not be in a container or another root. @racket[request-frame] is called when something waits for
+@racket[root-frame!]. @racket[clock] gives the time in milliseconds, by which transitions run; with
+@racket[#f] every change shows at once.}
 @defproc[(root? [v any/c]) boolean?]{}
+@defproc[(all-roots) (listof root?)]{Every root that has not been closed, in no order. For tools that look at a whole program.}
 @defproc[(root-close! [r root?]) void?]{For a host whose window has closed: the tree and its popups leave the
 root, so their elements follow no signal and the work tied to them ends (@racket[while-attached!]). The
 tree can then go into another root.}
@@ -3549,6 +3679,12 @@ takes it by answering true: a drawn menu bar's shortcuts and Alt.}
 milliseconds after @racket[from], with the time it is then, unless @racket[el] has left the tree. It is for what goes on
 while a button is held. An element has one call to come: a later one takes its place, and @racket[#f] takes it back. A
 @racket[proc] that wants another call asks again, from the time it was given.}
+
+@defproc[(element-frame-time [el element?]) (or/c #f real?)]{The time of the frame that is being laid out or painted, in
+milliseconds: one for all that is in it. It is @racket[#f] outside a frame, and in a root with no clock.}
+@defproc[(element-animate! [el element?] [kinds (listof (or/c 'measure 'arrange 'paint))]) void?]{@racket[el] shows something
+that is not there yet: asks for another frame, and marks @racket[el] in it. Call it in every frame until it is there; when no
+element does, no frame follows. @racketmodname[rally/moving] does this for a value that changes.}
 
 @deftogether[(@defproc[(element-root-of [el element?]) (or/c #f root?)]
               @defproc[(element-theme [el element?]) any/c])]{The root that @racket[el] is in, and the theme it is drawn with: its
@@ -3716,8 +3852,10 @@ chooses the next item whose label starts with it. Those typed within a second of
 @defmodule[rally/host/headless]
 Runs a tree into a bitmap with no window, for tests.
 @defproc[(make-headless [el element?] [#:width width real? 400] [#:height height real? 300]
-                        [#:scale scale real? 1] [#:theme theme (or/c #f theme/c) #f])
-         headless?]{}
+                        [#:scale scale real? 1] [#:theme theme (or/c #f theme/c) #f]
+                        [#:clock clock (or/c #f (-> real?)) #f])
+         headless?]{With no @racket[clock] every change shows at once. To test a transition, give one that the test
+sets, and run a frame at each time to look at.}
 @defproc[(headless? [v any/c]) boolean?]{}
 @defproc[(headless-root [h headless?]) root?]{}
 @defproc[(headless-bitmap [h headless?]) (is-a?/c bitmap%)]{What the window would show. A resize makes another.}
@@ -3745,6 +3883,110 @@ after the last input runs, such as a tooltip, and then a frame.}
 (define h (make-headless (column #:padding 8 box) #:theme light-theme))
 (void (headless-click! h 20 16))
 (signal-ref on)]
+
+@section[#:tag "live"]{Changing a running program}
+
+While you write an application, run it with
+
+@commandline{racket -l- rally/live app.rkt argument ...}
+
+instead of @exec{racket app.rkt argument ...}. Each time you save one of its files, the change shows in the open window, and
+what you typed, chose and scrolled to is kept. The files are those in the directory of @filepath{app.rkt} and
+below it; @DFlag{under} @italic{dir} adds another directory. What was loaded, and what is wrong with a file that does
+not load, is written to the error port. The old code stays until the file is right.
+
+@itemlist[
+@item{A changed @racket[define-element] applies to every element of that type.}
+@item{A changed view shows where it stands in a @racket[reloadable]. Put one around each call of a view that you want to see
+change, such as the content of the window, or each page of it.}
+@item{A changed function is what every caller calls from then on.}]
+
+The file is loaded again, and so is each of the application's that requires it, directly or not. The @racketid[main]
+submodule is not run again, so your windows stay. Definitions run again and get new values, except that:
+
+@itemlist[
+@item{a @racket[signal] keeps its value, whether it is defined in a module or in a view, until you edit its definition;}
+@item{what is defined with @racket[define-once], or kept with @racket[view-state], stays;}
+@item{a module's structure types stay the same types while their names and the number of their fields do. After you add or remove a field,
+start the application again.}]
+
+An application that is started as usual has none of this, and pays nothing for it.
+
+@subsection{Views and state that can be reloaded}
+@defmodule[rally/reload]
+
+@defform[(reloadable id body ...+)]{What @racket[body] makes, an element or an element's inputs, in a place of its own.
+The place is made again when code that the names in @racket[body] lead to has changed. It is laid out as the element in it
+would be, and nothing outside it is laid out or painted again unless its size changes. @racket[id] names it in the result
+of @racket[rally-reload!].
+
+The state of the elements before passes to those that take their places: what a person set, the focus, a text and its caret, a
+scroll position. An element is matched by its key, or else as the next one of its type.
+
+@racket[body] is best a call of a view function. The body itself is part of the code around it, so an edit of it shows when
+that code runs again. In a program that is not being developed the form is @racket[(let () body ...)].}
+
+@defproc[(view-state [key any/c] [make (-> any)]) any]{In a @racket[reloadable]'s body, or a view that it calls: the value of
+@racket[(make)] from the first time, each time that the place is made again. @racket[key] tells it from the others in the
+same place. A signal needs none of this when it is defined with @racket[(define name (signal v))]. Elsewhere it is
+@racket[(make)].}
+
+@defform[(define-once id expr)]{As @racket[(define id expr)] at a module's level, except that @racket[id] keeps its value when the
+module is loaded again, until this definition is edited. For a cache or a connection, say.}
+
+@subsection{Loading and reloading}
+@declare-exporting[rally/reload]
+
+These are what @exec{rally/live} is made of, for a program that reloads parts of itself, such as its extensions.
+
+@defproc[(live-require [path path-string?] [#:under dirs (listof path-string?) (list (code:comment "path's directory"))]) void?]{
+Runs the module in the file @racket[path], as @racket[(dynamic-require path #f)] does, so that it and the modules it requires
+from @racket[dirs] and below can be loaded again.}
+
+@defparam[current-live-redefinition? on? boolean?]{Whether the program is being developed: whether a @racket[reloadable] made
+now can be made again. On while @racket[live-require] runs the module; set it for the whole program, as @exec{rally/live}
+does, when views are made after that too. @racket[#f] unless set.}
+
+@defproc[(rally-reload!) reloaded?]{Loads the files that have changed since, and what requires them, and brings every element up
+to date. Call it on the interface thread. The windows show the change at their next frame.}
+
+@defstruct*[reloaded ([files (listof path?)] [types (listof symbol?)] [views list?] [problems list?]) #:transparent]{What a
+reload did: the files loaded, the names of the element types replaced, the ids of the @racket[reloadable]s made again, and
+the exceptions raised on the way. Each of those has gone to the @tech{invoker} as well.}
+
+@defproc[(element-sources [el element?]) (listof srcloc?)]{Where @racket[el] was made: the calls in the program's code that were
+going on then, the innermost first. A button's is the call of @racket[button], and then the call of the view that it is in.
+Empty for an element that code outside of @racket[live-require]'s directories made, and in a program that is not being developed.}
+
+@examples[#:eval live-ev
+(define dir (make-temporary-file "live~a" 'directory))
+(define file (build-path dir "hello.rkt"))
+(define (save! greeting)
+  (call-with-output-file file #:exists 'truncate
+    (lambda (out)
+      (fprintf out "#lang racket/base\n(require rally/reload rally/elements/text)\n")
+      (fprintf out "(provide app)\n(define (view) (text ~s))\n" greeting)
+      (fprintf out "(define (app) (reloadable 'hello (view)))\n"))))
+(save! "Hello")
+(current-live-redefinition? #t)
+(live-require file)
+(define page ((dynamic-require file 'app)))
+(define (shown) (property (car (element-children page)) 'text))
+(shown)
+(save! "Good morning")
+(reloaded-views (rally-reload!))
+(shown)
+(srcloc-line (car (element-sources (car (element-children page)))))
+(delete-directory/files dir)]
+
+@subsection{Running an application so}
+@defmodule[rally/live]
+
+@defproc[(run-live [path path-string?] [#:under dirs (listof path-string?) (list (code:comment "path's directory"))]
+                   [#:arguments arguments (listof string?) '()]) any]{
+What @exec{racket -l- rally/live} does: runs the application in the file @racket[path], its @racketid[main] submodule
+included, with @racket[arguments] as its command line, and calls @racket[rally-reload!] each time a file is saved.
+Returns when the @racketid[main] submodule does.}
 
 @section[#:tag "backends"]{Window backends}
 
@@ -3779,7 +4021,6 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [window-set-menu-bar! (-> any/c (or/c #f list?) any)]
                      [window-attach-accessibility! (-> any/c (-> accessibility-update?)
                                                        (or/c #f (-> accessibility-update? any)))]
-                     [clipboard-text (-> (or/c #f string?))]
                      [set-clipboard-text! (-> string? any)]
                      [appearance (-> (or/c 'light 'dark))]
                      [choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
@@ -3861,7 +4102,8 @@ The driver keeps a modal window's owner from hearing input, and a backend only t
               @defstruct*[host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key (or/c char? symbol?)] [mods (listof (or/c 'shift 'control 'alt 'meta))])
                           #:transparent]
               @defstruct*[host-text ([window any/c] [type (or/c 'compose 'commit)] [text string?] [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])
-                          #:transparent])]{Input. The amounts of a wheel are in its steps, and a @racket[host-text] is as
+                          #:transparent])]{Input. The amounts of a wheel are in steps, as
+@racket[wheel-event]'s, and a @racket[host-text] is as
 @racket[text-event].}
 @deftogether[(@defstruct*[host-resize ([window any/c] [w real?] [h real?] [scale (and/c real? positive?)]) #:transparent]
               @defstruct*[host-frame ([window any/c]) #:transparent]
@@ -3952,8 +4194,7 @@ This module also provides @racket[set-event-wrapper!], which @racketmodname[rall
                                                   [#:title title (or/c #f string?) #f] [#:detail detail (or/c #f string?) #f]
                                                   [#:default default (or/c #f exact-nonnegative-integer?) #f]) void?])]{The system's dialogs, over a window,
 or over none when a backend is given. @racket[on-done] gets the answer, or @racket[#f] when there is none.}
-@deftogether[(@defproc[(native-clipboard-text [b backend?]) (or/c #f string?)]
-              @defproc[(native-set-clipboard-text! [b backend?] [text string?]) void?]
+@deftogether[(@defproc[(native-set-clipboard-text! [b backend?] [text string?]) void?]
               @defproc[(native-screens [b backend?]) (listof host-screen?)])]{}
 @defproc[(native-request-clipboard-text [b backend?] [on-text (-> (or/c #f string?) any)]) void?]{Asks for the
 clipboard's text without waiting for it: @racket[on-text] is called once with the text, or @racket[#f] when the clipboard

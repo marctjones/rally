@@ -25,6 +25,13 @@
   (send bm get-argb-pixels (inexact->exact (floor (* x (send bm get-backing-scale))))
         (inexact->exact (floor (* y (send bm get-backing-scale)))) 1 1 px #:unscaled? #t)
   (bytes-ref px 0))
+(define painted-at '())   ; the frame times ticker was painted at, newest first
+(define-element ticker
+  #:properties (properties)
+  #:intrinsic (lambda (el) (size 150 200))
+  #:paint (lambda (el g w h)
+            (set! painted-at (cons (element-frame-time el) painted-at))
+            (when (< (length painted-at) 3) (element-animate! el '(paint)))))
 (define (overlay-of nw) (car (root-overlays (native-window-root nw))))
 
 (define fruits (for/list ([i (in-range 20)]) (format "Fruit ~a" i)))
@@ -190,6 +197,15 @@
   (ctl 'post! (host-popups-dismissed h)) (drain! b)
   (check-equal? (ctl 'popups h) '())
   (check-false (popup-shown? list-popup))
+  (native-window-close! nw))
+
+(test-case "what moves in a popup is painted at the frame's time, frame after frame (#32)"
+  (set! painted-at '())
+  (define-values (b ctl nw h) (fixture (column (button "Open" (popup #:open? #t (ticker))))))
+  (for ([_ (in-range 4)]) (drain! b))
+  (check-equal? (length (ctl 'popups h)) 1)
+  (check-true (>= (length painted-at) 3) "it asked for the next frame, and got it")
+  (check-true (andmap real? painted-at))
   (native-window-close! nw))
 
 (test-case "a modal window closes its owner's menus"

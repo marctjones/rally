@@ -116,7 +116,6 @@
              void void void
              (lambda (t full)
                (and a11y? (lambda (u) (set-twin-updates! t (keep-recent (cons u (twin-updates t)))))))
-             (lambda () clip)
              (lambda (s) (set! clip s))
              (lambda () mode)
              (lambda (t mode title dir name filters multiple? token)

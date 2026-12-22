@@ -12,7 +12,7 @@
 ;;   look-properties                 the properties below, for a control's #:properties
 ;;   (element-look el [part])   the resolved look; with a part, that part's element-style rules
 ;;   (resolve-look-value t v)   one value resolved against theme t
-(require racket/list racket/draw racket/contract/base "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width) "../property.rkt" "../private/constructor.rkt" "../private/element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt")
+(require racket/list racket/draw racket/contract/base "../gfx.rkt" (only-in "../look.rkt" text-size fit-text draw-label! focus-width) "../property.rkt" "../private/constructor.rkt" "../private/element.rkt" "../theme.rkt" "../style.rkt" "../root.rkt" "../moving.rkt")
 ;; Only that it is an immutable hash: a painter is handed one many times a frame.
 (define look/c (and/c hash? immutable?))
 (define box-drawer/c (-> gfx? real? real? real? real? look/c any))
@@ -46,23 +46,30 @@
     [(and (symbol? v) (hash-has-key? (theme-metrics t) v)) (theme-metric t v)]
     [else v]))
 
-;; An element with 'look-from draws with its parent's look (or one part of it).
-(define (element-look el [part #f])
+;; An element with 'look-from draws with its parent's look (or one part of it). What the style's 'transition covers is
+;; on its way there (moving.rkt); reader is the element that asked, which is the one to draw again.
+(define (element-look el [part #f]) (look-for el part el))
+(define (look-for el part reader)
   (define t (element-theme el))
   (define from (property el 'look-from))
   (cond
     [(and from (not part) (element-parent el))
-     (element-look (element-parent el) (if (eq? from 'parent) #f from))]
+     (look-for (element-parent el) (if (eq? from 'parent) #f from) reader)]
     [part
      ;; a part's rules, for the element's states and style class, resolved as the element's own are
      (define-values (s th)
        (resolve-look t (or (property el 'style) (element-type-name (element-type el))) part
                      (element-style-states el) (property el 'style-class)))
      (define m (for/fold ([m th]) ([(k v) (in-hash s)]) (hash-set m k v)))
-     (for/hasheq ([(k v) (in-hash m)]) (values k (resolve-font t k (resolve-look-value t v))))]
+     (moving el part (for/hasheq ([(k v) (in-hash m)]) (values k (resolve-font t k (resolve-look-value t v)))) reader)]
     [else
-     (for/hasheq ([n (in-list look-names)])
-       (values n (resolve-font t n (resolve-look-value t (property el n)))))]))
+     (define look
+       (for/hasheq ([n (in-list look-names)])
+         (values n (resolve-font t n (resolve-look-value t (property el n))))))
+     (define spec (hash-ref (element-style-map el) 'transition #f))   ; the style's to say: no property of an element
+     (if spec (moving el #f (hash-set look 'transition spec) reader) look)]))
+(define (moving el part look reader)
+  (if (hash-ref look 'transition #f) (moving-look el part look #:draws reader) look))
 
 ;; A font of #f is the theme's font; 'bold is its bold font; another symbol is a type role.
 (define (resolve-font t k v)

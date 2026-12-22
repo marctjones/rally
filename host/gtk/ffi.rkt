@@ -86,6 +86,7 @@
 (define-gtk gtk_event_controller_get_current_event_state (_fun _pointer -> _uint))
 (define-gtk gtk_event_controller_motion_new (_fun -> _pointer))
 (define-gtk gtk_event_controller_scroll_new (_fun _int -> _pointer))
+(define-gtk gtk_event_controller_scroll_get_unit (_fun _pointer -> _int) #:fail (lambda () #f))   ; GTK 4.8
 (define-gtk gtk_event_controller_key_new (_fun -> _pointer))
 (define-gtk gtk_event_controller_key_set_im_context (_fun _pointer _pointer -> _void))
 (define-gtk gtk_event_controller_focus_new (_fun -> _pointer))
@@ -236,4 +237,5 @@
 (define GDK_SHIFT_MASK 1) (define GDK_CONTROL_MASK 4) (define GDK_ALT_MASK 8)
 (define GDK_SUPER_MASK (arithmetic-shift 1 26)) (define GDK_META_MASK (arithmetic-shift 1 28))
 (define GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES 3)
+(define GDK_SCROLL_UNIT_SURFACE 1)
 (define G_BUS_TYPE_SESSION 2)

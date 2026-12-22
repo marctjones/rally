@@ -7,6 +7,10 @@
 ;;   (make-root el #:width w #:height h #:scale s #:theme t #:request-frame thunk)
 ;;   root-close! r         the root is done with: its trees leave it, and what lives while attached ends
 ;;   root-resize!  root-frame! (-> damage rects)  root-paint!  root-needs-frame?
+;;   element-frame-time el  the time of the frame that is being made or painted, in ms, or #f: outside one, and in a root whose
+;;                         #:clock is #f, where nothing moves
+;;   element-animate! el kinds   el shows something that is not there yet: kinds are marked in the next frame, which is asked
+;;                         for. Nobody asking, no frames (moving.rkt, for what an element shows on the way)
 ;;   root-pointer!  root-key!  root-focus!  root-focused  root-hovered  root-hit  focus-order
 ;;   element-root-of el -> the root el's tree is in, or #f (a tree no root holds)
 ;;   fire!  (an element sends itself an event, routed as input is)
@@ -56,10 +60,14 @@
  tooltip-delay
  (contract-out
   [make-root (->* (element?) (#:width real/c #:height real/c #:scale (and/c real? positive?)
-                              #:theme (or/c #f theme/c) #:request-frame (-> any))
+                              #:theme (or/c #f theme/c) #:request-frame (-> any)
+                              #:clock (or/c #f (-> real?)))
                   root?)]
+  [element-frame-time (-> element? (or/c #f real?))]
+  [element-animate! (-> element? (listof (or/c 'measure 'arrange 'paint)) void?)]
   [root? (-> any/c boolean?)]
   [root-close! (-> root? void?)]
+  [all-roots (-> (listof root?))]
   [root-element (-> root? element?)]
   [root-width (-> root? real/c)]
   [root-height (-> root? real/c)]
@@ -135,7 +143,11 @@
               [settling #:mutable]    ; thunks to run once layout is done, newest first
               [press #:mutable]      ; a left press that may become a drag: (vector el x y), or #f
               [dragging #:mutable]   ; the drag there is, or #f
-              [drag-out #:mutable]    ; the host's: (drag -> whether the system has taken it over)
+              [drag-out #:mutable]   ; the host's: (drag -> whether the system has taken it over)
+              clock                  ; -> ms, or #f: nothing moves
+              [time #:mutable]       ; the last frame's, by the clock
+              [in-frame? #:mutable]  ; whether a frame is being made or painted
+              [moving #:mutable]     ; element -> what to mark in the next frame
               [popups #:mutable]      ; the host's popup-host, or #f
               [surfaced #:mutable]    ; the overlays' elements that have a popup of the host's
               [popup-damage #:mutable]))  ; the last frame's: (cons element rects) for each of those with any
@@ -169,9 +181,9 @@
 (define tooltip-delay 500)
 
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
-                   #:request-frame [request void])
+                   #:request-frame [request void] #:clock [clock current-inexact-milliseconds])
   (check-free! 'make-root el)
-  (define r (root el w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #f '() '()))
+  (define r (root el w h scale theme request '() '() #f #f #f #f #f #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) clock #f #f (hasheq) #f '() '()))
   (set-root-owner! r (lambda (msg . args)
                        (case msg
                          [(invalidated) (apply note! r args)]
@@ -186,7 +198,11 @@
   (set-element-owner! el (root-owner r))
   (for ([e (in-list (cons el (element-descendants el)))]) (set-root-style-dirty! r (cons e (root-style-dirty r))))
   (invalidate! el '(measure paint))
+  (hash-set! roots r #t)
   r)
+;; The roots there are, for a tool that looks at everything on screen.
+(define roots (make-weak-hasheq))
+(define (all-roots) (hash-keys roots))
 
 (define (root-theme* r)
   (define t (root-theme r))
@@ -291,7 +307,7 @@
         (when p (invalidate! p '(measure)))))))
 
 (define (root-needs-frame? r)
-  (or (pair? (root-settling r)) (root-layout? r) (pair? (root-boundaries r)) (pair? (root-style-dirty r)) (pair? (root-damage r)) (pair? (root-differing r))
+  (or (pair? (root-settling r)) (positive? (hash-count (root-moving r))) (root-layout? r) (pair? (root-boundaries r)) (pair? (root-style-dirty r)) (pair? (root-damage r)) (pair? (root-differing r))
       (and (root-accessibility-dirty? r) (pair? (root-frame-hooks r)))))
 
 ;; Frame hooks: (hook r) runs at the end of each frame, after layout, so it sees final bounds
@@ -325,15 +341,42 @@
 
 ;; For a host whose window closed. An element of r's may go into another root afterwards.
 (define (root-close! r)
+  (hash-remove! roots r)
   (for ([el (in-list (cons (root-element r) (map overlay-element (root-overlays r))))]) (set-element-owner! el #f))
   (end-drag! r #f)
   (for ([el (in-list (root-surfaced r))]) (leave-surface! r el))
   (set-root-overlays! r '())
   (set-root-wakes! r (hasheq))
+  (set-root-moving! r (hasheq))
   (settle! r))
 
+;; ---- time ---------------------------------------------------------------------------------------------
+
+;; Runs thunk as part of a frame: what it shows is as of the root's time.
+(define (in-frame r thunk)
+  (dynamic-wind (lambda () (set-root-in-frame?! r #t)) thunk (lambda () (set-root-in-frame?! r #f))))
+;; The clock is read once a frame, and what asked for this one is marked.
+(define (begin-frame! r)
+  (define clock (root-clock r))
+  (when clock (set-root-time! r (clock)))
+  (define moving (root-moving r))
+  (set-root-moving! r (hasheq))
+  (for ([(el kinds) (in-hash moving)] #:when (still-in r el)) (invalidate! el kinds)))
+(define (element-frame-time el)
+  (define r (element-root-of el))
+  (and r (root-in-frame? r) (root-time r)))
+(define (element-animate! el kinds)
+  (define r (element-root-of el))
+  (when r
+    (define asked (hash-ref (root-moving r) el '()))
+    (define more (filter (lambda (k) (not (memq k asked))) kinds))
+    (unless (null? more)
+      (set-root-moving! r (hash-set (root-moving r) el (append more asked)))
+      ((root-request r)))))
+
 ;; One frame: styles, then layout, then the damage to repaint (surface coordinates), which it clears.
-(define (root-frame! r)
+(define (root-frame! r) (begin-frame! r) (in-frame r (lambda () (make-frame! r))))
+(define (make-frame! r)
   ;; Layout can insert elements (a signal-view makes its child when measured): they are styled and laid
   ;; out again before anything paints, so no element is ever drawn without its style. A few passes at most.
   (let pass ([n 0])
@@ -408,7 +451,8 @@
 ;; Paints the tree into surface g, inside each damage rectangle (all of it when rects is #f), over the
 ;; theme's window colour. The ground of a rectangle is laid as it is painted and not before: two may
 ;; overlap, and what shows partly, as a round corner does, may not be drawn twice on one ground (rally #191).
-(define (root-paint! r g [rects #f])
+(define (root-paint! r g [rects #f]) (in-frame r (lambda () (paint-root! r g rects))))
+(define (paint-root! r g rects)
   (define ground (theme-color (element-theme (root-element r)) 'window))
   (set-root-surface! r g)   ; what damage-differences! measures as
   (define all (rect 0 0 (root-width r) (root-height r)))
@@ -428,11 +472,13 @@
 ;; which are in surface coordinates, as root-popup-damage gives them. Its corners may be round, so the ground is clear.
 (define (root-paint-popup! r el g rects)
   (define b (element-bounds el))
-  (call-with-translation g (- (rect-x b)) (- (rect-y b))
-    (lambda ()
-      (for ([c (in-list rects)])
-        (clear-rect! g (rect-x c) (rect-y c) (rect-w c) (rect-h c))
-        (call-with-clip g (rect-x c) (rect-y c) (rect-w c) (rect-h c) (lambda () (paint-element el g c 0 0 #f))))))
+  (define (paint!)
+    (call-with-translation g (- (rect-x b)) (- (rect-y b))
+      (lambda ()
+        (for ([c (in-list rects)])
+          (clear-rect! g (rect-x c) (rect-y c) (rect-w c) (rect-h c))
+          (call-with-clip g (rect-x c) (rect-y c) (rect-w c) (rect-h c) (lambda () (paint-element el g c 0 0 #f)))))))
+  (in-frame r paint!)
   (void))
 
 ;; Under `current-replay-check`: after a paint, every element on screen whose list is kept, in the damage
@@ -972,6 +1018,12 @@
     (dismiss-suggestions! r el)))
 
 ;; type: 'key-down 'key-up 'char. A key nothing takes: Tab and Shift-Tab move the focus.
+;; Where a key goes while nothing has the focus: the application's own tree. An element that Rally puts around that one,
+;; as the drawn menu bar's frame, names it under 'content in its element-data, and hears what it leaves.
+(define (unfocused-target r)
+  (define top (root-element r))
+  (element-datum top 'content top))
+
 (define (root-key! r type key #:mods [mods '()])
   (define e (make-key-event type key #:mods mods))
   (define f (let ([f (root-focused r)]) (and f (element-focusable? f) f)))
@@ -979,14 +1031,14 @@
   (define dragged (let ([d (root-dragging r)]) (and d (not (dragging-out? d)) (dragging-source d))))
   (define taken (or (and dragged (begin (when (and (eq? key 'escape) (eq? type 'key-down)) (end-drag! r #f)) #t))
                     (for/or ([h (in-list (root-key-hooks r))]) (and (h type key mods) #t))
-                    (route! r (or f (root-element r)) e)))
+                    (route! r (or f (unfocused-target r)) e)))
   (cond
     [taken #t]
     [(and (eq? type 'key-down) (eq? key 'escape) (findf (of-kind? 'menu 'suggestions) (root-overlays r)))
      => (lambda (o) (dismiss! r o) #t)]
     [(and (eq? type 'key-down) (or (eq? key 'menu) (and (eq? key 'f10) (equal? mods '(shift)))))
      ;; the keyboard's context menu: under the focused element's caret, else at its lower left
-     (define el (or f (root-element r)))
+     (define el (or f (unfocused-target r)))
      (define caret (root-caret-rect r))
      (define at (and caret (rect-intersect caret (element-absolute-bounds el))))
      (define b (if (and at (not (rect-empty? at))) (rect-translate at -4 0) (element-absolute-bounds el)))
@@ -1006,7 +1058,7 @@
 (define (root-text-input! r type text #:start [start 0] #:length [len 0])
   (hide-tooltip! r)
   (define f (let ([f (root-focused r)]) (and f (element-focusable? f) f)))
-  (and (route! r (or f (root-element r)) (text-event type text start len (current-inexact-milliseconds))) #t))
+  (and (route! r (or f (unfocused-target r)) (text-event type text start len (current-inexact-milliseconds))) #t))
 
 (define (root-caret-rect r)
   (define f (still-in r (root-focus r)))

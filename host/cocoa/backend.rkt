@@ -14,8 +14,7 @@
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe racket/class racket/draw
          "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt"
-         "../../geom.rkt" "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt"
-         "../native/frame-clock.rkt")
+         "../../geom.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt")
 (provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
          window-present-path window-accessibility window-closed? window-cursor window-popups popup-ns-panel popup-ns-view
          popup-presented-argb window-refresh)
@@ -85,9 +84,9 @@
   (define w (owner-of view))
   (when w
     (define-values (x y) (event-point view e))
-    ;; Rally's wheel steps: a notch is 3 (as racket/gui gives), a trackpad's precise deltas are points
+    ;; a wheel's deltas are notches; a trackpad's (and a Magic Mouse's), the precise ones, are points
     (define precise? (tell #:type _BOOL e hasPreciseScrollingDeltas))
-    (define (steps v) (- (if precise? (/ v 4.0) (* 3.0 v))))
+    (define (steps v) (- (if precise? (/ v wheel-step) (* v wheel-notch))))
     (define dx (steps (tell #:type _CGFloat e scrollingDeltaX)))
     (define dy (steps (tell #:type _CGFloat e scrollingDeltaY)))
     (unless (and (zero? dx) (zero? dy))
@@ -659,7 +658,7 @@
            (lambda (w r) (set-window-caret! w r))
            (lambda (w on?) (void)) ; every typing key goes through the input method already
            set-menu-bar-for! attach-accessibility!
-           clipboard-text set-clipboard-text! appearance choose-file! ask-choice!
+           set-clipboard-text! appearance choose-file! ask-choice!
            screens set-fullscreen! set-cursor!
            ;; the system answers at once
            (lambda (on-text) (on-text (clipboard-text)))

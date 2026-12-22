@@ -112,17 +112,17 @@ and `tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), text styles (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `private/style-names.rkt`, `private/range.rkt` |
-| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `element.rkt`, `subscribe.rkt` |
+| 0 Drawing and values | geometry, the drawing layer, colours, fonts, icons, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `gfx.rkt`, `color.rkt`, `motion.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `field-model.rkt`, `text-layout.rkt`, `pango-text.rkt`, `text-style.rkt`, `private/style-names.rkt`, `private/range.rkt` |
+| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, and what a text's decorations say (section 11, C2) | `property.rkt`, `drag.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
 | 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows and a text view's state | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
-| 3 Runtime | the root, function views, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `view.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
-| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
+| 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
+| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `view-data.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `controls/data-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens | `theme/default.rkt`, `theme/fluent-tokens.rkt` |
 | 8 Windows | the host facade | `host/window.rkt` |
-| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/` |
+| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/` |
 
 Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt`,
-`info.rkt` and `test.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
+`info.rkt`, `test.rkt` and `live.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
 cannot share a process with racket/gui's GTK 3); and `controls/` defines no element type.
 
 The modules the redesign adds get their layers in section 11.
@@ -294,7 +294,9 @@ unchecked. Gap: a theme's axes and roles have no schema (#33).
 
 **Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `key-event`,
 `focus-event`, `text-event` (an input method's composition or commit), `edit-event` (Copy, Paste, Undo and the like,
-chosen from a menu, #83). Hosts normalise once; the root routes to
+chosen from a menu, #83). Hosts normalise once: a wheel's
+notches and a trackpad's pixels both come as steps of `wheel-step` pixels, or parts of one, and everything that scrolls
+scrolls by pixels (#267, #268); the root routes to
 the target and bubbles through ancestors until a handler answers `#t`. That protocol is for element authors.
 Applications pass actions, bind keys with `#:keys` (a key to an action or a thunk), and give `#:context-menu` a
 list of actions. An action that is a standard editing command says so (`#:edit 'copy`): a menu offers it to the
@@ -394,6 +396,32 @@ keys are pure functions over that data, so they are right in any script and agre
   `tools/engine-bench.rkt` has the scenarios.
 - Text that is over its box by less than a pixel is drawn whole: a box is placed on whole device pixels, which at a
   scale of 1.5 can take a third of a pixel from the width its text asked for.
+
+### Motion
+
+Built (#32). A style says which properties take time, as data (`motion.rkt`): `transition (transition 'motion-fast #:of
+'(background) #:easing 'linear)` in a rule, like any other property. The default theme has three
+named durations (fast, normal and, for what goes round, loop) and one easing, and uses them where motion says something: a switch,
+what opens, progress. Hover and press answer at once. Other frameworks' motion is advice, not a target (Marc, 2026-12-21).
+
+- **Where the values in between live.** A resolved look is shared by every element in one state and says where the look is
+  going. What an element shows on the way is in its own `element-data` (`moving.rkt`), so the shared maps and their cache do not know of time.
+  A style with no transition costs one hash lookup per look read.
+- **One time per frame.** The root reads its clock at the start of a frame, and all that is laid out or painted in it has that time
+  (`element-frame-time`). Animation starts in the painter or layout that finds a new target, not in the event that
+  caused it, so any cause animates: the pointer, a signal, a theme's rule.
+- **Frames only while something moves.** A painter that shows a value that is not there yet calls `element-animate!`; the root marks that
+  element at the start of the next frame, and asks the host for one through the same `request-frame` as any change. An element that is not
+  painted, being hidden or scrolled away, does not ask, so nothing runs for it. Hosts know nothing of motion; how evenly frames come is their pacing (#74, #101).
+- **At once** are: the first showing, a new theme, a theme with `reduced-motion?` (every duration is 0), and a root whose
+  clock is `#f`, which is the headless host's default. A test that looks at motion gives a clock and sets it.
+- **A turn on the way** starts from what is on the screen and takes the whole time.
+- **What moves.** Numbers and colours, colours by their alpha so that one that fades keeps its hue. What cannot be mixed, such as
+  a font, changes at once. For a value that no style property says, `motion-value` (a switch's knob) and `motion-phase` (a busy
+  progress bar). A value that changes sizes marks `measure`, so `reveal` lays out its surroundings each
+  frame; its content keeps its size and only changes place.
+
+Not built: the system's reduced motion setting (#274), a list's selection mark and wheel (#275).
 
 ### Containing a change
 
@@ -510,6 +538,7 @@ them. Names follow the glossary adopted 2026-12-20.
 | `split-pane` | `elements/split-pane.rkt` | two panes and a divider |
 | `slider` | `elements/slider.rkt` | a value along a track, by steps (`private/range.rkt`); drag, press and keys |
 | `progress` | `elements/progress.rkt` | how far work has come, or that it goes on |
+| `reveal` | `elements/reveal.rkt` | content that opens and closes, and slides (section 6, "Motion") |
 | `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
 | `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source: selection, keys, type-ahead |
@@ -607,8 +636,8 @@ the default is the native host of the OS. Only the chosen host's modules are ins
   `set-event-wrapper!` (an application wraps every event, timer and tick: Rackmac runs them as commands).
 - The clipboard elements copy to (`current-clipboard`, `input.rkt`) is the backend's once the driver has started it, and
   in memory in a tree with no window. One a program sets itself wins. A paste does not wait for it: elements ask with `call-with-clipboard-text`, and a
-  backend answers when the system does (`request-clipboard-text!`, #61). `clipboard-text` still waits.
-- Services: `set-menu-bar!` (native on macOS, drawn elsewhere), `clipboard-text`, `set-clipboard-text!`,
+  backend answers when the system does (`request-clipboard-text!`, #61). Nothing reads it by waiting: a program asks with `request-clipboard-text`, and `current-clipboard` holds a `clipboard` struct whose read takes a continuation.
+- Services: `set-menu-bar!` (native on macOS, drawn elsewhere), `request-clipboard-text`, `set-clipboard-text!`,
   `choose-file`, `ask-choice`, `wait-for-answer`, `system-appearance`. Headless answers come from parameters such
   as `current-file-choice` and `current-choice-answer`.
 
@@ -695,6 +724,8 @@ runs without a screen reader's support and `accesskit-available?` says why.
   tests`). The full suite runs on the owner's laptop against `develop`, not on GitHub's runners.
 - Pixels are asserted with probes and contrast checks, never golden images. Structure is asserted on layout, the
   accessibility tree and display lists, which are text (`private/display-list.rkt`).
+- Time is the test's: the headless host has no clock unless a test gives one, so a change shows in the next frame, and a test of
+  motion sets the time and looks (`tests/rally-motion-test.rkt`). Nothing sleeps.
 - Property tests (rackcheck) for layout invariants, item-source changes and, from C2, `dock-apply`.
 - Budgets: the owner's typing gate is about 16 ms from keystroke to screen for small and normal documents; huge
   files are best effort. A 100,000-row list scrolls within 8 ms a frame with memory proportional to the viewport.
@@ -716,7 +747,7 @@ the text package and the dock; **C3** views as data. Names below are the intende
 name, and this section then changes with it.
 
 C1, C2 and C3 are built, checked on macOS; what is still to be run on GTK and Windows is said where it is. The sections
-say what was built where that differs from what was planned. Live redefinition (#151) is not built.
+say what was built where that differs from what was planned. So is live redefinition (#151).
 
 ### C1. One semantic declaration per element (#120, as amended)
 
@@ -1015,36 +1046,38 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
 - `tools/skip-bench.rkt`, 10,000 rows of two texts (macOS, 2026-12-21): drawing an equal description takes about
   10 ms, and one with a single row changed 15 ms, both after the description is made.
 
-### Live redefinition (#151, decided by Marc 2026-12-21; built in M6, constrains C1 and C3)
+### Live redefinition (#151 and #152, decided by Marc 2026-12-21; built)
 
-A running program can reload the code of an element type or a view and see the change at the next frame, with
-its state kept. This is what Emacs gives by late binding and what Flutter and Compose give by stateful hot reload;
-Rackmac's extension authors need it to change a panel without a restart. It is a development facility: in
-production, dispatch and views work exactly as sections 4 and 5 describe.
+A program that is being written takes a changed file while it runs, and shows the change at the next frame with what the
+person typed, chose and scrolled kept. `racket -l- rally/live app.rkt` runs an application so and reloads it at
+each save (`live.rkt`); `rally-reload!` (`reload.rkt`) is the entry point for a program that offers it itself, such as
+Rackmac's "reload this extension". An application that is started as usual has none of it: dispatch, views and elements
+are as sections 4 and 5 say, and `tools/engine-bench.rkt` gives the same times and bytes for each element as before.
 
-- **Element types late-bound by name in development.** Each element type is registered by name when
-  `define-element` runs, with a version. While the parameter `current-live-redefinition?` is true, an element
-  reads its type's current descriptor from that registry once per frame; re-running `define-element` replaces the
-  descriptor, and every element of that type restyles, measures again and repaints at the next frame. When the
-  parameter is false, dispatch stays a field reference. C1's changes to `define-element` (#34, #118, the
-  `#:semantics` hook) keep the type's name and registration so this can be added without a second rewrite.
-- **Reload boundaries for views.** `(reloadable id thunk)` marks a subtree that is rebuilt when a module its view
-  came from is reloaded. State that must survive the rebuild lives outside the subtree, in the application's
-  signals, or in keyed view state that the boundary keeps across rebuilds (`(view-state key init)`, matched by key
-  and element type, as Compose keeps the state of groups whose code did not change). A rebuild lays out and
-  repaints nothing outside its boundary (#147).
-- **Views as data reload by re-rendering.** A description is rendered again and the skip check (#146) keeps every
-  element whose inputs are unchanged. C3's renderer is built so that this holds.
-- **One entry point.** `rally-reload!` reloads the changed modules through `dynamic-rerequire`, rebuilds the
-  boundaries and types they affect, and returns what it rebuilt. Rackmac's "reload this extension" command and
-  its Explain service call it. A failure while reloading goes to the one invoker and leaves the old code running.
-- Done when a headless test changes a painter in a `define-element` and the body of a view function, reloads, and
-  sees the new paint and the new structure with a text field's content and caret kept.
+- **Modules are redefined in place** (`private/live-loader.rkt`). The modules under the application's directory are
+  compiled from source without constants, so that declaring one again gives its variables new values, which the running
+  main module sees too. Racket's `dynamic-rerequire` was planned and does not serve: it loads compiled code, whose
+  variables cannot be changed, and it runs the main submodule again.
+- **What requires a changed module is loaded again too**, since it may hold a macro's expansion or a table made of the old
+  values. So that a running program's data is still good, a module's struct types stay the same types while their name
+  and number of fields do, a signal defined at a module's level keeps its value, and so does what is defined with
+  `define-once`, as long as the text of the definition is the same. After a change of a struct's fields, start again.
+- **Element types.** `define-element` run again links the old type to the new one, and the reload moves every element, on
+  screen or not, to it: they restyle, measure and paint again.
+- **Views.** `(reloadable id body ...)` is the place of what body makes. It is made again when a changed file is among
+  those that the names in body lead to. What is outside it is neither laid out nor painted, unless its size changes. New elements take the state
+  of the old ones: matched under matching parents, by key or as the next of their type, and then anywhere in the place,
+  since a view may put a field in a new row. An element type says what else it `#:keeps`, such as a field's document and
+  caret. A signal defined in a view stays by itself, and `(view-state key make)` keeps anything else.
+- **Views as data** need none of this: a description is rendered again and the skip check (#146) keeps what is the same.
+- **Where an element was made (#152).** The loader marks each call in the application's code with its place in the file, and
+  an element notes the calls going on when it is made: `element-sources`, the innermost first.
+- Code that does not load, or a view that raises, goes to the invoker, and the old code or view stays until it is right.
+- `tests/rally-reload-test.rkt` holds each of these. The gallery shows its pages so.
 
 ### Layers of the new modules
 
-The modules built are in section 3's table. Planned: the element-type registry for live redefinition at layer 1 beside
-`element.rkt`, and `rally-reload!` and `reloadable` at layer 3 beside `view.rkt`.
+They are in section 3's table.
 
 ### The first stable release (#29, decided by Marc 2026-12-22; not built)
 
