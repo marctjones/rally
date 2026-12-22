@@ -27,7 +27,7 @@
    ;; the application menu on macOS, of an application's name
    'hide "Hide ~a" 'quit "Quit ~a"
    ;; what only a screen reader says
-   'menu-bar "Menu bar" 'cell-contents "Cell contents" 'percent "~a%"
+   'menu-bar "Menu bar" 'cell-contents "Cell contents" 'show-choices "Show the choices" 'percent "~a%"
    ;; what is wrong in a number field
    'not-a-number "Enter a number" 'not-whole "Enter a whole number"
    'one-decimal "At most 1 decimal" 'too-many-decimals "At most ~a decimals"

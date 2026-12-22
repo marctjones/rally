@@ -240,8 +240,10 @@
      ;; it goes with the window it looks at, which may be the program's last
      (define i (make-window-inspector r #:later (lambda (thunk) (call-after refresh-ms thunk)) #:on-close (lambda () (call-soon close-it!))))
      (define w (open-window (window-inspector-view i) #:title (word 'inspector-of (element-title (root-element r))) #:width 860 #:height 560
-                            #:on-close (lambda () (hash-remove! open-ones r) (window-inspector-close! i))))
-     (define (close-it!) (unless (window-closed? w) (window-close! w)))
+                            #:on-close (lambda () (let-go!))))
+     ;; on-close is for a person's closing it, not for window-close!
+     (define (let-go!) (hash-remove! open-ones r) (window-inspector-close! i))
+     (define (close-it!) (let-go!) (unless (window-closed? w) (window-close! w)))
      (hash-set! open-ones r close-it!)])
   (void))
 

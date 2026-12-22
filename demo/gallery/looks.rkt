@@ -76,7 +76,7 @@
                   (focus! hl c) (headless-key! hl 'down) (headless-key! hl 'down)
                   (expect "taller" (> (rect-h (element-bounds b)) before) #t))))
         #:gaps (list (gap 24 "A side by side comparison with Avalonia")
-                     (gap 21 "Animation and shadows"))))
+                     (gap 21 "Shadows"))))
 
 ;; ---- right to left ----------------------------------------------------------------------------------
 
