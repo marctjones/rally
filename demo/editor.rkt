@@ -224,8 +224,9 @@
                                                       #:name (and (eq? mode 'save) name)))))
   (for ([p (in-list paths)]) (editor-open! e #:path p #:text (if (file-exists? p) (file->string p) "")))
   (when (null? paths)
-    (editor-open! e #:text (string-join '("# Rally's demo editor" "" "Type here. **Split** shows this text twice; **Fold** hides what is selected."
-                                          "" "(define (greet name)" "  (string-append \"Hello, \" name))   ; a comment" "") "\n")))
+    (void
+     (editor-open! e #:text (string-join '("# Rally's demo editor" "" "Type here. **Split** shows this text twice; **Fold** hides what is selected."
+                                           "" "(define (greet name)" "  (string-append \"Hello, \" name))   ; a comment" "") "\n"))))
   (set-app-name! "Rally Editor")
   (set! window (open-window (editor-view e) #:title "Rally Editor" #:width 900 #:height 640 #:min-width 420 #:min-height 260
                             #:placement (last-place) #:on-close keep-place!))

@@ -101,7 +101,8 @@
   (define live (accessibility-node-live n))
   (define (says n)
     (define v (accessibility-node-value n))
-    (cond [(string? v) v] [v (format "~a" v)] [else (accessibility-node-name n)]))
+    (cond [(assq 'value-text (accessibility-node-extras n)) => cdr]   ; "40 percent", not 40
+          [(string? v) v] [v (format "~a" v)] [else (accessibility-node-name n)]))
   (define before (hash-ref old (accessibility-node-id n) #f))
   (define now (and live (says n)))
   (and now (not (string=? now "")) (not (equal? now (and before (says before))))

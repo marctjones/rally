@@ -6,6 +6,7 @@
 ;;
 ;;   gtk-backend          the backend value (GTK starts on the first window)
 ;;   (gtk-window-widget h)  (gtk-window-popup-widgets h)   its GtkWindow, and the GtkPopovers open on it, for tests
+;;   (gtk-window-popup-frames h)   the device pixels, across and down, and the scale of what each of those shows, for tests
 ;;   (gtk-available?)     #t, or a string saying why not (no display, GTK 4 missing, GTK 3 loaded)
 ;;
 ;; Scale: GTK 4.12 and later report the surface's scale as a real (1.25 on Wayland with fractional
@@ -26,6 +27,7 @@
                        [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
                        [gtk-window-popup-widgets (c:-> any/c (listof any/c))]
+                       [gtk-window-popup-frames (c:-> any/c (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? real?)))]
                        [gtk-set-app-name! (c:-> string? void?)]
                        [gtk-window-draw-scale (c:-> any/c (or/c #f real?))]
                        [gtk-window-draw-times (c:-> any/c (listof real?))]))
@@ -375,6 +377,8 @@
 ;; parent: a gpop, or #f for the window; at: where it is and size: how large, in the window's content.
 (struct gpop (window parent popover area store [at #:mutable] [size #:mutable] [open? #:mutable] callbacks) #:authentic)
 (define (gtk-window-popup-widgets gw) (map gpop-popover (gwin-popups gw)))
+(define (gtk-window-popup-frames gw)
+  (for/list ([p (in-list (gwin-popups gw))]) (let ([st (gpop-store p)]) (list (store-pw st) (store-ph st) (store-s st)))))
 
 (define (strip-popovers!)
   (define css (gtk_css_provider_new))
@@ -601,6 +605,8 @@
                       (g_object_unref (gwin-im gw))))
     (when (gwin-visit gw) (call-as-atomic (lambda () (visit-over! gw))))
     (free-store! (gwin-store gw))
+    ;; without this a closed window stays in what AT-SPI shows of the program
+    (let ([a (bridge-of gw)]) (when a (accesskit-close! a)))
     (set! bridges (filter (lambda (b) (not (eq? (car b) gw))) bridges))
     ;; GTK drops its handlers with the widgets, but what holds a widget a little longer (its frame
     ;; clock, a running animation) may still call one: they go after the next pump

@@ -32,6 +32,8 @@
 use accesskit::{ActionRequest, Node, NodeId, TreeId, TreeInfo, TreeUpdate};
 use std::collections::{HashMap, VecDeque};
 use std::ffi::{c_char, c_int, CStr, CString};
+#[cfg(target_os = "linux")]
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -83,10 +85,12 @@ impl Shared {
 
 /// How Racket is woken when an action is queued: an eventfd (Linux), or a message posted to the
 /// window (Windows; the HWND as an integer, so the handler is Send).
-#[derive(Clone, Copy)]
+/// The adapter's action handler can outlive rally_ak_free, on AccessKit's thread: the eventfd closes with
+/// the last of the two that hold it.
+#[derive(Clone)]
 enum Waker {
     #[cfg(target_os = "linux")]
-    Fd(c_int),
+    Fd(Arc<OwnedFd>),
     #[cfg(windows)]
     Window(isize, u32),
 }
@@ -114,7 +118,7 @@ impl accesskit::ActionHandler for Actions {
     fn do_action(&mut self, request: ActionRequest) {
         if let Ok(json) = serde_json::to_string(&request) {
             self.0.lock().unwrap().actions.push_back(json);
-            signal(self.1);
+            signal(&self.1);
         }
     }
 }
@@ -129,8 +133,10 @@ impl accesskit::DeactivationHandler for Deactivation {
 }
 
 #[cfg(target_os = "linux")]
-fn make_fd() -> c_int {
-    unsafe { libc::eventfd(0, libc::EFD_NONBLOCK | libc::EFD_CLOEXEC) }
+fn make_fd() -> OwnedFd {
+    let fd = unsafe { libc::eventfd(0, libc::EFD_NONBLOCK | libc::EFD_CLOEXEC) };
+    assert!(fd >= 0, "eventfd: {}", std::io::Error::last_os_error());
+    unsafe { OwnedFd::from_raw_fd(fd) }
 }
 
 #[cfg(windows)]
@@ -139,30 +145,30 @@ extern "system" {
     fn PostMessageW(hwnd: isize, msg: u32, wparam: usize, lparam: isize) -> i32;
 }
 
-fn signal(w: Waker) {
+fn signal(w: &Waker) {
     match w {
         #[cfg(target_os = "linux")]
         Waker::Fd(fd) => {
             let one: u64 = 1;
             unsafe {
-                libc::write(fd, &one as *const u64 as *const libc::c_void, 8);
+                libc::write(fd.as_raw_fd(), &one as *const u64 as *const libc::c_void, 8);
             }
         }
         // one message per action; the window procedure takes them all at the first
         #[cfg(windows)]
         Waker::Window(hwnd, msg) => unsafe {
-            PostMessageW(hwnd, msg, 0, 0);
+            PostMessageW(*hwnd, *msg, 0, 0);
         },
     }
 }
 
-fn drain(w: Waker) {
+fn drain(w: &Waker) {
     match w {
         #[cfg(target_os = "linux")]
         Waker::Fd(fd) => {
             let mut v: u64 = 0;
             unsafe {
-                libc::read(fd, &mut v as *mut u64 as *mut libc::c_void, 8);
+                libc::read(fd.as_raw_fd(), &mut v as *mut u64 as *mut libc::c_void, 8);
             }
         }
         #[cfg(windows)]
@@ -188,10 +194,10 @@ unsafe fn new_shared(toolkit_name: *const c_char, toolkit_version: *const c_char
 #[no_mangle]
 pub unsafe extern "C" fn rally_ak_new(toolkit_name: *const c_char, toolkit_version: *const c_char) -> *mut RallyAk {
     let (shared, active) = new_shared(toolkit_name, toolkit_version);
-    let waker = Waker::Fd(make_fd());
+    let waker = Waker::Fd(Arc::new(make_fd()));
     let adapter = accesskit_unix::Adapter::new(
         Activation(Arc::clone(&shared), Arc::clone(&active)),
-        Actions(Arc::clone(&shared), waker),
+        Actions(Arc::clone(&shared), waker.clone()),
         Deactivation(Arc::clone(&active)),
     );
     Box::into_raw(Box::new(RallyAk { shared, active, waker, adapter }))
@@ -215,7 +221,7 @@ pub unsafe extern "C" fn rally_ak_new_window(
     let adapter = accesskit_windows::SubclassingAdapter::new(
         accesskit_windows::HWND(hwnd),
         Activation(Arc::clone(&shared), Arc::clone(&active)),
-        Actions(Arc::clone(&shared), waker),
+        Actions(Arc::clone(&shared), waker.clone()),
     );
     Box::into_raw(Box::new(RallyAk { shared, active, waker, adapter }))
 }
@@ -271,9 +277,9 @@ pub unsafe extern "C" fn rally_ak_set_window_bounds(ak: *mut RallyAk, x: f64, y:
 
 #[no_mangle]
 pub unsafe extern "C" fn rally_ak_action_fd(ak: *mut RallyAk) -> c_int {
-    match (*ak).waker {
+    match &(*ak).waker {
         #[cfg(target_os = "linux")]
-        Waker::Fd(fd) => fd,
+        Waker::Fd(fd) => fd.as_raw_fd(),
         #[allow(unreachable_patterns)]
         _ => -1,
     }
@@ -286,12 +292,12 @@ pub unsafe extern "C" fn rally_ak_take_action(ak: *mut RallyAk) -> *mut c_char {
     match s.actions.pop_front() {
         Some(json) => {
             if s.actions.is_empty() {
-                drain(ak.waker);
+                drain(&ak.waker);
             }
             CString::new(json).map(|c| c.into_raw()).unwrap_or(std::ptr::null_mut())
         }
         None => {
-            drain(ak.waker);
+            drain(&ak.waker);
             std::ptr::null_mut()
         }
     }
@@ -312,14 +318,8 @@ pub unsafe extern "C" fn rally_ak_free_string(s: *mut c_char) {
 #[no_mangle]
 pub unsafe extern "C" fn rally_ak_free(ak: *mut RallyAk) {
     if !ak.is_null() {
-        let ak = Box::from_raw(ak);
-        #[cfg(target_os = "linux")]
-        {
-            let Waker::Fd(fd) = ak.waker;
-            libc::close(fd);
-        }
         // Windows: dropping the adapter removes its subclass from the window
-        drop(ak);
+        drop(Box::from_raw(ak));
     }
 }
 
