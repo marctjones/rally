@@ -124,6 +124,10 @@
    'text-view
    (element-style [background 'surface foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]
+                  [#:class field border 'stroke-strong radius 'radius-sm]
+                  [#:class field #:states (hover) border 'text-2]
+                  [#:class field #:states (focused) border 'stroke-strong]
+                  [#:class field #:states (disabled) background 'control-disabled border 'stroke]
                   [#:part selection background 'selection foreground 'on-selection]
                   [#:part scroll-bar background 'stroke-strong])
    'choice
