@@ -353,8 +353,10 @@ keys are pure functions over that data, so they are right in any script and agre
   draws them. `pango-text.rkt` is the only one, over the Pango that `racket/draw` loads (Marc, 2026-12-20: Pango
   through the foreign interface). `current-text-shaper` holds it, so another host can bring CoreText or Skia.
 - A layout is drawn by the shaper that measured it, straight onto the image. `racket/draw`'s own text drawing picks
-  other fallback fonts and does not say where its glyphs went. So a layout draws on images only for now (#165), and
-  a recording `gfx` (#134) must record it as an operation of its own.
+  other fallback fonts and does not say where its glyphs went. On a surface that is not an image, a printer's or a
+  PDF's, whose Cairo context `racket/draw` does not give out, the layout's own glyphs are filled as outlines, and
+  colour emoji are drawn as images (#165); the text in such a PDF cannot be searched (#202). A recording `gfx` (#134)
+  records a layout as an operation of its own.
 - A flow asks a decoration source that is a procedure about blocks of 1,024 characters, once each, and answers the
   smaller ranges it needs from them: a source may read a whole line to answer, and a long line is asked about often.
 - Grapheme boundaries come from `rally-text` everywhere, not from Pango, whose rules differ in Indic scripts: the
@@ -468,6 +470,12 @@ A type says what it means with one hook, `#:semantics`, which returns a `semanti
 `#:active-row`, the key of the row that has the focus. `element-semantics` is the one reading of it, with the
 element's own `#:name`, `#:role`, `#:presents`, `#:live`, `#:labelled-by` and `#:described-by` applied. A test
 fails for an element type that shows text or rows and gives no semantics.
+
+What opens a menu says so with the state `'has-popup`, and with `'expanded` or `'collapsed` whether that menu is
+open (#196): a submenu's row (the item source's `#:popup`), a button (`#:has-popup?` with `#:expanded?`, which a
+toolbar's menu button sets) and a menu bar's title. On Cocoa a button with it is an `AXMenuButton`, every proxy
+answers `isAccessibilityExpanded`, and `accessibilityPerformShowMenu` runs the node's `'show-menu`, `'expand` or
+press. AccessKit's side is `host/native/accesskit.rkt`'s to add.
 
 ## 8. Primitives and controls
 
@@ -623,6 +631,8 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
   `(el arg)`, `#:keys` thunks, context-menu thunks) become actions and value callbacks.
 - A key is written with its modifiers in any order, and `'meta` is the system's shortcut key; `keys.rkt` turns a
   key as written and a key as pressed into one chord, for `#:keys`, the menu bar and described views alike (#163).
+  What the keys do in a text is one table per system there (`default-text-keymap`, #40), which the text field, the
+  grid's cell editor and the text view share. `current-key-os` is the one place that says whose conventions hold.
 - A submenu (#79) is data too: `(bar-submenu label item ...)`, to any depth, an item wherever an action or a
   command is one. In a drawn menu its row shows a menu of its own, an overlay beside the row, while it is
   highlighted; Right, Return or a click goes in, Left or Escape comes out one level, and a command at any depth

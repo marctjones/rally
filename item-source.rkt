@@ -37,6 +37,7 @@
                      #:enabled? item-pred/c #:detail item-fn/c #:separator? (or/c #f item-pred/c)
                      #:cells (-> any/c (listof string?)) #:dimmed? item-pred/c
                      #:checked? (-> any/c (or/c #f 'off 'on))
+                     #:popup (-> any/c (or/c #f 'closed 'open))
                      #:presents item-fn/c #:text (or/c #f (-> any/c string?)))
                     item-source?)]
   [tree-source (->* (list? (-> any/c list?))
@@ -44,6 +45,7 @@
                      #:enabled? item-pred/c #:detail item-fn/c #:separator? (or/c #f item-pred/c)
                      #:cells (-> any/c (listof string?)) #:dimmed? item-pred/c
                      #:checked? (-> any/c (or/c #f 'off 'on))
+                     #:popup (-> any/c (or/c #f 'closed 'open))
                      #:presents item-fn/c #:text (or/c #f (-> any/c string?)))
                     item-source?)]
   [item-source? (-> any/c boolean?)]
@@ -53,6 +55,7 @@
   [source-cells (-> item-source? any/c (listof string?))]
   [source-dimmed? (-> item-source? any/c boolean?)]
   [source-checked (-> item-source? any/c (or/c #f 'off 'on))]
+  [source-popup (-> item-source? any/c (or/c #f 'closed 'open))]
   [source-presents (-> item-source? any/c any/c)]
   [source-text (-> item-source? any/c string?)]
   [source-separator? (-> item-source? any/c boolean?)]
@@ -70,29 +73,30 @@
   [rows-index (-> rows? any/c (or/c #f exact-nonnegative-integer?))]
   [rows-parent-index (-> rows? exact-nonnegative-integer? (or/c #f exact-nonnegative-integer?))]))
 
-(struct item-source (roots children label icon key leaf? tree? enabled? detail separator? cells dimmed? checked presents text))
+(struct item-source (roots children label icon key leaf? tree? enabled? detail separator? cells dimmed? checked presents text popup))
 (struct source-row (item key depth kind) #:transparent)
 
 (define (list-source items #:label [label ~a] #:icon [icon (const #f)] #:key [key values]
                      #:enabled? [enabled? (const #t)] #:detail [detail (const #f)] #:separator? [sep? #f]
-                     #:cells [cells (const '())] #:dimmed? [dimmed? (const #f)] #:checked? [checked (const #f)]
+                     #:cells [cells (const '())] #:dimmed? [dimmed? (const #f)] #:checked? [checked (const #f)] #:popup [popup (const #f)]
                      #:presents [presents values] #:text [text #f])
   (item-source (if (vector? items) items (list->vector items)) (const '()) label icon key (const #t) #f
-               enabled? detail sep? cells dimmed? checked presents text))
+               enabled? detail sep? cells dimmed? checked presents text popup))
 
 (define (tree-source roots children #:label [label ~a] #:icon [icon (const #f)] #:key [key values]
                      #:leaf? [leaf? #f]
                      #:enabled? [enabled? (const #t)] #:detail [detail (const #f)] #:separator? [sep? #f]
-                     #:cells [cells (const '())] #:dimmed? [dimmed? (const #f)] #:checked? [checked (const #f)]
+                     #:cells [cells (const '())] #:dimmed? [dimmed? (const #f)] #:checked? [checked (const #f)] #:popup [popup (const #f)]
                      #:presents [presents values] #:text [text #f])
   (item-source (list->vector roots) children label icon key
-               (or leaf? (lambda (it) (null? (children it)))) #t enabled? detail sep? cells dimmed? checked presents text))
+               (or leaf? (lambda (it) (null? (children it)))) #t enabled? detail sep? cells dimmed? checked presents text popup))
 
 (define (source-enabled? s it) (and ((item-source-enabled? s) it) (not (source-separator? s it))))
 (define (source-detail s it) ((item-source-detail s) it))
 (define (source-cells s it) ((item-source-cells s) it))
 (define (source-dimmed? s it) (and ((item-source-dimmed? s) it) #t))
 (define (source-checked s it) ((item-source-checked s) it))
+(define (source-popup s it) ((item-source-popup s) it))
 (define (source-presents s it) ((item-source-presents s) it))
 (define (source-text s it) ((or (item-source-text s) (item-source-label s)) it))
 (define (source-separator? s it) (let ([f (item-source-separator? s)]) (and f (f it) #t)))

@@ -249,6 +249,7 @@
                  (for/list ([a (in-list actions)])
                    (action (action-data-id a) (action-data-title a) #:keys (action-data-keys a)
                            #:enabled? (action-data-enabled? a)
+                           #:checked? (action-data-checked? a) #:icon (action-data-icon a)
                            #:run (lambda () (report-selection (action-data-id a))))))))
   (define extra
     (case k

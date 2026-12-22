@@ -45,7 +45,7 @@
 (define (sel el) (let ([s (grid-view-selection el)]) (and s (list (grid-selection-row s) (grid-selection-column s)
                                                                     (grid-selection-end-row s) (grid-selection-end-column s)))))
 (define (key! hl k . mods) (headless-key! hl k #:mods mods))
-(define M shortcut-mod)
+(define M (shortcut-mod))
 
 (test-case "a million rows: a frame reads only the cells in view"
   (define reads 0)

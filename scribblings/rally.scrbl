@@ -499,6 +499,10 @@ and tests all read the same value.
                     [#:text-bounds text-bounds (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? (listof rect?))) #f]
                     [#:extras extras (listof (cons/c symbol? any/c)) '()]) semantics?]{
 @itemlist[
+@item{@racket[states] are symbols such as @racket['selected], @racket['checked], @racket['expanded] and
+      @racket['collapsed]. @racket['has-popup] says that activating the element opens a menu: a submenu's row, a
+      menu button, a menu bar's title. With it, @racket['expanded] says the menu is open now and
+      @racket['collapsed] that it is not.}
 @item{@racket[role] is a name from AccessKit's vocabulary. Without a @racket[name], Rally uses the
       element's @racket[#:name], what labels it, or its text.}
 @item{@racket[actions] is a hash from a name such as @racket['press] to a procedure of one argument,
@@ -856,6 +860,8 @@ when the drawing shows that itself.}
                  [#:checked? checked? (or/c boolean? signal?) #f]
                  [#:on-change on-change (or/c #f (-> boolean? any)) #f]
                  [#:focus-on-press? focus-on-press? boolean? #t]
+                 [#:has-popup? has-popup? boolean? #f]
+                 [#:expanded? expanded? (or/c 'n/a boolean? signal?) 'n/a]
                  [content (or/c #f string? signal? element?)] ...)
          element?]{Something a person presses with a click, Space or Return. Its content is any
 elements; a string, or a signal of one, becomes text in the button's look. A toggle reports its
@@ -863,7 +869,8 @@ new state through @racket[on-change]; given a signal for @racket[checked?] it sh
 so the caller stores the change. @racket[action] runs on every activation. Given an @tech{action},
 the button takes its title when it has no other content, and is enabled when the action is. A standard editing command
 (@racket[action]'s @racket[#:edit]) goes first to the element with the focus. A press on the button takes the focus there
-unless @racket[focus-on-press?] is @racket[#f].}
+unless @racket[focus-on-press?] is @racket[#f]. A button that opens a menu says so to assistive technology with
+@racket[has-popup?], and with @racket[expanded?] whether the menu is open.}
 
 @subsection{Text fields}
 @defmodule[rally/elements/text-field]
@@ -920,7 +927,7 @@ either direction, and screen readers read its rows.
 
 @defproc[(text-view [document (or/c editor-state? signal?) (text-document)]
                     [#:decorations decorations (or/c decoration-source/c (listof decoration-source/c)) '()]
-                    [#:keymap keymap text-keymap/c default-text-keymap]
+                    [#:keymap keymap (or/c #f text-keymap/c) #f]
                     [#:gutter gutter (listof (cons/c symbol? (>/c 0))) '()]
                     [#:wrap? wrap? boolean? #t]
                     [#:measure measure (or/c #f (>/c 0)) #f]
@@ -1090,8 +1097,8 @@ style leaves one as it is.}
 @defmodule[rally/text-view-state]
 What a key does is a value: a @deftech{keymap} is an immutable hash from keys to commands, and a command is a function
 from where the view is to what comes next. A key is a character or a symbol, or a list that ends in one and begins with
-its modifiers in alphabetical order. Shift with a key that is not bound with it runs the key's command and extends the
-selection.
+its modifiers, written as an element's @racket[#:keys] are. Shift with a key that is not bound with it runs the key's
+command and extends the selection. A view that is given no keymap has its system's own, @racket[(default-text-keymap)].
 
 A menu's editing command (@racket[action]'s @racket[#:edit]) is the view's while its keymap has a command of that name.
 An application with an undo of its own takes @racket['undo] and @racket['redo] out of the keymap, and its menu then runs
@@ -1100,13 +1107,12 @@ its own.
 @examples[#:eval ev #:label "Tab indents, which no text view does by itself, so that Tab can leave it:"
 (define (indent c) (view-replace c "  "))
 (define code
-  (text-view (text-document "x = 1") #:keymap (hash-set default-text-keymap 'tab indent)))
+  (text-view (text-document "x = 1") #:keymap (hash-set (default-text-keymap) 'tab indent)))
 (define code-window (make-headless code #:theme light-theme))
 (root-focus! (headless-root code-window) code)
 (void (headless-key! code-window 'tab))
 (editor-state-string (text-view-document code))]
 
-@defthing[default-text-keymap text-keymap/c]{The keys of the system the program runs on.}
 @defthing[text-keymap/c contract?]{A keymap: an immutable hash from keys to names in @racket[text-commands] or commands.}
 @defthing[text-commands (hash/c symbol? procedure?)]{The commands by name: @racket['left], @racket['right],
 @racket['up], @racket['down], @racket['page-up], @racket['page-down], @racket['word-back], @racket['word-forward],
@@ -1452,10 +1458,13 @@ An @deftech{item source} says what the items are and how they nest; the view kee
                       [#:detail detail (-> any/c any/c) (const #f)]
                       [#:separator? separator? (or/c #f (-> any/c any/c)) #f]
                       [#:checked? checked? (-> any/c (or/c #f 'off 'on)) (const #f)]
+                      [#:popup popup (-> any/c (or/c #f 'closed 'open)) (const #f)]
                       [#:presents presents (-> any/c any/c) (lambda (item) item)]
                       [#:text text (or/c #f (-> any/c string?)) #f])
          item-source?]{A flat source. @racket[checked?] makes an item a check item: a menu draws
-its mark when @racket['on], and assistive technology hears a checkable menu item.
+its mark when @racket['on], and assistive technology hears a checkable menu item. @racket[popup] says
+that an item opens a menu (a submenu's row) and whether it is open, which assistive technology hears as
+@racket['has-popup] with @racket['collapsed] or @racket['expanded].
 @racket[presents] gives the value a row stands for, and @racket[text] its text when that is more
 than its label.}
 @defproc[(tree-source [roots list?] [children (-> any/c list?)]
@@ -1925,13 +1934,18 @@ copying the row gives; without it, the label.}
               @defproc[(item-presents [i item?]) any/c]
               @defproc[(item-text [i item?]) any/c]
               @defproc[(item-children [i item?]) any/c])]{What the item was given.}
-@defproc[(action-data [id symbol?] [title string?] [#:keys keys list? '()] [#:enabled? enabled? boolean? #t])
-         action-data?]{Something to do with the selected row. Its event's value is that row's key.}
+@defproc[(action-data [id symbol?] [title string?] [#:keys keys list? '()] [#:enabled? enabled? boolean? #t]
+                      [#:checked? checked? (or/c 'none boolean?) 'none] [#:icon icon (or/c #f icon-name?) #f])
+         action-data?]{Something to do with the selected row. Its event's value is that row's key. With a boolean
+for @racket[checked?] it is a check item in the row's menu, on or off: the description says which, and a new
+description changes it. @racket[icon] is shown before its title.}
 @deftogether[(@defproc[(action-data? [v any/c]) boolean?]
               @defproc[(action-data-id [a action-data?]) any/c]
               @defproc[(action-data-title [a action-data?]) any/c]
               @defproc[(action-data-keys [a action-data?]) any/c]
-              @defproc[(action-data-enabled? [a action-data?]) any/c])]{What the action was given.}
+              @defproc[(action-data-enabled? [a action-data?]) any/c]
+              @defproc[(action-data-checked? [a action-data?]) any/c]
+              @defproc[(action-data-icon [a action-data?]) any/c])]{What the action was given.}
 
 @defstruct*[view-event ([id symbol?] [key plain-data?] [value plain-data?]) #:prefab]{Something happened in a
 described view: @racket[id] is the symbol the description gave, @racket[key] the key of the part it
@@ -2089,7 +2103,20 @@ no line break. Runs that differ only in @racket[ink] are shaped as one, so a col
 @racket[styled-run] that is only room, for something that the caller draws there. It is one character of the text, U+FFFC,
 @racket[width] wide, and goes @racket[ascent] over the baseline and @racket[descent] under it.}
 @defproc[(draw-text-layout! [g gfx?] [layout text-layout?] [x real?] [y real?]) void?]{Draws the layout with its top
-left corner at @racket[x], @racket[y]. The surface must be an image's; every host's is.}
+left corner at @racket[x], @racket[y]. On an image, which every host's surface is, the system's own glyph drawing is used.
+On a printer or in a PDF the glyphs, the same ones in the same places, are filled as outlines, and colour emoji are drawn as
+images, so the text in the PDF cannot be selected or searched.
+
+@examples[#:eval ev #:label "A page of a PDF:"
+(require racket/class (only-in racket/draw pdf-dc%) (only-in rally/gfx ->gfx))
+(define out (open-output-bytes))
+(define pdf (new pdf-dc% [interactive #f] [use-paper-bbox #f] [width 200] [height 60] [output out]))
+(send* pdf (start-doc "note") (start-page))
+(draw-text-layout! (->gfx pdf)
+                   (lay-out-text pango-shaper (list (styled-run "A note" (make-font #:size 12) "black")))
+                   10 10)
+(send* pdf (end-page) (end-doc))
+(subbytes (get-output-bytes out) 0 4)]}
 @defproc[(draw-text-layout-line! [g gfx?] [layout text-layout?] [line exact-nonnegative-integer?] [x real?] [y real?]) void?]{
 Draws one line, counted from 0, with its top at @racket[y].}
 @deftogether[(@defproc[(text-layout? [v any/c]) boolean?]
@@ -2323,11 +2350,30 @@ key, a letter in lower case. Two keys are the same key when their chords are @ra
                         [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{The chord of a key-down.}
 @defproc[(key-mods-on [mods (listof symbol?)] [os (or/c 'macosx 'windows 'unix)]) (listof symbol?)]{The modifiers
 as they count on @racket[os]: each once, in a fixed order, Mod as Control outside macOS.}
+@defproc[(key-lookup [table (and/c hash? immutable?)] [key (or/c char? symbol?)] [mods (listof symbol?)]
+                     [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) any/c]{What a hash from keys as written
+holds for a key-down, or @racket[#f]. Where two of its keys are one chord on @racket[os], the one written without
+@racket['meta] is the one meant.}
+
+What the keys do in a text is a table too, one for each system, which the text field, the grid's cell editor and the
+text view share. On macOS Option with an arrow moves by word, Command with an arrow goes to the end of the line or of the
+text, and a few of Emacs's Control keys work. On Windows and GNOME Control with an arrow moves by word, Home and End
+go to the ends of the line, and Control with them to the ends of the text.
+
+@defproc[(default-text-keymap [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) text-keymap/c]{The keys of a
+text on @racket[os], each with the name of its command (@racket[text-commands]). Its keys are written with @racket['meta]
+for Mod and their modifiers in alphabetical order; write one the same way to put another command in its place.}
+@defproc[(keymap-lookup [keymap (and/c hash? immutable?)] [key (or/c char? symbol?)] [mods (listof symbol?)]
+                        [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)]) (values any/c boolean?)]{What
+@racket[keymap] holds for a key-down, and whether it is to extend the selection: Shift with a key that is not bound with it
+is the key itself, extending.}
 
 @examples[#:eval ev
 (key-chord '(shift meta #\S) #:os 'macosx)
 (key-chord '(shift meta #\S) #:os 'windows)
-(equal? (pressed-chord #\s '(control) #:os 'unix) (key-chord '(meta #\s) #:os 'unix))]
+(equal? (pressed-chord #\s '(control) #:os 'unix) (key-chord '(meta #\s) #:os 'unix))
+(keymap-lookup (default-text-keymap #:os 'macosx) 'left '(alt shift) #:os 'macosx)
+(keymap-lookup (default-text-keymap #:os 'windows) 'left '(control) #:os 'windows)]
 
 @subsection{The pointer's shape}
 @defmodule[rally/cursor]

@@ -120,6 +120,8 @@
                          ;; expanded ('n/a when it opens nothing), and actions beyond its press
                          [value #f accessibility #:contract (or/c #f string?)]
                          [expanded? 'n/a accessibility #:contract (or/c 'n/a boolean?)]
+                         ;; pressing it opens a menu; expanded? then says whether that menu is open
+                         [has-popup? #f accessibility #:contract boolean?]
                          [actions (hasheq) accessibility #:contract (hash/c symbol? (procedure-arity-includes/c 1) #:flat? #t)]))
   #:intrinsic intrinsic
   #:layout layout
@@ -134,7 +136,8 @@
   #:semantics (lambda (el)
                 (semantics #:role 'button
                            #:value (property el 'value)
-                           #:states (case (property el 'expanded?) [(#t) '(expanded)] [(#f) '(collapsed)] [else '()])
+                           #:states (append (if (property el 'has-popup?) '(has-popup) '())
+                                            (case (property el 'expanded?) [(#t) '(expanded)] [(#f) '(collapsed)] [else '()]))
                            #:actions (for/fold ([h (hasheq (if (property el 'toggle?) 'toggle 'press)
                                                            (lambda (arg) (fire! el (make-pointer-event 'click))))])
                                                ([(k f) (in-hash (property el 'actions))])
