@@ -228,7 +228,7 @@
 (define (view-replace c str #:from [from (view-selection-from (view-context-state c))] #:to [to (view-selection-to (view-context-state c))]
                       #:event [event 'typing])
   (make-transaction (with-view-selection c) #:changes (list (list from to str)) #:selection (selection-cursor (+ from (string-length str)))
-                    #:annotations (list (cons user-event-annotation event) (cons time-annotation (view-context-time c)))))
+                    #:annotations (list (cons source-annotation 'person) (cons user-event-annotation event) (cons time-annotation (view-context-time c)))))
 ;; The document with the view's own selection, which undo then brings back.
 (define (with-view-selection c)
   (define d (view-context-document c)) (define s (view-context-state c))

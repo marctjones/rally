@@ -19,6 +19,9 @@
 ;; called wrong while it is being typed: the problem shows (the state 'invalid, on-problem, and to assistive technology)
 ;; when the field is left or Enter is pressed, or by text-field-check!, and goes as soon as the text is right.
 ;;
+;; #:obscured? #t is for a password: a dot is drawn for each character, Copy and Cut do nothing, the keys that go by word
+;; do not stop at its words, and assistive technology is given the dots.
+;;
 ;; Keys: typing, Backspace and Delete (with Alt, by word), Left and Right (as drawn or in reading order,
 ;; text-layout.rkt's current-caret-order; with Alt, by word; with Shift, extending), Home and End, the shortcut modifier (Command on macOS, Control elsewhere) with
 ;; A, C, X, V, Z and Shift-Z. Enter calls on-enter. The pointer places the caret; a drag selects.
@@ -56,8 +59,8 @@
                              (or/c #f (>=/c 0)))]
                        [text-input-arrow (-> any/c key-event? string? any/c affinity/c (values any/c affinity/c))]
                        [line-break-symbols (-> string? string?)]
-                       [text-input-edit (-> any/c edit/c any)]
-                       [text-input-key (-> any/c key-event? any/c)]))
+                       [text-input-edit (->* (any/c edit/c) (#:obscured? any/c) any)]
+                       [text-input-key (->* (any/c key-event?) (#:obscured? any/c) any/c)]))
 
 (define min-box-width 120)
 
@@ -161,7 +164,8 @@
       (list->string (for/list ([ch (in-string s)])
                       (case ch [(#\newline #\u2028 #\u2029) #\u23CE] [(#\return) #\u21B5] [(#\tab) #\u2192] [else ch])))
       s))
-(define (shown-text s) (line-break-symbols s))
+;; What a field draws for s: a dot for each character of a password.
+(define (shown-text el s) (if (property el 'obscured?) (make-string (string-length s) #\u2022) (line-break-symbols s)))
 
 ;; ---- the element ----------------------------------------------------------------------------------
 
@@ -249,7 +253,7 @@
   (define affinity (if (string=? (field-text new) (field-text old)) side 'before))
   (hash-set! (element-data el) 'affinity affinity)
   (hash-set! (element-data el) 'scroll
-             (text-input-scroll (shown-text (field-text new)) (font el) (scroll-of el) (field-caret new) (inner-w el) affinity))
+             (text-input-scroll (shown-text el (field-text new)) (font el) (scroll-of el) (field-caret new) (inner-w el) affinity))
   (invalidate! el '(paint accessibility))
   (unless (string=? (field-text new) (field-text old))
     (hash-set! (element-data el) 'edited? #t)
@@ -266,7 +270,7 @@
 
 ;; Puts the caret, or with extend? the selection's end, at the character nearest x.
 (define (place-at! el x extend?)
-  (define l (lay (shown-text (field-text (state el))) (font el)))
+  (define l (lay (shown-text el (field-text (state el))) (font el)))
   (define-values (pos side) (text-layout-hit l (- x focus-margin box-pad-x (origin l (scroll-of el) (inner-w el))) 0))
   (update! el (field-place (state el) pos #:extend? extend?) side))
 
@@ -274,9 +278,10 @@
 ;; editor): the next state, #t when the key was used with no change of state (a copy), 'paste when the
 ;; element is to ask for the clipboard's text (paste-clipboard!), or #f when the key is not an editing
 ;; key (Enter, Tab, Escape and the shortcuts it does not know are the element's).
-(define (text-input-edit st edit)
+(define (text-input-edit st edit #:obscured? [obscured? #f])
   (define-values (from to) (field-range st))
-  (case edit
+  (case (if (and obscured? (memq edit '(copy cut))) 'refused edit)
+    [(refused) #t]
     [(select-all) (field-select-all st)]
     [(copy) (copy! st) #t]
     [(cut) (copy! st) (if (< from to) (field-delete st 'back) #t)]
@@ -284,13 +289,17 @@
     [(undo) (field-undo st)]
     [(redo) (field-redo st)]))
 
-(define (text-input-key st e)
+(define (whole-for-word command)
+  (case command [(word-back) 'text-start] [(word-forward) 'text-end]
+    [(delete-word-back) 'delete-to-row-start] [(delete-word-forward) 'delete-forward] [else command]))
+(define (text-input-key st e #:obscured? [obscured? #f])
   (define k (key-event-key e))
   (define-values (command shift?) (keymap-lookup (default-text-keymap) k (key-event-mods e)))
   (define (move where) (field-move st where #:extend? shift?))
   (define (delete what) (field-delete st what #:time (event-time e)))
   (define (insert s) (field-insert st s #:time (event-time e)))
-  (case command
+  ;; where the words of a password are is not shown by the caret either
+  (case (if obscured? (whole-for-word command) command)
     [(left right) (move command)]
     [(word-back) (move 'word-left)] [(word-forward) (move 'word-right)]
     ;; there is one line, so Up goes to its start and Down to its end
@@ -298,7 +307,7 @@
     [(delete-back) (delete 'back)] [(delete-forward) (delete 'forward)]
     [(delete-word-back) (delete 'word-back)] [(delete-word-forward) (delete 'word-forward)]
     [(delete-to-row-start) (delete 'to-start)]
-    [(select-all copy cut paste undo redo) (text-input-edit st command)]
+    [(select-all copy cut paste undo redo) (text-input-edit st command #:obscured? obscured?)]
     [(#f) (cond [(or (mod? e 'control) (mod? e 'meta)) #f]
                 [(eq? k 'space) (insert " ")]
                 [(and (char? k) (not (char-iso-control? k))) (insert (string k))]
@@ -316,10 +325,10 @@
      (unless (text-field-check! el) (run-callback! el 'on-enter (read-value el (text-field-text el))))
      #t]
     [else
-     (define-values (moved side) (text-input-arrow (state el) e (shown-text (field-text (state el))) (font el) (affinity-of el)))
-     (define r (or moved (text-input-key (state el) e)))
+     (define-values (moved side) (text-input-arrow (state el) e (shown-text el (field-text (state el))) (font el) (affinity-of el)))
+     (define r (or moved (text-input-key (state el) e #:obscured? (property el 'obscured?))))
      (take! el r (if moved side 'after))]))
-(define (on-edit el e) (take! el (text-input-edit (state el) (event-type e)) 'after))
+(define (on-edit el e) (take! el (text-input-edit (state el) (event-type e) #:obscured? (property el 'obscured?)) 'after))
 ;; What text-input-key or text-input-edit answered: the field's new state, 'paste, #t for used, #f for not.
 (define (take! el r side)
   (cond [(eq? r 'paste)
@@ -374,26 +383,27 @@
   (if (property el 'on-step) (hash-set* h 'increment (by 1) 'decrement (by -1)) h))
 (define (number-extras el)
   (define range (property el 'range)) (define v (property el 'value))
-  (for/list ([name (in-list '(number minimum maximum))] [n (in-list (if range (list v (car range) (cdr range)) '()))] #:when (rational? n))
+  (for/list ([name (in-list '(number min max))] [n (in-list (if range (list v (car range) (cdr range)) '()))] #:when (rational? n))
     (cons name n)))
 
 ;; The field's text is one run, its selection the caret and the other end. set-value replaces the text
 ;; and replace-selection the selection, each as one edit, so it can be undone.
 (define (field-semantics el)
   (define st (state el))
-  (define text (field-text st))
+  (define shown (shown-text el (field-text st)))
+  (define text (if (property el 'obscured?) shown (field-text st)))
   (define (insert! st s) (update! el (field-insert st s #:line-breaks (property el 'line-breaks))))
   (define (inside p) (max 0 (min p (string-length (field-text (state el))))))
   (semantics
    #:role 'text-input #:value text #:text text
-   #:states (if (text-field-problem el) '(invalid) '())
+   #:states (append (if (text-field-problem el) '(invalid) '()) (if (property el 'obscured?) '(protected) '()))
    #:extras (append (let ([p (text-field-problem el)]) (if p (list (cons 'description p)) '()))
                     (number-extras el))
    #:text-runs (lambda ()
                  (define b (element-bounds el))
                  (text-content (list (text-run 0 text (rect 0 0 (rect-w b) (rect-h b)))) (field-anchor st) (field-caret st) (string-length text)))
    #:text-bounds (lambda (from to)
-                   (define l (lay (shown-text text) (font el)))
+                   (define l (lay shown (font el)))
                    (define n (string-length text))
                    (define x (+ focus-margin box-pad-x (origin l (scroll-of el) (inner-w el))))
                    (define h (rect-h (element-bounds el)))
@@ -411,7 +421,7 @@
 
 (define-element text-field
   #:properties (append look-properties
-                  (properties [value "" style paint accessibility] [line-breaks 'space paint #:contract (or/c 'space 'keep)] [placeholder "" paint accessibility #:contract string?]
+                  (properties [value "" style paint accessibility] [obscured? #f paint accessibility #:contract boolean?] [line-breaks 'space paint #:contract (or/c 'space 'keep)] [placeholder "" paint accessibility #:contract string?]
                               [format #f #:contract (or/c #f (takes/c (-> any/c string?)))]
                               [parse #f #:contract (or/c #f (takes/c (-> string? (or/c any/c invalid?))))]
                               [validate #f #:contract (or/c #f (takes/c (-> any/c (or/c #f string?))))]
@@ -432,22 +442,24 @@
               (cond
                 [c ;; the composition in place of the selection, the caret at its selected part
                  (define-values (t cs) (values (vector-ref c 0) (vector-ref c 1)))
-                 (define s (shown-text (field-text st)))
-                 (define shown (string-append (substring s 0 from) (line-break-symbols t) (substring s to)))
+                 (define s (shown-text el (field-text st)))
+                 (define shown (string-append (substring s 0 from) (shown-text el t) (substring s to)))
                  (define caret (+ from (min cs (string-length t))))
                  (define scroll (text-input-scroll shown (font el) (scroll-of el) caret (inner-w el) 'before))
                  (draw-text-input* g w h shown scroll caret caret caret
                                    (element-look el) (element-look el 'selection) (element-look el 'placeholder)
                                    #:focused? focused? #:affinity 'before #:marked (cons from (+ from (string-length t))))]
                 [else
-                 (draw-text-input* g w h (shown-text (field-text st)) (scroll-of el) from to (field-caret st)
+                 (draw-text-input* g w h (shown-text el (field-text st)) (scroll-of el) from to (field-caret st)
                                    (element-look el) (element-look el 'selection) (element-look el 'placeholder)
                                    #:placeholder (property el 'placeholder) #:focused? focused? #:affinity (affinity-of el))]))
             (hash-set! (element-data el) 'caret-rect caret-rect))
   #:on-event on-event
   #:cursor (lambda (el x y) 'text)
   #:states (lambda (el) (if (text-field-problem el) '(invalid) '()))
-  #:edits (lambda (el) (if (element-enabled? el) (field-edits (state el)) (hasheq)))
+  #:edits (lambda (el) (cond [(not (element-enabled? el)) (hasheq)]
+                        [(property el 'obscured?) (hash-set* (field-edits (state el)) 'copy #f 'cut #f)]
+                        [else (field-edits (state el))]))
   #:focusable? #t
   #:role 'text-input
   #:semantics field-semantics)

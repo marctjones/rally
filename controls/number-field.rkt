@@ -9,7 +9,7 @@
 ;; is at first, they are exact whole numbers; with more, inexact ones of at most so many decimals. What is typed is
 ;; checked as any field's is (elements/text-field.rkt), and stepping puts a new text in as if it were typed, so
 ;; undo takes it back.
-(require racket/contract/base racket/list "../private/element.rkt" "../layout.rkt" "../root.rkt" "../signal.rkt" "../elements/text-field.rkt"
+(require racket/contract/base racket/list "../private/element.rkt" (only-in "../private/range.rkt" decimal) "../layout.rkt" "../root.rkt" "../signal.rkt" "../elements/text-field.rkt"
          "../elements/stepper.rkt" "base.rkt")
 (provide number-field
          (contract-out [number-field? (-> any/c boolean?)]
@@ -37,8 +37,6 @@
               (rounded (string->number t 10 'read 'decimal-as-exact) decimals)))]
     [else (invalid "Enter a number")]))
 
-;; A float as the decimal a person reads it as, so that ten steps of 0.1 make 1 and not 0.9999999999999999.
-(define (decimal n) (if (exact? n) n (string->number (number->string n) 10 'read 'decimal-as-exact)))
 (define (rounded n decimals)
   (define p (expt 10 decimals))
   (define r (/ (round (* n p)) p))

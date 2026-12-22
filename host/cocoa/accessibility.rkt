@@ -61,9 +61,16 @@
           'list-item "AXRow" 'row "AXRow" 'menu "AXMenu" 'menu-item "AXMenuItem" 'menu-bar "AXMenuBar"
           'menu-item-checkbox "AXMenuItem" 'tab-list "AXTabGroup"
           'tab "AXRadioButton" 'tree "AXOutline" 'tree-item "AXRow" 'scroll-area "AXScrollArea"
-          'splitter "AXSplitter" 'toolbar "AXToolbar" 'tooltip "AXHelpTag" 'slider "AXSlider"
+          'splitter "AXSplitter" 'toolbar "AXToolbar" 'tooltip "AXHelpTag" 'slider "AXSlider" 'progress "AXProgressIndicator"
+          'switch "AXCheckBox" 'radio-group "AXRadioGroup"
           'grid "AXTable" 'cell "AXCell" 'column-header "AXCell" 'row-header "AXCell"))
 (define (ax-role-of role) (hash-ref roles role "AXGroup"))
+;; What a role alone does not say: a switch is a kind of check box, a password's field a kind of text field.
+(define (subrole-of n)
+  (case (accessibility-node-role n)
+    [(switch) "AXSwitch"]
+    [(text-input) (and (memq 'protected (accessibility-node-states n)) "AXSecureTextField")]
+    [else #f]))
 (define (role-of n)
   (define states (accessibility-node-states n))
   (cond [(and (eq? (accessibility-node-role n) 'text-input) (memq 'multiline states)) "AXTextArea"]
@@ -262,11 +269,17 @@
 ;; ---- the proxy ------------------------------------------------------------------------------------
 
 (define (node-of self) (let ([b (get-ivar self bridge)]) (and b (ax-node b (get-ivar self node-id)))))
-(define (step-by self action)
+(define (has? n s) (and n (memq s (accessibility-node-states n)) #t))
+(define (ns-string s)
+  (define a (tell (tell (objc_lookUpClass "NSString") alloc) initWithUTF8String: #:type _string/utf-8 s))
+  (tellv a autorelease)
+  a)
+(define (extra-of n k) (let ([x (and n (assq k (accessibility-node-extras n)))]) (and x (cdr x))))
+(define (number-extra n k) (let ([v (extra-of n k)]) (and v (tell NSNumber numberWithDouble: #:type _double (exact->inexact v)))))
+(define (ask-if-offered! self action)
   (define n (node-of self))
   (and n (memq action (accessibility-node-actions n))
        (begin (ax-ask! (get-ivar self bridge) (get-ivar self node-id) action) #t)))
-(define (has? n s) (and n (memq s (accessibility-node-states n)) #t))
 (define-callback-class RallyAXElement NSAccessibilityElement
   [bridge node-id]
   [-a _NSString (accessibilityRole)
@@ -280,12 +293,26 @@
         (define n (node-of self))
         (define v (and n (accessibility-node-value n)))
         (cond
-          [(and n (memq (accessibility-node-role n) '(checkbox radio-button tab)))
+          [(and n (memq (accessibility-node-role n) '(checkbox switch radio-button tab)))
            (tell NSNumber numberWithInt: #:type _int (if (or (has? n 'checked) (has? n 'selected)) 1 0))]
-          [(string? v) (let ([s (tell (tell (objc_lookUpClass "NSString") alloc) initWithUTF8String: #:type _string/utf-8 v)])
-                         (tellv s autorelease) s)]
+          [(string? v) (ns-string v)]
           [(real? v) (tell NSNumber numberWithDouble: #:type _double (exact->inexact v))]
           [else #f]))]
+  [-a _id (accessibilitySubrole)
+      (guarded #f (let* ([n (node-of self)] [s (and n (subrole-of n))]) (and s (ns-string s))))]
+  ;; a slider's or a progress bar's range, its value in words, and which way it lies
+  [-a _id (accessibilityMinValue) (guarded #f (number-extra (node-of self) 'min))]
+  [-a _id (accessibilityMaxValue) (guarded #f (number-extra (node-of self) 'max))]
+  [-a _id (accessibilityValueDescription) (guarded #f (let ([s (extra-of (node-of self) 'value-text)]) (and s (ns-string s))))]
+  [-a _NSInteger (accessibilityOrientation)
+      (guarded 0 (let ([n (node-of self)]) (cond [(has? n 'vertical) 1] [(has? n 'horizontal) 2] [else 0])))]
+  [-a _void (setAccessibilityValue: [_id v])
+      (guarded (void)
+        (define n (node-of self))
+        (when (and v n (real? (accessibility-node-value n)) (memq 'set-value (accessibility-node-actions n)))
+          (ax-ask! (get-ivar self bridge) (get-ivar self node-id) 'set-value (tell #:type _double v doubleValue))))]
+  [-a _BOOL (accessibilityPerformIncrement) (guarded #f (ask-if-offered! self 'increment))]
+  [-a _BOOL (accessibilityPerformDecrement) (guarded #f (ask-if-offered! self 'decrement))]
   [-a _BOOL (isAccessibilityElement) #t]
   [-a _BOOL (isAccessibilityEnabled) (guarded #t (not (has? (node-of self) 'disabled)))]
   [-a _BOOL (isAccessibilityFocused)
@@ -311,8 +338,6 @@
         (if n (proxies (get-ivar self bridge) (accessibility-node-children n)) (tell NSArray array)))]
   [-a _id (accessibilityWindow) (guarded #f (let ([b (get-ivar self bridge)]) (and b (tell (bridge-view b) window))))]
   [-a _id (accessibilityTopLevelUIElement) (guarded #f (let ([b (get-ivar self bridge)]) (and b (tell (bridge-view b) window))))]
-  [-a _BOOL (accessibilityPerformIncrement) (guarded #f (step-by self 'increment))]
-  [-a _BOOL (accessibilityPerformDecrement) (guarded #f (step-by self 'decrement))]
   [-a _BOOL (accessibilityPerformPress)
       (guarded #f
         (define n (node-of self))

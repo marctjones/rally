@@ -9,6 +9,8 @@
 ;;   chunks stay plain UTF-8, and a document with no properties pays nothing.
 ;; - Setting a key over a range replaces that key's value there, as Emacs's put-text-property does:
 ;;   the parts of older ranges of the same key outside it are kept.
+;; - A property is a property of the characters, so two ranges that touch with one key and equal values are one: a set
+;;   has one form, however it came about, which an undo that says what to put back relies on.
 ;; - Mapping: like a mark decoration, the start maps 'after and the end 'before. Text typed at the
 ;;   edge of a link is not part of the link; text typed inside it is. A range whose text is deleted
 ;;   is dropped. (Emacs's stickiness, per property, is deferred.)
@@ -30,7 +32,7 @@
   (define all (rangeset->list (property-set-rs ps)))
   (define-values (hit keep)
     (partition (lambda (e) (and (equal? (car (ent-value e)) key) (< (ent-from e) to) (> (ent-to e) from))) all))
-  (if (null? hit)
+  (if (or (= from to) (null? hit))
       ps
       (property-set
        (list->rangeset
@@ -45,7 +47,15 @@
   (check 'property-set-put from to)
   (if (= from to)
       ps
-      (property-set (rangeset-insert (property-set-rs (property-set-remove ps from to key)) (ent from to (cons key value))))))
+      (let* ([entry (cons key value)]
+             [cleared (property-set-rs (property-set-remove ps from to key))]
+             ;; the equal ranges that end at from and start at to, taken in
+             [touching (filter (lambda (e) (and (equal? (ent-value e) entry) (or (= (ent-to e) from) (= (ent-from e) to))))
+                               (rangeset-overlapping cleared from to))]
+             [start (apply min from (map ent-from touching))]
+             [end (apply max to (map ent-to touching))])
+        (property-set (rangeset-insert (if (null? touching) cleared (property-set-rs (property-set-remove ps start end key)))
+                                       (ent start end entry))))))
 
 ;; The properties of the character at pos, as an immutable hash from key to value.
 (define (property-set-at ps pos)
@@ -70,7 +80,18 @@
   (and (< from to) (ent from to (ent-value e))))
 
 (define (property-set-map ps c)
-  (if (changes-empty? c) ps (property-set (rangeset-map (property-set-rs ps) c map-property))))
+  (cond
+    [(or (changes-empty? c) (eqv? 0 (property-set-count ps))) ps]
+    [else
+     ;; where text went and none came, two equal ranges may touch now
+     (for/fold ([ps (property-set (rangeset-map (property-set-rs ps) c map-property))])
+               ([r (in-list (changes-replacements c))] #:when (string=? (caddr r) ""))
+       (join-at ps (changes-map-pos c (car r) #:side 'before)))]))
+(define (join-at ps pos)
+  (define near (rangeset-overlapping (property-set-rs ps) pos pos))
+  (for*/fold ([ps ps]) ([a (in-list near)] #:when (= (ent-to a) pos)
+                        [b (in-list near)] #:when (and (= (ent-from b) pos) (equal? (ent-value a) (ent-value b))))
+    (property-set-put ps (ent-from a) (ent-to b) (car (ent-value a)) (cdr (ent-value a)))))
 
 ;; Copying: the properties of from..to, clipped to it and counted from its start.
 (define (property-set-slice ps from to)

@@ -90,7 +90,8 @@
           'menu-item-checkbox "menuItemCheckBox"
           'tab-list "tabList" 'tab "tab" 'tab-panel "tabPanel" 'toolbar "toolbar" 'separator "splitter" 'splitter "splitter"
           'scroll-area "scrollView" 'form "form" 'combo-box "comboBox" 'group "group" 'generic-container "genericContainer"
-          'window "window" 'slider "slider" 'spin-button "spinButton" 'tooltip "tooltip"
+          'window "window" 'slider "slider" 'spin-button "spinButton" 'progress "progressIndicator" 'switch "switch"
+          'radio-group "radioGroup" 'radio-button "radioButton" 'tooltip "tooltip"
           'grid "grid" 'cell "cell" 'column-header "columnHeader" 'row-header "rowHeader"))
 (define (role->accesskit r) (hash-ref roles r "unknown"))
 
@@ -171,16 +172,17 @@
   (define extras (accessibility-node-extras n))
   (define (extra k) (let ([x (assq k extras)]) (and x (cdr x))))
   (define v (accessibility-node-value n))
+  (define (number-extra k) (let ([n (extra k)]) (and n (exact->inexact n))))
   (define name (or (accessibility-node-name n) (and window? window-name)))
   (define text-label? (and (not window?) (eq? (accessibility-node-role n) 'label)))
   (define props
     (for/fold ([h (hasheq 'children (append (accessibility-node-children n) (map car pieces)))])
               ([kv (in-list
                     (list* (cons 'label (and (not text-label?) name))
-                          (cons 'value (cond [(string? v) v] [else (and text-label? name)]))
-                          (cons 'numericValue (let ([n (if (real? v) v (extra 'number))]) (and n (exact->inexact n))))
-                          (cons 'minNumericValue (let ([n (extra 'minimum)]) (and n (exact->inexact n))))
-                          (cons 'maxNumericValue (let ([n (extra 'maximum)]) (and n (exact->inexact n))))
+                          (cons 'value (cond [(string? v) v] [(assq 'value-text extras) => cdr] [else (and text-label? name)]))
+                          (cons 'numericValue (if (real? v) (exact->inexact v) (number-extra 'number)))
+                          (cons 'minNumericValue (number-extra 'min)) (cons 'maxNumericValue (number-extra 'max)) (cons 'numericValueStep (number-extra 'step))
+                          (cons 'orientation (cond [(not (real? v)) #f] [(memq 'vertical states) "vertical"] [(memq 'horizontal states) "horizontal"] [else #f]))
                           (cons 'toggled (cond [(memq 'checked states) "true"]
                                                [(memq 'checkbox-role states) "false"] [else #f]))
                           (cons 'selected (and (memq 'selected states) #t))
@@ -208,9 +210,11 @@
   (define role
     (cond [window? "window"]
           [(and (eq? (accessibility-node-role n) 'text-input) (memq 'multiline states)) "multilineTextInput"]
+          [(and (eq? (accessibility-node-role n) 'text-input) (memq 'protected states)) "passwordInput"]
           [else (role->accesskit (accessibility-node-role n))]))
   ;; a check box with no 'checked state is unchecked, not "no toggle"
-  (define props* (if (and (equal? role "checkBox") (not (hash-ref props 'toggled #f))) (hash-set props 'toggled "false") props))
+  ;; so is a switch and a radio button
+  (define props* (if (and (member role '("checkBox" "switch" "radioButton")) (not (hash-ref props 'toggled #f))) (hash-set props 'toggled "false") props))
   (list (accessibility-node-id n)
         (hasheq 'role role 'childActions 0
                 'actions (action-bits (if (memq (accessibility-node-role n) keyed-views)

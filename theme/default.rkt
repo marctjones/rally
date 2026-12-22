@@ -67,6 +67,41 @@
                   [#:part box #:states (checked pressed) background 'accent-pressed border 'accent-pressed]
                   [#:part box #:states (disabled) background 'control-disabled border 'stroke]
                   [#:part box #:states (checked disabled) background 'text-disabled border 'text-disabled])
+   'switch
+   (element-style [foreground 'text]
+                  [#:states (disabled) foreground 'text-disabled]
+                  [#:part box background 'control border 'stroke-strong foreground 'stroke-strong]
+                  [#:part box #:states (hover) background 'control-hover]
+                  [#:part box #:states (pressed) background 'control-pressed]
+                  [#:part box #:states (checked) background 'accent border 'accent foreground 'on-accent]
+                  [#:part box #:states (checked hover) background 'accent-hover border 'accent-hover]
+                  [#:part box #:states (checked pressed) background 'accent-pressed border 'accent-pressed]
+                  [#:part box #:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled]
+                  [#:part box #:states (checked disabled) background 'text-disabled border 'text-disabled foreground 'on-accent])
+   'radio-button
+   (element-style [foreground 'text]
+                  [#:states (disabled) foreground 'text-disabled]
+                  [#:part box background 'control border 'stroke-strong foreground 'on-accent]
+                  [#:part box #:states (hover) background 'control-hover]
+                  [#:part box #:states (pressed) background 'control-pressed]
+                  [#:part box #:states (checked) background 'accent border 'accent]
+                  [#:part box #:states (checked hover) background 'accent-hover border 'accent-hover]
+                  [#:part box #:states (checked pressed) background 'accent-pressed border 'accent-pressed]
+                  [#:part box #:states (disabled) background 'control-disabled border 'stroke]
+                  [#:part box #:states (checked disabled) background 'text-disabled border 'text-disabled])
+   'slider
+   (element-style [#:part track background 'stroke-strong]
+                  [#:part fill background 'accent]
+                  [#:part thumb background 'surface border 'stroke-strong foreground 'accent]
+                  [#:part thumb #:states (hover) foreground 'accent-hover]
+                  [#:part thumb #:states (pressed) foreground 'accent-pressed]
+                  [#:part track #:states (disabled) background 'stroke]
+                  [#:part fill #:states (disabled) background 'text-disabled]
+                  [#:part thumb #:states (disabled) border 'stroke foreground 'text-disabled])
+   'progress
+   (element-style [#:part track background 'control border 'stroke-strong]
+                  [#:part fill background 'accent]
+                  [#:part fill #:states (disabled) background 'text-disabled])
    'text-field
    (element-style [background 'surface border 'stroke-strong foreground 'text radius 'radius-sm]
                   [#:states (hover) border 'text-2]
