@@ -745,6 +745,20 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   page of prose and in 60,000 lines, 6 ms with the text shown twice, 7 ms with 1,000 styled ranges in view, 9 ms in one
   line of 100,000 characters (medians, 2026-12-21). GTK and Windows are still to be run.
 
+### C2. Undo by source (#203; agreed 2026-12-22, not built)
+
+Any number of undo queues over one record of changes, for any kind of data. The design, with a worked example and the
+costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
+
+- It is in `rally-text/`, with nothing of Rally's elements, so that Rackmac's kernel can use it without a window.
+- Each step carries its source, any immutable value. A queue is a name and a test on the source, and holds no state.
+  Changes no queue wants are the background, which is what `history-map` carries today.
+- The Undo key takes back the person's latest change and leaves everyone else's.
+- Undoing a step with others after it is recorded as a step itself; Redo undoes it. The tree is never rewritten.
+- A kind of data joins with a `racket/generic` change interface: apply, rebase, compose, empty.
+- After the first stable release: any older step, with the steps that build on it (#204; a history list shows them, then
+  undoes them together); lists, keyed values, whole values and dock layouts (#205); the history list element (#206).
+
 ### C2. The dock (#124, as amended)
 
 ```racket
