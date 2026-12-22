@@ -519,10 +519,10 @@ them. Names follow the glossary adopted 2026-12-20.
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
 | `tooltip` | `tooltip.rkt` | the root's tooltip box (layer 2, so the root can make one) |
 
-Not built, each with an issue: a number field (#212), a dialog inside the window (#215), a wrapping panel (#216),
+Not built, each with an issue: a dialog inside the window (#215), a wrapping panel (#216),
 wrapping labels (#217), choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
 Controls: checkbox, switch and radio group
-(`controls/simple.rkt`), icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
+(`controls/simple.rkt`), number field, record form, icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
 (`controls/data-view.rkt`, `controls/place-view.rkt`; section 11, C3).
 
 Data views read protocols that hold no view state. The data is `items.rkt`'s `gen:items` (#137), a `racket/generic`
@@ -532,10 +532,16 @@ removes, moves and updates after a revision, or `#f` for "read it all again". A 
 while it is in a root, which asks for a frame, and the frame asks what changed, once, however many changes there
 were. So no change is lost or seen half-made, a source keeps no view alive, and a source filled from another thread
 has only to post to the signal. Methods have fallbacks, so more can be added (a count not yet known and cancelling,
-#153). `mutable-items` is the one Rally provides, a treelist with a log of its last changes. `item-source.rkt`
+#153). `mutable-items` is the one Rally provides, a treelist with a log of its last changes. `items-filter`, `items-sort` and
+`items-map` (#255) are items made from other items: each keeps what it needs to read a row in O(1) (the kept
+positions, the order and the keys), translates its source's changes into its own when asked (an insert the filter
+drops is no change, a changed sort key is a move), and takes its predicate or order as a signal, so a search field
+or a column heading changes a list without resetting it. The source tells several changes at once and can only be
+read as it is at last, so a translator asks `items-index-after` where a changed item ended up. `item-source.rkt`
 (`list-source`, `tree-source`) says what a row tells of an item, as closures; its data is any items, read where it
 is. The list view brings a flat list's rows up to date by what changed: the row at the top stays there and the
-selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again.
+selected row is found where it went, at the cost of a page of rows. A tree's rows are walked again. When the data
+says "read it all again" the list looks for the row that was at its top by its key and stays at it.
 `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
 `grid-selection` and `cell-edit` values the view reports; it is to move to the same items (#110). A list's `#:row (item selected?)` gives a row's element (#137): the
 list makes the rows in view its children in its layout, keeps each under its row's key while the row shows, the item
@@ -548,8 +554,30 @@ back or its element is made again, which an element's id would not be; its name,
 source and the list, the same for a row the list draws and one an element shows, so type-ahead, Find and a screen
 reader agree. The element's plain texts are left out, since the name already says them; a button or a field in the
 row is a real node under the row, focused and pressed as anywhere. Planned: choosing several rows
-(#218); rows of varying height (#138); rows that arrive over time (#153);
-`#:format`, `#:parse` and `#:validate` on `text-field` and a `record-form` helper (#139).
+(#218); rows of varying height (#138); rows that arrive over time (#153).
+
+### Forms without two-way binding (#139)
+
+A `text-field` holds a value of any kind: `#:format` gives a value's text, `#:parse` a text's value or `(invalid message)`,
+and `#:validate` says what is wrong with a value, or `#f`. The value goes one way, from the application to the field, and
+`on-change` reports only values that parse and pass, so an application's state is never half typed.
+
+- The field remembers which value its text stands for. The text stays as typed for as long as that is its value; another
+  value from outside replaces it, and leaving the field turns it into the value's own text without reporting anything.
+- A wrong text is not called wrong while it is first typed. The problem shows when the field is left or Enter is pressed, or by
+  `text-field-check!`, and goes at the keystroke that puts it right. Showing means the state `'invalid` for the theme,
+  `on-problem`, and AccessKit's `invalid` and `description` (`accessibilityHelp` on macOS).
+- `record-form` (`controls/record-form.rkt`) is a list of fields over an immutable record: a label, a getter, a functional
+  setter and an entry that makes the control. `record-field` writes getter and setter with `struct-copy`. It reports a whole new
+  record. A new kind of entry is a `form-entry`, a function, so the form knows no list of control types.
+
+### Behaviours (#143)
+
+Element types do not inherit. What several of them do with an event is a function in `behavior.rkt` (layer 3) that an
+`#:on-event` composes: `press-behavior`, `hold-behavior`, `roving-behavior`, `type-ahead-behavior`. A behaviour answers whether it
+used the event, keeps what it needs between events in the element's data, and draws nothing. The button, the lists, the dock's
+tabs and the stepper use them, so a type of an application's own acts as they do. A number field (`controls/number-field.rkt`,
+#212) is a text field with `#:on-step` and a `stepper` beside it.
 
 ## 9. Hosts
 

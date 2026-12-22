@@ -161,7 +161,7 @@
     [(pointer-up) (when (scroll-bar-release! el) (invalidate! el '(paint))) #f]
     [(focus)
      ;; the focused element: reveal it (the event bubbles here from it)
-     (define r ((element-owner (element-root el)) 'root))
+     (define r (element-root-of el))
      (define f (and r (root-focused r)))
      (when (and f (memq el (element-ancestors f)))
        (define fb (element-absolute-bounds f))
