@@ -649,9 +649,11 @@ state whose selection reaches to @racket[x].}
                            [to exact-nonnegative-integer?] [caret exact-nonnegative-integer?] [look hash?] [selected-look hash?] [placeholder-look hash?]
                            [#:placeholder placeholder string? ""] [#:focused? focused? any/c #f]
                            [#:marked marked (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) #f]
-                           [#:affinity affinity affinity/c 'after]) rect?]{The painter of a line being edited: @racket[s]
+                           [#:affinity affinity affinity/c 'after]
+                           [#:drop-at drop-at (or/c #f (cons/c exact-nonnegative-integer? affinity/c)) #f]) rect?]{The painter of a line being edited: @racket[s]
 with the characters from @racket[from] to @racket[to] selected. @racket[scroll] is what @racket[text-input-scroll] gave.
-@racket[marked] is the part an input method is still composing, which is underlined. The result is the caret's place, which an
+@racket[marked] is the part an input method is still composing, which is underlined. @racket[drop-at] is where text dragged over the line would go, a position and its
+@tech{affinity}, which is marked as a caret is. The result is the caret's place, which an
 element keeps under @racket['caret-rect] in its @racket[element-data] for the input method's window.}
 
 @subsection{Steppers}
@@ -1296,7 +1298,8 @@ shortcut modifier with an arrow goes to the edge of the data; Home, End, Page Up
 and the shortcut modifier with A select as in a spreadsheet. Return edits the active cell keeping
 its text, and typing (or an input method) edits it replacing its text, in an editor over the cell.
 While editing, Return and Tab commit and move, the shortcut modifier with Return commits to every
-selected cell, Alt-Return breaks the line and Escape cancels. Delete reports the selection to
+selected cell, Alt-Return breaks the line and Escape cancels. The editor's selected text can be dragged to another
+place in it, or out of it, and text dropped on the editor goes in there; a cell that is not being edited takes none. Delete reports the selection to
 @racket[on-clear].
 
 The grid changes no data: an edit is a @racket[cell-edit] handed to @racket[on-edit], which
