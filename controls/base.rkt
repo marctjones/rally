@@ -24,7 +24,7 @@
   [look-ref (->* (look/c symbol?) (any/c) any/c)]
   [draw-box* box-drawer/c]
   [draw-focus-ring* box-drawer/c]
-  [draw-text-in (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c) any)]
+  [draw-text-in (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c #:end? any/c) any)]
   [focused? (-> element? boolean?)]
   [control-procedure (->* (symbol? element-type? (listof keyword?) procedure?) (#:wraps? boolean?) procedure?)]
   [type-keywords (-> element-type? (listof keyword?))]))
@@ -90,11 +90,12 @@
   (stroke-rounded-rect! g (look-ref look 'focus) focus-width (- x off) (- y off) (+ w (* 2 off)) (+ h (* 2 off))
                         (+ (look-ref look 'radius 0) off)))
 
-(define (draw-text-in g s x y w h look #:center? [center? #f])
+;; end?: at the box's right edge, where a right-to-left text starts
+(define (draw-text-in g s x y w h look #:center? [center? #f] #:end? [end? #f])
   (define font (look-ref look 'font))
   (define shown (fit-text s (max 0 w) font))
   (define-values (tw th) (text-size shown font))
-  (draw-label! g shown (floor (if center? (+ x (/ (- w tw) 2)) x)) (floor (+ y (/ (- h th) 2)))
+  (draw-label! g shown (floor (cond [center? (+ x (/ (- w tw) 2))] [end? (+ x (max 0 (- w tw)))] [else x])) (floor (+ y (/ (- h th) 2)))
                font (look-ref look 'foreground)))
 
 
