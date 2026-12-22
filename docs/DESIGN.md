@@ -23,6 +23,8 @@ The items in section 12 stayed open at the sign-off.
 
 Sections 1 to 10 describe what is built. Section 11 is what the redesign changes, milestone by milestone.
 Section 12 lists what is still open.
+Section 13 is the next expansion: designs Marc approved on 2026-12-22, none of them built. A paragraph in an
+earlier section that begins **Planned** says what section 13 will change there; the text around it stays true until then.
 
 ## 1. What Rally is
 
@@ -31,6 +33,8 @@ in windows opened by Rally's own native hosts on macOS (AppKit), Linux (GTK 4) a
 headless host for tests. It has signals for state, function views, layout, themes, input routing with focus,
 an accessibility tree bridged to screen readers through AccessKit, inline input-method composition, and data
 views (list, tree, grid) that virtualise their rows.
+
+**Planned** (13.3, #364): drawing goes through a replaceable backend, with Skia as the second and later the default.
 
 Three facts bound everything else:
 
@@ -70,6 +74,8 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    requires it (`gfx.rkt`, the only module that sends to a `dc<%>`) and inside the hosts. `ffi/unsafe` appears
    only under `host/` (and in `rally-platform`, a separate package with the same rule for its `private/`
    backends).
+   **Planned** (13.3): `racket/class` and the foreign interface are allowed only in hosts and drawing backends, and the
+   exception for `gfx.rkt` goes. A module outside `host/` that needs the foreign interface is a named backend module.
 8. **Parameters, not globals,** for ambient context: the current theme, the callback invoker, test answers for
    dialogs.
 9. **No new element without a reason.** A new control is a function over the primitives unless the manual states
@@ -101,6 +107,10 @@ modules it covers (#154, #62).
 library among Racket's own as it is installed (`copy-foreign-libs`), where `host/native/accesskit.rkt` and
 `rally/platform/search` find it by name, after one that was built in the source folder. They are not published yet, so
 neither `rally` nor `rally-platform` depends on them (#338, #90).
+
+**Planned** (13.3, 13.5): `rally-skia-<platform>`, `rally-racket-draw`, font packages and a kit of composed controls
+(`rally-kit`, a working name). `rally` stops requiring `draw-lib` once Skia is the default and Cairo has had one more
+release.
 
 Rally's modules reach `rally-text` through `text-lib.rkt`, and Rackmac's by path inside this repository
 (`../rally/rally-text/`), so every way of installing gives a process one copy of its structs. Until the split (#1)
@@ -340,6 +350,9 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   shadows and opacity itself, so it moves them itself, with the same step (`private/on-the-way.rkt`), and runs no painter
   for it.
 
+**Planned** (13.3, 13.5): the backend draws shadows, effects become values, and blur of what is already painted is one
+more display list operation, which widens damage by its reach.
+
 **Input** (`input.rkt`): host-neutral transparent structs: `pointer-event`, `wheel-event`, `key-event`,
 `focus-event`, `text-event` (an input method's composition or commit), `edit-event` (Copy, Paste, Undo and the like,
 chosen from a menu, #83). Hosts normalise once: a wheel's
@@ -349,6 +362,8 @@ the target and bubbles through ancestors until a handler answers `#t`. That prot
 Applications pass actions, bind keys with `#:keys` (a key to an action or a thunk), and give `#:context-menu` a
 list of actions. An action that is a standard editing command says so (`#:edit 'copy`): a menu offers it to the
 element with the focus first (`root-perform!`), and runs the application's own procedure when no element takes it.
+
+**Planned** (13.5, #360): events are matched by field name and have room for the device, pressure and phase.
 
 **The root and the frame** (`root.rkt`): one root per window holds the tree and runs a frame in phases, each
 skipped when clean: style, layout, damage (at most six rectangles), then the accessibility update. Handlers only
@@ -417,6 +432,9 @@ is the second implementation of the `gfx` interface (`(submod "gfx.rkt" recordin
 `replay!`), and `replay!` is all a later backend implements. Display lists are internal; tests read them as text
 through `private/display-list.rkt`.
 
+**Planned** (13.3): drawing goes through one backend interface, the frame becomes pixels and later a few kept layers,
+and Cairo is one backend and no longer the only rasteriser. This replaces the owner's decision of 2026-12-21 above.
+
 **Text layout** (`text-layout.rkt`, #149). A paragraph is laid out into lines of grapheme clusters, each with its
 place, width and direction, as immutable data. The caret, a click, a selection's rectangles and a step of the arrow
 keys are pure functions over that data, so they are right in any script and agree with one another.
@@ -452,6 +470,9 @@ keys are pure functions over that data, so they are right in any script and agre
 - Text that is over its box by less than a pixel is drawn whole: a box is placed on whole device pixels, which at a
   scale of 1.5 can take a third of a pixel from the width its text asked for.
 
+**Planned** (13.3, step 3): the shaper becomes part of the drawing backend, and shaped text becomes data in the display
+list, with no closure.
+
 ### Motion
 
 Built (#32). A style says which properties take time, as data (`motion.rkt`): `transition (transition 'motion-fast #:of
@@ -477,6 +498,9 @@ what opens, progress. Hover and press answer at once. Other frameworks' motion i
   frame; its content keeps its size and only changes place.
 
 Not built: the system's reduced motion setting (#274), a list's selection mark and wheel (#275).
+
+**Planned** (13.5, #359): elements that move to their place, arrive and leave, and easing given as a function, such as
+a spring.
 
 ### Containing a change
 
@@ -812,6 +836,11 @@ only foreign calls and posts a message at its end (`host/win32/dialogs.rkt`). It
 Known gaps: the Windows loops, dialogs and pacing above have not run on a Windows machine since they
 were rewritten (#54).
 
+**Planned** (13.4, #365; 13.3 for frames; 13.5 for services): a window becomes a value, Rally runs its own loop, a frame
+is pixels with a scale and no `racket/draw` bitmap, and each optional service of a host is a value the host has or lacks
+(#38) in place of new fields on the positional struct. A setting that never opens turns is added as the fallback this
+section says is missing.
+
 **Packaged programs.** A program that uses Rally is packaged with `raco exe` and `raco distribute`
 (`tests/rally-packaging-test.rkt`). What Rally loads from its own folders is a runtime path, so it is copied in: the
 fonts, and the AccessKit library when it is installed or has been built. On Linux and Windows see to that first, or the packaged program
@@ -831,6 +860,8 @@ runs without a screen reader's support and `accesskit-available?` says why.
   them, so moving a module (#29) changes its path in the programs and nothing in the prose.
 - Everything runs headless; CI and agents never need a window. `raco test tests` (Linux: `xvfb-run -a raco test
   tests`). The full suite runs on the owner's laptop against `develop`, not on GitHub's runners.
+  GitHub's build service is used for two things only (Marc, 2026-12-22): release builds for macOS, Linux and Windows,
+  and building and testing on Windows, since there is no Windows machine.
 - Pixels are asserted with probes and contrast checks, never golden images. Structure is asserted on layout, the
   accessibility tree and display lists, which are text (`private/display-list.rkt`).
 - Time is the test's: the headless host has no clock unless a test gives one, so a change shows in the next frame, and a test of
@@ -1260,3 +1291,144 @@ They are in section 3's table.
   the system), with permission prompts drawn where confined views cannot draw. Rackmac's trust work (its Core 4)
   decides whether Rally needs them.
 - gui-easy's operators in a later `rally/compat`, and contacting gui-easy's authors before Rally is announced.
+
+Open from section 13: the shape of the picture value (13.3); the release numbers and when 1.0 is (13.1); whether to
+ask Racket's maintainers if a callback may end its atomic mode (13.4, section 9).
+
+## 13. Planned: the next expansion (approved 2026-12-22; not built)
+
+Nothing in this section exists yet, except where it says so. Each design is a document of its own, with the reasons and
+the alternatives; this section is what they decide.
+
+- [Implementation plan](https://claude.ai/artifact/XW4SvifbNvXMGbEx2UsF7Q): the releases, the promises, the tracker.
+- [Drawing without Cairo](https://claude.ai/artifact/RQj3gcJgpcdzmzuCgB5TGT) (#364).
+- [Window handling](https://claude.ai/artifact/XGXAPMZsaZyWWJeHiL84WQ), with its recommended options (#365).
+- [Batteries, candy, blur and glass](https://claude.ai/artifact/GLmQEfiCqGWDMVix3R27jt) (#262, #356 to #363).
+
+### 13.1 The releases
+
+Change first what is expensive to change later. The numbers are placeholders. Each release is a milestone in the
+issue tracker.
+
+| Release | What it is | Breaks programs? |
+| --- | --- | --- |
+| 0.2 | The Skia trial; Rally's own drawing values, text as data and the backend interface; the window interface; host services as values; input events that can grow; themes that are checked and may draw a part; promised and provisional names; budgets for start time and memory; a watchdog | Yes, the most of any release |
+| 0.3 | The Skia backend and then the default; shipped libraries and fonts; effects, motion, blur and glass; printing and searchable PDF | Pixels change; `racket/draw` leaves the public API |
+| 0.4 | Batteries: formatted clipboard, documents, files, notifications, tray, numbers and dates, touch | Little |
+| 0.5 | The kit: composed controls, command palette, undo beyond text, console and text view additions | Little; the command palette moves |
+| 0.6 | A door for models and scripts, documentation, installers | Little |
+| Track | Proven on three systems: Windows, a real Linux desktop, accessibility | No |
+
+After 0.6, with the track finished, Rally is a release candidate. Whether that is 1.0 is Marc's decision. There is no
+phone work; input events, frames and host services are shaped so that it stays possible.
+
+### 13.2 When each part of the API becomes a promise
+
+A promised name, its arguments and its behaviour do not change without a deprecation that lasts one release. A promise
+is made at the end of the release named and tested by `tools/surface.rktd`. The host backend's internals and anything
+under `private/` are never promised.
+
+| Part | Promised at the end of |
+| --- | --- |
+| Windows, the loop, threads and custodians | 0.2 |
+| Input event shapes | 0.2 |
+| Drawing values: colour, font, path, picture, paragraph | 0.2 |
+| Elements, properties, signals, layout, the existing controls | 0.2 |
+| Themes and what a type declares as styleable; drawers | 0.2 |
+| The backend interface, for a backend written outside Rally | 0.3 |
+| Effects, materials, motion | 0.3 |
+| Printing and PDF | 0.3 |
+| Host services and `rally-platform` | 0.4 |
+| Touch, pen and gestures | 0.4 |
+| Undo by author | 0.5 |
+| The kit package | Its own version; not before the candidate |
+| Views as data, the door for models and scripts | 0.6 |
+
+### 13.3 Drawing: a replaceable backend
+
+Today Cairo is fixed in practice: text is drawn by Pango straight onto a Cairo surface, windows receive a Cairo-backed
+bitmap, and public names carry `racket/draw`'s colour, font and bitmap objects.
+
+A backend is one immutable struct of functions, chosen once before the first window (`current-drawing-backend`).
+
+- Text is data like everything else. Shaped text holds measurements any code may read and a private handle only its
+  backend draws.
+- A frame is pixels: a pointer, width, height, row length and scale, in premultiplied BGRA. It may have transparent
+  areas, and the definition leaves room for a GPU texture, which is not built.
+- No drawing call takes or returns another library's object. A test loads `rally` with a plain Racket backend and fails
+  if `racket/draw` was loaded.
+- One test suite judges every backend: measured sizes, caret positions, right-to-left order, clipping and sampled
+  pixels. No screenshots are compared.
+
+Rally's own values replace `racket/draw`'s in every public name. All are immutable, compare with `equal?` and print
+readably: `rgba` (colour strings are still accepted), `font` (families in order of preference, size, weight, slant,
+features), `path`, `picture` (opaque pixels with a size; its exact shape is open) and `paragraph` (text with styled
+runs, alignment, direction and inline boxes). Pictures from `racket/draw`, `pict` and `plot` come in through a separate
+package, `rally-racket-draw` (#353). Icons stay names that Rally draws as outlines.
+
+| Step | What changes | Release |
+| --- | --- | --- |
+| 1 | Skia trial: size, speed at 4K, a Windows build. It ends with go or stop | 0.2 |
+| 2 | Rally's own values replace `racket/draw` objects | 0.2 |
+| 3 | Text as data | 0.2 |
+| 4 | The backend interface; Cairo moves behind it | 0.2 |
+| 5 | The Skia backend, through `rally-skia`, a small Rust library with a C interface Rally defines, built for each system so users build nothing | 0.3 |
+| 6 | Skia becomes the default; Cairo stays selectable for one release | 0.3 |
+| 7 | Glass, then the GPU only where a measurement shows a need | 0.3 |
+
+On Linux, GTK still loads Cairo and Pango for itself.
+
+Four font families are always installed: Inter, Source Serif 4, JetBrains Mono and Noto Sans Symbols. They ship
+unmodified, with their licences. Larger collections (office-compatible widths, world scripts, CJK, emoji) are optional
+packages.
+
+Code from the earlier Skia and mobile repositories may be reused once each carries its Apache-2.0 or MIT licence files.
+Rally takes the knowledge and not the dependency: its backend does not go through a patched `racket/draw` or
+`racket/gui`.
+
+### 13.4 Windows: a value, and Rally's own loop
+
+`host/native/turns.rkt` stays (section 9). The public interface is reshaped before the stable release:
+
+- A window is an opaque struct with `window?` in every contract. It is an event, ready when it has closed, and it
+  registers with the current custodian.
+- Rally runs the loop on a thread of its own, started with the first window, so a window lives while the REPL prompt is
+  free and a running program can open one. The headless host is still stepped by the test.
+- Calls that must be on the interface thread check it, on the headless host too, and the error names `call-soon` and
+  `signal-post!`. `open-window` and `window-close!` may be called from any thread.
+- A window keeps the parameterization of its `open-window` call. `set-event-wrapper!` becomes a parameter.
+- A window's size, placement and whether it is active are read-only signals.
+- On a closed window, everything but a second `window-close!` raises.
+- A window's menu bar is its own option, with the application's as the default, and a dialog given no window stands
+  alone.
+- A setting never opens turns, as the fallback, and the pump's thread is protected from being killed.
+
+The Win32 host has still to run on Windows (#54).
+
+### 13.5 Four extension points, and what they need
+
+A theme may then hold functions, so it is no longer only data.
+
+1. **A drawer for a part** (#356). A theme names a function that draws one part of a control, given a rectangle and the
+   part's resolved look. The control keeps its structure, layout, hit testing, keys and semantics. Control templates
+   stay out (#264).
+2. **A type declares what a theme may style** (#357). `define-element` records its parts, states and style properties
+   where `element-style` can read them while a module compiles, `private/style-names.rkt` goes away, and a theme is
+   checked when it is made.
+3. **Effects as values** (#358). An effect is a list of immutable filters from a closed set (blur, saturate, tint,
+   fade, shift, scale), each saying how far it reaches. `shadow`, `shadow-radius` and `opacity` become shorthand. The
+   display list gains two operations: a kept layer, and a filter of what is behind.
+4. **Easing and mixing that can be extended** (#359). An easing may be any function from a fraction to a number, and a
+   value may say how it mixes with another.
+
+Beside them: a frame may become a few kept layers; each optional host service is a value with a headless stand-in
+(#38); input events say device and phase (#360). Composed controls and the command palette go to the kit (#362), which
+uses only promised names; services with no window go to `rally-platform`; rich text with tables waits for Rackmac
+(#363).
+
+**Glass** (#262) is a material: a paint of filters, which always carries a plain fallback paint. The system draws the
+glass behind a window (macOS, Windows 11, some Wayland compositors), where Rally leaves pixels transparent and tells
+the host the regions. Rally draws the glass over its own content; only a backend that can blur does, and Cairo paints a
+more opaque tint. High contrast, reduced transparency, a host or backend without the effect, or frames repeatedly over
+budget select the fallback, by one pure function. A tint keeps a text contrast of 4.5:1 over black and over white. Until
+a measurement at 4K holds the typing budget, the default theme uses Rally's glass only over still content.
