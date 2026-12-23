@@ -133,6 +133,44 @@
               (loop (property-set-remove ps a b key) (oracle-remove arr a b key) (add1 step))
               (let ([v (random 5 rng)]) (loop (property-set-put ps a b key v) (oracle-put arr a b key v) (add1 step)))))))))
 
+;; Put and remove by their definition, on a list of all the ranges, each (list from to key value): cut every range of the
+;; key, and join what is put with the equal ranges it touches.
+(define (simple-remove ranges from to key)
+  (append* (for/list ([r (in-list ranges)])
+             (define-values (a b) (values (car r) (cadr r)))
+             (if (and (= (caddr r) key) (< a to) (> b from) (< from to))
+                 (filter (lambda (r) (< (car r) (cadr r))) (list (list* a (min b from) (cddr r)) (list* (max a to) b (cddr r))))
+                 (list r)))))
+(define (simple-put ranges from to key value)
+  (cond
+    [(= from to) ranges]
+    [else
+     (define-values (touching others)
+       (partition (lambda (r) (and (equal? (cddr r) (list key value)) (or (= (cadr r) from) (= (car r) to))))
+                  (simple-remove ranges from to key)))
+     (cons (list (apply min from (map car touching)) (apply max to (map cadr touching)) key value) others)]))
+;; by key and place: ranges of two keys that start together are in no order that matters
+(define (in-order ranges) (sort ranges (lambda (a b) (or (< (caddr a) (caddr b)) (and (= (caddr a) (caddr b)) (< (car a) (car b)))))))
+
+(test-case "properties: put and remove change what their definition on the whole list does, in one form"
+  (run-property "properties, by definition" #:runs 200 #:seed 7
+    (lambda (rng run)
+      ;; few values, and ranges that are often of one or two characters side by side, as the breaks of empty cells are
+      (define len (+ 5 (random 60 rng)))
+      (for/fold ([ps empty-property-set] [ranges '()] #:result (void)) ([step (in-range 60)])
+        (define from (random (add1 len) rng))
+        (define to (min len (+ from (if (zero? (random 4 rng)) (random (add1 len) rng) (random 3 rng)))))
+        (define key (random 3 rng))
+        (define value (random 2 rng))
+        (define remove? (zero? (random 3 rng)))
+        (define ps* (if remove? (property-set-remove ps from to key) (property-set-put ps from to key value)))
+        (define ranges* (if remove? (simple-remove ranges from to key) (simple-put ranges from to key value)))
+        (define got (property-set->list ps*))
+        (check-equal? (in-order got) (in-order ranges*) (format "run ~a step ~a" run step))
+        (check-equal? (map car got) (sort (map car got) <))
+        (check-equal? (property-set-count ps*) (length ranges*))
+        (values ps* ranges*)))))
+
 (test-case "properties follow random edits as the oracle says, and copy and paste with the text"
   (run-property "properties/map" #:runs 150
     (lambda (rng run)
