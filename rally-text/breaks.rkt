@@ -1,0 +1,56 @@
+#lang racket/base
+;; What the line breaks of a rich text say (rally #363), for paragraphs.rkt, tables.rkt and table-changes.rkt. A rich text is
+;; a document (document-changes.rkt), a text with its properties: there is no list of blocks beside it. What is said of a
+;; paragraph, a cell, a row or a table is a property of the line break that ends it, as Word keeps it in its marks.
+;;
+;;   'ends            what the break ends: 'cell-paragraph, a paragraph with more of its cell after it; 'cell; 'row; 'table.
+;;                    Without it, or with a value that is none of these, it ends a plain paragraph.
+;;   'column-span 'row-span 'fill    on a cell's break; 'column-widths on a table's (tables.rkt)
+;;   'align ...       of the paragraph that the break ends, also the last one of a cell (paragraphs.rkt)
+;;
+;; Choices:
+;; - Each of these is a property of its own, and not all of them one value: two sources that set two of them on one break
+;;   can then each be undone without the other.
+;; - They are read at line breaks only. Two equal ranges that touch are one range (properties.rkt), so what is typed
+;;   between the breaks of two empty cells is inside their range and has their properties too, though it ends nothing.
+;;   rich-text-change (table-changes.rkt) takes them off again.
+;; - A key that is not here is a program's own. It is kept wherever it is.
+(require racket/list "rope.rkt" "properties.rkt" "document-changes.rkt")
+(provide (struct-out line-break) table-keys paragraph-keys break-kind breaks-in break-after line-start)
+
+(define table-keys '(ends column-span row-span fill column-widths))
+(define paragraph-keys '(align indent-start indent-end indent-first space-before space-after list-level))
+
+;; What a break with these properties ends, #f for a plain paragraph.
+(define (break-kind properties)
+  (define kind (hash-ref properties 'ends #f))
+  (and (memq kind '(cell-paragraph cell row table)) kind))
+
+;; pos: where the "\n" is. end: where the line's text ends, before the "\r" if there is one. properties: a hash
+(struct line-break (pos end properties) #:transparent)
+
+;; The breaks from..to, first to last. One pass over the text and the properties of that stretch.
+(define (breaks-in d from to)
+  (define text (document-text d))
+  (define str (rope-ref-string text from to))
+  (define (return-before? i)
+    (cond [(> i from) (char=? (string-ref str (- i from 1)) #\return)]
+          [else (and (> i 0) (char=? (rope-char-ref text (sub1 i)) #\return))]))
+  ;; later: the property ranges that start after the last break; open: those that started and may reach the next
+  (for/fold ([found '()] [open '()] [later (property-set-in (document-properties d) from to)] #:result (reverse found))
+            ([ch (in-string str)] [i (in-naturals from)] #:when (char=? ch #\newline))
+    (define-values (started rest) (splitf-at later (lambda (r) (<= (first r) i))))
+    (define here (filter (lambda (r) (> (second r) i)) (append started open)))
+    (values (cons (line-break i (if (return-before? i) (sub1 i) i) (for/hash ([r (in-list here)]) (values (third r) (fourth r)))) found)
+            here rest)))
+
+;; The break that ends the line pos is on, #f on the last line, which has none.
+(define (break-after d pos)
+  (define text (document-text d))
+  (define line (rope-offset->line text pos))
+  (and (< line (rope-line-count text))
+       (let ([at (sub1 (rope-line->offset text (add1 line)))]) (car (breaks-in d at (add1 at))))))
+
+(define (line-start d pos)
+  (define text (document-text d))
+  (rope-line->offset text (rope-offset->line text pos)))
