@@ -43,7 +43,7 @@
          history-boundary-transaction state-undo-plan state-past
          ;; for rich-text.rkt: main.rkt leaves them out
          state-document transaction-document-change document-change-effects transaction-with-changes
-         property-effect? transaction-moves-history?)
+         property-effect? transaction-moves-history? state-field-named)
 
 ;; ---- extensions -----------------------------------------------------------------------------------
 
@@ -123,6 +123,11 @@
 (define (state-field-ref s f)
   (hash-ref (editor-state-fields s) f
             (lambda () (raise-arguments-error 'state-field-ref "the state has no such field" "field" (state-field-name f)))))
+
+;; The value of the state's field of that name, #f without one: for a field whose first value an extension's maker chooses, so
+;; that no one field value can be asked for. The name is one that no other field has.
+(define (state-field-named s name)
+  (for/first ([(f v) (in-hash (editor-state-fields s))] #:when (eq? (state-field-name f) name)) v))
 
 (define (check-selection who sel len)
   (unless (and (selection? sel) (selection-length-ok? sel len))

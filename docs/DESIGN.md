@@ -1338,6 +1338,11 @@ several characters, and #149 has given every text in Rally a layout that can. `t
     a cell into another into a range for each cell of the rectangle; `corners` in the state keeps where it went from and to, which
     Shift goes on from. Typing and pasting then empty the cells and go into the first, as in Word. A selection with an end
     outside the table is a range of text, and an edit of it goes through `keep-tables-whole`.
+  - Copying and pasting: `rally-text/table-text.rkt` has what the readers and writers of HTML and RTF share, and what is a table when it is
+    pasted. A reader gives rows of cells with their spans, which are placed as HTML places them; RTF's edges and flags are turned
+    into such spans. Cells, columns and ranges are counted while they are read, and past a limit the reader starts again and
+    reads tables as lines, so whatever comes gives some text. The clipboard has no form of Rally's own: a copy inside a
+    program goes through HTML too, so a program's own properties stay behind, while what is dragged within a view keeps them.
   - Columns go from left to right in every text. A screen reader is told of a grid with rows and cells beside the text itself, and not
     that a cell is merged. The scroll bar reckons a line for each cell, so its thumb is smaller than it should be beside a table.
 - **Scrolling** is kept as a position in the text and a distance below its row, never as a height from the top, which

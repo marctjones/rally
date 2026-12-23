@@ -14,7 +14,7 @@
 ;; - A plain symbol is the key and there is no table to register one in. A program's own properties have other keys. They
 ;;   stay with the text inside the program and are left out of HTML and RTF.
 ;; - A property that is not there is absent, so none of these has the value #f.
-(require racket/list "rope.rkt" "properties.rkt" "state.rkt")
+(require racket/list "rope.rkt" "properties.rkt" "state.rkt" (only-in "breaks.rkt" table-keys) (only-in "paragraphs.rkt" paragraph-attribute?))
 (provide (struct-out styled-text) styled-text-keys styled-text-property? styled-text-plain? styled-text-split styled-text-join
          state-styled-text styled-text-effects
          styled-text-lines)   ; for the writers: main.rkt leaves it out
@@ -39,9 +39,12 @@
 (define (range-in? r n)
   (and (list? r) (= (length r) 4) (exact-nonnegative-integer? (car r)) (exact-nonnegative-integer? (cadr r)) (<= (car r) (cadr r) n)))
 
-;; Whether none of its properties is one of the names above: HTML and RTF would say no more than the string.
+;; Whether none of its properties is one of the names above, or a paragraph's or a table's (rich-text.rkt): HTML and RTF would
+;; say no more than the string.
 (define (styled-text-plain? st)
-  (not (for/or ([r (in-list (styled-text-properties st))]) (styled-text-property? (caddr r) (cadddr r)))))
+  (not (for/or ([r (in-list (styled-text-properties st))])
+         (define-values (key value) (values (caddr r) (cadddr r)))
+         (or (styled-text-property? key value) (paragraph-attribute? key value) (and (memq key table-keys) #t)))))
 
 ;; Its lines, without the line breaks: at least one.
 (define (styled-text-split st)

@@ -2806,9 +2806,13 @@ there. The view's own menu has all three. They are the commands @racket['bold], 
 run them from a toolbar with @racket[text-view-run!].
 
 A document with the paragraph attributes and tables of the text package's @tt{rich-text.rkt} is shown with them. Give
-@racket[text-document] that module's @tt{rich-text-filter} among its @racket[#:extensions]: it keeps a table whole through every
+@racket[text-document] that module's @tt{rich-text-extension} among its @racket[#:extensions]: it keeps a table whole through every
 edit. In a cell, Tab goes to the next one and Shift-Tab to the one before; Tab in the last cell adds a row, and elsewhere both leave the text.
-A selection from one cell into another is of whole cells: typing or pasting empties them and goes into the first. Up and Down go to the cell
+A selection from one cell into another is of whole cells: typing empties them and goes into the first. They are copied as a table, and as lines with
+tabs for a program that takes only text. A table that is pasted into whole cells goes into them cell by cell from the first one on, and so do lines
+with tabs, and as many lines as rows are selected; rows and columns are added where there are too few. Any other text goes into the first
+cell. A table pasted elsewhere stays a table, but in a cell it is a paragraph for each of its cells. Tables of other programs come in with @racket[styled?], with
+their merged cells, widths and fills; without it a table comes as lines with tabs. Up and Down go to the cell
 above or below. A cell's @racket['fill] is a color or the name of one of the theme's. The columns go from left to right, also in a text that is read from
 the right, and a screen reader is told of rows and cells but not that a cell is merged. @margin-note{Tables are new, and the
 names in @tt{rich-text.rkt} may still change.}

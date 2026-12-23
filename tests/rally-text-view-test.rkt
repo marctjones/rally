@@ -3,8 +3,8 @@
 ;; scrolling, two views of one text, an input method, folds, hints and the gutter (#123, #148).
 (require rackunit "pixels.rkt" racket/list racket/string "../geom.rkt" "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
          "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../elements/text-view.rkt" "../private/element-author.rkt" "../layout.rkt"
-         "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" (only-in "../clipboard.rkt" request-clipboard set-clipboard! [clip c:clip] [as-text c:as-text]) (only-in "../keys.rkt" current-key-os default-text-keymap) "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt" "../theme/default.rkt" "../private/display-list.rkt"
-         (only-in "../private/rich-text.rkt" insert-table table-text rich-text-filter rich-text-transaction state-rich-text text-table-at text-table-rows
+         "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" (only-in "../clipboard.rkt" request-clipboard set-clipboard! [clip c:clip] [as-text c:as-text] [as-html c:as-html]) (only-in "../keys.rkt" current-key-os default-text-keymap) "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt" "../theme/default.rkt" "../private/display-list.rkt"
+         (only-in "../private/rich-text.rkt" insert-table table-text rich-text-extension rich-text-transaction state-rich-text text-table-at text-table-rows
                   text-table-cell-ref text-table-cell-from text-table-cell-to))
 
 ;; what a paste would get: these clipboards answer at once
@@ -576,10 +576,10 @@
 ;; ---- tables (#363) -------------------------------------------------------------------------------------
 
 ;; "above", a table of two rows and two columns, and "below"
-(define (table-view #:read-only? [read-only? #f])
-  (define d (text-document "above\nbelow" #:extensions (list (rich-text-filter))))
+(define (table-view #:read-only? [read-only? #f] #:styled? [styled? #f] #:no-merged-cells [reason #f])
+  (define d (text-document "above\nbelow" #:extensions (list (rich-text-extension))))
   (define-values (change _sel) (insert-table (state-rich-text d) 6 (table-text '(("one" "two") ("three" "four")))))
-  (text-view (apply-transaction d (rich-text-transaction d change)) #:read-only? read-only?))
+  (text-view (apply-transaction d (rich-text-transaction d change)) #:read-only? read-only? #:styled? styled?))
 (define (the-table el) (text-table-at (state-rich-text (text-view-document el)) 6))
 (define (cell-range el r c) (define cell (text-table-cell-ref (the-table el) r c)) (cons (text-table-cell-from cell) (text-table-cell-to cell)))
 (define (cell-string el r c) (define range (cell-range el r c)) (substring (doc-string el) (car range) (cdr range)))
@@ -629,6 +629,29 @@
   ;; from outside into a table it is a range of text
   (text-view-select! el 0 (car (cell-range el 1 0)))
   (check-equal? (length (ranges)) 1))
+
+(test-case "whole cells are copied as a table, and pasted cell by cell"
+  (define el (table-view #:styled? #t)) (define hl (show el))
+  (select-cells! el '(0 0) '(0 1)) (key! hl #\c (shortcut-mod))
+  (check-equal? (clip) "one\ttwo")
+  (select-cells! el '(1 0) '(1 1)) (key! hl #\v (shortcut-mod))
+  (check-equal? (cell-strings el) '(("one" "two") ("one" "two")))
+  (key! hl #\z (shortcut-mod))
+  (check-equal? (cell-strings el) '(("one" "two") ("three" "four")) "in one step")
+  ;; as many lines as rows, and text with tabs, go cell by cell without a table on the clipboard
+  (set-clipboard! (c:clip (c:as-text "1\n2")))
+  (select-cells! el '(0 1) '(1 1)) (key! hl #\v (shortcut-mod))
+  (check-equal? (cell-strings el) '(("one" "1") ("three" "2")))
+  (set-clipboard! (c:clip (c:as-text "a\tb\r\nc\td\r\n")))
+  (select-cells! el '(0 0) '(0 1)) (key! hl #\v (shortcut-mod))
+  (check-equal? (cell-strings el) '(("a" "b") ("c" "d")))
+  ;; into one cell a table goes as paragraphs, and elsewhere as a table
+  (set-clipboard! (c:clip (c:as-html "<table><tr><td>x<td>y</table>") (c:as-text "x\ty")))
+  (go-to! el 0 0) (key! hl #\v (shortcut-mod))
+  (check-equal? (cell-strings el) '(("x\nya" "b") ("c" "d")))
+  (text-view-select! el 0 0) (key! hl #\v (shortcut-mod))
+  (check-equal? (length (text-table-rows (text-table-at (state-rich-text (text-view-document el)) 0))) 1)
+  (check-equal? (substring (doc-string el) 0 6) "x\ny\n\n\n"))
 
 (test-case "Shift goes on from the cell where the selection started"
   (define el (table-view)) (define hl (show el))

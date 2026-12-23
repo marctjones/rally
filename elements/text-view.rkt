@@ -72,12 +72,12 @@
 ;; Tab leaves the text, but for a table's cell: there it goes to the next one. A program editor binds it in its keymap.
 ;;
 ;; A document whose line breaks say so (rally-text/rich-text.rkt, rally #363) is shown with its paragraphs' attributes and its
-;; tables, and edited in place. Give it rich-text-filter among its #:extensions, which keeps a table whole through every
-;; edit. Rows stand one below another, and a table's row has the lines of its cells side by side (text-flow.rkt), so
+;; tables, and edited in place. Give it rich-text-extension among its #:extensions, which keeps a table whole through every
+;; edit. Whole cells are copied as a table and pasted cell by cell; with #:styled?, so are those of other programs. Rows stand one below another, and a table's row has the lines of its cells side by side (text-flow.rkt), so
 ;; everything here that is about letters asks for lines (lines-in-view) and what scrolls asks for rows.
 (require racket/contract/base racket/list racket/math racket/string
          "../signal.rkt" "../invoker.rkt" "../item-source.rkt" "list-view.rkt"
-         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../action.rkt" action) (only-in "../menu-bar.rkt" menu-separator) "../text-lib.rkt" (only-in "../private/rich-text.rkt" text-table-cell-from text-table-cell-to text-table-cell-row text-table-cell-column text-table-from text-table-rows text-table-column-count) (only-in "../words.rkt" word)
+         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../action.rkt" action) (only-in "../menu-bar.rkt" menu-separator) "../text-lib.rkt" (only-in "../private/rich-text.rkt" text-table-cell-from text-table-cell-to text-table-cell-row text-table-cell-column text-table-from text-table-rows text-table-column-count state-merged-cells styled-text->string) (only-in "../words.rkt" word)
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt"
          "../controls/base.rkt" "../behavior.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt")
 (define position/c exact-nonnegative-integer?)
@@ -386,10 +386,12 @@
         [(transaction? r) (dispatch! el r) #t]
         [(eq? r 'paste-plain) (paste-clipboard! el (lambda (t) (dispatch! el (view-paste (context el) (line-breaks-of t))))) #t]
         [(eq? r 'paste)
-         ((if (property el 'styled?) paste-styled-clipboard! paste-clipboard!) el (lambda (t) (dispatch! el (view-paste (context el) (line-breaks-of t)))))
+         (define (put-in! t) (dispatch! el (view-paste (context el) (line-breaks-of t))))
+         (if (property el 'styled?) (paste-styled-clipboard! el put-in! #:rich? (rich-document? el)) (paste-clipboard! el put-in!))
          #t]
         [(eq? r 'complete) (and (property el 'completions) (begin (ask-completions! el) #t))]
         [else (and r #t)]))
+(define (rich-document? el) (and (state-merged-cells (text-view-document el)) #t))
 (define (line-breaks-of t) (if (string? t) (regexp-replace* #rx"\r\n?" t "\n") t))   ; a styled text has these already
 (define (text-view-run! el command)
   (define proc (if (symbol? command)
@@ -617,7 +619,7 @@
 (define (drag-of el x y)
   (and (ref el 'pressed-on)
        (let* ([s (view el)] [from (view-selection-from s)] [to (view-selection-to s)]
-              [data (drag-data #:clip (styled-text->clip (state-styled-text (text-view-document el) from to)))])
+              [data (drag-data #:clip (styled-text->clip (document-slice (text-view-document el) from to)))])
          (put! el 'pressed-on #f)
          (put! el 'dragged (dragged data from to))
          (text-drag data #:actions (if (accepts? el (view-replace (context el) "" #:event 'drop)) '(move copy) '(copy))
@@ -630,7 +632,7 @@
   (define g (ref el 'dragged))
   (put! el 'dragged #f)
   (when (and g (eq? action 'move) (<= (dragged-from g) (dragged-to g))
-             (string=? (drag-data-text (dragged-data g)) (rope-ref-string (editor-state-text d) (dragged-from g) (dragged-to g))))
+             (string=? (drag-data-text (dragged-data g)) (styled-text->string (document-slice d (dragged-from g) (dragged-to g)))))
     (dispatch! el (view-replace (context el) "" #:from (dragged-from g) #:to (dragged-to g) #:event 'drop))))
 
 (define (set-drop-at! el at)
@@ -649,7 +651,7 @@
      (define own (and g (eq? (dragged-data g) (drop-event-data e)) (cons (dragged-from g) (dragged-to g))))
      (define moved (and own (eq? action 'move) own))
      (define idle? (and own (if moved (<= (car own) p (cdr own)) (< (car own) p (cdr own)))))
-     (define tr (and (not idle?) (view-drop (context el) (cond [own (state-styled-text (text-view-document el) (car own) (cdr own))]   ; with all its properties
+     (define tr (and (not idle?) (view-drop (context el) (cond [own (document-slice (text-view-document el) (car own) (cdr own))]   ; with all its properties
                                                                  [else (line-breaks-of (or text s))])
                                               p #:moved moved)))
      (if (if tr (accepts? el tr) (not (property el 'read-only?))) (values action p side tr) (values #f #f #f #f))]))
@@ -671,7 +673,7 @@
                  (when own? (put! el 'dragged #f))   ; nothing is left for dragged-away!
                  (when tr (dispatch! el tr)))
                (if (and (property el 'styled?) (not own?))
-                   (request-styled (lambda (forms on-answer) (request-drag-data data forms on-answer)) drop!)
+                   (request-styled (lambda (forms on-answer) (request-drag-data data forms on-answer)) drop! #:rich? (rich-document? el))
                    (drop! #f)))))
 
 ;; ---- the scroll bar -------------------------------------------------------------------------------

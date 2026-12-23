@@ -1001,7 +1001,8 @@ These text properties have agreed names, which a text view shows and which are c
 
 They say what a word is and not what it looks like, so there is none for a colour, a font or a size: text from another
 program takes the look of the text it is put into. A property that does not hold is absent and never @racket[#f]. A
-program's own properties have other keys. They stay with the text and are left out of HTML and RTF.
+program's own properties have other keys. They stay with the text and are left out of HTML and RTF, but for the attributes of
+paragraphs and the tables of a rich text (@secref["rich-text"]), which both have.
 
 @defthing[styled-text-keys (listof symbol?)]{The keys above.}
 @defproc[(styled-text-property? [key any/c] [value any/c]) boolean?]{Whether @racket[key] is one of them and @racket[value] is a
@@ -1009,7 +1010,8 @@ value it can have.}
 
 @defstruct*[styled-text ([string string?] [properties list?])]{A stretch of text with its properties, which are ranges as
 @racket[property-set-slice] gives them: @racket[(list from to key value)], counted from the string's start.}
-@defproc[(styled-text-plain? [st styled-text?]) boolean?]{Whether none of the properties is one of those above.}
+@defproc[(styled-text-plain? [st styled-text?]) boolean?]{Whether HTML and RTF have no more to say of
+@racket[st] than its string: none of the properties is one of those above, or an attribute of a paragraph or a table's.}
 @defproc[(styled-text-split [st styled-text?]) (listof styled-text?)]{Its lines, without the line breaks: at least one.}
 @defproc[(styled-text-join [sts (listof styled-text?)] [between string? ""]) styled-text?]{All of @racket[sts] in one, with
 @racket[between] between each two.}
@@ -1033,16 +1035,19 @@ there, and take away those of the names above that the text around it has.}
 @deftogether[(@defproc[(styled-text->html [st styled-text?]) string?]
               @defproc[(styled-text->rtf [st styled-text?]) string?])]{@racket[st] as a fragment of HTML, and as an RTF document. A
 text of one line is a part of a paragraph in HTML, so that a word can be pasted into a sentence; one of several lines is a
-paragraph for each.}
-@deftogether[(@defproc[(html->styled-text [html string?]) (or/c #f styled-text?)]
-              @defproc[(rtf->styled-text [rtf string?]) (or/c #f styled-text?)])]{The text and the styles of what another program
+paragraph for each, with its attributes. A table is a table, with the widths of its columns, its merged cells, and what fills a cell
+where that is a color such as @racket["#ffee00"]. An RTF document says nothing of @racket['list-level].}
+@deftogether[(@defproc[(html->styled-text [html string?] [#:rich? rich? boolean? #f]) (or/c #f styled-text?)]
+              @defproc[(rtf->styled-text [rtf string?] [#:rich? rich? boolean? #f]) (or/c #f styled-text?)])]{The text and the styles of what another program
 wrote. Paragraphs, list items and a table's rows are a line each, with a bullet or a number before an item and a tab
-between cells. In HTML, styles come from the elements and from their own CSS; style sheets are not read.
+between cells. With @racket[rich?] a table is a table and a paragraph has its attributes, for a rich text (@secref["rich-text"]);
+a table inside a cell is lines all the same, and so is everything when a table has more than 10,000 cells or 1,000 columns. Left is
+taken for the start of a line, and right for its end. In HTML, styles come from the elements and from their own CSS; style sheets are not read.
 
 Both take text that nobody has checked. Nothing is loaded: pictures, scripts, frames and embedded objects are left out,
 and so is text that is marked as hidden. A link is kept when it is @tt{http}, @tt{https}, @tt{mailto} or @tt{tel}, and
 otherwise only its words are. The result is @racket[#f] for more than 4,000,000 characters, elements or groups more than
-256 deep, or more than 5,000 styled ranges, and for RTF that does not start as RTF or has bytes in a code page that
+256 deep, or more than 5,000 styled ranges in one cell or between two tables, or 50,000 in all, and for RTF that does not start as RTF or has bytes in a code page that
 cannot be read. Use the plain text then, which programs give beside these.}
 
 @examples[#:eval ev
@@ -1243,12 +1248,44 @@ among them reaches. The text of each is in it, a paragraph or more for each that
     (list (rope-ref-string (rich-text-rope merged) (text-table-cell-from cell) (text-table-cell-to cell))
           (text-table-cell-column-span cell))))]
 
+@subsection[#:tag "rich-text-clipboard"]{Copied and pasted}
+
+Copied text is a @racket[styled-text], in which the line breaks have their properties. @racket[styled-text->html] and
+@racket[styled-text->rtf] write its tables, and @racket[html->styled-text] and @racket[rtf->styled-text] read them with @racket[#:rich? #t].
+
+@defproc[(rich-text-slice [d rich-text?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]) styled-text?]{A part of
+@racket[d]. What is inside one cell comes without the cell.}
+@defproc[(table-cells-text [d rich-text?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]) (or/c #f styled-text?)]{The
+cells between the one at @racket[from] and the one at @racket[to], as two corners, as a table; @racket[#f] when both are not in one table.}
+@defproc[(styled-text->string [st styled-text?]) string?]{The plain text of @racket[st]. A row of a table is one line, with a tab between
+cells: a line break or a tab in a cell is a space.}
+@defproc[(styled-text-table? [st styled-text?]) boolean?]{Whether there is something of a table in @racket[st].}
+@defproc[(text->table [text (or/c string? styled-text?)] [rows exact-positive-integer?]) (or/c #f styled-text?)]{What is pasted into
+@racket[rows] rows of cells, as a table: a table of more than one cell, lines with tabs, or as many lines as there are rows. Else @racket[#f].}
+@defproc[(paste-table-cells [d rich-text?] [pos exact-nonnegative-integer?] [table styled-text?] [#:merged-cells? merged-cells? boolean? #t])
+         (values (or/c rich-text-change? #f) (or/c selection? #f))]{Puts the cells of @racket[table] over those from the cell at
+@racket[pos] on, to the right and down. Rows and columns are added where there are too few; a merged cell that is in part among them comes apart.
+Nothing is done when the table would get more than 10,000 cells by it.}
+@defproc[(fit-styled-text [d rich-text?] [pos exact-nonnegative-integer?] [st styled-text?]) styled-text?]{@racket[st] as it can go in at
+@racket[pos]: in a cell without its tables, a paragraph for each cell, and in the middle of a line with a line break before a table that it starts with.}
+
+@examples[#:eval ev
+(define copied (html->styled-text "<table><tr><td colspan=2>a<tr><td>b<td>c</table>" #:rich? #t))
+(styled-text->string copied)
+(text-table-cell-column-span (text-table-cell-ref (text-table-at (rich-text (string->rope (styled-text-string copied))
+                                                                          (property-set-paste empty-property-set 0 (styled-text-properties copied)))
+                                                               0)
+                                                0 0))]
+
 @subsection[#:tag "rich-text-states"]{In an editor state}
 
 @defproc[(state-rich-text [s editor-state?]) rich-text?]{The text and the properties of @racket[s].}
-@defproc[(rich-text-filter [#:merged-cells? merged-cells? boolean? #t]) transaction-filter?]{
-An extension that gives every transaction to @racket[keep-tables-whole], but for undo, redo and what
-@racket[rich-text-transaction] made. A caret stays where the typed text ends.}
+@defproc[(rich-text-extension [#:no-merged-cells reason (or/c #f string?) #f]) list?]{
+An extension for a state whose text is a rich text. It gives every transaction to @racket[keep-tables-whole], but for undo, redo and what
+@racket[rich-text-transaction] made. A caret stays where the typed text ends. Where the document cannot have merged cells, because of what
+it is saved as for one, @racket[reason] says why, for the person to read; what is put in then has none.}
+@defproc[(state-merged-cells [s editor-state?]) (or/c boolean? string?)]{@racket[#t] for a state with that extension, or its
+reason for no merged cells; @racket[#f] without the extension.}
 @defproc[(rich-text-transaction [s editor-state?] [change (or/c rich-text-change? #f)] [selection (or/c selection? #f) #f]
                                 [#:annotations annotations (listof (cons/c annotation-type? any/c)) '()])
          (or/c transaction? #f)]{
@@ -1257,7 +1294,7 @@ is, so @racket[change] has to keep tables whole, as the commands' do.}
 
 @examples[#:eval ev
 (define rich (make-editor-state (rich-text-rope with-table) #:properties (rich-text-properties with-table)
-                                #:extensions (list (rich-text-filter) history-field)))
+                                #:extensions (list (rich-text-extension) history-field)))
 (code:line (define cut (state-dispatch rich (make-transaction rich #:changes '((2 7 ""))))) (code:comment "from one cell into the next"))
 (editor-state-string cut)
 (editor-state-string (state-dispatch cut (undo-transaction cut)))]

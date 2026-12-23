@@ -14,7 +14,7 @@
   (define tr (rich-text-transaction d change #f #:annotations (list (cons add-to-history-annotation #f))))
   (if tr (apply-transaction d tr) d))
 (define (new-letter)
-  (define d0 (text-document (string-append before-table after-table) #:extensions (list (rich-text-filter))))
+  (define d0 (text-document (string-append before-table after-table) #:extensions (list (rich-text-extension))))
   (define (step d command . args) (define-values (change _selection) (apply command (state-rich-text d) args)) (written d change))
   (define d1 (written d0 (set-paragraph-attributes (state-rich-text d0) 0 0 (hash 'align 'center 'space-after 8))))
   (define at (string-length before-table))
@@ -56,7 +56,7 @@
                        #:action (lambda () (text-view-run! view 'undo)))
                (button "Redo" #:key 'redo #:enabled? (signal-map (lambda (d) (history-can-redo? (state-history d))) document)
                        #:action (lambda () (text-view-run! view 'redo)))
-               (text "Tab goes to the next cell, and from the last one into a new row. Drag over cells to select them whole."
+               (text "Tab goes to the next cell, and from the last one into a new row. Drag over cells to select them whole, and copy and paste them, also from a spreadsheet."
                      #:style-class 'secondary))
           view))
 
@@ -114,6 +114,15 @@
                   (expect "the cells" (for*/list ([r '(1 2)] [c '(0 1)]) (cell-text el r c)) '("x" "" "" ""))
                   (headless-key! hl #\z #:mods (list (shortcut-mod)))
                   (expect "Undo" (cell-text el 2 1) "The office, each month")))
+         (check "whole cells are copied and pasted over others, cell by cell"
+                (lambda (hl el)
+                  (select-cells! hl el '(1 0) '(2 1)) (headless-key! hl #\c #:mods (list (shortcut-mod)))
+                  (select-cells! hl el '(2 0) '(3 0)) (headless-key! hl #\v #:mods (list (shortcut-mod)))
+                  (expect "the cells" (for*/list ([r '(1 2 3)] [c '(0 1)]) (cell-text el r c))
+                          '("Tea" "The office, each month" "Tea" "The office, each month" "Coffee" "The office, each month"))
+                  (expect "the rest" (cell-text el 3 2) "75")
+                  (headless-key! hl #\z #:mods (list (shortcut-mod)))
+                  (expect "Undo" (cell-text el 2 0) "Coffee")))
          (check "a paragraph goes above the table"
                 (lambda (hl el)
                   (select-cells! hl el '(0 0) '(0 0))
