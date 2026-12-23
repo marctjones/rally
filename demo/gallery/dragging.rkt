@@ -136,7 +136,6 @@
                   (drag-from! hl (in (findf stepper? (element-descendants (part el 'count))) 1/2 1/4) target)
                   (expect "no drag" (said el 'dragged) "Dragged 0 times")
                   (drag-from! hl (in (part el 'card-label)) target)
-                  (expect "the card's own" (regexp-match? #rx"^Text: Level .*, count 4$" (said el 'heard)) #t))))
-        #:gaps (list (gap 248 "Text dropped into a text field or a text view"))))
+                  (expect "the card's own" (regexp-match? #rx"^Text: Level .*, count 4$" (said el 'heard)) #t))))))
 
 (define drag-pages (list dragging))

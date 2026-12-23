@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of data: lists, trees and the data grid. Each shows far more rows than fit, since only those in
 ;; view are made.
-(require racket/contract/base racket/list racket/string racket/set "../../main.rkt" "../../element.rkt" (only-in "../../test.rkt" headless-click! headless-down! headless-frame! headless-key! headless-move! headless-resize! headless-root headless-up! root-focus! root-focused)
+(require racket/contract/base racket/list racket/string racket/set "../../main.rkt" "../../element.rkt" (only-in "../../test.rkt" headless-click! headless-down! headless-frame! headless-key! headless-move! headless-resize! headless-right-click! headless-root headless-up! root-focus! root-focused)
          "page.rkt" "../../element.rkt")
 (provide (contract-out [data-pages (listof page?)]))
 
@@ -145,8 +145,7 @@
                   (expect "fewer rows" (< 0 (rows-count rows) person-count) #t)
                   (expect "a match" (string-suffix? (person-name (source-row-item (rows-ref rows 0))) "Turing") #t)
                   (type! hl "zz")
-                  (expect "none" (said el 'count) "0 rows"))))
-        #:gaps (list (gap 153 "Rows that arrive over time"))))
+                  (expect "none" (said el 'count) "0 rows"))))))
 
 ;; ---- trees ------------------------------------------------------------------------------------------
 
@@ -196,8 +195,7 @@
                   (define t (part el 'tree))
                   (define b (element-absolute-bounds t)) (define r0 (list-view-row-rect t 1))
                   (headless-click! hl (+ (rect-x b) 13) (+ (rect-y b) (rect-y r0) (/ (rect-h r0) 2)))
-                  (expect "open" (rows-count (list-view-rows t)) 23))))
-        #:gaps (list (gap 153 "Branches that load over time") )))
+                  (expect "open" (rows-count (list-view-rows t)) 23))))))
 
 ;; ---- the data grid ----------------------------------------------------------------------------------
 
@@ -264,8 +262,100 @@
                   (define g (the-grid el))
                   (grid-view-scroll-to! g (sub1 grid-rows) 0) (headless-frame! hl)
                   (expect "at the end" (> (grid-view-top g) (- grid-rows 60)) #t))))
-        #:gaps (list (gap 107 "Move columns by dragging, a menu on headings, a line to add a row") (gap 105 "Merged cells, and a look for one cell")
-                     (gap 110 "What a workbook needs: frozen columns, row heights, kinds of value") (gap 108 "VoiceOver's own table commands"))))
+        #:gaps (list (gap 105 "Merged cells, and a look for one cell") (gap 108 "VoiceOver's own table commands"))))
+
+;; ---- a table whose columns move and whose rows are added --------------------------------------------------
+
+;; columns: the titles, in the order shown, no two the same. rows: hashes, title -> text; a title that is not there is an empty cell.
+(struct table (columns rows) #:transparent)
+(define (table-cell t r title) (hash-ref (list-ref (table-rows t) r) title ""))
+
+;; The columns from first to last go before the one at before, which is one past the last at the end.
+(define (move-columns t first last before)
+  (define titles (table-columns t))
+  (define moved (drop (take titles (add1 last)) first))
+  (define-values (left right) (split-at titles before))
+  (struct-copy table t [columns (append (remove* moved left) moved (remove* moved right))]))
+(define (sort-by t title)
+  (struct-copy table t [rows (sort (table-rows t) string<? #:key (lambda (row) (hash-ref row title "")))]))
+(define (delete-column t title)
+  (struct-copy table t [columns (remove title (table-columns t))]))
+(define (add-row t title s)
+  (struct-copy table t [rows (append (table-rows t) (list (hash title s)))]))
+(define (put-text t range s)
+  (define titles (table-columns t))
+  (struct-copy table t
+               [rows (for/list ([row (in-list (table-rows t))] [r (in-naturals)])
+                       (for/fold ([row row]) ([title (in-list titles)] [c (in-naturals)] #:when (grid-range-contains? range r c))
+                         (hash-set row title s)))]))
+
+(define books
+  (table '("Title" "Author" "Year")
+         (list (hash "Title" "Persuasion" "Author" "Jane Austen" "Year" "1817")
+               (hash "Title" "Middlemarch" "Author" "George Eliot" "Year" "1871")
+               (hash "Title" "Dracula" "Author" "Bram Stoker" "Year" "1897")
+               (hash "Title" "Kim" "Author" "Rudyard Kipling" "Year" "1901"))))
+
+(define (table-page-view)
+  (define now (signal books))
+  (define (change! f . args) (signal-update! now (lambda (t) (apply f t args))))
+  (define (title-at c) (list-ref (table-columns (signal-peek now)) c))
+  (define source
+    (grid-source #:rows (lambda () (length (table-rows (signal-peek now)))) #:columns (lambda () (length (table-columns (signal-peek now))))
+                 #:column-label title-at
+                 #:cell (lambda (r c) (table-cell (signal-peek now) r (title-at c)))
+                 #:revision now))
+  (column #:gap 8 #:grow 1
+          (row #:gap 8 #:align 'center
+               (button "Start again" #:key 'reset #:action (lambda () (signal-set! now books)))
+               (text (signal-map (lambda (t) (format "~a books, by ~a" (length (table-rows t)) (string-join (table-columns t) ", "))) now) #:key 'count))
+          (text "Click a heading, then drag it. A right click on it has its menu. Type in the line under the last book to add one."
+                #:style-class 'secondary)
+          (data-grid #:grow 1 #:name "Books" #:source source #:column-width 160
+                     #:on-edit (lambda (e) (change! put-text (cell-edit-range e) (cell-edit-text e)))
+                     #:on-clear (lambda (range) (change! put-text range ""))
+                     #:on-column-move (lambda (first last before) (change! move-columns first last before))
+                     #:column-menu (lambda (c)
+                                     (define title (title-at c))
+                                     (list (action 'sort-column "Sort" #:run (lambda () (change! sort-by title)))
+                                           (action 'delete-column "Delete Column" #:run (lambda () (change! delete-column title))
+                                                   #:enabled? (pair? (cdr (table-columns (signal-peek now)))))))
+                     #:on-row-add (lambda (c s) (change! add-row (title-at c) s)))))
+
+;; The middle of column c's heading, in the window.
+(define (heading-middle g c)
+  (define at (element-absolute-bounds g))
+  (define cell (grid-view-cell-rect g 0 c))
+  (values (+ (rect-x at) (rect-x cell) (/ (rect-w cell) 2)) (+ (rect-y at) (/ (rect-y cell) 2))))
+
+(define table-page
+  (page 'table "Table" #:icon 'edit #:about "Columns to drag to another place, a menu on each heading, and a line that takes a new row."
+        #:view table-page-view
+        #:checks
+        (list
+         (check "a chosen column is dragged by its heading past the next"
+                (lambda (hl el)
+                  (define g (the-grid el))
+                  (define-values (x y) (heading-middle g 0)) (define-values (x1 _y) (heading-middle g 1))
+                  (define to (+ x1 40))     ; past the middle of the second
+                  (headless-click! hl x y)
+                  (headless-down! hl x y) (headless-move! hl (+ x 8) y) (headless-move! hl to y) (headless-up! hl to y) (headless-frame! hl)
+                  (expect "the order" (said el 'count) "4 books, by Author, Title, Year")
+                  (expect "the cells went with it" (grid-source-cell (property g 'source) 0 1) "Persuasion")))
+         (check "a right click on a heading has a menu, whose Sort sorts by that column"
+                (lambda (hl el)
+                  (define g (the-grid el))
+                  (define-values (x y) (heading-middle g 1))
+                  (headless-right-click! hl x y) (headless-frame! hl)
+                  (headless-key! hl 'home) (headless-key! hl 'enter) (headless-frame! hl)
+                  (expect "the first author" (grid-source-cell (property g 'source) 0 1) "Bram Stoker")))
+         (check "text typed in the line under the last row adds a row"
+                (lambda (hl el)
+                  (define g (the-grid el))
+                  (focus-on! hl g) (grid-view-select! g '(cell 3 0)) (headless-key! hl 'down) (headless-frame! hl)
+                  (type! hl "Emma") (headless-key! hl 'enter) (headless-frame! hl)
+                  (expect "counted" (said el 'count) "5 books, by Title, Author, Year")
+                  (expect "the title" (grid-source-cell (property g 'source) 4 0) "Emma"))))))
 
 ;; ---- rows that are views, over a list that changes ----------------------------------------------------------
 ;; What other toolkits call a list of custom cells: here a list-view whose #:row gives each row's element, over
@@ -352,4 +442,4 @@
                   (headless-key! hl #\space) (headless-frame! hl)
                   (expect "unticked" (property (done) 'checked?) was))))))
 
-(define data-pages (list lists rows-page trees grid-page))
+(define data-pages (list lists rows-page trees grid-page table-page))

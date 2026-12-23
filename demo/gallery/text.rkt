@@ -98,8 +98,7 @@
                   (focus-on! hl a) (text-view-select! a start start)
                   (headless-key! hl 'down) (expect "the same line" (said el 'place) "Line 2")
                   (click! hl (part el 'wrap)) (focus-on! hl a) (text-view-select! a start start)
-                  (headless-key! hl 'down) (expect "the next line" (said el 'place) "Line 3"))))
-        #:gaps (list (gap 202 "Text in a PDF is drawn as shapes, not as text"))))
+                  (headless-key! hl 'down) (expect "the next line" (said el 'place) "Line 3"))))))
 
 ;; ---- accessibility ----------------------------------------------------------------------------------
 
@@ -183,7 +182,6 @@
                   (click! hl (part el 'press))
                   (expect "pressed" (said el 'saved) "Saved 1 times"))))
         #:gaps (list (gap 108 "VoiceOver's own table commands")
-                     (gap 167 "On Linux, a control's description is not spoken") (gap 168 "A change of value alone is not announced")
                      (gap 158 "A tab cannot be closed by a screen reader"))))
 
 (define text-pages (list text-pg accessible))
