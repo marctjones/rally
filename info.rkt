@@ -3,7 +3,7 @@
 ;; Rackmac; Rackmac depends on it.
 (define collection "rally")
 ;; Beta until the owner says that it is 1.0 (2026-12-22)
-(define version "0.8")
+(define version "0.9")
 ;; The libraries that Rally loads come built, a package for each kind of computer (tools/native-packages.rkt), by address, as they
 ;; are in no catalog (rally #338). An installed package is updated from the address it came from and never from a new one here,
 ;; so other libraries need other names: of the package, and of the library file in it, which two packages cannot both have.

@@ -234,10 +234,24 @@
   (if td (labelled-alert td hwnd message detail buttons default title) (message-box hwnd message detail buttons title)))
 
 (define first-id 100)
-;; Two alerts that start at once, on their two threads, are too much for comctl32: one of them fails so (seen on Windows Server 2025).
-;; Why is not known (#395). It tries again for as long as another alert is up, and the log says how often. alerts: how many are; changed on Racket's OS thread alone
-(define TWO-AT-ONCE (- #x800403E9 #x100000000))
-(define alerts 0)
+;; comctl32 sets itself up when the process's first task dialog opens, and that is not safe on two threads at once: one of the
+;; two calls then fails with 0x800403E9. Once one has been up, any number may open together (#395). So the first alert opens
+;; alone, and those made meanwhile wait on their OS threads until its window shows, or it has returned.
+(define first-made? #f)      ; changed on Racket's OS thread; the others by the alerts' own
+(define first-thread #f)     ; Windows' number for the first alert's OS thread, once it runs
+(define set-up? #f)
+(define dialog-class (and (eq? (system-type) 'windows) (wide-string "#32770")))
+(define (wait-for-first-alert)
+  (define (shows? window) (and (eqv? (GetWindowThreadProcessId window #f) first-thread) (not (zero? (IsWindowVisible window)))))
+  (define (first-shows?)
+    (let next ([after #f])
+      (define window (FindWindowExW #f after dialog-class #f))
+      (and window (or (shows? window) (next window)))))
+  (let wait ()
+    (cond [set-up? (void)]
+          [(and first-thread (first-shows?)) (set! set-up? #t)]
+          [else (Sleep 10) (wait)])))
+
 (define (labelled-alert td hwnd message detail buttons default title)
   (define button-texts (map wide-string buttons))
   (define-values (msg det ttl) (values (wide-string message) (and detail (wide-string detail)) (and title (wide-string title))))
@@ -253,22 +267,17 @@
                            0 #f 0 #f #f #f #f #f #f #f 0 0))
   (define pressed (malloc 4 'raw))
   (ptr-set! pressed _int 0)
-  (set! alerts (add1 alerts))
+  (define first? (not first-made?))
+  (set! first-made? #t)
   (make-dialog
    (lambda ()
+     (if first? (set! first-thread (GetCurrentThreadId)) (wait-for-first-alert))
      (define cookie (ActivateActCtx (car td)))   ; a thread's own
-     (define result
-       (let show ([failures 0])
-         (define others? (> alerts 1))
-         (define hr ((cdr td) cfg pressed #f #f))
-         (cond [(and (eqv? hr TWO-AT-ONCE) others?) (Sleep 50) (show (add1 failures))]
-               [else (cons hr failures)])))
+     (define hr ((cdr td) cfg pressed #f #f))
      (when cookie (DeactivateActCtx 0 cookie))
-     result)
-   (lambda (result)
-     (define-values (hr failures) (values (car result) (cdr result)))
-     (set! alerts (sub1 alerts))
-     (unless (zero? failures) (log-warning "rally win32: an alert that opened with another one failed ~a times (#395)" failures))
+     (when first? (set! set-up? #t))
+     hr)
+   (lambda (hr)
      (define button (ptr-ref pressed _int))
      (cond
        [(negative? hr) (log-warning "rally win32: TaskDialogIndirect failed: ~a" (hresult-text hr)) #f]

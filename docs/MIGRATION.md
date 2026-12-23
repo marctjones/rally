@@ -1,3 +1,10 @@
+# From 0.8 to 0.9
+
+No name changed. What a program that uses `rally/platform/search` may notice:
+
+- While a statement runs, the place's other threads run too. Those that want the same connection still wait.
+- A break stops a statement that runs. When it was one that writes, the whole transaction around it is rolled back.
+
 # From 0.7 to 0.8
 
 - Skia draws everything, and Cairo is gone. Without Skia's library Rally does not start: `(require rally)` raises an error that says so;

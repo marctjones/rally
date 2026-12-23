@@ -245,7 +245,7 @@
 
 (define (make-accesskit-adapter post-action! #:toolkit [toolkit "Rally"] #:window-name [window-name (lambda () #f)]
                                 #:hwnd [hwnd #f] #:wake-message [wake-message 0])
-  (define p (if hwnd (ak-new-window toolkit "0.8" hwnd wake-message) (ak-new toolkit "0.8")))
+  (define p (if hwnd (ak-new-window toolkit "0.9" hwnd wake-message) (ak-new toolkit "0.9")))
   (define a (ak p))
   (define first? #t)
   (define texts (make-texts))

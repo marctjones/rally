@@ -2,6 +2,37 @@
 
 Rally is in beta: names and behaviour may change from one version to the next. The newest version is first.
 
+## 0.9, beta (23 December 2026)
+
+The manual is on the web, a Mac application can be handed to other people, and two faults are fixed.
+
+- **The manuals are published** at <https://marctjones.github.io/rally/> (#387), and as plain Markdown for a language model, starting at
+  <https://marctjones.github.io/rally/llms.txt>. Each release replaces them.
+- **`raco rally-bundle` seals a Mac application** (#349), so that macOS no longer calls a downloaded copy damaged. Nobody has signed it: the
+  person still allows it once in System Settings. The manual's steps for signing are corrected, and still untried.
+- **A file type that other applications have too stays with the one the person opens it with** on the Mac (#344). A type without a MIME type,
+  so the application's own, opens in it.
+- **A slow search no longer holds up the program** (#400): in `rally-platform`, each database connection makes its statements on an OS
+  thread of its own. A break stops a statement that runs, and a custodian that shuts down does not wait for one.
+  [MIGRATION.md](MIGRATION.md) says what a program may notice.
+- **Windows: two alerts opened at once as a program's first** both show (#395). One of them could fail.
+- **Vulnerabilities are reported privately** on this repository's Security tab (#144).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.9"`. To go to it from 0.8:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.9"`. The libraries are still those of
+[rally-native-0.8](https://github.com/marctjones/rally/releases/tag/rally-native-0.8).
+
+What is run on the commit before it is tagged:
+
+- **macOS** (Apple silicon): the test suite without a window on a Mac. On GitHub's Mac the suite again, with the checks in real windows, and
+  `rally-platform`'s and a bundled application's.
+- **Linux** and **Windows** (x86_64, on GitHub): the test suite, `rally-platform`'s, and the checks in real windows; on Windows also an
+  application with its installer.
+- **Installing** into an empty folder, with the manual, and updating from 0.8, on a Mac.
+
+Not tried: Windows on ARM, a real graphics card on Windows or Linux, a double click on a file in Finder (the check asks the system to open
+it), what a screen reader says aloud, and what the search's own thread costs a program that makes many small writes.
+
 ## 0.8, beta (23 December 2026)
 
 Speed, measured; and Skia draws everything. An install brings the libraries Rally loads, built.
