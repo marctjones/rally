@@ -10,7 +10,7 @@
 ;;   (window-ns-view h) (window-ns-window h) (window-composition h) (window-presented-argb h x y)
 ;;   (window-present-path h) (window-accessibility h) (window-cursor h) (start-session! h event data actions picture)
 ;;   (session?)   for tests
-;;   (window-popups h)      its open popups, newest first; (popup-ns-panel p) (popup-ns-view p) (popup-presented-argb p x y)
+;;   (window-popups h)      its open popups, newest first; (popup-ns-panel p) (popup-ns-view p) (popup-margins p) (popup-presented-argb p x y)
 ;;
 ;; Instantiating this module opens AppKit, so only host/window.rkt loads it, on macOS.
 (require ffi/unsafe (only-in "../../private/current-backend.rkt" current-drawing-backend) (only-in "../../private/drawing-backend.rkt" drawing-backend-features frame-wide frame-high frame-scale)
@@ -19,7 +19,7 @@
          "../../geom.rkt" "../../system-look.rkt" "../../drag.rkt" (only-in "../../input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt"
          (only-in ffi/unsafe/custodian register-custodian-shutdown) "secure-input.rkt")
 (provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
-         window-present-path window-accessibility window-closed? window-cursor window-popups popup-ns-panel popup-ns-view
+         window-present-path window-accessibility window-closed? window-cursor window-popups popup-ns-panel popup-ns-view popup-margins
          popup-presented-argb window-refresh
          start-session! session?)
 
