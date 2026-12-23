@@ -44,6 +44,8 @@
    'recover-detail "The program ended before they were saved. A copy was kept." 'recover "Recover" 'discard "Discard" 'not-now "Not Now"
    ;; the button for what a toolbar has no room for
    'more "More"
+   ;; the button for the tabs that a dock's strip has no room for
+   'all-tabs "All tabs"
    ;; what is wrong in a number field
    'not-a-number "Enter a number" 'not-whole "Enter a whole number"
    'one-decimal "At most 1 decimal" 'too-many-decimals "At most ~a decimals"

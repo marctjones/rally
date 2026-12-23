@@ -3,7 +3,7 @@
 ;; is reported as an edit, panes keep their elements and the focus, and what assistive technology reads.
 (require rackunit racket/list
          "../geom.rkt" "../private/element-author.rkt" "../signal.rkt" "../root.rkt" "../layout.rkt" "../accessibility.rkt"
-         "../dock-layout.rkt" "../elements/dock.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
+         "../dock-layout.rkt" "../elements/dock.rkt" "../controls/menu.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
          "../host/headless.rkt" "../theme/default.rkt")
 
 ;; A dock over layout l, 1000 x 600; each pane is a named field. Edits are applied unless keep? is given.
@@ -239,6 +239,36 @@
   (check-true (in-view? 'tab29)) (check-false (in-view? 'tab0))
   (root-pointer! (headless-root (world-hl many)) 'wheel 100 10 #:dy -200) (headless-frame! (world-hl many))
   (check-true (in-view? 'tab0) "the wheel scrolls the strip"))
+
+(test-case "a strip with no room for its tabs has a button with a menu of them all (#159)"
+  (define ids (for/list ([i 30]) (string->symbol (format "t&b~a" i))))
+  (define (many direction) (open (dock-layout (dock-tabs ids)) #:width 400 #:direction direction))
+  (define w (many 'ltr)) (define hl (world-hl w)) (define r (headless-root hl))
+  (define button (first (dock-more-buttons (world-dock w))))
+  (check-equal? (rect-right (bounds button)) 400)
+  (set-layout! w (dock-apply (now w) (dock-select-edit 't&b29)))
+  (check-true (<= (rect-right (bounds (tab-of w 't&b29))) (rect-x (bounds button))) "a tab is shown beside the button")
+  (check-eq? (first (dock-more-buttons (world-dock w))) button "kept")
+  (click! w button) (headless-frame! hl)
+  (define m (findf menu? (root-overlays r)))
+  (check-equal? (map menu-item-check (menu-entries m)) (append (for/list ([i 29]) 'off) '(on)))
+  (check-equal? (menu-item-label (first (menu-entries m))) "t&&b0" "an & in a title is no mnemonic")
+  (key! w 'home) (key! w 'enter) (headless-frame! hl)
+  (check-equal? (last-edit w) (dock-select-edit 't&b0))
+  (check-eq? (focused w) (field-of w 't&b0) "the focus is in its pane")
+  (check-equal? (root-overlays r) '())
+  ;; right to left it is at the left
+  (check-equal? (rect-x (bounds (first (dock-more-buttons (world-dock (many 'rtl)))))) 0)
+  ;; with room again it goes
+  (set-layout! w (dock-layout (dock-tabs '(t&b0 t&b1))))
+  (check-equal? (dock-more-buttons (world-dock w)) '()))
+
+(test-case "a title that grows makes its strip crowded, and the button is there in that frame (#159)"
+  (define titles (for/list ([i 7]) (signal "a")))
+  (define w (open (dock-layout (dock-tabs '(0 1 2 3 4 5 6))) #:width 300 #:tab (lambda (i) (dock-tab (list-ref titles i) #:closable? #f))))
+  (check-equal? (dock-more-buttons (world-dock w)) '())
+  (for ([t titles]) (signal-set! t "a long title")) (headless-frame! (world-hl w))
+  (check-equal? (length (dock-more-buttons (world-dock w))) 1))
 
 (test-case "what assistive technology reads"
   (define w (open abc))

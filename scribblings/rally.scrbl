@@ -961,6 +961,10 @@ middle button or the × closes a tab. With the keyboard, Tab stops at each group
 arrows, Home and End show another pane; Control+Shift with an arrow moves the tab; Return or Down enters
 the pane; Delete closes it. A divider moves with the arrows, by one pixel with Shift.
 
+Tabs that do not all fit in their strip get narrower. When there is no room for them even so, the strip scrolls, and a button at
+its end opens a menu of all the group's tabs, by their titles, with the selected one checked. Choosing one reports a
+@racket[dock-select-edit] and puts the focus in its pane, as a click on the tab does.
+
 Each pane is laid out at exactly its size and clipped to it, so each is a @tech{relayout boundary} and
 a @tech{repaint boundary}, as is each tab strip.}
 @constructor-entry[(rally/elements/dock dock-tab) #:content (title) ([title (or/c string? signal?)])

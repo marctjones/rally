@@ -23,6 +23,7 @@
 ;; closes it; dragging it past a few pixels marks where a drop would put it, on a strip (among its
 ;; tabs), the middle of a pane (its group) or near a pane's edge (a new group there), or at the dock's
 ;; edge (a closed or empty side panel), and Escape drops nothing. Dividers drag, an edit for each step.
+;; A strip that has no room for its tabs even at their narrowest has a button at its end, with a menu of them all.
 ;; The keyboard: Tab stops at each group's selected tab; the arrows along the strip, Home and End
 ;; show another pane, with Control and Shift an arrow moves the tab instead, Return or Down enters the
 ;; pane, Delete closes it. A divider moves with the arrows by 10 px, with Shift by 1.
@@ -31,10 +32,11 @@
 ;; Semantics: a 'tab-list of 'tabs, a 'tab-panel named by its tab, and 'splitters whose value is a size
 ;; in pixels, named by the tab of the pane they size. Why primitives and not a composition of split-pane and tabs: those own their position
 ;; and choice and nest their panes, so moving a pane would rebuild or reparent it.
-(require racket/contract/base racket/list racket/match racket/math "../geom.rkt" "../gfx.rkt" "../private/element.rkt"
+(require racket/contract/base racket/list racket/match racket/math racket/string "../geom.rkt" "../gfx.rkt" "../private/element.rkt"
          "../semantics.rkt" "../layout.rkt" "../root.rkt" "../input.rkt" "../behavior.rkt" (only-in "../drag.rkt" drag drag-data drag-data-value drop-event-data drop-event-x drop-event-y [drop-target make-drop-target]) "../icon.rkt" "../dock-layout.rkt"
          "../private/dock-geometry.rkt" (only-in "../look.rkt" text-size) "../controls/base.rkt"
-         (only-in "split-pane.rkt" draw-split-pane!))
+         (only-in "split-pane.rkt" draw-split-pane!)
+         (only-in "../controls/menu.rkt" menu-button menu-item) (only-in "../controls/icon-button.rkt" icon-button) (only-in "../words.rkt" word))
 (provide dock dock-type dock-tab dock-tab-type dock-tab-style-names
          (contract-out
           [dock? (-> any/c boolean?)]
@@ -42,6 +44,7 @@
           [dock-focus-pane! (-> dock? any/c boolean?)]
           [dock-pane-element (-> dock? any/c (or/c #f element?))]
           [dock-tab-element (-> dock? any/c (or/c #f dock-tab?))]
+          [dock-more-buttons (-> dock? (listof element?))]
           [dock-drag (-> dock? any/c)]
           [dock-dividers (-> dock? (listof element?))]))
 
@@ -165,7 +168,7 @@
        [(eq? (pointer-event-button e) 'middle) (when (data t 'middle?) (close! t))]
        [(and (data t 'closing?) (over?)) (close! t)]
        ;; a plain click: the focus goes on into the pane, once it is laid out
-       [(and (data t 'press) (tab-selected? t)) (data! d 'enter (pane-of t)) (invalidate! d '(measure))])
+       [(and (data t 'press) (tab-selected? t)) (show-pane! t)])
      (data! t 'press #f) (data! t 'closing? #f) (data! t 'middle? #f)
      #t]
     [(key-down) (tab-key t e)]
@@ -238,14 +241,26 @@
                                       `((position . ,(add1 (index-of tabs t eq?))) (set-size . ,(length tabs)))))))
 
 ;; A tab group's strip: its tabs at their natural widths, narrower when they do not all fit, and
-;; scrolled by the wheel, or to show the selected tab, when even the narrowest do not.
+;; scrolled by the wheel, or to show the selected tab, when even the narrowest do not. Then it is crowded: its tabs leave
+;; room at its end for the button the dock puts over it, whose menu lists them all (#159).
 (define (strip-layout s c)
-  (define w (constraints-max-w c)) (define h (constraints-max-h c))
+  (define all-w (constraints-max-w c)) (define h (constraints-max-h c))
   (define tabs (element-children s))
   (define natural (map (lambda (t) (size-w (intrinsic-size t))) tabs))
   (define total (apply + natural))
-  (define widths
+  (define (widths-in w)
     (if (<= total w) natural (for/list ([n (in-list natural)]) (max (min n min-tab) (floor (* n (/ w total)))))))
+  (define crowded? (> (apply + (widths-in all-w)) all-w))
+  (define w (if crowded? (max 0 (- all-w (more-width h))) all-w))
+  (define widths (widths-in w))
+  (define from-x (if (rtl? s) (- all-w w) 0))      ; the button is at the left, right to left
+  (set-element-clip-rect! s (and crowded? (rect from-x 0 w h)))
+  (unless (eq? crowded? (data s 'crowded?))
+    (data! s 'crowded? crowded?)
+    ;; a strip laid out alone, as when a title changes, tells the dock, which has the button
+    (element-after-layout! s (lambda ()
+                               (define d (dock-of s))
+                               (when (and d (not (eq? (data s 'crowded?) (more-shown? d s)))) (invalidate! d '(measure))))))
   (define spare (max 0 (- (apply + widths) w)))
   (define selected (findf tab-selected? tabs))
   (define now (list selected widths w))
@@ -260,9 +275,9 @@
   (data! s 'shown now) (data! s 'offset offset) (data! s 'spare spare)
   (for/fold ([x (- (exact-round offset))]) ([t (in-list tabs)] [tw (in-list widths)])
     (layout-child! t (tight tw h))
-    (place-child! t (if (rtl? s) (- w x tw) x) 0)
+    (place-child! t (if (rtl? s) (- all-w x tw) x) 0)
     (+ x tw))
-  (size w h))
+  (size all-w h))
 (define-element dock-strip
   #:properties (append look-properties (properties [clip-children? #t paint #:contract boolean?]))
   #:layout strip-layout
@@ -279,6 +294,27 @@
                       #t)))
   #:role 'tab-list
   #:semantics (lambda (s) (semantics #:role 'tab-list #:states '(horizontal))))
+
+;; The button over the end of a crowded strip: as wide as the strip is high. Its menu has all the tabs, the selected one
+;; checked. Choosing one shows its pane, which takes the focus, as a click on the tab does.
+(define (more-width h) h)
+(define (more-shown? d s) (let ([b (data s 'more)]) (and b (eq? (element-parent b) d))))
+(define (more-for s)
+  (or (data s 'more)
+      (let ([b (menu-button (lambda () (map tab-item (element-children s)))
+                            (lambda (open! open?)
+                              (icon-button 'chevron-down #:name (word 'all-tabs) #:action open! #:focus-on-press? #f
+                                           #:has-popup? #t #:expanded? open?)))])
+        (data! s 'more b)
+        b)))
+(define (tab-item t)
+  (menu-item (string-replace (property t 'title) "&" "&&") (lambda () (when (dock-of t) (show-pane! t)))
+             #:enabled? (element-enabled? t) #:check (if (tab-selected? t) 'on 'off)))
+;; The tab's pane shows, and the focus goes into it once it is laid out.
+(define (show-pane! t)
+  (define d (dock-of t))
+  (select! t)
+  (when (tab-selected? t) (data! d 'enter (pane-of t)) (invalidate! d '(measure))))
 
 ;; ---- panes ------------------------------------------------------------------------------------------
 
@@ -468,11 +504,24 @@
   (keep! (data d 'strips) (map group-spot-path groups))
   (keep! (data d 'dividers)
          (for/list ([s (in-list spots)] #:when (divider-spot? s)) (cons (divider-spot-index s) (divider-spot-path s))))
-  (set-children! d (map car placed))
-  (for ([p (in-list placed)])
+  (define (lay-out! p)
     (define r (cdr p))
     (layout-child! (car p) (tight (rect-w r) (rect-h r)))
     (place-child! (car p) (rect-x r) (rect-y r)))
+  ;; a crowded strip's button is the strip's next sibling, so over it. Whether a strip is crowded is known once it is laid
+  ;; out, so the buttons there were stay among the children until then: one that is kept keeps its focus
+  (define (children-with has-button?)
+    (append* (for/list ([p (in-list placed)])
+               (define el (car p))
+               (if (and (dock-strip? el) (has-button? el)) (list el (more-for el)) (list el)))))
+  (define had (filter (lambda (el) (and (dock-strip? el) (more-shown? d el))) (map car placed)))
+  (set-children! d (children-with (lambda (s) (memq s had))))
+  (for-each lay-out! placed)
+  (define crowded (filter (lambda (el) (and (dock-strip? el) (data el 'crowded?))) (map car placed)))
+  (unless (equal? had crowded) (set-children! d (children-with (lambda (s) (memq s crowded)))))
+  (for ([p (in-list placed)] #:when (memq (car p) crowded))
+    (define r (cdr p)) (define side (min (more-width (rect-h r)) (rect-w r))) (define high (max 0 (- (rect-h r) 4)))
+    (lay-out! (cons (more-for (car p)) (rect (if (rtl? d) (rect-x r) (- (rect-right r) side)) (+ (rect-y r) 2) side high))))
   (data! d 'spots spots)
   (let ([p (data d 'here)]) (when (and p (not (element-parent p))) (data! d 'here #f)))
   (define before (data d 'drawn))
@@ -524,9 +573,11 @@
   #:hit (lambda (d x y) #f)
   #:role 'group)
 
-;; For tests and tools: what a pane shows, once made; its tab; the dividers, in reading order.
+;; For tests and tools: what a pane shows, once made; its tab; the dividers and the crowded strips' buttons, in reading order.
 (define (dock-pane-element d pane)
   (define p (hash-ref (data d 'panes (hash)) pane #f))
   (and p (car (element-children p))))
 (define (dock-tab-element d pane) (hash-ref (data d 'tabs (hash)) pane #f))
 (define (dock-dividers d) (filter dock-divider? (element-children d)))
+(define (dock-more-buttons d)
+  (for/list ([s (in-list (element-children d))] #:when (and (dock-strip? s) (more-shown? d s))) (data s 'more)))

@@ -1456,6 +1456,9 @@ As built (`dock-layout.rkt`, `private/dock-geometry.rkt`, `elements/dock.rkt`):
   application with undo joins the resize edits of one drag into one step (`dock-drag`).
 - The focus is not part of the layout value, so it is no edit (#185): `#:on-focus-pane` gets the id of a pane the
   focus comes into, and `dock-focus-pane!` puts it in one by id.
+- A strip too narrow for its tabs at their least width keeps room at its end for a button with a menu of them all (#159). The
+  button is the dock's child, over the strip, so that a strip holds nothing but tabs. A strip finds out that it is crowded as it
+  is laid out; laid out alone, it asks the dock for another layout in the same frame.
 
 ### C2. Delete host/gui (#77)
 
