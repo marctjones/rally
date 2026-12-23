@@ -1,7 +1,8 @@
 # Rally
 
 Rally is a widget toolkit for Racket with its own windows on macOS (Cocoa), Linux (GTK 4) and Windows,
-drawn with Skia (`native/rally-skia`). It needs nothing from Rackmac. Breaking changes are fine until the stable release.
+drawn with Skia (`native/rally-skia`). It needs nothing from Rackmac. It is a beta, and no 1.0 is planned: breaking changes are fine,
+but a public name changes only to fix a real problem, with a line in `docs/MIGRATION.md`.
 
 - Design: `docs/DESIGN.md`. Keep it in step with the code. The manual is `scribblings/rally.scrbl`.
 - Public modules: `rally`, `rally/editor`, `rally/draw`, `rally/element`, `rally/test`, `rally/description`,
@@ -9,6 +10,13 @@ drawn with Skia (`native/rally-skia`). It needs nothing from Rackmac. Breaking c
   The layers are in `docs/DESIGN.md` and `tests/rally-layering-test.rkt`; a new module gets a row there.
 - `rally-text/` is the text model (racket/base only). `rally-platform/` is the OS services package.
 - Racket 9.3 is installed. Never build or install Racket.
+
+## How work is done
+
+- Follow the idiomatic-racket skill. Fix root causes, not symptoms.
+- Work on a branch from `develop`, merge it into `develop` and push, all yourself. `develop` moves to `main` only when Marc says so.
+- Search the issues before you file one. File one for a bug you leave or a workaround you ship (label `tech-debt`).
+- Add no hooks, gates, checking scripts or process rules.
 
 ## Build. Don't test.
 
@@ -23,8 +31,9 @@ drawn with Skia (`native/rally-skia`). It needs nothing from Rackmac. Breaking c
 ## Never
 
 - Open pull requests, or wait for or start GitHub CI. The exception is releases: `.github/workflows/libraries.yml`
-  builds and checks what gets released, on macOS, Linux and Windows (Marc, 2026-12-22). Never make anything run on
-  every push.
+  builds and checks what gets released, on macOS, Linux and Windows (Marc, 2026-12-22); and tests, when Marc asks for them:
+  a tag `try-all-N` runs them on all three, `try-macos-N`, `try-linux-N` or `try-windows-N` on one (Marc, 2026-12-23).
+  Never make anything run on every push.
 - Require `racket/gui`.
 - Leave files behind: a test that makes temporary files requires `tests/temp.rkt` first.
 

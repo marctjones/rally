@@ -75,17 +75,21 @@ The Windows installer has been run, with the example. The Mac's disk image has n
 
 @section{Signing it yourself}
 
-What the command makes is unsigned, and it takes no certificate and no password: they stay in your keychain or your system's
+What the command makes is signed by nobody, and it takes no certificate and no password: they stay in your keychain or your system's
 store, never in the description or the repository. These steps have not been tried.
 
-@bold{macOS.} A Mac that downloads an unsigned application says it cannot check it, and by default does not open it. Sign it with a
-certificate from the Apple Developer Program, make the image again from the signed application, sign the image, send it to Apple
-and attach the answer:
+@bold{macOS.} A Mac that downloads such an application says that it cannot check it, and does not open it until the person allows it
+in System Settings, under Privacy & Security. For an application that opens at once, sign it with a
+certificate from the Apple Developer Program, first the libraries inside it, make the image again from the signed application, sign
+the image, send it to Apple and attach the answer:
 
 @verbatim|{raco rally-bundle --no-installer tasks.rktd
+find dist/Tasks.app/Contents/Resources -name '*.dylib' -exec codesign --force --timestamp \
+         --sign "Developer ID Application: Your Name (TEAMID)" {} +
 codesign --force --deep --options runtime --timestamp \
          --sign "Developer ID Application: Your Name (TEAMID)" dist/Tasks.app
-hdiutil create -ov -format UDZO -volname Tasks -srcfolder dist/Tasks.app dist/Tasks-1.0.dmg
+mkdir dist/image && ditto dist/Tasks.app dist/image/Tasks.app && ln -s /Applications dist/image/Applications
+hdiutil create -ov -format UDZO -volname Tasks -srcfolder dist/image dist/Tasks-1.0.dmg
 codesign --timestamp --sign "Developer ID Application: Your Name (TEAMID)" dist/Tasks-1.0.dmg
 xcrun notarytool submit dist/Tasks-1.0.dmg --keychain-profile your-profile --wait
 xcrun stapler staple dist/Tasks-1.0.dmg}|

@@ -1,199 +1,159 @@
-# Rally's tests on macOS, Linux (GTK under a virtual display) and Windows, started by hand (see `on:` below).
+# Rally on macOS and Linux: compiles it there, runs the test suite, opens real windows and sends them input, and takes a picture of
+# each demo. windows.yml does the same on Windows. Starts only from a tag, when Marc asks for tests; never on a push to a branch:
+#   try-macos-N, try-linux-N   that system
+#   try-all-N                  both, and windows.yml
+#
+# Once Rally is set up, every step runs whatever the one before found. The whole output is in the artifacts `logs-macos` and
+# `logs-linux`, the pictures in `pictures-macos` and `pictures-linux`.
 name: test
 
-# Manual only (owner, 2026-12-21): start it from the Actions tab or `gh workflow run`. Nothing runs it
-# automatically; tests run on Marc's Mac, only for what changed, and in full only when he asks.
 on:
-  workflow_dispatch:
-
-concurrency:
-  group: test-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  push:
+    tags: ['try-macos-*', 'try-linux-*', 'try-all-*']
 
 permissions:
   contents: read
 
-env:
-  RACKET_VERSION: '9.3'
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
+  macos:
+    if: ${{ !startsWith(github.ref_name, 'try-linux-') }}
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      RALLY_ON_SCREEN: '1'   # nobody is at this screen
     steps:
-      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
       - uses: Bogdanp/setup-racket@v1.15
         with:
-          version: ${{ env.RACKET_VERSION }}
+          version: '9.3'
           variant: CS
           distribution: full
-      # rackcheck: property-based tests (test-only; owner approved 2026-12-21)
-      - name: Install test dependencies
-        run: raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
-      # rally-platform (#46): a package of its own in rally-platform/, with no GUI dependency.
-      # Its services' tests run against each OS's real backends, which need these.
-      - name: rally-platform system services (Linux)
-        if: runner.os == 'Linux'
+      - name: Libraries (Skia, SQLite)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libenchant-2-2 hunspell-en-us gnome-keyring libsecret-1-0 dbus-x11 locales
-          sudo locale-gen en_US.UTF-8 de_DE.UTF-8
-      - name: rally-platform keychain (macOS)
-        if: runner.os == 'macOS'
+          mkdir logs pictures
+          cargo build --release --manifest-path native/rally-skia/Cargo.toml
+          racket rally-platform/rally/platform/tools/build-sqlite.rkt
+      - name: Packages
+        id: packages
+        run: |
+          raco pkg install --scope user --auto --batch --no-docs --skip-installed rackcheck-lib
+          raco pkg install --scope user --auto --batch --no-docs --link --name rally-platform "$PWD/rally-platform"
+          raco link --name rally "$PWD"   # not as a package: one cannot hold another one's folder
+      - name: Compile
+        run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make 2>&1 | tee logs/compile.txt
+      # with the checks of real windows, a native menu and an open panel: tests/rally-cocoa-host-test.rkt
+      - name: Test suite
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 40
+        run: raco test -j 3 --timeout 300 tests rally-text/tests 2>&1 | tee logs/suite.txt
+      # its test of passwords writes to the default keychain (#114)
+      - name: rally-platform
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 10
         run: |
           security create-keychain -p ci rally-ci.keychain
           security default-keychain -s rally-ci.keychain
           security unlock-keychain -p ci rally-ci.keychain
           security set-keychain-settings rally-ci.keychain
-      # The one SQLite with FTS5 that search loads on every OS (#49); before installing, whose docs run it
-      - name: Build the bundled SQLite (FTS5)
-        run: racket rally-platform/rally/platform/tools/build-sqlite.rkt
-      - name: Install rally-platform
-        run: raco pkg install --scope user --auto --batch --link --name rally-platform "$PWD/rally-platform"
-      - name: Test rally-platform (macOS, Windows)
-        if: runner.os != 'Linux'
-        run: raco test rally-platform/rally/platform
-      # credentials need a session bus and an unlocked Secret Service
-      - name: Test rally-platform (Linux)
-        if: runner.os == 'Linux'
-        run: dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null; raco test rally-platform/rally/platform'
-      - name: rally-platform declares its dependencies (no GUI)
-        run: raco setup --check-pkg-deps --unused-pkg-deps --pkgs rally-platform
-      # In batches: on Windows the raco launcher refuses a command line over 1024 characters.
-      - name: Compile
-        run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make -v
-      - name: Test (macOS, Windows)
-        if: runner.os != 'Linux'
-        timeout-minutes: 15
-        env:
-          RALLY_ON_SCREEN: '1'   # nobody is at a runner's screen
-        run: raco test tests rally-text/tests
-      - name: Test (Linux, under a virtual display)
-        if: runner.os == 'Linux'
-        run: xvfb-run -a raco test tests rally-text/tests
-      - name: Native host frame times (macOS; rally #52)
-        if: runner.os == 'macOS'
+          raco test -j 2 --timeout 120 rally-platform/rally/platform 2>&1 | tee logs/platform.txt
+      - name: A bundled program, its disk image and the files it is given
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 10
+        run: raco test tests/macos/bundle-checks.rkt 2>&1 | tee logs/bundle.txt
+      - name: Pictures of the demos
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 10
         run: |
-          RALLY_ON_SCREEN=1 RALLY_HOST=cocoa RALLY_NO_ACTIVATE=1 racket tools/host-bench.rkt --frames 300
-          RALLY_ON_SCREEN=1 RALLY_HOST=cocoa RALLY_NO_ACTIVATE=1 RALLY_PRESENT=cgimage racket tools/host-bench.rkt --frames 300
-      - name: Install as a package
-        run: raco pkg install --scope user --auto --batch --copy --name rally "$PWD"
-      - name: Load the installed collection (it opens no display)
-        run: racket -l racket/base -l rally -e '(void)'
+          for demo in demo/{gallery,editor}.rkt demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
+            echo "$demo"
+            racket "$demo" & program=$!
+            sleep 8
+            screencapture -x "pictures/$(basename "$demo" .rkt).png"
+            kill $program || echo "it had ended"
+            wait $program || true
+          done 2>&1 | tee logs/demos.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: logs-macos
+          path: logs
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures-macos
+          path: pictures
 
-  # The GTK 4 host (rally #53) on X11 (Xvfb) and Wayland (headless Weston at scale 2), with an AT-SPI
-  # bus, a stand-in settings portal and the AccessKit library built; then frame times. Reports; not yet gating.
-  gtk:
+  linux:
+    if: ${{ !startsWith(github.ref_name, 'try-macos-') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    continue-on-error: true
-    defaults:
-      run:
-        shell: bash
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      - name: GTK 4, display servers, AT-SPI and tools
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          variant: CS
+          distribution: full
+      # GTK; what Skia and racket/draw load; the display servers and what drives them; and what rally-platform's services talk to
+      - name: The system's packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-1 xvfb xdotool weston at-spi2-core python3-gi gir1.2-atspi-2.0 dbus-x11
-      - uses: Bogdanp/setup-racket@v1.15
-        with:
-          version: ${{ env.RACKET_VERSION }}
-          variant: CS
-          distribution: full
-      - name: Build the AccessKit library
-        run: cargo build --release --manifest-path native/rally-accesskit/Cargo.toml
+          sudo apt-get install -y libgtk-4-1 libfontconfig-dev libfreetype-dev libcairo2 libpango-1.0-0 libpangocairo-1.0-0 \
+            xvfb weston sway xdotool xclip x11-utils imagemagick at-spi2-core python3-gi gir1.2-atspi-2.0 dbus-x11 \
+            libenchant-2-2 hunspell-en-us gnome-keyring libsecret-1-0 locales
+          sudo locale-gen en_US.UTF-8 de_DE.UTF-8
+      - name: Libraries (AccessKit, Skia, SQLite)
+        run: |
+          mkdir logs pictures
+          cargo build --release --manifest-path native/rally-accesskit/Cargo.toml
+          cargo build --release --manifest-path native/rally-skia/Cargo.toml
+          racket rally-platform/rally/platform/tools/build-sqlite.rkt
+      - name: Packages
+        id: packages
+        run: |
+          raco pkg install --scope user --auto --batch --no-docs --skip-installed rackcheck-lib
+          raco pkg install --scope user --auto --batch --no-docs --link --name rally-platform "$PWD/rally-platform"
+          raco link --name rally "$PWD"   # not as a package: one cannot hold another one's folder
       - name: Compile
-        run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | grep -v property-test | xargs -n 15 raco make -v
-      - name: GTK 4 host checks (X11, then Wayland)
-        run: dbus-run-session -- tools/gtk-host-checks.sh
-      - name: Frame times, GTK 4 host
+        run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make 2>&1 | tee logs/compile.txt
+      - name: Test suite
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 40
+        run: dbus-run-session -- xvfb-run -a raco test -j 4 --timeout 300 tests rally-text/tests 2>&1 | tee logs/suite.txt
+      # credentials need a session bus and an unlocked Secret Service
+      - name: rally-platform
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 10
         run: |
-          RALLY_HOST=gtk dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" racket tools/host-frame-bench.rkt
-
-  # The Win32 host (rally #54) on a Windows runner: its checks with AccessKit's UI Automation adapter
-  # built (asked from another process through Windows PowerShell), a handle budget (GDI, USER and
-  # kernel handles come back to where they were after 40 windows and 1000 menu updates), then frame
-  # times. Reports; not yet gating.
-  win32:
-    runs-on: windows-latest
-    timeout-minutes: 40
-    continue-on-error: true
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v7
-      - uses: Bogdanp/setup-racket@v1.15
+          dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            raco test -j 2 --timeout 120 rally-platform/rally/platform' 2>&1 | tee logs/platform.txt
+      - name: Real windows, on X11, Weston and Sway
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 20
+        run: dbus-run-session -- tools/gtk-host-checks.sh 2>&1 | tee logs/windows.txt
+      - name: Pictures of the demos
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          for demo in demo/{gallery,editor}.rkt demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
+            echo "$demo"
+            dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" bash -c '
+              racket "$1" & program=$!
+              sleep 8
+              import -window root "pictures/$(basename "$1" .rkt).png"
+              kill $program || echo "it had ended"' picture "$demo"
+          done 2>&1 | tee logs/demos.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
-          version: ${{ env.RACKET_VERSION }}
-          variant: CS
-          distribution: full
-      - name: Build the AccessKit library
-        run: cargo build --release --manifest-path native/rally-accesskit/Cargo.toml
-      - name: Compile
-        run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | grep -v property-test | xargs -n 15 raco make -v
-      - name: Win32 host checks
-        timeout-minutes: 8
-        env:
-          RALLY_HOST: win32
-          RALLY_NO_ACTIVATE: '1'
-        run: raco test tests/windows/win32-host-checks.rkt
-      - name: Frame times, Win32 host
-        timeout-minutes: 8
-        env:
-          RALLY_HOST: win32
-          RALLY_NO_ACTIVATE: '1'
-        run: racket tools/host-bench.rkt --frames 300
-
-  # Idiom checks (issue #28): they report and do not fail the build yet. Their findings are in the
-  # job's summary. Architecture rules (layers, no define-element in controls/) are tests above.
-  idioms:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    continue-on-error: true
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-      - uses: Bogdanp/setup-racket@v1.15
+          name: logs-linux
+          path: logs
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
-          version: ${{ env.RACKET_VERSION }}
-          variant: CS
-          distribution: full
-      - name: Install Rally
-        run: |
-          raco pkg install --scope user --auto --batch --link --name rally "$PWD"
-      - name: Package dependencies (raco setup --check-pkg-deps)
-        run: |
-          { echo '## Package dependencies'; echo '```';
-            xvfb-run -a raco setup --check-pkg-deps --unused-pkg-deps --pkgs rally > deps.txt 2>&1 || true; tail -40 deps.txt;
-            echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Install the checkers
-        run: raco pkg install --scope user --auto --batch resyntax review cover || true
-      - name: raco review (unused bindings, shadowing, bad forms)
-        run: |
-          { echo '## raco review'; echo '```';
-            for f in *.rkt */*.rkt */*/*.rkt; do raco review "$f" >> review.txt 2>&1 || true; done;
-            grep -v '^$' review.txt > review-nonblank.txt || true; head -300 review-nonblank.txt;
-            echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Resyntax (refactoring suggestions)
-        run: |
-          { echo '## Resyntax'; echo '```';
-            xvfb-run -a racket -l- resyntax/cli analyze --package rally > resyntax.txt 2>&1 || true; tail -300 resyntax.txt;
-            echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Coverage (raco cover)
-        run: |
-          { echo '## Coverage'; echo '```';
-            xvfb-run -a raco cover -f text tests > cover.txt 2>&1 || true; tail -80 cover.txt;
-            echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          name: pictures-linux
+          path: pictures

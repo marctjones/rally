@@ -26,4 +26,6 @@
 (define (document-type type)
   `(dict (assoc-pair "CFBundleTypeName" ,(file-type-title type))
          (assoc-pair "CFBundleTypeRole" "Editor")
+         ;; a type that others have too stays with the application the person opens it with
+         (assoc-pair "LSHandlerRank" ,(if (file-type-mime type) "Alternate" "Owner"))
          (assoc-pair "CFBundleTypeExtensions" (array ,@(file-type-extensions type)))))

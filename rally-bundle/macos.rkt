@@ -1,5 +1,5 @@
 #lang racket/base
-;; The macOS application bundle and its disk image, both unsigned. raco exe makes a GRacket application, the same
+;; The macOS application bundle and its disk image, neither signed by anyone. raco exe makes a GRacket application, the same
 ;; steps as raco distribute put Racket and the program's files inside it, and its Info.plist is rewritten.
 (require racket/contract/base racket/file xml/plist "build.rkt" "description.rkt" "plist.rkt")
 (provide
@@ -18,6 +18,9 @@
   (define info (build-path result "Contents" "Info.plist"))
   (define plist (app-plist (call-with-input-file info read-plist) a))
   (call-with-output-file info #:exists 'truncate (lambda (out) (write-plist plist out)))
+  ;; Racket signs the program alone. Without a seal on the whole, macOS calls a copy from the web damaged, and the person is
+  ;; given no way to open it. "-": a seal that names nobody
+  (run "/usr/bin/codesign" "--force" "--deep" "--sign" "-" result)
   result)
 
 ;; A compressed image in `folder` that holds the application and a link to Applications, to drag it onto.
