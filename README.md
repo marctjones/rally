@@ -12,7 +12,7 @@ Its default theme is Fluent-inspired: colour tokens imported from Avalonia's Flu
 light, dark and high contrast, with density and per-system axes, Inter bundled, and a subset of
 Fluent UI System Icons. See THIRD-PARTY-NOTICES.md for their licences.
 
-**Version 0.8, beta.** The API is not stable: names and behaviour may change from one version to the next. The design, as
+**Version 0.9, beta.** The API is not stable: names and behaviour may change from one version to the next. The design, as
 built and as it is changing, is in
 [docs/DESIGN.md](docs/DESIGN.md).
 

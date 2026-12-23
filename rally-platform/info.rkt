@@ -3,7 +3,7 @@
 ;; contracted interface per service, a backend per OS chosen once at start-up, and a test backend.
 ;; It needs only Racket's base libraries and the FFI, so a program without a GUI can install and use it alone.
 (define collection 'multi)
-(define version "0.8")   ; beta, as Rally is
+(define version "0.9")   ; beta, as Rally is
 ;; SQLite with FTS5, for rally/platform/search: built, for each kind of computer. New ones need new names (Rally's info.rkt says why).
 (define deps '("base" "unix-socket-lib"
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.8/rally-platform-sqlite-aarch64-macosx-8.zip" #:platform "aarch64-macosx")
