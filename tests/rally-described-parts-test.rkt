@@ -94,7 +94,11 @@
   (focus! hl (el)) (headless-key! hl 'home) (type! hl ">")
   (say! (editor start #:styles '((0 2 strong))))
   (define marks (decoration-set->list (last (property (el) 'decorations))))
-  (check-equal? (map (lambda (d) (list (decoration-from d) (decoration-to d))) marks) '((1 3))))
+  (check-equal? (map (lambda (d) (list (decoration-from d) (decoration-to d))) marks) '((1 3)))
+  ;; another text under the version it had is not taken, and its styles do not reach past the one on show
+  (say! (editor/data "much longer" #:key 'e #:version 0 #:styles '((0 1 strong) (5 11 strong)) #:on-change 'typed))
+  (check-equal? (text-of (el)) ">ab")
+  (check-equal? (decoration-set-count (last (property (el) 'decorations))) 1))
 
 (test-case "the selection is told with the text it is in; an editor with no #:on-change is not typed in"
   (define-values (hl say! el events s) (show (editor/data "abc" #:on-select 'chosen)))

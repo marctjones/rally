@@ -17,7 +17,7 @@
 ;; and is sent as one edit when an answer comes: an author that has stopped costs no more than the text itself, and one that
 ;; starts again gets everything.
 (require racket/list "../text-lib.rkt" "view-values.rkt")
-(provide most-sent view-side view-side-version view-side-number view-side-waiting? view-side-edit view-side-due view-side-take view-side-ahead
+(provide most-sent view-side view-side-version view-side-length view-side-number view-side-waiting? view-side-edit view-side-due view-side-take view-side-ahead
          shared-text shared-text? shared-text-string shared-text-version shared-text-held shared-text-take shared-text-change)
 
 (define most-sent 100)
@@ -29,6 +29,7 @@
 (define (view-side version text [held 0]) (side version text '() held #f))
 (define view-side-version side-version)
 (define view-side-number side-number)
+(define (view-side-length s) (rope-length (side-base s)))    ; of the author's text
 (define (view-side-waiting? s) (and (side-waiting s) #t))
 ;; The changes the view's text has and the author's has not, in order.
 (define (view-side-ahead s) (append (map cdr (side-sent s)) (if (side-waiting s) (list (side-waiting s)) '())))

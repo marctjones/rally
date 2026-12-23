@@ -40,7 +40,9 @@
 (define (digits n) (max 3 (string-length (number->string n))))
 (define numbers (line-number-source))
 (define (decorations e styles numbers?)
-  (define given (decoration-set (for/list ([s (in-list styles)]) (style-range (first s) (second s) (third s)))))
+  ;; checked against the text they came with, which is not the one in use when its version was no new one
+  (define end (view-side-length (editing-side e)))
+  (define given (decoration-set (for/list ([s (in-list styles)] #:when (<= (second s) end)) (style-range (first s) (second s) (third s)))))
   ;; they are for the author's text, and the person may be ahead of it
   (define moved (for/fold ([d given]) ([c (in-list (view-side-ahead (editing-side e)))]) (decoration-set-map d c)))
   (if numbers? (list numbers moved) (list moved)))
