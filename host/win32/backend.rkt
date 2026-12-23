@@ -665,7 +665,7 @@
   (and prepared #t))
 
 ;; ---- accessibility: AccessKit's UI Automation adapter, one per window ------------------------------------
-(define (attach-accessibility w full)
+(define (attach-accessibility w start!)
   (cond
     [(eq? (accesskit-available?) #t)
      (define-values (adapter evt pump! a)
@@ -674,6 +674,7 @@
                                #:hwnd (wwin-hwnd w) #:wake-message WM_RALLY_ACCESSKIT))
      (set-wwin-ak! w a)
      (set-wwin-ak-pump! w pump!)
+     (start!)   ; AccessKit holds the tree
      adapter]
     [else (log-info "rally win32: no accessibility bridge: ~a" (accesskit-available?)) #f]))
 

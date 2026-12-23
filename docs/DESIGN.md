@@ -702,6 +702,10 @@ virtualised view gives the rows in view as virtual nodes whose ids stay stable p
 through `native/rally-accesskit` and `host/native/accesskit.rkt`; on Cocoa Rally's own, `host/cocoa/accessibility.rkt`,
 one NSAccessibilityElement per node.
 
+Reading the tree walks every element of the window, so nothing is read for nobody (#399): a session that is attached with
+`#:start? #f` waits until the backend calls `start!`. Cocoa does when a client first asks the view for its children, its focus or
+what is at a point, and the answer waits for the tree. AccessKit holds the tree itself, so GTK and Win32 start at once.
+
 A text's runs are the rows in view, so an update stays small. macOS's clients also ask about the rest: how long the text
 is, any range of it, any line, where a range is on the screen (#180). For those an update carries `live`, which gives a
 node as it was built, with its whole text and its `text-bounds` to be read when asked. `host/cocoa/ax-text.rkt` turns

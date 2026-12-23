@@ -366,17 +366,18 @@
     (set-native-window-pending?! nw #t)
     ((backend-window-request-frame! (native-window-backend nw)) (native-window-handle nw))))
 
-;; The accessibility bridge, when the backend has one: the session diffs the tree after each frame
-;; and hands the changes to the backend's adapter.
+;; The accessibility bridge, when the backend has one: once the backend says that somebody listens, the session diffs
+;; the tree after each frame and hands the changes to the backend's adapter.
 (define (attach-bridge! nw)
   (define r (native-window-root nw))
-  (define (full)
-    (define got #f)
-    (define s (attach-accessibility! r (lambda (u) (set! got u))))
-    (detach-accessibility! s)
-    got)
-  (define adapter ((backend-window-attach-accessibility! (native-window-backend nw)) (native-window-handle nw) full))
-  (when adapter (set-native-window-session! nw (attach-accessibility! r adapter))))
+  (define early? #f)   ; whether the backend asked before there was a session
+  (define (start!)
+    (define s (native-window-session nw))
+    (if s
+        (in-settings (native-window-settings nw) (lambda () (accessibility-session-start! s)))
+        (set! early? #t)))
+  (define adapter ((backend-window-attach-accessibility! (native-window-backend nw)) (native-window-handle nw) start!))
+  (when adapter (set-native-window-session! nw (attach-accessibility! r adapter #:start? early?))))
 
 ;; w and h are the root's whole points.
 (define (ensure-frame! nw w h s)
