@@ -46,6 +46,7 @@
   (parameterize ([current-environment-variables env])
     (putenv "PLTADDONDIR" (path->string (find-system-path 'addon-dir)))   ; the packages stay as they are
     (putenv "PLTUSERHOME" (path->string home))
+    (environment-variables-set! env #"XDG_CONFIG_HOME" #f)   ; its settings are in that home: a GitHub machine has this set
     (putenv "RALLY_HOST" "gtk")
     (define-values (p _out in _err) (subprocess (current-output-port) #f (current-error-port) (find-exe) demo))
     (close-output-port in)
