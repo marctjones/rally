@@ -28,7 +28,7 @@
          "rope.rkt" "changes.rkt" "change.rkt" "markers.rkt" "properties.rkt" "document-changes.rkt" "styled-text.rkt" "breaks.rkt" "tables.rkt")
 (provide keep-tables-whole
          table-text insert-table insert-table-row insert-table-column
-         delete-table delete-table-row delete-table-column merge-table-cells split-table-cell)
+         insert-paragraph-above-table delete-table delete-table-row delete-table-column merge-table-cells split-table-cell)
 
 (define span-keys '(column-span row-span))
 (define (put from to key value) (pstep from to key value #t))
@@ -226,8 +226,6 @@
              (selection-cursor (if t2 (text-table-cell-from (text-table-cell-ref t2 row column)) (text-table-from t1))))]))
 
 (define (cells-of t) (append-map text-table-row-cells (text-table-rows t)))
-(define (row-stop cell) (+ (text-table-cell-row cell) (text-table-cell-row-span cell)))
-(define (column-stop cell) (+ (text-table-cell-column cell) (text-table-cell-column-span cell)))
 
 ;; ---- the commands -------------------------------------------------------------------------------------------
 
@@ -272,6 +270,14 @@
       (values (build d (list (removal (car range) (cdr range)))) (selection-cursor (car range)))
       (values #f #f)))
 (define (all-of-it d t) (values (build d (list (removal (text-table-from t) (text-table-to t)))) #f #f))
+
+;; An empty paragraph above the table that pos is in: at the start of a text there is no other place to type one, since what
+;; is typed at a table's start goes into its first cell.
+(define (insert-paragraph-above-table d pos)
+  (define range (table-range d pos))
+  (if range
+      (values (build d (list (splice (car range) (car range) "\n" '()))) (selection-cursor (car range)))
+      (values #f #f)))
 
 ;; A new row of empty cells above or below the cell at pos; a merged cell that it goes through gets one row more.
 (define (insert-table-row d pos #:where [where 'after])
@@ -379,18 +385,8 @@
           (merge d t cell (text-table-cell-ref t (text-table-cell-row other) (text-table-cell-column other)))))
       (values #f #f)))
 (define (merge d t a b)
-  (define-values (top left bottom right)
-    (let grow ([top (min (text-table-cell-row a) (text-table-cell-row b))] [left (min (text-table-cell-column a) (text-table-cell-column b))]
-               [bottom (max (row-stop a) (row-stop b))] [right (max (column-stop a) (column-stop b))])
-      (define inside (for*/list ([r (in-range top bottom)] [c (in-range left right)]) (text-table-cell-ref t r c)))
-      (define-values (top* left* bottom* right*)
-        (values (apply min (map text-table-cell-row inside)) (apply min (map text-table-cell-column inside))
-                (apply max (map row-stop inside)) (apply max (map column-stop inside))))
-      (if (equal? (list top left bottom right) (list top* left* bottom* right*))
-          (values top left bottom right)
-          (grow top* left* bottom* right*))))
-  (define cells
-    (for*/list ([r (in-range top bottom)] [c (in-list (text-table-row-cells (table-row t r)))] #:when (<= left (text-table-cell-column c) (sub1 right))) c))
+  (define-values (top left bottom right) (cells-rectangle t a b))
+  (define cells (text-table-cells-between t a b))
   (define into (car cells))
   (define (has-text? c) (< (text-table-cell-from c) (text-table-cell-to c)))
   (define moving (filter has-text? (cdr cells)))

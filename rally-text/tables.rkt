@@ -34,9 +34,9 @@
          text-table-row-break text-table-row-properties
          text-table-cell? text-table-cell-row text-table-cell-column text-table-cell-row-span text-table-cell-column-span
          text-table-cell-from text-table-cell-to text-table-cell-break text-table-cell-properties
-         text-table-at text-table-cell-at text-table-cell-ref
+         text-table-at text-table-cell-at text-table-cell-ref text-table-cells-between
          ;; for table-changes.rkt
-         table-range row-end table-end table-row-count table-row table-slot)
+         table-range row-end table-end table-row-count table-row table-slot row-stop column-stop cells-rectangle)
 
 ;; from, to: with every break of it. break: where the table's own break is, #f when it is gone. end: where a row is put
 ;; after the last. rows: the rows, a vector. slots: for each row a vector with a cell for every column, also the covered
@@ -177,3 +177,25 @@
                      #:when (<= (text-table-cell-from cell) pos (or (text-table-cell-break cell) (text-table-cell-to cell))))
            (text-table-cell-column cell))))
   (and column (text-table-cell-ref t row column)))
+
+;; The row and the column after a cell's last.
+(define (row-stop cell) (+ (text-table-cell-row cell) (text-table-cell-row-span cell)))
+(define (column-stop cell) (+ (text-table-cell-column cell) (text-table-cell-column-span cell)))
+;; The rectangle with the cells a and b as corners, widened until no merged cell reaches out of it: its first row and
+;; column, and the row and column after its last.
+(define (cells-rectangle t a b)
+  (let grow ([top (min (text-table-cell-row a) (text-table-cell-row b))] [left (min (text-table-cell-column a) (text-table-cell-column b))]
+             [bottom (max (row-stop a) (row-stop b))] [right (max (column-stop a) (column-stop b))])
+    (define inside (for*/list ([r (in-range top bottom)] [c (in-range left right)]) (text-table-cell-ref t r c)))
+    (define-values (top* left* bottom* right*)
+      (values (apply min (map text-table-cell-row inside)) (apply min (map text-table-cell-column inside))
+              (apply max (map row-stop inside)) (apply max (map column-stop inside))))
+    (if (equal? (list top left bottom right) (list top* left* bottom* right*))
+        (values top left bottom right)
+        (grow top* left* bottom* right*))))
+;; The cells that are seen in that rectangle, in the text's order.
+(define (text-table-cells-between t a b)
+  (define-values (top left bottom right) (cells-rectangle t a b))
+  (for*/list ([r (in-range top bottom)] [c (in-list (text-table-row-cells (table-row t r)))]
+              #:when (<= left (text-table-cell-column c) (sub1 right)))
+    c))
