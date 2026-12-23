@@ -71,7 +71,7 @@ that is running, such as in an action, shows no box.
 The Windows installer is for the person who runs it, and asks for no administrator's password. An administrator installs for
 everybody with @tt{/ALLUSERS}. Inno Setup's makers ask those who use it for business to buy a licence.
 
-The Windows installer has been run, with the example. The Mac's disk image has not.
+The Windows installer and the Mac's disk image have been tried, with the example.
 
 @section{Signing it yourself}
 
