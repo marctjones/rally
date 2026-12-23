@@ -36,8 +36,8 @@ The start is the median of nine launches of Rally and five of Avalonia.
 
 ### The 100,000-row list
 
-Budget: 8 ms a frame. Every frame of `scroll` held it, off screen (max 1.0) and in a window (max 7.7 on the GPU, 4.1 on the
-processor, medians of the runs). `tools/engine-bench.rkt`, at scale 1, has 0.3 ms a frame for rows whose heights a function tells and
+Budget: 8 ms a frame. Every frame of `scroll` in the tables held it: the slowest took 1.05 ms off screen, and in a window 7.92 on the
+GPU and 7.50 on the processor. In eight more runs on the GPU, three frames of 1,600 took longer, 8.6 ms at most. `tools/engine-bench.rkt`, at scale 1, has 0.3 ms a frame for rows whose heights a function tells and
 1.1 ms for rows as high as their content.
 
 What Racket holds beside the data (`--list-memory --frames 500`), KB, of which 15,360 is the window's frame:
@@ -50,7 +50,8 @@ What Racket holds beside the data (`--list-memory --frames 500`), KB, of which 1
 | told | 1,000,000 | 14,436 | 22,417 |
 | content | 1,000,000 | 13,964 | 19,147 |
 
-So it follows the viewport and not the rows. What scrolling adds is kept text, which has a limit: 2,000 places add no more than 500 (27,392 and 21,267 KB).
+So it follows the viewport and not the rows. What scrolling adds does not go on growing: after 2,000 places it was 27,392 KB
+with 100,000 rows and 21,267 KB with 1,000,000.
 
 ### A Cocoa window, GPU and processor
 
