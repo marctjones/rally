@@ -170,7 +170,7 @@
   (define corners (text-view-state-corners s))
   (define table (and corners (several? s) (flow-table-at f (min (car corners) (rope-length (text-flow-text f))))))
   (define kept? (and table (eq? table (flow-table-at f (min (cdr corners) (rope-length (text-flow-text f)))))))
-  (define at (if settled? (if (or kept? (not corners)) s (struct-copy text-view-state s [corners #f]))
+  (define at (if settled? (if kept? s (struct-copy text-view-state s [corners (and (several? s) (whole-cells sel f))]))
                  (struct-copy text-view-state s [corners #f] [others no-others]
                               [selection (selection-update sel (lambda (r _i) (sel-range (stop (sel-range-anchor r)) (stop (sel-range-head r)))))])))
   (cond
@@ -187,6 +187,17 @@
                                   (index-where cells (lambda (c) (eq? c b))))
                      [goal-x (text-view-state-goal-x at)] [corners (cons anchor head)])]
        [else at])]))
+;; Undo brings back whole cells as ranges alone. Those that are just the cells of a rectangle, with text in one at least, are whole
+;; cells again: from the first to the last. Else #f; carets in empty cells are a person's own.
+(define (whole-cells sel f)
+  (define ranges (sort (selection-ranges sel) < #:key sel-range-from))
+  (define-values (from to) (values (sel-range-from (first ranges)) (sel-range-to (last ranges))))
+  (define t (flow-table-at f from))
+  (define-values (a b) (values (and t (text-table-cell-at t from)) (and t (text-table-cell-at t to))))
+  (and a b (not (andmap sel-range-empty? ranges))
+       (equal? (for/list ([r (in-list ranges)]) (cons (sel-range-from r) (sel-range-to r)))
+               (for/list ([c (in-list (text-table-cells-between t a b))]) (cons (text-table-cell-from c) (text-table-cell-to c))))
+       (cons from to)))
 ;; Whole cells as the one range they were made from, for a command that moves the caret or an end of the selection.
 (define (uncornered s)
   (define at (text-view-state-corners s))
