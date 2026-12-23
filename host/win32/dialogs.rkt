@@ -235,7 +235,7 @@
 
 (define first-id 100)
 ;; Two alerts that start at once, on their two threads, are too much for comctl32: one of them fails so (seen on Windows Server 2025).
-;; It tries again for as long as another alert is up. alerts: how many are; changed on Racket's OS thread alone
+;; Why is not known (#395). It tries again for as long as another alert is up, and the log says how often. alerts: how many are; changed on Racket's OS thread alone
 (define TWO-AT-ONCE (- #x800403E9 #x100000000))
 (define alerts 0)
 (define (labelled-alert td hwnd message detail buttons default title)
@@ -257,16 +257,18 @@
   (make-dialog
    (lambda ()
      (define cookie (ActivateActCtx (car td)))   ; a thread's own
-     (define hr
-       (let show ()
+     (define result
+       (let show ([failures 0])
          (define others? (> alerts 1))
          (define hr ((cdr td) cfg pressed #f #f))
-         (cond [(and (eqv? hr TWO-AT-ONCE) others?) (Sleep 50) (show)]
-               [else hr])))
+         (cond [(and (eqv? hr TWO-AT-ONCE) others?) (Sleep 50) (show (add1 failures))]
+               [else (cons hr failures)])))
      (when cookie (DeactivateActCtx 0 cookie))
-     hr)
-   (lambda (hr)
+     result)
+   (lambda (result)
+     (define-values (hr failures) (values (car result) (cdr result)))
      (set! alerts (sub1 alerts))
+     (unless (zero? failures) (log-warning "rally win32: an alert that opened with another one failed ~a times (#395)" failures))
      (define button (ptr-ref pressed _int))
      (cond
        [(negative? hr) (log-warning "rally win32: TaskDialogIndirect failed: ~a" (hresult-text hr)) #f]
