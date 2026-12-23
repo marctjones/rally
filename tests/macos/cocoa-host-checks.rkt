@@ -33,6 +33,7 @@
 (define composition-of (from "backend.rkt" 'window-composition))
 (define popups-of (from "backend.rkt" 'window-popups))
 (define popup-panel (from "backend.rkt" 'popup-ns-panel)) (define popup-view (from "backend.rkt" 'popup-ns-view))
+(define popup-margins (from "backend.rkt" 'popup-margins))
 (define popup-argb (from "backend.rkt" 'popup-presented-argb))
 (define menu-bar-items (from "menu.rkt" 'menu-bar-items))
 (define menu-item-state (from "menu.rkt" 'menu-item-state))
@@ -602,17 +603,18 @@
   (check-equal? (tell panel parentWindow) (nswin-of h2))
   (check-false (tell #:type _BOOL panel canBecomeKeyWindow) "the window keeps the keyboard")
   (check-equal? (tell (tell (objc_lookUpClass "NSApplication") sharedApplication) keyWindow) key-before)
-  ;; on the screen, it is where the root thinks it is
+  ;; on the screen, it is where the root thinks it is; around it the panel has room for its shadow (#330)
+  (define-values (left top) (let ([margins (popup-margins p)]) (values (car margins) (cadr margins))))
   (define (screen-corner win view x y)
     (tell #:type _NSPoint win convertPointToScreen: #:type _NSPoint
           (tell #:type _NSPoint view convertPoint: #:type _NSPoint (make-NSPoint (exact->inexact x) (exact->inexact y)) toView: #f)))
-  (define-values (here there) (values (screen-corner panel v 0 0) (screen-corner (nswin-of h2) (view-of h2) (rect-x b) (rect-y b))))
+  (define-values (here there) (values (screen-corner panel v left top) (screen-corner (nswin-of h2) (view-of h2) (rect-x b) (rect-y b))))
   (check-= (NSPoint-x here) (NSPoint-x there) 1)
   (check-= (NSPoint-y here) (NSPoint-y there) 1)
   (define s (tell #:type _double panel backingScaleFactor))
   (define (px x) (inexact->exact (floor (* s x))))
-  (check-equal? (car (popup-argb p (px (/ (rect-w b) 2)) (px (/ (rect-h b) 2)))) 255)
-  (check-true (< (car (popup-argb p 0 0)) 255) "its round corner shows what is behind")
+  (check-equal? (car (popup-argb p (px (+ left (/ (rect-w b) 2))) (px (+ top (/ (rect-h b) 2))))) 255)
+  (check-true (< (car (popup-argb p (px left) (px top))) 255) "its round corner shows what is behind")
   ;; a click on its last row, in the panel's own coordinates, as AppKit sends it
   (define (panel-event type x y)
     (tell NSEvent mouseEventWithType: #:type _NSUInteger type
@@ -620,11 +622,12 @@
           modifierFlags: #:type _NSUInteger 0 timestamp: #:type _double 0.0
           windowNumber: #:type _NSInteger (tell #:type _NSInteger panel windowNumber) context: #f
           eventNumber: #:type _NSInteger 0 clickCount: #:type _NSInteger 1 pressure: #:type _float 1.0))
-  (tellv v mouseMoved: (panel-event 5 20 (- (rect-h b) 12)))
+  (define-values (row-x row-y) (values (+ left 20) (+ top (rect-h b) -12)))
+  (tellv v mouseMoved: (panel-event 5 row-x row-y))
   (settle)
   (check-equal? (root-hovered (window-root w2)) list-el)
-  (tellv v mouseDown: (panel-event 1 20 (- (rect-h b) 12)))
-  (tellv v mouseUp: (panel-event 2 20 (- (rect-h b) 12)))
+  (tellv v mouseDown: (panel-event 1 row-x row-y))
+  (tellv v mouseUp: (panel-event 2 row-x row-y))
   (settle)
   (check-equal? chosen 13)
   (check-equal? (popups-of h2) '())
