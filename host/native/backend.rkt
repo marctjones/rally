@@ -52,8 +52,8 @@
 ;;   (window-attach-accessibility! h start!) -> adapter or #f
 ;;       the answer is the procedure the driver hands each accessibility-update (accessibility-bridge.rkt) to,
 ;;       or #f when this OS has no bridge. None comes before the backend calls (start!), on the driver's thread; then the
-;;       whole tree comes, before it returns or, when it is called while attaching, right after that. A backend whose system
-;;       holds the tree calls it at once; one that is asked for each node, when it is first asked (#399). Actions come back as host-accessibility-action events,
+;;       whole tree comes, before it returns or, when it is called while attaching, right after that. It is
+;;       called when a client first asks, so that no tree is made for nobody (#399, #403). Actions come back as host-accessibility-action events,
 ;;       so they run on the driver's thread.
 ;;   (window-placement h) -> placement   where it is (placement.rkt), as open-window takes it back
 ;;   (window-to-front! h)                in front of the program's other windows, with the keyboard

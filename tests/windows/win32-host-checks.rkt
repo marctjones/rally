@@ -17,6 +17,7 @@
          (only-in "../../host/native/driver.rkt" native-window-handle native-window-frame-times open-windows))
 
 (define here (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d))
+(require (only-in "../../semantics.rkt" semantics))
 (define win32 (build-path here 'up 'up "host" "win32"))
 (define (from file name) (dynamic-require (build-path win32 file) name))
 
@@ -552,11 +553,30 @@ if ($ok) { $ok.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Patt
 PS
   )
 
+;; counts how often its accessibility node is made
+(define read 0)
+(define-element counted
+  #:intrinsic (lambda (el) (size 60 20))
+  #:role 'button
+  #:semantics (lambda (el) (set! read (add1 read)) (semantics #:role 'button #:name "Counted")))
+(check-case "a window makes its accessibility tree when a client first asks (#403)"
+  (when (file-exists? ak-lib)
+    (set! read 0)
+    (define asked (open-window (column (counted)) #:title "Rally asked" #:width 200 #:height 100 #:theme light-theme))
+    (settle)
+    (check-equal? read 0 "nobody asked")
+    (SendMessageW (hwnd-of (native-window-handle asked)) WM_GETOBJECT 0 -25)
+    (settle)
+    (check-true (> read 0) "the tree was made")
+    (window-close! asked)
+    (settle)))
+
 (check-case "UI Automation reads the tree AccessKit serves and presses the button (when librally_accesskit is built)"
   (cond
     [(not (file-exists? ak-lib)) (eprintf "win32 host: AccessKit library not built; UI Automation not checked\n")]
     [else
      (check-not-equal? (SendMessageW hwnd WM_GETOBJECT 0 -25) 0 "AccessKit answers WM_GETOBJECT for the UIA root")
+     (settle)   ; the tree is made after the first question
      (define script (make-temporary-file "rally-uia-~a.ps1"))
      (call-with-output-file script #:exists 'truncate (lambda (o) (write-string ps-script o)))
      (define before clicks)

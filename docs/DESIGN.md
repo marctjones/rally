@@ -704,7 +704,9 @@ one NSAccessibilityElement per node.
 
 Reading the tree walks every element of the window, so nothing is read for nobody (#399): a session that is attached with
 `#:start? #f` waits until the backend calls `start!`. Cocoa does when a client first asks the view for its children, its focus or
-what is at a point, and the answer waits for the tree. AccessKit holds the tree itself, so GTK and Win32 start at once.
+what is at a point, and the answer waits for the tree. On GTK and Win32 AccessKit says when it is first asked (#403): the library has no tree
+then and answers with none, so AccessKit gives an empty window and takes the first update, which is the whole tree, as soon as it comes. On
+Win32 that is after the window procedure, in a `host-call`. A window that was asked once keeps its tree up to date from then on, also when the screen reader has ended.
 
 A text's runs are the rows in view, so an update stays small. macOS's clients also ask about the rest: how long the text
 is, any range of it, any line, where a range is on the screen (#180). For those an update carries `live`, which gives a

@@ -670,11 +670,12 @@
     [(eq? (accesskit-available?) #t)
      (define-values (adapter evt pump! a)
        (make-accesskit-adapter (lambda (id action arg) (post! (host-accessibility-action w id action arg)))
+                               ;; pump! runs in the window procedure, where nothing may wait: the tree is made after it
+                               #:on-asked (lambda () (post! (host-call (lambda () (unless (wwin-closed? w) (start!))))))
                                #:window-name (lambda () (wwin-title w))
                                #:hwnd (wwin-hwnd w) #:wake-message WM_RALLY_ACCESSKIT))
      (set-wwin-ak! w a)
      (set-wwin-ak-pump! w pump!)
-     (start!)   ; AccessKit holds the tree
      adapter]
     [else (log-info "rally win32: no accessibility bridge: ~a" (accesskit-available?)) #f]))
 
