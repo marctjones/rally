@@ -82,8 +82,8 @@ jobs:
       - name: Native host frame times (macOS; rally #52)
         if: runner.os == 'macOS'
         run: |
-          RALLY_ON_SCREEN=1 RALLY_HOST=cocoa RALLY_NO_ACTIVATE=1 racket tools/host-bench.rkt 300
-          RALLY_ON_SCREEN=1 RALLY_HOST=cocoa RALLY_NO_ACTIVATE=1 RALLY_PRESENT=cgimage racket tools/host-bench.rkt 300
+          RALLY_ON_SCREEN=1 RALLY_HOST=cocoa RALLY_NO_ACTIVATE=1 racket tools/host-bench.rkt --frames 300
+          RALLY_ON_SCREEN=1 RALLY_HOST=cocoa RALLY_NO_ACTIVATE=1 RALLY_PRESENT=cgimage racket tools/host-bench.rkt --frames 300
       - name: Install as a package
         run: raco pkg install --scope user --auto --batch --copy --name rally "$PWD"
       - name: Load the installed collection (it opens no display)
@@ -153,7 +153,7 @@ jobs:
         env:
           RALLY_HOST: win32
           RALLY_NO_ACTIVATE: '1'
-        run: racket tools/host-bench.rkt 300
+        run: racket tools/host-bench.rkt --frames 300
 
   # Idiom checks (issue #28): they report and do not fail the build yet. Their findings are in the
   # job's summary. Architecture rules (layers, no define-element in controls/) are tests above.
