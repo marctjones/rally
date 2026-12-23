@@ -23,7 +23,7 @@
 ;;     within the element. text-range: for what is shown in a text and is not in it, (cons from to), the
 ;;     range of the text it stands for, both ends the same when it only stands at a place
 ;;     row-span and column-span: how many rows and columns a merged cell of a grid covers. They are sent
-;;     to AccessKit, whose adapters (0.25) do not pass them on
+;;     to AccessKit, whose adapters (0.25) do not pass them on, so the node's description says them too (rally #419)
 ;;   (set-element-text-range! el r)   the same for an element shown in a text: the text's view, which lays
 ;;     it out, says where it is. It comes back as el's extra property text-range
 ;;
@@ -42,7 +42,7 @@
 ;;                                        a line each, else its name: what Copy of a region gives
 ;;   (accessibility-node-read-content n)  its text-content now, or #f
 ;;   (accessibility-node-text-bounds n)   its semantics' text-bounds, in surface coordinates, or #f
-(require racket/contract/base racket/list racket/string "private/element.rkt" "geom.rkt" "semantics.rkt")
+(require racket/contract/base racket/list racket/string "private/element.rkt" "geom.rkt" "semantics.rkt" (only-in "words.rkt" word))
 (define index/c (or/c #f exact-nonnegative-integer?))
 (define span/c (or/c #f exact-positive-integer?))
 (define text-range/c (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))
@@ -85,6 +85,7 @@
                #:row-index [row-index #f] #:column-index [column-index #f]
                #:row-span [row-span #f] #:column-span [column-span #f]
                #:text-range [text-range #f] #:live [live #f] #:children [children '()] #:element [element #f])
+  (define merged (let ([rows (or row-span 1)] [columns (or column-span 1)]) (and (or (> rows 1) (> columns 1)) (word 'merged-cell rows columns))))
   (virtual-node key
                 (semantics #:role role #:name name #:value value #:states states #:actions actions
                            #:presents presents #:text text #:live live
@@ -92,7 +93,7 @@
                                                   (shortcut . ,shortcut) (row-index . ,row-index)
                                                   (column-index . ,column-index)
                                                   (row-span . ,row-span) (column-span . ,column-span)
-                                                  (text-range . ,text-range))))
+                                                  (text-range . ,text-range) (description . ,merged))))
                 bounds children element))
 
 ;; ---- the one reading ------------------------------------------------------------------------------

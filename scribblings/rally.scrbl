@@ -1586,7 +1586,7 @@ the cells that @racket[grid-source-edit-cells] gives, not in all of the edit's r
                        (signal-update! changed add1)))]
 
 To assistive technology a merged cell is one cell, at its first row and column. How many rows and columns it covers is in the
-accessibility tree (@racket[vnode]), but no system's screen reader is told it yet.
+accessibility tree (@racket[vnode]) and in the cell's description, which a screen reader says after its text: "Merged cell, 2 × 3", rows first.
 
 @defproc[(cell-style [#:text text text-style? plain-text-style] [#:fill fill (or/c #f symbol? color/c) #f]
                      [#:wrap? wrap? boolean? #f] [#:vertical-align vertical-align (or/c 'top 'center 'bottom) 'center])
@@ -2818,7 +2818,7 @@ with tabs, and as many lines as rows are selected; rows and columns are added wh
 cell. A table pasted elsewhere stays a table, but in a cell it is a paragraph for each of its cells. Tables of other programs come in with @racket[styled?], with
 their merged cells, widths and fills; without it a table comes as lines with tabs. Up and Down go to the cell
 above or below. A cell's @racket['fill] is a color or the name of one of the theme's. The columns go from left to right, also in a text that is read from
-the right, and a screen reader is told of rows and cells but not that a cell is merged. A document that cannot have merged cells says why in
+the right, and a screen reader is told of rows and cells, and of a merged cell how many it covers. A document that cannot have merged cells says why in
 @tt{rich-text-extension}: the command @racket['merge-cells] then does nothing, @tt{text-view-refusal} of @tt{elements/text-view.rkt} gives the
 reason, for a button to show, and a table is pasted with its cells apart. @margin-note{Tables are new, and the
 names in @tt{rich-text.rkt} may still change.}
@@ -3994,7 +3994,8 @@ name, value, states and children; and with actions and extras.}
 @racket[#:rows] hook. @racket[text-range] is for something shown in a text that is not in it: the range it stands for.
 @racket[live] is as an element's @racket[#:live]: its changes are spoken.
 @racket[row-span] and @racket[column-span] say how many rows and columns a merged cell of a grid covers. They are in
-the tree and are sent to AccessKit on Windows and Linux, whose adapters do not pass them on to a screen reader yet.
+the tree and are sent to AccessKit on Windows and Linux, whose adapters do not pass them on
+to a screen reader yet. So a node that covers more than one cell also has a description, the word @racket['merged-cell].
 @racket[element] is a child of the view that shows this row (a list's @racket[#:row]): the row is still one node,
 named by the view, and what in the element is more than plain text (a button, a field) is told under it, not beside
 the rows.}

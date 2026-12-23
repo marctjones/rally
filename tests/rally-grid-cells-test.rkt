@@ -179,4 +179,5 @@
   (define spans (filter (lambda (n) (extra n 'row-span)) nodes))
   (check-equal? (map (lambda (n) (list (extra n 'row-index) (extra n 'column-index) (extra n 'row-span) (extra n 'column-span) (accessibility-node-value n))) spans)
                 '((1 1 2 2 "1,1")))
+  (check-equal? (map (lambda (n) (extra n 'description)) spans) (list "Merged cell, 2 \u00D7 2") "in words, as no bridge passes on the numbers")
   (check-false (for/or ([n (in-list nodes)]) (member (accessibility-node-value n) '("1,2" "2,1" "2,2"))) "none of the covered ones"))

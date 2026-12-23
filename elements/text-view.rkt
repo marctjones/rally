@@ -81,7 +81,7 @@
 ;; everything here that is about letters asks for lines (lines-in-view) and what scrolls asks for rows.
 (require racket/contract/base racket/list racket/math racket/string
          "../signal.rkt" "../invoker.rkt" "../item-source.rkt" "list-view.rkt"
-         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../action.rkt" action) (only-in "../menu-bar.rkt" menu-separator) "../text-lib.rkt" (only-in "../private/rich-text.rkt" text-table-cell-from text-table-cell-to text-table-cell-row text-table-cell-column text-table-from text-table-rows text-table-column-count state-merged-cells styled-text->string) (only-in "../words.rkt" word)
+         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../action.rkt" action) (only-in "../menu-bar.rkt" menu-separator) "../text-lib.rkt" (only-in "../private/rich-text.rkt" text-table-cell-from text-table-cell-to text-table-cell-row text-table-cell-column text-table-cell-row-span text-table-cell-column-span text-table-from text-table-rows text-table-column-count state-merged-cells styled-text->string) (only-in "../words.rkt" word)
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt"
          "../controls/base.rkt" "../behavior.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt")
 (define position/c exact-nonnegative-integer?)
@@ -1264,8 +1264,7 @@
      (vnode (list role name n) role name #:bounds (flow-shown-bounds s)
             #:text-range (cons (flow-shown-from s) (flow-shown-to s))))))
 ;; Each table in view, with the rows and cells of it that are: they say where one is, and the text in them is the view's
-;; own, whose places they give. A row and a column are counted in the whole table. That a cell is merged is not said: there
-;; is nothing in a node for it.
+;; own, whose places they give. A row and a column are counted in the whole table.
 (define (table-nodes el)
   (define f (flow-of el))
   (define s (view el))
@@ -1292,6 +1291,7 @@
                  (define (text) (if (<= from to) (rope-ref-string t from to) ""))
                  (vnode (list 'table-cell from (text-table-cell-column cell)) 'cell (text) #:bounds (rect-translate (flow-cell-bounds c) x y)
                         #:row-index index #:column-index (text-table-cell-column cell) #:text-range (cons from (max from to))
+                        #:row-span (text-table-cell-row-span cell) #:column-span (text-table-cell-column-span cell)
                         #:states (if (hash-ref selected from #f) '(selected) '()) #:text text
                         #:actions (hasheq 'select (lambda (_arg) (text-view-select! el from to))))))))
     (vnode (list 'table (text-table-from table)) 'grid (word 'table) #:children row-nodes

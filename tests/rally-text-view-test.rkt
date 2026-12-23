@@ -727,6 +727,14 @@
   (key! hl 'right)
   (check-false (text-view-state-corners (text-view-state-of el))))
 
+(test-case "a screen reader is told what a merged cell covers"
+  (define el (table-view)) (show el)
+  (select-cells! el '(0 0) '(0 1)) (text-view-run! el 'merge-cells)
+  (define (all n) (cons n (append-map all (accessibility-node-children n))))
+  (define cells (filter (lambda (n) (eq? 'cell (accessibility-node-role n))) (append-map all (accessibility-nodes el))))
+  (define (said n) (cond [(assq 'description (accessibility-node-extras n)) => cdr] [else #f]))
+  (check-equal? (map said cells) (list "Merged cell, 1 \u00D7 2" #f #f)))
+
 (test-case "a screen reader is told of a table, its rows and its cells"
   (define el (table-view)) (show el)
   (select-cells! el '(0 0) '(0 1))

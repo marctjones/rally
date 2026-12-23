@@ -151,7 +151,6 @@
                   (select-cells! hl el '(0 0) '(0 0))
                   (click! hl (part el 'above)) (focus-on! hl (part el 'view)) (type! hl "New")
                   (expect "the text" (and (regexp-match? #rx"prices:\nNew\nItem" (string-of el)) #t) #t))))
-        #:gaps (list (gap 363 "The columns of a table in a text read from the right go from left to right")
-                     (gap 363 "A screen reader is not told that a cell is merged"))))
+        #:gaps (list (gap 363 "The columns of a table in a text read from the right go from left to right"))))
 
 (define rich-text-pages (list rich-text-page))

@@ -1348,8 +1348,8 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   - A document that cannot have merged cells says so in its extension, with a reason in the program's words. The filter keeps
     to it for whatever is typed, pasted or dispatched; the view asks, to turn the command off and to paste cells apart. Only
     `rich-text-transaction` passes the filter, so a program that merges cells with it itself has to ask `state-merged-cells` first.
-  - Columns go from left to right in every text. A screen reader is told of a grid with rows and cells beside the text itself, and not
-    that a cell is merged. The scroll bar reckons a line for each cell, so its thumb is smaller than it should be beside a table.
+  - Columns go from left to right in every text. A screen reader is told of a grid with rows and cells beside the text itself. What a
+    merged cell covers is in its description, in words, since no bridge passes on the numbers (#419). The scroll bar reckons a line for each cell, so its thumb is smaller than it should be beside a table.
 - **Scrolling** is kept as a position in the text and a distance below its row, never as a height from the top, which
   is not known. The scroll bar reckons a row for each line and one more for each row's length of characters, so it
   can be dragged in a text of many lines and in one long line. Space around lines is not in the reckoning, as tall rows are not. While it is dragged the thumb stays under the pointer. A
