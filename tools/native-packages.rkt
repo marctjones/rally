@@ -123,7 +123,8 @@
     f))
 ;; A folder of the notices, one of its own for each crate that has any. Some come without theirs, so the texts of the project
 ;; `shared` are kept in crate/licenses, for the dependencies that `theirs?` says. Raises for any other crate that has none.
-(define (write-notices! folder crate library shared theirs? crates)
+;; microsoft?: whether Microsoft's runtime is linked in (build-skia)
+(define (write-notices! folder crate library shared theirs? crates #:microsoft? [microsoft? #f])
   (define (keep! files name)
     (make-directory* (build-path folder name))
     (for ([f (in-list files)]) (copy-file f (build-path folder name (file-name-from-path f)))))
@@ -143,7 +144,9 @@
       (for ([d (in-list crates)])
         (printf "~a ~a\n    ~a\n~a" (dependency-name d) (dependency-version d) (dependency-license d)
                 (if (null? (dependency-authors d)) "" (format "    ~a\n" (string-join (dependency-authors d) ", ")))))
-      (printf "Rust's standard library\n    MIT OR Apache-2.0, and others for parts of it\n"))))
+      (printf "Rust's standard library\n    MIT OR Apache-2.0, and others for parts of it\n")
+      (when microsoft?
+        (printf "Microsoft's C and C++ runtime libraries, from Visual Studio 2022\n    Microsoft's licence terms for Visual Studio, as redistributable code\n    Microsoft Corporation\n")))))
 (define (accesskit-crate? d) (string-prefix? (dependency-name d) "accesskit"))
 ;; rust-skia's crates, and in them Skia itself with the C libraries it is built with
 (define (skia-crate? d) (string-prefix? (dependency-name d) "skia-"))
@@ -193,7 +196,8 @@
                    (format "Rally's drawing library (Skia) for ~a" (platform-name p))
                    ;; Rally's and rust-skia's; Skia's; and Expat's, HarfBuzz's, ICU's, libjpeg-turbo's, libpng's, Wuffs' and zlib's
                    '(MIT AND (BSD-3-Clause AND (MIT-Modern-Variant AND (Unicode-3.0 AND (IJG AND (libpng-2.0 AND (Apache-2.0 AND Zlib)))))))
-                   (lambda (folder) (write-notices! folder skia "librally_skia" "skia" skia-crate? crates))))
+                   (lambda (folder) (write-notices! folder skia "librally_skia" "skia" skia-crate? crates
+                                                    #:microsoft? (eq? (platform-os p) 'windows)))))
   (when (and (memq 'sqlite libraries) sqlite-source)
     (make-package! dest "rally-platform-sqlite" p (build-sqlite-for p sqlite-source work)
                    (format "SQLite ~a with FTS5, for rally/platform/search, for ~a" (sqlite-version) (platform-name p))
