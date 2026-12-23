@@ -20,6 +20,9 @@ changes can stop a program written for 0.9: [MIGRATION.md](MIGRATION.md) has bot
 - **Linux and Windows make a window's accessibility tree when a client first asks for it** (#403), as the Mac has since 0.8.
 - **A key hook that a program removes is gone.** `root-remove-key-hook!` did not find the hook, which stayed. In 0.9 that also left the hook of
   `rally-kit`'s shortcut recorder behind after each recording.
+- **A half-transparent element is whole again after a part of it is painted** (#397). Smooth edges in it, such as those of a turned picture,
+  could come out a few shades off where the painted part ended. Where Rally draws without the GPU, a small change in a large
+  half-transparent element now takes a picture of all of the element, which costs more memory and time; how much was not measured.
 - **The frame benchmark has a tree and a grid** of 100,000 rows (#14). Nothing was measured with them yet.
 
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.10"`. To go to it from 0.9:

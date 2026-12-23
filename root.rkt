@@ -761,7 +761,7 @@
   ;; the clipper's own opacity is in force already
   (define opacity
     (let up ([e el] [o 1]) (if (eq? e (past-clip-clipper p)) o (up (element-parent e) (* o (effect-opacity (hash-ref effects e no-effect)))))))
-  (define rects (filter (lambda (q) (not (rect-empty? q))) (map (lambda (q) (rect-intersect clip q)) (past-clip-rects p))))
+  (define rects (filter (lambda (q) (not (rect-empty? (rect-intersect clip q)))) (past-clip-rects p)))
   (unless (or (null? rects) (zero? opacity))
     (define (paint!)
       (define what (record-element el g))
@@ -771,7 +771,9 @@
             (lambda ()
               (draw-list! g (painted-under what) 0 0)
               (draw-list! g (painted-over what) 0 0))))
-        (call-with-clip g (rect-x q) (rect-y q) (rect-w q) (rect-h q)
+        (define seen (rect-intersect clip q))
+        (call-with-clip g (rect-x seen) (rect-y seen) (rect-w seen) (rect-h seen)
+          ;; the group is all of q, not what is damaged of it (#397, as in paint-element)
           (lambda () (if (= opacity 1) (draw!) (call-with-opacity g opacity (rect-x q) (rect-y q) (rect-w q) (rect-h q) draw!))))))
     (call-with-theme (element-theme el) paint!)))
 ;; Damages what el and the elements in it show outside their bounds.
@@ -1318,7 +1320,11 @@
         ;; on its way to its place: all of it is drawn there, since the damage and the covers of what is in it are not reckoned one by one
         [(and (offset? fx) (= opacity 1)) (themed! g (whole-box))]
         [(= opacity 1) (themed! g clip)]
-        [else (call-with-opacity g opacity (rect-x shown) (rect-y shown) (rect-w shown) (rect-h shown) (lambda () (themed! g (if (offset? fx) (whole-box) clip))))]))))
+        [else
+         ;; the group's picture is as large whatever the damage: Skia reckons a smoothed edge from where the bounds of what it draws
+         ;; on cut the shape, so in a smaller one the edges differ from those round the damage (#397)
+         (define all (rect-with (rect x y (rect-w b) (rect-h b)) (or cover nothing)))
+         (call-with-opacity g opacity (rect-x all) (rect-y all) (rect-w all) (rect-h all) (lambda () (themed! g (if (offset? fx) (whole-box) clip))))]))))
 ;; What stands for el's picture while its opacity or its filters are on their way (gfx.rkt's draw-layer!), with a version for
 ;; what is in it now. It goes when they are there (note-effect!), and the backend's picture with it.
 (define (keeper-for el ops box)

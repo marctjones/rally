@@ -421,8 +421,30 @@
   (check-equal? (theme-value t 'sunk) (list (tint-filter (parse-color "red") 1/2)))
   (check-exn exn:fail? (lambda () (make-theme #:colors (hasheq 'text "black") #:effects (hasheq 'sunk (list (tint-filter 'accnt 1/2)))))))
 
-(test-case "random filters: the window is always whole"
-  (define seed (random 1000000))     ; told with a failure, to have the same steps again
+(test-case "a turned picture in a faded group is the same when part of the group is painted again (#397)"
+  (define turned (box 'turned)) (define over (box 'over))
+  (define faded (row #:gap 12 #:padding 6 #:effects (list (fade-filter 1/2)) turned over))
+  (define hl (make-headless (column #:padding 16 #:align 'start faded) #:width 160 #:height 80 #:theme light-theme))
+  (set-property! turned 'effects (list (rotate-filter 30)))
+  (for ([dx (in-range -60 -20 3)])      ; over the turned one, further each time
+    (set-property! over 'effects (list (shift-filter dx 0)))
+    (check-whole hl (format "~a" dx) #:off 1)))
+
+(test-case "a ring past the edge of a faded element that clips is the same when part of it is painted again (#397)"
+  (define a (ringed #:width 40 #:height 20)) (define over (box 'over))
+  (define held (row #:clip-children? #t #:opacity 1/2 a))
+  (define hl (make-headless (column #:padding 20 #:gap 10 #:align 'start held over) #:width 120 #:height 100 #:theme light-theme))
+  (define (ink) (grey (headless-picture hl) 40 17))
+  (define ground (ink))
+  (root-focus! (headless-root hl) a)
+  (check-whole hl "focused")
+  (check-true (< (ink) ground) "the ring shows above what clips")
+  (for* ([dx '(-33 -11 7 30)] [dy '(-45 -37 -29 -21)])     ; over the ring and beside it
+    (set-property! over 'effects (list (shift-filter dx dy)))
+    (check-whole hl (format "~a ~a" dx dy))))
+
+;; 60 random steps, the same for the same seed
+(define (check-random-filters seed)
   (random-seed seed)
   (define ((pick . xs)) (list-ref xs (random (length xs))))
   (define filters (pick #f #f (list (blur-filter 2)) (list (saturate-filter 0)) (list (tint-filter 'accent 1/2)) (list (fade-filter 1/2)) (list (shift-filter 9 -4)) (list (scale-filter 3/2 1/2))
@@ -441,6 +463,9 @@
     ;; a picture that is turned or scaled is sampled in steps from where a row of it starts, so about one frame in 4,000 has
     ;; a pixel 1 of 255 off
     (check-whole hl (format "step ~a, seed ~a" i seed) #:off 1)))
+(test-case "random filters: the window is always whole"
+  (check-random-filters (random 1000000))   ; the seed is told with a failure, to have the same steps again
+  (check-random-filters 35620))             ; a turned box in a faded row (#397)
 
 (test-case "the pointer finds an element where a filter puts it"
   (define b (column #:width 20 #:height 20 #:effects (list (shift-filter 50 0)) #:drag (lambda (x y) #f)))
