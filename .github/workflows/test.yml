@@ -60,6 +60,10 @@ jobs:
           security unlock-keychain -p ci rally-ci.keychain
           security set-keychain-settings rally-ci.keychain
           raco test -j 2 --timeout 120 rally-platform/rally/platform 2>&1 | tee logs/platform.txt
+      - name: A bundled program, its disk image and the files it is given
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 10
+        run: raco test tests/macos/bundle-checks.rkt 2>&1 | tee logs/bundle.txt
       - name: Pictures of the demos
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
