@@ -548,20 +548,20 @@ PS
   )
 
 ;; counts how often its accessibility node is made
-(define read 0)
+(define times-read 0)
 (define-element counted
   #:intrinsic (lambda (el) (size 60 20))
   #:role 'button
-  #:semantics (lambda (el) (set! read (add1 read)) (semantics #:role 'button #:name "Counted")))
+  #:semantics (lambda (el) (set! times-read (add1 times-read)) (semantics #:role 'button #:name "Counted")))
 (check-case "a window makes its accessibility tree when a client first asks (#403)"
   (when (file-exists? ak-lib)
-    (set! read 0)
+    (set! times-read 0)
     (define asked (open-window (column (counted)) #:title "Rally asked" #:width 200 #:height 100 #:theme light-theme))
     (settle)
-    (check-equal? read 0 "nobody asked")
+    (check-equal? times-read 0 "nobody asked")
     (SendMessageW (hwnd-of (native-window-handle asked)) WM_GETOBJECT 0 -25)
     (settle)
-    (check-true (> read 0) "the tree was made")
+    (check-true (> times-read 0) "the tree was made")
     (window-close! asked)
     (settle)))
 
