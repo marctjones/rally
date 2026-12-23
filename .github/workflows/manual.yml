@@ -18,7 +18,7 @@ concurrency:
 jobs:
   manual:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       # the full distribution, for the links to Racket's own manuals
@@ -41,6 +41,9 @@ jobs:
           raco pkg install --auto --batch --no-docs --skip-installed rackcheck-lib
           raco pkg install --auto --batch --no-docs --link --name rally-platform "$PWD/rally-platform"
           raco link --name rally "$PWD"
+          # compiled, or every example's evaluator compiles all of Rally again, which took over half an hour
+          raco setup --no-docs --no-launcher -l rally
+          raco make -v tools/manual-site.rkt rally-racket-draw/*.rkt
       - name: The manuals
         env:
           RALLY_HOST: headless
