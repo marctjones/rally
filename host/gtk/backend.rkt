@@ -1050,7 +1050,7 @@
 
 ;; ---- accessibility: AccessKit's AT-SPI adapter, one per window -----------------------------------
 (define bridges '())   ; (list gw evt pump! ak)
-(define (attach-accessibility gw full)
+(define (attach-accessibility gw start!)
   (cond
     [(eq? (accesskit-available?) #t)
      (define-values (adapter evt pump! a)
@@ -1058,6 +1058,7 @@
                                #:window-name (lambda () (gtk_window_get_title (gwin-window gw)))))
      (set! bridges (cons (list gw evt pump! a) bridges))
      (accesskit-set-window-focused! a #t)
+     (start!)   ; AccessKit holds the tree
      adapter]
     [else (log-info "rally gtk: no accessibility bridge: ~a" (accesskit-available?)) #f]))
 (define (bridge-of gw) (for/first ([b (in-list bridges)] #:when (eq? (car b) gw)) (cadddr b)))

@@ -702,6 +702,10 @@ virtualised view gives the rows in view as virtual nodes whose ids stay stable p
 through `native/rally-accesskit` and `host/native/accesskit.rkt`; on Cocoa Rally's own, `host/cocoa/accessibility.rkt`,
 one NSAccessibilityElement per node.
 
+Reading the tree walks every element of the window, so nothing is read for nobody (#399): a session that is attached with
+`#:start? #f` waits until the backend calls `start!`. Cocoa does when a client first asks the view for its children, its focus or
+what is at a point, and the answer waits for the tree. AccessKit holds the tree itself, so GTK and Win32 start at once.
+
 A text's runs are the rows in view, so an update stays small. macOS's clients also ask about the rest: how long the text
 is, any range of it, any line, where a range is on the screen (#180). For those an update carries `live`, which gives a
 node as it was built, with its whole text and its `text-bounds` to be read when asked. `host/cocoa/ax-text.rkt` turns
@@ -1109,7 +1113,8 @@ runs without a screen reader's support and `accesskit-available?` says why.
 - Budgets: the owner's typing gate is about 16 ms from keystroke to screen for small and normal documents; huge
   files are best effort. A 100,000-row list scrolls within 8 ms a frame with memory proportional to the viewport.
   `tools/editor-bench.rkt` checks the typing gate in the demo editor on any host.
-  `tools/host-bench.rkt` and `tools/host-frame-bench.rkt` measure frames per host, and `tools/engine-bench.rkt`
+  `tools/host-bench.rkt` and `tools/host-frame-bench.rkt` measure frames per host, `tools/avalonia-bench` has the first one's
+  window in Avalonia, `docs/BENCHMARKS.md` has what was measured, and `tools/engine-bench.rkt`
   counts the engine's work headless (layout hooks run, elements painted) and times it. Each performance change in
   #131 to #134 lands with a benchmark before and after.
 - Tests by role and name over semantics, so a test, a screen reader and a recording name the same thing (#141):

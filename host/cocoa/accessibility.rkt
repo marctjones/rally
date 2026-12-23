@@ -17,7 +17,9 @@
 ;; the same seam: its macOS adapter is driven by the same three view methods and the same updates.
 ;; This bridge is plain AppKit, so the spike needs no binary package.
 ;;
-;;   (make-ax-bridge view on-action) -> bridge   on-action: (id action arg -> any), atomic mode
+;;   (make-ax-bridge view on-action start!) -> bridge   on-action: (id action arg -> any), atomic mode
+;;       start!: called once, in atomic mode, when a client first asks the view: the updates begin before it returns, with the
+;;       whole tree. A window that nobody asks makes no tree (#399)
 ;;   (ax-update! b update)   an accessibility-update from the session    (ax-detach! b)
 ;;   (ax-children b) (ax-focused b) (ax-hit b screen-point)   for the view's methods (atomic mode)
 ;;   (ax-node b id) (ax-proxy b id) (ax-root-id b) (ax-focus-id b)   for tests
@@ -82,14 +84,20 @@
 
 ;; nodes: id -> accessibility-node (children as ids); parents: id -> parent id; proxies: id -> proxy; live: the last
 ;; update's; texts: id -> (cons live-node ax-text), what clients asked about
-(struct bridge (view on-action nodes parents proxies [root-id #:mutable] [focus-id #:mutable] [live #:mutable] texts))
+(struct bridge (view on-action nodes parents proxies [root-id #:mutable] [focus-id #:mutable] [live #:mutable] texts [start! #:mutable]))
 
-(define (make-ax-bridge view on-action)
-  (bridge view on-action (make-hasheqv) (make-hasheqv) (make-hasheqv) #f #f (lambda (id) #f) (make-hasheqv)))
+(define (make-ax-bridge view on-action start!)
+  (bridge view on-action (make-hasheqv) (make-hasheqv) (make-hasheqv) #f #f (lambda (id) #f) (make-hasheqv) start!))
+(define (asked! b)
+  (define start! (bridge-start! b))
+  (when start!
+    (set-bridge-start!! b #f)
+    (start!)))
 
 (define (ax-update! b u) (apply-update! b u))
 
 (define (ax-detach! b)
+  (set-bridge-start!! b #f)
   (for ([p (in-hash-values (bridge-proxies b))]) (set-ivar! p bridge #f) (release p))
   (hash-clear! (bridge-proxies b)))
 
@@ -99,6 +107,7 @@
 
 ;; An update from the session (UI thread): nodes first, then the notifications, which may call back.
 (define (apply-update! b u)
+  (define first? (not (bridge-root-id b)))   ; it answers a client that is asking: there is nothing to notify of
   (define nodes (bridge-nodes b))
   (define old-values
     (for/list ([n (in-list (accessibility-update-nodes u))])
@@ -132,18 +141,19 @@
   (set-bridge-root-id! b (accessibility-update-root u))
   (define focus-changed? (not (equal? (accessibility-update-focus u) (bridge-focus-id b))))
   (set-bridge-focus-id! b (accessibility-update-focus u))
-  (with-autorelease
-    (for ([c (in-list old-values)] #:when (and c (cdr c)))
-      (NSAccessibilityPostNotification (ax-proxy b (car c)) NSAccessibilityValueChangedNotification))
-    (for ([t (in-list texts)])
-      (define p (ax-proxy b (first t)))
-      (when (and (second t) (not (assv (first t) (filter (lambda (c) (and c (cdr c))) old-values))))
-        (NSAccessibilityPostNotification p NSAccessibilityValueChangedNotification))
-      (when (or (second t) (third t)) (NSAccessibilityPostNotification p NSAccessibilitySelectedTextChangedNotification)))
-    (when structure? (NSAccessibilityPostNotification (bridge-view b) NSAccessibilityLayoutChangedNotification))
-    (when (and focus-changed? (bridge-focus-id b) (ax-node b (bridge-focus-id b)))
-      (NSAccessibilityPostNotification (ax-proxy b (bridge-focus-id b)) NSAccessibilityFocusedUIElementChangedNotification))
-    (for ([a (in-list (accessibility-update-announcements u))]) (announce! (bridge-view b) (car a) (cdr a)))))
+  (unless first?
+    (with-autorelease
+      (for ([c (in-list old-values)] #:when (and c (cdr c)))
+        (NSAccessibilityPostNotification (ax-proxy b (car c)) NSAccessibilityValueChangedNotification))
+      (for ([t (in-list texts)])
+        (define p (ax-proxy b (first t)))
+        (when (and (second t) (not (assv (first t) (filter (lambda (c) (and c (cdr c))) old-values))))
+          (NSAccessibilityPostNotification p NSAccessibilityValueChangedNotification))
+        (when (or (second t) (third t)) (NSAccessibilityPostNotification p NSAccessibilitySelectedTextChangedNotification)))
+      (when structure? (NSAccessibilityPostNotification (bridge-view b) NSAccessibilityLayoutChangedNotification))
+      (when (and focus-changed? (bridge-focus-id b) (ax-node b (bridge-focus-id b)))
+        (NSAccessibilityPostNotification (ax-proxy b (bridge-focus-id b)) NSAccessibilityFocusedUIElementChangedNotification))
+      (for ([a (in-list (accessibility-update-announcements u))]) (announce! (bridge-view b) (car a) (cdr a))))))
 
 ;; The proxy for a node id, made the first time it is asked for.
 (define (ax-proxy b id)
@@ -160,11 +170,13 @@
   arr)
 
 (define (ax-children b)
+  (asked! b)
   (define top (and (bridge-root-id b) (ax-node b (bridge-root-id b))))
   ;; the window node stands for the view itself: its children are the view's
   (if top (proxies b (accessibility-node-children top)) (tell NSArray array)))
 
 (define (ax-focused b)
+  (asked! b)
   (define f (bridge-focus-id b))
   (and f (ax-node b f) (ax-proxy b f)))
 
@@ -180,6 +192,7 @@
 
 ;; The deepest node whose frame holds the screen point p.
 (define (ax-hit b p)
+  (asked! b)
   (define (inside? id)
     (define r (screen-rect b (accessibility-node-bounds (ax-node b id))))
     (define o (NSRect-origin r)) (define s (NSRect-size r))

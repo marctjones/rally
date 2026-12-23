@@ -689,14 +689,12 @@
   (define ns (or (tell app keyWindow) (frontmost-window)))
   (and ns (findf (lambda (w) (ptr-equal? (window-ns-window w) ns)) windows)))
 
-(define (attach-accessibility! w full)
+(define (attach-accessibility! w start!)
   (define b (make-ax-bridge (window-ns-view w)
-                            (lambda (id action arg) (queue-event! (host-accessibility-action w id action arg)))))
+                            (lambda (id action arg) (queue-event! (host-accessibility-action w id action arg)))
+                            start!))
   (set-window-accessibility! w b)
-  (define first (full))
-  (define (update! u) (with-autorelease (ax-update! b u)))   ; whole, as far as a client asking can see
-  (when first (update! first))
-  update!)
+  (lambda (u) (with-autorelease (ax-update! b u))))   ; whole, as far as a client asking can see
 
 
 ;; What the Mac says of looks (system-look.rkt). It has no setting for the text of all applications. Its interface font,

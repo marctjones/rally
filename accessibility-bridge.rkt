@@ -6,7 +6,9 @@
 ;; the nodes that changed, the ids that went away, and the focus. That is AccessKit's TreeUpdate
 ;; shape, so the bridge is a translation, and controls never know a bridge exists.
 ;;
-;;   (attach-accessibility! r adapter) -> session      adapter: (accessibility-update -> any)
+;;   (attach-accessibility! r adapter #:start? [#t]) -> session      adapter: (accessibility-update -> any)
+;;   (accessibility-session-start! s)   the whole tree now, if it was attached with #:start? #f and not started since. Till
+;;       then no tree is made: that walks every element, after each frame, for nobody (#399)
 ;;   (detach-accessibility! s)
 ;;   (accessibility-action! s id action [arg]) -> #t when the node supports it, else #f
 ;;       runs it as input would: a press fires the click, 'focus moves the focus
@@ -27,7 +29,8 @@
 (define id/c exact-positive-integer?)
 (provide
  (contract-out
-  [attach-accessibility! (-> root? (-> accessibility-update? any) accessibility-session?)]
+  [attach-accessibility! (->* (root? (-> accessibility-update? any)) (#:start? boolean?) accessibility-session?)]
+  [accessibility-session-start! (-> accessibility-session? void?)]
   [detach-accessibility! (-> accessibility-session? void?)]
   [accessibility-action! (->* (accessibility-session? id/c symbol?) (any/c) boolean?)]
   [accessibility-session-node (-> accessibility-session? id/c (or/c #f accessibility-node?))]
@@ -39,7 +42,7 @@
      [live (-> id/c (or/c #f accessibility-node?))])]))
 
 (struct accessibility-update (nodes removed focus root announcements live) #:transparent)
-(struct accessibility-session (root adapter [hook #:mutable] [last #:mutable] [focus #:mutable] [live #:mutable]))
+(struct accessibility-session (root adapter [hook #:mutable] [last #:mutable] [focus #:mutable] [live #:mutable] [started? #:mutable]))
 
 ;; The window's tree: the root element's node with the overlays' nodes after its children; under a modal overlay, only its
 ;; nodes and those of what is above it.
@@ -66,13 +69,21 @@
 
 (define (focus-of r) (accessibility-focus-id (root-focused r)))
 
-(define (attach-accessibility! r adapter)
-  (define s (accessibility-session r adapter #f (hasheqv) #f (hasheqv)))
-  (define (hook r) (when (root-accessibility-dirty? r) (send-update! s)))
+(define (attach-accessibility! r adapter #:start? [start? #t])
+  (define s (accessibility-session r adapter #f (hasheqv) #f (hasheqv) #f))
+  (define (hook r)
+    (when (root-accessibility-dirty? r)
+      (if (accessibility-session-started? s)
+          (send-update! s)
+          (set-root-accessibility-dirty?! r #f))))   ; the start tells it all, and a root that stays dirty asks for frames
   (set-accessibility-session-hook! s hook)
   (root-add-frame-hook! r hook)
-  (send-update! s)
+  (when start? (accessibility-session-start! s))
   s)
+(define (accessibility-session-start! s)
+  (unless (accessibility-session-started? s)
+    (set-accessibility-session-started?! s #t)
+    (send-update! s)))
 
 (define (detach-accessibility! s)
   (root-remove-frame-hook! (accessibility-session-root s) (accessibility-session-hook s)))

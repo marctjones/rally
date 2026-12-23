@@ -131,7 +131,8 @@
              (lambda (t) (set-twin-closed?! t #t) (set! pops (filter (lambda (p) (not (eq? (pop-window p) t))) pops)))
              (lambda (t) (post! (host-frame t)))
              void (lambda (t on?) (unless (and (twin-input t) (eq? on? (car (twin-input t)))) (set-twin-input! t (keep-recent (cons on? (or (twin-input t) '())))))) void
-             (lambda (t full)
+             (lambda (t start!)
+               (start!)
                (and a11y? (lambda (u) (set-twin-updates! t (keep-recent (cons u (twin-updates t)))))))
              (lambda () look)
              (lambda (t mode title dir name filters multiple? token)
