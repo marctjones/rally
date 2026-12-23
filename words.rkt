@@ -44,6 +44,8 @@
    'recover-detail "The program ended before they were saved. A copy was kept." 'recover "Recover" 'discard "Discard" 'not-now "Not Now"
    ;; the button for what a toolbar has no room for
    'more "More"
+   ;; what a screen reader says of a dock's tab with something to save
+   'unsaved "Unsaved changes"
    ;; the button for the tabs that a dock's strip has no room for
    'all-tabs "All tabs"
    ;; the line of a grid that a new row is typed in

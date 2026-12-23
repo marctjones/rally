@@ -965,6 +965,7 @@ when it was read or written, and when a copy was last kept. Unsaved is a compari
   left behind, and no process id is compared.
 - The person's own file is written only by Save, or by itself with `#:autosave?`, and never over what another program wrote without a question.
 - Every question goes through `ask!`, one at a time for each document.
+- `#:on-saved` is told after the document's own file was written, however that came about, and never of a copy (#404).
 
 **Printing** (#283). A page is a value, `print-page`: its size in points and a procedure that draws on a `gfx`. `paginate` (`pages.rkt`) makes pages of
 a tree: a root of its own lays the tree out as wide as the paper leaves and as high as it gets, and the display list it draws is cut into pages. So

@@ -2,7 +2,7 @@
 ;; Fields that parse and check what is typed (elements/text-field.rkt) and forms over a record (controls/record-form.rkt):
 ;; rally #139.
 (require rackunit racket/string "../geom.rkt"
-         "../private/element-author.rkt" (only-in "../private/element.rkt" element-style-states) "../layout.rkt" "../root.rkt" "../signal.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt"
+         "../private/element-author.rkt" (only-in "../private/element.rkt" element-style-states) "../layout.rkt" "../root.rkt" "../signal.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt"
          "../theme/default.rkt" "../host/native/accesskit.rkt" "../elements/text-field.rkt" "../elements/button.rkt"
          "../controls/simple.rkt" "../controls/choice.rkt" "../controls/record-form.rkt" "../controls/text-area.rkt" "../elements/text-view.rkt")
 
@@ -37,6 +37,17 @@
   (headless-key! hl 'backspace)
   (check-equal? (changes) '(8080 808) "the same value again is no change")
   (check-equal? (problems) '() "nothing is called wrong while it is being typed"))
+
+(test-case "a field that does something at Return offers 'submit, which does the same (#404)"
+  (define-values (f b hl changes problems entered) (port-field 80))
+  (define (act! name arg) ((hash-ref (accessibility-node-actions (car (accessibility-nodes f))) name) arg) (headless-frame! hl))
+  (act! 'set-value "81") (act! 'submit #f)
+  (check-equal? (entered) '(81))
+  (act! 'set-value "x") (act! 'submit #f)
+  (check-equal? (entered) '(81))
+  (check-equal? (text-field-problem f) "Enter a number")
+  (define plain (text-field "")) (void (make-headless plain #:theme light-theme))
+  (check-false (hash-ref (accessibility-node-actions (car (accessibility-nodes plain))) 'submit #f)))
 
 (test-case "a problem shows when the field is left, and goes as soon as the text is right"
   (define-values (f b hl changes problems entered) (port-field 80))

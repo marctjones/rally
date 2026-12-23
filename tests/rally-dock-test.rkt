@@ -289,6 +289,21 @@
   ((hash-ref (accessibility-node-actions s) 'set-value) 300)
   (check-equal? (last-edit w) (dock-resize-side-edit 'start 300)))
 
+(test-case "a tab says that there is something to save (#404)"
+  (define edited? (signal #f))
+  (define w (open (dock-layout (dock-tabs '(a b))) #:tab (lambda (id) (dock-tab (symbol->string id) #:edited? (if (eq? id 'a) edited? #f)))))
+  (define (node) (findf (lambda (n) (equal? (accessibility-node-name n) "a"))
+                        (let loop ([ns (accessibility-nodes (world-dock w))])
+                          (append* (for/list ([n ns]) (cons n (loop (accessibility-node-children n))))))))
+  (define before (rect-w (bounds (tab-of w 'a))))
+  (check-false (assq 'description (accessibility-node-extras (node))))
+  (signal-set! edited? #t) (headless-frame! (world-hl w))
+  (check-true (> (rect-w (bounds (tab-of w 'a))) before) "room for the dot")
+  (check-equal? (accessibility-node-name (node)) "a" "the name has no dot")
+  (check-equal? (cdr (assq 'description (accessibility-node-extras (node)))) "Unsaved changes")
+  (signal-set! edited? #f) (headless-frame! (world-hl w))
+  (check-equal? (rect-w (bounds (tab-of w 'a))) before))
+
 (test-case "a pane may be inputs, and what is neither says so"
   (define d (dock #:layout (dock-layout (dock-tabs '(a))) #:pane (lambda (id) (inputs text-type "from inputs"))))
   (void (make-headless d #:theme light-theme))

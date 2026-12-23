@@ -460,14 +460,17 @@
     [(and (property el 'on-step) (key-step e)) => (lambda (by) (run-callback! el 'on-step by) #t)]
     [(and (eq? (key-event-key e) 'enter) (not (shortcut? e)) (not (mod? e 'control)) (not (mod? e 'meta)))
      (let ([s (open-suggestions el)]) (when s (root-dismiss-overlay! (element-root-of el) s)))
-     ;; with no #:on-enter, a right value leaves the key to what the field is in: a dialog's default button (rally #215)
-     (cond [(text-field-check! el) #t]
-           [(property el 'on-enter) (run-callback! el 'on-enter (read-value el (text-field-text el))) #t]
-           [else #f])]
+     (submit! el)]
     [else
      (define-values (moved side) (text-input-arrow (state el) e (shown-text el (field-text (state el))) (font el) (affinity-of el)))
      (define r (or moved (text-input-key (state el) e #:obscured? (property el 'obscured?))))
      (take! el r (if moved side 'after))]))
+;; What Return does, and the action 'submit of a field with #:on-enter. With none, a right value leaves the key to what the
+;; field is in: a dialog's default button (rally #215).
+(define (submit! el)
+  (cond [(text-field-check! el) #t]
+        [(property el 'on-enter) (run-callback! el 'on-enter (read-value el (text-field-text el))) #t]
+        [else #f]))
 (define (on-edit el e) (take! el (text-input-edit (state el) (event-type e) #:obscured? (property el 'obscured?)) 'after))
 ;; What text-input-key or text-input-edit answered: the field's new state, 'paste, #t for used, #f for not.
 (define (take! el r side)
@@ -569,12 +572,18 @@
                    (for/list ([s (in-list spans)]) (rect (+ x (rect-x s)) 0 (if (< a b) (rect-w s) 0) h)))
    #:actions
    (step-actions el
-    (hasheq 'set-value (lambda (s) (insert! (field-select-all (state el)) (if (string? s) s "")))
-           'replace-selection (lambda (s) (when (string? s) (insert! (state el) s)))
-           'set-selection (lambda (p)
-                            (when (and (pair? p) (exact-integer? (car p)) (exact-integer? (cdr p)))
-                              (update! el (field-place (field-place (state el) (inside (car p))) (inside (cdr p))
-                                                       #:extend? #t))))))))
+    (submit-action el
+     'set-value (lambda (s) (insert! (field-select-all (state el)) (if (string? s) s "")))
+     'replace-selection (lambda (s) (when (string? s) (insert! (state el) s)))
+     'set-selection (lambda (p)
+                      (when (and (pair? p) (exact-integer? (car p)) (exact-integer? (cdr p)))
+                        (update! el (field-place (field-place (state el) (inside (car p))) (inside (cdr p))
+                                                 #:extend? #t))))))))
+
+;; The actions, and 'submit where Return does something: a script sets the text and then submits it (#404).
+(define (submit-action el . actions)
+  (define as (apply hasheq actions))
+  (if (property el 'on-enter) (hash-set as 'submit (lambda (_) (submit! el))) as))
 
 (define-element text-field
   #:style-names (#:parts (selection placeholder) #:states (invalid))
@@ -585,7 +594,7 @@
                               [parse #f #:contract (or/c #f (takes/c (-> string? (or/c any/c invalid?))))]
                               [validate #f #:contract (or/c #f (takes/c (-> any/c (or/c #f string?))))]
                               [on-change #f #:contract (or/c #f (takes/c (-> any/c any)))]
-                              [on-enter #f #:contract (or/c #f (takes/c (-> any/c any)))]
+                              [on-enter #f accessibility #:contract (or/c #f (takes/c (-> any/c any)))]
                               ;; what Up, Down and the paging keys do instead of moving the caret: a number of steps
                               [on-step #f accessibility #:contract (or/c #f (takes/c (-> exact-integer? any)))]
                               [range #f accessibility #:contract (or/c #f (cons/c real? real?))]

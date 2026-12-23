@@ -15,7 +15,7 @@
 ;;                'has-popup: activating it opens a menu (a submenu's row, a menu button, a menu bar's title);
 ;;                with it, 'expanded says the menu is open now and 'collapsed that it is not
 ;;     actions    what can be done to it: a hash from a name ('press 'toggle 'expand 'collapse 'select
-;;                'set-value 'show-menu ...) to a procedure of one argument (a value, or #f), or a
+;;                'set-value 'submit 'show-menu ...) to a procedure of one argument (a value, or #f), or a
 ;;                list of actions (action.rkt), each named by its id
 ;;     presents   the value it stands for. Opaque: Rally carries it and never looks at it. #f: none
 ;;     text       its text as a string, a thunk giving one, or #f. A thunk runs only when something

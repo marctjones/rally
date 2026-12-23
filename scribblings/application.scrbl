@@ -104,7 +104,8 @@ content is and how it is read and written.
                    [#:window window (-> (or/c #f window?)) (lambda () #f)]
                    [#:recovery recovery (or/c #f string?) #f]
                    [#:autosave? autosave? boolean? #f]
-                   [#:autosave-after after (>=/c 0) 5000])
+                   [#:autosave-after after (>=/c 0) 5000]
+                   [#:on-saved on-saved (-> path? any) void])
          document?]{
 A document that is in no file yet. @racket[content] holds what the person edits, as an immutable value.
 @racket[read] gives the content of a file, and @racket[write] puts content in one. Either raises when it cannot, and the person is
@@ -122,7 +123,10 @@ for saving proposes, and @racket[filters] is @racket[choose-file]'s. Questions a
 
 With @racket[recovery], the name of the application, a copy of unsaved work is kept in its folder, @racket[after]
 milliseconds after a change; see @racket[recoveries]. With @racket[autosave?] the document is saved by itself in its own
-file then, once it has one, unless another program changed that file.}
+file then, once it has one, unless another program changed that file.
+
+@racket[on-saved] gets the path each time the content was written to the document's file: by Save, by Save As, and when the document
+saves itself. It is not called for a copy kept for @racket[recoveries].}
 @defproc[(document? [v any/c]) boolean?]{}
 @defproc[(open-document-window [document document?] [tree element?] [option any/c] ...) window?]{As
 @racket[open-window], with the same options after their keywords. The window's title, its mark for unsaved changes and its file are the document's; closing it

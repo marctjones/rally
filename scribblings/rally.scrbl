@@ -201,6 +201,16 @@ selected. @racket[enabled?] says so only when no element takes the command.
 
 Two actions are @racket[equal?] when their fields are, with @racket[run] and an @racket[enabled?]
 signal compared by identity.}
+@defproc[(action-with [a action?] [#:id id symbol? (action-id a)] [#:title title string? (action-title a)]
+                      [#:run run (-> any) (code:line)]
+                      [#:keys keys (listof shortcut/c) (action-keys a)]
+                      [#:enabled? enabled? (or/c boolean? signal?) (action-enabled? a)]
+                      [#:checked? checked? (or/c 'none boolean? signal?) (action-checked? a)]
+                      [#:icon icon (or/c #f icon-name?) (action-icon a)]
+                      [#:edit edit (or/c #f edit/c) (action-edit a)]) action?]{
+The command @racket[a] with something changed, such as another title in one menu, or an icon for a toolbar. What is not given
+is as in @racket[a], @racket[run] too. An action made without a @racket[#:run] that is given one here is enabled, unless
+@racket[enabled?] says otherwise.}
 @defproc[(action? [v any/c]) boolean?]{}
 @defproc[(action-id [a action?]) symbol?]{}
 @defproc[(action-title [a action?]) string?]{}
@@ -647,6 +657,9 @@ the message, for the application to show beside it. It gets @racket[#f] as soon 
 With @racket[#:on-step], Up and Down call it with 1 and -1, and Page Up and Page Down with 10 and -10, instead of moving the
 caret; assistive technology can step the field too, and is told its @racket[#:range]. @racket[number-field] is such a field.
 
+A field with @racket[#:on-enter] has the accessibility action @racket['submit], which does what Return does: a script or a test
+sets the text with @racket['set-value] and then submits it.
+
 @racket[#:on-edit] gets the text after each edit, whether or not it is right. @racket[#:suggestions] is a @racket[list-view] that is
 the content of a @racket[popup] of the kind @racket['suggestions], or is in the window beside the field: while it shows, Up, Down and the paging keys move in it,
 Return activates its row, and assistive technology follows that row. @racket[combo-box] is such a field.}
@@ -968,7 +981,9 @@ its end opens a menu of all the group's tabs, by their titles, with the selected
 Each pane is laid out at exactly its size and clipped to it, so each is a @tech{relayout boundary} and
 a @tech{repaint boundary}, as is each tab strip.}
 @constructor-entry[(rally/elements/dock dock-tab) #:content (title) ([title (or/c string? signal?)])
-                   dock-tab?]{A pane's tab. Every element's keywords work too, @racket[#:tooltip] and
+                   dock-tab?]{A pane's tab. While @racket[#:edited?] is true there is something to save in the pane: a dot
+after the title shows it, in the menu of all the tabs too, and assistive technology is told. It may be a signal, such as
+a document's @racket[document-unsaved]. Every element's keywords work too, @racket[#:tooltip] and
 @racket[#:context-menu] among them.}
 @defproc[(dock-focus-pane! [d dock?] [pane any/c]) boolean?]{Puts the focus in @racket[pane]: on what had it
 there last, or on the first element that can take it. A pane the application has just put in the layout

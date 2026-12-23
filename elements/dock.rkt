@@ -12,7 +12,8 @@
 ;;         #:on-focus-pane (lambda (id) (signal-set! current id)))   the focus came into a pane
 ;;   (dock-focus-pane! d id)       puts the focus in a pane: what had it there last, or the first that can
 ;;
-;;   (dock-tab title #:icon name #:closable? #t)   title, icon and closable? may be signals; a tab takes
+;;   (dock-tab title #:icon name #:closable? #t #:edited? #f)   each may be a signal. edited?: there is something to save,
+;;       which a dot after the title shows. A tab takes
 ;;       every element's keywords too, such as #:tooltip and #:context-menu
 ;;
 ;; A pane is made the first time it shows and kept, with its scroll, caret and focus, while its id is in
@@ -87,9 +88,12 @@
 
 (define (tab-intrinsic t)
   ;; measured in the selected font, the wider, so selecting a tab moves no other
-  (define-values (w h) (text-size (property t 'title) (look-ref (part-look t 'selected) 'font)))
+  (define-values (w h) (text-size (shown-title t) (look-ref (part-look t 'selected) 'font)))
   (size (+ (* 2 pad) (exact-ceiling w) (if (property t 'icon) (+ icon-size gap) 0) (if (property t 'closable?) (+ close-size gap) 0))
         (+ (look-ref (element-look t) 'control-height 24) 4)))
+
+;; The title as it shows: with a dot after it while there is something to save.
+(define (shown-title t) (if (property t 'edited?) (string-append (property t 'title) " \u2022") (property t 'title)))
 
 ;; The ×'s square in the tab's coordinates.
 (define (close-rect t)
@@ -109,7 +113,7 @@
   (when icon
     (draw-icon! g icon (if (rtl? t) (- w pad icon-size) pad) (floor (/ (- h icon-size) 2)) icon-size ink
                 #:direction (property t 'direction)))
-  (draw-text-in! g (property t 'title) (if (rtl? t) after before) 0 (max 0 (- w before after)) h look)
+  (draw-text-in! g (shown-title t) (if (rtl? t) after before) 0 (max 0 (- w before after)) h look)
   (when (and (property t 'closable?) (or selected? hover?))
     (define c (close-rect t))
     (when (data t 'over-close?)
@@ -223,7 +227,8 @@
   #:properties (append look-properties
                        (properties [title "" measure paint accessibility #:contract string?]
                                    [icon #f measure paint #:contract (or/c #f icon-name?)]
-                                   [closable? #t measure paint accessibility #:contract boolean?]))
+                                   [closable? #t measure paint accessibility #:contract boolean?]
+                                   [edited? #f measure paint accessibility #:contract boolean?]))
   #:content 'title
   #:intrinsic tab-intrinsic
   #:paint tab-paint
@@ -238,7 +243,8 @@
                            #:states (if (tab-selected? t) '(selected) '())
                            #:actions (if (property t 'closable?) (hash-set own 'close (lambda (arg) (close! t))) own)
                            #:extras (let ([tabs (strip-tabs t)])
-                                      `((position . ,(add1 (index-of tabs t eq?))) (set-size . ,(length tabs)))))))
+                                      `(,@(if (property t 'edited?) (list (cons 'description (word 'unsaved))) '())
+                                        (position . ,(add1 (index-of tabs t eq?))) (set-size . ,(length tabs)))))))
 
 ;; A tab group's strip: its tabs at their natural widths, narrower when they do not all fit, and
 ;; scrolled by the wheel, or to show the selected tab, when even the narrowest do not. Then it is crowded: its tabs leave
@@ -308,7 +314,7 @@
         (data! s 'more b)
         b)))
 (define (tab-item t)
-  (menu-item (string-replace (property t 'title) "&" "&&") (lambda () (when (dock-of t) (show-pane! t)))
+  (menu-item (string-replace (shown-title t) "&" "&&") (lambda () (when (dock-of t) (show-pane! t)))
              #:enabled? (element-enabled? t) #:check (if (tab-selected? t) 'on 'off)))
 ;; The tab's pane shows, and the focus goes into it once it is laid out.
 (define (show-pane! t)
