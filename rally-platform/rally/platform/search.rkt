@@ -14,13 +14,16 @@
 ;; holds the connection's lock (re-entrant, so a transaction's procedure can query), and a
 ;; transaction holds it throughout, so other threads wait for it to finish. A wait on a database
 ;; locked by another connection (#:busy-timeout) is the calling thread's alone: it sleeps between
-;; tries, and the other threads run (rally #91). A statement's own work does hold them all up, one
-;; row at a time, since it is a call to C.
+;; tries, and the other threads run (rally #91). So is the wait for a statement's own work (rally #343):
+;; each connection has an OS thread, its worker, that makes the steps. While it does, Racket's threads leave
+;; the connection alone, since SQLite would hold them up until the step is over; they may only interrupt it.
+;; A break interrupts the statement. Not a parallel thread of Racket's: 9.3 can freeze when one is
+;; stopped (rally #396).
 ;; A thread killed while it holds the lock leaves the connection locked: stop such threads with
 ;; their custodian, which closes the connection too.
 (require racket/contract/base racket/list racket/string
          (only-in ffi/unsafe malloc free memcpy ptr-set! ptr-add cast _byte _pointer _intptr)
-         ffi/unsafe/custodian
+         ffi/unsafe/atomic ffi/unsafe/custodian ffi/unsafe/os-thread ffi/unsafe/os-async-channel
          "private/sqlite-ffi.rkt")
 
 (provide
@@ -73,7 +76,8 @@
 
 (struct sqlite-connection (api [db #:mutable] path statements lock [owner #:mutable]
                                [depth #:mutable] [registration #:mutable]
-                               busy-timeout busy-handler refused))   ; retry-while-busy
+                               busy-timeout busy-handler refused     ; retry-while-busy
+                               jobs answers [working? #:mutable]))   ; on-worker
 
 (define (sqlite-library-path) (sqlite-api-path (load-sqlite-api)))
 (define (sqlite-library-version) (sqlite-api-version (load-sqlite-api)))
@@ -99,21 +103,32 @@
   ((sqlite-api-busy-handler api) db busy-handler)
   (define conn (sqlite-connection api db (if (eq? where 'memory) 'memory name)
                                   (make-hash) (make-semaphore 1) #f 0 #f
-                                  busy busy-handler refused))
+                                  busy busy-handler refused
+                                  (make-os-async-channel) (make-os-async-channel) #f))
+  (start-worker! conn)
   ;; closed when the current custodian shuts down, or at exit
   (set-sqlite-connection-registration!
    conn (register-custodian-shutdown conn close-now! #:at-exit? #t))
   conn)
 
+;; Also called by a custodian, in atomic mode, maybe while the worker makes a step. SQLite would hold up Racket until that is
+;; over, so then the worker is stopped and closes the connection itself.
 (define (close-now! conn)
   (define db (sqlite-connection-db conn))
   (when db
     (define api (sqlite-connection-api conn))
-    (for ([stmt (in-hash-values (sqlite-connection-statements conn))])
-      ((sqlite-api-finalize api) stmt))
+    (define statements (hash-values (sqlite-connection-statements conn)))
     (hash-clear! (sqlite-connection-statements conn))
-    ((sqlite-api-close api) db)
-    (set-sqlite-connection-db! conn #f)))
+    (define (close!)
+      (for ([stmt (in-list statements)]) ((sqlite-api-finalize api) stmt))
+      ((sqlite-api-close api) db))
+    (set-sqlite-connection-db! conn #f)
+    (define jobs (sqlite-connection-jobs conn))
+    (cond [(sqlite-connection-working? conn)
+           ((sqlite-api-interrupt api) db)
+           (os-async-channel-put jobs close!)]
+          [else (close!)])
+    (os-async-channel-put jobs #f)))
 
 (define (sqlite-close conn)
   (with-connection conn
@@ -146,6 +161,50 @@
                                   (if sql (format "\n  sql: ~a" sql) ""))
                           (current-continuation-marks)
                           ((sqlite-api-extended-errcode api) db))))
+
+;; ---- the worker -----------------------------------------------------------------------------
+
+;; Runs the connection's jobs, thunks, one after another on an OS thread, until one is #f. A job makes foreign calls and small
+;; values; it may not raise, nor ask for Racket's parameters or threads.
+(define (start-worker! conn)
+  (define-values (jobs answers) (values (sqlite-connection-jobs conn) (sqlite-connection-answers conn)))
+  (call-in-os-thread
+   (lambda ()
+     (let loop ()
+       (define job (os-async-channel-get jobs))
+       (when job
+         (os-async-channel-put answers (job))
+         (loop))))))
+
+;; job's value, not #f, while other Racket threads run. A break interrupts the statement, and is raised once the worker has
+;; let go of the connection, so that what comes after may use it. For the thread that holds the connection's lock.
+(define (on-worker who conn job)
+  (define answers (sqlite-connection-answers conn))
+  (define (interrupt!)
+    (call-as-atomic
+     (lambda ()
+       (define db (sqlite-connection-db conn))       ; #f: a custodian closed it, and interrupted it
+       (when db ((sqlite-api-interrupt (sqlite-connection-api conn)) db)))))
+  (define (done!) (set-sqlite-connection-working?! conn #f))
+  (define wait (if (break-enabled) sync/enable-break sync))     ; no break where the caller allows none, as in a rollback
+  (parameterize-break #f
+    ;; in one go, so that a custodian closes the connection before the job or during it
+    (call-as-atomic
+     (lambda ()
+       (when (sqlite-connection-db conn)
+         (set-sqlite-connection-working?! conn #t)
+         (os-async-channel-put (sqlite-connection-jobs conn) job))))
+    (unless (sqlite-connection-working? conn) (live-db who conn))
+    (define answer
+      (with-handlers ([exn:break? (lambda (e)
+                                    ;; again until it stops: SQLite forgets an interrupt that comes before the step begins
+                                    (let stop () (interrupt!) (unless (sync/timeout 0.01 answers) (stop)))
+                                    (done!)
+                                    (raise e))])
+        (wait answers)))
+    (done!)
+    (live-db who conn)
+    answer))
 
 ;; ---- a database that another connection has locked --------------------------------------------
 
@@ -239,6 +298,35 @@
       [(bytes? v) ((sqlite-api-bind-blob api) stmt i v (bytes-length v) SQLITE_TRANSIENT)]))
   (unless (= rc SQLITE_OK) (fail who conn rc)))
 
+;; The next rows, each a vector, put before acc on the worker: (values rows code), with the code of the step that gave none.
+;; A row with a large value is read on Racket's OS thread, where Racket looks after the memory for it.
+(define small 1024)   ; bytes
+(define (step-rows who conn stmt ncols)
+  (define api (sqlite-connection-api conn))
+  (define (row) (for/vector #:length ncols ([i (in-range ncols)]) (column-value api stmt i)))
+  (define (small-row?)
+    (for/and ([i (in-range ncols)])
+      (define t ((sqlite-api-column-type api) stmt i))
+      (or (= t SQLITE_INTEGER) (= t SQLITE_FLOAT) (= t SQLITE_NULL)
+          (let-values ([(_p n) (column-memory api stmt i t)]) (< n small)))))
+  (let more ([acc '()])
+    (define answer                                                   ; (cons rows code)
+      (on-worker who conn
+       (lambda ()
+         (let loop ([acc acc])
+           (define rc (if (sqlite-connection-db conn) ((sqlite-api-step api) stmt) SQLITE_INTERRUPT))   ; #f: closed meanwhile
+           (if (and (= rc SQLITE_ROW) (small-row?))
+               (loop (cons (row) acc))
+               (cons acc rc))))))
+    (if (= (cdr answer) SQLITE_ROW)
+        (more (cons (row) (car answer)))
+        (values (car answer) (cdr answer)))))
+
+;; A text's or a blob's pointer, then its length, as SQLite's documentation orders them
+(define (column-memory api stmt i t)
+  (define p (if (= t SQLITE_TEXT) ((sqlite-api-column-text api) stmt i) ((sqlite-api-column-blob api) stmt i)))
+  (values p ((sqlite-api-column-bytes api) stmt i)))
+
 (define (column-value api stmt i)
   (define t ((sqlite-api-column-type api) stmt i))
   (cond
@@ -246,9 +334,7 @@
     [(= t SQLITE_FLOAT) ((sqlite-api-column-double api) stmt i)]
     [(= t SQLITE_NULL) sql-null]
     [else
-     ;; the pointer first, then its length, as SQLite's documentation orders them
-     (define p (if (= t SQLITE_TEXT) ((sqlite-api-column-text api) stmt i) ((sqlite-api-column-blob api) stmt i)))
-     (define n ((sqlite-api-column-bytes api) stmt i))
+     (define-values (p n) (column-memory api stmt i t))
      (define b (make-bytes n))
      (when (positive? n) (memcpy b p n))
      (if (= t SQLITE_TEXT) (bytes->string/utf-8 b #\uFFFD) b)]))
@@ -275,11 +361,8 @@
              (retry-while-busy who conn
               (lambda ()
                 ((sqlite-api-reset api) stmt)        ; from its start, with what was bound
-                (let loop ([acc '()])
-                  (define rc ((sqlite-api-step api) stmt))
-                  (if (= rc SQLITE_ROW)
-                      (loop (cons (for/vector #:length ncols ([i (in-range ncols)]) (column-value api stmt i)) acc))
-                      (values rc acc))))))
+                (define-values (rows rc) (step-rows who conn stmt ncols))
+                (values rc rows))))
            (if (= rc SQLITE_DONE) (reverse rows) (fail who conn rc sql)))
          ;; reset at once, so a finished read holds no lock on the database; a connection that was closed
          ;; meanwhile has finalized the statement
@@ -335,18 +418,22 @@
     (lambda ()
       (define depth (sqlite-connection-depth conn))
       (define savepoint (format "rally_platform_~a" depth))
-      (if (zero? depth)
-          (query-exec conn (case mode
-                             [(deferred) "BEGIN DEFERRED"]
-                             [(immediate) "BEGIN IMMEDIATE"]
-                             [(exclusive) "BEGIN EXCLUSIVE"]))
-          (query-exec conn (string-append "SAVEPOINT " savepoint)))
-      (set-sqlite-connection-depth! conn (add1 depth))
       (define done? #f)
+      ;; SQLite has done it already, for all of the transaction, when a break stopped a statement that writes
+      (define (in-transaction?)
+        (zero? ((sqlite-api-get-autocommit (sqlite-connection-api conn)) (live-db 'call-with-transaction conn))))
       (define (roll-back!)
-        (if (zero? depth)
-            (query-exec conn "ROLLBACK")
-            (query-exec conn (string-append "ROLLBACK TO " savepoint "; RELEASE " savepoint))))
+        (when (in-transaction?)
+          (query-exec conn (if (zero? depth) "ROLLBACK" (string-append "ROLLBACK TO " savepoint "; RELEASE " savepoint)))))
+      (if (zero? depth)
+          ;; a break may come when it has begun already
+          (with-handlers ([exn:break? (lambda (e) (when (sqlite-connection-db conn) (roll-back!)) (raise e))])
+            (query-exec conn (case mode
+                               [(deferred) "BEGIN DEFERRED"]
+                               [(immediate) "BEGIN IMMEDIATE"]
+                               [(exclusive) "BEGIN EXCLUSIVE"])))
+          (parameterize-break #f (query-exec conn (string-append "SAVEPOINT " savepoint))))   ; it waits for nothing
+      (set-sqlite-connection-depth! conn (add1 depth))
       (dynamic-wind
        void
        (lambda ()
