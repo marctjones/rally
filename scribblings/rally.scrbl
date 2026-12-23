@@ -2266,7 +2266,7 @@ the @racket['headless] host and @racket['own] on the others. It is looked at onc
 @declare-exporting[rally]
 
 @defproc[(choose-file [window (or/c #f window?)] [mode (or/c 'open 'save 'folder)]
-                      [on-done (-> (or/c #f (listof string?)) any)]
+                      [on-done (-> (or/c #f (listof path?)) any)]
                       [#:title title (or/c #f string?) #f]
                       [#:directory directory (or/c #f path-string?) #f]
                       [#:name name (or/c #f string?) #f]
@@ -4740,7 +4740,7 @@ at the top of @filepath{host/native/test-backend.rkt} lists the messages it take
 headless host answers @racket[ask-choice]: from the message and the buttons. At first every alert is dismissed.}
 @defparam[current-file-choice answer (-> symbol? any/c any/c any/c any/c any/c (or/c #f (listof path-string?)))]{How the
 headless host answers @racket[choose-file]: from the mode, title, directory, name, filters and whether several files
-may be chosen. At first every dialog is cancelled.
+may be chosen. It may answer with strings; the program gets paths. At first every dialog is cancelled.
 
 As a person does, the test answers a dialog while the loop turns: set these two around @racket[run-host-step!],
 @racket[wait-until] or @racket[wait-for-answer], wherever the window was opened.}

@@ -1,3 +1,9 @@
+# From 0.9 to 0.10
+
+- `choose-file` gives its procedure a list of paths, as `document-path` and `run-application` do, and no longer strings (#404). Take out a
+  `string->path` around one, which raises now; where a string is needed, such as to show it or to compare it with one, write
+  `(path->string p)`. `#f` still says that the person cancelled. In a test `current-file-choice` may answer with either.
+
 # From 0.7 to 0.8
 
 - Skia draws everything, and Cairo is gone. Without Skia's library Rally does not start: `(require rally)` raises an error that says so;

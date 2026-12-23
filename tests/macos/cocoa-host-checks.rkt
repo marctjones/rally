@@ -453,10 +453,10 @@
     (check-eq? got 'none "the answer is the loop's to give")
     (settle)
     got)
-  (check-equal? (choose 'open '("/notes/a.md" "/notes/b.md")) '("/notes/a.md" "/notes/b.md"))
+  (check-equal? (choose 'open '("/notes/a.md" "/notes/b.md")) (map string->path '("/notes/a.md" "/notes/b.md")))
   (check-equal? (cadr (car panels-asked)) nswin)
   (check-false (choose 'open #f) "cancelled")
-  (check-equal? (choose 'save '("/notes/new.md")) '("/notes/new.md"))
+  (check-equal? (choose 'save '("/notes/new.md")) (list (string->path "/notes/new.md")))
   (check-equal? (length panels-asked) 3))
 
 (test-case "an alert is a sheet on the window; wait-for-answer gets the button chosen"

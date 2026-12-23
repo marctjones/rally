@@ -97,7 +97,7 @@
 ;;   (choose-file w mode on-done #:title #:directory #:name #:filters #:multiple?)
 ;;       the OS's open (mode 'open), save ('save) or choose-a-folder ('folder) dialog, attached to
 ;;       window w where the OS can;
-;;       it does not block: (on-done paths) runs later, paths a list of path strings or #f if
+;;       it does not block: (on-done paths) runs later, paths a list of paths or #f if
 ;;       cancelled. filters: (list (list label (list glob ...)) ...), e.g. '(("Markdown" ("*.md")))
 ;;   (system-appearance) -> what the desktop says of looks now (system-look.rkt); a computed that asks follows it
 ;;   (screens) -> (listof host-screen)   the displays, the main one first: host-screen-x -y (in the desktop) -w -h,
@@ -127,7 +127,7 @@
 (define size/c (and/c real? positive?))
 (define least/c (or/c (>=/c 0) 'content))
 (define filters/c (listof (list/c string? (listof string?))))
-(define paths/c (or/c #f (listof string?)))
+(define paths/c (or/c #f (listof path?)))
 ;; What every operation on a window takes but the closing ones: closing a closed window is fine, and anything else is an error.
 (define open/c (flat-named-contract 'open-window? (lambda (v) (and (native-window? v) (not (native-window-closed? v))))))
 (provide
@@ -455,7 +455,8 @@
                      #:filters [filters '()] #:multiple? [multiple? #f])
   (define d (and dir (if (path? dir) (path->string dir) dir)))
   (call-now (lambda ()
-              (native-window-choose-file! (dialog-owner w) mode on-done #:title title #:directory d #:name name
+              ;; a host answers with strings (native/backend.rkt)
+              (native-window-choose-file! (dialog-owner w) mode (lambda (chosen) (on-done (and chosen (map string->path chosen)))) #:title title #:directory d #:name name
                                           #:filters filters #:multiple? multiple?))))
 ;; What a dialog is over: w, or for #f the oldest open window; with no window open it stands alone.
 (define (dialog-owner w)

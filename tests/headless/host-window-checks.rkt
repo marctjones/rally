@@ -40,7 +40,7 @@
     (choose-file w 'save (lambda (ps) (set! got ps)) #:name "a.md" #:filters '(("Markdown" ("*.md"))))
     (check-eq? got 'none)
     (for ([_ (in-range 10)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.05)))
-  (check-equal? got '("save:a.md:Markdown"))
+  (check-equal? got (list (string->path "save:a.md:Markdown")) "a path, also where the answer was a string")
   (define cancelled 'none)
   (choose-file #f 'open (lambda (ps) (set! cancelled ps)))
   (for ([_ (in-range 10)] #:break (not (eq? cancelled 'none))) (run-host-step! #:timeout 0.05))
@@ -75,7 +75,7 @@
     (choose-file w 'folder (lambda (ps) (set! got ps)) #:directory "/tmp" #:multiple? #t)
     (for ([_ (in-range 10)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.05)))
   ;; one folder only: #:multiple? is an open dialog's
-  (check-equal? got (list (format "folder:~a:#f" (path->complete-path "/tmp")))))
+  (check-equal? got (list (string->path (format "folder:~a:#f" (path->complete-path "/tmp"))))))
 
 (test-case "system-appearance is the backend's, and a following window gets a theme for it"
   (check-equal? (system-appearance) (make-system-look))
