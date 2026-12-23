@@ -331,7 +331,11 @@
   (for ([v (list (view "R" "1") (view "Re" "1") (view "" "2"))]) (signal-set! s v))
   (headless-frame! hl)
   (check-equal? (text-field-value f) "")
-  (check-equal? (property (second (element-children (child))) 'text) "2"))
+  (check-equal? (property (second (element-children (child))) 'text) "2")
+  (for ([c "a"]) (headless-key! hl c))
+  (for ([v (list (text/data "alone") (view "a" "2") (view "" "2"))]) (signal-set! s v))
+  (headless-frame! hl)
+  (check-equal? (text-field-value (first (element-children (child)))) "" "back to the view before the typing"))
 
 ;; ---- what is refused --------------------------------------------------------------------------------------
 

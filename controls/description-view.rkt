@@ -50,12 +50,22 @@
         (set! tried v)
         (set! shown (render shown (check-view v) nowhere on-event))))
     (define described (if (signal? description) description (signal description)))
+    (define early? #f)                             ; whether one was taken since the last frame: then the next ones are too
+    ;; for the frame: then one is new also when it says what the last frame showed
+    (define to-show (signal-map values described #:equal? (lambda (a b) (and (not early?) (equal? a b)))))
     (define el
-      (pass signal-view described
-            (lambda (v)
-              (perform show! v)
+      (pass signal-view (signal-map arrival to-show)
+            (lambda (a)
+              (set! early? #f)
+              (perform show! (arrival-description a))
               (if shown (node-element shown) (column)))))
-    (while-attached! el (lambda () (signal-observe! described (lambda (v) (when (and shown (awaits-answer? shown)) (perform show! v))))))))
+    (define (take! v)
+      (when (and shown (or early? (awaits-answer? shown)))
+        (define before shown)
+        (perform show! v)
+        (unless (eq? shown before) (set! early? #t))))
+    (while-attached! el (lambda () (signal-observe! described take!)))))
+(struct arrival (description))                     ; equal to no other, so that signal-view asks for each
 
 (define (render-view v #:on-event [on-event void])
   (node-element (render #f (check-view v) nowhere on-event)))
