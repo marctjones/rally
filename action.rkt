@@ -69,8 +69,9 @@
     (raise-arguments-error 'action "needs #:run, or an #:edit for the element with the focus to do" "id" id "title" title))
   (action* id title (for/list ([k (in-list keys)]) (if (list? k) k (list k))) (and run enabled?) (or run void) checked? icon edit))
 ;; One made without #:run is not enabled; given one, it is, unless #:enabled? says otherwise.
+(define (for-its-element? a) (and (action*-edit a) (not (action*-enabled? a)) (eq? (action*-run a) void)))
 (define (action-with a #:id [id (action*-id a)] #:title [title (action*-title a)] #:keys [keys (action*-keys a)]
-                     #:run [run #f] #:enabled? [enabled? (or (and run (eq? (action*-run a) void)) (action*-enabled? a))]
+                     #:run [run #f] #:enabled? [enabled? (or (and run (for-its-element? a)) (action*-enabled? a))]
                      #:checked? [checked? (action*-checked? a)] #:icon [icon (action*-icon a)] #:edit [edit (action*-edit a)])
   (action id title #:keys keys #:enabled? enabled? #:run (or run (action*-run a)) #:checked? checked? #:icon icon #:edit edit))
 (define action? action*?)
@@ -159,7 +160,8 @@
     (check-equal? (action-with show #:icon 'search) (action 'show "Show" #:keys '(f3) #:enabled? on? #:checked? check? #:icon 'search #:run void))
     (define copy (action 'copy "Copy" #:edit 'copy))
     (check-false (action-enabled-now? (action-with copy #:icon 'copy)))
-    (check-true (action-enabled-now? (action-with copy #:run (lambda () 1)))))
+    (check-true (action-enabled-now? (action-with copy #:run (lambda () 1))))
+    (check-eq? (action-enabled? (action-with show #:run (lambda () 1))) on? "what it was given stays"))
 
   (test-case "a check item is off or on, by a value or a signal; a plain command is neither"
     (define shown? (signal #f))

@@ -292,7 +292,7 @@
 (test-case "a tab says that there is something to save (#404)"
   (define edited? (signal #f))
   (define w (open (dock-layout (dock-tabs '(a b))) #:tab (lambda (id) (dock-tab (symbol->string id) #:edited? (if (eq? id 'a) edited? #f)))))
-  (define (node) (findf (lambda (n) (equal? (accessibility-node-name n) "a"))
+  (define (node) (findf (lambda (n) (and (eq? (accessibility-node-role n) 'tab) (equal? (accessibility-node-name n) "a")))
                         (let loop ([ns (accessibility-nodes (world-dock w))])
                           (append* (for/list ([n ns]) (cons n (loop (accessibility-node-children n))))))))
   (define before (rect-w (bounds (tab-of w 'a))))
