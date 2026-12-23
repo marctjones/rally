@@ -1468,7 +1468,7 @@ Done. `host/gui/` and `tests/rally-gui-host-test.rkt` are deleted, with what onl
 - Beside views as procedures, a view can be a description: a tree of immutable contracted structs that Rally
   renders and reconciles by key.
 - A **closed vocabulary** only: row, column, text, button, field, list, table, form. Not every element type gets
-  a data form.
+  a data form. **Planned** (#407): two more kinds, an editor and a grid.
 - The data form is generated from `define-element`'s property table, so it cannot drift from the constructors.
 - Actions in data are named by id; events come back as data naming the id. No closure crosses the boundary.
 - Descriptions and events that cross a place boundary use prefab structs or plain data, so an extension in its
@@ -1644,8 +1644,11 @@ Change first what is expensive to change later.
 | 0.8 | Speed: frame time, memory and start time measured in a real window, the slow paths fixed, Cairo removed | `RALLY_DRAWING` and the dependency on `draw-lib` go |
 | 0.9 | Every native library ships built, so an install needs no compiler; the manual is published; opened files and the disk image work on the Mac; a tag runs the tests on macOS, Linux and Windows | No |
 | 0.10 | Rally better developed for someone who builds an application with it: long lists, trees and tables measured on every system, no accessibility tree on Linux and Windows until a client asks, shortcuts on every keyboard, table headings, a menu of a dock's hidden tabs, a menu bar anywhere in a window, small gaps in the public interface | Little |
+| 0.11 | What an office program needs before it is usable: styled and merged grid cells and rows of different heights (#105), a text editor and a grid in views described as data (#407), paragraphs aligned and spaced (#405), typing measured on Windows and Linux and held to 16 ms (#406) | Little |
+| 0.12 | Rich text with tables, as part of the one text and not as a second view (#363) | Little |
 
-0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 was added on 2026-12-23. Each is a milestone of that name.
+0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, 0.10 was added on 2026-12-23, and 0.11 and 0.12 are proposed from what
+Rackmac asked for that day. Each is a milestone of that name.
 Rally is a beta in active development, and breaking changes are allowed. No 1.0 is planned: Marc says when. What is in no
 release is in the milestone "Rally: later", without an order: accessibility, freezing the public names (#388), the package
 catalog, signing, and what needs a real machine or a device. No release waits for another project.
@@ -1755,8 +1758,7 @@ A theme may then hold functions, so it is no longer only data.
 Beside them: a frame may become a few kept layers; each optional host service is a value with a headless stand-in
 (#38); input events have room for device and phase, which is built (section 6), and hosts
 that say them (#360). Composed controls and the command palette go to the kit (#362; begun, in `rally-kit/`), which
-uses only promised names; services with no window go to `rally-platform`; rich text with tables waits for Rackmac
-(#363).
+uses only promised names; services with no window go to `rally-platform`; rich text with tables is designed in #363.
 
 **Glass** (#262) is a material: a paint of filters, which always carries a plain fallback paint. The system draws the
 glass behind a window (macOS, Windows 11, some Wayland compositors), where Rally leaves pixels transparent and tells
