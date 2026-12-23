@@ -453,13 +453,8 @@
   (define n (turns-during SC_KEYMENU (char->integer #\f) VK_ESCAPE VK_ESCAPE))
   (eprintf "  ~a turns\n" n)
   (check-true (> n 20)))
-;; Two alerts that open at the same moment. The first of them is the process's first alert: whether that is when one fails,
-;; or always, is what the log tells here (#395)
-(define failures (make-log-receiver (current-logger) 'warning))
-(define (tell-failures)
-  (let loop ()
-    (define m (sync/timeout 0 failures))
-    (when m (eprintf "  log: ~a\n" (vector-ref m 1)) (loop))))
+;; Two alerts that open at the same moment. The first check must come before any other alert of this process: Windows sets
+;; its task dialogs up at the first one (#395)
 (define (check-two-alerts)
   (define w2 (open-window (column (button "Two")) #:title "Second" #:width 200 #:height 100 #:theme light-theme))
   (settle)
@@ -473,7 +468,6 @@
   (for ([_ 500] #:break (= 2 (length answers))) (run-host-step! #:timeout 0.02))
   (check-equal? answers '((first . 0) (second . 1)))
   (for-each thread-wait people)
-  (tell-failures)
   (window-close! w2)
   (settle))
 (check-case "two dialogs, over two windows, are answered in either order" (check-two-alerts))
