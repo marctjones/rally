@@ -40,7 +40,10 @@
          apply-transaction state-dispatch state-dispatch/filtered state-filter
          set-property-effect remove-property-effect
          history-extension history-field undo-transaction redo-transaction undo-at-transaction state-history
-         history-boundary-transaction state-undo-plan state-past)
+         history-boundary-transaction state-undo-plan state-past
+         ;; for rich-text.rkt: main.rkt leaves them out
+         state-document transaction-document-change document-change-effects transaction-with-changes
+         property-effect? transaction-moves-history?)
 
 ;; ---- extensions -----------------------------------------------------------------------------------
 
@@ -146,6 +149,10 @@
 (define (transaction-with-selection tr sel)
   (check-selection 'transaction-with-selection sel (changes-new-length (transaction-changes tr)))
   (struct-copy transaction tr [selection sel]))
+;; tr with other changes, selection and effects, and its annotations.
+(define (transaction-with-changes tr cs sel effects)
+  (when sel (check-selection 'transaction-with-changes sel (changes-new-length cs)))
+  (struct-copy transaction tr [changes cs] [selection sel] [effects effects]))
 (define (transaction-new-selection tr)
   (or (transaction-selection tr) (selection-map (editor-state-selection (transaction-start tr)) (transaction-changes tr))))
 
@@ -228,13 +235,20 @@
 (define (step->property-effect p)
   (define range (list (pstep-from p) (pstep-to p) (pstep-key p)))
   (if (pstep-put? p) (effect set-property-effect (append range (list (pstep-value p)))) (effect remove-property-effect range)))
+(define (property-effect? e) (or (effect-of? e set-property-effect) (effect-of? e remove-property-effect)))
+;; What a transaction does to the text and its properties, and the effects that set and remove the properties of a change.
+(define (transaction-document-change tr)
+  (document-change (transaction-changes tr) (append-map property-effect->step (transaction-effects tr))))
+(define (document-change-effects c) (map step->property-effect (document-change-properties c)))
+;; Whether tr brings its own history, as undo and redo do: its change has to be applied as it is.
+(define (transaction-moves-history? tr) (for/or ([e (in-list (transaction-effects tr))]) (effect-of? e history-move-effect)))
 
 (define (history-update group-ms)
   (lambda (old tr new-state)
     (define h (undo-state-history old))
     (define runs (undo-state-runs old))
     (define moved (for/first ([e (transaction-effects tr)] #:when (effect-of? e history-move-effect)) (effect-value e)))
-    (define change (document-change (transaction-changes tr) (append-map property-effect->step (transaction-effects tr))))
+    (define change (transaction-document-change tr))
     (cond
       [moved (undo-state moved (hash))]
       [(change-empty? change) old]
@@ -282,7 +296,7 @@
 (define (move-transaction who s step event)
   (define-values (h2 c sel) (step (history-of who s) (state-document s)))
   (and h2 (make-transaction s #:changes (document-change-text c) #:selection sel
-                            #:effects (cons (effect history-move-effect h2) (map step->property-effect (document-change-properties c)))
+                            #:effects (cons (effect history-move-effect h2) (document-change-effects c))
                             #:annotations (list (cons user-event-annotation event)))))
 
 ;; A transaction that changes nothing but ends the step that may still take typing: the next edit is
