@@ -7,6 +7,8 @@
 - A line's prefix, and an indent that all its rows share, stand on the right in a wrapped line that is read from the right (#418).
 - A grid's scroll bar counts rows, as a list's does (#105). With rows of one height, as all were, it goes to the same places. An `#:on-edit` over a source
   with `#:merges`, which is new, puts the text in the cells of `grid-source-edit-cells`, not in all of the edit's range.
+- `rally/description` and `rally/describe` have new names (#407): `editor/data`, `grid/data`, `cell-data`, `shared-text`, `text-edited`, `text-selected`,
+  `cells-edited` and what goes with them. A module that defines one of its own is not affected.
 - `cell-style` and its accessors are new names of `rally` (#105). A module that defines one of its own is not affected; one that requires it from elsewhere
   too leaves out one of the two.
 

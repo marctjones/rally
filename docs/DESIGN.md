@@ -821,7 +821,7 @@ Rows of different heights, styles and merged cells (#105). The grid's place is a
 `private/row-scroll.rkt` as the list's is, for rows of one height too: no height is added up but of rows in view or passed on the way,
 and a row that changes its height above the view moves nothing. A `'content` row is measured when it is in view and kept until the data's revision or a
 column's width is another. The grid keeps no height that was dragged: `#:on-row-resize` tells the application.
-A `cell-style` is the source's, and plain data, since a grid in a view described as data (#407) is to carry it; to the left, the middle or the right stays
+A `cell-style` is the source's. A grid in a view described as data (#407) carries it as a hash (`private/cell-look.rkt`); to the left, the middle or the right stays
 `#:align`, so there is one place for it. A merged range is its top left cell. `merged` finds the range a cell is in and `merges-shown` those in view, once a paint;
 what works on a selection takes `selected-range`, which has grown until it cuts none, because a `grid-selection` is an active cell and the opposite corner, and with
 merged cells the active one may be at no corner. An edit stays one range and one text, for one step of an application's undo, and `grid-source-edit-cells` says which
@@ -1534,8 +1534,8 @@ Done. `host/gui/` and `tests/rally-gui-host-test.rkt` are deleted, with what onl
 
 - Beside views as procedures, a view can be a description: a tree of immutable contracted structs that Rally
   renders and reconciles by key.
-- A **closed vocabulary** only: row, column, text, button, field, list, table, form. Not every element type gets
-  a data form. **Planned** (#407): two more kinds, an editor and a grid.
+- A **closed vocabulary** only: row, column, text, button, field, list, table, form, editor, grid. Not every element type gets
+  a data form.
 - The data form is generated from `define-element`'s property table, so it cannot drift from the constructors.
 - Actions in data are named by id; events come back as data naming the id. No closure crosses the boundary.
 - Descriptions and events that cross a place boundary use prefab structs or plain data, so an extension in its
@@ -1546,7 +1546,7 @@ Done. `host/gui/` and `tests/rally-gui-host-test.rkt` are deleted, with what onl
 Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to build on it:
 
 - `describe.rkt` has a constructor for each kind: `row/data`, `column/data`, `text/data`, `button/data`,
-  `field/data`, `list/data`, `table/data`, `form/data`; and the values they hold, `item` (a row of a list or table)
+  `field/data`, `list/data`, `table/data`, `form/data`, `editor/data`, `grid/data`; and the values they hold, `item` (a row of a list or table)
   and `action-data`. All are prefab. The constructors are written while the module compiles, from the property
   tables, so a guest place that requires it loads no element and no drawing library.
 - `private/view-kinds.rkt` is the vocabulary: each kind's element type, what it adds and what it leaves out. A
@@ -1554,7 +1554,7 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
   neither are the theme and the look properties: a description says what is shown, and `#:style-class` picks among
   the theme's looks.
 - A field's `#:kind` is `'text`, `'number`, `'check` or `'choice`. A form is a grid of labels and fields. A table is
-  a `list-view` with columns, not a `grid-view`: its rows are items, and editing a cell is not in the vocabulary.
+  a `list-view` with columns, not a `grid-view`: its rows are items. Cells that are edited are a grid's.
 - `controls/description-view.rkt` draws a description, or a signal of them, through inputs (section 6, #146), matching
   children by key and then by order. An equal description touches nothing. What happens comes back as
   `(view-event id key value)`; for a list's actions and keys the value is the selected row's key, or with
@@ -1572,8 +1572,26 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
 - **A late answer does not undo typing.** What a person changes shows at once and is reported. A description that
   gives back a value already reported is an echo and is not set; any other new value is.
 - `controls/place-view.rkt` shows what another place puts on a place channel, and sends the events back. Neither
-  side waits for the other, and of descriptions that arrive together only the last is drawn. A thread reads
-  the channel while the view is in a root; out of one, descriptions wait on the channel.
+  side waits for the other, and of descriptions that arrive together only the last is drawn, but for what an editor or a grid
+  needs of the others. A thread reads the channel and checks what comes while the view is in a root; out of one, descriptions wait on
+  the channel.
+- **An editor and a grid** (#407) are too large to be sent whole for each key, so their descriptions leave things out, and the view keeps them.
+  - *Edits have numbers.* The person's edits in an editor go out as the replacements made, with the author's version they were made on and a number of
+    their own. The author says with each text which is the last edit that it holds. That one number says exactly which edits are still to be laid
+    over the text (`changes-rebase`), so an answer may be late, passed over or come out of order. To compare the texts instead would hide an
+    author's mistake. `private/text-sides.rkt` has both sides, pure; `shared-text` is the author's. What the author changes is no step of the person's undo.
+  - *An author that has stopped* costs no more than the text. 100 edits may be out without an answer. What is typed after that is one change
+    that grows, sent as one edit when an answer comes. Edits that are out are never joined, since the author may already hold some of them.
+  - *Cells come in blocks* and stay, up to 200,000; the grid asks for what is about the view and not there (`#:on-need`). A new version forgets them
+    all. An edit lies over the cells until the author holds it (`private/view-grid.rkt`). A grid that sits in an author's version has no answer to
+    wait for, so what needs one is left out: whether a column may move, what a drag takes, merged cells and new rows.
+  - *Limits* are for a whole description (`description-limits`): 1,000,000 characters, 20,000 styled ranges, 100,000 cells in 1,000 blocks, 1,000
+    cell styles. Typing that would make a text longer than an author could send back does nothing.
+  - *A flood is bounded.* Between two frames 20 descriptions with an editor or a grid are taken, or 2,500,000 characters, ranges and cells; the rest are joined into one for
+    the next frame (`private/view-queue.rkt`). Joining keeps the blocks of a grid, of two for one place the later, and drops the oldest when they
+    are more than a description may hold; then the grid asks again. The channel itself has no bound.
+- **Keys the program keeps** (`#:kept-keys` of both views, #407) are the container's rule and in no error or event, so an author does not learn of them.
+  The root gives such a key to the container as if that had the focus (`element-keep-keys!`), so its own `#:keys`, menus and Tab work as anywhere.
 - `tools/skip-bench.rkt`, 10,000 rows of two texts (macOS, 2026-12-21): drawing an equal description takes about
   10 ms, and one with a single row changed 15 ms, both after the description is made.
 

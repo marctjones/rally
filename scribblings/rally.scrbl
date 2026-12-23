@@ -1555,6 +1555,9 @@ asked their height, however many there are. The procedure is asked again when th
 With @racket[#:on-row-resize], a row's lower edge can be dragged in the row numbers. It is called with the row and its new height,
 which the application keeps and @racket[#:row-height] then gives. A double click on the edge calls it with the height that fits.
 
+With @racket[#:on-scroll] the grid tells which cells are in view when they are others than before: it is called with a @racket[grid-range]
+of those below the frozen rows, or with @racket[#f] when there are none. A program that loads its cells when they are needed does it there.
+
 @bold{Merged cells.} A source's @racket[#:merges] is given a range and gives the merged ranges that touch it; it may give others
 too, and no two overlap. The top left cell stands for all of a merged range: its text, kind and style are what is seen, and a click, an edit
 or an arrow anywhere in it is on that cell. An arrow leaves it on the far side, in the row or column it came by. A selection
@@ -1597,6 +1600,7 @@ booleans and colours, so an application can store it, and two that say the same 
               @defproc[(cell-style-wrap? [s cell-style?]) boolean?]
               @defproc[(cell-style-vertical-align [s cell-style?]) (or/c 'top 'center 'bottom)])]{What it was made of.}
 @defproc[(grid-source-cell-style [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) (or/c #f cell-style?)]{}
+@defproc[(grid-source-loading? [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) boolean?]{Whether the cell's text is still to come.}
 @defproc[(grid-source-merges? [s grid-source?]) boolean?]{Whether it has a @racket[#:merges].}
 @defproc[(grid-source-merges [s grid-source?] [range grid-range?]) (listof grid-range?)]{What the source's @racket[#:merges] gives.}
 @defproc[(grid-source-merged-at [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) (or/c #f grid-range?)]{The merged range that a cell is in.}
@@ -1632,10 +1636,12 @@ follows its record, are a @racket[list-view]'s with @racket[#:columns].
                       [#:presents presents (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #f)]
                       [#:cell-style cell-style (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? (or/c #f cell-style?))) #f]
                       [#:merges merges (or/c #f (-> grid-range? (listof grid-range?))) #f]
+                      [#:loading? loading? (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c)) #f]
                       [#:revision revision (or/c #f signal?) #f])
          grid-source?]{A cell's kind is @racket['plain], @racket['header] (drawn in a medium weight),
 @racket['row-header] (shaded) or @racket['section] (a band). @racket[revision] is @racket[#f] for data
 that never changes. What @racket[cell-style] and @racket[merges] say is in @secref["grid-cells"].
+@racket[loading?] says that a cell's text is still to come, which assistive technology is told; what is shown meanwhile is what @racket[cell] gives.
 @examples[#:eval ev
 (define sales (make-hash '(((0 . 0) . "12"))))
 (define sales-changed (signal 0))
@@ -4561,6 +4567,9 @@ tree can then go into another root.}
 of this frame is done. An element whose @racket[#:layout] finds that the focus must move, or that
 application code must hear of something, does it there: a change made to an element while it is being laid
 out is lost. When @racket[el] is in no root, nothing is called.}
+@defproc[(element-keep-keys! [el element?] [keys (listof key-spec/c)]) void?]{Keeps @racket[keys] from everything inside @racket[el]: while the
+focus is in there, such a key goes to @racket[el] first, with its @racket[#:keys], and on to what it is in, as if @racket[el] had the focus. It is for an
+element that holds something not to be trusted with them. Of several that keep a key, the outermost gets it. A second call replaces the first.}
 @defproc[(root-scale [r root?]) (and/c real? positive?)]{How many device pixels a logical pixel is.}
 @defproc[(root-frame! [r root?]) (listof rect?)]{Restyles, lays out and finds what changed;
 returns the damaged rectangles.}
@@ -5032,7 +5041,7 @@ A view can also be a @deftech{description}: a tree of immutable values that says
 element and no procedure in it. Code that must not hold the application's elements shows a view this
 way, such as an extension that runs in a place of its own.
 
-The vocabulary is closed: row, column, text, button, field, list, table and form. Where an element
+The vocabulary is closed: row, column, text, button, field, list, table, form, editor and grid. Where an element
 takes a callback, a description gives a symbol, and what happens comes back as a @racket[view-event]
 with that symbol as its @racket[id].
 
@@ -5103,6 +5112,95 @@ is a list of their keys, and so is the value of an @racket[on-select-keys] event
 event from @racket[actions] or @racket[#:keys] is then such a list too, in place of the one selected row's key.}
 @defproc[(form/data [#:key key plain-data? #f] [field description?] ...) description?]{Fields, one below the
 other, with their labels in a column of their own.}
+
+@defproc[(editor/data [text string? ""] [#:key key plain-data? #f]
+                      [#:version version (or/c #f exact-nonnegative-integer?) #f]
+                      [#:edit edit exact-nonnegative-integer? 0]
+                      [#:styles styles (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? symbol?)) '()]
+                      [#:read-only? read-only? boolean? #f] [#:wrap? wrap? boolean? #t]
+                      [#:line-numbers? line-numbers? boolean? #f] [#:lines lines (or/c #f exact-positive-integer?) #f]
+                      [#:on-change on-change (or/c #f symbol?) #f]
+                      [#:on-select on-select (or/c #f symbol?) #f])
+         description?]{A text of several lines. @racket[styles] gives ranges, from and to, the names of the theme's text styles. The text can be
+typed in when there are an @racket[on-change] and a @racket[version], a number that goes up with each new text; with the version it had, a text is taken to be
+the same. What is typed shows at once and comes back as a @racket[text-edited], not as the whole text. @racket[edit] is the number of the last of
+those that @racket[text] holds. The view lays the later ones over it, so nothing typed is lost, however late a description comes. A @racket[shared-text] does all this.
+
+The value of an @racket[on-select] event is a @racket[text-selected]. Undo is the view's: what the author changes is no step of it.}
+@defproc[(grid/data [cells (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? (listof (listof (or/c string? cell-data?))))) '()]
+                    [#:key key plain-data? #f]
+                    [#:rows rows exact-nonnegative-integer? 0] [#:columns columns exact-nonnegative-integer? 0]
+                    [#:column-names column-names (listof string?) '()]
+                    [#:column-widths column-widths hash? (hash)]
+                    [#:version version exact-nonnegative-integer? 0] [#:edit edit exact-nonnegative-integer? 0]
+                    [#:selection selection (or/c #f list?) #f]
+                    [#:on-need on-need (or/c #f symbol?) #f] [#:on-edit on-edit (or/c #f symbol?) #f]
+                    [#:on-select on-select (or/c #f symbol?) #f] [#:on-column-resize on-column-resize (or/c #f symbol?) #f])
+         description?]{A @racket[grid-view] of up to 1,000,000 rows and 16,384 columns. @racket[cells] is a list of blocks, each its top row, its left column
+and its rows of cells. Cells that were sent stay, so a description has only those that are new or changed. An @racket[on-need] event asks
+for the cells about the view that are not there, once: its value is a list of the top row, the left column, the bottom row and the right column. Until they come they are
+empty and cannot be edited. The grid keeps about 200,000 cells, those near the view, and asks again for the others. With another @racket[version]
+every cell sent before is forgotten: give one when rows or columns are put in or taken out.
+
+An edit shows at once and comes back as a @racket[cells-edited]. It stays until a description says with @racket[edit] that the author holds it.
+Then the cell is what was typed, or what that description sends for it. A selection is a list of its row, column, end row and end column, for @racket[selection] and
+in an @racket[on-select] event; the value of @racket[on-column-resize] is a pair of the column and its width.
+
+Merged cells, rows that are added, columns that are moved, and dragging cells are not in a described grid.}
+@defproc[(cell-data [text string?] [#:kind kind (or/c 'plain 'header 'row-header 'section) 'plain]
+                    [#:align align (or/c 'start 'center 'end) 'start]
+                    [#:style style (or/c #f cell-style? hash?) #f] [#:editable? editable? boolean? #t])
+         cell-data?]{A cell that is more than its text. @racket[style] is a @racket[cell-style], or what it becomes: an immutable hash with any of the
+keys @racket['color], @racket['background], @racket['weight], @racket['slant], @racket['underline], @racket['strike], @racket['family], @racket['size],
+@racket['fill], @racket['wrap?] and @racket['vertical-align]. A place that writes the hash itself loads no more than @racketidfont{rally/describe}.}
+@deftogether[(@defproc[(cell-data? [v any/c]) boolean?]
+              @defproc[(cell-data-text [c cell-data?]) any/c]
+              @defproc[(cell-data-kind [c cell-data?]) any/c]
+              @defproc[(cell-data-align [c cell-data?]) any/c]
+              @defproc[(cell-data-style [c cell-data?]) any/c]
+              @defproc[(cell-data-editable? [c cell-data?]) any/c])]{What the cell was given; the style as a hash.}
+
+@defstruct*[text-edited ([version exact-nonnegative-integer?] [number exact-positive-integer?] [replacements (listof list?)]) #:prefab]{An edit in
+an editor: the version of the author's text it was made on, with the person's edits before this one; its number, one more than the
+last one's; and the replacements, each a list of from, to and the new string, all for the text before the edit. A replacement may have more parts in a later release.}
+@defstruct*[text-selected ([version exact-nonnegative-integer?] [number exact-nonnegative-integer?]
+                           [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]) #:prefab]{What is selected, in the text of that
+version with the person's edits up to that number.}
+@defstruct*[cells-edited ([version exact-nonnegative-integer?] [number exact-positive-integer?] [edits (listof (list/c list? string?))]) #:prefab]{Edits
+in a grid, in order: each a range, as a list of top, left, bottom and right, and the text for every cell in it. An empty text empties them. A range
+may be the whole grid.}
+
+@deftogether[(@defproc[(shared-text [text string? ""]) shared-text?]
+              @defproc[(shared-text? [v any/c]) boolean?]
+              @defproc[(shared-text-string [t shared-text?]) string?]
+              @defproc[(shared-text-version [t shared-text?]) exact-nonnegative-integer?]
+              @defproc[(shared-text-held [t shared-text?]) exact-nonnegative-integer?]
+              @defproc[(shared-text-take [t shared-text?] [edit text-edited?]) shared-text?]
+              @defproc[(shared-text-change [t shared-text?] [text string?]) shared-text?])]{The author's side of an editor's text: a value with
+the text, its version and the last edit that it holds. @racket[shared-text-take] gives one with the person's edit, moved past what the author changed
+since the version it was made on; an edit taken before changes nothing. @racket[shared-text-change] gives one with a text of the author's own.}
+
+@examples[#:eval data-ev
+(define (notes t)
+  (editor/data (shared-text-string t) #:key 'notes #:on-change 'typed
+               #:version (shared-text-version t) #:edit (shared-text-held t)))
+(define t0 (shared-text "Milk"))
+(code:comment "the person types an s while the author puts a line above")
+(define t1 (shared-text-change t0 "To buy:\nMilk"))
+(define t2 (shared-text-take t1 (text-edited 0 1 '((4 4 "s")))))
+(shared-text-string t2)
+(hash-ref (description-properties (notes t2)) 'edit)]
+
+@bold{An author that has stopped answering.} Typing goes on, and the view keeps all of it. Of an editor's edits, or a grid's, 100 are sent without an answer; those
+after them are joined, and arrive as one event when an answer comes or the view is closed. Until then what the person typed is only in the view.
+The program that shows the view should say so: when an answer to a @racket[view-event] is long in coming, put a line beside the view such as
+@italic{Not saved: the extension is not answering}, offer to wait or to stop it, and before it stops the author let the person copy the text.
+It is the program that has to know, since a description that comes may come from an author that ignores the edits: compare the @racket[#:edit] of what
+comes with the number of the last edit sent.
+
+@bold{Limits.} One description, all its parts together, holds at most 1,000,000 characters in editors and grids, 20,000 styled ranges, 100,000
+cells in 1,000 blocks, and 1,000 different cell styles. One with more is refused whole, as a malformed one is. An edit that would make an editor's text longer than the limit
+does nothing.
 
 @defproc[(item [key plain-data?] [label string?] [#:cells cells (listof string?) '()]
                [#:detail detail (or/c #f string?) #f] [#:icon icon (or/c #f symbol?) #f]
@@ -5214,7 +5312,13 @@ A description that is not well formed is reported to the @tech{invoker} and chan
 
 What a person changes shows at once. It stays until a description asks for a value that is new: one
 that only gives back what was reported earlier, late, does not undo what was typed since. Accepts
-every common property.}
+every common property.
+
+@racket[#:kept-keys] is a list of keys, as in @racket[#:keys], that the program keeps for itself: nothing in the view gets one, whatever the
+description binds, and its author is not told. Such a key goes to the view, with the view's own @racket[#:keys], and on to what it is in.
+
+Each description with an editor or a grid is taken, also when several come before a frame. When more than 20 do, or very large ones, the rest are
+joined into one, with all the cells they have as far as one description may hold them.}
 @defproc[(render-view [v description?] [#:on-event on-event (-> view-event? any) void]) element?]{The element that shows
 @racket[v], for a view that does not change. One that is not well formed is an error.}
 
@@ -5262,7 +5366,9 @@ end of @racket[channel], and puts each @racket[view-event] on it. Neither side w
 descriptions arrive faster than they are drawn, only the last is drawn. Each one is checked: one that is malformed is
 reported through @racket[current-invoker] and changes nothing, whatever arrives with it.
 The channel is read while the view is in a @tech{root}; out of one, what arrives waits on the channel.
-Accepts every common property.}
+Accepts @racket[#:kept-keys], as @racket[description-view] does, and every common property.
+
+Show one view of a channel at a time. A new view on the same channel begins with the text that the author last sent.}
 
 The other place needs only @racketmodname[rally/description]. Here both ends are in one place:
 
