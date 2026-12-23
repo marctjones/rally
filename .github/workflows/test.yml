@@ -30,6 +30,7 @@ jobs:
       - uses: Bogdanp/setup-racket@v1.15
         with:
           version: '9.3'
+          architecture: arm64   # the machine's, for which Skia is built; the action's own choice is x64
           variant: CS
           distribution: full
       - name: Libraries (Skia, SQLite)
@@ -60,6 +61,10 @@ jobs:
           security unlock-keychain -p ci rally-ci.keychain
           security set-keychain-settings rally-ci.keychain
           raco test -j 2 --timeout 120 rally-platform/rally/platform 2>&1 | tee logs/platform.txt
+      - name: A bundled program, its disk image and the files it is given
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 10
+        run: raco test tests/macos/bundle-checks.rkt 2>&1 | tee logs/bundle.txt
       - name: Pictures of the demos
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
@@ -116,10 +121,16 @@ jobs:
           raco link --name rally "$PWD"   # not as a package: one cannot hold another one's folder
       - name: Compile
         run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make 2>&1 | tee logs/compile.txt
+      # AccessKit gives nothing to AT-SPI until the desktop says that somebody asks for it
       - name: Test suite
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 40
-        run: dbus-run-session -- xvfb-run -a raco test -j 4 --timeout 300 tests rally-text/tests 2>&1 | tee logs/suite.txt
+        run: |
+          dbus-run-session -- xvfb-run -a bash -c '
+            /usr/libexec/at-spi-bus-launcher --launch-immediately & sleep 1
+            gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
+              --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled "<true>"
+            raco test -j 4 --timeout 300 tests rally-text/tests' 2>&1 | tee logs/suite.txt
       # credentials need a session bus and an unlocked Secret Service
       - name: rally-platform
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}

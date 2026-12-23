@@ -1616,7 +1616,7 @@ It signs nothing and takes no identity; the manual says how to. A program that w
   decides whether Rally needs them.
 - gui-easy's operators in a later `rally/compat`, and contacting gui-easy's authors before Rally is announced.
 
-Open from section 13: the shape of the picture value (13.3); when 1.0 is (13.1); whether to
+Open from section 13: the shape of the picture value (13.3); whether to
 ask Racket's maintainers if a callback may end its atomic mode (13.4, section 9).
 
 ## 13. Planned: the next expansion (approved 2026-12-22; not built)
@@ -1642,19 +1642,21 @@ Change first what is expensive to change later.
 | 0.6 | A door for models and scripts, documentation, installers | Little |
 | 0.7 | Windows and Linux brought up to the Mac: Skia drawing there, the Windows host's gaps (drag and drop, popups past the window's edge, submenus, high contrast), touch and pens, installers | Little; pixels change on Linux and Windows |
 | 0.8 | Speed: frame time, memory and start time measured in a real window, the slow paths fixed, Cairo removed | `RALLY_DRAWING` and the dependency on `draw-lib` go |
-| 0.9 | Every native library ships built, so an install needs no compiler; the manual is published | No |
-| Before 1.0 | Accessibility on three systems, the public names frozen, Rally listed in the package catalog, checks that need a person or a real machine | Not decided |
+| 0.9 | Every native library ships built, so an install needs no compiler; the manual is published; opened files and the disk image work on the Mac; a tag runs the tests on macOS, Linux and Windows | No |
+| 0.10 | Rally better developed for someone who builds an application with it: long lists, trees and tables measured on every system, no accessibility tree on Linux and Windows until a client asks, shortcuts on every keyboard, table headings, a menu of a dock's hidden tabs, a menu bar anywhere in a window, small gaps in the public interface | Little |
 
-0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and each is a milestone of that name;
-the last row is the milestone "Rally: before 1.0". After 0.9 comes 0.10: Rally stays beta, and 1.0 is Marc's decision.
+0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 was added on 2026-12-23. Each is a milestone of that name.
+Rally is a beta in active development, and breaking changes are allowed. No 1.0 is planned: Marc says when. What is in no
+release is in the milestone "Rally: later", without an order: accessibility, freezing the public names (#388), the package
+catalog, signing, and what needs a real machine or a device. No release waits for another project.
 
-Until the names are frozen (#388), a public name changes only to fix a real problem, and each change gets a line in
-`docs/MIGRATION.md`. That is a habit and no promise, so that Rackmac can move onto Rally. The names already `settled` in
+Until the names are frozen, a public name changes only to fix a real problem, and each change gets a line in
+`docs/MIGRATION.md`. That is a habit and no promise, so that programs can follow. The names already `settled` in
 `tools/surface.rktd` keep section 13.2's promise; #388 settles the rest.
 
 macOS, Linux and Windows are built and checked on GitHub's build service, started from a tag (#371; section 10). Nothing
 runs on a push. What a build service cannot show (a real mouse, touch, a screen reader read aloud,
-an input method used by a person) stays not verified until before 1.0.
+an input method used by a person) stays not verified.
 
 **The published manual** (#387). `tools/manual-site.rkt` makes everything that is published as one folder: the HTML manuals of
 Rally, rally-text, rally-kit, rally-racket-draw and rally-platform, linked to each other and to docs.racket-lang.org, and the

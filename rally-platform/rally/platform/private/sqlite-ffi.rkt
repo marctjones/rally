@@ -11,7 +11,7 @@
   [native-sqlite-directory (c-> path?)]
   [find-sqlite-library (c-> path?)]
   [load-sqlite-api (c-> sqlite-api?)])
- SQLITE_OK SQLITE_BUSY SQLITE_ROW SQLITE_DONE
+ SQLITE_OK SQLITE_BUSY SQLITE_INTERRUPT SQLITE_ROW SQLITE_DONE
  SQLITE_INTEGER SQLITE_FLOAT SQLITE_TEXT SQLITE_BLOB SQLITE_NULL
  SQLITE_OPEN_READONLY SQLITE_OPEN_READWRITE SQLITE_OPEN_CREATE SQLITE_OPEN_URI
  SQLITE_TRANSIENT)
@@ -63,7 +63,7 @@
             (current-continuation-marks))))
   candidate)
 
-(define SQLITE_OK 0) (define SQLITE_BUSY 5) (define SQLITE_ROW 100) (define SQLITE_DONE 101)
+(define SQLITE_OK 0) (define SQLITE_BUSY 5) (define SQLITE_INTERRUPT 9) (define SQLITE_ROW 100) (define SQLITE_DONE 101)
 (define SQLITE_INTEGER 1) (define SQLITE_FLOAT 2) (define SQLITE_TEXT 3) (define SQLITE_BLOB 4) (define SQLITE_NULL 5)
 (define SQLITE_OPEN_READONLY #x1) (define SQLITE_OPEN_READWRITE #x2) (define SQLITE_OPEN_CREATE #x4)
 (define SQLITE_OPEN_URI #x40)
@@ -71,7 +71,7 @@
 
 (struct sqlite-api
   (path version
-   open close errmsg extended-errcode busy-handler exec
+   open close interrupt errmsg extended-errcode busy-handler exec
    prepare finalize reset clear-bindings step
    bind-int64 bind-double bind-text bind-blob bind-null bind-parameter-count
    column-count column-type column-int64 column-double column-text column-blob column-bytes column-name
@@ -98,11 +98,12 @@
    path (libversion)
    (c "sqlite3_open_v2" (_fun _bytes/nul-terminated (db : (_ptr o _pointer)) _int _pointer -> (r : _int) -> (values r db)))
    (c "sqlite3_close_v2" (_fun _pointer -> _int))
+   (c "sqlite3_interrupt" (_fun _pointer -> _void))   ; from any OS thread, and it waits for nothing
    (c "sqlite3_errmsg" (_fun _pointer -> _string/utf-8))
    (c "sqlite3_extended_errcode" (_fun _pointer -> _int))
-   ;; the handler: (pointer count -> 0 to give up, or 1 to try again), called inside a step or a prepare. The caller
-   ;; keeps the procedure reachable for as long as the connection is open: the C function lives as long as it does.
-   (c "sqlite3_busy_handler" (_fun _pointer (_fun #:atomic? #t _pointer _int -> _int) (_pointer = #f) -> _int))
+   ;; the handler: (pointer count -> 0 to give up, or 1 to try again), called inside a step or a prepare. A step is on
+   ;; another OS thread, and waits there until Racket's has run the handler. The caller keeps the procedure reachable for as long as the connection is open: the C function lives as long as it does.
+   (c "sqlite3_busy_handler" (_fun _pointer (_fun #:atomic? #t #:async-apply (lambda (run) (run)) _pointer _int -> _int) (_pointer = #f) -> _int))
    (c "sqlite3_exec" (_fun _pointer _bytes/nul-terminated _pointer _pointer _pointer -> _int))
    ;; the SQL is passed as raw memory so the tail pointer can be turned into an offset; what C writes to doesn't move,
    ;; since the busy handler may run, and Racket's collector with it, before C is done
@@ -111,7 +112,7 @@
    (c "sqlite3_finalize" (_fun _pointer -> _int))
    (c "sqlite3_reset" (_fun _pointer -> _int))
    (c "sqlite3_clear_bindings" (_fun _pointer -> _int))
-   (c "sqlite3_step" (_fun _pointer -> _int))
+   (c "sqlite3_step" (_fun #:blocking? #t _pointer -> _int))
    (c "sqlite3_bind_int64" (_fun _pointer _int _int64 -> _int))
    (c "sqlite3_bind_double" (_fun _pointer _int _double -> _int))
    (c "sqlite3_bind_text" (_fun _pointer _int _bytes _int _pointer -> _int))

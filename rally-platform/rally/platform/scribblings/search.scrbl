@@ -43,9 +43,10 @@ transaction holds it throughout. A wait on a database that another connection ha
 (@racket[#:busy-timeout]) is the calling thread's alone: the place's other threads run meanwhile,
 except those that want the same connection. Do such work on a thread of its own, not on the one that
 draws the window, and keep write transactions short, or give readers their own connection in WAL
-mode. The work of a statement itself is a call to C and does hold up the place's other threads. A thread killed while it
+mode. So is the wait for a statement's own work, however long it takes. A break stops the statement; when it was one that writes,
+the whole transaction around it is rolled back. A thread killed while it
 holds the lock leaves the connection locked; stop such threads with their custodian, which also
-closes the connection.
+closes the connection: a statement that runs is stopped, and the file is closed as soon as it has.
 
 @section{The Library}
 

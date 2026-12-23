@@ -190,3 +190,53 @@
      (query-exec b "INSERT INTO t VALUES (3)")
      (check-equal? (query-list b "SELECT n FROM t") '(3))
      (for-each sqlite-close (list a b)))))
+
+;; one row, after many seconds of work inside one step
+(define slow "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000000000) SELECT count(*) FROM n")
+
+(test-case "a slow statement leaves the other threads running, and a break stops it (#343)"
+  (define c (sqlite-open 'memory))
+  (define outcome (make-channel))
+  (define searching
+    (thread (lambda () (channel-put outcome (with-handlers ([exn:break? (lambda (_) 'stopped)]) (query-value c slow))))))
+  (check-false (sync/timeout 0.3 outcome) "this thread runs while the statement does")
+  (break-thread searching)
+  (check-equal? (sync/timeout 5 outcome) 'stopped)
+  (check-equal? (query-value c "SELECT 1") 1 "the connection is fit for use")
+  (sqlite-close c))
+
+(test-case "a break in a slow write rolls its transaction back, and is what is raised"
+  (define c (sqlite-open 'memory))
+  (query-exec c "CREATE TABLE t (n)")
+  (define outcome (make-channel))
+  (define writing
+    (thread (lambda ()
+              (channel-put outcome
+                           (with-handlers ([(lambda (_) #t) values])
+                             (call-with-transaction c
+                               (lambda ()
+                                 (query-exec c "INSERT INTO t VALUES (1)")
+                                 (query-exec c (string-append "INSERT INTO t " slow)))))))))
+  (check-false (sync/timeout 0.3 outcome))
+  (break-thread writing)
+  (check-pred exn:break? (sync/timeout 5 outcome))
+  (check-equal? (query-list c "SELECT n FROM t") '())
+  (sqlite-close c))
+
+(test-case "a custodian's shutdown stops a slow statement and does not wait for it"
+  (define cust (make-custodian))
+  (define c (parameterize ([current-custodian cust]) (sqlite-open 'memory)))
+  (define outcome (make-channel))
+  (void (thread (lambda () (channel-put outcome (with-handlers ([exn:fail:sqlite? exn-message]) (query-value c slow))))))
+  (sleep 0.3)
+  (custodian-shutdown-all cust)
+  (check-false (sqlite-connected? c))
+  (check-regexp-match #rx"closed" (sync/timeout 5 outcome)))
+
+(test-case "large and small values come back in their order"
+  (define c (sqlite-open 'memory))
+  (query-exec c "CREATE TABLE t (n, body)")
+  (define bodies (for/list ([n 6]) (make-string (if (even? n) 3 20000) (integer->char (+ 233 n)))))
+  (for ([b (in-list bodies)] [n (in-naturals)]) (query-exec c "INSERT INTO t VALUES (?, ?)" n b))
+  (check-equal? (query-list c "SELECT body FROM t ORDER BY n") bodies)
+  (sqlite-close c))
