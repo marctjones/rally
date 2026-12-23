@@ -149,6 +149,7 @@
                   [#:class field #:states (focused) border 'stroke-strong]
                   [#:class field #:states (disabled) background 'control-disabled border 'stroke]
                   [#:part selection background 'selection foreground 'on-selection]
+                  [#:part table-line border 'stroke-strong]
                   [#:part scroll-bar background 'stroke-strong])
    'choice
    (element-style [background 'control border 'control-line foreground 'text radius 'radius-sm padding-x 10]

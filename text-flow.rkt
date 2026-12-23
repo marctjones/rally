@@ -49,6 +49,7 @@
   [flow-cache? (-> any/c boolean?)]
   [flow-row? (-> any/c boolean?)]
   [flow-line? (-> any/c boolean?)]
+  [flow-row-index (-> flow-row? position/c)]
   [flow-row-start (-> flow-row? position/c)]
   [flow-row-end (-> flow-row? position/c)]
   [flow-row-height (-> flow-row? (>=/c 0))]

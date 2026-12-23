@@ -69,10 +69,15 @@
 ;; Typing, deleting, moving and the clipboard act at every caret. Alt with a click adds one, or takes away the one that is
 ;; there; with a drag it adds a selection; Alt and Shift with a drag select a rectangle from the caret on. What the view
 ;; tells of one place, on-selection, the completions and the input method's, is of the main one, the last one added.
-;; Tab is not used, so the focus can leave; a program editor binds it in its keymap.
+;; Tab leaves the text, but for a table's cell: there it goes to the next one. A program editor binds it in its keymap.
+;;
+;; A document whose line breaks say so (rally-text/rich-text.rkt, rally #363) is shown with its paragraphs' attributes and its
+;; tables, and edited in place. Give it rich-text-filter among its #:extensions, which keeps a table whole through every
+;; edit. Rows stand one below another, and a table's row has the lines of its cells side by side (text-flow.rkt), so
+;; everything here that is about letters asks for lines (lines-in-view) and what scrolls asks for rows.
 (require racket/contract/base racket/list racket/math racket/string
          "../signal.rkt" "../invoker.rkt" "../item-source.rkt" "list-view.rkt"
-         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../action.rkt" action) (only-in "../menu-bar.rkt" menu-separator) "../text-lib.rkt" (only-in "../words.rkt" word)
+         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../action.rkt" action) (only-in "../menu-bar.rkt" menu-separator) "../text-lib.rkt" (only-in "../private/rich-text.rkt" text-table-cell-from text-table-cell-to text-table-cell-row text-table-cell-column text-table-from text-table-rows text-table-column-count) (only-in "../words.rkt" word)
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt"
          "../controls/base.rkt" "../behavior.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt")
 (define position/c exact-nonnegative-integer?)
@@ -242,10 +247,9 @@
        (let ([these (if p (filter (lambda (span) (not (= (car span) from))) inked) inked)])
          (if (null? these) '()
              (list (decoration-set (for/list ([span (in-list these)]) (style-range (car span) (cdr span) (text-style #:color sel-ink) #:priority 1001)))))))
+     (define properties (if c (property-set-map (editor-state-properties d) c) (editor-state-properties d)))
      (define extra
-       (append (if (= 0 (property-set-count (editor-state-properties d))) '()
-                   (let ([properties (if c (property-set-map (editor-state-properties d) c) (editor-state-properties d))])
-                     (list (styled-text-source properties) (paragraph-source properties))))
+       (append (if (= 0 (property-set-count properties)) '() (list (styled-text-source properties) (paragraph-source properties)))
                (if (and p (not (string=? (preedit-text p) "")))
                    (list (decoration-set (list (style-range from (+ from (string-length (preedit-text p))) 'composition #:priority 1000)))) '())
                (if c (map-sources ink c) ink)))
@@ -253,7 +257,7 @@
        (make-text-flow (if c (changes-apply c (editor-state-text d)) (editor-state-text d))
                        #:theme (element-theme el) #:font (font el) #:ink (look-ref look 'foreground)
                        #:width (and (property el 'wrap?) w) #:spacing (property el 'line-spacing)
-                       #:sources (append (if c (map-sources all c) all) extra)
+                       #:sources (append (if c (map-sources all c) all) extra) #:properties properties
                        #:view-size (lambda (v) (known-size el v))
                        #:cache (or (ref el 'cache) (let ([k (make-flow-cache)]) (put! el 'cache k) k))))
      (define state (if p (view-composing (view-map s c) (+ from (min (preedit-start p) (string-length (preedit-text p))))) s))
@@ -266,13 +270,15 @@
 
 (define (context el #:extend? [extend? #f] #:time [time (current-inexact-milliseconds)])
   (define f (flow-of el))
-  (define row (flow-row-line-height (flow-row-at f (text-view-state-top (view el)))))
-  (view-context (text-view-document el) (view el) f (max 1 (sub1 (exact-floor (/ (view-height el) (max 1 row))))) extend? time (property el 'styled?)))
+  (define row (flow-row-line-height (flow-place-line (flow-place-at f (text-view-state-top (view el))))))
+  ;; an edit starts where a caret can be, also after a program's edit moved this one
+  (view-context (text-view-document el) (settled el (view el)) f (max 1 (sub1 (exact-floor (/ (view-height el) (max 1 row))))) extend? time (property el 'styled?)))
 (define (text-view-styles el) (view-context-styles (context el)))
 
 ;; A new state, with the caret in sight unless only the scroll changed.
-(define (set-view! el s #:reveal? [reveal? #t] #:edit? [edit? #f])
+(define (set-view! el s0 #:reveal? [reveal? #t] #:edit? [edit? #f])
   (define old (view el))
+  (define s (settled el s0))
   (unless (or edit? (and (same-selection? old s) (eq? (text-view-state-preedit old) (text-view-state-preedit s))))
     (close-completions! el))
   (put! el 'view s)
@@ -283,6 +289,12 @@
   (unless (and (same-selection? old s) (equal? (text-view-state-switched old) (text-view-state-switched s)))
     (run-callback! el 'on-selection (view-selection-from s) (view-selection-to s)))
   (report-scroll! el))
+
+;; s with its selection where there can be one in a rich text; any other text has a caret everywhere.
+(define (settled el s)
+  (cond
+    [(= 0 (property-set-count (editor-state-properties (text-view-document el)))) s]
+    [else (put! el 'view s) (view-settle s (flow-of el))]))
 
 ;; Tells the application where the top row starts, when that is not what it was last told. Before the first layout the
 ;; view has no rows to speak of, and what it said would replace the place about to be restored.
@@ -368,6 +380,8 @@
 ;; Applies what a command returned: #f when the key was not for it.
 (define (perform! el r)
   (cond [(text-view-state? r) (set-view! el r) #t]
+        ;; a text that is only read gets no row more, so Tab leaves it from a table's last cell
+        [(and (transaction? r) (property el 'read-only?) (eq? (transaction-annotation r user-event-annotation) 'table-row)) #f]
         [(transaction? r) (dispatch! el r) #t]
         [(eq? r 'paste-plain) (paste-clipboard! el (lambda (t) (dispatch! el (view-paste (context el) (line-breaks-of t))))) #t]
         [(eq? r 'paste)
@@ -451,23 +465,33 @@
   (define s (view el))
   (let loop ([r (flow-top-row f (text-view-state-top s))] [top (- pad (exact-round (text-view-state-offset s)))])
     (define bottom (+ top (flow-row-height r)))
-    (cond [(< y bottom) r]
+    (cond [(< y bottom) (values r top)]
           [(flow-row-after f r) => (lambda (n) (loop n bottom))]
-          [else r])))
+          [else (values r top)])))
+;; The line there, as a place (text-flow.rkt).
+(define (place-at-point el f x y)
+  (define-values (r0 top) (row-at-y el f y))
+  (define before (and (< y 0) (flow-row-before f r0)))
+  (if before
+      (flow-place-in f before (text-x el x) (flow-row-height before))
+      (flow-place-in f r0 (text-x el x) (- y top))))
+;; x in the element as one from the left end of the rows.
+(define (text-x el x) (let-values ([(tx _w) (text-column el)]) (+ (- x tx) (text-view-state-scroll-x (view el)))))
+(define (caret-x f p pos side) (+ (flow-place-x p) (flow-caret-x f (flow-place-line p) pos side)))
 (define (position-at el x y)
   (define f (flow-of el))
-  (define-values (tx _w) (text-column el))
-  (define r0 (row-at-y el f y))
-  (define r (if (< y 0) (or (flow-row-before f r0) r0) r0))
-  (flow-hit f r (+ (- x tx) (text-view-state-scroll-x (view el)))))
+  (define p (place-at-point el f x y))
+  (flow-hit f (flow-place-line p) (- (text-x el x) (flow-place-x p))))
 
-;; What a click of n selects at p: nothing, the word, the line with its break.
+;; What a click of n selects at p: nothing, the word, the line with its break; the last line of a cell without it, for that
+;; one ends the cell.
 (define (unit-at el p n)
   (define t (editor-state-text (text-view-document el)))
   (case n
     [(1) (values p p)]
     [(2) (word-range t p)]
-    [else (define line (rope-offset->line t p)) (values (rope-line->offset t line) (min (rope-length t) (add1 (rope-line-end t line))))]))
+    [else (define line (rope-offset->line t p)) (define cell (flow-cell-range (flow-of el) p))
+          (values (rope-line->offset t line) (min (if cell (cdr cell) (rope-length t)) (add1 (rope-line-end t line))))]))
 (define (on-bar? el x)
   (and (if (bar-left? el) (< x scroll-bar-reach) (>= x (- (view-width el) scroll-bar-reach))) (bar-place el) #t))
 (define (on-pointer-down el e)
@@ -488,14 +512,14 @@
   (cond
     [column
      (define t (editor-state-text (text-view-document el)))
-     (run-callback! el 'on-gutter column (rope-offset->line t (flow-row-start (row-at-y el (flow-of el) y))))]
+     (run-callback! el 'on-gutter column (rope-offset->line t (flow-row-start (flow-place-line (place-at-point el (flow-of el) x y)))))]
     [(and adds? (mod? e 'shift))
      (define from (text-view-state-anchor s))
      (define from-side (if (= from (text-view-state-caret s)) (text-view-state-affinity s) 'after))
      (define f (flow-of el))
-     (put! el 'drag (selecting 1 from from '() (list from from-side (flow-caret-x f (flow-row-at f from from-side) from from-side))))
+     (put! el 'drag (selecting 1 from from '() (list from from-side (caret-x f (flow-place-at f from from-side) from from-side))))
      (drag-on! el x y)]
-    [(mod? e 'shift) (let ([a (text-view-state-anchor s)]) (put! el 'drag (selecting 1 a a '() #f))) (drag-to! el p side)]
+    [(mod? e 'shift) (let ([a (if (text-view-state-corners s) (car (text-view-state-corners s)) (text-view-state-anchor s))]) (put! el 'drag (selecting 1 a a '() #f))) (drag-to! el p side)]
     ;; the other button keeps a selection it is pressed on, for a context menu about it
     [(and (eq? (pointer-event-button e) 'right) (for/or ([span (in-list (selected-spans s))]) (<= (car span) p (cdr span))))
      (void)]
@@ -525,21 +549,23 @@
 (define (drag-on! el x y)
   (define d (ref el 'drag))
   (cond
-    [(and d (selecting-corner d)) (drag-rectangle! el (selecting-corner d) x y)]
+    [(and d (selecting-corner d) (not (flow-table-at (flow-of el) (car (selecting-corner d))))) (drag-rectangle! el (selecting-corner d) x y)]
     [else (define-values (p side) (position-at el x y)) (drag-to! el p side)]))
 ;; A range in each row between the corner's and the one at y, from the corner's x to this one. Rows too short to have
-;; any of it get none, unless all are: then each has a caret.
+;; any of it get none, unless all are: then each has a caret. A table's rows get none: a drag that starts in one selects as
+;; without the keys.
 (define (drag-rectangle! el corner x y)
   (define f (flow-of el)) (define s (view el))
   (define-values (tx _w) (text-column el))
   (define-values (pos side x0) (apply values corner))
   (define x1 (+ (- x tx) (text-view-state-scroll-x s)))
-  (define r0 (flow-row-at f pos side)) (define r1 (row-at-y el f y))
+  (define r0 (flow-row-at f pos side)) (define-values (r1 _top) (row-at-y el f y))
   (define up? (< (flow-row-start r1) (flow-row-start r0)))
   (define end (flow-row-start (if up? r0 r1)))
   (define all   ; (cons range side), from the top down
     (let loop ([r (if up? r1 r0)])
-      (cond [(and r (<= (flow-row-start r) end))
+      (cond [(and r (<= (flow-row-start r) end) (not (flow-line? r))) (loop (flow-row-after f r))]
+            [(and r (<= (flow-row-start r) end))
              (define-values (a _side) (flow-hit f r x0))
              (define-values (b b-side) (flow-hit f r x1))
              (cons (cons (sel-range a b) b-side) (loop (flow-row-after f r)))]
@@ -725,7 +751,7 @@
 (define (max-scroll-x el f)
   (define-values (_x w) (text-column el))
   (for/fold ([most (text-view-state-scroll-x (view el))]) ([r+y (in-list (rows-in-view el f))])
-    (max most (- (flow-row-width (car r+y)) w))))
+    (max most (- (flow-row-right (car r+y)) w))))
 ;; The ways a finger scrolls the text now; any other way it selects.
 (define (pans el)
   (define f (flow-of el))
@@ -754,10 +780,11 @@
   (when (and (laid-out? el) (not (ref el 'pinned)) (not (text-view-state-preedit s)))
     (define f (flow-of el))
     (define-values (p side) (position-at el x y))
-    (define r (flow-row-at f p side))
-    (define r+y (assq r (rows-in-view el f)))
+    (define place (flow-place-at f p side))
+    (define r+y (assq (flow-place-row place) (rows-in-view el f)))
     (when r+y
-      (put! el 'pinned (pinned p side (- (flow-caret-x f r p side) (text-view-state-scroll-x s)) (/ (- y (line-top r+y)) (max 1 (flow-row-line-height r))) y))
+      (put! el 'pinned (pinned p side (- (caret-x f place p side) (text-view-state-scroll-x s))
+                               (/ (- y (line-top (seen place (cdr r+y)))) (max 1 (flow-row-line-height (flow-place-line place)))) y))
       (invalidate! el '(arrange)))))
 (define (settle-zoom! el)
   (define was (ref el 'pinned))
@@ -766,12 +793,13 @@
     (define s (text-view-state-of el))
     (define f (flow-of el))
     (define p (min (pinned-position was) (rope-length (text-flow-text f))))
-    (define r (flow-row-at f p (pinned-side was)))
-    (define down (+ pad (flow-row-space-before r) (* (pinned-part was) (flow-row-line-height r)) (- (pinned-y was))))
-    (define scrolled (view-scroll (struct-copy text-view-state s [top (flow-row-start r)] [offset 0]) f down (view-height el)))
+    (define place (flow-place-at f p (pinned-side was)))
+    (define line (flow-place-line place))
+    (define down (+ pad (flow-place-y place) (flow-row-space-before line) (* (pinned-part was) (flow-row-line-height line)) (- (pinned-y was))))
+    (define scrolled (view-scroll (struct-copy text-view-state s [top (flow-row-start (flow-place-row place))] [offset 0]) f down (view-height el)))
     (put! el 'revealed? #f)
     (put! el 'view (if (property el 'wrap?) scrolled
-                       (struct-copy text-view-state scrolled [scroll-x (max 0 (- (flow-caret-x f r p (pinned-side was)) (pinned-x was)))])))))
+                       (struct-copy text-view-state scrolled [scroll-x (max 0 (- (caret-x f place p (pinned-side was)) (pinned-x was)))])))))
 
 ;; ---- elements in the text ---------------------------------------------------------------------------
 
@@ -802,8 +830,8 @@
   (define-values (f drawn) (shown el))
   (define-values (tx _w) (text-column el))
   (define x (- tx (text-view-state-scroll-x (or drawn (view el)))))
-  (for*/list ([r+y (in-list (rows-in-view el f))] [s (in-list (flow-row-shown (car r+y)))])
-    (struct-copy flow-shown s [bounds (rect-translate (flow-shown-bounds s) x (cdr r+y))])))
+  (for*/list ([l (in-list (lines-in-view el f))] [p (in-value (seen-place l))] [s (in-list (flow-row-shown (flow-place-line p)))])
+    (struct-copy flow-shown s [bounds (rect-translate (flow-shown-bounds s) (+ x (flow-place-x p)) (seen-y l))])))
 ;; The elements among them, each key once: the first is the one shown.
 (define (spots el)
   (remove-duplicates (filter (lambda (s) (inline-view? (flow-shown-content s))) (shown-in-view el))
@@ -875,11 +903,21 @@
 
 ;; ---- painting -------------------------------------------------------------------------------------
 
-;; The rows in view: a list of (cons row y), y the row's top. Its line, which the letters, the caret and a selection are as
-;; high as, starts below the space the row has above it, and may be out of view where that space is not.
-(define (line-top r+y) (+ (cdr r+y) (flow-row-space-before (car r+y))))
-(define (line-in-view? el r+y)
-  (and (< (line-top r+y) (full-height el)) (> (+ (line-top r+y) (flow-row-line-height (car r+y))) 0)))
+;; The lines in view: a place, and where its row's top is in the view. The letters, the caret and a selection are as high as the
+;; line, which starts below the space it has above it, and may be out of view where that space is not.
+(struct seen (place row-y))
+(define (seen-line l) (flow-place-line (seen-place l)))
+(define (seen-y l) (+ (seen-row-y l) (flow-place-y (seen-place l))))
+(define (line-top l) (+ (seen-y l) (flow-row-space-before (seen-line l))))
+(define (line-in-view? el l)
+  (and (< (line-top l) (full-height el)) (> (+ (line-top l) (flow-row-line-height (seen-line l))) 0)))
+;; In the text's order, each once: a line of a cell merged over two rows may show in both.
+(define (lines-in-view el f)
+  (define all (for*/list ([r+y (in-list (rows-in-view el f))] [p (in-list (flow-row-places f (car r+y)))]) (seen p (cdr r+y))))
+  (if (andmap (lambda (l) (not (flow-place-cell (seen-place l)))) all)
+      all
+      (sort (remove-duplicates all eq? #:key seen-line) < #:key (lambda (l) (flow-row-start (seen-line l))))))
+;; The rows in view: a list of (cons row y), y the row's top.
 (define (rows-in-view el f)
   (define s (view el))
   (define h (full-height el))
@@ -898,25 +936,35 @@
   (define focused? (typing? el))
   (define sel-look (element-look el 'selection))
   (define sel (look-ref sel-look 'background))
-  ;; of a selection of many ranges, those in view: a state for each, with the row its caret is in
-  (define top (if (pair? rows) (flow-row-start (caar rows)) 0))
-  (define bottom (if (pair? rows) (flow-row-end (car (last rows))) 0))
+  ;; of a selection of many ranges, those in view: a state for each, with the place its caret is in
+  (define lines (lines-in-view el f))
+  (define top (if (pair? lines) (flow-row-start (seen-line (car lines))) 0))
+  (define bottom (if (pair? lines) (flow-row-end (seen-line (last lines))) 0))
   (define ranges
     (for/list ([q (in-list (view-singles s))] #:when (and (<= (view-selection-from q) bottom) (>= (view-selection-to q) top)))
-      (cons q (flow-row-at f (text-view-state-caret q) (text-view-state-affinity q)))))
+      (cons q (flow-place-at f (text-view-state-caret q) (text-view-state-affinity q)))))
+  ;; where the selection is whole cells of a table, where each of them starts: they are filled, and have no caret
+  (define whole-cells (and (text-view-state-corners s) (for/hasheqv ([r (in-list (ranges-of s))]) (values (sel-range-from r) #t))))
   (hash-remove! (element-data el) 'caret-rect)
   (define drop-at (let ([at (ref el 'drop-at)]) (and at (<= (car at) (rope-length (text-flow-text f))) at)))
-  (define drop-row (and drop-at (flow-row-at f (car drop-at) (cdr drop-at))))
-  ;; row-y: the row's top; y and rh: its line's top and height
-  (define (paint-row r row-y)
+  (define drop-place (and drop-at (flow-place-at f (car drop-at) (cdr drop-at))))
+  (define (at-place? place r p) (and place (eq? (flow-place-line place) r) (eq? (flow-place-row place) (flow-place-row p))))
+  ;; p: a line's place; left: where its left end is; row-y: its top, with the space above it. y and rh: its line's top and height
+  (define (paint-line p left row-y)
+    (define r (flow-place-line p))
+    (define cell (flow-place-cell p))
+    (define x (+ left (flow-place-x p)))
     (define y (+ row-y (flow-row-space-before r))) (define rh (flow-row-line-height r))
-    (define spans (for*/list ([q+row (in-list ranges)] [q (in-value (car q+row))]
-                              #:when (and (< (view-selection-from q) (view-selection-to q))
+    (define spans (for*/list ([q+place (in-list ranges)] [q (in-value (car q+place))]
+                              #:when (and (not (and cell whole-cells)) (< (view-selection-from q) (view-selection-to q))
                                           (<= (view-selection-from q) (flow-row-end r)) (> (view-selection-to q) (flow-row-start r))))
                     (cons (view-selection-from q) (view-selection-to q))))
     (define line-ground (text-style-background (row-look-style (flow-row-look r))))
-    (when line-ground (fill-rect! g (flow-color f line-ground) 0 y w rh))
-    (when (pair? (property el 'gutter)) (paint-gutter el g f r row-y))
+    (when line-ground
+      (define-values (from width) (if cell (cell-room (flow-place-row p) cell left) (values 0 w)))
+      (fill-rect! g (flow-color f line-ground) from y width rh))
+    ;; beside a table's row the gutter has the marks of its first column
+    (when (and (pair? (property el 'gutter)) (not (and cell (> (text-table-cell-column cell) 0)))) (paint-gutter el g f r row-y))
     (call-with-clip g (- tx 2) 0 (+ tw 4 (pad-x el)) h
       (lambda ()
         (draw-flow-row! g f r x row-y
@@ -935,14 +983,24 @@
             (define at (flow-shown-bounds b))
             (when (for/or ([sp (in-list covered)]) (<= (car sp) (+ (rect-x at) 0.5) (+ (car sp) (cdr sp))))
               (fill-rect! g tint (+ x (rect-x at)) (+ row-y (rect-y at)) (rect-w at) (rect-h at)))))
-        (when (eq? r drop-row)
+        (when (at-place? drop-place r p)
           (fill-rect! g (look-ref look 'foreground) (floor (+ x (flow-caret-x f r (car drop-at) (cdr drop-at)))) (+ y 1) 1 (- rh 2)))
-        (for ([q+row (in-list ranges)] #:when (eq? r (cdr q+row)))
-          (define q (car q+row)) (define caret (text-view-state-caret q))
+        (for ([q+place (in-list ranges)] #:when (at-place? (cdr q+place) r p))
+          (define q (car q+place)) (define caret (text-view-state-caret q))
           (define cx (floor (+ x (flow-caret-x f r caret (text-view-state-affinity q)))))
           ;; the main one is where the input method's window goes
           (when (= caret (text-view-state-caret s)) (put! el 'caret-rect (rect cx y 1 rh)))
-          (when (and focused? (= caret (text-view-state-anchor q))) (fill-rect! g (look-ref look 'foreground) cx (+ y 1) 1 (- rh 2)))))))
+          (when (and focused? (not whole-cells) (= caret (text-view-state-anchor q))) (fill-rect! g (look-ref look 'foreground) cx (+ y 1) 1 (- rh 2)))))))
+  ;; A table's row is cut at its edges, where a merged cell goes on in the next.
+  (define (paint-table-row r row-y)
+    (define rh (flow-row-height r))
+    (call-with-clip g (- tx 2) 0 (+ tw 4 (pad-x el)) h
+      (lambda ()
+        (draw-flow-cells! g f r x row-y #:line (look-ref (element-look el 'table-line) 'border #f)
+          #:over (lambda (cell b)
+                   (when (and whole-cells (hash-ref whole-cells (text-table-cell-from cell) #f))
+                     (draw-look! g (rect-x b) (rect-y b) (rect-w b) (rect-h b) sel-look (fill-ground #f)))))))
+    (for ([p (in-list (flow-row-places f r))]) (paint-line p x (+ row-y (flow-place-y p)))))
   (define edge (if (boxed? el) 1 0))
   (when (boxed? el)
     (draw-box! g 0 0 w h look)
@@ -953,10 +1011,20 @@
       ;; each row in a clip of its own, so that a key repaints the rows it changed (#:damage-differences?). The clip
       ;; leaves room for letters that reach out of their row, as stacked accents do
       (for ([r+y (in-list rows)])
-        (define r (car r+y)) (define y (line-top r+y)) (define rh (flow-row-line-height r))
-        (define spill (ceiling (/ rh 2)))
-        (call-with-clip g 0 (floor (- y spill)) w (ceiling (+ rh spill spill 1)) (lambda () (paint-row r (cdr r+y)))))
+        (define r (car r+y)) (define row-y (cdr r+y))
+        (cond
+          [(flow-line? r)
+           (define y (+ row-y (flow-row-space-before r))) (define rh (flow-row-line-height r))
+           (define spill (ceiling (/ rh 2)))
+           (call-with-clip g 0 (floor (- y spill)) w (ceiling (+ rh spill spill 1))
+             (lambda () (for ([p (in-list (flow-row-places f r))]) (paint-line p x row-y))))]
+          [else (call-with-clip g 0 row-y w (flow-row-height r) (lambda () (paint-table-row r row-y)))]))
       (paint-bar el g f rows w h))))
+
+;; Where a cell's part of a row starts, and how wide it is, with the row's left end at x.
+(define (cell-room row cell x)
+  (define b (for/first ([c (in-list (flow-row-cells row))] #:when (eq? (flow-cell-cell c) cell)) (flow-cell-bounds c)))
+  (values (+ x (rect-x b)) (rect-w b)))
 
 (define (paint-gutter el g f r y)
   (when (flow-row-first? r)
@@ -1123,12 +1191,13 @@
      (cond
        [(or (> at (rope-length (text-flow-text f))) (inside-unit? f at)) #f]
        [else
-        (define row (flow-row-at f at affinity))
-        (define r+y (assq row (rows-in-view el f)))
+        (define place (flow-place-at f at affinity))
+        (define r+y (assq (flow-place-row place) (rows-in-view el f)))
+        (define l (and r+y (seen place (cdr r+y))))
         (define-values (tx _w) (text-column el))
         (define x (- tx (text-view-state-scroll-x (or drawn (view el)))))
-        (and r+y (line-in-view? el r+y)
-             (rect (floor (+ x (flow-caret-x f row at affinity))) (line-top r+y) 1 (flow-row-line-height row)))])]))
+        (and l (line-in-view? el l)
+             (rect (floor (+ x (caret-x f place at affinity))) (line-top l) 1 (flow-row-line-height (seen-line l))))])]))
 (define (text-view-range-rects el from to)
   (text-view-document el)
   (define n (editor-state-length (text-view-document el)))
@@ -1158,13 +1227,13 @@
   (define-values (f drawn) (shown el))
   (define-values (tx _w) (text-column el))
   (define x (- tx (text-view-state-scroll-x (or drawn (view el)))))
-  (define rows (filter (lambda (r+y) (line-in-view? el r+y)) (rows-in-view el f)))
-  (define (at r+y left width) (rect (+ x left) (line-top r+y) width (flow-row-line-height (car r+y))))
+  (define lines (filter (lambda (l) (line-in-view? el l)) (lines-in-view el f)))
+  (define (at l left width) (rect (+ x (flow-place-x (seen-place l)) left) (line-top l) width (flow-row-line-height (seen-line l))))
   (cond
     [(< from to)
-     (for*/list ([r+y (in-list rows)] [s (in-list (flow-spans f (car r+y) from to))]) (at r+y (car s) (cdr s)))]
-    [(for/last ([r+y (in-list rows)] #:when (<= (flow-row-start (car r+y)) from (flow-row-end (car r+y)))) r+y)
-     => (lambda (r+y) (list (at r+y (flow-caret-x f (car r+y) from) 0)))]
+     (for*/list ([l (in-list lines)] [s (in-list (flow-spans f (seen-line l) from to))]) (at l (car s) (cdr s)))]
+    [(for/last ([l (in-list lines)] #:when (<= (flow-row-start (seen-line l)) from (flow-row-end (seen-line l)))) l)
+     => (lambda (l) (list (at l (flow-caret-x f (seen-line l) from) 0)))]
     [else '()]))
 
 ;; Three things make up the text as assistive technology has it. The runs, caret and selection are of the document. What
@@ -1175,6 +1244,7 @@
   (define seen (make-hash))
   (append
    (selections-node el)
+   (table-nodes el)
    (for*/list ([s (in-list (shown-in-view el))]
                [c (in-value (flow-shown-content s))]
                [name (in-value (cond [(string? c) (string-trim c)] [(inline-image? c) (inline-image-description c)] [else ""]))]
@@ -1184,11 +1254,61 @@
      (hash-set! seen (cons role name) (add1 n))
      (vnode (list role name n) role name #:bounds (flow-shown-bounds s)
             #:text-range (cons (flow-shown-from s) (flow-shown-to s))))))
+;; Each table in view, with the rows and cells of it that are: they say where one is, and the text in them is the view's
+;; own, whose places they give. A row and a column are counted in the whole table. That a cell is merged is not said: there
+;; is nothing in a node for it.
+(define (table-nodes el)
+  (define f (flow-of el))
+  (define s (view el))
+  (define-values (tx _w) (text-column el))
+  (define x (- tx (text-view-state-scroll-x s)))
+  (define t (editor-state-text (text-view-document el)))
+  (define selected (if (text-view-state-corners s) (for/hasheqv ([r (in-list (ranges-of s))]) (values (sel-range-from r) #t)) (hasheqv)))
+  (define rows (filter (lambda (r+y) (flow-row-table (car r+y))) (rows-in-view el f)))
+  (for/list ([of-table (in-list (group-by (lambda (r+y) (flow-row-table (car r+y))) rows eq?))])
+    (define table (flow-row-table (caar of-table)))
+    (define row-nodes
+      (for/list ([r+y (in-list of-table)])
+        (define r (car r+y)) (define y (cdr r+y))
+        (define cells (flow-row-cells r))
+        (define index (flow-row-index r))
+        (vnode (list 'table-row (flow-row-start r)) 'row #f #:row-index index
+               #:bounds (rect x y (flow-row-right r) (flow-row-height r))
+               #:children
+               (for/list ([c (in-list cells)]
+                          ;; one that goes on from a row above is told of there, or in the first row in view
+                          #:when (or (= index (text-table-cell-row (flow-cell-cell c))) (eq? r+y (car of-table))))
+                 (define cell (flow-cell-cell c))
+                 (define from (text-table-cell-from cell)) (define to (min (rope-length t) (text-table-cell-to cell)))
+                 (define (text) (if (<= from to) (rope-ref-string t from to) ""))
+                 (vnode (list 'table-cell from (text-table-cell-column cell)) 'cell (text) #:bounds (rect-translate (flow-cell-bounds c) x y)
+                        #:row-index index #:column-index (text-table-cell-column cell) #:text-range (cons from (max from to))
+                        #:states (if (hash-ref selected from #f) '(selected) '()) #:text text
+                        #:actions (hasheq 'select (lambda (_arg) (text-view-select! el from to))))))))
+    (vnode (list 'table (text-table-from table)) 'grid (word 'table) #:children row-nodes
+           #:value (format "~a × ~a" (length (text-table-rows table)) (text-table-column-count table))
+           #:bounds (for/fold ([b (virtual-bounds (car of-table) x)]) ([r+y (in-list (cdr of-table))]) (rect-union b (virtual-bounds r+y x))))))
+(define (virtual-bounds r+y x) (rect x (cdr r+y) (flow-row-right (car r+y)) (flow-row-height (car r+y))))
 ;; A text has one selection for a screen reader, the main one. That there are more is said, whenever their number changes.
 (define (selections-node el)
   (define n (length (ranges-of (text-view-state-of el))))
   (if (> n 1) (list (vnode 'selections 'label (word 'selections n) #:live 'polite)) '()))
 
+;; Where the run of a line ends: after its line break, if it has one. Runs follow one another, so in a table the last line of a
+;; cell has the breaks up to the next line too, which end a row and are covered cells'.
+(define (run-end f l next)
+  (define r (seen-line l))
+  (define end (flow-row-end r))
+  (define t (text-flow-text f))
+  (cond
+    [(not (flow-row-last? r)) end]
+    [(flow-place-cell (seen-place l))
+     (cond [(and next (flow-place-cell (seen-place next)) (not (regexp-match? #rx"[^\r\n]" (rope-ref-string t end (flow-row-start (seen-line next))))))
+            (flow-row-start (seen-line next))]
+           [else (define line (rope-offset->line t end))
+                 (if (< line (rope-line-count t)) (rope-line->offset t (add1 line)) end)])]
+    [(flow-row-after f r) => flow-row-start]
+    [else end]))
 ;; The rows in view are its runs, with places counted in the whole text; the text itself is read only when asked for.
 (define (text-view-semantics el)
   (define d (text-view-document el)) (define t (editor-state-text d))
@@ -1204,11 +1324,12 @@
      (define f (flow-of el))
      (define-values (tx _w) (text-column el))
      (define n (rope-length (text-flow-text f)))
-     (text-content (for/list ([r+y (in-list (rows-in-view el f))])
-                     (define r (car r+y)) (define a (flow-row-start r))
-                     (text-run a (rope-ref-string (text-flow-text f) a (let ([next (and (flow-row-last? r) (flow-row-after f r))]) (if next (flow-row-start next) (flow-row-end r))))
-                               (let ([left (flow-row-left r)])
-                                 (rect (+ tx left) (line-top r+y) (max 0 (- (flow-row-width r) left)) (flow-row-line-height r)))))
+     (define lines (lines-in-view el f))
+     (text-content (for/list ([l (in-list lines)] [next (in-list (append (if (pair? lines) (cdr lines) '()) '(#f)))])
+                     (define r (seen-line l)) (define a (flow-row-start r))
+                     (define left (flow-row-left r))
+                     (text-run a (rope-ref-string (text-flow-text f) a (run-end f l next))
+                               (rect (+ tx (flow-place-x (seen-place l)) left) (line-top l) (max 0 (- (flow-row-width r) left)) (flow-row-line-height r))))
                    (min n (text-view-state-anchor (view el))) (min n (text-view-state-caret (view el))) n))
    #:text-bounds (lambda (from to) (range-bounds el from to))
    #:actions
@@ -1219,7 +1340,7 @@
                               (text-view-select! el (inside (car p)) (inside (cdr p))))))))
 
 (define-element text-view
-  #:style-names (#:parts (selection scroll-bar))
+  #:style-names (#:parts (selection scroll-bar table-line))
   #:keeps '(document view)
   #:properties (append look-properties
                 (properties [document (text-document) arrange paint accessibility #:contract editor-state?]

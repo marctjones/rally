@@ -3,7 +3,7 @@
 ;; is an immutable value, a command is a function from where the view is to what comes next, and a keymap is a hash
 ;; from keys to commands. An element draws the state and applies what a command returns; tests need no element.
 ;;
-;;   (text-view-state top offset scroll-x selection affinity goal-x others preedit switched)
+;;   (text-view-state top offset scroll-x selection affinity goal-x others preedit switched corners)
 ;;       top, offset   the row at the top of the view, by a position in it, and how much of it is scrolled out
 ;;       scroll-x      how far unwrapped text is scrolled
 ;;       selection     the text package's: one range or several (rally #355), one of them the main one. A range is a fixed
@@ -15,6 +15,8 @@
 ;;       preedit       an input method's composition, or #f; it is at the main caret
 ;;       switched      the styles, 'bold or 'italic, that a command switched at the caret with nothing selected: what is typed
 ;;                     next has them if the text it follows has not, and the other way round, until the caret moves
+;;       corners       where the selection is whole cells of a table (rally #363), a range for each: (cons anchor head), the places
+;;                     it goes from and to, which Shift and a drag go on from; else #f. view-settle makes such a selection
 ;;   (text-view-state-anchor s) (text-view-state-caret s)   the main range's ends
 ;;
 ;;   a command: view-context -> a text-view-state (the caret moved), a transaction (the text changed),
@@ -26,6 +28,8 @@
 ;;                          pasted as plain text then goes on in the style of the text it follows, and the commands 'bold and
 ;;                          'italic have something to do (#343)
 ;;   (view-context-styles c)        the names of styled-text.rkt that all of what is selected has, or that what is typed next will have
+;;   (view-settle s flow)   s with each end of its selection where a caret can stand, and one from a cell into another as
+;;                          whole cells
 ;;   (at-each-caret move)   the command that does for every range of the selection what move, a command that gives a state,
 ;;                          does for one
 ;;   (styled-text->clip st)     what Copy puts on the clipboard: st as HTML, RTF and plain text (rally #380)
@@ -38,7 +42,7 @@
 ;;
 ;; A keymap's command is a name from text-commands or a procedure. Its keys, and each system's own keymap, are
 ;; keys.rkt's.
-(require racket/contract/base racket/list racket/string "input.rkt" (only-in "keys.rkt" keymap-lookup key/c key-spec/c) "text-lib.rkt" "text-flow.rkt" "text-layout.rkt"
+(require racket/contract/base racket/list racket/string "input.rkt" (only-in "keys.rkt" keymap-lookup key/c key-spec/c) "text-lib.rkt" "text-flow.rkt" "text-layout.rkt" "private/rich-text.rkt"
          (only-in "clipboard.rkt" set-clipboard! clip clip? as-html as-rtf as-text))
 (define position/c exact-nonnegative-integer?)
 (define text/c (or/c string? styled-text?))
@@ -48,7 +52,8 @@
 (provide
  (contract-out
   [struct text-view-state ([top position/c] [offset (>=/c 0)] [scroll-x (>=/c 0)] [selection selection?]
-                           [affinity affinity/c] [goal-x (or/c #f real?)] [others others/c] [preedit (or/c #f preedit?)] [switched (listof symbol?)])]
+                           [affinity affinity/c] [goal-x (or/c #f real?)] [others others/c] [preedit (or/c #f preedit?)] [switched (listof symbol?)]
+                           [corners (or/c #f (cons/c position/c position/c))])]
   [text-view-state-anchor (-> text-view-state? position/c)]
   [text-view-state-caret (-> text-view-state? position/c)]
   [struct preedit ([text string?] [start position/c] [length position/c])]
@@ -63,6 +68,7 @@
   [view-singles (-> text-view-state? (listof text-view-state?))]
   [view-composing (-> text-view-state? position/c text-view-state?)]
   [at-each-caret (-> (-> view-context? text-view-state?) (-> view-context? text-view-state?))]
+  [view-settle (-> text-view-state? text-flow? text-view-state?)]
   [view-map (-> text-view-state? changes? text-view-state?)]
   [view-replace (->* (view-context? text/c) (#:from position/c #:to position/c #:event symbol?) transaction?)]
   [view-paste (-> view-context? text/c transaction?)]
@@ -89,10 +95,10 @@
 (define text-keymap/c keymap/c)
 
 (struct preedit (text start length) #:transparent)
-(struct text-view-state (top offset scroll-x selection affinity goal-x others preedit switched) #:transparent)
+(struct text-view-state (top offset scroll-x selection affinity goal-x others preedit switched corners) #:transparent)
 (struct view-context (document state flow page extend? time styled?))
 (define no-others (hasheqv))
-(define initial-text-view-state (text-view-state 0 0 0 (selection-cursor 0) 'after #f no-others #f '()))
+(define initial-text-view-state (text-view-state 0 0 0 (selection-cursor 0) 'after #f no-others #f '() #f))
 
 (define (main-range s) (selection-main (text-view-state-selection s)))
 (define (text-view-state-anchor s) (sel-range-anchor (main-range s)))
@@ -104,12 +110,13 @@
 ;; The state with one range, the main one with its caret moved.
 (define (view-move s pos [affinity 'after] #:extend? [extend? #f] #:goal-x [goal-x #f])
   (struct-copy text-view-state s [selection (selection-single (if extend? (text-view-state-anchor s) pos) pos)]
-               [affinity affinity] [goal-x goal-x] [others no-others] [switched '()]))
+               [affinity affinity] [goal-x goal-x] [others no-others] [switched '()] [corners #f]))
 
 ;; The state after the text changed under it: every position moves with its character.
 (define (view-map s c)
   (define (to p side) (changes-map-pos c (min p (changes-length c)) #:side side))
   (struct-copy text-view-state s [top (to (text-view-state-top s) 'before)] [goal-x #f] [others no-others] [switched '()]
+               [corners (let ([at (text-view-state-corners s)]) (and at (cons (to (car at) 'before) (to (cdr at) 'before))))]
                [selection (selection-update (text-view-state-selection s)
                                             (lambda (r _i) (sel-range (to (sel-range-anchor r) 'before) (to (sel-range-head r) 'before))))]))
 
@@ -119,7 +126,7 @@
 ;; The state with these ranges selected, the main one at that index.
 (define (view-ranges s ranges main [affinity 'before] [others no-others])
   (struct-copy text-view-state s [selection (make-selection ranges main)] [affinity affinity] [goal-x #f] [others others]
-               [switched '()]))
+               [switched '()] [corners #f]))
 ;; For each range, in the text's order, the state as it would be with that range alone.
 (define (view-singles s)
   (cond
@@ -130,12 +137,12 @@
                          (cons (text-view-state-affinity s) (text-view-state-goal-x s))
                          (hash-ref (text-view-state-others s) (sel-range-head r) (lambda () (cons (text-view-state-affinity s) #f)))))
        (struct-copy text-view-state s [selection (selection-single (sel-range-anchor r) (sel-range-head r))]
-                    [affinity (car place)] [goal-x (cdr place)] [others no-others]))]
+                    [affinity (car place)] [goal-x (cdr place)] [others no-others] [corners #f]))]
     [else (list s)]))
 ;; One state of several with a range each, the main one at that index. It is scrolled as the main one is.
 (define (joined singles main)
   (define m (list-ref singles main))
-  (struct-copy text-view-state m [selection (make-selection (map main-range singles) main)]
+  (struct-copy text-view-state m [selection (make-selection (map main-range singles) main)] [corners #f]
                [others (for/hasheqv ([q (in-list singles)] #:unless (eq? q m))
                          (values (text-view-state-caret q) (cons (text-view-state-affinity q) (text-view-state-goal-x q))))]))
 (define (view-each s f)
@@ -144,11 +151,52 @@
       (f s)))
 (define (with-state c s) (struct-copy view-context c [state s]))
 (define ((at-each-caret move) c)
-  (view-each (view-context-state c) (lambda (s) (move (with-state c s)))))
+  (view-each (uncornered (view-context-state c)) (lambda (s) (move (with-state c s)))))
 ;; The state as it is drawn while an input method composes, with the main caret at pos.
 (define (view-composing s pos)
   (define sel (text-view-state-selection s))
   (view-ranges s (list-set (selection-ranges sel) (selection-main-index sel) (sel-range pos pos)) (selection-main-index sel)))
+
+;; ---- whole cells (#363) ---------------------------------------------------------------------------
+
+;; Each end of the selection where a caret can stand (flow-stop). One range from a cell of a table into another is then a
+;; range for each cell of the rectangle between them, the head's cell the main one. A range with an end outside the table
+;; stays a range of text. A text with no table is as it was.
+(define (view-settle s f)
+  (define (stop p) (flow-stop f (min p (rope-length (text-flow-text f))) 'forward))
+  (define sel (text-view-state-selection s))
+  (define settled? (for/and ([r (in-list (selection-ranges sel))]) (and (= (stop (sel-range-anchor r)) (sel-range-anchor r)) (= (stop (sel-range-head r)) (sel-range-head r)))))
+  (define at (if settled? s
+                 (struct-copy text-view-state s [corners #f] [others no-others]
+                              [selection (selection-update sel (lambda (r _i) (sel-range (stop (sel-range-anchor r)) (stop (sel-range-head r)))))])))
+  (cond
+    [(or (several? at) (not (selected? at))) at]
+    [else
+     (define anchor (text-view-state-anchor at)) (define head (text-view-state-caret at))
+     (define t (flow-table-at f anchor))
+     (define-values (a b) (values (and t (text-table-cell-at t anchor)) (and t (text-table-cell-at t head))))
+     (cond
+       [(and a b (not (eq? a b)))
+        (define cells (text-table-cells-between t a b))
+        (struct-copy text-view-state
+                     (view-ranges at (for/list ([c (in-list cells)]) (sel-range (text-table-cell-from c) (text-table-cell-to c)))
+                                  (index-where cells (lambda (c) (eq? c b))))
+                     [goal-x (text-view-state-goal-x at)] [corners (cons anchor head)])]
+       [else at])]))
+;; Whole cells as the one range they were made from, for a command that moves the caret or an end of the selection.
+(define (uncornered s)
+  (define at (text-view-state-corners s))
+  (if at
+      (view-move (view-move s (car at)) (cdr at) (text-view-state-affinity s) #:extend? #t #:goal-x (text-view-state-goal-x s))
+      s))
+;; pos, or as far towards it as an edit from the caret goes: not out of the cell the caret is in, nor into a table.
+(define (edit-end f caret pos)
+  (define cell (flow-cell-range f caret))
+  (define t (flow-table-at f pos))
+  (cond [cell (max (car cell) (min pos (cdr cell)))]
+        [(not t) pos]
+        [(> pos caret) (text-table-from t)]
+        [else caret]))
 
 ;; ---- scrolling ------------------------------------------------------------------------------------
 
@@ -217,13 +265,18 @@
 ;; Scrolls as little as shows the caret whole in a view h tall, and w wide when the text is not wrapped. When it has to
 ;; scroll, the space above or below the caret's line comes into view too, as far as there is room beside the line.
 (define (view-reveal s0 f h w)
-  (define r (flow-row-at f (text-view-state-caret s0) (text-view-state-affinity s0)))
+  (define place (flow-place-at f (text-view-state-caret s0) (text-view-state-affinity s0)))
+  (define r (flow-place-row place)) (define line (flow-place-line place))
   (define s (let ([top (flow-top-row f (min (text-view-state-top s0) (rope-length (text-flow-text f))))])
               (at-top s0 f top (if (flow-row-after f top) (text-view-state-offset s0) (min (text-view-state-offset s0) (flow-row-height top))))))
   (define top (flow-top-row f (text-view-state-top s)))
   (define start (flow-row-start r))
-  (define line-top (flow-row-space-before r)) (define line-bottom (+ line-top (flow-row-line-height r)))
-  (define (from-above) (at-top s f r (max 0 (min line-top (- line-bottom h)))))
+  (define line-top (+ (flow-place-y place) (flow-row-space-before line))) (define line-bottom (+ line-top (flow-row-line-height line)))
+  ;; where what belongs to the line starts and ends in its row: in a table's row, the line and a little around it
+  (define around (if (flow-place-cell place) 8 0))
+  (define from (max 0 (- (flow-place-y place) around)))
+  (define end (min (flow-row-height r) (+ (flow-place-y place) (flow-row-height line) around)))
+  (define (from-above) (at-top s f r (max from (min line-top (- line-bottom h)))))
   (define down
     (cond
       [(< start (flow-row-start top)) (from-above)]
@@ -236,10 +289,10 @@
                  [else (define n (flow-row-after f q)) (and n (loop n (+ y (flow-row-height q))))])))
        (cond [(and y (< (+ y line-top) 0)) (from-above)]
              [(and y (<= (+ y line-bottom) h)) s]
-             [else (define-values (q off) (back f r (max (- line-bottom h) (min line-top (- (flow-row-height r) h)))))
+             [else (define-values (q off) (back f r (max (- line-bottom h) (min line-top (- end h)))))
                    (at-top s f q (max 0 off))])]))
   (cond
-    [w (define x (flow-caret-x f r (text-view-state-caret s) (text-view-state-affinity s)))
+    [w (define x (place-caret-x f place (text-view-state-caret s) (text-view-state-affinity s)))
        (define now (text-view-state-scroll-x down))
        (struct-copy text-view-state down [scroll-x (max 0 (cond [(< x now) (- x (min x 24))] [(> x (- w 2)) (max now (+ (- x w) 24))] [else now]))])]
     [else (struct-copy text-view-state down [scroll-x 0])]))
@@ -304,7 +357,7 @@
 (define ((arrow dir) c)
   (define s (view-context-state c)) (define f (view-context-flow c))
   (define caret (text-view-state-caret s))
-  (define rtl? (flow-row-rtl? (flow-row-at f caret (text-view-state-affinity s))))
+  (define rtl? (flow-row-rtl? (flow-place-line (flow-place-at f caret (text-view-state-affinity s)))))
   (define forward? (eq? (eq? dir 'right) (not rtl?)))
   (cond
     ;; from a selection the caret goes to the end of it on that side
@@ -319,17 +372,21 @@
 (define ((rows-by count) c)
   (define s (view-context-state c)) (define f (view-context-flow c))
   (define n (count c))
-  (define r0 (flow-row-at f (text-view-state-caret s) (text-view-state-affinity s)))
-  (define x (or (text-view-state-goal-x s) (flow-caret-x f r0 (text-view-state-caret s) (text-view-state-affinity s))))
-  (define-values (r gone)
-    (for/fold ([r r0] [gone 0]) ([_ (in-range (abs n))])
-      (define q (if (> n 0) (flow-row-after f r) (flow-row-before f r)))
-      (if q (values q (add1 gone)) (values r gone))))
+  (define p0 (flow-place-at f (text-view-state-caret s) (text-view-state-affinity s)))
+  (define x (or (text-view-state-goal-x s) (place-caret-x f p0 (text-view-state-caret s) (text-view-state-affinity s))))
+  (define-values (p gone)
+    (for/fold ([p p0] [gone 0]) ([_ (in-range (abs n))])
+      (define q (flow-place-beside f p x (if (> n 0) 'down 'up)))
+      (if q (values q (add1 gone)) (values p gone))))
   (cond
     ;; past the first or the last row: to the text's end on that side
     [(= gone 0) (to c (if (> n 0) (rope-length (text-of c)) 0) (if (> n 0) 'before 'after) #:goal-x x)]
-    [else (define-values (p side) (flow-hit f r x)) (to c p side #:goal-x x)]))
-(define (row-now c) (flow-row-at (view-context-flow c) (text-view-state-caret (view-context-state c)) (text-view-state-affinity (view-context-state c))))
+    [else (define-values (pos side) (place-hit f p x)) (to c pos side #:goal-x x)]))
+;; The caret's x in a place, and the position nearest an x there, both counted from the left end of the place's row.
+(define (place-caret-x f p pos affinity) (+ (flow-place-x p) (flow-caret-x f (flow-place-line p) pos affinity)))
+(define (place-hit f p x) (flow-hit f (flow-place-line p) (- x (flow-place-x p))))
+(define (row-now c)
+  (flow-place-line (flow-place-at (view-context-flow c) (text-view-state-caret (view-context-state c)) (text-view-state-affinity (view-context-state c)))))
 (define (row-start c) (to c (flow-row-start (row-now c)) 'after))
 (define (row-end c) (to c (flow-row-end (row-now c)) 'before))
 (define (select-all c) (view-move (view-move (view-context-state c) 0) (rope-length (text-of c)) 'before #:extend? #t))
@@ -347,12 +404,12 @@
   (define s (view-context-state c)) (define f (view-context-flow c))
   (define singles (view-singles s))
   (define edge (if (eq? way 'above) (first singles) (last singles)))
-  (define r0 (flow-row-at f (text-view-state-caret edge) (text-view-state-affinity edge)))
-  (define r (if (eq? way 'above) (flow-row-before f r0) (flow-row-after f r0)))
+  (define p0 (flow-place-at f (text-view-state-caret edge) (text-view-state-affinity edge)))
+  (define x (or (text-view-state-goal-x edge) (place-caret-x f p0 (text-view-state-caret edge) (text-view-state-affinity edge))))
+  (define p (flow-place-beside f p0 x (if (eq? way 'above) 'up 'down)))
   (cond
-    [r (define x (or (text-view-state-goal-x edge) (flow-caret-x f r0 (text-view-state-caret edge) (text-view-state-affinity edge))))
-       (define-values (p side) (flow-hit f r x))
-       (add-range s (sel-range p p) side x)]
+    [p (define-values (pos side) (place-hit f p x))
+       (add-range s (sel-range pos pos) side x)]
     [else #t]))
 (define (select-word s t)
   (define-values (from to) (word-range t (text-view-state-caret s)))
@@ -399,9 +456,19 @@
 ;; range of the selection, with a caret after each.
 (define (view-replace c text #:from [from #f] #:to [to #f] #:event [event 'typing])
   (define s (view-context-state c))
-  (if (or from to (not (several? s)))
-      (replace-one c text (or from (view-selection-from s)) (or to (view-selection-to s)) event)
-      (edit-each c (lambda (r _i) (list (sel-range-from r) (sel-range-to r) text)) event)))
+  (cond
+    [(or from to (not (several? s))) (replace-one c text (or from (view-selection-from s)) (or to (view-selection-to s)) event)]
+    [(text-view-state-corners s) (replace-cells c text event)]
+    [else (edit-each c (lambda (r _i) (list (sel-range-from r) (sel-range-to r) text)) event)]))
+;; Whole cells are emptied, and text goes into the first, with the caret after it.
+(define (replace-cells c text event)
+  (define ranges (sort (selection-ranges (text-view-state-selection (view-context-state c))) < #:key sel-range-from))
+  (define at (sel-range-from (car ranges)))
+  (define in (in-style c text at (sel-range-to (car ranges)) event))
+  (make-transaction (with-view-selection c)
+                    #:changes (for/list ([r (in-list ranges)] [i (in-naturals)]) (list (sel-range-from r) (sel-range-to r) (if (= i 0) (string-of in) "")))
+                    #:selection (selection-cursor (+ at (string-length (string-of in))))
+                    #:effects (effects-of in at) #:annotations (signed c event)))
 ;; One edit for each range, all of them one transaction, so that Undo takes them back in one step and brings back every
 ;; range. f: a range and its index -> (list from to text), or #f for a range that only moves with the text.
 (define (edit-each c f event)
@@ -457,7 +524,7 @@
 ;; it at each.
 (define (view-paste c text)
   (define n (selection-count (text-view-state-selection (view-context-state c))))
-  (define lines (and (> n 1) (list->vector (lines-of text))))
+  (define lines (and (> n 1) (not (text-view-state-corners (view-context-state c))) (list->vector (lines-of text))))
   (if (and lines (= (vector-length lines) n))
       (edit-each c (lambda (r i) (list (sel-range-from r) (sel-range-to r) (vector-ref lines i))) 'paste)
       (view-replace c text #:event 'paste)))
@@ -485,8 +552,10 @@
 
 (define ((delete-to where event) c)
   (define singles (view-singles (view-context-state c)))
-  (delete-spans c (for/list ([s (in-list singles)]) (span-to-delete (with-state c s) where))
-                (if (andmap selected? singles) 'delete event)))
+  (if (text-view-state-corners (view-context-state c))
+      (replace-cells c "" 'delete)
+      (delete-spans c (for/list ([s (in-list singles)]) (span-to-delete (with-state c s) where))
+                    (if (andmap selected? singles) 'delete event))))
 ;; What goes for the one range of c: its text, or with nothing selected what is between the caret and where that says.
 (define (span-to-delete c where)
   (define s (view-context-state c))
@@ -494,7 +563,7 @@
   (cond
     [(selected? s) (span-of s)]
     [else
-     (define p (where c caret))
+     (define p (edit-end (view-context-flow c) caret (where c caret)))
      ;; what a fold hides beside the caret stays: only the character that shows goes
      (if (< p caret) (cons p (visible-end c p caret)) (cons (visible-start c caret p) p))]))
 (define (span-of s) (cons (view-selection-from s) (view-selection-to s)))
@@ -531,13 +600,42 @@
       (clip (as-html (lambda () (styled-text->html st))) (as-rtf (lambda () (styled-text->rtf st))) plain)))
 (define (cut c)
   (copy c)
-  (delete-spans c (map span-of (view-singles (view-context-state c))) 'cut))
+  (if (text-view-state-corners (view-context-state c))
+      (replace-cells c "" 'cut)
+      (delete-spans c (map span-of (view-singles (view-context-state c))) 'cut)))
 ;; the view asks for the clipboard's text, which the system may give only later (rally #61)
 (define (paste c) 'paste)
 ;; what it asks for has no styles of its own, and takes those there (#343)
 (define (paste-plain c) 'paste-plain)
 ;; the view asks its #:completions, which answers on a thread of its own (rally #352)
 (define (complete c) 'complete)
+
+;; ---- commands: tables (#363) -------------------------------------------------------------------------
+
+;; To the cell after the caret's, or before it, with its text selected; from the last one into a new row. Not for these
+;; outside a table, nor before its first cell, so that Tab and Shift-Tab leave the text there.
+(define ((cell-beside way) c)
+  (define s (uncornered (view-context-state c))) (define f (view-context-flow c))
+  (define caret (text-view-state-caret s))
+  (define t (flow-table-at f caret))
+  (define here (and t (text-table-cell-at t caret)))
+  (define cells (if here (append-map text-table-row-cells (text-table-rows t)) '()))
+  (define next (for/first ([cell (in-list cells)] [after (in-list (if (pair? cells) (cdr cells) '()))]
+                           #:when (eq? here (if (eq? way 'next) cell after)))
+                 (if (eq? way 'next) after cell)))
+  (cond
+    [next (view-move (view-move s (text-table-cell-from next)) (text-table-cell-to next) 'before #:extend? #t)]
+    [(and here (eq? way 'next))
+     (define last-row (text-table-cell-ref t (sub1 (length (text-table-rows t))) 0))   ; its first cell, for the caret to go below
+     (table-edit c (lambda (d) (insert-table-row d (text-table-cell-from last-row))) 'table-row)]
+    [else #f]))
+(define (paragraph-above-table c)
+  (table-edit c (lambda (d) (insert-paragraph-above-table d (text-view-state-caret (uncornered (view-context-state c))))) 'table-paragraph))
+;; What a command of the text package's gives for the document, as an edit of the person's; #f when it has nothing to do.
+(define (table-edit c command event)
+  (define d (with-view-selection c))
+  (define-values (change selection) (command (state-rich-text d)))
+  (rich-text-transaction d change selection #:annotations (signed c event)))
 
 ;; ---- commands: styles (#343) -----------------------------------------------------------------------
 
@@ -571,6 +669,7 @@
                                        (effect set-property-effect (list (car span) (cdr span) key #t))))
                        #:annotations (signed c 'style))]))
 
+(define ((of-one-range command) c) (command (with-state c (uncornered (view-context-state c)))))
 (define text-commands
   (hasheq
    'left (at-each-caret (arrow 'left)) 'right (at-each-caret (arrow 'right))
@@ -579,7 +678,7 @@
    'word-back (at-each-caret (lambda (c) (to c (word-back (text-of c) (text-view-state-caret (view-context-state c))))))
    'word-forward (at-each-caret (lambda (c) (to c (word-forward (text-of c) (text-view-state-caret (view-context-state c))) 'before)))
    'row-start (at-each-caret row-start) 'row-end (at-each-caret row-end)
-   'text-start (lambda (c) (to c 0)) 'text-end (lambda (c) (to c (rope-length (text-of c)) 'before))
+   'text-start (of-one-range (lambda (c) (to c 0))) 'text-end (of-one-range (lambda (c) (to c (rope-length (text-of c)) 'before)))
    'select-all select-all
    'caret-above (caret-beside 'above) 'caret-below (caret-beside 'below)
    'select-next-match select-next-match 'select-all-matches select-all-matches 'one-selection one-selection
@@ -590,6 +689,7 @@
    'delete-to-row-start (delete-to (lambda (c p) (flow-row-start (row-now c))) 'delete-word)
    'new-line (lambda (c) (view-replace c "\n" #:event 'new-line))
    'undo (move-history undo-transaction) 'redo (move-history redo-transaction)
+   'next-cell (cell-beside 'next) 'previous-cell (cell-beside 'previous) 'paragraph-above-table paragraph-above-table
    'copy copy 'cut cut 'paste paste 'paste-plain paste-plain 'complete complete
    'bold (switch-style 'bold) 'italic (switch-style 'italic)))
 
