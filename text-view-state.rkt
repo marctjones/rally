@@ -24,9 +24,10 @@
 ;;              'paste-plain (the same without its styles, where 'paste would bring them),
 ;;              'complete (ask the view's #:completions what could be typed here, and show it),
 ;;              #t (done, with nothing to change), or #f (not for this command: the key goes on)
-;;   (view-context document state flow page extend? time styled?)   styled?: the person may style the text. What is typed or
+;;   (view-context document state flow page extend? time styled? typed)   styled?: the person may style the text. What is typed or
 ;;                          pasted as plain text then goes on in the style of the text it follows, and the commands 'bold and
-;;                          'italic have something to do (#343)
+;;                          'italic have something to do (#343). typed: the names of a program's own properties that what is
+;;                          typed or pasted as plain text goes on with too, styled? or not (rally #363)
 ;;   (view-context-styles c)        the names of styled-text.rkt that all of what is selected has, or that what is typed next will have
 ;;   (view-settle s flow)   s with each end of its selection where a caret can stand, and one from a cell into another as
 ;;                          whole cells
@@ -60,7 +61,7 @@
   [text-view-state-caret (-> text-view-state? position/c)]
   [struct preedit ([text string?] [start position/c] [length position/c])]
   [struct view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
-                        [extend? boolean?] [time real?] [styled? boolean?])]
+                        [extend? boolean?] [time real?] [styled? boolean?] [typed list?])]
   [view-context-styles (-> view-context? (listof symbol?))]
   [initial-text-view-state text-view-state?]
   [view-selection-from (-> text-view-state? position/c)]
@@ -99,7 +100,7 @@
 
 (struct preedit (text start length) #:transparent)
 (struct text-view-state (top offset scroll-x selection affinity goal-x others preedit switched corners) #:transparent)
-(struct view-context (document state flow page extend? time styled?))
+(struct view-context (document state flow page extend? time styled? typed))
 (define no-others (hasheqv))
 (define initial-text-view-state (text-view-state 0 0 0 (selection-cursor 0) 'after #f no-others #f '() #f))
 
@@ -513,14 +514,18 @@
   (cond
     ;; tables do not go into a cell, nor start in the middle of a line
     [(and (styled-text? text) (rich? d)) (fit-styled-text (state-rich-text d) from text)]
-    [(and (view-context-styled? c) (string? text) (not (string=? text "")) (memq event '(typing new-line paste complete)))
+    [(and (or (view-context-styled? c) (pair? (view-context-typed c))) (string? text) (not (string=? text "")) (memq event '(typing new-line paste complete)))
      (define here (style-at c from to event))
      (define around (for/hash ([r (in-list (property-set-in (editor-state-properties (view-context-document c)) from to))]
-                               #:when (and (< (car r) from) (< to (cadr r)) (styled-text-property? (caddr r) (cadddr r))))
+                               #:when (and (< (car r) from) (< to (cadr r)) (goes-with-typing? c (caddr r) (cadddr r))))
                       (values (caddr r) (cadddr r))))
      (if (equal? here around) text
          (styled-text text (for/list ([(key value) (in-hash here)]) (list 0 (string-length text) key value))))]
     [else text]))
+;; Whether typed text has a property of the text that it follows.
+(define (goes-with-typing? c key value)
+  (or (and (view-context-styled? c) (styled-text-property? key value))
+      (and (member key (view-context-typed c)) #t)))
 ;; What text put in place of [from, to) has, a hash from style to value: what the first character it replaces has, else the
 ;; one before it, or at a line's start the one after; with the styles that are switched. A link ends where its text does,
 ;; and a new line after a heading is none.
@@ -538,8 +543,8 @@
       [(link) (for/or ([r (in-list (property-set-in ps from to))]) (and (eq? (caddr r) 'link) (< (car r) from) (< to (cadr r))))]
       [(heading) (not (eq? event 'new-line))]
       [else #t]))
-  (define kept (for/hash ([(key value) (in-hash there)] #:when (and (styled-text-property? key value) (goes-on? key))) (values key value)))
-  (for/fold ([h kept]) ([key (in-list (text-view-state-switched (view-context-state c)))])
+  (define kept (for/hash ([(key value) (in-hash there)] #:when (and (goes-with-typing? c key value) (goes-on? key))) (values key value)))
+  (for/fold ([h kept]) ([key (in-list (if (view-context-styled? c) (text-view-state-switched (view-context-state c)) '()))])
     (if (hash-has-key? h key) (hash-remove h key) (hash-set h key #t))))
 ;; The transaction that pastes text: a line to each range when there are as many of both, as copying them gave, else all of
 ;; it at each.

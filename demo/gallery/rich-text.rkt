@@ -9,16 +9,21 @@
 (define after-table "They hold until the end of March.\n")
 (define goods '(("Item" "For" "Price") ("Tea" "The office, each month" "30") ("Coffee" "The office, each month" "45") ("Together" "" "75")))
 
+;; A property of the program's own: who wrote a word in review. It is shown in a colour, and typed text goes on with it.
+(define (reviewed s)
+  (decoration-set (for/list ([r (in-list (property-set->list (editor-state-properties s)))] #:when (eq? (third r) 'reviewer))
+                    (style-range (first r) (second r) (text-style #:color 'accent)))))
 ;; d after what a command of rich text gives, which Undo does not take back: this is how the letter starts.
 (define (written d change)
   (define tr (rich-text-transaction d change #f #:annotations (list (cons add-to-history-annotation #f))))
   (if tr (apply-transaction d tr) d))
 (define (new-letter)
-  (define d0 (text-document (string-append before-table after-table) #:extensions (list (rich-text-extension))))
+  (define d0 (text-document (string-append before-table after-table) #:extensions (list (rich-text-extension) (decoration-provider 'reviewer reviewed))))
   (define (step d command . args) (define-values (change _selection) (apply command (state-rich-text d) args)) (written d change))
   (define d1 (written d0 (set-paragraph-attributes (state-rich-text d0) 0 0 (hash 'align 'center 'space-after 8))))
   (define at (string-length before-table))
-  (define d2 (step d1 insert-table at (table-text goods #:column-widths '(120 #f 90))))
+  (define d1* (written d1 (rich-text-change (changes-empty (editor-state-length d1)) (list (property-step (- at 8) (- at 2) 'reviewer "Ann")))))
+  (define d2 (step d1* insert-table at (table-text goods #:column-widths '(120 #f 90))))
   (define (cell d row column) (text-table-cell-ref (text-table-at (state-rich-text d) at) row column))
   ;; "Together" goes over two columns, and the first row has a ground of its own
   (define d3 (step d2 merge-table-cells (text-table-cell-from (cell d2 3 0)) (text-table-cell-from (cell d2 3 1))))
@@ -31,7 +36,7 @@
 (define (rich-text-view)
   (define document (signal (new-letter) #:equal? eq?))
   (define view
-    (text-view document #:key 'view #:name "Offer" #:grow 1 #:styled? #t #:on-change (lambda (d tr) (signal-set! document d))))
+    (text-view document #:key 'view #:name "Offer" #:grow 1 #:styled? #t #:typed-properties '(reviewer) #:on-change (lambda (d tr) (signal-set! document d))))
   ;; command: a rich text and the first and the last place selected -> a change and a selection
   (define (run! command)
     (define ranges (selection-ranges (text-view-state-selection (text-view-state-of view))))
@@ -78,7 +83,7 @@
 
 (define rich-text-page
   (page 'rich-text "Rich text" #:icon 'document
-        #:about "A letter with a table in it. Type in the cells, add and take out rows and columns, merge cells and split them again."
+        #:about "A letter with a table in it. A word in the accent color was written in review, and so is what is typed after it. Type in the cells, add and take out rows and columns, merge cells and split them again."
         #:view rich-text-view
         #:checks
         (list
@@ -123,6 +128,12 @@
                   (expect "the rest" (cell-text el 3 2) "75")
                   (headless-key! hl #\z #:mods (list (shortcut-mod)))
                   (expect "Undo" (cell-text el 2 0) "Coffee")))
+         (check "typed text goes on with the program's own property"
+                (lambda (hl el)
+                  (define v (part el 'view))
+                  (define at (sub1 (cdr (first (regexp-match-positions #rx"prices:" (string-of el))))))
+                  (focus-on! hl v) (text-view-select! v at at) (type! hl "x")
+                  (expect "who wrote it" (hash-ref (property-set-at (editor-state-properties (text-view-document v)) at) 'reviewer #f) "Ann")))
          (check "a paragraph goes above the table"
                 (lambda (hl el)
                   (select-cells! hl el '(0 0) '(0 0))

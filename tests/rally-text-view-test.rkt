@@ -653,6 +653,18 @@
   (check-equal? (length (text-table-rows (text-table-at (state-rich-text (text-view-document el)) 0))) 1)
   (check-equal? (substring (doc-string el) 0 6) "x\ny\n\n\n"))
 
+(test-case "typed text goes on with the program's own properties that are named"
+  (define (after-typing typed #:styled? [styled? #f])
+    (define d0 (text-document "ab"))
+    (define d (apply-transaction d0 (make-transaction d0 #:effects (list (effect set-property-effect '(0 2 color "red")) (effect set-property-effect '(0 2 note 1))
+                                                                         (effect set-property-effect '(0 2 bold #t))))))
+    (define el (text-view d #:typed-properties typed #:styled? styled?)) (define hl (show el))
+    (text-view-select! el 2 2) (type! hl "c")
+    (property-set-at (editor-state-properties (text-view-document el)) 2))
+  (check-equal? (after-typing '()) (hash))
+  (check-equal? (after-typing '(color)) (hash 'color "red"))
+  (check-equal? (after-typing '(color) #:styled? #t) (hash 'color "red" 'bold #t)))
+
 (test-case "Shift goes on from the cell where the selection started"
   (define el (table-view)) (define hl (show el))
   (define at (cdr (cell-range el 0 0)))

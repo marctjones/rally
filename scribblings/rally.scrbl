@@ -2805,6 +2805,10 @@ Text typed after a bold word is bold. Option-Shift-Command-V, or Ctrl-Shift-V, p
 there. The view's own menu has all three. They are the commands @racket['bold], @racket['italic] and @racket['paste-plain]:
 run them from a toolbar with @racket[text-view-run!].
 
+A program's own text properties cover the text they were put on. What is typed inside such a range is in it, and what is typed after
+it is not, but for those named in @racket[typed-properties]: typed text, and text pasted without a style, goes on with these as it does
+with bold, also in a view that is not @racket[styled?].
+
 A document with the paragraph attributes and tables of the text package's @tt{rich-text.rkt} is shown with them. Give
 @racket[text-document] that module's @tt{rich-text-extension} among its @racket[#:extensions]: it keeps a table whole through every
 edit. In a cell, Tab goes to the next one and Shift-Tab to the one before; Tab in the last cell adds a row, and elsewhere both leave the text.
@@ -3058,9 +3062,9 @@ when the clipboard gives it. The @racket['complete] command returns @racket['com
 its @racket[#:completions] (@secref["text-completion"]). No key is bound to it. The @racket['bold] and @racket['italic] commands
 give @racket[#f] in a view that is not @racket[styled?], so their keys are free for the program there.}
 @defstruct*[view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
-                          [extend? boolean?] [time real?] [styled? boolean?])
+                          [extend? boolean?] [time real?] [styled? boolean?] [typed list?])
                           #:omit-constructor]{What a command is given: the document, the view's state, the
-text as laid out, the rows in a page, whether to extend the selection, the event's time, and whether the view is @racket[styled?]. A command returns a
+text as laid out, the rows in a page, whether to extend the selection, the event's time, whether the view is @racket[styled?], and its @racket[#:typed-properties]. A command returns a
 @racket[text-view-state] (the caret moved), a transaction (the text changed), @racket[#t] (done, nothing to change), or
 @racket[#f] (not for this command, so the key goes on).}
 @defproc[(view-replace [c view-context?] [text (or/c string? styled-text?)] [#:from from exact-nonnegative-integer? _selection-start]

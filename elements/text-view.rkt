@@ -20,6 +20,9 @@
 ;;                       either way, and copied as HTML and RTF beside the text. The person styles it too: the commands
 ;;                       'bold, 'italic and 'paste-plain are in its menu, and what is typed goes on in the style of the text
 ;;                       it follows (#343)
+;;       #:typed-properties   the names of the program's own text properties, such as an author's colour, that typed text goes on
+;;                       with when the text it follows has them, as it does with bold (rally #363). '(), the default: typed
+;;                       text has such a property only inside a range of it
 ;;       #:change        the transaction that led to the document given with it, from the application (rally #391): the
 ;;                       view's places move by its edits, and its selection, if it has one, becomes the view's
 ;;       #:on-selection  (lambda (from to) ...) after the selection changes: the ends of its main range. Also when a command
@@ -272,7 +275,7 @@
   (define f (flow-of el))
   (define row (flow-row-line-height (flow-place-line (flow-place-at f (text-view-state-top (view el))))))
   ;; an edit starts where a caret can be, also after a program's edit moved this one
-  (view-context (text-view-document el) (settled el (view el)) f (max 1 (sub1 (exact-floor (/ (view-height el) (max 1 row))))) extend? time (property el 'styled?)))
+  (view-context (text-view-document el) (settled el (view el)) f (max 1 (sub1 (exact-floor (/ (view-height el) (max 1 row))))) extend? time (property el 'styled?) (property el 'typed-properties)))
 (define (text-view-styles el) (view-context-styles (context el)))
 
 ;; A new state, with the caret in sight unless only the scroll changed.
@@ -1353,6 +1356,7 @@
                             [gutter '() arrange paint #:contract (listof (cons/c symbol? (>/c 0)))]
                             [wrap? #t arrange paint #:contract boolean?] [lines #f measure #:contract (or/c #f exact-positive-integer?)] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
                             [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?] [styled? #f #:contract boolean?]
+                            [typed-properties '() #:contract list?]
                             [change #f #:contract (or/c #f transaction?)]
                             [on-change #f #:contract (or/c #f (takes/c (-> editor-state? transaction? any)))]
                             [on-selection #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? exact-nonnegative-integer? any)))]
