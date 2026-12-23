@@ -2,6 +2,30 @@
 
 Rally is in beta: names and behaviour may change from one version to the next. The newest version is first.
 
+## 0.8, beta (23 December 2026)
+
+Speed, measured; and Skia draws everything. An install brings the libraries Rally loads, built.
+
+- **Cairo is gone** (#386). Without Skia's library Rally does not start, and the error says so. `use-drawing-backend!`, `RALLY_DRAWING` and
+  the dependency on `draw-lib` went with it: [MIGRATION.md](MIGRATION.md) says what a program changes.
+- **Installing Rally brings its libraries** (#338, #90): Skia, and AccessKit on Linux and Windows; `rally-platform` brings SQLite. They are
+  those of [rally-native-0.8](https://github.com/marctjones/rally/releases/tag/rally-native-0.8), and nothing but Racket code is compiled.
+- **Measured** (#14, #26, #376), on one Mac with an M5, in a 1200x800 window at scale 2 that nobody saw: scrolling a list of 100,000 rows
+  takes 1.5 ms a frame (median) with the GPU and 2.1 ms without, and its memory follows what is shown, not the rows. [BENCHMARKS.md](BENCHMARKS.md)
+  has the figures, the same scenes in Avalonia, and what was not measured: 4K, battery use, Linux and Windows.
+- **A Mac window makes its accessibility tree when a client first asks for it** (#399). One change in a window of 10,000 boxes went from 21 ms to
+  0.5. Once a screen reader has asked, a change costs what it did.
+- **Slow work cannot freeze Racket when it is stopped** (#396). A program that starts parallel threads itself and shuts down their custodian
+  still can: that is in Racket 9.3.
+- **Screen readers on Linux and Windows get a text whole**, up to 200,000 characters, and where each character is (#307).
+- **`raco rally-bundle`** makes a `.deb` beside the Flatpak (#349), and an application says in a box what failed while it started (#398).
+- **Windows without Microsoft's C++ runtime**: Skia's library has it linked in (#398).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.8"`. To go to it from 0.7.1:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.8"`.
+
+What was run on this version is told here once it has run.
+
 ## 0.7.1, beta (22 December 2026)
 
 - Installing Rally ends without an error, and builds its manual. In 0.7 the manual named a module of `rally-platform`, a package of its
