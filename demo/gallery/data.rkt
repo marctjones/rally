@@ -314,7 +314,7 @@
           (data-grid #:grow 1 #:name "Books" #:source source #:column-width 160
                      #:on-edit (lambda (e) (change! put-text (cell-edit-range e) (cell-edit-text e)))
                      #:on-clear (lambda (range) (change! put-text range ""))
-                     #:on-column-move (lambda (first last before) (change! move-columns first last before))
+                     #:on-column-move (lambda (first last before) (change! move-columns first last before) #t)     ; #f would refuse the move
                      #:column-menu (lambda (c)
                                      (define title (title-at c))
                                      (list (action 'sort-column "Sort" #:run (lambda () (change! sort-by title)))
@@ -341,6 +341,7 @@
                   (headless-click! hl x y)
                   (headless-down! hl x y) (headless-move! hl (+ x 8) y) (headless-move! hl to y) (headless-up! hl to y) (headless-frame! hl)
                   (expect "the order" (said el 'count) "4 books, by Author, Title, Year")
+                  (expect "still selected" (cdr (grid-view-active-cell g)) 1)
                   (expect "the cells went with it" (grid-source-cell (property g 'source) 0 1) "Persuasion")))
          (check "a right click on a heading has a menu, whose Sort sorts by that column"
                 (lambda (hl el)

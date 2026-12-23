@@ -84,7 +84,9 @@
                (dock-side 'bottom (dock-tabs '(messages search)) #:size 110)))
 ;; More than a strip has room for, so that it gets a button with a menu of all its tabs.
 (define chapters (for/list ([i (in-range 1 21)]) (string->symbol (format "chapter-~a" i))))
-(define (with-chapters l) (for/fold ([l l]) ([id (in-list chapters)]) (dock-insert l id)))
+(define (with-chapters l)
+  (for/fold ([l l]) ([id (in-list chapters)])
+    (dock-insert l id (or (dock-first-group l 'center) '(center)))))     ; the centre has no group once all its tabs are closed
 (define titles
   (for/fold ([h (hasheq 'letter "Letter" 'plan "Plan" 'notes "Notes" 'files "Files" 'messages "Messages" 'search "Search")])
             ([id (in-list chapters)] [i (in-naturals 1)])

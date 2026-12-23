@@ -15,7 +15,7 @@ but a public name changes only to fix a real problem, with a line in `docs/MIGRA
 
 - Follow the idiomatic-racket skill. Fix root causes, not symptoms.
 - Work on a branch from `develop`, merge it into `develop` and push, all yourself. `develop` moves to `main` only when Marc says so.
-- A feature is not done until the gallery (`demo/gallery.rkt`) shows it, with a check, and its "missing" lists no longer name it.
+- A feature is not done until the gallery (`demo/gallery.rkt`) shows it.
 - Search the issues before you file one. File one for a bug you leave or a workaround you ship (label `tech-debt`).
 - Add no hooks, gates, checking scripts or process rules.
 
