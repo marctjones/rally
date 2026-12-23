@@ -3,7 +3,9 @@
 ;; scrolling, two views of one text, an input method, folds, hints and the gutter (#123, #148).
 (require rackunit "pixels.rkt" racket/list racket/string "../geom.rkt" "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
          "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../elements/text-view.rkt" "../private/element-author.rkt" "../layout.rkt"
-         "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" (only-in "../clipboard.rkt" request-clipboard set-clipboard! [clip c:clip] [as-text c:as-text]) (only-in "../keys.rkt" current-key-os default-text-keymap) "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt" "../theme/default.rkt" "../private/display-list.rkt")
+         "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" (only-in "../clipboard.rkt" request-clipboard set-clipboard! [clip c:clip] [as-text c:as-text]) (only-in "../keys.rkt" current-key-os default-text-keymap) "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt" "../theme/default.rkt" "../private/display-list.rkt"
+         (only-in "../private/rich-text.rkt" insert-table table-text rich-text-filter rich-text-transaction state-rich-text text-table-at text-table-rows
+                  text-table-cell-ref text-table-cell-from text-table-cell-to))
 
 ;; what a paste would get: these clipboards answer at once
 (define (clip) (define got 'none) (request-clipboard '(text) (lambda (form s) (set! got s))) got)
@@ -570,3 +572,108 @@
   (text-view-select! el 3 3)
   (apply! '((0 1 "bb")) #:selection (selection-cursor 0) #:start (text-document "xxxxxxxxxxxxxxxxxxxxxxxxx"))
   (check-equal? (selection el) '(4 . 4)))
+
+;; ---- tables (#363) -------------------------------------------------------------------------------------
+
+;; "above", a table of two rows and two columns, and "below"
+(define (table-view #:read-only? [read-only? #f])
+  (define d (text-document "above\nbelow" #:extensions (list (rich-text-filter))))
+  (define-values (change _sel) (insert-table (state-rich-text d) 6 (table-text '(("one" "two") ("three" "four")))))
+  (text-view (apply-transaction d (rich-text-transaction d change)) #:read-only? read-only?))
+(define (the-table el) (text-table-at (state-rich-text (text-view-document el)) 6))
+(define (cell-range el r c) (define cell (text-table-cell-ref (the-table el) r c)) (cons (text-table-cell-from cell) (text-table-cell-to cell)))
+(define (cell-string el r c) (define range (cell-range el r c)) (substring (doc-string el) (car range) (cdr range)))
+(define (cell-strings el) (for/list ([r (length (text-table-rows (the-table el)))]) (list (cell-string el r 0) (cell-string el r 1))))
+(define (go-to! el r c) (define at (car (cell-range el r c))) (text-view-select! el at at))
+(define (select-cells! el from to) (text-view-select! el (car (apply cell-range el from)) (cdr (apply cell-range el to))))
+
+(test-case "Tab goes from cell to cell and adds a row after the last; Shift-Tab leaves from the first"
+  (define el (table-view)) (define hl (show el))
+  (go-to! el 0 0)
+  (key! hl 'tab) (check-equal? (selection el) (cell-range el 0 1))
+  (key! hl 'tab) (check-equal? (selection el) (cell-range el 1 0) "over the line that ends the row")
+  (key! hl 'tab 'shift) (check-equal? (selection el) (cell-range el 0 1))
+  (go-to! el 1 1)
+  (key! hl 'tab) (type! hl "new")
+  (check-equal? (cell-strings el) '(("one" "two") ("three" "four") ("new" "")))
+  (go-to! el 0 0)
+  (define before (selection el))
+  (check-false (text-view-run! el 'previous-cell))
+  (text-view-select! el 0 0)
+  (check-false (text-view-run! el 'next-cell) "outside a table the key is not the view's")
+  (define fixed (table-view #:read-only? #t)) (show fixed)
+  (go-to! fixed 1 1)
+  (check-false (text-view-run! fixed 'next-cell) "a text that is only read gets no row"))
+
+(test-case "a selection from one cell into another is whole cells"
+  (define el (table-view)) (define hl (show el))
+  (define (ranges) (map (lambda (r) (cons (sel-range-from r) (sel-range-to r))) (selection-ranges (text-view-state-selection (text-view-state-of el)))))
+  (select-cells! el '(0 0) '(1 0))
+  (check-equal? (ranges) (list (cell-range el 0 0) (cell-range el 1 0)))
+  (select-cells! el '(0 1) '(1 0))
+  (check-equal? (length (ranges)) 4 "the rectangle between them")
+  (type! hl "x")
+  (check-equal? (cell-strings el) '(("x" "") ("" "")) "typed text goes into the first")
+  (check-equal? (selection el) (let ([at (cdr (cell-range el 0 0))]) (cons at at)))
+  (key! hl #\z (shortcut-mod))
+  (check-equal? (cell-strings el) '(("one" "two") ("three" "four")))
+  (select-cells! el '(0 1) '(1 1)) (key! hl 'delete)
+  (check-equal? (cell-strings el) '(("one" "") ("three" "")))
+  (key! hl #\z (shortcut-mod))
+  (select-cells! el '(0 0) '(0 1))
+  (set-clipboard! (c:clip (c:as-text "pasted"))) (key! hl #\v (shortcut-mod))
+  (check-equal? (cell-strings el) '(("pasted" "") ("three" "four")))
+  ;; from outside into a table it is a range of text
+  (text-view-select! el 0 (car (cell-range el 1 0)))
+  (check-equal? (length (ranges)) 1))
+
+(test-case "Shift goes on from the cell where the selection started"
+  (define el (table-view)) (define hl (show el))
+  (define at (cdr (cell-range el 0 0)))
+  (text-view-select! el at at)
+  (key! hl 'right 'shift)
+  (check-equal? (text-view-state-corners (text-view-state-of el)) (cons at (car (cell-range el 0 1))))
+  (key! hl 'left 'shift)
+  (check-false (text-view-state-corners (text-view-state-of el)))
+  (check-equal? (selection el) (cons at at)))
+
+(test-case "Backspace at a cell's start and Delete at its end change nothing"
+  (define el (table-view)) (define hl (show el))
+  (define before (doc-string el))
+  (for ([r '(0 0 1 1)] [c '(0 1 0 1)])
+    (go-to! el r c) (key! hl 'backspace) (key! hl 'backspace word-mod)
+    (define end (cdr (cell-range el r c)))
+    (text-view-select! el end end) (key! hl 'delete) (key! hl 'delete word-mod))
+  (check-equal? (doc-string el) before)
+  (define below (- (string-length before) 5))
+  (text-view-select! el below below) (key! hl 'backspace)
+  (check-equal? (doc-string el) before "nor below the table"))
+
+(test-case "a click in a cell and a rectangle of a place agree, and a paragraph goes above the table"
+  (define el (table-view)) (show el)
+  (for* ([r 2] [c 2])
+    (define p (add1 (car (cell-range el r c))))
+    (define at (text-view-position-rect el p))
+    (check-equal? (text-view-position-at el (rect-x at) (+ (rect-y at) (/ (rect-h at) 2))) p))
+  (go-to! el 1 1)
+  (check-true (text-view-run! el 'paragraph-above-table))
+  (check-equal? (substring (doc-string el) 0 10) "above\n\none")
+  (check-equal? (selection el) '(6 . 6)))
+
+(test-case "a program that takes the table away leaves no whole cells"
+  (define el (table-view)) (define hl (show el))
+  (select-cells! el '(0 0) '(1 1))
+  (text-view-dispatch! el (make-transaction (text-view-document el) #:changes (list (list 0 (editor-state-length (text-view-document el)) "gone"))))
+  (key! hl 'right)
+  (check-false (text-view-state-corners (text-view-state-of el))))
+
+(test-case "a screen reader is told of a table, its rows and its cells"
+  (define el (table-view)) (show el)
+  (select-cells! el '(0 0) '(0 1))
+  (define (all n) (cons n (append-map all (accessibility-node-children n))))
+  (define nodes (append-map all (accessibility-nodes el)))
+  (define (of role) (filter (lambda (n) (eq? role (accessibility-node-role n))) nodes))
+  (check-equal? (length (of 'grid)) 1)
+  (check-equal? (length (of 'row)) 2)
+  (check-equal? (map accessibility-node-name (of 'cell)) '("one" "two" "three" "four"))
+  (check-equal? (map (lambda (n) (and (memq 'selected (accessibility-node-states n)) #t)) (of 'cell)) '(#t #t #f #f)))

@@ -1254,7 +1254,7 @@ Built. The rope and edit model, once `rackmac-text` in Rackmac's repository, is 
 Marc, 2026-12-22). It keeps `contract-out` and its rackunit tests. It is layer 0 for Rally, requires
 nothing of Rally, and the layering test holds it to `racket/base`'s libraries. Its Scribble manual is part of #122.
 
-### C2. Rich text: the model (#363; built in the text package, its tests not run yet; no view)
+### C2. Rich text: the model (#363; built in the text package)
 
 Paragraphs with attributes, and tables, in one text with its properties. `rally-text/rich-text.rkt` is required by its own path
 and is not in `rally/editor` yet. The choices and their reasons are in the headers of `breaks.rkt`, `paragraphs.rkt`, `tables.rkt`
@@ -1282,7 +1282,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 | --- | --- |
 | `text-style.rkt` | a named text style: partial attributes, merged by priority. A theme names them (`make-theme #:text-styles`) |
 | `text-decoration.rkt` | what the text package's decorations carry: a style, a hidden or replaced range, virtual text, an image or an element in the place of either, a line's prefixes, gutter marks, background, alignment and the space around it |
-| `text-flow.rkt` | a text with its decorations and a width, as rows; pure questions about places. Only the rows asked for are laid out |
+| `text-flow.rkt` | a text with its decorations, its tables and a width, as rows; pure questions about places. Only the rows asked for are laid out |
 | `text-view-state.rkt` | one view's state (scroll, selection, preedit), the commands as pure functions, and the keymap value |
 | `elements/text-view.rkt` | the element: it paints rows, applies what a command returns, and tells the application |
 
@@ -1299,6 +1299,25 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   A row's height is all it takes, with the space in it, so scrolling adds up rows as before; the row tells the space apart
   (`flow-row-space-before`, `-after`, `-line-height`) for the caret, a selection and a background, which are as high as the
   line, and for a paged view, which leaves it out at the top of a page.
+- **Paragraphs' attributes** (#363) are shown as the look of a line: `paragraph-source` in `text-decoration.rkt` is the one place
+  that says how. Their numbers are logical pixels, as a font's size is. Indents and prefixes are on the side the line starts
+  on, which in wrapped text read from the right is the right (#418). `'list-level` shows a bullet; numbers are not counted.
+- **Tables** (#363; built, not tested yet). A row of the flow is what stands below another; a line is where letters, the caret and a selection
+  are. In a text without tables they are the same. A table's row holds lines at places of their own (`flow-place`: the row, the
+  line, x and y in the row), so what is about letters asks for places and what scrolls asks for rows.
+  - A cell is a flow by itself over the same text, limited to the cell's characters, with the same cache. So wrapping, folds,
+    direction and hits in a cell are those of any text, and a key lays out a piece of one cell.
+  - Only rows in view are laid out, but a row lays out its cells whole, to know its height. A cell merged over rows gives what
+    it needs beyond the others to its last row, and is drawn a part in each row. So a row can be drawn, or cut between two lines
+    for a page, wherever the next one is.
+  - Which rows a table has is read again after each edit, a step for each of its breaks, behind one function (`read-again`) that is
+    given the last reading. It can take over the rows that an edit did not touch when that proves worth it.
+  - The caret stands only in a cell that is seen (`flow-stop`). `view-settle` applies that to every new state, and turns one range from
+    a cell into another into a range for each cell of the rectangle; `corners` in the state keeps where it went from and to, which
+    Shift goes on from. Typing and pasting then empty the cells and go into the first, as in Word. A selection with an end
+    outside the table is a range of text, and an edit of it goes through `keep-tables-whole`.
+  - Columns go from left to right in every text. A screen reader is told of a grid with rows and cells beside the text itself, and not
+    that a cell is merged. The scroll bar reckons a line for each cell, so its thumb is smaller than it should be beside a table.
 - **Scrolling** is kept as a position in the text and a distance below its row, never as a height from the top, which
   is not known. The scroll bar reckons a row for each line and one more for each row's length of characters, so it
   can be dragged in a text of many lines and in one long line. Space around lines is not in the reckoning, as tall rows are not. While it is dragged the thumb stays under the pointer. A

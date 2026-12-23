@@ -3,7 +3,10 @@
 ;; prefixes, and the caret over all of them (#123, #148). Expected places are orders, never pixel numbers.
 (require rackunit racket/list racket/string "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
          "../text-style.rkt" "../font.rkt" "../text-decoration.rkt" "../theme/default.rkt" "../host/headless.rkt"
-         "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording))
+         "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording)
+         (only-in "../private/rich-text.rkt" rich-text rich-text-rope rich-text-properties insert-table merge-table-cells table-text
+                  text-table-at text-table-from text-table-to text-table-cell-ref text-table-cell-from text-table-cell-to text-table-cell-row text-table-cell-column)
+         (only-in "../rally-text/main.rkt" change-apply))
 
 (define plain (font #:size 14 #:family 'sans-serif))
 (define (flow s #:width [w #f] . ds)
@@ -332,3 +335,104 @@
   (check-equal? (marked (text-search "^a+" #:regexp? #t) "aaaa a" 3 6) '((0 . 4)))
   (check-equal? (marked (text-search "(" #:regexp? #t) "((" 0 2) '())
   (check-equal? (marked (text-search "ab") (string-append (make-string 1000000 #\x) "ab" (make-string 1000000 #\x)) 999999 1000001) '((1000000 . 1000002))))
+
+;; ---- tables (#363) -------------------------------------------------------------------------------------
+
+;; "above", a table and "below". merged: two places in it, as (row column), whose cells become one
+(define (with-table cells #:widths [widths #f] #:merged [merged #f])
+  (define d0 (rich-text (string->rope "above\nbelow") empty-property-set))
+  (define (step d command . args) (define-values (c _sel) (apply command d args)) (define-values (d* _back) (change-apply c d)) d*)
+  (define d (step d0 insert-table 6 (table-text cells #:column-widths widths)))
+  (define (at place) (text-table-cell-from (apply text-table-cell-ref (text-table-at d 6) place)))
+  (if merged (step d merge-table-cells (at (first merged)) (at (second merged))) d))
+(define (table-flow d #:width [w 400])
+  (make-text-flow (rich-text-rope d) #:theme light-theme #:font plain #:ink "black" #:width w #:properties (rich-text-properties d)))
+(define (cell-in d r c) (text-table-cell-ref (text-table-at d 6) r c))
+(define nine '(("a" "b" "c") ("d" "e" "f") ("g" "h" "i")))
+
+(test-case "a table is a row for each of its own, between the lines above and below it"
+  (define d (with-table nine))
+  (define f (table-flow d))
+  (check-equal? (map flow-line? (rows f)) '(#t #f #f #f #t))
+  (check-equal? (map flow-row-start (backwards f)) (map flow-row-start (rows f)))
+  (define cells (flow-row-cells (second (rows f))))
+  (check-equal? (length cells) 3)
+  (for ([a (in-list cells)] [b (in-list (cdr cells))])
+    (check-= (+ (rect-x (flow-cell-bounds a)) (rect-w (flow-cell-bounds a))) (rect-x (flow-cell-bounds b)) 0.01 "side by side")))
+
+(test-case "columns have the widths that are said, the others share the rest, and all fit"
+  (define (widths d w) (map (lambda (c) (rect-w (flow-cell-bounds c))) (flow-row-cells (second (rows (table-flow d #:width w))))))
+  (define said (widths (with-table nine #:widths '(100 #f #f)) 401))
+  (check-= (first said) 100 1) (check-= (second said) 150 1) (check-= (third said) 150 1)
+  (define tight (widths (with-table nine #:widths '(400 200 200)) 201))
+  (check-= (apply + tight) 200 2) (check-= (first tight) 100 1)
+  (check-true (andmap positive? (widths (with-table nine) #f)) "without wrapping"))
+
+(test-case "a cell's text wraps in the cell, and makes its row higher and no other"
+  (define long "words that take more than one line in a cell this narrow")
+  (define f (table-flow (with-table (list (list "a" "b") (list long "d"))) #:width 200))
+  (define-values (short tall) (values (second (rows f)) (third (rows f))))
+  (check-true (> (flow-row-height tall) (* 2 (flow-row-height short))))
+  (define places (flow-row-places f tall))
+  (check-true (> (length places) 3))
+  (for ([p (in-list places)])
+    (check-true (<= 0 (flow-place-y p) (+ (flow-place-y p) (flow-row-height (flow-place-line p))) (flow-row-height tall)))))
+
+(test-case "a merged cell is over the columns and the rows it covers, and its lines are in the rows they stand in"
+  (define d (with-table nine #:merged '((0 0) (1 1))))
+  (define f (table-flow d))
+  (define-values (one two) (values (second (rows f)) (third (rows f))))
+  (define big (cell-in d 0 0))
+  (check-equal? (map flow-cell-cell (flow-row-cells one)) (list big (cell-in d 0 2)))
+  (check-equal? (map flow-cell-cell (flow-row-cells two)) (list big (cell-in d 1 2)) "its part of the second row")
+  (check-= (rect-w (flow-cell-bounds (first (flow-row-cells one))))
+           (apply + (map (lambda (c) (rect-w (flow-cell-bounds c))) (take (flow-row-cells (fourth (rows f))) 2))) 0.01)
+  ;; four paragraphs in two rows: each is found, and all fit
+  (define end (flow-place-at f (text-table-cell-to big)))
+  (check-eq? (flow-place-row end) two)
+  (check-true (<= (+ (flow-place-y end) (flow-row-height (flow-place-line end))) (flow-row-height two))))
+
+(test-case "every place in a table is found again by a click on it"
+  (for ([d (list (with-table nine) (with-table nine #:merged '((0 1) (1 2))) (with-table '(("one\ntwo" "\u05E9\u05DC\u05D5\u05DD") ("" "end"))))])
+    (define f (table-flow d #:width 240))
+    (for ([p (in-range (add1 (rope-length (rich-text-rope d))))] #:when (= p (flow-stop f p 'forward)))
+      (define place (flow-place-at f p))
+      (define x (+ (flow-place-x place) (flow-caret-x f (flow-place-line place) p)))
+      (define hit (flow-place-in f (flow-place-row place) x (+ (flow-place-y place) (/ (flow-row-height (flow-place-line place)) 2))))
+      (check-equal? (flow-row-start (flow-place-line hit)) (flow-row-start (flow-place-line place)) (format "the line of ~a" p))
+      (define-values (q side) (flow-hit f (flow-place-line hit) (- x (flow-place-x hit))))
+      (check-= (+ (flow-place-x hit) (flow-caret-x f (flow-place-line hit) q side)) x 0.6 (format "a click at ~a" p)))))
+
+(test-case "the caret goes from cell to cell and never on a line that ends a row, or into a covered cell"
+  (define d (with-table nine #:merged '((0 1) (1 1))))
+  (define f (table-flow d))
+  (define n (rope-length (rich-text-rope d)))
+  (define (steps p dir) (let ([q (flow-step f p dir)]) (if (= q p) '() (cons q (steps q dir)))))
+  (define forward (steps 0 'forward))
+  (define t (text-table-at d 6))
+  (check-equal? (last forward) n)
+  (check-equal? (reverse (cons 0 (drop-right forward 1))) (steps n 'back) "the same places back")
+  (for ([p (in-list forward)]) (check-equal? (flow-stop f p 'forward) p))
+  (check-equal? (walk f 0 'after 'right) forward "and by the arrow")
+  (check-not-false (memv (text-table-to t) forward) "out of it"))
+
+(test-case "up and down go to the cell above or below, and out of the table"
+  (define d (with-table nine))
+  (define f (table-flow d))
+  (define (cell-of p) (and (flow-place-cell p) (list (text-table-cell-row (flow-place-cell p)) (text-table-cell-column (flow-place-cell p)))))
+  (define x 200)   ; in the middle column
+  (define down
+    (let loop ([p (flow-place-at f 0)]) (define q (flow-place-beside f p x 'down)) (cons (cell-of p) (if q (loop q) '()))))
+  (check-equal? down '(#f (0 1) (1 1) (2 1) #f))
+  (define up
+    (let loop ([p (flow-place-at f (rope-length (rich-text-rope d)))]) (define q (flow-place-beside f p x 'up)) (cons (cell-of p) (if q (loop q) '()))))
+  (check-equal? up (reverse down)))
+
+(test-case "a fold hides a whole table, and of one that has a part of it the table shows"
+  (define d (with-table nine))
+  (define t (text-table-at d 6))
+  (define (folded from to)
+    (make-text-flow (rich-text-rope d) #:theme light-theme #:font plain #:ink "black" #:width 400 #:properties (rich-text-properties d)
+                    #:sources (list (decoration-set (list (hide-range from to))))))
+  (check-equal? (map flow-line? (rows (folded 2 (text-table-to t)))) '(#t))
+  (check-equal? (map flow-line? (rows (folded 2 (+ (text-table-from t) 3)))) '(#t #f #f #f #t)))

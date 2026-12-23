@@ -2716,6 +2716,14 @@ Text typed after a bold word is bold. Option-Shift-Command-V, or Ctrl-Shift-V, p
 there. The view's own menu has all three. They are the commands @racket['bold], @racket['italic] and @racket['paste-plain]:
 run them from a toolbar with @racket[text-view-run!].
 
+A document with the paragraph attributes and tables of the text package's @tt{rich-text.rkt} is shown with them. Give
+@racket[text-document] that module's @tt{rich-text-filter} among its @racket[#:extensions]: it keeps a table whole through every
+edit. In a cell, Tab goes to the next one and Shift-Tab to the one before; Tab in the last cell adds a row, and elsewhere both leave the text.
+A selection from one cell into another is of whole cells: typing or pasting empties them and goes into the first. Up and Down go to the cell
+above or below. A cell's @racket['fill] is a color or the name of one of the theme's. The columns go from left to right, also in a text that is read from
+the right, and a screen reader is told of rows and cells but not that a cell is merged. @margin-note{Tables are new, and the
+names in @tt{rich-text.rkt} may still change.}
+
 @racket[on-zoom] is called with what to multiply the text's size by, when a person pinches on a trackpad or turns the wheel with
 Command held (Ctrl on Windows and Linux). The program changes the @racket[#:font], as with a signal of a
 @racket[text-style] whose @racket[#:size] is the zoom, and the text under the pointer stays where it is.
@@ -2727,8 +2735,8 @@ program's own edits are kept out of undo with @tt{add-to-history-annotation} (@t
 person did and leaves the program's. A @tt{history-extension} among the @racket[extensions] takes the place of the usual
 one, for undo queues or a limit of the program's own. A new @racket[text-document], for another text, starts with nothing to undo.}
 @defproc[(text-view? [v any/c]) boolean?]{Whether @racket[v] is a text view.}
-@defidform[text-view-style-names]{For @racket[element-style]'s @racket[#:for] (@secref["style-names"]): the parts @racket[selection]
-and @racket[scroll-bar].}
+@defidform[text-view-style-names]{For @racket[element-style]'s @racket[#:for] (@secref["style-names"]): the parts @racket[selection],
+@racket[scroll-bar] and @racket[table-line], whose border is the colour of the lines in a table.}
 @deftogether[(@defproc[(text-view-document [view text-view?]) editor-state?]
               @defproc[(text-view-selection [view text-view?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]
               @defproc[(text-view-state-of [view text-view?]) text-view-state?])]{What the view shows now. The selection
@@ -2951,7 +2959,8 @@ its own.
 @racket['delete-back], @racket['delete-forward], @racket['delete-word-back], @racket['delete-word-forward],
 @racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut],
 @racket['paste], @racket['paste-plain], @racket['complete], @racket['bold], @racket['italic], and those of @secref["text-selections"]: @racket['caret-above],
-@racket['caret-below], @racket['select-next-match], @racket['select-all-matches] and @racket['one-selection]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
+@racket['caret-below], @racket['select-next-match], @racket['select-all-matches] and @racket['one-selection]. In a table there are @racket['next-cell], @racket['previous-cell] and
+@racket['paragraph-above-table], which puts an empty paragraph above the table the caret is in. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
 when the clipboard gives it. The @racket['complete] command returns @racket['complete]: the view then asks
 its @racket[#:completions] (@secref["text-completion"]). No key is bound to it. The @racket['bold] and @racket['italic] commands
 give @racket[#f] in a view that is not @racket[styled?], so their keys are free for the program there.}

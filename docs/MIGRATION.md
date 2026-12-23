@@ -2,6 +2,8 @@
 
 - `line-look` has five more fields, `align`, `space-before`, `space-after`, `indent-start` and `indent-end` (#405, #363). A program that makes one itself, or matches on it,
   adds them; `line-decoration` takes them as keywords and needs no change.
+- `text-view-state` has one more field, `corners` (#363). A program that makes one itself, or matches on it, adds it.
+- In a table's cell a text view uses Tab and Shift-Tab; elsewhere they leave it, as before. A keymap of a program's own that binds Tab keeps its own.
 - A line's prefix, and an indent that all its rows share, stand on the right in a wrapped line that is read from the right (#418).
 
 # From 0.9 to 0.10
