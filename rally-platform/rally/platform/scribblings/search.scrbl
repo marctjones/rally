@@ -134,8 +134,8 @@ The rowid of the last row @racket[c] inserted.
 @defproc[(sqlite-changes [c sqlite-connection?]) exact-nonnegative-integer?]{
 How many rows the last @tt{INSERT}, @tt{UPDATE} or @tt{DELETE} on @racket[c] changed.}
 
-@defproc[(call-with-transaction [c sqlite-connection?] [proc (-> any)]
-                                [#:mode mode (or/c 'deferred 'immediate 'exclusive) 'deferred])
+@defproc[(call-with-sqlite-transaction [c sqlite-connection?] [proc (-> any)]
+                                       [#:mode mode (or/c 'deferred 'immediate 'exclusive) 'deferred])
          any]{
 Calls @racket[proc] in a transaction and commits when it returns, with its results. When
 @racket[proc] raises an exception or escapes, everything it did is rolled back. Inside another
@@ -143,7 +143,7 @@ transaction this is a savepoint, rolled back alone. @racket[mode] is the @tt{BEG
 outermost transaction.
 @sql-examples[
   (with-handlers ([exn:fail? exn-message])
-    (call-with-transaction c
+    (call-with-sqlite-transaction c
       (λ ()
         (query-exec c "INSERT INTO notes VALUES ('Draft', 3)")
         (error 'save "disk full"))))

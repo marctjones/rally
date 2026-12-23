@@ -3,6 +3,8 @@
 - `choose-file` gives its procedure a list of paths, as `document-path` and `run-application` do, and no longer strings (#404). Take out a
   `string->path` around one, which raises now; where a string is needed, such as to show it or to compare it with one, write
   `(path->string p)`. `#f` still says that the person cancelled. In a test `current-file-choice` may answer with either.
+- `call-with-transaction` of `rally/platform/search` is `call-with-sqlite-transaction`, so that a program can require that module and `rally`,
+  which has a `call-with-transaction` for signals (#404). Change the name; the arguments are the same.
 
 # From 0.8 to 0.9
 

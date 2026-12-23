@@ -45,9 +45,9 @@
   [query-list (-> sqlite-connection? string? sql-value/c ... list?)]
   [query-value (-> sqlite-connection? string? sql-value/c ... sql-value/c)]
   [query-maybe-value (-> sqlite-connection? string? sql-value/c ... (or/c #f sql-value/c))]
-  [call-with-transaction (->* (sqlite-connection? (-> any))
-                              (#:mode (or/c 'deferred 'immediate 'exclusive))
-                              any)]
+  [call-with-sqlite-transaction (->* (sqlite-connection? (-> any))
+                                     (#:mode (or/c 'deferred 'immediate 'exclusive))
+                                     any)]
   [sqlite-last-insert-rowid (-> sqlite-connection? exact-integer?)]
   [sqlite-changes (-> sqlite-connection? exact-nonnegative-integer?)]
   [sql-null sql-null?]
@@ -413,7 +413,7 @@
 
 ;; proc's results; on an exception or an escape, everything proc did is rolled back. A transaction
 ;; inside another is a savepoint, rolled back alone.
-(define (call-with-transaction conn proc #:mode [mode 'deferred])
+(define (call-with-sqlite-transaction conn proc #:mode [mode 'deferred])
   (with-connection conn
     (lambda ()
       (define depth (sqlite-connection-depth conn))
@@ -421,7 +421,7 @@
       (define done? #f)
       ;; SQLite has done it already, for all of the transaction, when a break stopped a statement that writes
       (define (in-transaction?)
-        (zero? ((sqlite-api-get-autocommit (sqlite-connection-api conn)) (live-db 'call-with-transaction conn))))
+        (zero? ((sqlite-api-get-autocommit (sqlite-connection-api conn)) (live-db 'call-with-sqlite-transaction conn))))
       (define (roll-back!)
         (when (in-transaction?)
           (query-exec conn (if (zero? depth) "ROLLBACK" (string-append "ROLLBACK TO " savepoint "; RELEASE " savepoint)))))

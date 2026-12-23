@@ -19,7 +19,7 @@
 
 (define (fill! c)
   (query-exec c "CREATE VIRTUAL TABLE fts USING fts5(title, body, tokenize = 'unicode61 remove_diacritics 2')")
-  (call-with-transaction c
+  (call-with-sqlite-transaction c
     (lambda ()
       (for ([n (in-list notes)])
         (query-exec c "INSERT INTO fts (title, body) VALUES (?, ?)" (first n) (second n))))))
@@ -92,23 +92,23 @@
   (query-exec c "CREATE TABLE t (x)")
   (check-exn #rx"boom"
              (lambda ()
-               (call-with-transaction c
+               (call-with-sqlite-transaction c
                  (lambda ()
                    (query-exec c "INSERT INTO t VALUES (1)")
                    (error 'test "boom")))))
   (check-equal? (query-value c "SELECT count(*) FROM t") 0)
-  (check-equal? (call-with-values (lambda () (call-with-transaction c
+  (check-equal? (call-with-values (lambda () (call-with-sqlite-transaction c
                   (lambda ()
                     (query-exec c "INSERT INTO t VALUES (1)")
                     (with-handlers ([exn:fail? void])
-                      (call-with-transaction c
+                      (call-with-sqlite-transaction c
                         (lambda () (query-exec c "INSERT INTO t VALUES (2)") (error 'inner "no"))))
                     (values 'a 'b))
                   #:mode 'immediate)) list)
                 '(a b))
   (check-equal? (query-list c "SELECT x FROM t") '(1))
   ;; an escape is rolled back too
-  (let/ec k (call-with-transaction c (lambda () (query-exec c "INSERT INTO t VALUES (3)") (k #f))))
+  (let/ec k (call-with-sqlite-transaction c (lambda () (query-exec c "INSERT INTO t VALUES (3)") (k #f))))
   (check-equal? (query-list c "SELECT x FROM t") '(1))
   (sqlite-close c))
 
@@ -139,7 +139,7 @@
     (for/list ([n 4])
       (thread (lambda ()
                 (for ([i 25])
-                  (call-with-transaction c
+                  (call-with-sqlite-transaction c
                     (lambda ()
                       (query-exec c "INSERT INTO t VALUES (?, ?)" n i)
                       (sleep 0)
@@ -213,7 +213,7 @@
     (thread (lambda ()
               (channel-put outcome
                            (with-handlers ([(lambda (_) #t) values])
-                             (call-with-transaction c
+                             (call-with-sqlite-transaction c
                                (lambda ()
                                  (query-exec c "INSERT INTO t VALUES (1)")
                                  (query-exec c (string-append "INSERT INTO t " slow)))))))))
