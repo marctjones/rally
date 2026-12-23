@@ -30,6 +30,7 @@ jobs:
       - uses: Bogdanp/setup-racket@v1.15
         with:
           version: '9.3'
+          architecture: arm64   # the machine's, for which Skia is built; the action's own choice is x64
           variant: CS
           distribution: full
       - name: Libraries (Skia, SQLite)
