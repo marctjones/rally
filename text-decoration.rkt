@@ -8,7 +8,8 @@
 ;;   (replace-range from to "…" #:style 'dim)       the range is shown as other text
 ;;   (virtual-text pos ": int" #:style 'hint)       text that is not in the text: an inlay hint
 ;;       in place of the text of these two, (inline-image picture) or (inline-view (inputs text-field-type #:key 'name))
-;;   (line-decoration pos #:prefix #:wrap-prefix #:gutter #:style)   for the line that holds pos
+;;   (line-decoration pos #:prefix #:wrap-prefix #:gutter #:style #:align #:space-before #:space-after)   for the line that
+;;       holds pos; of a line longer than a piece of text-flow.rkt, all of it has the look only when pos is its start
 ;;   (gutter-mark 'numbers "12")                    what a line shows in one column of the gutter
 ;;
 ;;   (styled-text-source properties)      shows a property set's bold, italic, links and so on (rally-text's styled-text.rkt)
@@ -22,6 +23,7 @@
 (define content/c (or/c shown/c (lambda (v) (or (inline-image? v) (inline-view? v)))))
 (define style/c (or/c symbol? text-style?))
 (define position/c exact-nonnegative-integer?)
+(define align/c (or/c 'start 'center 'end 'justify))
 (define source/c (or/c decoration-set? (procedure-arity-includes/c 3)))
 (provide
  (contract-out
@@ -35,7 +37,7 @@
   [struct inline-view ([inputs (and/c inputs? inputs-key)])]
   [struct shown-as ([content content/c] [style (or/c #f style/c)])]
   [struct line-look ([prefix (or/c shown/c (>=/c 0))] [wrap-prefix (or/c shown/c (>=/c 0))] [gutter (listof gutter-mark?)]
-                     [style (or/c #f style/c)])]
+                     [style (or/c #f style/c)] [align align/c] [space-before (>=/c 0)] [space-after (>=/c 0)])]
   [gutter-mark? (-> any/c boolean?)]
   [gutter-mark-column (-> gutter-mark? symbol?)]
   [gutter-mark-text (-> gutter-mark? string?)]
@@ -46,7 +48,8 @@
   [replace-range (->* (position/c position/c content/c) (#:style (or/c #f style/c)) decoration?)]
   [virtual-text (->* (position/c content/c) (#:style (or/c #f style/c) #:joins (or/c 'before 'after)) decoration?)]
   [line-decoration (->* (position/c) (#:prefix (or/c shown/c (>=/c 0)) #:wrap-prefix (or/c shown/c (>=/c 0))
-                                      #:gutter (listof gutter-mark?) #:style (or/c #f style/c))
+                                      #:gutter (listof gutter-mark?) #:style (or/c #f style/c)
+                                      #:align align/c #:space-before (>=/c 0) #:space-after (>=/c 0))
                         decoration?)]
   [line-number-source (->* () (#:column symbol? #:style style/c) source/c)]
   [search-source (->* (text-search?) (#:style style/c #:priority real?) source/c)]
@@ -65,7 +68,9 @@
 ;; An element in the line, centred on it. A source makes its decorations anew each time it is asked, so the element is
 ;; given as inputs (element.rkt), and their key, one in a view, says which element it was.
 (struct inline-view (inputs) #:transparent)
-(struct line-look (prefix wrap-prefix gutter style) #:transparent)
+;; align: 'start is where the line's direction starts. 'justify is drawn as 'start until the drawing backend can widen
+;; spaces (rally #405). space-before, space-after: room above the line's first row and below its last.
+(struct line-look (prefix wrap-prefix gutter style align space-before space-after) #:transparent)
 (struct gutter-mark (column text style) #:transparent #:constructor-name mark-of #:omit-define-syntaxes)
 (define (gutter-mark column text #:style [style #f]) (mark-of column text style))
 
@@ -76,8 +81,9 @@
 ;; between them.
 (define (virtual-text pos text #:style [style #f] #:joins [joins 'before])
   (decoration-widget pos (shown-as text style) #:side joins))
-(define (line-decoration pos #:prefix [prefix 0] #:wrap-prefix [wrap-prefix 0] #:gutter [gutter '()] #:style [style #f])
-  (decoration-line pos (line-look prefix wrap-prefix gutter style)))
+(define (line-decoration pos #:prefix [prefix 0] #:wrap-prefix [wrap-prefix 0] #:gutter [gutter '()] #:style [style #f]
+                         #:align [align 'start] #:space-before [space-before 0] #:space-after [space-after 0])
+  (decoration-line pos (line-look prefix wrap-prefix gutter style align space-before space-after)))
 
 (define ((line-number-source #:column [column 'numbers] #:style [style 'line-number]) t from to)
   (for/list ([line (in-list (rope-lines-in t from to))])

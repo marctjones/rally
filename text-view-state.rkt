@@ -214,27 +214,29 @@
      (define off (* (flow-row-height r) (max 0 (min 1 (/ (- goal a) (max share 1e-6))))))
      (view-scroll (at-top s f r (if (>= fraction 1) 0 off)) f 0 h)]))
 
-;; Scrolls as little as shows the caret whole in a view h tall, and w wide when the text is not wrapped.
+;; Scrolls as little as shows the caret whole in a view h tall, and w wide when the text is not wrapped. When it has to
+;; scroll, the space above or below the caret's line comes into view too, as far as there is room beside the line.
 (define (view-reveal s0 f h w)
   (define r (flow-row-at f (text-view-state-caret s0) (text-view-state-affinity s0)))
   (define s (let ([top (flow-top-row f (min (text-view-state-top s0) (rope-length (text-flow-text f))))])
               (at-top s0 f top (if (flow-row-after f top) (text-view-state-offset s0) (min (text-view-state-offset s0) (flow-row-height top))))))
   (define top (flow-top-row f (text-view-state-top s)))
   (define start (flow-row-start r))
+  (define line-top (flow-row-space-before r)) (define line-bottom (+ line-top (flow-row-line-height r)))
+  (define (from-above) (at-top s f r (max 0 (min line-top (- line-bottom h)))))
   (define down
     (cond
-      [(< start (flow-row-start top)) (at-top s f r 0)]
+      [(< start (flow-row-start top)) (from-above)]
       [else
-       ;; how far down the caret's row ends, or #f when that is more than a view away
-       (define bottom
+       ;; how far down the caret's row starts, or #f when that is more than a view away
+       (define y
          (let loop ([q top] [y (- (text-view-state-offset s))])
-           (define y* (+ y (flow-row-height q)))
-           (cond [(eq? q r) y*]
-                 [(> y* h) #f]
-                 [else (define n (flow-row-after f q)) (if n (loop n y*) y*)])))
-       (cond [(and bottom (< (- bottom (flow-row-height r)) 0)) (at-top s f r 0)]
-             [(and bottom (<= bottom h)) s]
-             [else (define-values (q off) (back f r (- (flow-row-height r) h)))
+           (cond [(eq? q r) y]
+                 [(> (+ y (flow-row-height q)) h) #f]
+                 [else (define n (flow-row-after f q)) (and n (loop n (+ y (flow-row-height q))))])))
+       (cond [(and y (< (+ y line-top) 0)) (from-above)]
+             [(and y (<= (+ y line-bottom) h)) s]
+             [else (define-values (q off) (back f r (max (- line-bottom h) (min line-top (- (flow-row-height r) h)))))
                    (at-top s f q (max 0 off))])]))
   (cond
     [w (define x (flow-caret-x f r (text-view-state-caret s) (text-view-state-affinity s)))

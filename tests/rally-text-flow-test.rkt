@@ -92,6 +92,91 @@
   (check-equal? (for/list ([r rs]) (round (flow-caret-x f r (flow-row-start r)))) (cons 0.0 (for/list ([r (cdr rs)]) 24.0)))
   (check-true (for/and ([r rs]) (<= (flow-row-width r) 205))))
 
+;; what the letters of a row cover, from the row's left: the least x and the greatest
+(define (extent f r)
+  (define spans (flow-spans f r (flow-row-start r) (flow-row-end r)))
+  (values (apply min (map car spans)) (apply max (map (lambda (s) (+ (car s) (cdr s))) spans))))
+(define latin (string-join (for/list ([i 30]) "word") " "))
+(define hebrew (string-join (for/list ([i 30]) "\u05E9\u05DC\u05D5\u05DD") " "))
+
+(test-case "each row of an aligned line stands at its start, its middle or its end, in either direction"
+  (for* ([s (list latin hebrew)] [align '(start center end justify)])
+    (define rtl? (eq? s hebrew))
+    (define f (flow s #:width 200 (line-decoration 0 #:align align)))
+    (define rs (rows f))
+    (check-true (> (length rs) 2))
+    (check-equal? (map flow-row-start rs) (map flow-row-start (rows (flow s #:width 200))) "it wraps as it did")
+    (for ([r rs])
+      (define-values (left right) (extent f r))
+      (define-values (before after) (if rtl? (values (- 200 right) left) (values left (- 200 right))))
+      (define (say what) (format "~a ~a, row ~a" what align (flow-row-start r)))
+      (case align
+        [(center) (check-= before after 1 (say "as much on both sides"))]
+        [(end) (check-= after 0 1 (say "at the end"))]
+        [else (check-= before 0 1 (say "at the start"))])
+      (check-= (flow-row-left r) left 0.6 (say "its left"))
+      (check-= (flow-row-width r) right 0.6 (say "its right")))))
+
+(test-case "in an aligned line a click finds the caret, and the caret is at the letters"
+  (for* ([s (list latin hebrew "abc \u05E9\u05DC\u05D5\u05DD de" "\u05E9\u05DC\u05D5\u05DD abc" "")] [align '(start center end justify)])
+    (define f (flow s #:width 200 (line-decoration 0 #:align align)))
+    (for ([p (in-range (add1 (string-length s)))])
+      (define r (flow-row-at f p))
+      (define x (flow-caret-x f r p))
+      (define-values (q side) (flow-hit f r x))
+      (check-= (flow-caret-x f r q side) x 0.6 (format "~a in ~s, ~a" p s align))
+      (check-true (<= (- (flow-row-left r) 0.6) x (+ (flow-row-width r) 0.6)) (format "~a in ~s, ~a" p s align)))))
+
+(test-case "an empty line has its caret where its first letter would be"
+  (define (caret align) (define f (flow "" #:width 200 (line-decoration 0 #:align align))) (flow-caret-x f (flow-row-at f 0) 0))
+  (check-= (caret 'start) 0 0.01) (check-= (caret 'center) 100 0.01) (check-= (caret 'end) 200 0.01))
+
+(test-case "a line is aligned in what its indent leaves, and not at all without a width"
+  (define f (flow "word" #:width 200 (line-decoration 0 #:prefix 40 #:wrap-prefix 40 #:align 'center)))
+  (define-values (left right) (extent f (flow-row-at f 0)))
+  (check-= (+ left right) 240 1)
+  (define first-only (flow "word" #:width 200 (line-decoration 0 #:prefix 40 #:align 'end)))
+  (define-values (_l end) (extent first-only (flow-row-at first-only 0)))
+  (check-= end 200 1)
+  (define unwrapped (flow "word" (line-decoration 0 #:align 'end)))
+  (check-= (flow-caret-x unwrapped (flow-row-at unwrapped 0) 0) 0 0.01))
+
+(test-case "what an aligned row shows that is not in the text is where its letters leave room"
+  (define f (flow "let x = 1" #:width 300 (virtual-text 5 ": int") (line-decoration 0 #:align 'end)))
+  (define r (flow-row-at f 0))
+  (define b (flow-shown-bounds (car (flow-row-shown r))))
+  (check-= (rect-x b) (flow-caret-x f r 5 'before) 0.6)
+  (check-= (+ (rect-x b) (rect-w b)) (flow-caret-x f r 5 'after) 0.6))
+
+(test-case "space above a line's first row and below its last, apart from the height of their lines"
+  (define s (string-append latin "\nnext"))
+  (define plain-rows (rows (flow s #:width 200)))
+  (define f (flow s #:width 200 (line-decoration 0 #:space-before 12 #:space-after 7.5)))
+  (define rs (rows f))
+  (define n (- (length rs) 1))   ; the last row is the next line's
+  (check-equal? (map flow-row-space-before rs) (cons 12 (for/list ([_ n]) 0)))
+  (check-equal? (map inexact->exact (map flow-row-space-after rs)) (append (for/list ([_ (sub1 n)]) 0) '(8 0)) "whole pixels")
+  (for ([r rs] [q plain-rows])
+    (check-= (flow-row-line-height r) (flow-row-height q) 0.01)
+    (check-= (flow-row-height r) (+ (flow-row-height q) (flow-row-space-before r) (flow-row-space-after r)) 0.01)
+    (check-= (flow-row-baseline r) (+ (flow-row-space-before r) (flow-row-baseline q)) 0.01))
+  ;; a line of one row has both
+  (define one (flow "a" (line-decoration 0 #:space-before 3 #:space-after 4)))
+  (check-equal? (flow-row-space-before (flow-row-at one 0)) 3)
+  (check-equal? (flow-row-space-after (flow-row-at one 0)) 4))
+
+(test-case "a line of many pieces has its look in all of them, and its space only at its ends"
+  (define f (flow (string-append prose "\nend") #:width 300 (line-decoration 0 #:align 'end #:wrap-prefix 24 #:space-before 5 #:space-after 6)))
+  (define rs (rows f))
+  (define own (reverse (cdr (reverse rs))))
+  (for ([r own])
+    (define-values (_left right) (extent f r))
+    (check-= right 300 1 (format "row ~a" (flow-row-start r))))
+  (check-equal? (filter positive? (map flow-row-space-before rs)) '(5))
+  (check-equal? (flow-row-space-before (first rs)) 5)
+  (check-equal? (filter positive? (map flow-row-space-after rs)) '(6))
+  (check-equal? (flow-row-space-after (last own)) 6))
+
 (test-case "right-to-left lines, and the caret through mixed text over two lines"
   (define s "abc \u05E9\u05DC\u05D5\u05DD de\n\u05E9\u05DC\u05D5\u05DD x")
   (define f (flow s))
@@ -154,7 +239,8 @@
                 (define-values (a b) (range))
                 (case (random 5)
                   [(0) (and (< a b) (hide-range a b))] [(1) (and (< a b) (replace-range a b "[...]"))] [(2) (virtual-text a "hint" #:joins (if (zero? (random 2)) 'before 'after))]
-                  [(3) (and (< a b) (style-range a b 'heading #:priority (random 3)))] [else (line-decoration a #:prefix "> " #:wrap-prefix 12)]))))
+                  [(3) (and (< a b) (style-range a b 'heading #:priority (random 3)))] [else (line-decoration a #:prefix "> " #:wrap-prefix 12 #:align (list-ref '(start center end justify) (random 4))
+                                             #:space-before (random 9) #:space-after (random 9))]))))
     (define f (apply flow s ds #:width (list-ref '(#f 60 200) (random 3))))
     (define rs (rows f))
     (define (say what) (format "~a: ~s ~s" what s ds))

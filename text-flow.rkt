@@ -8,6 +8,9 @@
 ;;   (flow-row-at f pos affinity)    the row that shows a position
 ;;   (flow-row-after f row)  (flow-row-before f row)      its neighbours, or #f
 ;;   (flow-caret-x f row pos affinity)  (flow-hit f row x)  (flow-spans f row from to)
+;;   (flow-row-height row)           all a row takes, from its top to the next one's. The first row of a line has the line's space
+;;                                   above in it, (flow-row-space-before row), and the last the space below: what is between is
+;;                                   (flow-row-line-height row), where the letters, the caret and a selection are
 ;;   (flow-move f pos affinity dir)  a step 'left or 'right as drawn; (flow-step f pos dir) 'back or 'forward as read
 ;;
 ;; A line of the text is laid out in pieces of about piece-size characters. Each piece starts where a row starts, so
@@ -37,6 +40,9 @@
   [flow-row-start (-> flow-row? position/c)]
   [flow-row-end (-> flow-row? position/c)]
   [flow-row-height (-> flow-row? (>=/c 0))]
+  [flow-row-space-before (-> flow-row? (>=/c 0))]
+  [flow-row-space-after (-> flow-row? (>=/c 0))]
+  [flow-row-line-height (-> flow-row? (>=/c 0))]
   [flow-row-first? (-> flow-row? boolean?)]
   [flow-row-last? (-> flow-row? boolean?)]
   [flow-row-baseline (-> flow-row? real?)]
@@ -50,6 +56,7 @@
   [flow-row-after (-> text-flow? flow-row? (or/c #f flow-row?))]
   [flow-row-before (-> text-flow? flow-row? (or/c #f flow-row?))]
   [flow-row-width (-> flow-row? (>=/c 0))]
+  [flow-row-left (-> flow-row? real?)]
   [flow-caret-x (->* (text-flow? flow-row? position/c) (affinity/c) real?)]
   [flow-hit (-> text-flow? flow-row? real? (values position/c affinity/c))]
   [flow-spans (-> text-flow? flow-row? position/c position/c (listof (cons/c real? (>=/c 0))))]
@@ -154,7 +161,7 @@
 ;; ---- pieces ---------------------------------------------------------------------------------------
 
 ;; segs: what is shown, in the text's order. next: the next piece's start, or #f at the end of the text.
-;; joined?: the next piece goes on in the same line. shift: where the text's left edge is.
+;; joined?: the next piece goes on in the same line. shift: where the text's left edge is, before its rows are aligned.
 (struct piece (start end next joined? first? layout segs paints rows look shift prefix wrap-prefix spots))
 ;; content shown that is not in the text, for [from, to] of it: its characters [at, end) in the shown string, and for an
 ;; image or an element (box?) its size, from its baseline up and down
@@ -162,7 +169,12 @@
 (struct seg (kind from to shown-from shown-to) #:transparent)
 ;; what is painted with a run and is not its glyphs: a background, a line under it or through it
 (struct paint (from to style ink) #:transparent)
-(struct flow-row (piece index line start end height above) #:transparent)
+;; height: all of it, with the space before and after the line in it. above: from its top to that of its letters' line.
+;; aligned: how far its line's alignment moves it, to the left when negative
+(struct flow-row (piece index line start end height above aligned space-before space-after) #:transparent)
+(define (flow-row-line-height r) (- (flow-row-height r) (flow-row-space-before r) (flow-row-space-after r)))
+;; where the layout's left edge is for this row: whatever turns a place of the layout into one of the row adds it
+(define (row-shift r) (+ (piece-shift (flow-row-piece r)) (flow-row-aligned r)))
 (struct row-look (style gutter) #:transparent)
 (define no-look (row-look plain-text-style '()))
 (define (flow-row-first? r) (and (piece-first? (flow-row-piece r)) (= 0 (flow-row-index r))))
@@ -241,16 +253,23 @@
             [else (values e (>= e stop))])))
   (define first? (or (= start 0) (= start (line-start-of f start))))
   (define decorations (decorations-of f start end))
-  (define looks (for/list ([d (in-list decorations)]
-                           #:when (and (eq? (decoration-kind d) 'line) (line-look? (decoration-spec d))
-                                       (<= start (decoration-from d) (line-end-of f start))))
-                  (decoration-spec d)))
+  ;; what is said of the line at its start holds for every piece of it
+  (define line-start (line-start-of f start))
+  (define (looks-of ds from to)
+    (for/list ([d (in-list ds)]
+               #:when (and (eq? (decoration-kind d) 'line) (line-look? (decoration-spec d)) (<= from (decoration-from d) to)))
+      (decoration-spec d)))
+  (define looks (append (if first? '() (looks-of (decorations-of f line-start line-start) line-start line-start))
+                        (looks-of decorations start (line-end-of f start))))
   (define look (if (null? looks) no-look
                    (row-look (for/fold ([s plain-text-style]) ([l (in-list looks)]) (merge-text-styles s (style-of f (line-look-style l))))
                              (append-map line-look-gutter looks))))
   ;; the prefixes: what stands before the line's first row, and before its others
   (define (widest get) (or (for/first ([l (in-list looks)] #:unless (memv (get l) '(0 ""))) (get l)) 0))
   (define prefix (widest line-look-prefix)) (define wrap-prefix (widest line-look-wrap-prefix))
+  (define align (or (for/first ([l (in-list looks)] #:unless (eq? (line-look-align l) 'start)) (line-look-align l)) 'start))
+  ;; in whole pixels, as the rows' heights are
+  (define (space get) (ceiling (widest get)))
   (define w1 (if first? (prefix-width f prefix) (prefix-width f wrap-prefix)))
   (define w2 (prefix-width f wrap-prefix))
   (define shift (min w1 w2))
@@ -270,6 +289,8 @@
        (if (> p start) (values (sub1 (length lines)) p) (values (length lines) end))]
       [else (values (length lines) end)]))
   (define base (text-flow-base f))
+  (define joined? (and next (not (and complete? (after-break t end) #t))))
+  (define rtl? (text-layout-rtl? layout))
   (define rows
     (for/vector ([ln (in-list lines)] [i (in-range kept)])
       (define-values (a _a) (if (= i 0) (values start 'after) (shown->text segs start (layout-line-from ln) 'after)))
@@ -279,11 +300,19 @@
       (define h (max (layout-line-height ln) (if (or box? (= (layout-line-from ln) (layout-line-to ln))) (layout-line-height base) 0)))
       ;; the spacing is of the text: a tall image is not given a share of its own height
       (define full (ceiling (+ h (* (sub1 (text-flow-spacing f)) (if box? (layout-line-height base) h)))))
-      (list i ln a b full (floor (/ (- full h) 2)))))
-  (define p (piece start end next (and next (not (and complete? (after-break t end) #t))) first? layout segs paints (make-vector kept #f) look shift
+      (define before (if (and first? (= i 0)) (space line-look-space-before) 0))
+      (define after (if (and (not joined?) (= i (sub1 kept))) (space line-look-space-after) 0))
+      (list i ln a b (+ before full after) (+ before (floor (/ (- full h) 2))) (aligned-by align rtl? ln width) before after)))
+  (define p (piece start end next joined? first? layout segs paints (make-vector kept #f) look shift
                    prefix wrap-prefix spots))
   (for ([r (in-vector rows)]) (vector-set! (piece-rows p) (car r) (apply flow-row p r)))
   p)
+;; How far a row moves from where the layout has it, which is at the start of its width: the left, or for a line that reads
+;; from the right the right. With no width there is no other edge to go to, and a row wider than its width stays.
+(define (aligned-by align rtl? ln width)
+  (define free (if width (max 0 (if rtl? (layout-line-x ln) (- width (layout-line-x ln) (layout-line-width ln)))) 0))
+  (define by (case align [(center) (/ free 2)] [(end) free] [else 0]))
+  (if rtl? (- by) by))
 (define (grapheme-end t p)
   (define from (max 0 (- p 32)))
   (+ from (grapheme-floor (rope-ref-string t from (min (rope-length t) (+ p 32))) (- p from))))
@@ -483,11 +512,17 @@
      (let loop ([q (piece-at f first)])
        (if (and (piece-next q) (< (piece-next q) start)) (loop (piece-at f (piece-next q))) (row-of-line q (vector-length (piece-rows q)))))]))
 
+;; Where a row's letters end on the right, and where they start on the left; for a row of none, where its caret is.
 (define (flow-row-width r)
-  (define cs (layout-line-clusters (flow-row-line r)))
+  (define ln (flow-row-line r))
+  (define cs (layout-line-clusters ln))
   (define n (vector-length cs))
-  (max 0 (+ (piece-shift (flow-row-piece r))
-            (if (= n 0) 0 (let ([c (vector-ref cs (sub1 n))]) (+ (cluster-x c) (cluster-w c)))))))
+  (max 0 (+ (row-shift r)
+            (if (= n 0) (layout-line-x ln) (let ([c (vector-ref cs (sub1 n))]) (+ (cluster-x c) (cluster-w c)))))))
+(define (flow-row-left r)
+  (define ln (flow-row-line r))
+  (define cs (layout-line-clusters ln))
+  (+ (row-shift r) (if (= (vector-length cs) 0) (layout-line-x ln) (cluster-x (vector-ref cs 0)))))
 
 ;; The caret's x on row r. A position another row shows is taken to the nearer end of this one.
 (define (flow-caret-x f r pos [affinity 'after])
@@ -504,11 +539,11 @@
   (define side (cond [(and (= shown (layout-line-from ln)) (not first?)) 'after]
                      [(and (= shown (layout-line-to ln)) (not last?)) 'before]
                      [else wanted]))
-  (+ (piece-shift p) (rect-x (text-layout-caret (piece-layout p) shown side))))
+  (+ (row-shift r) (rect-x (text-layout-caret (piece-layout p) shown side))))
 
 (define (flow-hit f r x)
   (define p (flow-row-piece r)) (define ln (flow-row-line r))
-  (define-values (at side) (text-layout-hit (piece-layout p) (- x (piece-shift p)) (+ (layout-line-top ln) 0.5)))
+  (define-values (at side) (text-layout-hit (piece-layout p) (- x (row-shift r)) (+ (layout-line-top ln) 0.5)))
   (define-values (pos s) (shown->text (piece-segs p) (piece-start p) at side))
   (define (on-row q) (max (flow-row-start r) (min q (flow-row-end r))))
   ;; On something the text does not hold, or beside it, the nearest of the places around, as drawn: where directions
@@ -539,7 +574,7 @@
   (define a* (max a (layout-line-from ln))) (define b* (min b (layout-line-to ln)))
   (if (< a* b*)
       (for/list ([s (in-list (text-layout-selection (piece-layout p) a* b*))] #:when (= (rect-y s) (layout-line-top ln)))
-        (cons (+ (piece-shift p) (rect-x s)) (rect-w s)))
+        (cons (+ (row-shift r) (rect-x s)) (rect-w s)))
       '()))
 
 ;; What row r shows that is not in the text, in its order: a string, an image or an element, the range of the text it
@@ -555,7 +590,7 @@
     (flow-shown (spot-content s) (spot-from s) (spot-to s)
                 (if (spot-box? s)
                     (rect x (- (flow-row-baseline r) (spot-ascent s)) (spot-width s) (spot-height s))
-                    (rect x 0 (- right x) (flow-row-height r))))))
+                    (rect x (flow-row-space-before r) (- right x) (flow-row-line-height r))))))
 
 ;; ---- the caret's steps ------------------------------------------------------------------------------
 
@@ -623,7 +658,7 @@
 ;; under: called between the two, to draw what lies under the text and over the backgrounds: the selection.
 (define (draw-flow-row! g f r x y #:under [under void])
   (define p (flow-row-piece r)) (define ln (flow-row-line r))
-  (define h (flow-row-height r))
+  (define h (flow-row-line-height r)) (define line-y (+ y (flow-row-space-before r)))
   (define top (+ y (flow-row-above r)))
   (define baseline (+ y (flow-row-baseline r)))
   ;; proc: called with each stretch of the row that has a value, its x and its width. Neighbours of one value are one
@@ -633,11 +668,13 @@
            [s (in-list (shown-spans p r (vector-ref v 0) (vector-ref v 1)))])
       (proc (vector-ref v 2) (+ x (car s)) (cdr s))))
   (each-span (lambda (pt) (text-style-background (paint-style pt)))
-             (lambda (bg sx w) (fill-rect! g (flow-color f bg) sx y w h)))
+             (lambda (bg sx w) (fill-rect! g (flow-color f bg) sx line-y w h)))
   (under)
   (define prefix (if (flow-row-first? r) (piece-prefix p) (piece-wrap-prefix p)))
-  (when (and (string? prefix) (not (string=? prefix ""))) (draw-flow-text! g f prefix 'dim x baseline #:right? #f))
-  (draw-text-layout-line! g (piece-layout p) (flow-row-index r) (+ x (piece-shift p)) top)
+  ;; it goes with the letters it stands before; those of a line that reads from the right do not start beside it
+  (define prefix-x (if (flow-row-rtl? r) x (+ x (flow-row-aligned r))))
+  (when (and (string? prefix) (not (string=? prefix ""))) (draw-flow-text! g f prefix 'dim prefix-x baseline #:right? #f))
+  (draw-text-layout-line! g (piece-layout p) (flow-row-index r) (+ x (row-shift r)) top)
   (for ([b (in-list (flow-row-shown r))])
     (define c (flow-shown-content b)) (define at (flow-shown-bounds b))
     (when (inline-image? c)

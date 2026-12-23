@@ -10,7 +10,7 @@
                      (only-in rally/fonts ensure-inter! register-font-file! inter-files)
                      (only-in rally/look label-layout label-layouts-made box-pad-x text-pad-y focus-width focus-margin)
                      (only-in rally/field-model make-field-state field-text field-caret field-anchor field-range field-selected-text field-insert field-drop field-delete field-move field-place field-select-all field-set-text field-undo field-redo field-edits field-word-left field-word-right)
-                     (only-in rally/text-flow make-text-flow text-flow? text-flow-text make-flow-cache flow-cache? flow-row-at flow-top-row flow-row-after flow-row-before flow-row? flow-row-start flow-row-end flow-row-width flow-row-height flow-row-baseline flow-row-first? flow-row-last? flow-row-rtl? flow-row-look row-look row-look? row-look-style row-look-gutter flow-row-shown flow-shown flow-shown? flow-shown-content flow-shown-from flow-shown-to flow-shown-bounds flow-caret-x flow-hit flow-spans flow-move flow-step flow-hidden-range flow-style-font flow-style-ink flow-color draw-flow-row! draw-flow-text!)
+                     (only-in rally/text-flow make-text-flow text-flow? text-flow-text make-flow-cache flow-cache? flow-row-at flow-top-row flow-row-after flow-row-before flow-row? flow-row-start flow-row-end flow-row-left flow-row-width flow-row-height flow-row-space-before flow-row-space-after flow-row-line-height flow-row-baseline flow-row-first? flow-row-last? flow-row-rtl? flow-row-look row-look row-look? row-look-style row-look-gutter flow-row-shown flow-shown flow-shown? flow-shown-content flow-shown-from flow-shown-to flow-shown-bounds flow-caret-x flow-hit flow-spans flow-move flow-step flow-hidden-range flow-style-font flow-style-ink flow-color draw-flow-row! draw-flow-text!)
                      (only-in rally/view keyed-children!)
                      (only-in rally/elements/menu-strip menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-strip menu-bar-frame-content menu-bar-frame? menu-strip? menu-strip-open-index menu-strip-active-index menu-strip-open-menu menu-strip-title-rect menu-bar-frame-type menu-strip-type)
                      (only-in rally/private/drawing-backend frame frame?)
@@ -2832,9 +2832,27 @@ away, it is kept with its state, up to some hundreds of them. Keys go to it whil
 (headless-picture letter-window)]}
 @defproc[(line-decoration [pos exact-nonnegative-integer?] [#:prefix prefix (or/c string? (>=/c 0)) 0]
                           [#:wrap-prefix wrap-prefix (or/c string? (>=/c 0)) 0] [#:gutter gutter (listof gutter-mark?) '()]
-                          [#:style style (or/c #f symbol? text-style?) #f]) decoration?]{For the line that holds
-@racket[pos]: what stands before its first row and before the others, a text or a width, its marks in the gutter, and a
-style, whose background fills the row.}
+                          [#:style style (or/c #f symbol? text-style?) #f]
+                          [#:align align (or/c 'start 'center 'end 'justify) 'start]
+                          [#:space-before space-before (>=/c 0) 0] [#:space-after space-after (>=/c 0) 0]) decoration?]{For the
+line that holds @racket[pos]: what stands before its first row and before the others, a text or a width, its marks in the
+gutter, and a style, whose background fills the row, but not the space around the line. Give the line's start as
+@racket[pos]: in a line of more than about 1,000 characters, a decoration elsewhere in it may not reach all of its rows.
+
+@racket[align] says where each row of the line stands in the width its indent leaves. @racket['start] is the side the line is
+read from: the left, or the right for a line whose first letter is Hebrew or Arabic. Text that does not wrap has no width
+to be aligned in, and stays at its start. @racket['justify] is drawn as @racket['start] for now.
+
+@racket[space-before] is left free above the line's first row and @racket[space-after] below its last, each rounded up to a
+whole pixel. The space between two lines is the sum of theirs. A click in it is a click in the line it belongs to.}
+@examples[#:eval ev #:label "A heading in the middle, and a line at the end:"
+(define notice
+  (text-view (text-document "Notice\nThe library is closed on Friday.\nThe librarian")
+             #:decorations (decoration-set
+                            (list (line-decoration 0 #:align 'center #:space-after 8)
+                                  (line-decoration 40 #:align 'end #:space-before 8)))))
+(define notice-window (make-headless notice #:width 300 #:height 90 #:theme light-theme))
+(headless-picture notice-window)]
 @deftogether[(@defproc[(gutter-mark [column symbol?] [text string?] [#:style style (or/c #f symbol? text-style?) #f]) gutter-mark?]
               @defproc[(gutter-mark? [v any/c]) boolean?])]{What a line shows in one column of the gutter.}
 @defproc[(line-number-source [#:column column symbol? 'numbers] [#:style style (or/c symbol? text-style?) 'line-number])
@@ -2858,7 +2876,8 @@ returns a list of decorations.}
 @deftogether[(@defstruct*[styled ([style (or/c symbol? text-style?)] [priority real?])]
               @defstruct*[shown-as ([content (or/c string? inline-image? inline-view?)] [style (or/c #f symbol? text-style?)])]
               @defstruct*[line-look ([prefix (or/c string? (>=/c 0))] [wrap-prefix (or/c string? (>=/c 0))]
-                                     [gutter (listof gutter-mark?)] [style (or/c #f symbol? text-style?)])]
+                                     [gutter (listof gutter-mark?)] [style (or/c #f symbol? text-style?)]
+                                     [align (or/c 'start 'center 'end 'justify)] [space-before (>=/c 0)] [space-after (>=/c 0)])]
               @defproc[(gutter-mark-column [mark gutter-mark?]) symbol?]
               @defproc[(gutter-mark-text [mark gutter-mark?]) string?]
               @defproc[(gutter-mark-style [mark gutter-mark?]) (or/c #f symbol? text-style?)])]{What the
@@ -2982,7 +3001,7 @@ scrolled as little as shows the caret in a view of that size.}
                                                 [row-length (or/c #f (>/c 0))] [visible (>/c 0)] [height (>=/c 0)])
                        text-view-state?])]{What a scroll bar shows and does. The height of a long text is not known, so its
 rows are reckoned: one for each line, and one more for each @racket[row-length] characters, or none more when it is
-@racket[#f]. @racket[visible] is how many rows the view shows. The fraction is 0 at the start and 1 at the end.}
+@racket[#f]. The space around a line is not reckoned. @racket[visible] is how many rows the view shows. The fraction is 0 at the start and 1 at the end.}
 
 @section[#:tag "module-rally-draw"]{Drawing: @racketidfont{rally/draw}}
 @defmodule[rally/draw]
@@ -5325,13 +5344,18 @@ where the next one does.}
 @deftogether[(@defproc[(flow-row? [v any/c]) boolean?]
               @defproc[(flow-row-start [row flow-row?]) exact-nonnegative-integer?]
               @defproc[(flow-row-end [row flow-row?]) exact-nonnegative-integer?]
-              @defproc[(flow-row-width [row flow-row?]) (>=/c 0)] @defproc[(flow-row-height [row flow-row?]) (>=/c 0)]
+              @defproc[(flow-row-left [row flow-row?]) real?] @defproc[(flow-row-width [row flow-row?]) (>=/c 0)]
+              @defproc[(flow-row-height [row flow-row?]) (>=/c 0)] @defproc[(flow-row-line-height [row flow-row?]) (>=/c 0)]
+              @defproc[(flow-row-space-before [row flow-row?]) (>=/c 0)] @defproc[(flow-row-space-after [row flow-row?]) (>=/c 0)]
               @defproc[(flow-row-baseline [row flow-row?]) real?]
               @defproc[(flow-row-first? [row flow-row?]) boolean?] @defproc[(flow-row-last? [row flow-row?]) boolean?]
               @defproc[(flow-row-rtl? [row flow-row?]) boolean?] @defproc[(flow-row-look [row flow-row?]) row-look?]
               @defstruct*[row-look ([style text-style?] [gutter (listof gutter-mark?)])])]{The parts of a row:
-the positions it holds, its size, how far down its letters stand, whether it is the first or the last of its line,
-whether its line reads from right to left, and what its line's decorations say of it.}
+the positions it holds, where its letters start on the left and end on the right, how high it is, how far down its letters
+stand, whether it is the first or the last of its line, whether its line reads from right to left, and what its line's
+decorations say of it. The next row starts @racket[flow-row-height] below this one. That includes the space above the line,
+in its first row, and below it, in its last; a caret and a selection are @racket[flow-row-line-height] high and start
+@racket[flow-row-space-before] below the row's top. A view in pages leaves the space out at the top of a page.}
 @deftogether[(@defproc[(flow-row-shown [row flow-row?]) (listof flow-shown?)]
               @defstruct*[flow-shown ([content (or/c string? inline-image? inline-view?)] [from exact-nonnegative-integer?]
                                       [to exact-nonnegative-integer?] [bounds rect?])])]{What a row shows that is not in

@@ -1,3 +1,8 @@
+# From 0.10 to 0.11
+
+- `line-look` has three more fields, `align`, `space-before` and `space-after` (#405). A program that makes one itself, or matches on it,
+  adds them; `line-decoration` takes them as keywords and needs no change.
+
 # From 0.9 to 0.10
 
 - `choose-file` gives its procedure a list of paths, as `document-path` and `run-application` do, and no longer strings (#404). Take out a

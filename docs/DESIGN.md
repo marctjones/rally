@@ -1281,7 +1281,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 | Module | What |
 | --- | --- |
 | `text-style.rkt` | a named text style: partial attributes, merged by priority. A theme names them (`make-theme #:text-styles`) |
-| `text-decoration.rkt` | what the text package's decorations carry: a style, a hidden or replaced range, virtual text, an image or an element in the place of either, a line's prefixes, gutter marks and background |
+| `text-decoration.rkt` | what the text package's decorations carry: a style, a hidden or replaced range, virtual text, an image or an element in the place of either, a line's prefixes, gutter marks, background, alignment and the space around it |
 | `text-flow.rkt` | a text with its decorations and a width, as rows; pure questions about places. Only the rows asked for are laid out |
 | `text-view-state.rkt` | one view's state (scroll, selection, preedit), the commands as pure functions, and the keymap value |
 | `elements/text-view.rkt` | the element: it paints rows, applies what a command returns, and tells the application |
@@ -1289,9 +1289,19 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 - **Rows.** A line is laid out in pieces of about 1,000 characters, each starting where a row starts, so typing in a
   long paragraph lays out one piece again. A line over 10,000 characters is cut there as if it ended, so nothing walks a
   line of megabytes. Layouts are kept by content from one state to the next.
+- **Aligned lines and the space around them** (#405). A line's decoration may say `#:align`, `#:space-before` and
+  `#:space-after`. The start of a line is asked about for each of its pieces, so all of a long paragraph has its look.
+  `'center` and `'end` move each row by a part of the width it leaves free, after the text is laid out, so they
+  cost no shaping and are no part of a layout's key. The start is the side the line is read from, which the backend sets it
+  against. `row-shift` in `text-flow.rkt` is the one sum of indent and alignment, and every place on a row goes through it.
+  Text that does not wrap has no width to be aligned in. `'justify` is drawn as `'start`: Skia widens spaces as it
+  shapes, so that needs `rally-skia` and the backend's `shape` to take an alignment.
+  A row's height is all it takes, with the space in it, so scrolling adds up rows as before; the row tells the space apart
+  (`flow-row-space-before`, `-after`, `-line-height`) for the caret, a selection and a background, which are as high as the
+  line, and for a paged view, which leaves it out at the top of a page.
 - **Scrolling** is kept as a position in the text and a distance below its row, never as a height from the top, which
   is not known. The scroll bar reckons a row for each line and one more for each row's length of characters, so it
-  can be dragged in a text of many lines and in one long line. While it is dragged the thumb stays under the pointer. A
+  can be dragged in a text of many lines and in one long line. Space around lines is not in the reckoning, as tall rows are not. While it is dragged the thumb stays under the pointer. A
   press beside it goes a page, again while it is held. The bar's behaviour is one module, `private/scroll-bar.rkt`
   (#176): an element says where its thumb is and how to scroll to a fraction and by a page, and hands the bar the
   pointer events on it, measured along the bar from its track's start. A bar has an axis, so an element may have one
