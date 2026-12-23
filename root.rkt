@@ -27,6 +27,9 @@
 ;;   root-add-key-hook! r h     (h type key mods) -> #t when it took the key: offered every key before
 ;;                         the focused element, newest hook first, as a menu bar's shortcuts and Alt
 ;;                         are (a drawn menu bar, elements/menu-strip.rkt); root-remove-key-hook! r h
+;;   element-keep-keys! el keys the keys, as keys.rkt has them, that nothing inside el gets while the focus is in there: such a key
+;;                         goes to el first, with its #:keys, and on to what el is in, as if el had the focus (rally #407). For
+;;                         what holds something that is not to be trusted with them; the outermost that keeps a key gets it
 ;;   root-text-input! r type text #:start #:length   an input method's composition or committed
 ;;                         text (input.rkt's text-event), to the focused element
 ;;   root-caret-rect r     the focused element's caret in surface coordinates, or #f: where a host
@@ -52,7 +55,7 @@
 ;; t is a theme value (theme.rkt) or a thunk giving one (an application's source that follows light
 ;; and dark); it is the root's inherited 'theme, so a subtree may carry another.
 ;; Damage is kept as at most six rectangles in surface coordinates (geom.rkt's merge-damage).
-(require racket/class racket/contract/base racket/list (only-in racket/math exact-ceiling) (only-in "color.rkt" color-with-alpha parse-color relative-luminance rgba-alpha) "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "private/touch.rkt" "drag.rkt" (only-in "keys.rkt" current-unshifted-key key-lookup key/c) "theme.rkt" "tooltip.rkt" "paint.rkt" "private/on-the-way.rkt" (only-in "motion.rkt" prop:interpolate transition-for)
+(require racket/class racket/contract/base racket/list (only-in racket/math exact-ceiling) (only-in "color.rkt" color-with-alpha parse-color relative-luminance rgba-alpha) "geom.rkt" "cursor.rkt" "private/element.rkt" "action.rkt" "layout.rkt" "style.rkt" "input.rkt" "private/touch.rkt" "drag.rkt" (only-in "keys.rkt" current-unshifted-key key-lookup key/c key-spec/c) "theme.rkt" "tooltip.rkt" "paint.rkt" "private/on-the-way.rkt" (only-in "motion.rkt" prop:interpolate transition-for)
          (only-in "gfx.rkt" call-with-clip call-with-translation call-with-opacity draw-shadow! fill-rect! fill-rounded-rect! gfx?) (submod "gfx.rkt" recording)
          "effect.rkt" "material.rkt" "private/current-backend.rkt" "private/display-difference.rkt" "private/drawing-backend.rkt")
 (define real/c (and/c real? (not/c negative?)))
@@ -145,6 +148,7 @@
   [root-next-deadline (-> root? (or/c #f real?))]
   [element-wake! (->* (element? real/c (or/c #f (-> real? any))) (#:from real?) void?)]
   [element-after-layout! (-> element? (-> any) void?)]
+  [element-keep-keys! (-> element? (listof key-spec/c) void?)]
   [root-tooltip (-> root? (or/c #f element?))]
   [root-add-frame-hook! (-> root? procedure? void?)]
   [root-remove-frame-hook! (-> root? procedure? void?)]
@@ -1410,6 +1414,14 @@
         (and ((element-type-on-event (element-type target)) target e*) target)
         (and parent (up parent (- ox (rect-x b)) (- oy (rect-y b)))))))
 
+;; Who a key goes to in place of el: the outermost of el and what it is in that keeps the key from what it holds, or #f.
+(define (element-keep-keys! el keys)
+  (hash-set! (element-data el) 'kept-keys (for/hash ([k (in-list keys)]) (values k #t))))
+(define (keeper-of el key mods)
+  (for/fold ([keeper #f]) ([e (in-list (cons el (element-ancestors el)))])
+    (define kept (element-datum e 'kept-keys #f))
+    (if (and kept (key-lookup kept key mods)) e keeper)))
+
 ;; An element sends itself an event (a button pressed from the keyboard fires 'click).
 (define (fire! el e)
   (define owner (element-owner (element-root el)))
@@ -2064,11 +2076,13 @@
     ;; not a shortcut's key: copying what a click selected is still the pointer's work
     (when (null? (remq 'shift mods)) (note-input! r #t)))
   (define dragged (let ([d (root-dragging r)]) (and d (not (dragging-out? d)) (dragging-source d))))
+  (define target (or f (around-focused r)))
+  (define keeper (keeper-of target key mods))
   (define taken (or (and dragged (begin (when (and (eq? key 'escape) (eq? type 'key-down)) (end-drag! r #f)) #t))
                     (and (for/or ([h (in-list (root-key-hooks r))]) (and (h type key mods) #t))
                          ;; a shortcut: no element got it
                          (let ([w (root-watcher r)]) (when w ((perform #:default void (window-watcher-on-event w) e #f) #t)) #t))
-                    (route! r (or f (around-focused r)) e)))
+                    (route! r (or keeper target) e)))
   (cond
     [taken #t]
     [(and (eq? type 'key-down) (eq? key 'escape) (findf (of-kind? 'menu 'suggestions) (root-overlays r)))
@@ -2080,7 +2094,7 @@
      (define at (and caret (rect-intersect caret (element-absolute-bounds el))))
      (define b (if (and at (not (rect-empty? at))) (rect-translate at -4 0) (element-absolute-bounds el)))
      (context-menu! r el (+ (rect-x b) 4) (rect-bottom b) e)]
-    [(and (eq? type 'key-down) (null? mods) (roving-key! r f key)) #t]
+    [(and (eq? type 'key-down) (null? mods) (not keeper) (roving-key! r f key)) #t]
     [(and (eq? type 'key-down) (eq? key 'tab) (null? (remq 'shift mods)))
      (define order (focus-order r))
      (cond

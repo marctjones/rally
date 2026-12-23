@@ -18,11 +18,16 @@
 ;; next (from another place), does not undo the next. While such an answer is awaited every description is taken as it
 ;; comes, not only the last before a frame: one that was passed over may have been the answer.
 ;;
+;; #:kept-keys are the keys the program keeps for itself (rally #407): nothing in the view gets one, whatever the description
+;; says, and its author is not told which they are. Such a key is as if the view had the focus itself: its own
+;; #:keys come first, then what it is in, the window's shortcuts and Tab.
+;;
 ;; Each element is made from inputs (private/element.rkt) of the type private/view-kinds.rkt names, so it is the
 ;; element the constructor would make. Two kinds of field, 'check and 'choice, are controls made of
 ;; several elements (checkbox, choice); their constructors make those.
 (require racket/contract/base racket/list racket/set (only-in racket/string string-join)
          "../action.rkt" "../clipboard.rkt" "../drag.rkt" "../input.rkt" "../item-source.rkt" "../layout.rkt" "../property.rkt" "../signal.rkt"
+         (only-in "../keys.rkt" key-spec/c) (only-in "../root.rkt" element-keep-keys!)
          "../private/element.rkt" "../private/view-values.rkt" "../private/view-kinds.rkt"
          "../elements/button.rkt" "../elements/image.rkt" (only-in "../elements/list-view.rkt" row-drop) "../elements/signal-view.rkt"
          "../elements/text.rkt" "base.rkt" "choice.rkt" "simple.rkt"
@@ -40,7 +45,8 @@
 (define (node-element n) (live-element (node-live n)))
 
 (define-control description-view signal-view-type
-  (properties [on-event void #:contract (takes/c (-> view-event? any))])
+  (properties [on-event void #:contract (takes/c (-> view-event? any))]
+              [kept-keys '() #:contract (listof key-spec/c)])
   (lambda (opts pass description)
     (define on-event (hash-ref opts '#:on-event))
     (define shown #f)                              ; the last good view's node
@@ -64,6 +70,7 @@
         (define before shown)
         (perform show! v)
         (unless (eq? shown before) (set! early? #t))))
+    (element-keep-keys! el (hash-ref opts '#:kept-keys))
     (while-attached! el (lambda () (signal-observe! described take!)))))
 (struct arrival (description))                     ; equal to no other, so that signal-view asks for each
 

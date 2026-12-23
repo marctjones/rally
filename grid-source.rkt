@@ -19,6 +19,8 @@
 ;;                #:presents (row col -> value)        the value a cell stands for, opaque to Rally; default #f
 ;;                #:cell-style (row col -> cell-style or #f)   how a cell looks besides its kind; default none
 ;;                #:merges (range -> list of ranges)   the merged ranges that touch a range; default none. Two never overlap
+;;                #:loading? (row col -> boolean)      a cell whose text is still to come: assistive technology is told so.
+;;                                                     Its text is what #:cell gives meanwhile, as ""
 ;;                #:revision signal)                   changes when the data did; none for data that never changes
 ;;   (cell-style #:text (text-style ...) #:fill 'accent-soft #:wrap? #t #:vertical-align 'top)
 ;;       text: weight, slant, colour, size, lines under and through. A colour is a theme's role or a colour. All that is in
@@ -65,6 +67,7 @@
                      #:editable? (-> index/c index/c any/c) #:presents (-> index/c index/c any/c)
                      #:cell-style (or/c #f (-> index/c index/c (or/c #f cell-style?)))
                      #:merges (or/c #f (-> grid-range? (listof grid-range?)))
+                     #:loading? (or/c #f (-> index/c index/c any/c))
                      #:revision (or/c #f signal?))
                     grid-source?)]
   [items-grid-source (->* (items? #:columns (or/c index/c (-> index/c)) #:cell (-> any/c index/c string?))
@@ -87,6 +90,7 @@
   [grid-source-editable? (-> grid-source? index/c index/c boolean?)]
   [grid-source-presents (-> grid-source? index/c index/c any/c)]
   [grid-source-cell-style (-> grid-source? index/c index/c (or/c #f cell-style?))]
+  [grid-source-loading? (-> grid-source? index/c index/c boolean?)]
   [grid-source-merges? (-> grid-source? boolean?)]
   [grid-source-merges (-> grid-source? grid-range? (listof grid-range?))]
   [grid-source-merged-at (-> grid-source? index/c index/c (or/c #f grid-range?))]
@@ -112,7 +116,7 @@
 
 ;; ---- sources --------------------------------------------------------------------------------------
 
-(struct grid-source (rows* columns* cell* column-label* row-label* kind* align* editable* presents* revision style* merges*)
+(struct grid-source (rows* columns* cell* column-label* row-label* kind* align* editable* presents* revision style* merges* loading*)
   #:name grid-source-struct #:constructor-name grid-source*)
 
 ;; A, B, ... Z, AA, AB, ... as a spreadsheet names its columns.
@@ -126,8 +130,8 @@
                      #:row-label [row-label (lambda (r) (number->string (add1 r)))]
                      #:cell-kind [kind (const 'plain)] #:align [align (const 'start)]
                      #:editable? [editable? (const #t)] #:presents [presents (const #f)]
-                     #:cell-style [style #f] #:merges [merges #f] #:revision [revision #f])
-  (grid-source* rows columns cell column-label row-label kind align editable? presents revision style merges))
+                     #:cell-style [style #f] #:merges [merges #f] #:loading? [loading? #f] #:revision [revision #f])
+  (grid-source* rows columns cell column-label row-label kind align editable? presents revision style merges loading?))
 
 ;; Rows that are items: what a list reads (items.rkt), under a grid. The selection stays at its indexes when the
 ;; items are sorted or filtered, as in any grid.
@@ -154,6 +158,7 @@
 (define (grid-source-presents s r c) ((grid-source-presents* s) r c))
 ;; Neither costs a source that does not have it more than the question whether it has.
 (define (grid-source-cell-style s r c) (let ([f (grid-source-style* s)]) (and f (f r c))))
+(define (grid-source-loading? s r c) (let ([f (grid-source-loading* s)]) (and f (f r c) #t)))
 (define (grid-source-merges? s) (and (grid-source-merges* s) #t))
 (define (grid-source-merges s range) (let ([f (grid-source-merges* s)]) (if f (f range) '())))
 (define (grid-source-merged-at s r c)

@@ -11,6 +11,8 @@
 ;;              #:on-column-resize (lambda (col width) ...)
 ;;              (grid-view-selected-range gv)    the cells selected, grown so that they cut no merged cell
 ;;              #:row-height 24, 'content or (lambda (row) ...)   #:on-row-resize (lambda (row height) ...)
+;;              #:on-scroll (lambda (range) ...)          after other cells came into view: the grid-range of those that show below
+;;                                                        the frozen rows, in part too; #f when there are none
 ;;              #:on-draft (lambda (text-or-#f) ...)      the cell editor's text as it changes
 ;;              #:on-key (lambda (key-event) ...)         a key the grid does not use; #t if it was used
 ;;              #:drag-cells (lambda (what range) ...)    what the selection drags; #:drop-cells a grid-drop (below)
@@ -490,7 +492,9 @@
   (define-values (i shift) (go i0 shift0 (body-n el) (body-height el) (rows-room el)))
   (hash-set! (data el) 'top (+ (frozen el) i))
   (hash-set! (data el) 'down shift)
-  (unless (and (= i i0) (= (exact-round shift) (exact-round shift0))) (invalidate! el '(paint accessibility))))
+  (unless (and (= i i0) (= (exact-round shift) (exact-round shift0)))
+    (invalidate! el '(paint accessibility))
+    (report-scroll! el)))
 (define (scroll-by-y! el dy) (move-rows! el (lambda (i shift n height room) (settle i (+ shift dy) n height room))))
 (define (scroll-rows! el by)
   (move-rows! el (lambda (i shift n height room) (if (< (+ i by) 0) (values 0 0) (settle (+ i by) shift n height room)))))
@@ -500,7 +504,23 @@
   (define-values (c out) (first-column el to))
   (hash-set! (data el) 'left c)
   (hash-set! (data el) 'across out)
-  (unless (= before (exact-round (scroll-x el))) (invalidate! el '(paint accessibility))))
+  (unless (= before (exact-round (scroll-x el)))
+    (invalidate! el '(paint accessibility))
+    (report-scroll! el)))
+;; Tells the application which cells are in view, when they are others than it was last told. Before the first layout there
+;; are none to speak of.
+(define (report-scroll! el)
+  (when (and (property el 'on-scroll) (not (rect-empty? (element-bounds el))))
+    (define rows (filter (lambda (r) (>= r (frozen el))) (shown-rows el)))
+    (define columns (map car (shown-columns el)))
+    (define range (and (pair? rows) (pair? columns) (grid-range (first rows) (first columns) (last rows) (last columns))))
+    (unless (equal? range (hash-ref (data el) 'reported #f))
+      (hash-set! (data el) 'reported range)
+      (run-callback! el 'on-scroll range))))
+;; A leaf's layout; the size may be another, or the rows and columns.
+(define (lay-out el c)
+  (element-after-layout! el (lambda () (report-scroll! el)))
+  (constraints-clamp c (intrinsic el)))
 
 ;; As little as shows the whole cell; one wider than the view shows its start.
 (define (grid-view-scroll-to! el r c)
@@ -1577,7 +1597,8 @@
     (vnode key (if (eq? kind 'header) 'column-header (if (eq? kind 'row-header) 'row-header 'cell))
            t #:value t
            #:bounds bounds #:row-span row-span #:column-span column-span
-           #:states (if (and range (grid-range-contains? range r c)) '(selected) '())
+           #:states (append (if (and range (grid-range-contains? range r c)) '(selected) '())
+                            (if (and (not new?) (grid-source-loading? s r c)) '(busy) '()))
            #:row-index r #:column-index c
            #:presents (and (not new?) (grid-source-presents s r c)) #:text (lambda () (grid-view-text-at el r c))
            #:actions (let ([a (hasheq 'select (lambda (arg) (when (and (< r (nrows el)) (< c (ncols el))) (select! el (cell-selection r c)))))])
@@ -1635,12 +1656,14 @@
                               [on-column-move #f #:contract (or/c #f (takes/c (-> index/c index/c index/c any/c)))]
                               [column-menu #f accessibility #:contract (or/c #f (takes/c (-> index/c (or/c #f list? element?))))]
                               [on-row-add #f measure paint accessibility #:contract (or/c #f (takes/c (-> index/c string? any)))]
+                              [on-scroll #f #:contract (or/c #f (takes/c (-> (or/c #f grid-range?) any)))]
                               [on-draft #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))]
                               [on-key #f #:contract (or/c #f (takes/c (-> key-event? any/c)))]
                               [drag-cells #f #:contract (or/c #f (takes/c (-> (or/c 'cells 'rows 'columns) grid-range? (or/c #f drag?))))]
                               [drop-cells #f #:contract (or/c #f grid-drop?)]))
   #:content 'source
   #:intrinsic intrinsic
+  #:layout lay-out
   #:paint paint
   #:pans (lambda (el) '(x y))
   #:on-event on-event
