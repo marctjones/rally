@@ -1,7 +1,8 @@
 # From 0.10 to 0.11
 
-- `line-look` has three more fields, `align`, `space-before` and `space-after` (#405). A program that makes one itself, or matches on it,
+- `line-look` has five more fields, `align`, `space-before`, `space-after`, `indent-start` and `indent-end` (#405, #363). A program that makes one itself, or matches on it,
   adds them; `line-decoration` takes them as keywords and needs no change.
+- A line's prefix, and an indent that all its rows share, stand on the right in a wrapped line that is read from the right (#418).
 
 # From 0.9 to 0.10
 

@@ -244,7 +244,8 @@
              (list (decoration-set (for/list ([span (in-list these)]) (style-range (car span) (cdr span) (text-style #:color sel-ink) #:priority 1001)))))))
      (define extra
        (append (if (= 0 (property-set-count (editor-state-properties d))) '()
-                   (list (styled-text-source (if c (property-set-map (editor-state-properties d) c) (editor-state-properties d)))))
+                   (let ([properties (if c (property-set-map (editor-state-properties d) c) (editor-state-properties d))])
+                     (list (styled-text-source properties) (paragraph-source properties))))
                (if (and p (not (string=? (preedit-text p) "")))
                    (list (decoration-set (list (style-range from (+ from (string-length (preedit-text p))) 'composition #:priority 1000)))) '())
                (if c (map-sources ink c) ink)))

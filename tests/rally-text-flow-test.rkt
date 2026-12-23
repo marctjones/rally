@@ -127,6 +127,38 @@
       (check-= (flow-caret-x f r q side) x 0.6 (format "~a in ~s, ~a" p s align))
       (check-true (<= (- (flow-row-left r) 0.6) x (+ (flow-row-width r) 0.6)) (format "~a in ~s, ~a" p s align)))))
 
+(test-case "an indent is at the side a line starts on, and what hangs out of it too (#418)"
+  (for ([s (list latin hebrew)])
+    (define rtl? (eq? s hebrew))
+    (define f (flow s #:width 200 (line-decoration 0 #:prefix "\u2022" #:wrap-prefix 18 #:indent-start 10 #:indent-end 30)))
+    (define rs (rows f))
+    (check-true (> (length rs) 2))
+    (for ([r rs])
+      (define-values (left right) (extent f r))
+      (define-values (before after) (if rtl? (values (- 200 right) left) (values left (- 200 right))))
+      ;; the bullet is narrower than the hang, so the first row's text starts where the others do
+      (check-= before 28 1 (format "~a, row ~a" (if rtl? "Hebrew" "English") (flow-row-start r)))
+      (check-true (>= after 24) (format "~a, row ~a" (if rtl? "Hebrew" "English") (flow-row-start r))))
+    (for ([p (in-range (add1 (string-length s)))])
+      (define r (flow-row-at f p))
+      (define x (flow-caret-x f r p))
+      (define-values (q side) (flow-hit f r x))
+      (check-= (flow-caret-x f r q side) x 0.6))))
+
+(test-case "what a rich text says of its paragraphs is the look of their lines (#363)"
+  (define (put ps p . more) (for/fold ([ps ps]) ([kv more]) (property-set-put ps p (add1 p) (car kv) (cdr kv))))
+  (define properties
+    (put (put (put empty-property-set 3 '(align . center) '(space-before . 6) '(mine . 1)) 7 '(list-level . 2))
+         11 '(indent-start . 40) '(indent-first . -10) '(indent-end . 5)))
+  (define looks (for/hash ([d ((paragraph-source properties) (string->rope "one\ntwo\nsix\nten") 0 15)])
+                  (values (decoration-from d) (decoration-spec d))))
+  (check-equal? (sort (hash-keys looks) <) '(0 4 8) "the last line has no break, and so no attributes")
+  (check-equal? (line-look-align (hash-ref looks 0)) 'center)
+  (check-equal? (line-look-space-before (hash-ref looks 0)) 6)
+  (check-equal? (line-look-prefix (hash-ref looks 4)) "\u2022")
+  (check-equal? (map (lambda (get) (get (hash-ref looks 8))) (list line-look-indent-start line-look-prefix line-look-wrap-prefix line-look-indent-end))
+                '(30 0 10 5)))
+
 (test-case "an empty line has its caret where its first letter would be"
   (define (caret align) (define f (flow "" #:width 200 (line-decoration 0 #:align align))) (flow-caret-x f (flow-row-at f 0) 0))
   (check-= (caret 'start) 0 0.01) (check-= (caret 'center) 100 0.01) (check-= (caret 'end) 200 0.01))

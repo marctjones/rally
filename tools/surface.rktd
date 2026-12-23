@@ -152,6 +152,7 @@
   ("elements/text-view.rkt" "^text-view-completion" rally/editor may-change)                                  ; a list at the caret (#352): new
   ("elements/text-view.rkt" "^text-view-set-selection!$" rally/editor may-change)                             ; several selections at once (#355): new
   ("text-decoration.rkt" "^styled-text-source$" rally/editor may-change)                                       ; styled text (#380): new
+  ("text-decoration.rkt" "^(paragraph-source|line-look-indent-(start|end))$" internal)                         ; rich text (#363): its public place is not decided
   ("text-lib.rkt" "^((state-)?styled-text.*|(html|rtf)->styled-text)$" rally/editor may-change)
   ("text-view-state.rkt" "^styled-text->clip$" rally/editor may-change)
   ("elements/text-view.rkt" "^text-view-styles$" rally/editor may-change)                                     ; bold and italic by command (#343): new

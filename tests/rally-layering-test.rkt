@@ -61,6 +61,7 @@
    "theme.rkt" 0
    "look.rkt" 0
    "text-lib.rkt" 0
+   "private/rich-text.rkt" 0
    "platform-lib.rkt" 0
    "private/recovery.rkt" 0
    "private/one-copy.rkt" 0

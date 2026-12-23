@@ -2834,7 +2834,8 @@ away, it is kept with its state, up to some hundreds of them. Keys go to it whil
                           [#:wrap-prefix wrap-prefix (or/c string? (>=/c 0)) 0] [#:gutter gutter (listof gutter-mark?) '()]
                           [#:style style (or/c #f symbol? text-style?) #f]
                           [#:align align (or/c 'start 'center 'end 'justify) 'start]
-                          [#:space-before space-before (>=/c 0) 0] [#:space-after space-after (>=/c 0) 0]) decoration?]{For the
+                          [#:space-before space-before (>=/c 0) 0] [#:space-after space-after (>=/c 0) 0]
+                          [#:indent-start indent-start (>=/c 0) 0] [#:indent-end indent-end (>=/c 0) 0]) decoration?]{For the
 line that holds @racket[pos]: what stands before its first row and before the others, a text or a width, its marks in the
 gutter, and a style, whose background fills the row, but not the space around the line. Give the line's start as
 @racket[pos]: in a line of more than about 1,000 characters, a decoration elsewhere in it may not reach all of its rows.
@@ -2842,6 +2843,10 @@ gutter, and a style, whose background fills the row, but not the space around th
 @racket[align] says where each row of the line stands in the width its indent leaves. @racket['start] is the side the line is
 read from: the left, or the right for a line whose first letter is Hebrew or Arabic. Text that does not wrap has no width
 to be aligned in, and stays at its start. @racket['justify] is drawn as @racket['start] for now.
+
+@racket[indent-start] is left free beside all rows of the line at the side it is read from, with the prefixes inside it, and
+@racket[indent-end] at the other side. Where @racket[prefix] is a text and @racket[wrap-prefix] a width, the first row's text
+starts no sooner than the others', so a list's bullet can hang out.
 
 @racket[space-before] is left free above the line's first row and @racket[space-after] below its last, each rounded up to a
 whole pixel. The space between two lines is the sum of theirs. A click in it is a click in the line it belongs to.}
@@ -2877,7 +2882,8 @@ returns a list of decorations.}
               @defstruct*[shown-as ([content (or/c string? inline-image? inline-view?)] [style (or/c #f symbol? text-style?)])]
               @defstruct*[line-look ([prefix (or/c string? (>=/c 0))] [wrap-prefix (or/c string? (>=/c 0))]
                                      [gutter (listof gutter-mark?)] [style (or/c #f symbol? text-style?)]
-                                     [align (or/c 'start 'center 'end 'justify)] [space-before (>=/c 0)] [space-after (>=/c 0)])]
+                                     [align (or/c 'start 'center 'end 'justify)] [space-before (>=/c 0)] [space-after (>=/c 0)]
+                                     [indent-start (>=/c 0)] [indent-end (>=/c 0)])]
               @defproc[(gutter-mark-column [mark gutter-mark?]) symbol?]
               @defproc[(gutter-mark-text [mark gutter-mark?]) string?]
               @defproc[(gutter-mark-style [mark gutter-mark?]) (or/c #f symbol? text-style?)])]{What the

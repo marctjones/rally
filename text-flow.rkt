@@ -162,7 +162,8 @@
 
 ;; segs: what is shown, in the text's order. next: the next piece's start, or #f at the end of the text.
 ;; joined?: the next piece goes on in the same line. shift: where the text's left edge is, before its rows are aligned.
-(struct piece (start end next joined? first? layout segs paints rows look shift prefix wrap-prefix spots))
+;; prefix-x: where a prefix starts, or for a line that reads from the right (and wraps, so that it has a right edge) ends.
+(struct piece (start end next joined? first? layout segs paints rows look shift prefix wrap-prefix prefix-x spots))
 ;; content shown that is not in the text, for [from, to] of it: its characters [at, end) in the shown string, and for an
 ;; image or an element (box?) its size, from its baseline up and down
 (struct spot (content from to at end box? width ascent height) #:transparent)
@@ -270,12 +271,21 @@
   (define align (or (for/first ([l (in-list looks)] #:unless (eq? (line-look-align l) 'start)) (line-look-align l)) 'start))
   ;; in whole pixels, as the rows' heights are
   (define (space get) (ceiling (widest get)))
-  (define w1 (if first? (prefix-width f prefix) (prefix-width f wrap-prefix)))
   (define w2 (prefix-width f wrap-prefix))
-  (define shift (min w1 w2))
-  (define width (and (text-flow-width f) (max 20 (- (text-flow-width f) shift))))
-  (define-values (segs runs paints spots) (shown f start end decorations (row-look-style look) width))
+  ;; the text after a short prefix, a list's bullet, starts where the other rows do when they are moved in by a width
+  (define w1 (cond [(not first?) w2]
+                   [(and (string? prefix) (number? wrap-prefix)) (max (prefix-width f prefix) w2)]
+                   [else (prefix-width f prefix)]))
+  (define indent-start (widest line-look-indent-start)) (define indent-end (widest line-look-indent-end))
   (define direction (line-direction f start))
+  (define full-width (text-flow-width f))
+  ;; the indent and the prefixes are at the side the line starts on, which without a width is the left for every line
+  (define from-right? (and full-width (eq? direction 'rtl)))
+  (define start-room (+ indent-start (min w1 w2)))
+  (define shift (if from-right? indent-end start-room))
+  (define width (and full-width (max 20 (- full-width start-room indent-end))))
+  (define prefix-x (if from-right? (+ indent-end width (min w1 w2)) indent-start))
+  (define-values (segs runs paints spots) (shown f start end decorations (row-look-style look) width))
   (define key (list runs width direction (- w1 w2)))
   (define layout (cache-ref! (text-flow-cache f) key
                              (lambda () (lay-out-text runs #:width width #:direction direction #:indent (- w1 w2)))))
@@ -304,7 +314,7 @@
       (define after (if (and (not joined?) (= i (sub1 kept))) (space line-look-space-after) 0))
       (list i ln a b (+ before full after) (+ before (floor (/ (- full h) 2))) (aligned-by align rtl? ln width) before after)))
   (define p (piece start end next joined? first? layout segs paints (make-vector kept #f) look shift
-                   prefix wrap-prefix spots))
+                   prefix wrap-prefix prefix-x spots))
   (for ([r (in-vector rows)]) (vector-set! (piece-rows p) (car r) (apply flow-row p r)))
   p)
 ;; How far a row moves from where the layout has it, which is at the start of its width: the left, or for a line that reads
@@ -671,9 +681,10 @@
              (lambda (bg sx w) (fill-rect! g (flow-color f bg) sx line-y w h)))
   (under)
   (define prefix (if (flow-row-first? r) (piece-prefix p) (piece-wrap-prefix p)))
-  ;; it goes with the letters it stands before; those of a line that reads from the right do not start beside it
-  (define prefix-x (if (flow-row-rtl? r) x (+ x (flow-row-aligned r))))
-  (when (and (string? prefix) (not (string=? prefix ""))) (draw-flow-text! g f prefix 'dim prefix-x baseline #:right? #f))
+  ;; it goes with the letters it stands before
+  (when (and (string? prefix) (not (string=? prefix "")))
+    (draw-flow-text! g f prefix 'dim (+ x (piece-prefix-x p) (flow-row-aligned r)) baseline
+                     #:right? (and (flow-row-rtl? r) (text-flow-width f) #t)))
   (draw-text-layout-line! g (piece-layout p) (flow-row-index r) (+ x (row-shift r)) top)
   (for ([b (in-list (flow-row-shown r))])
     (define c (flow-shown-content b)) (define at (flow-shown-bounds b))
