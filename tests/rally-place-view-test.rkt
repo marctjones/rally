@@ -74,6 +74,18 @@
     (put-all! (text/data "three") 'garbage 'garbage)
     (wait-until hl (lambda () (and ((shows? "three")) (= reports 3))) #:what "the good one before the bad")))
 
+(test-case "a field is emptied though the answers to what was typed arrive with that"
+  (define-values (ours theirs) (place-channel))
+  (define (put! text) (place-channel-put theirs (column/data (field/data text #:key 'f #:on-change 'typed))))
+  (define v (place-view ours)) (define hl (make-headless (column v) #:theme light-theme))
+  (define (field) (first (element-children (signal-view-child v))))
+  (put! "")
+  (wait-until hl (lambda () (pair? (element-children (signal-view-child v)))))
+  (root-focus! (headless-root hl) (field))
+  (for ([c "Re"]) (headless-key! hl c))
+  (for-each put! '("R" "Re" ""))
+  (check-true (frames-until! hl (lambda () (equal? (text-field-value (field)) "")))))
+
 (test-case "one made again (rally #151) shows the last description, which the place does not send twice"
   (define-values (ours theirs) (place-channel))
   (define (said v) (map (lambda (k) (property k 'text)) (element-children (signal-view-child v))))

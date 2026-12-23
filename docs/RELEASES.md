@@ -20,6 +20,8 @@ Speed, measured; and Skia draws everything. An install brings the libraries Rall
 - **Screen readers on Linux and Windows get a text whole**, up to 200,000 characters, and where each character is (#307).
 - **`raco rally-bundle`** makes a `.deb` beside the Flatpak (#349), and an application says in a box what failed while it started (#398).
 - **Windows without Microsoft's C++ runtime**: Skia's library has it linked in (#398).
+- **A described field is emptied when the program says so**, also when that comes together with its answers to what was typed. The typed text
+  stayed, now and then, in a view described as data or by another place.
 
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.8"`. To go to it from 0.7.1:
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.8"`.

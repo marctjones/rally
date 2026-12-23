@@ -15,7 +15,8 @@
 ;; What a person changes in a described field, list or toggle shows at once and is reported. It stays
 ;; until the description asks for something else: a value that is neither what it gave last nor one
 ;; that was reported and is only now coming back. So the answer to one keystroke, arriving after the
-;; next (from another place), does not undo the next.
+;; next (from another place), does not undo the next. While such an answer is awaited every description is taken as it
+;; comes, not only the last before a frame: one that was passed over may have been the answer.
 ;;
 ;; Each element is made from inputs (private/element.rkt) of the type private/view-kinds.rkt names, so it is the
 ;; element the constructor would make. Two kinds of field, 'check and 'choice, are controls made of
@@ -43,13 +44,18 @@
   (lambda (opts pass description)
     (define on-event (hash-ref opts '#:on-event))
     (define shown #f)                              ; the last good view's node
+    (define tried #f)                              ; the last one handed over, good or bad: it is reported once
     (define (show! v)
-      (unless (and shown (equal? v (node-description shown)))
+      (unless (or (eq? v tried) (and shown (equal? v (node-description shown))))
+        (set! tried v)
         (set! shown (render shown (check-view v) nowhere on-event))))
-    (pass signal-view (if (signal? description) description (signal description))
-          (lambda (v)
-            (perform show! v)
-            (if shown (node-element shown) (column))))))
+    (define described (if (signal? description) description (signal description)))
+    (define el
+      (pass signal-view described
+            (lambda (v)
+              (perform show! v)
+              (if shown (node-element shown) (column)))))
+    (while-attached! el (lambda () (signal-observe! described (lambda (v) (when (and shown (awaits-answer? shown)) (perform show! v))))))))
 
 (define (render-view v #:on-event [on-event void])
   (node-element (render #f (check-view v) nowhere on-event)))
@@ -174,6 +180,11 @@
 (define (reported! self name x)
   (define all (append (hash-ref (live-reported self) name '()) (list x)))
   (hash-set! (live-reported self) name (if (> (length all) most-reported) (cdr all) all)))
+
+;; Whether anything reported in n's view has not come back in a description.
+(define (awaits-answer? n)
+  (or (for/or ([all (in-hash-values (live-reported (node-live n)))]) (pair? all))
+      (ormap awaits-answer? (node-children n))))
 
 ;; What v asks of a property a person can change too: the 'same as the last description did; an 'echo
 ;; of a value reported, which is no request; or to 'set it.

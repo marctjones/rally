@@ -323,6 +323,16 @@
   (set hl s (button/data "a"))
   (check-true (button? (child))))
 
+(test-case "a field is emptied by a description that comes together with the answers to what was typed"
+  (define (view text n) (column/data (field/data text #:key 'f #:on-change 'typed) (text/data n)))
+  (define-values (s hl child events) (show (view "" "1")))
+  (define f (first (element-children (child))))
+  (focus! hl f) (for ([c "Re"]) (headless-key! hl c))
+  (for ([v (list (view "R" "1") (view "Re" "1") (view "" "2"))]) (signal-set! s v))
+  (headless-frame! hl)
+  (check-equal? (text-field-value f) "")
+  (check-equal? (property (second (element-children (child))) 'text) "2"))
+
 ;; ---- what is refused --------------------------------------------------------------------------------------
 
 (test-case "a malformed description is reported and the last good view stays"
