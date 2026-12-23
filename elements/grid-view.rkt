@@ -1338,6 +1338,8 @@
         (text-in! (word 'new-row) x y cw rh font (look-ref heading 'foreground ink) 'start)))
     (line! (+ x cw -1) y 1 rh)
     (line! x (+ y rh -1) cw 1))
+  (define merges (merges-shown el))
+  (define any? (positive? (hash-count merges)))
   (for ([rs (in-list (list body-rows frozen-rows))] #:when (pair? rs))
     (define first-row (placed-row-index (car rs)))
     (define drawn (make-hasheq))               ; the merged cells, each of which is drawn where the first of its cells is
@@ -1345,7 +1347,7 @@
               (lambda ()
                 (for* ([placed (in-list rs)] [p (in-list cols)])
                   (define r (placed-row-index placed)) (define c (car p))
-                  (define m (merge-shown-at el r c))
+                  (define m (and any? (merge-of (hash-ref merges r '()) r c)))
                   (cond
                     [(not m) (paint-cell r c (cdr p) (placed-row-y placed) (col-w el c) (placed-row-height placed))]
                     [(hash-ref drawn m #f) (void)]

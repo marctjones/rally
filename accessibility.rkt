@@ -22,7 +22,8 @@
 ;;     semantics have them; children: more vnodes (a grid's row holds its cells), each key unique
 ;;     within the element. text-range: for what is shown in a text and is not in it, (cons from to), the
 ;;     range of the text it stands for, both ends the same when it only stands at a place
-;;     row-span and column-span: how many rows and columns a merged cell of a grid covers
+;;     row-span and column-span: how many rows and columns a merged cell of a grid covers. They are sent
+;;     to AccessKit, whose adapters (0.25) do not pass them on
 ;;   (set-element-text-range! el r)   the same for an element shown in a text: the text's view, which lays
 ;;     it out, says where it is. It comes back as el's extra property text-range
 ;;

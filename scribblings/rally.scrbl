@@ -1580,7 +1580,8 @@ the cells that @racket[grid-source-edit-cells] gives, not in all of the edit's r
                          (hash-set! texts at (cell-edit-text edit)))
                        (signal-update! changed add1)))]
 
-On Windows and Linux assistive technology is told how many rows and columns a merged cell covers; on a Mac it is not yet.
+To assistive technology a merged cell is one cell, at its first row and column. How many rows and columns it covers is in the
+accessibility tree (@racket[vnode]), but no system's screen reader is told it yet.
 
 @defproc[(cell-style [#:text text text-style? plain-text-style] [#:fill fill (or/c #f symbol? color/c) #f]
                      [#:wrap? wrap? boolean? #f] [#:vertical-align vertical-align (or/c 'top 'center 'bottom) 'center])
@@ -3973,8 +3974,8 @@ name, value, states and children; and with actions and extras.}
                 [#:element element (or/c #f element?) #f]) vnode?]{A row that is not an element, for a
 @racket[#:rows] hook. @racket[text-range] is for something shown in a text that is not in it: the range it stands for.
 @racket[live] is as an element's @racket[#:live]: its changes are spoken.
-@racket[row-span] and @racket[column-span] say how many rows and columns a merged cell of a grid covers. They go to assistive
-technology on Windows and Linux; on a Mac they are not told yet.
+@racket[row-span] and @racket[column-span] say how many rows and columns a merged cell of a grid covers. They are in
+the tree and are sent to AccessKit on Windows and Linux, whose adapters do not pass them on to a screen reader yet.
 @racket[element] is a child of the view that shows this row (a list's @racket[#:row]): the row is still one node,
 named by the view, and what in the element is more than plain text (a button, a field) is told under it, not beside
 the rows.}

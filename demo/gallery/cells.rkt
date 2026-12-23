@@ -137,6 +137,6 @@
                   (expect "bold" (weight) 'bold)
                   (click! hl (part el 'bold))
                   (expect "and not" (weight) #f))))
-        #:gaps (list (gap 105 "On a Mac a screen reader is not told how many rows and columns a merged cell covers"))))
+        #:gaps (list (gap 419 "A screen reader is not told how many rows and columns a merged cell covers"))))
 
 (define cell-pages (list cells-page))
