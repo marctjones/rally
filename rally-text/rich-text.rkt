@@ -9,7 +9,7 @@
 ;;   changing           set-paragraph-attributes, the commands of a table, and keep-tables-whole for every other edit
 ;;   an editor state    rich-text-filter and rich-text-transaction, which only carry these over
 ;;
-;; Not part of main.rkt, whose names go on to rally/editor as they are: these are new and may still change. A module
+;; Not part of main.rkt, whose names all go on to the public module for editors: these are new and may still change. A module
 ;; requires this file by its path, as it does edits.rkt.
 (require racket/contract/base
          "rope.rkt" "changes.rkt" "markers.rkt" "properties.rkt" "document-changes.rkt" "state.rkt" "styled-text.rkt"
