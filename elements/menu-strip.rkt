@@ -4,7 +4,7 @@
 ;; menu-bar.rkt value, the same data set-menu-bar! gives the native bar, and opens each menu as
 ;; controls/menu.rkt's menu in a popup under its title.
 ;;
-;;   (menu-bar-frame content #:bar mb #:os os)   a window's top element: the bar above content
+;;   (menu-bar-frame content #:bar mb #:os os)   the bar above content: a window's top element, or anywhere in a tree
 ;;   (menu-bar-frame-set-bar! f mb)               show new data; an open menu is updated in place
 ;;   (menu-bar-frame-strip f)  (menu-bar-frame-content f)
 ;;   (menu-strip-open-index s)    the title whose menu is open, or #f
@@ -153,6 +153,7 @@
   (menu-show-mnemonics! m (and (data el 'underline?) #t))
   (define p (popup #:open? #t #:anchor (menu-strip-title-rect el i) #:placement 'below m))
   (set-property! p 'on-dismiss (lambda () (dismissed! el p)))
+  (data! p 'pass-through el)      ; the bar goes on hearing the moves over it
   (data! el 'edits edits)
   (data! el 'open i) (data! el 'popup p) (data! el 'menu m)
   (when (data el 'active) (data! el 'active i))
@@ -267,7 +268,11 @@
   (case (event-type e)
     [(pointer-move)
      (define i (title-at el (event-x e) (event-y e)))
-     (unless (eqv? i (data el 'hover)) (data! el 'hover i) (changed! el))
+     (define open (data el 'open))
+     (cond
+       ;; the pointer belongs to the open menu, which lets the moves over the bar through: another title opens its own
+       [open (when (and i (not (eqv? i open))) (open-menu! el i #:keyboard? (and (data el 'active) #t)))]
+       [(not (eqv? i (data el 'hover))) (data! el 'hover i) (changed! el)])
      #t]
     [(pointer-leave) (data! el 'hover #f) (changed! el) #f]
     [(pointer-down)
@@ -281,17 +286,6 @@
                                        (data! el 'return-focus #f) (changed! el)))
             #f]
     [else #f]))
-
-;; While a menu is open the pointer belongs to it (a modal overlay), so the frame, the root's
-;; element, hears the moves over the bar and switches menus.
-(define (frame-event el e)
-  (define s (strip-of el))
-  (and (eq? (event-type e) 'pointer-move) (data s 'open)
-       (let* ([b (element-bounds s)] [x (- (event-x e) (rect-x b))] [y (- (event-y e) (rect-y b))]
-              [i (title-at s x y)])
-         (when (and i (not (eqv? i (data s 'open))))
-           (open-menu! s i #:keyboard? (and (data s 'active) #t)))
-         #f)))
 
 ;; ---- painting and size -----------------------------------------------------------------------------
 
@@ -383,11 +377,6 @@
 
 (define (frame-layout el c)
   (define s (strip-of el)) (define k (menu-bar-frame-content el))
-  ;; the bar's keys come first in whichever root the frame is in
-  (define r (element-root-of el))
-  (when (and r (not (eq? (data el 'hooked) r)))
-    (data! el 'hooked r)
-    (root-add-key-hook! r (key-hook s)))
   (define nat (frame-intrinsic el))
   (define w (if (infinite? (constraints-max-w c)) (size-w nat) (constraints-max-w c)))
   (define h (if (infinite? (constraints-max-h c)) (size-h nat) (constraints-max-h c)))
@@ -405,13 +394,16 @@
   #:intrinsic frame-intrinsic
   #:layout frame-layout
   #:hit (lambda (el x y) #f)
-  #:on-event frame-event
   #:role 'generic-container)
 
 (define (menu-bar-frame content #:bar [mb #f] #:os [os (this-os)])
   (define f (menu-bar-frame* (menu-strip #:bar mb #:os os) content))
   (hash-set! (element-data f) 'content content)   ; where keys go while nothing has the focus (root.rkt)
-  f)
+  ;; the bar's keys come first in whichever root the frame is in, while it is in it
+  (while-attached! f (lambda ()
+                       (define r (element-root-of f)) (define hook (key-hook (strip-of f)))
+                       (root-add-key-hook! r hook)
+                       (lambda () (root-remove-key-hook! r hook)))))
 (define (menu-bar-frame? v) (menu-bar-frame*? v))
 (define menu-bar-frame-type menu-bar-frame*-type)
 (define (menu-bar-frame-set-bar! f mb)

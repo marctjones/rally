@@ -4511,11 +4511,13 @@ uses those.
 @defproc[(root-open-overlay! [r root?] [el element?]
                              [#:anchor anchor (or/c rect? (-> rect?))] [#:placement placement (or/c 'below 'right 'pointer) 'below]
                              [#:kind kind overlay-kind/c 'menu] [#:focus focus (or/c #f element?) #f]
-                             [#:on-dismiss on-dismiss (-> any) void] [#:from from (or/c #f element?) #f]) any]{Shows @racket[el] beside
+                             [#:on-dismiss on-dismiss (-> any) void] [#:from from (or/c #f element?) #f]
+                             [#:pass-through pass-through (or/c #f element?) #f]) any]{Shows @racket[el] beside
 @racket[anchor], in the window's coordinates, as @racket[popup-position] places it. A procedure is asked in each frame, so what it
 shows follows what it is beside. The @racket[kind] is as for @racket[popup]. When a press outside, Escape or the focus going
 elsewhere closes it, @racket[on-dismiss] is called.
-It has the theme and the direction of @racket[from], the element it opens for.}
+It has the theme and the direction of @racket[from], the element it opens for. While it is open the element
+@racket[pass-through], where it shows, still hears the pointer's moves over it, as a menu bar does to change menus.}
 @defthing[overlay-kind/c flat-contract?]{@racket['menu], @racket['suggestions], @racket['tooltip] or @racket['modal].}
 @defproc[(root-modal [r root?]) (or/c #f element?)]{The topmost overlay of the kind @racket['modal], which holds the input, if there is one.}
 @defproc[(root-dismiss-overlay! [r root?] [el element?]) any]{Closes one of any kind as a press outside does, and calls its
