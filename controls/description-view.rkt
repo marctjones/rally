@@ -18,6 +18,11 @@
 ;; next (from another place), does not undo the next. While such an answer is awaited every description is taken as it
 ;; comes, not only the last before a frame: one that was passed over may have been the answer.
 ;;
+;; An editor and a grid (rally #407) hold more than a description says: the edits an author has not answered, and the cells sent
+;; before. private/view-editor.rkt and private/view-grid.rkt keep those. So a description with one of them is taken as it comes
+;; too, and not only the last before a frame. That is bounded, since an author may never pause: between two frames `most`
+;; are taken, or most-weight of what is in them; the rest are joined into one (private/view-queue.rkt), which the next frame takes.
+;;
 ;; #:kept-keys are the keys the program keeps for itself (rally #407): nothing in the view gets one, whatever the description
 ;; says, and its author is not told which they are. Such a key is as if the view had the focus itself: its own
 ;; #:keys come first, then what it is in, the window's shortcuts and Tab.
@@ -27,8 +32,8 @@
 ;; several elements (checkbox, choice); their constructors make those.
 (require racket/contract/base racket/list racket/set (only-in racket/string string-join)
          "../action.rkt" "../clipboard.rkt" "../drag.rkt" "../input.rkt" "../item-source.rkt" "../layout.rkt" "../property.rkt" "../signal.rkt"
-         (only-in "../keys.rkt" key-spec/c) (only-in "../root.rkt" element-keep-keys!)
-         "../private/element.rkt" "../private/view-values.rkt" "../private/view-kinds.rkt"
+         (only-in "../keys.rkt" key-spec/c) (only-in "../root.rkt" element-keep-keys! element-after-layout!) "../grid-source.rkt"
+         "../private/element.rkt" "../private/view-values.rkt" "../private/view-kinds.rkt" "../private/view-queue.rkt" "../private/view-editor.rkt" "../private/view-grid.rkt"
          "../elements/button.rkt" "../elements/image.rkt" (only-in "../elements/list-view.rkt" row-drop) "../elements/signal-view.rkt"
          "../elements/text.rkt" "base.rkt" "choice.rkt" "simple.rkt"
          "menu.rkt")   ; how a list of actions becomes a context menu
@@ -41,7 +46,8 @@
 (struct node (description placed arguments children live selection))
 ;; The element, which its callbacks reach through this, and per property the values reported that no
 ;; description has given back yet, oldest first.
-(struct live ([element #:mutable] reported))
+;; part: what an editor (view-editor.rkt) or a grid (view-grid.rkt) keeps, else #f.
+(struct live ([element #:mutable] reported part))
 (define (node-element n) (live-element (node-live n)))
 
 (define-control description-view signal-view-type
@@ -51,27 +57,47 @@
     (define on-event (hash-ref opts '#:on-event))
     (define shown #f)                              ; the last good view's node
     (define tried #f)                              ; the last one handed over, good or bad: it is reported once
+    (define taken 0) (define taken-weight 0)       ; since the last frame
+    (define waiting #f)                            ; a checked description: those over what may be taken, as one
+    ;; v: a description to check, or one place-view has checked
     (define (show! v)
-      (unless (or (eq? v tried) (and shown (equal? v (node-description shown))))
+      (unless (or (eq? v tried) (and shown (equal? (view-of v) (node-description shown))))
         (set! tried v)
-        (set! shown (render shown (check-view v) nowhere on-event))))
+        (show-checked! (if (checked? v) v (weigh-view v)))))
+    (define (show-checked! c)
+      (set! taken-weight (+ taken-weight (checked-weight c)))
+      (set! shown (render shown (checked-view c) nowhere on-event)))
     (define described (if (signal? description) description (signal description)))
     (define early? #f)                             ; whether one was taken since the last frame: then the next ones are too
     ;; for the frame: then one is new also when it says what the last frame showed
-    (define to-show (signal-map values described #:equal? (lambda (a b) (and (not early?) (equal? a b)))))
+    (define to-show (signal-map values described #:equal? (lambda (a b) (and (not early?) (equal? (view-of a) (view-of b))))))
     (define el
       (pass signal-view (signal-map arrival to-show)
             (lambda (a)
-              (set! early? #f)
-              (perform show! (arrival-description a))
+              (set! early? #f) (set! taken 0) (set! taken-weight 0)
+              (define late waiting)                ; the last one is in it
+              (set! waiting #f)
+              (if late (perform show-checked! late) (perform show! (arrival-description a)))
               (if shown (node-element shown) (column)))))
     (define (take! v)
-      (when (and shown (or early? (awaits-answer? shown)))
-        (define before shown)
-        (perform show! v)
-        (unless (eq? shown before) (set! early? #t))))
+      (when (and shown (or early? (awaits-answer? shown) (adds-up? (view-of v))))
+        (perform take-early! v)))
+    (define (take-early! v)
+      (cond
+        [(and (< taken most) (< taken-weight most-weight))
+         (define before shown)
+         (show! v)
+         (unless (eq? shown before)
+           (set! taken (add1 taken))
+           (set! early? #t))]
+        [else
+         (set! tried v)
+         (define c (if (checked? v) v (weigh-view v)))
+         (set! waiting (if waiting (joined waiting c) c))
+         (set! early? #t)]))
     (element-keep-keys! el (hash-ref opts '#:kept-keys))
     (while-attached! el (lambda () (signal-observe! described take!)))))
+(define (view-of v) (if (checked? v) (checked-view v) v))
 (struct arrival (description))                     ; equal to no other, so that signal-view asks for each
 
 (define (render-view v #:on-event [on-event void])
@@ -83,18 +109,14 @@
 (define (given v name [default #f]) (hash-ref (description-properties v) name default))
 (define (join . hs) (for*/fold ([all (hasheq)]) ([h (in-list hs)] [(k v) (in-hash h)]) (hash-set all k v)))
 
-;; Whether b continues the element made for a: the same kind and key, and the same kind of field.
-(define (continues? a b)
-  (and (eq? (description-kind a) (description-kind b)) (equal? (description-key a) (description-key b))
-       (or (not (eq? (description-kind a) 'field)) (eq? (given a 'kind 'text) (given b 'kind 'text)))))
-
 ;; The node for v, given the one now in its place, or #f.
 (define (render old v placed on-event)
   (define was (and old (continues? (node-description old) v) old))
   (cond
     [(and was (equal? v (node-description was)) (equal? placed (node-placed was))) was]
+    [(and was (older? (node-description was) v)) (render old (node-description was) placed on-event)]    ; it came late
     [else
-     (define self (if was (node-live was) (live #f (make-hasheq))))
+     (define self (if was (node-live was) (live #f (make-hasheq) (case (description-kind v) [(editor) (make-editing)] [(grid) (make-table)] [else #f]))))
      (define arguments (join (arguments-of was v self on-event) placed))
      (if (and (eq? (description-kind v) 'field) (memq (given v 'kind 'text) '(check choice)))
          (render-control was v placed arguments self on-event)
@@ -119,7 +141,18 @@
       [else (map node-element nodes)]))
   (define i (checked-inputs (kind-type k) (description-key v) arguments children))
   (set-live-element! self (if was (update-element! (live-element self) i) (inputs->element i)))
+  (case k [(editor grid) (settle-part! k (live-part self) (live-element self) (not was))])
   (node v placed arguments nodes self #f))
+
+;; What an editor or a grid has to tell its author once a description is taken: not while the view is laid out, which may be now.
+(define (settle-part! k part el new?)
+  (define settle! (if (eq? k 'editor) editing-settle! table-settle!))
+  (define leave! (if (eq? k 'editor) editing-leave! table-leave!))
+  (when new?
+    (when (eq? k 'grid) (table-attach! part el))
+    (while-attached! el (lambda () (settle! part) (lambda () (leave! part)))))
+  (element-after-layout! el (lambda () (settle! part)))
+  (invalidate! el '(arrange)))
 
 ;; The children's nodes: a child with a key continues the old one with that key, and one without the
 ;; next old one without. (place i) is what the parent adds to child i.
@@ -235,13 +268,19 @@
   ;; what an action or a key in a list is about: the selected row, or the rows chosen where several can be
   (define (report-selection id)
     (define el (live-element self))
-    (report id (cond [(not list?) #f]
+    (report id (cond [(eq? k 'grid) (selection->list (property el 'selection))]
+                     [(not list?) #f]
                      [(eq? (property el 'selection) 'many) (set->list (property el 'selected-keys))]
                      [else (property el 'selected)])))
   (define (callback name id)
     (case name
       [(action) (lambda () (report id #f))]
-      [(on-select) (lambda (it) (changed id 'selected (item-key it)))]
+      [(on-select) (if (eq? k 'grid)
+                       (lambda (s) (changed id 'selection (selection->list s)))
+                       (lambda (it) (changed id 'selected (item-key it))))]
+      [(on-column-resize) (lambda (column width)
+                            (reported! self 'column-widths (property (live-element self) 'column-widths))
+                            (report id (cons column width)))]
       [(on-select-keys) (lambda (keys)
                           (reported! self 'selected-keys keys)
                           (report id (set->list keys)))]
@@ -264,9 +303,18 @@
       [(echo) (property (live-element self) argument)]
       [(set) (make)]))
 
+  ;; what an editor or a grid makes of its properties, and those that are for that
+  (define last (and was (node-arguments was)))
+  (define-values (apart special)
+    (case k
+      [(editor) (values editing-properties (editing-arguments (live-part self) (live-element self) now before last report))]
+      [(grid) (table-take! (live-part self) now (and was before) report)
+              (values grid-properties (table-arguments (live-part self) now))]
+      [else (values '() (hasheq))]))
   (define own
-    (for/fold ([args (hasheq)]) ([p (in-list (kind-properties k))]
-                                 #:when (hash-has-key? now (property-spec-name p)))
+    (for/fold ([args special]) ([p (in-list (kind-properties k))]
+                                #:when (hash-has-key? now (property-spec-name p))
+                                #:unless (memq (property-spec-name p) apart))
       (define name (property-spec-name p))
       (define x (hash-ref now name))
       (cond
@@ -287,7 +335,8 @@
               [(check) (hash-set args 'checked? (shared name 'checked? (lambda () x)))]
               [else (hash-set args 'value (shared name 'value (lambda () (cond [(not x) ""] [number-field? (number->string x)] [else x]))))])]
            [(selected-keys) (hash-set args name (shared name name (lambda () (list->set x))))]
-           [(checked? selected expanded) (hash-set args name (shared name name (lambda () x)))]
+           [(selection) (hash-set args name (if (eq? k 'grid) (shared name name (lambda () (and x (apply grid-selection x)))) x))]
+           [(checked? selected expanded column-widths) (hash-set args name (shared name name (lambda () x)))]
            [else (hash-set args name x)])])))
   (define keys (given v 'keys (hash))) (define actions (given v 'actions '()))
   (define (menu)
@@ -316,6 +365,9 @@
         (hasheq)
         (hasheq 'keys (made-from '(keys actions) 'keys bindings))))
   (join own extra bound))
+
+(define (selection->list s)
+  (and s (list (grid-selection-row s) (grid-selection-column s) (grid-selection-end-row s) (grid-selection-end-column s))))
 
 ;; ---- drag and drop (rally #249) ---------------------------------------------------------------------------
 ;; (report id value) sends the event. What a drop takes is settled here from the description alone: its author may

@@ -87,6 +87,7 @@
    "private/live-loader.rkt" 1
    "private/element.rkt" 1
    "private/view-values.rkt" 1
+   "private/text-sides.rkt" 1
    "private/element-author.rkt" 1
    "subscribe.rkt" 1
    "private/style-declaration.rkt" 0
@@ -107,6 +108,7 @@
    "arriving.rkt" 2
    "item-source.rkt" 2
    "grid-source.rkt" 2
+   "private/cell-look.rkt" 2
    "menu-bar.rkt" 2
    "host/notifications.rkt" 2
    "host/tray.rkt" 2
@@ -167,6 +169,9 @@
    "private/scroll-bar.rkt" 4
    "private/overscroll.rkt" 4
    "private/view-kinds.rkt" 4
+   "private/view-queue.rkt" 4
+   "private/view-editor.rkt" 4
+   "private/view-grid.rkt" 4
    "describe.rkt" 4
    "controls/description-view.rkt" 4
    "controls/place-view.rkt" 4

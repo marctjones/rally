@@ -8,7 +8,7 @@
 ;;     (list/data (list (item 1 "Inbox") (item 2 "Sent")) #:key 'boxes #:on-select 'chosen)
 ;;     (button/data "Save" #:action 'save))
 ;;
-;; The vocabulary is closed: row, column, text, button, field, list, table and form. A constructor takes
+;; The vocabulary is closed: row, column, text, button, field, list, table, form, editor and grid. A constructor takes
 ;; the keywords of the element of that name whose values are data. Where the element takes a callback the
 ;; description gives a symbol, and what happens comes back as a view-event with that id.
 ;;
@@ -16,9 +16,12 @@
 ;; compiles. When it runs no element module is instantiated, so a place that only describes views
 ;; loads no drawing library. Values are checked against the elements' contracts where the view is drawn.
 (require racket/contract/base (only-in racket/list flatten) "action.rkt" (only-in "icon.rkt" icon-name?) "private/view-values.rkt"
+         "private/text-sides.rkt" "private/cell-look.rkt" (only-in "grid-source.rkt" cell-style?)      ; neither draws
          (for-syntax racket/base racket/syntax "private/view-kinds.rkt" "property.rkt"))
 (define event-id/c (or/c #f symbol?))
 (define actions/c (non-empty-listof (or/c 'move 'copy)))
+(define natural/c exact-nonnegative-integer?)
+(define range/c (list/c natural/c natural/c natural/c natural/c))
 (provide
  (contract-out
   [plain-data? (-> any/c boolean?)]
@@ -61,6 +64,27 @@
   [drop-description? (-> any/c boolean?)]
   [struct dropped ([form (or/c 'text 'html 'rtf 'files 'value)] [value plain-data?] [action (or/c 'move 'copy)]
                    [row plain-data?] [place (or/c #f 'before 'on 'after)])]
+  ;; an editor's and a grid's (rally #407)
+  [struct text-edited ([version natural/c] [number exact-positive-integer?] [replacements (listof list?)])]
+  [struct text-selected ([version natural/c] [number natural/c] [from natural/c] [to natural/c])]
+  [struct cells-edited ([version natural/c] [number exact-positive-integer?] [edits (listof (list/c range/c string?))])]
+  [cell-data (->* (string?) (#:kind (or/c 'plain 'header 'row-header 'section) #:align (or/c 'start 'center 'end)
+                             #:style (or/c #f cell-style? (and/c hash? immutable? plain-data?)) #:editable? boolean?)
+                  cell-data?)]
+  [cell-data? (-> any/c boolean?)]
+  [cell-data-text (-> cell-data? any/c)]
+  [cell-data-kind (-> cell-data? any/c)]
+  [cell-data-align (-> cell-data? any/c)]
+  [cell-data-style (-> cell-data? any/c)]
+  [cell-data-editable? (-> cell-data? any/c)]
+  ;; the author's side of a described editor's text
+  [shared-text (->* () (string?) shared-text?)]
+  [shared-text? (-> any/c boolean?)]
+  [shared-text-string (-> shared-text? string?)]
+  [shared-text-version (-> shared-text? natural/c)]
+  [shared-text-held (-> shared-text? natural/c)]
+  [shared-text-take (-> shared-text? text-edited? shared-text?)]
+  [shared-text-change (-> shared-text? string? shared-text?)]
   [struct view-event ([id symbol?] [key plain-data?] [value plain-data?])]))
 
 (define (item key label #:cells [cells '()] #:detail [detail #f] #:icon [icon #f] #:enabled? [enabled? #t]
@@ -68,6 +92,9 @@
   (item* key label cells detail icon enabled? presents text children))
 (define (action-data id title #:keys [keys '()] #:enabled? [enabled? #t] #:checked? [checked? 'none] #:icon [icon #f])
   (action-data* id title keys enabled? checked? icon))
+
+(define (cell-data text #:kind [kind 'plain] #:align [align 'start] #:style [style #f] #:editable? [editable? #t])
+  (cell-data* text kind align (if (cell-style? style) (cell-style->data style) style) editable?))
 
 (define unset (string->uninterned-symbol "unset"))
 (define (drag-description #:text [text #f] #:html [html #f] #:files [files '()] #:value [value #f]
