@@ -5846,13 +5846,15 @@ The bridge on Linux and Windows. It hands each update to @hyperlink["https://acc
 @filepath{native/rally-accesskit}: the one that @exec{cargo build --release} makes there, else the package that installing Rally
 brings, already built. macOS has a bridge of its own.
 @defproc[(accesskit-available?) (or/c #t string?)]{@racket[#t], or why it cannot be used, such as that the library is not built.}
-@defproc[(make-accesskit-adapter [post-action! (-> exact-integer? symbol? any/c any)] [#:toolkit toolkit string? "Rally"]
+@defproc[(make-accesskit-adapter [post-action! (-> exact-integer? symbol? any/c any)] [#:on-asked on-asked (-> any) void]
+                                 [#:toolkit toolkit string? "Rally"]
                                  [#:window-name window-name (-> (or/c #f string?)) (lambda () #f)]
                                  [#:hwnd hwnd (or/c #f cpointer?) #f]
                                  [#:wake-message wake-message exact-nonnegative-integer? 0])
          (values procedure? evt? (-> void?) any/c)]{The results are the procedure that takes updates; an event that is ready when
 assistive technology asked for something; a procedure that then calls @racket[post-action!] with a node's id, an action and its
-argument for each such request; and the adapter, for the two functions below. @racket[window-name] names a window whose root
+argument for each such request; and the adapter, for the two functions below. That third procedure also calls @racket[on-asked] when
+assistive technology asks for the tree and no update has come yet: the first update has to be the whole tree. @racket[window-name] names a window whose root
 element has no name. On Windows, give the window's handle before the window is shown; the event is never ready there, and AccessKit
 posts @racket[wake-message] to the window instead.}
 @deftogether[(@defproc[(accesskit-set-window-focused! [adapter any/c] [focused? boolean?]) void?]

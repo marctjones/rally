@@ -148,7 +148,8 @@
   [root-tooltip (-> root? (or/c #f element?))]
   [root-add-frame-hook! (-> root? procedure? void?)]
   [root-remove-frame-hook! (-> root? procedure? void?)]
-  [root-add-key-hook! (-> root? (-> (or/c 'key-down 'key-up 'char) key/c mods/c any/c) void?)]
+  ;; type, key and mods. Not a function contract: it would keep a wrapped hook, which root-remove-key-hook! does not find
+  [root-add-key-hook! (-> root? (and/c procedure? (procedure-arity-includes/c 3)) void?)]
   [root-remove-key-hook! (-> root? procedure? void?)]
   [root-accessibility-dirty? (-> root? boolean?)]
   [set-root-accessibility-dirty?! (-> root? boolean? void?)]

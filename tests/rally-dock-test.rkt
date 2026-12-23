@@ -264,8 +264,9 @@
   (check-equal? (dock-more-buttons (world-dock w)) '()))
 
 (test-case "a title that grows makes its strip crowded, and the button is there in that frame (#159)"
-  (define titles (for/list ([i 7]) (signal "a")))
-  (define w (open (dock-layout (dock-tabs '(0 1 2 3 4 5 6))) #:width 300 #:tab (lambda (i) (dock-tab (list-ref titles i) #:closable? #f))))
+  (define ids '(p q r s t u v))
+  (define titles (for/list ([_ ids]) (signal "a")))
+  (define w (open (dock-layout (dock-tabs ids)) #:width 300 #:tab (lambda (id) (dock-tab (list-ref titles (index-of ids id)) #:closable? #f))))
   (check-equal? (dock-more-buttons (world-dock w)) '())
   (for ([t titles]) (signal-set! t "a long title")) (headless-frame! (world-hl w))
   (check-equal? (length (dock-more-buttons (world-dock w))) 1))
