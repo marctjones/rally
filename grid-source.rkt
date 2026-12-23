@@ -17,7 +17,19 @@
 ;;                #:align (row col -> 'start, 'center or 'end)
 ;;                #:editable? (row col -> boolean)
 ;;                #:presents (row col -> value)        the value a cell stands for, opaque to Rally; default #f
+;;                #:cell-style (row col -> cell-style or #f)   how a cell looks besides its kind; default none
+;;                #:merges (range -> list of ranges)   the merged ranges that touch a range; default none. Two never overlap
 ;;                #:revision signal)                   changes when the data did; none for data that never changes
+;;   (cell-style #:text (text-style ...) #:fill 'accent-soft #:wrap? #t #:vertical-align 'top)
+;;       text: weight, slant, colour, size, lines under and through. A colour is a theme's role or a colour. All that is in
+;;       one is symbols, numbers, strings, booleans and colours, so that it can be sent as data (rally #407).
+;;       To the left, the middle or the right is #:align's.
+;;   A merged range is one cell (rally #105): its top left one, whose text, kind and style it has. What the source says of
+;;   the others it covers is not shown.
+;;   (grid-source-merged-at s row col)          the merged range that a cell is in, or #f
+;;   (grid-source-edit-cells s edit)            the cells, (row . col), that an edit puts its text in: those of its range but the
+;;                                              ones a merged range covers, where a value would be hidden
+;;   (grid-source-whole-range s range)          range, grown until it cuts no merged range: what a selection of it covers
 ;;   (items-grid-source items #:columns n #:cell (item col -> string) ...)
 ;;                                              a source whose rows are items (a mutable-items, an items-filter,
 ;;                                              an items-sort ...), with their revision; the other procedures
@@ -36,7 +48,7 @@
 ;;   (cell-edit range text)                    what an edit asks: put text in every cell of range
 ;;
 ;; Selections and edits are immutable data, so a view reports them and an application matches on them.
-(require racket/contract/base racket/function "items.rkt" (only-in "signal.rkt" signal?))
+(require racket/contract/base racket/function "color.rkt" "items.rkt" "text-style.rkt" (only-in "signal.rkt" signal?))
 
 (define kind/c (or/c 'plain 'header 'row-header 'section))
 (define align/c (or/c 'start 'center 'end))
@@ -51,12 +63,16 @@
                     (#:column-label (-> index/c string?) #:row-label (-> index/c string?)
                      #:cell-kind (-> index/c index/c kind/c) #:align (-> index/c index/c align/c)
                      #:editable? (-> index/c index/c any/c) #:presents (-> index/c index/c any/c)
+                     #:cell-style (or/c #f (-> index/c index/c (or/c #f cell-style?)))
+                     #:merges (or/c #f (-> grid-range? (listof grid-range?)))
                      #:revision (or/c #f signal?))
                     grid-source?)]
   [items-grid-source (->* (items? #:columns (or/c index/c (-> index/c)) #:cell (-> any/c index/c string?))
                           (#:column-label (-> index/c string?) #:row-label (-> index/c string?)
                            #:cell-kind (-> any/c index/c kind/c) #:align (-> any/c index/c align/c)
-                           #:editable? (-> any/c index/c any/c) #:presents (-> any/c index/c any/c))
+                           #:editable? (-> any/c index/c any/c) #:presents (-> any/c index/c any/c)
+                           #:cell-style (or/c #f (-> any/c index/c (or/c #f cell-style?)))
+                           #:merges (or/c #f (-> grid-range? (listof grid-range?))))
                           grid-source?)]
   [grid-source-revision (-> grid-source? (or/c #f signal?))]
   [vector-grid-source (->* ((or/c vector? list?)) (#:header-rows index/c) grid-source?)]
@@ -70,6 +86,20 @@
   [grid-source-align (-> grid-source? index/c index/c align/c)]
   [grid-source-editable? (-> grid-source? index/c index/c boolean?)]
   [grid-source-presents (-> grid-source? index/c index/c any/c)]
+  [grid-source-cell-style (-> grid-source? index/c index/c (or/c #f cell-style?))]
+  [grid-source-merges? (-> grid-source? boolean?)]
+  [grid-source-merges (-> grid-source? grid-range? (listof grid-range?))]
+  [grid-source-merged-at (-> grid-source? index/c index/c (or/c #f grid-range?))]
+  [grid-source-edit-cells (-> grid-source? cell-edit? (listof (cons/c index/c index/c)))]
+  [grid-source-whole-range (-> grid-source? grid-range? grid-range?)]
+  [rename make-cell-style cell-style
+          (->* () (#:text text-style? #:fill (or/c #f symbol? color/c) #:wrap? boolean? #:vertical-align (or/c 'top 'center 'bottom))
+               cell-style?)]
+  [cell-style? (-> any/c boolean?)]
+  [cell-style-text (-> cell-style? text-style?)]
+  [cell-style-fill (-> cell-style? (or/c #f symbol? color/c))]
+  [cell-style-wrap? (-> cell-style? boolean?)]
+  [cell-style-vertical-align (-> cell-style? (or/c 'top 'center 'bottom))]
   [column-letters (-> index/c string?)]
   [cell-selection (-> index/c index/c grid-selection?)]
   [grid-selection-range (-> grid-selection? grid-range?)]
@@ -82,7 +112,7 @@
 
 ;; ---- sources --------------------------------------------------------------------------------------
 
-(struct grid-source (rows* columns* cell* column-label* row-label* kind* align* editable* presents* revision)
+(struct grid-source (rows* columns* cell* column-label* row-label* kind* align* editable* presents* revision style* merges*)
   #:name grid-source-struct #:constructor-name grid-source*)
 
 ;; A, B, ... Z, AA, AB, ... as a spreadsheet names its columns.
@@ -96,8 +126,8 @@
                      #:row-label [row-label (lambda (r) (number->string (add1 r)))]
                      #:cell-kind [kind (const 'plain)] #:align [align (const 'start)]
                      #:editable? [editable? (const #t)] #:presents [presents (const #f)]
-                     #:revision [revision #f])
-  (grid-source* rows columns cell column-label row-label kind align editable? presents revision))
+                     #:cell-style [style #f] #:merges [merges #f] #:revision [revision #f])
+  (grid-source* rows columns cell column-label row-label kind align editable? presents revision style merges))
 
 ;; Rows that are items: what a list reads (items.rkt), under a grid. The selection stays at its indexes when the
 ;; items are sorted or filtered, as in any grid.
@@ -105,12 +135,13 @@
                            #:column-label [column-label column-letters]
                            #:row-label [row-label (lambda (r) (number->string (add1 r)))]
                            #:cell-kind [kind (const 'plain)] #:align [align (const 'start)]
-                           #:editable? [editable? (const #t)] #:presents [presents (const #f)])
+                           #:editable? [editable? (const #t)] #:presents [presents (const #f)]
+                           #:cell-style [style #f] #:merges [merges #f])
   (define ((of-item f) r c) (f (items-ref xs r) c))
   (grid-source #:rows (lambda () (items-count xs)) #:columns (if (procedure? columns) columns (lambda () columns))
                #:cell (of-item cell) #:column-label column-label #:row-label row-label
                #:cell-kind (of-item kind) #:align (of-item align) #:editable? (of-item editable?)
-               #:presents (of-item presents) #:revision (items-revision xs)))
+               #:presents (of-item presents) #:cell-style (and style (of-item style)) #:merges merges #:revision (items-revision xs)))
 
 (define (grid-source-rows s) ((grid-source-rows* s)))
 (define (grid-source-columns s) ((grid-source-columns* s)))
@@ -121,6 +152,37 @@
 (define (grid-source-align s r c) ((grid-source-align* s) r c))
 (define (grid-source-editable? s r c) (and ((grid-source-editable* s) r c) #t))
 (define (grid-source-presents s r c) ((grid-source-presents* s) r c))
+;; Neither costs a source that does not have it more than the question whether it has.
+(define (grid-source-cell-style s r c) (let ([f (grid-source-style* s)]) (and f (f r c))))
+(define (grid-source-merges? s) (and (grid-source-merges* s) #t))
+(define (grid-source-merges s range) (let ([f (grid-source-merges* s)]) (if f (f range) '())))
+(define (grid-source-merged-at s r c)
+  (and (grid-source-merges? s)
+       (for/first ([m (in-list (grid-source-merges s (grid-range r c r c)))] #:when (grid-range-contains? m r c)) m)))
+(define (grid-source-whole-range s range)
+  (let grow ([range range])
+    (define grown
+      (for/fold ([g range]) ([m (in-list (grid-source-merges s range))] #:when (touch? m range))
+        (grid-range (min (grid-range-top g) (grid-range-top m)) (min (grid-range-left g) (grid-range-left m))
+                    (max (grid-range-bottom g) (grid-range-bottom m)) (max (grid-range-right g) (grid-range-right m)))))
+    (if (equal? grown range) range (grow grown))))
+;; A cell-edit is one range and one text, for one step of an application's undo, so the cells to pass over are told apart here.
+(define (grid-source-edit-cells s e)
+  (define range (cell-edit-range e))
+  (define merges (grid-source-merges s range))
+  (define (covered? r c)
+    (for/or ([m (in-list merges)])
+      (and (grid-range-contains? m r c) (not (and (= r (grid-range-top m)) (= c (grid-range-left m)))))))
+  (if (null? merges)
+      (grid-range-cells range)
+      (filter (lambda (rc) (not (covered? (car rc) (cdr rc)))) (grid-range-cells range))))
+(define (touch? a b)
+  (and (<= (grid-range-top a) (grid-range-bottom b)) (<= (grid-range-top b) (grid-range-bottom a))
+       (<= (grid-range-left a) (grid-range-right b)) (<= (grid-range-left b) (grid-range-right a))))
+
+(struct cell-style (text fill wrap? vertical-align) #:transparent)
+(define (make-cell-style #:text [text plain-text-style] #:fill [fill #f] #:wrap? [wrap? #f] #:vertical-align [vertical-align 'center])
+  (cell-style text fill wrap? vertical-align))
 
 ;; Rows of strings; a short row reads as empty cells, so ragged tables need no padding.
 (define (vector-grid-source rows #:header-rows [header-rows 0])
@@ -193,6 +255,15 @@
   (check-equal? (grid-range-cells (grid-range 0 0 1 1)) '((0 . 0) (0 . 1) (1 . 0) (1 . 1)))
   (check-equal? (grid-selection-clamp s 2 5) (grid-selection 1 4 1 4))
   (check-false (grid-selection-clamp s 0 5))
+  (define merged (list (grid-range 1 1 2 2) (grid-range 2 3 4 3)))
+  (define m (grid-source #:rows (lambda () 9) #:columns (lambda () 9) #:cell (lambda (r c) "") #:merges (lambda (range) merged)))
+  (check-equal? (grid-source-merged-at m 2 1) (grid-range 1 1 2 2))
+  (check-false (grid-source-merged-at m 0 0))
+  (check-equal? (grid-source-whole-range m (grid-range 0 0 1 1)) (grid-range 0 0 2 2))
+  (check-equal? (grid-source-whole-range m (grid-range 2 2 2 3)) (grid-range 1 1 4 3) "and what the grown range cuts in turn")
+  (check-equal? (grid-source-whole-range m (grid-range 5 5 6 6)) (grid-range 5 5 6 6))
+  (check-equal? (grid-source-edit-cells m (cell-edit (grid-range 0 1 2 2) "x")) '((0 . 1) (0 . 2) (1 . 1)) "no value is hidden")
+  (check-equal? (grid-source-edit-cells m (cell-edit (grid-range 2 2 2 2) "x")) '() "a covered cell takes none")
   (define v (vector-grid-source '(("a" "b") ("c")) #:header-rows 1))
   (check-equal? (list (grid-source-rows v) (grid-source-columns v)) '(2 2))
   (check-equal? (grid-source-cell v 1 1) "" "a short row reads as empty cells")

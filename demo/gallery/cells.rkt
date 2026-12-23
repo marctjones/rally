@@ -1,0 +1,142 @@
+#lang racket/base
+;; The gallery's page of a spreadsheet's cells (rally #105): a plan of 100,000 rows with a style for a cell, rows as high as
+;; their text or as they were dragged, and cells merged into one.
+(require racket/contract/base racket/list racket/set
+         "page.rkt" "../../main.rkt" "../../editor.rkt" "../../element.rkt"
+         (only-in "../../test.rkt" headless-frame! headless-key! shortcut-mod))
+(provide (contract-out [cell-pages (listof page?)]))
+
+(define rows 100000) (define columns 8)
+
+;; What the page is about: texts and fills by cell, (row . column); the cells in bold; heights by row; the merged ranges.
+(struct sheet (texts fills bold heights merges))
+(define title-range (grid-range 0 0 0 4))
+(define first-sheet
+  (sheet (hash '(0 . 0) "Moving house: what, who and when"
+               '(1 . 0) "What" '(1 . 1) "Who" '(1 . 2) "Notes" '(1 . 3) "Cost" '(1 . 4) "Done"
+               '(2 . 0) "Upstairs" '(2 . 1) "Ada" '(2 . 2) "Pack the books first: they are heavy, and nobody will miss them for a week." '(2 . 3) "120"
+               '(3 . 1) "Grace" '(3 . 2) "The lamps go in the car." '(3 . 3) "0" '(3 . 4) "yes"
+               '(4 . 0) "Downstairs" '(4 . 1) "Alan" '(4 . 2) "Ask whether the piano can stay until March, when the new floor is in." '(4 . 3) "480")
+         (hash '(4 . 3) 'match)
+         (set '(4 . 3))
+         (hash)
+         (list title-range (grid-range 2 0 3 0))))
+(define (text-of s r c) (hash-ref (sheet-texts s) (cons r c) (lambda () (if (and (> r 4) (= c 0)) (format "Box ~a" (- r 4)) ""))))
+
+(define title-style (cell-style #:text (text-style #:weight 'bold #:size 18) #:fill 'subtle-pressed))
+(define heading-style (cell-style #:text (text-style #:weight 'bold) #:fill 'subtle-hover))
+;; The notes wrap, and stand at the top as what is beside them does.
+(define (style-of s r c)
+  (cond
+    [(= r 0) (and (<= c 4) title-style)]
+    [(= r 1) heading-style]
+    [else
+     (define at (cons r c))
+     (cell-style #:text (text-style #:weight (and (set-member? (sheet-bold s) at) 'bold)) #:fill (hash-ref (sheet-fills s) at #f)
+                 #:wrap? (= c 2) #:vertical-align (if (= c 0) 'center 'top))]))
+
+(define (touches? a b)
+  (and (<= (grid-range-top a) (grid-range-bottom b)) (<= (grid-range-top b) (grid-range-bottom a))
+       (<= (grid-range-left a) (grid-range-right b)) (<= (grid-range-left b) (grid-range-right a))))
+(define (with-texts s cells text) (struct-copy sheet s [texts (for/fold ([h (sheet-texts s)]) ([at (in-list cells)]) (hash-set h at text))]))
+(define (split s range) (struct-copy sheet s [merges (filter (lambda (m) (not (touches? m range))) (sheet-merges s))]))
+;; range as one cell with the text of its first one; the texts of the others go, so that none is hidden.
+(define (merge s range)
+  (if (= (grid-range-count range) 1)
+      s
+      (let ([one (with-texts (split s range) (rest (grid-range-cells range)) "")])
+        (struct-copy sheet one [merges (cons range (sheet-merges one))]))))
+
+(define (cells-view)
+  (define now (signal first-sheet #:equal? eq?))
+  (define (change! f . args) (signal-update! now (lambda (s) (apply f s args))))
+  (define source
+    (grid-source #:rows (lambda () rows) #:columns (lambda () columns)
+                 #:cell (lambda (r c) (text-of (signal-peek now) r c))
+                 #:align (lambda (r c) (cond [(= r 0) 'center] [(= c 3) 'end] [else 'start]))
+                 #:cell-style (lambda (r c) (style-of (signal-peek now) r c))
+                 #:merges (lambda (range) (filter (lambda (m) (touches? m range)) (sheet-merges (signal-peek now))))
+                 #:revision now))
+  (define grid
+    (data-grid #:key 'grid #:grow 1 #:name "Plan" #:source source #:frozen-rows 2 #:column-widths (hash 0 110 2 210)
+               ;; a height that was dragged, or as high as what is in the row
+               #:row-height (lambda (r) (hash-ref (sheet-heights (signal-peek now)) r 'content))
+               #:on-row-resize (lambda (r h) (change! (lambda (s) (struct-copy sheet s [heights (hash-set (sheet-heights s) r h)]))))
+               ;; an edit of a range leaves out what a merged cell covers
+               #:on-edit (lambda (e) (change! with-texts (grid-source-edit-cells source e) (cell-edit-text e)))
+               #:on-clear (lambda (range) (change! with-texts (grid-range-cells range) ""))))
+  (define view (data-grid-view grid))
+  (define (tool key label f)
+    (button label #:key key
+            #:action (lambda ()
+                       (define range (grid-view-selected-range view))
+                       (when range (change! f range)))))
+  (define (bold s range)
+    (define cells (list->set (grid-range-cells range)))
+    (struct-copy sheet s [bold (if (subset? cells (sheet-bold s)) (set-subtract (sheet-bold s) cells) (set-union (sheet-bold s) cells))]))
+  (define ((fill color) s range)
+    (struct-copy sheet s [fills (for/fold ([h (sheet-fills s)]) ([at (in-list (grid-range-cells range))]) (if color (hash-set h at color) (hash-remove h at)))]))
+  (column #:gap 8 #:grow 1
+          (row #:gap 8 #:align 'center
+               (tool 'merge "Merge cells" merge) (tool 'split "Split cells" split)
+               (tool 'bold "Bold" bold) (tool 'fill "Fill" (fill 'match)) (tool 'no-fill "No fill" (fill #f)))
+          (text "Drag the lower edge of a row's number to make the row higher; a double click there fits it to its text."
+                #:style-class 'secondary)
+          grid))
+
+;; ---- what the checks do -----------------------------------------------------------------------------
+
+(define (the-grid el) (data-grid-view (part el 'grid)))
+(define (at el r c) (grid-source-cell (grid-view-source el) r c))
+(define (grid-view-source el) (property (the-grid el) 'source))
+;; Selects from one cell to another by the keys.
+(define (select-cells! hl el from down right)
+  (define g (the-grid el))
+  (focus-on! hl g)
+  (grid-view-select! g (cons 'cell from))
+  (for ([_ (in-range down)]) (headless-key! hl 'down #:mods '(shift)))
+  (for ([_ (in-range right)]) (headless-key! hl 'right #:mods '(shift)))
+  (headless-frame! hl))
+(define (high el r) (rect-h (grid-view-cell-rect (the-grid el) r 1)))
+(define (active el) (grid-view-active-cell (the-grid el)))
+
+(define cells-page
+  (page 'cells "Spreadsheet cells" #:icon 'document
+        #:about "A plan with cells in colours and weights, rows as high as their text, and cells merged into one, over 100,000 rows."
+        #:view cells-view
+        #:exercise (exercise "scroll" (lambda (el root) (lambda (i) (wheel! root (the-grid el) (if (< (modulo i 60) 30) 1 -1)))))
+        #:checks
+        (list
+         (check "a row is as high as the text that wraps in it"
+                (lambda (hl el) (expect "higher than a row of one line" (> (high el 2) (high el 5)) #t)))
+         (check "a merged cell is one cell to the keys"
+                (lambda (hl el)
+                  (select-cells! hl el '(2 1) 0 0)
+                  (headless-key! hl 'left)
+                  (expect "into it" (active el) '(2 . 0))
+                  (headless-key! hl 'down)
+                  (expect "out of it below" (active el) '(4 . 0))))
+         (check "an edit of several cells hides no value under a merged one"
+                (lambda (hl el)
+                  (select-cells! hl el '(2 0) 0 1)
+                  (type! hl "x") (headless-key! hl 'enter #:mods (list (shortcut-mod)))
+                  (expect "the cells" (for*/list ([r '(2 3)] [c '(0 1)]) (at el r c)) '("x" "x" "" "x"))))
+         (check "cells are merged and split"
+                (lambda (hl el)
+                  (select-cells! hl el '(5 1) 1 1)
+                  (click! hl (part el 'merge))
+                  (define (one) (grid-source-merged-at (grid-view-source el) 6 2))
+                  (expect "merged" (one) (grid-range 5 1 6 2))
+                  (click! hl (part el 'split))
+                  (expect "split" (one) #f)))
+         (check "a cell has the style it was given"
+                (lambda (hl el)
+                  (define (weight) (text-style-weight (cell-style-text (grid-source-cell-style (grid-view-source el) 5 1))))
+                  (select-cells! hl el '(5 1) 0 0)
+                  (click! hl (part el 'bold))
+                  (expect "bold" (weight) 'bold)
+                  (click! hl (part el 'bold))
+                  (expect "and not" (weight) #f))))
+        #:gaps (list (gap 105 "On a Mac a screen reader is not told how many rows and columns a merged cell covers"))))
+
+(define cell-pages (list cells-page))

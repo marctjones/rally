@@ -17,11 +17,12 @@
 ;;       merged children.
 ;;
 ;;   (vnode key role name #:value #:states #:bounds #:actions #:presents #:text #:level #:position
-;;          #:set-size #:shortcut #:row-index #:column-index #:live #:children)
+;;          #:set-size #:shortcut #:row-index #:column-index #:row-span #:column-span #:live #:children)
 ;;     a row: bounds in the element's coordinates; actions: name -> (arg -> any); presents and text as
 ;;     semantics have them; children: more vnodes (a grid's row holds its cells), each key unique
 ;;     within the element. text-range: for what is shown in a text and is not in it, (cons from to), the
 ;;     range of the text it stands for, both ends the same when it only stands at a place
+;;     row-span and column-span: how many rows and columns a merged cell of a grid covers
 ;;   (set-element-text-range! el r)   the same for an element shown in a text: the text's view, which lays
 ;;     it out, says where it is. It comes back as el's extra property text-range
 ;;
@@ -42,6 +43,7 @@
 ;;   (accessibility-node-text-bounds n)   its semantics' text-bounds, in surface coordinates, or #f
 (require racket/contract/base racket/list racket/string "private/element.rkt" "geom.rkt" "semantics.rkt")
 (define index/c (or/c #f exact-nonnegative-integer?))
+(define span/c (or/c #f exact-positive-integer?))
 (define text-range/c (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))
 (provide
  (contract-out
@@ -53,7 +55,7 @@
               (#:value (or/c #f string? real?) #:states (listof symbol?) #:bounds rect?
                #:actions semantic-actions/c #:presents any/c #:text semantic-text/c
                #:level index/c #:position index/c #:set-size index/c #:shortcut (or/c #f string?)
-               #:row-index index/c #:column-index index/c #:text-range text-range/c #:live live/c #:children (listof vnode?)
+               #:row-index index/c #:column-index index/c #:row-span span/c #:column-span span/c #:text-range text-range/c #:live live/c #:children (listof vnode?)
                #:element (or/c #f element?))
               vnode?)]
   [vnode? (-> any/c boolean?)]
@@ -80,6 +82,7 @@
                #:level [level #f] #:position [position #f]
                #:set-size [set-size #f] #:shortcut [shortcut #f]
                #:row-index [row-index #f] #:column-index [column-index #f]
+               #:row-span [row-span #f] #:column-span [column-span #f]
                #:text-range [text-range #f] #:live [live #f] #:children [children '()] #:element [element #f])
   (virtual-node key
                 (semantics #:role role #:name name #:value value #:states states #:actions actions
@@ -87,6 +90,7 @@
                            #:extras (filter cdr `((level . ,level) (position . ,position) (set-size . ,set-size)
                                                   (shortcut . ,shortcut) (row-index . ,row-index)
                                                   (column-index . ,column-index)
+                                                  (row-span . ,row-span) (column-span . ,column-span)
                                                   (text-range . ,text-range))))
                 bounds children element))
 

@@ -751,7 +751,7 @@ them. Names follow the glossary adopted 2026-12-20.
 | `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
 | `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`private/row-scroll.rkt`): selection, keys, type-ahead |
-| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, scroll bars |
+| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`private/row-scroll.rkt`), styled and merged cells, scroll bars |
 | `signal-view`, `keyed-view` | `elements/signal-view.rkt` | structure that follows a signal (section 5) |
 | `menu-strip`, `menu-bar-frame` | `elements/menu-strip.rkt` | the drawn menu bar on hosts other than Cocoa |
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
@@ -816,6 +816,17 @@ not reused. `#:drag-cells` is asked what a drag takes with it, `#:drop-cells` (a
 that moves in a grid selects, so a drag begins on the selected range's edge, or on the heading of rows or columns that are
 selected whole. Such a press is held until it moves; let go, it is the click it would have been. A place is `(cell r c)`,
 `(before-row r)` or `(before-column c)`; one number for each gap, up to one past the last. `grid-source` has no part in it.
+
+Rows of different heights, styles and merged cells (#105). The grid's place is a row and how much of it is scrolled out, settled by
+`private/row-scroll.rkt` as the list's is, for rows of one height too: no height is added up but of rows in view or passed on the way,
+and a row that changes its height above the view moves nothing. A `'content` row is measured when it is in view and kept until the data's revision or a
+column's width is another. The grid keeps no height that was dragged: `#:on-row-resize` tells the application.
+A `cell-style` is the source's, and plain data, since a grid in a view described as data (#407) is to carry it; to the left, the middle or the right stays
+`#:align`, so there is one place for it. A merged range is its top left cell. `merged` finds the range a cell is in and `merges-shown` those in view, once a paint;
+what works on a selection takes `selected-range`, which has grown until it cuts none, because a `grid-selection` is an active cell and the opposite corner, and with
+merged cells the active one may be at no corner. An edit stays one range and one text, for one step of an application's undo, and `grid-source-edit-cells` says which
+cells take the text, so that no value is left under a merged cell. Where a row far out of view begins, which only a merged range or a drop's mark asks, is
+exact for 200 rows beyond the view and reckoned in usual rows past that.
 
 A table's columns (#107) are moved by the same drag: `#:on-column-move` is all an application gives, and where `#:drag-cells` has no
 drag for the columns the grid has its own, which only it takes. The grid's widths and selection follow the columns, being the grid's.

@@ -9,6 +9,8 @@
 ;;              #:on-edit (lambda (edit) ...)             a cell-edit: put its text in its range
 ;;              #:on-clear (lambda (range) ...)           Delete: empty the cells of a grid-range
 ;;              #:on-column-resize (lambda (col width) ...)
+;;              (grid-view-selected-range gv)    the cells selected, grown so that they cut no merged cell
+;;              #:row-height 24, 'content or (lambda (row) ...)   #:on-row-resize (lambda (row height) ...)
 ;;              #:on-draft (lambda (text-or-#f) ...)      the cell editor's text as it changes
 ;;              #:on-key (lambda (key-event) ...)         a key the grid does not use; #t if it was used
 ;;              #:drag-cells (lambda (what range) ...)    what the selection drags; #:drop-cells a grid-drop (below)
@@ -66,7 +68,8 @@
 ;; actions 'select and, when editable, 'set-value.
 (require racket/contract/base racket/match racket/math racket/string racket/list
          "../geom.rkt" "../gfx.rkt" "../private/element.rkt" "../semantics.rkt" "../action.rkt" "../root.rkt" "../input.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt"
-         "../grid-source.rkt" (only-in "../signal.rkt" signal-observe! signal-peek) "../field-model.rkt" (only-in "../accessibility.rkt" vnode) "../private/scroll-bar.rkt" (only-in "../words.rkt" word) (only-in "../controls/menu.rkt" menu)
+         "../grid-source.rkt" "../private/row-scroll.rkt" (only-in "../signal.rkt" signal-observe! signal-peek) "../field-model.rkt" (only-in "../accessibility.rkt" vnode) "../private/scroll-bar.rkt" (only-in "../words.rkt" word) (only-in "../controls/menu.rkt" menu)
+         (only-in "../color.rkt" color-with-alpha rgba?) (only-in "../theme.rkt" theme-color) "../text-style.rkt" "../text-layout.rkt"
          (only-in "../look.rkt" text-size fit-text draw-label! box-pad-x)
          "../controls/base.rkt" (only-in "text-field.rkt" draw-text-input! text-input-edit text-input-key text-input-arrow text-input-scroll text-input-hit text-input-on-selection? text-input-press text-input-drag line-break-symbols))
 (define index/c exact-nonnegative-integer?)
@@ -82,6 +85,7 @@
           [grid-drop? (-> any/c boolean?)]
           [grid-view? (-> any/c boolean?)]
           [grid-view-selection (-> grid-view? (or/c #f grid-selection?))]
+          [grid-view-selected-range (-> grid-view? (or/c #f grid-range?))]
           [grid-view-active-cell (-> grid-view? (or/c #f (cons/c index/c index/c)))]
           [grid-view-select! (-> grid-view? any/c boolean?)]
           [grid-view-editing? (-> grid-view? boolean?)]
@@ -101,8 +105,10 @@
           [grid-view-cell-rect (-> grid-view? index/c index/c (or/c #f rect?))]))
 
 (define pad 6)          ; a cell's text inset
+(define pad-y 3)        ; and above and below it, where it has a style
 (define edge-grab 4)    ; how near a heading's right edge the pointer resizes the column
 (define min-column 16)
+(define min-row 10)
 
 ;; ---- the table and its geometry --------------------------------------------------------------------
 
@@ -142,19 +148,169 @@
   (or (new-row? el r) (and (property el 'on-edit) (grid-source-editable? (src el) r c))))
 (define (ncols el) (grid-source-columns (src el)))
 (define (data el) (element-data el))
-(define (row-h el) (or (property el 'row-height) (look-ref (element-look el) 'control-height 24)))
+(define (row-h el) (let ([h (property el 'row-height)]) (if (real? h) h (look-ref (element-look el) 'control-height 24))))   ; a row's, where nothing says another
 (define (headings? el) (property el 'headings?))
 (define (heading-h el) (if (headings? el) (row-h el) 0))
 (define (frozen el) (min (property el 'frozen-rows) (data-rows el)))
-(define (body-top el) (+ (heading-h el) (* (frozen el) (row-h el))))
+(define (body-top el) (+ (heading-h el) (heights el 0 (frozen el))))
 (define (full-w el) (rect-w (element-bounds el)))
 (define (full-h el) (rect-h (element-bounds el)))
+
+;; ---- how high rows are (rally #105) -----------------------------------------------------------------
+;; #:row-height is a number, 'content (as high as what is in the row's cells, at least a usual row), or a procedure from a
+;; row to either, or #f for a usual one. Nothing adds up the heights of all the rows: the view is kept as a row and how much of
+;; it is scrolled out, and found from there (private/row-scroll.rkt), so only rows in view or passed on the way are asked.
+
+;; -> a procedure from a row of the grid to its height
+(define (height-of el)
+  (define asked (property el 'row-height))
+  (define usual (row-h el))
+  (cond
+    [(or (not asked) (real? asked)) (lambda (r) usual)]
+    [else
+     (define n (data-rows el))
+     (define measured (measures el))
+     (lambda (r)
+       (define h (cond [(>= r n) #f] [(procedure? asked) (asked r)] [else asked]))
+       (cond [(not h) usual]
+             [(eq? h 'content) (hash-ref! measured r (lambda () (content-height el r)))]
+             [(and (rational? h) (positive? h)) h]
+             [else (raise-arguments-error 'grid-view "#:row-height did not give a height, a number more than 0, 'content or #f" "row" r "it gave" h)]))]))
+;; How high rows from up to to are together.
+(define (heights el from to)
+  (define asked (property el 'row-height))
+  (if (or (not asked) (real? asked))
+      (* (max 0 (- to from)) (row-h el))
+      (let ([height (height-of el)]) (for/sum ([r (in-range from to)]) (height r)))))
+;; The heights that were measured, by row: kept until the data, a column's width or the font is another.
+(define (data-now el) (let ([revision (grid-source-revision (src el))]) (cons (src el) (and revision (signal-peek revision)))))
+(define (measures el)
+  (define key (list (data-now el) (ncols el) (property el 'column-width) (property el 'column-widths) (look-ref (element-look el) 'font) (row-h el)))
+  (define kept (hash-ref (data el) 'measures #f))
+  (cond [(and kept (equal? (car kept) key)) (cdr kept)]
+        [else (define rows (make-hasheqv)) (hash-set! (data el) 'measures (cons key rows)) rows]))
+;; Only a cell with a style can ask for more than a usual row. One merged over several rows asks for nothing.
+(define (content-height el r)
+  (define s (src el))
+  (define n (ncols el))
+  (define merges (row-merges el r))
+  (for/fold ([h (row-h el)]) ([c (in-range n)])
+    (define st (grid-source-cell-style s r c))
+    (define m (and st (merge-of merges r c)))
+    (cond
+      [(or (not st) (and m (not (and (= (grid-range-top m) (grid-range-bottom m)) (= c (grid-range-left m)))))) h]
+      [else
+       (define w (if m (- (columns-before el (add1 (grid-range-right m))) (columns-before el c)) (col-w el c)))
+       (max h (+ (* 2 pad-y) (exact-ceiling (styled-height el (grid-view-text-at el r c) (cell-font el r c st) (- w (* 2 pad)) st))))])))
+
+;; ---- styled cells (rally #105) ---------------------------------------------------------------------
+;; A cell without a style is drawn as a label, as every cell was. One with a style may have lines under and through its text,
+;; a ground behind it, and be wrapped: its text is laid out by paragraph and drawn line by line.
+
+(define (style-at el r c) (and (not (new-row? el r)) (grid-source-cell-style (src el) r c)))
+(define (cell-color el v) (if (symbol? v) (theme-color (element-theme el) v) v))
+(define (kind-look el kind) (case kind [(header row-header section) (element-look el kind)] [else #f]))
+(define (cell-font el r c st)
+  (define font (look-ref (element-look el) 'font))
+  (define kl (kind-look el (kind-at el r c)))
+  (text-style-font (if kl (look-ref kl 'font font) font) (cell-style-text st)))
+;; The paragraphs of t, each laid out: in width w where the style wraps, else on one line. Kept by what they are made of.
+(define (cell-layouts el t font w st)
+  (define wrap? (cell-style-wrap? st))
+  (define kept (hash-ref! (data el) 'laid make-hash))
+  (when (> (hash-count kept) 1024) (hash-clear! kept))
+  (hash-ref! kept (list t font (and wrap? w))
+             (lambda ()
+               (for/list ([p (in-list (if wrap? (regexp-split #rx"\r\n|[\n\r\u2028\u2029]" t) (list (display-text t))))])
+                 (lay-out-text (list (styled-run p font "black")) #:width (and wrap? (max 1 w)))))))
+(define (styled-height el t font w st) (for/sum ([l (in-list (cell-layouts el t font w st))]) (text-layout-height l)))
+;; t in the box of a cell, in ink.
+(define (draw-styled! el g t x y cw rh font ink align st)
+  (define room (max 0 (- cw (* 2 pad))))
+  (define layouts (cell-layouts el (if (cell-style-wrap? st) t (fit-text (display-text t) room font)) font room st))
+  (define high (for/sum ([l (in-list layouts)]) (text-layout-height l)))
+  (define text (cell-style-text st))
+  (define ground (text-style-background text))
+  (define (draw)
+    (for/fold ([top (+ y (max 0 (floor (case (cell-style-vertical-align st)
+                                         [(top) pad-y] [(bottom) (- rh high pad-y)] [else (/ (- rh high) 2)]))))])
+              ([l (in-list layouts)])
+      (for ([ln (in-list (text-layout-lines l))] [i (in-naturals)])
+        (define w (layout-line-width ln))
+        (define left (floor (+ x pad (case align [(end) (- room w)] [(center) (/ (- room w) 2)] [else 0]))))
+        (define line-y (+ top (layout-line-top ln)))
+        (define base (+ line-y (- (layout-line-baseline ln) (layout-line-top ln))))
+        (when ground (fill-rect! g (cell-color el ground) left line-y w (layout-line-height ln)))
+        (draw-text-layout-line! g (text-layout-in-ink l ink) i (- left (layout-line-x ln)) line-y)
+        (when (memq (text-style-underline text) '(line wavy)) (fill-rect! g ink left (+ (floor base) 2) w 1))
+        (when (eq? (text-style-strike text) 'line) (fill-rect! g ink left (floor (- base (* 0.25 (layout-line-height ln)))) w 1)))
+      (+ top (text-layout-height l)))
+    (void))
+  (unless (string=? t "")
+    (if (> high rh) (call-with-clip g x y cw rh draw) (draw))))
+
+;; ---- merged cells (rally #105) ---------------------------------------------------------------------
+;; A merged range is one cell, its top left one: that is what is selected, edited, drawn and told to a screen reader, wherever
+;; in the range the pointer is. The source is asked for those in view, and for the one that a cell is in.
+
+(define (merges? el) (grid-source-merges? (src el)))
+;; The merged ranges of the source that touch range, inside the table and of more than one cell.
+(define (merges-in el top left bottom right)
+  (define last-r (sub1 (data-rows el))) (define last-c (sub1 (ncols el)))
+  (cond
+    [(or (not (merges? el)) (> top last-r) (> left last-c) (> top bottom) (> left right)) '()]
+    [else
+     (for*/list ([m (in-list (grid-source-merges (src el) (grid-range top left (min bottom last-r) (min right last-c))))]
+                 #:when (and (<= (grid-range-top m) last-r) (<= (grid-range-left m) last-c))
+                 [in (in-value (grid-range (grid-range-top m) (grid-range-left m) (min last-r (grid-range-bottom m)) (min last-c (grid-range-right m))))]
+                 #:when (> (grid-range-count in) 1))
+       in)]))
+(define (merge-of merges r c) (for/first ([m (in-list merges)] #:when (grid-range-contains? m r c)) m))
+(define (merged el r c) (merge-of (merges-in el r c r c) r c))
+(define (row-merges el r) (merges-in el r 0 r (max 0 (sub1 (ncols el)))))
+;; Whether another cell stands for this one.
+(define (covered? el r c) (let ([m (merged el r c)]) (and m (not (and (= r (grid-range-top m)) (= c (grid-range-left m)))))))
+;; Those in view: a hash from a row in view to the ones that it has a part of.
+(define settled-merges (make-parameter #f))
+(define (merges-shown el)
+  (or (settled-merges)
+      (let ([rows (if (merges? el) (shown-rows el) '())] [cols (if (merges? el) (shown-columns el) '())])
+        (define-values (frozen-rows body-rows) (partition (lambda (r) (< r (frozen el))) rows))
+        (define found
+          (if (null? cols)
+              '()
+              (append* (for/list ([rs (in-list (list frozen-rows body-rows))] #:when (pair? rs))
+                         (merges-in el (car rs) (car (first cols)) (last rs) (car (last cols)))))))
+        (for*/fold ([h (hasheqv)]) ([m (in-list (remove-duplicates found))] [r (in-list rows)]
+                                    #:when (<= (grid-range-top m) r (grid-range-bottom m)))
+          (hash-update h r (lambda (ms) (cons m ms)) '())))))
+(define (merge-shown-at el r c) (merge-of (hash-ref (merges-shown el) r '()) r c))
+;; The whole of m in the view's coordinates. One that goes over the edge of the frozen rows is drawn in two parts, each cut at
+;; that edge: where its frozen part is, and where the part that scrolls is.
+(define (merge-rect el m frozen-part?)
+  (match-define (grid-range top left bottom right) m)
+  (define f (frozen el))
+  (define end (add1 bottom))
+  (define above (if (< top f) (heights el top (min f end)) 0))          ; how much of it the frozen rows are
+  (define body-start (if (> end f) (row-line el (max f top)) 0))
+  (define body (if (> end f) (- (row-line el end) body-start) 0))
+  (rect (- (+ (gutter-w el) (columns-before el left)) (exact-round (scroll-x el)))
+        (if (and frozen-part? (< top f)) (+ (heading-h el) (heights el 0 top)) (- body-start above))
+        (- (columns-before el (add1 right)) (columns-before el left))
+        (+ above body)))
 
 ;; The scroll bars (rally #106) are strips along the right (under direction 'rtl the left) and bottom edges, there when the rows or the
 ;; columns do not all fit, and the cells have what is left: view-w by view-h. Whether each is needed turns
 ;; on the other, so it is settled in one place, and kept until something it reckons with changes.
 (define bar-size 10)
-(define (rows-fitting el h) (max 1 (quotient (exact-floor (max 0 (- h (body-top el)))) (row-h el))))
+(define (body-n el) (max 0 (- (nrows el) (frozen el))))
+(define (body-height el) (let ([height (height-of el)] [f (frozen el)]) (lambda (i) (height (+ f i)))))
+;; Whether the rows under the frozen ones all fit in a view of height h; one alone always does.
+(define (rows-fit? el h)
+  (define n (body-n el)) (define height (body-height el))
+  (or (<= n 1)
+      (let loop ([i 0] [left (max 0 (- h (body-top el)))])
+        (cond [(< left 0) #f] [(= i n) #t] [(= left 0) #f] [else (loop (add1 i) (- left (height i)))]))))
 (define (all-columns-w el) (+ (gutter-w el) (columns-before el (ncols el))))
 ;; How wide the first n columns are.
 (define (columns-before el n)
@@ -162,15 +318,14 @@
   (+ (* w n) (for/sum ([(c cw) (in-hash (property el 'column-widths))] #:when (< c n)) (- cw w))))
 (define (bars el)
   (define W (full-w el)) (define H (full-h el))
-  (define key (list W H (nrows el) (ncols el) (frozen el) (row-h el) (headings? el) (gutter-w el)
+  (define key (list W H (nrows el) (ncols el) (frozen el) (row-h el) (property el 'row-height) (data-now el) (headings? el) (gutter-w el)
                     (property el 'column-width) (property el 'column-widths)))
   (define kept (hash-ref (data el) 'bars #f))
   (cond
     [(and kept (equal? (car kept) key)) (cdr kept)]
     [else
-     (define rows (- (nrows el) (frozen el)))
      (define cols-w (all-columns-w el))
-     (define (down? h) (> rows (rows-fitting el h)))
+     (define (down? h) (not (rows-fit? el h)))
      (define (across? w) (> cols-w w))
      (define down0 (down? H))
      (define across0 (across? (if down0 (- W bar-size) W)))
@@ -179,8 +334,9 @@
      (define v (cons down across))
      (hash-set! (data el) 'bars (cons key v))
      v]))
-;; A paint asks for the view's size for every row and column it draws: it settles the bars once.
+;; A paint asks for the view's size and its rows for every cell it draws: it settles both once.
 (define settled-bars (make-parameter #f))
+(define settled-rows (make-parameter #f))
 (define (bar-down? el) (car (or (settled-bars) (bars el))))
 (define (bar-across? el) (cdr (or (settled-bars) (bars el))))
 (define (view-w el) (- (full-w el) (if (bar-down? el) bar-size 0)))
@@ -206,25 +362,27 @@
 
 ;; Where the grid is scrolled to: 'top and 'left are the first row and column in view, 'down and 'across how much of
 ;; each is out of it, in pixels and parts of one (a trackpad moves by less than a pixel at a time). Kept by row and
-;; column, so that one resized before them leaves the view where it is. Read through scroll-y and scroll-x, which
-;; are how far the rows below the frozen ones, and the columns, are scrolled, and keep to what there is to scroll now.
-(define (grid-view-visible-rows el) (rows-fitting el (view-h el)))   ; how many below the frozen ones fit whole
+;; column, so that one resized before them leaves the view where it is. Read through place and scroll-x, which keep to
+;; what there is to scroll now.
 (define (rows-room el) (max (row-h el) (- (view-h el) (body-top el))))
 (define (columns-room el) (max 0 (- (view-w el) (gutter-w el))))
-(define (most-y el) (max 0 (- (* (- (nrows el) (frozen el)) (row-h el)) (rows-room el))))
 (define (most-x el) (max 0 (- (columns-before el (ncols el)) (columns-room el))))
-(define (scroll-y el)
-  (define rows (- (hash-ref (data el) 'top 0) (frozen el)))
-  (max 0 (min (most-y el) (+ (* rows (row-h el)) (hash-ref (data el) 'down 0)))))
+;; -> the first row in view, counted from the first under the frozen ones, and how much of it is out of view
+(define (place el)
+  (settle (max 0 (- (hash-ref (data el) 'top 0) (frozen el))) (hash-ref (data el) 'down 0) (body-n el) (body-height el) (rows-room el)))
+;; How many rows fit whole from row i down (way 1) or above it (-1), counted on past the table's end in usual rows: a page.
+(define (page-rows el i way)
+  (define n (body-n el)) (define height (body-height el))
+  (let loop ([j (if (= way 1) i (sub1 i))] [left (max 0 (- (view-h el) (body-top el)))] [count 0])
+    (cond [(< -1 j n) (define h (height j))
+                      (if (<= h left) (loop (+ j way) (- left h) (add1 count)) (max 1 count))]
+          [else (max 1 (+ count (exact-floor (/ left (row-h el)))))])))
+(define (grid-view-visible-rows el) (let-values ([(i _shift) (place el)]) (page-rows el i 1)))   ; how many below the frozen ones fit whole
 (define (scroll-x el)
   (define c (min (hash-ref (data el) 'left 0) (max 0 (sub1 (ncols el)))))
   (max 0 (min (most-x el) (+ (columns-before el c) (min (col-w el c) (hash-ref (data el) 'across 0))))))
-;; What is drawn, and what the pointer is on, is at whole pixels: how far that is, and the first row or column there
-;; with how much of it is out of the view.
-(define (first-row el)
-  (define y (exact-round (scroll-y el)))
-  (define n (exact-floor (/ y (row-h el))))
-  (values (+ (frozen el) n) (- y (* n (row-h el)))))
+;; What is drawn, and what the pointer is on, is at whole pixels: the first column there, with how much of it is out of the
+;; view; and the rows, below.
 (define (first-column el [x (exact-round (scroll-x el))])
   ;; from the column kept as the first, which is the one unless the view reached the end of the columns
   (define from (min (hash-ref (data el) 'left 0) (max 0 (sub1 (ncols el)))))
@@ -232,16 +390,26 @@
     (cond [(and (< out 0) (> c 0)) (loop (sub1 c) (+ out (col-w el (sub1 c))))]
           [(and (< c (sub1 (ncols el))) (>= out (col-w el c))) (loop (add1 c) (- out (col-w el c)))]
           [else (values c (max 0 out))])))
-(define (grid-view-top el) (let-values ([(r out) (first-row el)]) r))
+(define (grid-view-top el)
+  (or (for/first ([p (in-list (rows-shown el))] #:when (>= (placed-row-index p) (frozen el))) (placed-row-index p))
+      (let-values ([(i _shift) (place el)]) (+ (frozen el) i))))
 (define (grid-view-left el) (let-values ([(c out) (first-column el)]) c))
 
-;; The rows drawn: the frozen ones, then from top while they start inside the view.
-(define (shown-rows el)
-  (define-values (top out) (first-row el)) (define h (view-h el)) (define rh (row-h el))
-  (append (for/list ([r (in-range (frozen el))]) r)
-          (for/list ([r (in-range top (nrows el))]
-                     #:break (>= (+ (body-top el) (- out) (* (- r top) rh)) h))
-            r)))
+;; The rows drawn, as placed-rows of row-scroll.rkt, y in the view: the frozen ones, then those that show below them.
+(define (rows-shown el)
+  (or (settled-rows)
+      (let ([height (height-of el)] [f (frozen el)] [top (body-top el)])
+        (define-values (i shift) (place el))
+        (define-values (frozen-rows _y)
+          (for/fold ([acc '()] [y (heading-h el)]) ([r (in-range f)])
+            (define h (height r))
+            (values (cons (placed-row r y h) acc) (+ y h))))
+        (append (reverse frozen-rows)
+                (for/list ([p (in-list (rows-from i (exact-round shift) (body-n el) (body-height el) (max 0 (- (view-h el) top))))])
+                  (placed-row (+ f (placed-row-index p)) (+ top (placed-row-y p)) (placed-row-height p)))))))
+(define (shown-rows el) (map placed-row-index (rows-shown el)))
+(define (row-shown el r) (findf (lambda (p) (= (placed-row-index p) r)) (rows-shown el)))
+(define (row-bottom p) (+ (placed-row-y p) (placed-row-height p)))
 ;; The columns drawn and their x: from left while they start inside the view.
 (define (shown-columns el)
   (define w (view-w el))
@@ -251,32 +419,29 @@
         (reverse acc)
         (loop (add1 c) (+ x (col-w el c)) (cons (cons c x) acc)))))
 
-(define (row-y el r)
-  (define-values (top out) (first-row el))
-  (cond [(< r (frozen el)) (+ (heading-h el) (* r (row-h el)))]
-        [(< r top) #f]
-        [else (let ([y (+ (body-top el) (- out) (* (- r top) (row-h el)))]) (and (< y (view-h el)) y))]))
 (define (column-x el c)
   (for/first ([p (in-list (shown-columns el))] #:when (= (car p) c)) (cdr p)))
 (define (grid-view-cell-rect el r c)
   (define inside (cell-rect el r c))
   (and inside (rect-translate inside (view-x el) 0)))
+;; The cell's box, or #f where none of it is in view; of a merged one, all of it, as the part that r is in is placed.
 (define (cell-rect el r c)
-  (define y (and (< r (nrows el)) (row-y el r)))
-  (define x (and y (column-x el c)))
-  (and x (rect x y (col-w el c) (row-h el))))
+  (define m (merged el r c))
+  (cond
+    [m (and (for/or ([r (in-list (shown-rows el))]) (<= (grid-range-top m) r (grid-range-bottom m)))
+            (for/or ([p (in-list (shown-columns el))]) (<= (grid-range-left m) (car p) (grid-range-right m)))
+            (merge-rect el m (< r (frozen el))))]
+    [else
+     (define p (row-shown el r))
+     (define x (and p (column-x el c)))
+     (and x (rect x (placed-row-y p) (col-w el c) (placed-row-height p)))]))
 
 ;; What is at (x, y): (values what row column), what being 'cell, 'column-heading, 'row-heading,
 ;; 'corner or #f. With clamp?, a point past the cells gives the nearest (a drag that left the grid).
 (define (hit el x y #:clamp? [clamp? #f])
   (define n (nrows el)) (define m (ncols el))
-  (define rh (row-h el))
-  (define-values (top down) (first-row el))
   (define-values (left across) (first-column el))
-  (define r
-    (cond [(< y (heading-h el)) 'heading]
-          [(< y (body-top el)) (exact-floor (/ (- y (heading-h el)) rh))]
-          [else (+ top (exact-floor (/ (+ down (- y (body-top el))) rh)))]))
+  (define r (if (< y (heading-h el)) 'heading (row-at el y)))
   (define c
     (cond [(< x (gutter-w el)) 'gutter]
           [else (let loop ([c left] [at (- (gutter-w el) across)])
@@ -293,6 +458,23 @@
     [(and r* c) (values 'cell r* c)]
     [else (values #f #f #f)]))
 
+;; The row at y in the view, below the headings; past those in view the ones that would be there, for a drag that left the
+;; grid, and one past the last below them all.
+(define (row-at el y)
+  (define shown (rows-shown el))
+  (or (for/first ([p (in-list shown)] #:when (< y (row-bottom p))) (placed-row-index p))
+      (let ([n (nrows el)] [height (height-of el)])
+        (let loop ([r (if (pair? shown) (add1 (placed-row-index (last shown))) 0)]
+                   [bottom (if (pair? shown) (row-bottom (last shown)) (heading-h el))])
+          (if (or (>= r n) (< y (+ bottom (height r)))) r (loop (add1 r) (+ bottom (height r))))))))
+;; The row whose lower edge is near y, or #f: where it is dragged higher, in the row numbers.
+(define (row-edge-at el x y)
+  (and (property el 'on-row-resize) (headings? el) (<= 0 x) (< x (gutter-w el)) (> y (heading-h el)) (not (on-bar? el x y))
+       (for/first ([p (in-list (rows-shown el))]
+                   #:when (and (<= (abs (- y (row-bottom p))) edge-grab) (not (new-row? el (placed-row-index p)))
+                               (or (< (placed-row-index p) (frozen el)) (> (row-bottom p) (body-top el)))))
+         (placed-row-index p))))
+
 ;; The column whose heading's right edge is near x, or #f.
 (define (edge-at el x)
   (for/first ([p (in-list (shown-columns el))]
@@ -302,13 +484,16 @@
 
 ;; ---- scrolling ---------------------------------------------------------------------------------------
 
-(define (scroll-to-y! el y)
-  (define before (exact-round (scroll-y el)))
-  (define to (max 0 (min y (most-y el))))
-  (define n (exact-floor (/ to (row-h el))))
-  (hash-set! (data el) 'top (+ (frozen el) n))
-  (hash-set! (data el) 'down (- to (* n (row-h el))))
-  (unless (= before (exact-round (scroll-y el))) (invalidate! el '(paint accessibility))))
+;; go: the place there is, and row-scroll.rkt's n, height and room -> the place to go to
+(define (move-rows! el go)
+  (define-values (i0 shift0) (place el))
+  (define-values (i shift) (go i0 shift0 (body-n el) (body-height el) (rows-room el)))
+  (hash-set! (data el) 'top (+ (frozen el) i))
+  (hash-set! (data el) 'down shift)
+  (unless (and (= i i0) (= (exact-round shift) (exact-round shift0))) (invalidate! el '(paint accessibility))))
+(define (scroll-by-y! el dy) (move-rows! el (lambda (i shift n height room) (settle i (+ shift dy) n height room))))
+(define (scroll-rows! el by)
+  (move-rows! el (lambda (i shift n height room) (if (< (+ i by) 0) (values 0 0) (settle (+ i by) shift n height room)))))
 (define (scroll-to-x! el x)
   (define before (exact-round (scroll-x el)))
   (define to (max 0 (min x (most-x el))))
@@ -316,7 +501,6 @@
   (hash-set! (data el) 'left c)
   (hash-set! (data el) 'across out)
   (unless (= before (exact-round (scroll-x el))) (invalidate! el '(paint accessibility))))
-(define (scroll-rows! el n) (scroll-to-y! el (+ (scroll-y el) (* n (row-h el)))))
 
 ;; As little as shows the whole cell; one wider than the view shows its start.
 (define (grid-view-scroll-to! el r c)
@@ -325,23 +509,26 @@
     (cond [(or (< start at) (> extent room)) (and (not (= start at)) start)]
           [(> (+ start extent) (+ at room)) (- (+ start extent) room)]
           [else #f]))
-  (unless (< r (frozen el))
-    (define y (least (scroll-y el) (rows-room el) (* (- r (frozen el)) (row-h el)) (row-h el)))
-    (when y (scroll-to-y! el y)))
+  (define i (- (min r (sub1 (nrows el))) (frozen el)))
+  (when (>= i 0)
+    (move-rows! el (lambda (top shift n height room) (settle-to-show i top shift n height room))))
   (define x (least (scroll-x el) (columns-room el) (columns-before el c) (col-w el c)))
   (when x (scroll-to-x! el x)))
 
 ;; The bars. A page is what fits less a little of what was in view: a row down the side, a column's width along the bottom.
+;; Down the side it counts rows (rows-seen), so it needs the height of none but those in view.
 (define (part-of n of) (if (zero? of) 0 (/ n of)))
 (define (down-bar el)
   (define (track) (- (view-h el) (body-top el)))
   (scroll-bar 'vertical track
               (lambda ()
-                (and (bar-down? el)
-                     (scroll-thumb (track) (rows-room el) (* (- (nrows el) (frozen el)) (row-h el))
-                                   (or (scroll-bar-dragged el 'vertical) (part-of (exact-round (scroll-y el)) (most-y el))))))
-              (lambda (f) (scroll-to-y! el (* f (most-y el))))
-              (lambda (way) (scroll-rows! el (* way (max 1 (sub1 (grid-view-visible-rows el))))))))
+                (define-values (i shift) (if (bar-down? el) (place el) (values 0 0)))
+                (define seen (and (bar-down? el) (rows-seen i (exact-round shift) (body-n el) (body-height el) (max 0 (track)))))
+                (and seen (scroll-thumb (track) (cdr seen) (body-n el) (or (scroll-bar-dragged el 'vertical) (car seen)))))
+              (lambda (f) (move-rows! el (lambda (_i _shift n height room) (settle-at (max 0 (min 1 f)) n height room))))
+              (lambda (way)
+                (define-values (i _shift) (place el))
+                (scroll-rows! el (* way (max 1 (sub1 (page-rows el i way))))))))
 (define (across-bar el)
   (define (track) (- (view-w el) (gutter-w el)))
   (define (page) (max (/ (columns-room el) 2) (- (columns-room el) (property el 'column-width))))
@@ -370,6 +557,23 @@
 (define (grid-view-selection el)
   (define s (property el 'selection))
   (and s (within el s)))
+;; The cells that are selected: from the active cell to the other end, grown until it cuts no merged cell. Kept, since of whole
+;; columns the source is asked about all the rows.
+(define (grid-view-selected-range el) (let ([s (grid-view-selection el)]) (and s (selected-range el s))))
+(define (selected-range el s)
+  (define range (grid-selection-range s))
+  (define last-r (last-row el)) (define last-c (max 0 (sub1 (ncols el))))
+  (cond
+    [(or (not (merges? el)) (new-row? el (grid-range-top range)) (equal? range (grid-range 0 0 last-r last-c))) range]
+    [else
+     (define key (cons (data-now el) range))
+     (define kept (hash-ref (data el) 'grown #f))
+     (cond [(and kept (equal? (car kept) key)) (cdr kept)]
+           [else
+            (define g (grid-source-whole-range (src el) range))
+            (define grown (struct-copy grid-range g [bottom (min last-r (grid-range-bottom g))] [right (min last-c (grid-range-right g))]))
+            (hash-set! (data el) 'grown (cons key grown))
+            grown])]))
 ;; s inside the table; the line for a new row is in no range but its own cell's.
 (define (within el s0)
   (define s (grid-selection-clamp s0 (nrows el) (ncols el)))
@@ -378,11 +582,18 @@
   (cond [(not s) #f]
         [(and (new? (grid-selection-row s)) (new? (grid-selection-end-row s))) (cell-selection (grid-selection-row s) (grid-selection-column s))]
         [(or (new? (grid-selection-row s)) (new? (grid-selection-end-row s)))
-         (struct-copy grid-selection s [row (min last-r (grid-selection-row s))] [end-row (min last-r (grid-selection-end-row s))])]
-        [else s]))
+         (from-merged el (struct-copy grid-selection s [row (min last-r (grid-selection-row s))] [end-row (min last-r (grid-selection-end-row s))]))]
+        [else (from-merged el s)]))
+;; s with a merged cell that its active cell is in as the active one.
+(define (from-merged el s)
+  (match-define (grid-selection r c end-r end-c) s)
+  (define m (merged el r c))
+  (cond [(not m) s]
+        [(grid-range-contains? m end-r end-c) (cell-selection (grid-range-top m) (grid-range-left m))]
+        [else (grid-selection (grid-range-top m) (grid-range-left m) end-r end-c)]))
 (define (current el)
   (or (grid-view-selection el)
-      (and (positive? (nrows el)) (positive? (ncols el)) (cell-selection (frozen-or-0 el) 0))))
+      (and (positive? (nrows el)) (positive? (ncols el)) (from-merged el (cell-selection (frozen-or-0 el) 0)))))
 ;; The cell typing would edit: the selection's active cell, or the first cell when there is none.
 (define (grid-view-active-cell el)
   (define s (current el))
@@ -391,6 +602,7 @@
 
 (define (select! el s0 #:scroll-to [at 'end])
   (define s (or (within el s0) s0))
+  (hash-remove! (data el) 'lane)
   (unless (equal? s (grid-view-selection el))
     (set-uncontrolled! el 'selection s)
     (invalidate! el '(paint accessibility))
@@ -404,8 +616,8 @@
 
 ;; From (r, c) by (dr, dc), or to the edge of the data along that direction (edge?): from a filled
 ;; cell whose neighbour is filled, the last filled cell of the run; otherwise the next filled cell,
-;; or the table's edge.
-(define (step el r c dr dc edge?)
+;; or the table's edge. here: the text of the cell it starts in, which for a merged one is not at (r, c).
+(define (step el r c dr dc edge? [here (grid-view-text-at el r c)])
   (cond
     [(not edge?) (values (clamp-r el (+ r dr)) (clamp-c el (+ c dc)))]
     [else
@@ -414,23 +626,51 @@
      (define-values (nr nc) (values (+ r dr) (+ c dc)))
      (cond
        [(not (in? nr nc)) (values r c)]
-       [(and (filled? r c) (filled? nr nc))
+       [(and (not (string=? here "")) (filled? nr nc))
         (let loop ([r nr] [c nc])
           (if (and (in? (+ r dr) (+ c dc)) (filled? (+ r dr) (+ c dc))) (loop (+ r dr) (+ c dc)) (values r c)))]
        [else
         (let loop ([r nr] [c nc])
           (if (or (filled? r c) (not (in? (+ r dr) (+ c dc)))) (values r c) (loop (+ r dr) (+ c dc))))])]))
 
+;; A move out of a merged cell starts from its far side, in the row or column that it was come into by: 'lane, the place that
+;; the move into it was to, kept until something else is selected.
 (define (move! el dr dc #:extend? [extend? #f] #:edge? [edge? #f])
   (define s (current el))
   (when s
+    (match-define (grid-selection r c _ _) s)
     (cond
       [extend?
-       (define-values (r c) (step el (grid-selection-end-row s) (grid-selection-end-column s) dr dc edge?))
-       (select! el (grid-selection (grid-selection-row s) (grid-selection-column s) r c))]
+       (define-values (from-r from-c) (extend-from el s dr dc))
+       (define-values (to-r to-c) (step el from-r from-c dr dc edge?))
+       (select! el (grid-selection r c to-r to-c))]
       [else
-       (define-values (r c) (step el (grid-selection-row s) (grid-selection-column s) dr dc edge?))
-       (select! el (cell-selection r c))])))
+       (define m (merged el r c))
+       (define lane (let ([l (hash-ref (data el) 'lane #f)]) (if (and l m (grid-range-contains? m (car l) (cdr l))) l (cons r c))))
+       (define (side d at near far) (cond [(not m) at] [(> d 0) far] [(< d 0) near] [else at]))
+       (define-values (to-r to-c)
+         (step el (side dr (car lane) (and m (grid-range-top m)) (and m (grid-range-bottom m)))
+               (side dc (cdr lane) (and m (grid-range-left m)) (and m (grid-range-right m)))
+               dr dc edge? (if edge? (grid-view-text-at el r c) "")))
+       (select! el (cell-selection to-r to-c))
+       (when (merged el to-r to-c) (hash-set! (data el) 'lane (cons to-r to-c)))])))
+;; Where the other end of the selection moves from: away from the active cell, the edge of the range as it was grown; back
+;; towards it, the near side of the merged cells that the end is in a line with, so that each key changes the range.
+(define (extend-from el s dr dc)
+  (match-define (grid-selection r c end-r end-c) s)
+  (cond
+    [(not (merges? el)) (values end-r end-c)]
+    [else
+     (match-define (grid-range top left bottom right) (selected-range el s))
+     (define active (or (merged el r c) (grid-range r c r c)))
+     (define (from d end near far first last in-line start stop)
+       (cond [(> d 0) (if (>= end far) last (apply max end (map stop in-line)))]
+             [(< d 0) (if (<= end near) first (apply min end (map start in-line)))]
+             [else end]))
+     (values (from dr end-r (grid-range-top active) (grid-range-bottom active) top bottom
+                   (if (zero? dr) '() (merges-in el end-r left end-r right)) grid-range-top grid-range-bottom)
+             (from dc end-c (grid-range-left active) (grid-range-right active) left right
+                   (if (zero? dc) '() (merges-in el top end-c bottom end-c)) grid-range-left grid-range-right))]))
 
 (define (go-to! el r c #:extend? [extend? #f])
   (define s (current el))
@@ -495,11 +735,12 @@
     (define r (vector-ref e 0)) (define c (vector-ref e 1))
     (define text (field-text (vector-ref e 2)))
     (define s (grid-view-selection el))
-    (define range (if (and all? s) (grid-selection-range s) (grid-range r c r c)))
+    (define range (if (and all? s) (selected-range el s) (grid-range r c r c)))
     (define f (property el 'on-edit))
-    ;; a cell that went from under its editor (the rows changed), or may no longer be edited, takes no text:
+    ;; a cell that went from under its editor (the rows changed, or it was merged into another), or may no longer be edited, takes no text:
     ;; the edit ends as a cancelled one does
-    (define there? (and (not (vector-ref e 3)) (< r (data-rows el)) (< c (ncols el)) (grid-source-editable? (src el) r c)))
+    (define there? (and (not (vector-ref e 3)) (< r (data-rows el)) (< c (ncols el)) (grid-source-editable? (src el) r c)
+                        (not (covered? el r c))))
     ;; the application has the edit before the draft ends, so on-draft's #f finds the new text
     (when (and f there? (or all? (not (string=? text (grid-source-cell (src el) r c)))))
       (perform f (cell-edit range text)))
@@ -592,14 +833,14 @@
      (scroll-rows! el n)
      (move! el n 0 #:extend? shift?) #t]
     [(eq? k 'page-up)
-     (define n (grid-view-visible-rows el))
+     (define n (let-values ([(i _shift) (place el)]) (page-rows el i -1)))
      (scroll-rows! el (- n))
      (move! el (- n) 0 #:extend? shift?) #t]
     [(eq? k 'tab) (move! el 0 (if shift? -1 1)) #t]
     [(and (eq? k 'enter) (not cmd?) (not (mod? e 'control)) (not (mod? e 'meta))) (grid-view-begin-edit! el) #t]
     [(and (memq k '(delete backspace)) (not cmd?))
      (define f (property el 'on-clear))
-     (when (and f (property el 'on-edit) (element-enabled? el) (not (new-row? el (grid-selection-row s)))) (perform f (grid-selection-range s)))
+     (when (and f (property el 'on-edit) (element-enabled? el) (not (new-row? el (grid-selection-row s)))) (perform f (selected-range el s)))
      (and f #t)]
     [(plain-char? e k)
      (and (grid-view-begin-edit! el (string k)) #t)]
@@ -636,16 +877,32 @@
     (define f (property el 'on-column-resize))
     (when f (perform f c w*))))
 
+;; What the program makes of it, its #:row-height gives: the grid keeps no height of a row.
+(define (set-row-height! el r h)
+  (define h* (max min-row (exact-round h)))
+  (unless (or (new-row? el r) (>= r (data-rows el)) (= h* ((height-of el) r)))
+    (run-callback! el 'on-row-resize r h*)
+    ;; the same procedure may give another height now
+    (hash-remove! (data el) 'bars)
+    (invalidate! el '(measure paint accessibility))))
+
 ;; The width that shows the widest text of column c among the rows in view and its heading.
 (define (fit-width el c)
   (define font (look-ref (element-look el) 'font))
   (define bold (look-ref (element-look el 'header) 'font font))
   (define (w-of s f) (let-values ([(w h) (text-size (display-text s) f)]) w))
+  (define (cell-w r)
+    (define st (style-at el r c))
+    (define m (merge-shown-at el r c))
+    (define t (grid-view-text-at el r c))
+    (cond [(and m (< (grid-range-left m) (grid-range-right m))) 0]           ; over several columns: no one of them is for it
+          [(not st) (w-of t (if (eq? (kind-at el r c) 'header) bold font))]
+          [(cell-style-wrap? st) (min (w-of t (cell-font el r c st)) (- (col-w el c) (* 2 pad) 2))]
+          [else (w-of t (cell-font el r c st))]))
   (exact-ceiling
    (+ (* 2 pad) 2
       (for/fold ([m (w-of (grid-source-column-label (src el) c) font)]) ([r (in-list (shown-rows el))])
-        (max m (w-of (grid-view-text-at el r c)
-                     (if (eq? (kind-at el r c) 'header) bold font)))))))
+        (max m (cell-w r))))))
 
 (define (on-pointer-down el e)
   (define x (view-x-of el e)) (define y (event-y e))
@@ -662,12 +919,15 @@
   (define shift? (mod? e 'shift))
   (define-values (what r c) (hit el x y))
   (define edge (and (< y (heading-h el)) (edge-at el x)))
+  (define row-edge (row-edge-at el x y))
   (define in-editor? (and (eq? (pointer-event-button e) 'left) (on-editor? el x y)))
-  (when (and (grid-view-editing? el) (not edge) (not in-editor?)) (grid-view-commit! el))
+  (when (and (grid-view-editing? el) (not edge) (not row-edge) (not in-editor?)) (grid-view-commit! el))
   (define s (current el))
   (define last-r (last-row el)) (define last-c (sub1 (ncols el)))
   (cond
     [edge (hash-set! (data el) 'drag (vector 'resize edge x (col-w el edge)))]
+    [row-edge (when (eq? (pointer-event-button e) 'left)
+                (hash-set! (data el) 'drag (vector 'resize-row row-edge y ((height-of el) row-edge))))]
     [in-editor? (press-editor! el x (pointer-event-clicks e) shift?)]
     [(not s) (void)]
     [(eq? what 'cell)
@@ -702,6 +962,7 @@
      (case (vector-ref d 0)
        [(text) (drag-editor! el x (vector-ref d 1))]
        [(resize) (set-column-width! el (vector-ref d 1) (+ (vector-ref d 3) (- x (vector-ref d 2))))]
+       [(resize-row) (set-row-height! el (vector-ref d 1) (+ (vector-ref d 3) (- y (vector-ref d 2))))]
        [else
         (define s (current el))
         (define-values (what r c) (hit el (max (gutter-w el) x) (max (body-top el) y) #:clamp? #t))
@@ -721,6 +982,7 @@
     [(not (= (pointer-event-clicks e) 2)) #t]
     [(on-bar? el x y) #t]                         ; two quick presses on a bar are two pages, not an edit
     [(and (< y (heading-h el)) (edge-at el x)) => (lambda (c) (set-column-width! el c (fit-width el c)) #t)]
+    [(row-edge-at el x y) => (lambda (r) (set-row-height! el r (content-height el r)) #t)]
     [else
      (define-values (what r c) (hit el x y))
      (when (eq? what 'cell) (grid-view-begin-edit! el))
@@ -745,7 +1007,7 @@
     [(click) (on-click el e)]
     [(context-menu) (heading-menu! el e)]
     [(wheel)
-     (scroll-to-y! el (+ (scroll-y el) (* wheel-step (wheel-event-dy e))))
+     (scroll-by-y! el (* wheel-step (wheel-event-dy e)))
      (scroll-to-x! el (+ (scroll-x el) (* wheel-step (wheel-event-dx e))))
      #t]
     ;; a draft whose text is on its way elsewhere waits for the end of that: line-of
@@ -777,7 +1039,7 @@
 (define (held-at el x y)
   (define s (and (or (property el 'drag-cells) (property el 'on-column-move)) (element-enabled? el) (not (grid-view-editing? el)) (not (on-bar? el x y))
                  (grid-view-selection el)))
-  (define range (and s (grid-selection-range s)))
+  (define range (and s (selected-range el s)))
   (define-values (what r c) (if range (hit el x y) (values #f #f #f)))
   (define-values (top left bottom right)
     (if range
@@ -785,24 +1047,25 @@
         (values 0 0 0 0)))
   (define cells? (property el 'drag-cells))
   (case what
-    [(row-heading) (and cells? (<= top r bottom) (= left 0) (= right (sub1 (ncols el))) 'rows)]
+    [(row-heading) (and cells? (not (row-edge-at el x y)) (<= top r bottom) (= left 0) (= right (sub1 (ncols el))) 'rows)]
     [(column-heading) (and (whole-columns? el c) (not (edge-at el x)) 'columns)]
     [(cell)
      (define cr (cell-rect el r c))
-     ;; whether index i, whose near and far sides are at `at` and at + size, has the pointer p on a side of from ... to
-     (define (on-side? p at size i from to)
+     (define m (or (merged el r c) (grid-range r c r c)))
+     ;; whether the indexes i to j, whose near and far sides are at `at` and at + size, have the pointer p on a side of from ... to
+     (define (on-side? p at size i j from to)
        (or (and (<= (- p at) edge-grab) (or (= i from) (= i (add1 to))))
-           (and (<= (- (+ at size) p) edge-grab) (or (= i to) (= i (sub1 from))))))
+           (and (<= (- (+ at size) p) edge-grab) (or (= j to) (= j (sub1 from))))))
      (and cr cells?
-          (or (and (<= top r bottom) (on-side? x (rect-x cr) (rect-w cr) c left right))
-              (and (<= left c right) (on-side? y (rect-y cr) (rect-h cr) r top bottom)))
+          (or (and (<= top r bottom) (on-side? x (rect-x cr) (rect-w cr) (grid-range-left m) (grid-range-right m) left right))
+              (and (<= left c right) (on-side? y (rect-y cr) (rect-h cr) (grid-range-top m) (grid-range-bottom m) top bottom)))
           'cells)]
     [else #f]))
 
 ;; Whether column c is selected whole.
 (define (whole-columns? el c)
   (define s (grid-view-selection el))
-  (define range (and s (positive? (data-rows el)) (grid-selection-range s)))
+  (define range (and s (positive? (data-rows el)) (selected-range el s)))
   (and range (<= (grid-range-left range) c (grid-range-right range)) (= (grid-range-top range) 0) (= (grid-range-bottom range) (last-row el))))
 
 (struct moving-columns (grid first last))
@@ -833,7 +1096,7 @@
 (define (hold-cells! el e x y)
   (hash-remove! (data el) 'cells-held)
   (define what (held-at el x y))
-  (define range (and what (grid-selection-range (grid-view-selection el))))
+  (define range (and what (grid-view-selected-range el)))
   (define f (property el 'drag-cells))
   (define d (and what (or (and f (perform #:default #f f what range))
                           (and (eq? what 'columns) (property el 'on-column-move) (own-column-drag el range)))))
@@ -844,7 +1107,7 @@
 ;; The element's #:drag: the held press moved.
 (define (drag-cells el x y)
   (define held (let-cells-go! el))
-  (define range (and held (grid-selection-range (grid-view-selection el))))
+  (define range (and held (grid-view-selected-range el)))
   (when range
     (define-values (what r c) (hit el x y #:clamp? #t))
     (define (within i from to) (if (exact-integer? i) (- (max from (min i to)) from) 0))
@@ -864,14 +1127,14 @@
 (define (drop-places el e x y)
   (define-values (what r c) (hit el x y #:clamp? #t))
   (define-values (inside _r _c) (hit el x y))
-  (define (row-line) (min (data-rows el) (if (> y (+ (row-top el r) (/ (row-h el) 2))) (add1 r) r)))
+  (define (row-line) (min (data-rows el) (if (> y (+ (row-top el r) (/ ((height-of el) r) 2))) (add1 r) r)))
   (define (column-line) (if (> x (+ (column-left el c) (/ (col-w el c) 2))) (add1 c) c))
   (define (cell)
     (define out (own-cells el e))
     (define (placed i down count all) (max 0 (min (- i down) (- all count))))
     (if out
         (list 'cell (placed r (vector-ref out 1) (vector-ref out 3) (data-rows el)) (placed c (vector-ref out 2) (vector-ref out 4) (ncols el)))
-        (list 'cell r c)))
+        (let ([m (merged el r c)]) (if m (list 'cell (grid-range-top m) (grid-range-left m)) (list 'cell r c)))))
   (cond
     [(on-bar? el x y) '()]
     [(zero? (nrows el)) '((before-row 0))]
@@ -884,7 +1147,25 @@
        [else '()])]))
 ;; Where a row and a column begin, in view or not.
 (define (row-top el r)
-  (if (< r (frozen el)) (+ (heading-h el) (* r (row-h el))) (- (+ (body-top el) (* (- r (frozen el)) (row-h el))) (scroll-y el))))
+  (define f (frozen el))
+  (cond
+    [(row-shown el r) => placed-row-y]
+    [(< r f) (+ (heading-h el) (heights el 0 r))]
+    [else (row-line el r)]))
+;; Where row r begins among the rows that scroll, in view or not. At most `far` rows out of view are asked their height, those
+;; nearest to it; the rest count as usual ones, so a line far from the view is about there.
+(define far 200)
+(define (row-line el r)
+  (define-values (i shift) (place el))
+  (define from (- (body-top el) (exact-round shift)))
+  (define top (+ (frozen el) i))
+  (define last-exact (+ top far (length (rows-shown el))))
+  (define first-exact (- top far))
+  (cond [(or (not (property el 'row-height)) (real? (property el 'row-height))) (+ from (* (- r top) (row-h el)))]
+        [(< r first-exact) (- from (heights el first-exact top) (* (- first-exact r) (row-h el)))]
+        [(< r top) (- from (heights el r top))]
+        [(> r last-exact) (+ from (heights el top last-exact) (* (- r last-exact) (row-h el)))]
+        [else (+ from (heights el top r))]))
 (define (column-left el c) (- (+ (gutter-w el) (columns-before el c)) (scroll-x el)))
 
 ;; Where a drop at e would go and how: (values place action), both #f when it is not taken.
@@ -962,15 +1243,20 @@
   (when color
     (match at
       [(list 'cell r c sizes ...)
-       (define-values (rows columns) (if (pair? sizes) (values (car sizes) (cadr sizes)) (values 1 1)))
+       (define m (merged el r c))
+       (define-values (rows columns)
+         (cond [(pair? sizes) (values (car sizes) (cadr sizes))]
+               [m (values (add1 (- (grid-range-bottom m) (grid-range-top m))) (add1 (- (grid-range-right m) (grid-range-left m))))]
+               [else (values 1 1)]))
        (define top (if (< r (frozen el)) hh (body-top el)))
        (define x (column-left el c)) (define y (row-top el r))
        (call-with-clip g gw top (max 0 (- w gw)) (max 0 (- h top))
          (lambda ()
            (stroke-rect! g color 2 (+ x 1) (+ y 1) (- (columns-before el (+ c columns)) (columns-before el c) 2)
-                         (- (* rows (row-h el)) 2))))]
+                         (let ([end (min (nrows el) (+ r rows))])
+                           (- (if (<= end (frozen el)) (heights el r end) (- (row-line el end) y)) 2)))))]
       [(list 'before-row r)
-       (define y (- (if (zero? r) hh (+ (row-top el (sub1 r)) (row-h el))) 1))
+       (define y (- (if (zero? r) hh (+ (row-top el (sub1 r)) ((height-of el) (sub1 r)))) 1))
        (when (>= y (sub1 hh)) (fill-rect! g color 0 y w 2))]
       [(list 'before-column c)
        (define x (- (column-left el c) 1))
@@ -986,7 +1272,10 @@
     (define bg (look-ref (element-look el) 'background))
     (when bg (fill-rect! g bg 0 0 w h))
     (call-with-clip g (view-x el) 0 (view-w el) h
-      (lambda () (call-with-translation g (view-x el) 0 (lambda () (paint-grid el g (view-w el) h)))))
+      (lambda ()
+        (parameterize ([settled-rows (rows-shown el)])
+          (parameterize ([settled-merges (merges-shown el)])
+            (call-with-translation g (view-x el) 0 (lambda () (paint-grid el g (view-w el) h)))))))
     (paint-bars el g w h)))
 ;; The cells and the headings, in the view's coordinates; w is its width.
 (define (paint-grid el g w h)
@@ -1000,15 +1289,14 @@
   (define line (look-ref lines 'border (look-ref look 'border)))
   (define (line! x y w h) (draw-look! g x y w h lines (lambda (g x y w h look) (when line (fill-rect! g line x y w h)))))
   (define s (src el))
-  (define rh (row-h el))
   (define gw (gutter-w el))
   (define hh (heading-h el))
-  (define rows (shown-rows el))
+  (define rows (rows-shown el))
   (define cols (shown-columns el))
   (define sel (grid-view-selection el))
-  (define range (and sel (grid-selection-range sel)))
+  (define range (and sel (selected-range el sel)))
   (define e (edit el))
-  (define (text-in! t x y cw f color align)
+  (define (text-in! t x y cw rh f color align)
     (define shown (fit-text (display-text t) (max 0 (- cw (* 2 pad))) f))
     (define-values (tw th) (text-size shown f))
     (define tx (case align
@@ -1018,44 +1306,71 @@
     (draw-label! g shown (floor tx) (+ y (floor (/ (- rh th) 2))) f color))
   ;; what scrolls is cut where it goes under what does not: the headings, and the frozen rows
   (define top (body-top el))
-  (define-values (frozen-rows body-rows) (partition (lambda (r) (< r (frozen el))) rows))
+  (define-values (frozen-rows body-rows) (partition (lambda (p) (< (placed-row-index p) (frozen el))) rows))
   (define (in-cells r draw)
     (define y (if (< r (frozen el)) hh top))
     (call-with-clip g gw y (max 0 (- w gw)) (max 0 (- (if (< r (frozen el)) top h) y)) draw))
-  ;; the cells
-  (define (paint-row r)
-    (define y (row-y el r))
-    (for ([p (in-list cols)])
-      (define c (car p)) (define x (cdr p)) (define cw (col-w el c))
-      (define kind (kind-at el r c))
-      (define kl (case kind [(header) header] [(row-header) row-header] [(section) section] [else #f]))
-      (define in? (and range (grid-range-contains? range r c)))
-      (when (or in? kl) (draw-look! g x y cw rh (if in? selected kl) (fill-ground #f)))
-      (unless (and e (= r (vector-ref e 0)) (= c (vector-ref e 1)))
-        (text-in! (grid-view-text-at el r c) x y cw
-                  (look-ref (or kl look) 'font font)
-                  (cond [in? (look-ref selected 'foreground ink)] [kl (look-ref kl 'foreground ink)] [else ink])
-                  (align-at el r c))
-        ;; the line for a new row says what it is, until it is typed in
-        (when (and (zero? c) (new-row? el r) (not in?))
-          (text-in! (word 'new-row) x y cw font (look-ref heading 'foreground ink) 'start)))
-      (line! (+ x cw -1) y 1 rh)
-      (line! x (+ y rh -1) cw 1)))
+  ;; the cells: (r, c) in its box, which for a merged one is all of it
+  (define (paint-cell r c x y cw rh)
+    (define kind (kind-at el r c))
+    (define kl (case kind [(header) header] [(row-header) row-header] [(section) section] [else #f]))
+    (define in? (and range (grid-range-contains? range r c)))
+    (define st (style-at el r c))
+    (define fill (and st (cell-style-fill st)))
+    (cond
+      ;; a selected cell keeps its fill, under a tint of the selection
+      [fill
+       (fill-rect! g (cell-color el fill) x y cw rh)
+       (define tint (and in? (look-ref selected 'background)))
+       (cond [(or (string? tint) (rgba? tint)) (draw-look! g x y cw rh (hash-set selected 'background (color-with-alpha tint 0.5)) (fill-ground #f))]
+             [tint (draw-look! g x y cw rh selected (fill-ground #f))])]          ; a gradient or a material
+      [(or in? kl) (draw-look! g x y cw rh (if in? selected kl) (fill-ground #f))])
+    (unless (and e (= r (vector-ref e 0)) (= c (vector-ref e 1)))
+      (define plain-ink
+        (cond [(and in? (not fill)) (look-ref selected 'foreground ink)] [kl (look-ref kl 'foreground ink)] [else ink]))
+      (cond
+        [st
+         (define own (and (or fill (not in?)) (text-style-color (cell-style-text st))))
+         (draw-styled! el g (grid-view-text-at el r c) x y cw rh (cell-font el r c st) (if own (cell-color el own) plain-ink) (align-at el r c) st)]
+        [else (text-in! (grid-view-text-at el r c) x y cw rh (look-ref (or kl look) 'font font) plain-ink (align-at el r c))])
+      ;; the line for a new row says what it is, until it is typed in
+      (when (and (zero? c) (new-row? el r) (not in?))
+        (text-in! (word 'new-row) x y cw rh font (look-ref heading 'foreground ink) 'start)))
+    (line! (+ x cw -1) y 1 rh)
+    (line! x (+ y rh -1) cw 1))
   (for ([rs (in-list (list body-rows frozen-rows))] #:when (pair? rs))
-    (in-cells (car rs) (lambda () (for-each paint-row rs))))
+    (define first-row (placed-row-index (car rs)))
+    (define drawn (make-hasheq))               ; the merged cells, each of which is drawn where the first of its cells is
+    (in-cells first-row
+              (lambda ()
+                (for* ([placed (in-list rs)] [p (in-list cols)])
+                  (define r (placed-row-index placed)) (define c (car p))
+                  (define m (merge-shown-at el r c))
+                  (cond
+                    [(not m) (paint-cell r c (cdr p) (placed-row-y placed) (col-w el c) (placed-row-height placed))]
+                    [(hash-ref drawn m #f) (void)]
+                    [else
+                     (hash-set! drawn m #t)
+                     (define b (merge-rect el m (< first-row (frozen el))))
+                     (paint-cell (grid-range-top m) (grid-range-left m) (rect-x b) (rect-y b) (rect-w b) (rect-h b))])))))
   ;; the line under the frozen rows
   (when (and line (positive? (frozen el)))
     (fill-rect! g (look-ref heading 'border line) gw (- (body-top el) 1) (- w gw) 1))
   ;; the active cell's ring, and the editor over it
   (when sel
     (define r (grid-selection-row sel)) (define c (grid-selection-column sel))
-    (define cr (cell-rect el r c))
-    (when (and cr (not e))
+    (define m (merged el r c))
+    ;; a cell that goes over the edge of the frozen rows has a part in each
+    (define parts (if (and m (< r (frozen el)) (>= (grid-range-bottom m) (frozen el))) (list r (frozen el)) (list r)))
+    (unless e
       (define ring (if (active? el) (look-ref look 'focus) (look-ref active 'border (look-ref look 'focus))))
       (define (draw-active! g x y w h look) (stroke-rect! g ring 2 (+ x 1) (+ y 1) (- w 2) (- h 2)))
-      (in-cells r (lambda () (draw-look! g (rect-x cr) (rect-y cr) (rect-w cr) (rect-h cr) active draw-active!)))))
+      (for ([part (in-list parts)])
+        (define cr (cell-rect el part c))
+        (when cr
+          (in-cells part (lambda () (draw-look! g (rect-x cr) (rect-y cr) (rect-w cr) (rect-h cr) active draw-active!)))))))
   (when e
-    (define cr (cell-rect el (vector-ref e 0) (vector-ref e 1)))
+    (define cr (editor-rect el e))
     (when cr (in-cells (vector-ref e 0) (lambda () (paint-editor! el g cr e editor)))))
   ;; the headings: letters across the top, numbers down the side, the corner
   (when (headings? el)
@@ -1068,14 +1383,14 @@
         (define c (car p)) (define x (cdr p)) (define cw (col-w el c))
         (define on? (and range (<= (grid-range-left range) c (grid-range-right range))))
         (when on? (draw-look! g x 0 cw hh heading-sel (fill-ground #f)))
-        (text-in! (grid-source-column-label s c) x 0 cw font (if on? (look-ref heading-sel 'foreground hink) hink) 'center)
+        (text-in! (grid-source-column-label s c) x 0 cw hh font (if on? (look-ref heading-sel 'foreground hink) hink) 'center)
         (when hline (fill-rect! g hline (+ x cw -1) 0 1 hh))))
     (call-with-clip g gw 0 (max 0 (- w gw)) hh paint-letters)
-    (define (paint-number r)
-      (define y (row-y el r))
+    (define (paint-number placed)
+      (define r (placed-row-index placed)) (define y (placed-row-y placed)) (define rh (placed-row-height placed))
       (define on? (and range (<= (grid-range-top range) r (grid-range-bottom range))))
       (when on? (draw-look! g 0 y gw rh heading-sel (fill-ground #f)))
-      (text-in! (grid-view-row-label el r) 0 y gw font (if on? (look-ref heading-sel 'foreground hink) hink) 'end)
+      (text-in! (grid-view-row-label el r) 0 y gw rh font (if on? (look-ref heading-sel 'foreground hink) hink) 'end)
       (when hline (fill-rect! g hline 0 (+ y rh -1) gw 1)))
     (call-with-clip g 0 top gw (max 0 (- h top)) (lambda () (for-each paint-number body-rows)))
     (for-each paint-number frozen-rows)
@@ -1084,7 +1399,7 @@
       (fill-rect! g hline (- gw 1) 0 1 h)))
   (paint-cells-drop el g w h)
   (when (and (zero? (nrows el)) (property el 'empty))
-    (text-in! (property el 'empty) gw hh (- w gw) font (look-ref heading 'foreground ink) 'start)))
+    (text-in! (property el 'empty) gw hh (- w gw) (row-h el) font (look-ref heading 'foreground ink) 'start)))
 ;; The bars, over the grid: a strip each in the headings' look, and the thumb; and the border around it all.
 (define (paint-bars el g w h)
   (define look (element-look el))
@@ -1113,16 +1428,22 @@
 ;; Whether typing goes to the grid.
 (define (active? el) (and (has-state? el 'focused) (element-enabled? el)))
 
+;; The box of the cell being edited, no taller than the part of the view it is in, so that its line can be seen; or #f.
+(define (editor-rect el e)
+  (define r (vector-ref e 0))
+  (define cr (cell-rect el r (vector-ref e 1)))
+  (define room (if (< r (frozen el)) (- (body-top el) (heading-h el)) (- (view-h el) (body-top el))))
+  (and cr (struct-copy rect cr [h (min (rect-h cr) (max (row-h el) room))])))
 ;; The pointer in the editor. Its place, its text and how far that is scrolled are those that paint-editor! drew.
 (define (on-editor? el x y)
   (define e (edit el))
-  (define cr (and e (cell-rect el (vector-ref e 0) (vector-ref e 1))))
+  (define cr (and e (editor-rect el e)))
   (and cr (rect-contains? (struct-copy rect cr [w (editor-width el (display-text (field-text (vector-ref e 2))) (editor-font el) cr)]) x y)
        (>= x (gutter-w el)) (>= y (if (< (vector-ref e 0) (frozen el)) (heading-h el) (body-top el)))))
 ;; proc: a procedure of text-input-press's arguments from the text as it is drawn to x
 (define (in-editor el x proc)
   (define e (edit el))
-  (define cr (cell-rect el (vector-ref e 0) (vector-ref e 1)))
+  (define cr (editor-rect el e))
   (define s (display-text (field-text (vector-ref e 2)))) (define font (editor-font el))
   (when cr
     (proc (vector-ref e 2) s font (hash-ref (data el) 'edit-scroll #f)
@@ -1203,7 +1524,7 @@
   (follow! el)
   (define cols (min 5 (ncols el)))
   (size (+ (gutter-w el) (for/sum ([c (in-range cols)]) (col-w el c)) 1)
-        (+ (heading-h el) (* (row-h el) (max 3 (min 10 (nrows el)))) 1)))
+        (let ([n (min 10 (nrows el))]) (+ (heading-h el) (heights el 0 n) (* (row-h el) (max 0 (- 3 n))) 1))))
 
 ;; Selects the cell or row a key names, as a click would, and brings it into view; #f when there is
 ;; none. A key is what the cell's or row's node has: '(cell r c) or '(row r).
@@ -1218,25 +1539,42 @@
 
 ;; A row's cells as text, a tab between them: how a table's row is copied.
 (define (row-text el r)
-  (string-join (for/list ([c (in-range (ncols el))]) (grid-view-text-at el r c)) "\t"))
+  (define merges (row-merges el r))
+  (define (text c)
+    (define m (merge-of merges r c))
+    (if (and m (not (and (= r (grid-range-top m)) (= c (grid-range-left m))))) "" (grid-view-text-at el r c)))
+  (string-join (for/list ([c (in-range (ncols el))]) (text c)) "\t"))
 
 ;; ---- accessibility ------------------------------------------------------------------------------
 
 (define (a11y-rows el)
   (define s (src el))
   (define sel (grid-view-selection el))
-  (define range (and sel (grid-selection-range sel)))
+  (define range (and sel (selected-range el sel)))
   (define left (view-x el))
   (define cols (for/list ([p (in-list (shown-columns el))]) (cons (car p) (+ left (cdr p)))))
-  (define rh (row-h el)) (define gw (gutter-w el)) (define w (view-w el))
-  (define (cell-node r c x y)
+  (define gw (gutter-w el)) (define w (view-w el))
+  (define merges (merges-shown el))
+  (define told (make-hasheq))                 ; a merged cell is one node, in the first row in view that has a part of it
+  (define (cell-nodes placed)
+    (define r (placed-row-index placed))
+    (for*/list ([p (in-list cols)]
+                [m (in-value (merge-of (hash-ref merges r '()) r (car p)))]
+                #:unless (and m (hash-ref told m #f)))
+      (cond
+        [m (hash-set! told m #t)
+           (define b (merge-rect el m (< r (frozen el))))
+           (cell-node (grid-range-top m) (grid-range-left m) (rect-translate b left 0)
+                      (add1 (- (grid-range-bottom m) (grid-range-top m))) (add1 (- (grid-range-right m) (grid-range-left m))))]
+        [else (cell-node r (car p) (rect (cdr p) (placed-row-y placed) (col-w el (car p)) (placed-row-height placed)) #f #f)])))
+  (define (cell-node r c bounds row-span column-span)
     (define key (list 'cell r c))
     (define t (grid-view-text-at el r c))
     (define kind (kind-at el r c))
     (define new? (new-row? el r))
     (vnode key (if (eq? kind 'header) 'column-header (if (eq? kind 'row-header) 'row-header 'cell))
            t #:value t
-           #:bounds (rect x y (col-w el c) rh)
+           #:bounds bounds #:row-span row-span #:column-span column-span
            #:states (if (and range (grid-range-contains? range r c)) '(selected) '())
            #:row-index r #:column-index c
            #:presents (and (not new?) (grid-source-presents s r c)) #:text (lambda () (grid-view-text-at el r c))
@@ -1247,7 +1585,7 @@
                                        (define f (property el 'on-edit))
                                        (cond
                                          [new? (when (and (string? v) (not (string=? v ""))) (run-callback! el 'on-row-add c v))]
-                                         [(and f (string? v)) (perform f (cell-edit (grid-range r c r c) v))])))
+                                         [(and f (string? v) (not (covered? el r c))) (perform f (cell-edit (grid-range r c r c) v))])))
                            a))))
   (append
    (if (headings? el)
@@ -1260,8 +1598,8 @@
                                                       (hasheq 'show-menu (lambda (arg) (when (< (car p) (ncols el)) (open-column-menu! el (car p)))))
                                                       (hasheq))))))
        '())
-   (for/list ([r (in-list (shown-rows el))])
-     (define y (row-y el r))
+   (for/list ([placed (in-list (rows-shown el))])
+     (define r (placed-row-index placed)) (define y (placed-row-y placed)) (define rh (placed-row-height placed))
      (vnode (list 'row r) 'row (row-name el r) #:bounds (rect left y w rh) #:row-index r
             #:text (lambda () (row-text el r))
             #:states (if (and range (<= (grid-range-left range) 0) (>= (grid-range-right range) (sub1 (ncols el)))
@@ -1272,7 +1610,7 @@
                             (list (vnode (list 'row-label r) 'row-header (row-name el r)
                                          #:bounds (rect left y gw rh) #:row-index r))
                             '())
-                        (for/list ([p (in-list cols)]) (cell-node r (car p) (cdr p) y)))))))
+                        (cell-nodes placed))))))
 
 (define-element grid-view
   #:style-names (#:parts (gridline heading heading-selected header row-header section selected active editor editor-selection scroll-bar))
@@ -1282,7 +1620,8 @@
                               [selection #f paint accessibility #:contract (or/c #f grid-selection?)]
                               [frozen-rows 0 paint accessibility #:contract exact-nonnegative-integer?]
                               [headings? #t measure paint accessibility #:contract boolean?]
-                              [row-height #f measure paint #:contract (or/c #f (>/c 0))]
+                              [row-height #f measure paint accessibility #:contract (or/c #f (>/c 0) 'content (procedure-arity-includes/c 1))]
+                              [on-row-resize #f #:contract (or/c #f (takes/c (-> index/c (>/c 0) any)))]
                               [column-width 100 measure paint accessibility #:contract (>/c 0)]
                               [column-widths (hash) measure paint accessibility
                                              #:contract (and/c immutable? (hash/c exact-nonnegative-integer? (>/c 0) #:flat? #t))]
@@ -1307,8 +1646,9 @@
   #:drop drop-of
   #:cursor (lambda (el x y)
              (define d (and (has-state? el 'pressed) (hash-ref (data el) 'drag #f)))
-             (cond [d (case (vector-ref d 0) [(resize) 'col-resize] [(text) 'text] [else 'default])]
+             (cond [d (case (vector-ref d 0) [(resize) 'col-resize] [(resize-row) 'row-resize] [(text) 'text] [else 'default])]
                    [(selection-held? el) 'default]
+                   [(row-edge-at el (- x (view-x el)) y) 'row-resize]
                    [(held-at el (- x (view-x el)) y) 'grab]
                    [(and (not (on-bar? el x y)) (on-editor? el (- x (view-x el)) y))
                     (if (on-draft-selection? el (- x (view-x el)) y) 'default 'text)]

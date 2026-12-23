@@ -167,6 +167,8 @@
                           (cons 'columnCount (extra 'column-count))
                           (cons 'rowIndex (extra 'row-index))
                           (cons 'columnIndex (extra 'column-index))
+                          (cons 'rowSpan (extra 'row-span))
+                          (cons 'columnSpan (extra 'column-span))
                           (cons 'description (let ([x (assq 'description extras)]) (and x (cdr x))))
                           (cons 'sortDirection (cond [(memq 'sorted-ascending states) "ascending"]
                                                      [(memq 'sorted-descending states) "descending"]

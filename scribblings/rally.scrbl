@@ -1505,7 +1505,11 @@ names, @racket['(cell row column)] or @racket['(row row)], and scrolls to it; @r
 @defproc[(grid-view-visible-rows [g grid-view?]) exact-positive-integer?]{}
 @defproc[(grid-view-column-width [g grid-view?] [column exact-nonnegative-integer?]) (>/c 0)]{}
 @defproc[(grid-view-cell-rect [g grid-view?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?])
-         (or/c #f rect?)]{The cell's rectangle in the grid, or @racket[#f] when it is not in view.}
+         (or/c #f rect?)]{The cell's rectangle in the grid, or @racket[#f] when it is not in view. For a merged cell it is all of
+it, whichever of its cells is asked for.}
+@defproc[(grid-view-selected-range [g grid-view?]) (or/c #f grid-range?)]{The cells that are selected: the rectangle of
+@racket[grid-view-selection], grown until it cuts no merged cell. It is what @racket[#:on-clear] and an edit of all selected
+cells are given.}
 
 @defproc[(grid-drop [#:over over (-> drop-event? grid-place/c (or/c #f drop-action/c))]
                     [#:on-drop on-drop (-> drop-event? drop-action/c grid-place/c any)])
@@ -1532,6 +1536,78 @@ that @racket[over] and @racket[on-drop] hear is where its first cell would go.
 @defthing[grid-place/c flat-contract?]{Where a drop on a grid goes: @racket[(list 'cell _row _column)],
 @racket[(list 'before-row _row)] or @racket[(list 'before-column _column)]. The last two may be one past the last row or column.}
 
+@subsection[#:tag "grid-cells"]{Styles, heights and merged cells}
+@declare-exporting[rally]
+
+A spreadsheet's cells may differ in how they look, its rows in height, and several cells may be one (rally #105). Each of the
+three is given by itself, and a grid that uses none is drawn as before.
+
+@bold{Styles.} A source's @racket[#:cell-style] gives a cell's @racket[cell-style], or @racket[#f]. It adds to the look of the
+cell's kind. Left, middle and right are the source's @racket[#:align]. A selected cell with a fill keeps it under a tint of the
+selection.
+
+@bold{Heights.} A grid's @racket[#:row-height] is a number for every row, @racket['content], or a procedure that is given a row
+and gives a number, @racket['content] or @racket[#f] for a usual row. A @racket['content] row is as high as the highest text of
+its cells with a style, wrapped where the style wraps, and at least a usual row. It is measured when it comes into view, which asks for the style
+of every cell in it, and again when the data or a column's width changed. Only rows in view, or passed on the way, are
+asked their height, however many there are. The procedure is asked again when the source's @racket[#:revision] changed.
+
+With @racket[#:on-row-resize], a row's lower edge can be dragged in the row numbers. It is called with the row and its new height,
+which the application keeps and @racket[#:row-height] then gives. A double click on the edge calls it with the height that fits.
+
+@bold{Merged cells.} A source's @racket[#:merges] is given a range and gives the merged ranges that touch it; it may give others
+too, and no two overlap. The top left cell stands for all of a merged range: its text, kind and style are what is seen, and a click, an edit
+or an arrow anywhere in it is on that cell. An arrow leaves it on the far side, in the row or column it came by. A selection
+grows until it cuts no merged cell. A merged cell over the edge of the frozen rows is drawn in both parts. Text in the middle of
+a merged cell that goes more than 200 rows beyond the view may shift as the grid scrolls, because rows further away are taken
+to be of the usual height.
+
+An edit of several cells must not leave a value under a merged cell, where nobody sees it. So an application puts the text in
+the cells that @racket[grid-source-edit-cells] gives, not in all of the edit's range:
+
+@racketblock[
+(define plan
+  (grid-source #:rows (lambda () 100000) #:columns (lambda () 8)
+               #:cell (lambda (r c) (hash-ref texts (cons r c) ""))
+               #:cell-style (lambda (r c) (and (= r 0) (cell-style #:text (text-style #:weight 'bold) #:fill 'match)))
+               #:merges (lambda (range) (list (grid-range 0 0 0 4)))
+               #:revision changed))
+(grid-view #:source plan
+           #:row-height (lambda (r) (hash-ref heights r 'content))
+           #:on-row-resize (lambda (r height) (hash-set! heights r height))
+           #:on-edit (lambda (edit)
+                       (for ([at (in-list (grid-source-edit-cells plan edit))])
+                         (hash-set! texts at (cell-edit-text edit)))
+                       (signal-update! changed add1)))]
+
+On Windows and Linux assistive technology is told how many rows and columns a merged cell covers; on a Mac it is not yet.
+
+@defproc[(cell-style [#:text text text-style? plain-text-style] [#:fill fill (or/c #f symbol? color/c) #f]
+                     [#:wrap? wrap? boolean? #f] [#:vertical-align vertical-align (or/c 'top 'center 'bottom) 'center])
+         cell-style?]{How a cell looks. @racket[text] has the weight, slant, colour, size and lines of its text. A colour is a role
+of the theme's, such as @racket['match], or a colour, which is the same in every theme: give the text a colour too where the fill has one.
+@racket[wrap?] breaks the text into lines in the column's width. All that is in a style is symbols, numbers, strings,
+booleans and colours, so an application can store it, and two that say the same are @racket[equal?].
+@examples[#:eval ev
+(equal? (cell-style #:fill "#ffeeaa" #:wrap? #t) (cell-style #:wrap? #t #:fill "#ffeeaa"))]}
+@defproc[(cell-style? [v any/c]) boolean?]{}
+@deftogether[(@defproc[(cell-style-text [s cell-style?]) text-style?]
+              @defproc[(cell-style-fill [s cell-style?]) (or/c #f symbol? color/c)]
+              @defproc[(cell-style-wrap? [s cell-style?]) boolean?]
+              @defproc[(cell-style-vertical-align [s cell-style?]) (or/c 'top 'center 'bottom)])]{What it was made of.}
+@defproc[(grid-source-cell-style [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) (or/c #f cell-style?)]{}
+@defproc[(grid-source-merges? [s grid-source?]) boolean?]{Whether it has a @racket[#:merges].}
+@defproc[(grid-source-merges [s grid-source?] [range grid-range?]) (listof grid-range?)]{What the source's @racket[#:merges] gives.}
+@defproc[(grid-source-merged-at [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) (or/c #f grid-range?)]{The merged range that a cell is in.}
+@defproc[(grid-source-whole-range [s grid-source?] [range grid-range?]) grid-range?]{@racket[range], grown until it cuts no merged range.}
+@defproc[(grid-source-edit-cells [s grid-source?] [edit cell-edit?]) (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]{The
+cells, as @racket[(cons _row _column)], that an edit puts its text in: those of its range that no merged cell covers.
+@examples[#:eval ev
+(define titled
+  (grid-source #:rows (lambda () 3) #:columns (lambda () 2) #:cell (lambda (r c) "")
+               #:merges (lambda (range) (list (grid-range 0 0 0 1)))))
+(grid-source-edit-cells titled (cell-edit (grid-range 0 0 1 1) "x"))]}
+
 @subsection{Grid sources}
 @declare-exporting[rally]
 
@@ -1553,10 +1629,12 @@ follows its record, are a @racket[list-view]'s with @racket[#:columns].
                       [#:align align (-> exact-nonnegative-integer? exact-nonnegative-integer? (or/c 'start 'center 'end)) (const 'start)]
                       [#:editable? editable? (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #t)]
                       [#:presents presents (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #f)]
+                      [#:cell-style cell-style (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? (or/c #f cell-style?))) #f]
+                      [#:merges merges (or/c #f (-> grid-range? (listof grid-range?))) #f]
                       [#:revision revision (or/c #f signal?) #f])
          grid-source?]{A cell's kind is @racket['plain], @racket['header] (drawn in a medium weight),
 @racket['row-header] (shaded) or @racket['section] (a band). @racket[revision] is @racket[#f] for data
-that never changes.
+that never changes. What @racket[cell-style] and @racket[merges] say is in @secref["grid-cells"].
 @examples[#:eval ev
 (define sales (make-hash '(((0 . 0) . "12"))))
 (define sales-changed (signal 0))
@@ -1575,7 +1653,9 @@ that never changes.
                             [#:cell-kind cell-kind (-> any/c exact-nonnegative-integer? (or/c 'plain 'header 'row-header 'section)) (const 'plain)]
                             [#:align align (-> any/c exact-nonnegative-integer? (or/c 'start 'center 'end)) (const 'start)]
                             [#:editable? editable? (-> any/c exact-nonnegative-integer? any/c) (const #t)]
-                            [#:presents presents (-> any/c exact-nonnegative-integer? any/c) (const #f)])
+                            [#:presents presents (-> any/c exact-nonnegative-integer? any/c) (const #f)]
+                            [#:cell-style cell-style (or/c #f (-> any/c exact-nonnegative-integer? (or/c #f cell-style?))) #f]
+                            [#:merges merges (or/c #f (-> grid-range? (listof grid-range?))) #f])
          grid-source?]{A source whose rows are @racket[items]: a @racket[mutable-items], an
 @racket[items-filter], an @racket[items-sort] or any other. Its revision is the items', so a grid over it
 follows them. @racket[cell] and the other procedures of a cell take the row's item and the column. The
@@ -1617,7 +1697,7 @@ with an index that is not a natural number, and an edit whose text is not a stri
 active cell (@racket[row], @racket[column]), which typing edits and Shift-arrows keep, and the
 corner the Shift-arrows move. The selection is the rectangle they span.}
 @defstruct*[cell-edit ([range grid-range?] [text string?])]{What an edit asks: put @racket[text] in
-every cell of @racket[range].}
+every cell of @racket[range], but for those that a merged cell covers: @racket[grid-source-edit-cells] gives the ones it is for.}
 @defproc[(cell-selection [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) grid-selection?]{One cell.}
 @defproc[(grid-selection-range [s grid-selection?]) grid-range?]{
 @examples[#:eval ev (grid-selection-range (grid-selection 3 4 1 6))]}
@@ -3885,12 +3965,16 @@ name, value, states and children; and with actions and extras.}
                 [#:shortcut shortcut (or/c #f string?) #f]
                 [#:row-index row-index (or/c #f exact-nonnegative-integer?) #f]
                 [#:column-index column-index (or/c #f exact-nonnegative-integer?) #f]
+                [#:row-span row-span (or/c #f exact-positive-integer?) #f]
+                [#:column-span column-span (or/c #f exact-positive-integer?) #f]
                 [#:text-range text-range (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) #f]
                 [#:live live live/c #f]
                 [#:children children (listof vnode?) '()]
                 [#:element element (or/c #f element?) #f]) vnode?]{A row that is not an element, for a
 @racket[#:rows] hook. @racket[text-range] is for something shown in a text that is not in it: the range it stands for.
 @racket[live] is as an element's @racket[#:live]: its changes are spoken.
+@racket[row-span] and @racket[column-span] say how many rows and columns a merged cell of a grid covers. They go to assistive
+technology on Windows and Linux; on a Mac they are not told yet.
 @racket[element] is a child of the view that shows this row (a list's @racket[#:row]): the row is still one node,
 named by the view, and what in the element is more than plain text (a button, a field) is told under it, not beside
 the rows.}
