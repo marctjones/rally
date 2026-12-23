@@ -5165,7 +5165,7 @@ an editor: the version of the author's text it was made on, with the person's ed
 last one's; and the replacements, each a list of from, to and the new string, all for the text before the edit. A replacement may have more parts in a later release.}
 @defstruct*[text-selected ([version exact-nonnegative-integer?] [number exact-nonnegative-integer?]
                            [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]) #:prefab]{What is selected, in the text of that
-version with the person's edits up to that number.}
+version, 0 when the editor was given none, with the person's edits up to that number.}
 @defstruct*[cells-edited ([version exact-nonnegative-integer?] [number exact-positive-integer?] [edits (listof (list/c list? string?))]) #:prefab]{Edits
 in a grid, in order: each a range, as a list of top, left, bottom and right, and the text for every cell in it. An empty text empties them. A range
 may be the whole grid.}

@@ -100,6 +100,6 @@
   (when (and s (not (view-side-waiting? side)))
     (set-editing-selected! e #f)
     (when (editing-on-select e)
-      ((editing-tell e) (editing-on-select e) (text-selected (view-side-version side) (view-side-number side) (car s) (cdr s))))))
+      ((editing-tell e) (editing-on-select e) (text-selected (or (view-side-version side) 0) (view-side-number side) (car s) (cdr s))))))
 (define (editing-settle! e) (send! e) (tell-selection! e))
 (define (editing-leave! e) (send! e #:all? #t) (tell-selection! e))
