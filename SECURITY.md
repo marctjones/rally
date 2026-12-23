@@ -5,10 +5,9 @@ protects and from whom, and what it does not.
 
 ## Reporting a vulnerability
 
-Report it privately through GitHub: on this repository's **Security** tab, choose **Report a vulnerability**. While that
-button is not there, report it the same way in
-[marctjones/rackmac](https://github.com/marctjones/rackmac/security). Please don't open a public issue for it. Include
-the commit you tested, your operating system, and the smallest steps or file that shows the problem.
+Report it privately through GitHub: on this repository's **Security** tab, choose
+[**Report a vulnerability**](https://github.com/marctjones/rally/security/advisories/new). Please don't open a public issue
+for it. Include the commit you tested, your operating system, and the smallest steps or file that shows the problem.
 
 Expect an acknowledgement within a week. A confirmed problem gets a fix on `develop` and an advisory naming you, unless
 you ask not to be named. There is no bug bounty.

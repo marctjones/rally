@@ -1,6 +1,6 @@
 #lang scribble/manual
 @(require "../../scribblings/constructor-entry.rkt"
-          (for-label racket/base racket/contract/base rally rally/draw rally/editor rally/element rally/rally-kit/main))
+          (for-label racket/base racket/contract/base rally rally/draw rally/editor rally/element rally/test rally/rally-kit/main))
 
 @title{A console}
 @declare-exporting[rally/rally-kit/main]

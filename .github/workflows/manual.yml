@@ -1,13 +1,13 @@
-# Rally's manuals on the web, at https://marctjones.github.io/rally/ (rally #387), replaced as a whole by each release from 0.9 on.
-# Starts only from a release's tag; the tags of 0.8 and before do not match.
+# Rally's manuals on the web, at https://marctjones.github.io/rally/ (rally #387), replaced as a whole each time.
+# Starts only from a tag: a release's, from 0.9 on, or manual-VERSION, for the manual of a version that is already released.
 #
-# In the repository's settings, Pages must be on with GitHub Actions as its source, and the environment github-pages must let
-# v* tags deploy.
+# In the repository's settings Pages is on with GitHub Actions as its source, and the environment github-pages lets the tags
+# v* and manual-* deploy.
 name: manual
 
 on:
   push:
-    tags: ['v0.9*', 'v0.[1-9][0-9]*', 'v[1-9]*']
+    tags: ['manual-*', 'v0.9*', 'v0.[1-9][0-9]*', 'v[1-9]*']
 
 permissions:
   contents: read

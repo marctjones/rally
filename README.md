@@ -48,9 +48,9 @@ Debian 12). `raco pkg remove --auto rally` removes Rally and them.
 To learn it, start with "Getting started" in the manual ([its source](scribblings/tutorial.scrbl)). It makes a small
 application in steps, whose programs are in [demo/tutorial](demo/tutorial), and has recipes for common tasks.
 
-From version 0.9 the manuals are published with each release at <https://marctjones.github.io/rally/>, and as plain Markdown
-for a language model, starting at <https://marctjones.github.io/rally/llms.txt>. Until then, and for the version you have
-checked out, one command makes the same folder of files:
+The manuals of the latest release are at <https://marctjones.github.io/rally/>, and as plain Markdown for a language model,
+starting at <https://marctjones.github.io/rally/llms.txt>. For the version you have checked out, one command makes the same
+folder of files:
 
 ```sh
 RALLY_HOST=headless racket tools/manual-site.rkt manual     # then open manual/index.html
