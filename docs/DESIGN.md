@@ -1102,9 +1102,10 @@ runs without a screen reader's support and `accesskit-available?` says why.
   the manual is made. The programs name modules by relative path, and the one function `shown-path` writes them as a reader requires
   them, so moving a module (#29) changes its path in the programs and nothing in the prose.
 - Everything runs headless; CI and agents never need a window. `raco test tests` (Linux: `xvfb-run -a raco test
-  tests`). The full suite runs on the owner's laptop against `develop`, not on GitHub's runners.
-  GitHub's build service is used for two things only (Marc, 2026-12-22): release builds for macOS, Linux and Windows,
-  and building and testing on Windows, since there is no Windows machine.
+  tests`). The full suite runs on the owner's laptop against `develop`, or on GitHub's machines.
+  GitHub's build service is used for two things only (Marc, 2026-12-23): release builds, and tests on macOS, Linux and
+  Windows when Marc asks for them, real windows and all, since nobody sits at those screens. A tag `try-all-N` starts them, and
+  `try-macos-N`, `try-linux-N` and `try-windows-N` one system (`.github/workflows/test.yml`, `windows.yml`).
 - Pixels are asserted with probes and contrast checks, never golden images. Structure is asserted on layout, the
   accessibility tree and display lists, which are text (`private/display-list.rkt`).
 - Time is the test's: the headless host has no clock unless a test gives one, so a change shows in the next frame, and a test of
@@ -1651,8 +1652,8 @@ Until the names are frozen (#388), a public name changes only to fix a real prob
 `docs/MIGRATION.md`. That is a habit and no promise, so that Rackmac can move onto Rally. The names already `settled` in
 `tools/surface.rktd` keep section 13.2's promise; #388 settles the rest.
 
-Windows is built and checked on GitHub's build service, started from a tag (#371); Linux runs there only with a
-release. Nothing runs on a push. What a build service cannot show (a real mouse, touch, a screen reader read aloud,
+macOS, Linux and Windows are built and checked on GitHub's build service, started from a tag (#371; section 10). Nothing
+runs on a push. What a build service cannot show (a real mouse, touch, a screen reader read aloud,
 an input method used by a person) stays not verified until before 1.0.
 
 **The published manual** (#387). `tools/manual-site.rkt` makes everything that is published as one folder: the HTML manuals of
