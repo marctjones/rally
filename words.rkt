@@ -46,6 +46,8 @@
    'more "More"
    ;; the button for the tabs that a dock's strip has no room for
    'all-tabs "All tabs"
+   ;; the line of a grid that a new row is typed in
+   'new-row "New row"
    ;; what is wrong in a number field
    'not-a-number "Enter a number" 'not-whole "Enter a whole number"
    'one-decimal "At most 1 decimal" 'too-many-decimals "At most ~a decimals"

@@ -815,6 +815,12 @@ that moves in a grid selects, so a drag begins on the selected range's edge, or 
 selected whole. Such a press is held until it moves; let go, it is the click it would have been. A place is `(cell r c)`,
 `(before-row r)` or `(before-column c)`; one number for each gap, up to one past the last. `grid-source` has no part in it.
 
+A table's columns (#107) are moved by the same drag: `#:on-column-move` is all an application gives, and where `#:drag-cells` has no
+drag for the columns the grid has its own, which only it takes. The grid's widths and selection follow the columns, being the grid's.
+`#:column-menu` gives a heading's menu. `#:on-row-add` puts a line under the last row for a new one: to the grid it is a row like the
+others, to the source it is none, so what reads the source goes through `grid-view-text-at` and its like. What is typed there
+remembers that it is for a new row and not a row's number, so rows that come meanwhile do not take the text.
+
 `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
 `grid-selection` and `cell-edit` values the view reports. A source says when its data changed as items do: its
 `#:revision` is a signal a grid follows while it is in a window, and `items-grid-source` puts any items under a

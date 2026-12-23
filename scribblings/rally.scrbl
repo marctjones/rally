@@ -1433,6 +1433,27 @@ without writing anything. With no
 @racket[on-edit] the grid is read-only. A key the grid does not use goes to @racket[on-key] (an
 application's keymap), which answers whether it used it.
 
+With @racket[on-column-move], columns that are selected whole can be dragged by a heading to between two others. It is called with
+the first and the last of them and the column they go before, which is one past the last column at the end, and moves them in the
+application's data. The grid's own column widths and selection follow, unless it answers @racket[#f], which refuses the move. An
+application that binds @racket[column-widths] to a signal moves those itself.
+
+@racket[column-menu] is asked for a heading's menu: a list of @tech{actions}, a @racket[menu], or @racket[#f] for none, given the
+column. A right press on the heading opens it, and so do the Menu key and Shift-F10 while the column is selected whole. A press on
+one of several selected columns leaves them selected, so that an action can be for all of them.
+
+With @racket[on-row-add] there is a line for a new row under the last. It is called with the column and the text when text is typed
+there, and adds the row to the application's data. In @racket[grid-view-selection] that line is one past the source's last row. It is
+only ever selected alone, and the source is never asked for it.
+@racketblock[
+(grid-view #:source source
+           #:on-edit put-text!
+           #:on-column-move (lambda (first last before) (move-columns! first last before))
+           #:column-menu (lambda (column)
+                           (list (action 'sort "Sort" #:run (lambda () (sort-by! column)))
+                                 (action 'delete "Delete Column" #:run (lambda () (delete-column! column)))))
+           #:on-row-add (lambda (column text) (add-row! column text)))]
+
 @examples[#:eval ev
 (define cells (vector (vector "Name" "Age") (vector "Ada" "36") (vector "Grace" "85")))
 (define g

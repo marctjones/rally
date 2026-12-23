@@ -32,11 +32,11 @@
   (when bar
     (define a (grid-view-active-cell gv))
     (define src (property gv 'source))
-    (define name (and a (string-append (grid-source-column-label src (cdr a)) (grid-source-row-label src (car a)))))
+    (define name (and a (string-append (grid-source-column-label src (cdr a)) (grid-view-row-label gv (car a)))))
     (set-property! (data-grid-name dg) 'text (or name ""))
-    (define v (or (grid-view-draft gv) (and a (grid-source-cell src (car a) (cdr a))) ""))
+    (define v (or (grid-view-draft gv) (and a (grid-view-text-at gv (car a) (cdr a))) ""))
     (unless (equal? v (text-field-value bar)) (set-text-field-value! bar v))
-    (set-property! bar 'enabled? (and a (property gv 'on-edit) (grid-source-editable? src (car a) (cdr a)) #t))))
+    (set-property! bar 'enabled? (and a (grid-view-takes-text? gv (car a) (cdr a))))))
 
 (define-control data-grid grid-view-type #:wraps? #t
   (properties [cell-bar? #t #:contract boolean?] [on-draft #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))])
@@ -81,7 +81,7 @@
                (define stop (and revision (signal-observe! revision (lambda (_) (sync-bar! el)))))
                (lambda () (when stop (stop))))))
     (watch-properties! gv '(source) follow-source!)
-    (watch-properties! gv '(source selection on-edit) (lambda () (sync-bar! el)))
+    (watch-properties! gv '(source selection on-edit on-row-add) (lambda () (sync-bar! el)))
     (follow-source!)
     (sync-bar! el)
     el))
