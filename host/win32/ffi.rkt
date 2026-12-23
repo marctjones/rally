@@ -165,6 +165,8 @@
 (define-user32 DefWindowProcW (_wfun _HWND _UINT _WPARAM _LPARAM -> _LRESULT))
 (define-user32 ShowWindow (_wfun _HWND _int -> _BOOL))
 (define-user32 IsWindowVisible (_wfun _HWND -> _BOOL))
+(define-user32 FindWindowExW (_wfun _HWND _HWND _pointer _pointer -> _HWND))   ; parent, after, class, title
+(define-user32 GetWindowThreadProcessId (_wfun _HWND _pointer -> _DWORD))
 (define-user32 SetWindowTextW (_wfun _HWND _pointer -> _BOOL))
 (define-user32 SetWindowPos (_wfun _HWND _intptr _int _int _int _int _UINT -> _BOOL))
 (define-user32 GetClientRect (_wfun _HWND _RECT-pointer -> _BOOL))
@@ -301,6 +303,7 @@
 (define-comdlg32 CommDlgExtendedError (_wfun -> _DWORD))
 ;; returns when the compositor has shown its next frame
 (define-dwmapi DwmFlush (_wfun #:blocking? #t -> _HRESULT))
+(define-kernel32 GetCurrentThreadId (_wfun -> _DWORD))
 (define-kernel32 Sleep (_wfun #:blocking? #t _DWORD -> _void))
 (define-ole32 CoInitializeEx (_wfun _pointer _DWORD -> _HRESULT))
 (define-ole32 CoUninitialize (_wfun -> _void))
