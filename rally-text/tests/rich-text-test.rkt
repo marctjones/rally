@@ -117,6 +117,18 @@
   (check-equal? (spans '(3 4 column-span zero)) '(("a" "b") ("c" "d")))
   (check-equal? (look (edit (changed small (rich-text-change (changes-empty 14) (list (property-step 3 4 'row-span 9)))) 7 8 "")) '((("a" 2 1) "b") ("d"))))
 
+;; Whether t has a cell for each place, none in two, and all of its text in a cell that is seen.
+(define (check-table d t)
+  (define columns (text-table-column-count t))
+  (define cells (append-map text-table-row-cells (text-table-rows t)))
+  (check-equal? (for/sum ([c (in-list cells)]) (* (text-table-cell-row-span c) (text-table-cell-column-span c))) (* columns (length (text-table-rows t))))
+  (for* ([r (in-range (length (text-table-rows t)))] [c (in-range columns)])
+    (check-not-false (memq (text-table-cell-ref t r c) cells)))
+  (define seen (apply + (for/list ([c (in-list cells)]) (count-text (cell-string d c)))))
+  (check-equal? seen (count-text (substring (string-of d) (text-table-from t) (text-table-to t))))
+  (check-equal? (length (text-table-column-widths t)) columns))
+(define (count-text s) (for/sum ([ch (in-string s)]) (if (memv ch '(#\newline #\return)) 0 1)))
+
 (test-case "any properties on any breaks are read"
   (run-property "garbage" #:runs 400 #:seed 11
     (lambda (rng run)
@@ -137,17 +149,6 @@
         (define t (text-table-at d pos))
         (when t (check-table d t) (check-true (<= (text-table-from t) pos (sub1 (text-table-to t))))
           (text-table-cell-at t pos))))))
-;; Whether t has a cell for each place, none in two, and all of its text in a cell that is seen.
-(define (check-table d t)
-  (define columns (text-table-column-count t))
-  (define cells (append-map text-table-row-cells (text-table-rows t)))
-  (check-equal? (for/sum ([c (in-list cells)]) (* (text-table-cell-row-span c) (text-table-cell-column-span c))) (* columns (length (text-table-rows t))))
-  (for* ([r (in-range (length (text-table-rows t)))] [c (in-range columns)])
-    (check-not-false (memq (text-table-cell-ref t r c) cells)))
-  (define seen (apply + (for/list ([c (in-list cells)]) (count-text (cell-string d c)))))
-  (check-equal? seen (count-text (substring (string-of d) (text-table-from t) (text-table-to t))))
-  (check-equal? (length (text-table-column-widths t)) columns))
-(define (count-text s) (for/sum ([ch (in-string s)]) (if (memv ch '(#\newline #\return)) 0 1)))
 
 ;; ---- kept whole -------------------------------------------------------------------------------------------
 
