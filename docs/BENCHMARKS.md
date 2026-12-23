@@ -68,7 +68,8 @@ the surface that Core Animation shows, and on the GPU when that is done with the
 | ground | 3.42 | 4.33 | 7.81 | 4.56 | 6.07 | 6.98 |
 | glass over the scrolling list | 1.06 | 2.40 | 7.64 | 5.98 | 11.45 | 12.08 |
 | layout-first, 10,000 boxes | 83.09 | 88.07 | 89.12 | 81.81 | 85.53 | 87.12 |
-| layout-one of them (#399) | 21.23 | 23.46 | 24.28 | 20.57 | 20.97 | 21.60 |
+| layout-one of them, before #399 | 21.23 | 23.46 | 24.28 | 20.57 | 20.97 | 21.60 |
+| layout-one of them, after | 0.46 | 0.89 | 2.05 | | | |
 
 | | GPU | Processor |
 |---|---|---|
@@ -76,6 +77,9 @@ the surface that Core Animation shows, and on the GPU when that is done with the
 | two windows | 462 | 368 |
 | four windows | 534 | 442 |
 | ms from launch to the first frame | 467 | 426 |
+
+Before #399 every changed frame of a Cocoa window read its whole accessibility tree, and the other rows still have that in them. Now
+a window does once a client has asked it, such as VoiceOver; `layout-one` then costs as before.
 
 Not measured: 4K, since this display has no room for such a window (the largest was 1249x895 points, where the figures are alike);
 battery use; a window that is seen, whose compositing by the system is not in these figures.

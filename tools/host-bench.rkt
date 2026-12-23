@@ -8,7 +8,7 @@
 ;;       --size WxH     points (1200x800)                  --rows n     in the list (100000)
 ;;       --scale s      of the headless host's window (2); a real one has its display's
 ;;       --windows n    no scenarios: what the process holds with n windows at rest
-;;       --accessible   the headless host's window tells a screen reader of each frame, as a window on a Mac always does
+;;       --accessible   the headless host's window tells a screen reader of each frame, as a window on a Mac does once it was asked
 ;;       --list-memory  no scenarios: what a list holds beside its data, of 1,000 rows to 1,000,000
 ;;   RALLY_GPU=off keeps the Mac's drawing on the processor, and PLTSTDERR="info@rally" says which it was.
 ;;
