@@ -17,8 +17,9 @@
 (define (written d change)
   (define tr (rich-text-transaction d change #f #:annotations (list (cons add-to-history-annotation #f))))
   (if tr (apply-transaction d tr) d))
-(define (new-letter)
-  (define d0 (text-document (string-append before-table after-table) #:extensions (list (rich-text-extension) (decoration-provider 'reviewer reviewed))))
+(define reason "This letter is saved as Markdown, which has no merged cells.")
+(define (new-letter merged-cells?)
+  (define d0 (text-document (string-append before-table after-table) #:extensions (list (rich-text-extension #:no-merged-cells (if merged-cells? #f reason)) (decoration-provider 'reviewer reviewed))))
   (define (step d command . args) (define-values (change _selection) (apply command (state-rich-text d) args)) (written d change))
   (define d1 (written d0 (set-paragraph-attributes (state-rich-text d0) 0 0 (hash 'align 'center 'space-after 8))))
   (define at (string-length before-table))
@@ -26,7 +27,7 @@
   (define d2 (step d1* insert-table at (table-text goods #:column-widths '(120 #f 90))))
   (define (cell d row column) (text-table-cell-ref (text-table-at (state-rich-text d) at) row column))
   ;; "Together" goes over two columns, and the first row has a ground of its own
-  (define d3 (step d2 merge-table-cells (text-table-cell-from (cell d2 3 0)) (text-table-cell-from (cell d2 3 1))))
+  (define d3 (if merged-cells? (step d2 merge-table-cells (text-table-cell-from (cell d2 3 0)) (text-table-cell-from (cell d2 3 1))) d2))
   (written d3
            (rich-text-change (changes-empty (editor-state-length d3))
                              (for/list ([column (in-range 3)])
@@ -34,7 +35,8 @@
                                (property-step end (add1 end) 'fill 'control)))))
 
 (define (rich-text-view)
-  (define document (signal (new-letter) #:equal? eq?))
+  (define document (signal (new-letter #t) #:equal? eq?))
+  (define refusal (signal-map (lambda (d) (and (string? (state-merged-cells d)) (state-merged-cells d))) document))
   (define view
     (text-view document #:key 'view #:name "Offer" #:grow 1 #:styled? #t #:typed-properties '(reviewer) #:on-change (lambda (d tr) (signal-set! document d))))
   ;; command: a rich text and the first and the last place selected -> a change and a selection
@@ -53,8 +55,11 @@
                (tool 'column "Column after" (lambda (d from _to) (insert-table-column d from)))
                (tool 'no-row "Delete row" (at-caret delete-table-row))
                (tool 'no-column "Delete column" (at-caret delete-table-column))
-               (tool 'merge "Merge cells" merge-table-cells)
-               (tool 'split "Split cell" (at-caret split-table-cell)))
+               (button "Merge cells" #:key 'merge #:enabled? (signal-map not refusal) #:action (lambda () (text-view-run! view 'merge-cells)))
+               (button "Split cell" #:key 'split #:action (lambda () (text-view-run! view 'split-cell)))
+               (checkbox "Merged cells" #:key 'merged-cells #:checked? (signal-map not refusal)
+                         #:on-change (lambda (on?) (signal-set! document (new-letter on?))))
+               (text (signal-map (lambda (why) (or why "")) refusal) #:key 'why #:style-class 'secondary))
           (row #:gap 8 #:align 'center
                (button "Paragraph above" #:key 'above #:action (lambda () (text-view-run! view 'paragraph-above-table)))
                (button "Undo" #:key 'undo #:enabled? (signal-map (lambda (d) (history-can-undo? (state-history d))) document)
@@ -134,6 +139,13 @@
                   (define at (sub1 (cdr (first (regexp-match-positions #rx"prices:" (string-of el))))))
                   (focus-on! hl v) (text-view-select! v at at) (type! hl "x")
                   (expect "who wrote it" (hash-ref (property-set-at (editor-state-properties (text-view-document v)) at) 'reviewer #f) "Ann")))
+         (check "a letter that cannot have merged cells says why"
+                (lambda (hl el)
+                  (click! hl (part el 'merged-cells))
+                  (expect "no merged cell" (text-table-cell-column-span (cell-of el 3 0)) 1)
+                  (select-cells! hl el '(1 0) '(2 0)) (click! hl (part el 'merge))
+                  (expect "not merged" (text-table-cell-row-span (cell-of el 1 0)) 1)
+                  (expect "why" (state-merged-cells (text-view-document (part el 'view))) reason)))
          (check "a paragraph goes above the table"
                 (lambda (hl el)
                   (select-cells! hl el '(0 0) '(0 0))

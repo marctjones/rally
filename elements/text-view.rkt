@@ -48,6 +48,7 @@
 ;;   (text-view-scroll-to! el position)   shows the row that holds position at the top, or as near it as the text's end
 ;;                                     allows; before the view is first laid out too
 ;;   (text-view-run! el 'undo)         runs a command, as its key would
+;;   (text-view-refusal el 'merge-cells)   why a command is off in the document, for a button that says so, or #f
 ;;   (text-view-styles el)             the styles that all of what is selected has, or that what is typed next will have, as
 ;;                                     '(bold): for a toolbar. They may be others after on-selection and after on-change
 ;;   (text-view-dispatch! el tr)       applies a transaction made from text-view-document, as an edit of this view's
@@ -96,6 +97,7 @@
           [text-view-scroll-to! (-> text-view? position/c any)]
           [text-view-dispatch! (-> text-view? transaction? any)]
           [text-view-styles (-> text-view? (listof symbol?))]
+          [text-view-refusal (-> text-view? symbol? (or/c #f string?))]
           [text-view-run! (-> text-view? (or/c symbol? procedure?) boolean?)]
           [text-view-position-rect (->* (text-view? position/c) (affinity/c) (or/c #f rect?))]
           [text-view-range-rects (-> text-view? position/c position/c (listof rect?))]
@@ -277,6 +279,7 @@
   ;; an edit starts where a caret can be, also after a program's edit moved this one
   (view-context (text-view-document el) (settled el (view el)) f (max 1 (sub1 (exact-floor (/ (view-height el) (max 1 row))))) extend? time (property el 'styled?) (property el 'typed-properties)))
 (define (text-view-styles el) (view-context-styles (context el)))
+(define (text-view-refusal el command) (command-refusal (text-view-document el) command))
 
 ;; A new state, with the caret in sight unless only the scroll changed.
 (define (set-view! el s0 #:reveal? [reveal? #t] #:edit? [edit? #f])

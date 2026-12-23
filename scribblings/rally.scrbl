@@ -2818,7 +2818,9 @@ with tabs, and as many lines as rows are selected; rows and columns are added wh
 cell. A table pasted elsewhere stays a table, but in a cell it is a paragraph for each of its cells. Tables of other programs come in with @racket[styled?], with
 their merged cells, widths and fills; without it a table comes as lines with tabs. Up and Down go to the cell
 above or below. A cell's @racket['fill] is a color or the name of one of the theme's. The columns go from left to right, also in a text that is read from
-the right, and a screen reader is told of rows and cells but not that a cell is merged. @margin-note{Tables are new, and the
+the right, and a screen reader is told of rows and cells but not that a cell is merged. A document that cannot have merged cells says why in
+@tt{rich-text-extension}: the command @racket['merge-cells] then does nothing, @tt{text-view-refusal} of @tt{elements/text-view.rkt} gives the
+reason, for a button to show, and a table is pasted with its cells apart. @margin-note{Tables are new, and the
 names in @tt{rich-text.rkt} may still change.}
 
 @racket[on-zoom] is called with what to multiply the text's size by, when a person pinches on a trackpad or turns the wheel with
@@ -3057,7 +3059,8 @@ its own.
 @racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut],
 @racket['paste], @racket['paste-plain], @racket['complete], @racket['bold], @racket['italic], and those of @secref["text-selections"]: @racket['caret-above],
 @racket['caret-below], @racket['select-next-match], @racket['select-all-matches] and @racket['one-selection]. In a table there are @racket['next-cell], @racket['previous-cell] and
-@racket['paragraph-above-table], which puts an empty paragraph above the table the caret is in. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
+@racket['paragraph-above-table], which puts an empty paragraph above the table the caret is in, @racket['merge-cells], for cells that are
+selected whole, and @racket['split-cell]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
 when the clipboard gives it. The @racket['complete] command returns @racket['complete]: the view then asks
 its @racket[#:completions] (@secref["text-completion"]). No key is bound to it. The @racket['bold] and @racket['italic] commands
 give @racket[#f] in a view that is not @racket[styled?], so their keys are free for the program there.}

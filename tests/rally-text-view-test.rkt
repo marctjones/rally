@@ -5,7 +5,7 @@
          "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../elements/text-view.rkt" "../private/element-author.rkt" "../layout.rkt"
          "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" (only-in "../clipboard.rkt" request-clipboard set-clipboard! [clip c:clip] [as-text c:as-text] [as-html c:as-html]) (only-in "../keys.rkt" current-key-os default-text-keymap) "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt" "../theme/default.rkt" "../private/display-list.rkt"
          (only-in "../private/rich-text.rkt" insert-table table-text rich-text-extension rich-text-transaction state-rich-text text-table-at text-table-rows
-                  text-table-cell-ref text-table-cell-from text-table-cell-to))
+                  text-table-cell-ref text-table-cell-from text-table-cell-to text-table-cell-row-span text-table-cell-column-span))
 
 ;; what a paste would get: these clipboards answer at once
 (define (clip) (define got 'none) (request-clipboard '(text) (lambda (form s) (set! got s))) got)
@@ -577,7 +577,7 @@
 
 ;; "above", a table of two rows and two columns, and "below"
 (define (table-view #:read-only? [read-only? #f] #:styled? [styled? #f] #:no-merged-cells [reason #f])
-  (define d (text-document "above\nbelow" #:extensions (list (rich-text-extension))))
+  (define d (text-document "above\nbelow" #:extensions (list (rich-text-extension #:no-merged-cells reason))))
   (define-values (change _sel) (insert-table (state-rich-text d) 6 (table-text '(("one" "two") ("three" "four")))))
   (text-view (apply-transaction d (rich-text-transaction d change)) #:read-only? read-only? #:styled? styled?))
 (define (the-table el) (text-table-at (state-rich-text (text-view-document el)) 6))
@@ -664,6 +664,28 @@
   (check-equal? (after-typing '()) (hash))
   (check-equal? (after-typing '(color)) (hash 'color "red"))
   (check-equal? (after-typing '(color) #:styled? #t) (hash 'color "red" 'bold #t)))
+
+(test-case "cells are merged and split by command, and not where the document cannot have merged cells"
+  (define (spans el) (define c (text-table-cell-ref (the-table el) 0 0)) (list (text-table-cell-row-span c) (text-table-cell-column-span c)))
+  (define el (table-view)) (show el)
+  (check-false (text-view-run! el 'merge-cells) "nothing is selected whole")
+  (select-cells! el '(0 0) '(1 1))
+  (check-false (text-view-refusal el 'merge-cells))
+  (check-true (text-view-run! el 'merge-cells))
+  (check-equal? (spans el) '(2 2))
+  (check-true (text-view-run! el 'split-cell))
+  (check-equal? (spans el) '(1 1))
+  (define plain (table-view #:styled? #t #:no-merged-cells "Markdown has no merged cells.")) (define hl (show plain))
+  (select-cells! plain '(0 0) '(1 1))
+  (check-equal? (text-view-refusal plain 'merge-cells) "Markdown has no merged cells.")
+  (check-false (text-view-refusal plain 'split-cell))
+  (check-false (text-view-run! plain 'merge-cells))
+  (set-clipboard! (c:clip (c:as-html "<table><tr><td colspan=2>x<tr><td>y<td>z</table>") (c:as-text "x")))
+  (key! hl #\v (shortcut-mod))
+  (check-equal? (cell-strings plain) '(("x" "") ("y" "z")))
+  (check-equal? (spans plain) '(1 1))
+  (text-view-select! plain 0 0) (key! hl #\v (shortcut-mod))
+  (check-equal? (text-table-cell-column-span (text-table-cell-ref (text-table-at (state-rich-text (text-view-document plain)) 0) 0 0)) 1))
 
 (test-case "Shift goes on from the cell where the selection started"
   (define el (table-view)) (define hl (show el))

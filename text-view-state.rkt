@@ -36,6 +36,8 @@
 ;;   (styled-text->clip st)     what Copy puts on the clipboard: st as HTML, RTF and plain text (rally #380)
 ;;   (document-slice d from to) that part of a document's text as it is copied or dragged: of a rich text (rally #363), what is
 ;;                              inside one cell of a table comes without the cell
+;;   (command-refusal document name)   why the command of that name is off in the document, for the person to read, or #f: that of
+;;                              rich-text-extension for 'merge-cells (rally #363)
 ;;   (key->command keymap key mods)   -> (values command extend?), or #f and #f
 ;;
 ;;   (completions from choices)       what a view's #:completions answers (rally #352): the text from `from` to the caret
@@ -82,6 +84,7 @@
   [view-scroll-to-fraction (-> text-view-state? text-flow? (real-in 0 1) (or/c #f (>/c 0)) (>/c 0) (>=/c 0) text-view-state?)]
   [view-reveal (-> text-view-state? text-flow? (>=/c 0) (or/c #f (>=/c 0)) text-view-state?)]
   [document-slice (-> editor-state? position/c position/c styled-text?)]
+  [command-refusal (-> editor-state? symbol? (or/c #f string?))]
   [styled-text->clip (-> styled-text? clip?)]
   [text-commands (hash/c symbol? command/c #:immutable #t #:flat? #t)]
   [text-keymap/c contract?]
@@ -678,6 +681,18 @@
     [else #f]))
 (define (paragraph-above-table c)
   (table-edit c (lambda (d) (insert-paragraph-above-table d (text-view-state-caret (uncornered (view-context-state c))))) 'table-paragraph))
+;; The cells that are selected whole as one cell, and the caret's cell taken apart.
+(define (merge-cells c)
+  (define corners (text-view-state-corners (view-context-state c)))
+  (define merged? (eq? #t (state-merged-cells (view-context-document c))))
+  (and corners merged? (table-edit c (lambda (d) (merge-table-cells d (car corners) (cdr corners))) 'table-merge)))
+(define (split-cell c)
+  (define s (view-context-state c))
+  (define at (if (text-view-state-corners s) (car (text-view-state-corners s)) (text-view-state-caret s)))
+  (table-edit c (lambda (d) (split-table-cell d at)) 'table-split))
+(define (command-refusal d name)
+  (define merged-cells (state-merged-cells d))
+  (and (eq? name 'merge-cells) (string? merged-cells) merged-cells))
 ;; What a command of the text package's gives for the document, as an edit of the person's; #f when it has nothing to do.
 (define (table-edit c command event)
   (define d (with-view-selection c))
@@ -737,6 +752,7 @@
    'new-line (lambda (c) (view-replace c "\n" #:event 'new-line))
    'undo (move-history undo-transaction) 'redo (move-history redo-transaction)
    'next-cell (cell-beside 'next) 'previous-cell (cell-beside 'previous) 'paragraph-above-table paragraph-above-table
+   'merge-cells merge-cells 'split-cell split-cell
    'copy copy 'cut cut 'paste paste 'paste-plain paste-plain 'complete complete
    'bold (switch-style 'bold) 'italic (switch-style 'italic)))
 
