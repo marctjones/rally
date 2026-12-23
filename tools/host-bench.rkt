@@ -5,11 +5,11 @@
 ;;   RALLY_HOST=headless racket tools/host-bench.rkt [option ...]
 ;;   RALLY_HOST=cocoa RALLY_HIDDEN=1 racket tools/host-bench.rkt [option ...]        a window that nobody sees
 ;;       --frames n     timed in each scenario (200)       --only a,b   these scenarios
-;;       --size WxH     points (1200x800)                  --rows n     in the list (100000)
+;;       --size WxH     points (1200x800)                  --rows n     in the list, the tree and the grid (100000)
 ;;       --scale s      of the headless host's window (2); a real one has its display's
 ;;       --windows n    no scenarios: what the process holds with n windows at rest
 ;;       --accessible   the headless host's window tells a screen reader of each frame, as a window on a Mac does once it was asked
-;;       --list-memory  no scenarios: what a list holds beside its data, of 1,000 rows to 1,000,000
+;;       --list-memory  no scenarios: what a list, a tree and a grid hold beside their data, of 1,000 rows to 1,000,000
 ;;   RALLY_GPU=off keeps the Mac's drawing on the processor, and PLTSTDERR="info@rally" says which it was.
 ;;
 ;; The window is a form of 24 rows (a label, a text field, a checkbox each) beside a list. Each scenario runs its frames
@@ -20,6 +20,9 @@
 ;;   full     everything restyled and repainted in the same theme
 ;;   theme    light and dark in turn
 ;;   ground   the ground under it all in two colours in turn: everything is repainted, and as good as nothing restyled
+;;   tree     as scroll, over a tree in a window of its own: branches of 99 leaves, all open, as many rows as the list has
+;;   tree-open      the tree's first branch closed and opened in turn
+;;   grid     as scroll, over a grid of 50 columns in a window of its own
 ;;   glass    the list scrolled under a pane of glass, the window's width and 120 points high, in a window of its own
 ;;   layout-first   10,000 boxes in 100 rows put in a window and laid out
 ;;   layout-one     one of those boxes made another width
@@ -29,7 +32,7 @@
 ;; process's footprint, which counts the memory of the GPU and of what the window shows; Racket's own figure does not.
 (require racket/list racket/format racket/string racket/port racket/system racket/cmdline racket/match racket/os
          "../private/element.rkt" "../layout.rkt" "../root.rkt" "../geom.rkt" "../item-source.rkt" "../style.rkt" "../theme.rkt" "../material.rkt" "../effect.rkt"
-         "../controls/simple.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt"
+         "../controls/simple.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt" "../elements/grid-view.rkt" "../grid-source.rkt"
          "../theme/default.rkt" "../host/window.rkt" (only-in "../host/native/driver.rkt" open-native-window native-window-root native-window-render! native-window-frame-times native-window-close! native-host-step!)
          (only-in "../host/native/test-backend.rkt" make-test-backend) "../tests/on-screen.rkt")
 
@@ -39,11 +42,11 @@
               [("--frames") n "timed in each scenario" (set! frames (string->number n))]
               [("--only") names "these scenarios, with commas between" (set! only (map string->symbol (string-split names ",")))]
               [("--size") size "the window's, as 1200x800" (match-let ([(list w h) (map string->number (string-split size "x"))]) (set! width w) (set! height h))]
-              [("--rows") n "in the list" (set! rows (string->number n))]
+              [("--rows") n "in the list, the tree and the grid" (set! rows (string->number n))]
               [("--scale") s "of the headless host's window" (set! scale (string->number s))]
               [("--windows") n "the memory of n windows at rest" (set! windows (string->number n))]
               [("--accessible") "the headless host has a screen reader" (set! listened? #t)]
-              [("--list-memory") "what a list holds beside its data" (set! list-memory? #t)])
+              [("--list-memory") "what a list, a tree and a grid hold beside their data" (set! list-memory? #t)])
 (when (eq? (current-host) 'cocoa) (unless (on-screen? "host-bench") (exit 0)))
 (current-host-loop 'stepped)
 
@@ -61,6 +64,16 @@
   (settle w)
   w)
 (define (make-list) (list-view #:source (list-source (build-vector rows (lambda (i) (format "Row ~a: some text in a list" i)))) #:grow 1))
+;; n rows: each hundredth is a branch, and the 99 after it are its leaves.
+(define (branch? i) (zero? (modulo i 100)))
+(define (branches n) (build-vector (quotient (+ n 99) 100) (lambda (b) (* b 100))))
+(define (all-open roots) (for/hash ([b (in-vector roots)]) (values b #t)))
+(define (make-tree n roots open)
+  (list-view #:source (tree-source roots (lambda (i) (build-vector (min 99 (- n i 1)) (lambda (j) (+ i j 1))))
+                                   #:leaf? (lambda (i) (not (branch? i))) #:label (lambda (i) (format "Row ~a: some text in a tree" i)))
+             #:role 'tree #:expanded open #:grow 1))
+(define (make-grid n)
+  (grid-view #:source (grid-source #:rows (lambda () n) #:columns (lambda () 50) #:cell (lambda (r c) (format "~a, ~a" r c))) #:grow 1))
 (define (make-form)
   (define fields (for/list ([i 24]) (text-field #:value (format "value ~a" i) #:width 260)))
   (define boxes (for/list ([i 24]) (checkbox (format "Option ~a" i))))
@@ -134,9 +147,24 @@
   (root-set-theme! r (theme-refine (theme-refine light-theme 'ground-one style-one) 'ground-two style-two))
   (measure 'ground w (lambda (i) (set-property! tree 'style (if (even? i) 'ground-one 'ground-two))))
   (native-window-close! w)
+  (when (or (wanted? 'tree) (wanted? 'tree-open)) (tree-rows))
+  (when (wanted? 'grid)
+    (define g (make-grid rows))
+    (define w (show g))
+    (measure 'grid w (wheel (native-window-root w) g))
+    (native-window-close! w))
   (when (wanted? 'glass) (glass))
   (when (or (wanted? 'layout-first) (wanted? 'layout-one)) (layout))
   (report-memory "at the end"))
+
+(define (tree-rows)
+  (define roots (branches rows))
+  (define t (make-tree rows roots (all-open roots)))
+  (define w (show t))
+  (measure 'tree w (wheel (native-window-root w) t))
+  (list-view-scroll-to! t 0)
+  (measure 'tree-open w (lambda (i) (list-view-expand! t 0 (odd? i))))
+  (native-window-close! w))
 
 (define (glass)
   (define the-list (make-list))
@@ -173,34 +201,46 @@
   (report-memory (format "~a window~a at rest" windows (if (= windows 1) "" "s")))
   (for-each native-window-close! ws))
 
-;; Whether what a list keeps follows its viewport or its rows (#14): what Racket holds with the window open, less what it held
-;; with only the data; then again once the list has been at as many places as --frames says, from its first row to its last.
+;; Whether what a list, a tree or a grid keeps follows its viewport or its rows (#14): what Racket holds with the window open, less what it held
+;; with only the data, of which a tree's open branches are a part; then again once the view has been at as many places as --frames says, from its first row to its last.
 (define (list-memory)
   (define (used) (for ([_ 3]) (collect-garbage)) (current-memory-use))
   (define (kb bytes) (~a (~r (/ bytes 1e3) #:precision 0) #:min-width 12 #:align 'right))
+  ;; each: n -> what makes the view, over data that is made by then
+  (define ((list-of height) n)
+    (define data (build-vector n values))
+    (define (label i) (format "Row ~a: some text in a list" i))
+    (lambda ()
+      (list-view #:source (list-source data #:label label) #:row-height height
+                 #:row (and (eq? height 'content) (lambda (i selected?) (text (label i) #:wrap? #t))))))
+  (define (tree-of n)
+    (define roots (branches n))
+    (define open (all-open roots))
+    (lambda () (make-tree n roots open)))
+  (define (grid-of n) (lambda () (make-grid n)))
   (define kinds
-    `((equal #f) (told ,(lambda (i) (+ 20 (modulo (* i 7) 30)))) (content content)))
+    `((equal ,(list-of #f)) (told ,(list-of (lambda (i) (+ 20 (modulo (* i 7) 30))))) (content ,(list-of 'content)) (tree ,tree-of) (grid ,grid-of)))
   (printf "KB held beside the data, window ~ax~a at scale ~a\n" width height scale)
-  (printf "~a~a~a~a~a\n" (~a "heights" #:width 10) (~a "rows" #:min-width 10 #:align 'right) (~a "shown" #:min-width 12 #:align 'right)
+  (printf "~a~a~a~a~a\n" (~a "view" #:width 10) (~a "rows" #:min-width 10 #:align 'right) (~a "shown" #:min-width 12 #:align 'right)
           (~a "scrolled" #:min-width 12 #:align 'right) (~a "elements" #:min-width 12 #:align 'right))
   (define places frames)
   (define (one kind n)
-    (define data (build-vector n values))
-    (define (label i) (format "Row ~a: some text in a list" i))
+    (define make ((second kind) n))
     (define before (used))
-    (define the-list
-      (list-view #:source (list-source data #:label label) #:row-height (second kind)
-                 #:row (and (eq? (first kind) 'content) (lambda (i selected?) (text (label i) #:wrap? #t)))))
-    (define w (show the-list))
+    (define view (make))
+    (define w (show view))
     (define shown (used))
-    (for ([i places]) (list-view-scroll-to! the-list (quotient (* i (sub1 n)) (sub1 places))) (native-window-render! w) (turn))
+    (for ([i places])
+      (define row (quotient (* i (sub1 n)) (sub1 places)))
+      (if (grid-view? view) (grid-view-scroll-to! view row 0) (list-view-scroll-to! view row))
+      (native-window-render! w) (turn))
     (define scrolled (used))
-    (define elements (length (element-descendants the-list)))
+    (define elements (length (element-descendants view)))
     (native-window-close! w)
-    (list (- shown before) (- scrolled before) elements (vector-length data)))
+    (list (- shown before) (- scrolled before) elements))
   (one (first kinds) 1000)   ; what the first window leaves behind, fonts and caches, is not the list's
   (for* ([kind kinds] [n '(1000 100000 1000000)])
-    (match-define (list shown scrolled elements _) (one kind n))
+    (match-define (list shown scrolled elements) (one kind n))
     (printf "~a~a~a~a~a\n" (~a (first kind) #:width 10) (~a n #:min-width 10 #:align 'right) (kb shown) (kb scrolled) (~a elements #:min-width 12 #:align 'right))
     (flush-output)))
 
