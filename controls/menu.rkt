@@ -28,6 +28,8 @@
 ;;       element's #:keys (a menu bar's Left and Right)
 ;;   (menu-set-entries! m entries)   new entries for an open menu, in place: the same element, the
 ;;                                   highlight kept on the same position
+;;   (menu-button items make)        the button (make open! open?) gives, whose press opens a menu of (items) below it:
+;;                                   a toolbar's and a dock's
 ;;   (menu-show-mnemonics! m on?)     underlines the letters that run the items, here and in an open submenu
 ;;
 ;; Keys and pointer are the items primitive's menu profile: Up and Down over the enabled items,
@@ -39,7 +41,7 @@
                   menu-command*? menu-command*-label menu-command*-action menu-command*-enabled?
                   menu-command-shortcut menu-command*-icon menu-command-check)
          "../geom.rkt"
-         "../style.rkt" "../elements/list-view.rkt")
+         "../signal.rkt" "../style.rkt" "../elements/list-view.rkt")
 (struct menu-item (label action enabled? shortcut check icon) #:transparent)
 (define-style-names menu #:from list-view)
 ;; What a menu takes: its own items, actions, a bar's commands, separators, and submenus of these.
@@ -57,6 +59,7 @@
                                            #:check (or/c #f 'off 'on) #:icon (or/c #f icon-name?))
                        menu-item?)]
           [menu? (-> any/c boolean?)]
+          [menu-button (-> (-> given/c) (-> (-> any) signal? element?) element?)]
           [menu-entries (-> menu? entries/c)]
           [menu-set-entries! (-> menu? given/c void?)]
           [menu-highlight (-> menu? (or/c #f exact-nonnegative-integer?))]
@@ -307,6 +310,19 @@
 
 (define (menu given #:on-close [on-close #f] #:keys [keys (hash)])
   (make-menu given #:on-close on-close #:keys keys #:back #f))
+;; A button whose press opens a menu of (items) below it. make: (open! open? -> button), open? a signal, for assistive
+;; technology: whether the menu is open.
+(define (menu-button items make)
+  (define (open!)
+    (define r (element-root-of b))
+    (when r
+      (define m (menu (items) #:on-close (lambda () (signal-set! open? #f))))
+      (signal-set! open? #t)
+      (root-open-overlay! r m #:anchor (element-shown-bounds b) #:placement 'below #:focus m #:from b
+                          #:on-dismiss (lambda () (signal-set! open? #f)))))
+  (define open? (signal #f))
+  (define b (make open! open?))
+  b)
 ;; back: for a submenu, what takes the keys back to the menu it opened from
 (define (make-menu given #:on-close on-close #:keys keys #:back back)
   (define entries (map as-item given))

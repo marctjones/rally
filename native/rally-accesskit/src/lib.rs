@@ -12,8 +12,10 @@
 //! itself, from the whole tree it keeps, without calling into Racket; it tracks the window's focus
 //! from WM_SETFOCUS and WM_KILLFOCUS, so rally_ak_set_window_focused does nothing there.
 //!
-//! The adapter keeps the whole tree (every update merged in), so when an assistive technology
-//! starts later, the activation handler answers with the full tree without calling into Racket.
+//! Rally makes no tree until {"action":"activated"} says that an assistive technology asks for one; the
+//! activation handler answers with none then, and AccessKit waits for the first update. From then on the adapter
+//! keeps the whole tree (every update merged in), so when an assistive technology comes again, the handler
+//! answers with the full tree without calling into Racket.
 //!
 //! C interface (all strings UTF-8, NUL-terminated):
 //!   RallyAk *rally_ak_new(const char *toolkit_name, const char *toolkit_version);         Linux

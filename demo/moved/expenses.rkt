@@ -31,9 +31,9 @@
       (signal-set! chosen #f)))
   (define (save!)
     (choose-file window 'save #:title "Save the expenses" #:name "expenses.txt"
-                 (lambda (path)      ; later, or #f when the person cancels
-                   (when path
-                     (write-file! path
+                 (lambda (paths)     ; later, or #f when the person cancels
+                   (when paths
+                     (write-file! (car paths)
                                   (lambda (out)
                                     (for ([e (in-list (signal-peek expenses))])
                                       (fprintf out "~a\t~a\n" (expense-what e) (amount-text (expense-amount e))))))))))

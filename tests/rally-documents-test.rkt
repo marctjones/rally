@@ -107,6 +107,35 @@
   (until "the save" (lambda () (not (unsaved? d))))
   (check-equal? (file->string p) "by itself"))
 
+(test-case "#:on-saved hears of each save to the file, and of no other (#404)"
+  (define saved '())
+  (define text (signal ""))
+  (define fail? #f)
+  (define d (document text #:read file->string #:write (lambda (s path) (when fail? (error "the disk is full")) (write-text s path))
+                      #:on-saved (lambda (p) (set! saved (cons (cons p (file->string p)) saved)))))
+  (define (names) (for/list ([s saved]) (let-values ([(base name dir?) (split-path (car s))]) (cons (path->string name) (cdr s)))))
+  (signal-set! text "a")
+  (choosing (file "heard.txt") ((document-action d 'save)))
+  (check-equal? (names) '(("heard.txt" . "a")) "after the file was written")
+  (signal-set! text "b") (document-save! d)
+  (choosing (file "heard too.txt") (document-save-as! d))
+  (check-equal? (map car (names)) '("heard too.txt" "heard.txt" "heard.txt"))
+  (set! fail? #t)
+  (signal-set! text "c") (answering "OK" (document-save! d))
+  (check-equal? (length saved) 3 "a save that failed is none"))
+
+(test-case "#:on-saved hears when a document saves itself (#404)"
+  (define p (file-with "auto heard.txt" ""))
+  (define saved '())
+  (define text (signal ""))
+  (define d (document text #:read file->string #:write write-text #:autosave? #t #:autosave-after 10
+                      #:on-saved (lambda (p) (set! saved (cons p saved)))))
+  (void (document-open! d p))
+  (signal-set! text "by itself")
+  (until "the save" (lambda () (pair? saved)))
+  (check-equal? (length saved) 1)
+  (check-false (unsaved? d)))
+
 (test-case "a setting takes what is kept, but for what is not right, and writes its changes"
   (define kept (build-path (app-dirs-config (app-paths "Settings test")) "settings.rktd"))
   (make-directory* (app-dirs-config (app-paths "Settings test")))

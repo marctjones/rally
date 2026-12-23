@@ -24,7 +24,7 @@
   [document (->* (signal? #:read (-> path? any/c) #:write (-> any/c path? any))
                  (#:new (-> any/c) #:show! (or/c #f (-> any/c any)) #:same? (-> any/c any/c any/c) #:ready? (-> any/c)
                   #:file-name string? #:filters (listof (list/c string? (listof string?))) #:window (-> (or/c #f window?))
-                  #:recovery (or/c #f app-name?) #:autosave? boolean? #:autosave-after (>=/c 0))
+                  #:recovery (or/c #f app-name?) #:autosave? boolean? #:autosave-after (>=/c 0) #:on-saved (-> path? any))
                  document?)]
   [document? (-> any/c boolean?)]
   [document-title (-> document? signal?)]
@@ -56,7 +56,7 @@
 ;; Settings, then signals. slot: the folder of its copy, once it has one. timer: stops the wait for the next copy, or #f.
 ;; worker: the custodian of the thread that writes one, or #f. asking?: whether a question about it is open. custodian: that
 ;; of whoever made the document, whose end is taken as the program's: what was kept stays
-(struct document* (content new read write show! same? ready? file-name filters recovery autosave? after
+(struct document* (content new read write show! same? ready? file-name filters recovery autosave? after on-saved
                    standing title path unsaved kept not-kept custodian
                    [actions #:mutable] [window #:mutable] [slot #:mutable] [timer #:mutable] [worker #:mutable]
                    [asking? #:mutable] [closed? #:mutable] [stop #:mutable])
@@ -74,7 +74,7 @@
 (define (document content #:read read #:write write #:new [new #f] #:show! [show! #f] #:same? [same? equal?]
                   #:ready? [ready? (lambda () #t)] #:file-name [file-name (word 'untitled)] #:filters [filters '()]
                   #:window [window (lambda () #f)] #:recovery [recovery #f] #:autosave? [autosave? #f]
-                  #:autosave-after [after 5000])
+                  #:autosave-after [after 5000] #:on-saved [on-saved void])
   (unless (or show! (writable-signal? content))
     (raise-arguments-error 'document "a computed content needs #:show!, which puts another in its place" "content" content))
   (define first-content (signal-peek content))
@@ -83,7 +83,7 @@
   (define saved (signal-map standing-saved st #:equal? eq?))
   (define d
     (document* content (or new (lambda () first-content)) read write (or show! (lambda (v) (signal-set! content v)))
-               same? ready? file-name filters recovery autosave? after
+               same? ready? file-name filters recovery autosave? after on-saved
                st (signal-map (lambda (p) (if p (name-of p) (word 'untitled))) path) path
                (signal-map (lambda (then now) (not (same? then now))) saved content)
                (signal-map standing-kept st) (signal-map standing-not-kept st) (current-custodian)
@@ -196,6 +196,7 @@
 (define (save-to! d p next)
   (when (attempt d 'not-saved p (lambda () (write-to! d p)))
     (note-recent-file! p)
+    (perform (document*-on-saved d) p)
     (next)
     (void)))
 (define (choose-and-save! d next)
@@ -269,7 +270,8 @@
   (define p (signal-peek (document-path d)))
   (and p (not (changed-outside? d))
        (with-handlers ([exn:fail? (lambda (e) (log-rally-document-warning "~a is not saved by itself: ~a" p (exn-message e)) #f)])
-         (write-to! d p))))
+         (write-to! d p))
+       (begin (perform (document*-on-saved d) p) #t)))
 
 (define (keep-copy! d)
   (define st (signal-peek (document*-standing d)))

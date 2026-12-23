@@ -53,6 +53,17 @@ What Racket holds beside the data (`--list-memory --frames 500`), KB, of which 1
 So it follows the viewport and not the rows. What scrolling adds does not go on growing: after 2,000 places it was 27,392 KB
 with 100,000 rows and 21,267 KB with 1,000,000.
 
+### The tree and the grid
+
+Not measured yet. `tools/host-bench.rkt` has the scenarios: `tree` and `grid` scroll 100,000 rows each, against the same 8 ms, `tree-open`
+closes and opens a branch, and `--list-memory` has a row for each of the two.
+
+    RALLY_HOST=headless racket tools/host-bench.rkt --only tree,tree-open,grid
+    RALLY_HOST=headless racket tools/host-bench.rkt --list-memory --frames 500
+
+The same commands with `RALLY_HOST=gtk` on Linux and `RALLY_HOST=win32` on Windows measure a real window there, which shows and may take the
+focus. That has not been done either.
+
 ### A Cocoa window, GPU and processor
 
 A real window on its display with nothing to see (`RALLY_HIDDEN=1`). It did not take the focus. A frame ends when the pixels are in

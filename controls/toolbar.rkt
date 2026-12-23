@@ -25,8 +25,7 @@
 (require racket/contract/base racket/list "../gfx.rkt" "../private/element.rkt"
          "../action.rkt" (only-in "../menu-bar.rkt" menu-separator? menu-label-text submenu*? submenu*-label submenu*-items
                                    submenu*-enabled?)
-         (only-in "../root.rkt" element-root-of element-shown-bounds root-add-frame-hook! root-edits root-focused root-open-overlay!
-                                root-remove-frame-hook!) (only-in "menu.rkt" menu)
+         (only-in "../root.rkt" element-root-of root-add-frame-hook! root-edits root-focused root-remove-frame-hook!) (only-in "menu.rkt" menu-button)
          "../signal.rkt" "../words.rkt" "../elements/image.rkt" "../elements/button.rkt" "../elements/toolbar-panel.rkt" "icon-button.rkt" "../style.rkt" "base.rkt")
 (provide toolbar toolbar-style-names
          (contract-out [toolbar? (-> any/c boolean?)]
@@ -78,19 +77,6 @@
       (define r (element-root-of bar))
       (root-add-frame-hook! r look!)
       (lambda () (root-remove-frame-hook! r look!)))))
-;; A button whose press opens a menu of (items) below it. make: (open! open? -> button), open? a signal, for assistive
-;; technology: whether the menu is open.
-(define (menu-button items make)
-  (define (open!)
-    (define r (element-root-of b))
-    (when r
-      (define m (menu (items) #:on-close (lambda () (signal-set! open? #f))))
-      (signal-set! open? #t)
-      (root-open-overlay! r m #:anchor (element-shown-bounds b) #:placement 'below #:focus m #:from b
-                          #:on-dismiss (lambda () (signal-set! open? #f)))))
-  (define open? (signal #f))
-  (define b (make open! open?))
-  b)
 ;; A submenu's button: its title.
 (define (submenu-button s)
   (menu-button (lambda () (submenu*-items s))

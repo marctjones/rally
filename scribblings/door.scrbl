@@ -177,7 +177,8 @@ password's field; a password's field under the node adds nothing to its text.}
          void?]{
 Runs an action the node offers, one of its @racket['actions], as assistive technology would: @racket['press],
 @racket['toggle], @racket['select], @racket['expand], @racket['focus], and for a field @racket['set-value] with the
-new text, @racket['replace-selection] with a string and @racket['set-selection] with a pair of positions. It returns
+new text, @racket['replace-selection] with a string, @racket['set-selection] with a pair of positions and, where Return does something,
+@racket['submit]. It returns
 when the action has run. An action the node does not have raises @racket[exn:fail:door] with the code
 @racket["no-such-action"] and the names of those it has; a door opened with @racket[#:act? #f] answers
 @racket["not-allowed"].}

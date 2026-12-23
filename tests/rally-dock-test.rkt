@@ -3,7 +3,7 @@
 ;; is reported as an edit, panes keep their elements and the focus, and what assistive technology reads.
 (require rackunit racket/list
          "../geom.rkt" "../private/element-author.rkt" "../signal.rkt" "../root.rkt" "../layout.rkt" "../accessibility.rkt"
-         "../dock-layout.rkt" "../elements/dock.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
+         "../dock-layout.rkt" "../elements/dock.rkt" "../controls/menu.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
          "../host/headless.rkt" "../theme/default.rkt")
 
 ;; A dock over layout l, 1000 x 600; each pane is a named field. Edits are applied unless keep? is given.
@@ -240,6 +240,37 @@
   (root-pointer! (headless-root (world-hl many)) 'wheel 100 10 #:dy -200) (headless-frame! (world-hl many))
   (check-true (in-view? 'tab0) "the wheel scrolls the strip"))
 
+(test-case "a strip with no room for its tabs has a button with a menu of them all (#159)"
+  (define ids (for/list ([i 30]) (string->symbol (format "t&b~a" i))))
+  (define (many direction) (open (dock-layout (dock-tabs ids)) #:width 400 #:direction direction))
+  (define w (many 'ltr)) (define hl (world-hl w)) (define r (headless-root hl))
+  (define button (first (dock-more-buttons (world-dock w))))
+  (check-equal? (rect-right (bounds button)) 400)
+  (set-layout! w (dock-apply (now w) (dock-select-edit 't&b29)))
+  (check-true (<= (rect-right (bounds (tab-of w 't&b29))) (rect-x (bounds button))) "a tab is shown beside the button")
+  (check-eq? (first (dock-more-buttons (world-dock w))) button "kept")
+  (click! w button) (headless-frame! hl)
+  (define m (findf menu? (root-overlays r)))
+  (check-equal? (map menu-item-check (menu-entries m)) (append (for/list ([i 29]) 'off) '(on)))
+  (check-equal? (menu-item-label (first (menu-entries m))) "t&&b0" "an & in a title is no mnemonic")
+  (key! w 'home) (key! w 'enter) (headless-frame! hl)
+  (check-equal? (last-edit w) (dock-select-edit 't&b0))
+  (check-eq? (focused w) (field-of w 't&b0) "the focus is in its pane")
+  (check-equal? (root-overlays r) '())
+  ;; right to left it is at the left
+  (check-equal? (rect-x (bounds (first (dock-more-buttons (world-dock (many 'rtl)))))) 0)
+  ;; with room again it goes
+  (set-layout! w (dock-layout (dock-tabs '(t&b0 t&b1))))
+  (check-equal? (dock-more-buttons (world-dock w)) '()))
+
+(test-case "a title that grows makes its strip crowded, and the button is there in that frame (#159)"
+  (define ids '(p q r s t u v))
+  (define titles (for/list ([_ ids]) (signal "a")))
+  (define w (open (dock-layout (dock-tabs ids)) #:width 300 #:tab (lambda (id) (dock-tab (list-ref titles (index-of ids id)) #:closable? #f))))
+  (check-equal? (dock-more-buttons (world-dock w)) '())
+  (for ([t titles]) (signal-set! t "a long title")) (headless-frame! (world-hl w))
+  (check-equal? (length (dock-more-buttons (world-dock w))) 1))
+
 (test-case "what assistive technology reads"
   (define w (open abc))
   (define nodes (let loop ([ns (accessibility-nodes (world-dock w))])
@@ -258,6 +289,21 @@
   (check-equal? (accessibility-node-value s) 200)
   ((hash-ref (accessibility-node-actions s) 'set-value) 300)
   (check-equal? (last-edit w) (dock-resize-side-edit 'start 300)))
+
+(test-case "a tab says that there is something to save (#404)"
+  (define edited? (signal #f))
+  (define w (open (dock-layout (dock-tabs '(a b))) #:tab (lambda (id) (dock-tab (symbol->string id) #:edited? (if (eq? id 'a) edited? #f)))))
+  (define (node) (findf (lambda (n) (and (eq? (accessibility-node-role n) 'tab) (equal? (accessibility-node-name n) "a")))
+                        (let loop ([ns (accessibility-nodes (world-dock w))])
+                          (append* (for/list ([n ns]) (cons n (loop (accessibility-node-children n))))))))
+  (define before (rect-w (bounds (tab-of w 'a))))
+  (check-false (assq 'description (accessibility-node-extras (node))))
+  (signal-set! edited? #t) (headless-frame! (world-hl w))
+  (check-true (> (rect-w (bounds (tab-of w 'a))) before) "room for the dot")
+  (check-equal? (accessibility-node-name (node)) "a" "the name has no dot")
+  (check-equal? (cdr (assq 'description (accessibility-node-extras (node)))) "Unsaved changes")
+  (signal-set! edited? #f) (headless-frame! (world-hl w))
+  (check-equal? (rect-w (bounds (tab-of w 'a))) before))
 
 (test-case "a pane may be inputs, and what is neither says so"
   (define d (dock #:layout (dock-layout (dock-tabs '(a))) #:pane (lambda (id) (inputs text-type "from inputs"))))

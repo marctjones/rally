@@ -3,7 +3,7 @@
 (require rackunit racket/list racket/string
          "../geom.rkt" "../signal.rkt" "../private/element-author.rkt" "../layout.rkt" (only-in "../private/element.rkt" element-shown?) "../root.rkt" "../input.rkt" "../grid-source.rkt" "../items.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt"
          "../elements/grid-view.rkt" "../elements/text-field.rkt" "../controls/data-grid.rkt"
-         "../theme/default.rkt" "../host/headless.rkt" "../drag.rkt")
+         "../theme/default.rkt" "../host/headless.rkt" "../drag.rkt" "../action.rkt" "../controls/menu.rkt")
 
 ;; A small editable table: rows of strings the on-edit callback writes, as an application's model would.
 (define (table rows) (for/vector ([r (in-list rows)]) (list->vector r)))
@@ -525,3 +525,92 @@
   ;; let go without moving, the press is a click on the cell
   (headless-down! hl x y) (headless-up! hl x y)
   (check-equal? (sel el) '(2 0 2 0)))
+
+;; ---- #107: moving columns, a heading's menu, a line for a new row ----------------------------------
+
+(test-case "columns selected whole are dragged by a heading; widths and selection follow (#107)"
+  (define moves '())
+  (define (open answer)
+    (define el (grid-view #:source (source-of (people)) #:row-height 20 #:column-width 100 #:column-widths (hash 0 60)
+                          #:on-column-move (lambda (first last before) (set! moves (cons (list first last before) moves)) answer)))
+    (values el (make-headless el #:width 420 #:height 200 #:theme light-theme)))
+  (define-values (el hl) (open (void)))
+  (define (x-of c) (+ (rect-x (grid-view-cell-rect el 0 c)) 20))
+  (define (drag-heading! hl from to) (headless-down! hl from 10) (headless-move! hl (+ from 8) 10) (headless-move! hl to 10) (headless-up! hl to 10))
+  (drag-heading! hl (x-of 0) (x-of 2))
+  (check-equal? moves '() "not selected: the headings under the pointer are selected")
+  (headless-click! hl (x-of 0) 10)
+  (drag-heading! hl (x-of 0) (+ (x-of 1) 70))
+  (check-equal? moves '((0 0 2)))
+  (check-equal? (list (grid-view-column-width el 0) (grid-view-column-width el 1)) '(100 60))
+  (check-equal? (sel el) '(0 1 4 1))
+  (drag-heading! hl (x-of 1) (+ (x-of 1) 10))
+  (check-equal? (length moves) 1 "where they are already is no move")
+  (define-values (refuses hl2) (open #f))
+  (headless-click! hl2 (x-of 2) 10)
+  (drag-heading! hl2 (+ (x-of 2) 20) (+ (rect-x (grid-view-cell-rect refuses 0 0)) 5))
+  (check-equal? (car moves) '(2 2 0))
+  (check-equal? (grid-view-column-width refuses 0) 60 "refused")
+  (check-equal? (sel refuses) '(0 2 4 2)))
+
+(test-case "a heading's menu: a right press, the Menu key, and none over the cells (#107)"
+  (define asked '())
+  (define el (grid-view #:source (source-of (people)) #:row-height 20 #:column-width 100
+                        #:column-menu (lambda (c) (set! asked (cons c asked)) (list (action 'sort "Sort" #:run void)))))
+  (define hl (make-headless el #:width 420 #:height 200 #:theme light-theme))
+  (define r (headless-root hl))
+  (define (x-of c) (+ (rect-x (grid-view-cell-rect el 0 c)) 20))
+  (define (close!) (key! hl 'escape) (check-equal? (root-overlays r) '()))
+  (root-focus! r el)
+  (headless-right-click! hl (x-of 1) 50)
+  (check-equal? (root-overlays r) '() "a cell has none")
+  (headless-right-click! hl (x-of 1) 10)
+  (check-equal? asked '(1)) (check-equal? (length (root-overlays r)) 1)
+  (check-true (menu? (car (root-overlays r))))
+  (check-equal? (sel el) '(0 1 4 1))
+  (close!)
+  (headless-click! hl (x-of 2) 10 #:mods '(shift))
+  (headless-right-click! hl (x-of 1) 10)
+  (check-equal? (sel el) '(0 1 4 2) "the columns stay selected")
+  (close!)
+  (key! hl 'f10 'shift)
+  (check-equal? (length (root-overlays r)) 1 "from the keyboard"))
+
+(test-case "a new row is typed in the line under the last (#107)"
+  (define rows (list (vector "a" "b"))) (define added '()) (define revision (signal 0))
+  (define (add! row) (set! rows (append rows (list row))) (signal-update! revision add1))
+  (define el
+    (grid-view #:source (grid-source #:rows (lambda () (length rows)) #:columns (lambda () 2) #:revision revision
+                                     #:cell (lambda (r c) (vector-ref (list-ref rows r) c)))      ; an error past the last
+               #:on-edit void
+               #:on-row-add (lambda (c text) (set! added (cons (cons c text) added))
+                              (add! (if (zero? c) (vector text "") (vector "" text))))))
+  (define hl (make-headless el #:width 420 #:height 200 #:theme light-theme))
+  (root-focus! (headless-root hl) el)
+  (headless-paint-all! hl)
+  (key! hl 'down)
+  (check-equal? (sel el) '(1 0 1 0) "one past the last row")
+  (key! hl #\x) (key! hl 'enter) (headless-frame! hl)
+  (check-equal? added '((0 . "x")))
+  (check-equal? (sel el) '(2 0 2 0) "on in the next new row")
+  (key! hl 'enter) (key! hl 'enter)
+  (check-equal? (length added) 1 "no text, no row")
+  (key! hl #\a M)
+  (check-equal? (sel el) '(0 0 1 1) "Select All leaves it out")
+  ;; a row that comes while one is typed does not take the text
+  (key! hl 'end M) (key! hl 'down) (key! hl #\y)
+  (add! (vector "other" "")) (headless-frame! hl)
+  (key! hl 'tab) (headless-frame! hl)
+  (check-equal? (car added) '(1 . "y"))
+  (check-equal? (vector-ref (list-ref rows 2) 0) "other")
+  (accessibility-tree el))
+
+(test-case "the first row of an empty table is typed in too, and the cell bar shows the line as empty (#107)"
+  (define rows '())
+  (define dg (data-grid #:source (grid-source #:rows (lambda () (length rows)) #:columns (lambda () 1) #:cell (lambda (r c) (list-ref rows r)))
+                        #:on-row-add (lambda (c text) (set! rows (append rows (list text))))))
+  (define hl (make-headless dg #:width 420 #:height 200 #:theme light-theme))
+  (check-equal? (text-field-value (data-grid-cell-bar dg)) "")
+  (root-focus! (headless-root hl) (data-grid-view dg))
+  (key! hl #\q) (key! hl 'enter)
+  (check-equal? rows '("q")))

@@ -18,6 +18,7 @@
 ;;                 left out: the command is then not enabled there
 ;;       icon      #f or an icon's name (icon.rkt), shown by a toolbar and in drawn menus
 ;;       run       a thunk
+;;   (action-with save #:icon 'save #:title "Save Notes")   the same command with something changed; the rest is as it was
 ;;   (save)        an action is a procedure of no arguments: applying it runs it through the invoker
 ;;                 (invoker.rkt), or does nothing while it is not enabled
 ;;   (perform f arg ...)   calls f, an action or any procedure, through the invoker exactly once:
@@ -36,6 +37,10 @@
                 #:checked? (or/c 'none boolean? signal?) #:icon (or/c #f icon-name?)
                 #:edit (or/c #f edit/c))
                action?)]
+  [action-with (->* (action?)
+                    (#:id symbol? #:title string? #:run (-> any) #:keys (listof shortcut/c) #:enabled? (or/c boolean? signal?)
+                     #:checked? (or/c 'none boolean? signal?) #:icon (or/c #f icon-name?) #:edit (or/c #f edit/c))
+                    action?)]
   [action? (-> any/c boolean?)]
   [action-id (-> action? symbol?)]
   [action-title (-> action? string?)]
@@ -63,6 +68,12 @@
   (unless (or run edit)
     (raise-arguments-error 'action "needs #:run, or an #:edit for the element with the focus to do" "id" id "title" title))
   (action* id title (for/list ([k (in-list keys)]) (if (list? k) k (list k))) (and run enabled?) (or run void) checked? icon edit))
+;; One made without #:run is not enabled; given one, it is, unless #:enabled? says otherwise.
+(define (for-its-element? a) (and (action*-edit a) (not (action*-enabled? a)) (eq? (action*-run a) void)))
+(define (action-with a #:id [id (action*-id a)] #:title [title (action*-title a)] #:keys [keys (action*-keys a)]
+                     #:run [run #f] #:enabled? [enabled? (or (and run (for-its-element? a)) (action*-enabled? a))]
+                     #:checked? [checked? (action*-checked? a)] #:icon [icon (action*-icon a)] #:edit [edit (action*-edit a)])
+  (action id title #:keys keys #:enabled? enabled? #:run (or run (action*-run a)) #:checked? checked? #:icon icon #:edit edit))
 (define action? action*?)
 (define action-id action*-id)
 (define action-title action*-title)
@@ -141,6 +152,16 @@
     (check-not-equal? (action 'a "A" #:enabled? (signal #t) #:run run) (action 'a "A" #:enabled? (signal #t) #:run run))
     (check-not-equal? (action 'a "A" #:run run) (action 'a "A" #:run run #:checked? #f))
     (check-not-equal? (action 'a "A" #:run run #:icon 'save) (action 'a "A" #:run run)))
+
+  (test-case "an action with something changed keeps the rest"
+    (define check? (signal #f))
+    (define show (action 'show "Show" #:keys '(f3) #:enabled? on? #:checked? check? #:run void))
+    (check-equal? (action-with show) show)
+    (check-equal? (action-with show #:icon 'search) (action 'show "Show" #:keys '(f3) #:enabled? on? #:checked? check? #:icon 'search #:run void))
+    (define copy (action 'copy "Copy" #:edit 'copy))
+    (check-false (action-enabled-now? (action-with copy #:icon 'copy)))
+    (check-true (action-enabled-now? (action-with copy #:run (lambda () 1))))
+    (check-eq? (action-enabled? (action-with show #:run (lambda () 1))) on? "what it was given stays"))
 
   (test-case "a check item is off or on, by a value or a signal; a plain command is neither"
     (define shown? (signal #f))

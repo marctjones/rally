@@ -18,6 +18,8 @@
 ;; outside only closes it. 'suggestions leaves the focus where it is, as a list under the field that is typed in does
 ;; (controls/combo-box.rkt). 'tooltip leaves the pointer alone too. 'modal is for a dialog's layer over all of the window
 ;; (dialog.rkt), which may say where the focus goes, a procedure under 'first-focus in its element-data.
+;; An element under 'pass-through in a popup's own element-data hears the pointer's moves over it while the popup is open
+;; (menu-strip.rkt; root.rkt's root-open-overlay!).
 (require racket/contract/base racket/list "../geom.rkt" "../private/element.rkt" "../root.rkt"
          "../controls/base.rkt")
 (provide popup popup-type
@@ -62,7 +64,7 @@
                                     (when (property el 'match-width?) (set-property! content 'min-width (rect-w a)))
                                     a)
                          #:placement (property el 'placement)
-                         #:kind (property el 'kind) #:from el
+                         #:kind (property el 'kind) #:from el #:pass-through (element-datum el 'pass-through #f)
                          #:focus (and (memq (property el 'kind) '(menu modal))
                                       ((element-datum content 'first-focus
                                                       (lambda () (findf element-focusable? (cons content (element-descendants content)))))))

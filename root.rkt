@@ -133,7 +133,8 @@
   [rename add-damage-now! root-damage! (-> root? rect? void?)]
   [root-open-overlay! (->* (root? element? #:anchor (or/c rect? (-> rect?)))
                            (#:placement (or/c 'below 'right 'pointer) #:kind overlay-kind/c
-                            #:on-dismiss (-> any) #:focus (or/c #f element?) #:from (or/c #f element?))
+                            #:on-dismiss (-> any) #:focus (or/c #f element?) #:from (or/c #f element?)
+                            #:pass-through (or/c #f element?))
                            any)]
   [root-close-overlay! (-> root? element? any)]
   [root-dismiss-overlay! (-> root? element? any)]
@@ -147,7 +148,8 @@
   [root-tooltip (-> root? (or/c #f element?))]
   [root-add-frame-hook! (-> root? procedure? void?)]
   [root-remove-frame-hook! (-> root? procedure? void?)]
-  [root-add-key-hook! (-> root? (-> (or/c 'key-down 'key-up 'char) key/c mods/c any/c) void?)]
+  ;; type, key and mods. Not a function contract: it would keep a wrapped hook, which root-remove-key-hook! does not find
+  [root-add-key-hook! (-> root? (and/c procedure? (procedure-arity-includes/c 3)) void?)]
   [root-remove-key-hook! (-> root? procedure? void?)]
   [root-accessibility-dirty? (-> root? boolean?)]
   [set-root-accessibility-dirty?! (-> root? boolean? void?)]
@@ -235,10 +237,11 @@
 ;;
 ;; Escape that nothing takes closes the topmost menu or suggestions. Suggestions also close when the wheel turns
 ;; outside them or the focus goes elsewhere. The element that suggestions opened for is not outside: a press in the
-;; field, or on the button that opens and closes its list, is the field's to answer. However one is closed but by
+;; field, or on the button that opens and closes its list, is the field's to answer. A menu may name an element outside it
+;; that still hears the pointer's moves over it while the menu is open (pass-through): a menu bar, whose menus change so (#86). However one is closed but by
 ;; the program, it is dismiss!, which calls its on-dismiss.
 (define overlay-kind/c (or/c 'menu 'suggestions 'tooltip 'modal))
-(struct overlay (element anchor placement kind on-dismiss return-focus from))
+(struct overlay (element anchor placement kind on-dismiss return-focus from pass-through))
 (define ((of-kind? . kinds) o) (and (memq (overlay-kind o) kinds) #t))
 (define tooltip-delay 500)
 
@@ -1516,7 +1519,7 @@
      (unless (finger? e)
        (set-hover! r (hoverable target))
        (note-tooltip! r target x y (event-time e)))
-     (route! r (or (still-in r (captured-by r id)) target (root-element r)) e)]
+     (route! r (or (still-in r (captured-by r id)) target (passed-through r x y) (root-element r)) e)]
     [(pointer-down)
      (hide-tooltip! r)
      (note-input! r #f)
@@ -1543,6 +1546,12 @@
     [(wheel) (dismiss-suggestions! r target)
              (define to (scroll-target! r target (wheel-event-phase e)))
              (when to (route! r to e))]))
+;; The element at (x, y) that an open menu lets the pointer's moves through to, where it shows, or #f. None from behind a
+;; modal overlay.
+(define (passed-through r x y)
+  (for/or ([o (in-list (root-overlays r))] #:break ((of-kind? 'modal) o))
+    (define el (still-in r (overlay-pass-through o)))
+    (and el (find-in r (element-root el) x y (lambda (a lx ly) (eq? a el))))))
 ;; The focus goes to what was pressed, or the nearest above it that takes it.
 (define (focus-pressed! r target)
   (define f (findf element-focusable? (cons target (element-ancestors target))))
@@ -2112,13 +2121,14 @@
   (hash-set! (element-data el) 'overlay-context now))
 
 ;; Opens el as an overlay beside anchor by placement. focus: an element in it to focus, or #f. from: the element
-;; it opens for, whose theme and direction it takes.
+;; it opens for, whose theme and direction it takes. pass-through: the element that hears the moves over it meanwhile.
 (define (root-open-overlay! r el #:anchor anchor #:placement [placement 'below] #:kind [kind 'menu]
-                            #:on-dismiss [on-dismiss void] #:focus [focus #f] #:from [from #f])
+                            #:on-dismiss [on-dismiss void] #:focus [focus #f] #:from [from #f]
+                            #:pass-through [pass-through #f])
   (check-free! 'root-open-overlay! el)
   (when from (take-context! el from))
   (set-element-owner! el (root-owner r))
-  (set-root-overlays! r (cons (overlay el anchor placement kind on-dismiss (root-focus r) from)
+  (set-root-overlays! r (cons (overlay el anchor placement kind on-dismiss (root-focus r) from pass-through)
                               (root-overlays r)))
   (invalidate-subtree! el '(measure paint style accessibility))
   (set-root-layout?! r #t)

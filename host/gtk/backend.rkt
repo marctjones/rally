@@ -1055,10 +1055,10 @@
     [(eq? (accesskit-available?) #t)
      (define-values (adapter evt pump! a)
        (make-accesskit-adapter (lambda (id action arg) (post! (host-accessibility-action gw id action arg)))
+                               #:on-asked start!   ; pump! calls it, on the driver's thread
                                #:window-name (lambda () (gtk_window_get_title (gwin-window gw)))))
      (set! bridges (cons (list gw evt pump! a) bridges))
      (accesskit-set-window-focused! a #t)
-     (start!)   ; AccessKit holds the tree
      adapter]
     [else (log-info "rally gtk: no accessibility bridge: ~a" (accesskit-available?)) #f]))
 (define (bridge-of gw) (for/first ([b (in-list bridges)] #:when (eq? (car b) gw)) (cadddr b)))

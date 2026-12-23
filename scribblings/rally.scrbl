@@ -201,6 +201,16 @@ selected. @racket[enabled?] says so only when no element takes the command.
 
 Two actions are @racket[equal?] when their fields are, with @racket[run] and an @racket[enabled?]
 signal compared by identity.}
+@defproc[(action-with [a action?] [#:id id symbol? (action-id a)] [#:title title string? (action-title a)]
+                      [#:run run (-> any) (code:line)]
+                      [#:keys keys (listof shortcut/c) (action-keys a)]
+                      [#:enabled? enabled? (or/c boolean? signal?) (action-enabled? a)]
+                      [#:checked? checked? (or/c 'none boolean? signal?) (action-checked? a)]
+                      [#:icon icon (or/c #f icon-name?) (action-icon a)]
+                      [#:edit edit (or/c #f edit/c) (action-edit a)]) action?]{
+The command @racket[a] with something changed, such as another title in one menu, or an icon for a toolbar. What is not given
+is as in @racket[a], @racket[run] too. An action made without a @racket[#:run] that is given one here is enabled, unless
+@racket[enabled?] says otherwise.}
 @defproc[(action? [v any/c]) boolean?]{}
 @defproc[(action-id [a action?]) symbol?]{}
 @defproc[(action-title [a action?]) string?]{}
@@ -647,6 +657,9 @@ the message, for the application to show beside it. It gets @racket[#f] as soon 
 With @racket[#:on-step], Up and Down call it with 1 and -1, and Page Up and Page Down with 10 and -10, instead of moving the
 caret; assistive technology can step the field too, and is told its @racket[#:range]. @racket[number-field] is such a field.
 
+A field with @racket[#:on-enter] has the accessibility action @racket['submit], which does what Return does: a script or a test
+sets the text with @racket['set-value] and then submits it.
+
 @racket[#:on-edit] gets the text after each edit, whether or not it is right. @racket[#:suggestions] is a @racket[list-view] that is
 the content of a @racket[popup] of the kind @racket['suggestions], or is in the window beside the field: while it shows, Up, Down and the paging keys move in it,
 Return activates its row, and assistive technology follows that row. @racket[combo-box] is such a field.}
@@ -961,10 +974,16 @@ middle button or the × closes a tab. With the keyboard, Tab stops at each group
 arrows, Home and End show another pane; Control+Shift with an arrow moves the tab; Return or Down enters
 the pane; Delete closes it. A divider moves with the arrows, by one pixel with Shift.
 
+Tabs that do not all fit in their strip get narrower. When there is no room for them even so, the strip scrolls, and a button at
+its end opens a menu of all the group's tabs, by their titles, with the selected one checked. Choosing one reports a
+@racket[dock-select-edit] and puts the focus in its pane, as a click on the tab does.
+
 Each pane is laid out at exactly its size and clipped to it, so each is a @tech{relayout boundary} and
 a @tech{repaint boundary}, as is each tab strip.}
 @constructor-entry[(rally/elements/dock dock-tab) #:content (title) ([title (or/c string? signal?)])
-                   dock-tab?]{A pane's tab. Every element's keywords work too, @racket[#:tooltip] and
+                   dock-tab?]{A pane's tab. While @racket[#:edited?] is true there is something to save in the pane: a dot
+after the title shows it, in the menu of all the tabs too, and assistive technology is told. It may be a signal, such as
+a document's @racket[document-unsaved]. Every element's keywords work too, @racket[#:tooltip] and
 @racket[#:context-menu] among them.}
 @defproc[(dock-focus-pane! [d dock?] [pane any/c]) boolean?]{Puts the focus in @racket[pane]: on what had it
 there last, or on the first element that can take it. A pane the application has just put in the layout
@@ -1428,6 +1447,27 @@ follows while it is in a window. An edit whose cell went from under it, because 
 without writing anything. With no
 @racket[on-edit] the grid is read-only. A key the grid does not use goes to @racket[on-key] (an
 application's keymap), which answers whether it used it.
+
+With @racket[on-column-move], columns that are selected whole can be dragged by a heading to between two others. It is called with
+the first and the last of them and the column they go before, which is one past the last column at the end, and moves them in the
+application's data. The grid's own column widths and selection follow, unless it answers @racket[#f], which refuses the move. An
+application that binds @racket[column-widths] to a signal moves those itself.
+
+@racket[column-menu] is asked for a heading's menu: a list of @tech{actions}, a @racket[menu], or @racket[#f] for none, given the
+column. A right press on the heading opens it, and so do the Menu key and Shift-F10 while the column is selected whole. A press on
+one of several selected columns leaves them selected, so that an action can be for all of them.
+
+With @racket[on-row-add] there is a line for a new row under the last. It is called with the column and the text when text is typed
+there, and adds the row to the application's data. In @racket[grid-view-selection] that line is one past the source's last row. It is
+only ever selected alone, and the source is never asked for it.
+@racketblock[
+(grid-view #:source source
+           #:on-edit put-text!
+           #:on-column-move (lambda (first last before) (move-columns! first last before))
+           #:column-menu (lambda (column)
+                           (list (action 'sort "Sort" #:run (lambda () (sort-by! column)))
+                                 (action 'delete "Delete Column" #:run (lambda () (delete-column! column)))))
+           #:on-row-add (lambda (column text) (add-row! column text)))]
 
 @examples[#:eval ev
 (define cells (vector (vector "Name" "Age") (vector "Ada" "36") (vector "Grace" "85")))
@@ -2226,7 +2266,7 @@ the @racket['headless] host and @racket['own] on the others. It is looked at onc
 @declare-exporting[rally]
 
 @defproc[(choose-file [window (or/c #f window?)] [mode (or/c 'open 'save 'folder)]
-                      [on-done (-> (or/c #f (listof string?)) any)]
+                      [on-done (-> (or/c #f (listof path?)) any)]
                       [#:title title (or/c #f string?) #f]
                       [#:directory directory (or/c #f path-string?) #f]
                       [#:name name (or/c #f string?) #f]
@@ -4511,11 +4551,13 @@ uses those.
 @defproc[(root-open-overlay! [r root?] [el element?]
                              [#:anchor anchor (or/c rect? (-> rect?))] [#:placement placement (or/c 'below 'right 'pointer) 'below]
                              [#:kind kind overlay-kind/c 'menu] [#:focus focus (or/c #f element?) #f]
-                             [#:on-dismiss on-dismiss (-> any) void] [#:from from (or/c #f element?) #f]) any]{Shows @racket[el] beside
+                             [#:on-dismiss on-dismiss (-> any) void] [#:from from (or/c #f element?) #f]
+                             [#:pass-through pass-through (or/c #f element?) #f]) any]{Shows @racket[el] beside
 @racket[anchor], in the window's coordinates, as @racket[popup-position] places it. A procedure is asked in each frame, so what it
 shows follows what it is beside. The @racket[kind] is as for @racket[popup]. When a press outside, Escape or the focus going
 elsewhere closes it, @racket[on-dismiss] is called.
-It has the theme and the direction of @racket[from], the element it opens for.}
+It has the theme and the direction of @racket[from], the element it opens for. While it is open the element
+@racket[pass-through], where it shows, still hears the pointer's moves over it, as a menu bar does to change menus.}
 @defthing[overlay-kind/c flat-contract?]{@racket['menu], @racket['suggestions], @racket['tooltip] or @racket['modal].}
 @defproc[(root-modal [r root?]) (or/c #f element?)]{The topmost overlay of the kind @racket['modal], which holds the input, if there is one.}
 @defproc[(root-dismiss-overlay! [r root?] [el element?]) any]{Closes one of any kind as a press outside does, and calls its
@@ -4698,7 +4740,7 @@ at the top of @filepath{host/native/test-backend.rkt} lists the messages it take
 headless host answers @racket[ask-choice]: from the message and the buttons. At first every alert is dismissed.}
 @defparam[current-file-choice answer (-> symbol? any/c any/c any/c any/c any/c (or/c #f (listof path-string?)))]{How the
 headless host answers @racket[choose-file]: from the mode, title, directory, name, filters and whether several files
-may be chosen. At first every dialog is cancelled.
+may be chosen. It may answer with strings; the program gets paths. At first every dialog is cancelled.
 
 As a person does, the test answers a dialog while the loop turns: set these two around @racket[run-host-step!],
 @racket[wait-until] or @racket[wait-for-answer], wherever the window was opened.}
@@ -5804,13 +5846,15 @@ The bridge on Linux and Windows. It hands each update to @hyperlink["https://acc
 @filepath{native/rally-accesskit}: the one that @exec{cargo build --release} makes there, else the package that installing Rally
 brings, already built. macOS has a bridge of its own.
 @defproc[(accesskit-available?) (or/c #t string?)]{@racket[#t], or why it cannot be used, such as that the library is not built.}
-@defproc[(make-accesskit-adapter [post-action! (-> exact-integer? symbol? any/c any)] [#:toolkit toolkit string? "Rally"]
+@defproc[(make-accesskit-adapter [post-action! (-> exact-integer? symbol? any/c any)] [#:on-asked on-asked (-> any) void]
+                                 [#:toolkit toolkit string? "Rally"]
                                  [#:window-name window-name (-> (or/c #f string?)) (lambda () #f)]
                                  [#:hwnd hwnd (or/c #f cpointer?) #f]
                                  [#:wake-message wake-message exact-nonnegative-integer? 0])
          (values procedure? evt? (-> void?) any/c)]{The results are the procedure that takes updates; an event that is ready when
 assistive technology asked for something; a procedure that then calls @racket[post-action!] with a node's id, an action and its
-argument for each such request; and the adapter, for the two functions below. @racket[window-name] names a window whose root
+argument for each such request; and the adapter, for the two functions below. That third procedure also calls @racket[on-asked] when
+assistive technology asks for the tree and no update has come yet: the first update has to be the whole tree. @racket[window-name] names a window whose root
 element has no name. On Windows, give the window's handle before the window is shown; the event is never ready there, and AccessKit
 posts @racket[wake-message] to the window instead.}
 @deftogether[(@defproc[(accesskit-set-window-focused! [adapter any/c] [focused? boolean?]) void?]

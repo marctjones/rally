@@ -704,7 +704,9 @@ one NSAccessibilityElement per node.
 
 Reading the tree walks every element of the window, so nothing is read for nobody (#399): a session that is attached with
 `#:start? #f` waits until the backend calls `start!`. Cocoa does when a client first asks the view for its children, its focus or
-what is at a point, and the answer waits for the tree. AccessKit holds the tree itself, so GTK and Win32 start at once.
+what is at a point, and the answer waits for the tree. On GTK and Win32 AccessKit says when it is first asked (#403): the library has no tree
+then and answers with none, so AccessKit gives an empty window and takes the first update, which is the whole tree, as soon as it comes. On
+Win32 that is after the window procedure, in a `host-call`. A window that was asked once keeps its tree up to date from then on, also when the screen reader has ended.
 
 A text's runs are the rows in view, so an update stays small. macOS's clients also ask about the rest: how long the text
 is, any range of it, any line, where a range is on the screen (#180). For those an update carries `live`, which gives a
@@ -814,6 +816,12 @@ not reused. `#:drag-cells` is asked what a drag takes with it, `#:drop-cells` (a
 that moves in a grid selects, so a drag begins on the selected range's edge, or on the heading of rows or columns that are
 selected whole. Such a press is held until it moves; let go, it is the click it would have been. A place is `(cell r c)`,
 `(before-row r)` or `(before-column c)`; one number for each gap, up to one past the last. `grid-source` has no part in it.
+
+A table's columns (#107) are moved by the same drag: `#:on-column-move` is all an application gives, and where `#:drag-cells` has no
+drag for the columns the grid has its own, which only it takes. The grid's widths and selection follow the columns, being the grid's.
+`#:column-menu` gives a heading's menu. `#:on-row-add` puts a line under the last row for a new one: to the grid it is a row like the
+others, to the source it is none, so what reads the source goes through `grid-view-text-at` and its like. What is typed there
+remembers that it is for a new row and not a row's number, so rows that come meanwhile do not take the text.
 
 `grid-source.rkt` gives cells, labels, kinds and editability, and immutable
 `grid-selection` and `cell-edit` values the view reports. A source says when its data changed as items do: its
@@ -959,6 +967,7 @@ when it was read or written, and when a copy was last kept. Unsaved is a compari
   left behind, and no process id is compared.
 - The person's own file is written only by Save, or by itself with `#:autosave?`, and never over what another program wrote without a question.
 - Every question goes through `ask!`, one at a time for each document.
+- `#:on-saved` is told after the document's own file was written, however that came about, and never of a copy (#404).
 
 **Printing** (#283). A page is a value, `print-page`: its size in points and a procedure that draws on a `gfx`. `paginate` (`pages.rkt`) makes pages of
 a tree: a root of its own lays the tree out as wide as the paper leaves and as high as it gets, and the display list it draws is cut into pages. So
@@ -1456,6 +1465,9 @@ As built (`dock-layout.rkt`, `private/dock-geometry.rkt`, `elements/dock.rkt`):
   application with undo joins the resize edits of one drag into one step (`dock-drag`).
 - The focus is not part of the layout value, so it is no edit (#185): `#:on-focus-pane` gets the id of a pane the
   focus comes into, and `dock-focus-pane!` puts it in one by id.
+- A strip too narrow for its tabs at their least width keeps room at its end for a button with a menu of them all (#159). The
+  button is the dock's child, over the strip, so that a strip holds nothing but tabs. A strip finds out that it is crowded as it
+  is laid out; laid out alone, it asks the dock for another layout in the same frame.
 
 ### C2. Delete host/gui (#77)
 

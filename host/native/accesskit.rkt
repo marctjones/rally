@@ -6,12 +6,14 @@
 ;; translation from Rally's roles, states and actions to AccessKit's.
 ;;
 ;;   (accesskit-available?)  #t, or a string saying why not (library not built, no session bus)
-;;   (make-accesskit-adapter post-action! #:toolkit name #:window-name thunk #:hwnd h #:wake-message m)
+;;   (make-accesskit-adapter post-action! #:on-asked thunk #:toolkit name #:window-name thunk #:hwnd h #:wake-message m)
 ;;       -> (values adapter evt pump! a)
 ;;       the window node is named by its own name, else by (thunk) (the window's title)
 ;;       adapter: (accessibility-update -> void), what the driver's session calls
 ;;       evt: ready when an assistive technology asked for an action; pump! then calls
 ;;       (post-action! id action arg) for each, with Rally's action names ('press, 'focus, ...)
+;;       on-asked: called by pump! when an assistive technology asks and no update has come yet. Till the first update, which
+;;       is the whole tree, AccessKit gives it an empty window (#403)
 ;;       Windows: h is the window's HWND, not yet shown (AccessKit subclasses it and answers
 ;;       WM_GETOBJECT itself); evt is never ready: AccessKit posts message m to the window, whose
 ;;       window procedure calls pump!
@@ -36,7 +38,7 @@
  (contract-out
   [accesskit-available? (-> (or/c #t string?))]
   [make-accesskit-adapter (->* ((-> exact-integer? symbol? any/c any))
-                               (#:toolkit string? #:window-name (-> (or/c #f string?))
+                               (#:on-asked (-> any) #:toolkit string? #:window-name (-> (or/c #f string?))
                                 #:hwnd (or/c #f cpointer?) #:wake-message exact-nonnegative-integer?)
                                (values procedure? evt? (-> void?) any/c))]
   [accesskit-close! (-> any/c void?)]
@@ -243,7 +245,7 @@
 ;; ---- the adapter ------------------------------------------------------------------------------------
 (struct ak ([ptr #:mutable]))
 
-(define (make-accesskit-adapter post-action! #:toolkit [toolkit "Rally"] #:window-name [window-name (lambda () #f)]
+(define (make-accesskit-adapter post-action! #:on-asked [on-asked void] #:toolkit [toolkit "Rally"] #:window-name [window-name (lambda () #f)]
                                 #:hwnd [hwnd #f] #:wake-message [wake-message 0])
   (define p (if hwnd (ak-new-window toolkit "0.9" hwnd wake-message) (ak-new toolkit "0.9")))
   (define a (ak p))
@@ -263,10 +265,11 @@
     (set! first? #f)
     (define status (ak-update p (jsexpr->string (if (hash-ref js 'tree #f) js (hash-remove js 'tree)) #:null 'null)))
     (unless (zero? status) (log-error "rally: AccessKit refused a tree update (~a); assistive technology sees the last one" status)))
-  ;; an assistive technology has come: the texts again, whole
-  (define (tell-texts!)
-    (when last-update
-      (adapter* (struct-copy accessibility-update last-update [nodes (hash-values text-nodes)] [removed '()] [announcements '()]))))
+  ;; an assistive technology has come: the tree, or, when there is one, the texts again, whole
+  (define (asked!)
+    (if last-update
+        (adapter* (struct-copy accessibility-update last-update [nodes (hash-values text-nodes)] [removed '()] [announcements '()]))
+        (on-asked)))
   (define fd (ak-fd p))
   (define evt (if (>= fd 0) (unsafe-fd->evt fd 'read) never-evt))
   (define (pump!)
@@ -276,7 +279,7 @@
         (define js (string->jsexpr (cast s _pointer _string/utf-8)))
         (ak-free-string s)
         (define action (string->symbol (hash-ref js 'action)))
-        (when (eq? action 'activated) (tell-texts!))
+        (when (eq? action 'activated) (asked!))
         (define rally (case action
                         [(click) 'press] [(focus) 'focus] [(expand) 'expand] [(collapse) 'collapse]
                         [(setValue) 'set-value] [(showContextMenu) 'show-menu]
