@@ -24,7 +24,14 @@ Speed, measured; and Skia draws everything. An install brings the libraries Rall
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.8"`. To go to it from 0.7.1:
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.8"`.
 
-What was run on this version is told here once it has run.
+What was run on it:
+
+- **macOS** (Apple silicon): the test suite without a window, 126 files. The checks of the Cocoa host, which open windows, were not run, so
+  VoiceOver after #399 is untried. Installing it into an empty folder, with the manual, and updating from 0.7.1 both ended without an error.
+- **Windows** (x86_64, on GitHub): the test suite, `rally-platform`'s, the checks in real windows, and an application with its installer.
+  An install from the published libraries was tried on the commit before the version was set. Windows on ARM was not tried, nor a PC
+  without Microsoft's runtime.
+- **Linux**: not run before the release.
 
 ## 0.7.1, beta (22 December 2026)
 
