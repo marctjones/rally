@@ -1580,6 +1580,8 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
     their own. The author says with each text which is the last edit that it holds. That one number says exactly which edits are still to be laid
     over the text (`changes-rebase`), so an answer may be late, passed over or come out of order. To compare the texts instead would hide an
     author's mistake. `private/text-sides.rkt` has both sides, pure; `shared-text` is the author's. What the author changes is no step of the person's undo.
+    The author keeps its own changes only until the view has them, which the view says with an edit that changes nothing when it has been silent for
+    100 versions, and never more than 1,000.
   - *An author that has stopped* costs no more than the text. 100 edits may be out without an answer. What is typed after that is one change
     that grows, sent as one edit when an answer comes. Edits that are out are never joined, since the author may already hold some of them.
   - *Cells come in blocks* and stay, up to 200,000; the grid asks for what is about the view and not there (`#:on-need`). A new version forgets them

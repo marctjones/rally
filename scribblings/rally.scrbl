@@ -5162,7 +5162,8 @@ keys @racket['color], @racket['background], @racket['weight], @racket['slant], @
 
 @defstruct*[text-edited ([version exact-nonnegative-integer?] [number exact-positive-integer?] [replacements (listof list?)]) #:prefab]{An edit in
 an editor: the version of the author's text it was made on, with the person's edits before this one; its number, one more than the
-last one's; and the replacements, each a list of from, to and the new string, all for the text before the edit. A replacement may have more parts in a later release.}
+last one's; and the replacements, each a list of from, to and the new string, all for the text before the edit. A replacement may have more parts in a later release.
+There may be none: when the author has sent a hundred versions and nothing was typed, the view says in this way which one it has.}
 @defstruct*[text-selected ([version exact-nonnegative-integer?] [number exact-nonnegative-integer?]
                            [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]) #:prefab]{What is selected, in the text of that
 version, 0 when the editor was given none, with the person's edits up to that number.}
@@ -5178,7 +5179,8 @@ may be the whole grid.}
               @defproc[(shared-text-take [t shared-text?] [edit text-edited?]) shared-text?]
               @defproc[(shared-text-change [t shared-text?] [text string?]) shared-text?])]{The author's side of an editor's text: a value with
 the text, its version and the last edit that it holds. @racket[shared-text-take] gives one with the person's edit, moved past what the author changed
-since the version it was made on; an edit taken before changes nothing. @racket[shared-text-change] gives one with a text of the author's own.}
+since the version it was made on; an edit taken before changes nothing. It remembers the author's last 1,000 changes
+that the view may not have seen; an edit made before those puts what was typed in near its place, and takes nothing out. @racket[shared-text-change] gives one with a text of the author's own.}
 
 @examples[#:eval data-ev
 (define (notes t)
