@@ -1254,6 +1254,21 @@ Built. The rope and edit model, once `rackmac-text` in Rackmac's repository, is 
 Marc, 2026-12-22). It keeps `contract-out` and its rackunit tests. It is layer 0 for Rally, requires
 nothing of Rally, and the layering test holds it to `racket/base`'s libraries. Its Scribble manual is part of #122.
 
+### C2. Rich text: the model (#363; built in the text package, its tests not run yet; no view)
+
+Paragraphs with attributes, and tables, in one text with its properties. `rally-text/rich-text.rkt` is required by its own path
+and is not in `rally/editor` yet. The choices and their reasons are in the headers of `breaks.rkt`, `paragraphs.rkt`, `tables.rkt`
+and `table-changes.rkt`; the main ones:
+
+- What is said of a paragraph, a cell, a row or a table is on the line break that ends it, each thing a property of its own. A
+  row and the table have a break of their own, an empty line, so putting in or taking out a row or column never changes another.
+- The cells that a merged cell covers stay in the text, empty. A span is cut to the empty cells there are, so every text reads as
+  some table and no text is hidden.
+- All of it is functions of a text with its properties, for a program without an editor state. `keep-tables-whole` is what an
+  edit that knows nothing of tables goes through; undo does not. A filter and `rich-text-transaction` carry this to a state.
+- A size (a span, the column widths) is one value. Where two sources each changed it and the earlier is undone, the later value
+  stands until it is undone too, and is read as far as it fits.
+
 ### C2. The multi-line text view (#123, as amended)
 
 Built, with the decorations of #148. A rebuild, not a file move: Rackmac's `text-engine/view-core.rkt` is a

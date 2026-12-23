@@ -1,7 +1,7 @@
 #lang scribble/manual
 @(require scribble/example
           (for-label racket/base racket/contract/base
-                     rally/rally-text/main rally/rally-text/edits))
+                     rally/rally-text/main rally/rally-text/edits rally/rally-text/rich-text))
 
 @(define ev (make-base-eval))
 @(ev '(require rally/rally-text/main rally/rally-text/edits))
@@ -21,7 +21,7 @@ The package is built in layers. Each layer uses only the ones before it.
        undo tree that are carried through them (@secref["changes"], @secref["markers"],
        @secref["history"]).}
  @item{Text properties, which belong to the text, and decorations, which belong to a view of it, both
-       stored in an interval tree (@secref["properties"], @secref["styled-text"], @secref["decorations"],
+       stored in an interval tree (@secref["properties"], @secref["styled-text"], @secref["rich-text"], @secref["decorations"],
        @secref["rangesets"]).}
  @item{Editor states and transactions, which tie the rest together and let extensions take part
        (@secref["states"]), and several selections edited as one step (@secref["multi"]).}]
@@ -31,7 +31,7 @@ the first character. Lines are numbered from 1. A range @racket[from] to @racket
 characters from @racket[from] up to, but not including, @racket[to].
 
 The package ships inside the @tt{rally} package for now, so its modules are required as
-@racketmodname[rally/rally-text/main] and @racketmodname[rally/rally-text/edits]. These module paths
+@racketmodname[rally/rally-text/main], @racketmodname[rally/rally-text/rich-text] and @racketmodname[rally/rally-text/edits]. These module paths
 may change when the repository splits into packages.
 
 @section{A short tour}
@@ -1049,6 +1049,212 @@ cannot be read. Use the plain text then, which programs give beside these.}
 (styled-text->html (styled-text "Read this" '((5 9 bold #t))))
 (html->styled-text "<p>Read <a href='https://example.org/'><i>this</i></a></p><ul><li>and that</ul>")
 (html->styled-text "<a href='javascript:alert(1)'>press me</a>")]
+
+@section[#:tag "rich-text"]{Rich text: paragraphs and tables}
+@defmodule[rally/rally-text/rich-text]
+
+A @deftech{rich text} is a text with its properties, and nothing beside them. A paragraph is a line, and what is said of it
+is a property of the line break that ends it. A table is lines too: the break of each says whether it ends a cell, a row or
+the table. So a place in a cell is a place in the text like any other, and an edit, a selection, a search and undo by source
+work there as they do elsewhere.
+
+Everything here is a function of a rich text, and a change is a value: it is applied with @racket[change-apply], and joined
+and undone as every kind of change is (@secref["change"]). No editor state is needed; for one there are a filter and transactions
+(@secref["rich-text-states"]). The module is new and its names may still change, so it is required by its own path and is not
+part of @racketmodname[rally/rally-text/main].
+
+@defproc[(rich-text [text rope?] [properties property-set?]) rich-text?]{A rich text.}
+@defproc[(rich-text? [v any/c]) boolean?]{Whether @racket[v] is one.}
+@deftogether[(@defproc[(rich-text-rope [d rich-text?]) rope?]
+              @defproc[(rich-text-properties [d rich-text?]) property-set?])]{Its text and its properties.}
+@defproc[(rich-text-change [text changes?] [steps (listof property-step?) '()]) rich-text-change?]{
+A change: a change set for the text, and the properties it sets and takes off then. Of two steps on one property of the same
+characters the later counts. Raises @racket[exn:fail:contract] when a step is not inside the text that @racket[text] gives.}
+@defproc[(rich-text-change? [v any/c]) boolean?]{Whether @racket[v] is such a change.}
+@deftogether[(@defproc[(rich-text-change-text [c rich-text-change?]) changes?]
+              @defproc[(rich-text-change-steps [c rich-text-change?]) (listof property-step?)])]{The parts of a change.}
+@defproc[(property-step [from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [key any/c] [value any/c]
+                        [put? boolean? #t]) property-step?]{
+Sets the property @racket[key] to @racket[value] from @racket[from] to @racket[to], places in the text after the change, or
+takes it off when @racket[put?] is @racket[#f].}
+@defproc[(property-step? [v any/c]) boolean?]{Whether @racket[v] is a step.}
+@deftogether[(@defproc[(property-step-from [p property-step?]) exact-nonnegative-integer?]
+              @defproc[(property-step-to [p property-step?]) exact-nonnegative-integer?]
+              @defproc[(property-step-key [p property-step?]) any/c]
+              @defproc[(property-step-value [p property-step?]) any/c]
+              @defproc[(property-step-put? [p property-step?]) boolean?])]{The parts of a step.}
+
+@subsection{Paragraphs}
+
+@tabular[#:sep @hspace[2]
+ (list (list @bold{Key} @bold{Value})
+       (list @racket['align] @elem{@racket['start], @racket['center], @racket['end] or @racket['justify]})
+       (list @elem{@racket['indent-start], @racket['indent-end]} "a number from 0")
+       (list @racket['indent-first] "a number, below 0 for a first line that hangs out")
+       (list @elem{@racket['space-before], @racket['space-after]} "a number from 0")
+       (list @racket['list-level] "an integer from 1, the outermost"))]
+
+The numbers are in the unit the program shows them in. A program's own keys are kept beside these, and so is a value that is
+not listed. The last paragraph has no line break when the text does not end with one, and then has no attributes.
+
+@defthing[paragraph-keys (listof symbol?)]{The keys above.}
+@defproc[(paragraph-attribute? [key any/c] [value any/c]) boolean?]{Whether @racket[key] is one of them and @racket[value] is a
+value it can have.}
+@defproc[(text-paragraphs [d rich-text?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
+         (listof text-paragraph?)]{The paragraphs that @racket[from] to @racket[to] is in or has something of, at least one. The
+lines of a table are among them, with the empty lines of its rows' and its own break.}
+@defproc[(text-paragraph? [v any/c]) boolean?]{Whether @racket[v] is a paragraph as @racket[text-paragraphs] gives it.}
+@deftogether[(@defproc[(text-paragraph-from [p text-paragraph?]) exact-nonnegative-integer?]
+              @defproc[(text-paragraph-to [p text-paragraph?]) exact-nonnegative-integer?]
+              @defproc[(text-paragraph-break [p text-paragraph?]) (or/c exact-nonnegative-integer? #f)])]{Where its text starts and
+ends, and where the line break after it is, @racket[#f] when there is none.}
+@defproc[(text-paragraph-ends [p text-paragraph?]) (or/c 'paragraph 'cell-paragraph 'cell 'row 'table)]{What its break ends.}
+@deftogether[(@defproc[(text-paragraph-properties [p text-paragraph?]) (and/c hash? immutable?)]
+              @defproc[(text-paragraph-attributes [p text-paragraph?]) (and/c hash? immutable?)])]{All the properties of its break,
+and only the attributes above that have a value they can have.}
+@defproc[(set-paragraph-attributes [d rich-text?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]
+                                   [attributes hash?]) (or/c rich-text-change? #f)]{
+The change that sets @racket[attributes] on the paragraphs of @racket[from] to @racket[to], or @racket[#f] when it would do
+nothing. A value of @racket[#f] takes an attribute off. A last paragraph without a line break gets one. Every place in the
+text stays where it is, so a selection does too: give a transaction the one there is. Raises @racket[exn:fail:contract] for a
+value that an attribute cannot have, and for a key of a table.}
+
+@examples[#:eval ev
+(require rally/rally-text/rich-text)
+(define (after d change) (let-values ([(d* back) (change-apply change d)]) d*))
+(define d (rich-text (string->rope "Fees\nDue in 30 days\n") empty-property-set))
+(define centred (after d (set-paragraph-attributes d 0 0 (hash 'align 'center))))
+(map text-paragraph-attributes (text-paragraphs centred 0 10))]
+
+@subsection{Tables}
+
+The property @racket['ends] of a line break is @racket['cell-paragraph] for a paragraph with more of its cell after it,
+@racket['cell], @racket['row] or @racket['table]; without it the break ends a plain paragraph. A row and the table have a break
+of their own, an empty line, so a table of one row with the cells @tt{a} and @tt{b} is @racket["a\nb\n\n\n"]. A cell's break may
+have a @racket['column-span] and a @racket['row-span], integers from 1, and a @racket['fill] with any value; the table's a list
+of @racket['column-widths]. A program's own properties may be on any break.
+
+A merged cell covers cells that are still in the text, and empty. Every text is read as some table, whatever its breaks say: a
+short row has empty cells, and a span covers only empty cells inside the table.
+
+@defproc[(text-table-at [d rich-text?] [pos exact-nonnegative-integer?]) (or/c text-table? #f)]{The table that @racket[pos] is in,
+or @racket[#f]. Only the table and a little around it is read.}
+@defproc[(text-table? [v any/c]) boolean?]{Whether @racket[v] is a table.}
+@deftogether[(@defproc[(text-table-from [t text-table?]) exact-nonnegative-integer?]
+              @defproc[(text-table-to [t text-table?]) exact-nonnegative-integer?]
+              @defproc[(text-table-break [t text-table?]) (or/c exact-nonnegative-integer? #f)]
+              @defproc[(text-table-properties [t text-table?]) (and/c hash? immutable?)])]{The range of the table with all of its
+breaks, where its own break is, @racket[#f] when that is gone, and what is on that break.}
+@defproc[(text-table-column-count [t text-table?]) exact-positive-integer?]{How many columns it has: as many as its longest row.}
+@defproc[(text-table-column-widths [t text-table?]) (listof (or/c #f (and/c rational? positive?)))]{The width of each column,
+@racket[#f] where none is known.}
+@defproc[(text-table-rows [t text-table?]) (listof text-table-row?)]{Its rows, at least one.}
+@defproc[(text-table-cell-at [t text-table?] [pos exact-nonnegative-integer?]) (or/c text-table-cell? #f)]{The cell that
+@racket[pos] is in: the merged one when it is in a cell that this covers, and @racket[#f] outside the table and on the empty line
+of a row's or the table's break.}
+@defproc[(text-table-cell-ref [t text-table?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?])
+         text-table-cell?]{The cell that is seen in a row and a column, counted from 0.}
+@defproc[(text-table-row? [v any/c]) boolean?]{Whether @racket[v] is a row.}
+@deftogether[(@defproc[(text-table-row-index [r text-table-row?]) exact-nonnegative-integer?]
+              @defproc[(text-table-row-from [r text-table-row?]) exact-nonnegative-integer?]
+              @defproc[(text-table-row-to [r text-table-row?]) exact-nonnegative-integer?]
+              @defproc[(text-table-row-break [r text-table-row?]) (or/c exact-nonnegative-integer? #f)]
+              @defproc[(text-table-row-properties [r text-table-row?]) (and/c hash? immutable?)]
+              @defproc[(text-table-row-cells [r text-table-row?]) (listof text-table-cell?)])]{Which row it is, its range, where its
+own break is and what is on it, and the cells that are seen and start in it. A row that a merged cell covers has none.}
+@defproc[(text-table-cell? [v any/c]) boolean?]{Whether @racket[v] is a cell.}
+@deftogether[(@defproc[(text-table-cell-row [c text-table-cell?]) exact-nonnegative-integer?]
+              @defproc[(text-table-cell-column [c text-table-cell?]) exact-nonnegative-integer?]
+              @defproc[(text-table-cell-row-span [c text-table-cell?]) exact-positive-integer?]
+              @defproc[(text-table-cell-column-span [c text-table-cell?]) exact-positive-integer?])]{The first row and column of a cell,
+and how many it takes.}
+@deftogether[(@defproc[(text-table-cell-from [c text-table-cell?]) exact-nonnegative-integer?]
+              @defproc[(text-table-cell-to [c text-table-cell?]) exact-nonnegative-integer?]
+              @defproc[(text-table-cell-break [c text-table-cell?]) (or/c exact-nonnegative-integer? #f)]
+              @defproc[(text-table-cell-properties [c text-table-cell?]) (and/c hash? immutable?)])]{The range of its text, where its
+break is, and what is on that. A cell that a short row lacks has no break, and an empty range where the row ends.}
+
+@subsection{Changing a table}
+
+@defproc[(keep-tables-whole [d rich-text?] [change rich-text-change?] [#:merged-cells? merged-cells? boolean? #t])
+         (values rich-text-change? changes?)]{
+What may be done of a change that knows nothing of tables, such as typing, pasting or a deletion: @racket[change] itself when
+that is all of it. The second value takes a place in what @racket[change] would have given to where it is now.
+@itemlist[
+ @item{A deletion of a part of a table empties its cells, and one of the whole table takes it out. The line break before a table
+       stays when its paragraph would run into the first cell.}
+ @item{A line break that is put into a cell ends a paragraph of the cell.}
+ @item{A line break that is put into a paragraph gets the attributes of the paragraph and a program's own properties, as with
+       Enter; what @racket[change] sets itself counts more. In a cell it gets the attributes only.}
+ @item{Without @racket[merged-cells?], what is put in has no spans, so its merged cells come in apart.}]
+A change that takes back another is applied as it is, and not given to this function.}
+
+Each command below gives two values: a change, and the selection after it. Both are @racket[#f] when there is nothing to do, as
+when @racket[pos] is in no cell. A command first puts in what an uneven table lacks. No command copies a program's own properties
+to a break that it makes, and a break that stays keeps those it has.
+
+@defproc[(table-text [rows (non-empty-listof (non-empty-listof (or/c string? styled-text?)))]
+                     [#:column-widths widths (or/c #f (listof (or/c #f (and/c rational? positive?)))) #f]) styled-text?]{
+A table as a stretch of text, for @racket[insert-table]. A line break in a cell ends a paragraph of it.}
+@defproc[(insert-table [d rich-text?] [pos exact-nonnegative-integer?] [table styled-text?]
+                       [#:merged-cells? merged-cells? boolean? #t])
+         (values (or/c rich-text-change? #f) (or/c selection? #f))]{
+Puts in @racket[table], one that @racket[table-text] made or that was copied with its last line break. It comes before the
+paragraph when @racket[pos] is at its start, and else between its two parts. Nothing is done inside a table. Without
+@racket[merged-cells?] the table has no spans. Raises @racket[exn:fail:contract] when @racket[table] does not end with the break
+of a table.}
+@defproc[(delete-table [d rich-text?] [pos exact-nonnegative-integer?])
+         (values (or/c rich-text-change? #f) (or/c selection? #f))]{Takes out the table that @racket[pos] is in.}
+@deftogether[(@defproc[(insert-table-row [d rich-text?] [pos exact-nonnegative-integer?] [#:where where (or/c 'before 'after) 'after])
+                       (values (or/c rich-text-change? #f) (or/c selection? #f))]
+              @defproc[(insert-table-column [d rich-text?] [pos exact-nonnegative-integer?] [#:where where (or/c 'before 'after) 'after])
+                       (values (or/c rich-text-change? #f) (or/c selection? #f))])]{
+A row or a column of empty cells before or after the cell at @racket[pos]. A merged cell that it goes through gets larger.}
+@deftogether[(@defproc[(delete-table-row [d rich-text?] [pos exact-nonnegative-integer?])
+                       (values (or/c rich-text-change? #f) (or/c selection? #f))]
+              @defproc[(delete-table-column [d rich-text?] [pos exact-nonnegative-integer?])
+                       (values (or/c rich-text-change? #f) (or/c selection? #f))])]{
+Takes out the row or the column of the cell at @racket[pos], all of them when the cell is merged, and the table when none is
+left. A merged cell that also has others gets smaller and keeps its text.}
+@defproc[(merge-table-cells [d rich-text?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]
+                            [#:merged-cells? merged-cells? boolean? #t])
+         (values (or/c rich-text-change? #f) (or/c selection? #f))]{
+Makes one cell of those between the cell at @racket[from] and the one at @racket[to], as two corners, with all that a merged cell
+among them reaches. The text of each is in it, a paragraph or more for each that has any. Nothing is done without
+@racket[merged-cells?], for a document that cannot have merged cells.}
+@defproc[(split-table-cell [d rich-text?] [pos exact-nonnegative-integer?])
+         (values (or/c rich-text-change? #f) (or/c selection? #f))]{Takes a merged cell apart. Its text stays in the first cell.}
+
+@examples[#:eval ev
+(define empty-text (rich-text (string->rope "") empty-property-set))
+(define-values (put-in caret-after) (insert-table empty-text 0 (table-text '(("Item" "Cost") ("Tea" "3")))))
+(define with-table (after empty-text put-in))
+(rope->string (rich-text-rope with-table))
+(define-values (merging merged-caret) (merge-table-cells with-table 0 5))
+(define merged (after with-table merging))
+(for/list ([row (text-table-rows (text-table-at merged 0))])
+  (for/list ([cell (text-table-row-cells row)])
+    (list (rope-ref-string (rich-text-rope merged) (text-table-cell-from cell) (text-table-cell-to cell))
+          (text-table-cell-column-span cell))))]
+
+@subsection[#:tag "rich-text-states"]{In an editor state}
+
+@defproc[(state-rich-text [s editor-state?]) rich-text?]{The text and the properties of @racket[s].}
+@defproc[(rich-text-filter [#:merged-cells? merged-cells? boolean? #t]) transaction-filter?]{
+An extension that gives every transaction to @racket[keep-tables-whole], but for undo, redo and what
+@racket[rich-text-transaction] made. A caret stays where the typed text ends.}
+@defproc[(rich-text-transaction [s editor-state?] [change (or/c rich-text-change? #f)] [selection (or/c selection? #f) #f]
+                                [#:annotations annotations (listof (cons/c annotation-type? any/c)) '()])
+         (or/c transaction? #f)]{
+A transaction that makes @racket[change], which is one step of undo, or @racket[#f] when there is none. The filter leaves it as it
+is, so @racket[change] has to keep tables whole, as the commands' do.}
+
+@examples[#:eval ev
+(define rich (make-editor-state (rich-text-rope with-table) #:properties (rich-text-properties with-table)
+                                #:extensions (list (rich-text-filter) history-field)))
+(code:line (define cut (state-dispatch rich (make-transaction rich #:changes '((2 7 ""))))) (code:comment "from one cell into the next"))
+(editor-state-string cut)
+(editor-state-string (state-dispatch cut (undo-transaction cut)))]
 
 @section[#:tag "decorations"]{Decorations}
 @declare-exporting[rally/rally-text/main]

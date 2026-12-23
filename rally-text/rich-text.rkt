@@ -17,7 +17,8 @@
 
 (define place/c exact-nonnegative-integer?)
 (define hash/c* (and/c hash? immutable?))
-(define result/c (values (or/c document-change? #f) (or/c selection? #f)))
+(define change/c (or/c document-change? #f))
+(define selection/c (or/c selection? #f))
 (define side/c (or/c 'before 'after))
 (define cell/c (or/c string? styled-text?))
 (define kind/c (or/c 'paragraph 'cell-paragraph 'cell 'row 'table))
@@ -84,14 +85,14 @@
   ;; tables, changed
   [keep-tables-whole (->* (rich-text? document-change?) (#:merged-cells? boolean?) (values document-change? changes?))]
   [table-text (->* ((non-empty-listof (non-empty-listof cell/c))) (#:column-widths (or/c widths/c #f)) styled-text?)]
-  [insert-table (->* (rich-text? place/c styled-text?) (#:merged-cells? boolean?) result/c)]
-  [delete-table (-> rich-text? place/c result/c)]
-  [insert-table-row (->* (rich-text? place/c) (#:where side/c) result/c)]
-  [insert-table-column (->* (rich-text? place/c) (#:where side/c) result/c)]
-  [delete-table-row (-> rich-text? place/c result/c)]
-  [delete-table-column (-> rich-text? place/c result/c)]
-  [merge-table-cells (->* (rich-text? place/c place/c) (#:merged-cells? boolean?) result/c)]
-  [split-table-cell (-> rich-text? place/c result/c)]
+  [insert-table (->* (rich-text? place/c styled-text?) (#:merged-cells? boolean?) (values change/c selection/c))]
+  [delete-table (-> rich-text? place/c (values change/c selection/c))]
+  [insert-table-row (->* (rich-text? place/c) (#:where side/c) (values change/c selection/c))]
+  [insert-table-column (->* (rich-text? place/c) (#:where side/c) (values change/c selection/c))]
+  [delete-table-row (-> rich-text? place/c (values change/c selection/c))]
+  [delete-table-column (-> rich-text? place/c (values change/c selection/c))]
+  [merge-table-cells (->* (rich-text? place/c place/c) (#:merged-cells? boolean?) (values change/c selection/c))]
+  [split-table-cell (-> rich-text? place/c (values change/c selection/c))]
   ;; an editor state
   [rename state-document state-rich-text (-> editor-state? rich-text?)]
   [rich-text-filter (->* () (#:merged-cells? boolean?) transaction-filter?)]
