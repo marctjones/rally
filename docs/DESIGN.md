@@ -101,9 +101,9 @@ modules it covers (#154, #62).
 | `rally-text` | `rally-text/` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
 | `rally-kit` | `rally-kit/` | controls made of Rally's parts: the command palette, badges, cards, a console and more. All may change | the public modules of `rally` only |
 | `rally-racket-draw` | `rally-racket-draw/` | what Racket's own libraries make: `pict-view`, `plot-view`, and `lang-source`, which colours `#lang` code. All may change | the public modules of `rally`, `racket/draw`, `pict-lib`, `plot-lib`, `syntax-color-lib` |
-| `rally-accesskit-<platform>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
-| `rally-skia-<platform>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it | Rust and Skia |
-| `rally-platform-sqlite-<platform>` | `rally-platform/rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
+| `rally-accesskit-<platform>-<set>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
+| `rally-skia-<platform>-<set>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it | Rust and Skia |
+| `rally-platform-sqlite-<platform>-<set>` | `rally-platform/rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
 
 `tools/native-packages.rkt` makes the last three, for Linux and Windows from any system and for macOS on a Mac. Each puts its
 library among Racket's own as it is installed (`copy-foreign-libs`), where `host/native/accesskit.rkt`, `skia/library.rkt` and

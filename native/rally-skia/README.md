@@ -35,7 +35,7 @@ The words of a run, a line and a cluster are at the top of `src/text.rs`; those 
 
 ## The package
 
-`tools/native-packages.rkt` makes `rally-skia-<platform>` for macOS, Linux and Windows, on two kinds of processor each, with the texts in `licenses/`: those of Skia,
+`tools/native-packages.rkt` makes `rally-skia-<platform>-<set>` for macOS, Linux and Windows, on two kinds of processor each, with the texts in `licenses/`: those of Skia,
 rust-skia and the C libraries inside this version of Skia, at the revisions its `DEPS` file names. A new version of Skia needs them again.
 
 On Linux the library uses the desktop's libstdc++, Fontconfig and FreeType, and the glibc of Ubuntu 22.04 (2.35) or later. On Windows the
