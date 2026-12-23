@@ -290,10 +290,11 @@
     (run-callback! el 'on-selection (view-selection-from s) (view-selection-to s)))
   (report-scroll! el))
 
-;; s with its selection where there can be one in a rich text; any other text has a caret everywhere.
+;; s with its selection where there can be one in a rich text; any other text has a caret everywhere. While an input method
+;; composes the caret stays: the flow then has more text than the document.
 (define (settled el s)
   (cond
-    [(= 0 (property-set-count (editor-state-properties (text-view-document el)))) s]
+    [(or (text-view-state-preedit s) (= 0 (property-set-count (editor-state-properties (text-view-document el))))) s]
     [else (put! el 'view s) (view-settle s (flow-of el))]))
 
 ;; Tells the application where the top row starts, when that is not what it was last told. Before the first layout the

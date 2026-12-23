@@ -166,7 +166,11 @@
   (define (stop p) (flow-stop f (min p (rope-length (text-flow-text f))) 'forward))
   (define sel (text-view-state-selection s))
   (define settled? (for/and ([r (in-list (selection-ranges sel))]) (and (= (stop (sel-range-anchor r)) (sel-range-anchor r)) (= (stop (sel-range-head r)) (sel-range-head r)))))
-  (define at (if settled? s
+  ;; the places that whole cells go from and to, while they are still in one table: an edit of a program's may have taken it
+  (define corners (text-view-state-corners s))
+  (define table (and corners (several? s) (flow-table-at f (min (car corners) (rope-length (text-flow-text f))))))
+  (define kept? (and table (eq? table (flow-table-at f (min (cdr corners) (rope-length (text-flow-text f)))))))
+  (define at (if settled? (if (or kept? (not corners)) s (struct-copy text-view-state s [corners #f]))
                  (struct-copy text-view-state s [corners #f] [others no-others]
                               [selection (selection-update sel (lambda (r _i) (sel-range (stop (sel-range-anchor r)) (stop (sel-range-head r)))))])))
   (cond

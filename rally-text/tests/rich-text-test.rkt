@@ -33,6 +33,30 @@
 ;; the same place, with three rows and three columns
 (define three (do (doc "x\ny") insert-table 2 (table-text '(("a" "b" "c") ("d" "e" "f") ("g" "h" "i")))))
 
+;; ---- what a view asks -----------------------------------------------------------------------------------
+
+(test-case "the cells between two corners, in either order, and widened by a merged one"
+  (define (between d a b)
+    (define t (text-table-at d 2))
+    (map (lambda (c) (cell-string d c)) (text-table-cells-between t (apply text-table-cell-ref t a) (apply text-table-cell-ref t b))))
+  (check-equal? (between three '(0 0) '(1 1)) '("a" "b" "d" "e"))
+  (check-equal? (between three '(1 1) '(0 0)) '("a" "b" "d" "e"))
+  (check-equal? (between three '(0 2) '(1 1)) '("b" "c" "e" "f"))
+  (check-equal? (between three '(2 2) '(2 2)) '("i"))
+  (define merged (do three merge-table-cells (place three 1 1) (place three 1 2)))
+  (check-equal? (length (between merged '(0 1) '(1 1))) 3 "the merged cell brings the third column with it"))
+
+(test-case "a paragraph above a table, also at the start of a text"
+  (define first (do (doc "") insert-table 0 (table-text '(("a" "b")))))
+  (define-values (c sel) (insert-paragraph-above-table first 1))
+  (define d (changed first c))
+  (check-equal? (string-of d) (string-append "\n" (string-of first)))
+  (check-equal? (props-at d 0) (hash))
+  (check-false (text-table-at d 0))
+  (check-equal? (look d 1) '(("a" "b")))
+  (check-equal? (sel-range-head (selection-main sel)) 0)
+  (check-equal? (call-with-values (lambda () (insert-paragraph-above-table (doc "x") 0)) list) '(#f #f)))
+
 ;; ---- paragraphs -----------------------------------------------------------------------------------------
 
 (test-case "attributes are on the break, and a key that is not known stays"
