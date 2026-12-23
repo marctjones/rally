@@ -75,21 +75,22 @@
 (define (document-change-text c) (dchange-text c))
 (define (document-change-properties c) (dchange-steps c))
 
-;; steps without what a later one of the same key covers.
+;; steps without what a later one of the same key covers. What the later ones cover is kept as a property set, so many
+;; steps, such as those of a column put into a long table, are not each compared with all the others.
 (define (tidy steps)
-  (let loop ([steps steps] [acc '()])
-    (cond [(null? steps) (reverse acc)]
-          [else (loop (cdr steps) (append (reverse (outside (car steps) (cdr steps))) acc))])))
-;; What is left of the step s outside those of `others` that have its key.
-(define (outside s others)
-  (for/fold ([left (if (< (pstep-from s) (pstep-to s)) (list s) '())])
-            ([o (in-list others)] #:when (equal? (pstep-key o) (pstep-key s)))
-    (append* (for/list ([l (in-list left)])
-               (filter (lambda (p) (< (pstep-from p) (pstep-to p)))
-                       (if (or (<= (pstep-to o) (pstep-from l)) (<= (pstep-to l) (pstep-from o)))
-                           (list l)
-                           (list (struct-copy pstep l [to (min (pstep-to l) (pstep-from o))])
-                                 (struct-copy pstep l [from (max (pstep-from l) (pstep-to o))]))))))))
+  (if (or (null? steps) (null? (cdr steps)))
+      (filter some-text? steps)
+      (for/fold ([acc '()] [later empty-property-set] #:result acc) ([s (in-list (reverse steps))] #:when (some-text? s))
+        (values (append (outside s later) acc) (cover later s)))))
+(define (some-text? s) (< (pstep-from s) (pstep-to s)))
+(define (cover ps s) (property-set-put ps (pstep-from s) (pstep-to s) (pstep-key s) #t))
+;; What is left of the step s outside the ranges of its key in covered, first to last.
+(define (outside s covered)
+  (define-values (pieces at)
+    (for/fold ([pieces '()] [at (pstep-from s)])
+              ([r (in-list (property-set-in covered (pstep-from s) (pstep-to s)))] #:when (equal? (third r) (pstep-key s)))
+      (values (cons (struct-copy pstep s [from at] [to (first r)]) pieces) (second r))))
+  (filter some-text? (reverse (cons (struct-copy pstep s [from at]) pieces))))
 ;; As a property's own range is mapped (properties.rkt): what is typed at its edge is outside it.
 (define (map-steps steps c)
   (if (or (null? steps) (changes-empty? c))
@@ -148,7 +149,8 @@
      (define-values (a* b*) (changes-rebase (dchange-text a) (dchange-text b)))
      (define b-steps (map-steps (dchange-steps b) a*))
      (define b-after (plain-change b* b-steps))
-     (define a-steps (append* (for/list ([s (in-list (map-steps (dchange-steps a) b*))]) (outside s b-steps))))
+     (define covered (for/fold ([ps empty-property-set]) ([s (in-list b-steps)]) (cover ps s)))
+     (define a-steps (append* (for/list ([s (in-list (map-steps (dchange-steps a) b*))]) (outside s covered))))
      (values (if back      ; as if a had come first: b taken back, a, and b again
                  (dchange a* a-steps (cons (stages-of back) (cons (stages-of a) b-after)) (or (dchange-sets? a) (dchange-sets? b) (dchange-sets? back)))
                  (plain-change a* a-steps))
