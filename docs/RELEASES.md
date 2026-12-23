@@ -2,6 +2,42 @@
 
 Rally is in beta: names and behaviour may change from one version to the next. The newest version is first.
 
+## 0.10, beta (23 December 2026)
+
+What programs built with Rally ran into: table headings, tabs that do not fit, menu bars, and small gaps in the public interface. Two
+changes can stop a program written for 0.9: [MIGRATION.md](MIGRATION.md) has both.
+
+- **`choose-file` gives paths**, not strings (#404).
+- **`call-with-transaction` of `rally/platform/search` is now `call-with-sqlite-transaction`** (#404), so that a program can require that
+  module and `rally` together.
+- **Tables** (#107): columns are moved by dragging a heading (`#:on-column-move`), a heading has a menu (`#:column-menu`), and a line under the
+  last row takes a new one (`#:on-row-add`).
+- **Docks**: a strip with no room for its tabs has a button with a menu of them all (#159). `dock-tab` takes `#:edited?`, which shows a dot
+  after the title for unsaved work (#404).
+- **A drawn menu bar works anywhere in a window** (#86). Its menus changed with the pointer only where it was at the window's top.
+- **Small gaps** (#404): a `document` says when it was saved (`#:on-saved`), `action-with` copies an action with something changed, and a text
+  field with `#:on-enter` can be submitted by a script or a test (`'submit`).
+- **Linux and Windows make a window's accessibility tree when a client first asks for it** (#403), as the Mac has since 0.8.
+- **A key hook that a program removes is gone.** `root-remove-key-hook!` did not find the hook, which stayed. In 0.9 that also left the hook of
+  `rally-kit`'s shortcut recorder behind after each recording.
+- **The frame benchmark has a tree and a grid** of 100,000 rows (#14). Nothing was measured with them yet.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.10"`. To go to it from 0.9:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.10"`. The libraries are still those of
+[rally-native-0.8](https://github.com/marctjones/rally/releases/tag/rally-native-0.8).
+
+What is run on the commit before it is tagged:
+
+- **macOS** (Apple silicon): the test suite without a window on a Mac. On GitHub's Mac the suite again, with the checks in real windows, and
+  `rally-platform`'s and a bundled application's.
+- **Linux** and **Windows** (x86_64, on GitHub): the test suite, `rally-platform`'s, and the checks in real windows; on Windows also an
+  application with its installer.
+- **Installing** into an empty folder, with the manual, and updating from 0.9, on a Mac.
+
+Not tried: the benchmarks of the tree and the grid, a shortcut of Shift with a digit or sign on a keyboard that is not a US one (#394), what a
+screen reader says aloud, Windows on ARM, a real graphics card on Windows or Linux, a double click on a file in Finder (the check asks the
+system to open it), and what the search's own thread costs a program that makes many small writes.
+
 ## 0.9, beta (23 December 2026)
 
 The manual is on the web, a Mac application can be handed to other people, and two faults are fixed.
