@@ -695,6 +695,16 @@
     (check-= (root-width (window-root w2)) 357 1)
     (window-close! w2) (settle)))
 ;; Before #155 this never ended: the loop's timers post the events that end the drag.
+;; A drag that goes on until what is counted during it is enough, however slow the machine is (#276), and at most for this long,
+;; so that what stands still during the drag fails. A step is (move! i) every ms, at least 20 of them; then (release!).
+(define longest-drag 10000)   ; ms
+(define (drag-until enough? #:after after #:every ms move! release!)
+  (define limit (+ (current-inexact-monotonic-milliseconds) longest-drag))
+  (define (step! i)
+    (cond [(or (and (>= i 20) (enough?)) (> (current-inexact-monotonic-milliseconds) limit)) (release!)]
+          [else (move! (modulo i 20))
+                (call-after ms (lambda () (step! (add1 i))))]))
+  (call-after after (lambda () (step! 0))))
 (when turns?
  (test-case "while a window's edge is dragged, timers and threads run, and the content is drawn at each size (#155)"
   (define painted '())   ; whether each paint of it was in atomic mode
@@ -715,14 +725,16 @@
   (set! painted '())
   (tick!)
   (post-mouse! win2 1 299 1)
-  (for ([i (in-range 20)]) (call-after (+ 60 (* 15 i)) (lambda () (post-mouse! win2 6 (+ 299 (* 3 i)) 1))))
-  (call-after 500 (lambda () (post-mouse! win2 2 356 1) (set! over? #t)))
-  (step-until (lambda () (and over? (not (live?)))) 5000)
+  (define (followed) (remove-duplicates widths))
+  (drag-until #:after 60 #:every 15 (lambda () (and (> ticks 10) (> turns 10) (> (length (followed)) 5)))
+              (lambda (i) (post-mouse! win2 6 (+ 299 (* 3 i)) 1))
+              (lambda () (post-mouse! win2 2 356 1) (set! over? #t)))
+  (step-until (lambda () (and over? (not (live?)))) (+ longest-drag 5000))
   (kill-thread other)
   (settle)
   (check-true (> ticks 10) (format "~a timers during the drag" ticks))
   (check-true (> turns 10) (format "~a turns of another thread" turns))
-  (check-true (> (length (remove-duplicates widths)) 5) (format "the content followed: ~a" (reverse (remove-duplicates widths))))
+  (check-true (> (length (followed)) 5) (format "the content followed: ~a" (reverse (followed))))
   (check-= (root-width (window-root w2)) 357 1)
   (check-true (and (pair? painted) (not (ormap values painted))) "no signal was computed in atomic mode")
   (window-close! w2) (settle)))
@@ -991,10 +1003,10 @@
   (check-equal? (mask->actions 2) '() "only a link")
   (check-equal? (mask->actions 32) '(move) "the Trash took it"))
 
-(define (drag-window #:source [source #f] title heard)
+(define (drag-window #:source [source #f] #:over [over drop-event-action] title heard)
   (define a (text "from" #:height 40 #:drag source))
   (define b (text "to" #:height 40
-                  #:drop (drop-target #:over drop-event-action #:on-leave (lambda () (heard 'left))
+                  #:drop (drop-target #:over over #:on-leave (lambda () (heard 'left))
                                       #:on-drop (lambda (e action) (heard action (drag-data-text (drop-event-data e)))))))
   (define w2 (open-window (column #:align 'stretch a b) #:title title #:width 200 #:height 80 #:theme light-theme))
   (settle)
@@ -1002,7 +1014,8 @@
 
 (test-case "a drag from another application is answered as the driver last said, and dropped"
   (define log '()) (define (heard . v) (set! log (append log (list v))))
-  (define-values (w2 h2) (drag-window "Rally drop" heard))
+  (define asked 0)   ; how often the target has said what a drop would do
+  (define-values (w2 h2) (drag-window "Rally drop" heard #:over (lambda (e) (set! asked (add1 asked)) (drop-event-action e))))
   (define v2 (view-of h2))
   (define pb (tell (objc_lookUpClass "NSPasteboard") pasteboardWithUniqueName))
   (tellv pb retain)
@@ -1029,10 +1042,16 @@
   (settle)
   (check-equal? log '((left) (left) (copy "plum")))
   (check-false (root-dragged (window-root w2)))
-  ;; AppKit tells of another application's drag inside its wait for events, so once more from the run loop
+  ;; AppKit tells of another application's drag inside its wait for events, so once more from the run loop. It drops only where
+  ;; the last answer was that a drop does something, so each step waits for the answer to the one before (#276)
   (define (soon! ms method) (tellv v2 performSelector: #:type _SEL method withObject: info afterDelay: #:type _double (/ ms 1000.0)))
   (set! log '())
-  (soon! 30 (selector draggingEntered:)) (soon! 90 (selector draggingUpdated:)) (soon! 150 (selector performDragOperation:))
+  (for ([method (in-list (list (selector draggingEntered:) (selector draggingUpdated:)))])
+    (define before asked)
+    (soon! 30 method)
+    (step-until (lambda () (> asked before)) 5000)
+    (check-true (> asked before) "the driver heard of it"))
+  (soon! 30 (selector performDragOperation:))
   (step-until (lambda () (pair? (cdr (append log '(1))))) 3000)
   (check-equal? log '((left) (copy "plum")) "a drag that comes while the program is idle")
   (tellv pb releaseGlobally)
@@ -1069,12 +1088,11 @@
   (define (release!) (post-mouse! win2 2 100 40))
   ((from "backend.rkt" 'start-session!) h2 e (drag-data #:text "a") '(copy move) (image-picture (make-image 40 20 #:scale 2)))
   (check-true (session?))
-  (cond [turns? (for ([i (in-range 20)]) (call-after (+ 100 (* 20 i)) (lambda () (post-moves! i))))
-                (call-after 700 release!)]
+  (cond [turns? (drag-until #:after 100 #:every 20 (lambda () (and (> ticks 15) (> turns 15))) post-moves! release!)]
         ;; no timer may run before it is over, so all is in the queue before it begins
         [else (for ([i (in-range 20)]) (post-moves! i)) (release!)])
   (define began (current-inexact-monotonic-milliseconds))
-  (step-until (lambda () (not (session?))) 8000)
+  (step-until (lambda () (not (session?))) (+ longest-drag 5000))
   (define lasted (exact-round (- (current-inexact-monotonic-milliseconds) began)))
   (set! over? #t)
   (kill-thread other)
