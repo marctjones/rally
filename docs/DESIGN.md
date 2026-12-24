@@ -1150,7 +1150,8 @@ runs without a screen reader's support and `accesskit-available?` says why.
 - Property tests (rackcheck) for layout invariants, item-source changes and, from C2, `dock-apply`.
 - Budgets: the owner's typing gate is about 16 ms from keystroke to screen for small and normal documents; huge
   files are best effort. A 100,000-row list scrolls within 8 ms a frame with memory proportional to the viewport.
-  `tools/editor-bench.rkt` checks the typing gate in the demo editor on any host.
+  `tools/editor-bench.rkt` checks the typing gate on any host, in the demo editor and in a rich text of 100,000 words with a table of
+  500 rows (#406).
   `tools/host-bench.rkt` and `tools/host-frame-bench.rkt` measure frames per host, `tools/avalonia-bench` has the first one's
   window in Avalonia, `docs/BENCHMARKS.md` has what was measured, and `tools/engine-bench.rkt`
   counts the engine's work headless (layout hooks run, elements painted) and times it. Each performance change in
@@ -1429,7 +1430,8 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   stands for. An image is named by its `#:description`; `""` leaves out one that only decorates. A node keeps its id
   while edits move it. Line prefixes and the gutter are not told.
 - `demo/editor.rkt` (#125) is an application on Rally alone: a dock of text views, actions, a menu bar, folding and
-  search. `tools/editor-bench.rkt` types into its whole window and fails when a median key is over 16 ms. On the owner's
+  search. `tools/editor-bench.rkt` types into its whole window and fails when a median key is over 16 ms. It also sends keys through
+  the host's loop, and tells the program's work from the wait for the frame (#406); that has not been run yet. On the owner's
   Mac, in a Cocoa window of 1000 by 700 at scale 2, from the key to the frame handed to the window system: 3 ms in a
   page of prose and in 60,000 lines, 6 ms with the text shown twice, 7 ms with 1,000 styled ranges in view, 9 ms in one
   line of 100,000 characters (medians, 2026-12-21). GTK and Windows are still to be run.
