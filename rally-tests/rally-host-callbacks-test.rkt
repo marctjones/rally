@@ -5,7 +5,7 @@
 ;; memory, and the OS then writes over whatever is there by then (rally #207). Reads the sources, so it
 ;; runs on every platform.
 (require rackunit racket/file racket/path racket/runtime-path racket/string)
-(define-runtime-path host-dir "../host")
+(define-runtime-path host-dir "../rally/private/host")
 (define host (simple-form-path host-dir))
 
 (define raw

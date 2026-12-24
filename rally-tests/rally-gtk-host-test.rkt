@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The GTK 4 host (Linux; rally #53): a Rally window on GTK 4 with no racket/gui. GTK 4 and
-;; racket/gui's GTK 3 cannot share a process, and `raco test tests` runs every file in one, so on
+;; racket/gui's GTK 3 cannot share a process, and `raco test rally-tests` runs every file in one, so on
 ;; Linux with a display this runs linux/gtk-host-checks.rkt in a child process; elsewhere it checks
 ;; nothing. The child skips what its machine cannot do (see that file). linux/gtk-menu-bar-checks.rkt
 ;; drives the drawn menu bar (rally #37) the same way, through windows/window.rkt with RALLY_HOST=gtk.

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The Cocoa host (macOS; rally #52): a Rally window on AppKit with no racket/gui. AppKit and
-;; racket/gui cannot share a process, and `raco test tests` runs every file in one, so on macOS this
+;; racket/gui cannot share a process, and `raco test rally-tests` runs every file in one, so on macOS this
 ;; runs the files of checks in macos/, each in a child process with RALLY_HOST=cocoa; elsewhere it checks
 ;; nothing. It needs RALLY_ON_SCREEN=1, or RALLY_HIDDEN=1, with which its windows are not seen (on-screen.rkt).
 (require rackunit racket/system racket/runtime-path compiler/find-exe "on-screen.rkt")

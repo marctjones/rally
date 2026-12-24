@@ -1,6 +1,6 @@
 #lang racket/base
 ;; windows/window.rkt's headless host (RALLY_HOST=headless): the host is chosen when windows/window.rkt
-;; is instantiated, and `raco test tests` runs every file in one process on the gui host, so the
+;; is instantiated, and `raco test rally-tests` runs every file in one process on the gui host, so the
 ;; checks run in a child process of their own.
 (require rackunit racket/system racket/runtime-path compiler/find-exe)
 (define-runtime-path checks "headless/host-window-checks.rkt")

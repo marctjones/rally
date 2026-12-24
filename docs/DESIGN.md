@@ -977,7 +977,7 @@ OS. `host/headless.rkt` is the older offscreen host for tests of one tree. Host 
 in child processes from `rally-tests/macos/`, `rally-tests/linux/`, `rally-tests/windows/` and `rally-tests/headless/`.
 
 On a Mac whatever opens a window (the Cocoa checks, the packaged program, the benches) is skipped, and says so, unless a setting
-asks for it (`rally-tests/on-screen.rkt`), so `raco test tests` opens none (#309). `RALLY_ON_SCREEN=1` runs it all as it is.
+asks for it (`rally-tests/on-screen.rkt`), so `raco test rally-tests` opens none (#309). `RALLY_ON_SCREEN=1` runs it all as it is.
 `RALLY_HIDDEN=1` runs it, or a demo, with nothing to see: windows, popups, sheets and alerts are on their display with all that
 gives them (a display link, a scale, a work area), but transparent and open to the pointer beneath. It includes
 `RALLY_NO_ACTIVATE=1`, which only leaves the keyboard alone. What may show all the same is in
@@ -1164,7 +1164,7 @@ runs without a screen reader's support and `accesskit-available?` says why.
   (`rally/scribblings/program.rkt`), and `rally-tests/rally-tutorial-test.rkt` uses each as a person would. The recipes are examples that run when
   the manual is made. The programs name modules by relative path, and the one function `shown-path` writes them as a reader requires
   them, so moving a module (#29) changes its path in the programs and nothing in the prose.
-- Everything runs headless; CI and agents never need a window. `raco test tests` (Linux: `xvfb-run -a raco test
+- Everything runs headless; CI and agents never need a window. `raco test rally-tests` (Linux: `xvfb-run -a raco test
   tests`). The full suite runs on the owner's laptop against `develop`, or on GitHub's machines.
   GitHub's build service is used for two things only (Marc, 2026-12-23): release builds, and tests on macOS, Linux and
   Windows when Marc asks for them, real windows and all, since nobody sits at those screens. A tag `try-all-N` starts them, and
