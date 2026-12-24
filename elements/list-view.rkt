@@ -1458,7 +1458,7 @@
   ;; 'select takes a row's key, so a row that is not in view can be chosen and shown
   #:semantics (lambda (el)
                 (semantics #:role (list-view-role el)
-                           #:states (append (if (many? el) '(multi-selectable) '())
+                           #:states (append (if (many? el) '(multiselectable) '())
                                             (if (rows-arriving? (list-view-rows el)) '(busy) '()))
                            #:actions (hasheq 'select (lambda (key) (list-view-select! el key)))))
   ;; a list of several takes Select All from a menu, as it takes the shortcut
