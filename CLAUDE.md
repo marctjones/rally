@@ -33,7 +33,9 @@ but a public name changes only to fix a real problem, with a line in `docs/MIGRA
 
 - Open pull requests, or wait for or start GitHub CI. The exception is releases: `.github/workflows/libraries.yml`
   builds and checks what gets released, on macOS, Linux and Windows (Marc, 2026-12-22); and tests, when Marc asks for them:
-  a tag `try-all-N` runs them on all three, `try-macos-N`, `try-linux-N` or `try-windows-N` on one (Marc, 2026-12-23).
+  a tag `try-all-N` runs them on all three, `try-macos-N`, `try-linux-N` or `try-windows-N` on one (Marc, 2026-12-23);
+  and measuring how fast typing is, only when Marc asks for a measurement: a tag `bench-all-N`, `bench-linux-N` or
+  `bench-windows-N` (Marc, 2026-12-24).
   Never make anything run on every push.
 - Require `racket/gui`.
 - Leave files behind: a test that makes temporary files requires `tests/temp.rkt` first.
