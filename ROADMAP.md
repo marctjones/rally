@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes after 0.12, in order; 0.13 is next. Marc Jones chooses what each release holds; this order is of 24 December 2026,
+What comes after 0.13, in order; 0.14 is next. Marc Jones chooses what each release holds; this order is of 24 December 2026,
 after a review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -19,7 +19,6 @@ The numbers only go on with the count.
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.13](https://github.com/marctjones/rally/milestone/42) | Faster and lighter: the measured causes | Nothing |
 | [0.14](https://github.com/marctjones/rally/milestone/43) | New paths: the package layout | Module paths, once |
 | [0.15](https://github.com/marctjones/rally/milestone/44) | Code moved inside, with no change in behaviour | Nothing |
 | [0.16](https://github.com/marctjones/rally/milestone/40) | Views from code a program did not write | The invoker, `element-owner` |
@@ -35,14 +34,6 @@ The numbers only go on with the count.
 ## 0.12: dependable (released)
 
 Saved work survives a power cut, known faults are gone, and the tests can be trusted. [CHANGELOG.md](CHANGELOG.md) has it all.
-
-## 0.13: faster and lighter
-
-The measurements are made (#429). The work goes where they found the cost: a keyed list of 10,000 rows that takes 0.3 to
-0.6 s to change (#448), a faster start (#431), a view's description loaded without the drawing library (#428), and the
-memory of a window at rest, most of which is Racket's heap (#450). The last begins with finding out what that memory is.
-
-It comes before the code moves, so that speed is measured on code that has not just moved.
 
 ## 0.14: new paths
 
