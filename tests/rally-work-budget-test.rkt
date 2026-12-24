@@ -88,28 +88,27 @@
   (native-window-render! nw)
   (check-eq? (presented) bm "the same size, the same frame"))
 
-;; Rows of a keyed list that move, all but the first few past the edge of what holds them. Eight times the rows are to take about
-;; eight times the work, and rows times rows would be sixty-four (rally #448). The processor's time is counted too, since the
-;; check of a contract may take it and allocate nothing: it is far from either figure, so a busy machine changes nothing.
+;; Rows of a keyed list that move, all but the first few past the edge of what holds them. The same number of rows moves in forty
+;; changes of 1,000 as in five of 8,000, which are to take about as much, and with rows times rows eight times as much (rally #448).
+;; The processor's time is counted too, since the check of a contract may take it and allocate nothing. Each is over a tenth of a
+;; second, which the clocks of all systems can tell, and what else the machine does falls on both.
 (test-case "one row put first in a keyed list costs as much for each row, however many there are"
-  (define (cost n shadow)
+  (define (cost n changes shadow)
     (define items (signal (range n)))
     (define p (column))
     (keyed-children! p items #:key values #:make (lambda (_i) (row (canvas #f #:width 2 #:height 2) #:shadow shadow)))
     (define hl (make-headless p #:width 400 #:height 400 #:theme light-theme))
-    (define used
-      (for/list ([i 5])
-        (collect-garbage)
-        (define bytes (current-memory-use 'cumulative)) (define ms (current-process-milliseconds)) (define gc (current-gc-milliseconds))
-        (signal-update! items (lambda (l) (cons (- -1 i) l)))
-        (headless-frame! hl)
-        (cons (- (current-memory-use 'cumulative) bytes) (- (current-process-milliseconds) ms (- (current-gc-milliseconds) gc)))))
-    (values (apply min (map car used)) (apply min (map cdr used))))
+    (collect-garbage)
+    (define bytes (current-memory-use 'cumulative)) (define ms (current-process-milliseconds)) (define gc (current-gc-milliseconds))
+    (for ([i changes])
+      (signal-update! items (lambda (l) (cons (- -1 i) l)))
+      (headless-frame! hl))
+    (values (- (current-memory-use 'cumulative) bytes) (- (current-process-milliseconds) ms (- (current-gc-milliseconds) gc))))
   (for ([shadow (in-list '(#f shadow-card))])
-    (define-values (bytes ms) (cost 1000 shadow))
-    (define-values (more-bytes more-ms) (cost 8000 shadow))
-    (define (check-grows what a b)
+    (define-values (bytes ms) (cost 1000 40 shadow))
+    (define-values (more-bytes more-ms) (cost 8000 5 shadow))
+    (define (check-alike what a b)
       (when (getenv "RALLY_BUDGETS") (printf "a row put first, ~a, shadow ~a: ~a and ~a\n" what shadow a b))
-      (check-true (< b (* 24 a)) (format "~a, shadow ~a: ~a for 1,000 rows and ~a for 8,000" what shadow a b)))
-    (check-grows "bytes" bytes more-bytes)
-    (check-grows "ms" (max 1 ms) more-ms)))
+      (check-true (< b (* 4 a)) (format "~a, shadow ~a: ~a in lists of 1,000 rows and ~a in lists of 8,000" what shadow a b)))
+    (check-alike "bytes" bytes more-bytes)
+    (check-alike "ms" ms more-ms)))
