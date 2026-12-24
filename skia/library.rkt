@@ -24,7 +24,7 @@
       (and (path? here) (let-values ([(folder name dir?) (split-path here)]) (file-exists? (build-path folder file)))))
     (if (or running? (there?)) (list file) '())))
 ;; installed by a package, under the name of its set (tools/native-packages.rkt)
-(define-runtime-path installed (list 'so (if (eq? (system-type 'os) 'windows) "rally_skia-9" "librally_skia-9")))
+(define-runtime-path installed (list 'so (if (eq? (system-type 'os) 'windows) "rally_skia-10" "librally_skia-10")))
 (define given (getenv "RALLY_SKIA_LIB"))
 (define lib (for/or ([l (in-list (if given (list given) (list (car built) installed)))]) (ffi-lib l #:fail (lambda () #f))))
 

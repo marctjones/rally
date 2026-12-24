@@ -9,7 +9,9 @@
 - `word-completions` no longer offers the end of a word that has a letter such as é or 中 in front of it, as "printer" for "éprinter" (#447).
 - `rally/platform/disk` and `rally/platform/recovery` are new modules of `rally-platform` (#442, #415).
 
-The native libraries are those of 0.11. A working copy that has built its own keeps them.
+- On Windows and Linux colours that let the ground through are stronger, as they are on macOS and as they are written. Tests that compare pixels
+  change there, and a program that made up for it with a stronger colour takes the one it wants.
+- Rally needs the native libraries of 0.12. A working copy that has built its own builds it again: `cargo build --release --locked` in `native/rally-skia`.
 
 # From 0.10 to 0.11
 

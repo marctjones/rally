@@ -23,7 +23,7 @@ permissions:
 
 env:
   RACKET_VERSION: '9.3'
-  SET: '9'   # the number in the packages' names: tools/native-packages.rkt
+  SET: '10'   # the number in the packages' names: tools/native-packages.rkt
   SQLITE_ZIP: https://www.sqlite.org/2025/sqlite-amalgamation-3500200.zip   # the tool checks sqlite3.c's SHA-256
   RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'rally-native-') && github.ref_name || inputs.release }}
 

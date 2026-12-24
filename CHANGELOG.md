@@ -10,7 +10,8 @@ On `develop`, for the next version.
 ## 0.12, beta (24 December 2026)
 
 Dependable: saved work survives a power cut, known faults are gone, and the tests can be trusted. A program written for 0.11 has to
-change nothing, unless it looks for the old spelling of one state: [MIGRATION.md](docs/MIGRATION.md) has it. The libraries that Rally loads are those of 0.11.
+change nothing, unless it looks for the old spelling of one state: [MIGRATION.md](docs/MIGRATION.md) has it. Rally needs new
+libraries, which an install or update brings.
 
 **No lost work**
 
@@ -58,7 +59,8 @@ change nothing, unless it looks for the old spelling of one state: [MIGRATION.md
 
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.12"`. To go to it from 0.11:
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.12"`. The libraries are those of
-[rally-native-0.11](https://github.com/marctjones/rally/releases/tag/rally-native-0.11).
+[rally-native-0.12](https://github.com/marctjones/rally/releases/tag/rally-native-0.12). A working copy that has built its own builds it again:
+`cargo build --release --locked` in `native/rally-skia`.
 
 What is run on the commit before it is tagged:
 

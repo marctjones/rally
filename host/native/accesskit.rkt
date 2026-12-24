@@ -67,7 +67,7 @@
            (let-values ([(folder name dir?) (split-path here)]) (file-exists? (build-path folder file)))))
     (if (or running? (built?)) (list file) '())))
 (define-runtime-path installed-lib
-  (list 'so (if (eq? (system-type 'os) 'windows) "rally_accesskit-9" "librally_accesskit-9")))
+  (list 'so (if (eq? (system-type 'os) 'windows) "rally_accesskit-10" "librally_accesskit-10")))
 (define lib
   (let ([given (getenv "RALLY_ACCESSKIT_LIB")])
     (for/or ([l (in-list (if given (list given) (list (car lib-files) installed-lib)))])
