@@ -87,10 +87,14 @@
               (page name (title-of p) modules p '())))))
 (define most-sections 12)   ; in a page about a module
 
-;; A page for what is said before a part's first section, and one for each of its sections
+;; A page for what is said before a part's first section, and one for each of its sections. A section of rally's called Text
+;; is rally-text-section, since rally-text is the page of the module rally/text.
 (define (manual-page name p [modules '()])
   (page name (title-of p) modules (without-parts p)
-        (for/list ([q (in-list (sections-of p))]) (page (string-append name "-" (slug (title-of q))) (title-of q) '() q '()))))
+        (for/list ([q (in-list (sections-of p))]) (page (section-name name (title-of q)) (title-of q) '() q '()))))
+(define (section-name name title)
+  (define s (string-append name "-" (slug title)))
+  (if (member s (map (lambda (f) (slug (symbol->string (car f)))) facades)) (string-append s "-section") s))
 (define (without-parts p) (struct-copy part p [parts '()]))
 (define (title-of p) (content->string (or (part-title-content p) '())))
 
