@@ -38,7 +38,7 @@
  (only-in "elements/split-pane.rkt" split-pane split-pane-position split-pane-type split-pane?)
  (only-in "elements/stepper.rkt" stepper stepper-style-names stepper-type stepper?)
  (only-in "elements/text-field.rkt" invalid invalid-message invalid? parse-with set-text-field-value! text-field text-field-check! text-field-enter-value! text-field-pending? text-field-problem text-field-reset! text-field-select-all! text-field-style-names text-field-text text-field-type text-field-value text-field?)
- (only-in "grid-source.rkt" cell-edit cell-edit-range cell-edit-text cell-edit? cell-selection cell-style cell-style-fill cell-style-text cell-style-vertical-align cell-style-wrap? cell-style? column-letters grid-range grid-range-bottom grid-range-cells grid-range-contains? grid-range-count grid-range-left grid-range-right grid-range-top grid-range? grid-selection grid-selection-clamp grid-selection-column grid-selection-contains? grid-selection-end-column grid-selection-end-row grid-selection-range grid-selection-row grid-selection-single? grid-selection? grid-source grid-source-align grid-source-cell grid-source-cell-kind grid-source-cell-style grid-source-column-label grid-source-columns grid-source-edit-cells grid-source-editable? grid-source-loading? grid-source-merged-at grid-source-merges grid-source-merges? grid-source-presents grid-source-revision grid-source-row-label grid-source-rows grid-source-whole-range grid-source? items-grid-source vector-grid-source)
+ (only-in "grid-source.rkt" cell-edit cell-edit-range cell-edit-text cell-edit? cell-selection cell-style cell-style-fill cell-style-text cell-style-vertical-align cell-style-wrap? cell-style? column-letters grid-range grid-range-bottom grid-range-cells grid-range-contains? grid-range-count grid-range-left grid-range-right grid-range-top grid-range? grid-selection grid-selection-clamp grid-selection-column grid-selection-contains? grid-selection-end-column grid-selection-end-row grid-selection-range grid-selection-row grid-selection-single? grid-selection? grid-source grid-source-align grid-source-cell grid-source-cell-edit-text grid-source-cell-kind grid-source-cell-style grid-source-column-label grid-source-columns grid-source-edit-cells grid-source-editable? grid-source-loading? grid-source-merged-at grid-source-merges grid-source-merges? grid-source-presents grid-source-revision grid-source-row-label grid-source-rows grid-source-whole-range grid-source? items-grid-source vector-grid-source)
  (only-in "host/app-progress.rkt" set-app-progress!)
  (only-in "host/application.rkt" application-id application-name application? current-application forget-recent-files! note-recent-file! quit-application! recent-files recent-files-menu run-application)
  (only-in "host/document-set.rkt" document-set document-set-action document-set-close! document-set-front document-set-ids document-set-leave! document-set-menu document-set-new! document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? open-document-set-window)
@@ -347,6 +347,7 @@
  grid-source
  grid-source-align
  grid-source-cell
+ grid-source-cell-edit-text
  grid-source-cell-kind
  grid-source-cell-style
  grid-source-column-label
