@@ -4,7 +4,7 @@
 (require rackunit "pixels.rkt" racket/list racket/math
          "../color.rkt" "../paint.rkt" "../effect.rkt" "../motion.rkt" "../geom.rkt" "../theme.rkt" "../style.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording)
          "../private/display-difference.rkt" "../private/element.rkt" "../layout.rkt" "../root.rkt"
-         (only-in "../controls/base.rkt" element-look) "../elements/button.rkt" "../elements/scroll-area.rkt" "../elements/text.rkt" "../elements/popup.rkt" "../elements/text-field.rkt" "../controls/text-area.rkt" "../theme/default.rkt" "../host/headless.rkt")
+         "../elements/button.rkt" "../elements/scroll-area.rkt" "../elements/text.rkt" "../elements/popup.rkt" "../elements/text-field.rkt" "../controls/text-area.rkt" "../theme/default.rkt" "../host/headless.rkt")
 
 (define black (parse-color "black"))
 (define (alpha-of c) (rgba-alpha c))
@@ -332,10 +332,14 @@
 
 ;; ---- a focus ring past the edge of what clips (#319) ----------------------------------------------------
 
+;; The ring in a colour that nothing else has: the theme's own may be that of a text or of a box's edge.
+(define ring (parse-color "#ff00ff"))
+(define ring-theme
+  (for/fold ([t light-theme]) ([type (in-list '(button text-view text-field))])
+    (theme-refine t type (element-style [focus ring focus-inner #f]))))
 (define (ring-at? hl x y)
   (define bm (headless-picture hl)) (define px (make-bytes 4))
   (get-argb-pixels bm (inexact->exact (floor x)) (inexact->exact (floor y)) 1 1 px)
-  (define ring (parse-color (theme-value light-theme (hash-ref (element-look (root-focused (headless-root hl))) 'focus))))
   (equal? (subbytes px 1) (bytes (rgba-red ring) (rgba-green ring) (rgba-blue ring))))
 (define (middle el) (define b (element-absolute-bounds el)) (values b (+ (rect-x b) (/ (rect-w b) 2)) (+ (rect-y b) (/ (rect-h b) 2))))
 
@@ -343,7 +347,7 @@
   (define buttons (for/list ([i 8]) (button (format "Button ~a" i))))
   (define inner (scroll-area #:height 70 (apply column #:align 'stretch buttons)))
   (define outer (scroll-area #:width 160 #:height 110 (column #:align 'stretch inner (text "below"))))
-  (define hl (make-headless (column #:padding 20 #:align 'start outer) #:width 220 #:height 160 #:theme light-theme))
+  (define hl (make-headless (column #:padding 20 #:align 'start outer) #:width 220 #:height 160 #:theme ring-theme))
   (headless-frame! hl)
   (define first-button (car buttons))
   (root-focus! (headless-root hl) first-button)
@@ -386,7 +390,7 @@
 
 (test-case "a text area's box and text line up with a text field's, and its ring is outside (#332)"
   (define field (text-field "Line")) (define area (text-area "Line" #:lines 2))
-  (define hl (make-headless (column #:padding 20 #:gap 20 #:align 'stretch field area) #:width 220 #:height 160 #:theme light-theme))
+  (define hl (make-headless (column #:padding 20 #:gap 20 #:align 'stretch field area) #:width 220 #:height 160 #:theme ring-theme))
   (check-whole hl)
   ;; the columns from the element's left where the rows of one line, without the box's top and bottom, have something drawn
   (define (columns el)
