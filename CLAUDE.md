@@ -10,7 +10,8 @@ but a public name changes only to fix a real problem, with a line in `docs/MIGRA
   The layers are in `docs/DESIGN.md` and `rally-tests/rally-layering-test.rkt`; a new module goes into the folder of its layer.
   A new public name goes into `rally-tools/surface.rktd`, and then `racket rally-tools/surface.rkt facades`.
 - `rally-text/` is the text model (racket/base only). `rally/platform/` has the OS services.
-- Racket 9.3 is installed. Never build or install Racket.
+- Racket 9.3 is installed on Marc's Mac. Never build or install Racket there. A cloud machine may install the official 9.3 from
+  racket-lang.org, to compile Rally and run its tests there (Marc, 2026-12-24).
 
 ## How work is done
 
