@@ -618,9 +618,9 @@
   (rect-translate filtered (car (effect-offset fx)) (cdr (effect-offset fx))))
 ;; The elements on screen that lie past the edge of the one they are in, where that is el or in el; el #f: all of them.
 (define (overflow-in r el)
-  (for*/list ([p+kids (in-list (overflowing-elements))]
+  (for*/list ([p+kids (in-list (overflowing-elements el))]
               [p (in-value (car p+kids))]
-              #:when (and (or (not el) (eq? p el) (memq el (element-ancestors p))) (still-in r p) (element-shown? p))
+              #:when (and (still-in r p) (element-shown? p))
               [k (in-list (cdr p+kids))] #:when (and (eq? (element-parent k) p) (element-visible? k)))
     k))
 ;; All that el and what is in it show, in the coordinates of its parent.
@@ -634,11 +634,8 @@
   (define own
     (for/fold ([box (rect-with (element-bounds el) (own-cover r el))]) ([k (in-list (overflow-in r el))])
       (rect-with box (carried r k (element-bounds k) el))))
-  ;; many have effects when a list's rows move, each with little in it: then what is in el is gone through instead
-  (if (< (hash-count effects) 64)
-      (for/fold ([box own]) ([(e fx) (in-hash effects)] #:when (and (spills? fx) (memq el (element-ancestors e)))) (with-cover box e fx))
-      (for*/fold ([box own]) ([e (in-list (element-descendants el))] [fx (in-value (hash-ref effects e #f))] #:when (and fx (spills? fx)))
-        (with-cover box e fx))))
+  (for/fold ([box own]) ([e+fx (in-list (entries-within effects el))] #:when (and (not (eq? (car e+fx) el)) (spills? (cdr e+fx))))
+    (with-cover box (car e+fx) (cdr e+fx))))
 ;; A box in the coordinates of e's parent, before e's filters, as it shows in those of top's parent, before top's: through the
 ;; filters on the way and cut by what clips there. top #f: all the way to the surface.
 (define (carried r e q top)
@@ -782,8 +779,8 @@
     (call-with-theme (element-theme el) paint!)))
 ;; Damages what el and the elements in it show outside their bounds.
 (define (note-effects! r el)
-  (for ([(e fx) (in-hash (root-effects r))] #:when (spills? fx))
-    (when (or (eq? e el) (memq el (element-ancestors e))) (add-damage! r (effect-ink r e)))))
+  (for ([e+fx (in-list (entries-within (root-effects r) el))] #:when (spills? (cdr e+fx)))
+    (add-damage! r (effect-ink r (car e+fx)))))
 ;; Lets go of what left the tree; it is noted anew if it comes back.
 (define (drop-effects! r)
   (for ([el (in-list (hash-keys (root-effects r)))] #:unless (still-in r el))

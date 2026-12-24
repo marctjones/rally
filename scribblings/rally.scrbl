@@ -6281,8 +6281,8 @@ and 1.}
 counts what a frame does.}
 @defproc[(natural-size [el element?]) size?]{@racket[intrinsic-size] as if @racket[el] were visible: for a container that hides
 a child it has no room for, and has to know when there is room again.}
-@defproc[(overflowing-elements) (listof (cons/c element? (listof element?)))]{The elements of every tree that have children past
-their edge, each with those children. One whose type always cuts its children off is not among them.}
+@defproc[(overflowing-elements [el (or/c #f element?) #f]) list?]{The elements of every tree that have children past
+their edge, each in a pair with the list of those children: with @racket[el], only it and what is in it. One whose type always cuts its children off is not among them.}
 
 @subsection{@racketidfont{rally/menu-bar}: what is not public}
 @defmodule[rally/menu-bar]

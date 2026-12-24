@@ -11,7 +11,8 @@
          "../geom.rkt" "../private/element.rkt" "../layout.rkt" "../root.rkt" "../item-source.rkt" "../text-view-state.rkt" "../theme/default.rkt"
          "../controls/simple.rkt" "../elements/text.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/list-view.rkt"
          "../host/headless.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt" (only-in "../private/kept-look.rkt" looks-made)
-         (only-in "../color.rkt" rgba) (only-in "../gfx.rkt" fill-rect! fill-rounded-rect!))
+         (only-in "../color.rkt" rgba) (only-in "../gfx.rkt" fill-rect! fill-rounded-rect!)
+         (only-in "../elements/image.rkt" canvas) (only-in "../signal.rkt" signal signal-update!) (only-in "../view.rkt" keyed-children!))
 
 (define (a-field i) (text-field #:value (format "value ~a" i) #:width 260))
 (define (a-list n) (list-view #:source (list-source (for/list ([i n]) (format "Row ~a: some text in a list" i))) #:grow 1))
@@ -86,3 +87,29 @@
   (define frames (length (ctl 'presents h)))
   (native-window-render! nw)
   (check-eq? (presented) bm "the same size, the same frame"))
+
+;; Rows of a keyed list that move, all but the first few past the edge of what holds them. Eight times the rows are to take about
+;; eight times the work, and rows times rows would be sixty-four (rally #448). The processor's time is counted too, since the
+;; check of a contract may take it and allocate nothing: it is far from either figure, so a busy machine changes nothing.
+(test-case "one row put first in a keyed list costs as much for each row, however many there are"
+  (define (cost n shadow)
+    (define items (signal (range n)))
+    (define p (column))
+    (keyed-children! p items #:key values #:make (lambda (_i) (row (canvas #f #:width 2 #:height 2) #:shadow shadow)))
+    (define hl (make-headless p #:width 400 #:height 400 #:theme light-theme))
+    (define used
+      (for/list ([i 5])
+        (collect-garbage)
+        (define bytes (current-memory-use 'cumulative)) (define ms (current-process-milliseconds)) (define gc (current-gc-milliseconds))
+        (signal-update! items (lambda (l) (cons (- -1 i) l)))
+        (headless-frame! hl)
+        (cons (- (current-memory-use 'cumulative) bytes) (- (current-process-milliseconds) ms (- (current-gc-milliseconds) gc)))))
+    (values (apply min (map car used)) (apply min (map cdr used))))
+  (for ([shadow (in-list '(#f shadow-card))])
+    (define-values (bytes ms) (cost 1000 shadow))
+    (define-values (more-bytes more-ms) (cost 8000 shadow))
+    (define (check-grows what a b)
+      (when (getenv "RALLY_BUDGETS") (printf "a row put first, ~a, shadow ~a: ~a and ~a\n" what shadow a b))
+      (check-true (< b (* 24 a)) (format "~a, shadow ~a: ~a for 1,000 rows and ~a for 8,000" what shadow a b)))
+    (check-grows "bytes" bytes more-bytes)
+    (check-grows "ms" (max 1 ms) more-ms)))

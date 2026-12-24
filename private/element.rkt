@@ -96,7 +96,7 @@
          type-property type-properties element-is?
          property set-property! clear-property! property-source watch-properties!
          append-child! insert-child! remove-child! set-children! replace-children! element-ancestors element-root
-         element-absolute-bounds element-descendants
+         element-absolute-bounds element-descendants entries-within
          add-state! remove-state! has-state? set-state! claim-press!
          invalidate! invalidate-subtree! clear-flag! flag?
          element-painted set-element-painted! (struct-out painted) painted-ops mark-repaint! damage!
@@ -735,6 +735,18 @@
   (let walk ([kids (element-children el)] [after '()])
     (for/foldr ([acc after]) ([k (in-list kids)])
       (cons k (walk (element-children k) acc)))))
+;; Of table, whose keys are elements, the entries (cons element value) of el and of what is in el; el #f: all of them. A frame asks
+;; for each element that moves, so what it costs must not grow with a table that every row of a list is in (rally #448):
+;; a small table is gone through, and in a large one the elements of el are looked up.
+(define (entries-within table el)
+  (define (entry e) (let ([v (hash-ref table e none)]) (if (eq? v none) '() (list (cons e v)))))
+  (cond
+    [(hash-empty? table) '()]
+    [(not el) (hash->list table)]
+    [(null? (element-children el)) (entry el)]
+    [(< (hash-count table) 64)
+     (filter (lambda (e+v) (or (eq? (car e+v) el) (memq el (element-ancestors (car e+v))))) (hash->list table))]
+    [else (append* (entry el) (map entry (element-descendants el)))]))
 (define (element-absolute-bounds el)
   (define b (element-bounds el))
   (let climb ([a (element-parent el)] [x (rect-x b)] [y (rect-y b)])

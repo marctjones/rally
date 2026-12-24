@@ -9,7 +9,7 @@
 ;;   (relayout! el) -> boolean         a relayout boundary laid out again in place (root.rkt's frame)
 ;;   (intrinsic-size el) -> size       cached until el's size may have changed
 ;;   (min-content-width el) -> w or #f  how narrow el can be, when it can be narrower than that
-;;   (overflowing-elements)            of every tree: each with the children its layout put past its edge
+;;   (overflowing-elements [el])       of every tree, or of el and what is in it: each with the children its layout put past its edge
 ;;
 ;; Height for a width is what layout-child! answers under a bounded width. A parent that would hand
 ;; out more than it has (a row whose children do not fit, a grid's auto columns) takes width back from
@@ -25,7 +25,9 @@
          (contract-out
           [layout-child! (-> element? constraints? size?)]
           [layouts-run (-> exact-nonnegative-integer?)]
-          [overflowing-elements (-> (listof (cons/c element? (listof element?))))]
+          ;; pairs of an element and a list of elements, which the contract does not go through: a frame asks for each element
+          ;; that moves, and there may be as many past the edge (rally #448)
+          [overflowing-elements (->* () ((or/c #f element?)) list?)]
           [place-child! (-> element? real? real? any)]
           [relayout! (-> element? boolean?)]
           [intrinsic-size (-> element? size?)]
@@ -88,7 +90,7 @@
 ;; The elements that have children past their edge, with those children: a frame looks for these, since what an element that
 ;; does not clip shows is otherwise reckoned from its bounds (root.rkt). A type that always cuts its children off has none.
 (define overflowing (make-ephemeron-hasheq))
-(define (overflowing-elements) (if (hash-empty? overflowing) '() (hash->list overflowing)))
+(define (overflowing-elements [el #f]) (entries-within overflowing el))
 (define (note-overflow! el s)
   (define type (element-type el))
   (define past

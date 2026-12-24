@@ -158,6 +158,7 @@
 
 (define (ensure-started! b)
   (unless (hash-ref started b #f)
+    (void (current-drawing-backend))     ; raises, with the reason, where nothing can be drawn
     ((backend-start! b))
     (hash-set! started b #t)
     (signal-set! (look-signal b) ((backend-appearance b)))

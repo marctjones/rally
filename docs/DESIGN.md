@@ -506,7 +506,8 @@ nothing: each is kept as an operation of a display list, plain data. One value, 
 (`private/drawing-backend.rkt`), does everything a rasteriser does: it shapes text, lays a list on a frame, reads and writes
 pictures, and writes a PDF. `private/current-backend.rkt` has the one in use, Skia's (`skia/`), which turns a list into numbers for a library of
 Rally's own (`native/rally-skia`), which draws on the processor or on the Mac's GPU. Without the
-library nothing can be drawn, and requiring Rally raises an error that says so. Each element has a display list (#134): the root runs an element's painter on a
+library nothing can be drawn, and requiring Rally raises an error that says so. It is opened when it is first asked for, so
+`rally/describe`, and a module that compiles with it, need none (#428). Each element has a display list (#134): the root runs an element's painter on a
 `gfx`, keeps what it drew on the element, and replays it for as long as the element is clean, so damage
 that passes over an unchanged element runs none of its code. A painter runs again when its element was marked for
 paint, when its layout ran, or when an ancestor's painter ran after its own, since an element may draw by what is
