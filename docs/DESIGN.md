@@ -1118,8 +1118,8 @@ only foreign calls and posts a message at its end (`host/win32/dialogs.rkt`). It
 `host/win32/com.rkt`: `ffi/unsafe/com` keeps objects with custodians, which such a thread has not. Objects that
 Racket makes itself, such as a window's `IDropTarget`, come from `host/win32/com-object.rkt`, and live on the thread that has the windows.
 
-Known gaps: the Windows loops, dialogs and pacing above have not run on a Windows machine since they
-were rewritten (#54).
+Known gap: the Windows loops, dialogs and pacing above run in the checks on GitHub's Windows machines. A person has not used
+them at a real Windows PC, and Rackmac's own windows have not run on this host (#54).
 
 **Planned** (13.5 for services): each optional service of a host is a value the host has or lacks
 (#38) in place of new fields on the positional struct.
@@ -1340,7 +1340,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 - **Paragraphs' attributes** (#363) are shown as the look of a line: `paragraph-source` in `text-decoration.rkt` is the one place
   that says how. Their numbers are logical pixels, as a font's size is. Indents and prefixes are on the side the line starts
   on, which in wrapped text read from the right is the right (#418). `'list-level` shows a bullet; numbers are not counted.
-- **Tables** (#363; built, not tested yet). A row of the flow is what stands below another; a line is where letters, the caret and a selection
+- **Tables** (#363). A row of the flow is what stands below another; a line is where letters, the caret and a selection
   are. In a text without tables they are the same. A table's row holds lines at places of their own (`flow-place`: the row, the
   line, x and y in the row), so what is about letters asks for places and what scrolls asks for rows.
   - A cell is a flow by itself over the same text, limited to the cell's characters, with the same cache. So wrapping, folds,
@@ -1771,14 +1771,16 @@ Change first what is expensive to change later.
 | 0.9 | Every native library ships built, so an install needs no compiler; the manual is published; opened files and the disk image work on the Mac; a tag runs the tests on macOS, Linux and Windows | No |
 | 0.10 | Rally better developed for someone who builds an application with it: long lists, trees and tables measured on every system, no accessibility tree on Linux and Windows until a client asks, shortcuts on every keyboard, table headings, a menu of a dock's hidden tabs, a menu bar anywhere in a window, small gaps in the public interface | Little |
 | 0.11 | What an office program needs before it is usable: rich text with tables, as part of the one text and not as a second view (#363), styled and merged grid cells and rows of different heights (#105), a text editor and a grid in views described as data (#407), paragraphs aligned and spaced (#405), typing measured on Windows and Linux and held to 16 ms (#406), the text model for a program with no window (#413), a limit on the size of an opened picture (#410), selected rows, buttons and tabs that can be told for what they are (#420) | Little; selected rows, buttons and tabs look different |
-| 0.12 | A program that takes views from code it did not write: such a view cannot reach the rest of its window (#411), and its layout or paint can be ended when it is stuck (#412). Against mistakes, not attackers. In the same release, performance: Rally faster and lighter, its parts still to be planned | To be seen in the design |
+| 0.12 | A program that takes views from code it did not write: such a view cannot reach the rest of its window (#411), and its layout or paint can be ended when it is stuck (#412). Against mistakes, not attackers. In the same release, performance: where start time, memory and idle CPU go is measured first (#429), then the graphics memory of windows nobody can see is given back (#430) and the start is made faster (#431). And seven fixes: saves that survive a power cut (#442), undo by two authors and long undo steps (#426, #427), compiling a description without Skia (#428), the look of a selected row and a focus ring (#421, #423), two tests (#408) | To be seen in the design; the invoker changes once, for #411 and #412 together |
+| 0.13 | A program worked with while it runs: a prompt inside it for its developer, under live reload, and tools for Claude Code over the door; for packaged applications, a door that their users can open, and Claude's server connecting to it (#441) | To be seen in the design |
+| 0.14 | Code and files that a program does not trust, with a security review: a child process in the system's sandbox (#414), a scripting prompt for the users of packaged applications (#443), a review of the foreign calls and the Rust libraries, and size limits for text and files (#440) | To be seen in the design |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. Marc chose 0.12's theme the same day, and on 2026-12-24 added
-performance to that release; it starts once 0.11 is tagged. After it, in a release of its own and with a security
-review, comes a child process in the system's sandbox (#414). Each is a milestone of that name, but for the last, which has none yet.
+performance and the fixes to that release, and what 0.13 and 0.14 hold. Their numbers only go on with the count. The
+[roadmap](https://claude.ai/artifact/PjBvkLX75hTktz3C7oVFMZ) has the order of work. Each is a milestone of that name.
 Rally is a beta in active development, and breaking changes are allowed. No 1.0 is planned: Marc says when. What is in no
-release is in the milestone "Rally: later", without an order: accessibility, freezing the public names (#388), the package
+release is in the milestone "Rally: later" or in none, without an order: accessibility, freezing the public names (#388), the package
 catalog, signing, and what needs a real machine or a device. No release waits for another project.
 
 Until the names are frozen, a public name changes only to fix a real problem, and each change gets a line in
@@ -1895,7 +1897,7 @@ more opaque tint. High contrast, reduced transparency, a host or backend without
 budget select the fallback, by one pure function. A tint keeps a text contrast of 4.5:1 over black and over white. Until
 a measurement at 4K holds the typing budget, the default theme uses Rally's glass only over still content.
 
-### 13.6 The door for scripts and models (#366; built, never run)
+### 13.6 The door for scripts and models (#366; built)
 
 `host/door.rkt` (public as `rally/door`) lets a program open a door: a script or a model in another process reads the
 windows' semantic trees and runs their actions. `door-link.rkt` (public as `rally/door-client`) is a client that loads
@@ -1917,4 +1919,4 @@ nothing else of Rally. The manual's chapter (`scribblings/door.scrbl`) has the f
 - **On the interface thread.** Each request runs in `call-now`, so it reads a whole tree.
 
 Not built: telling a client that something changed (it reads the tree again), keys and the pointer (only actions), and
-an adapter that offers a door to a model as tools.
+an adapter that offers a door to a model as tools. The last is planned for 0.13 (#441).
