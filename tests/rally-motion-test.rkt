@@ -323,3 +323,14 @@
     (define parts (pixels))
     (headless-paint-all! hl)
     (check-true (equal? parts (pixels)) (format "at ~a" t))))
+
+(test-case "the row that is lit is the one under the pointer all the while a list glides (#497)"
+  (define-values (l hl at) (list-window))
+  (define (lit) (hash-ref (element-data l) 'hover #f))
+  (define r (headless-root hl))
+  (root-pointer! r 'pointer-move 50 50) (at 0)
+  (define first-lit (lit))
+  (check-equal? first-lit (list-view-row-at l 50 50))
+  (root-pointer! r 'wheel 50 50 #:dy 6)
+  (for ([t '(10 40 80 120 160 200)]) (at t) (check-equal? (lit) (list-view-row-at l 50 50) (format "after ~a ms" t)))
+  (check-not-equal? (lit) first-lit))

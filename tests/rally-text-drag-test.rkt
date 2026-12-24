@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Text dragged into and out of the text field and the text view (rally #248).
 (require rackunit "pixels.rkt" racket/list
-         "../drag.rkt" "../private/element-author.rkt" "../geom.rkt" "../root.rkt" "../input.rkt" "../layout.rkt" "../signal.rkt" "../keys.rkt" "../private/test-kit.rkt"
+         "../clipboard.rkt" "../drag.rkt" "../private/element-author.rkt" "../geom.rkt" "../root.rkt" "../input.rkt" "../layout.rkt" "../signal.rkt" "../keys.rkt" "../private/test-kit.rkt"
          "../semantics.rkt" "../accessibility.rkt" racket/class "../text-lib.rkt" "../elements/text-field.rkt" "../elements/text-view.rkt" "../elements/grid-view.rkt" "../grid-source.rkt" "../controls/number-field.rkt" (only-in "../elements/image.rkt" canvas)
          "../host/headless.rkt" "../theme/default.rkt" (only-in "../look.rkt" text-size box-pad-x) (only-in "../controls/base.rkt" element-look))
 
@@ -344,3 +344,17 @@
   (mouse! hl 'pointer-up (before f 5))
   (check-equal? (text-in f) "alphaone")
   (check-equal? (edits) '()))
+
+(test-case "styled text from another application keeps its styles in a view that takes them, and is plain in one that does not (#497)"
+  (define (dropped styled? data)
+    (define el (text-view (text-document "one three") #:styled? styled? #:width 300 #:height 120))
+    (define hl (show el))
+    (define at (before el 4))
+    (check-equal? (root-drop! (headless-root hl) (car at) (cdr at) data #:actions '(copy)) 'copy)
+    (headless-paint-all! hl)
+    (list (doc el) (property-set->list (editor-state-properties (text-view-document el)))))
+  (define both (drag-data #:clip (clip (as-html "<b>two</b>") (as-text "two"))))
+  (check-equal? (dropped #t both) '("one twothree" ((4 7 bold #t))))
+  (check-equal? (dropped #f both) '("one twothree" ()))
+  (check-equal? (dropped #t (drag-data #:text "two ")) '("one two three" ()))
+  (check-equal? (dropped #t (drag-data #:clip (clip (as-html "") (as-text "two ")))) '("one two three" ()) "where the html says nothing, the text"))
