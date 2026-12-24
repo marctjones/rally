@@ -17,6 +17,7 @@
 ;;   change ms  the change and its frame: the median of 100, and the slowest
 ;;   cpu ms     of processor time for the same, all threads together
 ;; new, held, make and first are less what the same window takes with nothing in it. Times are the median of --runs.
+;; A dialog dims the whole window, which is 1600x4000 here, so its change is mostly that.
 ;; The first four hardly change from run to run. Times do, with the machine and what else it does: compare those of one quiet
 ;; machine only. A figure more than a tenth over the saved one, or a time more than a quarter, is marked with a +.
 ;;
@@ -56,7 +57,7 @@
 (struct person (name age) #:transparent)
 (define one-side (dock-layout (dock-tabs '(a b))))
 (define other-side (dock-apply one-side (dock-select-edit 'b)))
-(define ((filled color) g w h _look) (fill-rect! g 0 0 w h color))
+(define ((filled color) g w h _look) (fill-rect! g color 0 0 w h))
 
 ;; 16 pixels of a colour, a description of two texts, and two menu bars, each to be told from the other
 (define (square color) (render-picture 16 16 (lambda (g) (fill-rect! g color 0 0 16 16))))
@@ -164,9 +165,9 @@
   (for ([i warm-up]) (change! i) (frame!))
   (collect-garbage)
   (define before (allocated))
-  (define worked (current-process-milliseconds 'process))
+  (define worked (current-process-milliseconds #f))
   (define times (for/list ([i (in-range warm-up (+ warm-up steps))]) (ms (change! i) (frame!))))
-  (define cpu (- (current-process-milliseconds 'process) worked))
+  (define cpu (- (current-process-milliseconds #f) worked))
   (values times (/ (- (allocated) before) steps) (/ cpu steps)))
 
 ;; The figures, in the order they are shown, with their digits; the counted ones are what a test can hold a control to.
@@ -225,7 +226,8 @@
       (> v (+ (* 1.1 old) 0.5))
       (and (not (eq? key 'slowest)) (> v (+ (* 1.25 old) (if (memq key '(make first)) 5 0.05))))))
 
-(define (number v [digits 1] [width 10]) (~r v #:precision (list '= digits) #:min-width width))
+(define (number v [digits 1] [width 10])
+  (~a (~r (if (zero? digits) (inexact->exact (round v)) v) #:precision (if (zero? digits) 0 (list '= digits))) #:min-width width #:align 'right))
 ;; -> the figures of the controls named, which it prints
 (define (measure-controls names)
   (define saved (saved-figures))
@@ -282,7 +284,7 @@
    (cons 'tree-open
          (lambda ()
            (define roots (range 0 100000 100))
-           (define t (tree roots (lambda (i) (if (zero? (modulo i 100)) (range (+ i 1) (+ i 100)) '())) #:expanded roots #:name "Tree" #:grow 1))
+           (define t (tree roots (lambda (i) (if (zero? (modulo i 100)) (range (+ i 1) (+ i 100)) '())) #:expanded (for/hash ([i (in-list roots)]) (values i #t)) #:name "Tree" #:grow 1))
            (in-window (column t) (lambda (_hl) (lambda (i) (list-view-expand! t 0 (odd? i)))))))
    (cons 'theme
          (lambda ()
@@ -337,7 +339,8 @@
                 ((of 'node-id) n) (if at (format "~a:~a" (let ([s (srcloc-source at)]) (if (path? s) (let-values ([(_b f _d) (split-path s)]) f) s)) (srcloc-line at)) ""))))
     (list-by node-self "own time first (own, with what it calls)")
     (list-by (of 'node-total) "with what it calls first"))
-  ((dynamic-require 'profile 'profile-thunk) run #:delay 0.001 #:threads #t #:render show #:order 'self))
+  ;; in a thread of its own: of all threads the profiler asks those that are made while it runs, and not the one that calls it
+  ((dynamic-require 'profile 'profile-thunk) (lambda () (thread-wait (thread run))) #:delay 0.001 #:threads #t #:render show #:order 'self))
 
 (module+ main
   (require racket/cmdline)
