@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Fingers (rally #383): each has its own press; a tap clicks, a move scrolls what scrolls that way, a hold opens the menu.
-(require rackunit racket/list racket/string "../geom.rkt" "../text-lib.rkt" "../text-view-state.rkt" "../elements/text-view.rkt" "../private/element-author.rkt" "../root.rkt" "../layout.rkt" "../controls/simple.rkt"
+(require rackunit racket/list racket/string "../drag.rkt" "../geom.rkt" "../text-lib.rkt" "../text-view-state.rkt" "../elements/text-view.rkt" "../private/element-author.rkt" "../root.rkt" "../layout.rkt" "../controls/simple.rkt"
          "../controls/menu.rkt" "../elements/scroll-area.rkt" "../elements/slider.rkt" "../elements/button.rkt" "../elements/stepper.rkt" "../elements/split-pane.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt"
          "../item-source.rkt" "../elements/text.rkt"
          "../host/headless.rkt" "../theme/default.rkt")
@@ -138,3 +138,30 @@
   (check-equal? (selected el) '(7 7))
   (swipe! hl '(50 80) '(50 60) '(50 10))
   (check-true (andmap = (place el) before)))
+
+(test-case "while one finger drags, another that comes, moves and goes changes nothing (#496)"
+  (define ended '())
+  (define a (column #:width 100 #:height 40 #:drag (lambda (x y) (drag (drag-data #:text "a") #:on-end (lambda (action) (set! ended (cons action ended)))))))
+  (define b (button "B" #:action (did! 'b)))
+  (define hl (show (column a b) #:theme calm))
+  (define r (headless-root hl))
+  (define-values (ax ay) (center a)) (define-values (bx by) (center b))
+  (down! hl ax ay 1) (move! hl (+ ax 20) ay 1)
+  (check-not-false (root-dragged r))
+  (down! hl bx by 2)
+  (check-false (has-state? b 'pressed))
+  (move! hl (+ bx 10) by 2) (up! hl (+ bx 10) by 2)
+  (check-not-false (root-dragged r) "it goes on")
+  (check-equal? (list log ended) '(() ()))
+  (up! hl (+ ax 20) ay 1)
+  (check-false (root-dragged r))
+  (check-equal? ended '(#f)))
+
+(test-case "a finger put down where nothing takes it, moved and lifted, is no error, and the next one taps (#496)"
+  (define b (button "B" #:action (did! 'b)))
+  (define hl (show (column #:align 'start b)))
+  (down! hl 190 90) (move! hl 150 50) (up! hl 150 50)
+  (check-equal? log '())
+  (define-values (x y) (center b))
+  (down! hl x y) (up! hl x y)
+  (check-equal? log '(b)))

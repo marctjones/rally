@@ -505,3 +505,17 @@
 (test-case "and so does a press when what holds the element was moved, or both were"
   (check-equal? (pressed-at 65 42 #:holder (list (shift-filter 50 30))) '(5.0 2.0))
   (check-equal? (pressed-at 68 42 #:holder (list (shift-filter 50 0)) #:own (list (shift-filter 3 30))) '(5.0 2.0)))
+
+(test-case "a window with a hundred shadows is whole when one of them, or a row that holds ten, changes or moves (#496)"
+  (define boxes (for/list ([i 100]) (box i #:shadow lift)))
+  (define rows (for/list ([i 10]) (apply row #:gap 10 #:padding 4 (take (drop boxes (* 10 i)) 10))))
+  (define hl (make-headless (apply column #:padding 20 #:align 'start rows) #:width 560 #:height 360))
+  (check-whole hl)
+  (set-property! (list-ref boxes 42) 'shadow #f)
+  (check-whole hl "one without its shadow")
+  (set-property! (list-ref rows 3) 'padding 9)
+  (check-whole hl "a row that is higher, and those below it")
+  (set-property! (list-ref rows 5) 'effects (list (blur-filter 2)))
+  (check-whole hl "a row that is blurred with its shadows")
+  (set-property! (list-ref rows 5) 'visible? #f)
+  (check-whole hl "a row that is gone"))
