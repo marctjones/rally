@@ -31,6 +31,8 @@ change nothing, unless it looks for the old spelling of one state: [MIGRATION.md
 
 - macOS: the answer of an open or save panel or an alert could run while Racket had given up the thread, which printed "non-async in callback
   during blocking" and could have harmed memory in a program with places (#476).
+- **Windows and Linux: colours that let the ground through are as strong as on macOS.** Fills, lines and shadows in one such colour were drawn
+  with their transparency twice, so that black at a half was black at a quarter.
 - Word completion no longer offers the end of a word that has a letter such as é or 中 in front of it, as "printer" for "éprinter", and a letter
   written with a separate accent no longer ends a word (#447).
 - With a grey accent in light mode, what is selected has a darker ground, so that it is told from a row under the pointer (#421).
@@ -44,7 +46,7 @@ change nothing, unless it looks for the old spelling of one state: [MIGRATION.md
 - Several documents in a window, recovery and settings have tests (#453), tests that no run started are run (#451), and rounds of tests depend less on
   the machine's load and on other working copies (#452, #408).
 - `tools/component-bench.rkt` says what each control costs in elements, memory and time and which functions take it, and a test holds what does
-  not depend on the machine to the figures saved (#429).
+  not depend on how busy the machine is to the figures saved, on the kind of machine they are of, a Mac (#429).
 - This file is new. It holds the release notes, which were in `docs/RELEASES.md`.
 
 **Known faults**

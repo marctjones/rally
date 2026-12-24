@@ -17,7 +17,8 @@ change allocates, and the time for each, processor time too. A + marks what is c
 changes from run to run. Times do: compare those of one quiet machine only.
 
 `raco test tests/rally-component-budget-test.rkt` fails when what is counted is over the saved figure by more than a quarter, and when a
-control in the manual has no figures. It holds no control to a time. With `RALLY_BUDGETS` set it prints every figure.
+control in the manual has no figures. That holds on the kind of machine that the saved figures are of, which the file names; on another
+it counts only the elements, since fonts and compiled code differ, and what is allocated with them. It holds no control to a time. With `RALLY_BUDGETS` set it prints every figure.
 
 After a change that is meant to cost more, save the figures again and say in the commit why. A new control gets a line in the tool's
 list of controls, and its figures are saved with `--save --only` and its name.
