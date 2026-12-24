@@ -18,8 +18,7 @@ On `develop`, for the next version.
 - A grid's cell can be edited from another text than the one it shows: `#:cell-edit-text` of `grid-source` and `items-grid-source` (#481).
 - `rally/text` has the decorations, which only `rally/editor` had, and edits of a plain string: `edit`, `normalize-edits`, `apply-edits` and
   `map-position` (#475).
-- Word completion in a long text (`word-completions`) no longer copies the whole text after each letter, which had the garbage collector stop
-  the window every few seconds (#447). A letter written with a separate accent no longer ends a word there.
+- Word completion in a long text (`word-completions`) reads the text after each letter without copying it (#447). A letter written with a separate accent no longer ends a word there.
 - macOS: the answer of an open or save panel or an alert could run while Racket had given up the thread, which printed "non-async in callback
   during blocking" and could have harmed memory in a program with places (#476).
 - With a grey accent in light mode, what is selected has a darker ground, so that it is told from a row under the pointer (#421).

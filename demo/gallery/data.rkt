@@ -208,7 +208,7 @@
                     [(zero? c) (format "Item ~a" r)]
                     [else (number->string (modulo (* r (+ c 7)) 9973))]))))
 
-(define (with-commas s) (if (regexp-match? #px"^[1-9][0-9]{3,14}$" s) (count-text (string->number s)) s))
+(define (with-commas s) (if (regexp-match? #px"^[1-9][0-9]{3,8}$" s) (count-text (string->number s)) s))
 
 (define (grid-page-view)
   ;; what a person has changed: (row . column) -> text. The source's #:revision is that signal: the grid follows it.

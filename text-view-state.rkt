@@ -367,8 +367,7 @@
      (and (pair? words) (completions from (if (> (length words) most) (take words most) words)))]))
 
 ;; The words of t that begin with start and are longer, each once. It is asked after every letter typed, so it reads the
-;; text's own bytes and copies only the words it finds: a copy of a long text for each letter had the collector stop
-;; every few frames (#447).
+;; text's own bytes, all of them once, and copies only the words it finds, not the text (#447).
 (define (words-from t start)
   (define k (string-length start))
   (define found (make-hash))
