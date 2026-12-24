@@ -1,3 +1,4 @@
 #lang info
-;; every other suite in one process: over five minutes on GitHub's Windows machine
-(define test-timeouts '(("rally-replay-check-test.rkt" 1200)))
+;; each runs a quarter of the other suites in one process; all of them took over five minutes on GitHub's Windows machine
+(define test-timeouts '(("rally-replay-check-1-test.rkt" 600) ("rally-replay-check-2-test.rkt" 600)
+                        ("rally-replay-check-3-test.rkt" 600) ("rally-replay-check-4-test.rkt" 600)))

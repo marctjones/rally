@@ -100,6 +100,7 @@
           [grid-view-top (-> grid-view? index/c)]
           [grid-view-left (-> grid-view? index/c)]
           [grid-view-text-at (-> grid-view? index/c index/c string?)]
+          [grid-view-edit-text-at (-> grid-view? index/c index/c string?)]
           [grid-view-row-label (-> grid-view? index/c string?)]
           [grid-view-takes-text? (-> grid-view? index/c index/c boolean?)]
           [grid-view-visible-rows (-> grid-view? exact-positive-integer?)]
@@ -142,6 +143,8 @@
 (define (new-row? el r) (and (adds-rows? el) (= r (data-rows el))))
 ;; What the source says of a row, and what is so of the line for a new one.
 (define (grid-view-text-at el r c) (if (new-row? el r) "" (grid-source-cell (src el) r c)))
+;; What an edit of the cell begins with.
+(define (grid-view-edit-text-at el r c) (if (new-row? el r) "" (grid-source-cell-edit-text (src el) r c)))
 (define (kind-at el r c) (if (new-row? el r) 'plain (grid-source-cell-kind (src el) r c)))
 (define (align-at el r c) (if (new-row? el r) 'start (grid-source-align (src el) r c)))
 (define (grid-view-row-label el r) (if (new-row? el r) "+" (grid-source-row-label (src el) r)))
@@ -724,7 +727,7 @@
   (unless (equal? before after)
     (run-callback! el 'on-draft after)))
 
-;; Starts editing the active cell with text (its own text when #f); #t when it started.
+;; Starts editing the active cell with text (what its source says it is edited from when #f); #t when it started.
 (define (grid-view-begin-edit! el [text #f])
   (define s (current el))
   (cond
@@ -732,7 +735,7 @@
     [(and s (editable-at? el (grid-selection-row s) (grid-selection-column s)))
      (define r (grid-selection-row s)) (define c (grid-selection-column s))
      (grid-view-scroll-to! el r c)
-     (set-edit! el (vector r c (make-field-state (or text (grid-view-text-at el r c)) #:line-breaks 'keep) (new-row? el r)))
+     (set-edit! el (vector r c (make-field-state (or text (grid-view-edit-text-at el r c)) #:line-breaks 'keep) (new-row? el r)))
      #t]
     [else #f]))
 
@@ -763,7 +766,7 @@
     (define there? (and (not (vector-ref e 3)) (< r (data-rows el)) (< c (ncols el)) (grid-source-editable? (src el) r c)
                         (not (covered? el r c))))
     ;; the application has the edit before the draft ends, so on-draft's #f finds the new text
-    (when (and f there? (or all? (not (string=? text (grid-source-cell (src el) r c)))))
+    (when (and f there? (or all? (not (string=? text (grid-source-cell-edit-text (src el) r c)))))
       (perform f (cell-edit range text)))
     (when (and (vector-ref e 3) (adds-rows? el) (< c (ncols el)) (not (string=? text "")))
       (run-callback! el 'on-row-add c text))

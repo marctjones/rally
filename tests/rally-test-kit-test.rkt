@@ -6,7 +6,7 @@
          "../private/test-kit.rkt" "../signal.rkt" "../geom.rkt" "../private/element-author.rkt" "../keys.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../item-source.rkt"
          "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
          "../elements/list-view.rkt" "../elements/scroll-area.rkt" "../elements/signal-view.rkt"
-         "../theme/default.rkt" "../host/headless.rkt" "../host/window.rkt")
+         "../theme/default.rkt" "../host/headless.rkt" "../host/window.rkt" "threads.rkt")
 
 (define (headless-of el) (make-headless el #:width 300 #:height 200 #:theme light-theme))
 (define (window-of el) (open-window el #:width 300 #:height 200 #:theme light-theme #:menu-bar? #f))
@@ -100,14 +100,15 @@
   (signal-set! label "after")
   (check-equal? (accessibility-node-name (handle-node l)) "after"))
 
+;; What the other thread does, it does once the test waits.
 (define ((waiting-works show))
   (define answer (signal "nothing"))
   (define t (show (text answer)))
-  (thread (lambda () (sleep 0.02) (signal-post! answer "here")))
+  (thread (lambda () (others-rest) (signal-post! answer "here")))
   (wait-until t (lambda () (pair? (find-all t #:name "here"))))
   ;; what no signal tells: the test names the event
   (define done? #f) (define done (make-semaphore 0))
-  (thread (lambda () (sleep 0.02) (set! done? 'yes) (semaphore-post done)))
+  (thread (lambda () (others-rest) (set! done? 'yes) (semaphore-post done)))
   (check-eq? (wait-until t (lambda () done?) #:on done) 'yes)
   (check-exn #rx"did not come.*the moon.*label \"here\"" (lambda () (wait-until t (lambda () #f) #:what "the moon" #:timeout 0.05))))
 (test-case "waiting for what another thread does, on the headless host" ((waiting-works headless-of)))

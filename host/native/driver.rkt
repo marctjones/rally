@@ -162,7 +162,10 @@
     (hash-set! started b #t)
     (signal-set! (look-signal b) ((backend-appearance b)))
     ;; a signal written from another thread (signal-post!) is set here, on the host's thread
-    (set-signal-wake! (posted-signals-wake b))
+    (define wake (posted-signals-wake b))
+    (set-signal-wake! wake)
+    ;; and one posted before there was a loop to wake asks for its look now (rally #473)
+    (when (sync/timeout 0 signals-posted-evt) (wake))
     ;; what elements copy and paste is the system's clipboard
     (set-system-clipboard! (native-clipboard b))))
 

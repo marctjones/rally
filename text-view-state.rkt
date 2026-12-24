@@ -363,12 +363,50 @@
   (cond
     [(or (< (- at from) least) (and (< at n) (word-char? (rope-char-ref t at)))) #f]
     [else
-     (define start (rope-ref-string t from at))
-     (define in-word "(?:\\p{L}|\\p{N}|[_'])")   ; Racket takes no \p inside [ ]
-     (define found
-       (regexp-match* (pregexp (string-append "(?<!" in-word ")" (regexp-quote start) in-word "+")) (rope->string t)))
-     (define words (sort (remove-duplicates found) string<?))
+     (define words (sort (words-from t (rope-ref-string t from at)) string<?))
      (and (pair? words) (completions from (if (> (length words) most) (take words most) words)))]))
+
+;; The words of t that begin with start and are longer, each once. It is asked after every letter typed, so it reads the
+;; text's own bytes, all of them once, and copies only the words it finds, not the text (#447).
+(define (words-from t start)
+  (define k (string-length start))
+  (define found (make-hash))
+  ;; p: the position of c. from: where the word that c may go on with began, while it is start so far; 'other in another
+  ;; word; #f between words. The result is from for the next character
+  (define (step c p from)
+    (cond
+      [(not (word-char? c)) (end! p from) #f]
+      [(eq? from 'other) 'other]
+      [else
+       (define began (or from p))
+       (define i (- p began))
+       (if (or (>= i k) (char=? c (string-ref start i))) began 'other)]))
+  (define (end! p from)
+    (when (and (exact-integer? from) (> (- p from) k))
+      (hash-set! found (rope-ref-string t from p) #t)))
+  (define p 0) (define from #f)
+  (rope-for-each-chunk t
+    (lambda (bs)
+      (define n (bytes-length bs))
+      (let loop ([i 0] [at p] [was from])
+        (cond
+          [(< i n)
+           (define size (utf-8-size (bytes-ref bs i)))
+           (loop (+ i size) (add1 at) (step (utf-8-char bs i size) at was))]
+          [else (set! p at) (set! from was)]))))
+  (end! p from)
+  (hash-keys found))
+;; The character that begins at i, of a chunk, which is valid UTF-8; and how many bytes it has, by its first.
+(define (utf-8-size b) (cond [(< b #x80) 1] [(< b #xE0) 2] [(< b #xF0) 3] [else 4]))
+(define (utf-8-char bs i size)
+  (define b (bytes-ref bs i))
+  (define (more k) (bitwise-and (bytes-ref bs (+ i k)) #x3F))
+  (integer->char
+   (case size
+     [(1) b]
+     [(2) (+ (* (bitwise-and b #x1F) 64) (more 1))]
+     [(3) (+ (* (bitwise-and b #x0F) 4096) (* (more 1) 64) (more 2))]
+     [else (+ (* (bitwise-and b #x07) 262144) (* (more 1) 4096) (* (more 2) 64) (more 3))])))
 
 ;; ---- commands: moving -----------------------------------------------------------------------------
 

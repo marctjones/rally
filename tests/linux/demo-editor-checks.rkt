@@ -2,7 +2,7 @@
 ;; The demo editor (demo/editor.rkt) as a program of its own on GTK, driven from outside (rally #252): it opens at the size it
 ;; was closed with, and its Find is a window that belongs to it. On X11 with xdotool and xprop, or on sway (sway.rkt).
 ;; Neither lets a program place its window, so where it was on the screen is not looked at. Run by tools/gtk-host-checks.sh.
-(require "../temp.rkt" rackunit racket/file racket/port racket/runtime-path racket/string racket/system compiler/find-exe "sway.rkt" "../../geom.rkt")
+(require "../temp.rkt" rackunit racket/file racket/port racket/runtime-path racket/string racket/system compiler/find-exe "sway.rkt" "../missing.rkt" "../../geom.rkt")
 (define-runtime-path demo "../../demo/editor.rkt")
 (define-runtime-path x11-close "x11-close.py")
 
@@ -59,7 +59,7 @@
   (check-equal? (subprocess-status p) 0))
 
 (cond
-  [(not d) (printf "skipped: the demo editor needs xdotool and xprop on X11, or sway\n")]
+  [(not d) (missing! "the demo editor needs xdotool and xprop on X11, or sway")]
   [else
    (test-case "the demo editor opens at the size it was closed with, and its Find belongs to its window (#252)"
      ;; a tiled window has the size the compositor gives it

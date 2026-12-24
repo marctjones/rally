@@ -2,13 +2,14 @@
 ;; Items that arrive over time (arriving.rkt; rally #153), and a list that shows them.
 (require rackunit "pixels.rkt" racket/list (only-in racket/class send)
          "../private/element-author.rkt" "../signal.rkt" "../items.rkt" "../arriving.rkt" "../item-source.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt" "../semantics.rkt"
-         "../elements/list-view.rkt" "../elements/text.rkt" "../host/headless.rkt" "../theme/default.rkt" (only-in "../private/test-kit.rkt" wait-until))
+         "../elements/list-view.rkt" "../elements/text.rkt" "../host/headless.rkt" "../theme/default.rkt" (only-in "../private/test-kit.rkt" wait-until) "threads.rkt")
 
 (define (show . kids) (make-headless (apply column #:padding 0 kids) #:width 200 #:height 200 #:theme light-theme))
 (define-check (check-comes hl ok?) (check-not-exn (lambda () (wait-until hl ok?))))
 (define (state a) (signal-peek (arriving-items-state a)))
 (define ((is? a what)) (equal? (state a) what))
 (define (gone? thread-box) (lambda () (and (unbox thread-box) (thread-dead? (unbox thread-box)))))
+(define (frames-after-others hl) (for ([_ 3]) (others-rest) (headless-frame! hl)))
 (define hl0 (show (text "somewhere for frames to run")))
 
 (test-case "items come in order, and the state says whether that is all"
@@ -28,22 +29,23 @@
 (test-case "what comes between two looks is one change"
   (define a (arriving-items))
   (items-fetch! a (lambda (arrive!) (for ([i 5000]) (arrive! i))))
-  (sleep 0.1)                                        ; it is finished, and no frame has run
+  (others-rest)                                      ; it is finished, and no frame has run
   (check-equal? (items-count a) 0)
   (check-comes hl0 (is? a 'done))
   (check-equal? (items-changes-since a 0) (list (items-change 'insert 0 5000 #f)))
   (check-equal? (items->list a) (range 5000)))
 
 (test-case "stopping ends the work, and nothing it had to say comes after; so does another fetch"
-  (define a (arriving-items)) (define worker (box #f))
-  (define (for-ever arrive!) (set-box! worker (current-thread)) (let loop ([i 0]) (arrive! i) (sleep 0.001) (loop (add1 i))))
+  (define a (arriving-items)) (define worker (box #f)) (define more (make-semaphore))
+  (define (for-ever arrive!) (set-box! worker (current-thread)) (let loop ([i 0]) (arrive! i) (semaphore-wait more) (loop (add1 i))))
   (items-fetch! a for-ever)
   (check-comes hl0 (lambda () (positive? (items-count a))))
   (items-fetch-stop! a)
   (check-equal? (state a) 'stopped)
   (define n (items-count a))
   (check-comes hl0 (gone? worker))
-  (for ([_ 5]) (sleep 0.005) (headless-frame! hl0))
+  (for ([_ 5]) (semaphore-post more))
+  (frames-after-others hl0)
   (check-equal? (items-count a) n "what had come stays")
   (items-fetch! a for-ever)
   (check-equal? (items-count a) 0 "another fetch begins with nothing")
@@ -60,7 +62,7 @@
   (items-fetch! a (lambda (arrive!) (arrive! 1 2)))
   (check-comes hl0 (is? a 'done))
   (items-fetch! a #:keep? #t (lambda (arrive!) (arrive! 3) (semaphore-wait gate) (arrive! 4)))
-  (for ([_ 5]) (sleep 0.005) (headless-frame! hl0))
+  (frames-after-others hl0)
   (check-equal? (items->list a) '(1 2))
   (semaphore-post gate)
   (check-comes hl0 (is? a 'done))
@@ -129,14 +131,14 @@
   (check-true (equal? (picture hl) (saying "Nothing"))))
 
 (test-case "100,000 rows stream in while the selection moves: the selection and the place hold"
-  (define a (arriving-items)) (define worker (box #f))
+  (define a (arriving-items)) (define more (make-semaphore))
   (define lv (list-view #:row-height 20 #:grow 1 #:source (list-source a)))
   (define hl (show lv))
   (define total 100000)
   (define looks 0)
   (fetch-while-attached! lv a (signal 'go)
     (lambda (_ arrive!)
-      (for ([from (in-range 0 total 500)]) (apply arrive! (range from (+ from 500))) (sleep 0.001))))
+      (for ([from (in-range 0 total 500)]) (apply arrive! (range from (+ from 500))) (semaphore-wait more))))
   (headless-frame! hl)
   (check-comes hl (lambda () (>= (items-count a) 500)))
   (root-focus! (headless-root hl) lv)
@@ -151,7 +153,7 @@
     (unless (eq? (state a) 'done)
       (headless-key! hl 'down)
       (check-equal? (property lv 'selected) (add1 at))
-      (sleep 0.001)
+      (semaphore-post more) (others-rest)            ; the next 500 are there
       (loop (add1 at))))
   (check-true (> looks 5) "it came in parts")
   (check-equal? (items-count a) total)

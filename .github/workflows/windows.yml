@@ -28,6 +28,7 @@ jobs:
         shell: bash
     env:
       RALLY_NO_ACTIVATE: '1'
+      RALLY_ALL_INSTALLED: '1'   # a check that is skipped for want of something fails (tests/missing.rkt)
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
@@ -57,7 +58,24 @@ jobs:
         timeout-minutes: 40
         env:
           RALLY_ON_SCREEN: '1'   # nobody is at this screen
-        run: raco test -j 4 --timeout 300 tests rally-text/tests 2>&1 | tee logs/suite.txt
+        run: raco test -j 4 --timeout 300 tests rally-text/tests rally-racket-draw/tests 2>&1 | tee logs/suite.txt
+      # the tests inside the source files themselves, the demos' too (#451); in batches, for the length of a command line on Windows
+      - name: The sources' own tests
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 10
+        env:
+          RALLY_HOST: headless
+        run: |
+          git grep -lF '(module+ test' -- '*.rkt' ':!tests' ':!tools' ':!rally-platform' ':!*/tests/*' \
+            | xargs -n 15 raco test -j 3 --timeout 120 2>&1 | tee logs/sources.txt
+      - name: The native libraries' own tests
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 20
+        run: |
+          {
+            cargo test --release --manifest-path native/rally-accesskit/Cargo.toml
+            cargo test --release --manifest-path native/rally-skia/Cargo.toml
+          } 2>&1 | tee logs/native.txt
       - name: rally-platform
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
@@ -77,7 +95,7 @@ jobs:
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
         run: |
-          for demo in demo/{gallery,editor}.rkt demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
+          { ended=; for demo in demo/{gallery,editor}.rkt demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
             echo "$demo"
             timeout 15 racket "$demo" & program=$!
             sleep 8
@@ -87,8 +105,9 @@ jobs:
               $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
               [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
               $picture.Save((Join-Path (Get-Location) $env:PICTURE))'
-            wait $program || true
-          done 2>&1 | tee logs/demos.txt
+            status=0; wait $program || status=$?   # 124: it ran until its time was up
+            [ $status = 124 ] || { echo "$demo had ended by itself"; ended=1; }
+          done; [ -z "$ended" ]; } 2>&1 | tee logs/demos.txt
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

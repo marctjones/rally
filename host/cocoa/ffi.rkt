@@ -9,13 +9,18 @@
 ;;   (define-callback-class name super #:protocols (p ...) [ivar ...] method ...)
 ;;       define-objc-class, whose every method body must be (guarded default body ...), a constant or
 ;;       a name: an unguarded one is a syntax error. A method AppKit may call while Racket waits for events,
-;;       rather than while one is sent, says so: [-a #:while-waiting type signature body]
+;;       rather than while one is sent, says so: [-a #:while-waiting type signature body]. Any method may be called then:
+;;       define-objc-class gives each an #:async-apply. This one has it run, not refused, on another thread too
 ;;   (completion-block proc)   a block for a completion handler that takes an integer: (proc n). The
 ;;       block, and what it needs, live until it has run once
 ;;   (file-block proc)         a block for a reader of files: (proc path), path #f for one that failed, once for each file. It
 ;;       may be called while Racket waits for events. The block lives until proc has answered #f
 ;;   (consent-block proc)      a block for a handler that takes a BOOL and an error, called from any thread: (proc yes? problem),
 ;;       problem a string or #f
+;;   Every block made here has #:async-apply (#476). Each look for an event is a blocking call, in which Racket has given up its hold
+;;   on the thread, and AppKit's run loop turns in it and may call any of them. With #:async-apply a callback takes the hold back
+;;   first, and gives it up again after; without it Racket code runs while the collector takes the thread for one that is out
+;;   of the way. Unlike define-objc-class, objc-block does not add it by itself.
 ;;   (call-block block type arg ...)   calls a block that AppKit gave; type: a _fun type whose first argument is the block
 (require ffi/unsafe ffi/unsafe/atomic ffi/unsafe/objc ffi/unsafe/define "../native/callback.rkt" (for-syntax racket/base))
 (provide (except-out (all-from-out ffi/unsafe/objc) define-objc-class objc-block)
@@ -98,7 +103,7 @@
 (define (completion-block proc)
   (define keep (box null))
   (hash-set! blocks keep #t)
-  (objc-block (_fun #:atomic? #t #:keep keep _pointer _NSInteger -> _void)
+  (objc-block (_fun #:atomic? #t #:async-apply (lambda (f) (f)) #:keep keep _pointer _NSInteger -> _void)
               (lambda (block n)
                 (hash-remove! blocks keep)
                 (guarded (void) (proc n)))

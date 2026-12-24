@@ -2,7 +2,7 @@
 ;; Slow work and events tied to a view (rally #140): subscribe! and task-view.
 (require rackunit racket/list
          "../private/element-author.rkt" (only-in "../private/element.rkt" carry-state!) "../signal.rkt" "../invoker.rkt" "../subscribe.rkt" "../layout.rkt" "../root.rkt" "../elements/signal-view.rkt" "../elements/text.rkt"
-         "../controls/task-view.rkt" "../host/headless.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt" "../theme/default.rkt" (only-in "../private/test-kit.rkt" wait-until))
+         "../controls/task-view.rkt" "../host/headless.rkt" "../host/native/driver.rkt" "../host/native/test-backend.rkt" "../theme/default.rkt" (only-in "../private/test-kit.rkt" wait-until) "threads.rkt")
 
 (define (show . kids) (make-headless (apply column kids) #:theme light-theme))
 (define (top hl) (root-element (headless-root hl)))
@@ -11,8 +11,8 @@
 (define (frames-until hl ok?)
   (wait-until hl ok?))
 (define-check (check-comes hl ok?) (check-not-exn (lambda () (frames-until hl ok?))))
-;; Long enough for a thread to have done what it should not.
-(define (frames-for hl ms) (for ([_ (in-range (quotient ms 5))]) (sleep 0.005) (headless-frame! hl)))
+;; Until every thread has done what it can, what it should not included.
+(define (frames-after-others hl) (for ([_ 3]) (others-rest) (headless-frame! hl)))
 
 ;; ---- subscribe! -----------------------------------------------------------------------------------
 
@@ -38,10 +38,10 @@
   (define hl (show el))
   (define sent 0)
   (define sender (thread (lambda () (for ([i (in-naturals)]) (channel-put ch i) (set! sent (add1 sent))))))
-  (sleep 0.05)                                       ; no frame runs: the interface thread is busy
+  (others-rest)                                      ; no frame runs: the interface thread is busy
   (check-true (<= 1 sent 101) "no more is taken than there is room for")
   (take-out! el) (headless-frame! hl)
-  (sleep 0.02)
+  (others-rest)
   (check-equal? (length heard) sent)
   (check-equal? (reverse heard) (range sent))
   (kill-thread sender))
@@ -53,7 +53,7 @@
   (check-comes hl (lambda () (= heard 1)))
   (define p (top hl))
   (take-out! el) (headless-frame! hl) (append-child! p el)
-  (frames-for hl 30)
+  (frames-after-others hl)
   (check-equal? heard 1)
   (check-true (semaphore-try-wait? s)))
 
@@ -107,7 +107,7 @@
   (define input (signal 1)) (define ran '())
   (define v (tasks input (lambda (i) i)))
   (define hl (show v))
-  (sleep 0.05)                                       ; 1 is finished and posted, and not yet seen
+  (others-rest)                                      ; 1 is finished and posted, and not yet seen
   (signal-set! input 2)
   (define seen '())
   (check-comes hl (lambda () (set! seen (cons (property (signal-view-child v) 'text) seen)) ((shows? v "done 2"))))
@@ -153,7 +153,7 @@
   (check-equal? runs 2)
   (check-true (port-closed? port) "what the work left open is closed when it ends")
   (take-out! v) (headless-frame! hl) (append-child! p v)
-  (frames-for hl 20)
+  (frames-after-others hl)
   (check-true ((shows? v "done 1")))
   (check-equal? runs 2))
 
@@ -218,7 +218,7 @@
   (define new (view (lambda (n) (semaphore-wait go) (* n 10))))
   (carry-state! old new)
   (define hl2 (show new))
-  (frames-for hl2 20)
+  (frames-after-others hl2)
   (check-equal? (said new) "4")
   (semaphore-post go)
   (check-comes hl2 (lambda () (equal? (said new) "30"))))

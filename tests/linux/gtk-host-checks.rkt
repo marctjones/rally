@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The GTK 4 host on a real display server (rally #53), Xvfb or a headless Wayland compositor:
 ;; run by tests/rally-gtk-host-test.rkt in a process of its own. Checks that need a tool the machine
-;; lacks are skipped, and say so:
+;; lacks are skipped, and say so; where RALLY_ALL_INSTALLED is 1 they fail (../missing.rkt):
 ;;   input            xdotool (X11 only): real pointer and key events reach the tree
 ;;   drags            xdotool (X11 only): between two windows, and with another process (drag-peer.rkt), both ways
 ;;   another program  xclip (X11 only): a paste from a clipboard owner that is slow to answer
@@ -14,7 +14,7 @@
          (only-in racket/os getpid) compiler/find-exe "../../drag.rkt"
          "../../host/native/driver.rkt" "../../host/native/placement.rkt" "../../host/native/accesskit.rkt" "../../host/gtk/backend.rkt"
          "../../accessibility.rkt" "../../semantics.rkt" "../../root.rkt" "../../input.rkt" "../../private/element-author.rkt" "../../geom.rkt" "../../layout.rkt"
-         "../host-contract.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/scroll-area.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt" "../../system-look.rkt"
+         "../host-contract.rkt" "../missing.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../elements/scroll-area.rkt" "../../elements/text-field.rkt" "../../theme/default.rkt" "../../system-look.rkt"
          "../../elements/text-view.rkt" (only-in "../../rally-text/state.rkt" editor-state-string)
          "../../elements/slider.rkt" "../../elements/progress.rkt")
 (define-runtime-path atspi-check "atspi-check.py")
@@ -24,7 +24,6 @@
 (define-runtime-path drag-peer "drag-peer.rkt")
 (define (system-look-now) (native-system-look gtk-backend))
 
-(define (skip why) (printf "skipped: ~a\n" why))
 (define (run ms)
   (define t0 (current-inexact-milliseconds))
   (let loop () (when (< (current-inexact-milliseconds) (+ t0 ms)) (native-host-step! gtk-backend #:timeout 0.01) (loop))))
@@ -51,7 +50,7 @@
 (define data-home (make-temporary-directory))
 (putenv "XDG_DATA_HOME" (path->string data-home))
 (cond
-  [(not (eq? ok? #t)) (skip ok?)]
+  [(not (eq? ok? #t)) (missing! ok?)]
   [else
    (check-host-contract gtk-backend #:clipboard? #t #:maximizes? (not x11?))
    (when xdotool?
@@ -153,7 +152,8 @@
      (set-text-field-value! field ""))
 
    (cond
-     [(not xdotool?) (skip "pointer and keys: xdotool is not installed (or this is Wayland)")]
+     [(not x11?) (skip "pointer and keys: xdotool drives X11 only, and this is Wayland")]
+     [(not xdotool?) (missing! "pointer and keys: xdotool is not installed")]
      [else
       (define wid (sh "xdotool search --name 'Rally GTK checks' | head -1"))
       ;; Xvfb has no window manager: the windows opened and closed above leave the keyboard with no window
@@ -357,7 +357,7 @@
         ;; another program owns the clipboard and is stopped, so it cannot answer yet
         (define xclip (find-executable-path "xclip"))
         (cond
-          [(not xclip) (skip "a slow clipboard owner: xclip is not installed")]
+          [(not xclip) (missing! "a slow clipboard owner: xclip is not installed")]
           [else
            (define-values (owner out in err)
              (subprocess (current-output-port) #f (current-error-port) xclip "-selection" "clipboard" "-quiet"))
@@ -368,10 +368,14 @@
             (lambda () (system (format "kill -STOP ~a" (subprocess-pid owner))))
             (lambda ()
               (keys "ctrl+a")
-              (define t0 (current-inexact-milliseconds))
               (sh "xdotool key ctrl+v")
+              ;; a paste that waits holds the loop up, so that nearly all of these are due in one turn when it goes on
+              (define ticks 0) (define ticking? #t)
+              (define (tick!) (when ticking? (set! ticks (add1 ticks)) (native-host-after! gtk-backend 10 tick!)))
+              (tick!)
               (run 200)
-              (check-true (< (- (current-inexact-milliseconds) t0) 700) "the paste did not wait")
+              (set! ticking? #f)
+              (check-true (>= ticks 4) (format "the paste did not wait: ~a turns of a timer meanwhile" ticks))
               (check-equal? (text-field-value to) "from a field" "nothing has come yet")
               (click view)
               (keys "ctrl+a" "x")
@@ -459,8 +463,8 @@
         (check-true (< grown (* 512 1024)) "under 0.5 MiB of growth"))])
 
    (cond
-     [(not (eq? (accesskit-available?) #t)) (skip (format "accessibility: ~a" (accesskit-available?)))]
-     [(not (python-has? "Atspi")) (skip "accessibility: python3 with gi's Atspi is not installed")]
+     [(not (eq? (accesskit-available?) #t)) (missing! (format "accessibility: ~a" (accesskit-available?)))]
+     [(not (python-has? "Atspi")) (missing! "accessibility: python3 with gi's Atspi is not installed")]
      [else
       (test-case "AT-SPI sees the tree through AccessKit, and its press reaches the button"
         (define before presses)
@@ -587,7 +591,7 @@
         (run 200))])
 
    (cond
-     [(not (python-has? "Gio")) (skip "appearance: python3 with gi's Gio is not installed")]
+     [(not (python-has? "Gio")) (missing! "appearance: python3 with gi's Gio is not installed")]
      [(not (getenv "RALLY_FAKE_PORTAL")) (skip "appearance: set RALLY_FAKE_PORTAL=1 in a D-Bus session of its own (the stand-in portal takes the portal's name)")]
      [else
       (test-case "the theme follows the settings portal's color-scheme as it changes"

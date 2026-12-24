@@ -208,12 +208,16 @@
                     [(zero? c) (format "Item ~a" r)]
                     [else (number->string (modulo (* r (+ c 7)) 9973))]))))
 
+(define (with-commas s) (if (regexp-match? #px"^[1-9][0-9]{3,8}$" s) (count-text (string->number s)) s))
+
 (define (grid-page-view)
   ;; what a person has changed: (row . column) -> text. The source's #:revision is that signal: the grid follows it.
   (define edits (signal (hash)))
   (define source
     (grid-source #:rows (lambda () grid-rows) #:columns (lambda () grid-columns)
-                 #:cell (lambda (r c) (cell-at (signal-peek edits) r c))
+                 ;; a number is shown as 9,972 and edited as 9972
+                 #:cell (lambda (r c) (with-commas (cell-at (signal-peek edits) r c)))
+                 #:cell-edit-text (lambda (r c) (cell-at (signal-peek edits) r c))
                  #:cell-kind (lambda (r c) (cond [(zero? r) 'header] [(zero? c) 'row-header] [else 'plain]))
                  #:align (lambda (r c) (if (or (zero? r) (zero? c)) 'start 'end))
                  #:editable? (lambda (r c) (positive? r))
@@ -250,6 +254,14 @@
                   (focus-on! hl g) (grid-view-select! g '(cell 2 3)) (headless-frame! hl)
                   (type! hl "42") (headless-key! hl 'escape)
                   (expect "the cell" (grid-source-cell (property g 'source) 2 3) before)))
+         (check "a number is shown with commas and edited without them"
+                (lambda (hl el)
+                  (define g (the-grid el))
+                  (focus-on! hl g) (grid-view-select! g '(cell 2 3)) (headless-frame! hl)
+                  (type! hl "1234567") (headless-key! hl 'enter)
+                  (expect "shown" (grid-source-cell (property g 'source) 2 3) "1,234,567")
+                  (grid-view-select! g '(cell 2 3)) (grid-view-begin-edit! g)
+                  (expect "edited" (grid-view-draft g) "1234567")))
          (check "Shift and the arrows choose several cells, and Delete empties them"
                 (lambda (hl el)
                   (define g (the-grid el))

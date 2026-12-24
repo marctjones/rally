@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The list of what could be typed, at a text view's caret (rally #352), on the headless host: typing on, accepting,
 ;; dismissing, choices that arrive late, composing with an input method, and what a screen reader is told.
-(require rackunit racket/list "../geom.rkt" "../text-lib.rkt" "../text-view-state.rkt" "../elements/text-view.rkt" "../elements/list-view.rkt"
+(require rackunit racket/list (only-in racket/string string-prefix?) "../geom.rkt" "../text-lib.rkt" "../text-view-state.rkt" "../elements/text-view.rkt" "../elements/list-view.rkt"
          "../private/element-author.rkt" "../root.rkt" "../semantics.rkt" "../accessibility.rkt" "../host/headless.rkt" "../theme/default.rkt"
          (only-in "../private/test-kit.rkt" wait-until))
 
@@ -27,6 +27,34 @@
   (check-false (word-completions d 2) "inside a word")
   (check-false (word-completions (make-editor-state "zz") 2) "nothing goes on from it")
   (check-equal? (completions-choices (word-completions d 22 #:most 1)) '("price")))
+
+;; Small chunks put their edges inside words and characters. The oracle takes the whole text apart into words. It does not look
+;; for start with a lookbehind, as this did before: Racket's does not see a letter of several bytes, so that found "printer" in "\u00E9printer".
+(test-case "the words are those of the whole text, wherever its chunks end (#447)"
+  (define in-word "(?:\\p{L}|\\p{N}|[_'])")
+  (define (expected s start)
+    (define all (remove-duplicates (regexp-match* (pregexp (string-append in-word "+")) s)))
+    (sort (filter (lambda (w) (and (string-prefix? w start) (> (string-length w) (string-length start)))) all) string<?))
+  (define pieces '("pr" "price" "printer" "\u00E9t\u00E9" "\u00E9" "t" "xpr" "don't" "\u4E2D\u6587" "\U1F600" " " " " "\n" "-" "_" "9"))
+  (random-seed 447)
+  (for ([round (in-range 200)])
+    (define s (apply string-append (for/list ([_ (in-range 60)]) (list-ref pieces (random (length pieces))))))
+    (for ([start (in-list '("pr" "\u00E9t" "don" "\u4E2D"))])
+      (define whole (string-append s " " start))
+      (define d (parameterize ([rope-chunk-max 16]) (make-editor-state whole)))
+      (define c (word-completions d (string-length whole) #:least 1 #:most 1000))
+      (check-equal? (if c (completions-choices c) '()) (expected whole start) (format "~s in ~s" start whole)))))
+
+(test-case "what it allocates does not grow with the text, but with the words it finds (#447)"
+  (define n 200000)
+  (define s (string-append (apply string-append (for/list ([_ (in-range (quotient n 10))]) "some lines\n")) "price pr"))
+  (define d (make-editor-state s))
+  (define (allocated)
+    (define before (current-memory-use 'cumulative))
+    (check-equal? (completions-choices (word-completions d (string-length s))) '("price"))
+    (- (current-memory-use 'cumulative) before))
+  (allocated)
+  (check-true (< (allocated) (string-length s)) "less than a byte for each character: one copy as a string has four"))
 
 (test-case "typing a word opens the list at the caret, and typing on narrows it"
   (define el (view)) (define hl (show el))

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The data grid (layer 4; design §12 M7, the Tables design §5.1): a grid-view with a cell bar above
 ;; it, a function over the primitives. The cell bar names the active cell ("B3") and shows its whole
-;; text, which a cell is often too narrow for, and edits it: typing there edits the cell, with the
+;; text, which a cell is often too narrow for, or what it is edited from where the source says that is another, and edits it: typing there edits the cell, with the
 ;; cell showing the text as it is typed; Return commits it and gives the focus back to the grid,
 ;; Mod-Return commits it to every selected cell, Escape puts the cell's text back.
 ;;
@@ -26,7 +26,7 @@
 (define (data-grid-name dg) (vector-ref (hash-ref (element-data dg) 'data-grid) 2))
 
 
-;; The bar shows the draft while there is one, else the active cell's text.
+;; The bar shows the draft while there is one, else what an edit of the active cell would begin with: typing in the bar begins one.
 (define (sync-bar! dg)
   (define gv (data-grid-view dg)) (define bar (data-grid-cell-bar dg))
   (when bar
@@ -34,7 +34,7 @@
     (define src (property gv 'source))
     (define name (and a (string-append (grid-source-column-label src (cdr a)) (grid-view-row-label gv (car a)))))
     (set-property! (data-grid-name dg) 'text (or name ""))
-    (define v (or (grid-view-draft gv) (and a (grid-view-text-at gv (car a) (cdr a))) ""))
+    (define v (or (grid-view-draft gv) (and a (grid-view-edit-text-at gv (car a) (cdr a))) ""))
     (unless (equal? v (text-field-value bar)) (set-text-field-value! bar v))
     (set-property! bar 'enabled? (and a (grid-view-takes-text? gv (car a) (cdr a))))))
 

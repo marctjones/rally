@@ -1,3 +1,8 @@
+# From 0.11 to 0.12
+
+- A list of which several rows can be chosen has the state `'multiselectable`, as a grid has, and no longer `'multi-selectable` (#299). A test with
+  `rally/test`, or a client of the door, that looks for the old spelling looks for this one.
+
 # From 0.10 to 0.11
 
 - A picture with more than 100 million pixels is not read (#410): `read-picture` gives `#f` for it, and one from the clipboard or a drag is left out. To

@@ -68,7 +68,7 @@
   (define area (scroll-area (apply column (for/list ([i 60]) (button (format "Row ~a" i) #:action (did! i))))))
   (define hl (show area))
   (define r (headless-root hl))
-  (down! hl 50 90) (for ([y '(75 55 35 15)]) (sleep 0.01) (move! hl 50 y)) (up! hl 50 15)
+  (down! hl 50 90) (for ([y '(75 55 35 15)]) (move! hl 50 y)) (up! hl 50 15)
   (define lifted (scroll-area-offset area))
   (check-not-false (root-next-deadline r))
   (headless-tick! hl 50)

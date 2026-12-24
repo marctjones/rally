@@ -99,6 +99,61 @@
   (document-close! d2)
   (check-equal? (recoveries "Documents test") '()))
 
+;; The copy is deleted at a save, so the saved file is on the disk before that, also when the program writes it in a way of its own.
+(test-case "the disk has the saved file before the copy of the unsaved work goes (#442)"
+  (define name "Flush test")
+  (define p (file-with "flushed.txt" "before"))
+  (define-values (text d) (make #:keep name #:write (lambda (s path) (call-with-output-file path #:exists 'truncate (lambda (out) (write-string s out))))))
+  (void (document-open! d p))
+  (signal-set! text "after")
+  (until "the copy" (lambda () (signal-ref (document-kept d))))
+  (define folder (first (directory-list (build-path (app-dirs-data (app-paths name)) "Recovery") #:build? #t)))
+  (define flushed '())
+  (parameterize ([current-disk-flush (lambda (f) (set! flushed (cons (list f (file->string f) (file-exists? (build-path folder "copy.txt"))) flushed)))])
+    (document-save! d))
+  (check-equal? flushed (list (list p "after" #t)))
+  (check-false (directory-exists? folder))
+  (document-close! d))
+
+;; What is flushed while a copy is kept, by a thread of the document's: the copy under its first name, then what it is a copy of.
+(test-case "a copy is flushed before it takes the last one's place (#442)"
+  (define seen '())
+  (define-values (text d) (make #:keep "Flushed copy test" #:write (lambda (s path) (call-with-output-file path #:exists 'truncate (lambda (out) (write-string s out))))))
+  (define usual (current-disk-flush))
+  (current-disk-flush (lambda (f)
+                        (unless (directory-exists? f)
+                          (define-values (folder file _dir?) (split-path f))
+                          (set! seen (cons (list (path->string file) (file-exists? (build-path folder "about.rktd"))) seen)))))
+  (signal-set! text "all of it")
+  (until "the copy" (lambda () (signal-ref (document-kept d))))
+  (current-disk-flush usual)
+  (define in-order (reverse seen))
+  (check-equal? (length in-order) 2)
+  (check-regexp-match #rx"^next" (car (first in-order)))
+  (check-equal? (map cadr in-order) '(#f #f) "about.rktd is flushed before it has its name")
+  (document-close! d))
+
+;; about.rktd says whose copy it is. A program that ends between writing the first copy and that file, or a disk that loses it,
+;; leaves the person's work all the same (#442).
+(test-case "a copy without its about.rktd is offered, and is not thrown away for its age (#453)"
+  (define name "Lost about test")
+  (define program (make-custodian))
+  (define-values (text d) (parameterize ([current-custodian program]) (make #:keep name)))
+  (signal-set! text "all of it")
+  (until "the copy" (lambda () (signal-ref (document-kept d))))
+  (custodian-shutdown-all program)
+  (define folder (first (directory-list (build-path (app-dirs-data (app-paths name)) "Recovery") #:build? #t)))
+  (delete-file (build-path folder "about.rktd"))
+  (file-or-directory-modify-seconds folder (- (current-seconds) (* 3 24 60 60)))
+  (define left (recoveries name))
+  (check-equal? (map recovery-path left) '(#f) "whose it is, nobody knows")
+  (check-true (directory-exists? folder) "after three days it is still there")
+  (when (pair? left)
+    (define-values (text2 d2) (make #:keep name))
+    (check-true (document-recover! d2 (car left)))
+    (check-equal? (list (signal-ref text2) (unsaved? d2)) '("all of it" #t))
+    (document-close! d2)))
+
 (test-case "with #:autosave? a document with a file saves itself"
   (define p (file-with "auto.txt" ""))
   (define-values (text d) (make #:autosave? #t))

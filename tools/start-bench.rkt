@@ -35,7 +35,7 @@
 
 (module window racket/base
   (provide run)
-  (require racket/list "../main.rkt" (only-in "../test.rkt" run-host-step! current-host-loop) (only-in "../host/native/driver.rkt" native-window-frame-times))
+  (require racket/list "../main.rkt" (only-in "../host/window.rkt" run-host-step! current-host-loop) (only-in "../host/native/driver.rkt" native-window-frame-times))
   (define (run loaded)
     (current-host-loop 'stepped)
     (define w

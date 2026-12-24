@@ -2,7 +2,7 @@
 ;; The GTK host on a Wayland compositor that can be told what to do (sway.rkt): what needs a pointer, or a display that
 ;; changes, and what headless Weston cannot give. Run by tools/gtk-host-checks.sh. Without sway it is skipped.
 (require rackunit racket/math racket/runtime-path racket/system compiler/find-exe
-         "sway.rkt" "../../host/native/driver.rkt" "../../host/gtk/backend.rkt" "../../root.rkt" "../../geom.rkt" "../../drag.rkt"
+         "sway.rkt" "../missing.rkt" "../../host/native/driver.rkt" "../../host/gtk/backend.rkt" "../../root.rkt" "../../geom.rkt" "../../drag.rkt"
          "../../private/element-author.rkt" "../../layout.rkt" "../../controls/simple.rkt" "../../controls/menu.rkt" "../../theme/default.rkt")
 (define-runtime-path drag-peer "drag-peer.rkt")
 
@@ -25,7 +25,7 @@
   (values (+ (rect-x all) (rect-x b) (/ (rect-w b) 2)) (+ (rect-y all) top (rect-y b) (/ (rect-h b) 2))))
 
 (cond
-  [(not (sway?)) (printf "skipped: sway is not running\n")]
+  [(not (sway?)) (missing! "sway is not running")]
   [else
    (test-case "a menu that is open follows its display's scale, and so does its window (#67)"
      (define picked #f)

@@ -23,6 +23,7 @@
 ;;   tree     as scroll, over a tree in a window of its own: branches of 99 leaves, all open, as many rows as the list has
 ;;   tree-open      the tree's first branch closed and opened in turn
 ;;   grid     as scroll, over a grid of 50 columns in a window of its own
+;;   grid-styled    the same with rows of different heights, a merged range in every tenth row, and a style on every third cell
 ;;   glass    the list scrolled under a pane of glass, the window's width and 120 points high, in a window of its own
 ;;   layout-first   10,000 boxes in 100 rows put in a window and laid out
 ;;   layout-one     one of those boxes made another width
@@ -31,7 +32,7 @@
 ;; Prints milliseconds and how many frames took over 8 ms and how many had something to paint, a line of S-expression for each scenario, and on a Mac the
 ;; process's footprint, which counts the memory of the GPU and of what the window shows; Racket's own figure does not.
 (require racket/list racket/format racket/string racket/port racket/system racket/cmdline racket/match racket/os
-         "../private/element.rkt" "../layout.rkt" "../root.rkt" "../geom.rkt" "../item-source.rkt" "../style.rkt" "../theme.rkt" "../material.rkt" "../effect.rkt"
+         "../private/element.rkt" "../layout.rkt" "../root.rkt" "../geom.rkt" "../item-source.rkt" "../style.rkt" "../theme.rkt" "../material.rkt" "../effect.rkt" "../text-style.rkt"
          "../controls/simple.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt" "../elements/grid-view.rkt" "../grid-source.rkt"
          "../theme/default.rkt" "../host/window.rkt" (only-in "../host/native/driver.rkt" open-native-window native-window-root native-window-render! native-window-frame-times native-window-close! native-host-step!)
          (only-in "../host/native/test-backend.rkt" make-test-backend) "../tests/on-screen.rkt")
@@ -74,6 +75,16 @@
              #:role 'tree #:expanded open #:grow 1))
 (define (make-grid n)
   (grid-view #:source (grid-source #:rows (lambda () n) #:columns (lambda () 50) #:cell (lambda (r c) (format "~a, ~a" r c))) #:grow 1))
+(define (make-styled-grid n)
+  (define styles (vector (cell-style #:text (text-style #:weight 700) #:fill 'accent-soft) (cell-style #:text (text-style #:slant 'italic)) (cell-style #:wrap? #t)))
+  (define (merges r)   ; columns 2 to 4 of each tenth row
+    (for/list ([row (in-range (* 10 (quotient (+ (grid-range-top r) 9) 10)) (add1 (grid-range-bottom r)) 10)]
+               #:when (and (<= (grid-range-left r) 4) (>= (grid-range-right r) 2)))
+      (grid-range row 2 row 4)))
+  (grid-view #:source (grid-source #:rows (lambda () n) #:columns (lambda () 50) #:cell (lambda (r c) (format "~a, ~a" r c))
+                                   #:cell-style (lambda (r c) (and (zero? (modulo (+ r c) 3)) (vector-ref styles (modulo (quotient (+ r c) 3) 3))))
+                                   #:merges merges)
+             #:row-height (lambda (r) (+ 22 (modulo (* r 7) 20))) #:grow 1))
 (define (make-form)
   (define fields (for/list ([i 24]) (text-field #:value (format "value ~a" i) #:width 260)))
   (define boxes (for/list ([i 24]) (checkbox (format "Option ~a" i))))
@@ -152,6 +163,11 @@
     (define g (make-grid rows))
     (define w (show g))
     (measure 'grid w (wheel (native-window-root w) g))
+    (native-window-close! w))
+  (when (wanted? 'grid-styled)
+    (define g (make-styled-grid rows))
+    (define w (show g))
+    (measure 'grid-styled w (wheel (native-window-root w) g))
     (native-window-close! w))
   (when (wanted? 'glass) (glass))
   (when (or (wanted? 'layout-first) (wanted? 'layout-one)) (layout))

@@ -5,8 +5,27 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-On `develop`, for the next version. Nothing that a program sees has changed since 0.11.
+On `develop`, for the next version.
 
+- A value that another thread posts to a signal before Rally's first window is set when the window opens, and no longer waits for the
+  next post (#473).
+- A document, the copy of its unsaved work and the settings are on the disk before they take the old file's place, so a power cut no longer leaves an
+  empty file. A copy of unsaved work that does not say whose it is, is offered as an untitled document, where it was deleted after a day (#442).
+- `rally/platform/recovery` keeps and finds copies of unsaved work in a program with no window, as many as it wants, and `rally/platform/disk` writes
+  files that are whole after a power cut (#415, #442).
+- For those who work on Rally: `tools/component-bench.rkt` says what each control costs in elements, memory and time and which functions take it,
+  and a test holds what does not depend on the machine to the figures saved (#429).
+- A grid's cell can be edited from another text than the one it shows: `#:cell-edit-text` of `grid-source` and `items-grid-source` (#481).
+- `rally/text` has the decorations, which only `rally/editor` had, and edits of a plain string: `edit`, `normalize-edits`, `apply-edits` and
+  `map-position` (#475).
+- Word completion in a long text (`word-completions`) reads the text after each letter without copying it (#447). It no longer offers the end of a
+  word that has a letter such as é or 中 in front of it, as "printer" for "éprinter", and a letter written with a separate accent no longer ends a word.
+- macOS: the answer of an open or save panel or an alert could run while Racket had given up the thread, which printed "non-async in callback
+  during blocking" and could have harmed memory in a program with places (#476).
+- With a grey accent in light mode, what is selected has a darker ground, so that it is told from a row under the pointer (#421).
+- The focus ring round the first or the last row of a choice's open list is whole (#423).
+- A screen reader on Linux and Windows is told of a list of which several rows can be chosen, as it was of a grid. The state has one
+  spelling now, `'multiselectable` (part of #299).
 - The web manual can be made again: a section of `rally` and the manual of `rally/text` got the same file name, which stopped it (#387, #413).
 - This file is new. It holds the release notes, which were in `docs/RELEASES.md`.
 

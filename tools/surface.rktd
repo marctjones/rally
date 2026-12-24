@@ -77,6 +77,7 @@
   ("text-style.rkt" rally/editor settled)
   ("text-lib.rkt" rally/text rally/editor settled)
   ("rally-text/rich-text.rkt" rally/text rally/editor may-change)   ; paragraphs and tables (#363, #413): new
+  ("rally-text/edits.rkt" rally/text may-change)   ; edits of a string (#475): new
   ;; drawing
   ("gfx.rkt" rally/draw settled)
   ("color.rkt" rally/draw settled)
@@ -155,7 +156,8 @@
   ("elements/text-view.rkt" "^text-view-set-selection!$" rally/editor may-change)                             ; several selections at once (#355): new
   ("text-decoration.rkt" "^styled-text-source$" rally/editor may-change)                                       ; styled text (#380): new
   ("text-decoration.rkt" "^(paragraph-source|line-look-indent-(start|end))$" rally/editor may-change)          ; rich text (#363): new
-  ("text-lib.rkt" "decoration" rally/editor settled)                                                           ; what a view shows of a text: a program with no window has none
+  ("text-lib.rkt" "decoration" rally/text rally/editor settled)                                                ; what a view shows of a text: a program with no window computes them for a view elsewhere (#475)
+  ("text-lib.rkt" "^rope-for-each-chunk$" internal)                                                            ; a text's own bytes, not a copy (#447)
   ("rally-text/rich-text.rkt" "^(fit-styled-text|text->table|styled-text-table[?])$" internal)                 ; how the view fits what is pasted
   ("text-lib.rkt" "^((state-)?styled-text.*|(html|rtf)->styled-text)$" rally/text rally/editor may-change)
   ("text-view-state.rkt" "^styled-text->clip$" rally/editor may-change)
@@ -232,7 +234,7 @@
   ("controls/menu.rkt" "^menu-(item|entries$|highlight|activate|open-submenu|close-submenu|show-mnemonics|button$)" internal)
   ;; the button over a crowded strip, for tests; what a data grid's bar asks of its grid
   ("elements/dock.rkt" "^dock-more-buttons$" internal)
-  ("elements/grid-view.rkt" "^grid-view-(text-at|row-label|takes-text[?])$" internal)
+  ("elements/grid-view.rkt" "^grid-view-(text-at|edit-text-at|row-label|takes-text[?])$" internal)
   ;; the menu bar: what a host reads of it, and the command it makes of an action
   ("menu-bar.rkt" "^(assign-mnemonics|bar-items-commands|bar-items-flat|action->command|shortcut-key$|shortcut-mods$|menu-bar-command-for|menu-command|menu-label-|menu-bar-commands|menu-bar-ready)" internal)
   ;; an application gives an action, a key, a transition or a drag; who makes a control reads them

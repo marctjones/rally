@@ -349,10 +349,15 @@
       (hash-set h k (color-over (color-with-alpha c (cadr v)) ground))))
   (define roles
     (for/hasheq ([r (in-list semantic)]) (values (car r) (hash-ref tokens (cadr r)))))
+  (define-values (away back) (if (eq? scheme 'light) (values 0.02 -0.02) (values -0.02 0.02)))   ; from the text's colour, and to it
+  (define (text-readable? c) (readable? (hash-ref tokens 'text-fill-color-primary) c))
+  ;; the ground of what is selected: text on it can be read, and it is told from the fill under the pointer, which a grey accent's
+  ;; shade is close to in a light scheme (rally #421)
+  (define selection
+    (shade-until (shade-until (color-over (hash-ref shades (if (eq? scheme 'light) 'light3 'dark2)) ground) away text-readable?)
+                 back (lambda (c) (and (text-readable? c) (>= (color-distance c (hash-ref roles 'subtle-hover)) grounds-apart)))))
   (for/fold ([h (hash-union tokens roles)])
-            ([(k v) (in-hash (hasheq 'selection (shade-until (color-over (hash-ref shades (if (eq? scheme 'light) 'light3 'dark2)) ground)
-                                                             (if (eq? scheme 'light) 0.02 -0.02)
-                                                             (lambda (c) (readable? (hash-ref tokens 'text-fill-color-primary) c)))
+            ([(k v) (in-hash (hasheq 'selection selection
                                      'on-selection (hash-ref tokens 'text-fill-color-primary)
                                      'subtle-pressed (let ([hover (hash-ref pal 'subtle-fill-color-secondary)])
                                                        (for/fold ([under ground]) ([_ 3]) (color-over (parse-color hover) under)))
@@ -376,6 +381,19 @@
 (define (shade-until c dl ok?)
   (or (for/first ([i (in-range 51)] #:do [(define s (if (zero? i) c (color-shade c (* i dl))))] #:when (ok? s)) s) c))
 (define (readable? text ground) (>= (contrast-ratio text ground) 4.5))
+;; How far apart two colours look: their distance in CIE Lab, where one of about 2 can just be seen. Two grounds that mean
+;; different things are told apart at a glance at 10; the 12 leaves room for rounding.
+(define grounds-apart 12)
+(define (color-distance a b)
+  (define (lab c)
+    (define (linear v) (let ([s (/ v 255.0)]) (if (<= s 0.04045) (/ s 12.92) (expt (/ (+ s 0.055) 1.055) 2.4))))
+    (define-values (r g b) (values (linear (rgba-red c)) (linear (rgba-green c)) (linear (rgba-blue c))))
+    (define (f t) (if (> t 0.008856) (expt t 1/3) (+ (* 7.787 t) 16/116)))
+    (define x (f (/ (+ (* 0.4124 r) (* 0.3576 g) (* 0.1805 b)) 0.9505)))
+    (define y (f (+ (* 0.2126 r) (* 0.7152 g) (* 0.0722 b))))
+    (define z (f (/ (+ (* 0.0193 r) (* 0.1192 g) (* 0.9505 b)) 1.089)))
+    (list (- (* 116 y) 16) (* 500 (- x y)) (* 200 (- y z))))
+  (sqrt (for/sum ([p (in-list (lab a))] [q (in-list (lab b))]) (* (- p q) (- p q)))))
 
 (define (hash-union a . more) (for*/fold ([a a]) ([b (in-list more)] [(k v) (in-hash b)]) (hash-set a k v)))
 

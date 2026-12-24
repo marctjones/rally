@@ -7,6 +7,7 @@
 # Needs: Xvfb (xvfb-run), weston, at-spi2-core, python3 with gi (Gio, Atspi), xdotool, and
 # native/rally-accesskit built (cargo build --release there) for the accessibility check. Sway's part needs sway and
 # xdotool, and the demo editor on X11 xprop.
+# What is not installed is skipped, and fails the run where RALLY_ALL_INSTALLED is 1 (rally #451).
 set -u
 cd "$(dirname "$0")/.."
 status=0
@@ -22,6 +23,7 @@ export LANG=${LANG:-C.UTF-8}
 # GTK's own input method, which the check of composing types into, and not one that this machine has installed
 export GTK_IM_MODULE=gtk-im-context-simple
 
+missing() { echo "skipped: $1 is not installed"; [ "${RALLY_ALL_INSTALLED:-}" != 1 ] || status=1; }
 # the portal answers once it has its name, which takes a busy machine more than a moment
 portal_ready() { gdbus wait --session --timeout 20 org.freedesktop.portal.Desktop; }
 
@@ -48,7 +50,7 @@ if command -v weston >/dev/null; then
   (unset DISPLAY; RALLY_FAKE_PORTAL=1 WAYLAND_DISPLAY=rally-wl GDK_BACKEND=wayland raco test tests/linux/gtk-host-checks.rkt) || status=1
   kill $weston
 else
-  echo "skipped: weston is not installed"
+  missing weston
 fi
 
 echo "== Wayland (Sway)"
@@ -70,7 +72,7 @@ if command -v sway >/dev/null && command -v xdotool >/dev/null; then
     kill $sway
     exit $status' || status=1
 else
-  echo "skipped: sway or xdotool is not installed"
+  missing "sway or xdotool"
 fi
 kill $portal
 exit $status

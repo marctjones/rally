@@ -12,11 +12,13 @@
 ;; standing, is one immutable value in a signal: the file it is, the content that file has, what the file was then, and
 ;; when a copy was last kept. Whether there is something to save is a comparison, so undoing a change undoes that too.
 ;;
-;; Copies go to private/recovery.rkt's folders, never over the person's file unless #:autosave? says so. They are written
+;; Copies go to rally/platform/recovery's folders, never over the person's file unless #:autosave? says so. They are written
 ;; on a thread, from the content as it was, so typing goes on meanwhile.
 (require racket/contract/base racket/file racket/list racket/path
-         "window.rkt" "application.rkt" "../action.rkt" "../signal.rkt" "../words.rkt" "../menu-bar.rkt" "../private/recovery.rkt"
-         (only-in "../platform-lib.rkt" app-name?) (only-in "../private/element-author.rkt" element?))
+         "window.rkt" "application.rkt" "../action.rkt" "../signal.rkt" "../words.rkt" "../menu-bar.rkt"
+         (only-in "../platform-lib.rkt" app-name? flush-to-disk! write-whole-file!
+                  recoveries recovery? recovery-discard! recovery-file recovery-path recovery-slot recovery-stamp recovery-time
+                  slot-delete! slot-release! slot-write! take-slot) (only-in "../private/element-author.rkt" element?))
 (provide
  open-document-window
  recovery? recovery-path recovery-time recovery-discard! recoveries
@@ -190,6 +192,8 @@
 (define (write-to! d p)
   (define v (signal-peek (document*-content d)))
   ((document*-write d) v p)
+  ;; the copy goes only when the disk has the file, which the program may have written in a way of its own (#442)
+  (when (and (document*-slot d) (file-exists? p)) (flush-to-disk! p))
   (drop-copy! d)
   (signal-set! (document*-standing d) (standing p v (stamp-of p) #f #f))
   #t)
@@ -356,12 +360,12 @@
                     [else (void)]))))
   (void))
 
-;; All that proc writes to the port, or none of it, becomes the file. A link stays a link, and the file it leads to
+;; All that proc writes to the port, or none of it, becomes the file, also when the power fails (rally/platform/disk). A link stays a link, and the file it leads to
 ;; keeps its permissions.
 (define (write-file! given proc)
   (define path (normalize-path given))
   (define bits (and (file-exists? path) (file-or-directory-permissions path 'bits)))
-  (call-with-atomic-output-file path (lambda (out _) (proc out)))
+  (write-whole-file! path proc)
   ;; a new file's own are those of the temporary one, only its owner's; Windows has no such bits and takes them from the folder
   (define wanted (or bits (and (not (eq? (system-type 'os) 'windows)) #o644)))
   (when wanted (file-or-directory-permissions path wanted))

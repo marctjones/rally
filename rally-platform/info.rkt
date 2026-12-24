@@ -13,6 +13,6 @@
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-win32-x86_64-9.zip" #:platform "win32\\x86_64")
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-win32-arm64-9.zip" #:platform "win32\\arm64")))
 (define build-deps '("rackunit-lib" "scribble-lib" "racket-doc"))
-(define pkg-desc "Rally's platform services without a GUI: files, watching, search, processes, paths, credentials, spelling, number and date formats, news of updates")
+(define pkg-desc "Rally's platform services without a GUI: files, watching, search, processes, paths, copies of unsaved work, credentials, spelling, number and date formats, news of updates")
 (define pkg-authors '("marctjones"))
 (define license 'MIT)

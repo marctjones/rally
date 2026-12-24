@@ -40,11 +40,15 @@
     (check-true (<= (flow-row-start r) p (flow-row-end r)))))
 
 (test-case "a line of a million characters is cut, and its end is found at once"
-  (define s (make-string 1000000 #\x))
-  (define f (flow s #:width 400))
-  (define t0 (current-inexact-milliseconds))
-  (check-equal? (flow-row-end (flow-row-at f 1000000)) 1000000)
-  (check-true (< (- (current-inexact-milliseconds) t0) 1500)))
+  ;; what is allocated to find the end of a line of n characters: laying all of it out takes ten times as much for ten times n
+  (define (cost n)
+    (define f (flow (make-string n #\x) #:width 400))
+    (define before (current-memory-use 'cumulative))
+    (check-equal? (flow-row-end (flow-row-at f n)) n)
+    (- (current-memory-use 'cumulative) before))
+  (void (cost 100000))   ; what is made once: fonts, and what is known of them
+  (define-values (short long) (values (cost 100000) (cost 1000000)))
+  (check-true (< long (* 4 short)) (format "100,000 characters: ~a bytes; 1,000,000: ~a" short long)))
 
 (test-case "a fold hides its characters and its line breaks, and the caret passes it as nothing"
   (define f (flow "head\nbody\ntail\nend" (hide-range 4 14)))

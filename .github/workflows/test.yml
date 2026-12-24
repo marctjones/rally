@@ -25,6 +25,7 @@ jobs:
     timeout-minutes: 90
     env:
       RALLY_ON_SCREEN: '1'   # nobody is at this screen
+      RALLY_ALL_INSTALLED: '1'   # a check that is skipped for want of something fails (tests/missing.rkt)
     steps:
       - uses: actions/checkout@v7
       - uses: Bogdanp/setup-racket@v1.15
@@ -50,7 +51,21 @@ jobs:
       - name: Test suite
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 40
-        run: raco test -j 3 --timeout 300 tests rally-text/tests 2>&1 | tee logs/suite.txt
+        run: raco test -j 3 --timeout 300 tests rally-text/tests rally-racket-draw/tests 2>&1 | tee logs/suite.txt
+      # the tests inside the source files themselves, the demos' too (#451); in batches, for the length of a command line on Windows
+      - name: The sources' own tests
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 10
+        env:
+          RALLY_HOST: headless
+        run: |
+          git grep -lF '(module+ test' -- '*.rkt' ':!tests' ':!tools' ':!rally-platform' ':!*/tests/*' \
+            | xargs -n 15 raco test -j 3 --timeout 120 2>&1 | tee logs/sources.txt
+      # rally-accesskit is for Linux and Windows, and does not compile here
+      - name: The native library's own tests
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 20
+        run: cargo test --release --manifest-path native/rally-skia/Cargo.toml 2>&1 | tee logs/native.txt
       # its test of passwords writes to the default keychain (#114)
       - name: rally-platform
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
@@ -69,14 +84,14 @@ jobs:
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
         run: |
-          for demo in demo/{gallery,editor}.rkt demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
+          { ended=; for demo in demo/{gallery,editor}.rkt demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
             echo "$demo"
             racket "$demo" & program=$!
             sleep 8
             screencapture -x "pictures/$(basename "$demo" .rkt).png"
-            kill $program || echo "it had ended"
+            kill $program || { echo "$demo had ended by itself"; ended=1; }
             wait $program || true
-          done 2>&1 | tee logs/demos.txt
+          done; [ -z "$ended" ]; } 2>&1 | tee logs/demos.txt
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -92,6 +107,8 @@ jobs:
     if: ${{ !startsWith(github.ref_name, 'try-macos-') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      RALLY_ALL_INSTALLED: '1'   # a check that is skipped for want of something fails (tests/missing.rkt)
     steps:
       - uses: actions/checkout@v7
       - uses: Bogdanp/setup-racket@v1.15
@@ -105,7 +122,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgtk-4-1 libfontconfig-dev libfreetype-dev libcairo2 libpango-1.0-0 libpangocairo-1.0-0 \
             xvfb weston sway xdotool xclip x11-utils imagemagick at-spi2-core python3-gi gir1.2-atspi-2.0 dbus-x11 \
-            libenchant-2-2 hunspell-en-us gnome-keyring libsecret-1-0 locales
+            libenchant-2-2 hunspell-en-us gnome-keyring libsecret-1-0 locales poppler-utils
           sudo locale-gen en_US.UTF-8 de_DE.UTF-8
       - name: Libraries (AccessKit, Skia, SQLite)
         run: |
@@ -130,7 +147,24 @@ jobs:
             /usr/libexec/at-spi-bus-launcher --launch-immediately & sleep 1
             gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
               --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled "<true>"
-            raco test -j 4 --timeout 300 tests rally-text/tests' 2>&1 | tee logs/suite.txt
+            raco test -j 4 --timeout 300 tests rally-text/tests rally-racket-draw/tests' 2>&1 | tee logs/suite.txt
+      # the tests inside the source files themselves, the demos' too (#451); in batches, for the length of a command line on Windows
+      - name: The sources' own tests
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 10
+        env:
+          RALLY_HOST: headless
+        run: |
+          git grep -lF '(module+ test' -- '*.rkt' ':!tests' ':!tools' ':!rally-platform' ':!*/tests/*' \
+            | xargs -n 15 raco test -j 3 --timeout 120 2>&1 | tee logs/sources.txt
+      - name: The native libraries' own tests
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 20
+        run: |
+          {
+            cargo test --release --manifest-path native/rally-accesskit/Cargo.toml
+            cargo test --release --manifest-path native/rally-skia/Cargo.toml
+          } 2>&1 | tee logs/native.txt
       # credentials need a session bus and an unlocked Secret Service
       - name: rally-platform
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
@@ -146,14 +180,14 @@ jobs:
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
         run: |
-          for demo in demo/{gallery,editor}.rkt demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
+          { ended=; for demo in demo/{gallery,editor}.rkt demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
             echo "$demo"
             dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" bash -c '
               racket "$1" & program=$!
               sleep 8
               import -window root "pictures/$(basename "$1" .rkt).png"
-              kill $program || echo "it had ended"' picture "$demo"
-          done 2>&1 | tee logs/demos.txt
+              kill $program || { echo "$1 had ended by itself"; exit 1; }' picture "$demo" || ended=1
+          done; [ -z "$ended" ]; } 2>&1 | tee logs/demos.txt
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

@@ -1,11 +1,20 @@
 #lang racket/base
 ;; The Cocoa host (macOS; rally #52): a Rally window on AppKit with no racket/gui. AppKit and
 ;; racket/gui cannot share a process, and `raco test tests` runs every file in one, so on macOS this
-;; runs macos/cocoa-host-checks.rkt and macos/input-checks.rkt, each in a child process with RALLY_HOST=cocoa; elsewhere it checks
+;; runs the files of checks in macos/, each in a child process with RALLY_HOST=cocoa; elsewhere it checks
 ;; nothing. It needs RALLY_ON_SCREEN=1, or RALLY_HIDDEN=1, with which its windows are not seen (on-screen.rkt).
 (require rackunit racket/system racket/runtime-path compiler/find-exe "on-screen.rkt")
-(define-runtime-path checks "macos/cocoa-host-checks.rkt")
-(define-runtime-path input-checks "macos/input-checks.rkt")
+(define-runtime-path macos "macos")
+(define checks   ; what each file is about, and its name
+  '(("the contract of a host" "contract-checks.rkt")
+    ("windows" "window-checks.rkt")
+    ("the pointer, keys and the input method" "event-checks.rkt")
+    ("the menu bar" "menu-checks.rkt")
+    ("timers, the clipboard, the appearance, file panels and alerts" "service-checks.rkt")
+    ("what VoiceOver is told" "accessibility-checks.rkt")
+    ("drag and drop" "drag-checks.rkt")
+    ("a window's edge and a drag in AppKit's own loops" "live-drag-checks.rkt")
+    ("passwords, scrolling, a narrow window and a grid's cell editor" "input-checks.rkt")))
 (define-runtime-path visible-checks "macos/visible-checks.rkt")
 (define-runtime-path facade "../host/window.rkt")
 
@@ -20,10 +29,9 @@
     (system* (find-exe) "-l-" "raco" "test" "-y" (path->string file))))
 
 (when run?
-  (test-case "the Cocoa host's checks pass in a process of their own"
-    (check-true (passes? checks)))
-  (test-case "passwords, scrolling, a narrow window and a grid's cell editor, in a process of their own"
-    (check-true (passes? input-checks))))
+  (for ([c (in-list checks)])
+    (test-case (string-append "in a process of its own: " (car c))
+      (check-true (passes? (build-path macos (cadr c))) (cadr c)))))
 
 (when run-visible?
   (test-case "a native menu and an open panel, in a process of their own"

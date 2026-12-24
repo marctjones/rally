@@ -1,14 +1,18 @@
 #lang racket/base
-;; The copies of unsaved documents (rally #347; host/documents.rkt): one folder for each document that has one, in the
-;; program's data folder, under Recovery.
+;; Copies of unsaved work (rally #347, #415), for a program with windows or without: one folder for each copy, in the program's
+;; data folder, under Recovery. rally's document keeps its copies here.
 ;;
 ;;   lock        the process that keeps the copy holds a lock on this file. The system lets go of it when the process
 ;;               ends, however it ends, so a folder whose lock is free belongs to nobody that runs
 ;;   copy.EXT    the document as the program writes it
-;;   about.rktd  what it is a copy of. Written last, so a folder without it has no whole copy
+;;   about.rktd  what it is a copy of. A copy without it, or with one that cannot be read, is offered as one of an untitled
+;;               document: the program or the machine may have stopped between the two (#442)
 ;;
-;; A slot is a folder that this process holds; a recovery says what is in one that nobody does.
-(require racket/contract/base racket/file racket/list "../platform-lib.rkt")
+;; A copy gets its name once it is whole and on the disk (rally/platform/disk), so whatever has that name is a whole copy.
+;;
+;; A slot is a folder that this process holds; a recovery says what is in one that nobody does. A program may hold several for
+;; one document, to keep more than its last copy.
+(require racket/contract/base racket/file racket/list racket/path "paths.rkt" "disk.rkt")
 (provide
  (contract-out
   [take-slot (-> app-name? slot?)]
@@ -44,8 +48,11 @@
   (or (hold dir) (take-slot name)))
 
 (define (slot-release! s) (close-output-port (slot-lock s)))
+;; The copy first: a folder that is left halfway must not offer it.
 (define (slot-delete! s)
-  (slot-release! s)                     ; first: Windows deletes no open file
+  (dynamic-wind void
+                (lambda () (for-each delete-file (copies-in (slot-dir s))))
+                (lambda () (slot-release! s)))      ; before the folder goes: Windows deletes no open file
   (delete-directory/files (slot-dir s) #:must-exist? #f))
 
 ;; write! is given a path to write the copy to. The last copy stays until this one is whole.
@@ -54,10 +61,15 @@
   (define next (build-path dir (bytes->path (bytes-append #"next" extension))))
   (define name (bytes-append #"copy" extension))
   (write! next)
-  (rename-file-or-directory next (build-path dir (bytes->path name)) #t)
-  (call-with-atomic-output-file (build-path dir "about.rktd")
-    (lambda (out _) (write (list name (and path (path->bytes path)) stamp (current-seconds)) out)))
-  (void))
+  (put-in-place! next (build-path dir (bytes->path name)))
+  (write-whole-file! (build-path dir "about.rktd")
+    (lambda (out) (write (list name (and path (path->bytes path)) stamp (current-seconds)) out))))
+
+(define (copies-in dir)
+  (for/list ([p (in-list (if (directory-exists? dir) (directory-list dir #:build? #t) '()))]
+             #:when (regexp-match? #rx#"^copy([.]|$)" (path->bytes (file-name-from-path p)))
+             #:when (file-exists? p))
+    p))
 
 (define day (* 24 60 60))
 
@@ -70,7 +82,7 @@
                 #:when (directory-exists? dir)
                 [s (in-value (with-handlers ([exn:fail? (lambda (_) #f)]) (hold dir)))]
                 #:when s
-                [found (in-value (read-about dir))])
+                [found (in-value (or (read-about dir) (copy-of-unknown dir)))])
       (if (or found (< (- (current-seconds) (file-or-directory-modify-seconds dir)) day))
           (slot-release! s)
           (slot-delete! s))
@@ -83,6 +95,14 @@
     (define file (build-path dir (bytes->path (first about))))
     (and (file-exists? file)
          (recovery dir (and (second about) (bytes->path (second about))) (third about) (fourth about) file))))
+
+;; The copy in a folder that does not say whose it is, or #f when there is none.
+(define (copy-of-unknown dir)
+  (with-handlers ([exn:fail:filesystem? (lambda (_) #f)])
+    (define files (copies-in dir))
+    (and (pair? files)
+         (let ([file (argmax file-or-directory-modify-seconds files)])
+           (recovery dir #f #f (file-or-directory-modify-seconds file) file)))))
 
 ;; Its folder, for this process to hold; #f when another took it or it is gone.
 (define (recovery-slot r) (and (directory-exists? (recovery-dir r)) (hold (recovery-dir r))))
