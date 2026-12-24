@@ -8,3 +8,4 @@ tools/avalonia-bench/obj/
 tools/toolkits/avalonia/bin/
 tools/toolkits/avalonia/obj/
 tools/toolkits/swing/classes/
+tools/toolkits/packaged/

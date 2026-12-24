@@ -40,6 +40,8 @@
   (and exe (file-exists? exe) exe))
 (define avalonia (build-path here "avalonia" "bin" "Release" "net10.0" "toolkit-window"))
 (define classes (build-path here "swing" "classes"))
+;; the same program as a person gets it: raco rally-bundle --no-installer -o packaged rally.rktd, in this folder
+(define packaged (build-path here "packaged" "Toolkit Window.app" "Contents" "MacOS" "Toolkit Window"))
 
 ;; name, the windows it has, what its environment has more, and the command, or a string that says why there is none
 (struct toolkit (name windows variables command))
@@ -48,6 +50,7 @@
    (toolkit 'racket '(none) '() (in-racket "base.rkt"))
    (toolkit 'rally '(small form) '(("RALLY_HIDDEN" . "1")) (in-racket "rally.rkt"))
    (toolkit 'rally-processor '(small form) '(("RALLY_HIDDEN" . "1") ("RALLY_GPU" . "off")) (in-racket "rally.rkt"))
+   (toolkit 'rally-packaged '(small form) '(("RALLY_HIDDEN" . "1")) (if (file-exists? packaged) (list packaged) "it was not built (rally.rktd)"))
    (toolkit 'racket-gui '(small form) '() (in-racket "racket-gui.rkt"))
    (toolkit 'gui-easy '(small form) '() (if (gui-easy?) (in-racket "gui-easy.rkt") "gui-easy-lib is not installed"))
    (toolkit 'avalonia '(small form) '() (if (file-exists? avalonia) (list avalonia) "it was not built (avalonia/Program.cs)"))
