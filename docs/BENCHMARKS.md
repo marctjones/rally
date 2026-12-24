@@ -61,10 +61,33 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
-## macOS, 0.13 beside 0.11, 2026-12-24 (rally #448, #450)
+## macOS, 0.13 beside 0.11, 2026-12-24 (rally #431, #448, #450)
 
-The same MacBook, with other programs building beside it (load 6 to 14): compare the columns with each other, not with the tables below. Both trees ran in
-turn. Windows were hidden (`RALLY_HIDDEN=1`).
+The same MacBook, load 2.5 to 3.1, nothing building; macOS's own analysis of photos ran on one core. 0.13 before its release, fe119e6 for 0.11. Windows were
+hidden (`RALLY_HIDDEN=1`) and took no focus.
+
+### The start and the rest
+
+`tools/toolkits/run.rkt --only rally --runs 7 --idle 2` of the branch `claude/project-thread-qjvah8`, three rounds of each version in turn. The lowest and
+the highest of the three medians, and of the three readings of memory:
+
+| | small, 0.11 | 0.13 | form, 0.11 | 0.13 |
+|---|---|---|---|---|
+| first frame, ms | 516 to 518 | 415 to 421 | 523 to 527 | 428 to 434 |
+| MB at rest | 318 | 259 to 266 | 350 | 292 to 295 |
+| most MB until then | 396 | 432 to 493 | 428 | 459 to 534 |
+
+    RALLY_HOST=cocoa RALLY_HIDDEN=1 racket tools/start-parts.rkt 7
+
+| Part, ms, and of it collecting | 0.11 | 0.13 |
+|---|---|---|
+| Racket, and what the tool needs | 78, 11 | 78, 12 |
+| code read | 152, 70 | 151, 69 |
+| modules' bodies run | 117, 39 | 87, 0 |
+| window opened, to its first frame | 145 | 110 |
+
+The window's part allocates 77 MB, where it allocated 124: the code of live reloading is not loaded. The code is read before any module of Rally's runs, so the collections in
+that part stay. With no window the first frame comes after 295 ms, where it took 306.
 
 ### A long keyed list
 
@@ -72,15 +95,13 @@ turn. Windows were hidden (`RALLY_HIDDEN=1`).
 
 | ms, 10,000 rows | 0.11 | 0.13 |
 |---|---|---|
-| one row removed | 978 | 67 |
-| one put first | 1,707 | 90 |
-| all reversed | 1,635 | 79 |
-
-At 1,000 rows they take 5.6 to 8.8 ms, where they took 9.6 to 15.5.
+| one row removed | 314 | 25 |
+| one put first | 600 | 32 |
+| all reversed | 599 | 30 |
 
 ### What the memory of a window at rest is
 
-A program with one window of 800x600, 2 s after its launch, by `footprint -p`, MB:
+Read apart from the table above, while other programs built (memory hardly depends on that): one window of 800x600, 2 s after its launch, by `footprint -p`, MB:
 
 | | 0.11 | 0.13 | the most until then, 0.11 | 0.13 |
 |---|---|---|---|---|
