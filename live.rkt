@@ -6,7 +6,8 @@
 ;; as `racket app.rkt argument ...` does, its main submodule included, and at each save of a file under app.rkt's directory
 ;; (or those given with --under) loads what changed and brings the windows up to date. What it did, and what is wrong
 ;; with code that does not load, goes to the error port. Mod-Alt-I opens the inspector for a window (inspector.rkt).
-(require racket/contract/base racket/list racket/path racket/string "reload.rkt" "private/live-loader.rkt" "host/window.rkt" "inspector.rkt")
+(require racket/contract/base racket/lazy-require racket/list racket/path racket/string "reload.rkt" "host/window.rkt" "inspector.rkt")
+(lazy-require ["private/live-loader.rkt" (live-loader live-files)])      ; not at every start, as in reload.rkt
 (provide (contract-out [run-live (->* (path-string?) (#:under (listof path-string?) #:arguments (listof string?)) any)]))
 
 (define (run-live path #:under [dirs (list (directory-of path))] #:arguments [arguments '()])

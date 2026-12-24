@@ -32,8 +32,10 @@
 ;; A changed module and all that require it are loaded again, but not their main submodules (private/live-loader.rkt
 ;; says what stays as it was). Code that does not load is reported, and the old code stays. Values that are there already
 ;; keep the shape they have, so after a struct's fields change, start again.
-(require racket/contract/base racket/list "geom.rkt" "private/element.rkt" "private/live-loader.rkt" "root.rkt" "layout.rkt" "invoker.rkt"
+(require racket/contract/base racket/lazy-require racket/list "geom.rkt" "private/element.rkt" "root.rkt" "layout.rkt" "invoker.rkt"
          (for-syntax racket/base))
+;; loaded for a program that is being developed, and not at every start (rally #431): it needs Racket's compiler tools
+(lazy-require ["private/live-loader.rkt" (live-loader reload-files! live-uses call-with-view-state view-state-table call-sites)])
 (provide
  reloadable define-once
  (contract-out
@@ -108,7 +110,7 @@
     (stand-for! el new)))
 
 (define (view-state key make)
-  (define state (view-state-table))
+  (define state (and (current-live-redefinition?) (view-state-table)))    ; no other program has any
   (if state (hash-ref! state (box-immutable key) make) (make)))
 
 ;; What body uses is read off its names when it is compiled: the modules that the imported ones come from; the module it
