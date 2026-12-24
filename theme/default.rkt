@@ -75,7 +75,7 @@
                   [foreground 'text]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part box background 'control border 'stroke-strong foreground 'on-accent
-                   radius 'radius-sm focus 'accent control-height 'mark-size]
+                   radius 'radius-sm control-height 'mark-size]
                   [#:part box #:states (hover) background 'control-hover]
                   [#:part box #:states (pressed) background 'control-pressed]
                   [#:part box #:states (checked) background 'accent border 'accent]
@@ -126,8 +126,9 @@
    'reveal
    (element-style [transition (transition 'motion-normal #:of '(open))])
    'text-field
+   ;; the ring of a text and of a grid's cell says where typing goes, however the focus came: in the accent on every system
    (element-style #:for text-field
-                  [background 'surface border 'stroke-strong foreground 'text radius 'radius-sm]
+                  [background 'surface border 'stroke-strong foreground 'text radius 'radius-sm focus 'accent focus-inner #f]
                   [#:states (hover) border 'text-2]
                   [#:states (focused) border 'stroke-strong]
                   [#:states (invalid) border 'error]
@@ -143,7 +144,7 @@
                   [#:part disabled background #f foreground 'text-disabled])
    'text-view
    (element-style #:for text-view
-                  [background 'surface foreground 'text]
+                  [background 'surface foreground 'text focus 'accent focus-inner #f]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:class field border 'stroke-strong radius 'radius-sm]
                   [#:class field #:states (hover) border 'text-2]
@@ -159,8 +160,8 @@
                   [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled])
    'menu
    (element-style #:for menu
-                  [background 'surface border 'stroke foreground 'text radius 'radius-md padding-x 'list-inset shadow 'shadow-flyout]
-                  [#:part selected background 'subtle-hover foreground 'text]
+                  [background 'surface border 'stroke foreground 'text radius 'radius-overlay padding-x 'list-inset shadow 'shadow-flyout]
+                  [#:part selected background 'subtle-hover foreground 'text radius 'radius-md]
                   [#:part detail foreground 'text-2]
                   [#:part disabled foreground 'text-disabled])
    ;; a drawn menu bar (Windows, Linux): the band and its bottom line, a title's highlight
@@ -236,7 +237,7 @@
    ;; the data grid: cells on the surface, lines between them, letters and numbers in a band
    'grid-view
    (element-style #:for grid-view
-                  [background 'surface border 'stroke foreground 'text]
+                  [background 'surface border 'stroke foreground 'text focus 'accent focus-inner #f]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part gridline border 'divider]
                   [#:part heading background 'control foreground 'text-2 border 'stroke]
@@ -250,12 +251,12 @@
                   [#:part editor-selection background 'selection foreground 'on-selection])
    ;; the box of a dialog throws the shadow; the layer it is on draws both
    'dialog
-   (element-style [shadow 'shadow-flyout shadow-radius 'radius-md])
+   (element-style [shadow 'shadow-flyout shadow-radius 'radius-overlay])
    'dialog-layer
    ;; glass over the window, which is still while the dialog is open, and the scrim on it
    (element-style #:for dialog-layer [background (material (list (blur-filter 8)) #:fallback #f)]
                   [#:part scrim background 'smoke]
-                  [#:part box background 'window border 'stroke foreground 'text radius 'radius-md])
+                  [#:part box background 'window border 'stroke foreground 'text radius 'radius-overlay])
    ;; its painter has its own colours (tooltip.rkt); this is its shadow
    'tooltip
    (element-style [shadow 'shadow-card shadow-radius 'radius-md])
@@ -265,12 +266,12 @@
    ;; a list in a popup (a choice's): a surface with a border
    'popup-list
    (element-style #:for popup-list
-                  [background 'surface border 'stroke foreground 'text radius 'radius-md padding-x 'list-inset shadow 'shadow-flyout]
-                  [#:part hover background 'subtle-hover foreground 'text]
-                  [#:part selected background 'selection foreground 'on-selection]
-                  [#:part selected #:states (focused) background 'row-selection foreground 'on-row-selection]
-                  [#:part selected-hover background 'selection foreground 'on-selection]
-                  [#:part selected-hover #:states (focused) background 'row-selection foreground 'on-row-selection]
+                  [background 'surface border 'stroke foreground 'text radius 'radius-overlay padding-x 'list-inset shadow 'shadow-flyout]
+                  [#:part hover background 'subtle-hover foreground 'text radius 'radius-md]
+                  [#:part selected background 'selection foreground 'on-selection radius 'radius-md]
+                  [#:part selected #:states (focused) background 'row-selection foreground 'on-row-selection radius 'radius-md]
+                  [#:part selected-hover background 'selection foreground 'on-selection radius 'radius-md]
+                  [#:part selected-hover #:states (focused) background 'row-selection foreground 'on-row-selection radius 'radius-md]
                   [#:part indicator background 'accent]
                   [#:part scroll-bar background 'stroke-strong]
                   [#:part disabled foreground 'text-disabled])
@@ -316,7 +317,7 @@
     (strip-line      control-strong-stroke-color-disabled)
     (match           system-fill-color-caution-background)
     (smoke           smoke-fill-color-default)))
-(define semantic-roles (append (map car semantic) '(selection on-selection row-selection on-row-selection selection-ground shadow)))
+(define semantic-roles (append (map car semantic) '(selection on-selection row-selection on-row-selection selection-ground focus-ring focus-ring-inner shadow)))
 
 ;; The accent's seven shades: base, dark1..3, light1..3.
 (define (accent-shades accent)
@@ -365,6 +366,11 @@
   (hash-set* h 'row-selection (hash-ref h ground) 'on-row-selection (hash-ref h ink)
              'selection-ground (shade-until (hash-ref h 'selection) (if (eq? scheme 'light) 0.02 -0.02)
                                             (lambda (c) (readable? (hash-ref h 'text-2) c)))))
+
+;; colours with the focus ring of Windows, near black with white inside it, and the other way round in a dark scheme. That of
+;; the other systems is the accent's, as make-theme has it, and so is high contrast's.
+(define (with-focus-ring h os)
+  (if (eq? os 'windows) (hash-set* h 'focus-ring (hash-ref h 'focus-outer) 'focus-ring-inner (hash-ref h 'focus-inner)) h))
 
 ;; c, made lighter or darker by dl at a time until ok? is true of it; c as it is when it never is.
 (define (shade-until c dl ok?)
@@ -436,8 +442,13 @@
   (hasheq 'compact (hasheq 'control-height 24 'mark-size 16 'list-row-pad 2 'list-pad 4 'thumb-reach 0 'stepper-reach 4 'divider-reach 3)
           'normal  (hasheq 'control-height 32 'mark-size 20 'list-row-pad 6 'list-pad 4 'thumb-reach 0 'stepper-reach 4 'divider-reach 3)
           'touch   (hasheq 'control-height 40 'mark-size 24 'list-row-pad 10 'list-pad 6 'thumb-reach 8 'stepper-reach 15 'divider-reach 12)))
-;; macOS draws slightly rounder corners (design §10, per-platform adaptation).
-(define (radii os) (if (eq? os 'macos) (hasheq 'radius-sm 5 'radius-md 6 'radius-lg 10) (hasheq 'radius-sm 4 'radius-md 4 'radius-lg 8)))
+;; macOS draws slightly rounder corners, and Windows 11 twice as round ones on what is above the window as on a control
+;; (docs/DESIGN.md §6, "One look, with touches of each system").
+(define (radii os)
+  (case os
+    [(macos) (hasheq 'radius-sm 5 'radius-md 6 'radius-lg 10 'radius-overlay 6)]
+    [(windows) (hasheq 'radius-sm 4 'radius-md 4 'radius-lg 8 'radius-overlay 8)]
+    [else (hasheq 'radius-sm 4 'radius-md 4 'radius-lg 8 'radius-overlay 4)]))
 
 ;; A drawn menu bar, as each desktop has its own (#87). Windows 11: WinUI's MenuBar_themeresources.xaml (a bar of 40 with
 ;; titles of 32, 4 around each, text 10 from the sides). GNOME: libadwaita's _menus.scss (a line of text with 4 above and
@@ -490,7 +501,7 @@
    #:colors (case scheme
               [(high-contrast) (high-contrast-colors hc-black)]
               [(high-contrast-light) (high-contrast-colors hc-white)]
-              [else (with-row-selection (fluent-colors scheme accent) scheme os)])))
+              [else (with-focus-ring (with-row-selection (fluent-colors scheme accent) scheme os) os)])))
 
 ;; The theme the desktop asks for. An accent is any colour, yellow for one: it is taken darker (lighter in a dark scheme)
 ;; until text on it, and text of it, can be read.

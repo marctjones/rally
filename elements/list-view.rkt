@@ -778,7 +778,7 @@
            ;; under a focus ring the ground is a pixel smaller, so that the ring shows round one of its own colour
            (define ringed (if (and sel? (not h?) (ringed? i)) 1 0))
            (draw-look! g (+ rx (if h? 0 4) ringed) (+ ry (if h? 4 2) ringed) (- rw (if h? 0 8) (* 2 ringed)) (- rh (if h? 8 4) (* 2 ringed))
-                       rl (fill-ground radius)))
+                       rl (fill-ground (look-ref rl 'radius radius))))
          (when (and sel? (or (not current?) (eqv? mark sel))) (paint-mark rx ry rw rh))
          (define row-ink (look-ref rl 'foreground (look-ref look 'foreground)))
          (define ink (if dim? (look-ref (hash-ref looks 'disabled) 'foreground row-ink) row-ink))
@@ -838,7 +838,7 @@
          (when (ringed? i)
            (if h?
                (draw-ring! g el (+ rx 1) 5 (- rw 2) (- rh 10) look)
-               (draw-ring! g el 5 (+ ry 3) (- w 10) (- rh 6) look)))]))
+               (draw-ring! g el 5 (+ ry 3) (- w 10) (- rh 6) (hash-set look 'radius (look-ref rl 'radius radius)))))]))
     (when (< (- i top) (vector-length first-keys)) (vector-set! first-keys (- i top) (source-row-key r))))
   (define (paint-rows)
     (for ([s (in-list shown)]) (paint-row (car s) (cdr s)))

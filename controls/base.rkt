@@ -122,11 +122,14 @@
         (stroke-rounded-rect! g line bw (+ x 0.5) (+ y 0.5) (- w 1) (- h 1) r)
         (stroke-rect! g line bw (+ x 0.5) (+ y 0.5) (- w 1) (- h 1)))))
 
-;; The keyboard focus ring: a 2 px ring in the look's focus colour, outside the box.
+;; The keyboard focus ring: a 2 px ring in the look's focus colour, a pixel outside the box; and in that pixel the line of
+;; its focus-inner colour, which on Windows makes the ring show on any ground.
 (define (draw-focus-ring! g x y w h look)
-  (define off (+ 1 (/ focus-width 2)))
-  (stroke-rounded-rect! g (look-ref look 'focus) focus-width (- x off) (- y off) (+ w (* 2 off)) (+ h (* 2 off))
-                        (+ (look-ref look 'radius 0) off)))
+  (define (ring! color width off)
+    (stroke-rounded-rect! g color width (- x off) (- y off) (+ w (* 2 off)) (+ h (* 2 off)) (+ (look-ref look 'radius 0) off)))
+  (define inner (look-ref look 'focus-inner))
+  (when inner (ring! inner 1 1/2))
+  (ring! (look-ref look 'focus) focus-width (+ 1 (/ focus-width 2))))
 
 ;; end?: at the box's right edge, where a right-to-left text starts
 (define (draw-text-in! g s x y w h look #:center? [center? #f] #:end? [end? #f])

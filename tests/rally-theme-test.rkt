@@ -204,6 +204,22 @@
   (check-true (> (theme-metric mac 'radius-md) (theme-metric win 'radius-md)))
   (check-equal? (theme-axis high-contrast-theme 'scheme) 'high-contrast))
 
+(test-case "Windows has rounder menus and dialogs than controls, and a focus ring of two lines that show on any ground"
+  (define (corners os) (map (lambda (m) (theme-metric (fluent-theme #:os os) m)) '(radius-md radius-overlay)))
+  (check-equal? (corners 'windows) '(4 8))
+  (check-equal? (corners 'linux) '(4 4))
+  (check-equal? (corners 'macos) '(6 6))
+  (define (ring t) (map (lambda (role) (theme-color t role)) '(focus-ring focus-ring-inner)))
+  (for ([scheme (in-list '(light dark))])
+    (define t (fluent-theme #:os 'windows #:scheme scheme))
+    (check-true (>= (apply contrast-ratio (ring t)) 7) "the two lines on each other")
+    (for ([ground (in-list '(window surface control accent selection))])
+      (check-true (>= (apply max (map (lambda (c) (contrast-ratio c (theme-color t ground))) (ring t))) 3) (format "~a on ~a" scheme ground)))
+    (check-equal? (first (ring (fluent-theme #:os 'macos #:scheme scheme))) (theme-color (fluent-theme #:os 'macos #:scheme scheme) 'accent)))
+  (define own (make-theme #:colors (hasheq 'text "#000000" 'accent "#336699")))
+  (check-equal? (color->hex (first (ring own))) "#336699" "a theme that says nothing of it has its accent")
+  (check-equal? (rgba-alpha (second (ring own))) 0.0 "and one line"))
+
 (test-case "a drawn menu bar has each desktop's measures (#87)"
   (define (measures . args)
     (define t (keyword-apply fluent-theme '(#:density #:desktop #:os) args '()))

@@ -22,6 +22,10 @@
   selection over a list's takes it out. The theme has the new colours `row-selection`, `on-row-selection`, `selection-ground` and `strip-line`,
   and a list has the part `selected-view`, the ground of a selected row that `#:row` made. To have quiet buttons in plain text again:
   `(theme-refine theme 'button (element-style [#:class subtle foreground 'text] [#:class subtle #:states (disabled) foreground 'text-disabled]))`.
+- In Rally's themes on Windows menus, popups' lists and dialogs have corners of 8 pixels, the metric `radius-overlay`, and the focus ring is black with a
+  white line inside it (white and black in a dark scheme), the colours `focus-ring` and `focus-ring-inner`. A look has `focus-inner` beside `focus`, and
+  the look's `focus` is no longer the accent on Windows: a painter that used it as the accent asks for the accent. To have the ring as it was, write
+  `focus 'accent focus-inner #f` in the element style. A focus ring of a program's own drawer may draw `focus-inner` or leave it.
 
 # From 0.9 to 0.10
 

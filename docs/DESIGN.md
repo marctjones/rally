@@ -339,6 +339,10 @@ and `grow`; start and end, so `'rtl` reverses a row), `wrap-row` and `grid` (pix
 takes from each system what a person there would miss. A touch is a role or a metric that `fluent-theme` sets from `#:os`, so no control
 asks which system it is on. The first is the selected row: in the list with the focus it is `row-selection`, the solid accent on macOS and
 the paler `selection` elsewhere; in any other list it is `selection` everywhere. The menu bar's measures were such a touch already.
+Windows has two more (Marc, 2026-12-24): what is above the window (menus, lists in popups, dialogs) has corners of 8 (`radius-overlay`), twice a
+control's, and the focus ring is near black with a white line inside it, or the other way round in a dark scheme (`focus-ring`,
+`focus-ring-inner`), so that it shows on any ground. Elsewhere, in high contrast and in a theme that names neither, the ring is the accent's, in one
+line. The ring of a text and of a grid's active cell is the accent's on Windows too: it says where typing goes.
 
 **What tells one thing from another** (#420). What is selected has a ground of its own, never the one that is under the pointer. A standard
 button has an outline that shows on the window; a quiet one has no box, and is in the accent, so that it is not taken for a label. A

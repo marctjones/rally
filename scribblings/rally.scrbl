@@ -409,7 +409,7 @@ With no theme given it is the one from @racket[set-theme-source!], or else @rack
 @racket[make-theme] starts from. The axes are what a theme was made
 for, such as @racket['scheme], @racket['density] and @racket['springy-scrolling?], whether what fingers scroll gives way past its
 end. Among the metrics are @racket['control-height], a button's or a field's;
-@racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; and @racket['list-inset], how far a
+@racket['radius-overlay], the corners of menus, lists in popups and dialogs; @racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; and @racket['list-inset], how far a
 list's or a menu's text is from its sides. @racket['thumb-reach], @racket['stepper-reach] and @racket['divider-reach] are how
 far beside its mark a slider, a stepper and a split pane's divider are still hit, which is more for fingers. A drawn menu bar has @racket['menu-bar-height], @racket['menu-title-height],
 @racket['menu-title-padding] and @racket['menu-title-radius].}
@@ -445,7 +445,8 @@ default accent, compact, for this system.}
 @racket[make-theme] as @racket[#:controls].}
 @defthing[semantic-roles (listof symbol?)]{The colours that each of these themes has. A selected row is on @racket['row-selection], with
 its text in @racket['on-row-selection], in the list with the focus, and on @racket['selection] in any other. On macOS
-the first is the accent; elsewhere the two are alike.}
+the first is the accent; elsewhere the two are alike. @racket['focus-ring] is the focus ring's colour, and @racket['focus-ring-inner] that of
+the line inside it, which only Windows shows. A theme from @racket[make-theme] that names neither has its accent and no line.}
 @defthing[effect-names (listof symbol?)]{The effects that each has: @racket['control-line], the outline of a button;
 @racket['shadow-card], for what lies on the window; and @racket['shadow-flyout], for what is above it, which menus and lists in
 popups throw. In high contrast the outline is plain and there are no shadows. To turn a menu's off in another theme:
@@ -4441,7 +4442,8 @@ among its siblings or hold for all that is in it, such as @racket[#:grow] and @r
 (void (headless-click! h 20 10))]
 
 @defthing[look-properties (listof property-spec?)]{The properties that an element style sets and a painter reads:
-@racket[background], @racket[border], @racket[foreground], @racket[focus], @racket[radius], @racket[border-width],
+@racket[background], @racket[border], @racket[foreground], @racket[focus] and @racket[focus-inner], the colours of the focus ring and of
+the line inside it, @racket[radius], @racket[border-width],
 @racket[font], @racket[control-height] and @racket[padding-x]. Give them, with an element's own, to @racket[#:properties].}
 @defproc[(element-look [el element?] [part (or/c #f symbol?) #f] [#:draws draws element? el]) (and/c hash? immutable?)]{The @deftech{look} of an element
 now, or of one of its parts, such as a list's @racket['selected] rows: a hash from the names above to values. The names of a

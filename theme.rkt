@@ -97,6 +97,7 @@
 (define default-metrics
   (hasheq 'radius-sm 3         ; inputs: fields, pop-ups
           'radius-md 4         ; buttons
+          'radius-overlay 4    ; what is above the window: menus, lists in popups, dialogs
           'list-row-pad 4      ; above and below a list row's text
           'list-pad 4          ; above a list's first row and below its last
           'list-inset 12       ; a flat list's text from its edge
@@ -133,7 +134,11 @@
                     #:bold-font [bold #f] #:metrics [metrics default-metrics] #:controls [controls (hasheq)]
                     #:type [type (hasheq)] #:axes [axes (hasheq)] #:text-styles [text-styles (hasheq)]
                     #:effects [effects (hasheq)])
-  (define roles (for/hasheq ([(k v) (in-hash colors)]) (values k (parse-color v))))
+  ;; a theme that says nothing of the focus ring has it in its accent, with no line inside it
+  (define given (for/hasheq ([(k v) (in-hash colors)]) (values k (parse-color v))))
+  (define roles
+    (for/fold ([m given]) ([(role c) (in-hash (hasheq 'focus-ring (role-color given 'accent) 'focus-ring-inner no-color))])
+      (if (hash-has-key? m role) m (hash-set m role c))))
   (for ([(name v) (in-hash effects)] #:unless (color/c v))
     (define fallback (and (material? v) (material-fallback v)))
     (for ([role (in-list (cond [(symbol? v) (list v)]
