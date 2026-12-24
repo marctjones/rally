@@ -1,5 +1,9 @@
 # From 0.10 to 0.11
 
+- A picture with more than 100 million pixels is not read (#410): `read-picture` gives `#f` for it, and one from the clipboard or a drag is left out. To
+  open larger ones, `(current-picture-limit #f)` or a number of your own; `#:too-large` of `read-picture` tells such a picture from a file that is none.
+- `current-picture-limit` is a new name of `rally/draw`.
+- Rally needs the native libraries of 0.11: a paragraph can be justified (#405), and a library of 0.10 or before says that it is another version.
 - `line-look` has five more fields, `align`, `space-before`, `space-after`, `indent-start` and `indent-end` (#405, #363). A program that makes one itself, or matches on it,
   adds them; `line-decoration` takes them as keywords and needs no change.
 - `text-view-state` has one more field, `corners` (#363). A program that makes one itself, or matches on it, adds it.
@@ -15,8 +19,12 @@
   with `#:merges`, which is new, puts the text in the cells of `grid-source-edit-cells`, not in all of the edit's range.
 - `rally/description` and `rally/describe` have new names (#407): `editor/data`, `grid/data`, `cell-data`, `shared-text`, `text-edited`, `text-selected`,
   `cells-edited` and what goes with them. A module that defines one of its own is not affected.
-- `cell-style` and its accessors are new names of `rally` (#105). A module that defines one of its own is not affected; one that requires it from elsewhere
+- `rally` has new names for grids (#105, #407): `cell-style` and its accessors, `grid-view-selected-range`, and `grid-source-cell-style`, `-loading?`,
+  `-merges`, `-merges?`, `-merged-at`, `-whole-range` and `-edit-cells`. A module that defines one of its own is not affected; one that requires it from elsewhere
   too leaves out one of the two.
+- `element-keep-keys!` is a new name of `rally/element` and `rally/test` (#407).
+- While a text view waits for new completions, Return and Tab accept an entry of the list still on show only when it goes on from what is typed (#424).
+  Otherwise they do what they do with no list. A test that presses Return right after a key may have relied on the old entry.
 - Rally's themes look different (#420): a selected row has a coloured ground, on macOS the solid accent while the list has the focus; a button's outline
   is stronger; a button of the class `'subtle` has its text in the accent's colour; a tab's mark is as wide as the tab. A program that drew its own
   selection over a list's takes it out. The theme has the new colours `row-selection`, `on-row-selection`, `selection-ground` and `strip-line`,

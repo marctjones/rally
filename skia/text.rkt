@@ -3,14 +3,14 @@
 ;; clusters.
 ;;
 ;;   engine                                 the name in the shaped text it can draw
-;;   (shape runs width direction indent)    the backend's shape (private/drawing-backend.rkt)
+;;   (shape runs width direction indent justify?)   the backend's shape (private/drawing-backend.rkt)
 ;;   (handle-id handle)                     the library's id of shaped text, good while the handle is held
 ;;   (color-word c)                         a colour as the library takes it
 (require racket/contract/base racket/list racket/promise racket/string ffi/vector
          "../color.rkt" "../font.rkt" "../private/shaped-text.rkt" "library.rkt" "kept.rkt")
 (provide engine
          (contract-out
-          [shape (-> (listof styled-run?) (or/c #f (>=/c 0)) (or/c 'auto 'ltr 'rtl) real? (values boolean? (listof layout-line?) any/c))]
+          [shape (-> (listof styled-run?) (or/c #f (>=/c 0)) (or/c 'auto 'ltr 'rtl) real? boolean? (values boolean? (listof layout-line?) any/c))]
           [handle-id (-> any/c exact-positive-integer?)]
           [color-word (-> color/c flonum?)]))
 (define engine 'skia)
@@ -56,13 +56,13 @@
 
 (define line-words 7) (define cluster-words 6)
 (define room (+ 2 (* 10 line-words)))
-(define (shape runs width direction indent)
+(define (shape runs width direction indent justify?)
   (define names (map (lambda (r) (font-names (styled-run-font r))) runs))
   (define out (make-f64vector room))
   (define id
     (rs-shape (string->bytes/utf-8 (apply string-append (map styled-run-text runs)))
               (list->f64vector (append-map run-words runs names)) (length runs) (apply bytes-append names)
-              (if width (real->double-flonum width) -1.0) (real->double-flonum indent) (case direction [(ltr) 0] [(rtl) 1] [else -1]) out))
+              (if width (real->double-flonum width) -1.0) (real->double-flonum indent) (case direction [(ltr) 0] [(rtl) 1] [else -1]) justify? out))
   (define handle (keep id))
   (define (whole v i) (inexact->exact (f64vector-ref v i)))
   (define n (whole out 0))

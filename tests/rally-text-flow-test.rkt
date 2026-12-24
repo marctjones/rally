@@ -102,7 +102,7 @@
 (define latin (string-join (for/list ([i 30]) "word") " "))
 (define hebrew (string-join (for/list ([i 30]) "\u05E9\u05DC\u05D5\u05DD") " "))
 
-(test-case "each row of an aligned line stands at its start, its middle or its end, in either direction"
+(test-case "each row of an aligned line stands at its start, its middle or its end or fills the width, in either direction"
   (for* ([s (list latin hebrew)] [align '(start center end justify)])
     (define rtl? (eq? s hebrew))
     (define f (flow s #:width 200 (line-decoration 0 #:align align)))
@@ -116,6 +116,7 @@
       (case align
         [(center) (check-= before after 1 (say "as much on both sides"))]
         [(end) (check-= after 0 1 (say "at the end"))]
+        [(justify) (check-= before 0 1 (say "at the start")) (unless (eq? r (last rs)) (check-= after 0 1 (say "and at the end")))]
         [else (check-= before 0 1 (say "at the start"))])
       (check-= (flow-row-left r) left 0.6 (say "its left"))
       (check-= (flow-row-width r) right 0.6 (say "its right")))))
@@ -129,6 +130,25 @@
       (define-values (q side) (flow-hit f r x))
       (check-= (flow-caret-x f r q side) x 0.6 (format "~a in ~s, ~a" p s align))
       (check-true (<= (- (flow-row-left r) 0.6) x (+ (flow-row-width r) 0.6)) (format "~a in ~s, ~a" p s align)))))
+
+(test-case "only the last row of a justified line stops short, in a line of many pieces, an indent and a table's cell (#405)"
+  (define (full? f r w) (define-values (left right) (extent f r)) (< (abs (- (- right left) w)) 1))
+  (define f (flow prose #:width 300 (line-decoration 0 #:align 'justify)))
+  (check-equal? (map flow-row-start (rows f)) (map flow-row-start (rows (flow prose #:width 300))) "it wraps as it did")
+  (check-equal? (index-where (rows f) (lambda (r) (not (full? f r 300)))) (sub1 (length (rows f))))
+  ;; each line of the text has a last row
+  (define two (flow (string-append latin "\n" latin) #:width 200 (line-decoration 0 #:align 'justify) (line-decoration (add1 (string-length latin)) #:align 'justify)))
+  (for ([r (rows two)]) (check-equal? (full? two r 200) (not (flow-row-last? r)) (format "row ~a" (flow-row-start r))))
+  ;; the first row set in, and the others
+  (define set-in (rows (flow latin #:width 200 (line-decoration 0 #:prefix 30 #:align 'justify))))
+  (define g (flow latin #:width 200 (line-decoration 0 #:prefix 30 #:align 'justify)))
+  (check-true (full? g (first set-in) 170))
+  (check-true (full? g (second set-in) 200))
+  ;; an image and a hint in the text move with its letters
+  (define h (flow latin #:width 200 (virtual-text 7 "hint") (line-decoration 0 #:align 'justify)))
+  (define b (flow-shown-bounds (car (flow-row-shown (flow-row-at h 7)))))
+  (check-= (rect-x b) (flow-caret-x h (flow-row-at h 7) 7 'before) 0.6)
+  (check-true (full? h (flow-row-at h 7) 200)))
 
 (test-case "an indent is at the side a line starts on, and what hangs out of it too (#418)"
   (for ([s (list latin hebrew)])
@@ -359,6 +379,22 @@
   (check-equal? (length cells) 3)
   (for ([a (in-list cells)] [b (in-list (cdr cells))])
     (check-= (+ (rect-x (flow-cell-bounds a)) (rect-w (flow-cell-bounds a))) (rect-x (flow-cell-bounds b)) 0.01 "side by side")))
+
+(test-case "a justified paragraph in a cell fills the cell's width (#405)"
+  (define d (with-table (list (list latin "b") (list "c" "d"))))
+  (define at (text-table-cell-from (cell-in d 0 0)))
+  (define (lines-of align)
+    (define f (make-text-flow (rich-text-rope d) #:theme light-theme #:font plain #:ink "black" #:width 400 #:properties (rich-text-properties d)
+                              #:sources (list (decoration-set (list (line-decoration at #:align align))))))
+    (for/list ([p (in-list (flow-row-places f (second (rows f))))] #:when (equal? (text-table-cell-from (flow-place-cell p)) at))
+      (define-values (left right) (extent f (flow-place-line p)))
+      (cons left right)))
+  (define (near? a b) (< (abs (- a b)) 1))
+  (define at-start (lines-of 'start)) (define at-end (lines-of 'end)) (define justified (lines-of 'justify))
+  (check-true (> (length justified) 2))
+  (check-true (andmap near? (map car justified) (map car at-start)))
+  (check-true (andmap near? (map cdr (drop-right justified 1)) (map cdr (drop-right at-end 1))))
+  (check-true (near? (cdr (last justified)) (cdr (last at-start)))))
 
 (test-case "columns have the widths that are said, the others share the rest, and all fit"
   (define (widths d w) (map (lambda (c) (rect-w (flow-cell-bounds c))) (flow-row-cells (second (rows (table-flow d #:width w))))))

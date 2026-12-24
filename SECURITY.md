@@ -32,11 +32,14 @@ chose to run.
 | The platform calls back into Rally (host callbacks) | An error or a re-entrant call inside a system callback takes the process down | Callbacks are made by one guarded form, which catches what they raise (`host/native/callback.rkt`, #117) |
 | Foreign calls | A mistake corrupts memory | They are kept to the hosts (`host/`), the drawing backend (`skia/`), a few modules under `private/`, `rally-platform/` and the Rust libraries in `native/` |
 | Between the driver and a system host | A host gives the driver a value it does not expect | The host interface is a contract (`host/native/backend.rkt`, #118) |
+| Pictures from files, the clipboard and drags | A small file that says it has billions of pixels takes all memory | The size is checked against `current-picture-limit` before room is made for the pixels (#410). The Mac's TIFFs are checked before the system converts them |
+| Styled text from the clipboard and drags (HTML, RTF) | Text made to exhaust memory, or to fetch or run something | Nothing in it is fetched or run, and only links of a few kinds are kept. A text of more than 4 million characters, or nested more than 256 deep, is not read as styled text; ranges and cells have limits too (`rally-text/text-runs.rkt`, `html.rkt`, `rtf.rkt`) |
+| Views described as data (`rally/description`) | A description that is malformed or enormous | It is checked and refused whole; `private/view-values.rkt` has the limits. A program can keep keys from a view (`#:kept-keys`, #407). A view that is slow to lay out or paint still holds up its window |
 | Kept files (settings, recovery copies) | A changed file runs code when read | They are read with Racket's reader, which by default loads no `#reader` or compiled code; a file that cannot be read is ignored |
 | Applications made with `raco rally-bundle` | A download that nobody can check | They are unsigned; the manual says how a publisher signs them. The description file is read, not run, but the program it names is compiled, which runs that program's macros |
 
 ## Known gaps
 
 - Foreign calls and the Rust libraries have had no security review.
-- Input from outside has no size limits of Rally's own.
+- Plain text from outside, dropped files and kept files have no size limits of Rally's own. A picture is decoded in the program's own process.
 - Nothing is signed.

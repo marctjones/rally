@@ -15,7 +15,7 @@
 ;; atomic (ffi.rkt), and neither a program's procedure nor a decoder belongs in one. So a part made by a procedure is
 ;; made when the clip is copied, not when another program asks (NSPasteboardItemDataProvider would do that; not built).
 ;; A picture goes out as PNG and comes in from PNG or TIFF, which is what most Mac programs copy.
-(require ffi/unsafe racket/list "ffi.rkt" "../native/clip-parts.rkt" (only-in "../../clipboard.rkt" clipboard))
+(require ffi/unsafe racket/list "ffi.rkt" "../native/clip-parts.rkt" (only-in "../../clipboard.rkt" clipboard) (only-in "../../gfx.rkt" current-picture-limit))
 (provide cocoa-clipboard use-private-pasteboard! pasteboard-files pasteboard-forms pasteboard-ref made-parts pasteboard-items)
 
 (import-class NSPasteboard NSPasteboardItem NSArray NSData NSURL NSBitmapImageRep NSDictionary)
@@ -52,21 +52,26 @@
               [path (in-value (ns->string (tell url path)))] #:when path)   ; a file reference is resolved
     path))
 
-;; PNG bytes of the picture on pb, whatever of the two kinds it holds; or #f.
-(define (png-of pb)
+;; PNG bytes of the picture on pb, whatever of the two kinds it holds; or #f. A TIFF is made into a PNG here, by the system, so one of
+;; more than most pixels is not: then it is (cons wide high).
+(define (png-of pb most)
   (or (bytes-of pb NSPasteboardTypePNG)
       (let* ([tiff (tell pb dataForType: NSPasteboardTypeTIFF)]
              [rep (and tiff (tell NSBitmapImageRep imageRepWithData: tiff))])
-        (and rep (data-bytes (tell rep representationUsingType: #:type _NSUInteger png-file-type
-                                   properties: (tell NSDictionary dictionary)))))))
+        (define-values (wide high)
+          (if rep (values (tell #:type _NSInteger rep pixelsWide) (tell #:type _NSInteger rep pixelsHigh)) (values 0 0)))
+        (cond [(not rep) #f]
+              [(and most (> (* wide high) most)) (cons wide high)]
+              [else (data-bytes (tell rep representationUsingType: #:type _NSUInteger png-file-type
+                                      properties: (tell NSDictionary dictionary)))]))))
 
-;; What pb holds of form, not yet decoded: a picture as PNG bytes. #f: nothing.
-(define (raw-ref pb form)
+;; What pb holds of form, not yet decoded: a picture as png-of has it. #f: nothing. most: how many pixels one may have.
+(define (raw-ref pb form most)
   (case form
     [(text) (string-of pb NSPasteboardTypeString)]
     [(html) (string-of pb NSPasteboardTypeHTML)]
     [(rtf) (let ([bs (bytes-of pb NSPasteboardTypeRTF)]) (and bs (bytes->string/latin-1 bs)))]
-    [(picture) (png-of pb)]
+    [(picture) (png-of pb most)]
     [(files) (let ([files (pasteboard-files pb)]) (and (pair? files) files))]
     [else (bytes-of pb (own-type form))]))
 
@@ -120,12 +125,13 @@
 
 (define (decoded form raw) (if (eq? form 'picture) (picture-from raw) raw))
 (define (pasteboard-ref get form)
-  (define raw (with-autorelease (raw-ref (get) form)))
+  (define most (current-picture-limit))     ; read out here: a pool is atomic
+  (define raw (with-autorelease (raw-ref (get) form most)))
   (and raw (decoded form raw)))
 
 (define cocoa-clipboard
   (clipboard
-   ;; the first wanted form it holds that can be read: a picture that does not decode is passed over
+   ;; the first wanted form it holds that can be read: a picture that does not decode, or is too large, is passed over
    (lambda (wanted on-answer)
      (let loop ([wanted wanted])
        (cond

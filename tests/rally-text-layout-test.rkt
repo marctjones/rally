@@ -2,7 +2,7 @@
 ;; Text layout (text-layout.rkt, skia/text.rkt) and what the text field makes of it: the caret, a click and a
 ;; selection in right-to-left text, joined letters, emoji and accents (#149). The expected places are orders and
 ;; joins, never pixel numbers, which follow the machine's fonts.
-(require rackunit "pixels.rkt" file/gunzip racket/list racket/promise racket/string "../color.rkt" "../font.rkt" "../geom.rkt" "../gfx.rkt" "../text-layout.rkt"
+(require rackunit "pixels.rkt" file/gunzip racket/list racket/promise racket/string "../color.rkt" "../font.rkt" "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording) "../text-layout.rkt"
          "../text-lib.rkt" "../field-model.rkt" "../elements/text-field.rkt" "../private/element.rkt" "../root.rkt" "../input.rkt"
          "../host/headless.rkt" "../theme/default.rkt" "../fonts.rkt" "../layout.rkt" "../private/current-backend.rkt" "../private/drawing-backend.rkt"
          (only-in "../private/shaped-text.rkt" make-layout-line) (only-in "../elements/text.rkt" text))
@@ -236,7 +236,7 @@
       (check-= (+ (layout-line-x ln) (layout-line-width ln)) right 0.01 (format "~s ~a ~a" s wrap direction))))
   (define lazy
     (struct-copy drawing-backend (current-drawing-backend)
-      [shape (lambda (runs width direction indent)
+      [shape (lambda (runs width direction indent justify?)
                (values #f (list (make-layout-line 0 2 0 0 20 10 8 (delay (error "read")))) 'handle))]))
   (define l (parameterize ([current-drawing-backend lazy]) (lay-out-text (list (styled-run "ab" plain "black")))))
   (check-equal? (text-layout-width l) 20)
@@ -282,6 +282,45 @@
   (check-equal? (dark (lay-out-text (list box))) (dark (lay "")))
   (check-not-equal? (text-layout-width l) (text-layout-width unboxed))
   (check-equal? (text-layout-width (text-layout-in-ink l "red")) (text-layout-width l)))
+
+(test-case "Left goes on through wrapped right-to-left text, also over a space that a full line ends in"
+  (define s (string-join (for/list ([_ 8]) "\u05E9\u05DC\u05D5\u05DD") " "))
+  (for* ([width (in-range 60 200)] [justify? '(#f #t)])
+    (define l (lay-out-text (list (styled-run s plain "black")) #:width width #:justify? justify?))
+    (check-equal? (walk l 0 'after 'left) (range 1 (add1 (string-length s))) (format "~a ~a" width justify?))))
+
+(test-case "a justified paragraph fills its width, and the caret, a click and a selection are at its letters (#405)"
+  (define (both s w #:indent [indent 0])
+    (for/list ([justify? '(#f #t)]) (lay-out-text (list (styled-run s plain "black")) #:width w #:indent indent #:justify? justify?)))
+  (define words "one two three four five six seven eight nine ten")
+  (for* ([s (list words (string-join (for/list ([_ 12]) "\u05E9\u05DC\u05D5\u05DD") " ")
+                  "abc \u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD def ghi jkl mno pqr office waffle" "one\u00A0two e\u0301t three four five six seven")]
+         [indent '(0 20 -20)])
+    (define-values (start justified) (apply values (both s 150 #:indent indent)))
+    (define lines (text-layout-lines justified))
+    (define (say what) (format "~a: ~s ~a" what s indent))
+    (check-true (> (length lines) 1))
+    (check-equal? (map layout-line-from lines) (map layout-line-from (text-layout-lines start)) (say "it wraps as it did"))
+    (check-equal? (text-layout-rtl? justified) (text-layout-rtl? start))
+    (for ([ln (drop-right lines 1)] [i (in-naturals)])
+      (define set-in (if (= i 0) (max 0 indent) (max 0 (- indent))))
+      (check-= (layout-line-width ln) (- 150 set-in) 0.1 (say "full"))
+      (check-= (layout-line-x ln) (if (text-layout-rtl? justified) 0 set-in) 0.1 (say "from edge to edge"))
+      ;; a selection of the line is one piece, spaces and all
+      (define picked (text-layout-selection justified (layout-line-from ln) (layout-line-to ln)))
+      (check-= (for/sum ([r picked]) (rect-w r)) (- 150 set-in) 0.5 (say "selected")))
+    (check-= (layout-line-width (last lines)) (layout-line-width (last (text-layout-lines start))) 0.01 (say "not the last"))
+    (for ([p (in-range (add1 (string-length s)))] #:when (= p (grapheme-floor s p)))
+      (define r (text-layout-caret justified p))
+      (define-values (q side) (text-layout-hit justified (rect-x r) (+ 1 (rect-y r))))
+      (check-= (rect-x (text-layout-caret justified q side)) (rect-x r) 0.1 (say p))))
+  ;; it is another text to a display list, though all else about it is the same
+  (define-values (start justified) (apply values (both words 150)))
+  (define (list-of l) (define g (make-gfx 200 200 1)) (draw-text-layout! g l 0 0) (recorded g))
+  (check-not-equal? (list-of start) (list-of justified))
+  (check-equal? (list-of justified) (list-of (second (both words 150))))
+  ;; with no width there is nothing to fill
+  (check-equal? (apply equal? (map list-of (both words #f))) #t))
 
 (test-case "a layout with Arabic and an emoji is drawn into a PDF, as text"
   (define arabic-and-emoji (lay (string-append salaam " Ag \u2764\uFE0F \u05E9\u05DC")))

@@ -163,6 +163,9 @@
 ;; parts: a list with a change, or #f for none, for each place of the vector.
 (struct side-change (parts)
   #:transparent
+  #:property prop:completed
+  (lambda (c exact)
+    (side-change (for/list ([p (in-list (side-change-parts c))] [q (in-list (side-change-parts exact))]) (if (and p q) (change-completed p q) p))))
   #:methods gen:change
   [(define/generic part-apply change-apply)
    (define/generic part-rebase change-rebase)

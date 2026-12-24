@@ -383,6 +383,7 @@
                                           #:extensions (list (rich-text-extension) (history-extension #:queues queues))))
 (define (by source) (list (cons source-annotation source)))
 (define (now s) (whole (state-rich-text s)))
+(define (state-dispatch* s tr) (if tr (state-dispatch s tr) s))
 
 (test-case "the filter keeps tables whole, the caret stays where the typing went, and undo gives back what was"
   (define s (state-with small))
@@ -397,6 +398,101 @@
   (check-equal? (now (state-dispatch more (undo-transaction more #:queue (first queues)))) (now s))
   (check-false (rich-text-transaction s #f)))
 
+;; Typing in bold text sets the style on each character. Joined into one step of undo, those are one range of each property:
+;; else each key would work through all the keys before it.
+(test-case "a long run of styled typing is one step that sets each property once (#406)"
+  (define s (make-editor-state "ab" #:extensions (list history-field)))
+  (define (typed s i)
+    (define at (add1 i))
+    (state-dispatch s (make-transaction s #:changes (list (list at at "x")) #:selection (selection-cursor (add1 at))
+                                        #:effects (list (effect set-property-effect (list at (add1 at) 'bold #t))
+                                                        (effect set-property-effect (list at (add1 at) 'reviewer "Ann")))
+                                        #:annotations (list (cons user-event-annotation 'typing) (cons time-annotation (* 50 i))))))
+  (define all (for/fold ([s s]) ([i 100]) (typed s i)))
+  (define undone (state-dispatch all (undo-transaction all)))
+  (check-equal? (now undone) (now s))
+  (define redo (redo-transaction undone))
+  (define (sets tr) (for/list ([e (in-list (transaction-effects tr))] #:when (effect-of? e set-property-effect)) (effect-value e)))
+  (check-equal? (sort (sets redo) symbol<? #:key third) '((1 101 bold #t) (1 101 reviewer "Ann")))
+  (check-equal? (now (state-dispatch undone redo)) (now all)))
+
+(test-case "Redo of a joined step gives typed text the styles it had, also at an edge that the step had moved (#425)"
+  (define (edited s ch . effects) (state-dispatch s (make-transaction s #:changes ch #:effects effects #:annotations (cons (cons group-annotation 'run) (by 'ann)))))
+  (define start (state-with (doc "abcdef" '(1 4 bold #t))))
+  (define all (edited (edited start '() (effect remove-property-effect '(1 3 bold))) '((3 3 "x"))))
+  (check-equal? (props-at (state-rich-text all) 3) (hash))
+  (define undone (state-dispatch all (undo-transaction all #:queue (first queues))))
+  (check-equal? (now undone) (now start))
+  (check-equal? (now (state-dispatch undone (redo-transaction undone #:queue (first queues)))) (now all)))
+
+(test-case "random edits joined into one step: undone and done again they are what they were (#425)"
+  (run-property "grouped edits" #:runs 600 #:seed 16
+    (lambda (rng run)
+      (define (one-of . l) (list-ref l (random (length l) rng)))
+      ;; text put in, taken out or put in place of other, and a style set or taken off, of what went in, what is beside it, or both
+      (define (edited s source)
+        (define n (editor-state-length s))
+        (define a (random (add1 n) rng))
+        (define b (min n (+ a (one-of 0 0 0 1 3))))
+        (define str (one-of "" "x" "yz"))
+        (define new (+ (- n (- b a)) (string-length str)))
+        (define from (max 0 (- a (random 3 rng))))
+        (define to (min new (+ a (string-length str) (random 3 rng))))
+        (define key (one-of 'bold 'reviewer))
+        (state-dispatch s (make-transaction s #:changes (list (list a b str))
+                                            #:effects (cond [(or (>= from to) (= 0 (random 3 rng))) '()]
+                                                            [(= 0 (random 2 rng)) (list (effect remove-property-effect (list from to key)))]
+                                                            [else (list (effect set-property-effect (list from to key (one-of "Ann" "Bob"))))])
+                                            #:annotations (cons (cons group-annotation source) (by source)))))
+      (define (several s source) (for/fold ([s s]) ([_ (in-range (add1 (random 6 rng)))]) (edited s source)))
+      (define (undo s q) (state-dispatch* s (undo-transaction s #:queue q)))
+      (define (redo s q) (state-dispatch* s (redo-transaction s #:queue q)))
+      (define ann (first queues))
+      (define start (state-with (doc "abcdefghi" '(1 4 bold "Ann") '(2 6 reviewer "Bob") '(6 9 bold "Bob"))))
+      (define mine (several start 'ann))
+      (define back (undo mine ann))
+      (check-equal? (now back) (now start) "undone")
+      (check-equal? (now (redo back ann)) (now mine) "done again")
+      ;; and once more, as the step was not recorded anew
+      (check-equal? (now (redo (undo (redo back ann) ann) ann)) (now mine) "and again"))))
+
+(test-case "a rich text beside other data in one history is done again as it was too (#425)"
+  (define (step h v text-change)
+    (define c (parts-change text-change #f))
+    (define-values (after _back) (change-apply c v))
+    (values (history-record h c v #:group 'run) after))
+  (define v0 (vector-immutable (doc "abcdef" '(1 4 bold #t)) 'other))
+  (define-values (h1 v1) (step empty-history v0 (rich-text-change (changes-empty 6) (list (property-step 1 3 'bold #f #f)))))
+  (define-values (h2 v2) (step h1 v1 (rich-text-change (changes-single 6 3 3 "x"))))
+  (define-values (h3 undo _s) (history-undo h2 v2))
+  (define-values (v3 _b) (change-apply undo v2))
+  (check-equal? (whole (vector-ref v3 0)) (whole (vector-ref v0 0)))
+  (define-values (_h4 redo _s2) (history-redo h3 v3))
+  (define-values (v4 _b2) (change-apply redo v3))
+  (check-equal? (whole (vector-ref v4 0)) (whole (vector-ref v2 0))))
+
+(test-case "typing in many places and styles, as one step, is undone and done again, also past another's"
+  (run-property "styled typing" #:runs 300 #:seed 15
+    (lambda (rng run)
+      (define (one-of . l) (list-ref l (random (length l) rng)))
+      ;; as typing in styled text does: what goes in has a value of each property, or none
+      (define (edited s source)
+        (define at (random (add1 (editor-state-length s)) rng))
+        (define str (one-of "x" "yz"))
+        (define to (+ at (string-length str)))
+        (define (style key) (if (= 0 (random 4 rng)) (effect remove-property-effect (list at to key)) (effect set-property-effect (list at to key (one-of "Ann" "Bob")))))
+        (state-dispatch s (make-transaction s #:changes (list (list at at str)) #:effects (list (style 'bold) (style 'reviewer))
+                                            #:annotations (cons (cons group-annotation source) (by source)))))
+      (define start (state-with (doc "abcdef" '(1 4 bold "Ann") '(2 6 reviewer "Bob"))))
+      (define (several s source) (for/fold ([s s]) ([_ (in-range (add1 (random 6 rng)))]) (edited s source)))
+      (define mine (several start 'ann))
+      (define back (state-dispatch* mine (undo-transaction mine #:queue (first queues))))
+      (check-equal? (now back) (now start))
+      (check-equal? (now (state-dispatch* back (redo-transaction back #:queue (first queues)))) (now mine))
+      (define both (several mine 'bob))
+      (define without (state-dispatch* both (undo-transaction both #:queue (first queues))))
+      (check-equal? (now (state-dispatch* without (redo-transaction without #:queue (first queues)))) (now both))
+      (check-equal? (now (state-dispatch* without (undo-transaction without #:queue (second queues)))) (now start)))))
 (test-case "a last column of each of two sources is taken back in either order"
   (define (add s source)
     (define d (state-rich-text s))

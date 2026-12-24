@@ -12,7 +12,8 @@
          (only-in "rangeset.rkt" ent ent? ent-from ent-to ent-value rangeset? empty-rangeset list->rangeset sorted-list->rangeset rangeset->list
                   rangeset-map rangeset-overlapping rangeset-remove-starting rangeset-insert rangeset-at))
 (provide (except-out (all-from-out "changes.rkt") prop:mapped changes-compose-undo changes-alike? changes/any changes-invert/slice)   ; for undo's own use
-         (all-from-out "rope.rkt" "change.rkt" "data-changes.rkt" "markers.rkt" "properties.rkt"
+         (except-out (all-from-out "change.rkt") prop:completed change-completed)
+         (all-from-out "rope.rkt" "data-changes.rkt" "markers.rkt" "properties.rkt"
                        "history.rkt" "decorations.rkt" "multi.rkt" "graphemes.rkt" "search.rkt" "html.rkt" "rtf.rkt")
          (except-out (all-from-out "state.rkt")   ; for rich-text.rkt
                      state-document transaction-document-change document-change-effects transaction-with-changes

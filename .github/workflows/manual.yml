@@ -33,7 +33,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libcairo2 libpango-1.0-0 libpangocairo-1.0-0 libfontconfig1 libfreetype6
           for library in rally-platform-sqlite rally-skia; do
-            raco pkg install --batch "https://github.com/${{ github.repository }}/releases/download/rally-native-0.8/$library-x86_64-linux-8.zip"
+            raco pkg install --batch "https://github.com/${{ github.repository }}/releases/download/rally-native-0.11/$library-x86_64-linux-9.zip"
           done
       # Rally as a collection: a package cannot hold another one's folder
       - name: Rally

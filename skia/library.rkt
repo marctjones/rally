@@ -24,7 +24,7 @@
       (and (path? here) (let-values ([(folder name dir?) (split-path here)]) (file-exists? (build-path folder file)))))
     (if (or running? (there?)) (list file) '())))
 ;; installed by a package, under the name of its set (tools/native-packages.rkt)
-(define-runtime-path installed (list 'so (if (eq? (system-type 'os) 'windows) "rally_skia-8" "librally_skia-8")))
+(define-runtime-path installed (list 'so (if (eq? (system-type 'os) 'windows) "rally_skia-9" "librally_skia-9")))
 (define given (getenv "RALLY_SKIA_LIB"))
 (define lib (for/or ([l (in-list (if given (list given) (list (car built) installed)))]) (ffi-lib l #:fail (lambda () #f))))
 
@@ -33,7 +33,7 @@
   (and lib (get-ffi-obj name lib type (lambda () (set! missing (cons name missing)) #f))))
 (define (find-on-mac name type) (and (eq? (system-type 'os) 'macosx) (find name type)))
 ;; the number of the interface these definitions are for (native/rally-skia/src/lib.rs)
-(define interface 3)
+(define interface 4)
 (define its-interface (let ([f (find "rs_interface" (_fun f:-> _int))]) (and f (f))))
 
 ;; The bytes a function keeps for its caller go with its thread's next call, so they are copied before another can run.
@@ -54,9 +54,10 @@
 (define-keeping (rs-families) families)
 
 (define shape (find "rs_shape" (_fun (t : _bytes) (_size = (bytes-length t)) _f64vector _size (f : _bytes) (_size = (bytes-length f))
-                                     _double _double _int (o : _f64vector) (_size = (f64vector-length o)) f:-> _uint32)))
-;; runs: their words, and how many runs there are; width: -1.0 for none; indent: the first line's; direction: 0, 1 or -1. The lines are put in out
-(define (rs-shape text runs n families width indent direction out) (or-fail "shape" (shape text runs n families width indent direction out)))
+                                     _double _double _int _bool (o : _f64vector) (_size = (f64vector-length o)) f:-> _uint32)))
+;; runs: their words, and how many runs there are; width: -1.0 for none; indent: the first line's; direction: 0, 1 or -1; justify?: whether
+;; the lines that wrap fill the width. The lines are put in out
+(define (rs-shape text runs n families width indent direction justify? out) (or-fail "shape" (shape text runs n families width indent direction justify? out)))
 (define rs-lines (find "rs_lines" (_fun _uint32 (o : _f64vector) (_size = (f64vector-length o)) f:-> _size)))
 (define rs-clusters (find "rs_clusters" (_fun _uint32 (o : _f64vector) (_size = (f64vector-length o)) f:-> _size)))
 (define rs-forget (find "rs_forget" (_fun _uint32 f:-> _void)))
@@ -66,10 +67,11 @@
 
 (define image (find "rs_image" (_fun _bytes _int _int _size f:-> _uint32)))
 (define (rs-image stored wide high) (or-fail "image" (image stored wide high (* 4 wide))))
-;; -> wide, high and the pixels, the last empty when it cannot read them
-(define decode (find "rs_decode" (_fun (b : _bytes) (_size = (bytes-length b)) (size : (_vector o _int 2)) (p : (_ptr o _pointer))
+;; most: how many pixels it may have. -> wide, high and the pixels, the last empty when there are more than that, with the size of the
+;; picture, or when it cannot be read, with 0 and 0
+(define decode (find "rs_decode" (_fun (b : _bytes) (_size = (bytes-length b)) _uint64 (size : (_vector o _int 2)) (p : (_ptr o _pointer))
                                        f:-> (n : _size) f:-> (values (vector-ref size 0) (vector-ref size 1) (copied p n)))))
-(define-keeping (rs-decode bytes) decode)
+(define-keeping (rs-decode bytes most) decode)
 (define encode (find "rs_encode" (_fun _bytes _int _int _size _int (p : (_ptr o _pointer)) f:-> (n : _size) f:-> (copied p n))))
 (define-keeping (rs-encode* stored wide high row jpeg) encode)
 (define (some-or-fail who bs) (if (equal? bs #"") (fail who) bs))

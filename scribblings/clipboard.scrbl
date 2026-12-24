@@ -60,6 +60,7 @@ For plain text alone there are @racket[set-clipboard-text!] and @racket[request-
 
 All the forms reach other programs, on every system. A picture is copied as PNG, and on Windows as a bitmap on white too, for
 the programs that know only that; it is read from PNG, or from TIFF on macOS, a bitmap on Windows and JPEG, BMP or GIF on Linux.
+One that cannot be read, or has more pixels than @racket[current-picture-limit] of @racketmodname[rally/draw], is passed over, and the next form wanted is given.
 
 @section{Which clipboard is in use}
 @declare-exporting[rally/test rally]

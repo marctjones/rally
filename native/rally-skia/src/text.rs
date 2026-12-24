@@ -9,8 +9,12 @@
 //! Lines are told as: how many, whether the paragraph is right to left, then for each from and to (characters, as Racket
 //! counts them), x, top, width, height, baseline. Clusters as 6 words each, in the order they are drawn: line, from, to,
 //! x, width, whether it is right to left.
+//!
+//! Justified text is laid out as any other, and then the spaces of each line that wraps are made wider (Shaped::justify), so it
+//! wraps where the same text does at its start. Skia can justify too, but it leaves out the spaces a line starts with, takes a
+//! tab for a space, and tells only some of its callers where the letters went.
 use skia_safe::{font_style, textlayout::*, Data, FontMgr, FontStyle, Point, Rect, TextBlob, TextBlobBuilder};
-use std::ops::Range;
+use std::{collections::HashMap, ops::Range};
 
 pub const RUN: usize = 9;
 /// Fonts for characters that ask for their colour form.
@@ -55,10 +59,12 @@ pub struct Piece { pub line: usize, pub ink: Option<u32>, pub mark: Mark }
 /// that line at another. This is a paragraph of Skia's and what it stands for: the bytes of the text it starts at and that count
 /// in it, the first of its lines, and where it is.
 struct Part { para: Paragraph, from: usize, to: usize, line: usize, lines: usize, x: f64, y: f64 }
-pub struct Shaped { parts: Vec<Part>, text: String, styles: Vec<Style>, boxes: Vec<usize>, rtl: bool, lines: Vec<Line>, pieces: Option<Vec<Piece>> }
+pub struct Shaped { parts: Vec<Part>, text: String, styles: Vec<Style>, boxes: Vec<usize>, rtl: bool, lines: Vec<Line>, pieces: Option<Vec<Piece>>, justified: Option<Justified> }
+/// What the lines of justified text hold, and for a line and the byte a cluster starts at how far it was moved and how much it was widened.
+struct Justified { clusters: Vec<Cluster>, moves: HashMap<(usize, usize), (f64, f64)> }
 
 impl Shaped {
-    pub fn new(fonts: &Fonts, bytes: &[u8], runs: &[f64], families: &[u8], width: f64, indent: f64, direction: i32) -> Result<Shaped, String> {
+    pub fn new(fonts: &Fonts, bytes: &[u8], runs: &[f64], families: &[u8], width: f64, indent: f64, direction: i32, justify: bool) -> Result<Shaped, String> {
         let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?.to_string();
         let families = std::str::from_utf8(families).map_err(|e| e.to_string())?;
         // the direction of the first letter that has one, as Pango finds it
@@ -162,7 +168,55 @@ impl Shaped {
             space.layout(f32::INFINITY);
             lines = space.get_line_metrics().iter().map(|l| Line { from: 0, to: 0, x: parts[0].x + if rtl { within(first).max(0.0) } else { 0.0 }, top: 0.0, width: 0.0, height: l.height, baseline: l.baseline, spaces: Vec::new(), shift: 0.0 }).collect();
         }
-        Ok(Shaped { parts, text, styles, boxes, rtl, lines, pieces: None })
+        let mut shaped = Shaped { parts, text, styles, boxes, rtl, lines, pieces: None, justified: None };
+        if justify && width >= 0.0 && shaped.lines.len() > 1 { shaped.justify(|line| within(if line == 0 { first } else { others })) }
+        Ok(shaped)
+    }
+
+    /// Has each line that wraps, so neither the last nor one that a line break ends, fill its width (full, by line): what is free is shared among the spaces between its words, and
+    /// the places after a Chinese or Japanese character, which has no spaces round it. The spaces it starts with stay as they are, and so does all
+    /// up to its last tab, or that would be at no stop. A line with no such place stays at its start.
+    fn justify(&mut self, full: impl Fn(usize) -> f64) {
+        let mut all = clusters(&mut self.parts, &self.lines, &self.text, &self.boxes, self.rtl);
+        let mut moves = HashMap::new();
+        let last = self.lines.len() - 1;
+        let breaks = |c: char| matches!(c, '\n' | '\r' | '\u{85}' | '\u{2028}' | '\u{2029}');
+        let broken: Vec<usize> = self.text.chars().enumerate().filter(|c| breaks(c.1)).map(|c| c.0).collect();
+        for held in all.chunk_by_mut(|a, b| a.0 == b.0) {
+            let n = held[0].0;
+            if n == last { break }
+            if broken.iter().any(|at| self.lines[n].from <= *at && *at < self.lines[n + 1].from) { continue }
+            let (l, char_of) = (&mut self.lines[n], |c: &Cluster| self.text[c.1..].chars().next().unwrap_or(' '));
+            let ended: f64 = l.spaces.iter().map(|s| s.width).sum();
+            let free = full(n) - (l.width - ended);
+            let ends = |c: &Cluster| l.spaces.iter().any(|s| s.at == c.1);
+            // where the text starts whose spaces count
+            let start = held.iter().filter(|c| char_of(c) == '\t').map(|c| c.1 + 1).max().unwrap_or(0);
+            let start = held.iter().filter(|c| c.1 >= start && !is_space(char_of(c)) && !ends(c)).map(|c| c.1).min().unwrap_or(usize::MAX);
+            let words: Vec<usize> = (0..held.len()).filter(|i| !ends(&held[*i])).collect();
+            let gaps: Vec<usize> = words.windows(2).filter(|w| {
+                let (c, next) = (&held[w[0]], &held[w[1]]);
+                c.1 >= start && next.1 >= start && (is_space(char_of(c)) || is_ideograph(char_of(c)) && !is_space(char_of(next)))
+            }).map(|w| w[0]).collect();
+            if free <= 0.0 || gaps.is_empty() { continue }
+            let share = free / gaps.len() as f64;
+            // right-to-left text stands at the right, and goes from there to the left edge
+            let mut by = if self.rtl { -free } else { 0.0 };
+            for i in words {
+                let wider = if gaps.binary_search(&i).is_ok() { share } else { 0.0 };
+                moves.insert((n, held[i].1), (by, wider));
+                held[i].2 += by;
+                held[i].3 += wider;
+                by += wider;
+            }
+            // the spaces it ends in have no room left
+            if self.rtl { l.x += ended - free }
+            l.width = full(n);
+            let edge = if self.rtl { l.x } else { l.x + l.width };
+            for s in &mut l.spaces { (s.x, s.width) = (edge, 0.0) }
+            for c in held.iter_mut().filter(|c| l.spaces.iter().any(|s| s.at == c.1)) { (c.2, c.3) = (edge, 0.0) }
+        }
+        self.justified = Some(Justified { clusters: all, moves });
     }
 
     /// Lines that do not fit in `out` are left out. -> the words all of them take
@@ -176,7 +230,11 @@ impl Shaped {
     pub fn origin(&self, line: usize) -> Option<(f64, f64)> { self.lines.get(line).map(|l| (l.x, l.baseline)) }
 
     pub fn tell_clusters(&mut self, out: &mut [f64]) -> usize {
-        let all = clusters(&mut self.parts, &self.lines, &self.text, &self.boxes, self.rtl);
+        let read;
+        let all = match &self.justified {
+            Some(j) => &j.clusters,
+            None => { read = clusters(&mut self.parts, &self.lines, &self.text, &self.boxes, self.rtl); &read }
+        };
         let mut starts: Vec<usize> = all.iter().map(|c| c.1).collect();
         starts.sort_unstable();
         let char_at = |byte: usize| self.text[..byte].chars().count();
@@ -192,8 +250,8 @@ impl Shaped {
 
     /// What draws the paragraph, made when it is first drawn: text that is only measured does not pay for it.
     pub fn pieces(&mut self) -> &[Piece] {
-        let Shaped { parts, text, styles, lines, pieces, .. } = self;
-        pieces.get_or_insert_with(|| cut(parts, lines, text, styles))
+        let Shaped { parts, text, styles, lines, pieces, justified, .. } = self;
+        pieces.get_or_insert_with(|| cut(parts, lines, text, styles, justified.as_ref()))
     }
 }
 impl Part {
@@ -226,6 +284,10 @@ impl Part {
         out
     }
 }
+/// A space between words, one that a line does not wrap at too.
+fn is_space(c: char) -> bool { matches!(c, ' ' | '\u{A0}' | '\u{3000}') }
+/// Chinese and Japanese characters and their punctuation. Korean puts spaces between words.
+fn is_ideograph(c: char) -> bool { matches!(c, '\u{2E80}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{FF00}'..='\u{FF60}' | '\u{20000}'..='\u{3FFFF}') }
 /// What a paragraph's lines hold, each line's from left to right.
 fn clusters(parts: &mut [Part], lines: &[Line], text: &str, boxes: &[usize], right_to_left: bool) -> Vec<Cluster> {
     let level = if right_to_left { unicode_bidi::Level::rtl() } else { unicode_bidi::Level::ltr() };
@@ -261,7 +323,12 @@ fn clusters(parts: &mut [Part], lines: &[Line], text: &str, boxes: &[usize], rig
     }
     // they go the paragraph's way, as tabs do, whatever is before them (rule L1 of Unicode's bidirectional algorithm)
     for (n, l) in lines.iter().enumerate() { all.extend(l.spaces.iter().map(|s| (n, s.at, s.x, s.width, right_to_left))) }
-    all.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.total_cmp(&b.2)));
+    // A space that a full line ends in has no width, so it is where the last letter ends: at one place, what goes right to left
+    // comes last to first. Places are compared in 64ths of a unit, for the two are not worked out alike.
+    let place = |c: &Cluster| (c.2 * 64.0).round() as i64;
+    all.sort_by(|a, b| {
+        a.0.cmp(&b.0).then(place(a).cmp(&place(b))).then(b.4.cmp(&a.4)).then(if a.4 { b.1.cmp(&a.1) } else { a.1.cmp(&b.1) })
+    });
     all
 }
 /// Gives each tab the width that takes it to the next stop of its line. The stops are eight spaces apart, as Pango has them,
@@ -324,7 +391,7 @@ fn add_lines(lines: &mut Vec<Line>, part: &mut Part, start: usize, units: &Units
 
 /// The glyphs of a paragraph, cut where the colour or the lines through and under them change. They carry
 /// the text they stand for: a PDF is searched by it, and a joined Arabic letter's glyph alone does not say its letter.
-fn cut(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style]) -> Vec<Piece> {
+fn cut(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style], justified: Option<&Justified>) -> Vec<Piece> {
     let mut out = Vec::new();
     let mut ends: Vec<usize> = Vec::new();     // where clusters start, and so where the ones before them end
     for part in &mut *parts { let from = part.from; part.visit(|_, i| ends.extend(i.utf8_starts()[..i.count()].iter().map(|b| from + *b as usize))); }
@@ -336,6 +403,8 @@ fn cut(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style]) -> Vec<
             let at = Point::new((dx - lines[line].shift) as f32, dy as f32);
             let (o, ps, gs) = (i.origin() + at, i.positions(), i.glyphs());
             let starts: Vec<usize> = i.utf8_starts()[..i.count()].iter().map(|b| start + *b as usize).collect();
+            // how far justifying moved a glyph, and how much wider what it stands for became
+            let moved = |g: usize| justified.and_then(|j| j.moves.get(&(line, starts[g]))).map_or((0.0, 0.0), |m| (m.0 as f32, m.1 as f32));
             let of = |g: usize| styles.partition_point(|s| s.bytes.end <= starts[g]).min(styles.len() - 1);
             let mut from = 0;
             while from < i.count() {
@@ -350,10 +419,11 @@ fn cut(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style]) -> Vec<
                 t2.copy_from_slice(&text.as_bytes()[first..end]);
                 for (to, s) in c2.iter_mut().zip(&starts[from..to]) { *to = (s - first) as u32 }
                 g2.copy_from_slice(&gs[from..to]);
-                for (to, p) in p2.iter_mut().zip(&ps[from..to]) { *to = Point::new(p.x + o.x, p.y + o.y) }
+                for (g, to) in (from..to).zip(p2.iter_mut()) { *to = Point::new(ps[g].x + o.x + moved(g).0, ps[g].y + o.y) }
                 if let Some(blob) = b.make() { out.push(Piece { line, ink, mark: Mark::Glyphs(blob) }) }
                 if flags & 5 != 0 {
-                    let (left, right) = (o.x + ps[from].x, if to < i.count() { o.x + ps[to].x } else { at.x + i.advance_x() });
+                    let (by, wider) = moved(to - 1);
+                    let (left, right) = (o.x + ps[from].x + moved(from).0, by + wider + if to < i.count() { o.x + ps[to].x } else { at.x + i.advance_x() });
                     let (_, m) = i.font().metrics();
                     let size = i.font().size();
                     let mut bar = |middle: f32, thick: f32| out.push(Piece { line, ink, mark: Mark::Bar(Rect::new(left, o.y + middle - thick / 2.0, right, o.y + middle + thick / 2.0)) });

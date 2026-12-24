@@ -359,11 +359,13 @@
   (define width (and full-width (max 20 (- full-width start-room indent-end))))
   (define prefix-x (if from-right? (+ indent-end width (min w1 w2)) indent-start))
   (define-values (segs runs paints spots) (shown f start end decorations (row-look-style look) width))
-  (define key (list runs width direction (- w1 w2)))
+  (define justify? (and width (eq? align 'justify)))
+  (define key (list runs width direction (- w1 w2) justify?))
   (define layout (cache-ref! (text-flow-cache f) key
-                             (lambda () (lay-out-text runs #:width width #:direction direction #:indent (- w1 w2)))))
+                             (lambda () (lay-out-text runs #:width width #:direction direction #:indent (- w1 w2) #:justify? justify?))))
   (define lines (text-layout-lines layout))
-  ;; the last row of a piece that stops short of its line may not be full: the next piece starts with it
+  ;; the last row of a piece that stops short of its line may not be full: the next piece starts with it. So the last row of a layout,
+  ;; which is not justified, is shown only where the line ends
   (define-values (kept next)
     (cond
       [complete? (values (length lines) (cond [(= end (high-of f)) #f] [else (or (after-break t end) end)]))]
@@ -392,6 +394,7 @@
   p)
 ;; How far a row moves from where the layout has it, which is at the start of its width: the left, or for a line that reads
 ;; from the right the right. With no width there is no other edge to go to, and a row wider than its width stays.
+;; A justified line's rows fill the width already, and its last stands at the start.
 (define (aligned-by align rtl? ln width)
   (define free (if width (max 0 (if rtl? (layout-line-x ln) (- width (layout-line-x ln) (layout-line-width ln)))) 0))
   (define by (case align [(center) (/ free 2)] [(end) free] [else 0]))

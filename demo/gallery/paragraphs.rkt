@@ -42,7 +42,7 @@
                                      #:on-change (lambda (i) (signal-set! alignment i))))
                (space-slider 'before "Space above" before)
                (space-slider 'after "Space below" after))
-          (text "Justified is not drawn yet: such a paragraph stands at its start. The start of Hebrew and Arabic is on the right."
+          (text "Justified widens the spaces of each row but the last. The start of Hebrew and Arabic is on the right."
                 #:style-class 'secondary)
           (text-view document #:key 'view #:name "Paragraphs" #:grow 1
                      #:decorations (signal-map (lambda (i b a) (looks (list-ref alignments i) b a)) alignment before after)
@@ -54,7 +54,7 @@
 
 (define paragraphs-page
   (page 'paragraphs "Paragraphs" #:icon 'document
-        #:about "Paragraphs at their start, in the middle or at their end, with space above and below, in text of either direction."
+        #:about "Paragraphs at their start, in the middle, at their end or justified, with space above and below, in text of either direction."
         #:view paragraphs-view
         #:checks
         (list
@@ -64,11 +64,22 @@
                     (for/list ([i (in-range 3)]) (align! hl el i) (list (x-of el heading-at) (x-of el hebrew-at))))
                   (expect "left to right" (apply < (map first places)) #t)
                   (expect "right to left" (apply > (map second places)) #t)))
-         (check "a justified paragraph stands at its start until it can be drawn"
+         (check "the rows of a justified paragraph fill the width, but for the last"
                 (lambda (hl el)
-                  (define start (x-of el heading-at))
-                  (align! hl el 3)
-                  (expect "its place" (x-of el heading-at) start)))
+                  (define v (part el 'view))
+                  (define from (add1 (string-length (first paragraphs)))) (define to (sub1 hebrew-at))
+                  ;; the left and right ends of each row of the long paragraph
+                  (define (ends i)
+                    (align! hl el i)
+                    (for/list ([row (in-list (group-by rect-y (text-view-range-rects v from to)))])
+                      (cons (apply min (map rect-x row)) (apply max (map (lambda (r) (+ (rect-x r) (rect-w r))) row)))))
+                  (define at-start (ends 0)) (define at-end (ends 2)) (define justified (ends 3))
+                  (define (near? a b) (< (abs (- a b)) 1.5))
+                  (expect "more than one row" (> (length justified) 1) #t)
+                  (expect "as many rows" (length justified) (length at-start))
+                  (expect "all start at the start" (andmap near? (map car justified) (map car at-start)) #t)
+                  (expect "all but the last end at the end" (andmap near? (map cdr (drop-right justified 1)) (map cdr (drop-right at-end 1))) #t)
+                  (expect "the last is as it was" (near? (cdr (last justified)) (cdr (last at-start))) #t)))
          (check "a click finds the letter it is on, however the paragraph is aligned"
                 (lambda (hl el)
                   (define v (part el 'view))
@@ -87,7 +98,6 @@
                   (for ([key (in-list '(before after))])
                     (focus-on! hl (part el key)) (headless-key! hl 'end) (headless-frame! hl))
                   (expect "further apart" (- (y-of el next) (y-of el heading-at)) (+ apart 40 32))
-                  (expect "the caret's height" (rect-h (text-view-position-rect v next)) high))))
-        #:gaps (list (gap 405 "Justified paragraphs, drawn"))))
+                  (expect "the caret's height" (rect-h (text-view-position-rect v next)) high))))))
 
 (define paragraph-pages (list paragraphs-page))

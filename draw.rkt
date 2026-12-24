@@ -7,7 +7,7 @@
  (only-in "effect.rkt" blur-filter blur-filter-sigma blur-filter? fade-filter fade-filter-opacity fade-filter? filter-value? rotate-filter rotate-filter-degrees rotate-filter-origin rotate-filter? saturate-filter saturate-filter-amount saturate-filter? scale-filter scale-filter-origin scale-filter-x scale-filter-y scale-filter? shift-filter shift-filter-x shift-filter-y shift-filter? tint-filter tint-filter-amount tint-filter-color tint-filter?)
  (only-in "font.rkt" font font-families font-features font-size font-slant font-weight font-with font?)
  (only-in "geom.rkt" constraints constraints-bounded-h? constraints-bounded-w? constraints-clamp constraints-deflate constraints-max-h constraints-max-w constraints-min-h constraints-min-w constraints-tight? constraints-with-max constraints? loose max-damage merge-damage place-rect popup-position rect rect-bottom rect-contains? rect-empty? rect-h rect-intersect rect-right rect-translate rect-union rect-w rect-x rect-y rect? round-edge size size-h size-w size? tight unbounded)
- (only-in "gfx.rkt" call-with-clip call-with-opacity call-with-translation draw-image! draw-image-scaled! draw-shadow! fill-path! fill-rect! fill-rounded-rect! gfx-backing-scale gfx-set-smoothing! gfx-size gfx? read-picture render-picture stroke-line! stroke-rect! stroke-rounded-rect! write-pdf write-picture)
+ (only-in "gfx.rkt" call-with-clip call-with-opacity call-with-translation current-picture-limit draw-image! draw-image-scaled! draw-shadow! fill-path! fill-rect! fill-rounded-rect! gfx-backing-scale gfx-set-smoothing! gfx-size gfx? read-picture render-picture stroke-line! stroke-rect! stroke-rounded-rect! write-pdf write-picture)
  (only-in "icon.rkt" draw-icon! icon-mirrors? icon-name? icon-names)
  (only-in "look.rkt" draw-label! fit-text ink text-size)
  (only-in "material.rkt" material material-fallback material-source material? system-materials)
@@ -54,6 +54,7 @@
  constraints?
  contrast-ratio
  current-caret-order
+ current-picture-limit
  draw-icon!
  draw-image!
  draw-image-scaled!

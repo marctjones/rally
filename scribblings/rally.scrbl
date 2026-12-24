@@ -2985,7 +2985,9 @@ gutter, and a style, whose background fills the row, but not the space around th
 
 @racket[align] says where each row of the line stands in the width its indent leaves. @racket['start] is the side the line is
 read from: the left, or the right for a line whose first letter is Hebrew or Arabic. Text that does not wrap has no width
-to be aligned in, and stays at its start. @racket['justify] is drawn as @racket['start] for now.
+to be aligned in, and stays at its start. With @racket['justify] the spaces of each row are made wider until it
+fills the width, but not those of the line's last row, those a row starts with, or those before a tab. A row with no space
+inside it stays at its start. In Chinese and Japanese the characters move apart.
 
 @racket[indent-start] is left free beside all rows of the line at the side it is read from, with the prefixes inside it, and
 @racket[indent-end] at the other side. Where @racket[prefix] is a text and @racket[wrap-prefix] a width, the first row's text
@@ -3105,7 +3107,7 @@ give @racket[#f] in a view that is not @racket[styled?], so their keys are free 
 @defstruct*[view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
                           [extend? boolean?] [time real?] [styled? boolean?] [typed list?])
                           #:omit-constructor]{What a command is given: the document, the view's state, the
-text as laid out, the rows in a page, whether to extend the selection, the event's time, whether the view is @racket[styled?], and its @racket[#:typed-properties]. A command returns a
+text as laid out, the rows in a page, whether to extend the selection, the event's time, whether the view is @racket[styled?], and its @racket[#:typed-properties], for a command that puts in text of its own. A command returns a
 @racket[text-view-state] (the caret moved), a transaction (the text changed), @racket[#t] (done, nothing to change), or
 @racket[#f] (not for this command, so the key goes on).}
 @defproc[(view-replace [c view-context?] [text (or/c string? styled-text?)] [#:from from exact-nonnegative-integer? _selection-start]
@@ -3123,7 +3125,6 @@ text, or the plain text alone when nothing in it has a style.}
 the main caret at @racket[pos], its selection's other end left behind when @racket[extend?], and no other range.}
 @defproc[(view-context-styles [c view-context?]) (listof symbol?)]{What @racket[text-view-styles] gives for the view, for a command of a
 program's own.}
-@defproc[(view-context-typed [c view-context?]) list?]{The view's @racket[typed-properties], for a command that puts in text of its own.}
 @defproc[(key->command [keymap text-keymap/c] [key key/c] [mods (listof symbol?)])
          (values (or/c #f procedure?) boolean?)]{The command a key runs, and whether it extends the selection.}
 @defproc[(word-range [text rope?] [pos exact-nonnegative-integer?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{
@@ -3338,7 +3339,7 @@ the steps it was made of.}
 
 @subsection{Pictures}
 @declare-exporting[rally/draw]
-@margin-note{May still change before the first stable release: @racket[write-pdf].}
+@margin-note{May still change before the first stable release: @racket[write-pdf] and @racket[current-picture-limit].}
 
 A @deftech{picture} is pixels and their size: a photograph, a thumbnail, something pasted. It cannot change, and two with the
 same pixels are @racket[equal?]. An icon is not a picture: a program names it, and it is sharp at every size.
@@ -3346,9 +3347,24 @@ same pixels are @racket[equal?]. An icon is not a picture: a program names it, a
               @defproc[(picture-size [p picture?]) (values (>/c 0) (>/c 0))]
               @defproc[(picture-scale [p picture?]) (>/c 0)])]{Its width and height in logical pixels, and how many of its
 own pixels go to one of those.}
-@defproc[(read-picture [from (or/c path-string? input-port? bytes?)] [#:scale scale (and/c real? positive?) 1])
-         (or/c #f picture?)]{The picture in a file, a port or bytes, in PNG, JPEG, GIF or BMP, or @racket[#f] when it is
-none of these.}
+@defproc[(read-picture [from (or/c path-string? input-port? bytes?)] [#:scale scale (and/c real? positive?) 1]
+                       [#:too-large too-large (-> exact-positive-integer? exact-positive-integer? any/c) (lambda (wide high) #f)])
+         any/c]{The picture in a file, a port or bytes, in PNG, JPEG, GIF or BMP, or @racket[#f] when it is
+none of these. For a picture with more pixels than @racket[current-picture-limit] the result is what @racket[too-large] gives for its width and
+height in pixels, as a person sees it: a photograph that its file says to turn is turned. Of a moving picture this is the first.
+
+@examples[#:eval ev #:label "Told apart from a file that holds no picture:"
+(define wide-one (write-picture (render-picture 300 200 void)))
+(parameterize ([current-picture-limit 10000])
+  (list (read-picture wide-one #:too-large (lambda (wide high) (format "Too large: ~a x ~a" wide high)))
+        (read-picture #"something else")))]}
+@defparam[current-picture-limit pixels (or/c #f exact-positive-integer?) #:value 100000000]{How many pixels a picture may have that Rally reads, its
+width times its height, or @racket[#f] for any number. The size is read first, and no room is made for the pixels of one that has more. A small file can say that it
+has billions, and each takes four bytes; 100 million, which are about 400 megabytes, are more than most cameras make.
+
+It holds for a picture from the clipboard or a drag as well. One that is too large is left out there as one that cannot be read
+is, and the log says so. Rally reads those later, on the interface thread, so call the parameter with the new limit before the first window opens:
+@racket[parameterize] around a request for the clipboard does not reach them on every system.}
 @defproc[(write-picture [p picture?] [format (or/c 'png 'jpeg) 'png]) bytes?]{What a file of the picture holds.}
 @defproc[(render-picture [w exact-positive-integer?] [h exact-positive-integer?] [draw (-> gfx? any)]
                          [#:scale scale (and/c real? positive?) 1]) picture?]{What @racket[draw] draws on a surface
@@ -3482,10 +3498,12 @@ affinity that @racket[text-layout-hit] and @racket[text-layout-move] return toge
 @defproc[(lay-out-text [runs (non-empty-listof styled-run?)]
                        [#:width width (or/c #f (>=/c 0)) #f]
                        [#:direction direction (or/c 'auto 'ltr 'rtl) 'auto]
-                       [#:indent indent real? 0]) text-layout?]{
+                       [#:indent indent real? 0]
+                       [#:justify? justify? boolean? #f]) text-layout?]{
 Lays out the paragraph that @racket[runs] make up together, wrapped to @racket[width], or in one line when it is
 @racket[#f]. With @racket['auto] the first letter with a direction decides the paragraph's. The first
-line is set in by @racket[indent], or the others are when it is negative.}
+line is set in by @racket[indent], or the others are when it is negative. With @racket[justify?] each line but the last fills
+@racket[width], as @racket[line-decoration] says of @racket['justify]; it wraps where it would without.}
 @deftogether[(@defproc[(styled-run [text string?] [font font?] [ink color/c] [#:underline? underline? boolean? #f]) styled-run?]
               @defproc[(styled-run? [v any/c]) boolean?] @defproc[(styled-run-text [r styled-run?]) string?]
               @defproc[(styled-run-font [r styled-run?]) font?] @defproc[(styled-run-ink [r styled-run?]) color/c]

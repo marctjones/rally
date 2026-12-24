@@ -5,7 +5,7 @@
 ;; work (private/drawing-backend.rkt): it gives the glyph clusters of each line and draws them, no more.
 ;;
 ;;   (styled-run text font ink #:underline? #f)   a piece of the paragraph; ink is its colour
-;;   (lay-out-text runs #:width #:direction)  -> text-layout
+;;   (lay-out-text runs #:width #:direction #:indent #:justify?)  -> text-layout
 ;;   (draw-text-layout! g layout x y)           its top left corner at x, y
 ;;   (draw-text-layout-line! g layout i x y)    line i alone, the top of it at y
 ;;   (text-layout-caret l pos affinity)         -> the caret's rectangle, of width 0
@@ -32,7 +32,7 @@
  layout-line? layout-line-from layout-line-to layout-line-x layout-line-top layout-line-width layout-line-height
  layout-line-baseline layout-line-clusters
  (contract-out
-  [lay-out-text (->* ((non-empty-listof styled-run?)) (#:width (or/c #f (>=/c 0)) #:direction direction/c #:indent real?)
+  [lay-out-text (->* ((non-empty-listof styled-run?)) (#:width (or/c #f (>=/c 0)) #:direction direction/c #:indent real? #:justify? boolean?)
                      text-layout?)]
   [text-layout? (-> any/c boolean?)]
   [text-layout-text (-> text-layout? string?)]
@@ -63,12 +63,13 @@
 ;; order, as on Windows.
 (define current-caret-order (make-parameter (if (eq? (system-type) 'windows) 'logical 'visual)))
 
-(define (lay-out-text runs #:width [width #f] #:direction [direction 'auto] #:indent [indent 0])
+(define (lay-out-text runs #:width [width #f] #:direction [direction 'auto] #:indent [indent 0] #:justify? [asked? #f])
+  (define justify? (and asked? width #t))     ; with no width there is nothing to fill
   (define text (string-append* (map styled-run-text runs)))
   (define ink (shared-ink runs))
   (define backend (current-drawing-backend))
   (define own (for/list ([r (in-list runs)]) (run-in-ink r (and (not ink) (parse-color (styled-run-ink r))))))
-  (define-values (rtl? lines handle) ((drawing-backend-shape backend) own width direction indent))
+  (define-values (rtl? lines handle) ((drawing-backend-shape backend) own width direction indent justify?))
   (define cut (for/list ([ln (in-list lines)])
                 (define clusters (delay (by-grapheme text ln)))
                 (cut-line (layout-line-from ln) (layout-line-to ln) (layout-line-x ln) (layout-line-top ln) (layout-line-width ln)
@@ -78,7 +79,7 @@
   (text-layout text cut rtl?
                (for/fold ([w 0]) ([ln (in-list cut)]) (max w (+ (layout-line-x ln) (layout-line-width ln))))
                (for/fold ([h 0]) ([ln (in-list cut)]) (max h (+ (layout-line-top ln) (layout-line-height ln))))
-               (shaped-text own width direction indent (drawing-backend-name backend) handle) ink))
+               (shaped-text own width direction indent justify? (drawing-backend-name backend) handle) ink))
 ;; The rgba all runs are drawn in, or #f when they differ.
 (define (shared-ink runs)
   (define first-ink (styled-run-ink (car runs)))

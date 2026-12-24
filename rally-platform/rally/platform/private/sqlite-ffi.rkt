@@ -27,7 +27,7 @@
 ;; The one that a package for this platform installs (rally #90), under the name of its set (tools/native-packages.rkt):
 ;; its path among Racket's libraries, else only its name. raco exe and raco distribute carry it.
 (define-runtime-path installed
-  (list 'so (case (system-type) [(windows) "sqlite3-rally-8"] [else "libsqlite3-rally-8"])))
+  (list 'so (case (system-type) [(windows) "sqlite3-rally-9"] [else "libsqlite3-rally-9"])))
 
 ;; A path, or #f to look at RALLY_SQLITE_LIB, then the package's native directory, where build-sqlite puts one, and then
 ;; among Racket's libraries.

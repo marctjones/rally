@@ -67,7 +67,7 @@
            (let-values ([(folder name dir?) (split-path here)]) (file-exists? (build-path folder file)))))
     (if (or running? (built?)) (list file) '())))
 (define-runtime-path installed-lib
-  (list 'so (if (eq? (system-type 'os) 'windows) "rally_accesskit-8" "librally_accesskit-8")))
+  (list 'so (if (eq? (system-type 'os) 'windows) "rally_accesskit-9" "librally_accesskit-9")))
 (define lib
   (let ([given (getenv "RALLY_ACCESSKIT_LIB")])
     (for/or ([l (in-list (if given (list given) (list (car lib-files) installed-lib)))])
@@ -249,7 +249,7 @@
 
 (define (make-accesskit-adapter post-action! #:on-asked [on-asked void] #:toolkit [toolkit "Rally"] #:window-name [window-name (lambda () #f)]
                                 #:hwnd [hwnd #f] #:wake-message [wake-message 0])
-  (define p (if hwnd (ak-new-window toolkit "0.10" hwnd wake-message) (ak-new toolkit "0.10")))
+  (define p (if hwnd (ak-new-window toolkit "0.11" hwnd wake-message) (ak-new toolkit "0.11")))
   (define a (ak p))
   (define first? #t)
   (define texts (make-texts))

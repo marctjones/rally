@@ -21,7 +21,14 @@
 ;;   (change-empty? c)             whether c does nothing
 ;;   (change-map-selection c sel)  a selection carried through c; without it, unchanged
 (require racket/generic)
-(provide gen:change change? change-apply change-rebase change-compose change-depends? change-joins? change-empty? change-map-selection)
+(provide prop:completed change-completed     ; for undo's own use
+         gen:change change? change-apply change-rebase change-compose change-depends? change-joins? change-empty? change-map-selection)
+
+;; When steps join, the history knows the values too, and so the change between them exactly, as change-apply gives it. A kind whose
+;; composition may leave something out has this property, a procedure of a composed change and the exact one: -> one that says what
+;; both do.
+(define-values (prop:completed completed? completed-ref) (make-struct-type-property 'completed))
+(define (change-completed c exact) (if (completed? c) ((completed-ref c) c exact) c))
 
 (define-generics change
   (change-apply change value)

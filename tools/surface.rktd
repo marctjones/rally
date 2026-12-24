@@ -175,7 +175,7 @@
   ("theme.rkt" "^(same-theme[?]|theme-material)$" internal)
   ("font.rkt" "^(weight|slant)/c$" internal)
   ("color.rkt" "^color-string[?]$" internal)
-  ("gfx.rkt" "^write-pdf$" rally/draw may-change)
+  ("gfx.rkt" "^(write-pdf|current-picture-limit)$" rally/draw may-change)
   ("inspector.rkt" "^(inspect-on-key!|make-window-inspector|window-inspector.*)$" internal)
   ("menu-bar.rkt" "[*]" internal)
   ("menu-bar.rkt" "^menu-bar-with-application$" internal)

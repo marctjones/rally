@@ -1328,8 +1328,12 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   `'center` and `'end` move each row by a part of the width it leaves free, after the text is laid out, so they
   cost no shaping and are no part of a layout's key. The start is the side the line is read from, which the backend sets it
   against. `row-shift` in `text-flow.rkt` is the one sum of indent and alignment, and every place on a row goes through it.
-  Text that does not wrap has no width to be aligned in. `'justify` is drawn as `'start`: Skia widens spaces as it
-  shapes, so that needs `rally-skia` and the backend's `shape` to take an alignment.
+  Text that does not wrap has no width to be aligned in. `'justify` is part of the layout and of its key, since the
+  letters stand elsewhere. `rally-skia` lets Skia lay the text out as at its start, so it wraps at the same places, and then shares what a
+  row leaves free among its spaces; the letters drawn, the clusters the caret goes by and the lines under the text all take that from one
+  table. Skia's own justifying is not used: it drops the spaces a row starts with, takes a tab for a space, and tells one of the two ways
+  its glyphs can be read, and not the other, where they went. A row's leading spaces, all up to its last tab, and the last row stay; in Chinese and Japanese the
+  places between characters are widened.
   A row's height is all it takes, with the space in it, so scrolling adds up rows as before; the row tells the space apart
   (`flow-row-space-before`, `-after`, `-line-height`) for the caret, a selection and a background, which are as high as the
   line, and for a paged view, which leaves it out at the top of a page.
@@ -1493,7 +1497,8 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
 - A new edit takes Redo away only from the queues that want it. For the others the undone steps are first put on the
   path as done and undone.
 - A step that has nothing left to do is passed over, and undone with the next. Steps with one source and group are
-  undone together, also with others' steps between them; typing groups within 500 ms.
+  undone together, also with others' steps between them; typing groups within 500 ms. What a joined step sets on ranges that
+  meet is one range, so a key typed in styled text costs the same however many were typed before it (#406).
 - A kind of data joins with the `racket/generic` interface `gen:change`: apply (giving the reverse), rebase, compose,
   empty, and how it moves a selection. All but apply may be left out. When a kind cannot tell a step from a later one,
   Undo stops there and `history-obstacle` names the step in the way.

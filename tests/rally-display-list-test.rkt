@@ -178,7 +178,7 @@
   (define el (words))
   (define hl (make-headless el #:width 60 #:height 30 #:theme light-theme))
   (headless-frame! hl)
-  (check-equal? (element-kept-display-list el) `((fill-rect "white" 0 0 60 30) (text ((("Agj" ,(list 'font (car (font-families font)) (font-size font) (font-weight font)) #f)) #f auto 0 ,(drawing-backend-name (current-drawing-backend))) #f 4 3 "#000000")))
+  (check-equal? (element-kept-display-list el) `((fill-rect "white" 0 0 60 30) (text ((("Agj" ,(list 'font (car (font-families font)) (font-size font) (font-weight font)) #f)) #f auto 0 #f ,(drawing-backend-name (current-drawing-backend))) #f 4 3 "#000000")))
   (define first-pixels (pixels hl))
   (check-true (for/or ([b (in-bytes first-pixels)]) (< b 100)) "the text was drawn")
   (headless-paint-all! hl)

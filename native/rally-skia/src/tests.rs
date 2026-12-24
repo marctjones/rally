@@ -26,14 +26,15 @@ fn red((b, g, r): (u8, u8, u8)) -> bool { r > 180 && g < 90 && b < 90 }
 struct Run<'a>(&'a str, f64, f64, [f64; 3]);      // text, flags, ink, box
 fn plain(t: &str) -> Run<'_> { Run(t, 0.0, -1.0, [0.0; 3]) }
 fn shape(runs: &[Run], width: f64, direction: i32) -> (u32, Vec<f64>) { shape_in(runs, width, 0.0, direction) }
-fn shape_in(runs: &[Run], width: f64, indent: f64, direction: i32) -> (u32, Vec<f64>) {
+fn shape_in(runs: &[Run], width: f64, indent: f64, direction: i32) -> (u32, Vec<f64>) { shape_as(runs, width, indent, direction, 0) }
+fn shape_as(runs: &[Run], width: f64, indent: f64, direction: i32, justify: i32) -> (u32, Vec<f64>) {
     static INTER: &[u8] = include_bytes!("../../../fonts/Inter-Regular.ttf");
     assert_eq!(unsafe { rs_font(INTER.as_ptr(), INTER.len(), b"Inter".as_ptr(), 5) }, 1);
     let text: String = runs.iter().map(|r| r.0).collect();
     let words: Vec<f64> = runs.iter().flat_map(|r| [r.0.len() as f64, 20.0, 400.0, 5.0, r.1, r.2, r.3[0], r.3[1], r.3[2]]).collect();
     let fams = "Inter".repeat(runs.len());
     let mut out = vec![0.0; 100];
-    let id = unsafe { rs_shape(text.as_ptr(), text.len(), words.as_ptr(), runs.len(), fams.as_ptr(), fams.len(), width, indent, direction, out.as_mut_ptr(), out.len()) };
+    let id = unsafe { rs_shape(text.as_ptr(), text.len(), words.as_ptr(), runs.len(), fams.as_ptr(), fams.len(), width, indent, direction, justify, out.as_mut_ptr(), out.len()) };
     assert!(id > 0, "{}", why());
     (id, out)
 }
@@ -117,6 +118,116 @@ fn an_indent_moves_the_first_line_or_the_others() {
     // right to left, the first line ends sooner at its right edge
     let (_, out) = shape_in(&[plain("שלום שלום שלום שלום שלום שלום")], 100.0, 30.0, -1);
     assert!(out[0] > 1.0 && (out[4] + out[6] - 70.0).abs() < 1.0 && (out[11] + out[13] - 100.0).abs() < 1.0, "{out:?}");
+}
+
+/// The words of a line, and the clusters on it from left to right.
+fn held(id: u32, n: usize) -> Vec<Vec<f64>> { clusters(id).into_iter().filter(|c| c[0] == n as f64).collect() }
+fn right(c: &[f64]) -> f64 { c[3] + c[4] }
+/// Text at its start and justified, in a width: the lines of both, and the ids.
+fn both(runs: &[Run], width: f64, indent: f64, direction: i32) -> [(u32, Vec<Vec<f64>>); 2] {
+    [0, 1].map(|justify| {
+        let (id, out) = shape_as(runs, width, indent, direction, justify);
+        (id, (0..out[0] as usize).map(|n| out[2 + 7 * n..9 + 7 * n].to_vec()).collect())
+    })
+}
+
+#[test]
+fn justified_lines_fill_the_width_but_for_the_last() {
+    for (t, rtl) in [("one two three four five six seven eight nine", false), ("שלום עולם שלום עולם שלום עולם שלום עולם", true)] {
+        for indent in [0.0, 24.0, -24.0] {
+            let [(_, plain_lines), (id, lines)] = both(&[plain(t)], 150.0, indent, -1);
+            assert!(lines.len() > 2);
+            for (n, (a, b)) in plain_lines.iter().zip(&lines).enumerate() {
+                assert_eq!(a[..2], b[..2], "it wraps as it did");
+                let cs = held(id, n);
+                for p in cs.windows(2) { assert!((right(&p[0]) - p[1][3]).abs() < 0.05, "no hole between {p:?}") }
+                if n + 1 == lines.len() { assert_eq!(a, b, "the last stays"); continue }
+                let set_in = if n == 0 { indent.max(0.0) } else { (-indent).max(0.0) };
+                let (from, to) = if rtl { (0.0, 150.0 - set_in) } else { (set_in, 150.0) };
+                assert!((b[2] - from).abs() < 0.05 && (b[2] + b[4] - to).abs() < 0.05, "line {n} of {t}: {b:?}");
+                assert!((cs[0][3] - from).abs() < 0.05 && (right(&cs[cs.len() - 1]) - to).abs() < 0.05, "{cs:?}");
+                // only spaces are wider, all by the same
+                let wide: Vec<f64> = cs.iter().filter(|c| c[4] > 0.0 && t.chars().nth(c[1] as usize) == Some(' ')).map(|c| c[4]).collect();
+                assert!(wide.windows(2).all(|p| (p[0] - p[1]).abs() < 0.05), "{wide:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn what_is_not_justified() {
+    // no space inside the line, no width, and a line break
+    let [a, b] = both(&[plain("internationalisation internationalisation")], 180.0, 0.0, 0);
+    assert_eq!(a.1, b.1);
+    let [a, b] = both(&[plain("one two three")], -1.0, 0.0, 0);
+    assert_eq!(a.1, b.1);
+    let [a, b] = both(&[plain("one two\nthree")], 300.0, 0.0, 0);
+    assert_eq!((a.1.len(), &a.1), (2, &b.1));
+}
+
+#[test]
+fn spaces_at_the_ends_of_a_justified_line_and_before_a_tab_stay() {
+    // two lead, and three end the first line: those take no share, and no room
+    let t = "  one two three   four five six seven";
+    let width = shape(&[plain("  one two three")], -1.0, 0).1[6] + 12.0;     // room for these, and not for four
+    let [(a, _), (b, lines)] = both(&[plain(t)], width, 0.0, 0);
+    let (a, b) = (held(a, 0), held(b, 0));
+    assert!((a[0][4] - b[0][4]).abs() < 0.01 && (a[1][4] - b[1][4]).abs() < 0.01, "leading");
+    let ends = lines[0][1] as usize;
+    assert!(t[..ends].ends_with("   "), "{ends}");
+    let (inked, after) = b.split_at(b.len() - 3);
+    assert!((right(&inked[inked.len() - 1]) - width).abs() < 0.05 && after.iter().all(|c| c[4] == 0.0 && (c[3] - width).abs() < 0.05), "{after:?}");
+    // all up to the last tab is where it was
+    let t = "a b\tc d e f g h i j k l m n o p";
+    let [(a, _), (b, _)] = both(&[plain(t)], 180.0, 0.0, 0);
+    let (a, b) = (held(a, 0), held(b, 0));
+    for (x, y) in a.iter().zip(&b).take_while(|(x, _)| x[1] <= 4.0) { assert!((x[3] - y[3]).abs() < 0.05, "{x:?} {y:?}") }
+    assert!(b[5][4] > a[5][4] + 0.1, "the space after c is wider");
+}
+
+#[test]
+fn justified_text_of_both_directions_boxes_and_letters_that_join() {
+    let whole = |id: u32, n: usize, to: f64| {
+        let cs = held(id, n);
+        for p in cs.windows(2) { assert!((right(&p[0]) - p[1][3]).abs() < 0.05, "{p:?}") }
+        assert!(cs[0][3].abs() < 0.05 && (right(&cs[cs.len() - 1]) - to).abs() < 0.05, "{cs:?}");
+        cs
+    };
+    let [(a, _), (b, _)] = both(&[plain("abc שלום עולם de fgh ijk lmn opq")], 170.0, 0.0, 0);
+    let order = |cs: &[Vec<f64>]| cs.iter().map(|c| c[1] as i64).collect::<Vec<_>>();
+    assert_eq!(order(&held(a, 0)), order(&whole(b, 0, 170.0)), "the same order as drawn");
+    // a no-break space is one like the others; an accent stays on its letter
+    let t = "one\u{A0}two e\u{301}t three four five";
+    let [(a, _), (b, _)] = both(&[plain(t)], 120.0, 0.0, 0);
+    let (a, b) = (held(a, 0), whole(b, 0, 120.0));
+    assert_eq!(a.len(), b.len());
+    let more = |i: usize| b[i][4] - a[i][4];
+    assert!(more(3) > 0.1 && (more(3) - more(7)).abs() < 0.05 && more(8).abs() < 0.01, "{a:?} {b:?}");
+    // a box moves with the letters
+    let [(a, _), (b, _)] = both(&[plain("ab "), Run("\u{FFFC}", 8.0, -1.0, [30.0, 10.0, 4.0]), plain(" cd ef gh ij kl")], 120.0, 0.0, 0);
+    let (a, b) = (held(a, 0), whole(b, 0, 120.0));
+    assert!((b[3][4] - 30.0).abs() < 0.05 && b[3][3] > a[3][3] + 0.1, "{b:?}");
+    // Chinese has no spaces, and fills its lines all the same
+    let [_, (b, lines)] = both(&[plain("天地玄黄宇宙洪荒日月盈昃辰宿列张")], 110.0, 0.0, 0);
+    assert!(lines.len() > 1);
+    whole(b, 0, 110.0);
+}
+
+#[test]
+fn justified_letters_are_drawn_where_their_clusters_are() {
+    let (id, out) = shape_as(&[Run("one two three four five six", 1.0, -1.0, [0.0; 3])], 150.0, 0.0, 0, 1);
+    let s = Shot::of(&text_op(id, BLACK));
+    let (top, base) = (10 + out[5] as usize, (10.0 + out[8]) as usize);
+    let dark = |x: usize, rows: std::ops::Range<usize>| rows.clone().any(|y| s.at(x, y).0 < 140);
+    // the line under the text has no hole, and ends with the letters
+    let row = (base + 1..base + 6).max_by_key(|y| (0..W).filter(|x| s.at(*x, *y).0 < 140).count()).unwrap();
+    assert!((12..158).all(|x| dark(x, row..row + 1)) && !dark(163, row..row + 1));
+    // letters are in their clusters, and nothing is in the spaces
+    for c in held(id, 0).iter().filter(|c| c[4] > 0.0) {
+        let (from, to) = ((10.0 + c[3]).ceil() as usize, (10.0 + right(c)).floor() as usize);
+        let inked = (from..to).any(|x| dark(x, top..base));
+        assert_eq!(inked, "one two three four five six".as_bytes()[c[1] as usize] != b' ', "{c:?}");
+    }
 }
 
 #[test]
@@ -233,7 +344,7 @@ fn a_list_that_cannot_be_read_says_where() {
 #[test]
 fn text_that_cannot_be_shaped_says_why() {
     let mut out = [0.0; 9];
-    let mut go = |t: &[u8], runs: &[f64]| unsafe { rs_shape(t.as_ptr(), t.len(), runs.as_ptr(), runs.len() / 9, b"Inter".as_ptr(), 5, -1.0, 0.0, 0, out.as_mut_ptr(), 9) };
+    let mut go = |t: &[u8], runs: &[f64]| unsafe { rs_shape(t.as_ptr(), t.len(), runs.as_ptr(), runs.len() / 9, b"Inter".as_ptr(), 5, -1.0, 0.0, 0, 0, out.as_mut_ptr(), 9) };
     assert_eq!(go(&[0xFF, 0xFE], &[2.0, 14.0, 400.0, 5.0, 0.0, -1.0, 0.0, 0.0, 0.0]), 0);
     assert_eq!(go("é".as_bytes(), &[1.0, 14.0, 400.0, 5.0, 0.0, -1.0, 0.0, 0.0, 0.0]), 0);
     assert!(why().contains("inside a character"), "{}", why());
@@ -319,14 +430,53 @@ fn a_picture_comes_back_from_a_file() {
     let file = kept(|out| unsafe { rs_encode(px.as_ptr(), 2, 2, 8, 0, out) });
     assert!(file.starts_with(b"\x89PNG"), "{}", why());
     let mut size = [0; 2];
-    assert_eq!(kept(|out| unsafe { rs_decode(file.as_ptr(), file.len(), size.as_mut_ptr(), out) }), px);
+    assert_eq!(kept(|out| unsafe { rs_decode(file.as_ptr(), file.len(), 4, size.as_mut_ptr(), out) }), px);
     assert_eq!(size, [2, 2]);
     // what lets the ground through is on white in a JPEG
     let clear = [0u8; 4 * 64];
     let file = kept(|out| unsafe { rs_encode(clear.as_ptr(), 8, 8, 32, 1, out) });
-    let back = kept(|out| unsafe { rs_decode(file.as_ptr(), file.len(), size.as_mut_ptr(), out) });
+    let back = kept(|out| unsafe { rs_decode(file.as_ptr(), file.len(), u64::MAX, size.as_mut_ptr(), out) });
     assert!(back.len() == 256 && back.iter().all(|b| *b > 250), "{}", why());
-    assert!(kept(|out| unsafe { rs_decode(b"no picture".as_ptr(), 10, size.as_mut_ptr(), out) }).is_empty());
+    assert!(kept(|out| unsafe { rs_decode(b"no picture".as_ptr(), 10, u64::MAX, size.as_mut_ptr(), out) }).is_empty());
+    assert_eq!(size, [0, 0], "not one that is too large");
+}
+
+/// The sum PNG has at the end of each of its parts.
+fn crc(bytes: &[u8]) -> u32 { !bytes.iter().fold(!0u32, |c, b| (0..8).fold(c ^ *b as u32, |c, _| if c & 1 == 1 { 0xEDB88320 ^ (c >> 1) } else { c >> 1 })) }
+
+#[test]
+fn a_picture_with_too_many_pixels_is_not_read() {
+    let mut size = [7; 2];
+    let px = [255u8; 4 * 6];
+    let file = kept(|out| unsafe { rs_encode(px.as_ptr(), 3, 2, 12, 0, out) });
+    assert_eq!(kept(|out| unsafe { rs_decode(file.as_ptr(), file.len(), 6, size.as_mut_ptr(), out) }).len(), 24, "as many as there may be");
+    assert!(kept(|out| unsafe { rs_decode(file.as_ptr(), file.len(), 5, size.as_mut_ptr(), out) }).is_empty());
+    assert_eq!(size, [3, 2]);
+    // a small file that says it is large. Its width and height are bytes 16 to 24, and the sum of that part comes 5 bytes later
+    for (w, h) in [(50_000u32, 50_000u32), (70_000, 70_000)] {     // 70,000 squared is more than 32 bits hold
+        let mut file = file.clone();
+        file[16..20].copy_from_slice(&w.to_be_bytes());
+        file[20..24].copy_from_slice(&h.to_be_bytes());
+        let sum = crc(&file[12..29]);
+        file[29..33].copy_from_slice(&sum.to_be_bytes());
+        assert!(kept(|out| unsafe { rs_decode(file.as_ptr(), file.len(), 100_000_000, size.as_mut_ptr(), out) }).is_empty());
+        assert_eq!(size, [w as i32, h as i32], "{}", why());
+    }
+}
+
+#[test]
+fn a_turned_photograph_has_the_size_it_is_seen_at() {
+    let px = [255u8; 4 * 16 * 8];
+    let mut file = kept(|out| unsafe { rs_encode(px.as_ptr(), 16, 8, 64, 1, out) });
+    // an EXIF part after the file's first two bytes, with the orientation 6: turned a quarter
+    let mut exif = b"\xFF\xE1\x00\x22Exif\0\0MM\x00\x2A\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06\x00\x00".to_vec();
+    exif.extend([0; 4]);
+    file.splice(2..2, exif);
+    let mut size = [0; 2];
+    assert!(kept(|out| unsafe { rs_decode(file.as_ptr(), file.len(), 100, size.as_mut_ptr(), out) }).is_empty());
+    assert_eq!(size, [8, 16], "too large");
+    assert_eq!(kept(|out| unsafe { rs_decode(file.as_ptr(), file.len(), 128, size.as_mut_ptr(), out) }).len(), 512);
+    assert_eq!(size, [8, 16]);
 }
 
 #[test]
@@ -344,7 +494,7 @@ fn families_in_order_and_features() {
     let width = |family: &str| {
         let words = [4.0, 20.0, 400.0, family.len() as f64, 0.0, -1.0, 0.0, 0.0, 0.0];
         let mut out = [0.0; 20];
-        assert!(unsafe { rs_shape(b"1171".as_ptr(), 4, words.as_ptr(), 1, family.as_ptr(), family.len(), -1.0, 0.0, 0, out.as_mut_ptr(), 20) } > 0, "{}", why());
+        assert!(unsafe { rs_shape(b"1171".as_ptr(), 4, words.as_ptr(), 1, family.as_ptr(), family.len(), -1.0, 0.0, 0, 0, out.as_mut_ptr(), 20) } > 0, "{}", why());
         out[6]
     };
     assert_eq!(width("No Such Font,Inter"), width("Inter"));

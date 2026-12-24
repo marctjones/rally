@@ -6,7 +6,7 @@
 ;;   (styled-run text font ink #:underline? #f)   a piece of the paragraph
 ;;   (make-box-run font ink width ascent descent) room for something else
 ;;   (make-layout-line from to x top width height baseline clusters), (cluster from to x w rtl?)
-;;   (shaped-text runs width direction indent engine handle)
+;;   (shaped-text runs width direction indent justify? engine handle)
 (require racket/contract/base racket/promise "../color.rkt" "../font.rkt")
 (define paragraph/c (flat-named-contract 'text-without-line-breaks
                                          (lambda (s) (and (string? s) (not (for/or ([c (in-string s)]) (memv c '(#\newline #\return #\u2028 #\u2029))))))))
@@ -37,7 +37,7 @@
   [layout-line-height (-> layout-line? (>=/c 0))]
   [layout-line-baseline (-> layout-line? real?)]
   [layout-line-clusters (-> layout-line? vector?)]
-  [struct shaped-text ([runs (listof styled-run?)] [width (or/c #f real?)] [direction symbol?] [indent real?] [engine symbol?] [handle any/c])]
+  [struct shaped-text ([runs (listof styled-run?)] [width (or/c #f real?)] [direction symbol?] [indent real?] [justify? boolean?] [engine symbol?] [handle any/c])]
   [shaped-text-source (-> shaped-text? list?)]))
 
 ;; ink: a color, or #f in the runs a backend is given that share one: each drawing names it.
@@ -63,13 +63,13 @@
 (struct layout-line (from to x top width height baseline clusters*) #:constructor-name make-layout-line #:omit-define-syntaxes)
 (define (layout-line-clusters ln) (force (layout-line-clusters* ln)))
 
-;; Text a backend has shaped. runs, width, direction, indent: what it was made from. engine: the backend's name; only it
+;; Text a backend has shaped. runs, width, direction, indent, justify?: what it was made from. engine: the backend's name; only it
 ;; can draw the handle. Two are equal when one backend made them from equal things, so display lists are compared without a
 ;; look at the handle. A run whose ink is #f takes the ink of the drawing: one shaped text serves a label in every colour.
-(struct shaped-text (runs width direction indent engine handle)
+(struct shaped-text (runs width direction indent justify? engine handle)
   #:property prop:equal+hash
   (list (lambda (a b same?) (same? (shaped-text-source a) (shaped-text-source b)))
         (lambda (t hash-of) (hash-of (shaped-text-source t)))
         (lambda (t hash-of) (hash-of (cdr (shaped-text-source t))))))
 (define (shaped-text-source t)
-  (list (shaped-text-runs t) (shaped-text-width t) (shaped-text-direction t) (shaped-text-indent t) (shaped-text-engine t)))
+  (list (shaped-text-runs t) (shaped-text-width t) (shaped-text-direction t) (shaped-text-indent t) (shaped-text-justify? t) (shaped-text-engine t)))

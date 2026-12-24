@@ -73,8 +73,8 @@
 ;; An element in the line, centred on it. A source makes its decorations anew each time it is asked, so the element is
 ;; given as inputs (element.rkt), and their key, one in a view, says which element it was.
 (struct inline-view (inputs) #:transparent)
-;; align: 'start is where the line's direction starts. 'justify is drawn as 'start until the drawing backend can widen
-;; spaces (rally #405). space-before, space-after: room above the line's first row and below its last. indent-start,
+;; align: 'start is where the line's direction starts. 'justify is too, with the spaces of each row but the line's last
+;; made wider until it fills the width (rally #405). space-before, space-after: room above the line's first row and below its last. indent-start,
 ;; indent-end: room beside all of its rows, outside the prefixes, at the side the line starts on and at the other.
 (struct line-look (prefix wrap-prefix gutter style align space-before space-after indent-start indent-end) #:transparent)
 (struct gutter-mark (column text style) #:transparent #:constructor-name mark-of #:omit-define-syntaxes)

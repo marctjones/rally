@@ -1071,7 +1071,8 @@
   (window-close! w2) (settle))
 
 ;; AppKit runs a drag from inside its wait for events. The session is begun as the backend does, only with no button
-;; held; it ends with the mouse-up posted here.
+;; held; it ends with the mouse-up posted here. No move is posted while it lasts: AppKit then sees that no button is held,
+;; and ends the drag itself within a second, whatever has been counted by then (#276).
 (test-case "while AppKit has a drag, timers and threads run, and the driver hears of its end"
   (define-values (w2 h2) (drag-window "Rally session" void))
   (define win2 (nswin-of h2))
@@ -1088,7 +1089,7 @@
   (define (release!) (post-mouse! win2 2 100 40))
   ((from "backend.rkt" 'start-session!) h2 e (drag-data #:text "a") '(copy move) (image-picture (make-image 40 20 #:scale 2)))
   (check-true (session?))
-  (cond [turns? (drag-until #:after 100 #:every 20 (lambda () (and (> ticks 15) (> turns 15))) post-moves! release!)]
+  (cond [turns? (drag-until #:after 100 #:every 20 (lambda () (and (> ticks 15) (> turns 15))) void release!)]
         ;; no timer may run before it is over, so all is in the queue before it begins
         [else (for ([i (in-range 20)]) (post-moves! i)) (release!)])
   (define began (current-inexact-monotonic-milliseconds))

@@ -25,6 +25,7 @@
 
 (struct dchange (text steps stages sets?)     ; sets?: whether it, or a stage of it, sets or removes a property
   #:transparent
+  #:property prop:completed (lambda (c exact) (complete c exact))
   #:methods gen:change
   [(define (change-apply c d) (apply-change c d))
    (define (change-rebase a b [back #f]) (rebase a b back))
@@ -84,11 +85,27 @@
         (values (append (outside s later) acc) (cover later s)))))
 (define (some-text? s) (< (pstep-from s) (pstep-to s)))
 (define (cover ps s) (property-set-put ps (pstep-from s) (pstep-to s) (pstep-key s) #t))
-;; What is left of the step s outside the ranges of its key in covered, first to last.
-(define (outside s covered)
+;; What a step says of its range, as a key of a property set.
+(define (said s) (list (pstep-key s) (pstep-value s) (pstep-put? s)))
+(define (cover-said steps) (for/fold ([ps empty-property-set]) ([s (in-list steps)]) (property-set-put ps (pstep-from s) (pstep-to s) (said s) #t)))
+;; Steps that say the same of ranges that meet are one step, as the properties they set are one range (properties.rkt). Typing in
+;; styled text sets the style on each character: without this, one step of undo would hold a step for each key, and every key
+;; that joins it would go through them all.
+(define (joined steps)
+  (if (or (null? steps) (null? (cdr steps)))
+      steps
+      (for/list ([r (in-list (property-set->list (cover-said steps)))])
+        (match-define (list key value put?) (third r))
+        (pstep (first r) (second r) key value put?))))
+;; steps without what one of `there` says too.
+(define (without steps there)
+  (define same (if (null? steps) empty-property-set (cover-said there)))
+  (append* (for/list ([s (in-list steps)]) (outside s same (said s)))))
+;; What is left of the step s outside the ranges of key, its own, in covered, first to last.
+(define (outside s covered [key (pstep-key s)])
   (define-values (pieces at)
     (for/fold ([pieces '()] [at (pstep-from s)])
-              ([r (in-list (property-set-in covered (pstep-from s) (pstep-to s)))] #:when (equal? (third r) (pstep-key s)))
+              ([r (in-list (property-set-in covered (pstep-from s) (pstep-to s)))] #:when (equal? (third r) key))
       (values (cons (struct-copy pstep s [from at] [to (first r)]) pieces) (second r))))
   (filter some-text? (reverse (cons (struct-copy pstep s [from at]) pieces))))
 ;; As a property's own range is mapped (properties.rkt): what is typed at its edge is outside it.
@@ -166,10 +183,21 @@
      (define steps (tidy (append (map-steps (dchange-steps a) (dchange-text b)) (dchange-steps b))))
      ;; what undone had set, and is set again, needs no step
      (define there (if undone (map-steps (dchange-steps undone) text) '()))
-     (define left (filter (lambda (s) (not (member s there))) steps))
+     (define left (joined (if (null? there) steps (without steps there))))
      (if (and undone (not (alike? a b)))
          (dchange text left (cons (stages-of a) (stages-of b)) (or (dchange-sets? a) (dchange-sets? b)))
          (plain-change text left))]))
+;; c, a composed change, with what `exact`, the change between the same two values, says and c does not. Text that went in at an edge
+;; which an earlier one of the changes had made may stand inside a range as that was before them all: c then does not say that the
+;; text is without that property (rally #425). What c says stays also where the value has it anyway, so that it stands when another's
+;; step below it is undone.
+(define (complete c exact)
+  (define missing (without (dchange-steps exact) (dchange-steps c)))
+  (define same-text? (equal? (dchange-text c) (dchange-text exact)))
+  (if (and same-text? (null? missing))
+      c
+      ;; the steps of both are of the text after them, and true of it
+      (plain-change (dchange-text (if same-text? c exact)) (joined (tidy (append (dchange-steps exact) (dchange-steps c)))))))
 ;; By the text; and by the properties, when c sets one only on what the earlier change put in, or one that the earlier
 ;; change set there.
 (define (depends? c back)
