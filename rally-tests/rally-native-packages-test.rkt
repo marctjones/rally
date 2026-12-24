@@ -40,3 +40,10 @@
 (test-case "Skia's interface is the number that its source answers"
   (match-define (list _ number) (regexp-match #rx"fn rs_interface[(][)] -> c_int { ([0-9]+) }" (file->string (build-path root "native" "rally-skia" "src" "lib.rs"))))
   (check-equal? (string->number number) (native-set skia-interface)))
+
+;; The empty package in rally-platform/ (#455) asks for the rally of its own version, by its tag: with an older one rally/platform is gone.
+(test-case "the package that rally-platform became brings this version of rally"
+  (define version ((get-info/full root) 'version))
+  (define way-on (get-info/full (build-path root "rally-platform")))
+  (check-equal? (way-on 'version) version)
+  (check-equal? (cdr (way-on 'deps)) (list (list (string-append "https://github.com/marctjones/rally.git#v" version) '#:version version))))
