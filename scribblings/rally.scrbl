@@ -443,7 +443,9 @@ person chose. A program that changes only a part of the theme starts from this o
 default accent, compact, for this system.}
 @defthing[default-control-themes (hash/c symbol? (listof style-rule?))]{Its rules for each element type, by the type's name, to give
 @racket[make-theme] as @racket[#:controls].}
-@defthing[semantic-roles (listof symbol?)]{The colours that each of these themes has.}
+@defthing[semantic-roles (listof symbol?)]{The colours that each of these themes has. A selected row is on @racket['row-selection], with
+its text in @racket['on-row-selection], in the list with the focus, and on @racket['selection] in any other. On macOS
+the first is the accent; elsewhere the two are alike.}
 @defthing[effect-names (listof symbol?)]{The effects that each has: @racket['control-line], the outline of a button;
 @racket['shadow-card], for what lies on the window; and @racket['shadow-flyout], for what is above it, which menus and lists in
 popups throw. In high contrast the outline is plain and there are no shadows. To turn a menu's off in another theme:
@@ -617,7 +619,7 @@ work the keys do elsewhere, such as the arrow of a @racket[combo-box]. A button 
 @racket[has-popup?], and with @racket[expanded?] whether the menu is open.
 
 In Rally's themes a button with the @racket[#:style-class] @racket['accent] is the one that the window is for, such as Save, and one with
-@racket['subtle] has no box until the pointer is over it.}
+@racket['subtle] has no box until the pointer is over it, and its text is in the accent's colour, which tells it from a label.}
 
 @deftogether[(@defproc[(button? [v any/c]) boolean?])]{A @racket[checkbox] and an
 @racket[icon-button] are buttons too.}
@@ -4116,7 +4118,8 @@ has the look of the box but for its own rules.}
 @racket[held] and @racket[disabled].}
 @deftogether[(@defidform[list-view-style-names] @defidform[menu-style-names] @defidform[popup-list-style-names]
               @defidform[tab-list-style-names])]{A list, a menu, the list that a choice or a combo box opens, and a strip of tabs. The
-parts of a row are @racket[hover], @racket[selected], @racket[selected-hover], @racket[disabled], @racket[detail], which is its
+parts of a row are @racket[hover], @racket[selected], @racket[selected-hover], @racket[selected-view], which is a selected row that
+@racket[#:row] made an element for, @racket[disabled], @racket[detail], which is its
 second text or its shortcut, @racket[indicator], the mark on the selected one, and @racket[expander], a branch's arrow. The part
 @racket[scroll-bar] is the thumb.}
 @defidform[grid-view-style-names]{The parts @racket[gridline], @racket[heading], @racket[heading-selected], @racket[header],

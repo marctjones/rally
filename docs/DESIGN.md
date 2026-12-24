@@ -329,6 +329,16 @@ children do not fit, a grid's auto columns, and a scroll area that goes both way
 minimum, and so does `wrap-row`, a row that goes on in a new line when a child does not fit (#216). Panels: `row` and `column` (one element type, `stack`, with gaps
 and `grow`; start and end, so `'rtl` reverses a row), `wrap-row` and `grid` (pixel, auto and fractional tracks).
 
+**One look, with touches of each system** (decided by Marc 2026-12-23). Rally has one look, its own, on macOS, Windows and Linux, and
+takes from each system what a person there would miss. A touch is a role or a metric that `fluent-theme` sets from `#:os`, so no control
+asks which system it is on. The first is the selected row: in the list with the focus it is `row-selection`, the solid accent on macOS and
+the paler `selection` elsewhere; in any other list it is `selection` everywhere. The menu bar's measures were such a touch already.
+
+**What tells one thing from another** (#420). What is selected has a ground of its own, never the one that is under the pointer. A standard
+button has an outline that shows on the window; a quiet one has no box, and is in the accent, so that it is not taken for a label. A
+tab's mark is as wide as the tab, on a line (`strip-line`) that can be seen. A `list-view` with `#:row` draws a selected row on `selection-ground`, the part
+`selected-view`, because the elements in the row keep their own colours.
+
 **Themes and element styles** (`theme.rkt`, `style.rkt`, `theme/`): a theme is an immutable value of colour
 roles, effects, fonts, a type ramp, metrics, axes (scheme, density, OS, reduced motion, primary modifier, dialog button
 order) and one element style per element type. An element style is an ordered list of rules; a rule matches on
@@ -1126,7 +1136,8 @@ runs without a screen reader's support and `accesskit-available?` says why.
   GitHub's build service is used for two things only (Marc, 2026-12-23): release builds, and tests on macOS, Linux and
   Windows when Marc asks for them, real windows and all, since nobody sits at those screens. A tag `try-all-N` starts them, and
   `try-macos-N`, `try-linux-N` and `try-windows-N` one system (`.github/workflows/test.yml`, `windows.yml`).
-- Pixels are asserted with probes and contrast checks, never golden images. Structure is asserted on layout, the
+- Pixels are asserted with probes and contrast checks, never golden images. `tests/rally-states-differ-test.rkt` draws a control in two
+  states and fails when the two look too alike; no picture is kept (Marc, 2026-12-23). Structure is asserted on layout, the
   accessibility tree and display lists, which are text (`private/display-list.rkt`).
 - Time is the test's: the headless host has no clock unless a test gives one, so a change shows in the next frame, and a test of
   motion sets the time and looks (`tests/rally-motion-test.rkt`). Nothing sleeps.
