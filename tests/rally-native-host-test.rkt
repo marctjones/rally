@@ -229,6 +229,16 @@
   (check-equal? seen (list (cons "two" (current-thread))))
   (native-window-close! nw))
 
+(test-case "a signal posted before the host has started is set at its loop's first turn (#473)"
+  (define-values (b ctl) (make-test-backend))
+  (define s (signal "one"))
+  (thread-wait (thread (lambda () (signal-post! s "two"))))
+  (define nw (open-native-window b (column (button s)) #:width 200 #:height 100 #:theme light-theme))
+  (check-equal? (signal-ref s) "one" "not before the host's turn")
+  (drain! b)
+  (check-equal? (signal-ref s) "two")
+  (native-window-close! nw))
+
 (test-case "closing the window ends what lives in its views"
   (define-values (b ctl) (make-test-backend))
   (define s (signal "one")) (define reader #f)
