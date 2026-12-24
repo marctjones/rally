@@ -44,10 +44,13 @@ A program sees new module paths, less memory and a faster start, and no other ch
    - a state struct each for the list and the grid
 6. **Performance:** give back the graphics memory of windows nobody can see (#430), start faster (#431), load a view's
    description without the drawing library (#428).
-7. **Saving:** a saved file and its recovery copy survive a power cut (#442), a program with no window can keep recovery
+7. **Text without a window:** `rally/text` gains decorations and plain edits, before the paths
+   that programs take them from today move.
+8. **Saving:** a saved file and its recovery copy survive a power cut (#442), a program with no window can keep recovery
    copies (#415), and the tests that are missing there.
-8. **Fixes and housekeeping:** long undo steps (#427), a selected row under a grey accent (#421), a cut focus ring (#423),
-   one spelling of "several rows can be chosen" (part of #299), and the release's own tools.
+9. **Fixes and housekeeping:** long undo steps (#427), a selected row under a grey accent (#421), a cut focus ring (#423),
+   on macOS a method that AppKit can call
+   while Racket is in a blocking call, one spelling of "several rows can be chosen" (part of #299), and the release's own tools.
 
 Done when the tests pass on macOS, Linux and Windows, a fresh install and an update from 0.11 work, and the comparison
 reports no change for the moves.
