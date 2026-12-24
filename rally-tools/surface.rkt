@@ -1,16 +1,18 @@
 #lang racket/base
 ;; Rally's public surface (rally #29): which names a program may rely on, and the module that gives each.
 ;;
-;; rally-tools/surface.rktd is the table: every module outside private/ has a rule (the public module its names go to and
-;; whether they are settled, or internal), with exceptions by name and the renames. This tool reads what the modules
-;; export today and applies the table, so it can run on whatever the tree is at that moment, again and again:
+;; rally-tools/surface.rktd is the table: every public name, under the module of Rally's own that exports it, with the public modules
+;; it goes to and whether it is settled; and the renames. What a module exports and the table does not list is internal. This tool reads
+;; what the modules export today and applies the table, so it can run on whatever the tree is at that moment, again and again:
 ;;
 ;;   racket rally-tools/surface.rkt check            what rally-tests/rally-surface-test.rkt checks; prints what is wrong
 ;;   racket rally-tools/surface.rkt list             every public name: public module, name, status, where it is defined
 ;;   racket rally-tools/surface.rkt counts           names per public module
+;;   racket rally-tools/surface.rkt unlisted         what Rally's own modules export and the table does not list, which is internal
 ;;   racket rally-tools/surface.rkt facades          writes the public modules (main.rkt, editor.rkt ...) as re-exports
-;;   racket rally-tools/surface.rkt rewrite FILE ... rewrites a program's requires to the public modules, and the
-;;                                             renamed names it uses; the facades must be written first
+;;   racket rally-tools/surface.rkt rewrite FILE ... rewrites a program's requires of Rally's own modules by path to the public
+;;                                                   modules, and the renamed names it uses. A path of before 0.14 is followed to
+;;                                                   where the module is now (docs/moved-modules.rktd)
 ;;
 ;; A name is one binding: two modules that export the same binding (a re-export) export one name, and a contract
 ;; put on a re-export makes another.
@@ -21,8 +23,6 @@
   [read-table (-> table?)]
   [table? (-> any/c boolean?)]
   [table-with-rename (-> table? string? symbol? symbol? table?)]
-  [facades-written? (-> table? boolean?)]
-  [candidate-modules (-> (listof string?))]
   [module-exports (-> string? (listof export?))]
   [struct export ([module string?] [name symbol?] [origin (cons/c string? symbol?)] [syntax? boolean?])]
   [struct public ([facade symbol?] [name symbol?] [status symbol?] [export export?])]
@@ -31,7 +31,6 @@
   [facade-names (-> table? (listof symbol?))]
   [gone-names (-> table? symbol? (listof symbol?))]
   [facade-source (-> table? (listof public?) symbol? string?)]
-  [apply-moves! (-> table? (listof (cons/c string? string?)))]
   [write-facades! (-> table? void?)]
   [rewrite-program! (-> table? (listof public?) path-string? (listof string?))]))
 
@@ -45,18 +44,18 @@
 
 ;; ---- what the modules export today ----------------------------------------------------------------------------
 
-;; Every module a program could require by path: not private/, tests, demos, tools or the platform package.
-(define (candidate-modules)
-  (sort (for/list ([p (in-directory rally-root own-folder?)]
-                   #:when (regexp-match? #rx"[.]rkt$" (path->string p))
-                   #:unless (regexp-match? #rx"^(tests|demo|tools|rally-platform|rally-kit|rally-racket-draw|rally-bundle|scribblings|native|icons|fonts)/|(^|/)(private|tests|bench)/|^info[.]rkt$|/info[.]rkt$"
-                                           (rel p))
-                   #:unless (generated? p))
+;; Every module of Rally's own: what a public module may take its names from.
+(define (own-modules)
+  (sort (for*/list ([folder (in-list '("rally" "rally-text"))]
+                    [p (in-directory (build-path rally-root folder) own-folder?)]
+                    #:when (regexp-match? #rx"[.]rkt$" (path->string p))
+                    #:unless (regexp-match? #rx"^rally/(scribblings|platform)/|/(tests|bench)/|/info[.]rkt$" (rel p))
+                    #:unless (generated? p))
           (rel p))
         string<?))
 
-;; A public module this tool wrote says so on its first line.
-(define marker ";; Written by rally-tools/surface.rkt from tools/surface.rktd")
+;; A public module this tool wrote says so on its second line.
+(define marker ";; Written by rally-tools/surface.rkt from rally-tools/surface.rktd")
 (define (generated? p) (call-with-input-file p (lambda (in) (read-line in 'any) (equal? (read-line in 'any) marker))))
 
 (struct export (module name origin syntax?) #:transparent)
@@ -80,44 +79,23 @@
 
 ;; ---- the table -------------------------------------------------------------------------------------------------
 
-;; modules: (key . rule), a key that ends in / is a folder; names: (module pattern . rule), in order
-(struct table (facades moves modules names renames gone base-ok) #:transparent)
+;; names: (module ((facade ... status) name ...) ...)
+(struct table (facades names renames gone base-ok) #:transparent)
 (define (read-table)
-  (define data (call-with-input-file (build-path rally-root "tools" "surface.rktd") read))
+  (define data (call-with-input-file (build-path rally-root "rally-tools" "surface.rktd") read))
   (define (section key) (cdr (or (assq key data) (list key))))
-  (table (section 'facades) (section 'moves) (section 'modules) (section 'names)
+  (table (section 'facades) (section 'names)
          (for/hash ([r (in-list (section 'renames))]) (values (cons (car r) (cadr r)) (caddr r)))
          (section 'gone) (section 'shadows-racket-base)))
 
 ;; The table with one more rename: for the test that a clash is seen.
 (define (table-with-rename t module name new) (struct-copy table t [renames (hash-set (table-renames t) (cons module name) new)]))
-;; Whether the public modules are this tool's (after the change), not yet the hand-written ones.
-(define (facades-written? t)
-  (for/and ([f (in-list (table-facades t))])
-    (define p (build-path rally-root (cadr f)))
-    (and (file-exists? p) (generated? p))))
 (define (facade-names t) (map car (table-facades t)))
 (define (facade-file t facade) (cadr (assq facade (table-facades t))))
 (define (gone-in t facade) (sort (for/list ([g (in-list (table-gone t))] #:when (eq? (car g) facade)) (cdr g)) symbol<? #:key car))
 (define (gone-names t facade) (map car (gone-in t facade)))
 (define statuses '(settled may-change))
-
-;; A file that gave up its path to a facade is still ruled by its old path.
-(define (ruled-as t module)
-  (or (for/first ([m (in-list (table-moves t))] #:when (equal? (cadr m) module)) (car m)) module))
-;; The rule's entry for a module: the longest key that is the module or a folder above it.
-(define (module-entry t module)
-  (for/fold ([best #f]) ([e (in-list (table-modules t))])
-    (define k (car e))
-    (if (and (or (equal? k module) (and (regexp-match? #rx"/$" k) (string-prefix? module k)))
-             (or (not best) (> (string-length k) (string-length (car best)))))
-        e best)))
-(define (name-entry t module name)
-  (for/first ([e (in-list (table-names t))]
-              #:when (or (member (car e) (list module "*"))
-                         (and (regexp-match? #rx"/$" (car e)) (string-prefix? module (car e))))
-              #:when (regexp-match? (regexp (cadr e)) (symbol->string name)))
-    e))
+(define (listed t module) (append* (map cdr (cdr (or (assoc module (table-names t)) (list module))))))
 
 (struct public (facade name status export) #:transparent)
 
@@ -125,37 +103,28 @@
 (define (surface t)
   (define problems '())
   (define (problem! fmt . args) (set! problems (cons (apply format fmt args) problems)))
-  ;; with the files that moved under private/ to give a facade their path: their names are still placed
-  (define modules
-    (sort (append (candidate-modules)
-                  (for/list ([m (in-list (table-moves t))] #:when (file-exists? (build-path rally-root (cadr m)))) (cadr m)))
-          string<?))
   (define facades (facade-names t))
-  (define used (mutable-seteq)) (define used-renames (mutable-set))
+  (define used-renames (mutable-set))
   (define (rule-ok? r)
-    (or (equal? r '(internal))
-        (and (pair? r) (memq (last r) statuses) (pair? (cdr r)) (andmap (lambda (f) (memq f facades)) (drop-right r 1)))))
+    (match r
+      [(list (? (lambda (f) (memq f facades))) ..1 (? (lambda (s) (memq s statuses)))) #t]
+      [_ #f]))
+  (let ([twice (check-duplicates (map car (table-names t)))]) (when twice (problem! "the table has ~a twice" twice)))
   (define publics
-    (for*/list ([m (in-list modules)]
-                [as (in-value (ruled-as t m))]
-                [entry (in-value (module-entry t as))]
-                #:when (cond [(not entry) (problem! "~a has no rule: say which public module its names go to, or internal" m) #f]
-                             [(not (rule-ok? (cdr entry))) (problem! "~a: the rule ~s is not (facade ... settled|may-change) or (internal)" m (cdr entry)) #f]
-                             [else (set-add! used entry) #t])
-                [e (in-list (module-exports m))]
-                [exception (in-value (name-entry t as (export-name e)))]
-                [what (in-value (cond [exception (set-add! used exception) (cddr exception)] [else (cdr entry)]))]
-                #:when (cond [(rule-ok? what) #t]
-                             [else (problem! "~a ~a: ~s is not (facade ... settled|may-change) or (internal)" m (export-name e) what) #f])
-                #:unless (equal? what '(internal))
-                [facade (in-list (drop-right what 1))])
-      (define key (cons as (export-name e)))
+    (for*/list ([entry (in-list (table-names t))]
+                [m (in-value (car entry))]
+                #:when (or (file-exists? (build-path rally-root m)) (begin (problem! "the table names ~a, which is no module" m) #f))
+                [exports (in-value (for/hasheq ([e (in-list (module-exports m))]) (values (export-name e) e)))]
+                [group (in-list (cdr entry))]
+                #:when (or (rule-ok? (car group)) (begin (problem! "~a: ~s is not (facade ... settled|may-change)" m (car group)) #f))
+                [name (in-list (cdr group))]
+                [e (in-value (hash-ref exports name #f))]
+                #:when (or e (begin (problem! "the table lists ~a of ~a, which does not export it" name m) #f))
+                [facade (in-list (drop-right (car group) 1))])
+      (define key (cons m name))
       (define new (hash-ref (table-renames t) key #f))
       (when new (set-add! used-renames key))
-      (public facade (or new (export-name e)) (last what) e)))
-  (for ([e (in-list (table-modules t))] #:unless (set-member? used e)) (problem! "the table's rule for ~a matches no module" (car e)))
-  (for ([e (in-list (table-names t))] #:unless (set-member? used e))
-    (problem! "the table's exception ~a ~s matches no name" (car e) (cadr e)))
+      (public facade (or new name) (last (car group)) e)))
   (for ([k (in-hash-keys (table-renames t))] #:unless (set-member? used-renames k))
     (problem! "the table renames ~a of ~a, which is no public name" (cdr k) (car k)))
   (for ([g (in-list (table-gone t))])
@@ -188,43 +157,7 @@
 
 ;; ---- the public modules, written ---------------------------------------------------------------------------------
 
-(define (all-sources)
-  (for/list ([p (in-directory rally-root own-folder?)]
-             #:when (regexp-match? #rx"[.](rkt|scrbl)$" (path->string p))
-             #:unless (regexp-match? #rx"^rally-platform/" (rel p)))
-    p))
 (define (as-require-string from-dir to) (slashed (find-relative-path (simplify-path from-dir) (simplify-path to))))
-
-;; Each "x/y.rkt" string in text that names a file, as resolve gives it a new target (or #f to leave it).
-(define (rewrite-path-strings text old-dir new-dir target)
-  (regexp-replace* #rx"\"([^\" \n]*[.]rkt)\"" text
-                   (lambda (all inner)
-                     (define there (simplify-path (build-path old-dir inner)))
-                     (define to (and (relative-path? inner) (file-exists? there) (target there)))
-                     (if to (format "~s" (as-require-string new-dir to)) all))))
-
-;; A file whose path a facade takes moves out of the way first, and whoever required it by path follows it.
-;; Done once: a file that is already a facade is left alone. -> the moves made
-(define (apply-moves! t)
-  (define moves
-    (for/list ([m (in-list (table-moves t))]
-               #:when (file-exists? (build-path rally-root (car m)))
-               #:unless (generated? (build-path rally-root (car m))))
-      (cons (simplify-path (build-path rally-root (car m))) (simplify-path (build-path rally-root (cadr m))))))
-  (define (moved p) (cond [(assoc p moves) => cdr] [else #f]))
-  (unless (null? moves)
-    (for ([f (in-list (all-sources))])
-      (define text (file->string f))
-      (define here (simplify-path f))
-      (define new-here (or (moved here) here))
-      (define new-text
-        (rewrite-path-strings text (path-only here) (path-only new-here)
-                              (lambda (there) (cond [(moved there)] [(moved here) there] [else #f]))))
-      (unless (equal? text new-text) (display-to-file new-text f #:exists 'truncate)))
-    (for ([m (in-list moves)])
-      (make-directory* (path-only (cdr m)))
-      (rename-file-or-directory (car m) (cdr m))))
-  (for/list ([m (in-list moves)]) (cons (rel (car m)) (rel (cdr m)))))
 
 (define (facade-source t publics facade)
   (define mine (remove-duplicates (filter (lambda (p) (eq? (public-facade p) facade)) publics) #:key public-name))
@@ -243,7 +176,7 @@
         (if (eq? old (public-name p)) (printf " ~a" old) (printf " [~a ~a]" old (public-name p))))
       (printf ")"))
     (define gone (gone-in t facade))
-    (unless (null? gone) (printf "\n ~s" (as-require-string dir (build-path rally-root "private" "gone.rkt"))))
+    (unless (null? gone) (printf "\n ~s" (as-require-string dir (build-path rally-root "rally" "private" "base" "gone.rkt"))))
     (printf ")\n(provide")
     (for ([p (in-list (sort mine symbol<? #:key public-name))]) (printf "\n ~a" (public-name p)))
     (printf ")\n")
@@ -254,7 +187,6 @@
   (get-output-string out))
 
 (define (write-facades! t)
-  (apply-moves! t)
   (define-values (publics problems) (surface t))
   (unless (null? problems) (error 'surface "the table does not fit the tree:\n  ~a" (string-join problems "\n  ")))
   (for ([f (in-list (facade-names t))])
@@ -262,13 +194,30 @@
 
 ;; ---- a program's requires ---------------------------------------------------------------------------------------
 
+;; A program's text with the paths and names of modules of before 0.14 put to where the modules are now (#455).
+(define (follow-moves text dir)
+  (define moved   ; the old path from the repository's root -> the new
+    (for/hash ([m (in-list (call-with-input-file (build-path rally-root "docs" "moved-modules.rktd") read))]) (values (car m) (cadr m))))
+  (define (module-name file) (substring file 0 (- (string-length file) (string-length ".rkt"))))
+  (define names   ; the same for (require rally/signal)
+    (for/hash ([(old new) (in-hash moved)]
+               #:unless (string-prefix? old "rally-platform/"))
+      (values (string-append "rally/" (module-name old)) (module-name new))))
+  (define by-path
+    (regexp-replace* #rx"\"([^\" \n]*[.]rkt)\"" text
+                     (lambda (all inner)
+                       (define there (and (relative-path? inner) (simplify-path (build-path dir inner))))
+                       (define to (and there (string-prefix? (path->string there) (path->string rally-root)) (hash-ref moved (rel there) #f)))
+                       (if to (format "~s" (as-require-string dir (build-path rally-root to))) all))))
+  (regexp-replace* #px"(?<![\\w/.-])rally/[a-z0-9/-]+(?![\\w/.-])" by-path (lambda (name) (hash-ref names name name))))
+
 ;; Rewrites the file's requires of Rally's modules to the public modules that hold the names it uses, and the
 ;; names the public modules give another name. Textual in what it writes, by export lists in what it decides; the
 ;; compiler is the check. -> notes for a person (what it left alone)
 (define (rewrite-program! t publics file)
   (define path (simplify-path (path->complete-path file)))
   (define dir (path-only path))
-  (define text (file->string path))
+  (define text (follow-moves (file->string path) dir))
   (define notes '())
   (define (note! fmt . args) (set! notes (cons (apply format fmt args) notes)))
   (define forms
@@ -285,12 +234,12 @@
   (define (spec-module d)
     (define p
       (cond [(string? d) (simplify-path (build-path dir d))]
-            [(eq? d 'rally) (build-path rally-root "main.rkt")]
+            [(eq? d 'rally) (build-path rally-root "rally" "main.rkt")]
             [(and (symbol? d) (regexp-match #rx"^rally/(.*)$" (symbol->string d)))
-             => (lambda (m) (simplify-path (build-path rally-root (string-append (cadr m) ".rkt"))))]
+             => (lambda (m) (simplify-path (build-path rally-root "rally" (string-append (cadr m) ".rkt"))))]
             [else #f]))
     (and p (file-exists? p) (string-prefix? (path->string p) (path->string rally-root))
-         (not (regexp-match? #rx"^(tests|demo|tools|rally-platform|scribblings)/" (rel p)))
+         (not (regexp-match? #rx"^(rally-tests|rally-demo|rally-tools|rally/platform|rally/scribblings)/" (rel p)))
          p))
   ;; (stx module-path only except), for the specs this rewrites
   (define specs
@@ -343,7 +292,9 @@
                                   (facade-names t)))
              (loop open (cons best chosen))])))
   (cond
-    [(null? replaced) (reverse notes)]
+    [(null? replaced)
+     (display-to-file text path #:exists 'truncate)   ; what moved is followed all the same
+     (reverse notes)]
     [else
      ;; take the old specs out, last first, and put the public modules where the first one was
      (define spans (sort (for/list ([stx (in-list replaced)]) (cons (sub1 (syntax-position stx)) (+ (sub1 (syntax-position stx)) (syntax-span stx)))) > #:key car))
@@ -406,9 +357,11 @@
   (define args (vector->list (current-command-line-arguments)))
   (define t (read-table))
   (match args
-    [(list "modules")   ; for writing the table: every module, how many names, and its rule
-     (for ([m (in-list (candidate-modules))])
-       (printf "~a\t~a\t~s\n" m (length (module-exports m)) (let ([e (module-entry t (ruled-as t m))]) (if e (cdr e) '?))))]
+    [(list "unlisted")
+     (for* ([m (in-list (own-modules))]
+            [names (in-value (remove* (listed t m) (map export-name (module-exports m))))]
+            #:unless (null? names))
+       (printf "~a\t~a\n" m (string-join (sort (map symbol->string names) string<?) " ")))]
     [(list "check")
      (define-values (publics problems) (surface t))
      (for-each displayln problems)
@@ -433,4 +386,4 @@
      (for ([f (in-list files)])
        (printf "~a\n" f)
        (for ([n (in-list (rewrite-program! t publics f))]) (printf "  ~a\n" n)))]
-    [_ (eprintf "usage: racket rally-tools/surface.rkt check | list | counts | modules | facades | rewrite FILE ...\n") (exit 2)]))
+    [_ (eprintf "usage: racket rally-tools/surface.rkt check | list | counts | unlisted | facades | rewrite FILE ...\n") (exit 2)]))

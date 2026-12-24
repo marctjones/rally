@@ -17,8 +17,7 @@ Racket's own libraries make pictures (@racketmodname[pict]), graphs (@racketmodn
 each @hash-lang[] (@racketmodname[syntax-color/module-lexer]). These modules show them in Rally. None of them needs
 @racketmodname[racket/gui #:indirect].
 
-Everything here may still change. The package ships inside the @tt{rally} package for now, so its modules are required as below;
-the paths will change when the repository splits into packages. @tt{rally} does not install what they need: a program that uses
+Everything here may still change. The modules come with the @tt{rally} package, which does not install what they need: a program that uses
 them depends on @tt{pict-lib}, @tt{plot-lib} or @tt{syntax-color-lib} itself.
 
 @section{Picts}

@@ -1,7 +1,9 @@
 #lang racket/base
 ;; The packages that bring the native libraries built (rally #338, #90; rally-tools/native-packages.rkt), without building one:
 ;; each is for one platform as Racket names it, and what installs its library is right.
-(require rackunit racket/list setup/matching-platform "../rally-tools/native-packages.rkt")
+(require rackunit racket/file racket/list racket/match racket/runtime-path setup/getinfo setup/matching-platform "../rally/platform/private/native-set.rkt"
+         "../rally-tools/native-packages.rkt")
+(define-runtime-path root "..")
 
 (define (value-of info name)
   (define v (third (findf (lambda (d) (eq? (second d) name)) info)))
@@ -21,3 +23,20 @@
   (check-true (on? "aarch64-linux" 'unix arm))
   (check-true (on? "win32-x86_64" 'windows windows))
   (check-false (on? "win32-arm64" 'windows windows)))
+
+;; An info.rkt cannot read rally/platform/private/native-set.rktd, and Rust does not (#460).
+(test-case "Rally's package depends on the published set, for every platform"
+  (define info (get-info/full root))
+  (define native (for/list ([d (in-list (info 'deps))] #:when (and (pair? d) (regexp-match? #rx"^https:" (car d)))) d))
+  (define libraries (hasheq 'skia "rally-skia" 'accesskit "rally-accesskit" 'sqlite "rally-platform-sqlite"))
+  (define wanted
+    (for*/list ([library (in-list '(skia accesskit sqlite))] [p (in-list platforms)]
+                #:unless (and (eq? library 'accesskit) (regexp-match? #rx"macosx" (platform-name p))))   ; a Mac has none
+      (list (format "https://github.com/marctjones/rally/releases/download/~a/~a-~a-~a.zip"
+                    (native-set release) (hash-ref libraries library) (platform-name p) (native-set set))
+            '#:platform (regexp-replace #rx"^win32-" (platform-name p) "win32\\\\"))))
+  (check-equal? (sort native string<? #:key car) (sort wanted string<? #:key car)))
+
+(test-case "Skia's interface is the number that its source answers"
+  (match-define (list _ number) (regexp-match #rx"fn rs_interface[(][)] -> c_int { ([0-9]+) }" (file->string (build-path root "native" "rally-skia" "src" "lib.rs"))))
+  (check-equal? (string->number number) (native-set skia-interface)))

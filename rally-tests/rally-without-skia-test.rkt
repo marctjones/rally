@@ -2,7 +2,7 @@
 ;; What needs no drawing library runs, and compiles, where there is none (rally #428). Each program is a process of its own, whose
 ;; RALLY_SKIA_LIB names a file that is not there.
 (require rackunit racket/port racket/runtime-path racket/system compiler/find-exe)
-(define-runtime-path describe "../rally/private/description/describe.rkt")
+(define-runtime-path describe "../rally/describe.rkt")
 (define-runtime-path headless "../rally/private/host/headless.rkt")
 (define-runtime-path backend "../rally/private/drawing/skia/backend.rkt")
 (define-runtime-path base "../rally/private/elements/text.rkt")
@@ -18,7 +18,7 @@
   (list ok? (get-output-string out)))
 (define (file p) `(file ,(path->string (simplify-path p))))
 
-(test-case "rally/private/description/describe compiles, and so does a module that requires it"
+(test-case "rally/describe compiles, and so does a module that requires it"
   (check-equal?
    (run-without-skia
     `(parameterize ([current-namespace (make-base-namespace)] [read-accept-compiled #f])

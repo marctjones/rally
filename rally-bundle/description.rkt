@@ -12,7 +12,7 @@
 ;;    (file-type  "Plain text" "text/plain" "txt")        ; with a MIME type, for a type that others have too
 ;;    (flatpak    "--share=network")       ; optional: what more the Flatpak may do, as flatpak build-finish takes it
 ;;    (deb        "Depends: libsecret-1-0"))   ; optional: fields of the .deb's control file; dependencies are added to Rally's
-(require racket/contract/base racket/list racket/path "../rally/private/base/platform-lib.rkt")
+(require racket/contract/base racket/list racket/path "../rally/platform/paths.rkt")
 (provide
  (contract-out
   [struct file-type ([title string?] [mime (or/c #f string?)] [extensions (non-empty-listof string?)])]

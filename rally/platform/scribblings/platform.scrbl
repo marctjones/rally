@@ -3,10 +3,10 @@
 @title[#:style '(toc)]{Rally Platform: Services Without a GUI}
 @author["marctjones"]
 
-The @tt{rally-platform} package holds the operating-system services a program needs beside its
+The @tt{rally/platform} modules, which come with the @tt{rally} package, hold the operating-system services a program needs beside its
 windows: the trash, the file manager, opening files, watching folders, full-text search, processes,
-standard paths, files that survive a power cut, copies of unsaved work, credentials, spelling, numbers, dates and plurals as the person writes them, and whether a newer version of the program is out. It needs only @racketmodname[racket/base] and the FFI, so
-a program without a GUI can install it alone. Search also needs a SQLite library, which comes with it, built
+standard paths, files that survive a power cut, copies of unsaved work, credentials, spelling, numbers, dates and plurals as the person writes them, and whether a newer version of the program is out. They need only @racketmodname[racket/base] and the FFI, so
+a program without a GUI loads nothing that draws. Search also needs a SQLite library, which comes with them, built
 (@secref["search"]).
 
 Each service is one contracted interface with a backend per operating system (macOS, Windows, and

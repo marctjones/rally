@@ -12,8 +12,7 @@ Controls that a few of Rally's parts make. Each is a function over the public na
 keywords every element takes, and where a value may change they take a @racket[signal] of it. The gallery
 (@filepath{demo/gallery.rkt}) shows them all, with their code, on its pages of the kit.
 
-Everything here may still change. The package ships inside the @tt{rally} package for now, so it is required as
-@racketmodname[rally-kit/main]; that path will change when the repository splits into packages.
+Everything here may still change. It comes with the @tt{rally} package, and is required as @racketmodname[rally-kit/main].
 
 @section{Commands}
 @declare-exporting[rally-kit/main]

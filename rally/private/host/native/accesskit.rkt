@@ -31,7 +31,7 @@
 ;;
 ;; The window node: the root's node becomes AccessKit's window; its bounds are in surface
 ;; coordinates (points), which AccessKit takes as the window's client coordinates.
-(require (for-syntax racket/base) racket/contract/base racket/list racket/match racket/string racket/runtime-path json
+(require (for-syntax racket/base "../../../platform/private/native-set.rkt") "../../../platform/private/native-set.rkt" racket/contract/base racket/list racket/match racket/string racket/runtime-path json
          (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/port
          "../../base/geom.rkt" "../../tree/semantics.rkt" "../../mechanisms/accessibility.rkt" "../../runtime/accessibility-bridge.rkt" "accesskit-text.rkt")
 (provide
@@ -54,7 +54,7 @@
 ;; been built (it never is for the Cocoa host, which does not use it; rally #169). A running program always
 ;; names it: it cannot tell from here where the packaged copy went, and the name is what finds that.
 ;; The second is what a package for this platform installs among Racket's libraries (rally #338), under the name of its set
-;; (rally-tools/native-packages.rkt). What was built here comes first, so that whoever changes the library runs the changed one.
+;; (rally/platform/private/native-set.rktd). What was built here comes first, so that whoever changes the library runs the changed one.
 (define-runtime-path-list lib-files #:runtime?-id running?
   (let ([file (string-append "../../../../native/rally-accesskit/target/release/"
                              ;; cargo names a Windows DLL without the lib prefix
@@ -67,7 +67,7 @@
            (let-values ([(folder name dir?) (split-path here)]) (file-exists? (build-path folder file)))))
     (if (or running? (built?)) (list file) '())))
 (define-runtime-path installed-lib
-  (list 'so (if (eq? (system-type 'os) 'windows) "rally_accesskit-9" "librally_accesskit-9")))
+  (list 'so (string-append (if (eq? (system-type 'os) 'windows) "" "lib") "rally_accesskit-" (native-set set))))
 (define lib
   (let ([given (getenv "RALLY_ACCESSKIT_LIB")])
     (for/or ([l (in-list (if given (list given) (list (car lib-files) installed-lib)))])

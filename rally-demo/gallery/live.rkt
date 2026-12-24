@@ -5,7 +5,7 @@
          "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally/editor.rkt")
 (provide (contract-out [live-pages (listof page?)]))
 
-(define-runtime-path rally "../..")
+(define-runtime-path rally "../../rally/private")
 
 (define program #<<END
 (provide greeting)
@@ -30,7 +30,7 @@ END
 (define (module-text body)
   (define (file name) (format "(file ~s)" (path->string (simplify-path (build-path rally name)))))
   (format "#lang racket/base (require ~a) ~a"
-          (string-join (map file '("signal.rkt" "layout.rkt" "reload.rkt" "controls/simple.rkt" "elements/text-field.rkt")))
+          (string-join (map file '("tree/signal.rkt" "mechanisms/layout.rkt" "runtime/reload.rkt" "controls/simple.rkt" "elements/text-field.rkt")))
           body))
 (define (write-program! dir text)
   (make-directory* dir)

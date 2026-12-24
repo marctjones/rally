@@ -71,7 +71,7 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    has rackunit tests (approved 2026-12-20). Code moved into Rally from Rackmac keeps all three, and gains what it
    lacks.
 7. **Classes and the foreign interface stay in `host/`.** `racket/class` appears only inside the hosts. `ffi/unsafe` appears
-   only under `host/`, in the drawing backend (`drawing/skia/`) and what it shares with a host (and in `rally-platform`, a separate package with the same rule for its `private/`
+   only under `host/`, in the drawing backend (`drawing/skia/`) and what it shares with a host (and in `rally/platform`, with the same rule for its `private/`
    backends).
    **Planned** (13.3): `racket/class` and the foreign interface are allowed only in hosts and drawing backends, and the
    exception for `gfx.rkt` goes. A module outside `host/` that needs the foreign interface is a named backend module.
@@ -94,29 +94,40 @@ modules it covers (#154, #62).
 
 ### Packages
 
-| Package | Where | What it holds | May require |
+Rally is one package with one install address (#455). It holds several collections, each a folder at the repository's root:
+
+| Collection | What it holds | May require |
+| --- | --- | --- |
+| `rally` | the toolkit: its public modules on top, everything else in `rally/private/`, a folder for each layer | `base`, `rally-text`, `rally/platform` |
+| `rally/platform` | services with no GUI: files and watching, trash, processes, search over SQLite, paths, whole files, copies of unsaved work, paper, credentials, spelling, numbers, dates and plurals, news of updates | `racket/base`, `json`, `net/url` and the foreign interface |
+| `rally-text` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
+| `rally-kit` | controls made of Rally's parts: the command palette, badges, cards, a console and more. All may change | the public modules of `rally` only |
+| `rally-racket-draw` | what Racket's own libraries make: `pict-view`, `plot-view`, and `lang-source`, which colours `#lang` code. All may change | the public modules of `rally`, `racket/draw`, `pict-lib`, `plot-lib`, `syntax-color-lib` |
+| `rally-bundle` | `raco rally-bundle`, which makes an application people can install | `rally/platform` |
+| `rally-tests`, `rally-demo`, `rally-tools` | for work on Rally. An install does not compile them, nor the tests inside the others | anything here |
+
+An `info.rkt` in each folder says what an install leaves out, since Racket reads that from a collection's and not from the package's.
+
+The native libraries are packages of their own, which `rally` depends on:
+
+| Package | Where | What it holds | Made with |
 | --- | --- | --- | --- |
-| `rally` | the repository root (collection `rally`) | the toolkit | `base`, the text package, the platform services |
-| `rally-platform` | `rally-platform/` (collection `rally/platform`) | services with no GUI: files and watching, trash, processes, search over SQLite, paths, whole files, copies of unsaved work, paper, credentials, spelling, numbers, dates and plurals, news of updates | `racket/base`, `json`, `net/url` and the foreign interface |
-| `rally-text` | `rally-text/` | the text model: rope, changes, markers, decorations, range sets, several selections; and undo by source, for any kind of data | `racket/base` libraries only |
-| `rally-kit` | `rally-kit/` | controls made of Rally's parts: the command palette, badges, cards, a console and more. All may change | the public modules of `rally` only |
-| `rally-racket-draw` | `rally-racket-draw/` | what Racket's own libraries make: `pict-view`, `plot-view`, and `lang-source`, which colours `#lang` code. All may change | the public modules of `rally`, `racket/draw`, `pict-lib`, `plot-lib`, `syntax-color-lib` |
 | `rally-accesskit-<platform>-<set>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
 | `rally-skia-<platform>-<set>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it | Rust and Skia |
 | `rally-platform-sqlite-<platform>-<set>` | `rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
 
-`rally-tools/native-packages.rkt` makes the last three, for Linux and Windows from any system and for macOS on a Mac. Each puts its
+`rally-tools/native-packages.rkt` makes them, for Linux and Windows from any system and for macOS on a Mac. Each puts its
 library among Racket's own as it is installed (`copy-foreign-libs`), where `host/native/accesskit.rkt`, `drawing/skia/library.rkt` and
 `rally/platform/search` find it by name, after one that was built in the source folder. They are published with
-a release, and `rally` and `rally-platform` depend on them by address (#338, #90).
+a release, and `rally` depends on them by address (#338, #90). `rally/platform/private/native-set.rktd` has the set's number, its release
+and Skia's interface number, for the loaders, the tool and the workflows; a test compares `info.rkt` with it (#460).
 
-`rally-kit/` (#362) ships inside the `rally` package until the split (#1) and loads Rally's public modules by path, as the
-demos do. A program requires `rally-kit/main`. The layering test holds it to the public modules. Its words are its own
+A program requires `rally-kit/main` (#362). The layering test holds it to Rally's public modules. Its words are its own
 table (`current-kit-words`).
 
-`rally-racket-draw/` (#353) ships and loads Rally the same way, and a program requires `rally-racket-draw/pict`, `plot` or
-`lang`, each alone, since `plot` is slow to load. `rally` does not depend on the libraries it needs, so `rally`'s `info.rkt` leaves
-the folder out of what it compiles, and until the split Racket compiles it where it is used. A pict or a plot is drawn by
+Of `rally-racket-draw` (#353) a program requires `rally-racket-draw/pict`, `plot` or `lang`, each alone, since `plot` is slow to load.
+The package does not depend on the libraries it needs, so an install leaves the folder out of what it compiles, and Racket compiles it
+where it is used. A pict or a plot is drawn by
 `racket/draw` on a bitmap of the display's own resolution and comes in as a picture; it never sees a `gfx`. `lang-source` keeps its
 tokens in chunks with the lexer's mode at each end, and after an edit reads on only until it meets an old chunk in the
 mode that chunk was read in.
@@ -129,40 +140,42 @@ since a program with a view also makes tables, changes them from its toolbar and
 Decorations are in `rally/editor` alone. `history.rkt` has contracts for what a program gives; `state.rkt` records every keystroke through its
 submodule `unchecked`, the same functions without them.
 
-Rally's modules reach `rally-text` through `text-lib.rkt` and `base/rich-text.rkt`, and Rackmac's by path inside this repository
-(`../rally/rally-text/`), so every way of installing gives a process one copy of its structs. Until the split (#1)
-`rally-text/` ships inside the `rally` package. Installing it by itself as well would load a second copy, whose
-editor states Rally's elements do not recognise.
+Rally's modules reach `rally-text` through `base/text-lib.rkt` and `base/rich-text.rkt`, and `rally/platform` through `base/platform-lib.rkt`,
+which names only what Rally itself uses: folders for documents' copies and settings, and how numbers and dates are written, which `rally`
+gives a program too. Modules of the package require each other by relative path, so a checkout runs without being installed; in an
+installed copy that is the same module as the one the collection's name gives, so a process has one copy of every struct.
 
-They reach `rally-platform` the same way, through `platform-lib.rkt`, which names only what Rally itself uses: folders for
-documents' copies and settings, and how numbers and dates are written, which `rally` gives a program too. `rally/platform/...` from the same checkout is the same module. From
-another copy it is a second one, whose parameters Rally does not see, so what a test sets is in `rally/test`.
+Up to 0.13 `rally/platform` was the package `rally-platform`. Racket refuses to install two packages with one module, so the folder
+`rally-platform/` stays as a package with no module, for those who have the old one to update to. It depends on `rally`.
 
-The split of the root into `rally-lib`, host packages and `rally-doc` is #1. Until then the root is the `rally`
-package and `info.rkt` omits `rally-platform/` from compiling and testing.
+Packages of their own for the collections, with a catalog entry each, come with #389 and change no path.
 
 ### Layers
 
-A module requires only modules of its own layer or a lower one. `rally-tests/rally-layering-test.rkt` holds the table
-below and fails for a module it does not list, so a new module gets its layer there in the same commit. `rally-tests/`
-and `rally-tools/` are not layers. `rally-platform/` has its own layering test.
+Each layer is a folder of `rally/private/`, or two that are one layer. A module requires only modules of its own layer or a lower one;
+`rally-tests/rally-layering-test.rkt` reads that from the folders, so a new module is placed by where it is. In this document a module of
+`rally/private/` is named from there: `runtime/root.rkt`, or `root.rkt` where there is only one.
 
-| Layer | What | Modules |
-| --- | --- | --- |
-| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `base/event-struct.rkt`, `gfx.rkt`, `print-page.rkt`, `color.rkt`, `paint.rkt`, `drawing/drawing-backend.rkt`, `drawing/current-backend.rkt`, `drawing/metal.rkt`, `base/memory.rkt`, `drawing/shaped-text.rkt`, `drawing/skia/`, `motion.rkt`, `drawing/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `drawing/icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `base/one-copy.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `drawing/style-declaration.rkt`, `base/option-names.rkt`, `drawing/style-rule.rkt`, `base/range.rkt`, `base/row-scroll.rkt`, the door's format and its client `base/door-wire.rkt`, `door-link.rkt` |
-| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, what a text's decorations say (section 11, C2), and what a host service is | `property.rkt`, `drag.rkt`, `tree/service.rkt`, `tree/print-service.rkt`, `tree/global-keys.rkt`, `tree/app-progress.rkt`, `clipboard.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `tree/element.rkt`, `tree/look-properties.rkt`, `tree/view-values.rkt`, `tree/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
-| 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows a text view's state, and what a program shows outside its windows | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `mechanisms/notifications.rkt`, `mechanisms/tray.rkt`, `dock-layout.rkt`, `mechanisms/dock-geometry.rkt` |
-| 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `runtime/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, `host/native/accesskit-text.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
-| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `paint-kit/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `describe.rkt`, `description/view-kinds.rkt`, `elements/paste.rkt`, `elements/text-drag.rkt`, `description/description-view.rkt`, `description/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/dialog.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
-| 5 Theme | the default theme and its imported tokens, and a tree as pages of paper | `theme/default.rkt`, `theme/fluent-tokens.rkt`, `pages.rkt` |
-| 8 Windows | the host facade, and what a program does with files and printers | `windows/window.rkt`, `windows/application.rkt`, `windows/documents.rkt`, `windows/document-set.rkt`, `windows/print.rkt`, the door for scripts `windows/door.rkt` |
-| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `inspector.rkt`, the door's public modules `door.rkt` and `door-client.rkt`, `rally-demo/editor.rkt`, `rally-demo/gallery.rkt` and everything under `rally-demo/gallery/`, `rally-demo/apps/` and `rally-demo/tutorial/` |
+| Folder, the lowest first | What |
+| --- | --- |
+| `base/` | values and helpers that draw nothing: geometry, words, structs that may get more fields, work on other threads, the one-line field model, the door's format and its client, and the ways to the text model and the services |
+| `drawing/` | the drawing layer, colours, fonts, icons, pictures, effects, transitions (section 6, "Motion"), themes and the shared look, text styles (section 11, C2), the layout of a paragraph (section 6), and the backend, `skia/` |
+| `tree/` | elements, properties, the invoker, signals, actions, keys, semantics, what is dragged and dropped, the clipboard, what a text's decorations say (section 11, C2), what a host service is, and settings |
+| `mechanisms/` | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows, a text view's state, and what a program shows outside its windows |
+| `runtime/` | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions |
+| `host/` | the headless host, the native driver and its backend interface (`native/`), and the backends `cocoa/`, `gtk/` and `win32/` |
+| `paint-kit/` | the look resolver and the drawers that elements and controls share |
+| `elements/`, `controls/` | the primitives, and the controls composed from them. One layer until #457: some primitives open a control's menu |
+| `description/` | interfaces as data, and the views that show them |
+| `theme/` | the default theme and its imported tokens |
+| `windows/` | the host facade, what a program does with files and printers, a tree as pages of paper, and the door for scripts |
+| `entry/` | the test kit, the inspector, and what `rally` gives of drawing and looks |
 
-Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt`,
-`info.rkt`, `test.rkt`, `live.rkt`, `inspector.rkt` and `door.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
-cannot share a process with racket/gui's GTK 3); and `controls/` defines no element type.
+Above them are the public modules, `rally/*.rkt`, which nothing in `rally/private/` requires.
 
-The modules the redesign adds get their layers in section 11.
+The test checks more rules: beside the layers `rally/` has only the public modules; each other collection keeps to the table under
+"Packages"; nothing in the repository, tests and tools included, requires racket/gui (GTK 4 cannot share a process with racket/gui's
+GTK 3); and `controls/` defines no element type.
 
 ## 4. Elements and properties
 
@@ -1702,16 +1715,17 @@ They are in section 3's table.
 
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
-  A program requires one or more of nine modules, never a file by path: `rally` (an application), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
+  A program requires one or more of ten modules, never a file by path: `rally` (an application), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
   and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/element` (a new kind
-  of element), `rally/test`, `rally/description` (an interface as data), `rally/door` and `rally/door-client`. They are written by a tool, as re-exports,
+  of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door` and `rally/door-client`. They are written by a tool, as re-exports,
   from a table; Rally's own modules go on requiring each other by path.
-  The table is `rally-tools/surface.rktd` (#29): every module outside `private/` has a rule, the public module its names
-  go to and whether they are settled, or internal, with exceptions by name and the renames. `racket rally-tools/surface.rkt
-  check` holds the table against what the modules export today, and `rally-tests/rally-surface-test.rkt` fails when a module
-  has no rule or a public name means two things. `list` prints the names, `facades` writes the public modules as
-  re-exports (moving aside the files whose paths they take), and `rewrite FILE ...` puts a program's requires on them.
-- **What a program requires.** `rally` for ordinary applications, and eight modules more: text editors, texts without a window, drawing, making new
+  The table is `rally-tools/surface.rktd` (#29): every public name, under the module of Rally's own that exports it, with the public modules
+  it goes to and whether it is settled, and the renames. What it does not list is internal, so a new name is public only when somebody
+  writes it there (#460). `racket rally-tools/surface.rkt check` holds the table against what the modules export today, and
+  `rally-tests/rally-surface-test.rkt` fails when a listed name is gone or a public name means two things. `list` prints the names,
+  `unlisted` what is internal, `facades` writes the public modules as re-exports, and `rewrite FILE ...` puts a program's requires on
+  them, also from the paths of before 0.14 (`docs/moved-modules.rktd`).
+- **What a program requires.** `rally` for ordinary applications, and nine modules more: text editors, texts without a window, drawing, making new
   controls, testing, views as data, and the two sides of the door. Everything else is internal.
 - **Names** stay short, without a prefix for each area. Where a short name meets another library's, the program renames
   one of them where it requires it.
@@ -1812,9 +1826,10 @@ runs on a push. What a build service cannot show (a real mouse, touch, a screen 
 an input method used by a person) stays not verified.
 
 **The published manual** (#387). `rally-tools/manual-site.rkt` makes everything that is published as one folder: the HTML manuals of
-Rally, rally-text, rally-kit, rally-racket-draw and rally-platform, linked to each other and to docs.racket-lang.org, and the
+Rally, rally-text, rally-kit, rally-racket-draw and rally/platform, linked to each other and to docs.racket-lang.org, and the
 same as Markdown with `llms.txt`. The folder is to be replaced as a whole on GitHub Pages by a release tag (`v*`) and by nothing
-else, so the address shows the last release and never `develop`. It runs the manuals' examples; one that raises stops the
+else, so the address shows the last release and never `develop`. A tag `try-manual-N` builds it and publishes nothing, for before a
+release's tag, and a test finds two pages with one name (#460). It runs the manuals' examples; one that raises stops the
 release's step.
 
 There is no phone work; input events, frames and host services are shaped so that it stays possible.
@@ -1836,7 +1851,7 @@ under `private/` are never promised.
 | The backend interface, for a backend written outside Rally | 0.3 |
 | Effects, materials, motion | 0.3 |
 | Printing and PDF | 0.3 |
-| Host services and `rally-platform` | 0.4 |
+| Host services and `rally/platform` | 0.4 |
 | Touch, pen and gestures | 0.4 |
 | Undo by author | 0.5 |
 | The kit package | Its own version; not before the candidate |
@@ -1908,7 +1923,7 @@ A theme may then hold functions, so it is no longer only data.
 Beside them: a frame may become a few kept layers; each optional host service is a value with a headless stand-in
 (#38); input events have room for device and phase, which is built (section 6), and hosts
 that say them (#360). Composed controls and the command palette go to the kit (#362; begun, in `rally-kit/`), which
-uses only promised names; services with no window go to `rally-platform`; rich text with tables is designed in #363.
+uses only promised names; services with no window go to `rally/platform`; rich text with tables is designed in #363.
 
 **Glass** (#262) is a material: a paint of filters, which always carries a plain fallback paint. The system draws the
 glass behind a window (macOS, Windows 11, some Wayland compositors), where Rally leaves pixels transparent and tells

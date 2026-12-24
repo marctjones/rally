@@ -4,7 +4,7 @@
 ;; Nothing is written, and Racket's own manuals are not loaded, so references to Racket's bindings are not judged.
 ;; Loading a manual runs its examples; one that fails without eval:error fails here as well.
 (require rackunit racket/list racket/class racket/file racket/runtime-path scribble/base-render scribble/html-render
-         (only-in "../rally/private/tree/element-author.rkt" constructor?) (except-in "../rally-tools/surface.rkt" public))
+         (only-in "../rally/private/tree/element-author.rkt" constructor?) (except-in "../rally-tools/surface.rkt" public) (only-in "../rally-tools/plain-manual.rkt" page-names))
 (define-runtime-path rally-manual "../rally/scribblings/rally.scrbl")
 (define-runtime-path rally-text-manual "../rally-text/scribblings/rally-text.scrbl")
 
@@ -12,8 +12,8 @@
 ;; Guide's on #lang is, to which a program that is shown whole links. The platform package has a manual of its own.
 (define (ours? tag)
   (or (eq? (car tag) 'tech)
-      (and (eq? (car tag) 'part) (not (regexp-match? #rx"^[(]part [(]\"[(]lib (?!rally/)" (format "~s" tag))))
-      (regexp-match? #px"\"rally(/(?!platform/)|\")" (format "~s" tag))))
+      (and (eq? (car tag) 'part) (not (regexp-match? #rx"^[(]part [(]\"[(]lib (?!rally(?:-text)?/)" (format "~s" tag))))
+      (regexp-match? #px"\"rally((-text)?/(?!platform/)|\")" (format "~s" tag))))
 
 (define (undefined-tags manuals)
   (define docs (for/list ([m (in-list manuals)]) (dynamic-require m 'doc)))
@@ -52,7 +52,7 @@
       (hash-has-key? structure-names name)))
 (define (made-entry? name) (regexp-match? (regexp (string-append "@constructor-entry[[][(][^ ]+ " (regexp-quote name) "[)]")) src))
 (define (undocumented module)
-  (define path (build-path rally-root (string-append module ".rkt")))
+  (define path (build-path rally-root "rally" (string-append module ".rkt")))
   (dynamic-require path (void))
   (define-values (vars stxs) (module->exports path))
   (define gone (gone-names (read-table) (if (equal? module "main") 'rally (string->symbol (string-append "rally/" module)))))
@@ -63,7 +63,7 @@
     (car name+origins)))
 
 (test-case "every public name of the modules in the manual has an entry"
-  (for ([m (in-list '("main" "editor" "text" "draw" "element" "test" "description" "host/native/backend"))])
+  (for ([m (in-list '("main" "editor" "text" "draw" "element" "test" "description" "private/host/native/backend"))])
     (check-not-false (member m documented) m))
   (for ([m (in-list documented)])
     (check-equal? (undocumented m) '() m)))
@@ -80,7 +80,7 @@
   (define elsewhere
     (for*/list ([p (in-list publics)]
                 [name (in-value (symbol->string (public-name p)))]
-                #:unless (equal? (export-module (public-export p)) "text-lib.rkt")
+                #:unless (equal? (export-module (public-export p)) "rally/private/base/text-lib.rkt")
                 #:when (for/or ([part (in-list parts)]) (entry-in? name (cdr part)))   ; a structure's accessors have no entry of their own
                 [gives (in-value (for/list ([q (in-list publics)] #:when (eq? (public-name q) (public-name p))) (public-facade q)))]
                 #:unless (for/or ([part (in-list parts)])
@@ -105,6 +105,10 @@
   (check-true (for/or ([p (in-list publics)]) (eq? (public-status p) 'may-change)))
   (check-equal? (remove-duplicates unmarked) '()))
 
+;; The manual on the web has a file for each section, all in one folder. This stopped 0.11's after its tag (#460).
+(test-case "no two pages of the plain manual have one name"
+  (check-false (check-duplicates (page-names))))
+
 ;; A second entry for a name breaks its links; Scribble only warns.
 (test-case "no name has two entries under one module"
   (define sections (regexp-split #rx"@defmodule[[]" src))
@@ -123,7 +127,7 @@
 (test-case "every constructor's entry in the manual is made from it"
   (define constructors
     (for*/list ([m (in-list documented)]
-                [path (in-value (build-path rally-root (string-append m ".rkt")))]
+                [path (in-value (build-path rally-root "rally" (string-append m ".rkt")))]
                 [exports (in-value (let-values ([(vars stxs) (module->exports path)]) (append vars stxs)))]
                 [phase (in-list exports)] #:when (eqv? (car phase) 0)
                 [name (in-list (map car (cdr phase)))]
@@ -144,7 +148,7 @@
   (check-true (> (hash-count entry-keywords) 500))
   (define wrong
     (for*/list ([m (in-list documented)]
-                [path (in-value (build-path rally-root (string-append m ".rkt")))]
+                [path (in-value (build-path rally-root "rally" (string-append m ".rkt")))]
                 [exports (in-value (let-values ([(vars stxs) (module->exports path)]) (append* (map cdr (append vars stxs)))))] ; a contracted function is exported as syntax
                 [name (in-list (map car exports))]
                 #:when (hash-has-key? entry-keywords name)

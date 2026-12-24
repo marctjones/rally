@@ -43,15 +43,14 @@ jobs:
         id: packages
         run: |
           raco pkg install --scope user --auto --batch --no-docs --skip-installed rackcheck-lib
-          raco pkg install --scope user --auto --batch --no-docs --link --name rally-platform "$PWD/rally-platform"
-          raco link --name rally "$PWD"   # not as a package: one cannot hold another one's folder
+          raco pkg install --scope user --deps force --batch --no-docs --link --name rally "$PWD"   # as people install it, but with the libraries built above
       - name: Compile
-        run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make 2>&1 | tee logs/compile.txt
+        run: git ls-files '*.rkt' | xargs -n 15 raco make 2>&1 | tee logs/compile.txt
       # with the checks of real windows, a native menu and an open panel: rally-tests/rally-cocoa-host-test.rkt
       - name: Test suite
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 40
-        run: raco test -j 3 --timeout 300 tests rally-text/tests rally-racket-draw/tests 2>&1 | tee logs/suite.txt
+        run: raco test -j 3 --timeout 300 rally-tests rally-text/tests rally-racket-draw/tests 2>&1 | tee logs/suite.txt
       # the tests inside the source files themselves, the demos' too (#451); in batches, for the length of a command line on Windows
       - name: The sources' own tests
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
@@ -59,7 +58,7 @@ jobs:
         env:
           RALLY_HOST: headless
         run: |
-          git grep -lF '(module+ test' -- '*.rkt' ':!tests' ':!tools' ':!rally-platform' ':!*/tests/*' \
+          git grep -lF '(module+ test' -- '*.rkt' ':!rally-tests' ':!rally-tools' ':!rally/platform' ':!*/tests/*' \
             | xargs -n 15 raco test -j 3 --timeout 120 2>&1 | tee logs/sources.txt
       # rally-accesskit is for Linux and Windows, and does not compile here
       - name: The native library's own tests
@@ -67,7 +66,7 @@ jobs:
         timeout-minutes: 20
         run: cargo test --release --manifest-path native/rally-skia/Cargo.toml 2>&1 | tee logs/native.txt
       # its test of passwords writes to the default keychain (#114)
-      - name: rally-platform
+      - name: rally/platform
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
         run: |
@@ -134,10 +133,9 @@ jobs:
         id: packages
         run: |
           raco pkg install --scope user --auto --batch --no-docs --skip-installed rackcheck-lib
-          raco pkg install --scope user --auto --batch --no-docs --link --name rally-platform "$PWD/rally-platform"
-          raco link --name rally "$PWD"   # not as a package: one cannot hold another one's folder
+          raco pkg install --scope user --deps force --batch --no-docs --link --name rally "$PWD"   # as people install it, but with the libraries built above
       - name: Compile
-        run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make 2>&1 | tee logs/compile.txt
+        run: git ls-files '*.rkt' | xargs -n 15 raco make 2>&1 | tee logs/compile.txt
       # AccessKit gives nothing to AT-SPI until the desktop says that somebody asks for it
       - name: Test suite
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
@@ -147,7 +145,7 @@ jobs:
             /usr/libexec/at-spi-bus-launcher --launch-immediately & sleep 1
             gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
               --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled "<true>"
-            raco test -j 4 --timeout 300 tests rally-text/tests rally-racket-draw/tests' 2>&1 | tee logs/suite.txt
+            raco test -j 4 --timeout 300 rally-tests rally-text/tests rally-racket-draw/tests' 2>&1 | tee logs/suite.txt
       # the tests inside the source files themselves, the demos' too (#451); in batches, for the length of a command line on Windows
       - name: The sources' own tests
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
@@ -155,7 +153,7 @@ jobs:
         env:
           RALLY_HOST: headless
         run: |
-          git grep -lF '(module+ test' -- '*.rkt' ':!tests' ':!tools' ':!rally-platform' ':!*/tests/*' \
+          git grep -lF '(module+ test' -- '*.rkt' ':!rally-tests' ':!rally-tools' ':!rally/platform' ':!*/tests/*' \
             | xargs -n 15 raco test -j 3 --timeout 120 2>&1 | tee logs/sources.txt
       - name: The native libraries' own tests
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
@@ -166,7 +164,7 @@ jobs:
             cargo test --release --manifest-path native/rally-skia/Cargo.toml
           } 2>&1 | tee logs/native.txt
       # credentials need a session bus and an unlocked Secret Service
-      - name: rally-platform
+      - name: rally/platform
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
         run: |

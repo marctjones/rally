@@ -3,5 +3,5 @@ compiled/
 rally/platform/native/
 native/rally-accesskit/target/
 native/rally-skia/target/
-tools/avalonia-bench/bin/
-tools/avalonia-bench/obj/
+rally-tools/avalonia-bench/bin/
+rally-tools/avalonia-bench/obj/

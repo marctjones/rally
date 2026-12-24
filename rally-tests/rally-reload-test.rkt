@@ -6,7 +6,7 @@
          "../rally/private/entry/test-kit.rkt" (only-in "../rally/private/tree/element.rkt" set-element-made-hook!)
          "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/scroll-area.rkt" "../rally/private/elements/list-view.rkt"
          "../rally/private/controls/simple.rkt" "../rally/private/controls/tabs.rkt" "../rally/private/controls/choice.rkt")
-(define-runtime-path here "..")
+(define-runtime-path here "../rally/private/")
 (define rally (path->string (simplify-path here)))
 
 ;; Files of a program, by name; the first is loaded. Rally's own modules are required by their paths.
@@ -15,8 +15,8 @@
   (define text (regexp-replace* #rx"RALLY/([a-z/-]+)" (string-join lines "\n") (lambda (_ m) (format "(file ~s)" (string-append rally m ".rkt")))))
   (display-to-file (string-append "#lang racket/base\n(require RALLY)\n" text "\n") at #:exists 'truncate)
   (display-to-file (string-replace (file->string at) "RALLY"
-                                   (string-join (for/list ([m '("element" "reload" "signal" "layout" "geom" "gfx" "elements/text" "elements/text-field" "elements/button"
-                                                                "elements/scroll-area" "elements/list-view" "controls/simple" "controls/tabs" "controls/choice" "item-source" "elements/signal-view")])
+                                   (string-join (for/list ([m '("../element" "runtime/reload" "tree/signal" "mechanisms/layout" "base/geom" "drawing/gfx" "elements/text" "elements/text-field" "elements/button"
+                                                                "elements/scroll-area" "elements/list-view" "controls/simple" "controls/tabs" "controls/choice" "mechanisms/item-source" "elements/signal-view")])
                                                   (format "(file ~s)" (string-append rally m ".rkt")))))
                    at #:exists 'truncate))
 (define-syntax-rule (with-program (dir) body ...)
@@ -236,7 +236,7 @@
   (with-program (dir)
     (define (theme! colour) (write-file! dir "look.rkt" (format "(require (file ~s)) (provide look other) (define other 1) (define look (theme-refine light-theme 'text (element-style [foreground ~s])))"
                                                                (string-append rally "theme/default.rkt") colour)
-                                         (format "(require (file ~s) (file ~s))" (string-append rally "theme.rkt") (string-append rally "style.rkt"))))
+                                         (format "(require (file ~s) (file ~s))" (string-append rally "drawing/theme.rkt") (string-append rally "mechanisms/style.rkt"))))
     (theme! "#112233")
     (write-file! dir "app.rkt" "(require \"look.rkt\") (provide app now) (define (now) look) (define (app) (column (text \"a\")))")
     (live-require (build-path dir "app.rkt"))

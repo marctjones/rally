@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The list of what could be typed, at a text view's caret (rally #352), on the headless host: typing on, accepting,
 ;; dismissing, choices that arrive late, composing with an input method, and what a screen reader is told.
-(require rackunit racket/list "../rally/private/base/geom.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/elements/list-view.rkt"
+(require rackunit racket/list (only-in racket/string string-prefix?) "../rally/private/base/geom.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/elements/list-view.rkt"
          "../rally/private/tree/element-author.rkt" "../rally/private/runtime/root.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt"
          (only-in "../rally/private/entry/test-kit.rkt" wait-until))
 
@@ -28,11 +28,13 @@
   (check-false (word-completions (make-editor-state "zz") 2) "nothing goes on from it")
   (check-equal? (completions-choices (word-completions d 22 #:most 1)) '("price")))
 
-;; Small chunks put their edges inside words and characters. The oracle is the search over the whole text that this was before.
+;; Small chunks put their edges inside words and characters. The oracle takes the whole text apart into words. It does not look
+;; for start with a lookbehind, as this did before: Racket's does not see a letter of several bytes, so that found "printer" in "\u00E9printer".
 (test-case "the words are those of the whole text, wherever its chunks end (#447)"
   (define in-word "(?:\\p{L}|\\p{N}|[_'])")
   (define (expected s start)
-    (sort (remove-duplicates (regexp-match* (pregexp (string-append "(?<!" in-word ")" (regexp-quote start) in-word "+")) s)) string<?))
+    (define all (remove-duplicates (regexp-match* (pregexp (string-append in-word "+")) s)))
+    (sort (filter (lambda (w) (and (string-prefix? w start) (> (string-length w) (string-length start)))) all) string<?))
   (define pieces '("pr" "price" "printer" "\u00E9t\u00E9" "\u00E9" "t" "xpr" "don't" "\u4E2D\u6587" "\U1F600" " " " " "\n" "-" "_" "9"))
   (random-seed 447)
   (for ([round (in-range 200)])

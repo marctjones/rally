@@ -18,6 +18,7 @@
          (prefix-in markdown: scribble/markdown-render)
          "surface.rkt")
 (provide (contract-out [write-plain-manual! (-> path-string? void?)]
+                       [page-names (-> (listof string?))]
                        [manual-of (-> string? part?)]
                        [package-manuals (listof (list/c string? string? string?))]))
 
@@ -33,11 +34,19 @@
 ;; the pages of the part's own sections, when they are not in it.
 (struct page (name title modules part sections))
 
+;; -> the pages of Rally's manual, and those of the packages' manuals
+(define (read-manuals)
+  (values (manual-pages (manual-of "rally/scribblings/rally.scrbl"))
+          (for/list ([m (in-list package-manuals)]) (manual-page (string-append "package-" (car m)) (manual-of (caddr m))))))
+(define (with-sections pages) (append-map (lambda (p) (cons p (page-sections p))) pages))
+;; What the pages are called, without .md. Two of one name would be one file: rally-tests/rally-manual-test.rkt looks (#460)
+(define (page-names)
+  (define-values (pages packages) (read-manuals))
+  (map page-name (with-sections (append pages packages))))
+
 (define (write-plain-manual! dest)
-  (define pages (manual-pages (manual-of "scribblings/rally.scrbl")))
-  (define packages
-    (for/list ([m (in-list package-manuals)]) (manual-page (string-append "package-" (car m)) (manual-of (caddr m)))))
-  (define all (append-map (lambda (p) (cons p (page-sections p))) (append pages packages)))
+  (define-values (pages packages) (read-manuals))
+  (define all (with-sections (append pages packages)))
   (define twice (check-duplicates (map page-name all)))
   (when twice (error 'plain-manual "two pages would be called ~a.md" twice))
   (define-values (publics _problems) (surface (read-table)))
@@ -57,8 +66,7 @@
 ;; A manual as a part, whose tags are its own: two manuals may both have a section "search". The prefix is the one that raco
 ;; setup gives it, so a link from one manual to another finds it.
 (define (manual-of file)
-  (define module (if (string-prefix? file "rally-platform/") (substring file (string-length "rally-platform/")) (string-append "rally/" file)))
-  (struct-copy part (dynamic-require (build-path rally-root file) 'doc) [tag-prefix (module-path-prefix->string (list 'lib module))]))
+  (struct-copy part (dynamic-require (build-path rally-root file) 'doc) [tag-prefix (module-path-prefix->string (list 'lib file))]))
 
 ;; A part's sections, which are still of the same manual when each is a page
 (define (sections-of p)
@@ -109,7 +117,7 @@
 
 ;; (name file what-for), as the table has them
 (define facades
-  (cdr (assq 'facades (call-with-input-file (build-path rally-root "tools" "surface.rktd") read))))
+  (cdr (assq 'facades (call-with-input-file (build-path rally-root "rally-tools" "surface.rktd") read))))
 (define (what-for module) (caddr (assq module facades)))
 
 (define (module-names module publics)

@@ -11,7 +11,7 @@
 ;; The libraries that Rally loads come built, a package for each kind of computer (rally-tools/native-packages.rkt), by address, as they
 ;; are in no catalog (rally #338). An installed package is updated from the address it came from and never from a new one here,
 ;; so other libraries need other names: of the package, and of the library file in it, which two packages cannot both have.
-;; The number and the release in the addresses are those of rally/private/base/native-set.rktd; rally-tests/rally-native-packages-test.rkt
+;; The number and the release in the addresses are those of rally/platform/private/native-set.rktd; rally-tests/rally-native-packages-test.rkt
 ;; compares them, because an info.rkt cannot read a file.
 ;; Racket 9: slow work runs on a parallel thread (thread's #:pool)
 (define deps '(("base" #:version "9.0")

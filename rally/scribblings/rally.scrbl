@@ -74,10 +74,10 @@
 Rally draws a retained tree of elements, in windows of its own on macOS, Linux and Windows. An application builds its interface once, from functions; the
 interface changes because the @tech{signals} it reads change. Rally requires nothing of Rackmac.
 
-A program requires one or more of nine modules, and never a file of Rally's by path: @racketmodname[rally] for an application,
+A program requires one or more of ten modules, and never a file of Rally's by path: @racketmodname[rally] for an application,
 @racketmodname[rally/editor] for one that edits text, @racketmodname[rally/text] for one that works on texts without a window, @racketmodname[rally/draw] for what a canvas paints,
 @racketmodname[rally/element] to make a new kind of element, @racketmodname[rally/test] for tests,
-@racketmodname[rally/description] for an interface sent as data, and @racketmodname[rally/door] with
+@racketmodname[rally/description] for an interface sent as data, @racketmodname[rally/describe] for a place that only makes one, and @racketmodname[rally/door] with
 @racketmodname[rally/door-client] for a script or a model that reads the windows and acts in them. The reference has a section
 for each, and a name's entry is in the section of the module that provides it. A name marked as one that may still change is
 new, and may be different in the first stable release; the others are settled.
@@ -5137,7 +5137,7 @@ with that symbol as its @racket[id].
 @declare-exporting[rally/description]
 @margin-note{Everything here may still change before the first stable release.}
 
-The constructors are also in @racketidfont{rally/private/description/describe}, which loads no element and no drawing library: a place that
+The constructors are also in @racketmodname[rally/describe], which loads no element and no drawing library: a place that
 only describes a view starts faster with that one.
 
 Each constructor takes the keywords of the element it describes, with the same values, when those are

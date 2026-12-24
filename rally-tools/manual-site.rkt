@@ -17,7 +17,7 @@
 
 (define racket-docs "https://docs.racket-lang.org/")
 (define all-manuals
-  (cons '("rally" "the toolkit: how to start, and every public module" "scribblings/rally.scrbl") package-manuals))
+  (cons '("rally" "the toolkit: how to start, and every public module" "rally/scribblings/rally.scrbl") package-manuals))
 
 (define (write-manual-site! dest)
   (make-directory* dest)

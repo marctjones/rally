@@ -112,13 +112,10 @@
 
 ;; No other module may hold what a person is told: it would be English in every application. Such a text starts with a
 ;; capital; the messages of errors, which are for programmers, do not.
-(define-runtime-path rally "..")
+(define-runtime-path rally "../rally/private")
 (test-case "no element or control has words of its own"
-  (for* ([dir (in-list '("elements" "controls" "private"))] [p (in-list (directory-list (build-path rally dir) #:build? #t))]
-         #:when (regexp-match? #rx"[.]rkt$" (path->string p))
-         ;; the three that gave the public modules their paths (rally #29) are not elements: the test kit names a font.
-         ;; door-wire.rkt and one-copy.rkt name folders
-         #:unless (member (path->string (file-name-from-path p)) '("test-kit.rkt" "element-author.rkt" "drawing-and-look.rkt" "door-wire.rkt" "one-copy.rkt")))
+  (for* ([dir (in-list '("paint-kit" "elements" "controls" "description" "runtime"))] [p (in-list (directory-list (build-path rally dir) #:build? #t))]
+         #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
     (define code (regexp-replace* #px"(?m:;[^\n]*$)" (file->string p) ""))
     (check-equal? (regexp-match* #px"\"[A-Z][a-z]{2,}[^\"]*\"" code) '() (path->string (file-name-from-path p)))))
 

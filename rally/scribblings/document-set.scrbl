@@ -9,7 +9,7 @@ A program that shows each document in a tab of its own has a @deftech{document s
 the File menu and what the window says and asks of them. Where the tabs are is the program's own.
 
 @racketblock[
-(define layout (signal (dock-tabs '())))
+(define layout (signal (dock-layout (dock-tabs '()))))
 (define front (signal #f))
 (define files
   (document-set (lambda (id) (make-notes id))

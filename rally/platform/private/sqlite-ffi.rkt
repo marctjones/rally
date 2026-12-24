@@ -2,7 +2,7 @@
 ;; The C interface of the SQLite that rally-platform builds and loads by path (rally #49): one SQLite,
 ;; with FTS5, on every OS, never the system's. This module finds the library, loads it once per path,
 ;; checks that it has FTS5, and binds the few functions search.rkt uses, as a struct of procedures.
-(require (for-syntax racket/base) (rename-in racket/contract/base [-> c->]) racket/runtime-path ffi/unsafe)
+(require (for-syntax racket/base "native-set.rkt") "native-set.rkt" (rename-in racket/contract/base [-> c->]) racket/runtime-path ffi/unsafe)
 (provide
  (struct-out sqlite-api)
  (contract-out
@@ -24,10 +24,10 @@
       (and (path? here)
            (let-values ([(folder name dir?) (split-path here)]) (directory-exists? (build-path folder 'up "native")))))
     (if (or running? (built?)) (list "../native") '())))
-;; The one that a package for this platform installs (rally #90), under the name of its set (rally-tools/native-packages.rkt):
+;; The one that a package for this platform installs (rally #90), under the name of its set (native-set.rktd):
 ;; its path among Racket's libraries, else only its name. raco exe and raco distribute carry it.
 (define-runtime-path installed
-  (list 'so (case (system-type) [(windows) "sqlite3-rally-9"] [else "libsqlite3-rally-9"])))
+  (list 'so (string-append (case (system-type) [(windows) ""] [else "lib"]) "sqlite3-rally-" (native-set set))))
 
 ;; A path, or #f to look at RALLY_SQLITE_LIB, then the package's native directory, where build-sqlite puts one, and then
 ;; among Racket's libraries.

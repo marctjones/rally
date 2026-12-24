@@ -30,9 +30,8 @@ Positions are offsets in characters (code points) from the start of the text, so
 the first character. Lines are numbered from 1. A range @racket[from] to @racket[to] holds the
 characters from @racket[from] up to, but not including, @racket[to].
 
-The package ships inside the @tt{rally} package for now, so its modules are required as
-@racketmodname[rally-text/main], @racketmodname[rally-text/rich-text] and @racketmodname[rally-text/edits]. These module paths
-may change when the repository splits into packages.
+The modules come with the @tt{rally} package. A program requires @racketmodname[rally-text/main],
+@racketmodname[rally-text/rich-text] and @racketmodname[rally-text/edits].
 
 @section{A short tour}
 @defmodule[rally-text/main]

@@ -1,5 +1,6 @@
 # Rally's manuals on the web, at https://marctjones.github.io/rally/ (rally #387), replaced as a whole each time.
 # Starts only from a tag: a release's, from 0.9 on, or manual-VERSION, for the manual of a version that is already released.
+# A tag try-manual-N builds it and publishes nothing: for before a release's tag (#460). The site is in the artifact github-pages.
 #
 # In the repository's settings Pages is on with GitHub Actions as its source, and the environment github-pages lets the tags
 # v* and manual-* deploy.
@@ -7,7 +8,7 @@ name: manual
 
 on:
   push:
-    tags: ['manual-*', 'v0.9*', 'v0.[1-9][0-9]*', 'v[1-9]*']
+    tags: ['manual-*', 'try-manual-*', 'v0.9*', 'v0.[1-9][0-9]*', 'v[1-9]*']
 
 permissions:
   contents: read
@@ -32,17 +33,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libcairo2 libpango-1.0-0 libpangocairo-1.0-0 libfontconfig1 libfreetype6
+          # the published set that this version loads
+          said() { sed -nE "s/.*[(]$1 \"([^\"]+)\"[)].*/\\1/p" rally/platform/private/native-set.rktd; }
           for library in rally-platform-sqlite rally-skia; do
-            raco pkg install --batch "https://github.com/${{ github.repository }}/releases/download/rally-native-0.11/$library-x86_64-linux-9.zip"
+            raco pkg install --batch "https://github.com/${{ github.repository }}/releases/download/$(said release)/$library-x86_64-linux-$(said set).zip"
           done
-      # Rally as a collection: a package cannot hold another one's folder
       - name: Rally
         run: |
           raco pkg install --auto --batch --no-docs --skip-installed rackcheck-lib
-          raco pkg install --auto --batch --no-docs --link --name rally-platform "$PWD/rally-platform"
-          raco link --name rally "$PWD"
-          # compiled, or every example's evaluator compiles all of Rally again, which took over half an hour
-          raco setup --no-docs --no-launcher -l rally
+          # this also compiles it, or every example's evaluator compiles all of Rally again, which took over half an hour
+          raco pkg install --deps force --batch --no-docs --link --name rally "$PWD"
           raco make -v rally-tools/manual-site.rkt rally-racket-draw/*.rkt
       - name: The manuals
         env:
@@ -55,6 +55,7 @@ jobs:
   # a job of its own: in the same one it did not find the files just uploaded, and this can be run again without building
   publish:
     needs: manual
+    if: ${{ !startsWith(github.ref_name, 'try-') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

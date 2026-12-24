@@ -63,7 +63,8 @@ jobs:
           (wait-for-windows)
           END
           rally=$(cygpath "$(racket -l racket/base -l pkg/lib -e '(display (pkg-directory "rally"))')")
-          for file in hello.rkt "$rally-demo/gallery.rkt" "$rally"/demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
+          for file in hello.rkt "$rally/rally-demo/gallery.rkt" "$rally"/rally-demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
+            raco make "$(cygpath -w "$file")"   # an install leaves the demos out
             code=0
             timeout 10 racket "$(cygpath -w "$file")" > out.txt 2>&1 || code=$?
             echo "$(basename "$file"): $code"; cat out.txt
@@ -72,7 +73,7 @@ jobs:
       - name: Without AccessKit a program runs as usual
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
-          raco pkg remove --force rally-accesskit-win32-x86_64-9 2>&1 | tee logs/without.txt
+          raco pkg remove --force "$(raco pkg show -a -u -l | grep -o "rally-accesskit-win32-x86_64-[0-9]*")" 2>&1 | tee logs/without.txt
           racket -W warning state.rkt 2>&1 | tee -a logs/without.txt
           grep -q "AccessKit: librally_accesskit is neither installed nor built" logs/without.txt
       - name: Removing it leaves nothing behind

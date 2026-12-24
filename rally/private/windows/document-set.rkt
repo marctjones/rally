@@ -2,7 +2,7 @@
 ;; Several documents in one window (layer 8; rally #392): the File menu, the open documents, and what the window says and asks
 ;; of them, for a program that shows each in a tab. documents.rkt is about one document.
 ;;
-;;   (define layout (signal (dock-tabs '())))
+;;   (define layout (signal (dock-layout (dock-tabs '()))))
 ;;   (define files
 ;;     (document-set make-notes                                  an id -> a document
 ;;                   #:front (signal-map front-pane layout)      a signal of the id in front, or #f

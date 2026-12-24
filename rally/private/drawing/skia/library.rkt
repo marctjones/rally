@@ -10,7 +10,7 @@
 ;; It is looked for at RALLY_SKIA_LIB when that is set; else where cargo builds it, and then among Racket's own libraries,
 ;; where a package can put it. raco exe carries it along when it has been built here, as it does rally-accesskit
 ;; (host/native/accesskit.rkt says how).
-(require (for-syntax racket/base) racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/vector)
+(require (for-syntax racket/base "../../../platform/private/native-set.rkt") "../../../platform/private/native-set.rkt" racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/vector)
 (provide
  (contract-out [library-problem (or/c #f string?)])
  rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-decode rs-encode rs-paint rs-pdf
@@ -23,8 +23,8 @@
       (define here (variable-reference->module-source (#%variable-reference)))
       (and (path? here) (let-values ([(folder name dir?) (split-path here)]) (file-exists? (build-path folder file)))))
     (if (or running? (there?)) (list file) '())))
-;; installed by a package, under the name of its set (rally-tools/native-packages.rkt)
-(define-runtime-path installed (list 'so (if (eq? (system-type 'os) 'windows) "rally_skia-9" "librally_skia-9")))
+;; installed by a package, under the name of its set (rally/platform/private/native-set.rktd)
+(define-runtime-path installed (list 'so (string-append (if (eq? (system-type 'os) 'windows) "" "lib") "rally_skia-" (native-set set))))
 (define given (getenv "RALLY_SKIA_LIB"))
 (define lib (for/or ([l (in-list (if given (list given) (list (car built) installed)))]) (ffi-lib l #:fail (lambda () #f))))
 
@@ -33,7 +33,7 @@
   (and lib (get-ffi-obj name lib type (lambda () (set! missing (cons name missing)) #f))))
 (define (find-on-mac name type) (and (eq? (system-type 'os) 'macosx) (find name type)))
 ;; the number of the interface these definitions are for (native/rally-skia/src/lib.rs)
-(define interface 4)
+(define interface (native-set skia-interface))
 (define its-interface (let ([f (find "rs_interface" (_fun f:-> _int))]) (and f (f))))
 
 ;; The bytes a function keeps for its caller go with its thread's next call, so they are copied before another can run.

@@ -6,9 +6,10 @@ but a public name changes only to fix a real problem, with a line in `docs/MIGRA
 
 - Design: `docs/DESIGN.md`. Keep it in step with the code. The manual is `rally/scribblings/rally.scrbl`.
 - Public modules: `rally`, `rally/editor`, `rally/text`, `rally/draw`, `rally/element`, `rally/test`, `rally/description`,
-  `rally/door`, `rally/door-client`.
-  The layers are in `docs/DESIGN.md` and `rally-tests/rally-layering-test.rkt`; a new module gets a row there.
-- `rally-text/` is the text model (racket/base only). `rally-platform/` is the OS services package.
+  `rally/describe`, `rally/door`, `rally/door-client`. Everything else of Rally's is in `rally/private/`, a folder for each layer.
+  The layers are in `docs/DESIGN.md` and `rally-tests/rally-layering-test.rkt`; a new module goes into the folder of its layer.
+  A new public name goes into `rally-tools/surface.rktd`, and then `racket rally-tools/surface.rkt facades`.
+- `rally-text/` is the text model (racket/base only). `rally/platform/` has the OS services.
 - Racket 9.3 is installed. Never build or install Racket.
 
 ## How work is done

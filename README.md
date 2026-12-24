@@ -46,19 +46,15 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 (wait-for-windows)
 ```
 
-`rally` is for an application. There are eight more modules for particular work: `rally/editor` (editing text),
+`rally` is for an application. There are nine more modules for particular work: `rally/editor` (editing text),
 `rally/text` (texts, changes and undo in a program with no window),
 `rally/draw` (what a canvas paints), `rally/element` (a new kind of element), `rally/test` (tests without a window),
-`rally/description` (an interface sent as data), and `rally/door` with `rally/door-client` (a script or a model in
+`rally/description` (an interface sent as data) with `rally/describe` (its constructors alone), and `rally/door` with `rally/door-client` (a script or a model in
 another process reads a program's windows and acts in them, when the program opens a door). The manual has a section
 for each.
 
 `rally-kit` comes with it, as `rally-kit/main`. The services that need no window, such as watching files, searching and keeping
-passwords, are in a package of their own, `rally-platform`:
-
-```sh
-raco pkg install --auto "https://github.com/marctjones/rally.git?path=rally-platform"
-```
+passwords, are in `rally/platform/files`, `rally/platform/search` and others.
 
 Installing Rally also brings the libraries that Rally loads, built for your computer: Skia, which draws, and on Linux and Windows
 AccessKit, for screen readers. Nothing is compiled but Racket code. On Linux Skia needs glibc 2.35 or later (Ubuntu 22.04,
@@ -83,7 +79,7 @@ changing. [SECURITY.md](SECURITY.md) says how to report a vulnerability.
 ```sh
 git clone https://github.com/marctjones/rally.git
 cd rally
-raco test tests rally-text/tests
+raco test rally-tests rally-text/tests
 ```
 
 [rally-demo/editor.rkt](rally-demo/editor.rkt) is a small text editor built on Rally alone: tabs that split, folding, find and a
@@ -94,7 +90,7 @@ racket rally-demo/editor.rkt README.md
 ```
 
 [demo/apps](demo/apps) holds small complete applications to use and to read, a file each. In a program of your own, write
-`rally` where they write `"../../main.rkt"`, and so on for the other public modules.
+`rally` where they write `"../../rally/main.rkt"`, and so on for the other public modules.
 
 ```sh
 racket rally-demo/apps/notepad.rkt     # a text editor: files, find and replace, word wrap, zoom

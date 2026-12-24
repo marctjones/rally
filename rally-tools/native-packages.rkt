@@ -7,9 +7,9 @@
 ;;
 ;; <set> is a number that the library file has in its name too, as librally_skia-9.so. Libraries that differ from published ones
 ;; need a new one: raco pkg updates an installed package only from the address it came from, so people get new libraries as
-;; other packages, and two packages cannot both install a file of one name. With `set` below go the names that drawing/skia/library.rkt,
-;; host/native/accesskit.rkt and rally-platform's private/sqlite-ffi.rkt look for, SET in .github/workflows/libraries.yml and,
-;; once the set is published, the addresses in the two info.rkt.
+;; other packages, and two packages cannot both install a file of one name. The number is in
+;; rally/platform/private/native-set.rktd, which the loaders and the workflows read; once the set is published, the addresses in info.rkt
+;; follow it.
 ;;
 ;;   racket rally-tools/native-packages.rkt --dest DIR [--sqlite-source DIR] [--only accesskit|sqlite|skia] [platform ...]
 ;;
@@ -30,7 +30,7 @@
 ;; Skia itself, which takes Visual Studio 2022 with its ARM64 compiler, LLVM, ninja, Python and git, and a short path for TMP.
 (require racket/contract/base racket/cmdline racket/file racket/list racket/path racket/port racket/pretty racket/runtime-path
          racket/string racket/system file/sha1 json pkg/lib
-         "../rally/platform/tools/build-sqlite.rkt" (only-in "../rally/platform/private/sqlite-ffi.rkt" sqlite-library-file-name))
+         "../rally/platform/private/native-set.rkt" "../rally/platform/tools/build-sqlite.rkt" (only-in "../rally/platform/private/sqlite-ffi.rkt" sqlite-library-file-name))
 (provide
  (contract-out
   [platforms (listof platform?)]
@@ -39,8 +39,8 @@
 
 (define-runtime-path accesskit "../native/rally-accesskit")
 (define-runtime-path skia "../native/rally-skia")
-(define version "0.11")
-(define set "9")
+(define version (native-set version))
+(define set (native-set set))
 
 ;; spec: as Racket names it, for #:platform and install-platform. rust: cargo's target, or #f for no AccessKit; glibc: the
 ;; oldest that will do, or #f; cc: zig's target or the arguments of a Mac's cc; skia: cargo's target.

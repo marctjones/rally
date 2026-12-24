@@ -111,5 +111,5 @@ signtool sign /a /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 dist\Ta
 @section{New versions}
 
 Installing a newer version replaces the older one and keeps the person's settings, as long as the identifier is the same. To tell
-people that there is one, a program asks @racketidfont{rally/platform/updates}, of the package @tt{rally-platform}, and shows the page to get it from. The Flatpak needs
+people that there is one, a program asks @racketidfont{rally/platform/updates} and shows the page to get it from. The Flatpak needs
 @tt{--share=network} for that; one from a repository is updated by the system. A newer @tt{.deb} is installed the same way as the first.
