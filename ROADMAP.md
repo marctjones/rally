@@ -42,8 +42,10 @@ A program sees new module paths, less memory and a faster start, and no other ch
    - the paint kit, the primitives and the controls as three layers (#457)
    - one headless host over the real driver, and the driver's loop apart from its windows (#458)
    - a state struct each for the list and the grid (#459)
-6. **Performance:** give back the graphics memory of windows nobody can see (#430), start faster (#431), load a view's
-   description without the drawing library (#428).
+6. **Performance, where the measurements found it:** the memory of a window at rest, most of which is Racket's heap
+   (#450), a keyed list of 10,000 rows that takes 0.3 to 0.6 s to change (#448), a text view that searches the whole
+   text for each word typed (#447), a faster start (#431), and a view's description loaded without the drawing
+   library (#428).
 7. **Text without a window:** `rally/text` gains decorations and plain edits (#475), before the paths
    that programs take them from today move.
 8. **Saving:** a saved file and its recovery copy survive a power cut (#442), a program with no window can keep recovery
@@ -121,7 +123,8 @@ A paged view with headers, footers and footnotes: a page model, and a document o
 
 ## In no release
 
-- **Only if 0.12's measurements show a need:** not waiting for the GPU after each frame (#432).
+- **Measured, and left out of 0.12:** the graphics memory of windows nobody can see (#430), opening a branch of a tree
+  with 100,000 rows (#449), not waiting for the GPU after each frame (#432).
 - **Not planned:** live reloading as a library for code with no view (#417), freezing the public names (#388) and what
   comes before it (#472).
 - **Needs a person or a real machine:** 0.11's new parts seen in a window, on Windows 11 and with a word processor (#433).
