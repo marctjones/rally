@@ -127,4 +127,4 @@
               4))
   (unless (sync/timeout 120 (thread (lambda () (control 'wait)))) (control 'kill))
   (check-eq? (control 'status) 'done-ok (get-output-string out))
-  (check-equal? (length (regexp-match* #rx"\\(editor-bench " (get-output-string out))) 6))
+  (check-equal? (length (regexp-match* #rx"\\(editor-bench " (get-output-string out))) 9))
