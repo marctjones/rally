@@ -2734,14 +2734,15 @@ inspector, or @racket[#f].}
 
 A program that works on texts and shows none, such as a server, a command-line tool, or the part of an application that knows nothing
 of its windows. It loads no element, no host and nothing that draws. It provides the text model, whose manual is a book of its own: texts,
-changes, markers and selections, properties, editor states, finding and replacing, HTML and RTF, and rich text, which is paragraphs with
+changes, markers and selections, properties, decorations, editor states, edits of a plain string, finding and replacing, HTML and RTF, and rich text, which is paragraphs with
 attributes and tables. Undo is for any kind of data: a history of the program's own, with a queue for each source, takes every value
 that has changes (@racket[gen:change]), and there are kinds of change for lists, tables by key and parts side by side.
 
 @racketmodname[rally/editor] provides the same names, which are the same structures, and adds the text view, so a program with a view
-requires that one alone. Only the decorations, which are what a view shows of a text, are not here.
+requires that one alone. Only @racket[edit], @racket[normalize-edits], @racket[apply-edits] and @racket[map-position], which work on strings, are
+here and not there. Decorations are what a view shows of a text; a program with no window can compute them for a view elsewhere.
 
-Ropes, change sets, markers, selections, properties, range sets, editor states with their transactions, and the history itself
+Ropes, change sets, markers, selections, properties, decorations, range sets, editor states with their transactions, and the history itself
 are settled. These are new and may still change:
 @itemlist[
  @item{rich text: every name of the text model's chapter on it that is here;}
@@ -2749,7 +2750,8 @@ are settled. These are new and may still change:
  @item{queues and undo of any step: @racket[undo-queue], @racket[history-undo-at], @racket[undo-at-transaction], @racket[history-past] and
        what goes with them;}
  @item{the kinds of change for data: @racket[list-change], @racket[keyed-change], @racket[value-change], @racket[parts-change];}
- @item{finding and replacing: @racket[text-search] and the names that begin with @racketidfont{search-}.}]
+ @item{finding and replacing: @racket[text-search] and the names that begin with @racketidfont{search-};}
+ @item{edits of a string: @racket[edit], @racket[normalize-edits], @racket[apply-edits] and @racket[map-position].}]
 
 @examples[#:eval ev #:label "A letter with a table, made and changed with no editor in sight:"
 (define letter-text

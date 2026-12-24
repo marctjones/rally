@@ -4,7 +4,7 @@
 ;; format's library can return them from its edit operations, and an editor applies them as one undo step.
 ;;
 ;; Not part of main.rkt on purpose: `map-position` is a common name (Rackmac's API has one, for markers), so a
-;; module requiring both would see two bindings. Require this file by its path.
+;; module requiring both would see two bindings. rally/text gives these names (#475), rally/editor does not.
 ;;
 ;;   normalize-edits  sort, merge insertions at one point, drop an edit that changes nothing,
 ;;                    raise on overlap

@@ -77,6 +77,7 @@
   ("text-style.rkt" rally/editor settled)
   ("text-lib.rkt" rally/text rally/editor settled)
   ("rally-text/rich-text.rkt" rally/text rally/editor may-change)   ; paragraphs and tables (#363, #413): new
+  ("rally-text/edits.rkt" rally/text may-change)   ; edits of a string (#475): new
   ;; drawing
   ("gfx.rkt" rally/draw settled)
   ("color.rkt" rally/draw settled)
@@ -155,7 +156,7 @@
   ("elements/text-view.rkt" "^text-view-set-selection!$" rally/editor may-change)                             ; several selections at once (#355): new
   ("text-decoration.rkt" "^styled-text-source$" rally/editor may-change)                                       ; styled text (#380): new
   ("text-decoration.rkt" "^(paragraph-source|line-look-indent-(start|end))$" rally/editor may-change)          ; rich text (#363): new
-  ("text-lib.rkt" "decoration" rally/editor settled)                                                           ; what a view shows of a text: a program with no window has none
+  ("text-lib.rkt" "decoration" rally/text rally/editor settled)                                                ; what a view shows of a text: a program with no window computes them for a view elsewhere (#475)
   ("text-lib.rkt" "^rope-for-each-chunk$" internal)                                                            ; a text's own bytes, not a copy (#447)
   ("rally-text/rich-text.rkt" "^(fit-styled-text|text->table|styled-text-table[?])$" internal)                 ; how the view fits what is pasted
   ("text-lib.rkt" "^((state-)?styled-text.*|(html|rtf)->styled-text)$" rally/text rally/editor may-change)

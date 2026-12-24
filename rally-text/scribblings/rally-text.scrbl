@@ -38,8 +38,8 @@ may change when the repository splits into packages.
 @defmodule[rally/rally-text/main]
 
 An application that uses Rally gets the names of this manual from @racketidfont{rally/editor}, with the text view, and a program with no
-window from @racketidfont{rally/text}, which leaves out the decorations. Only @racket[text->table], @racket[fit-styled-text] and
-@racket[styled-text-table?], which are the view's own, and the module of @secref["edits"] are in neither.
+window from @racketidfont{rally/text}, which gives those of @secref["edits"] too. Only @racket[text->table], @racket[fit-styled-text] and
+@racket[styled-text-table?], which are the view's own, are in neither.
 
 An @tech{editor state} holds a text, a selection and whatever the extensions it was made with keep.
 Nothing changes a state: you describe a change as a @tech{transaction} and dispatch it, which gives
@@ -1649,8 +1649,8 @@ one undo step. These edits work on strings and need no text from @racketmodname[
 
 This module is separate from @racketmodname[rally/rally-text/main] on purpose.
 @racket[map-position] is a common name that other libraries use for something else, so a module that
-required both a library with that name and all of the main module would see two bindings. Require this
-module by its path.
+required both a library with that name and all of the main module would see two bindings. A program has these
+names from @racketidfont{rally/text}; @racketidfont{rally/editor} leaves them out.
 
 @defstruct*[edit ([start exact-nonnegative-integer?] [end exact-nonnegative-integer?] [text string?])
             #:transparent]{
