@@ -3107,7 +3107,7 @@ give @racket[#f] in a view that is not @racket[styled?], so their keys are free 
 @defstruct*[view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
                           [extend? boolean?] [time real?] [styled? boolean?] [typed list?])
                           #:omit-constructor]{What a command is given: the document, the view's state, the
-text as laid out, the rows in a page, whether to extend the selection, the event's time, whether the view is @racket[styled?], and its @racket[#:typed-properties]. A command returns a
+text as laid out, the rows in a page, whether to extend the selection, the event's time, whether the view is @racket[styled?], and its @racket[#:typed-properties], for a command that puts in text of its own. A command returns a
 @racket[text-view-state] (the caret moved), a transaction (the text changed), @racket[#t] (done, nothing to change), or
 @racket[#f] (not for this command, so the key goes on).}
 @defproc[(view-replace [c view-context?] [text (or/c string? styled-text?)] [#:from from exact-nonnegative-integer? _selection-start]
@@ -3125,7 +3125,6 @@ text, or the plain text alone when nothing in it has a style.}
 the main caret at @racket[pos], its selection's other end left behind when @racket[extend?], and no other range.}
 @defproc[(view-context-styles [c view-context?]) (listof symbol?)]{What @racket[text-view-styles] gives for the view, for a command of a
 program's own.}
-@defproc[(view-context-typed [c view-context?]) list?]{The view's @racket[typed-properties], for a command that puts in text of its own.}
 @defproc[(key->command [keymap text-keymap/c] [key key/c] [mods (listof symbol?)])
          (values (or/c #f procedure?) boolean?)]{The command a key runs, and whether it extends the selection.}
 @defproc[(word-range [text rope?] [pos exact-nonnegative-integer?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{
