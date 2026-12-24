@@ -23,7 +23,7 @@
          (list title-range (grid-range 2 0 3 0))))
 (define (text-of s r c) (hash-ref (sheet-texts s) (cons r c) (lambda () (if (and (> r 4) (= c 0)) (format "Box ~a" (- r 4)) ""))))
 
-(define title-style (cell-style #:text (text-style #:weight 'bold #:size 18) #:fill 'subtle-pressed))
+(define title-style (cell-style #:text (text-style #:weight 'bold #:size 1.4) #:fill 'subtle-pressed))
 (define heading-style (cell-style #:text (text-style #:weight 'bold) #:fill 'subtle-hover))
 ;; The notes wrap, and stand at the top as what is beside them does.
 (define (style-of s r c)
