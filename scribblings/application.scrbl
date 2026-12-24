@@ -162,7 +162,8 @@ written, asks whether to read it again. For @racket[open-window]'s @racket[#:on-
 @defproc[(document-close! [document document?]) void?]{Ends the document: the copy of unsaved work is deleted and no other is
 made. For when its tab or window has closed.}
 @defproc[(write-file! [path path-string?] [proc (-> output-port? any)]) void?]{All that @racket[proc] writes to the port
-becomes the file, or, when it raises, none of it. A link stays a link, and a file that was there keeps its permissions.}
+becomes the file, or, when it raises, none of it. The content is on the disk before it takes the file's place, so a power cut
+leaves the old file or the new one. A link stays a link, and a file that was there keeps its permissions.}
 
 @subsection[#:style 'unnumbered]{Unsaved work after a crash}
 @margin-note{Everything here may still change before the first stable release.}

@@ -996,6 +996,9 @@ when it was read or written, and when a copy was last kept. Unsaved is a compari
 - A copy of unsaved work is written on a thread from the content as it was, a few seconds after a change. It is in a folder of its own whose
   `lock` file the process holds a lock on (`private/recovery.rkt`). The system lets go of that however the process ends, so a copy whose lock is free was
   left behind, and no process id is compared.
+- A document, a copy and the settings are written under another name, flushed to the disk, and then renamed (#442, `rally/platform/disk`): a name that
+  reaches the disk before its content leaves an empty file when the power fails. The copy goes only when the disk has the saved file. A copy
+  whose folder does not say whose it is, is offered as one of an untitled document.
 - The person's own file is written only by Save, or by itself with `#:autosave?`, and never over what another program wrote without a question.
 - Every question goes through `ask!`, one at a time for each document.
 - `#:on-saved` is told after the document's own file was written, however that came about, and never of a copy (#404).

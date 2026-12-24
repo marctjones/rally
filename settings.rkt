@@ -87,5 +87,5 @@
         (with-handlers ([exn:fail? (lambda (e) (log-rally-settings-error "~a is not written: ~a" file (exn-message e)))])
           (define all (for/fold ([all (read-file)]) ([(key v) (in-hash changed)]) (hash-set all key v)))
           (void (ensure-directory! (let-values ([(dir _name _dir?) (split-path file)]) dir)))
-          (call-with-atomic-output-file file (lambda (out _) (write all out) (newline out)))
+          (write-whole-file! file (lambda (out) (write all out) (newline out)))
           (set! changed (hasheq)))))))

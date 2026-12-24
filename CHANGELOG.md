@@ -9,6 +9,8 @@ On `develop`, for the next version.
 
 - A value that another thread posts to a signal before Rally's first window is set when the window opens, and no longer waits for the
   next post (#473).
+- A document, the copy of its unsaved work and the settings are on the disk before they take the old file's place, so a power cut no longer leaves an
+  empty file. A copy of unsaved work that does not say whose it is, is offered as an untitled document, where it was deleted after a day (#442).
 - The web manual can be made again: a section of `rally` and the manual of `rally/text` got the same file name, which stopped it (#387, #413).
 - This file is new. It holds the release notes, which were in `docs/RELEASES.md`.
 
