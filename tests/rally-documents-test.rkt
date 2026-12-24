@@ -99,6 +99,27 @@
   (document-close! d2)
   (check-equal? (recoveries "Documents test") '()))
 
+;; about.rktd says whose copy it is. A program that ends between writing the first copy and that file, or a disk that loses it,
+;; leaves the person's work all the same (#442).
+(test-case "a copy without its about.rktd is offered, and is not thrown away for its age (#453)"
+  (define name "Lost about test")
+  (define program (make-custodian))
+  (define-values (text d) (parameterize ([current-custodian program]) (make #:keep name)))
+  (signal-set! text "all of it")
+  (until "the copy" (lambda () (signal-ref (document-kept d))))
+  (custodian-shutdown-all program)
+  (define folder (first (directory-list (build-path (app-dirs-data (app-paths name)) "Recovery") #:build? #t)))
+  (delete-file (build-path folder "about.rktd"))
+  (file-or-directory-modify-seconds folder (- (current-seconds) (* 3 24 60 60)))
+  (define left (recoveries name))
+  (check-equal? (map recovery-path left) '(#f) "whose it is, nobody knows")
+  (check-true (directory-exists? folder) "after three days it is still there")
+  (when (pair? left)
+    (define-values (text2 d2) (make #:keep name))
+    (check-true (document-recover! d2 (car left)))
+    (check-equal? (list (signal-ref text2) (unsaved? d2)) '("all of it" #t))
+    (document-close! d2)))
+
 (test-case "with #:autosave? a document with a file saves itself"
   (define p (file-with "auto.txt" ""))
   (define-values (text d) (make #:autosave? #t))
