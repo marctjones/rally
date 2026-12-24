@@ -258,9 +258,10 @@
   (test-case "sizes"
     (check-equal? (map size-text '(#f 0 1 999 1000 1550 15500 2000000 3000000000)) '("" "0 bytes" "1 byte" "999 bytes" "1.0 KB" "1.5 KB" "15 KB" "2.0 MB" "3.0 GB")))
   (test-case "the way down to a folder"
-    (define (p s) (string->path s))
+    ;; on Windows a path that is complete begins with a drive
+    (define (p s) (string->path (if (eq? (system-type 'os) 'windows) (string-append "C:" (string-replace s "/" "\\")) s)))
     (check-equal? (way-down (p "/a") (p "/a/b/c")) (map p '("/a" "/a/b" "/a/b/c")))
     (check-equal? (way-down (p "/") (p "/a")) (map p '("/" "/a")))
     (check-equal? (way-down (p "/a") (p "/a")) (list (p "/a")))
     (check-false (way-down (p "/a") (p "/b")))
-    (check-equal? (map plain '("/a/b/" "/a/../b" "/")) (map p '("/a/b" "/b" "/")))))
+    (check-equal? (map (lambda (s) (plain (p s))) '("/a/b/" "/a/../b" "/")) (map p '("/a/b" "/b" "/")))))
