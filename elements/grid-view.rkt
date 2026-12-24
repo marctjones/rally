@@ -256,14 +256,15 @@
 ;; in the range the pointer is. The source is asked for those in view, and for the one that a cell is in.
 
 (define (merges? el) (grid-source-merges? (src el)))
-;; The merged ranges of the source that touch range, inside the table and of more than one cell.
+;; The merged ranges of the source that touch range, inside the table and of more than one cell. The source may give others too.
 (define (merges-in el top left bottom right)
   (define last-r (sub1 (data-rows el))) (define last-c (sub1 (ncols el)))
   (cond
     [(or (not (merges? el)) (> top last-r) (> left last-c) (> top bottom) (> left right)) '()]
     [else
      (for*/list ([m (in-list (grid-source-merges (src el) (grid-range top left (min bottom last-r) (min right last-c))))]
-                 #:when (and (<= (grid-range-top m) last-r) (<= (grid-range-left m) last-c))
+                 #:when (and (<= (grid-range-top m) (min bottom last-r)) (<= top (grid-range-bottom m))
+                             (<= (grid-range-left m) (min right last-c)) (<= left (grid-range-right m)))
                  [in (in-value (grid-range (grid-range-top m) (grid-range-left m) (min last-r (grid-range-bottom m)) (min last-c (grid-range-right m))))]
                  #:when (> (grid-range-count in) 1))
        in)]))
