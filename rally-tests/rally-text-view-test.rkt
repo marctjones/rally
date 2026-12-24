@@ -275,6 +275,53 @@
   (headless-click! hl 295 10)
   (check-equal? (selection el) '(5 . 5)))
 
+(test-case "a pinch gives the text another size and keeps what is at the pointer where it was"
+  (define size (signal 1))   ; times the theme's own size
+  (define asked '())
+  (define el (text-view (text-document lines) #:font (signal-map (lambda (n) (text-style #:size n)) size)
+                        #:on-zoom (lambda (by) (set! asked (cons by asked)) (signal-update! size (lambda (n) (* n by))))))
+  (define hl (show el))
+  (define r (headless-root hl))
+  (define-values (x y) (values 30 117))
+  (define (pinch! by) (root-gesture! r 'pinch x y #:phase 'changed #:scale by) (headless-frame! hl))
+  ;; the position at the pointer, and how far down its row the pointer is, as a part of the row's height
+  (define (there)
+    (define pos (text-view-position-at el x y))
+    (define at (text-view-position-rect el pos))
+    (values pos (/ (- y (rect-y at)) (rect-h at))))
+  (define (line-of pos) (length (regexp-match* #rx"\n" (substring lines 0 pos))))
+  (for ([_ 20]) (root-pointer! r 'wheel x y #:dy 5)) (headless-frame! hl)
+  (define-values (pos part) (there))
+  (check-true (> (line-of pos) 20) "well inside the text")
+  (for ([by (in-list (list 2 1/2 5/4 5/4 5/4 1/2))] [i (in-naturals)])
+    (pinch! by)
+    (define-values (now-pos now-part) (there))
+    (check-equal? (line-of now-pos) (line-of pos) (format "step ~a: the same line" i))
+    (check-= now-part part 0.15 (format "step ~a: the same height in it" i)))
+  (check-equal? (reverse asked) (list 2 1/2 5/4 5/4 5/4 1/2))
+  (check-equal? (selection el) '(0 . 0) "the caret stays with its character, out of sight")
+  (pinch! 1)
+  (check-equal? (length asked) 6 "a pinch that changes nothing asks for nothing"))
+
+(test-case "a pinch keeps the character at the pointer in a text that does not wrap, and the ends of the text hold"
+  (define size (signal 1))   ; times the theme's own size
+  (define el (text-view (text-document (string-append (make-string 300 #\a) "\nend")) #:wrap? #f
+                        #:font (signal-map (lambda (n) (text-style #:size n)) size)
+                        #:on-zoom (lambda (by) (signal-update! size (lambda (n) (* n by))))))
+  (define hl (show el))
+  (define r (headless-root hl))
+  (define (scroll-x) (text-view-state-scroll-x (text-view-state-of el)))
+  (define (pinch! by) (root-gesture! r 'pinch 200 10 #:phase 'changed #:scale by) (headless-frame! hl))
+  (root-pointer! r 'wheel 200 10 #:dx 5) (headless-frame! hl)
+  (check-true (> (scroll-x) 0))
+  (define pos (text-view-position-at el 200 10))
+  (pinch! 2)
+  (check-= (text-view-position-at el 200 10) pos 1)
+  (pinch! 1/2)
+  (check-= (text-view-position-at el 200 10) pos 1)
+  (check-equal? (text-view-state-top (text-view-state-of el)) 0)
+  (check-= (text-view-state-offset (text-view-state-of el)) 0 0 "the first line does not leave the top"))
+
 (test-case "a selection held past the edge goes on, faster further out, until it is let go"
   (define el (text-view (text-document (numbered 2000))))
   (define hl (show el #:width 300 #:height 200))

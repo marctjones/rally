@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Text dragged into and out of the text field and the text view (rally #248).
 (require rackunit "pixels.rkt" racket/list
-         "../rally/private/tree/drag.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/base/geom.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/input.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/keys.rkt" "../rally/private/entry/test-kit.rkt"
+         "../rally/private/tree/clipboard.rkt" "../rally/private/tree/drag.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/base/geom.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/input.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/keys.rkt" "../rally/private/entry/test-kit.rkt"
          "../rally/private/tree/semantics.rkt" "../rally/private/mechanisms/accessibility.rkt" racket/class "../rally/private/base/text-lib.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/elements/grid-view.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/controls/number-field.rkt" (only-in "../rally/private/elements/image.rkt" canvas)
          "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt" (only-in "../rally/private/drawing/look.rkt" text-size box-pad-x) (only-in "../rally/private/paint-kit/base.rkt" element-look))
 
@@ -344,3 +344,17 @@
   (mouse! hl 'pointer-up (before f 5))
   (check-equal? (text-in f) "alphaone")
   (check-equal? (edits) '()))
+
+(test-case "styled text from another application keeps its styles in a view that takes them, and is plain in one that does not (#497)"
+  (define (dropped styled? data)
+    (define el (text-view (text-document "one three") #:styled? styled? #:width 300 #:height 120))
+    (define hl (show el))
+    (define at (before el 4))
+    (check-equal? (root-drop! (headless-root hl) (car at) (cdr at) data #:actions '(copy)) 'copy)
+    (headless-paint-all! hl)
+    (list (doc el) (property-set->list (editor-state-properties (text-view-document el)))))
+  (define both (drag-data #:clip (clip (as-html "<b>two</b>") (as-text "two"))))
+  (check-equal? (dropped #t both) '("one twothree" ((4 7 bold #t))))
+  (check-equal? (dropped #f both) '("one twothree" ()))
+  (check-equal? (dropped #t (drag-data #:text "two ")) '("one two three" ()))
+  (check-equal? (dropped #t (drag-data #:clip (clip (as-html "") (as-text "two ")))) '("one two three" ()) "where the html says nothing, the text"))

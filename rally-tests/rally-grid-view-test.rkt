@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Rally M7 (issue #16): the data grid. grid-view over a grid source, and data-grid's cell bar. Headless.
 (require rackunit racket/list racket/string
-         "../rally/private/base/geom.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" (only-in "../rally/private/tree/element.rkt" element-shown?) "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/input.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/mechanisms/items.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/runtime/accessibility-bridge.rkt"
+         "../rally/private/base/geom.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" (only-in "../rally/private/tree/element.rkt" element-shown?) "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/input.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/mechanisms/items.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/runtime/accessibility-bridge.rkt" "../rally/private/tree/clipboard.rkt" "../rally/private/mechanisms/edit-menu.rkt"
          "../rally/private/elements/grid-view.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/controls/data-grid.rkt"
          "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt" "../rally/private/tree/drag.rkt" "../rally/private/tree/action.rkt" "../rally/private/controls/menu.rkt")
 
@@ -652,3 +652,107 @@
   (root-focus! (headless-root hl) (data-grid-view dg))
   (key! hl #\q) (key! hl 'enter)
   (check-equal? rows '("q")))
+
+;; ---- what no test reached (#497) --------------------------------------------------------------------
+
+(test-case "a paste goes into the cell that is open, by its key and by its command, and not into another (#497)"
+  (define answer! #f)
+  (define held (clipboard (lambda (wanted on-answer) (set! answer! on-answer)) void (lambda (on-forms) (on-forms '(text)))))
+  (define t (people))
+  (define-values (el hl log) (setup t))
+  (define r (headless-root hl))
+  (parameterize ([current-clipboard (memory-clipboard "x\ny")])
+    (grid-view-select! el '(cell 1 2))
+    (key! hl #\a) (key! hl #\v M)
+    (check-equal? (grid-view-draft el) "ax\ny" "with its lines")
+    (root-perform! r (car (edit-menu #:commands '(paste)))) (headless-frame! hl)
+    (check-equal? (grid-view-draft el) "ax\nyx\ny")
+    (key! hl 'escape))
+  ;; the answer comes when another cell is open
+  (parameterize ([current-clipboard held])
+    (key! hl #\a) (key! hl #\v M)
+    (key! hl 'enter) (key! hl #\b)
+    (check-equal? (grid-view-active-cell el) '(2 . 2))
+    (answer! 'text "late")
+    (check-equal? (grid-view-draft el) "b")
+    (key! hl 'escape)
+    (answer! 'text "later still")
+    (check-false (grid-view-editing? el)))
+  (check-equal? (vector-ref (vector-ref t 1) 2) "a"))
+
+(test-case "a selection of several cells ends before the line for a new row (#497)"
+  (define el (grid-view #:source (source-of (people)) #:row-height 20 #:column-width 100 #:on-edit void #:on-row-add void))
+  (define hl (make-headless el #:width 420 #:height 200 #:theme light-theme))
+  (root-focus! (headless-root hl) el)
+  (define x (+ (rect-x (grid-view-cell-rect el 0 0)) 20))
+  (define (y-of r) (+ 30 (* 20 r)))      ; the heading is 20 high
+  (define (drag! from to) (headless-down! hl x (y-of from)) (headless-move! hl x (y-of to)) (headless-up! hl x (y-of to)))
+  (headless-click! hl x (y-of 5))
+  (check-equal? (sel el) '(5 0 5 0) "the line itself")
+  (drag! 3 5)
+  (check-equal? (sel el) '(3 0 4 0))
+  (drag! 5 3)
+  (check-equal? (sel el) '(4 0 3 0))
+  (grid-view-select! el '(cell 4 1))
+  (key! hl 'down 'shift)
+  (check-equal? (sel el) '(4 1 4 1)))
+
+(test-case "a selected range is taken by its top and its bottom edge too, from either side of it, and not by its middle (#497)"
+  (define asked 0)
+  (define el
+    (grid-view #:source (source-of (people)) #:selection (grid-selection 1 0 2 1) #:row-height 20 #:column-width 100
+               #:drag-cells (lambda (what range) (set! asked (add1 asked)) (drag (drag-data #:value (list what range)) #:actions '(copy)))))
+  (define hl (make-headless el #:width 420 #:height 200 #:theme light-theme))
+  (define left (rect-x (grid-view-cell-rect el 0 0)))
+  ;; what a press at (x, y) of the cells drags
+  (define (dragged x y)
+    (grid-view-select! el '(cells 1 0 2 1)) (headless-frame! hl)
+    (set! asked 0)
+    (headless-down! hl (+ left x) (+ 20 y)) (headless-move! hl (+ left x) (+ 20 y 12))
+    (define d (root-dragged (headless-root hl)))
+    (headless-key! hl 'escape) (headless-up! hl (+ left x) (+ 20 y 12))
+    (and d (car (drag-data-value d))))
+  (for ([y (list 21 19 59 61)]) (check-equal? (dragged 50 y) 'cells (format "~a" y)))
+  (for ([y (list 30 50 12 68)]) (check-false (dragged 50 y) (format "~a" y)))
+  (check-false (dragged 250 21) "in line with the edge, and beside the range"))
+
+(test-case "what comes from elsewhere is dropped on the cell under the pointer, or before a row or a column (#497)"
+  (define heard '())
+  (define (only . kinds)
+    (grid-drop #:over (lambda (e place) (and (memq (car place) kinds) 'copy)) #:on-drop (lambda (e action place) (set! heard (list action place)))))
+  (define (dropped drop x y #:merges [merges '()])
+    (define el (grid-view #:source (grid-source #:rows (lambda () 5) #:columns (lambda () 3) #:cell (lambda (r c) "") #:merges (lambda (range) merges))
+                          #:row-height 20 #:column-width 100 #:drop-cells drop))
+    (define hl (make-headless el #:width 420 #:height 200 #:theme light-theme))
+    (define left (rect-x (grid-view-cell-rect el 0 0)))
+    (set! heard '())
+    (define r (headless-root hl))
+    (root-drag-over! r (+ left x) y (drag-data #:text "a") #:actions '(copy)) (headless-frame! hl)
+    (root-drop! r (+ left x) y (drag-data #:text "a") #:actions '(copy))
+    heard)
+  (check-equal? (dropped (only 'cell) 150 70) '(copy (cell 2 1)))
+  (check-equal? (dropped (only 'cell) 250 90 #:merges (list (grid-range 2 1 3 2))) '(copy (cell 2 1)) "a merged cell is its first")
+  (check-equal? (dropped (only 'cell) 150 150) '() "under the last row there is no cell")
+  (check-equal? (dropped (only 'before-row) 150 63) '(copy (before-row 2)))
+  (check-equal? (dropped (only 'before-row) 150 77) '(copy (before-row 3)))
+  (check-equal? (dropped (only 'before-column) 170 70) '(copy (before-column 2)))
+  (check-equal? (dropped (only 'before-column) 120 10) '(copy (before-column 1)) "on a heading"))
+
+(test-case "a screen reader types a new row, and opens a heading's menu (#497)"
+  (define added '()) (define asked '())
+  (define el (grid-view #:source (source-of (people)) #:row-height 20 #:column-width 100 #:on-edit void
+                        #:on-row-add (lambda (c text) (set! added (cons (cons c text) added)))
+                        #:column-menu (lambda (c) (set! asked (cons c asked)) (list (action 'sort "Sort" #:run void)))))
+  (define hl (make-headless el #:width 420 #:height 200 #:theme light-theme))
+  (define lines (accessibility-node-children (accessibility-root el)))
+  (define (do! node name v) ((hash-ref (accessibility-node-actions node) name) v) (headless-frame! hl))
+  (define new (list-ref (accessibility-node-children (last lines)) 2))    ; the row's heading, then its cells
+  (check-equal? (assq 'row-index (accessibility-node-extras new)) '(row-index . 5))
+  (do! new 'set-value "")
+  (check-equal? added '() "no text, no row")
+  (do! new 'set-value "Oslo")
+  (check-equal? added '((1 . "Oslo")))
+  (do! (list-ref (accessibility-node-children (car lines)) 2) 'show-menu #f)
+  (check-equal? asked '(2))
+  (check-equal? (length (root-overlays (headless-root hl))) 1)
+  (check-true (menu? (car (root-overlays (headless-root hl))))))

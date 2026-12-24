@@ -274,3 +274,17 @@
   (define hl (make-headless (column lv) #:width 200 #:height 100 #:theme light-theme))
   (check-equal? (property lv 'empty) "Nothing matches")
   (check-not-exn (lambda () (headless-paint-all! hl))))
+
+(test-case "tabs from right to left are told to a screen reader where they are drawn and pressed (#497)"
+  (define (strip direction) (list-view #:source (list-source '("One" "Second" "The third")) #:role 'tab-list #:width 300 #:height 30 #:direction direction))
+  (define (places el)
+    (define hl (setup el 300 30))
+    (map accessibility-node-bounds (accessibility-node-children (accessibility-root el))))
+  (define from-left (places (strip 'ltr)))
+  (define rtl (strip 'rtl))
+  (define from-right (places rtl))
+  (check-equal? (length from-right) 3)
+  (for ([a (in-list from-left)] [b (in-list from-right)] [i (in-naturals)])
+    (check-= (rect-x b) (- 300 (rect-x a) (rect-w a)) 0.01)
+    (check-= (rect-w b) (rect-w a) 0.01)
+    (check-equal? (list-view-row-at rtl (+ (rect-x b) (/ (rect-w b) 2)) 15) i)))

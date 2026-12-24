@@ -7,7 +7,7 @@
          "../rally/private/tree/action.rkt" "../rally/private/tree/signal.rkt" "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/runtime/accessibility-bridge.rkt"
          "../rally/private/controls/simple.rkt" "../rally/private/controls/menu.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt"
          "../rally/private/elements/image.rkt" "../rally/private/elements/split-pane.rkt"
-         (only-in "../rally/private/mechanisms/input.rkt" shortcut-mod) (only-in "../rally/private/tree/clipboard.rkt" current-clipboard memory-clipboard) (only-in "../rally-text/state.rkt" editor-state-string)
+         (only-in "../rally/private/mechanisms/input.rkt" shortcut-mod) (only-in "../rally/private/tree/clipboard.rkt" clipboard current-clipboard memory-clipboard) (only-in "../rally-text/state.rkt" editor-state-string)
          "../rally/private/theme/default.rkt" "../rally/private/drawing/system-look.rkt" (only-in "../rally/private/drawing/theme.rkt" theme-metric theme-axis)
          "../rally/private/host/native/backend.rkt" "../rally/private/host/native/driver.rkt" "../rally/private/host/native/placement.rkt" "../rally/private/host/native/test-backend.rkt" (only-in "../rally/private/host/native/watchdog.rkt" current-watchdog-limit)
          (submod "../rally/private/host/native/watchdog.rkt" clock) "threads.rkt")
@@ -392,6 +392,39 @@
                 (open-native-window b (column own) #:theme light-theme)))
   (press! own #\v nw2)
   (check-equal? (text-field-value own) "the program's own" "of the code that opened the window"))
+
+(test-case "a clipboard that answers later is heard on the loop's thread, with the settings of who asked (#61)"
+  (define ask #f)   ; what the clipboard was asked and has not answered: a procedure of the answer's form and value
+  (define slow (clipboard (lambda (wanted on-answer) (set! ask on-answer)) void (lambda (on-forms) (on-forms '(text)))))
+  (define-values (b ctl) (make-test-backend #:services (list slow)))
+  (define p (make-parameter 'loop))
+  (define heard '())
+  (define field (text-field "" #:on-change (lambda (s) (set! heard (list s (p) (current-thread))))))
+  (define nw (parameterize ([p 'window]) (open-native-window b (column field) #:width 200 #:height 100 #:theme light-theme)))
+  (drain! b)
+  (root-focus! (native-window-root nw) field)
+  (ctl 'post! (host-key (native-window-handle nw) 'key-down #\v (list (shortcut-mod)) #f))
+  (drain! b)
+  (check-equal? (text-field-value field) "" "nothing is pasted before the answer")
+  (thread-wait (thread (lambda () (ask 'text "late"))))
+  (check-equal? (text-field-value field) "" "nor on the thread that gives it")
+  (drain! b)
+  (check-equal? (text-field-value field) "late")
+  (check-equal? heard (list "late" 'window (current-thread))))
+
+(test-case "while one thread turns the loop, another is refused, and what the first was at goes on"
+  (define-values (b ctl nw ok field pressed) (fixture))
+  (define refused #f)
+  (define turned? #f)
+  (native-host-queue! b
+    (lambda ()
+      (thread-wait (thread (lambda ()
+                             (set! refused (with-handlers ([exn:fail? exn-message]) (native-host-step! b #:timeout 0) #f)))))
+      (set! turned? #t)))
+  (native-host-step! b #:timeout 0)
+  (check-true turned?)
+  (check-regexp-match #rx"another thread turns the loop" (or refused "it was let in"))
+  (check-not-exn (lambda () (drain! b))))
 
 (test-case "the clipboard and file dialogs go through the backend"
   (define-values (b ctl nw ok field pressed) (fixture))

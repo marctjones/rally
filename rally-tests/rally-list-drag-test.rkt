@@ -221,3 +221,18 @@
   (check-true (and (root-dragged (headless-root hl)) #t))
   (check-equal? (property (second (element-children el)) 'text) "b!" "the selected row's element is the new one")
   (void (headless-up! hl 52 (mid-row 1))))
+
+(test-case "a drop on the heading goes before the first row, or on it (#497)"
+  (define (dropped wanted)
+    (define heard #f)
+    (define el
+      (list-view #:row-height 20 #:grow 1 #:source (list-source '(a b c)) #:columns '(("Name" #f) ("Size" 60))
+                 #:drop-row (row-drop #:over (lambda (e item place) (and (eq? place wanted) 'copy))
+                                      #:on-drop (lambda (e action item place) (set! heard (list action item place))))))
+    (define hl (show el))
+    (check-false (list-view-row-at el 40 5) "the heading is no row")
+    (root-drop! (headless-root hl) 40 5 (drag-data #:text "t") #:actions '(copy))
+    heard)
+  (check-equal? (dropped 'before) '(copy a before))
+  (check-equal? (dropped 'on) '(copy a on))
+  (check-false (dropped 'after)))

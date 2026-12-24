@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Fingers (rally #383): each has its own press; a tap clicks, a move scrolls what scrolls that way, a hold opens the menu.
-(require rackunit racket/list "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/controls/simple.rkt"
+(require rackunit racket/list racket/string "../rally/private/tree/drag.rkt" "../rally/private/base/geom.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/controls/simple.rkt"
          "../rally/private/controls/menu.rkt" "../rally/private/elements/scroll-area.rkt" "../rally/private/elements/slider.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/stepper.rkt" "../rally/private/elements/split-pane.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/list-view.rkt"
          "../rally/private/mechanisms/item-source.rkt" "../rally/private/elements/text.rkt"
          "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt")
@@ -92,3 +92,76 @@
   (define hl (show split #:theme touch))
   (check-eq? (root-hit (headless-root hl) 81 50) split)
   (check-eq? (root-hit (headless-root hl) 103 50) split "its divider is 24 wide"))
+
+;; the text's own place: what row is first, and how far it is scrolled sideways
+(define (place el) (define s (text-view-state-of el)) (list (text-view-state-top s) (text-view-state-offset s) (text-view-state-scroll-x s)))
+(define (selected el) (call-with-values (lambda () (text-view-selection el)) list))
+(define (swipe! hl . places)
+  (define-values (first-one last-one) (values (car places) (last places)))
+  (down! hl (car first-one) (cadr first-one))
+  (for ([p (in-list (cdr places))]) (move! hl (car p) (cadr p)))
+  (up! hl (car last-one) (cadr last-one)))
+
+(test-case "a finger that moves up or down scrolls a text view, there and back, and leaves the caret alone"
+  (define el (text-view (text-document (string-join (for/list ([i 100]) (format "line ~a" i)) "\n"))))
+  (define hl (show el #:theme calm))
+  (text-view-select! el 2 2)
+  (headless-frame! hl)
+  (define before (place el))
+  (swipe! hl '(50 90) '(50 70) '(50 20))
+  (define after (place el))
+  (check-true (> (car after) (car before)))
+  (check-equal? (selected el) '(2 2))
+  (swipe! hl '(50 20) '(50 40) '(50 95))
+  (check-equal? (place el) before)
+  (check-equal? (selected el) '(2 2)))
+
+(test-case "a finger that moves sideways scrolls a text view that does not wrap, and selects in one that does"
+  (define words (string-join (for/list ([i 60]) (format "word~a" i)) " "))
+  (define long (text-view (text-document words) #:wrap? #f))
+  (define hl (show long #:theme calm))
+  (swipe! hl '(150 10) '(130 10) '(60 10))
+  (check-true (> (third (place long)) 0))
+  (check-equal? (selected long) '(0 0))
+  (define wrapped (text-view (text-document words)))
+  (define hw (show wrapped #:theme calm))
+  (swipe! hw '(40 10) '(60 10) '(120 10))
+  (check-equal? (third (place wrapped)) 0)
+  (check-true (< 0 (first (selected wrapped)) (second (selected wrapped)))))
+
+(test-case "a tap in a text view puts the caret there, and a short text does not scroll under a finger"
+  (define el (text-view (text-document "one two three")))
+  (define hl (show el #:theme calm))
+  (define before (place el))
+  (define r (text-view-position-rect el 7))
+  (down! hl (rect-x r) (+ (rect-y r) 5)) (up! hl (rect-x r) (+ (rect-y r) 5))
+  (check-equal? (selected el) '(7 7))
+  (swipe! hl '(50 80) '(50 60) '(50 10))
+  (check-true (andmap = (place el) before)))
+
+(test-case "while one finger drags, another that comes, moves and goes changes nothing (#496)"
+  (define ended '())
+  (define a (column #:width 100 #:height 40 #:drag (lambda (x y) (drag (drag-data #:text "a") #:on-end (lambda (action) (set! ended (cons action ended)))))))
+  (define b (button "B" #:action (did! 'b)))
+  (define hl (show (column a b) #:theme calm))
+  (define r (headless-root hl))
+  (define-values (ax ay) (center a)) (define-values (bx by) (center b))
+  (down! hl ax ay 1) (move! hl (+ ax 20) ay 1)
+  (check-not-false (root-dragged r))
+  (down! hl bx by 2)
+  (check-false (has-state? b 'pressed))
+  (move! hl (+ bx 10) by 2) (up! hl (+ bx 10) by 2)
+  (check-not-false (root-dragged r) "it goes on")
+  (check-equal? (list log ended) '(() ()))
+  (up! hl (+ ax 20) ay 1)
+  (check-false (root-dragged r))
+  (check-equal? ended '(#f)))
+
+(test-case "a finger put down where nothing takes it, moved and lifted, is no error, and the next one taps (#496)"
+  (define b (button "B" #:action (did! 'b)))
+  (define hl (show (column #:align 'start b)))
+  (down! hl 190 90) (move! hl 150 50) (up! hl 150 50)
+  (check-equal? log '())
+  (define-values (x y) (center b))
+  (down! hl x y) (up! hl x y)
+  (check-equal? log '(b)))

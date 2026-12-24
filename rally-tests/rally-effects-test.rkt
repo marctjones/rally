@@ -4,7 +4,8 @@
 (require rackunit "pixels.rkt" racket/list racket/math
          "../rally/private/drawing/color.rkt" "../rally/private/drawing/paint.rkt" "../rally/private/drawing/effect.rkt" "../rally/private/drawing/motion.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/mechanisms/style.rkt" "../rally/private/drawing/gfx.rkt" (submod "../rally/private/drawing/gfx.rkt" recording)
          "../rally/private/drawing/display-difference.rkt" "../rally/private/tree/element.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt"
-         "../rally/private/elements/button.rkt" "../rally/private/elements/scroll-area.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/popup.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/controls/text-area.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt")
+         "../rally/private/elements/button.rkt" "../rally/private/elements/scroll-area.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/popup.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/controls/text-area.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt"
+         (only-in "../rally/private/mechanisms/input.rkt" event-type pointer-event-x pointer-event-y))
 
 (define black (parse-color "black"))
 (define (alpha-of c) (rgba-alpha c))
@@ -477,3 +478,44 @@
   (check-eq? (root-hit (headless-root hl) 70 20) b)
   (check-false (eq? (root-hit (headless-root hl) 20 20) b))
   (check-equal? (element-shown-bounds b) (rect 60 10 20 20)))
+
+;; an element of 40 x 20 at (10, 10), under filters of its own and of what holds it, that says where it was pressed
+(define-element target
+  #:properties (properties [on-press void])
+  #:intrinsic (lambda (el) (size 40 20))
+  #:on-event (lambda (el e) (and (eq? (event-type e) 'pointer-down) ((property el 'on-press) (pointer-event-x e) (pointer-event-y e)) #t)))
+(define (pressed-at x y #:own [own #f] #:holder [holder #f])
+  (define got #f)
+  (define t (target #:effects own #:on-press (lambda (x y) (set! got (list x y)))))
+  (define hl (make-headless (column #:padding 10 #:align 'start (column #:align 'start #:width 180 #:height 180 #:effects holder t)) #:width 200 #:height 200 #:theme light-theme))
+  (headless-click! hl x y)
+  (and got (map (lambda (v) (/ (round (* 1000 v)) 1000.0)) got)))
+
+(test-case "a press on an element that filters moved tells it where in itself it was pressed"
+  (check-equal? (pressed-at 15 12) '(5.0 2.0))
+  (check-equal? (pressed-at 65 12 #:own (list (shift-filter 50 0))) '(5.0 2.0))
+  (check-false (pressed-at 15 12 #:own (list (shift-filter 50 0))) "where it was laid out there is nothing")
+  ;; twice as large about its middle, (30, 20): it shows from (-10, 0) to (70, 40)
+  (check-equal? (pressed-at 50 30 #:own (list (scale-filter 2 2))) '(30.0 15.0))
+  ;; a quarter turn about its middle, to the right: its left end is at the top
+  (define turned (list (rotate-filter 90)))
+  (check-equal? (list (pressed-at 30 13 #:own turned) (pressed-at 30 27 #:own turned)) '((13.0 10.0) (27.0 10.0)))
+  (check-false (pressed-at 12 20 #:own turned) "it is narrower now"))
+
+(test-case "and so does a press when what holds the element was moved, or both were"
+  (check-equal? (pressed-at 65 42 #:holder (list (shift-filter 50 30))) '(5.0 2.0))
+  (check-equal? (pressed-at 68 42 #:holder (list (shift-filter 50 0)) #:own (list (shift-filter 3 30))) '(5.0 2.0)))
+
+(test-case "a window with a hundred shadows is whole when one of them, or a row that holds ten, changes or moves (#496)"
+  (define boxes (for/list ([i 100]) (box i #:shadow lift)))
+  (define rows (for/list ([i 10]) (apply row #:gap 10 #:padding 4 (take (drop boxes (* 10 i)) 10))))
+  (define hl (make-headless (apply column #:padding 20 #:align 'start rows) #:width 560 #:height 360))
+  (check-whole hl)
+  (set-property! (list-ref boxes 42) 'shadow #f)
+  (check-whole hl "one without its shadow")
+  (set-property! (list-ref rows 3) 'padding 9)
+  (check-whole hl "a row that is higher, and those below it")
+  (set-property! (list-ref rows 5) 'effects (list (blur-filter 2)))
+  (check-whole hl "a row that is blurred with its shadows")
+  (set-property! (list-ref rows 5) 'visible? #f)
+  (check-whole hl "a row that is gone"))

@@ -173,4 +173,17 @@
     ((document-set-action s 'open)) (turns))
   (check-equal? (map (lambda (id) (text-of f id)) (ids f)) '("chosen")))
 
+(test-case "the set's menu has its commands in order, and they can do what the document in front allows (#496)"
+  (define f (make)) (define s (fixture-set f))
+  (define entries (document-set-menu s))
+  (check-equal? (for/list ([e (in-list entries)]) (cond [(action? e) (action-id e)] [(eq? e menu-separator) '-] [else 'recent]))
+                '(new open recent - save save-as - close))
+  (for ([id '(new open save save-as close)]) (check-not-false (memq (document-set-action s id) entries) (format "the set's own ~a" id)))
+  (define p (file-with "recent.txt" "seen"))
+  (define id (document-set-open! s p))
+  (document-set-close! s id) (turns)
+  (check-equal? (ids f) '())
+  ((first entries))
+  (check-equal? (length (ids f)) 1))
+
 (delete-directory/files dir)

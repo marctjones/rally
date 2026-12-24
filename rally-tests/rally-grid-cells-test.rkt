@@ -181,3 +181,21 @@
                 '((1 1 2 2 "1,1")))
   (check-equal? (map (lambda (n) (extra n 'description)) spans) (list "Merged cell, 2 \u00D7 2") "in words, as no bridge passes on the numbers")
   (check-false (for/or ([n (in-list nodes)]) (member (accessibility-node-value n) '("1,2" "2,1" "2,2"))) "none of the covered ones"))
+
+(test-case "a merged cell of a thousand rows of other heights has its edges where its rows do, and asks few of them (#497)"
+  (define asked 0)
+  (define (height r) (set! asked (add1 asked)) (if (even? r) 30 40))
+  (define el (grid-view #:source (places 2000 3 #:merges (list (grid-range 500 0 1499 0))) #:row-height height))
+  (define hl (shown el))
+  (define (bottom b) (+ (cadr b) (cadddr b)))
+  (define (show-row! r) (grid-view-scroll-to! el r 1) (headless-frame! hl))
+  (show-row! 501)
+  (check-equal? (cadr (box-of el 500 0)) (cadr (box-of el 500 1)) "its top is its first row's")
+  (show-row! 1499)
+  (check-equal? (bottom (box-of el 1499 0)) (bottom (box-of el 1499 1)) "its bottom is its last row's")
+  ;; in the middle both edges are far away: it covers the view, and its height is about that of its rows
+  (show-row! 1000)
+  (set! asked 0)
+  (define b (box-of el 1000 0))
+  (check-true (< (cadr b) 0)) (check-true (> (bottom b) 220))
+  (check-true (< asked 1000) (format "asked ~a times" asked)))

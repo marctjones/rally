@@ -260,3 +260,29 @@
   (check-equal? (map view-event-id (events)) '(theirs))
   (type! hl "w")
   (check-equal? (text-of (el)) "w"))
+
+(test-case "of a table that is too large to keep, the cells far from the view go, and are asked for again (#497)"
+  (define (part i) (list (list (* i 30000) 0 (make-list 30000 '("a" "b" "c")))))      ; 90,000 cells of the 200,000 that are kept
+  (define-values (hl say! el events s) (show (sheet (part 0))))
+  (say! (sheet (part 1)))
+  (check-equal? (list (cell (el) 20000 0) (cell (el) 40000 0)) '("a" "a") "two are kept whole")
+  (say! (sheet (part 2)))
+  (check-equal? (cell (el) 0 0) "a" "in view")
+  (check-equal? (cell (el) 70000 0) "a" "just sent")
+  (check-equal? (list (cell (el) 20000 0) (cell (el) 40000 0)) '("" ""))
+  (events)
+  (grid-view-scroll-to! (el) 40000 0) (headless-frame! hl)
+  (match-define (list (list top _ bottom _)) (needs (events)))
+  (check-true (<= top 40000 bottom)))
+
+(test-case "the frozen rows of a described grid are asked for wherever the view is (#497)"
+  (define (frozen blocks #:version [version 0])
+    (grid/data blocks #:key 'g #:rows 100000 #:columns 3 #:version version #:height 200 #:frozen-rows 2 #:on-need 'need))
+  (define-values (hl say! el events s) (show (frozen '())))
+  (events)
+  (grid-view-scroll-to! (el) 50000 0) (headless-frame! hl)
+  (events)
+  (say! (frozen '() #:version 1))
+  (define asked (needs (events)))
+  (check-not-false (member '(0 0 1 2) asked) (format "~s" asked))
+  (check-not-false (for/or ([a (in-list asked)]) (<= (first a) 50000 (third a)))))
