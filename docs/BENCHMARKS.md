@@ -61,6 +61,45 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## macOS, 0.13 beside 0.11, 2026-12-24 (rally #448, #450)
+
+The same MacBook, with other programs building beside it (load 6 to 14): compare the columns with each other, not with the tables below. Both trees ran in
+turn. Windows were hidden (`RALLY_HIDDEN=1`).
+
+### A long keyed list
+
+    RALLY_HOST=headless racket tools/engine-bench.rkt --only keyed-remove,keyed-first,keyed-reverse --runs 3
+
+| ms, 10,000 rows | 0.11 | 0.13 |
+|---|---|---|
+| one row removed | 978 | 67 |
+| one put first | 1,707 | 90 |
+| all reversed | 1,635 | 79 |
+
+At 1,000 rows they take 5.6 to 8.8 ms, where they took 9.6 to 15.5.
+
+### What the memory of a window at rest is
+
+A program with one window of 800x600, 2 s after its launch, by `footprint -p`, MB:
+
+| | 0.11 | 0.13 | the most until then, 0.11 | 0.13 |
+|---|---|---|---|---|
+| a line of text and a button | 328 | 275 | 406 | 508 |
+| 20 rows of controls | 328 | 276 | 406 | 488 |
+
+What went is empty memory that Racket kept for later. Of the 275 MB that are left:
+
+| MB | |
+|---|---|
+| 59 | Racket itself, before it has loaded a library |
+| 22 | the libraries of Racket's that Rally needs, declared: contracts 14, classes 2, sets 2, the rest less |
+| 54 | Rally's own modules, declared: some 180, the largest 1.3 |
+| 53 | what their bodies make, the window, and the Mac's host |
+| about 86 | not Racket's live data: 37 of memory it has and does not use, and the window's surfaces, the GPU and AppKit |
+
+By kind, `(dump-memory-stats)` has 40 MB of compiled code, 18 of vectors, 12 of pairs, 8 of procedures, 7 of strings, 5 of syntax objects. No one thing stands out, so 200 MB
+cannot be had by a repair: 188 MB is live in Racket. Less would take fewer modules loaded at the start, which the layout of packages decides (#455).
+
 ## macOS, Rally 0.11, 2026-12-24 (rally #429)
 
 The same MacBook (Apple M5, 24 GB, macOS 27, Racket 9.3), fe119e6 as tagged v0.11 with only the tools changed. Nothing else was building or testing.
