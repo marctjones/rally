@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A small D-Bus client, in Racket: one method called on the session bus, over a connection of its own. It speaks to the bus's
 ;; socket (the D-Bus specification, "Message Protocol" and "Authentication Protocol"), so nothing here blocks Racket's other
-;; threads, and no program or C library is needed. The arguments are strings and lists of strings, which is all that rally-platform sends.
+;; threads, and no program or C library is needed. The arguments are strings and lists of strings, which is all that rally/platform sends.
 (require racket/contract/base racket/match racket/string racket/unix-socket net/uri-codec)
 (provide
  (contract-out

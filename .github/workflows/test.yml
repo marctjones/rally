@@ -115,7 +115,7 @@ jobs:
           version: '9.3'
           variant: CS
           distribution: full
-      # GTK; what Skia and racket/draw load; the display servers and what drives them; and what rally-platform's services talk to
+      # GTK; what Skia and racket/draw load; the display servers and what drives them; and what rally/platform's services talk to
       - name: The system's packages
         run: |
           sudo apt-get update

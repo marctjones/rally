@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Frame time and memory on the host RALLY_HOST names (rally #14, #26, #52, #376): the same tree and inputs on every host.
-;; tools/avalonia-bench has the same window and scenarios in Avalonia, to compare with the headless host.
+;; rally-tools/avalonia-bench has the same window and scenarios in Avalonia, to compare with the headless host.
 ;;
 ;;   RALLY_HOST=headless racket rally-tools/host-bench.rkt [option ...]
 ;;   RALLY_HOST=cocoa RALLY_HIDDEN=1 racket rally-tools/host-bench.rkt [option ...]        a window that nobody sees

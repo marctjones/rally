@@ -1,3 +1,331 @@
+# From 0.13 to 0.14
+
+Every file of Rally is at a new path (#455). The public modules keep the names a program uses, so a program that requires `rally`, `rally/editor`,
+`rally/text`, `rally/draw`, `rally/element`, `rally/test`, `rally/description`, `rally/describe`, `rally/door`, `rally/door-client`, `rally/live`,
+`rally/platform/...`, `rally-text/...`, `rally-kit/...` or `rally-racket-draw/...` from an installed Rally changes nothing. No public name
+is gone or means something else.
+
+**A program that requires Rally by path**, from a checkout beside it or inside it, has one folder more: `"../rally/main.rkt"` is
+`"../rally/rally/main.rkt"`. `racket rally/rally-tools/surface.rkt rewrite FILE ...` does it for you: it puts paths and names of before 0.14
+to the new ones, and then to the public modules where those have what the file uses. It tells what it left alone. The tables below have
+every path that changed.
+
+**Everything that is not public is in `rally/private/`**, a folder for each layer, and may change in any version. A module that was required as
+`rally/signal` was never public, but it worked; now it is `rally/private/tree/signal`, and what a program may use of it is in `rally`.
+`rally/rally-text/main` is `rally-text/main`, `rally/rally-kit/main` is `rally-kit/main`, and `rally/rally-racket-draw/pict` is `rally-racket-draw/pict`.
+
+**`rally-platform` is no longer a package of its own.** Its modules come with `rally`, under the names they had. Who has both installed updates
+them in one command, since Racket does not let two packages hold one module:
+
+```sh
+raco pkg update --auto rally rally-platform
+```
+
+`rally-platform` is then empty and can be removed with `raco pkg remove rally-platform`. A package that depended on it depends on `rally`.
+
+Also:
+
+- `rally/describe` is one of the public modules now, for a place that makes descriptions and shows nothing. It has the names it had.
+- A new name in one of Rally's modules is public only when Rally says so (#460). Until 0.13 some came out with a public module by accident; none of
+  those was taken away.
+- Folders of a checkout: `tests/` is `rally-tests/`, `demo/` is `rally-demo/`, `tools/` is `rally-tools/`, `scribblings/` is `rally/scribblings/`, and
+  `rally-platform/rally/platform/` is `rally/platform/`. `rally-text/`, `rally-kit/`, `rally-racket-draw/`, `rally-bundle/`, `native/` and `docs/` are where they were.
+- An install no longer compiles Rally's tests, demos and tools. The gallery runs from a checkout, as before.
+
+The public modules, from the root of a checkout:
+
+| Up to 0.13 | Since 0.14 |
+| --- | --- |
+| `description.rkt` | `rally/description.rkt` |
+| `door-client.rkt` | `rally/door-client.rkt` |
+| `door.rkt` | `rally/door.rkt` |
+| `draw.rkt` | `rally/draw.rkt` |
+| `editor.rkt` | `rally/editor.rkt` |
+| `element.rkt` | `rally/element.rkt` |
+| `live.rkt` | `rally/live.rkt` |
+| `main.rkt` | `rally/main.rkt` |
+| `test.rkt` | `rally/test.rkt` |
+| `text.rkt` | `rally/text.rkt` |
+
+The services, whose names (`rally/platform/files` and the others) are as they were:
+
+| Up to 0.13 | Since 0.14 |
+| --- | --- |
+| `rally-platform/rally/platform/credentials.rkt` | `rally/platform/credentials.rkt` |
+| `rally-platform/rally/platform/disk.rkt` | `rally/platform/disk.rkt` |
+| `rally-platform/rally/platform/files.rkt` | `rally/platform/files.rkt` |
+| `rally-platform/rally/platform/locale.rkt` | `rally/platform/locale.rkt` |
+| `rally-platform/rally/platform/paper.rkt` | `rally/platform/paper.rkt` |
+| `rally-platform/rally/platform/paths.rkt` | `rally/platform/paths.rkt` |
+| `rally-platform/rally/platform/private/credentials-macos.rkt` | `rally/platform/private/credentials-macos.rkt` |
+| `rally-platform/rally/platform/private/credentials-unix.rkt` | `rally/platform/private/credentials-unix.rkt` |
+| `rally-platform/rally/platform/private/credentials-windows.rkt` | `rally/platform/private/credentials-windows.rkt` |
+| `rally-platform/rally/platform/private/dbus.rkt` | `rally/platform/private/dbus.rkt` |
+| `rally-platform/rally/platform/private/file-url.rkt` | `rally/platform/private/file-url.rkt` |
+| `rally-platform/rally/platform/private/files-macos.rkt` | `rally/platform/private/files-macos.rkt` |
+| `rally-platform/rally/platform/private/files-unix.rkt` | `rally/platform/private/files-unix.rkt` |
+| `rally-platform/rally/platform/private/files-windows.rkt` | `rally/platform/private/files-windows.rkt` |
+| `rally-platform/rally/platform/private/icu.rkt` | `rally/platform/private/icu.rkt` |
+| `rally-platform/rally/platform/private/locale-macos.rkt` | `rally/platform/private/locale-macos.rkt` |
+| `rally-platform/rally/platform/private/locale-names.rkt` | `rally/platform/private/locale-names.rkt` |
+| `rally-platform/rally/platform/private/locale-unix.rkt` | `rally/platform/private/locale-unix.rkt` |
+| `rally-platform/rally/platform/private/locale-windows.rkt` | `rally/platform/private/locale-windows.rkt` |
+| `rally-platform/rally/platform/private/os.rkt` | `rally/platform/private/os.rkt` |
+| `rally-platform/rally/platform/private/paper-macos.rkt` | `rally/platform/private/paper-macos.rkt` |
+| `rally-platform/rally/platform/private/paper-unix.rkt` | `rally/platform/private/paper-unix.rkt` |
+| `rally-platform/rally/platform/private/paper-windows.rkt` | `rally/platform/private/paper-windows.rkt` |
+| `rally-platform/rally/platform/private/paths-macos.rkt` | `rally/platform/private/paths-macos.rkt` |
+| `rally-platform/rally/platform/private/paths-unix.rkt` | `rally/platform/private/paths-unix.rkt` |
+| `rally-platform/rally/platform/private/paths-windows.rkt` | `rally/platform/private/paths-windows.rkt` |
+| `rally-platform/rally/platform/private/processes-macos.rkt` | `rally/platform/private/processes-macos.rkt` |
+| `rally-platform/rally/platform/private/processes-unix.rkt` | `rally/platform/private/processes-unix.rkt` |
+| `rally-platform/rally/platform/private/processes-windows.rkt` | `rally/platform/private/processes-windows.rkt` |
+| `rally-platform/rally/platform/private/programs.rkt` | `rally/platform/private/programs.rkt` |
+| `rally-platform/rally/platform/private/spawn.rkt` | `rally/platform/private/spawn.rkt` |
+| `rally-platform/rally/platform/private/spelling-macos.rkt` | `rally/platform/private/spelling-macos.rkt` |
+| `rally-platform/rally/platform/private/spelling-unix.rkt` | `rally/platform/private/spelling-unix.rkt` |
+| `rally-platform/rally/platform/private/spelling-windows.rkt` | `rally/platform/private/spelling-windows.rkt` |
+| `rally-platform/rally/platform/private/spelling-words.rkt` | `rally/platform/private/spelling-words.rkt` |
+| `rally-platform/rally/platform/private/sqlite-ffi.rkt` | `rally/platform/private/sqlite-ffi.rkt` |
+| `rally-platform/rally/platform/private/utf16.rkt` | `rally/platform/private/utf16.rkt` |
+| `rally-platform/rally/platform/processes.rkt` | `rally/platform/processes.rkt` |
+| `rally-platform/rally/platform/recovery.rkt` | `rally/platform/recovery.rkt` |
+| `rally-platform/rally/platform/search.rkt` | `rally/platform/search.rkt` |
+| `rally-platform/rally/platform/spelling.rkt` | `rally/platform/spelling.rkt` |
+| `rally-platform/rally/platform/tools/build-sqlite.rkt` | `rally/platform/tools/build-sqlite.rkt` |
+| `rally-platform/rally/platform/updates.rkt` | `rally/platform/updates.rkt` |
+
+What is not public, and one file for tests:
+
+| Up to 0.13 | Since 0.14 |
+| --- | --- |
+| `accessibility-bridge.rkt` | `rally/private/runtime/accessibility-bridge.rkt` |
+| `accessibility.rkt` | `rally/private/mechanisms/accessibility.rkt` |
+| `action.rkt` | `rally/private/tree/action.rkt` |
+| `arriving.rkt` | `rally/private/mechanisms/arriving.rkt` |
+| `behavior.rkt` | `rally/private/runtime/behavior.rkt` |
+| `clipboard.rkt` | `rally/private/tree/clipboard.rkt` |
+| `color.rkt` | `rally/private/drawing/color.rkt` |
+| `controls/base.rkt` | `rally/private/paint-kit/base.rkt` |
+| `controls/choice.rkt` | `rally/private/controls/choice.rkt` |
+| `controls/combo-box.rkt` | `rally/private/controls/combo-box.rkt` |
+| `controls/data-grid.rkt` | `rally/private/controls/data-grid.rkt` |
+| `controls/description-view.rkt` | `rally/private/description/description-view.rkt` |
+| `controls/icon-button.rkt` | `rally/private/controls/icon-button.rkt` |
+| `controls/menu.rkt` | `rally/private/controls/menu.rkt` |
+| `controls/number-field.rkt` | `rally/private/controls/number-field.rkt` |
+| `controls/place-view.rkt` | `rally/private/description/place-view.rkt` |
+| `controls/record-form.rkt` | `rally/private/controls/record-form.rkt` |
+| `controls/simple.rkt` | `rally/private/controls/simple.rkt` |
+| `controls/tabs.rkt` | `rally/private/controls/tabs.rkt` |
+| `controls/task-view.rkt` | `rally/private/controls/task-view.rkt` |
+| `controls/text-area.rkt` | `rally/private/controls/text-area.rkt` |
+| `controls/toolbar.rkt` | `rally/private/controls/toolbar.rkt` |
+| `controls/tree.rkt` | `rally/private/controls/tree.rkt` |
+| `cursor.rkt` | `rally/private/base/cursor.rkt` |
+| `describe.rkt` | `rally/private/description/describe.rkt` |
+| `dock-layout.rkt` | `rally/private/mechanisms/dock-layout.rkt` |
+| `door-link.rkt` | `rally/private/base/door-link.rkt` |
+| `drag.rkt` | `rally/private/tree/drag.rkt` |
+| `edit-menu.rkt` | `rally/private/mechanisms/edit-menu.rkt` |
+| `effect.rkt` | `rally/private/drawing/effect.rkt` |
+| `elements/button.rkt` | `rally/private/elements/button.rkt` |
+| `elements/dialog.rkt` | `rally/private/elements/dialog.rkt` |
+| `elements/dock.rkt` | `rally/private/elements/dock.rkt` |
+| `elements/grid-view.rkt` | `rally/private/elements/grid-view.rkt` |
+| `elements/image.rkt` | `rally/private/elements/image.rkt` |
+| `elements/list-view.rkt` | `rally/private/elements/list-view.rkt` |
+| `elements/menu-strip.rkt` | `rally/private/elements/menu-strip.rkt` |
+| `elements/popup.rkt` | `rally/private/elements/popup.rkt` |
+| `elements/progress.rkt` | `rally/private/elements/progress.rkt` |
+| `elements/reveal.rkt` | `rally/private/elements/reveal.rkt` |
+| `elements/scroll-area.rkt` | `rally/private/elements/scroll-area.rkt` |
+| `elements/signal-view.rkt` | `rally/private/elements/signal-view.rkt` |
+| `elements/slider.rkt` | `rally/private/elements/slider.rkt` |
+| `elements/split-pane.rkt` | `rally/private/elements/split-pane.rkt` |
+| `elements/stepper.rkt` | `rally/private/elements/stepper.rkt` |
+| `elements/text-field.rkt` | `rally/private/elements/text-field.rkt` |
+| `elements/text-view.rkt` | `rally/private/elements/text-view.rkt` |
+| `elements/text.rkt` | `rally/private/elements/text.rkt` |
+| `elements/toolbar-panel.rkt` | `rally/private/elements/toolbar-panel.rkt` |
+| `field-model.rkt` | `rally/private/base/field-model.rkt` |
+| `font.rkt` | `rally/private/drawing/font.rkt` |
+| `fonts.rkt` | `rally/private/drawing/fonts.rkt` |
+| `geom.rkt` | `rally/private/base/geom.rkt` |
+| `gfx.rkt` | `rally/private/drawing/gfx.rkt` |
+| `grid-source.rkt` | `rally/private/mechanisms/grid-source.rkt` |
+| `host/app-progress.rkt` | `rally/private/tree/app-progress.rkt` |
+| `host/application.rkt` | `rally/private/windows/application.rkt` |
+| `host/backdrop.rkt` | `rally/private/tree/backdrop.rkt` |
+| `host/cocoa/accessibility.rkt` | `rally/private/host/cocoa/accessibility.rkt` |
+| `host/cocoa/app-progress.rkt` | `rally/private/host/cocoa/app-progress.rkt` |
+| `host/cocoa/app.rkt` | `rally/private/host/cocoa/app.rkt` |
+| `host/cocoa/ax-text.rkt` | `rally/private/host/cocoa/ax-text.rkt` |
+| `host/cocoa/backdrop.rkt` | `rally/private/host/cocoa/backdrop.rkt` |
+| `host/cocoa/backend.rkt` | `rally/private/host/cocoa/backend.rkt` |
+| `host/cocoa/drag.rkt` | `rally/private/host/cocoa/drag.rkt` |
+| `host/cocoa/ffi.rkt` | `rally/private/host/cocoa/ffi.rkt` |
+| `host/cocoa/file-panel.rkt` | `rally/private/host/cocoa/file-panel.rkt` |
+| `host/cocoa/global-keys.rkt` | `rally/private/host/cocoa/global-keys.rkt` |
+| `host/cocoa/menu.rkt` | `rally/private/host/cocoa/menu.rkt` |
+| `host/cocoa/notifications.rkt` | `rally/private/host/cocoa/notifications.rkt` |
+| `host/cocoa/panels.rkt` | `rally/private/host/cocoa/panels.rkt` |
+| `host/cocoa/pasteboard.rkt` | `rally/private/host/cocoa/pasteboard.rkt` |
+| `host/cocoa/present.rkt` | `rally/private/host/cocoa/present.rkt` |
+| `host/cocoa/print.rkt` | `rally/private/host/cocoa/print.rkt` |
+| `host/cocoa/secure-input.rkt` | `rally/private/host/cocoa/secure-input.rkt` |
+| `host/cocoa/tray.rkt` | `rally/private/host/cocoa/tray.rkt` |
+| `host/document-set.rkt` | `rally/private/windows/document-set.rkt` |
+| `host/documents.rkt` | `rally/private/windows/documents.rkt` |
+| `host/door.rkt` | `rally/private/windows/door.rkt` |
+| `host/global-keys.rkt` | `rally/private/tree/global-keys.rkt` |
+| `host/gtk/app-progress.rkt` | `rally/private/host/gtk/app-progress.rkt` |
+| `host/gtk/backend.rkt` | `rally/private/host/gtk/backend.rkt` |
+| `host/gtk/clip.rkt` | `rally/private/host/gtk/clip.rkt` |
+| `host/gtk/dbus.rkt` | `rally/private/host/gtk/dbus.rkt` |
+| `host/gtk/drag.rkt` | `rally/private/host/gtk/drag.rkt` |
+| `host/gtk/ffi.rkt` | `rally/private/host/gtk/ffi.rkt` |
+| `host/gtk/global-keys.rkt` | `rally/private/host/gtk/global-keys.rkt` |
+| `host/gtk/notifications.rkt` | `rally/private/host/gtk/notifications.rkt` |
+| `host/gtk/pointer.rkt` | `rally/private/host/gtk/pointer.rkt` |
+| `host/gtk/print.rkt` | `rally/private/host/gtk/print.rkt` |
+| `host/gtk/shell.rkt` | `rally/private/host/gtk/shell.rkt` |
+| `host/gtk/tray.rkt` | `rally/private/host/gtk/tray.rkt` |
+| `host/headless.rkt` | `rally/private/host/headless.rkt` |
+| `host/native/accesskit-text.rkt` | `rally/private/host/native/accesskit-text.rkt` |
+| `host/native/accesskit.rkt` | `rally/private/host/native/accesskit.rkt` |
+| `host/native/backend.rkt` | `rally/private/host/native/backend.rkt` |
+| `host/native/callback.rkt` | `rally/private/host/native/callback.rkt` |
+| `host/native/clip-parts.rkt` | `rally/private/host/native/clip-parts.rkt` |
+| `host/native/driver.rkt` | `rally/private/host/native/driver.rkt` |
+| `host/native/frame-clock.rkt` | `rally/private/host/native/frame-clock.rkt` |
+| `host/native/placement.rkt` | `rally/private/host/native/placement.rkt` |
+| `host/native/test-backend.rkt` | `rally/private/host/native/test-backend.rkt` |
+| `host/native/turns.rkt` | `rally/private/host/native/turns.rkt` |
+| `host/native/watchdog.rkt` | `rally/private/host/native/watchdog.rkt` |
+| `host/notifications.rkt` | `rally/private/mechanisms/notifications.rkt` |
+| `host/print-service.rkt` | `rally/private/tree/print-service.rkt` |
+| `host/print.rkt` | `rally/private/windows/print.rkt` |
+| `host/service.rkt` | `rally/private/tree/service.rkt` |
+| `host/tray.rkt` | `rally/private/mechanisms/tray.rkt` |
+| `host/win32/app-progress.rkt` | `rally/private/host/win32/app-progress.rkt` |
+| `host/win32/backend.rkt` | `rally/private/host/win32/backend.rkt` |
+| `host/win32/clip.rkt` | `rally/private/host/win32/clip.rkt` |
+| `host/win32/com-object.rkt` | `rally/private/host/win32/com-object.rkt` |
+| `host/win32/com.rkt` | `rally/private/host/win32/com.rkt` |
+| `host/win32/dialogs.rkt` | `rally/private/host/win32/dialogs.rkt` |
+| `host/win32/displays.rkt` | `rally/private/host/win32/displays.rkt` |
+| `host/win32/drag.rkt` | `rally/private/host/win32/drag.rkt` |
+| `host/win32/ffi.rkt` | `rally/private/host/win32/ffi.rkt` |
+| `host/win32/global-keys.rkt` | `rally/private/host/win32/global-keys.rkt` |
+| `host/win32/icon.rkt` | `rally/private/host/win32/icon.rkt` |
+| `host/win32/ime.rkt` | `rally/private/host/win32/ime.rkt` |
+| `host/win32/look.rkt` | `rally/private/host/win32/look.rkt` |
+| `host/win32/menu.rkt` | `rally/private/host/win32/menu.rkt` |
+| `host/win32/notifications.rkt` | `rally/private/host/win32/notifications.rkt` |
+| `host/win32/notify-icon.rkt` | `rally/private/host/win32/notify-icon.rkt` |
+| `host/win32/pointer.rkt` | `rally/private/host/win32/pointer.rkt` |
+| `host/win32/popups.rkt` | `rally/private/host/win32/popups.rkt` |
+| `host/win32/print.rkt` | `rally/private/host/win32/print.rkt` |
+| `host/win32/service-window.rkt` | `rally/private/host/win32/service-window.rkt` |
+| `host/win32/shell.rkt` | `rally/private/host/win32/shell.rkt` |
+| `host/win32/surface.rkt` | `rally/private/host/win32/surface.rkt` |
+| `host/win32/tray.rkt` | `rally/private/host/win32/tray.rkt` |
+| `host/window.rkt` | `rally/private/windows/window.rkt` |
+| `icon.rkt` | `rally/private/drawing/icon.rkt` |
+| `icons/fluent.rkt` | `rally/private/drawing/icons/fluent.rkt` |
+| `input.rkt` | `rally/private/mechanisms/input.rkt` |
+| `inspector.rkt` | `rally/private/entry/inspector.rkt` |
+| `invoker.rkt` | `rally/private/tree/invoker.rkt` |
+| `item-source.rkt` | `rally/private/mechanisms/item-source.rkt` |
+| `items.rkt` | `rally/private/mechanisms/items.rkt` |
+| `keys.rkt` | `rally/private/tree/keys.rkt` |
+| `layout.rkt` | `rally/private/mechanisms/layout.rkt` |
+| `look.rkt` | `rally/private/drawing/look.rkt` |
+| `material.rkt` | `rally/private/drawing/material.rkt` |
+| `menu-bar.rkt` | `rally/private/mechanisms/menu-bar.rkt` |
+| `motion.rkt` | `rally/private/drawing/motion.rkt` |
+| `moving.rkt` | `rally/private/runtime/moving.rkt` |
+| `pages.rkt` | `rally/private/windows/pages.rkt` |
+| `paint.rkt` | `rally/private/drawing/paint.rkt` |
+| `path.rkt` | `rally/private/drawing/path.rkt` |
+| `picture.rkt` | `rally/private/drawing/picture.rkt` |
+| `platform-lib.rkt` | `rally/private/base/platform-lib.rkt` |
+| `print-page.rkt` | `rally/private/drawing/print-page.rkt` |
+| `private/cell-look.rkt` | `rally/private/mechanisms/cell-look.rkt` |
+| `private/constructor.rkt` | `rally/private/tree/constructor.rkt` |
+| `private/current-backend.rkt` | `rally/private/drawing/current-backend.rkt` |
+| `private/display-difference.rkt` | `rally/private/drawing/display-difference.rkt` |
+| `private/display-list.rkt` | `rally/private/runtime/display-list.rkt` |
+| `private/dock-geometry.rkt` | `rally/private/mechanisms/dock-geometry.rkt` |
+| `private/door-wire.rkt` | `rally/private/base/door-wire.rkt` |
+| `private/drawing-and-look.rkt` | `rally/private/entry/drawing-and-look.rkt` |
+| `private/drawing-backend.rkt` | `rally/private/drawing/drawing-backend.rkt` |
+| `private/element-author.rkt` | `rally/private/tree/element-author.rkt` |
+| `private/element.rkt` | `rally/private/tree/element.rkt` |
+| `private/event-struct.rkt` | `rally/private/base/event-struct.rkt` |
+| `private/gone.rkt` | `rally/private/base/gone.rkt` |
+| `private/inspection.rkt` | `rally/private/runtime/inspection.rkt` |
+| `private/interface-thread.rkt` | `rally/private/base/interface-thread.rkt` |
+| `private/kept-look.rkt` | `rally/private/runtime/kept-look.rkt` |
+| `private/live-loader.rkt` | `rally/private/tree/live-loader.rkt` |
+| `private/look-properties.rkt` | `rally/private/tree/look-properties.rkt` |
+| `private/memory.rkt` | `rally/private/base/memory.rkt` |
+| `private/metal.rkt` | `rally/private/drawing/metal.rkt` |
+| `private/on-the-way.rkt` | `rally/private/drawing/on-the-way.rkt` |
+| `private/one-copy.rkt` | `rally/private/base/one-copy.rkt` |
+| `private/option-names.rkt` | `rally/private/base/option-names.rkt` |
+| `private/overscroll.rkt` | `rally/private/paint-kit/overscroll.rkt` |
+| `private/parallel-work.rkt` | `rally/private/base/parallel-work.rkt` |
+| `private/paste.rkt` | `rally/private/elements/paste.rkt` |
+| `private/png.rkt` | `rally/private/drawing/png.rkt` |
+| `private/range.rkt` | `rally/private/base/range.rkt` |
+| `private/renamed.rkt` | `rally/private/base/renamed.rkt` |
+| `private/rich-text.rkt` | `rally/private/base/rich-text.rkt` |
+| `private/row-scroll.rkt` | `rally/private/base/row-scroll.rkt` |
+| `private/scroll-bar.rkt` | `rally/private/paint-kit/scroll-bar.rkt` |
+| `private/shaped-text.rkt` | `rally/private/drawing/shaped-text.rkt` |
+| `private/style-declaration.rkt` | `rally/private/drawing/style-declaration.rkt` |
+| `private/style-rule.rkt` | `rally/private/drawing/style-rule.rkt` |
+| `private/test-kit.rkt` | `rally/private/entry/test-kit.rkt` |
+| `private/text-drag.rkt` | `rally/private/elements/text-drag.rkt` |
+| `private/text-sides.rkt` | `rally/private/tree/text-sides.rkt` |
+| `private/touch.rkt` | `rally/private/mechanisms/touch.rkt` |
+| `private/view-editor.rkt` | `rally/private/description/view-editor.rkt` |
+| `private/view-grid.rkt` | `rally/private/description/view-grid.rkt` |
+| `private/view-kinds.rkt` | `rally/private/description/view-kinds.rkt` |
+| `private/view-queue.rkt` | `rally/private/description/view-queue.rkt` |
+| `private/view-values.rkt` | `rally/private/tree/view-values.rkt` |
+| `property.rkt` | `rally/private/tree/property.rkt` |
+| `reload.rkt` | `rally/private/runtime/reload.rkt` |
+| `root.rkt` | `rally/private/runtime/root.rkt` |
+| `semantics.rkt` | `rally/private/tree/semantics.rkt` |
+| `settings.rkt` | `rally/private/tree/settings.rkt` |
+| `signal.rkt` | `rally/private/tree/signal.rkt` |
+| `skia/backend.rkt` | `rally/private/drawing/skia/backend.rkt` |
+| `skia/gpu.rkt` | `rally/private/drawing/skia/gpu.rkt` |
+| `skia/kept.rkt` | `rally/private/drawing/skia/kept.rkt` |
+| `skia/library.rkt` | `rally/private/drawing/skia/library.rkt` |
+| `skia/paint.rkt` | `rally/private/drawing/skia/paint.rkt` |
+| `skia/text.rkt` | `rally/private/drawing/skia/text.rkt` |
+| `style.rkt` | `rally/private/mechanisms/style.rkt` |
+| `subscribe.rkt` | `rally/private/tree/subscribe.rkt` |
+| `system-look.rkt` | `rally/private/drawing/system-look.rkt` |
+| `text-decoration.rkt` | `rally/private/tree/text-decoration.rkt` |
+| `text-flow.rkt` | `rally/private/mechanisms/text-flow.rkt` |
+| `text-layout.rkt` | `rally/private/drawing/text-layout.rkt` |
+| `text-lib.rkt` | `rally/private/base/text-lib.rkt` |
+| `text-span.rkt` | `rally/private/tree/text-span.rkt` |
+| `text-style.rkt` | `rally/private/drawing/text-style.rkt` |
+| `text-view-state.rkt` | `rally/private/mechanisms/text-view-state.rkt` |
+| `theme.rkt` | `rally/private/drawing/theme.rkt` |
+| `theme/default.rkt` | `rally/private/theme/default.rkt` |
+| `theme/fluent-tokens.rkt` | `rally/private/theme/fluent-tokens.rkt` |
+| `tooltip.rkt` | `rally/private/mechanisms/tooltip.rkt` |
+| `view.rkt` | `rally/private/runtime/view.rkt` |
+| `words.rkt` | `rally/private/base/words.rkt` |
+| `tests/temp.rkt` | `rally-tests/temp.rkt` |
+
 # From 0.11 to 0.12
 
 - A list of which several rows can be chosen has the state `'multiselectable`, as a grid has, and no longer `'multi-selectable` (#299). A test with

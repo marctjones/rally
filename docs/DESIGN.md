@@ -1180,7 +1180,7 @@ runs without a screen reader's support and `accesskit-available?` says why.
   files are best effort. A 100,000-row list scrolls within 8 ms a frame with memory proportional to the viewport.
   `rally-tools/editor-bench.rkt` checks the typing gate on any host, in the demo editor and in a rich text of 100,000 words with a table of
   500 rows (#406).
-  `rally-tools/host-bench.rkt` and `rally-tools/host-frame-bench.rkt` measure frames per host, `tools/avalonia-bench` has the first one's
+  `rally-tools/host-bench.rkt` and `rally-tools/host-frame-bench.rkt` measure frames per host, `rally-tools/avalonia-bench` has the first one's
   window in Avalonia, `docs/BENCHMARKS.md` has what was measured, and `rally-tools/engine-bench.rkt`
   counts the engine's work headless (layout hooks run, elements painted) and times it. Each performance change in
   #131 to #134 lands with a benchmark before and after.

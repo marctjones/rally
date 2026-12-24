@@ -1,5 +1,5 @@
 #lang racket/base
-;; rally-platform's one rule of layering (rally #46): no GUI. Its modules require Racket's base
+;; rally/platform's one rule of layering (rally #46): no GUI. Its modules require Racket's base
 ;; libraries, the FFI and each other, never racket/gui, racket/draw, the rest of Rally or Rackmac, so a
 ;; program without a GUI can install it alone. Reads the sources, so it runs on every platform.
 (require rackunit racket/file racket/path racket/runtime-path)

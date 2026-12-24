@@ -241,7 +241,7 @@ figure is the median of three runs of 200 frames, 30 for `layout-first`; p95 and
 The window is 1200x800 points at scale 2, 2400x1600 pixels, with a list of 100,000 rows.
 
     RALLY_HOST=headless racket rally-tools/host-bench.rkt
-    dotnet run -c Release --project tools/avalonia-bench
+    dotnet run -c Release --project rally-tools/avalonia-bench
     RALLY_HOST=cocoa RALLY_HIDDEN=1 racket rally-tools/host-bench.rkt                  # and with RALLY_GPU=off
 
 Compile the host first (`raco make host/cocoa/*.rkt`): it is loaded when it runs, and otherwise compiled at each start.

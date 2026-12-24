@@ -1,5 +1,5 @@
 #lang racket/base
-;; The C interface of the SQLite that rally-platform builds and loads by path (rally #49): one SQLite,
+;; The C interface of the SQLite that rally/platform builds and loads by path (rally #49): one SQLite,
 ;; with FTS5, on every OS, never the system's. This module finds the library, loads it once per path,
 ;; checks that it has FTS5, and binds the few functions search.rkt uses, as a struct of procedures.
 (require (for-syntax racket/base "native-set.rkt") "native-set.rkt" (rename-in racket/contract/base [-> c->]) racket/runtime-path ffi/unsafe)

@@ -38,7 +38,7 @@
            (for/list ([included (in-list (regexp-match* #rx"@include-(?:sub)?section[[]\"([^\"]+)\"[]]" text #:match-select cadr))])
              (source (build-path folder included))))))
 (define src (string-append rally-source (file->string rally-text-manual)))
-(define documented (cons "main" (regexp-match* #rx"@defmodule[[]rally/([^]]+)[]]" rally-source #:match-select cadr)))
+(define documented (cons "main" (regexp-match* #rx"@defmodule[[]rally/([^] ]+)[] ]" rally-source #:match-select cadr)))
 (define (read-at i) (with-handlers ([exn:fail:read? (lambda (e) #f)]) (read (open-input-string (substring src i)))))
 (define structure-names ; what the entry of a structure stands for: its name, predicate and accessors
   (for*/hash ([at (in-list (regexp-match-positions* #rx"@defstruct[*](?=[[])" src))]
@@ -63,7 +63,7 @@
     (car name+origins)))
 
 (test-case "every public name of the modules in the manual has an entry"
-  (for ([m (in-list '("main" "editor" "text" "draw" "element" "test" "description" "private/host/native/backend"))])
+  (for ([m (in-list '("main" "editor" "text" "draw" "element" "test" "description" "describe" "private/host/native/backend"))])
     (check-not-false (member m documented) m))
   (for ([m (in-list documented)])
     (check-equal? (undocumented m) '() m)))

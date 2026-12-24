@@ -10,7 +10,7 @@
 Controls that a few of Rally's parts make. Each is a function over the public names of @racketmodname[rally],
 @racketmodname[rally/draw] and @racketmodname[rally/element], so each is also an example of how to make one. They take the
 keywords every element takes, and where a value may change they take a @racket[signal] of it. The gallery
-(@filepath{demo/gallery.rkt}) shows them all, with their code, on its pages of the kit.
+(@filepath{rally-demo/gallery.rkt}) shows them all, with their code, on its pages of the kit.
 
 Everything here may still change. It comes with the @tt{rally} package, and is required as @racketmodname[rally-kit/main].
 

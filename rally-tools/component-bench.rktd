@@ -1,4 +1,4 @@
-;; Written by racket tools/component-bench.rkt --save. KB are 1,000 bytes; the times are of the machine named here.
+;; Written by racket rally-tools/component-bench.rkt --save. KB are 1,000 bytes; the times are of the machine named here.
 ((machine "macosx aarch64" "9.3")
  (controls
   (text

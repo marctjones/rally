@@ -61,7 +61,7 @@ AccessKit, for screen readers. Nothing is compiled but Racket code. On Linux Ski
 Debian 12). `raco pkg remove --auto rally` removes Rally and them.
 
 To learn it, start with "Getting started" in the manual ([its source](rally/scribblings/tutorial.scrbl)). It makes a small
-application in steps, whose programs are in [demo/tutorial](demo/tutorial), and has recipes for common tasks.
+application in steps, whose programs are in [rally-demo/tutorial](rally-demo/tutorial), and has recipes for common tasks.
 
 The manuals of the latest release are at <https://marctjones.github.io/rally/>, and as plain Markdown for a language model,
 starting at <https://marctjones.github.io/rally/llms.txt>. For the version you have checked out, one command makes the same
@@ -89,7 +89,7 @@ menu bar. [rally-tools/editor-bench.rkt](rally-tools/editor-bench.rkt) times a k
 racket rally-demo/editor.rkt README.md
 ```
 
-[demo/apps](demo/apps) holds small complete applications to use and to read, a file each. In a program of your own, write
+[rally-demo/apps](rally-demo/apps) holds small complete applications to use and to read, a file each. In a program of your own, write
 `rally` where they write `"../../rally/main.rkt"`, and so on for the other public modules.
 
 ```sh

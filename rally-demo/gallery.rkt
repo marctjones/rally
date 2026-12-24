@@ -6,7 +6,7 @@
 ;;   racket -l- rally/live rally-demo/gallery.rkt   the application, with each change to its files shown when it is saved
 ;;   racket rally-demo/gallery.rkt --report     every check and speed as text, off screen; exits with 1 if a check fails
 ;;
-;; The pages are data (rally-demo/gallery/page.rkt), in demo/gallery/*.rkt; rally-tests/rally-gallery-test.rkt runs the same checks.
+;; The pages are data (rally-demo/gallery/page.rkt), in rally-demo/gallery/*.rkt; rally-tests/rally-gallery-test.rkt runs the same checks.
 ;; The state is a few signals and the views read them. Checks run on new copies of a page, off screen. A speed is
 ;; measured on the page shown, by the input its exercise gives, so it is what the window takes.
 (require racket/contract/base racket/list racket/string

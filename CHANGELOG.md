@@ -7,6 +7,15 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 On `develop`, for the next version.
 
+- **New module paths** (#455): Rally is one package of real collections. The public modules are in `rally/`, everything else of the toolkit in
+  `rally/private/`, a folder for each layer, and the text model, the kit and the rest are collections beside it. A program that requires `rally`,
+  `rally/editor` and the others from an installed Rally changes nothing; one that requires files by path does, and
+  `rally-tools/surface.rkt rewrite` does it. [docs/MIGRATION.md](docs/MIGRATION.md) has every old and new path.
+- **`rally/platform` comes with `rally`** (#455), and is no longer a package of its own. Who has `rally-platform` updates both in one command.
+- An install no longer compiles Rally's tests, demos and tools (#455).
+- `rally/describe` is one of the public modules, in the manual and in the table of public names (#455).
+- For those who work on Rally: a new name is internal until it is listed as public; the native libraries' numbers are in one file, which the loaders, the
+  tools and the workflows read; a tag `try-manual-N` builds the manual without publishing it; and a test finds two pages of the manual with one name (#460).
 - A change to a long keyed list no longer takes time with the square of its rows: a row put first among 10,000 took 1.7 s in a column that the window cuts
   short, and now takes 0.09 s, both on a busy Mac (#448).
 - A window at rest takes less memory: a small one 275 MB on macOS, where it took 328, and a form 276, where it took 328. What Racket kept empty for later goes back to the system a second after the

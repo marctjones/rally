@@ -17,7 +17,7 @@ and while it is not, and two consoles of one transcript show the same.
                [current-error-port (transcript-error-output talk)])
   (thread run-the-program))]
 
-Running the program is not the console's business. @filepath{demo/apps/racket-console.rkt} evaluates Racket in a process of its
+Running the program is not the console's business. @filepath{rally-demo/apps/racket-console.rkt} evaluates Racket in a process of its
 own, shows pictures as results, and can stop a program that prints without end.
 
 @constructor-entry[(rally-kit/console console) ([transcript transcript?]) element?]{Shows a @tech{transcript}. It is a

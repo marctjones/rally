@@ -5,7 +5,7 @@
 ;;                                print dialog is on its way. If so, done is called once, later, on the interface thread:
 ;;                                #t when the pages went to a printer or a file, #f when the person or the system did not let them
 ;;   (stand-in-print-service)     asks current-print-answer instead, title pages -> boolean; by default everybody cancels
-;;   (page-paper page)            what paper the page is for: its name, as rally-platform's paper.rkt has them, or 'custom, and
+;;   (page-paper page)            what paper the page is for: its name, as rally/platform/paper.rkt has them, or 'custom, and
 ;;                                whether it lies on its side, as two values
 (require racket/contract/base "service.rkt" "../drawing/print-page.rkt" "../base/platform-lib.rkt")
 (define pages/c (and/c (listof print-page?) pair?))

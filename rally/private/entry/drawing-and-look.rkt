@@ -13,7 +13,7 @@
 ;;   look.rkt         the shared state (cstate), metrics and parts every control draws
 ;;   field-model.rkt  the one-line text field's model, on a rally-text editor state
 ;;
-;; The rest is required by path until the packages are split (rally #1):
+;; The rest of rally/private/ that a program gets from rally or rally/element:
 ;;   signal.rkt, action.rkt, semantics.rkt, invoker.rkt   state, what a person can do, what things mean,
 ;;                    and the one way an application's code is called
 ;;   element.rkt      element types and elements, for an element's author (tree/element.rkt is Rally's own)

@@ -1,6 +1,6 @@
 #lang racket/base
-;; The platform services (rally-platform/, #46), for Rally's own modules: by path, as text-lib.rkt reaches the text
-;; package, so every way of installing this repository gives them. Only what Rally itself uses, or gives a
+;; The platform services (rally/platform/, #46), for Rally's own modules, as text-lib.rkt is for the text
+;; model. Only what Rally itself uses, or gives a
 ;; program from its public modules (rally-tools/surface.rktd), is here; for the rest a program requires rally/platform/files and
 ;; the others.
 (require "../../platform/paths.rkt" "../../platform/locale.rkt"

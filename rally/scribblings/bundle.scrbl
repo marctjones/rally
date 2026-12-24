@@ -43,7 +43,7 @@ raco rally-bundle --no-installer tasks.rktd  # the application alone}|
       (list "Linux" @elem{@filepath{Tasks}, laid out as @filepath{/usr} is} @elem{@filepath{org.example.tasks_1.0_amd64.deb}, @filepath{Tasks-1.0.flatpak}} @elem{@tt{dpkg-deb} for the one; @tt{flatpak}, with GNOME's runtime, for the other})
       (list "Windows" @elem{@filepath{Tasks}, with @filepath{Tasks.exe}} @filepath{Tasks-1.0-setup.exe} "Inno Setup 6.3 or later"))]
 
-@filepath{demo/apps/notepad-bundle.rktd} is an example. The libraries Rally uses are copied in when they are built or installed
+@filepath{rally-demo/apps/notepad-bundle.rktd} is an example. The libraries Rally uses are copied in when they are built or installed
 at that moment (Skia, AccessKit).
 
 On Linux the command makes the package whose tool is there, and both when both are. It says which one it could not make.
@@ -52,7 +52,7 @@ The @tt{.deb} is for Debian 13, Ubuntu 24.04 and later, and what is made from th
 It uses the system's GTK 4, may do what any program may, and puts the application in @filepath{/opt}. It asks for the C library that
 Rally's libraries were built for, or a later one. A @tt{deb} clause gives fields of the package's control file, such as
 @tt{"Maintainer: Your Name <you at example.org>"} and @tt{"Homepage: https://example.org"}. What a @tt{Depends} field names is added to
-what Rally needs: a program that keeps passwords with @tt{rally-platform} needs @tt{libsecret-1-0}.
+what Rally needs: a program that keeps passwords with @racketidfont{rally/platform/credentials} needs @tt{libsecret-1-0}.
 
 The Flatpak is for every distribution. It takes GTK 4 from GNOME's runtime, which is downloaded from Flathub when the person has it not yet. It runs apart from
 the rest of the system: it may show windows, draw on the graphics card and send notifications, and gets the files that a person

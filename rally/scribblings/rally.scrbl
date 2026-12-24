@@ -5134,7 +5134,8 @@ takes a callback, a description gives a symbol, and what happens comes back as a
 with that symbol as its @racket[id].
 
 @subsection{Describing a view}
-@declare-exporting[rally/description]
+@defmodule[rally/describe #:no-declare]
+@declare-exporting[rally/description rally/describe]
 @margin-note{Everything here may still change before the first stable release.}
 
 The constructors are also in @racketmodname[rally/describe], which loads no element and no drawing library: a place that
@@ -5778,7 +5779,7 @@ element, and the driver makes no system call. Rally's are in @filepath{host/coco
 A system calls a backend from its own event loop, often in atomic mode, so a backend only translates what happened into an
 event and queues it. The driver waits for @racket[event-evt], and then takes the events with @racket[pump!]. Sizes and
 positions are in points, which are logical pixels. A @racket[_window] is whatever @racket[open-window] gave. The checks in
-@filepath{tests/host-contract.rkt} run against any backend.
+@filepath{rally-tests/host-contract.rkt} run against any backend.
 
 @defstruct*[backend ([name symbol?]
                      [frame-kinds (listof symbol?)]

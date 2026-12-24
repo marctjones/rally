@@ -41,7 +41,7 @@ the reference.
 
 @section[#:tag "tasks"]{An application, step by step}
 
-Each step is a whole program, which is also in @filepath{demo/tutorial} of Rally's repository. To start one from there:
+Each step is a whole program, which is also in @filepath{rally-demo/tutorial} of Rally's repository. To start one from there:
 
 @verbatim|{racket rally-demo/tutorial/step-1.rkt}|
 
@@ -186,10 +186,10 @@ This starts the program and loads it again each time the file is saved, in the w
 
 @subsection{Larger examples}
 
-@filepath{demo/apps} has whole applications to use and to read. @filepath{notepad.rkt} is a text editor with find and
+@filepath{rally-demo/apps} has whole applications to use and to read. @filepath{notepad.rkt} is a text editor with find and
 replace, @filepath{cardfile.rkt} a list of people with a form, search and undo, and @filepath{calculator.rkt} a grid of buttons over
 one pure function. @filepath{files.rkt}, which the first two share, is this section's file handling made into a module.
-@filepath{demo/gallery.rkt} shows each of Rally's elements and controls at work.
+@filepath{rally-demo/gallery.rkt} shows each of Rally's elements and controls at work.
 
 @section[#:tag "recipes"]{Recipes}
 

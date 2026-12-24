@@ -1,5 +1,5 @@
 #lang racket/base
-;; Builds the one SQLite rally-platform loads (rally #49): the official amalgamation, checked against
+;; Builds the one SQLite rally/platform loads (rally #49): the official amalgamation, checked against
 ;; a pinned SHA-256, compiled with FTS5 into rally/platform/native/<platform>/. Run it once after
 ;; installing the package, and in CI before the tests:
 ;;

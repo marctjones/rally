@@ -19,7 +19,7 @@ calls it each time it is painted, after the text and the elements in it, and so 
 text changes. @racket[(_where _position)] is @racket[text-view-position-rect] of this view, and
 @racket[(_where _from _to)] is its @racket[text-view-range-rects]. What it draws is cut at the edges of the text's column.
 It takes no part in layout and gets no input. It may draw by the view's text and by nothing else that changes: to draw
-something else, give the view another procedure. @filepath{demo/gallery/text-overlay.rkt} draws arrows this way.
+something else, give the view another procedure. @filepath{rally-demo/gallery/text-overlay.rkt} draws arrows this way.
 
 Rectangles and points are in the view's own coordinates, from its top left corner, as its painter's are.
 

@@ -277,4 +277,5 @@
  ("theme/fluent-tokens.rkt" "rally/private/theme/fluent-tokens.rkt")
  ("tooltip.rkt" "rally/private/mechanisms/tooltip.rkt")
  ("view.rkt" "rally/private/runtime/view.rkt")
- ("words.rkt" "rally/private/base/words.rkt"))
+ ("words.rkt" "rally/private/base/words.rkt")
+ ("tests/temp.rkt" "rally-tests/temp.rkt"))
