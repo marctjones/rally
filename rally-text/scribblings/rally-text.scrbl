@@ -1152,6 +1152,9 @@ breaks, where its own break is, @racket[#f] when that is gone, and what is on th
 @defproc[(text-table-cell-at [t text-table?] [pos exact-nonnegative-integer?]) (or/c text-table-cell? #f)]{The cell that
 @racket[pos] is in: the merged one when it is in a cell that this covers, and @racket[#f] outside the table and on the empty line
 of a row's or the table's break.}
+@defproc[(text-table-cells-between [t text-table?] [a text-table-cell?] [b text-table-cell?]) (listof text-table-cell?)]{The cells of
+the rectangle with @racket[a] and @racket[b] in two of its corners, in the text's order, as a selection from the one to the other has
+them. It grows until no merged cell is in it in part.}
 @defproc[(text-table-cell-ref [t text-table?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?])
          text-table-cell?]{The cell that is seen in a row and a column, counted from 0.}
 @defproc[(text-table-row? [v any/c]) boolean?]{Whether @racket[v] is a row.}
@@ -1203,6 +1206,9 @@ Puts in @racket[table], one that @racket[table-text] made or that was copied wit
 paragraph when @racket[pos] is at its start, and else between its two parts. Nothing is done inside a table. Without
 @racket[merged-cells?] the table has no spans. Raises @racket[exn:fail:contract] when @racket[table] does not end with the break
 of a table.}
+@defproc[(insert-paragraph-above-table [d rich-text?] [pos exact-nonnegative-integer?])
+         (values (or/c rich-text-change? #f) (or/c selection? #f))]{Puts an empty paragraph above the table that @racket[pos] is in. At the
+start of a text there is no other way to one, since what is typed at a table's start goes into its first cell.}
 @defproc[(delete-table [d rich-text?] [pos exact-nonnegative-integer?])
          (values (or/c rich-text-change? #f) (or/c selection? #f))]{Takes out the table that @racket[pos] is in.}
 @deftogether[(@defproc[(insert-table-row [d rich-text?] [pos exact-nonnegative-integer?] [#:where where (or/c 'before 'after) 'after])

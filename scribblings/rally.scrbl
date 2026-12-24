@@ -5368,6 +5368,7 @@ end of @racket[channel], and puts each @racket[view-event] on it. Neither side w
 descriptions arrive faster than they are drawn, only the last is drawn. Each one is checked: one that is malformed is
 reported through @racket[current-invoker] and changes nothing, whatever arrives with it.
 The channel is read while the view is in a @tech{root}; out of one, what arrives waits on the channel.
+The author keeps its end of the channel for as long as the view is shown: Racket may drop what is unread when the other end is gone.
 Accepts @racket[#:kept-keys], as @racket[description-view] does, and every common property.
 
 Show one view of a channel at a time. A new view on the same channel begins with the text that the author last sent.}
@@ -5537,9 +5538,10 @@ its decorations and a width, and answers where things are. It lays out only the 
                          [#:ink ink color/c] [#:width width (or/c #f (>=/c 0)) #f]
                          [#:sources sources (listof decoration-source/c) '()] [#:spacing spacing (>=/c 1) 1.25]
                          [#:cache cache flow-cache? (make-flow-cache)]
-                         [#:view-size view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) (lambda (v) (values 16 16))])
+                         [#:view-size view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) (lambda (v) (values 16 16))]
+                         [#:properties properties property-set? empty-property-set])
          text-flow?]{A text to be shown, wrapped to
-@racket[width] or not at all. @racket[view-size] says how wide and high an element shown in it is. Flows made one after another with the same @racket[cache] lay out only what changed.}
+@racket[width] or not at all. The paragraph attributes and the tables in @racket[properties] are laid out. @racket[view-size] says how wide and high an element shown in it is. Flows made one after another with the same @racket[cache] lay out only what changed.}
 @deftogether[(@defproc[(text-flow? [v any/c]) boolean?] @defproc[(text-flow-text [flow text-flow?]) rope?]
               @defproc[(make-flow-cache) flow-cache?] @defproc[(flow-cache? [v any/c]) boolean?])]{A flow's text, and
 the store it shares with the next ones.}
@@ -5564,6 +5566,38 @@ stand, whether it is the first or the last of its line, whether its line reads f
 decorations say of it. The next row starts @racket[flow-row-height] below this one. That includes the space above the line,
 in its first row, and below it, in its last; a caret and a selection are @racket[flow-row-line-height] high and start
 @racket[flow-row-space-before] below the row's top. A view in pages leaves the space out at the top of a page.}
+
+A row of a table is one row of the flow, and has a line for each line of its cells. Outside a table a row is its own line.
+What is said above of a row's letters, and what is drawn of them, is of a line, so in a table those procedures take one of its lines.
+
+@deftogether[(@defproc[(flow-line? [v any/c]) boolean?]
+              @defproc[(flow-row-index [row flow-row?]) exact-nonnegative-integer?]
+              @defproc[(flow-row-table [row flow-row?]) (or/c #f text-table?)]
+              @defproc[(flow-row-right [row flow-row?]) real?])]{Whether @racket[v] is a line; which row of its table a row is, or of its line outside
+one; the table it is in; and how far right it reaches.}
+@deftogether[(@defproc[(flow-row-places [flow text-flow?] [row flow-row?]) (listof flow-place?)]
+              @defproc[(flow-place-at [flow text-flow?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]) flow-place?]
+              @defproc[(flow-place-in [flow text-flow?] [row flow-row?] [x real?] [y real?]) flow-place?]
+              @defproc[(flow-place-beside [flow text-flow?] [place flow-place?] [x real?] [direction (or/c 'up 'down)]) (or/c #f flow-place?)])]{
+Where lines are: all of a row's, the one that shows a position, the one nearest a point in a row, and the one above or below another
+at @racket[x], which is @racket[#f] at the start and the end of the text.}
+@deftogether[(@defproc[(flow-place? [v any/c]) boolean?]
+              @defproc[(flow-place-row [place flow-place?]) flow-row?] @defproc[(flow-place-line [place flow-place?]) flow-line?]
+              @defproc[(flow-place-x [place flow-place?]) real?] @defproc[(flow-place-y [place flow-place?]) real?]
+              @defproc[(flow-place-cell [place flow-place?]) (or/c #f text-table-cell?)])]{A line, the row it is in, its place from the
+row's top left corner, and the cell it is in, @racket[#f] outside a table.}
+@deftogether[(@defproc[(flow-table-at [flow text-flow?] [pos exact-nonnegative-integer?]) (or/c #f text-table?)]
+              @defproc[(flow-cell-range [flow text-flow?] [pos exact-nonnegative-integer?]) (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
+              @defproc[(flow-stop [flow text-flow?] [pos exact-nonnegative-integer?] [direction (or/c 'back 'forward)]) exact-nonnegative-integer?])]{The
+table at a position, where the text of the cell there starts and ends, and the nearest position in a direction where a caret can stand: the
+line breaks that end a table's rows and the table are no such place.}
+@deftogether[(@defproc[(flow-row-cells [row flow-row?]) (listof flow-cell?)]
+              @defstruct*[flow-cell ([cell text-table-cell?] [bounds rect?])])]{The cells in a row, each with its part of the row, from the row's
+top left corner. A cell merged over several rows is in each of them.}
+@defproc[(draw-flow-cells! [g gfx?] [flow text-flow?] [row flow-row?] [x real?] [y real?] [#:line line (or/c #f color/c)]
+                           [#:over over (-> text-table-cell? rect? any) void]) void?]{Draws the grounds of a table's row, with its top left corner at
+@racket[x], @racket[y], then what @racket[over] draws in each cell, such as a selection, and then the lines round the cells. The letters are drawn
+a line at a time, with @racket[draw-flow-row!].}
 @deftogether[(@defproc[(flow-row-shown [row flow-row?]) (listof flow-shown?)]
               @defstruct*[flow-shown ([content (or/c string? inline-image? inline-view?)] [from exact-nonnegative-integer?]
                                       [to exact-nonnegative-integer?] [bounds rect?])])]{What a row shows that is not in
