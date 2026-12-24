@@ -72,7 +72,6 @@
                   (at 1000)
                   (define bar (element-absolute-bounds (part el '(usual busy))))
                   (expect "the bar" (for/and ([d (in-list (at 1016))]) (equal? (rect-intersect d bar) d)) #t)
-                  (root-close! (headless-root hl)))))
-        #:gaps (list (gap 274 "The system's reduced motion setting, followed") (gap 275 "A list's selection mark and wheel, which change at once"))))
+                  (root-close! (headless-root hl)))))))
 
 (define motion-pages (list motion-page))

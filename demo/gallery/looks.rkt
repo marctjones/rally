@@ -151,9 +151,7 @@
                   (focus-on! hl (part el 'strength)) (headless-key! hl 'home)
                   (expect "one colour, the ground's" (length (remove-duplicates (row-of))) 1)
                   (headless-key! hl 'end)
-                  (expect "the label" (> (length (remove-duplicates (row-of))) 1) #t))))
-        #:gaps (list (gap 262 "Blur of what is behind")
-                     (gap 263 "Rotated and scaled elements"))))
+                  (expect "the label" (> (length (remove-duplicates (row-of))) 1) #t))))))
 
 ;; ---- right to left ----------------------------------------------------------------------------------
 

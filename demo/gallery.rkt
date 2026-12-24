@@ -15,7 +15,6 @@
 (provide
  (contract-out
   [gallery-pages (listof page?)]
-  [general-gaps (listof gap?)]
   [all-gaps (-> (listof page?) (listof gap?))]
   [make-gallery (->* () (#:pages (listof page?)) gallery?)]
   [gallery? (-> any/c boolean?)]
@@ -34,13 +33,8 @@
 
 (define gallery-pages (append data-pages form-pages value-pages part-pages kit-pages kit-bar-pages kit-pages-pages kit-list-pages kit-picker-pages kit-number-pages kit-waiting-pages kit-console-pages kit-history-pages menu-pages panel-pages text-pages text-overlay-pages paragraph-pages rich-text-pages cell-pages undo-pages drag-pages look-pages motion-pages described-pages live-pages))
 
-;; What is missing that belongs to no one page. tools/gallery-gaps.rkt compares these and the pages' with the issues.
-(define general-gaps
-  (list (gap 39 "The system's accent colour, followed as it changes") (gap 41 "The system's own fonts and text size")
-        (gap 64 "The pointer's shape on Linux, still to be tried") (gap 60 "Details of keys and pointers on Linux")
-        (gap 58 "Sharp text on Linux at scales such as 125%")))
-;; The general ones and the pages', each issue once.
-(define (all-gaps pages) (remove-duplicates (append general-gaps (append-map page-gaps pages)) #:key gap-issue))
+;; What the pages list as missing, each issue once. tools/gallery-gaps.rkt compares it with the issues.
+(define (all-gaps pages) (remove-duplicates (append-map page-gaps pages) #:key gap-issue))
 
 ;; what the gallery needs of the window it is in
 (struct place (root frame! soon appearance))

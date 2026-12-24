@@ -23,6 +23,10 @@
   (define more (submenu "&More" (submenu "&Size" sizes) (action 'about-note "&About" #:run (did "About"))))
   (define entries (list cut copy paste menu-separator show-grid more))
   (define open? (signal #f))
+  ;; Drawn on every system. While the page shows, F10 and Alt go to this bar and not to the window's.
+  (define barred
+    (menu-bar-frame (column #:padding 8 #:min-width 420 (text-field "" #:name "Note" #:placeholder "A note under a menu bar of its own"))
+                    #:os 'windows #:bar (menu-bar (bar-menu "&Note" cut copy paste) (bar-menu "&Size" sizes))))
     (column #:gap 12 #:padding 4 #:grow 1 #:align 'start
             (row #:gap 8 #:align 'center
                  (button "Menu" #:key 'opener #:action (lambda () (signal-set! open? #t)) #:expanded? open?
@@ -31,7 +35,14 @@
                  (text "Last command:") (text last-run #:key 'last))
             (column #:key 'area #:padding 16 #:min-width 420 #:min-height 120 #:context-menu entries
                     (text "Click here with the right button, or hold Control and click." #:style-class 'secondary)
-                    (text (signal-map (lambda (g s) (format "Grid ~a, size ~a" (if g "on" "off") s)) grid? size) #:key 'state))))
+                    (text (signal-map (lambda (g s) (format "Grid ~a, size ~a" (if g "on" "off") s)) grid? size) #:key 'state))
+            barred))
+
+(define (strip-in el) (findf menu-strip? (element-descendants el)))
+;; The middle of title i of a drawn bar, in the window.
+(define (title-middle s i)
+  (define b (element-absolute-bounds s)) (define t (menu-strip-title-rect s i))
+  (values (+ (rect-x b) (rect-x t) (/ (rect-w t) 2)) (+ (rect-y b) (rect-y t) (/ (rect-h t) 2))))
 
 (define (right-click! hl el) (define-values (x y) (middle el)) (headless-right-click! hl x y) (headless-frame! hl))
 ;; A window with a drawn menu bar, as on Windows and Linux: the bar is of the window, not of a page. ran is a box.
@@ -42,10 +53,10 @@
                                             #:bar (menu-bar (bar-menu "&Edit" (cmd "Cu&t") (cmd "&Copy")) (bar-menu "&View" (cmd "&Grid"))))
                             #:width 400 #:height 300 #:theme light-theme))
   (focus-on! hl field)
-  (values hl (findf menu-strip? (element-descendants (root-element (headless-root hl)))) field))
+  (values hl (strip-in (root-element (headless-root hl))) field))
 
 (define menus
-  (page 'menus "Menus" #:icon 'more-horizontal #:about "A menu under a button and a context menu, with submenus inside submenus. The application's own are in its menu bar."
+  (page 'menus "Menus" #:icon 'more-horizontal #:about "A menu under a button and a context menu, with submenus inside submenus, and a menu bar inside the page. The application's own are in its menu bar."
         #:view menus-view
         #:exercise (exercise "Move the highlight in an open menu"
                              (lambda (el r)
@@ -84,13 +95,19 @@
          (check "a click on a drawn bar, as on Windows and Linux, opens its menu, and moving along opens the next"
                 (lambda (_hl _el)
                   (define-values (hl s _) (barred-window (box #f)))
-                  (define b (element-absolute-bounds s))
-                  (define (title i) (define t (menu-strip-title-rect s i))
-                    (values (+ (rect-x b) (rect-x t) (/ (rect-w t) 2)) (+ (rect-y b) (rect-y t) (/ (rect-h t) 2))))
-                  (define-values (x0 y0) (title 0)) (define-values (x1 y1) (title 1))
+                  (define-values (x0 y0) (title-middle s 0)) (define-values (x1 y1) (title-middle s 1))
                   (headless-click! hl x0 y0) (expect "Edit" (menu-strip-open-index s) 0)
                   (headless-move! hl x1 y1) (expect "View" (menu-strip-open-index s) 1)
                   (headless-key! hl 'escape) (expect "closed" (menu-strip-open-menu s) #f)))
+         (check "a menu bar inside the page opens its menus, and the next one as the pointer moves along"
+                (lambda (hl el)
+                  (define s (strip-in el))
+                  (define-values (x0 y0) (title-middle s 0)) (define-values (x1 y1) (title-middle s 1))
+                  (headless-click! hl x0 y0) (expect "Note" (menu-strip-open-index s) 0)
+                  (headless-move! hl x1 y1) (expect "Size" (menu-strip-open-index s) 1)
+                  (headless-key! hl 'home) (headless-key! hl 'enter)
+                  (expect "ran" (said el 'last) "Small")
+                  (expect "closed" (menu-strip-open-menu s) #f)))
          (check "F10 goes to a drawn bar, and a menu's letter runs a command"
                 (lambda (_hl _el)
                   (define ran (box #f))
@@ -99,10 +116,7 @@
                   (expect "on the bar" (menu-strip-active-index s) 0)
                   (type! hl "e") (type! hl "c")
                   (expect "ran" (unbox ran) "&Copy")
-                  (expect "the focus is back" (root-focused (headless-root hl)) field))))
-        #:gaps (list (gap 194 "On Windows the menu bar shows submenus flat")
-                     (gap 84 "Letters to press are not underlined while Alt is held")
-                     (gap 87 "A drawn menu bar with the measures of Windows 11 and GNOME"))))
+                  (expect "the focus is back" (root-focused (headless-root hl)) field))))))
 
 ;; ---- popups -----------------------------------------------------------------------------------------
 
@@ -221,8 +235,6 @@
                   (headless-move! hl x y) (headless-tick! hl 700)
                   (expect "there" (length (overlay-rects hl)) 1)
                   (headless-click! hl x y)
-                  (expect "gone" (overlay-rects hl) '()))))
-        #:gaps (list (gap 253 "Popups that reach outside the window")
-                     (gap 67 "What is open keeps its size when the window moves to a screen of another scale"))))
+                  (expect "gone" (overlay-rects hl) '()))))))
 
 (define menu-pages (list menus popups))

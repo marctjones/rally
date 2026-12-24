@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of arrangement: the layout panels, and the dock.
 (require racket/contract/base racket/list
-         "page.rkt" "../../main.rkt" (only-in "../../test.rkt" element-theme headless-down! headless-frame! headless-key! headless-move! headless-up! root-focus!) "../../draw.rkt" "../../element.rkt")
+         "page.rkt" "../../main.rkt" (only-in "../../test.rkt" element-theme headless-down! headless-frame! headless-key! headless-move! headless-up! root-focus!) (only-in "../../elements/dock.rkt" dock-more-buttons) "../../draw.rkt" "../../element.rkt")
 (provide (contract-out [panel-pages (listof page?)]))
 
 ;; ---- layout -----------------------------------------------------------------------------------------
@@ -82,7 +82,15 @@
   (dock-layout (dock-split 'horizontal (list (dock-tabs '(letter plan)) (dock-tabs '(notes))) '(2 1))
                (dock-side 'start (dock-tabs '(files)) #:size 150)
                (dock-side 'bottom (dock-tabs '(messages search)) #:size 110)))
-(define titles (hasheq 'letter "Letter" 'plan "Plan" 'notes "Notes" 'files "Files" 'messages "Messages" 'search "Search"))
+;; More than a strip has room for, so that it gets a button with a menu of all its tabs.
+(define chapters (for/list ([i (in-range 1 21)]) (string->symbol (format "chapter-~a" i))))
+(define (with-chapters l)
+  (for/fold ([l l]) ([id (in-list chapters)])
+    (dock-insert l id (or (dock-first-group l 'center) '(center)))))     ; the centre has no group once all its tabs are closed
+(define titles
+  (for/fold ([h (hasheq 'letter "Letter" 'plan "Plan" 'notes "Notes" 'files "Files" 'messages "Messages" 'search "Search")])
+            ([id (in-list chapters)] [i (in-naturals 1)])
+    (hash-set h id (format "Chapter ~a" i))))
 (define icons (hasheq 'letter 'document 'plan 'edit 'notes 'document 'files 'folder 'messages 'info 'search 'search))
 
 (define (dock-view)
@@ -97,11 +105,14 @@
   (column #:gap 6 #:grow 1
           (row #:gap 8 #:align 'center
                (button "Start again" #:key 'reset #:action (lambda () (with-transaction (signal-set! now first-layout) (signal-set! status "As it was"))))
+               (button "Open 20 more" #:key 'more
+                       #:action (lambda () (with-transaction (signal-update! now with-chapters)
+                                                             (signal-set! status "The button at the end of the strip has them all."))))
                (text status #:key 'status))
           (dock #:key 'dock #:grow 1 #:layout now
                 #:pane (lambda (id) (column #:padding 8 #:gap 6 (text (format "This is ~a." (hash-ref titles id)))
                                             (text-field "" #:key (list id 'field) #:name (hash-ref titles id) #:placeholder "Kept wherever the panel goes")))
-                #:tab (lambda (id) (dock-tab (hash-ref titles id) #:icon (hash-ref icons id)))
+                #:tab (lambda (id) (dock-tab (hash-ref titles id) #:icon (hash-ref icons id 'document)))
                 #:on-edit (lambda (e) (with-transaction (signal-update! now (lambda (l) (dock-apply l e))) (signal-set! status (told e)))))))
 
 (define (drag! hl el x y)
@@ -154,8 +165,17 @@
                   (define files (width 'files))
                   (focus-on! hl (car (dock-dividers d))) (headless-key! hl 'right)
                   (expect "wider" (width 'files) (+ files 10))
-                  (expect "the same in all" (near? (+ (width 'files) (width 'letter) (width 'notes)) before) #t))))
-        #:gaps (list (gap 159 "A menu of the tabs that do not fit") (gap 160 "Dragging a tab to a side that has no panel yet")
+                  (expect "the same in all" (near? (+ (width 'files) (width 'letter) (width 'notes)) before) #t)))
+         (check "a strip with no room for its tabs has a button, whose menu shows any of them"
+                (lambda (hl el)
+                  (define d (part el 'dock))
+                  (expect "room for all" (dock-more-buttons d) '())
+                  (click! hl (part el 'more)) (headless-frame! hl)
+                  (expect "one crowded strip" (length (dock-more-buttons d)) 1)
+                  (click! hl (car (dock-more-buttons d))) (headless-frame! hl)
+                  (headless-key! hl 'home) (headless-key! hl 'enter) (headless-frame! hl)
+                  (expect "said" (said el 'status) "Showed Letter"))))
+        #:gaps (list (gap 160 "Dragging a tab to a side that has no panel yet")
                      (gap 158 "A tab cannot be closed by a screen reader"))))
 
 (define panel-pages (list layout docking))
