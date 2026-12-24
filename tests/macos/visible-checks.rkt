@@ -1,5 +1,5 @@
 #lang racket/base
-;; What shows on the screen whatever RALLY_HIDDEN says, apart from cocoa-host-checks.rkt, and run only with
+;; What shows on the screen whatever RALLY_HIDDEN says, apart from the other checks, and run only with
 ;; RALLY_ON_SCREEN=1: a native menu, whose window AppKit makes, a window that fills the screen for a moment, and one open
 ;; panel, which another process of the system's makes (#309). The panel is in a new folder with one file, so it shows none of the person's.
 (require "../temp.rkt" rackunit racket/file ffi/unsafe ffi/unsafe/objc
