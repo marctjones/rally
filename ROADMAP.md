@@ -48,9 +48,11 @@ A program sees new module paths, less memory and a faster start, and no other ch
    library (#428).
 7. **Text without a window:** `rally/text` gains decorations and plain edits (#475), before the paths
    that programs take them from today move.
-8. **Saving:** a saved file and its recovery copy survive a power cut (#442), a program with no window can keep recovery
+8. **A grid's cell can open another text for editing than the one it shows** (#481). Rally offers the hook; what the
+   two texts are is the program's.
+9. **Saving:** a saved file and its recovery copy survive a power cut (#442), a program with no window can keep recovery
    copies (#415), and the tests that are missing there (#453).
-9. **Fixes and housekeeping:** long undo steps (#427), a value posted to a signal before the host starts (#473), a selected row under a grey accent (#421), a cut focus ring (#423),
+10. **Fixes and housekeeping:** long undo steps (#427), a value posted to a signal before the host starts (#473), a selected row under a grey accent (#421), a cut focus ring (#423),
    on macOS a
    method that AppKit can call while Racket is in a blocking call (#476), one spelling of "several rows can be chosen" (part of #299), and the release's own tools (#460).
 
@@ -107,7 +109,8 @@ The largest and riskiest structural work, which is why it stands alone.
 3. **The text view split,** so that painting and hit testing work on placed lines (#468).
 4. **One editing core** for the text field and the text view (#469).
 5. **A table index kept through changes** (#439), and one row viewport under list and grid (#470).
-6. **Numbered lists, and tables in a text read from the right** (#435).
+6. **Numbered lists, and tables in a text read from the right** (#435); for one paragraph, line spacing, borders and tab
+   stops, and indents that follow the zoom (#477); frozen columns in a grid (#478).
 
 ## 0.18: documents in pages
 
