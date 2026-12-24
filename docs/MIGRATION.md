@@ -2,6 +2,14 @@
 
 - A list of which several rows can be chosen has the state `'multiselectable`, as a grid has, and no longer `'multi-selectable` (#299). A test with
   `rally/test`, or a client of the door, that looks for the old spelling looks for this one.
+- A copy of unsaved work that does not say whose it is, is offered as one of an untitled document (#442). It was deleted after a day.
+- `rally/text` has new names (#475): the decorations that `rally/editor` has, such as `decoration-mark` and `decoration-set`, and `edit`, `edit?`,
+  `edit-start`, `edit-end`, `edit-text`, `apply-edits`, `normalize-edits` and `map-position`. `rally` has `grid-source-cell-edit-text` (#481). A module that
+  defines one of its own is not affected; one that requires it from elsewhere too leaves out one of the two.
+- `word-completions` no longer offers the end of a word that has a letter such as é or 中 in front of it, as "printer" for "éprinter" (#447).
+- `rally/platform/disk` and `rally/platform/recovery` are new modules of `rally-platform` (#442, #415).
+
+The native libraries are those of 0.11. A working copy that has built its own keeps them.
 
 # From 0.10 to 0.11
 

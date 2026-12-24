@@ -7,27 +7,67 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 On `develop`, for the next version.
 
-- A value that another thread posts to a signal before Rally's first window is set when the window opens, and no longer waits for the
-  next post (#473).
-- A document, the copy of its unsaved work and the settings are on the disk before they take the old file's place, so a power cut no longer leaves an
-  empty file. A copy of unsaved work that does not say whose it is, is offered as an untitled document, where it was deleted after a day (#442).
-- `rally/platform/recovery` keeps and finds copies of unsaved work in a program with no window, as many as it wants, and `rally/platform/disk` writes
-  files that are whole after a power cut (#415, #442).
-- For those who work on Rally: `tools/component-bench.rkt` says what each control costs in elements, memory and time and which functions take it,
-  and a test holds what does not depend on the machine to the figures saved (#429).
-- A grid's cell can be edited from another text than the one it shows: `#:cell-edit-text` of `grid-source` and `items-grid-source` (#481).
-- `rally/text` has the decorations, which only `rally/editor` had, and edits of a plain string: `edit`, `normalize-edits`, `apply-edits` and
+## 0.12, beta (24 December 2026)
+
+Dependable: saved work survives a power cut, known faults are gone, and the tests can be trusted. A program written for 0.11 has to
+change nothing, unless it looks for the old spelling of one state: [MIGRATION.md](docs/MIGRATION.md) has it. The libraries that Rally loads are those of 0.11.
+
+**No lost work**
+
+- **A document, the copy of its unsaved work and the settings are on the disk** before they take the old file's place, so a power cut no
+  longer leaves an empty file (#442). A copy of unsaved work that does not say whose it is, is offered as an untitled document, where it was deleted after a day.
+- **A program with no window** can keep and find copies of unsaved work, as many as it wants, with `rally/platform/recovery`, and write files
+  that are whole after a power cut with `rally/platform/disk` (#415, #442).
+- **A value that another thread posts to a signal** before Rally's first window is set when the window opens, and no longer waits for the next post (#473).
+
+**What is new**
+
+- **A grid's cell can be edited from another text** than the one it shows: `#:cell-edit-text` of `grid-source` and `items-grid-source` (#481).
+- **`rally/text`** has the decorations, which only `rally/editor` had, and edits of a plain string: `edit`, `normalize-edits`, `apply-edits` and
   `map-position` (#475).
-- Word completion in a long text (`word-completions`) reads the text after each letter without copying it (#447). It no longer offers the end of a
-  word that has a letter such as é or 中 in front of it, as "printer" for "éprinter", and a letter written with a separate accent no longer ends a word.
+- **Word completion** in a long text (`word-completions`) reads the text after each letter without copying it (#447).
+
+**What is fixed**
+
 - macOS: the answer of an open or save panel or an alert could run while Racket had given up the thread, which printed "non-async in callback
   during blocking" and could have harmed memory in a program with places (#476).
+- Word completion no longer offers the end of a word that has a letter such as é or 中 in front of it, as "printer" for "éprinter", and a letter
+  written with a separate accent no longer ends a word (#447).
 - With a grey accent in light mode, what is selected has a darker ground, so that it is told from a row under the pointer (#421).
 - The focus ring round the first or the last row of a choice's open list is whole (#423).
 - A screen reader on Linux and Windows is told of a list of which several rows can be chosen, as it was of a grid. The state has one
   spelling now, `'multiselectable` (part of #299).
 - The web manual can be made again: a section of `rally` and the manual of `rally/text` got the same file name, which stopped it (#387, #413).
+
+**For those who work on Rally**
+
+- Several documents in a window, recovery and settings have tests (#453), tests that no run started are run (#451), and rounds of tests depend less on
+  the machine's load and on other working copies (#452, #408).
+- `tools/component-bench.rkt` says what each control costs in elements, memory and time and which functions take it, and a test holds what does
+  not depend on the machine to the figures saved (#429).
 - This file is new. It holds the release notes, which were in `docs/RELEASES.md`.
+
+**Known faults**
+
+- Where two sources change the same text, such as two people or a person and a program, undoing the steps of both can lose a property, such as
+  bold (#426). The text itself is right.
+- A settings file that cannot be read, such as one that an earlier version left cut off, counts as empty, and the next setting that changes
+  replaces it with that setting alone.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.12"`. To go to it from 0.11:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.12"`. The libraries are those of
+[rally-native-0.11](https://github.com/marctjones/rally/releases/tag/rally-native-0.11).
+
+What is run on the commit before it is tagged:
+
+- **macOS** (Apple silicon): the test suite without a window on a Mac. On GitHub's Mac the suite again, with the checks in real windows, and
+  `rally-platform`'s and a bundled application's.
+- **Linux** and **Windows** (x86_64, on GitHub): the test suite, `rally-platform`'s, and the checks in real windows; on Windows also an
+  application with its installer.
+
+Not tried: a real power cut, what waiting for the disk adds to a save, how long word completion holds up typing in a long text, and what a screen
+reader says aloud. The real clipboard with other programs, Windows on ARM and a real graphics card on Windows or Linux
+were not tried either, as in 0.11.
 
 ## 0.11, beta (24 December 2026)
 
