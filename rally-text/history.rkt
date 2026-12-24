@@ -628,10 +628,12 @@
                   keep-redo?)])]))
 
 ;; The change y of v as change-apply gives changes, without what a composed one may carry of the changes it is made of.
-(define (plain y v)
+(define (plain y v) (let-values ([(y* _back) (both-ways y v)]) y*))
+;; y so, and the change that takes it back.
+(define (both-ways y v)
   (define-values (after back) (change-apply y v))
   (define-values (_v y*) (change-apply back after))
-  y*)
+  (values y* back))
 
 ;; h, or #f, with the change c of v added to the current step; #f when it cannot be.
 (define (join h c v label sa time relies-on)
@@ -639,10 +641,10 @@
   (define changes (and n (change-compose (hnode-changes n) c)))
   (define-values (after back) (if changes (change-apply c v) (values #f #f)))
   (define joined (and back (change-compose back (hnode-inverse n) c)))
-  (define inverse (and joined (plain joined after)))
+  (define-values (inverse forth) (if joined (both-ways joined after) (values #f #f)))
   (and inverse
        (put-node h (history-current h)
-                 (struct-copy hnode n [changes changes] [inverse inverse] [sel-after sa] [time time]
+                 (struct-copy hnode n [changes (change-completed changes forth)] [inverse inverse] [sel-after sa] [time time]
                               [label (or label (hnode-label n))]
                               [relies-on (remove-duplicates (append (hnode-relies-on n) relies-on))]))))
 

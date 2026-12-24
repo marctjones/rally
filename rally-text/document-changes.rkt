@@ -25,6 +25,7 @@
 
 (struct dchange (text steps stages sets?)     ; sets?: whether it, or a stage of it, sets or removes a property
   #:transparent
+  #:property prop:completed (lambda (c exact) (complete c exact))
   #:methods gen:change
   [(define (change-apply c d) (apply-change c d))
    (define (change-rebase a b [back #f]) (rebase a b back))
@@ -186,6 +187,17 @@
      (if (and undone (not (alike? a b)))
          (dchange text left (cons (stages-of a) (stages-of b)) (or (dchange-sets? a) (dchange-sets? b)))
          (plain-change text left))]))
+;; c, a composed change, with what `exact`, the change between the same two values, says and c does not. Text that went in at an edge
+;; which an earlier one of the changes had made may stand inside a range as that was before them all: c then does not say that the
+;; text is without that property (rally #425). What c says stays also where the value has it anyway, so that it stands when another's
+;; step below it is undone.
+(define (complete c exact)
+  (define missing (without (dchange-steps exact) (dchange-steps c)))
+  (define same-text? (equal? (dchange-text c) (dchange-text exact)))
+  (if (and same-text? (null? missing))
+      c
+      ;; the steps of both are of the text after them, and true of it
+      (plain-change (dchange-text (if same-text? c exact)) (joined (tidy (append (dchange-steps exact) (dchange-steps c)))))))
 ;; By the text; and by the properties, when c sets one only on what the earlier change put in, or one that the earlier
 ;; change set there.
 (define (depends? c back)
