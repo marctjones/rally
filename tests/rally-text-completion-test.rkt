@@ -28,6 +28,32 @@
   (check-false (word-completions (make-editor-state "zz") 2) "nothing goes on from it")
   (check-equal? (completions-choices (word-completions d 22 #:most 1)) '("price")))
 
+;; Small chunks put their edges inside words and characters. The oracle is the search over the whole text that this was before.
+(test-case "the words are those of the whole text, wherever its chunks end (#447)"
+  (define in-word "(?:\\p{L}|\\p{N}|[_'])")
+  (define (expected s start)
+    (sort (remove-duplicates (regexp-match* (pregexp (string-append "(?<!" in-word ")" (regexp-quote start) in-word "+")) s)) string<?))
+  (define pieces '("pr" "price" "printer" "\u00E9t\u00E9" "\u00E9" "t" "xpr" "don't" "\u4E2D\u6587" "\U1F600" " " " " "\n" "-" "_" "9"))
+  (random-seed 447)
+  (for ([round (in-range 200)])
+    (define s (apply string-append (for/list ([_ (in-range 60)]) (list-ref pieces (random (length pieces))))))
+    (for ([start (in-list '("pr" "\u00E9t" "don" "\u4E2D"))])
+      (define whole (string-append s " " start))
+      (define d (parameterize ([rope-chunk-max 16]) (make-editor-state whole)))
+      (define c (word-completions d (string-length whole) #:least 1 #:most 1000))
+      (check-equal? (if c (completions-choices c) '()) (expected whole start) (format "~s in ~s" start whole)))))
+
+(test-case "what it allocates does not grow with the text, but with the words it finds (#447)"
+  (define n 200000)
+  (define s (string-append (apply string-append (for/list ([_ (in-range (quotient n 10))]) "some lines\n")) "price pr"))
+  (define d (make-editor-state s))
+  (define (allocated)
+    (define before (current-memory-use 'cumulative))
+    (check-equal? (completions-choices (word-completions d (string-length s))) '("price"))
+    (- (current-memory-use 'cumulative) before))
+  (allocated)
+  (check-true (< (allocated) (string-length s)) "less than a byte for each character: one copy as a string has four"))
+
 (test-case "typing a word opens the list at the caret, and typing on narrows it"
   (define el (view)) (define hl (show el))
   (at-end! hl el)

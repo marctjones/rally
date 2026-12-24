@@ -18,7 +18,8 @@ not asked while an input method composes, nor with a selection.
 
 The procedure runs on a thread of its own, so it may take its time: read a file, or ask another process. When the
 person types on, or the caret moves, the question that is out is cancelled, as @racket[task-view] cancels its work, and
-its answer never shows. Since it runs beside the interface it must not touch the view; the document it is given is an
+its answer never shows. In a long text it is still asked after each letter, so one that copies the whole text, as
+@racket[editor-state-string] does, keeps the garbage collector busy: read the part that is needed, with @racket[rope-ref-string]. Since it runs beside the interface it must not touch the view; the document it is given is an
 immutable value.
 
 While the list is open the keyboard focus and the input method stay with the text. Up, Down, Page Up and Page Down move

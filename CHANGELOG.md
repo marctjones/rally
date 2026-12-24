@@ -13,6 +13,8 @@ On `develop`, for the next version.
   empty file. A copy of unsaved work that does not say whose it is, is offered as an untitled document, where it was deleted after a day (#442).
 - `rally/platform/recovery` keeps and finds copies of unsaved work in a program with no window, as many as it wants, and `rally/platform/disk` writes
   files that are whole after a power cut (#415, #442).
+- Word completion in a long text (`word-completions`) no longer copies the whole text after each letter, which had the garbage collector stop
+  the window every few seconds (#447). A letter written with a separate accent no longer ends a word there.
 - macOS: the answer of an open or save panel or an alert could run while Racket had given up the thread, which printed "non-async in callback
   during blocking" and could have harmed memory in a program with places (#476).
 - With a grey accent in light mode, what is selected has a darker ground, so that it is told from a row under the pointer (#421).

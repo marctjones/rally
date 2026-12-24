@@ -24,7 +24,7 @@
          rope->string rope->bytes rope-ref-string rope-char-ref
          rope-replace rope-insert rope-delete rope-append
          rope-offset->line rope-line->offset rope-line-end rope-line-string rope-lines-in
-         rope-offset->byte rope-chunks rope-shared-ends
+         rope-offset->byte rope-chunks rope-for-each-chunk rope-shared-ends
          rope-chunk-max rope-chunk-min
          ;; for tests and benchmarks
          rope-depth rope-leaf-count rope-invariant-errors)
@@ -278,6 +278,13 @@
   (define out (open-output-bytes))
   (for-each-slice t 0 (rope-length t) (lambda (bs a b) (write-bytes bs out a b)))
   (get-output-bytes out #t))
+
+;; Calls (f bs) with each chunk's own bytes, in order: no copy, so f must not change them, and they stay in this package
+;; and Rally (main.rkt leaves the name out). A chunk splits no character.
+(define (rope-for-each-chunk t f)
+  (let walk ([n (rope-root t)])
+    (cond [(leaf? n) (f (leaf-bs n))]
+          [else (walk (node-left n)) (walk (node-right n))])))
 
 ;; The chunks' bytes in order (fresh copies), for a writer or a renderer that wants them.
 (define (rope-chunks t)

@@ -156,6 +156,7 @@
   ("text-decoration.rkt" "^styled-text-source$" rally/editor may-change)                                       ; styled text (#380): new
   ("text-decoration.rkt" "^(paragraph-source|line-look-indent-(start|end))$" rally/editor may-change)          ; rich text (#363): new
   ("text-lib.rkt" "decoration" rally/editor settled)                                                           ; what a view shows of a text: a program with no window has none
+  ("text-lib.rkt" "^rope-for-each-chunk$" internal)                                                            ; a text's own bytes, not a copy (#447)
   ("rally-text/rich-text.rkt" "^(fit-styled-text|text->table|styled-text-table[?])$" internal)                 ; how the view fits what is pasted
   ("text-lib.rkt" "^((state-)?styled-text.*|(html|rtf)->styled-text)$" rally/text rally/editor may-change)
   ("text-view-state.rkt" "^styled-text->clip$" rally/editor may-change)
