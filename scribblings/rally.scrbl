@@ -3396,10 +3396,17 @@ is partly transparent may come back a little different.}
 
 Skia draws everything. Its library is a package of its own, already built, that installing Rally brings for your computer: macOS, Linux with glibc 2.35 or
 later, or Windows, each on Intel, AMD or ARM. One that @exec{cargo build --release} makes in Rally's folder
-@filepath{native/rally-skia} goes before it, and @envvar{RALLY_SKIA_LIB} can name one that is elsewhere. Without it Rally does not start, and the error says why.
+@filepath{native/rally-skia} goes before it, and @envvar{RALLY_SKIA_LIB} can name one that is elsewhere. Without it no window opens and nothing is drawn, and the error says why. A description (@racketmodname[rally/description]) needs none.
 
 On macOS Skia draws windows on the GPU when it can, and the log, at the level @racket['info], says so or why not. With the environment
 variable @envvar{RALLY_GPU} set to @tt{off} it draws on the processor. When a GPU stops working, windows go on in memory.
+
+@subsection{Memory}
+
+Rally sets how Racket collects garbage in a program that requires @racketmodname[rally]. The first collection waits until 256 MB
+have been allocated, which makes the start faster. A second after the first window has opened, when nobody is typing or using the pointer, everything is collected
+once, which takes about 50 ms, and what is empty goes back to the system. A program that turns the loop itself, with @racket[run-host-step!],
+does that with @racket[collect-garbage] when it has the time.
 
 @subsection[#:tag "font-values"]{Fonts as values}
 @declare-exporting[rally/draw]

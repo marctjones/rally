@@ -7,6 +7,12 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 On `develop`, for the next version.
 
+- A change to a long keyed list no longer takes time with the square of its rows: a row put first among 10,000 took 1.7 s in a column that the window cuts
+  short, and now takes 0.09 s, both on a busy Mac (#448).
+- A window at rest takes less memory: a small one 275 MB on macOS, where it took 328, and a form 276, where it took 328. What Racket kept empty for later goes back to the system a second after the
+  first window opens (#450). While a program starts it can hold up to 100 MB more than before.
+- A program starts with fewer garbage collections, and no longer loads the code of live reloading and what that needs of Racket's compiler (#431).
+- Skia is opened when something is first drawn or measured. `rally/describe`, and a module of descriptions, load where its library is missing (#428).
 - A value that another thread posts to a signal before Rally's first window is set when the window opens, and no longer waits for the
   next post (#473).
 - A document, the copy of its unsaved work and the settings are on the disk before they take the old file's place, so a power cut no longer leaves an
