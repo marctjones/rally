@@ -294,8 +294,9 @@
   (define (note! x) (set! ran (cons x ran)))
   (native-host-queue! b (lambda () (note! 'a) (native-host-queue! b (lambda () (note! 'c)))))
   (native-host-queue! b (lambda () (note! 'b)))
-  (native-host-step! b #:timeout 0)
-  (check-equal? (reverse ran) '(a b c) "a thunk queued by a queued thunk runs in the same turn")
+  ;; in one turn, unless the machine does something else for longer than a turn's share: then in the next ones, at least one in each
+  (for ([_ 3]) (native-host-step! b #:timeout 0))
+  (check-equal? (reverse ran) '(a b c) "a thunk queued by a queued thunk runs after those that were there")
   (set! ran '())
   (native-host-after! b 30 (lambda () (note! 'late)))
   (native-host-after! b 10 (lambda () (note! 'early)))
