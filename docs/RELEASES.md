@@ -2,6 +2,67 @@
 
 Rally is in beta: names and behaviour may change from one version to the next. The newest version is first.
 
+## 0.11, beta (24 December 2026)
+
+What an office program needs: rich text with tables, a grid with merged and styled cells, aligned paragraphs, and the text model for a
+program with no window. Rally needs new libraries, which an install or update brings. [MIGRATION.md](MIGRATION.md) has what a
+program written for 0.10 changes.
+
+**What can stop a program written for 0.10**
+
+- **A picture of more than 100 million pixels is not read** (#410). `current-picture-limit` sets another limit, or none, and `#:too-large` of
+  `read-picture` tells such a picture from a file that holds none. The clipboard and drags leave one out.
+- **`line-look`, `text-view-state` and `view-context` have more fields** (#363, #405). A program that matches on one of them, or makes a
+  `line-look` itself, adds them.
+- **New names** in `rally`, `rally/editor`, `rally/draw`, `rally/element`, `rally/test` and `rally/description` can meet those of another
+  module that a program requires. No public name is gone.
+- **The functions of a history check what they are given** (#413), so a wrong value raises where it is passed.
+- **The look differs** (#420): selected rows, quiet buttons, tabs, and on Windows menus, dialogs and the focus ring. Tests that compare pixels change.
+
+**What is new**
+
+- **Rich text with tables** (#363): paragraphs with attributes, and tables in the text itself, with merged cells, Tab from cell to cell and
+  whole cells selected. They are copied and pasted as HTML, RTF and text with tabs.
+- **Paragraphs** are aligned left, in the middle, right or justified, with space above, below and beside them (#405). Prefixes and indents
+  stand on the right in a line read from the right (#418).
+- **`rally/text`** (#413) is the text model for a program with no window: texts, changes, undo for any kind of data, rich text, HTML and RTF.
+- **Grids** (#105) have rows of different heights, styled cells and merged cells. How many cells a merged one covers is in its description, for
+  screen readers (#419).
+- **A text editor and a grid in views described as data** (#407), for an interface that code in another place sends. What a person types
+  shows at once, however late that code answers.
+- **Selected rows, buttons and tabs can be told for what they are** (#420), and the focus ring on Windows shows on any ground.
+- **Typing was measured on Windows and Linux** (#406), on GitHub's shared machines without a graphics card. The median from key to frame is under
+  16 ms in all nine scenarios: at most 11.8 ms on Windows and 7.4 on Linux. Single keys took longer. Typing in styled text slowed down with
+  each key on Linux and Windows, and no longer does; Windows was not measured again. [BENCHMARKS.md](BENCHMARKS.md) has the figures.
+
+**What is fixed**
+
+- Return or Tab could put an old completion over what was typed since (#424).
+- Redo of changes joined into one step could make typed text bold that was not (#425).
+
+**Known fault**: where two sources change the same text, such as two people or a person and a program, undoing the steps of both can lose a
+property, such as bold (#426). The text itself is right. One person's undo and redo are not affected.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.11"`. To go to it from 0.10:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.11"`. The libraries are those of
+[rally-native-0.11](https://github.com/marctjones/rally/releases/tag/rally-native-0.11). A working copy that has built its own builds it again:
+`cargo build --release --locked` in `native/rally-skia`.
+
+What is run on the commit before it is tagged:
+
+- **macOS** (Apple silicon): the test suite without a window on a Mac. On GitHub's Mac the suite again, with the checks in real windows, and
+  `rally-platform`'s and a bundled application's.
+- **Linux** and **Windows** (x86_64, on GitHub): the test suite, `rally-platform`'s, and the checks in real windows; on Windows also an
+  application with its installer.
+- **Installing** into an empty folder, with the manual, and updating from 0.10, on a Mac.
+
+The libraries were installed and loaded on GitHub before they were published, on macOS, Linux and Windows, each on x86_64 and ARM.
+
+Not tried: tables copied to and from other programs through the real clipboard, the size limit on a TIFF from a Mac's clipboard, the benchmarks
+of the tree and the grid, a shortcut of Shift with a digit or sign on a keyboard that is not a US one (#394), what a screen reader says aloud,
+Windows on ARM but for loading the libraries, a real graphics card on Windows or Linux, a double click on a file in Finder (the check asks the
+system to open it), and what the search's own thread costs a program that makes many small writes.
+
 ## 0.10, beta (23 December 2026)
 
 What programs built with Rally ran into: table headings, tabs that do not fit, menu bars, and small gaps in the public interface. Two
