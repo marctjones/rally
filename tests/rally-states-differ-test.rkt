@@ -4,7 +4,7 @@
 ;; long as its states stay apart.
 (require rackunit racket/list racket/math "pixels.rkt"
          "../gfx.rkt" "../picture.rkt" "../theme.rkt" "../style.rkt" "../theme/default.rkt" "../host/headless.rkt"
-         "../main.rkt")
+         "../main.rkt" "../editor.rkt")
 
 ;; ---- how different two pictures are ------------------------------------------------------------------
 
@@ -64,6 +64,21 @@
 (define ((an-icon [enabled? #t])) (row (icon-button 'save #:name "Save" #:enabled? enabled?)))
 (define ((a-choice [enabled? #t])) (row (choice names #:selection 0 #:enabled? enabled? #:name "Folder")))
 (define ((a-box checked?)) (checkbox "Wrap lines" #:checked? checked?))
+;; cells of a grid, as of a grid in a view described as data, which is the same element
+(define goods '(("Tea" "30") ("Coffee" "45")))
+(define ((a-grid selection))
+  (data-grid #:source (grid-source #:rows (lambda () 2) #:columns (lambda () 2) #:cell (lambda (r c) (list-ref (list-ref goods r) c)))
+             #:selection selection #:cell-bar? #f #:name "Goods" #:grow 1))
+;; and of a table in a text, where whole cells are selected from one into another
+(define table-shown #f)
+(define (a-table)
+  (define empty-text (text-document "" #:extensions (list (rich-text-extension))))
+  (define-values (change _selection) (insert-table (state-rich-text empty-text) 0 (table-text goods)))
+  (set! table-shown (text-view (apply-transaction empty-text (rich-text-transaction empty-text change)) #:name "Letter" #:grow 1))
+  table-shown)
+(define (first-row-selected _hl)
+  (define cells (text-table-row-cells (first (text-table-rows (text-table-at (state-rich-text (text-view-document table-shown)) 0)))))
+  (text-view-select! table-shown (text-table-cell-from (first cells)) (text-table-cell-to (second cells))))
 ;; a quiet button in a label's colour looks just like a label
 (define (as-label theme) (theme-refine theme 'button (element-style [#:class subtle foreground 'text])))
 
@@ -90,6 +105,9 @@
     (list "choice: pointer over" (shown (a-choice) (over 30 20)) (shown (a-choice)) under-the-pointer)
     (list "choice: disabled" (shown (a-choice #f)) (shown (a-choice)) at-a-glance)
     (list "check box: checked" (shown (a-box #t)) (shown (a-box #f)) at-a-glance)
+    (list "grid: a selected cell" (shown (a-grid (cell-selection 1 1))) (shown (a-grid #f)) at-a-glance)
+    (list "grid: selected cells" (shown (a-grid (grid-selection 0 0 1 1))) (shown (a-grid (cell-selection 0 0))) at-a-glance pixels-of-a-ground)
+    (list "table in a text: selected cells" (shown a-table first-row-selected) (shown a-table) at-a-glance)
     (list "tab: selected" (shown strip (clicked 110 22)) (shown strip) at-a-glance)
     (list "tab: pointer over" (shown strip (over 110 22)) (shown strip) under-the-pointer))
    (for*/list ([kind (in-list (list (cons "list" a-list) (cons "tree" a-tree)))]
