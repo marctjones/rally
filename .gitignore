@@ -5,3 +5,6 @@ native/rally-accesskit/target/
 native/rally-skia/target/
 tools/avalonia-bench/bin/
 tools/avalonia-bench/obj/
+tools/toolkits/avalonia/bin/
+tools/toolkits/avalonia/obj/
+tools/toolkits/swing/classes/
