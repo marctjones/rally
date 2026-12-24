@@ -21,4 +21,5 @@
   (check-equal? (map (lambda (p) (path->string (find-relative-path rally p))) (filter loaded? others)) '("text-lib.rkt" "text.rkt")))
 
 (test-case "nor a library that draws or opens windows"
-  (for ([m (in-list '(racket/draw racket/gui/base pict))]) (check-false (loaded? m) (format "~a" m))))
+  (for ([m (in-list '(racket/draw pict))]) (check-false (loaded? m) (format "~a" m)))
+  (parameterize ([current-namespace alone]) (check-false (module-declared? 'racket/gui/base #f))))
