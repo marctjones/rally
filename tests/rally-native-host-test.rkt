@@ -662,8 +662,10 @@
   (let loop ([n 0]) (if (sync/timeout 0 r) (loop (add1 n)) n)))
 (test-case "work on the loop's thread that lasts too long is reported, and waiting is not"
   (define-values (clock advance!) (make-test-clock))
-  (define-values (b ctl nw ok field pressed) (parameterize ([current-watchdog-clock clock]) (fixture)))
-  (parameterize ([current-watchdog-limit #f]) (drain! b))   ; what has begun under one limit is watched by it
+  (define-values (b ctl nw ok field pressed) (fixture))
+  ;; the loop's watchdog is made at its first turn, so that is where the clock has to be given; and what has begun under one limit is
+  ;; watched by it, so that turn has none
+  (parameterize ([current-watchdog-clock clock] [current-watchdog-limit #f]) (drain! b))
   (check-equal? (stuck-reports (lambda () (native-host-queue! b (lambda () (advance! 150))) (drain! b))) 1)
   (check-equal? (stuck-reports (lambda () (drain! b) (advance! 150))) 0 "nor is the program's own work between turns")
   (define (wait-for start) (native-host-queue! b (lambda () (native-host-wait b start))) (drain! b))
