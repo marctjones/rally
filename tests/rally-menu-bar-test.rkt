@@ -2,7 +2,7 @@
 ;; The drawn menu bar (rally #37): the strip Rally draws on Windows and Linux from set-menu-bar!'s
 ;; data, its menus in popups, the keyboard (Alt, F10, mnemonics, arrows), shortcuts in Mod terms,
 ;; updates in place, and its accessibility nodes. Headless.
-(require rackunit "pixels.rkt" racket/list racket/class racket/math (only-in "../color.rkt" parse-color rgba-red rgba-green rgba-blue) (only-in "../theme.rkt" theme-value) (only-in "../controls/base.rkt" element-look)
+(require rackunit "pixels.rkt" racket/list racket/class racket/math (only-in "../color.rkt" parse-color rgba-red rgba-green rgba-blue) (only-in "../theme.rkt" theme-refine) (only-in "../style.rkt" element-style)
          "../geom.rkt" "../private/element-author.rkt" "../layout.rkt" "../root.rkt" "../accessibility.rkt"
          "../menu-bar.rkt" "../controls/simple.rkt" "../controls/menu.rkt" "../elements/text-field.rkt"
          "../elements/menu-strip.rkt" "../theme/default.rkt" "../host/headless.rkt" (only-in "../private/display-list.rkt" element-display-list))
@@ -24,11 +24,11 @@
                       (menu-command "Wrap Lines" (did! 'wrap) #:checked? wrap?))))
 
 ;; A window: the frame over a text field that has the focus, as an editor would.
-(define (setup #:bar [mb (bar)])
+(define (setup #:bar [mb (bar)] #:theme [theme light-theme])
   (set! log '())
   (define field (text-field "body"))
   (define frame (menu-bar-frame (column #:padding 8 field) #:bar mb #:os 'unix))
-  (define hl (make-headless frame #:width 480 #:height 240 #:theme light-theme))
+  (define hl (make-headless frame #:width 480 #:height 240 #:theme theme))
   (define r (headless-root hl))
   (root-focus! r field)
   (headless-frame! hl)
@@ -305,8 +305,9 @@
   (check-equal? log '(save five)))
 
 (test-case "a title shows a focus ring for the keyboard, and none after a press (#325)"
-  (define-values (hl r frame s field) (setup))
-  (define ring (parse-color (theme-value light-theme (hash-ref (element-look s) 'focus))))
+  ;; a colour that nothing else has: on Windows the ring's own is that of the text
+  (define ring (parse-color "#ff00ff"))
+  (define-values (hl r frame s field) (setup #:theme (theme-refine light-theme 'menu-strip (element-style [focus ring focus-inner #f]))))
   (define (ring?)
     (define bm (headless-picture hl))
     (define a (element-absolute-bounds s)) (define k (/ (image-width bm) 480))
