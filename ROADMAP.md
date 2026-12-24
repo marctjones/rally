@@ -1,80 +1,126 @@
 # Roadmap
 
-What comes after 0.11, in order. Marc Jones chooses what each release holds; this order is of 24 December 2026.
-No release has a date. Rally is a beta and no 1.0 is planned, so a release can break a program written for the one before;
-[docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released is in [CHANGELOG.md](CHANGELOG.md).
+What comes after 0.11, in order. Marc Jones chooses what each release holds; this order is of 24 December 2026, after a
+review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
+break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
+is in [CHANGELOG.md](CHANGELOG.md).
 
 Each release is a [milestone](https://github.com/marctjones/rally/milestones) of the same name, which holds its issues.
-The numbers after 0.12 only go on with the count.
+The numbers only go on with the count.
 
-| Release | What it brings | Needs first |
+## The rules behind the order
+
+1. **Tests before moves, moves before features.** A release first runs and adds the tests that guard a part, then moves
+   code without changing behaviour, then builds the feature on small modules.
+2. **Moves ship alone.** The release that moves the most code changes no behaviour, so a fault found afterwards has one cause.
+3. **Each public name breaks once.** The paths change once, in 0.12. The invoker changes once, for both of its features.
+4. **What two releases read is built before the first of them.**
+5. **The riskiest structural work gets a release of its own:** the text layout, before pages.
+
+| Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.12](https://github.com/marctjones/rally/milestone/34) | Views from code a program did not write, and performance | 0.11 |
-| [0.13](https://github.com/marctjones/rally/milestone/35) | A prompt inside a running program, and tools for Claude Code | 0.12's way to end stuck code |
-| [0.14](https://github.com/marctjones/rally/milestone/36) | A sandbox, and scripting in packaged applications, with a security review | 0.13 |
-| [0.15](https://github.com/marctjones/rally/milestone/37) | Smaller parts that programs now build themselves | 0.14's sandbox, for pictures |
-| [0.16](https://github.com/marctjones/rally/milestone/38) | Documents in pages | A design, written beforehand |
-| [0.17](https://github.com/marctjones/rally/milestone/39) | The look and accessibility on each system | Nothing |
+| [0.12](https://github.com/marctjones/rally/milestone/34) | Groundwork and performance | Module paths, once |
+| [0.13](https://github.com/marctjones/rally/milestone/40) | Views from code a program did not write | The invoker, `element-owner` |
+| [0.14](https://github.com/marctjones/rally/milestone/35) | An accessibility tree that is cheap to read, then a prompt and Claude's tools | About 20 names of the developer tools move |
+| [0.15](https://github.com/marctjones/rally/milestone/36) | A sandbox, and scripting in packaged applications, with a security review | To be seen in the design |
+| [0.16](https://github.com/marctjones/rally/milestone/37) | Smaller parts that programs now build themselves | Little |
+| [0.17](https://github.com/marctjones/rally/milestone/41) | Text layout that remembers | `text-view-state`, with facades for one release |
+| [0.18](https://github.com/marctjones/rally/milestone/38) | Documents in pages | Additions |
+| [0.19](https://github.com/marctjones/rally/milestone/39) | The look and accessibility on each system | Some controls look different |
 
-## 0.12: views from code you did not write, and performance
+## 0.12: groundwork and performance
 
-Against mistakes in such code, not against attackers; those are 0.14's.
+A program sees new module paths, less memory and a faster start, and no other change in behaviour.
 
-In this order:
+1. **Run what exists**: 441 checks inside source files and 28 Rust tests that no test run starts.
+2. **Make the test rounds dependable** (#408).
+3. **Measure** where start time, memory, idle CPU and pauses go (#429).
+4. **A comparison of old and new code**, which shows that a move changed nothing.
+5. **Move code, and change nothing else:**
+   - real collections in one package, with internals under `private/` by layer
+   - `root.rkt` in modules behind the same facade
+   - the paint kit, the primitives and the controls as three layers
+   - one headless host over the real driver, and the driver's loop apart from its windows
+   - a state struct each for the list and the grid
+6. **Performance:** give back the graphics memory of windows nobody can see (#430), start faster (#431), load a view's
+   description without the drawing library (#428).
+7. **Saving:** a saved file and its recovery copy survive a power cut (#442), a program with no window can keep recovery
+   copies (#415), and the tests that are missing there.
+8. **Fixes and housekeeping:** long undo steps (#427), a selected row under a grey accent (#421), a cut focus ring (#423),
+   one spelling of "several rows can be chosen" (part of #299), and the release's own tools.
 
-1. **Measure** where start time, memory, idle CPU and pauses go (#429). Beside it, one design for the change to the invoker,
-   the procedure through which a program receives Rally's calls, since the two steps under 3 both change it.
-2. **Performance:** give back the graphics memory of windows nobody can see (#430), then start faster (#431).
-3. **Views from other code:** a view whose layout or paint is stuck can be ended (#412), and a view cannot reach the rest of
-   its window (#411).
-4. **Saving:** a saved file and its recovery copy survive a power cut (#442), and a program with no window can keep recovery
-   copies (#415). Both change the same file.
-5. **Fixes:** undo by two sources and long undo steps (#426, #427), compiling a view's description without Skia (#428), a
-   selected row under a grey accent (#421), a cut focus ring (#423), two tests (#408).
+Done when the tests pass on macOS, Linux and Windows, a fresh install and an update from 0.11 work, and the comparison
+reports no change for the moves.
 
-Done when the tests pass on macOS, Linux and Windows, a fresh install and an update from 0.11 work, and the gallery shows 3.
+## 0.13: views from code you did not write
 
-## 0.13: a prompt and Claude's tools
+Against mistakes in such code, not against attackers; those are 0.15's.
 
-All of it is #441. Nothing is built.
+1. **One design** for both features, with two open questions: how a stuck layout or paint is ended, and what the invoker is told.
+2. **Tests first:** every hook of an element type raises, and never returns.
+3. **The invoker is told whose code it calls**.
+4. **A view whose layout or paint is stuck can be ended** (#412), through one way to call every hook, in a frame that
+   loses nothing when a hook is ended.
+5. **A view cannot reach the rest of its window** (#411), on a boundary round its part of the tree.
+6. **Undo by two sources keeps properties** (#426), by giving property steps the identity that characters have.
 
-- **For the developer:** a prompt in the terminal inside the running program, under live reload. Claude Code can start the
-  program, read its windows and act in them, through the door (`rally/door`).
-- **For packaged applications:** a door that the application's user can open, and Claude's server connecting to it.
+Done when the gallery shows 4 and 5.
 
-## 0.14: a sandbox, and scripting in packaged applications
+## 0.14: a tree that is cheap to read, and Claude's tools
 
-- A child process in the system's sandbox, which cannot reach files, the network or the program's door beyond what it was
-  given (#414).
-- A scripting prompt for the users of packaged applications, with the commands their author chose (#443).
-- A review of the foreign calls and the Rust libraries, and size limits for text and files (#440).
-- A security review of the sandbox and the scripting prompt.
+1. **The accessibility tree is updated in parts** (#399), with the whole build kept as a check in tests.
+2. **One closed list of roles, states and actions**.
+3. **The door's operations as a table,** with events for a client that asks.
+4. **Developer tools in a module of their own**.
+5. **A prompt inside a running program, and tools for Claude Code,** also for packaged applications (#441).
 
-## 0.15: smaller parts that programs now build themselves
+## 0.15: a sandbox, and scripting in packaged applications
 
-- A general picker, of which the command palette is one use (#416).
-- A whole window read as one ordered text, with each control's range, and without passwords (#446).
-- Pictures from outside decoded in a process of their own, in 0.14's sandbox (#445).
-- Copying the selected rows of a list or grid (#409).
-- What a grid and an editor in a view described as data leave out (#434).
+1. **Before the review**: the AccessKit library's safety shell, contracts on the text modules, an inventory of
+   foreign calls, one event queue for the three hosts.
+2. A child process in the system's sandbox, which cannot reach files, the network or the program's door beyond what it
+   was given (#414).
+3. A scripting prompt for the users of packaged applications, with the commands their author chose (#443).
+4. A review of the foreign calls and the Rust libraries, and size limits for text and files (#440), and a security review
+   of the sandbox and the scripting prompt.
 
-## 0.16: documents in pages
+## 0.16: smaller parts that programs now build themselves
 
-- A paged view with headers, footers and footnotes (#436). It is the largest piece of work left and gets a design first.
-- Numbered lists, and tables in a text read from the right (#435).
-- Typing beside very long tables (#439).
+1. **The structure under them**.
+2. A general picker, of which the command palette is one use (#416).
+3. A whole window read as one ordered text, with each control's range, and without passwords (#446).
+4. Pictures from outside decoded in a process of their own, in 0.15's sandbox (#445).
+5. Copying the selected rows of a list or grid (#409).
+6. What a grid and an editor in a view described as data leave out (#434).
 
-## 0.17: the look and accessibility on each system
+## 0.17: text layout that remembers
 
-- The Mac's focus ring and control sizes (#437), and what is left of the design review of 0.10 (#438).
-- Less work for each frame while a screen reader is on (#399).
-- What screen readers are not told: that several rows can be chosen (#299), a column's sort direction (#287), a table's
-  attributes on macOS (#108), closing a tab (#158).
+The largest and riskiest structural work, which is why it stands alone.
+
+1. **Tests first:** an edit gives the same layout as starting afresh.
+2. **A persistent index of blocks and their heights**.
+3. **The text view split,** so that painting and hit testing work on placed lines.
+4. **One editing core** for the text field and the text view.
+5. **A table index kept through changes** (#439), and one row viewport under list and grid.
+6. **Numbered lists, and tables in a text read from the right** (#435).
+
+## 0.18: documents in pages
+
+A paged view with headers, footers and footnotes: a page model, and a document of several texts under one undo history
+(#436). Its design can be written during 0.16.
+
+## 0.19: the look and accessibility on each system
+
+1. **The structure under it**: sizes from the theme, what a host can do, one role table.
+2. The Mac's focus ring and control sizes (#437), and what is left of the design review of 0.10 (#438).
+3. What screen readers are not told: that several rows can be chosen (#299), a column's sort direction (#287), a table's
+   attributes on macOS (#108), closing a tab (#158).
 
 ## In no release
 
 - **Only if 0.12's measurements show a need:** not waiting for the GPU after each frame (#432).
-- **Not planned:** live reloading as a library for code with no view (#417), freezing the public names (#388).
+- **Not planned:** live reloading as a library for code with no view (#417), freezing the public names (#388) and what
+  comes before it.
 - **Needs a person or a real machine:** 0.11's new parts seen in a window, on Windows 11 and with a word processor (#433).
 - **One at a time, when work is nearby:** small gaps and ideas (#343).
 - Everything else that is open is in the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26),
