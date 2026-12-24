@@ -1,3 +1,11 @@
+# From 0.12 to 0.13
+
+Nothing has to change. Two things behave differently:
+
+- Racket collects no garbage until 256 MB have been allocated, and collects once when the first window is left alone (#431, #450). A program that turns the loop itself,
+  with `run-host-step!`, can call `collect-garbage` when it has the time.
+- A checkout of Rally that is compiled with `raco make main.rkt` needs `raco make skia/backend.rkt` too. `raco setup`, `raco pkg install` and `raco exe` compile it by themselves.
+
 # From 0.11 to 0.12
 
 - A list of which several rows can be chosen has the state `'multiselectable`, as a grid has, and no longer `'multi-selectable` (#299). A test with

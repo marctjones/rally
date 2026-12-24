@@ -7,6 +7,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 On `develop`, for the next version.
 
+## 0.13, beta (24 December 2026)
+
+Faster and lighter, where the measurements found the cost ([the figures](docs/BENCHMARKS.md)). A program written for 0.12 has to change nothing.
+
 - A change to a long keyed list no longer takes time with the square of its rows: a row put first among 10,000, in a column that the window cuts short, took
   600 ms and takes 32 (#448).
 - A Mac window is there sooner: a small one 416 ms after the launch, where it took 517, and a form with a list 432, where it took 526. Racket collects no garbage while
@@ -14,6 +18,9 @@ On `develop`, for the next version.
 - A window at rest takes less memory on macOS: the small one about 262 MB, where it took 318, and the form 294, where it took 350. What Racket kept empty for later goes back to the
   system a second after the first window opens (#450). While it starts, a program can hold up to 110 MB more than before for a moment.
 - Skia is opened when something is first drawn or measured. `rally/describe`, and a module of descriptions, load where its library is missing (#428).
+
+**Known limits.** The goal for a window at rest was 200 MB for the small one and 230 for the form, and for the small one's start 400 ms. None of the three was reached. About 190 MB
+is what Racket, its libraries and Rally's modules have in use, with no one large thing among it.
 
 ## 0.12, beta (24 December 2026)
 
