@@ -29,7 +29,7 @@
 (require racket/list racket/format racket/string racket/runtime-path racket/pretty
          "../main.rkt" "../element.rkt" "../editor.rkt" "../draw.rkt" (only-in "../description.rkt" column/data description-view text/data)
          "../host/headless.rkt" (only-in "../view.rkt" keyed-children!) (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar!))
-(provide control-names left-out measure-control saved-figures counted)
+(provide control-names left-out measure-control control-elements saved-figures saved-machine this-machine counted)
 (define-runtime-path page.rkt "../demo/gallery/page.rkt")
 (define-runtime-path gallery.rkt "../demo/gallery.rkt")
 (define-runtime-path editor.rkt "../demo/editor.rkt")
@@ -184,6 +184,11 @@
                               (made void 0)
                               (let-values ([(_making showing new bytes) (made void 0)]) (list showing new bytes)))))
 
+;; How many elements one copy is made of: the one figure that is the same on every machine, and quick to have.
+(define (control-elements name)
+  (define-values (el _change!) ((control-make (findf (lambda (c) (eq? name (control-name c))) controls))))
+  (count-elements el))
+
 ;; -> a hash of a figure's name to its number
 (define (measure-control name)
   (define c (or (findf (lambda (c) (eq? name (control-name c))) controls) (raise-arguments-error 'measure-control "no such control" "name" name)))
@@ -192,7 +197,7 @@
   (root-close! (headless-root (make-headless (make) #:theme light-theme)))   ; the fonts and looks that the first one makes are not a copy's
   (define-values (making showing new bytes) (made make (copies)))
   (define-values (el change!) ((control-make c)))
-  (define elements (count-elements el))
+  (define elements (count-elements el))   ; as control-elements
   (define hl (shown (cons el (for/list ([_ (sub1 (copies))]) (make)))))
   (define-values (times step-bytes cpu) (stepped change! (lambda () (headless-frame! hl))))
   (root-close! (headless-root hl))
@@ -204,6 +209,9 @@
 
 ;; ---- the saved figures ------------------------------------------------------------------------------
 
+;; The kind of machine this is, and the one that the figures are of (#f when none are saved)
+(define this-machine (~a (system-type 'os) " " (system-type 'arch)))
+(define (saved-machine) (and (file-exists? saved.rktd) (cadr (assq 'machine (call-with-input-file saved.rktd read)))))
 ;; -> a hash of a control's name to its figures, empty when none are saved
 (define (saved-figures)
   (if (file-exists? saved.rktd)
@@ -217,7 +225,7 @@
   (call-with-output-file saved.rktd #:exists 'truncate
     (lambda (out)
       (fprintf out ";; Written by racket tools/component-bench.rkt --save. KB are 1,000 bytes; the times are of the machine named here.\n")
-      (pretty-write `((machine ,(~a (system-type 'os) " " (system-type 'arch)) ,(version))
+      (pretty-write `((machine ,this-machine ,(version))
                       (controls ,@(for*/list ([name (in-list control-names)] [f (in-value (hash-ref all name #f))] #:when f)
                                     (cons name (for/list ([c (in-list columns)]) (cons (car c) (rounded (hash-ref f (car c)))))))))
                     out))))

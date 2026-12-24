@@ -939,7 +939,8 @@
 (define given-back? #f)
 (define left-alone 1000)                                                ; ms
 (define (give-back-when-left-alone! b)
-  (when (and (work-own? (work-of b)) (not given-back?))
+  (define w (hash-ref (unbox works) b #f))   ; a loop of its own has one by now; none is made here, so not before the first turn
+  (when (and w (work-own? w) (not given-back?))
     (set! given-back? #t)
     (define opened (current-inexact-milliseconds))
     (let look ([ms left-alone])
@@ -947,7 +948,7 @@
                        (job #f (lambda ()
                                  (define left (- (+ (max opened last-input) left-alone) (current-inexact-milliseconds)))
                                  (if (positive? left) (look left) (give-back-memory!))))))
-      (swap! (work-timers (work-of b)) (lambda (ts) (cons t ts))))))
+      (swap! (work-timers w) (lambda (ts) (cons t ts))))))
 
 ;; ---- in whose settings a callback runs ------------------------------------------------------
 ;;

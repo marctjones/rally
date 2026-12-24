@@ -59,13 +59,14 @@ fn linear() -> SamplingOptions { SamplingOptions::from(FilterMode::Linear) }
 
 /// A paint of one colour, with smooth edges. On Windows and Linux Skia has a second, older way to draw on BGRA pixels, which rounds
 /// a smooth edge's pixels one way in pairs and another in runs, so a part painted again would differ from the whole by a shade. A
-/// paint with a shader is never drawn that way, so there the colour is one, too.
+/// paint with a shader is never drawn that way, so there the colour is one, too. The paint is opaque then: Skia puts its alpha on what
+/// the shader gives, which has the colour's already.
 fn solid(ink: Color) -> Paint {
     let mut p = Paint::default();
     p.set_anti_alias(true);
     p.set_color(ink);
     #[cfg(not(target_os = "macos"))]
-    p.set_shader(skia_safe::shaders::color(ink));
+    { p.set_shader(skia_safe::shaders::color(ink)); p.set_alpha(255); }
     p
 }
 
