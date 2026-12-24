@@ -23,7 +23,7 @@ raco pkg update --auto "https://github.com/marctjones/rally.git#v0.14" "https://
 
 `rally-platform` is then empty and can be removed with `raco pkg remove rally-platform`. A package that depended on it depends on `rally`.
 Updating only one of the two stops and changes nothing: for `rally` alone Racket says that the packages conflict, and for `rally-platform` alone that
-it needs a `rally` of 0.14 ("have 0.11, need 0.14", then "cannot find package on catalogs"). The library packages of the older version, whose names end in
+it needs a `rally` of 0.14 ("have 0.11, need 0.14", then "cannot find package on catalogs", "package: rally"). Both mean: update the two in one command, as above. The library packages of the older version, whose names end in
 `-9`, stay behind and do no harm; `raco pkg remove --auto` takes them away.
 
 Also:

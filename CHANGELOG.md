@@ -23,6 +23,12 @@ change nothing; one that requires Rally's files by path, or a module that was no
   the tools and the workflows read; a tag `try-manual-N` builds the manual without publishing it; and a test finds two pages of the
   manual with one name (#460).
 
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.14"`. To go to it from an earlier one:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.14"`, or with `rally-platform` installed the command in
+[docs/MIGRATION.md](docs/MIGRATION.md). The libraries are those of 0.12.
+
+@@RUN@@
+
 ## 0.13, beta (24 December 2026)
 
 Faster and lighter, where the measurements found the cost ([the figures](docs/BENCHMARKS.md)). A program written for 0.12 has to change nothing.

@@ -28,7 +28,7 @@ fn plain(t: &str) -> Run<'_> { Run(t, 0.0, -1.0, [0.0; 3]) }
 fn shape(runs: &[Run], width: f64, direction: i32) -> (u32, Vec<f64>) { shape_in(runs, width, 0.0, direction) }
 fn shape_in(runs: &[Run], width: f64, indent: f64, direction: i32) -> (u32, Vec<f64>) { shape_as(runs, width, indent, direction, 0) }
 fn shape_as(runs: &[Run], width: f64, indent: f64, direction: i32, justify: i32) -> (u32, Vec<f64>) {
-    static INTER: &[u8] = include_bytes!("../../../fonts/Inter-Regular.ttf");
+    static INTER: &[u8] = include_bytes!("../../../rally/private/drawing/fonts/Inter-Regular.ttf");
     assert_eq!(unsafe { rs_font(INTER.as_ptr(), INTER.len(), b"Inter".as_ptr(), 5) }, 1);
     let text: String = runs.iter().map(|r| r.0).collect();
     let words: Vec<f64> = runs.iter().flat_map(|r| [r.0.len() as f64, 20.0, 400.0, 5.0, r.1, r.2, r.3[0], r.3[1], r.3[2]]).collect();
