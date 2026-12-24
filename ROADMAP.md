@@ -2,7 +2,7 @@
 
 What comes after 0.11, in order. Marc Jones chooses what each release holds; this order is of 24 December 2026.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can break a program written for the one before;
-[docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released is in [docs/RELEASES.md](docs/RELEASES.md).
+[docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released is in [CHANGELOG.md](CHANGELOG.md).
 
 Each release is a [milestone](https://github.com/marctjones/rally/milestones) of the same name, which holds its issues.
 The numbers after 0.12 only go on with the count.

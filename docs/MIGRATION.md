@@ -74,7 +74,7 @@ What a program that uses Rally has to change, or may notice.
 # From 0.1 to 0.6
 
 What a program that uses Rally has to change. One line for each change; the manual says the rest. Versions 0.2 to 0.5 were never
-released. What is new is in [RELEASES.md](RELEASES.md).
+released. What is new is in [CHANGELOG.md](../CHANGELOG.md).
 
 ## Names
 

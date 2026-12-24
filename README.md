@@ -1,20 +1,31 @@
 # Rally
 
-A widget toolkit for Racket: a retained element tree with properties, layout (row, column, grid),
-element styles, signals and keyed views, an accessibility tree, inline input-method composition, and
-elements such as a text field, a list view for 100,000 rows, a choice and a scroll area. It draws everything itself, with
-Skia, in windows opened by its own native hosts (AppKit
-on macOS, GTK 4 on Linux, Win32 on Windows), with a headless host for tests. It is developed for
-macOS, Windows and Linux (GNOME) and is the GUI framework of the [Rackmac](https://github.com/marctjones/rackmac)
-editor, but requires nothing of it.
+A widget toolkit for Racket, for desktop applications on macOS, Windows and Linux (GNOME). It opens its own native windows (AppKit
+on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
+framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-Its default theme is Fluent-inspired: colour tokens imported from Avalonia's Fluent 2 theme, in
-light, dark and high contrast, with density and per-system axes, Inter bundled, and a subset of
-Fluent UI System Icons. See THIRD-PARTY-NOTICES.md for their licences.
+**Version 0.11, beta.** The API is not stable: names and behaviour may change from one version to the next.
+[CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
+to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 
-**Version 0.11, beta.** The API is not stable: names and behaviour may change from one version to the next. The design, as
-built and as it is changing, is in
-[docs/DESIGN.md](docs/DESIGN.md).
+## What it has
+
+- **Interfaces**: a tree of elements with rows, columns, grids and docks, signals that keep views up to date, and element styles.
+- **Controls**: text fields, choices, tabs, trees, menus, dialogs, lists of 100,000 rows, and grids with merged and styled cells.
+  `rally-kit` adds larger ones, such as a command palette, calendar, charts and wizard.
+- **Text**: an editor with several selections, completions, folding and undo by author; rich text with tables, which are copied and pasted
+  as HTML and RTF; and the same text model for a program with no window.
+- **Looks**: a theme after Fluent, light, dark and high contrast, that follows some of each system's ways; effects, transitions and glass.
+- **Applications**: documents with recovery after a crash, settings, printing and PDF, the clipboard, drags, notifications and a tray icon.
+  `raco rally-bundle` makes a disk image, a Windows installer, a Flatpak or a `.deb`.
+- **Accessibility**: an accessibility tree for the system's screen readers, and composing text with input methods.
+- **Development**: changes shown as you save, an inspector, and tests that need no window.
+
+The colours of the theme come from Avalonia's Fluent 2 theme, the icons are a subset of Fluent UI System Icons, and Inter is bundled.
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) has their licences.
+
+Before a release the tests run on all three systems, on Windows and Linux only on GitHub's machines, without a graphics card. The changelog says
+for each version what was not tried.
 
 ## Install
 
@@ -42,7 +53,14 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 another process reads a program's windows and acts in them, when the program opens a door). The manual has a section
 for each.
 
-The same command brings the libraries that Rally loads, built for your computer: Skia, which draws, and on Linux and Windows
+`rally-kit` comes with it, as `rally/rally-kit/main`. The services that need no window, such as watching files, searching and keeping
+passwords, are in a package of their own, `rally-platform`:
+
+```sh
+raco pkg install --auto "https://github.com/marctjones/rally.git?path=rally-platform"
+```
+
+Installing Rally also brings the libraries that Rally loads, built for your computer: Skia, which draws, and on Linux and Windows
 AccessKit, for screen readers. Nothing is compiled but Racket code. On Linux Skia needs glibc 2.35 or later (Ubuntu 22.04,
 Debian 12). `raco pkg remove --auto rally` removes Rally and them.
 
@@ -58,6 +76,9 @@ RALLY_HOST=headless racket tools/manual-site.rkt manual     # then open manual/i
 ```
 
 ## Develop
+
+`main` is the latest release, and work goes on in `develop`. [docs/DESIGN.md](docs/DESIGN.md) is the design, as built and as it is
+changing. [SECURITY.md](SECURITY.md) says how to report a vulnerability.
 
 ```sh
 git clone https://github.com/marctjones/rally.git
@@ -83,6 +104,7 @@ racket demo/apps/minesweeper.rkt # a game: an element of its own for the field, 
 racket demo/apps/timer.rkt       # a timer that goes on with no window: a tray icon, a notification with a button, progress on the Dock icon, a global shortcut
 racket demo/apps/tasks-door.rkt  # the tutorial's Tasks with a door open; `racket demo/apps/drive-tasks.rkt` drives it from another process
 racket demo/apps/file-manager.rkt # a tree and a list of files, read on threads of their own; it only looks
+racket demo/apps/racket-console.rkt # a Racket console, which evaluates in a process of its own
 ```
 
 [demo/gallery.rkt](demo/gallery.rkt) has a page for each of Rally's main features. Each page can be used, checked and

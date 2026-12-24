@@ -16,6 +16,10 @@ but a public name changes only to fix a real problem, with a line in `docs/MIGRA
 - Follow the idiomatic-racket skill. Fix root causes, not symptoms.
 - Work on a branch from `develop`, merge it into `develop` and push, all yourself. `develop` moves to `main` only when Marc says so.
 - A feature is not done until the gallery (`demo/gallery.rkt`) shows it.
+- A change that a user of Rally would notice gets a line under "Unreleased" in `CHANGELOG.md`, with its issue number, in the same commit.
+  When it makes `README.md` wrong, correct that there too (Marc, 2026-12-24).
+- A release turns "Unreleased" into its own section, with its date, how to install it and what was and was not run, and starts a new empty one.
+  Read all of `README.md` then: the version, what Rally has, what it needs, the modules and the demos.
 - Search the issues before you file one. File one for a bug you leave or a workaround you ship (label `tech-debt`).
 - Add no hooks, gates, checking scripts or process rules.
 

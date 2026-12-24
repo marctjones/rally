@@ -1,11 +1,19 @@
-# Release notes
+# Changelog
 
-Rally is in beta: names and behaviour may change from one version to the next. The newest version is first.
+What changed in each version of Rally, the newest first, and what was and was not run before it came out. Rally is in beta: names and
+behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/MIGRATION.md) says what a program then has to change.
+
+## Unreleased
+
+On `develop`, for the next version. Nothing that a program sees has changed since 0.11.
+
+- The web manual can be made again: a section of `rally` and the manual of `rally/text` got the same file name, which stopped it (#387, #413).
+- This file is new. It holds the release notes, which were in `docs/RELEASES.md`.
 
 ## 0.11, beta (24 December 2026)
 
 What an office program needs: rich text with tables, a grid with merged and styled cells, aligned paragraphs, and the text model for a
-program with no window. Rally needs new libraries, which an install or update brings. [MIGRATION.md](MIGRATION.md) has what a
+program with no window. Rally needs new libraries, which an install or update brings. [MIGRATION.md](docs/MIGRATION.md) has what a
 program written for 0.10 changes.
 
 **What can stop a program written for 0.10**
@@ -33,7 +41,7 @@ program written for 0.10 changes.
 - **Selected rows, buttons and tabs can be told for what they are** (#420), and the focus ring on Windows shows on any ground.
 - **Typing was measured on Windows and Linux** (#406), on GitHub's shared machines without a graphics card. The median from key to frame is under
   16 ms in all nine scenarios: at most 11.8 ms on Windows and 7.4 on Linux. Single keys took longer. Typing in styled text slowed down with
-  each key on Linux and Windows, and no longer does; Windows was not measured again. [BENCHMARKS.md](BENCHMARKS.md) has the figures.
+  each key on Linux and Windows, and no longer does; Windows was not measured again. [BENCHMARKS.md](docs/BENCHMARKS.md) has the figures.
 
 **What is fixed**
 
@@ -66,7 +74,7 @@ system to open it), and what the search's own thread costs a program that makes 
 ## 0.10, beta (23 December 2026)
 
 What programs built with Rally ran into: table headings, tabs that do not fit, menu bars, and small gaps in the public interface. Two
-changes can stop a program written for 0.9: [MIGRATION.md](MIGRATION.md) has both.
+changes can stop a program written for 0.9: [MIGRATION.md](docs/MIGRATION.md) has both.
 
 - **`choose-file` gives paths**, not strings (#404).
 - **`call-with-transaction` of `rally/platform/search` is now `call-with-sqlite-transaction`** (#404), so that a program can require that
@@ -114,7 +122,7 @@ The manual is on the web, a Mac application can be handed to other people, and t
   so the application's own, opens in it.
 - **A slow search no longer holds up the program** (#400): in `rally-platform`, each database connection makes its statements on an OS
   thread of its own. A break stops a statement that runs, and a custodian that shuts down does not wait for one.
-  [MIGRATION.md](MIGRATION.md) says what a program may notice.
+  [MIGRATION.md](docs/MIGRATION.md) says what a program may notice.
 - **Windows: two alerts opened at once as a program's first** both show (#395). One of them could fail.
 - **Vulnerabilities are reported privately** on this repository's Security tab (#144).
 
@@ -138,11 +146,11 @@ it), what a screen reader says aloud, and what the search's own thread costs a p
 Speed, measured; and Skia draws everything. An install brings the libraries Rally loads, built.
 
 - **Cairo is gone** (#386). Without Skia's library Rally does not start, and the error says so. `use-drawing-backend!`, `RALLY_DRAWING` and
-  the dependency on `draw-lib` went with it: [MIGRATION.md](MIGRATION.md) says what a program changes.
+  the dependency on `draw-lib` went with it: [MIGRATION.md](docs/MIGRATION.md) says what a program changes.
 - **Installing Rally brings its libraries** (#338, #90): Skia, and AccessKit on Linux and Windows; `rally-platform` brings SQLite. They are
   those of [rally-native-0.8](https://github.com/marctjones/rally/releases/tag/rally-native-0.8), and nothing but Racket code is compiled.
 - **Measured** (#14, #26, #376), on one Mac with an M5, in a 1200x800 window at scale 2 that nobody saw: scrolling a list of 100,000 rows
-  takes 1.5 ms a frame (median) with the GPU and 2.1 ms without, and its memory follows what is shown, not the rows. [BENCHMARKS.md](BENCHMARKS.md)
+  takes 1.5 ms a frame (median) with the GPU and 2.1 ms without, and its memory follows what is shown, not the rows. [BENCHMARKS.md](docs/BENCHMARKS.md)
   has the figures, the same scenes in Avalonia, and what was not measured: 4K, battery use, Linux and Windows.
 - **A Mac window makes its accessibility tree when a client first asks for it** (#399). One change in a window of 10,000 boxes went from 21 ms to
   0.5. Once a screen reader has asked, a change costs what it did.
@@ -396,7 +404,7 @@ still change (#362).
 
 ### What a program has to change
 
-[MIGRATION.md](MIGRATION.md) has every change and the new names. The ones most programs meet:
+[MIGRATION.md](docs/MIGRATION.md) has every change and the new names. The ones most programs meet:
 
 - After `open-window`, only the interface thread may change what shows. Put the code that opens and fills a window inside
   `(call-now (lambda () ...))`.
