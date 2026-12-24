@@ -6,7 +6,7 @@
 
 ;; No copies of unsaved work are kept here (#:recovery), so a page that goes away with its window leaves nothing behind.
 (define (documents-view)
-  (define layout (signal (dock-tabs '())))
+  (define layout (signal (dock-layout (dock-tabs '()))))
   (define front (signal #f))
   (define texts (make-hasheqv))   ; id -> the signal of what is edited
   (define (read-text path) (call-with-input-file path (lambda (in) (let ([s (read-string 1000000 in)]) (if (eof-object? s) "" s)))))
