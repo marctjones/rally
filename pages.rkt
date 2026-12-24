@@ -79,7 +79,8 @@
 
 (define (shaped-lines t)
   (define-values (rtl? lines handle)
-    ((drawing-backend-shape (current-drawing-backend)) (shaped-text-runs t) (shaped-text-width t) (shaped-text-direction t) (shaped-text-indent t)))
+    ((drawing-backend-shape (current-drawing-backend)) (shaped-text-runs t) (shaped-text-width t) (shaped-text-direction t) (shaped-text-indent t)
+                                                            (shaped-text-justify? t)))
   lines)
 
 ;; The list with each paragraph drawn a line at a time, each with its span: #(line top bottom operation).

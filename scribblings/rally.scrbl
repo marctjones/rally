@@ -2984,7 +2984,9 @@ gutter, and a style, whose background fills the row, but not the space around th
 
 @racket[align] says where each row of the line stands in the width its indent leaves. @racket['start] is the side the line is
 read from: the left, or the right for a line whose first letter is Hebrew or Arabic. Text that does not wrap has no width
-to be aligned in, and stays at its start. @racket['justify] is drawn as @racket['start] for now.
+to be aligned in, and stays at its start. With @racket['justify] the spaces of each row are made wider until it
+fills the width, but not those of the line's last row, those a row starts with, or those before a tab. A row with no space
+inside it stays at its start. In Chinese and Japanese the characters move apart.
 
 @racket[indent-start] is left free beside all rows of the line at the side it is read from, with the prefixes inside it, and
 @racket[indent-end] at the other side. Where @racket[prefix] is a text and @racket[wrap-prefix] a width, the first row's text
@@ -3496,10 +3498,12 @@ affinity that @racket[text-layout-hit] and @racket[text-layout-move] return toge
 @defproc[(lay-out-text [runs (non-empty-listof styled-run?)]
                        [#:width width (or/c #f (>=/c 0)) #f]
                        [#:direction direction (or/c 'auto 'ltr 'rtl) 'auto]
-                       [#:indent indent real? 0]) text-layout?]{
+                       [#:indent indent real? 0]
+                       [#:justify? justify? boolean? #f]) text-layout?]{
 Lays out the paragraph that @racket[runs] make up together, wrapped to @racket[width], or in one line when it is
 @racket[#f]. With @racket['auto] the first letter with a direction decides the paragraph's. The first
-line is set in by @racket[indent], or the others are when it is negative.}
+line is set in by @racket[indent], or the others are when it is negative. With @racket[justify?] each line but the last fills
+@racket[width], as @racket[line-decoration] says of @racket['justify]; it wraps where it would without.}
 @deftogether[(@defproc[(styled-run [text string?] [font font?] [ink color/c] [#:underline? underline? boolean? #f]) styled-run?]
               @defproc[(styled-run? [v any/c]) boolean?] @defproc[(styled-run-text [r styled-run?]) string?]
               @defproc[(styled-run-font [r styled-run?]) font?] @defproc[(styled-run-ink [r styled-run?]) color/c]
