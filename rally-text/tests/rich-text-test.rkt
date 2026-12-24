@@ -380,7 +380,7 @@
 (define sources '(ann bob program))
 (define queues (for/list ([source (in-list sources)]) (undo-queue source (lambda (s) (eq? s source)))))
 (define (state-with d) (make-editor-state (rich-text-rope d) #:properties (rich-text-properties d)
-                                          #:extensions (list (rich-text-filter) (history-extension #:queues queues))))
+                                          #:extensions (list (rich-text-extension) (history-extension #:queues queues))))
 (define (by source) (list (cons source-annotation source)))
 (define (now s) (whole (state-rich-text s)))
 

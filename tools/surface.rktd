@@ -15,6 +15,7 @@
 ((facades
   (rally "main.rkt" "an application: signals, actions, layout, controls and views, menus, data, windows, themes")
   (rally/editor "editor.rkt" "an application that edits text: the text view, its styles, decorations and keys, and the text model")
+  (rally/text "text.rkt" "a program that works on texts and has no window: the text model, rich text, changes, and undo for any kind of data")
   (rally/draw "draw.rkt" "what a canvas paints: the drawing layer, colours, icons, geometry, paragraphs of text")
   (rally/element "element.rkt" "someone who makes a new kind of element: define-element, layout, events, semantics, styles")
   (rally/test "test.rkt" "tests: the headless host, handles by role and name, the accessibility tree")
@@ -74,7 +75,8 @@
   ("text-view-state.rkt" rally/editor settled)
   ("text-decoration.rkt" rally/editor settled)
   ("text-style.rkt" rally/editor settled)
-  ("text-lib.rkt" rally/editor settled)
+  ("text-lib.rkt" rally/text rally/editor settled)
+  ("rally-text/rich-text.rkt" rally/text rally/editor may-change)   ; paragraphs and tables (#363, #413): new
   ;; drawing
   ("gfx.rkt" rally/draw settled)
   ("color.rkt" rally/draw settled)
@@ -111,7 +113,7 @@
   ("door-link.rkt" rally/door-client may-change)
   ;; Rally's own
   ("main.rkt" internal)                 ; replaced by the facade
-  ("rally-text/" internal)              ; the text package: reached through rally/editor, and a package of its own later
+  ("rally-text/" internal)              ; the text package: reached through rally/text and rally/editor, and a package of its own later
   ("host/native/" internal)
   ("host/native/watchdog.rkt" rally may-change)   ; a report of a stuck interface thread (#368): new
   ("host/cocoa/" internal)
@@ -152,13 +154,17 @@
   ("elements/text-view.rkt" "^text-view-completion" rally/editor may-change)                                  ; a list at the caret (#352): new
   ("elements/text-view.rkt" "^text-view-set-selection!$" rally/editor may-change)                             ; several selections at once (#355): new
   ("text-decoration.rkt" "^styled-text-source$" rally/editor may-change)                                       ; styled text (#380): new
-  ("text-decoration.rkt" "^(paragraph-source|line-look-indent-(start|end))$" internal)                         ; rich text (#363): its public place is not decided
-  ("text-lib.rkt" "^((state-)?styled-text.*|(html|rtf)->styled-text)$" rally/editor may-change)
+  ("text-decoration.rkt" "^(paragraph-source|line-look-indent-(start|end))$" rally/editor may-change)          ; rich text (#363): new
+  ("text-lib.rkt" "decoration" rally/editor settled)                                                           ; what a view shows of a text: a program with no window has none
+  ("rally-text/rich-text.rkt" "^(fit-styled-text|text->table|styled-text-table[?])$" internal)                 ; how the view fits what is pasted
+  ("text-lib.rkt" "^((state-)?styled-text.*|(html|rtf)->styled-text)$" rally/text rally/editor may-change)
   ("text-view-state.rkt" "^styled-text->clip$" rally/editor may-change)
   ("elements/text-view.rkt" "^text-view-styles$" rally/editor may-change)                                     ; bold and italic by command (#343): new
   ("text-view-state.rkt" "^(view-context-style(s|d[?])|text-view-state-switched)$" rally/editor may-change)
+  ("elements/text-view.rkt" "^text-view-refusal$" rally/editor may-change)                                   ; rich text (#363): new
+  ("text-view-state.rkt" "^view-context-typed$" rally/editor may-change)                                       ; which properties typed text goes on with (#363): new
   ("text-view-state.rkt" "^(text-view-state|view-context)$" internal)   ; no public constructor: they gain fields
-  ("text-view-state.rkt" "^(view-(singles|composing|settle)|text-view-state-corners)$" internal)
+  ("text-view-state.rkt" "^(view-(singles|composing|settle)|text-view-state-corners|document-slice|command-refusal)$" internal)
   ("text-view-state.rkt" "^(at-each-caret|view-ranges|view-paste|text-view-state-others)$" rally/editor may-change)
   ("text-view-state.rkt" "^(completions?|completions?-.*|completions?[?]|word-completions)$" rally/editor may-change)
   ("elements/" "-type$" rally rally/element may-change)
@@ -249,10 +255,10 @@
   ("host/window.rkt" "^window-menu-strip$" rally/test settled)
   ;; newest
   ("items.rkt" "^items-(filter|sort|map|index-after|arriving)$" rally may-change)
-  ("text-lib.rkt" "^(undo-queue|person-queue|history-queues)" rally/editor may-change)
-  ("text-lib.rkt" "^(undo-plan|undo-at-transaction|history-(steps|undo-plan|undo-at|node-relies-on)|relies-on-annotation|state-undo-plan|state-past|history-pa(st|th)$|history-moment|change-places|change-depends[?]|changes-depend[?])" rally/editor may-change)
-  ("text-lib.rkt" "^(list-change|list-splice|list-changes-between|keyed-|value-change|parts-change)" rally/editor may-change)
-  ("text-lib.rkt" "^(search-|text-search)" rally/editor may-change))
+  ("text-lib.rkt" "^(undo-queue|person-queue|history-queues)" rally/text rally/editor may-change)
+  ("text-lib.rkt" "^(undo-plan|undo-at-transaction|history-(steps|undo-plan|undo-at|node-relies-on)|relies-on-annotation|state-undo-plan|state-past|history-pa(st|th)$|history-moment|change-places|change-depends[?]|changes-depend[?])" rally/text rally/editor may-change)
+  ("text-lib.rkt" "^(list-change|list-splice|list-changes-between|keyed-|value-change|parts-change)" rally/text rally/editor may-change)
+  ("text-lib.rkt" "^(search-|text-search)" rally/text rally/editor may-change))
 
  (renames)
 

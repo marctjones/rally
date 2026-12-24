@@ -27,8 +27,8 @@
 
 ;; Every public name of every module the manual documents has an entry (rally #62, #154): a definition form that starts
 ;; with it, a constructor's, made from the constructor (constructor-entry), or a structure's that has it as a field. A module
-;; is documented when the manual has a defmodule for it: the six public modules (rally #333; rally itself is main.rkt), and
-;; those that are not public. The text model's names, which rally/editor also gives, have their entries in its own manual.
+;; is documented when the manual has a defmodule for it: the public modules (rally #333; rally itself is main.rkt), and
+;; those that are not public. The text model's names, which rally/text and rally/editor give, have their entries in its own manual.
 ;; The manual's own text and that of each file it includes, which is where a newer chapter is, and so on down.
 (define rally-source
   (let source ([file rally-manual])
@@ -63,7 +63,7 @@
     (car name+origins)))
 
 (test-case "every public name of the modules in the manual has an entry"
-  (for ([m (in-list '("main" "editor" "draw" "element" "test" "description" "host/native/backend"))])
+  (for ([m (in-list '("main" "editor" "text" "draw" "element" "test" "description" "host/native/backend"))])
     (check-not-false (member m documented) m))
   (for ([m (in-list documented)])
     (check-equal? (undocumented m) '() m)))

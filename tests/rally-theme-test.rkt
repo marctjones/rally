@@ -51,6 +51,11 @@
 (test-case "in high contrast a disabled control's text shows on its ground"
   (check-true (>= (contrast-ratio (theme-color high-contrast-theme 'text-disabled) (theme-color high-contrast-theme 'control-disabled)) 7)))
 
+(test-case "the text of a row's own elements can be read on the ground of a selected row"
+  (for* ([p (in-list (append schemes followed))] [ink (in-list '(text text-2))])
+    (define t (cdr p))
+    (check-true (>= (contrast-ratio (theme-color t ink) (theme-color t 'selection-ground)) 4.5) (format "~a: ~a" (car p) ink))))
+
 ;; ---- the contrast matrix ------------------------------------------------------------------------------
 
 ;; Text needs 4.5:1 (WCAG 1.4.3), 7:1 in high contrast; a check mark and an input's or a box's

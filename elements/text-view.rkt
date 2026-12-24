@@ -20,6 +20,9 @@
 ;;                       either way, and copied as HTML and RTF beside the text. The person styles it too: the commands
 ;;                       'bold, 'italic and 'paste-plain are in its menu, and what is typed goes on in the style of the text
 ;;                       it follows (#343)
+;;       #:typed-properties   the names of the program's own text properties, such as an author's colour, that typed text goes on
+;;                       with when the text it follows has them, as it does with bold (rally #363). '(), the default: typed
+;;                       text has such a property only inside a range of it
 ;;       #:change        the transaction that led to the document given with it, from the application (rally #391): the
 ;;                       view's places move by its edits, and its selection, if it has one, becomes the view's
 ;;       #:on-selection  (lambda (from to) ...) after the selection changes: the ends of its main range. Also when a command
@@ -45,6 +48,7 @@
 ;;   (text-view-scroll-to! el position)   shows the row that holds position at the top, or as near it as the text's end
 ;;                                     allows; before the view is first laid out too
 ;;   (text-view-run! el 'undo)         runs a command, as its key would
+;;   (text-view-refusal el 'merge-cells)   why a command is off in the document, for a button that says so, or #f
 ;;   (text-view-styles el)             the styles that all of what is selected has, or that what is typed next will have, as
 ;;                                     '(bold): for a toolbar. They may be others after on-selection and after on-change
 ;;   (text-view-dispatch! el tr)       applies a transaction made from text-view-document, as an edit of this view's
@@ -72,12 +76,12 @@
 ;; Tab leaves the text, but for a table's cell: there it goes to the next one. A program editor binds it in its keymap.
 ;;
 ;; A document whose line breaks say so (rally-text/rich-text.rkt, rally #363) is shown with its paragraphs' attributes and its
-;; tables, and edited in place. Give it rich-text-filter among its #:extensions, which keeps a table whole through every
-;; edit. Rows stand one below another, and a table's row has the lines of its cells side by side (text-flow.rkt), so
+;; tables, and edited in place. Give it rich-text-extension among its #:extensions, which keeps a table whole through every
+;; edit. Whole cells are copied as a table and pasted cell by cell; with #:styled?, so are those of other programs. Rows stand one below another, and a table's row has the lines of its cells side by side (text-flow.rkt), so
 ;; everything here that is about letters asks for lines (lines-in-view) and what scrolls asks for rows.
 (require racket/contract/base racket/list racket/math racket/string
          "../signal.rkt" "../invoker.rkt" "../item-source.rkt" "list-view.rkt"
-         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../action.rkt" action) (only-in "../menu-bar.rkt" menu-separator) "../text-lib.rkt" (only-in "../private/rich-text.rkt" text-table-cell-from text-table-cell-to text-table-cell-row text-table-cell-column text-table-from text-table-rows text-table-column-count) (only-in "../words.rkt" word)
+         "../color.rkt" "../geom.rkt" "../gfx.rkt" "../look.rkt" "../private/element.rkt" "../layout.rkt" "../semantics.rkt" "../accessibility.rkt" "../root.rkt" "../input.rkt" (only-in "../keys.rkt" default-text-keymap) (only-in "../edit-menu.rkt" edit-menu edit-commands) (only-in "../action.rkt" action) (only-in "../menu-bar.rkt" menu-separator) "../text-lib.rkt" (only-in "../private/rich-text.rkt" text-table-cell-from text-table-cell-to text-table-cell-row text-table-cell-column text-table-cell-row-span text-table-cell-column-span text-table-from text-table-rows text-table-column-count state-merged-cells styled-text->string) (only-in "../words.rkt" word)
          "../text-flow.rkt" "../text-layout.rkt" "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt"
          "../controls/base.rkt" "../behavior.rkt" "../private/scroll-bar.rkt" "../private/paste.rkt" "../private/text-drag.rkt" "../drag.rkt")
 (define position/c exact-nonnegative-integer?)
@@ -93,6 +97,7 @@
           [text-view-scroll-to! (-> text-view? position/c any)]
           [text-view-dispatch! (-> text-view? transaction? any)]
           [text-view-styles (-> text-view? (listof symbol?))]
+          [text-view-refusal (-> text-view? symbol? (or/c #f string?))]
           [text-view-run! (-> text-view? (or/c symbol? procedure?) boolean?)]
           [text-view-position-rect (->* (text-view? position/c) (affinity/c) (or/c #f rect?))]
           [text-view-range-rects (-> text-view? position/c position/c (listof rect?))]
@@ -272,8 +277,9 @@
   (define f (flow-of el))
   (define row (flow-row-line-height (flow-place-line (flow-place-at f (text-view-state-top (view el))))))
   ;; an edit starts where a caret can be, also after a program's edit moved this one
-  (view-context (text-view-document el) (settled el (view el)) f (max 1 (sub1 (exact-floor (/ (view-height el) (max 1 row))))) extend? time (property el 'styled?)))
+  (view-context (text-view-document el) (settled el (view el)) f (max 1 (sub1 (exact-floor (/ (view-height el) (max 1 row))))) extend? time (property el 'styled?) (property el 'typed-properties)))
 (define (text-view-styles el) (view-context-styles (context el)))
+(define (text-view-refusal el command) (command-refusal (text-view-document el) command))
 
 ;; A new state, with the caret in sight unless only the scroll changed.
 (define (set-view! el s0 #:reveal? [reveal? #t] #:edit? [edit? #f])
@@ -386,10 +392,12 @@
         [(transaction? r) (dispatch! el r) #t]
         [(eq? r 'paste-plain) (paste-clipboard! el (lambda (t) (dispatch! el (view-paste (context el) (line-breaks-of t))))) #t]
         [(eq? r 'paste)
-         ((if (property el 'styled?) paste-styled-clipboard! paste-clipboard!) el (lambda (t) (dispatch! el (view-paste (context el) (line-breaks-of t)))))
+         (define (put-in! t) (dispatch! el (view-paste (context el) (line-breaks-of t))))
+         (if (property el 'styled?) (paste-styled-clipboard! el put-in! #:rich? (rich-document? el)) (paste-clipboard! el put-in!))
          #t]
         [(eq? r 'complete) (and (property el 'completions) (begin (ask-completions! el) #t))]
         [else (and r #t)]))
+(define (rich-document? el) (and (state-merged-cells (text-view-document el)) #t))
 (define (line-breaks-of t) (if (string? t) (regexp-replace* #rx"\r\n?" t "\n") t))   ; a styled text has these already
 (define (text-view-run! el command)
   (define proc (if (symbol? command)
@@ -617,7 +625,7 @@
 (define (drag-of el x y)
   (and (ref el 'pressed-on)
        (let* ([s (view el)] [from (view-selection-from s)] [to (view-selection-to s)]
-              [data (drag-data #:clip (styled-text->clip (state-styled-text (text-view-document el) from to)))])
+              [data (drag-data #:clip (styled-text->clip (document-slice (text-view-document el) from to)))])
          (put! el 'pressed-on #f)
          (put! el 'dragged (dragged data from to))
          (text-drag data #:actions (if (accepts? el (view-replace (context el) "" #:event 'drop)) '(move copy) '(copy))
@@ -630,7 +638,7 @@
   (define g (ref el 'dragged))
   (put! el 'dragged #f)
   (when (and g (eq? action 'move) (<= (dragged-from g) (dragged-to g))
-             (string=? (drag-data-text (dragged-data g)) (rope-ref-string (editor-state-text d) (dragged-from g) (dragged-to g))))
+             (string=? (drag-data-text (dragged-data g)) (styled-text->string (document-slice d (dragged-from g) (dragged-to g)))))
     (dispatch! el (view-replace (context el) "" #:from (dragged-from g) #:to (dragged-to g) #:event 'drop))))
 
 (define (set-drop-at! el at)
@@ -649,7 +657,7 @@
      (define own (and g (eq? (dragged-data g) (drop-event-data e)) (cons (dragged-from g) (dragged-to g))))
      (define moved (and own (eq? action 'move) own))
      (define idle? (and own (if moved (<= (car own) p (cdr own)) (< (car own) p (cdr own)))))
-     (define tr (and (not idle?) (view-drop (context el) (cond [own (state-styled-text (text-view-document el) (car own) (cdr own))]   ; with all its properties
+     (define tr (and (not idle?) (view-drop (context el) (cond [own (document-slice (text-view-document el) (car own) (cdr own))]   ; with all its properties
                                                                  [else (line-breaks-of (or text s))])
                                               p #:moved moved)))
      (if (if tr (accepts? el tr) (not (property el 'read-only?))) (values action p side tr) (values #f #f #f #f))]))
@@ -671,7 +679,7 @@
                  (when own? (put! el 'dragged #f))   ; nothing is left for dragged-away!
                  (when tr (dispatch! el tr)))
                (if (and (property el 'styled?) (not own?))
-                   (request-styled (lambda (forms on-answer) (request-drag-data data forms on-answer)) drop!)
+                   (request-styled (lambda (forms on-answer) (request-drag-data data forms on-answer)) drop! #:rich? (rich-document? el))
                    (drop! #f)))))
 
 ;; ---- the scroll bar -------------------------------------------------------------------------------
@@ -1256,8 +1264,7 @@
      (vnode (list role name n) role name #:bounds (flow-shown-bounds s)
             #:text-range (cons (flow-shown-from s) (flow-shown-to s))))))
 ;; Each table in view, with the rows and cells of it that are: they say where one is, and the text in them is the view's
-;; own, whose places they give. A row and a column are counted in the whole table. That a cell is merged is not said: there
-;; is nothing in a node for it.
+;; own, whose places they give. A row and a column are counted in the whole table.
 (define (table-nodes el)
   (define f (flow-of el))
   (define s (view el))
@@ -1284,6 +1291,7 @@
                  (define (text) (if (<= from to) (rope-ref-string t from to) ""))
                  (vnode (list 'table-cell from (text-table-cell-column cell)) 'cell (text) #:bounds (rect-translate (flow-cell-bounds c) x y)
                         #:row-index index #:column-index (text-table-cell-column cell) #:text-range (cons from (max from to))
+                        #:row-span (text-table-cell-row-span cell) #:column-span (text-table-cell-column-span cell)
                         #:states (if (hash-ref selected from #f) '(selected) '()) #:text text
                         #:actions (hasheq 'select (lambda (_arg) (text-view-select! el from to))))))))
     (vnode (list 'table (text-table-from table)) 'grid (word 'table) #:children row-nodes
@@ -1351,6 +1359,7 @@
                             [gutter '() arrange paint #:contract (listof (cons/c symbol? (>/c 0)))]
                             [wrap? #t arrange paint #:contract boolean?] [lines #f measure #:contract (or/c #f exact-positive-integer?)] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
                             [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?] [styled? #f #:contract boolean?]
+                            [typed-properties '() #:contract list?]
                             [change #f #:contract (or/c #f transaction?)]
                             [on-change #f #:contract (or/c #f (takes/c (-> editor-state? transaction? any)))]
                             [on-selection #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? exact-nonnegative-integer? any)))]

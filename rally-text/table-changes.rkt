@@ -14,7 +14,8 @@
 ;;   cut the table in two, and a table pasted into a cell would be a table in a table. Its text stays, a paragraph a cell.
 ;; - A new line break goes on with what the paragraph's own break says, a program's data too, as Enter does in a word
 ;;   processor; what the change itself says of it is stronger. The styles of characters (styled-text.rkt) are no part of
-;;   that. Of a cell's break only the attributes of a paragraph are copied: a program's data there is the cell's.
+;;   that. Of a cell's break only the attributes of a paragraph are copied: a program's data there is the cell's. A break
+;;   that comes with a table's or a cell's own meaning takes over nothing.
 ;; - A program's data is never copied to a row, column or cell that a command makes. A break that stays keeps its data. As
 ;;   a row and the table have breaks of their own, no command makes one break take over from another: a row's data stays
 ;;   on its break when its last cell goes or a new one comes after it, the table's when its last row does, and what goes
@@ -25,9 +26,9 @@
 ;; - A command first makes the table what it reads as (even-out): missing cells and breaks are put in and spans are cut to
 ;;   what they cover. That is part of its one change.
 (require racket/list racket/string
-         "rope.rkt" "changes.rkt" "change.rkt" "markers.rkt" "properties.rkt" "document-changes.rkt" "styled-text.rkt" "breaks.rkt" "tables.rkt")
+         "rope.rkt" "changes.rkt" "change.rkt" "markers.rkt" "properties.rkt" "document-changes.rkt" "styled-text.rkt" "breaks.rkt" "tables.rkt" (only-in "table-text.rkt" styled-text-document cell-limit))
 (provide keep-tables-whole
-         table-text insert-table insert-table-row insert-table-column
+         table-text insert-table paste-table-cells insert-table-row insert-table-column
          insert-paragraph-above-table delete-table delete-table-row delete-table-column merge-table-cells split-table-cell)
 
 (define span-keys '(column-span row-span))
@@ -126,9 +127,16 @@
   (define cleared
     (for/list ([key (in-list (inherited d from (if (pair? kept) (car kept) to)))] #:when (or (memq key table-keys) (memq key paragraph-keys)))
       (take-off start end key)))
+  (define of-table     ; the places in what is put in where a break of a table may be
+    (if (or in-cell? (null? breaks))
+        (hasheqv)
+        (for*/hasheqv ([s (in-list given)] #:when (and (eq? (pstep-key s) 'ends) (pstep-put? s))
+                       [i (in-range (max start (pstep-from s)) (min end (pstep-to s)))])
+          (values i #t))))
   (define copied
     (if (and b (not gone?) (pair? breaks))
-        (for*/list ([l (in-value (continued b))] [at (in-list breaks)] [p (in-list l)]) (put at (add1 at) (car p) (cdr p)))
+        (for*/list ([l (in-value (continued b))] [at (in-list breaks)] #:unless (hash-ref of-table at #f) [p (in-list l)])
+          (put at (add1 at) (car p) (cdr p)))
         '()))
   (define forced
     (if in-cell?
@@ -262,6 +270,91 @@
                                     (append (if b (for/list ([p (in-list (continued b))]) (mark 0 (car p) (cdr p))) '())
                                             (slice->steps slice start)))))
              (selection-cursor (+ pos start)))]))
+
+;; The cells of table, a styled text that is a table, put over the cells from the one at pos on, to the right and down: the text, the fill
+;; and the sizes of each. Rows and columns are added where the table has too few. A merged cell that is only partly among
+;; those is taken apart, and cells beyond them stay as they are. Without merged-cells? each has the size of one. Nothing
+;; outside a table, or when the table would be larger than a pasted one may be.
+(define (paste-table-cells d pos table #:merged-cells? [merged-cells? #t])
+  (define source (styled-text-document table))
+  (define s (text-table-at source 0))
+  (unless (and s (= (text-table-to s) (string-length (styled-text-string table))))
+    (raise-argument-error 'paste-table-cells "a styled text that is one table" table))
+  (define-values (height width) (values (table-row-count s) (text-table-column-count s)))
+  (edit-table d pos
+    (lambda (d t cell)
+      (define-values (top left) (values (text-table-cell-row cell) (text-table-cell-column cell)))
+      (define-values (rows columns) (values (table-row-count t) (text-table-column-count t)))
+      (define-values (all-rows all-columns) (values (max rows (+ top height)) (max columns (+ left width))))
+      (define (among? r c) (and (<= top r) (< r (+ top height)) (<= left c) (< c (+ left width))))
+      ;; what goes into a place: a string, its steps, and the steps of its break when that is at a place
+      (define (words r c)
+        (define slot (table-slot s (- r top) (- c left)))
+        (define-values (from to) (values (text-table-cell-from slot) (text-table-cell-to slot)))
+        (define str (rope-ref-string (document-text source) from to))
+        (values str (append (slice->steps (filter (lambda (r) (not (memq (third r) table-keys))) (property-set-slice (document-properties source) from to)) 0)
+                            (for/list ([i (in-list (newlines str))]) (mark i 'ends 'cell-paragraph)))))
+      (define (break-marks r c at had)
+        (define-values (i j) (values (- r top) (- c left)))
+        (define properties (text-table-cell-properties (table-slot s i j)))
+        (define seen (text-table-cell-ref s i j))
+        (define itself? (and merged-cells? (= (text-table-cell-row seen) i) (= (text-table-cell-column seen) j)))
+        (append (for/list ([key (in-list paragraph-keys)] #:when (or (hash-has-key? properties key) (hash-has-key? had key)))
+                  (if (hash-has-key? properties key) (mark at key (hash-ref properties key)) (mark-off at key)))
+                (if (hash-has-key? properties 'fill) (list (mark at 'fill (hash-ref properties 'fill))) '())
+                (for/list ([key (in-list span-keys)] [n (in-list (list (text-table-cell-column-span seen) (text-table-cell-row-span seen)))]
+                           #:when (or (and itself? (> n 1)) (hash-has-key? had key)))
+                  (mark-span at key (if itself? n 1)))))
+      ;; the places of a row from one column to another, as one text to put in at `at`
+      (define (new-places at r from to end)
+        (define-values (strings steps length)
+          (for/fold ([strings '()] [steps '()] [length 0]) ([c (in-range from to)])
+            (define-values (str own) (if (among? r c) (words r c) (values "" '())))
+            (define b (+ length (string-length str)))
+            (values (list* "\n" str strings)
+                    (append (for/list ([p (in-list own)]) (move-step p length))
+                            (cons (mark b 'ends 'cell) (if (among? r c) (break-marks r c b (hash)) '()))
+                            steps)
+                    (add1 b))))
+        (splice at at (string-append* (reverse (cons end strings))) (if (string=? end "") steps (cons (mark length 'ends 'row) steps))))
+      (define old
+        (for*/list ([r (in-range top (min rows (+ top height)))] [c (in-range left (min columns (+ left width)))]) (table-slot t r c)))
+      (define bottom (text-table-row-to (table-row t (sub1 rows))))
+      (define added
+        (for/list ([r (in-range rows all-rows)]) (new-places bottom r 0 all-columns "\n")))
+      (define apart
+        (for*/list ([c (in-list (cells-of t))]
+                    #:unless (among? (text-table-cell-row c) (text-table-cell-column c))
+                    #:when (for*/or ([i (in-range (text-table-cell-row c) (row-stop c))] [j (in-range (text-table-cell-column c) (column-stop c))]) (among? i j))
+                    [key (in-list span-keys)])
+          (mark-off (text-table-cell-break c) key)))
+      (cond
+        [(and (or (> all-rows rows) (> all-columns columns)) (> (* all-rows all-columns) cell-limit)) (values #f #f #f)]
+        [else
+         (values
+          (build d
+                 (append
+                  (for/list ([slot (in-list old)])
+                    (define-values (str steps) (words (text-table-cell-row slot) (text-table-cell-column slot)))
+                    (splice (text-table-cell-from slot) (text-table-cell-to slot) str steps))
+                  (if (> all-columns columns)
+                      (for/list ([row (in-list (text-table-rows t))]) (new-places (row-end row) (text-table-row-index row) columns all-columns ""))
+                      '())
+                  (if (null? added) '() (list (joined-splices added))))
+                 (append apart
+                         (if (> all-columns columns)
+                             (set-widths t (append (text-table-column-widths t) (drop (text-table-column-widths s) (- columns left))))
+                             '())
+                         (append* (for/list ([slot (in-list old)])
+                                    (break-marks (text-table-cell-row slot) (text-table-cell-column slot) (text-table-cell-break slot)
+                                                 (text-table-cell-properties slot))))))
+          top left)]))))
+;; Splices that all go in at one place, as one.
+(define (joined-splices l)
+  (define-values (steps _length)
+    (for/fold ([steps '()] [length 0]) ([s (in-list l)])
+      (values (append (for/list ([p (in-list (splice-steps s))]) (move-step p length)) steps) (+ length (string-length (splice-string s))))))
+  (splice (splice-from (car l)) (splice-to (car l)) (string-append* (map splice-string l)) steps))
 
 ;; The table that pos is in, taken out with all its text.
 (define (delete-table d pos)

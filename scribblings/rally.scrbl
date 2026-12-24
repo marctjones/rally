@@ -4,7 +4,7 @@
                      (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer)
                      ;; the public modules, in this order: a name that several give is linked by the last, which
                      ;; is the one its entry declares first
-                     rally rally/editor rally/draw rally/element rally/test rally/description rally/door rally/door-client
+                     rally rally/editor rally/text rally/draw rally/element rally/test rally/description rally/door rally/door-client
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/fonts ensure-inter! register-font-file! inter-files)
@@ -39,7 +39,7 @@
                rally/elements/list-view rally/item-source rally/items rally/arriving rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/controls/record-form rally/controls/number-field rally/controls/combo-box rally/controls/text-area rally/behavior rally/host/headless rally/theme/default rally/root
                rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
-               rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow rally/text-lib
+               rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow rally/text-lib rally/rally-text/rich-text
                rally/menu-bar rally/elements/menu-strip
                      rally/dock-layout rally/elements/dock))
 @; Its own evaluator: rally/describe's item and the names of the other examples stay apart.
@@ -74,8 +74,8 @@
 Rally draws a retained tree of elements, in windows of its own on macOS, Linux and Windows. An application builds its interface once, from functions; the
 interface changes because the @tech{signals} it reads change. Rally requires nothing of Rackmac.
 
-A program requires one or more of eight modules, and never a file of Rally's by path: @racketmodname[rally] for an application,
-@racketmodname[rally/editor] for one that edits text, @racketmodname[rally/draw] for what a canvas paints,
+A program requires one or more of nine modules, and never a file of Rally's by path: @racketmodname[rally] for an application,
+@racketmodname[rally/editor] for one that edits text, @racketmodname[rally/text] for one that works on texts without a window, @racketmodname[rally/draw] for what a canvas paints,
 @racketmodname[rally/element] to make a new kind of element, @racketmodname[rally/test] for tests,
 @racketmodname[rally/description] for an interface sent as data, and @racketmodname[rally/door] with
 @racketmodname[rally/door-client] for a script or a model that reads the windows and acts in them. The reference has a section
@@ -443,7 +443,9 @@ person chose. A program that changes only a part of the theme starts from this o
 default accent, compact, for this system.}
 @defthing[default-control-themes (hash/c symbol? (listof style-rule?))]{Its rules for each element type, by the type's name, to give
 @racket[make-theme] as @racket[#:controls].}
-@defthing[semantic-roles (listof symbol?)]{The colours that each of these themes has.}
+@defthing[semantic-roles (listof symbol?)]{The colours that each of these themes has. A selected row is on @racket['row-selection], with
+its text in @racket['on-row-selection], in the list with the focus, and on @racket['selection] in any other. On macOS
+the first is the accent; elsewhere the two are alike.}
 @defthing[effect-names (listof symbol?)]{The effects that each has: @racket['control-line], the outline of a button;
 @racket['shadow-card], for what lies on the window; and @racket['shadow-flyout], for what is above it, which menus and lists in
 popups throw. In high contrast the outline is plain and there are no shadows. To turn a menu's off in another theme:
@@ -617,7 +619,7 @@ work the keys do elsewhere, such as the arrow of a @racket[combo-box]. A button 
 @racket[has-popup?], and with @racket[expanded?] whether the menu is open.
 
 In Rally's themes a button with the @racket[#:style-class] @racket['accent] is the one that the window is for, such as Save, and one with
-@racket['subtle] has no box until the pointer is over it.}
+@racket['subtle] has no box until the pointer is over it, and its text is in the accent's colour, which tells it from a label.}
 
 @deftogether[(@defproc[(button? [v any/c]) boolean?])]{A @racket[checkbox] and an
 @racket[icon-button] are buttons too.}
@@ -1584,7 +1586,7 @@ the cells that @racket[grid-source-edit-cells] gives, not in all of the edit's r
                        (signal-update! changed add1)))]
 
 To assistive technology a merged cell is one cell, at its first row and column. How many rows and columns it covers is in the
-accessibility tree (@racket[vnode]), but no system's screen reader is told it yet.
+accessibility tree (@racket[vnode]) and in the cell's description, which a screen reader says after its text: "Merged cell, 2 × 3", rows first.
 
 @defproc[(cell-style [#:text text text-style? plain-text-style] [#:fill fill (or/c #f symbol? color/c) #f]
                      [#:wrap? wrap? boolean? #f] [#:vertical-align vertical-align (or/c 'top 'center 'bottom) 'center])
@@ -2726,6 +2728,39 @@ inspector, or @racket[#f].}
 @include-subsection["printing.scrbl"]
 @include-subsection["services.scrbl"]
 
+@section[#:tag "module-rally-text"]{Texts without a window: @racketidfont{rally/text}}
+@defmodule[rally/text]
+
+A program that works on texts and shows none, such as a server, a command-line tool, or the part of an application that knows nothing
+of its windows. It loads no element, no host and nothing that draws. It provides the text model, whose manual is a book of its own: texts,
+changes, markers and selections, properties, editor states, finding and replacing, HTML and RTF, and rich text, which is paragraphs with
+attributes and tables. Undo is for any kind of data: a history of the program's own, with a queue for each source, takes every value
+that has changes (@racket[gen:change]), and there are kinds of change for lists, tables by key and parts side by side.
+
+@racketmodname[rally/editor] provides the same names, which are the same structures, and adds the text view, so a program with a view
+requires that one alone. Only the decorations, which are what a view shows of a text, are not here.
+
+Ropes, change sets, markers, selections, properties, range sets, editor states with their transactions, and the history itself
+are settled. These are new and may still change:
+@itemlist[
+ @item{rich text: every name of the text model's chapter on it that is here;}
+ @item{styled text, HTML and RTF: @racket[styled-text] and what goes with it, @racket[html->styled-text], @racket[rtf->styled-text];}
+ @item{queues and undo of any step: @racket[undo-queue], @racket[history-undo-at], @racket[undo-at-transaction], @racket[history-past] and
+       what goes with them;}
+ @item{the kinds of change for data: @racket[list-change], @racket[keyed-change], @racket[value-change], @racket[parts-change];}
+ @item{finding and replacing: @racket[text-search] and the names that begin with @racketidfont{search-}.}]
+
+@examples[#:eval ev #:label "A letter with a table, made and changed with no editor in sight:"
+(define letter-text
+  (rich-text (string->rope "Prices:\n") empty-property-set))
+(define-values (put-in _selection) (insert-table letter-text 8 (table-text '(("Tea" "30") ("Coffee" "45")))))
+(define-values (with-prices take-out) (change-apply put-in letter-text))
+(for/list ([row (text-table-rows (text-table-at with-prices 8))])
+  (for/list ([cell (text-table-row-cells row)])
+    (rope-ref-string (rich-text-rope with-prices) (text-table-cell-from cell) (text-table-cell-to cell))))
+(define-values (as-before _again) (change-apply take-out with-prices))
+(rope->string (rich-text-rope as-before))]
+
 @section[#:tag "module-rally-editor"]{Editing text: @racketidfont{rally/editor}}
 @defmodule[rally/editor]
 
@@ -2733,7 +2768,7 @@ An application that edits text: the text view, its styles, decorations and keys.
 
 @subsection[#:tag "text-view"]{Texts of many lines}
 @declare-exporting[rally/editor]
-@margin-note{May still change before the first stable release: @racket[text-view-styles].}
+@margin-note{May still change before the first stable release: @racket[text-view-styles], @racket[text-view-refusal].}
 
 A text view shows a document of the @racketmodname[rally/rally-text/main] package, of any size, to read and to edit.
 Only the rows in view are laid out and drawn. It has selection, the clipboard, undo, inline input methods and text of
@@ -2803,13 +2838,23 @@ Text typed after a bold word is bold. Option-Shift-Command-V, or Ctrl-Shift-V, p
 there. The view's own menu has all three. They are the commands @racket['bold], @racket['italic] and @racket['paste-plain]:
 run them from a toolbar with @racket[text-view-run!].
 
-A document with the paragraph attributes and tables of the text package's @tt{rich-text.rkt} is shown with them. Give
-@racket[text-document] that module's @tt{rich-text-filter} among its @racket[#:extensions]: it keeps a table whole through every
+A program's own text properties cover the text they were put on. What is typed inside such a range is in it, and what is typed after
+it is not, but for those named in @racket[typed-properties]: typed text, and text pasted without a style, goes on with these as it does
+with bold, also in a view that is not @racket[styled?].
+
+A document that is a rich text, with paragraph attributes and tables, is shown with them. Give
+@racket[text-document] a @racket[rich-text-extension] among its @racket[#:extensions]: it keeps a table whole through every
 edit. In a cell, Tab goes to the next one and Shift-Tab to the one before; Tab in the last cell adds a row, and elsewhere both leave the text.
-A selection from one cell into another is of whole cells: typing or pasting empties them and goes into the first. Up and Down go to the cell
+A selection from one cell into another is of whole cells: typing empties them and goes into the first. They are copied as a table, and as lines with
+tabs for a program that takes only text. A table that is pasted into whole cells goes into them cell by cell from the first one on, and so do lines
+with tabs, and as many lines as rows are selected; rows and columns are added where there are too few. Any other text goes into the first
+cell. A table pasted elsewhere stays a table, but in a cell it is a paragraph for each of its cells. Tables of other programs come in with @racket[styled?], with
+their merged cells, widths and fills; without it a table comes as lines with tabs. Up and Down go to the cell
 above or below. A cell's @racket['fill] is a color or the name of one of the theme's. The columns go from left to right, also in a text that is read from
-the right, and a screen reader is told of rows and cells but not that a cell is merged. @margin-note{Tables are new, and the
-names in @tt{rich-text.rkt} may still change.}
+the right, and a screen reader is told of rows and cells, and of a merged cell how many it covers. A document that cannot have merged cells says why in
+@racket[rich-text-extension]: the command @racket['merge-cells] then does nothing, @racket[text-view-refusal] gives the
+reason, for a button to show, and a table is pasted with its cells apart. @margin-note{Tables are new, and the
+names of rich text may still change.}
 
 @racket[on-zoom] is called with what to multiply the text's size by, when a person pinches on a trackpad or turns the wheel with
 Command held (Ctrl on Windows and Linux). The program changes the @racket[#:font], as with a signal of a
@@ -2857,6 +2902,8 @@ here.}
 @defproc[(text-view-styles [view text-view?]) (listof symbol?)]{The styles, such as @racket['bold], that all of what is selected
 has, or with nothing selected those of what is typed next. A toolbar asks again after @racket[on-selection], which is also called
 when a command switches a style at the caret, and after @racket[on-change].}
+@defproc[(text-view-refusal [view text-view?] [command symbol?]) (or/c #f string?)]{Why the command of that name is off in the
+document, for a button to show, or @racket[#f]: the reason in @racket[rich-text-extension] for @racket['merge-cells].}
 @defproc[(text-view-dispatch! [view text-view?] [tr transaction?]) any]{Applies a transaction made from
 @racket[(text-view-document view)], as an edit of this view's. When it sets a selection, the caret goes there and is
 scrolled into sight. When it sets none, as an edit by a program should not, the caret and the scroll stay with the
@@ -2868,7 +2915,7 @@ characters they were at, and so they do when that edit is undone.}
 
 @subsection[#:tag "text-decorations"]{Decorating a text}
 @declare-exporting[rally/editor]
-@margin-note{May still change before the first stable release: @racket[styled-text-source].}
+@margin-note{May still change before the first stable release: @racket[styled-text-source], @racket[paragraph-source].}
 
 A @deftech{decoration} says how a place in a text looks or what is shown there. The text itself is not changed, so what
 is copied, saved and read aloud stays what was written. Decorations go to a view in a @racket[decoration-set], which
@@ -2957,6 +3004,8 @@ whole pixel. The space between two lines is the sum of theirs. A click in it is 
               @defproc[(gutter-mark? [v any/c]) boolean?])]{What a line shows in one column of the gutter.}
 @defproc[(line-number-source [#:column column symbol? 'numbers] [#:style style (or/c symbol? text-style?) 'line-number])
          decoration-source/c]{Numbers the lines in a column of the gutter.}
+@defproc[(paragraph-source [properties property-set?]) decoration-source/c]{A source that shows the attributes of a rich text's
+paragraphs, as a text view does by itself.}
 @defproc[(styled-text-source [properties property-set?]) decoration-source/c]{A source that shows the text properties of styled
 text, such as @racket['bold] and @racket['link], in the theme's styles and under other decorations. A text view has one for its
 document already; this is for the properties of a text shown elsewhere.}
@@ -3019,7 +3068,7 @@ style leaves one as it is.}
 
 @subsection{Keys and commands of a text view}
 @declare-exporting[rally/editor]
-@margin-note{May still change before the first stable release: @racket[styled-text->clip], @racket[view-context-styles].}
+@margin-note{May still change before the first stable release: @racket[styled-text->clip], @racket[view-context-styles], @racket[view-context-typed].}
 
 What a key does is a value: a @deftech{keymap} is an immutable hash from keys to commands, and a command is a function
 from where the view is to what comes next. A key is a character or a symbol, or a list that ends in one and begins with
@@ -3047,14 +3096,15 @@ its own.
 @racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut],
 @racket['paste], @racket['paste-plain], @racket['complete], @racket['bold], @racket['italic], and those of @secref["text-selections"]: @racket['caret-above],
 @racket['caret-below], @racket['select-next-match], @racket['select-all-matches] and @racket['one-selection]. In a table there are @racket['next-cell], @racket['previous-cell] and
-@racket['paragraph-above-table], which puts an empty paragraph above the table the caret is in. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
+@racket['paragraph-above-table], which puts an empty paragraph above the table the caret is in, @racket['merge-cells], for cells that are
+selected whole, and @racket['split-cell]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
 when the clipboard gives it. The @racket['complete] command returns @racket['complete]: the view then asks
 its @racket[#:completions] (@secref["text-completion"]). No key is bound to it. The @racket['bold] and @racket['italic] commands
 give @racket[#f] in a view that is not @racket[styled?], so their keys are free for the program there.}
 @defstruct*[view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
-                          [extend? boolean?] [time real?] [styled? boolean?])
+                          [extend? boolean?] [time real?] [styled? boolean?] [typed list?])
                           #:omit-constructor]{What a command is given: the document, the view's state, the
-text as laid out, the rows in a page, whether to extend the selection, the event's time, and whether the view is @racket[styled?]. A command returns a
+text as laid out, the rows in a page, whether to extend the selection, the event's time, whether the view is @racket[styled?], and its @racket[#:typed-properties]. A command returns a
 @racket[text-view-state] (the caret moved), a transaction (the text changed), @racket[#t] (done, nothing to change), or
 @racket[#f] (not for this command, so the key goes on).}
 @defproc[(view-replace [c view-context?] [text (or/c string? styled-text?)] [#:from from exact-nonnegative-integer? _selection-start]
@@ -3072,6 +3122,7 @@ text, or the plain text alone when nothing in it has a style.}
 the main caret at @racket[pos], its selection's other end left behind when @racket[extend?], and no other range.}
 @defproc[(view-context-styles [c view-context?]) (listof symbol?)]{What @racket[text-view-styles] gives for the view, for a command of a
 program's own.}
+@defproc[(view-context-typed [c view-context?]) list?]{The view's @racket[typed-properties], for a command that puts in text of its own.}
 @defproc[(key->command [keymap text-keymap/c] [key key/c] [mods (listof symbol?)])
          (values (or/c #f procedure?) boolean?)]{The command a key runs, and whether it extends the selection.}
 @defproc[(word-range [text rope?] [pos exact-nonnegative-integer?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{
@@ -3981,7 +4032,8 @@ name, value, states and children; and with actions and extras.}
 @racket[#:rows] hook. @racket[text-range] is for something shown in a text that is not in it: the range it stands for.
 @racket[live] is as an element's @racket[#:live]: its changes are spoken.
 @racket[row-span] and @racket[column-span] say how many rows and columns a merged cell of a grid covers. They are in
-the tree and are sent to AccessKit on Windows and Linux, whose adapters do not pass them on to a screen reader yet.
+the tree and are sent to AccessKit on Windows and Linux, whose adapters do not pass them on
+to a screen reader yet. So a node that covers more than one cell also has a description, the word @racket['merged-cell].
 @racket[element] is a child of the view that shows this row (a list's @racket[#:row]): the row is still one node,
 named by the view, and what in the element is more than plain text (a button, a field) is told under it, not beside
 the rows.}
@@ -4116,7 +4168,8 @@ has the look of the box but for its own rules.}
 @racket[held] and @racket[disabled].}
 @deftogether[(@defidform[list-view-style-names] @defidform[menu-style-names] @defidform[popup-list-style-names]
               @defidform[tab-list-style-names])]{A list, a menu, the list that a choice or a combo box opens, and a strip of tabs. The
-parts of a row are @racket[hover], @racket[selected], @racket[selected-hover], @racket[disabled], @racket[detail], which is its
+parts of a row are @racket[hover], @racket[selected], @racket[selected-hover], @racket[selected-view], which is a selected row that
+@racket[#:row] made an element for, @racket[disabled], @racket[detail], which is its
 second text or its shortcut, @racket[indicator], the mark on the selected one, and @racket[expander], a branch's arrow. The part
 @racket[scroll-bar] is the thumb.}
 @defidform[grid-view-style-names]{The parts @racket[gridline], @racket[heading], @racket[heading-selected], @racket[header],
@@ -5162,7 +5215,8 @@ keys @racket['color], @racket['background], @racket['weight], @racket['slant], @
 
 @defstruct*[text-edited ([version exact-nonnegative-integer?] [number exact-positive-integer?] [replacements (listof list?)]) #:prefab]{An edit in
 an editor: the version of the author's text it was made on, with the person's edits before this one; its number, one more than the
-last one's; and the replacements, each a list of from, to and the new string, all for the text before the edit. A replacement may have more parts in a later release.}
+last one's; and the replacements, each a list of from, to and the new string, all for the text before the edit. A replacement may have more parts in a later release.
+There may be none: when the author has sent a hundred versions and nothing was typed, the view says in this way which one it has.}
 @defstruct*[text-selected ([version exact-nonnegative-integer?] [number exact-nonnegative-integer?]
                            [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]) #:prefab]{What is selected, in the text of that
 version, 0 when the editor was given none, with the person's edits up to that number.}
@@ -5178,7 +5232,8 @@ may be the whole grid.}
               @defproc[(shared-text-take [t shared-text?] [edit text-edited?]) shared-text?]
               @defproc[(shared-text-change [t shared-text?] [text string?]) shared-text?])]{The author's side of an editor's text: a value with
 the text, its version and the last edit that it holds. @racket[shared-text-take] gives one with the person's edit, moved past what the author changed
-since the version it was made on; an edit taken before changes nothing. @racket[shared-text-change] gives one with a text of the author's own.}
+since the version it was made on; an edit taken before changes nothing. It remembers the author's last 1,000 changes
+that the view may not have seen; an edit made before those puts what was typed in near its place, and takes nothing out. @racket[shared-text-change] gives one with a text of the author's own.}
 
 @examples[#:eval data-ev
 (define (notes t)
@@ -5366,6 +5421,7 @@ end of @racket[channel], and puts each @racket[view-event] on it. Neither side w
 descriptions arrive faster than they are drawn, only the last is drawn. Each one is checked: one that is malformed is
 reported through @racket[current-invoker] and changes nothing, whatever arrives with it.
 The channel is read while the view is in a @tech{root}; out of one, what arrives waits on the channel.
+The author keeps its end of the channel for as long as the view is shown: Racket may drop what is unread when the other end is gone.
 Accepts @racket[#:kept-keys], as @racket[description-view] does, and every common property.
 
 Show one view of a channel at a time. A new view on the same channel begins with the text that the author last sent.}
@@ -5535,9 +5591,10 @@ its decorations and a width, and answers where things are. It lays out only the 
                          [#:ink ink color/c] [#:width width (or/c #f (>=/c 0)) #f]
                          [#:sources sources (listof decoration-source/c) '()] [#:spacing spacing (>=/c 1) 1.25]
                          [#:cache cache flow-cache? (make-flow-cache)]
-                         [#:view-size view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) (lambda (v) (values 16 16))])
+                         [#:view-size view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) (lambda (v) (values 16 16))]
+                         [#:properties properties property-set? empty-property-set])
          text-flow?]{A text to be shown, wrapped to
-@racket[width] or not at all. @racket[view-size] says how wide and high an element shown in it is. Flows made one after another with the same @racket[cache] lay out only what changed.}
+@racket[width] or not at all. The paragraph attributes and the tables in @racket[properties] are laid out. @racket[view-size] says how wide and high an element shown in it is. Flows made one after another with the same @racket[cache] lay out only what changed.}
 @deftogether[(@defproc[(text-flow? [v any/c]) boolean?] @defproc[(text-flow-text [flow text-flow?]) rope?]
               @defproc[(make-flow-cache) flow-cache?] @defproc[(flow-cache? [v any/c]) boolean?])]{A flow's text, and
 the store it shares with the next ones.}
@@ -5562,6 +5619,38 @@ stand, whether it is the first or the last of its line, whether its line reads f
 decorations say of it. The next row starts @racket[flow-row-height] below this one. That includes the space above the line,
 in its first row, and below it, in its last; a caret and a selection are @racket[flow-row-line-height] high and start
 @racket[flow-row-space-before] below the row's top. A view in pages leaves the space out at the top of a page.}
+
+A row of a table is one row of the flow, and has a line for each line of its cells. Outside a table a row is its own line.
+What is said above of a row's letters, and what is drawn of them, is of a line, so in a table those procedures take one of its lines.
+
+@deftogether[(@defproc[(flow-line? [v any/c]) boolean?]
+              @defproc[(flow-row-index [row flow-row?]) exact-nonnegative-integer?]
+              @defproc[(flow-row-table [row flow-row?]) (or/c #f text-table?)]
+              @defproc[(flow-row-right [row flow-row?]) real?])]{Whether @racket[v] is a line; which row of its table a row is, or of its line outside
+one; the table it is in; and how far right it reaches.}
+@deftogether[(@defproc[(flow-row-places [flow text-flow?] [row flow-row?]) (listof flow-place?)]
+              @defproc[(flow-place-at [flow text-flow?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]) flow-place?]
+              @defproc[(flow-place-in [flow text-flow?] [row flow-row?] [x real?] [y real?]) flow-place?]
+              @defproc[(flow-place-beside [flow text-flow?] [place flow-place?] [x real?] [direction (or/c 'up 'down)]) (or/c #f flow-place?)])]{
+Where lines are: all of a row's, the one that shows a position, the one nearest a point in a row, and the one above or below another
+at @racket[x], which is @racket[#f] at the start and the end of the text.}
+@deftogether[(@defproc[(flow-place? [v any/c]) boolean?]
+              @defproc[(flow-place-row [place flow-place?]) flow-row?] @defproc[(flow-place-line [place flow-place?]) flow-line?]
+              @defproc[(flow-place-x [place flow-place?]) real?] @defproc[(flow-place-y [place flow-place?]) real?]
+              @defproc[(flow-place-cell [place flow-place?]) (or/c #f text-table-cell?)])]{A line, the row it is in, its place from the
+row's top left corner, and the cell it is in, @racket[#f] outside a table.}
+@deftogether[(@defproc[(flow-table-at [flow text-flow?] [pos exact-nonnegative-integer?]) (or/c #f text-table?)]
+              @defproc[(flow-cell-range [flow text-flow?] [pos exact-nonnegative-integer?]) (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
+              @defproc[(flow-stop [flow text-flow?] [pos exact-nonnegative-integer?] [direction (or/c 'back 'forward)]) exact-nonnegative-integer?])]{The
+table at a position, where the text of the cell there starts and ends, and the nearest position in a direction where a caret can stand: the
+line breaks that end a table's rows and the table are no such place.}
+@deftogether[(@defproc[(flow-row-cells [row flow-row?]) (listof flow-cell?)]
+              @defstruct*[flow-cell ([cell text-table-cell?] [bounds rect?])])]{The cells in a row, each with its part of the row, from the row's
+top left corner. A cell merged over several rows is in each of them.}
+@defproc[(draw-flow-cells! [g gfx?] [flow text-flow?] [row flow-row?] [x real?] [y real?] [#:line line (or/c #f color/c)]
+                           [#:over over (-> text-table-cell? rect? any) void]) void?]{Draws the grounds of a table's row, with its top left corner at
+@racket[x], @racket[y], then what @racket[over] draws in each cell, such as a selection, and then the lines round the cells. The letters are drawn
+a line at a time, with @racket[draw-flow-row!].}
 @deftogether[(@defproc[(flow-row-shown [row flow-row?]) (listof flow-shown?)]
               @defstruct*[flow-shown ([content (or/c string? inline-image? inline-view?)] [from exact-nonnegative-integer?]
                                       [to exact-nonnegative-integer?] [bounds rect?])])]{What a row shows that is not in

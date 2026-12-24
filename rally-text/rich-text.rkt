@@ -7,13 +7,14 @@
 ;;                      gen:change (change.rkt), and is what an editor state's own undo records
 ;;   reading            text-paragraphs, text-table-at
 ;;   changing           set-paragraph-attributes, the commands of a table, and keep-tables-whole for every other edit
-;;   an editor state    rich-text-filter and rich-text-transaction, which only carry these over
+;;   the clipboard      rich-text-slice, table-cells-text, text->table, fit-styled-text, styled-text->string (table-text.rkt)
+;;   an editor state    rich-text-extension and rich-text-transaction, which only carry these over
 ;;
-;; Not part of main.rkt, whose names all go on to the public module for editors: these are new and may still change. A module
-;; requires this file by its path, as it does edits.rkt.
+;; Not part of main.rkt: these names are new and may still change, and three of them are only for a view. A program has the
+;; others from rally/text or rally/editor (tools/surface.rktd, rally #413); Rally's own modules from private/rich-text.rkt.
 (require racket/contract/base
          "rope.rkt" "changes.rkt" "markers.rkt" "properties.rkt" "document-changes.rkt" "state.rkt" "styled-text.rkt"
-         "paragraphs.rkt" "tables.rkt" "table-changes.rkt")
+         "paragraphs.rkt" "tables.rkt" "table-changes.rkt" "table-text.rkt")
 
 (define place/c exact-nonnegative-integer?)
 (define hash/c* (and/c hash? immutable?))
@@ -87,6 +88,7 @@
   [keep-tables-whole (->* (rich-text? document-change?) (#:merged-cells? boolean?) (values document-change? changes?))]
   [table-text (->* ((non-empty-listof (non-empty-listof cell/c))) (#:column-widths (or/c widths/c #f)) styled-text?)]
   [insert-table (->* (rich-text? place/c styled-text?) (#:merged-cells? boolean?) (values change/c selection/c))]
+  [paste-table-cells (->* (rich-text? place/c styled-text?) (#:merged-cells? boolean?) (values change/c selection/c))]
   [insert-paragraph-above-table (-> rich-text? place/c (values change/c selection/c))]
   [delete-table (-> rich-text? place/c (values change/c selection/c))]
   [insert-table-row (->* (rich-text? place/c) (#:where side/c) (values change/c selection/c))]
@@ -95,9 +97,17 @@
   [delete-table-column (-> rich-text? place/c (values change/c selection/c))]
   [merge-table-cells (->* (rich-text? place/c place/c) (#:merged-cells? boolean?) (values change/c selection/c))]
   [split-table-cell (-> rich-text? place/c (values change/c selection/c))]
+  ;; the clipboard
+  [rich-text-slice (-> rich-text? place/c place/c styled-text?)]
+  [table-cells-text (-> rich-text? place/c place/c (or/c #f styled-text?))]
+  [text->table (-> (or/c string? styled-text?) exact-positive-integer? (or/c #f styled-text?))]
+  [fit-styled-text (-> rich-text? place/c styled-text? styled-text?)]
+  [styled-text-table? (-> styled-text? boolean?)]
+  [styled-text->string (-> styled-text? string?)]
   ;; an editor state
   [rename state-document state-rich-text (-> editor-state? rich-text?)]
-  [rich-text-filter (->* () (#:merged-cells? boolean?) transaction-filter?)]
+  [rich-text-extension (->* () (#:no-merged-cells (or/c #f string?)) list?)]
+  [state-merged-cells (-> editor-state? (or/c boolean? string?))]
   [rich-text-transaction (->* (editor-state? (or/c document-change? #f))
                               ((or/c selection? #f) #:annotations (listof (cons/c annotation-type? any/c)))
                               (or/c transaction? #f))]))
@@ -123,8 +133,15 @@
        (make-transaction s #:changes (document-change-text change) #:selection selection #:effects (document-change-effects change)
                          #:annotations (append annotations (list (cons kept-whole #t))))))
 
-;; keep-tables-whole for every transaction that is none of these and no undo or redo.
-(define (rich-text-filter #:merged-cells? [merged-cells? #t])
+;; For a state whose text is a rich one: keep-tables-whole for every transaction that is none of these and no undo or redo.
+;; no-merged-cells: why the document cannot have any, for the person to read, or #f when it can.
+;; The field says to a view that the text is a rich one, and whether it has merged cells.
+(define (rich-text-extension #:no-merged-cells [reason #f])
+  (list (state-field field-name #:init (or reason #t) #:update (lambda (value _tr _s) value)) (rich-text-filter (not reason))))
+(define field-name (string->uninterned-symbol "rich-text"))
+;; #f for a state without the extension, #t when its tables may have merged cells, else why they may not.
+(define (state-merged-cells s) (state-field-named s field-name))
+(define (rich-text-filter merged-cells?)
   (transaction-filter
    'rich-text
    (lambda (s tr)

@@ -6,15 +6,19 @@
 ;;
 ;;   (make-runs)  (runs-char! r ch style)  (runs-string! r s style)  (runs-length r)  (runs-style r)
 ;;   (runs-result r)    a styled-text, or #f when it has too many ranges
+;;   (pieces-result pieces)    several styled texts as one, or #f when they have too many ranges
 ;;   a style is an immutable hasheq of styled-text.rkt's names
-(require "styled-text.rkt")
-(provide make-runs runs-char! runs-string! runs-length runs-style runs-result plain-style
+(require racket/math "styled-text.rkt")
+(provide make-runs runs-char! runs-string! runs-length runs-style runs-result pieces-result plain-style
+         length-value rgb->string
          input-limit depth-limit
          allowed-link fixed-family? windows-1252)
 
 (define input-limit 4000000)   ; characters read
 (define depth-limit 256)       ; elements or groups inside one another
 (define range-limit 5000)      ; ranges with a property
+;; Of a text with tables, where each cell is a piece of its own. The tables' breaks are not counted: cell-limit bounds those.
+(define pieces-range-limit 50000)
 (define link-limit 8192)       ; characters of a link
 
 (define plain-style (hasheq))
@@ -48,6 +52,15 @@
   (and (<= (runs-count r) range-limit)
        (styled-text (get-output-string (runs-out r)) (reverse (runs-ranges r)))))
 
+(define (pieces-result pieces)
+  (define st (styled-text-join pieces))
+  (and (<= (for/sum ([r (in-list (styled-text-properties st))]) (if (eq? (caddr r) 'ends) 0 1)) pieces-range-limit) st))
+
+;; What another program says of a paragraph or a column, in logical pixels: no more than most, and to a hundredth.
+(define (length-value x [most 2000])
+  (define hundredths (exact-round (* 100 (max (- most) (min most x)))))
+  (if (zero? (remainder hundredths 100)) (quotient hundredths 100) (/ hundredths 100.0)))
+
 ;; A link as it may be kept, or #f: to a web page, a mail address or a telephone number. One that runs a script, opens a
 ;; file or means nothing outside the page it was on is left out, and its words stay.
 (define (allowed-link s)
@@ -59,6 +72,10 @@
 
 ;; Whether a font's name, or CSS's list of them, is of one with characters of one width.
 (define (fixed-family? names) (regexp-match? #rx"(?i:monospace|courier|menlo|monaco|consolas|mono(?:$|[^a-z]))" names))
+
+;; Three numbers from 0 as "#rrggbb"; one over 255 is that.
+(define (rgb->string numbers)
+  (apply string-append "#" (for/list ([n (in-list numbers)]) (let ([s (number->string (min n 255) 16)]) (if (< n 16) (string-append "0" s) s)))))
 
 ;; The character of a byte from 128 to 159 in Windows' Western code page, which both formats use for them; U+FFFD for none.
 (define (windows-1252 n)

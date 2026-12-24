@@ -123,7 +123,13 @@ mode that chunk was read in.
 
 **Planned** (13.3): font packages.
 
-Rally's modules reach `rally-text` through `text-lib.rkt`, and Rackmac's by path inside this repository
+A program with no window requires `rally/text` (#413). It gives the text model from the same files as `rally/editor` does, which are
+the only files of Rally's it loads; `tests/rally-without-window-test.rkt` holds that. Both give the names of rich text, all of them,
+since a program with a view also makes tables, changes them from its toolbar and reads them; only what fits a paste to its place is internal.
+Decorations are in `rally/editor` alone. `history.rkt` has contracts for what a program gives; `state.rkt` records every keystroke through its
+submodule `unchecked`, the same functions without them.
+
+Rally's modules reach `rally-text` through `text-lib.rkt` and `private/rich-text.rkt`, and Rackmac's by path inside this repository
 (`../rally/rally-text/`), so every way of installing gives a process one copy of its structs. Until the split (#1)
 `rally-text/` ships inside the `rally` package. Installing it by itself as well would load a second copy, whose
 editor states Rally's elements do not recognise.
@@ -328,6 +334,16 @@ bounded width. An element that can be narrower than its natural width says how n
 children do not fit, a grid's auto columns, and a scroll area that goes both ways (#217). A wrapping label has a
 minimum, and so does `wrap-row`, a row that goes on in a new line when a child does not fit (#216). Panels: `row` and `column` (one element type, `stack`, with gaps
 and `grow`; start and end, so `'rtl` reverses a row), `wrap-row` and `grid` (pixel, auto and fractional tracks).
+
+**One look, with touches of each system** (decided by Marc 2026-12-23). Rally has one look, its own, on macOS, Windows and Linux, and
+takes from each system what a person there would miss. A touch is a role or a metric that `fluent-theme` sets from `#:os`, so no control
+asks which system it is on. The first is the selected row: in the list with the focus it is `row-selection`, the solid accent on macOS and
+the paler `selection` elsewhere; in any other list it is `selection` everywhere. The menu bar's measures were such a touch already.
+
+**What tells one thing from another** (#420). What is selected has a ground of its own, never the one that is under the pointer. A standard
+button has an outline that shows on the window; a quiet one has no box, and is in the accent, so that it is not taken for a label. A
+tab's mark is as wide as the tab, on a line (`strip-line`) that can be seen. A `list-view` with `#:row` draws a selected row on `selection-ground`, the part
+`selected-view`, because the elements in the row keep their own colours.
 
 **Themes and element styles** (`theme.rkt`, `style.rkt`, `theme/`): a theme is an immutable value of colour
 roles, effects, fonts, a type ramp, metrics, axes (scheme, density, OS, reduced motion, primary modifier, dialog button
@@ -1126,14 +1142,16 @@ runs without a screen reader's support and `accesskit-available?` says why.
   GitHub's build service is used for two things only (Marc, 2026-12-23): release builds, and tests on macOS, Linux and
   Windows when Marc asks for them, real windows and all, since nobody sits at those screens. A tag `try-all-N` starts them, and
   `try-macos-N`, `try-linux-N` and `try-windows-N` one system (`.github/workflows/test.yml`, `windows.yml`).
-- Pixels are asserted with probes and contrast checks, never golden images. Structure is asserted on layout, the
+- Pixels are asserted with probes and contrast checks, never golden images. `tests/rally-states-differ-test.rkt` draws a control in two
+  states and fails when the two look too alike; no picture is kept (Marc, 2026-12-23). Structure is asserted on layout, the
   accessibility tree and display lists, which are text (`private/display-list.rkt`).
 - Time is the test's: the headless host has no clock unless a test gives one, so a change shows in the next frame, and a test of
   motion sets the time and looks (`tests/rally-motion-test.rkt`). Nothing sleeps.
 - Property tests (rackcheck) for layout invariants, item-source changes and, from C2, `dock-apply`.
 - Budgets: the owner's typing gate is about 16 ms from keystroke to screen for small and normal documents; huge
   files are best effort. A 100,000-row list scrolls within 8 ms a frame with memory proportional to the viewport.
-  `tools/editor-bench.rkt` checks the typing gate in the demo editor on any host.
+  `tools/editor-bench.rkt` checks the typing gate on any host, in the demo editor and in a rich text of 100,000 words with a table of
+  500 rows (#406).
   `tools/host-bench.rkt` and `tools/host-frame-bench.rkt` measure frames per host, `tools/avalonia-bench` has the first one's
   window in Avalonia, `docs/BENCHMARKS.md` has what was measured, and `tools/engine-bench.rkt`
   counts the engine's work headless (layout hooks run, elements painted) and times it. Each performance change in
@@ -1267,8 +1285,8 @@ nothing of Rally, and the layering test holds it to `racket/base`'s libraries. I
 
 ### C2. Rich text: the model (#363; built in the text package)
 
-Paragraphs with attributes, and tables, in one text with its properties. `rally-text/rich-text.rkt` is required by its own path
-and is not in `rally/editor` yet. The choices and their reasons are in the headers of `breaks.rkt`, `paragraphs.rkt`, `tables.rkt`
+Paragraphs with attributes, and tables, in one text with its properties. `rally-text/rich-text.rkt` has the names,
+and `rally/text` and `rally/editor` give them. The choices and their reasons are in the headers of `breaks.rkt`, `paragraphs.rkt`, `tables.rkt`
 and `table-changes.rkt`; the main ones:
 
 - What is said of a paragraph, a cell, a row or a table is on the line break that ends it, each thing a property of its own. A
@@ -1327,8 +1345,18 @@ several characters, and #149 has given every text in Rally a layout that can. `t
     a cell into another into a range for each cell of the rectangle; `corners` in the state keeps where it went from and to, which
     Shift goes on from. Typing and pasting then empty the cells and go into the first, as in Word. A selection with an end
     outside the table is a range of text, and an edit of it goes through `keep-tables-whole`.
-  - Columns go from left to right in every text. A screen reader is told of a grid with rows and cells beside the text itself, and not
-    that a cell is merged. The scroll bar reckons a line for each cell, so its thumb is smaller than it should be beside a table.
+  - Copying and pasting: `rally-text/table-text.rkt` has what the readers and writers of HTML and RTF share, and what is a table when it is
+    pasted. A reader gives rows of cells with their spans, which are placed as HTML places them; RTF's edges and flags are turned
+    into such spans. Cells, columns and ranges are counted while they are read, and past a limit the reader starts again and
+    reads tables as lines, so whatever comes gives some text. The clipboard has no form of Rally's own: a copy inside a
+    program goes through HTML too, so a program's own properties stay behind, while what is dragged within a view keeps them.
+  - Which of a program's own properties typed text goes on with, the program says (`#:typed-properties`); a paragraph's go on to
+    the next one by themselves. There is no rule that would fit all: a colour goes on, and a comment's range does not.
+  - A document that cannot have merged cells says so in its extension, with a reason in the program's words. The filter keeps
+    to it for whatever is typed, pasted or dispatched; the view asks, to turn the command off and to paste cells apart. Only
+    `rich-text-transaction` passes the filter, so a program that merges cells with it itself has to ask `state-merged-cells` first.
+  - Columns go from left to right in every text. A screen reader is told of a grid with rows and cells beside the text itself. What a
+    merged cell covers is in its description, in words, since no bridge passes on the numbers (#419). The scroll bar reckons a line for each cell, so its thumb is smaller than it should be beside a table.
 - **Scrolling** is kept as a position in the text and a distance below its row, never as a height from the top, which
   is not known. The scroll bar reckons a row for each line and one more for each row's length of characters, so it
   can be dragged in a text of many lines and in one long line. Space around lines is not in the reckoning, as tall rows are not. While it is dragged the thumb stays under the pointer. A
@@ -1398,7 +1426,8 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   stands for. An image is named by its `#:description`; `""` leaves out one that only decorates. A node keeps its id
   while edits move it. Line prefixes and the gutter are not told.
 - `demo/editor.rkt` (#125) is an application on Rally alone: a dock of text views, actions, a menu bar, folding and
-  search. `tools/editor-bench.rkt` types into its whole window and fails when a median key is over 16 ms. On the owner's
+  search. `tools/editor-bench.rkt` types into its whole window and fails when a median key is over 16 ms. It also sends keys through
+  the host's loop, and tells the program's work from the wait for the frame (#406); that has not been run yet. On the owner's
   Mac, in a Cocoa window of 1000 by 700 at scale 2, from the key to the frame handed to the window system: 3 ms in a
   page of prose and in 60,000 lines, 6 ms with the text shown twice, 7 ms with 1,000 styled ranges in view, 9 ms in one
   line of 100,000 characters (medians, 2026-12-21). GTK and Windows are still to be run.
@@ -1580,6 +1609,8 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
     their own. The author says with each text which is the last edit that it holds. That one number says exactly which edits are still to be laid
     over the text (`changes-rebase`), so an answer may be late, passed over or come out of order. To compare the texts instead would hide an
     author's mistake. `private/text-sides.rkt` has both sides, pure; `shared-text` is the author's. What the author changes is no step of the person's undo.
+    The author keeps its own changes only until the view has them, which the view says with an edit that changes nothing when it has been silent for
+    100 versions, and never more than 1,000.
   - *An author that has stopped* costs no more than the text. 100 edits may be out without an answer. What is typed after that is one change
     that grows, sent as one edit when an answer comes. Edits that are out are never joined, since the author may already hold some of them.
   - *Cells come in blocks* and stay, up to 200,000; the grid asks for what is about the view and not there (`#:on-need`). A new version forgets them
@@ -1651,7 +1682,7 @@ They are in section 3's table.
 
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
-  A program requires one or more of eight modules, never a file by path: `rally` (an application), `rally/editor` (the text view
+  A program requires one or more of nine modules, never a file by path: `rally` (an application), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
   and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/element` (a new kind
   of element), `rally/test`, `rally/description` (an interface as data), `rally/door` and `rally/door-client`. They are written by a tool, as re-exports,
   from a table; Rally's own modules go on requiring each other by path.
@@ -1660,7 +1691,7 @@ They are in section 3's table.
   check` holds the table against what the modules export today, and `tests/rally-surface-test.rkt` fails when a module
   has no rule or a public name means two things. `list` prints the names, `facades` writes the public modules as
   re-exports (moving aside the files whose paths they take), and `rewrite FILE ...` puts a program's requires on them.
-- **What a program requires.** `rally` for ordinary applications, and seven modules more: text editors, drawing, making new
+- **What a program requires.** `rally` for ordinary applications, and eight modules more: text editors, texts without a window, drawing, making new
   controls, testing, views as data, and the two sides of the door. Everything else is internal.
 - **Names** stay short, without a prefix for each area. Where a short name meets another library's, the program renames
   one of them where it requires it.
@@ -1695,7 +1726,7 @@ It signs nothing and takes no identity; the manual says how to. A program that w
 
 ## 12. Open
 
-- From #120, proposed and not decided: views opened under an owner with a custodian (beyond #31's lifetimes), and
+- From #120: views opened under an owner with a custodian (beyond #31's lifetimes) are planned for 0.12 (#411). Proposed and not decided:
   capability-checked host services (clipboard read, key observation outside a view's region, opening files with
   the system), with permission prompts drawn where confined views cannot draw. Rackmac's trust work (its Core 4)
   decides whether Rally needs them.
@@ -1729,10 +1760,12 @@ Change first what is expensive to change later.
 | 0.8 | Speed: frame time, memory and start time measured in a real window, the slow paths fixed, Cairo removed | `RALLY_DRAWING` and the dependency on `draw-lib` go |
 | 0.9 | Every native library ships built, so an install needs no compiler; the manual is published; opened files and the disk image work on the Mac; a tag runs the tests on macOS, Linux and Windows | No |
 | 0.10 | Rally better developed for someone who builds an application with it: long lists, trees and tables measured on every system, no accessibility tree on Linux and Windows until a client asks, shortcuts on every keyboard, table headings, a menu of a dock's hidden tabs, a menu bar anywhere in a window, small gaps in the public interface | Little |
-| 0.11 | What an office program needs before it is usable: rich text with tables, as part of the one text and not as a second view (#363), styled and merged grid cells and rows of different heights (#105), a text editor and a grid in views described as data (#407), paragraphs aligned and spaced (#405), typing measured on Windows and Linux and held to 16 ms (#406) | Little |
+| 0.11 | What an office program needs before it is usable: rich text with tables, as part of the one text and not as a second view (#363), styled and merged grid cells and rows of different heights (#105), a text editor and a grid in views described as data (#407), paragraphs aligned and spaced (#405), typing measured on Windows and Linux and held to 16 ms (#406), the text model for a program with no window (#413), a limit on the size of an opened picture (#410), selected rows, buttons and tabs that can be told for what they are (#420) | Little; selected rows, buttons and tabs look different |
+| 0.12 | A program that takes views from code it did not write: such a view cannot reach the rest of its window (#411), and its layout or paint can be ended when it is stuck (#412). Against mistakes, not attackers | To be seen in the design |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
-Rackmac asked for. Each is a milestone of that name.
+Rackmac asked for. Marc chose 0.12's theme the same day; it starts once 0.11 is tagged. After it, in a release of its own and with a security
+review, comes a child process in the system's sandbox (#414). Each is a milestone of that name, but for the last, which has none yet.
 Rally is a beta in active development, and breaking changes are allowed. No 1.0 is planned: Marc says when. What is in no
 release is in the milestone "Rally: later", without an order: accessibility, freezing the public names (#388), the package
 catalog, signing, and what needs a real machine or a device. No release waits for another project.

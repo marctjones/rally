@@ -197,6 +197,7 @@
    ;; the public modules (rally #29: tools/surface.rkt writes them) and the files that gave them their paths
    "element.rkt" 9
    "editor.rkt" 9
+   "text.rkt" 9
    "draw.rkt" 9
    "description.rkt" 9
    "door.rkt" 9
@@ -257,7 +258,7 @@
 
 ;; rally-kit/ and rally-racket-draw/ are made of what any program can use of Rally (#362, #353).
 (test-case "the packages on top of Rally require its public modules and themselves only"
-  (define public (for/list ([f '("main.rkt" "draw.rkt" "element.rkt" "editor.rkt" "description.rkt" "test.rkt")]) (build-path rally f)))
+  (define public (for/list ([f '("main.rkt" "draw.rkt" "element.rkt" "editor.rkt" "text.rkt" "description.rkt" "test.rkt")]) (build-path rally f)))
   (for* ([name '("rally-kit" "rally-racket-draw")]
          [dir (in-value (build-path rally name))]
          [p (in-directory dir (lambda (d) (not (regexp-match? #rx"/compiled$" (path->string d)))))]

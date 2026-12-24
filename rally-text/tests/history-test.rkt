@@ -27,6 +27,13 @@
   (move (lambda (h t #:queue q) (history-undo-at h t id #:dependents dependents #:source source)) d #f))
 (define (plan d id [dependents 'refuse]) (history-undo-plan (doc-h d) (doc-t d) id #:dependents dependents))
 
+;; What a program gives is checked (rally #413); an editor state's own path is not, and has the same structures.
+(test-case "a history's functions say what is wrong with what they are given"
+  (check-exn #rx"^history-record: contract violation" (lambda () (history-record empty-history "no change" 'one)))
+  (check-exn #rx"^history-undo: contract violation" (lambda () (history-undo empty-history 'one #:queue 'person)))
+  (check-exn #rx"^history-undo-at: contract violation" (lambda () (history-undo-at empty-history 'one 1 #:dependents 'some)))
+  (check-pred history? (state-history (make-editor-state "" #:extensions (list history-field)))))
+
 (test-case "a queue is a name and a test; a history keeps what its queues want"
   (check-equal? (undo-queue-name mine) 'person)
   (check-equal? (map undo-queue-name (history-queues empty-history)) '(person))

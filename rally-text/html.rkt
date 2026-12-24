@@ -4,15 +4,21 @@
 ;; word processors and browsers write.
 ;;
 ;;   (styled-text->html st)    a fragment: one line is inline text, several are a paragraph each
-;;   (html->styled-text html)  a styled-text, or #f past the limits of text-runs.rkt
+;;   (html->styled-text html #:rich? [#f])  a styled-text, or #f past the limits of text-runs.rkt
 ;;
 ;; What it makes of the rest: a paragraph, a list item and a table's row are a line each, an item starts with a bullet or
 ;; its number, and the cells of a row are apart by tabs. Pictures, scripts, style sheets, frames and what the page hides
 ;; are left out, and nothing is loaded.
 ;;
+;; With rich? it reads tables as tables, with merged cells, the widths of columns and what fills a cell, and the attributes of
+;; paragraphs, as rich-text.rkt has them (#363). A table in a cell is lines still, and so is everything when a table is larger
+;; than table-text.rkt lets one be. A row's cells end where the next one starts, whatever is closed; text in a table and in no cell
+;; goes before the table. Left is taken for the start of a line and right for its end, also where the text is read from the
+;; right.
+;;
 ;; The text is looked at one character at a time, from an index: a regexp matched from the middle of a string costs as much
 ;; as the rest of the string is long, which a page of a million tags would make felt.
-(require racket/string "styled-text.rkt" "text-runs.rkt")
+(require racket/string "styled-text.rkt" "text-runs.rkt" "table-text.rkt")
 (provide styled-text->html html->styled-text)
 
 ;; ---- writing --------------------------------------------------------------------------------------------------------
@@ -20,15 +26,55 @@
 (define (styled-text->html st)
   (define out (open-output-string))
   (write-string "<meta charset=\"utf-8\">" out)
-  (define lines (styled-text-lines st))
-  (define several? (pair? (cdr lines)))
-  (for ([line (in-list lines)])
-    (define level (and (pair? line) (hash-ref (cdar line) 'heading #f)))
-    (define tag (cond [level (format "h~a" level)] [several? "p"] [else #f]))
-    (when tag (fprintf out "<~a>" tag))
-    (if (null? line) (write-string "<br>" out) (write-line-html line out))
-    (when tag (fprintf out "</~a>" tag)))
+  (write-blocks (styled-text-blocks st) out)
   (get-output-string out))
+(define (write-blocks blocks out)
+  (define several? (pair? (cdr blocks)))
+  (for ([block (in-list blocks)])
+    (if (table-block? block) (write-table block out) (write-paragraph block several? out))))
+(define (write-paragraph block several? out)
+  (define-values (line attributes) (values (paragraph-block-runs block) (paragraph-block-attributes block)))
+  (define level (and (pair? line) (hash-ref (cdar line) 'heading #f)))
+  (define css (paragraph-css attributes))
+  (define list-level (hash-ref attributes 'list-level #f))
+  (define tag (cond [level (format "h~a" level)] [(or several? css list-level) "p"] [else #f]))
+  (when tag
+    (fprintf out "<~a" tag)
+    (when css (fprintf out " style=\"~a\"" css))
+    (when list-level (fprintf out " data-list-level=\"~a\"" list-level))
+    (write-string ">" out))
+  (if (null? line) (write-string "<br>" out) (write-line-html line out))
+  (when tag (fprintf out "</~a>" tag)))
+(define (paragraph-css attributes)
+  (define parts
+    (for*/list ([key+name (in-list '((align . "text-align") (indent-start . "margin-left") (indent-end . "margin-right")
+                                     (indent-first . "text-indent") (space-before . "margin-top") (space-after . "margin-bottom")))]
+                [value (in-value (hash-ref attributes (car key+name) #f))] #:when value)
+      (format "~a:~a" (cdr key+name)
+              (case value [(start) "left"] [(end) "right"] [(center justify) value] [else (format "~apx" (length-value value))]))))
+  (and (pair? parts) (string-join parts ";")))
+
+(define (write-table block out)
+  (write-string "<table style=\"border-collapse:collapse\">" out)
+  (when (ormap values (table-block-widths block))
+    (write-string "<colgroup>" out)
+    (for ([w (in-list (table-block-widths block))]) (if w (fprintf out "<col width=\"~a\">" (length-value w)) (write-string "<col>" out)))
+    (write-string "</colgroup>" out))
+  (for ([row (in-list (table-block-rows block))])
+    (write-string "<tr>" out)
+    (for ([cell (in-list row)] #:when (cell-block? cell))
+      (define fill (cell-block-fill cell))
+      (write-string "<td" out)
+      (when (> (cell-block-row-span cell) 1) (fprintf out " rowspan=\"~a\"" (cell-block-row-span cell)))
+      (when (> (cell-block-column-span cell) 1) (fprintf out " colspan=\"~a\"" (cell-block-column-span cell)))
+      (fprintf out " style=\"border:1px solid;vertical-align:top~a\">"
+               ;; a program's own value, such as a name in its theme, means nothing elsewhere
+               (if (and (string? fill) (regexp-match? #px"^(#[0-9A-Fa-f]{6}|[A-Za-z]{1,30})$" fill)) (string-append ";background-color:" fill) ""))
+      (define paragraphs (cell-block-paragraphs cell))
+      (unless (and (null? (cdr paragraphs)) (null? (paragraph-block-runs (car paragraphs)))) (write-blocks paragraphs out))
+      (write-string "</td>" out))
+    (write-string "</tr>" out))
+  (write-string "</table>" out))
 
 ;; HTML runs spaces together and drops those at a line's ends, so of such spaces all but one are no-break ones.
 (define (write-line-html line out)
@@ -64,21 +110,24 @@
 ;; ---- lines ----------------------------------------------------------------------------------------------------------
 ;; A page is laid out as text while it is read: what stands between two words is known only when the second one comes.
 
-;; breaks: line breaks before the next text. line?: the line has text. gap: the style of each space since the last text, the
+;; breaks: line breaks before the next text, the attributes of the paragraph that each ends, the newest first. line?: the line has text. gap: the style of each space since the last text, the
 ;; newest first. kept: those that count at a line's end too, up to the last no-break space, as the same list or a tail of it.
 ;; soft?: the last is one that others run into.
 ;; prefix: what the next text's line starts with, a list item's bullet, or #f.
 ;; cell: how many cells the row has so far; row-breaks, row-length: breaks, and the length of the text, where it began.
 ;; cell-start: the length of the text where the cell began, after its tab, or #f.
+;; now: the attributes of a paragraph at the place that is read, or none. attributes: those of the line that is open.
 (struct page (runs [breaks #:mutable] [line? #:mutable] [gap #:mutable] [kept #:mutable] [soft? #:mutable]
-                   [prefix #:mutable] [cell #:mutable] [row-breaks #:mutable] [row-length #:mutable] [cell-start #:mutable]))
-(define (make-page) (page (make-runs) 0 #f '() '() #f #f 0 0 0 #f))
+                   [prefix #:mutable] [cell #:mutable] [row-breaks #:mutable] [row-length #:mutable] [cell-start #:mutable]
+                   [now #:mutable] [attributes #:mutable]))
+(define (make-page) (page (make-runs) '() #f '() '() #f #f 0 '() 0 #f plain-style plain-style))
 
 (define (no-gap! p)
   (set-page-gap! p '())
   (set-page-kept! p '())
   (set-page-soft?! p #f))
 (define (hard-space! p style)
+  (unless (page-line? p) (set-page-attributes! p (page-now p)))
   (set-page-gap! p (cons style (page-gap p)))
   (set-page-kept! p (page-gap p))
   (set-page-soft?! p #f))
@@ -88,10 +137,12 @@
     (set-page-soft?! p #t)))
 (define (put-spaces! p styles) (for ([style (in-list (reverse styles))]) (runs-char! (page-runs p) #\space style)))
 (define (end-line! p)
+  (define attributes (if (or (page-line? p) (pair? (page-kept p))) (page-attributes p) (page-now p)))
   (when (page-line? p) (put-spaces! p (page-kept p)))
   (no-gap! p)
   (set-page-line?! p #f)
-  (set-page-breaks! p (add1 (page-breaks p))))
+  (set-page-breaks! p (cons attributes (page-breaks p))))
+(define (put-breaks! p breaks) (for ([attributes (in-list (reverse breaks))]) (runs-char! (page-runs p) #\newline attributes)))
 ;; Where a block starts or ends: a new line, if there is anything on this one. A no-break space alone makes an empty line, as
 ;; word processors write one. What starts or ends right after a cell's tab stays on the row's line, but for the row itself.
 (define (block-edge! p name)
@@ -100,8 +151,9 @@
 (define (put-char! p ch style)
   (define r (page-runs p))
   (unless (page-line? p)
-    (runs-string! r (make-string (page-breaks p) #\newline) plain-style)
-    (set-page-breaks! p 0)
+    (put-breaks! p (page-breaks p))
+    (set-page-breaks! p '())
+    (set-page-attributes! p (page-now p))
     (when (page-prefix p)
       (runs-string! r (page-prefix p) plain-style)
       (set-page-prefix! p #f))
@@ -122,7 +174,7 @@
     (no-gap! p)
     (set-page-prefix! p #f)
     (unless (page-line? p)
-      (set-page-breaks! p (if (= (runs-length (page-runs p)) (page-row-length p)) (page-row-breaks p) 0)))
+      (set-page-breaks! p (if (= (runs-length (page-runs p)) (page-row-length p)) (page-row-breaks p) '())))
     (put-char! p #\tab plain-style)
     (set-page-cell-start! p (runs-length (page-runs p))))
   (set-page-cell! p (add1 (page-cell p))))
@@ -130,16 +182,24 @@
 (define (page-result p)
   (define r (page-runs p))
   (when (page-line? p) (end-line! p))
-  (runs-string! r (make-string (max 0 (sub1 (page-breaks p))) #\newline) plain-style)
+  (when (pair? (page-breaks p)) (put-breaks! p (cdr (page-breaks p))))
   (runs-result r))
+;; All of the page with a break after its last line. least: how many lines it has at least, 0 or 1.
+(define (page-paragraphs p least)
+  (when (page-line? p) (end-line! p))
+  (when (and (= least 1) (null? (page-breaks p)) (= (runs-length (page-runs p)) 0)) (end-line! p))
+  (put-breaks! p (page-breaks p))
+  (runs-result (page-runs p)))
 
 ;; ---- elements -------------------------------------------------------------------------------------------------------
 
-;; What holds inside an element. numbering: the list it is in, or #f
-(struct context (style pre? hidden? numbering))
+;; What holds inside an element. numbering: the list it is in, or #f. attributes: of a paragraph there. fill: of a cell there, or #f.
+;; width: what the element itself says of its width, or #f.
+(struct context (style pre? hidden? numbering attributes fill width))
 (struct numbering (ordered? [next #:mutable] depth))
 ;; An open element, and the context around it.
-(struct opened (name outside))
+;; part: 'table or 'cell for those of a table that is read as one, else #f.
+(struct opened (name outside part))
 
 (define block-names
   (for/hash ([name (in-list '("p" "div" "h1" "h2" "h3" "h4" "h5" "h6" "ul" "ol" "li" "dl" "dt" "dd" "blockquote" "pre" "table" "caption" "tr"
@@ -179,7 +239,10 @@
              (if (member name '("ul" "ol"))
                  (numbering (equal? name "ol") (or (small-number (hash-ref attributes 'start "1")) 1)
                             (let ([around (context-numbering outer)]) (if around (add1 (numbering-depth around)) 0)))
-                 (context-numbering outer))))
+                 (context-numbering outer))
+             (attributes-for name attributes (context-attributes outer))
+             (if (equal? name "table") #f (or (css-color (string-downcase (hash-ref attributes 'bgcolor ""))) (context-fill outer)))
+             (css-length (hash-ref attributes 'width ""))))
   (define css (hash-ref attributes 'style ""))
   (if (or (string=? css "") (> (string-length css) css-limit))
       named
@@ -187,6 +250,49 @@
         (define parts (string-split declaration ":" #:trim? #f))
         (if (= (length parts) 2) (declared c (string-trim (car parts)) (string-trim (cadr parts)) name outer) c))))
 (define css-limit 10000)
+
+;; What a paragraph in the element says without its CSS: only the alignment is taken from around it.
+(define (attributes-for name attributes around)
+  (cond
+    [(equal? name "table") plain-style]
+    [(or (block? name) (member name '("td" "th")))
+     (define kept (if (hash-has-key? around 'align) (hasheq 'align (hash-ref around 'align)) plain-style))
+     (define aligned (cond [(equal? name "center") (hash-set kept 'align 'center)] [else (with-align kept (hash-ref attributes 'align ""))]))
+     (define level (small-number (hash-ref attributes 'list-level "")))
+     (if (and level (<= 1 level 100)) (hash-set aligned 'list-level level) aligned)]
+    [else around]))
+(define (with-align attributes value)
+  (case (string-downcase value)
+    [("left" "start") (hash-remove attributes 'align)]
+    [("right" "end" "-webkit-right") (hash-set attributes 'align 'end)]
+    [("center" "-webkit-center") (hash-set attributes 'align 'center)]
+    [("justify") (hash-set attributes 'align 'justify)]
+    [else attributes]))
+(define (with-length attributes key value [negative? #f])
+  (define n (css-length value))
+  (cond [(not n) attributes]
+        [(and (not (zero? n)) (or negative? (> n 0))) (hash-set attributes key n)]
+        [else (hash-remove attributes key)]))
+;; A length in logical pixels, 96 to the inch, or #f. A percentage is none.
+(define (css-length s)
+  (define m (regexp-match #px"^\\s*(-?)([0-9]{1,6})?(?:[.]([0-9]{1,6})[0-9]*)?(px|pt|pc|in|cm|mm|em|rem)?\\s*$" s))
+  (and m (or (caddr m) (cadddr m))
+       (let* ([digits (cadddr m)]
+              [size (+ (if (caddr m) (string->number (caddr m) 10) 0) (if digits (/ (string->number digits 10) (expt 10 (string-length digits))) 0))]
+              [unit (case (list-ref m 4) [("pt") 4/3] [("pc" "em" "rem") 16] [("in") 96] [("cm") 4800/127] [("mm") 480/127] [else 1])])
+         (length-value (* size unit (if (string=? (cadr m) "-") -1 1))))))
+;; A colour as "#rrggbb", or #f: also for one that is seen through.
+(define (css-color s)
+  (cond
+    [(regexp-match? #px"^#[0-9a-f]{6}$" s) s]
+    [(regexp-match #px"^#([0-9a-f])([0-9a-f])([0-9a-f])$" s) => (lambda (m) (apply string-append "#" (for/list ([d (in-list (cdr m))]) (string-append d d))))]
+    [(regexp-match #px"^rgb\\(\\s*([0-9]{1,3})[\\s,]+([0-9]{1,3})[\\s,]+([0-9]{1,3})\\s*\\)$" s)
+     => (lambda (m) (rgb->string (map (lambda (d) (string->number d 10)) (cdr m))))]
+    [else (hash-ref color-names s #f)]))
+(define color-names
+  (hash "black" "#000000" "silver" "#c0c0c0" "gray" "#808080" "white" "#ffffff" "maroon" "#800000" "red" "#ff0000" "purple" "#800080"
+        "fuchsia" "#ff00ff" "green" "#008000" "lime" "#00ff00" "olive" "#808000" "yellow" "#ffff00" "navy" "#000080" "blue" "#0000ff"
+        "teal" "#008080" "aqua" "#00ffff"))
 ;; Digits only: string->number would also read "#e1e999999999", and make that number.
 (define (small-number s) (and (regexp-match? #px"^[0-9]{1,6}$" s) (string->number s 10)))
 (define (declared c property value name outer)
@@ -211,20 +317,91 @@
     [("white-space") (struct-copy context c [pre? (and (member value '("pre" "pre-wrap" "break-spaces")) #t)])]
     [("display") (if (has? "none") (struct-copy context c [hidden? #t]) c)]
     [("visibility") (if (has? "hidden") (struct-copy context c [hidden? #t]) c)]
+    [("text-align") (struct-copy context c [attributes (if (paragraph? name) (with-align (context-attributes c) value) (context-attributes c))])]
+    [("margin")
+     (define sides (string-split value))
+     (define (side . places) (for/or ([i (in-list places)]) (and (< i (length sides)) (list-ref sides i))))
+     (if (and (paragraph? name) (<= 1 (length sides) 4))
+         (for/fold ([c c]) ([property (in-list '("margin-top" "margin-right" "margin-bottom" "margin-left"))]
+                            [value (in-list (list (side 0) (side 1 0) (side 2 0) (side 3 1 0)))])
+           (declared c property value name outer))
+         c)]
+    [("margin-left" "margin-right" "margin-top" "margin-bottom" "text-indent")
+     (define key (case property
+                   [("margin-left") 'indent-start] [("margin-right") 'indent-end] [("margin-top") 'space-before] [("margin-bottom") 'space-after]
+                   [else 'indent-first]))
+     (if (paragraph? name)
+         (struct-copy context c [attributes (with-length (context-attributes c) key value (eq? key 'indent-first))])
+         c)]
+    [("background" "background-color")
+     (define color (for/or ([word (in-list (if (string-prefix? value "rgb(") (list value) (string-split value)))]) (css-color word)))
+     (if color (struct-copy context c [fill color]) c)]
+    [("width") (struct-copy context c [width (css-length value)])]
     [("mso-hide") (if (has? "all") (struct-copy context c [hidden? #t]) c)]
     [else c]))
+(define (paragraph? name) (and (or (block? name) (member name '("td" "th"))) (not (member name '("table" "tr" "ul" "ol")))))
+
+;; ---- a table ----------------------------------------------------------------------------------------------------------
+
+;; The table that is read as one. rows: its rows so far, the last one first, each its cells, the last one first.
+;; cells: how many tags for cells and columns it has had. cell: what the open cell is given, a procedure of its text, or #f. widths: of columns, the last one first.
+(struct open-table ([rows #:mutable] [cell #:mutable] [widths #:mutable] [cells #:mutable]))
+(define (span-of attributes key) (min cell-limit (let ([n (or (small-number (hash-ref attributes key "1")) 1)]) (if (= n 0) (if (eq? key 'rowspan) cell-limit 1) n))))
+(define (width-of c) (let ([w (context-width c)]) (and w (> w 0) w)))
+(define (add-row! t) (set-open-table-rows! t (cons '() (open-table-rows t))))
+(define (add-widths! t attributes c)
+  (define n (span-of attributes 'span))
+  (set-open-table-cells! t (add1 (open-table-cells t)))
+  ;; past the limit the next cell ends the table, so its widths no longer matter
+  (when (and (<= (open-table-cells t) cell-limit) (<= (+ n (length (open-table-widths t))) column-limit))
+    (set-open-table-widths! t (append (for/list ([_ (in-range n)]) (width-of c)) (open-table-widths t)))))
 
 ;; ---- reading --------------------------------------------------------------------------------------------------------
 
-(define (html->styled-text s)
+(define (html->styled-text s #:rich? [rich? #f])
   (unless (string? s) (raise-argument-error 'html->styled-text "string?" s))
-  (and (<= (string-length s) input-limit) (read-page s)))
+  (and (<= (string-length s) input-limit)
+       (or (and rich? (let/ec stop (read-page s (lambda () (stop #f)))))
+           (read-page s #f))))
 
-(define (read-page s)
+;; too-large: #f to read tables as lines, else what to call when there is more in them than may be. It does not return.
+(define (read-page s too-large)
   (define n (string-length s))
-  (define p (make-page))
+  (define p (make-page))       ; what is read goes here: a page for the text between two tables, and one for each cell
+  (define pieces '())          ; the styled texts before it, the last one first
+  (define table #f)            ; the table that is read, or #f
+  (define outside #f)          ; the page around the cell that is read, or #f
+  (define (piece! st) (set! pieces (cons (or st (too-large)) pieces)))
+  (define (open-cell! attributes c)
+    (when (null? (open-table-rows table)) (add-row! table))
+    (set-open-table-cells! table (add1 (open-table-cells table)))
+    (when (> (open-table-cells table) cell-limit) (too-large))
+    (define-values (rows columns) (values (span-of attributes 'rowspan) (span-of attributes 'colspan)))
+    (set-open-table-cell! table (lambda (st) (cell-text st rows columns (context-fill c) (and (= columns 1) (width-of c)))))
+    (set! outside p)
+    (set! p (make-page)))
+  (define (close-cell!)
+    (define cell ((open-table-cell table) (or (page-paragraphs p 1) (too-large))))
+    (define rows (open-table-rows table))
+    (set-open-table-rows! table (cons (cons cell (car rows)) (cdr rows)))
+    (set-open-table-cell! table #f)
+    (set! p outside)
+    (set! outside #f))
+  (define (close-table!)
+    (when outside (close-cell!))
+    (define rows (reverse (map reverse (open-table-rows table))))
+    (when (ormap pair? rows)
+      (piece! (page-paragraphs p 0))
+      (piece! (cells->table rows (reverse (open-table-widths table))))
+      (set! p (make-page)))
+    (set! table #f))
+  (define (finish)
+    (when table (close-table!))
+    (define last-piece (page-result p))
+    (if (null? pieces) last-piece (and last-piece (pieces-result (reverse (cons last-piece pieces))))))
   (define (put! ch c)
     (unless (context-hidden? c)
+      (when too-large (set-page-now! p (context-attributes c)))
       (define pre? (context-pre? c))
       (case ch
         [(#\u00A0) (hard-space! p (context-style c))]
@@ -235,16 +412,17 @@
         [(#\uFEFF) (void)]
         [else (unless (char-iso-control? ch) (put-char! p ch (context-style c)))])))
   ;; at: the index in s. open: the open elements, the innermost first, depth of them. c: the context there
-  (let loop ([at 0] [open '()] [depth 0] [c (context plain-style #f #f #f)])
+  (let loop ([at 0] [open '()] [depth 0] [c (context plain-style #f #f #f plain-style #f #f)])
     (define (close-to name more) ; ends the open elements up to the innermost called name, and goes on with (more open depth c)
       (let pop ([open open] [depth depth])
         (define e (car open))
         (when (block? (opened-name e)) (block-edge! p (opened-name e)))
         (when (equal? (opened-name e) "li") (set-page-prefix! p #f))
+        (case (opened-part e) [(cell) (close-cell!)] [(table) (close-table!)] [else (void)])
         (if (equal? (opened-name e) name) (more (cdr open) (sub1 depth) (opened-outside e)) (pop (cdr open) (sub1 depth)))))
     (cond
       [(> depth depth-limit) #f]
-      [(>= at n) (page-result p)]
+      [(>= at n) (finish)]
       [else
        (define ch (string-ref s at))
        (define next (if (< (add1 at) n) (string-ref s (add1 at)) #\nul))
@@ -268,7 +446,14 @@
           (define-values (attributes closed? after) (read-attributes s after-name n))
           (cond
             [(member name skipped-names) (loop (if closed? after (after-element s after n name)) open depth c)]
-            [(equal? name "br") (unless (context-hidden? c) (end-line! p)) (loop after open depth c)]
+            [(equal? name "br") (unless (context-hidden? c)
+                                   (when too-large (set-page-now! p (context-attributes c)))
+                                   (end-line! p))
+                                 (loop after open depth c)]
+            [(and (equal? name "col") table (not outside))
+             (add-widths! table attributes (context-inside name attributes c))
+             (when (> (open-table-cells table) cell-limit) (too-large))
+             (loop after open depth c)]
             [(member name empty-names) (when (equal? name "hr") (block-edge! p name)) (loop after open depth c)]
             [(and closed? (string-contains? name ":")) (loop after open depth c)]   ; Word's <o:p/>
             [else
@@ -280,13 +465,24 @@
                                   end)))
              (define (start open depth c)
                (define inside (context-inside name attributes c))
-               (cond [(equal? name "tr") (start-row! p)]
-                     [(member name '("td" "th")) (start-cell! p)]
-                     [(block? name) (block-edge! p name)])
+               (define part
+                 (cond [(and too-large (not table) (equal? name "table") (not (context-hidden? inside))) 'table]
+                       [(and table (not outside) (equal? name "tr")) 'row]
+                       [(and table (not outside) (member name '("td" "th"))) (if (context-hidden? inside) 'none 'cell)]
+                       [else #f]))
+               (case part
+                 [(table) (block-edge! p name) (set! table (open-table '() #f '() 0))]
+                 [(row) (unless (context-hidden? inside) (add-row! table))]
+                 [(cell) (open-cell! attributes inside)]
+                 [(none) (void)]
+                 [else
+                  (cond [(equal? name "tr") (start-row! p)]
+                        [(member name '("td" "th")) (start-cell! p)]
+                        [(block? name) (block-edge! p name)])])
                (when (equal? name "li") (set-page-prefix! p (and (not (context-hidden? inside)) (item-prefix (context-numbering inside)))))
                ;; a line break right after <pre> is the source's own
                (define from (if (and (equal? name "pre") (< after n) (char=? (string-ref s after) #\newline)) (add1 after) after))
-               (loop from (cons (opened name c) open) (add1 depth) inside))
+               (loop from (cons (opened name c part) open) (add1 depth) inside))
              (if ended (close-to ended start) (start open depth c))])]
          [else (put! ch c) (loop (add1 at) open depth c)])])))
 
@@ -342,7 +538,8 @@
             (let name ([i (add1 at)]) (if (and (< i n) (not (blank? (string-ref s i))) (not (memv (string-ref s i) '(#\= #\> #\/)))) (name (add1 i)) i)))
           (define (skip i) (if (and (< i n) (blank? (string-ref s i))) (skip (add1 i)) i))
           (define equals (skip name-end))
-          (define key (for/first ([key (in-list '(href style start))] [word (in-list '("href" "style" "start"))]
+          (define key (for/first ([key (in-list '(href style start colspan rowspan span width align bgcolor list-level))]
+                                    [word (in-list '("href" "style" "start" "colspan" "rowspan" "span" "width" "align" "bgcolor" "data-list-level"))]
                                   #:when (and (= (- name-end at) (string-length word)) (starts? s at n word)))
                         key))
           (define (keep from to) (if (and key (not (hash-has-key? found key))) (hash-set found key (decoded s from to)) found))

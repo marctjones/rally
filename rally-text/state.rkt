@@ -25,7 +25,7 @@
 ;; - Undo is an ordinary extension (history-extension): a field holding the undo tree, and
 ;;   undo-transaction / redo-transaction, which build transactions like any command's. Whose step a
 ;;   transaction is, its source annotation says; the extension's queues say which sources are kept.
-(require racket/list racket/stream "rope.rkt" "changes.rkt" "markers.rkt" "properties.rkt" "decorations.rkt" "history.rkt" "change.rkt" "document-changes.rkt")
+(require racket/list racket/stream "rope.rkt" "changes.rkt" "markers.rkt" "properties.rkt" "decorations.rkt" (submod "history.rkt" unchecked) "change.rkt" "document-changes.rkt")
 (provide editor-state? make-editor-state editor-state-text editor-state-selection editor-state-properties
          editor-state-length editor-state-string state-field-ref state-reconfigure
          state-field state-field? state-field-name
@@ -43,7 +43,7 @@
          history-boundary-transaction state-undo-plan state-past
          ;; for rich-text.rkt: main.rkt leaves them out
          state-document transaction-document-change document-change-effects transaction-with-changes
-         property-effect? transaction-moves-history?)
+         property-effect? transaction-moves-history? state-field-named)
 
 ;; ---- extensions -----------------------------------------------------------------------------------
 
@@ -123,6 +123,11 @@
 (define (state-field-ref s f)
   (hash-ref (editor-state-fields s) f
             (lambda () (raise-arguments-error 'state-field-ref "the state has no such field" "field" (state-field-name f)))))
+
+;; The value of the state's field of that name, #f without one: for a field whose first value an extension's maker chooses, so
+;; that no one field value can be asked for. The name is one that no other field has.
+(define (state-field-named s name)
+  (for/first ([(f v) (in-hash (editor-state-fields s))] #:when (eq? (state-field-name f) name)) v))
 
 (define (check-selection who sel len)
   (unless (and (selection? sel) (selection-length-ok? sel len))

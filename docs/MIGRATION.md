@@ -3,6 +3,12 @@
 - `line-look` has five more fields, `align`, `space-before`, `space-after`, `indent-start` and `indent-end` (#405, #363). A program that makes one itself, or matches on it,
   adds them; `line-decoration` takes them as keywords and needs no change.
 - `text-view-state` has one more field, `corners` (#363). A program that makes one itself, or matches on it, adds it.
+- `styled-text-plain?` is `#f` for a text with a paragraph's attributes or a table's properties, which HTML and RTF now say (#363).
+- `view-context` has one more field, `typed` (#363). A program that matches on it adds it.
+- `rally/text` is new (#413): the text model for a program with no window. A program that required `rally/rally-text/main` by its path requires this.
+- `rally/editor` has the names of rich text (#363, #413), such as `rich-text`, `text-table-at`, `insert-table` and `rich-text-extension`. A module that defines
+  one of its own is not affected; one that requires it from elsewhere too leaves out one of them.
+- The functions of a history (`history-record`, `history-undo` and the others) check what they are given, and an error names the caller (#413).
 - In a table's cell a text view uses Tab and Shift-Tab; elsewhere they leave it, as before. A keymap of a program's own that binds Tab keeps its own.
 - A line's prefix, and an indent that all its rows share, stand on the right in a wrapped line that is read from the right (#418).
 - A grid's scroll bar counts rows, as a list's does (#105). With rows of one height, as all were, it goes to the same places. An `#:on-edit` over a source
@@ -11,6 +17,11 @@
   `cells-edited` and what goes with them. A module that defines one of its own is not affected.
 - `cell-style` and its accessors are new names of `rally` (#105). A module that defines one of its own is not affected; one that requires it from elsewhere
   too leaves out one of the two.
+- Rally's themes look different (#420): a selected row has a coloured ground, on macOS the solid accent while the list has the focus; a button's outline
+  is stronger; a button of the class `'subtle` has its text in the accent's colour; a tab's mark is as wide as the tab. A program that drew its own
+  selection over a list's takes it out. The theme has the new colours `row-selection`, `on-row-selection`, `selection-ground` and `strip-line`,
+  and a list has the part `selected-view`, the ground of a selected row that `#:row` made. To have quiet buttons in plain text again:
+  `(theme-refine theme 'button (element-style [#:class subtle foreground 'text] [#:class subtle #:states (disabled) foreground 'text-disabled]))`.
 
 # From 0.9 to 0.10
 

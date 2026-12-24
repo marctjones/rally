@@ -23,7 +23,7 @@
 
 ;; The manuals beside Rally's own: a name for its pages, what the index says of it, and its source
 (define package-manuals
-  '(("rally-text" "the text model, whose names `rally/editor` provides" "rally-text/scribblings/rally-text.scrbl")
+  '(("rally-text" "the text model, whose names `rally/editor` and `rally/text` provide" "rally-text/scribblings/rally-text.scrbl")
     ("rally-kit" "controls made of Rally's parts" "rally-kit/scribblings/rally-kit.scrbl")
     ("rally-racket-draw" "picts, plots and coloured code in Rally" "rally-racket-draw/scribblings/rally-racket-draw.scrbl")
     ("rally-platform" "services that need no window: files, search, processes, credentials, spelling, numbers and dates"

@@ -3,9 +3,9 @@
 ;; scrolling, two views of one text, an input method, folds, hints and the gutter (#123, #148).
 (require rackunit "pixels.rkt" racket/list racket/string "../geom.rkt" "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
          "../text-decoration.rkt" "../text-style.rkt" "../text-view-state.rkt" "../elements/text-view.rkt" "../private/element-author.rkt" "../layout.rkt"
-         "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" (only-in "../clipboard.rkt" request-clipboard set-clipboard! [clip c:clip] [as-text c:as-text]) (only-in "../keys.rkt" current-key-os default-text-keymap) "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt" "../theme/default.rkt" "../private/display-list.rkt"
-         (only-in "../private/rich-text.rkt" insert-table table-text rich-text-filter rich-text-transaction state-rich-text text-table-at text-table-rows
-                  text-table-cell-ref text-table-cell-from text-table-cell-to))
+         "../root.rkt" "../gfx.rkt" "../elements/button.rkt" (only-in "../elements/text.rkt" text-type) "../elements/text-field.rkt" "../input.rkt" (only-in "../clipboard.rkt" request-clipboard set-clipboard! [clip c:clip] [as-text c:as-text] [as-html c:as-html]) (only-in "../keys.rkt" current-key-os default-text-keymap) "../signal.rkt" "../semantics.rkt" "../accessibility.rkt" "../accessibility-bridge.rkt" "../host/headless.rkt" "../theme/default.rkt" "../private/display-list.rkt"
+         (only-in "../private/rich-text.rkt" insert-table table-text rich-text-extension rich-text-transaction state-rich-text text-table-at text-table-rows
+                  text-table-cell-ref text-table-cell-from text-table-cell-to text-table-cell-row-span text-table-cell-column-span))
 
 ;; what a paste would get: these clipboards answer at once
 (define (clip) (define got 'none) (request-clipboard '(text) (lambda (form s) (set! got s))) got)
@@ -576,10 +576,10 @@
 ;; ---- tables (#363) -------------------------------------------------------------------------------------
 
 ;; "above", a table of two rows and two columns, and "below"
-(define (table-view #:read-only? [read-only? #f])
-  (define d (text-document "above\nbelow" #:extensions (list (rich-text-filter))))
+(define (table-view #:read-only? [read-only? #f] #:styled? [styled? #f] #:no-merged-cells [reason #f])
+  (define d (text-document "above\nbelow" #:extensions (list (rich-text-extension #:no-merged-cells reason))))
   (define-values (change _sel) (insert-table (state-rich-text d) 6 (table-text '(("one" "two") ("three" "four")))))
-  (text-view (apply-transaction d (rich-text-transaction d change)) #:read-only? read-only?))
+  (text-view (apply-transaction d (rich-text-transaction d change)) #:read-only? read-only? #:styled? styled?))
 (define (the-table el) (text-table-at (state-rich-text (text-view-document el)) 6))
 (define (cell-range el r c) (define cell (text-table-cell-ref (the-table el) r c)) (cons (text-table-cell-from cell) (text-table-cell-to cell)))
 (define (cell-string el r c) (define range (cell-range el r c)) (substring (doc-string el) (car range) (cdr range)))
@@ -630,6 +630,63 @@
   (text-view-select! el 0 (car (cell-range el 1 0)))
   (check-equal? (length (ranges)) 1))
 
+(test-case "whole cells are copied as a table, and pasted cell by cell"
+  (define el (table-view #:styled? #t)) (define hl (show el))
+  (select-cells! el '(0 0) '(0 1)) (key! hl #\c (shortcut-mod))
+  (check-equal? (clip) "one\ttwo")
+  (select-cells! el '(1 0) '(1 1)) (key! hl #\v (shortcut-mod))
+  (check-equal? (cell-strings el) '(("one" "two") ("one" "two")))
+  (key! hl #\z (shortcut-mod))
+  (check-equal? (cell-strings el) '(("one" "two") ("three" "four")) "in one step")
+  ;; as many lines as rows, and text with tabs, go cell by cell without a table on the clipboard
+  (set-clipboard! (c:clip (c:as-text "1\n2")))
+  (select-cells! el '(0 1) '(1 1)) (key! hl #\v (shortcut-mod))
+  (check-equal? (cell-strings el) '(("one" "1") ("three" "2")))
+  (set-clipboard! (c:clip (c:as-text "a\tb\r\nc\td\r\n")))
+  (select-cells! el '(0 0) '(0 1)) (key! hl #\v (shortcut-mod))
+  (check-equal? (cell-strings el) '(("a" "b") ("c" "d")))
+  ;; into one cell a table goes as paragraphs, and elsewhere as a table
+  (set-clipboard! (c:clip (c:as-html "<table><tr><td>x<td>y</table>") (c:as-text "x\ty")))
+  (go-to! el 0 0) (key! hl #\v (shortcut-mod))
+  (check-equal? (cell-strings el) '(("x\nya" "b") ("c" "d")))
+  (text-view-select! el 0 0) (key! hl #\v (shortcut-mod))
+  (check-equal? (length (text-table-rows (text-table-at (state-rich-text (text-view-document el)) 0))) 1)
+  (check-equal? (substring (doc-string el) 0 6) "x\ny\n\n\n"))
+
+(test-case "typed text goes on with the program's own properties that are named"
+  (define (after-typing typed #:styled? [styled? #f])
+    (define d0 (text-document "ab"))
+    (define d (apply-transaction d0 (make-transaction d0 #:effects (list (effect set-property-effect '(0 2 color "red")) (effect set-property-effect '(0 2 note 1))
+                                                                         (effect set-property-effect '(0 2 bold #t))))))
+    (define el (text-view d #:typed-properties typed #:styled? styled?)) (define hl (show el))
+    (text-view-select! el 2 2) (type! hl "c")
+    (property-set-at (editor-state-properties (text-view-document el)) 2))
+  (check-equal? (after-typing '()) (hash))
+  (check-equal? (after-typing '(color)) (hash 'color "red"))
+  (check-equal? (after-typing '(color) #:styled? #t) (hash 'color "red" 'bold #t)))
+
+(test-case "cells are merged and split by command, and not where the document cannot have merged cells"
+  (define (spans el) (define c (text-table-cell-ref (the-table el) 0 0)) (list (text-table-cell-row-span c) (text-table-cell-column-span c)))
+  (define el (table-view)) (show el)
+  (check-false (text-view-run! el 'merge-cells) "nothing is selected whole")
+  (select-cells! el '(0 0) '(1 1))
+  (check-false (text-view-refusal el 'merge-cells))
+  (check-true (text-view-run! el 'merge-cells))
+  (check-equal? (spans el) '(2 2))
+  (check-true (text-view-run! el 'split-cell))
+  (check-equal? (spans el) '(1 1))
+  (define plain (table-view #:styled? #t #:no-merged-cells "Markdown has no merged cells.")) (define hl (show plain))
+  (select-cells! plain '(0 0) '(1 1))
+  (check-equal? (text-view-refusal plain 'merge-cells) "Markdown has no merged cells.")
+  (check-false (text-view-refusal plain 'split-cell))
+  (check-false (text-view-run! plain 'merge-cells))
+  (set-clipboard! (c:clip (c:as-html "<table><tr><td colspan=2>x<tr><td>y<td>z</table>") (c:as-text "x")))
+  (key! hl #\v (shortcut-mod))
+  (check-equal? (cell-strings plain) '(("x" "") ("y" "z")))
+  (check-equal? (spans plain) '(1 1))
+  (text-view-select! plain 0 0) (key! hl #\v (shortcut-mod))
+  (check-equal? (text-table-cell-column-span (text-table-cell-ref (text-table-at (state-rich-text (text-view-document plain)) 0) 0 0)) 1))
+
 (test-case "Shift goes on from the cell where the selection started"
   (define el (table-view)) (define hl (show el))
   (define at (cdr (cell-range el 0 0)))
@@ -669,6 +726,14 @@
   (text-view-dispatch! el (make-transaction (text-view-document el) #:changes (list (list 0 (editor-state-length (text-view-document el)) "gone"))))
   (key! hl 'right)
   (check-false (text-view-state-corners (text-view-state-of el))))
+
+(test-case "a screen reader is told what a merged cell covers"
+  (define el (table-view)) (show el)
+  (select-cells! el '(0 0) '(0 1)) (text-view-run! el 'merge-cells)
+  (define (all n) (cons n (append-map all (accessibility-node-children n))))
+  (define cells (filter (lambda (n) (eq? 'cell (accessibility-node-role n))) (append-map all (accessibility-nodes el))))
+  (define (said n) (cond [(assq 'description (accessibility-node-extras n)) => cdr] [else #f]))
+  (check-equal? (map said cells) (list "Merged cell, 1 \u00D7 2" #f #f)))
 
 (test-case "a screen reader is told of a table, its rows and its cells"
   (define el (table-view)) (show el)

@@ -21,6 +21,7 @@
 (define (type! hl s) (for ([c (in-string s)]) (headless-key! hl c)))
 (define (focus! hl el) (root-focus! (headless-root hl) el))
 (define (text-of el) (rope->string (editor-state-text (text-view-document el))))
+(define (selection-main-head el) (let-values ([(from to) (text-view-selection el)]) to))
 (define (cell el r c) (grid-source-cell (property el 'source) r c))
 ;; Runs thunk; -> how many errors callbacks raised.
 (define (reports thunk)
@@ -58,7 +59,6 @@
   (check-equal? (text-of (el)) "xabcd" "and never")
   (check-eq? (el) view)
   (check-equal? (selection-main-head view) 5 "the caret stayed"))
-(define (selection-main-head el) (let-values ([(from to) (text-view-selection el)]) to))
 
 (test-case "what the author changes meanwhile is in the text too, and is no step of the person's Undo"
   (define start (shared-text "one two"))
@@ -242,7 +242,10 @@
   (for ([i (in-range 3000)]) (place-channel-put theirs (column/data (sheet (list (block (modulo i 50) 0 (modulo i 50) 2))) (text/data (number->string i)))))
   (define (kids) (element-children (signal-view-child v)))
   (wait-until hl (lambda () (and (= (length (kids)) 2) (equal? (property (second (kids)) 'text) "2999"))))
-  (for ([r (in-list '(0 25 49))]) (check-equal? (cell (first (kids)) r 0) (format "~a.0" r))))
+  (for ([r (in-list '(0 25 49))]) (check-equal? (cell (first (kids)) r 0) (format "~a.0" r)))
+  ;; Also keeps the author's end until here: Racket may drop what is still unread on a channel whose other end is gone.
+  (place-channel-put theirs (column/data (text/data "after")))
+  (wait-until hl (lambda () (and (= (length (kids)) 1) (equal? (property (first (kids)) 'text) "after")))))
 
 ;; ---- keys the program keeps ----------------------------------------------------------------------------------
 

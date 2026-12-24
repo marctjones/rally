@@ -24,15 +24,20 @@
 ;;              'paste-plain (the same without its styles, where 'paste would bring them),
 ;;              'complete (ask the view's #:completions what could be typed here, and show it),
 ;;              #t (done, with nothing to change), or #f (not for this command: the key goes on)
-;;   (view-context document state flow page extend? time styled?)   styled?: the person may style the text. What is typed or
+;;   (view-context document state flow page extend? time styled? typed)   styled?: the person may style the text. What is typed or
 ;;                          pasted as plain text then goes on in the style of the text it follows, and the commands 'bold and
-;;                          'italic have something to do (#343)
+;;                          'italic have something to do (#343). typed: the names of a program's own properties that what is
+;;                          typed or pasted as plain text goes on with too, styled? or not (rally #363)
 ;;   (view-context-styles c)        the names of styled-text.rkt that all of what is selected has, or that what is typed next will have
 ;;   (view-settle s flow)   s with each end of its selection where a caret can stand, and one from a cell into another as
 ;;                          whole cells
 ;;   (at-each-caret move)   the command that does for every range of the selection what move, a command that gives a state,
 ;;                          does for one
 ;;   (styled-text->clip st)     what Copy puts on the clipboard: st as HTML, RTF and plain text (rally #380)
+;;   (document-slice d from to) that part of a document's text as it is copied or dragged: of a rich text (rally #363), what is
+;;                              inside one cell of a table comes without the cell
+;;   (command-refusal document name)   why the command of that name is off in the document, for the person to read, or #f: that of
+;;                              rich-text-extension for 'merge-cells (rally #363)
 ;;   (key->command keymap key mods)   -> (values command extend?), or #f and #f
 ;;
 ;;   (completions from choices)       what a view's #:completions answers (rally #352): the text from `from` to the caret
@@ -58,7 +63,7 @@
   [text-view-state-caret (-> text-view-state? position/c)]
   [struct preedit ([text string?] [start position/c] [length position/c])]
   [struct view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
-                        [extend? boolean?] [time real?] [styled? boolean?])]
+                        [extend? boolean?] [time real?] [styled? boolean?] [typed list?])]
   [view-context-styles (-> view-context? (listof symbol?))]
   [initial-text-view-state text-view-state?]
   [view-selection-from (-> text-view-state? position/c)]
@@ -78,6 +83,8 @@
   [view-scroll-fraction (-> text-view-state? text-flow? (or/c #f (>/c 0)) (>/c 0) (real-in 0 1))]
   [view-scroll-to-fraction (-> text-view-state? text-flow? (real-in 0 1) (or/c #f (>/c 0)) (>/c 0) (>=/c 0) text-view-state?)]
   [view-reveal (-> text-view-state? text-flow? (>=/c 0) (or/c #f (>=/c 0)) text-view-state?)]
+  [document-slice (-> editor-state? position/c position/c styled-text?)]
+  [command-refusal (-> editor-state? symbol? (or/c #f string?))]
   [styled-text->clip (-> styled-text? clip?)]
   [text-commands (hash/c symbol? command/c #:immutable #t #:flat? #t)]
   [text-keymap/c contract?]
@@ -96,7 +103,7 @@
 
 (struct preedit (text start length) #:transparent)
 (struct text-view-state (top offset scroll-x selection affinity goal-x others preedit switched corners) #:transparent)
-(struct view-context (document state flow page extend? time styled?))
+(struct view-context (document state flow page extend? time styled? typed))
 (define no-others (hasheqv))
 (define initial-text-view-state (text-view-state 0 0 0 (selection-cursor 0) 'after #f no-others #f '() #f))
 
@@ -506,15 +513,22 @@
 ;; A string that the person puts in place of [from, to) of a text they may style, as a styled text that goes on in the
 ;; style there. It stays a string where the text around it gives it that style by itself.
 (define (in-style c text from to event)
+  (define d (view-context-document c))
   (cond
-    [(and (view-context-styled? c) (string? text) (not (string=? text "")) (memq event '(typing new-line paste complete)))
+    ;; tables do not go into a cell, nor start in the middle of a line
+    [(and (styled-text? text) (rich? d)) (fit-styled-text (state-rich-text d) from text)]
+    [(and (or (view-context-styled? c) (pair? (view-context-typed c))) (string? text) (not (string=? text "")) (memq event '(typing new-line paste complete)))
      (define here (style-at c from to event))
      (define around (for/hash ([r (in-list (property-set-in (editor-state-properties (view-context-document c)) from to))]
-                               #:when (and (< (car r) from) (< to (cadr r)) (styled-text-property? (caddr r) (cadddr r))))
+                               #:when (and (< (car r) from) (< to (cadr r)) (goes-with-typing? c (caddr r) (cadddr r))))
                       (values (caddr r) (cadddr r))))
      (if (equal? here around) text
          (styled-text text (for/list ([(key value) (in-hash here)]) (list 0 (string-length text) key value))))]
     [else text]))
+;; Whether typed text has a property of the text that it follows.
+(define (goes-with-typing? c key value)
+  (or (and (view-context-styled? c) (styled-text-property? key value))
+      (and (member key (view-context-typed c)) #t)))
 ;; What text put in place of [from, to) has, a hash from style to value: what the first character it replaces has, else the
 ;; one before it, or at a line's start the one after; with the styles that are switched. A link ends where its text does,
 ;; and a new line after a heading is none.
@@ -532,17 +546,31 @@
       [(link) (for/or ([r (in-list (property-set-in ps from to))]) (and (eq? (caddr r) 'link) (< (car r) from) (< to (cadr r))))]
       [(heading) (not (eq? event 'new-line))]
       [else #t]))
-  (define kept (for/hash ([(key value) (in-hash there)] #:when (and (styled-text-property? key value) (goes-on? key))) (values key value)))
-  (for/fold ([h kept]) ([key (in-list (text-view-state-switched (view-context-state c)))])
+  (define kept (for/hash ([(key value) (in-hash there)] #:when (and (goes-with-typing? c key value) (goes-on? key))) (values key value)))
+  (for/fold ([h kept]) ([key (in-list (if (view-context-styled? c) (text-view-state-switched (view-context-state c)) '()))])
     (if (hash-has-key? h key) (hash-remove h key) (hash-set h key #t))))
 ;; The transaction that pastes text: a line to each range when there are as many of both, as copying them gave, else all of
 ;; it at each.
 (define (view-paste c text)
-  (define n (selection-count (text-view-state-selection (view-context-state c))))
-  (define lines (and (> n 1) (not (text-view-state-corners (view-context-state c))) (list->vector (lines-of text))))
-  (if (and lines (= (vector-length lines) n))
-      (edit-each c (lambda (r i) (list (sel-range-from r) (sel-range-to r) (vector-ref lines i))) 'paste)
-      (view-replace c text #:event 'paste)))
+  (define s (view-context-state c))
+  (define n (selection-count (text-view-state-selection s)))
+  (define table? (and (styled-text? text) (styled-text-table? text)))
+  (define lines (and (> n 1) (not (text-view-state-corners s)) (not table?) (list->vector (lines-of text))))
+  (cond
+    [(and lines (= (vector-length lines) n))
+     (edit-each c (lambda (r i) (list (sel-range-from r) (sel-range-to r) (vector-ref lines i))) 'paste)]
+    [(and (text-view-state-corners s) (paste-cells c text))]
+    [else (view-replace c text #:event 'paste)]))
+;; Into whole cells: a table, or lines that are one (text->table), cell by cell from the first one on. Else #f.
+(define (paste-cells c text)
+  (define d (view-context-document c))
+  (define ranges (sort (selection-ranges (text-view-state-selection (view-context-state c))) < #:key sel-range-from))
+  (define at (sel-range-from (car ranges)))
+  (define t (and (rich? d) (flow-table-at (view-context-flow c) at)))
+  (define rows (and t (remove-duplicates (for*/list ([r (in-list ranges)] [cell (in-value (text-table-cell-at t (sel-range-from r)))] #:when cell) (text-table-cell-row cell)))))
+  (define table (and rows (pair? rows) (text->table text (length rows))))
+  (and table (table-edit c (lambda (d*) (paste-table-cells d* at table #:merged-cells? (eq? #t (state-merged-cells d)))) 'paste)))
+(define (rich? d) (and (state-merged-cells d) #t))
 ;; A line break at the end starts no other line.
 (define (lines-of text)
   (define lines (if (styled-text? text) (styled-text-split text) (string-split text "\n" #:trim? #f)))
@@ -551,7 +579,9 @@
   (list (cons source-annotation 'person) (cons user-event-annotation event) (cons time-annotation (view-context-time c))))
 ;; The transaction that puts text in at pos and selects it. moved: the range it was dragged from, which goes in the same
 ;; edit; pos is not inside it.
-(define (view-drop c text pos #:moved [moved #f])
+(define (view-drop c text0 pos #:moved [moved #f])
+  (define d (view-context-document c))
+  (define text (if (and (styled-text? text0) (rich? d)) (fit-styled-text (state-rich-text d) pos text0) text0))
   (define str (string-of text))
   (define at (if (and moved (>= pos (cdr moved))) (- pos (- (cdr moved) (car moved))) pos))
   (make-transaction (with-view-selection c)
@@ -598,18 +628,23 @@
 
 (define (move-history step)
   (lambda (c) (or (with-handlers ([exn:fail:contract? (lambda (e) #f)]) (step (view-context-document c))) #t)))
-;; What is selected, a line for each range where there are several; an empty one has none.
+;; What is selected, a line for each range where there are several; an empty one has none. Whole cells are a table.
 (define (selected-text c)
-  (styled-text-join (for/list ([s (in-list (view-singles (view-context-state c)))] #:when (selected? s))
-                      (state-styled-text (view-context-document c) (view-selection-from s) (view-selection-to s)))
-                    "\n"))
+  (define d (view-context-document c))
+  (define corners (text-view-state-corners (view-context-state c)))
+  (or (and corners (rich? d) (table-cells-text (state-rich-text d) (car corners) (cdr corners)))
+      (styled-text-join (for/list ([s (in-list (view-singles (view-context-state c)))] #:when (selected? s))
+                          (document-slice d (view-selection-from s) (view-selection-to s)))
+                        "\n")))
+(define (document-slice d from to)
+  (if (rich? d) (rich-text-slice (state-rich-text d) from to) (state-styled-text d from to)))
 (define (copy c)
   (when (ormap selected? (view-singles (view-context-state c))) (set-clipboard! (styled-text->clip (selected-text c))))
   #t)
 ;; Text in a style goes out as HTML and RTF besides, and any other as the plain text alone, so that it takes the style of
 ;; what it is pasted into.
 (define (styled-text->clip st)
-  (define plain (as-text (styled-text-string st)))
+  (define plain (as-text (styled-text->string st)))
   (if (styled-text-plain? st)
       (clip plain)
       (clip (as-html (lambda () (styled-text->html st))) (as-rtf (lambda () (styled-text->rtf st))) plain)))
@@ -646,6 +681,18 @@
     [else #f]))
 (define (paragraph-above-table c)
   (table-edit c (lambda (d) (insert-paragraph-above-table d (text-view-state-caret (uncornered (view-context-state c))))) 'table-paragraph))
+;; The cells that are selected whole as one cell, and the caret's cell taken apart.
+(define (merge-cells c)
+  (define corners (text-view-state-corners (view-context-state c)))
+  (define merged? (eq? #t (state-merged-cells (view-context-document c))))
+  (and corners merged? (table-edit c (lambda (d) (merge-table-cells d (car corners) (cdr corners))) 'table-merge)))
+(define (split-cell c)
+  (define s (view-context-state c))
+  (define at (if (text-view-state-corners s) (car (text-view-state-corners s)) (text-view-state-caret s)))
+  (table-edit c (lambda (d) (split-table-cell d at)) 'table-split))
+(define (command-refusal d name)
+  (define merged-cells (state-merged-cells d))
+  (and (eq? name 'merge-cells) (string? merged-cells) merged-cells))
 ;; What a command of the text package's gives for the document, as an edit of the person's; #f when it has nothing to do.
 (define (table-edit c command event)
   (define d (with-view-selection c))
@@ -705,6 +752,7 @@
    'new-line (lambda (c) (view-replace c "\n" #:event 'new-line))
    'undo (move-history undo-transaction) 'redo (move-history redo-transaction)
    'next-cell (cell-beside 'next) 'previous-cell (cell-beside 'previous) 'paragraph-above-table paragraph-above-table
+   'merge-cells merge-cells 'split-cell split-cell
    'copy copy 'cut cut 'paste paste 'paste-plain paste-plain 'complete complete
    'bold (switch-style 'bold) 'italic (switch-style 'italic)))
 
