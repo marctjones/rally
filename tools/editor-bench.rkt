@@ -149,13 +149,15 @@
   (settle)
   (define (typed-length) (editor-state-length (text-view-document (view))))
   (define before (typed-length))
-  (define (press! i)
-    (root-key! r 'key-down (if (and (not (scene-kept s)) (= 39 (modulo i 40))) 'enter (integer->char (+ 97 (modulo (* i 7) 26))))))
+  ;; by: 7 or 11, so that the second time no word is typed that the first time put in. The demo editor would offer that one, and Enter
+  ;; take it instead of a new line
+  (define (press! i by)
+    (root-key! r 'key-down (if (and (not (scene-kept s)) (= 39 (modulo i 40))) 'enter (integer->char (+ 97 (modulo (* i by) 26))))))
 
   ;; -> ms to the frame, and to the end of the host's turn
   (define (type! i)
     (define t0 (now))
-    (press! i)
+    (press! i 7)
     (window-run-frame! w)
     (define t1 (now))
     (turn)
@@ -169,7 +171,7 @@
     (define t0 (now))
     (call-soon (lambda ()
                  (define t (now))
-                 (press! i)
+                 (press! i 11)
                  (set! edit (- (now) t))
                  (set! frames (native-window-frame-times w))))
     (let loop ()
