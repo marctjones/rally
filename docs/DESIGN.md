@@ -146,7 +146,8 @@ gives a program too. Modules of the package require each other by relative path,
 installed copy that is the same module as the one the collection's name gives, so a process has one copy of every struct.
 
 Up to 0.13 `rally/platform` was the package `rally-platform`. Racket refuses to install two packages with one module, so the folder
-`rally-platform/` stays as a package with no module, for those who have the old one to update to. It depends on `rally`.
+`rally-platform/` stays as a package with no module, for those who have the old one to update to. It depends on the `rally` of its own version, so that an
+older one is not left without `rally/platform`.
 
 Packages of their own for the collections, with a catalog entry each, come with #389 and change no path.
 

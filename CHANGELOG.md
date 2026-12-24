@@ -16,7 +16,7 @@ change nothing; one that requires Rally's files by path, or a module that was no
   `rally/private/`, a folder for each layer, and the text model, the kit and the rest are collections beside it.
   [docs/MIGRATION.md](docs/MIGRATION.md) has every old and new path, and `racket rally-tools/surface.rkt rewrite FILE ...` changes a program.
 - **`rally/platform` comes with `rally`** (#455), and is no longer a package of its own. Who has `rally-platform` too updates both in one
-  command: `raco pkg update --auto rally rally-platform`.
+  command, which [docs/MIGRATION.md](docs/MIGRATION.md) has.
 - `rally/describe`, a description's constructors alone, is one of the public modules, in the manual and in the table of public names (#455).
 - An install no longer compiles Rally's tests, demos and tools (#455).
 - For those who work on Rally: a new name is internal until it is listed as public; the native libraries' numbers are in one file, which the loaders,

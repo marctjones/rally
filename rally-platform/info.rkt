@@ -3,7 +3,8 @@
 ;; rally since (#455). Who has the old one updates it to this, which holds no module and brings rally.
 (define collection 'multi)
 (define version "0.14")
-(define deps '("base" "https://github.com/marctjones/rally.git"))
+;; The version, or raco takes an older rally that is there for enough, and rally/platform is gone. The tag, so that it is one that has it.
+(define deps '("base" ("https://github.com/marctjones/rally.git#v0.14" #:version "0.14")))
 (define pkg-desc "Moved into the package rally")
 (define pkg-authors '("marctjones"))
 (define license 'MIT)

@@ -18,10 +18,13 @@ every path that changed.
 them in one command, since Racket does not let two packages hold one module:
 
 ```sh
-raco pkg update --auto rally rally-platform
+raco pkg update --auto "https://github.com/marctjones/rally.git#v0.14" "https://github.com/marctjones/rally.git?path=rally-platform#v0.14"
 ```
 
 `rally-platform` is then empty and can be removed with `raco pkg remove rally-platform`. A package that depended on it depends on `rally`.
+Updating only one of the two stops and changes nothing: for `rally` alone Racket says that the packages conflict, and for `rally-platform` alone that
+it needs a `rally` of 0.14 ("have 0.11, need 0.14", then "cannot find package on catalogs"). The library packages of the older version, whose names end in
+`-9`, stay behind and do no harm; `raco pkg remove --auto` takes them away.
 
 Also:
 
