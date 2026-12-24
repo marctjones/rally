@@ -108,8 +108,7 @@
                   (expect "kept" (text-field-value f) "open sesame")
                   (expect "cannot be copied" (hash-ref (root-edits (headless-root hl)) 'copy) #f)
                   (define refused (with-handlers ([exn:fail:contract? (lambda (e) 'not-offered)]) (choose-at! hl f "Copy")))
-                  (expect "Copy in its menu" refused 'not-offered))))
-        #:gaps (list (gap 222 "Other programs kept from reading the keys while a password is typed, on the Mac"))))
+                  (expect "Copy in its menu" refused 'not-offered))))))
 
 ;; ---- pictures and slow work -------------------------------------------------------------------------
 
@@ -119,7 +118,7 @@
   (define each (/ w (length v)))
   (for ([n (in-list v)] [i (in-naturals)])
     (define tall (* (- h 4) (/ n (apply max v))))
-    (fill-rounded-rect! g (look-ref look 'focus) (+ 3 (* i each)) (- h tall) (- each 6) tall 3)))
+    (fill-rounded-rect! g (look-ref look 'foreground) (+ 3 (* i each)) (- h tall) (- each 6) tall 3)))
 
 (define (primes-below n)
   (define composite (make-vector n #f))
@@ -179,7 +178,7 @@
       (section "A picture the application draws"
                (row #:gap 16 #:align 'end
                     ;; a new procedure for new numbers, so it is drawn again
-                    (canvas (signal-map (lambda (_) (draw-bars numbers)) numbers) #:key 'bars #:name "Five bars" #:width 240 #:height 90)
+                    (canvas (signal-map (lambda (_) (draw-bars numbers)) numbers) #:key 'bars #:foreground 'accent #:name "Five bars" #:width 240 #:height 90)
                     (button "Other numbers" #:key 'other #:action (lambda () (signal-update! numbers (lambda (l) (append (cdr l) (list (add1 (modulo (* 7 (car l)) 11))))))))))
       (open-picture-section)
       (section "Rows that come and go, each with what was typed in it"

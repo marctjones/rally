@@ -339,6 +339,10 @@ and `grow`; start and end, so `'rtl` reverses a row), `wrap-row` and `grid` (pix
 takes from each system what a person there would miss. A touch is a role or a metric that `fluent-theme` sets from `#:os`, so no control
 asks which system it is on. The first is the selected row: in the list with the focus it is `row-selection`, the solid accent on macOS and
 the paler `selection` elsewhere; in any other list it is `selection` everywhere. The menu bar's measures were such a touch already.
+Windows has two more (Marc, 2026-12-24): what is above the window (menus, lists in popups, dialogs) has corners of 8 (`radius-overlay`), twice a
+control's, and the focus ring is near black with a white line inside it, or the other way round in a dark scheme (`focus-ring`,
+`focus-ring-inner`), so that it shows on any ground. Elsewhere, in high contrast and in a theme that names neither, the ring is the accent's, in one
+line. The ring of a text and of a grid's active cell is the accent's on Windows too: it says where typing goes.
 
 **What tells one thing from another** (#420). What is selected has a ground of its own, never the one that is under the pointer. A standard
 button has an outline that shows on the window; a quiet one has no box, and is in the accent, so that it is not taken for a label. A
@@ -1766,10 +1770,11 @@ Change first what is expensive to change later.
 | 0.9 | Every native library ships built, so an install needs no compiler; the manual is published; opened files and the disk image work on the Mac; a tag runs the tests on macOS, Linux and Windows | No |
 | 0.10 | Rally better developed for someone who builds an application with it: long lists, trees and tables measured on every system, no accessibility tree on Linux and Windows until a client asks, shortcuts on every keyboard, table headings, a menu of a dock's hidden tabs, a menu bar anywhere in a window, small gaps in the public interface | Little |
 | 0.11 | What an office program needs before it is usable: rich text with tables, as part of the one text and not as a second view (#363), styled and merged grid cells and rows of different heights (#105), a text editor and a grid in views described as data (#407), paragraphs aligned and spaced (#405), typing measured on Windows and Linux and held to 16 ms (#406), the text model for a program with no window (#413), a limit on the size of an opened picture (#410), selected rows, buttons and tabs that can be told for what they are (#420) | Little; selected rows, buttons and tabs look different |
-| 0.12 | A program that takes views from code it did not write: such a view cannot reach the rest of its window (#411), and its layout or paint can be ended when it is stuck (#412). Against mistakes, not attackers | To be seen in the design |
+| 0.12 | A program that takes views from code it did not write: such a view cannot reach the rest of its window (#411), and its layout or paint can be ended when it is stuck (#412). Against mistakes, not attackers. In the same release, performance: Rally faster and lighter, its parts still to be planned | To be seen in the design |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
-Rackmac asked for. Marc chose 0.12's theme the same day; it starts once 0.11 is tagged. After it, in a release of its own and with a security
+Rackmac asked for. Marc chose 0.12's theme the same day, and on 2026-12-24 added
+performance to that release; it starts once 0.11 is tagged. After it, in a release of its own and with a security
 review, comes a child process in the system's sandbox (#414). Each is a milestone of that name, but for the last, which has none yet.
 Rally is a beta in active development, and breaking changes are allowed. No 1.0 is planned: Marc says when. What is in no
 release is in the milestone "Rally: later", without an order: accessibility, freezing the public names (#388), the package

@@ -16,11 +16,13 @@
 ;; theme's; foreground: a colour role or a colour; radius: a metric name or a number;
 ;; font: #f for the theme's, 'bold for its bold font, or a type role ('caption 'body 'body-strong
 ;; 'subtitle 'title 'display), a font, or a text-style laid over the theme's font, (text-style #:size 1.5) for one
-;; half as large again; focus: the focus ring's colour; border-width in pixels;
+;; half as large again; focus, focus-inner: the focus ring's colour, and that of the line
+;; inside it, or #f; border-width in pixels;
 ;; control-height: a box's height (a metric name, so density sets it); padding-x: the inset of a button's content from
 ;; its box's sides.
 (define-properties look-properties
-  [background #f paint] [border #f paint] [foreground 'text paint] [focus 'accent paint]
+  [background #f paint] [border #f paint] [foreground 'text paint]
+  [focus 'focus-ring paint] [focus-inner 'focus-ring-inner paint]
   [radius 0 paint] [border-width 1 paint] [font #f measure paint #:contract font-value/c]
   [control-height 'control-height measure paint]
   [padding-x 0 measure paint])
