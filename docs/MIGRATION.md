@@ -30,6 +30,7 @@ Also:
   those was taken away.
 - Folders of a checkout: `tests/` is `rally-tests/`, `demo/` is `rally-demo/`, `tools/` is `rally-tools/`, `scribblings/` is `rally/scribblings/`, and
   `rally-platform/rally/platform/` is `rally/platform/`. `rally-text/`, `rally-kit/`, `rally-racket-draw/`, `rally-bundle/`, `native/` and `docs/` are where they were.
+- A checkout is compiled with `raco make rally/main.rkt rally/private/drawing/skia/backend.rkt`.
 - An install no longer compiles Rally's tests, demos and tools. The gallery runs from a checkout, as before.
 
 The public modules, from the root of a checkout:
@@ -326,10 +327,28 @@ What is not public, and one file for tests:
 | `words.rkt` | `rally/private/base/words.rkt` |
 | `tests/temp.rkt` | `rally-tests/temp.rkt` |
 
+# From 0.12 to 0.13
+
+Nothing has to change. Two things behave differently:
+
+- Racket collects no garbage until 256 MB have been allocated, and collects once when the first window is left alone (#431, #450). A program that turns the loop itself,
+  with `run-host-step!`, can call `collect-garbage` when it has the time.
+- A checkout of Rally that is compiled with `raco make main.rkt` needs `raco make skia/backend.rkt` too. `raco setup`, `raco pkg install` and `raco exe` compile it by themselves.
+
 # From 0.11 to 0.12
 
 - A list of which several rows can be chosen has the state `'multiselectable`, as a grid has, and no longer `'multi-selectable` (#299). A test with
   `rally/test`, or a client of the door, that looks for the old spelling looks for this one.
+- A copy of unsaved work that does not say whose it is, is offered as one of an untitled document (#442). It was deleted after a day.
+- `rally/text` has new names (#475): the decorations that `rally/editor` has, such as `decoration-mark` and `decoration-set`, and `edit`, `edit?`,
+  `edit-start`, `edit-end`, `edit-text`, `apply-edits`, `normalize-edits` and `map-position`. `rally` has `grid-source-cell-edit-text` (#481). A module that
+  defines one of its own is not affected; one that requires it from elsewhere too leaves out one of the two.
+- `word-completions` no longer offers the end of a word that has a letter such as é or 中 in front of it, as "printer" for "éprinter" (#447).
+- `rally/platform/disk` and `rally/platform/recovery` are new modules of `rally-platform` (#442, #415).
+
+- On Windows and Linux colours that let the ground through are stronger, as they are on macOS and as they are written. Tests that compare pixels
+  change there, and a program that made up for it with a stronger colour takes the one it wants.
+- Rally needs the native libraries of 0.12. A working copy that has built its own builds it again: `cargo build --release --locked` in `native/rally-skia`.
 
 # From 0.10 to 0.11
 

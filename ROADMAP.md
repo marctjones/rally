@@ -1,7 +1,7 @@
 # Roadmap
 
-What comes after 0.11, in order. Marc Jones chooses what each release holds; this order is of 24 December 2026, after a
-review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
+What comes after 0.12, in order; 0.13 is next. Marc Jones chooses what each release holds; this order is of 24 December 2026,
+after a review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -19,7 +19,6 @@ The numbers only go on with the count.
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.12](https://github.com/marctjones/rally/milestone/34) | Dependable: tests that can be trusted, no lost work, no known faults | Nothing |
 | [0.13](https://github.com/marctjones/rally/milestone/42) | Faster and lighter: the measured causes | Nothing |
 | [0.14](https://github.com/marctjones/rally/milestone/43) | New paths: the package layout | Module paths, once |
 | [0.15](https://github.com/marctjones/rally/milestone/44) | Code moved inside, with no change in behaviour | Nothing |
@@ -33,22 +32,9 @@ The numbers only go on with the count.
 | [0.23](https://github.com/marctjones/rally/milestone/38) | Documents in pages | Additions |
 | [0.24](https://github.com/marctjones/rally/milestone/39) | The look and accessibility on each system | Some controls look different |
 
-## 0.12: dependable
+## 0.12: dependable (released)
 
-Nothing a program has to change.
-
-- **Tests that can be trusted:** the tests that no run starts are run (#451), the test rounds are made dependable (#452),
-  the tests that are missing for several documents in a window, recovery and settings are written (#453), and two tests
-  no longer fail beside another working copy (#408).
-- **No lost work:** a saved file and its recovery copy survive a power cut (#442), a program with no window can keep
-  recovery copies (#415), and a value posted to a signal before the host starts is set (#473).
-- **No known faults:** on macOS a method that AppKit can call while Racket is in a blocking call (#476), a selected row
-  under a grey accent (#421), a cut focus ring (#423), one spelling of "several rows can be chosen" (part of #299).
-- **Three small additions:** word completion no longer copies the whole text for each word typed (#447), `rally/text`
-  gains decorations and plain edits (#475), and a grid's cell can open another text for editing than the one it shows
-  (#481). Rally offers that hook; what the two texts are is the program's.
-
-Done when the tests pass on macOS, Linux and Windows, and a fresh install and an update from 0.11 work.
+Saved work survives a power cut, known faults are gone, and the tests can be trusted. [CHANGELOG.md](CHANGELOG.md) has it all.
 
 ## 0.13: faster and lighter
 

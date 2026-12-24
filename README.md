@@ -4,7 +4,7 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.11, beta.** The API is not stable: names and behaviour may change from one version to the next.
+**Version 0.14, beta.** The API is not stable: names and behaviour may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 
@@ -53,8 +53,8 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 another process reads a program's windows and acts in them, when the program opens a door). The manual has a section
 for each.
 
-`rally-kit` comes with it, as `rally-kit/main`. The services that need no window, such as watching files, searching and keeping
-passwords, are in `rally/platform/files`, `rally/platform/search` and others.
+`rally-kit` comes with it, as `rally-kit/main`. The services that need no window, such as watching files, searching, keeping
+passwords and keeping copies of unsaved work, are in `rally/platform/files`, `rally/platform/search` and others.
 
 Installing Rally also brings the libraries that Rally loads, built for your computer: Skia, which draws, and on Linux and Windows
 AccessKit, for screen readers. Nothing is compiled but Racket code. On Linux Skia needs glibc 2.35 or later (Ubuntu 22.04,

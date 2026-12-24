@@ -5,7 +5,7 @@
 ;;   rally-platform-sqlite-<platform>-<set>    rally/platform/search
 ;;   rally-skia-<platform>-<set>               drawing with Skia, on macOS with Metal (native/rally-skia; rally #373, #382)
 ;;
-;; <set> is a number that the library file has in its name too, as librally_skia-9.so. Libraries that differ from published ones
+;; <set> is a number that the library file has in its name too, as librally_skia-10.so. Libraries that differ from published ones
 ;; need a new one: raco pkg updates an installed package only from the address it came from, so people get new libraries as
 ;; other packages, and two packages cannot both install a file of one name. The number is in
 ;; rally/platform/private/native-set.rktd, which the loaders and the workflows read; once the set is published, the addresses in info.rkt
