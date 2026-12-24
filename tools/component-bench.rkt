@@ -1,41 +1,40 @@
 #lang racket/base
-;; What each control costs, and which functions take the time (rally #429). Headless: it opens no window.
+;; What each control costs, compared with what it cost before, and which functions take the time (rally #429). Headless: it opens
+;; no window. tests/rally-component-budget-test.rkt holds the figures that hardly change to those saved.
 ;;
-;;   racket tools/component-bench.rkt [--only NAME,...] [--copies 100] [--runs 5]    every control
+;;   racket tools/component-bench.rkt [--only NAME,...] [--copies 100] [--runs 5]    every control, beside the saved figures
+;;   racket tools/component-bench.rkt --save                                         and saves them, in tools/component-bench.rktd
 ;;   racket tools/component-bench.rkt --pages [--only ID,...]                        the gallery's pages, each by its own exercise
 ;;   racket tools/component-bench.rkt --profile NAME [--seconds 5] [--top 25]        a control, a page or a hot spot, by function
 ;;
 ;; For each control, with --copies of it in one window that shows them all:
 ;;   elements   that one copy is made of
+;;   new KB     allocated to make a copy and to show it for the first time
+;;   held KB    that Racket holds for a copy once it has been shown; what Skia holds is not in it
+;;   alloc KB   allocated by one copy given another value, and the frame after it
 ;;   make us    to make a copy, before it is in a window
 ;;   first us   the first frame, for each copy: its style, layout and paint
-;;   KB         that Racket holds for a copy once it has been shown; what Skia holds is not in it
-;;   change ms  one copy given another value, and the frame after it: the median and the slowest of 100
-;;   alloc KB   allocated by that change and its frame
-;; make, first and KB are less what the same window takes with nothing in it. The times are the median of --runs.
+;;   change ms  the change and its frame: the median of 100, and the slowest
+;;   cpu ms     of processor time for the same, all threads together
+;; new, held, make and first are less what the same window takes with nothing in it. Times are the median of --runs.
+;; The first four hardly change from run to run. Times do, with the machine and what else it does: compare those of one quiet
+;; machine only. A figure more than a tenth over the saved one, or a time more than a quarter, is marked with a +.
 ;;
 ;; The hot spots, for --profile: keyed (a row put first in a keyed list of 10,000), tree-open (a branch among 100,000 rows),
 ;; theme (light and dark in turn over a form), typing-large (a letter in 60,000 lines in the demo editor).
 ;; The profiler asks every thread each millisecond where it is, so what takes a few samples only is noise. It sees Racket's
 ;; functions, those that the compiler did not put into their callers; a call to Skia counts for the function that makes it.
-(require racket/list racket/format racket/string racket/cmdline racket/runtime-path
-         "../main.rkt" "../element.rkt" "../editor.rkt" "../draw.rkt" "../host/headless.rkt"
-         (only-in "../view.rkt" keyed-children!))
+(require racket/list racket/format racket/string racket/runtime-path racket/pretty
+         "../main.rkt" "../element.rkt" "../editor.rkt" "../draw.rkt" (only-in "../description.rkt" column/data description-view text/data)
+         "../host/headless.rkt" (only-in "../view.rkt" keyed-children!) (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar!))
+(provide control-names left-out measure-control saved-figures counted)
 (define-runtime-path page.rkt "../demo/gallery/page.rkt")
 (define-runtime-path gallery.rkt "../demo/gallery.rkt")
 (define-runtime-path editor.rkt "../demo/editor.rkt")
+(define-runtime-path saved.rktd "component-bench.rktd")
 
-(define only #f) (define copies 100) (define runs 5) (define pages? #f) (define profiled #f) (define seconds 5) (define top 25)
-(command-line #:program "component-bench"
-              #:once-each
-              ["--only" names "these controls or pages, with commas between" (set! only (map string->symbol (string-split names ",")))]
-              ["--copies" n "of each control" (set! copies (string->number n))]
-              ["--runs" n "timed for each figure" (set! runs (string->number n))]
-              ["--pages" "the gallery's pages, by their exercises" (set! pages? #t)]
-              ["--profile" name "the functions that take the time in this one" (set! profiled (string->symbol name))]
-              ["--seconds" n "to profile for" (set! seconds (string->number n))]
-              ["--top" n "functions shown" (set! top (string->number n))])
-(define (wanted? name) (or (not only) (memq name only)))
+(define copies (make-parameter 100))
+(define runs (make-parameter 5))
 
 ;; ---- the controls -----------------------------------------------------------------------------------
 
@@ -58,6 +57,18 @@
 (define one-side (dock-layout (dock-tabs '(a b))))
 (define other-side (dock-apply one-side (dock-select-edit 'b)))
 (define ((filled color) g w h _look) (fill-rect! g 0 0 w h color))
+
+;; 16 pixels of a colour, a description of two texts, and two menu bars, each to be told from the other
+(define (square color) (render-picture 16 16 (lambda (g) (fill-rect! g color 0 0 16 16))))
+(define (described s) (column/data (text/data s) (text/data "b")))
+(define (a-bar title) (menu-bar (bar-menu title (action 'open "Open" #:run void)) (bar-menu "Edit" (action 'cut "Cut" #:run void))))
+(define one-bar (a-bar "File")) (define other-bar (a-bar "View"))
+
+;; The constructors of the manual that have no figures here, and why.
+(define left-out
+  (hasheq 'dock-tab "it is measured in the dock"
+          'task-view "it is a signal-view, and what it takes besides is the work it is given"
+          'place-view "what it shows comes from another place, whose time is not the control's"))
 
 (define controls
   (list
@@ -105,6 +116,18 @@
                             #:width 200 #:height 100)))
    (shows 'record-form (person "Ann" 30) (person "Bob" 40)
           (lambda (s) (record-form (list (record-field person name "Name") (record-field person age "Age" (number-entry #:min 0 #:max 120))) s #:width 220)))
+   (shows 'image (square "red") (square "blue") (lambda (s) (image s)))
+   (shows 'row "One" "Two" (lambda (s) (row #:gap 4 (text s) (text "b") (text "c"))))
+   (shows 'column "One" "Two" (lambda (s) (column #:gap 4 (text s) (text "b") (text "c"))))
+   (shows 'wrap-row "One" "Two" (lambda (s) (wrap-row #:gap 4 (text s) (text "b") (text "c"))))
+   (shows 'grid "One" "Two" (lambda (s) (grid #:columns (list 'auto 'auto) (text s) (text "b") (text "c") (text "d"))))
+   (shows 'stack "One" "Two" (lambda (s) (stack (text s) (text "b"))))
+   (shows 'signal-view "One" "Two" (lambda (s) (signal-view s (lambda (v) (text v)))))
+   (shows 'description-view (described "One") (described "Two") (lambda (s) (description-view s)))
+   (shows 'menu #t #f (lambda (s) (menu (list (action 'open "Open" #:run void #:enabled? s) menu-separator (action 'close "Close" #:run void)))))
+   (changed 'menu-bar-frame
+            (lambda () (menu-bar-frame (text "Inside") #:bar one-bar #:os 'windows))
+            (lambda (el i) (menu-bar-frame-set-bar! el (if (even? i) other-bar one-bar))))
    (shows 'popup #f #t (lambda (s) (row (text "Under it") (popup (text "Inside") #:open? s))))
    (shows 'dialog #f #t (lambda (s) (dialog #:title "New folder" #:open? s (text "Inside") (button "OK" #:action void))))))
 
@@ -119,49 +142,108 @@
 ;; tall enough that all the copies show
 (define (shown els) (make-headless (apply wrap-row #:gap 4 #:align 'start els) #:width 1600 #:height 4000 #:theme light-theme))
 
-;; -> ms to make n copies, ms of their first frame, and bytes held, the medians
+;; Of n copies: ms to make them, ms of their first frame, bytes allocated by both and bytes held then; the medians.
 (define (made make n)
   (define results
-    (for/list ([_ runs])
+    (for/list ([_ (runs)])
       (define before (held))
+      (define allocated-before (allocated))
       (define els #f)
       (define making (ms (set! els (for/list ([_ n]) (make)))))
       (define hl #f)
       (define showing (ms (set! hl (shown els))))
+      (define new (- (allocated) allocated-before))
       (define bytes (- (held) before))
       (root-close! (headless-root hl))   ; hl is needed until here, so it was held
-      (list making showing bytes)))
-  (apply values (for/list ([i 3]) (median (map (lambda (r) (list-ref r i)) results)))))
+      (list making showing new bytes)))
+  (apply values (for/list ([i 4]) (median (map (lambda (r) (list-ref r i)) results)))))
 
-;; steps of change!, each with its frame -> the times, and the bytes a step allocates
+;; steps of change!, each with its frame -> the times, and what a step allocates and takes of the processor
 (define warm-up 10)
 (define (stepped change! frame! [steps 100])
   (for ([i warm-up]) (change! i) (frame!))
   (collect-garbage)
   (define before (allocated))
+  (define worked (current-process-milliseconds 'process))
   (define times (for/list ([i (in-range warm-up (+ warm-up steps))]) (ms (change! i) (frame!))))
-  (values times (/ (- (allocated) before) steps)))
+  (define cpu (- (current-process-milliseconds 'process) worked))
+  (values times (/ (- (allocated) before) steps) (/ cpu steps)))
+
+;; The figures, in the order they are shown, with their digits; the counted ones are what a test can hold a control to.
+(define counted '(elements new held alloc))
+(define columns '((elements "elements" 0) (new "new KB" 1) (held "held KB" 1) (alloc "alloc KB" 1)
+                  (make "make us" 0) (first "first us" 0) (change "change ms" 2) (slowest "slowest" 2) (cpu "cpu ms" 2)))
+(define control-names (map control-name controls))
+
+;; What a window takes with nothing in it, measured once for each number of runs.
+(define nothing (make-hasheqv))
+(define (measure-nothing)
+  (hash-ref! nothing (runs) (lambda ()
+                              (made void 0)
+                              (let-values ([(_making showing new bytes) (made void 0)]) (list showing new bytes)))))
+
+;; -> a hash of a figure's name to its number
+(define (measure-control name)
+  (define c (or (findf (lambda (c) (eq? name (control-name c))) controls) (raise-arguments-error 'measure-control "no such control" "name" name)))
+  (define (make) (let-values ([(el _change!) ((control-make c))]) el))
+  (define nothing (measure-nothing))
+  (root-close! (headless-root (make-headless (make) #:theme light-theme)))   ; the fonts and looks that the first one makes are not a copy's
+  (define-values (making showing new bytes) (made make (copies)))
+  (define-values (el change!) ((control-make c)))
+  (define elements (count-elements el))
+  (define hl (shown (cons el (for/list ([_ (sub1 (copies))]) (make)))))
+  (define-values (times step-bytes cpu) (stepped change! (lambda () (headless-frame! hl))))
+  (root-close! (headless-root hl))
+  (define (each v) (exact->inexact (/ v (copies))))
+  (hasheq 'elements elements
+          'new (/ (each (- new (second nothing))) 1000) 'held (/ (each (- bytes (third nothing))) 1000) 'alloc (exact->inexact (/ step-bytes 1000))
+          'make (* 1000 (each making)) 'first (* 1000 (each (- showing (first nothing))))
+          'change (median times) 'slowest (apply max times) 'cpu (exact->inexact cpu)))
+
+;; ---- the saved figures ------------------------------------------------------------------------------
+
+;; -> a hash of a control's name to its figures, empty when none are saved
+(define (saved-figures)
+  (if (file-exists? saved.rktd)
+      (for/hasheq ([entry (in-list (cdr (assq 'controls (call-with-input-file saved.rktd read))))])
+        (values (car entry) (make-immutable-hasheq (cdr entry))))
+      (hasheq)))
+;; New figures take the place of the old ones of the same controls.
+(define (save! figures)
+  (define all (for/fold ([all (saved-figures)]) ([(name f) (in-hash figures)]) (hash-set all name f)))
+  (define (rounded v) (if (exact-integer? v) v (/ (round (* v 100)) 100.0)))
+  (call-with-output-file saved.rktd #:exists 'truncate
+    (lambda (out)
+      (fprintf out ";; Written by racket tools/component-bench.rkt --save. KB are 1,000 bytes; the times are of the machine named here.\n")
+      (pretty-write `((machine ,(~a (system-type 'os) " " (system-type 'arch)) ,(version))
+                      (controls ,@(for*/list ([name (in-list control-names)] [f (in-value (hash-ref all name #f))] #:when f)
+                                    (cons name (for/list ([c (in-list columns)]) (cons (car c) (rounded (hash-ref f (car c)))))))))
+                    out))))
+;; Whether v is so much over the saved figure, old, that it is no chance: a time that small is mostly noise
+(define (over? key v old)
+  (if (memq key counted)
+      (> v (+ (* 1.1 old) 0.5))
+      (and (not (eq? key 'slowest)) (> v (+ (* 1.25 old) (if (memq key '(make first)) 5 0.05))))))
 
 (define (number v [digits 1] [width 10]) (~r v #:precision (list '= digits) #:min-width width))
-(define (measure-controls)
-  (void (made void 0))
-  (define-values (_making empty-showing empty-bytes) (made void 0))
-  (printf "~a copies, ~a runs; a window with nothing in it: ~a ms, ~a KB\n" copies runs (number empty-showing 1 0) (number (/ empty-bytes 1000) 0 0))
-  (printf "~a~a\n" (~a "control" #:width 14)
-          (string-append* (for/list ([h '("elements" "make us" "first us" "KB" "change ms" "slowest" "alloc KB")]) (~a h #:min-width 10 #:align 'right))))
-  (for ([c (in-list controls)] #:when (wanted? (control-name c)))
-    (define (make) (let-values ([(el _change!) ((control-make c))]) el))
-    (void (make-headless (make) #:theme light-theme))   ; the fonts and looks that the first one makes are not a copy's
-    (define-values (making showing bytes) (made make copies))
-    (define-values (el change!) ((control-make c)))
-    (define hl (shown (cons el (for/list ([_ (sub1 copies)]) (make)))))
-    (define-values (times step-bytes) (stepped change! (lambda () (headless-frame! hl))))
-    (root-close! (headless-root hl))
-    (define (each v) (/ v copies))
-    (printf "~a~a~a~a~a~a~a~a\n" (~a (control-name c) #:width 14) (number (count-elements el) 0)
-            (number (* 1000 (each making)) 0) (number (* 1000 (each (- showing empty-showing))) 0) (number (/ (each (- bytes empty-bytes)) 1000))
-            (number (median times) 2) (number (apply max times) 2) (number (/ step-bytes 1000)))
-    (flush-output)))
+;; -> the figures of the controls named, which it prints
+(define (measure-controls names)
+  (define saved (saved-figures))
+  (printf "~a copies, ~a runs. ~a\n" (copies) (runs)
+          (if (hash-empty? saved) "No figures are saved" "+ is clearly over the saved figure, which is on the line below it"))
+  (printf "~a~a\n" (~a "control" #:width 17) (string-append* (for/list ([c (in-list columns)]) (~a (second c) #:min-width 10 #:align 'right))))
+  (for/hasheq ([name (in-list names)])
+    (define f (measure-control name))
+    (define old (hash-ref saved name #f))
+    (define marks (for/list ([c (in-list columns)]) (and old (over? (car c) (hash-ref f (car c)) (hash-ref old (car c) +inf.0)))))
+    (define (line title h) (printf "~a~a\n" (~a title #:width 17) (string-append* (for/list ([c (in-list columns)]) (number (hash-ref h (car c)) (third c))))))
+    (line name f)
+    (when (ormap values marks)
+      (printf "~a~a\n" (~a "  saved" #:width 17)
+              (string-append* (for/list ([c (in-list columns)] [m (in-list marks)])
+                                (if m (~a "+" (number (hash-ref old (car c)) (third c) 0) #:min-width 10 #:align 'right) (~a "" #:width 10))))))
+    (flush-output)
+    (values name f)))
 
 ;; ---- the gallery's pages ----------------------------------------------------------------------------
 
@@ -174,14 +256,14 @@
           (lambda ()
             (define-values (hl el) ((from 'open-offscreen) p))
             (values ((exercise-start ((from 'page-exercise) p)) el (headless-root hl)) (lambda () (headless-frame! hl)))))))
-(define (measure-pages)
-  (printf "~a~a  the exercise\n" (~a "page" #:width 16) (string-append* (for/list ([h '("median ms" "p95" "slowest" "alloc KB")]) (~a h #:min-width 10 #:align 'right))))
+(define (measure-pages wanted?)
+  (printf "~a~a  the exercise\n" (~a "page" #:width 16) (string-append* (for/list ([h '("median ms" "p95" "slowest" "cpu ms" "alloc KB")]) (~a h #:min-width 10 #:align 'right))))
   (for ([p (in-list (page-steps))] #:when (wanted? (first p)))
     (define-values (step! frame!) ((third p)))
-    (define-values (times bytes) (stepped step! frame!))
+    (define-values (times bytes cpu) (stepped step! frame!))
     (define sorted (sort times <))
-    (printf "~a~a~a~a~a  ~a\n" (~a (first p) #:width 16) (number (median times) 2) (number (list-ref sorted (quotient (* 95 (length sorted)) 100)) 2)
-            (number (last sorted) 2) (number (/ bytes 1000)) (second p))
+    (printf "~a~a~a~a~a~a  ~a\n" (~a (first p) #:width 16) (number (median times) 2) (number (list-ref sorted (quotient (* 95 (length sorted)) 100)) 2)
+            (number (last sorted) 2) (number cpu 2) (number (/ bytes 1000)) (second p))
     (flush-output)))
 
 ;; ---- by function ------------------------------------------------------------------------------------
@@ -224,14 +306,14 @@
                         ;; as a person types, so that what a key starts on another thread can run
                         (lambda (i) (sleep 0.05) (root-key! r 'key-down (integer->char (+ 97 (modulo (* 7 i) 26)))))))))))
 
-(define (profile-one name)
+(define (profile-one name seconds top)
   (define-values (step! frame!)
     (cond
       [(assq name hot-spots) => (lambda (h) ((cdr h)))]
       [(findf (lambda (c) (eq? name (control-name c))) controls)
        => (lambda (c)
             (define-values (el change!) ((control-make c)))
-            (define hl (shown (cons el (for/list ([_ (sub1 copies)]) (let-values ([(el _c) ((control-make c))]) el)))))
+            (define hl (shown (cons el (for/list ([_ (sub1 (copies))]) (let-values ([(el _c) ((control-make c))]) el)))))
             (values change! (lambda () (headless-frame! hl))))]
       [(assq name (page-steps)) => (lambda (p) ((third p)))]
       [else (raise-user-error 'component-bench "there is no control, page or hot spot ~a" name)]))
@@ -258,6 +340,22 @@
   ((dynamic-require 'profile 'profile-thunk) run #:delay 0.001 #:threads #t #:render show #:order 'self))
 
 (module+ main
-  (cond [profiled (profile-one profiled)]
-        [pages? (measure-pages)]
-        [else (measure-controls)]))
+  (require racket/cmdline)
+  (define only #f) (define what 'controls) (define profiled #f) (define seconds 5) (define top 25) (define save? #f)
+  (command-line #:program "component-bench"
+                #:once-each
+                ["--only" names "these controls or pages, with commas between" (set! only (map string->symbol (string-split names ",")))]
+                ["--copies" n "of each control" (copies (string->number n))]
+                ["--runs" n "timed for each figure" (runs (string->number n))]
+                ["--save" "save the figures of the controls, to compare with later" (set! save? #t)]
+                ["--pages" "the gallery's pages, by their exercises" (set! what 'pages)]
+                ["--profile" name "the functions that take the time in this one" (set! what 'profile) (set! profiled (string->symbol name))]
+                ["--seconds" n "to profile for" (set! seconds (string->number n))]
+                ["--top" n "functions shown" (set! top (string->number n))])
+  (define (wanted? name) (or (not only) (memq name only)))
+  (case what
+    [(profile) (profile-one profiled seconds top)]
+    [(pages) (measure-pages wanted?)]
+    [else
+     (define figures (measure-controls (filter wanted? control-names)))
+     (when save? (save! figures))]))

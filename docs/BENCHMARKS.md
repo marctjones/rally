@@ -2,6 +2,26 @@
 
 What was measured, on what, and how to do it again. Add a section for another system or a later date; do not mix machines in one table.
 
+## What each control costs
+
+Every control in the manual has figures of its own (rally #429), on the headless host, so no window opens:
+
+    racket tools/component-bench.rkt                           # all of them, beside the saved figures
+    racket tools/component-bench.rkt --only button,list-view   # some of them
+    racket tools/component-bench.rkt --save                    # and saves them, in tools/component-bench.rktd
+    racket tools/component-bench.rkt --pages                   # the gallery's pages, each by its own exercise
+    racket tools/component-bench.rkt --profile list-view       # which functions take the time, in a control, a page or a hot spot
+
+For each control it tells how many elements it is made of, what is allocated to make and show it, what Racket holds for it, what one
+change allocates, and the time for each, processor time too. A + marks what is clearly over the saved figure. What is counted hardly
+changes from run to run. Times do: compare those of one quiet machine only.
+
+`raco test tests/rally-component-budget-test.rkt` fails when what is counted is over the saved figure by more than a quarter, and when a
+control in the manual has no figures. It holds no control to a time. With `RALLY_BUDGETS` set it prints every figure.
+
+After a change that is meant to cost more, save the figures again and say in the commit why. A new control gets a line in the tool's
+list of controls, and its figures are saved with `--save --only` and its name.
+
 ## macOS, Rally 0.11, 2026-12-24 (rally #429)
 
 The same MacBook (Apple M5, 24 GB, macOS 27, Racket 9.3), fe119e6 as tagged v0.11 with only the tools changed. Nothing else was building or testing.
