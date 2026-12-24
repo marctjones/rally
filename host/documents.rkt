@@ -12,11 +12,13 @@
 ;; standing, is one immutable value in a signal: the file it is, the content that file has, what the file was then, and
 ;; when a copy was last kept. Whether there is something to save is a comparison, so undoing a change undoes that too.
 ;;
-;; Copies go to private/recovery.rkt's folders, never over the person's file unless #:autosave? says so. They are written
+;; Copies go to rally/platform/recovery's folders, never over the person's file unless #:autosave? says so. They are written
 ;; on a thread, from the content as it was, so typing goes on meanwhile.
 (require racket/contract/base racket/file racket/list racket/path
-         "window.rkt" "application.rkt" "../action.rkt" "../signal.rkt" "../words.rkt" "../menu-bar.rkt" "../private/recovery.rkt"
-         (only-in "../platform-lib.rkt" app-name? flush-to-disk! write-whole-file!) (only-in "../private/element-author.rkt" element?))
+         "window.rkt" "application.rkt" "../action.rkt" "../signal.rkt" "../words.rkt" "../menu-bar.rkt"
+         (only-in "../platform-lib.rkt" app-name? flush-to-disk! write-whole-file!
+                  recoveries recovery? recovery-discard! recovery-file recovery-path recovery-slot recovery-stamp recovery-time
+                  slot-delete! slot-release! slot-write! take-slot) (only-in "../private/element-author.rkt" element?))
 (provide
  open-document-window
  recovery? recovery-path recovery-time recovery-discard! recoveries

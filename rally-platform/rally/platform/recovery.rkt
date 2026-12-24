@@ -1,6 +1,6 @@
 #lang racket/base
-;; The copies of unsaved documents (rally #347; host/documents.rkt): one folder for each document that has one, in the
-;; program's data folder, under Recovery.
+;; Copies of unsaved work (rally #347, #415), for a program with windows or without: one folder for each copy, in the program's
+;; data folder, under Recovery. rally's document keeps its copies here.
 ;;
 ;;   lock        the process that keeps the copy holds a lock on this file. The system lets go of it when the process
 ;;               ends, however it ends, so a folder whose lock is free belongs to nobody that runs
@@ -10,8 +10,9 @@
 ;;
 ;; A copy gets its name once it is whole and on the disk (rally/platform/disk), so whatever has that name is a whole copy.
 ;;
-;; A slot is a folder that this process holds; a recovery says what is in one that nobody does.
-(require racket/contract/base racket/file racket/list racket/path "../platform-lib.rkt")
+;; A slot is a folder that this process holds; a recovery says what is in one that nobody does. A program may hold several for
+;; one document, to keep more than its last copy.
+(require racket/contract/base racket/file racket/list racket/path "paths.rkt" "disk.rkt")
 (provide
  (contract-out
   [take-slot (-> app-name? slot?)]

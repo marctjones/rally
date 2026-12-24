@@ -11,6 +11,8 @@ On `develop`, for the next version.
   next post (#473).
 - A document, the copy of its unsaved work and the settings are on the disk before they take the old file's place, so a power cut no longer leaves an
   empty file. A copy of unsaved work that does not say whose it is, is offered as an untitled document, where it was deleted after a day (#442).
+- `rally/platform/recovery` keeps and finds copies of unsaved work in a program with no window, as many as it wants, and `rally/platform/disk` writes
+  files that are whole after a power cut (#415, #442).
 - macOS: the answer of an open or save panel or an alert could run while Racket had given up the thread, which printed "non-async in callback
   during blocking" and could have harmed memory in a program with places (#476).
 - The web manual can be made again: a section of `rally` and the manual of `rally/text` got the same file name, which stopped it (#387, #413).
