@@ -28,6 +28,7 @@ jobs:
         shell: bash
     env:
       RALLY_NO_ACTIVATE: '1'
+      RALLY_ALL_INSTALLED: '1'   # a check that is skipped for want of something fails (tests/missing.rkt)
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
@@ -58,12 +59,14 @@ jobs:
         env:
           RALLY_ON_SCREEN: '1'   # nobody is at this screen
         run: raco test -j 4 --timeout 300 tests rally-text/tests rally-racket-draw/tests 2>&1 | tee logs/suite.txt
-      # the tests inside the source files themselves (#451); in batches, for the length of a command line on Windows
+      # the tests inside the source files themselves, the demos' too (#451); in batches, for the length of a command line on Windows
       - name: The sources' own tests
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
+        env:
+          RALLY_HOST: headless
         run: |
-          git grep -lF '(module+ test' -- '*.rkt' ':!tests' ':!demo' ':!tools' ':!rally-platform' ':!*/tests/*' \
+          git grep -lF '(module+ test' -- '*.rkt' ':!tests' ':!tools' ':!rally-platform' ':!*/tests/*' \
             | xargs -n 15 raco test -j 3 --timeout 120 2>&1 | tee logs/sources.txt
       - name: The native libraries' own tests
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}

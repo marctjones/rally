@@ -7,6 +7,7 @@
 ;;   (on-screen? what #:hidden? [#t]) -> #t, or #f having said on the error port that what was skipped
 ;;       #:hidden? #f: what shows even under RALLY_HIDDEN, as a native menu does, so only RALLY_ON_SCREEN=1 allows it,
 ;;       and not beside RALLY_HIDDEN=1
+;; Where RALLY_ALL_INSTALLED is 1 nobody is at the screen, so a check that is held back there is a mistake, and raises (rally #451).
 (require racket/contract/base)
 (provide (contract-out [on-screen? (->* (string?) (#:hidden? boolean?) boolean?)]))
 (define (on-screen? what #:hidden? [hidden? #t])
@@ -15,6 +16,8 @@
                    (if hidden?
                        (or (set? "RALLY_ON_SCREEN") (set? "RALLY_HIDDEN"))
                        (and (set? "RALLY_ON_SCREEN") (not (set? "RALLY_HIDDEN"))))))
+  (when (and (not yes?) (set? "RALLY_ALL_INSTALLED"))
+    (raise-arguments-error 'on-screen? "RALLY_ALL_INSTALLED is 1, so this has to run, and the variables do not let it open windows" "what" what))
   (unless yes?
     (eprintf "rally: skipped, because it opens windows on this Mac's screen: ~a. RALLY_ON_SCREEN=1 runs it~a.\n"
              what (if hidden? ", and RALLY_HIDDEN=1 does without showing them" "")))
@@ -29,6 +32,7 @@
                      [current-error-port said])
         (environment-variables-set! (current-environment-variables) #"RALLY_ON_SCREEN" on-screen)
         (environment-variables-set! (current-environment-variables) #"RALLY_HIDDEN" hidden)
+        (environment-variables-set! (current-environment-variables) #"RALLY_ALL_INSTALLED" #f)
         (on-screen? "the checks" #:hidden? hidden?)))
     (check-equal? answer allowed?)
     (check-equal? (regexp-match? #rx"skipped.*the checks" (get-output-string said)) (not allowed?)))

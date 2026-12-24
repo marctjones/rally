@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The Skia backend (skia/), with which Rally draws.
-(require "temp.rkt" rackunit racket/file racket/list racket/port racket/string racket/system
+(require "temp.rkt" "missing.rkt" rackunit racket/file racket/list racket/port racket/string racket/system
          "../draw.rkt" (submod "../gfx.rkt" recording) "../fonts.rkt" "../private/current-backend.rkt" "../private/drawing-backend.rkt")
 
 (void (ensure-inter!))      ; as a theme does when it is loaded
@@ -76,7 +76,10 @@
   (define l (parameterize ([current-drawing-backend other]) (words "word")))
   (check-exn #rx"another drawing backend" (lambda () (render-picture 9 9 (lambda (g) (draw-text-layout! g l 0 0))))))
 
+;; the Linux machines get it with their packages (.github/workflows/test.yml); the other systems have none of their own
 (define pdftotext (find-executable-path "pdftotext"))
+(unless pdftotext
+  ((if (eq? (system-type 'os) 'unix) missing! skip) "the words of a PDF: pdftotext is not installed"))
 (when pdftotext
   (test-case "the words of a PDF are found in it, those with joined letters too (#202)"
     (define (page . texts) (lambda (g) (for ([t (in-list texts)] [i (in-naturals)]) (draw-text-layout! g (words t) 20 (+ 20 (* 40 i))))))

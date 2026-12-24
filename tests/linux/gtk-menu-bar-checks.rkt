@@ -6,9 +6,8 @@
 (require rackunit racket/string racket/system racket/port
          "../../host/gtk/backend.rkt" "../../host/window.rkt" "../../menu-bar.rkt" "../../root.rkt"
          "../../layout.rkt" "../../elements/menu-strip.rkt" "../../elements/text-field.rkt"
-         "../../theme/default.rkt")
+         "../../theme/default.rkt" "../missing.rkt")
 
-(define (skip why) (printf "skipped: ~a\n" why))
 (define (run ms)
   (define t0 (current-inexact-milliseconds))
   (let loop () (when (< (current-inexact-milliseconds) (+ t0 ms)) (run-host-step! #:timeout 0.01) (loop))))
@@ -18,9 +17,10 @@
 (current-host-loop 'stepped)
 (define ok? (gtk-available?))
 (cond
-  [(not (eq? ok? #t)) (skip ok?)]
-  [(not (eq? (current-host) 'gtk)) (skip "RALLY_HOST is not gtk")]
-  [(not (and x11? (find-executable-path "xdotool"))) (skip "menu bar keys: xdotool is not installed (or this is Wayland)")]
+  [(not (eq? ok? #t)) (missing! ok?)]
+  [(not (eq? (current-host) 'gtk)) (missing! "RALLY_HOST=gtk")]
+  [(not x11?) (skip "menu bar keys: xdotool drives X11 only, and this is Wayland")]
+  [(not (find-executable-path "xdotool")) (missing! "menu bar keys: xdotool is not installed")]
   [else
    (define ran '())
    (define (did! x) (lambda () (set! ran (cons x ran))))

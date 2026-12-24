@@ -25,6 +25,7 @@ jobs:
     timeout-minutes: 90
     env:
       RALLY_ON_SCREEN: '1'   # nobody is at this screen
+      RALLY_ALL_INSTALLED: '1'   # a check that is skipped for want of something fails (tests/missing.rkt)
     steps:
       - uses: actions/checkout@v7
       - uses: Bogdanp/setup-racket@v1.15
@@ -51,12 +52,14 @@ jobs:
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 40
         run: raco test -j 3 --timeout 300 tests rally-text/tests rally-racket-draw/tests 2>&1 | tee logs/suite.txt
-      # the tests inside the source files themselves (#451); in batches, for the length of a command line on Windows
+      # the tests inside the source files themselves, the demos' too (#451); in batches, for the length of a command line on Windows
       - name: The sources' own tests
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
+        env:
+          RALLY_HOST: headless
         run: |
-          git grep -lF '(module+ test' -- '*.rkt' ':!tests' ':!demo' ':!tools' ':!rally-platform' ':!*/tests/*' \
+          git grep -lF '(module+ test' -- '*.rkt' ':!tests' ':!tools' ':!rally-platform' ':!*/tests/*' \
             | xargs -n 15 raco test -j 3 --timeout 120 2>&1 | tee logs/sources.txt
       # rally-accesskit is for Linux and Windows, and does not compile here
       - name: The native library's own tests
@@ -104,6 +107,8 @@ jobs:
     if: ${{ !startsWith(github.ref_name, 'try-macos-') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      RALLY_ALL_INSTALLED: '1'   # a check that is skipped for want of something fails (tests/missing.rkt)
     steps:
       - uses: actions/checkout@v7
       - uses: Bogdanp/setup-racket@v1.15
@@ -117,7 +122,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgtk-4-1 libfontconfig-dev libfreetype-dev libcairo2 libpango-1.0-0 libpangocairo-1.0-0 \
             xvfb weston sway xdotool xclip x11-utils imagemagick at-spi2-core python3-gi gir1.2-atspi-2.0 dbus-x11 \
-            libenchant-2-2 hunspell-en-us gnome-keyring libsecret-1-0 locales
+            libenchant-2-2 hunspell-en-us gnome-keyring libsecret-1-0 locales poppler-utils
           sudo locale-gen en_US.UTF-8 de_DE.UTF-8
       - name: Libraries (AccessKit, Skia, SQLite)
         run: |
@@ -143,12 +148,14 @@ jobs:
             gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
               --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled "<true>"
             raco test -j 4 --timeout 300 tests rally-text/tests rally-racket-draw/tests' 2>&1 | tee logs/suite.txt
-      # the tests inside the source files themselves (#451); in batches, for the length of a command line on Windows
+      # the tests inside the source files themselves, the demos' too (#451); in batches, for the length of a command line on Windows
       - name: The sources' own tests
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
+        env:
+          RALLY_HOST: headless
         run: |
-          git grep -lF '(module+ test' -- '*.rkt' ':!tests' ':!demo' ':!tools' ':!rally-platform' ':!*/tests/*' \
+          git grep -lF '(module+ test' -- '*.rkt' ':!tests' ':!tools' ':!rally-platform' ':!*/tests/*' \
             | xargs -n 15 raco test -j 3 --timeout 120 2>&1 | tee logs/sources.txt
       - name: The native libraries' own tests
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}

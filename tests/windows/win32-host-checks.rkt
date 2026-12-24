@@ -12,7 +12,7 @@
 (require "../temp.rkt" rackunit racket/class racket/list racket/file racket/port racket/match racket/system racket/string
          ffi/unsafe
          "../../geom.rkt" "../../private/element-author.rkt" "../../layout.rkt" "../../root.rkt" "../../menu-bar.rkt"
-         "../host-contract.rkt" "../pixels.rkt" "../../controls/simple.rkt" "../../controls/choice.rkt" "../../elements/text-field.rkt" "../../elements/text.rkt" "../../drag.rkt" compiler/find-exe "../../theme/default.rkt" "../../system-look.rkt"
+         "../host-contract.rkt" "../missing.rkt" "../pixels.rkt" "../../controls/simple.rkt" "../../controls/choice.rkt" "../../elements/text-field.rkt" "../../elements/text.rkt" "../../drag.rkt" compiler/find-exe "../../theme/default.rkt" "../../system-look.rkt"
          "../../host/headless.rkt" "../../host/window.rkt"
          (only-in "../../host/native/driver.rkt" native-window-handle native-window-frame-times open-windows))
 
@@ -554,6 +554,7 @@ PS
   #:role 'button
   #:semantics (lambda (el) (set! times-read (add1 times-read)) (semantics #:role 'button #:name "Counted")))
 (check-case "a window makes its accessibility tree when a client first asks (#403)"
+  (unless (file-exists? ak-lib) (missing! "a window's accessibility tree: the AccessKit library is not built"))
   (when (file-exists? ak-lib)
     (set! times-read 0)
     (define asked (open-window (column (counted)) #:title "Rally asked" #:width 200 #:height 100 #:theme light-theme))
@@ -567,7 +568,7 @@ PS
 
 (check-case "UI Automation reads the tree AccessKit serves and presses the button (when librally_accesskit is built)"
   (cond
-    [(not (file-exists? ak-lib)) (eprintf "win32 host: AccessKit library not built; UI Automation not checked\n")]
+    [(not (file-exists? ak-lib)) (missing! "UI Automation: the AccessKit library is not built")]
     [else
      (check-not-equal? (SendMessageW hwnd WM_GETOBJECT 0 -25) 0 "AccessKit answers WM_GETOBJECT for the UIA root")
      (settle)   ; the tree is made after the first question

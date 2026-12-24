@@ -6,7 +6,7 @@
          "../../geom.rkt" "../../layout.rkt" "../../root.rkt" "../../action.rkt" "../../private/element-author.rkt"
          "../../grid-source.rkt" "../../elements/text.rkt" "../../elements/text-field.rkt" "../../elements/scroll-area.rkt"
          "../../elements/grid-view.rkt" "../../controls/toolbar.rkt" "../../theme/default.rkt" "../../host/window.rkt"
-         (only-in "../../host/native/driver.rkt" native-window-handle) "../on-screen.rkt" "support.rkt")
+         (only-in "../../host/native/driver.rkt" native-window-handle) "../on-screen.rkt" "../missing.rkt" "support.rkt")
 (unless (on-screen? "the Cocoa host's input checks") (exit 0))
 
 (define _NSPoint (from "ffi.rkt" '_NSPoint)) (define make-NSPoint (from "ffi.rkt" 'make-NSPoint))
@@ -28,7 +28,7 @@
 ;; given here in its place, to the same methods. The answer is the system's own.
 (test-case "macOS's secure input is on only while a password field has the keyboard (#222)"
   (cond
-    [(system-secure?) (eprintf "rally: skipped, because another program has secure input on: the check of a password field\n")]
+    [(system-secure?) (skip "the check of a password field: another program has secure input on")]
     [else
      (define secret (text-field #:name "Password" #:obscured? #t))
      (define plain (text-field #:name "Name"))
