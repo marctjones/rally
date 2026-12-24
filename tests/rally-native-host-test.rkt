@@ -10,7 +10,7 @@
          (only-in "../input.rkt" shortcut-mod) (only-in "../clipboard.rkt" current-clipboard memory-clipboard) (only-in "../rally-text/state.rkt" editor-state-string)
          "../theme/default.rkt" "../system-look.rkt" (only-in "../theme.rkt" theme-metric theme-axis)
          "../host/native/backend.rkt" "../host/native/driver.rkt" "../host/native/placement.rkt" "../host/native/test-backend.rkt" (only-in "../host/native/watchdog.rkt" current-watchdog-limit)
-         (submod "../host/native/watchdog.rkt" clock))
+         (submod "../host/native/watchdog.rkt" clock) "threads.rkt")
 
 (define (fixture #:scale [scale 1] #:follow? [follow? #f])
   (define-values (b ctl) (make-test-backend #:scale scale))
@@ -306,7 +306,7 @@
   (check-true (>= (- (current-inexact-milliseconds) t0) 25) "the loop waited for the timer, not longer than needed")
   ;; another Racket thread may queue work; the loop wakes for it
   (set! ran '())
-  (thread (lambda () (sleep 0.05) (native-host-queue! b (lambda () (note! 'from-thread)))))
+  (thread (lambda () (others-rest) (native-host-queue! b (lambda () (note! 'from-thread)))))   ; once the loop waits
   (native-host-step! b #:timeout 2)
   (check-equal? ran '(from-thread)))
 

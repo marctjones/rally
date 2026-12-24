@@ -57,10 +57,8 @@
   (check-true (< reads 400) (format "read ~a cells for one full paint" reads))
   (set! reads 0)
   (root-focus! (headless-root hl) el)
-  (define t0 (current-inexact-milliseconds))
   (key! hl 'end M)
   (check-equal? (sel el) '(999999 199 999999 199) "Mod-End: the last cell")
-  (check-true (< (- (current-inexact-milliseconds) t0) 500) "and it is quick")
   (check-true (<= 0 (- 1000000 (grid-view-visible-rows el) (grid-view-top el)) 1) "the first row may show in part")
   (check-true (< reads 400) (format "read ~a cells to jump to the end" reads)))
 

@@ -97,18 +97,17 @@
   (check-false (told shown r) "whoever held the old revision reads it all again"))
 
 (test-case "a change of many items is not followed one at a time"
-  (define keys 0)
+  (define keys 0) (define compared 0)
   (define data (mutable-items (build-vector 20000 values)))
-  (define sorted (items-sort < data #:key (lambda (n) (set! keys (add1 keys)) n)))
+  (define sorted (items-sort (lambda (a b) (set! compared (add1 compared)) (< a b)) data #:key (lambda (n) (set! keys (add1 keys)) n)))
   (check-equal? (items-count sorted) 20000)
   (define r (rev sorted))
-  (set! keys 0)
-  (define t0 (current-inexact-milliseconds))
+  (set! keys 0) (set! compared 0)
   (apply items-insert! data 0 (range -3000 0))
   (check-equal? (items-ref sorted 0) -3000)
   (check-false (told sorted r))
   (check-equal? keys 23000 "one new sort")
-  (check-true (< (- (current-inexact-milliseconds) t0) 2000)))
+  (check-true (< compared 700000) (format "~a comparisons; a sort of 23,000 needs some 330,000 at most" compared)))
 
 (test-case "what is made from items is let go with whoever held it: its source does not keep it"
   (define data (mutable-items (range 100)))

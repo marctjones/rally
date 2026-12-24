@@ -5,7 +5,7 @@
 (require rackunit racket/list racket/place
          "../private/element-author.rkt" "../signal.rkt" "../invoker.rkt" "../layout.rkt" "../root.rkt" "../dock-layout.rkt" "../describe.rkt"
          "../elements/dock.rkt" "../elements/list-view.rkt" "../items.rkt" "../item-source.rkt" "../elements/popup.rkt" "../elements/signal-view.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
-         "../controls/data-grid.rkt" "../controls/place-view.rkt" "../grid-source.rkt" "../host/headless.rkt" "../theme/default.rkt" (only-in "../private/test-kit.rkt" wait-until))
+         "../controls/data-grid.rkt" "../controls/place-view.rkt" "../grid-source.rkt" "../host/headless.rkt" "../theme/default.rkt" (only-in "../private/test-kit.rkt" wait-until) "threads.rkt")
 
 (define (show . kids) (make-headless (apply column kids) #:theme light-theme))
 (define (top hl) (root-element (headless-root hl)))
@@ -230,7 +230,7 @@
   (check-true (shown-within? "one"))
   (take-out! v) (headless-frame! hl)
   (place-channel-put there (text/data "two"))
-  (sleep 0.05)
+  (others-rest)
   (check-equal? (sync/timeout 0 here) (text/data "two") "nobody took it")
   (place-channel-put there (text/data "three"))
   (append-child! (top hl) v)

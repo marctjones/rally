@@ -49,14 +49,13 @@
     ;; an event whose answer is an equal view: the message is new, and nothing is made
     (define id (fresh-element-id))
     (root-focus! (headless-root hl) todo) (headless-key! hl 'down)
-    (sleep 0.2) (headless-frame! hl)
-    (check-equal? (- (fresh-element-id) id) 1)
-    ;; what is not a view is reported, and the view stays
+    ;; what is not a view is reported, and the view stays. The report comes after the equal view, so that has been read too
     (define reports 0)
     (parameterize ([current-invoker (lambda (thunk default) (with-handlers ([exn:fail? (lambda (e) (set! reports (add1 reports)) default)]) (thunk)))])
       (place-channel-put p 'garbage)
       (frames-until! hl (lambda () (positive? reports))))
     (headless-frame! hl)
+    (check-equal? (- (fresh-element-id) id) 1 "nothing was made for the equal view")
     (check-equal? (said) "2 to do"))
   (custodian-shutdown-all cust))
 
