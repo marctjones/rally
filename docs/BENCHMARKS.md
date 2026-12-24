@@ -2,6 +2,65 @@
 
 What was measured, on what, and how to do it again. Add a section for another system or a later date; do not mix machines in one table.
 
+## What each control costs
+
+Every control in the manual has figures of its own (rally #429), on the headless host, so no window opens:
+
+    racket tools/component-bench.rkt                           # all of them, beside the saved figures
+    racket tools/component-bench.rkt --only button,list-view   # some of them
+    racket tools/component-bench.rkt --save                    # and saves them, in tools/component-bench.rktd
+    racket tools/component-bench.rkt --pages                   # the gallery's pages, each by its own exercise
+    racket tools/component-bench.rkt --profile list-view       # which functions take the time, in a control, a page or a hot spot
+
+For each control it tells how many elements it is made of, what is allocated to make and show it, what Racket holds for it, what one
+change allocates, and the time for each, processor time too. A + marks what is clearly over the saved figure. What is counted hardly
+changes from run to run. Times do: compare those of one quiet machine only.
+
+`raco test tests/rally-component-budget-test.rkt` fails when what is counted is over the saved figure by more than a quarter, and when a
+control in the manual has no figures. It holds no control to a time. With `RALLY_BUDGETS` set it prints every figure.
+
+After a change that is meant to cost more, save the figures again and say in the commit why. A new control gets a line in the tool's
+list of controls, and its figures are saved with `--save --only` and its name.
+
+### macOS, Rally 0.11, 2026-12-24
+
+Apple M5, Racket 9.3, load 1.2 to 3.2, nothing else building. Three runs of all 40 controls: what is allocated differed by 2% at the most, and what is held
+by up to 15%, on the smallest controls. The saved figures are the first run's.
+
+No change of a control takes over 1.1 ms with its frame, but for the dialog's 30 ms, which dims a window of 1600x4000 here. The most:
+
+| | change and frame, ms | KB allocated by it | KB to make and show one | KB held |
+|---|---|---|---|---|
+| scroll-area, with 30 texts | 1.01 | 2,147 | 1,531 | 46 |
+| choice | 0.48 | 749 | 161 | 18 |
+| menu-bar-frame | 0.32 | 629 | 171 | 6 |
+| toolbar | 0.29 | 689 | 306 | 20 |
+| data-grid | 0.23 | 392 | 483 | 18 |
+| record-form | 0.18 | 310 | 419 | 33 |
+
+The slowest of the gallery's pages are `themes` (1.6 ms, p95 4.6), `grid` (1.3), `text` (1.2) and `layout` (1.2).
+
+By function (`--profile`, 10 s each), own time, and with what it calls:
+
+| | |
+|---|---|
+| reading a property, `property-source` in private/element.rkt | the most in most of them: 24 to 27% of a list, a grid, a theme's change and a keyed list, 47% of laying out many texts |
+| tree-open: `row-of` in item-source.rkt | 55%, and 83% with what it calls: every open row is made again for each branch opened or closed |
+| typing-large: `rule-source` in demo/editor.rkt | 51%: the demo's own coloring by regular expressions, not Rally. The words offered are found on another thread, which this profile did not show |
+| keyed, in a column that is cut short | 95% in `overflow-in` in root.rkt, which goes through all rows past the edge for each row that moves (a trial of 3 s) |
+| keyed-scrolled | 95 ms a change, 39% of it placing rows and noting what they damage |
+
+A row put first among 10,000 took about 600 ms where the column was cut short by the window, 95 ms in a scroll area, and 28 ms in a column that had its full height
+but was not in a scroll area.
+
+**Racket's limit for large modules.** Above 10,000 terms (`PLT_CS_COMPILE_LIMIT`) Racket compiles the functions of a module one by one. 21 modules are above it,
+root.rkt, list-view.rkt, grid-view.rkt and text-view.rkt among them. The same sources with and without the limit, three rounds in turn: the gallery's pages take 0 to 11%
+less without it, most of them 3 to 10. The start is the same, and Racket holds 3 MB more.
+
+**Packaged** (`raco rally-bundle`, 11 launches): the first frame after 499 ms for the small window and 515 for the form, against 518 and 543 started with `racket` in
+the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
+In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
+
 ## macOS, Rally 0.11, 2026-12-24 (rally #429)
 
 The same MacBook (Apple M5, 24 GB, macOS 27, Racket 9.3), fe119e6 as tagged v0.11 with only the tools changed. Nothing else was building or testing.
