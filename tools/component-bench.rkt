@@ -21,7 +21,8 @@
 ;; The first four hardly change from run to run. Times do, with the machine and what else it does: compare those of one quiet
 ;; machine only. A figure more than a tenth over the saved one, or a time more than a quarter, is marked with a +.
 ;;
-;; The hot spots, for --profile: keyed (a row put first in a keyed list of 10,000), tree-open (a branch among 100,000 rows),
+;; The hot spots, for --profile: keyed (a row put first in a keyed list of 10,000, most of it past
+;; the window's edge), keyed-scrolled (the same in a scroll area), tree-open (a branch among 100,000 rows),
 ;; theme (light and dark in turn over a form), typing-large (a letter in 60,000 lines in the demo editor).
 ;; The profiler asks every thread each millisecond where it is, so what takes a few samples only is noise. It sees Racket's
 ;; functions, those that the compiler did not put into their callers; a call to Skia counts for the function that makes it.
@@ -273,14 +274,16 @@
 (define (in-window el change! #:width [w 1200] #:height [h 800])
   (define hl (make-headless el #:width w #:height h #:theme light-theme))
   (values (change! hl) (lambda () (headless-frame! hl))))
+;; A row put first in a keyed list of 10,000 or taken away again, in what around makes of its column
+(define (keyed-list around)
+  (define items (signal (range 10000)))
+  (define p (column))
+  (keyed-children! p items #:key values #:make (lambda (_i) (canvas #f #:width 2 #:height 2)))
+  (in-window (column (around p)) (lambda (_hl) (lambda (i) (signal-update! items (lambda (l) (if (even? i) (cons -1 l) (cdr l))))))))
 (define hot-spots
   (list
-   (cons 'keyed
-         (lambda ()
-           (define items (signal (range 10000)))
-           (define p (column))
-           (keyed-children! p items #:key values #:make (lambda (_i) (canvas #f #:width 2 #:height 2)))
-           (in-window p (lambda (_hl) (lambda (i) (signal-update! items (lambda (l) (if (even? i) (cons -1 l) (cdr l)))))))))
+   (cons 'keyed (lambda () (keyed-list values)))
+   (cons 'keyed-scrolled (lambda () (keyed-list (lambda (p) (scroll-area p #:grow 1)))))
    (cons 'tree-open
          (lambda ()
            (define roots (range 0 100000 100))
