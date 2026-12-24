@@ -37,7 +37,7 @@ jobs:
           raco pkg install --auto --batch "https://github.com/${{ github.repository }}.git#${{ github.ref_name }}" 2>&1 | tee logs/install.txt
           echo "It took $((SECONDS - start)) seconds" | tee -a logs/install.txt
           raco pkg show -a -u -l | tee -a logs/install.txt
-          ls "$(cygpath "$(racket -l racket/base -l pkg/lib -e '(display (pkg-directory "rally"))')")/doc/rally/index.html"
+          ls "$(cygpath "$(racket -l racket/base -l pkg/lib -e '(display (pkg-directory "rally"))')")/rally/doc/rally/index.html"
       - name: What it runs with
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |

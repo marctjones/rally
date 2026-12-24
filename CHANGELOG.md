@@ -27,7 +27,15 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.14"`, or with `rally-platform` installed the command in
 [docs/MIGRATION.md](docs/MIGRATION.md). The libraries are those of 0.12.
 
-@@RUN@@
+What was run on a commit before the tagged one. What came after it changes the package file of the empty `rally-platform`, a path and a time limit in
+tests, and these lines:
+
+- **macOS** (Apple silicon), **Linux** and **Windows** (x86_64), on GitHub: the test suite, the tests inside the sources, `rally/platform`'s, the
+  checks in real windows, and pictures of the demos; on macOS and Windows also a bundled application, with its disk image or installer.
+- **Installing** into an empty folder, and updating from 0.11 with `rally-platform` beside it, on a Mac and on Linux; updating from 0.13, with the manual, on a Mac.
+- **The tool that changes a program's paths**, on copies of twelve files of a large program.
+
+Not tried: updating on Windows, and all that 0.12 lists as not tried.
 
 ## 0.13, beta (24 December 2026)
 
