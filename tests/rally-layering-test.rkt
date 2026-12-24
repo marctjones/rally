@@ -39,6 +39,7 @@
    "door-link.rkt" 0
    "private/renamed.rkt" 0
    "private/interface-thread.rkt" 0
+   "private/memory.rkt" 0
    "cursor.rkt" 0
    "private/event-struct.rkt" 0
    "words.rkt" 0

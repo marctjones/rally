@@ -55,7 +55,7 @@
 ;; (window-request-frame!), and the backend's frame clock answers with a host-frame event, so a
 ;; burst of input costs one frame per vsync.
 (require racket/contract/base racket/list racket/match racket/math ffi/unsafe/custodian (only-in "../../picture.rkt" picture?)
-         "../../private/interface-thread.rkt"
+         "../../private/interface-thread.rkt" (only-in "../../private/memory.rkt" give-back-memory!)
          "../../action.rkt" "../../invoker.rkt" "../../signal.rkt" "../../system-look.rkt" "../../geom.rkt" "../../theme.rkt" "../../private/element.rkt" "../../root.rkt" "../../drag.rkt"
          (only-in "../../keys.rkt" current-key-os)
          "../../accessibility-bridge.rkt" (only-in "../../accessibility.rkt" element-semantics) (only-in "../../semantics.rkt" semantics-states) (only-in "../../clipboard.rkt" set-system-clipboard! clipboard clipboard? clipboard-read clipboard-write clipboard-forms memory-clipboard clip as-text) "../../private/current-backend.rkt" "../../private/drawing-backend.rkt" "backend.rkt" "placement.rkt" "watchdog.rkt"
@@ -253,6 +253,7 @@
   (when (now file) (show-file! nw (now file)))
   (request! nw)
   (keep-in-custodian! nw)
+  (give-back-when-left-alone! b)
   nw)
 
 ;; A window is its opener's custodian's, whose shutdown closes it. That is told in atomic mode, on any thread, so it only
@@ -921,6 +922,7 @@
    (lambda () (if within? (watchdog-work! dog) (watchdog-rest! dog)))))
 (define (take-turn! b w)
   (for ([e (in-list ((backend-pump! b)))])
+    (when (input? e) (set! last-input (current-inexact-milliseconds)))
     (define nw (window-of (event-window e)))
     (run-event w (and nw (native-window-settings nw)) (lambda () (dispatch! b e))))
   (run-work! b)
@@ -929,6 +931,23 @@
     (define x (root-next-deadline (native-window-root nw)))
     (when (and x (<= x now)) (run-event w (native-window-settings nw) (lambda () (root-tick! (native-window-root nw) now)))))
   (for ([nw (in-list (open-windows b))]) (update-secure-input! nw)))
+
+;; What a start leaves behind is collected once, a second after the first window opened and after the last input: it takes some
+;; 50 ms, which nobody should be waiting for (rally #450). Only a loop of the driver's own does: a program that turns the loop
+;; says itself what it has time for.
+(define last-input 0)
+(define given-back? #f)
+(define left-alone 1000)                                                ; ms
+(define (give-back-when-left-alone! b)
+  (when (and (work-own? (work-of b)) (not given-back?))
+    (set! given-back? #t)
+    (define opened (current-inexact-milliseconds))
+    (let look ([ms left-alone])
+      (define t (mcons (+ (current-inexact-milliseconds) ms)
+                       (job #f (lambda ()
+                                 (define left (- (+ (max opened last-input) left-alone) (current-inexact-milliseconds)))
+                                 (if (positive? left) (look left) (give-back-memory!))))))
+      (swap! (work-timers (work-of b)) (lambda (ts) (cons t ts))))))
 
 ;; ---- in whose settings a callback runs ------------------------------------------------------
 ;;
