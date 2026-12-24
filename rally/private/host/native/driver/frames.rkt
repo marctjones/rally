@@ -50,9 +50,10 @@
 ;; What the frame changed in the popups that are the backend's.
 (define (render-popups! nw s)
   (define r (native-window-root nw))
-  (for ([d (in-list (root-popup-damage r))])
-    (define el (car d)) (define b (element-bounds el))
-    (define p (hash-ref (native-window-popups nw) el))
+  (for* ([d (in-list (root-popup-damage r))]
+         [el (in-value (car d))]
+         [p (in-value (hash-ref (native-window-popups nw) el #f))] #:when p)   ; none where the root was given another popup host
+    (define b (element-bounds el))
     (match-define (list _ own-w own-h _ _ (list left top right bottom)) (shown-asked p))
     (define-values (w h) (values (+ own-w left right) (+ own-h top bottom)))
     (define-values (x y) (values (- (rect-x b) left) (- (rect-y b) top)))   ; the corner of the popup, in the window's points
@@ -77,6 +78,8 @@
     (root-resize! r (points w) (points ht) s)
     (ensure-frame! nw (points w) (points ht) s)
     (define damage (root-frame! r))
+    (set-native-window-damage! nw damage)
+    (set-native-window-frames! nw (add1 (native-window-frames nw)))
     (unless (and (null? damage) (null? (root-popup-damage r)))
       (render-popups! nw s)
       (unless (null? damage)

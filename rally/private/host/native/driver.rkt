@@ -18,7 +18,8 @@
 ;;       #:owner: a window this one stays in front of and closes with (its on-close runs then; can-close? is not
 ;;       asked). #:modal?: until it closes, its owner takes no input, and a click there brings this one forward.
 ;;       That is a rule for the owner's events (blocker in driver/window.rkt): the loop goes on as always
-;;       #:menus: controls/menu.rkt's menus, for a tree that opens menus (runtime/menu-service.rkt)
+;;       #:clock: what its transitions run by, as make-root takes it. #:by-hand?: a test turns it (host/headless.rkt): the loop does
+;;       not tell its root the time (root-tick!), and its callbacks run in the parameters of whoever turns it, not in its opener's
 ;;   (native-window-placement w)      where w is; (native-window-to-front! w)
 ;;   (native-window-root w)  (native-window-close! w)  (native-window-render! w)
 ;;   (native-window-request-close! w)   closes it as the person does: asks can-close?, and runs on-close
@@ -49,6 +50,10 @@
 ;;   (native-host-wait b start) -> v   start: (done -> any); runs b's loop until (done v) is
 ;;       called, then returns v. The modal pattern (an alert's answer, before Quit goes on); it may
 ;;       be called from a handler the loop is running, and nests. On another thread it waits, and start runs in the loop
+;;   (native-window-hear! w event)   what the loop does with an event of the backend's for w; -> for a key, whether something took it
+;;   (native-window-request-frame! w)   a frame at the loop's next turn, if none is asked for yet
+;;   (native-window-frame w)  (native-window-frames w)  (native-window-damage w)   what it is drawn on, or #f before its first
+;;       frame; how many frames it has had; what the last one drew
 ;;   (native-window-frame-times w)  milliseconds of the last frames (style, layout, paint, present),
 ;;                                  newest first, for the frame-time comparison
 ;;
@@ -63,10 +68,11 @@
 ;;   dialogs.rkt   file choosers and alerts                                          dispatch.rkt   what each event does
 ;;   loop.rkt      the loop's turns, and calls from other threads
 (require racket/contract/base "../../tree/element.rkt" "../../tree/signal.rkt" "../../tree/clipboard.rkt" "../../drawing/system-look.rkt" "../../drawing/theme.rkt"
-         (only-in "../../drawing/picture.rkt" picture?) (only-in "../../runtime/root.rkt" root?) (only-in "../../runtime/menu-service.rkt" menu-service?)
+         (only-in "../../drawing/picture.rkt" picture?) (only-in "../../runtime/root.rkt" root?)
          (only-in "../../tree/service.rkt" host-service?) "backend.rkt" "placement.rkt"
+         (only-in "../../drawing/drawing-backend.rkt" frame?) (only-in "../../base/geom.rkt" rect?)
          (only-in "driver/work.rkt" current-event-wrapper native-host-after! native-host-queue!)
-         (only-in "driver/window.rkt" extent/c native-clipboard native-host-callback native-host-services native-request-clipboard-text
+         (only-in "driver/window.rkt" native-window-backend native-window-frame native-window-frames native-window-damage request! extent/c native-clipboard native-host-callback native-host-services native-request-clipboard-text
                   native-screens native-set-clipboard-text! native-system-look native-window-active? native-window-closed? native-window-handle
                   native-window-placement native-window-root native-window-size native-window-title native-window-to-front! native-window?
                   open-windows)
@@ -74,7 +80,7 @@
          (only-in "driver/opening.rkt" can-close/c native-window-close! native-window-request-close! native-window-resize!
                   native-window-set-title! open-native-window)
          (only-in "driver/dialogs.rkt" native-window-ask-choice! native-window-choose-file!)
-         (only-in "driver/loop.rkt" native-host-call native-host-own-loop! native-host-run! native-host-step! native-host-wait))
+         (only-in "driver/loop.rkt" native-window-hear! native-host-call native-host-own-loop! native-host-run! native-host-step! native-host-wait))
 (provide
  (contract-out
   [open-native-window (->* (backend? element?)
@@ -84,7 +90,8 @@
                             #:can-close? can-close/c #:on-close (-> any) #:on-activate (-> boolean? any)
                             #:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
                             #:placement (or/c #f placement?) #:min-width (or/c (>=/c 0) 'content) #:min-height (or/c (>=/c 0) 'content)
-                            #:resizable? boolean? #:owner (or/c #f native-window?) #:modal? boolean? #:icon (or/c #f picture?) #:menus (or/c #f menu-service?))
+                            #:resizable? boolean? #:owner (or/c #f native-window?) #:modal? boolean? #:icon (or/c #f picture?)
+                            #:clock (or/c #f (-> real?)) #:by-hand? boolean?)
                            native-window?)]
   [native-window-placement (-> native-window? placement?)]
   [native-window-size (-> native-window? (values exact-positive-integer? exact-positive-integer?))]
@@ -102,6 +109,12 @@
   [native-window-resize! (-> native-window? (or/c #f extent/c) (or/c #f extent/c) void?)]
   [native-window-set-title! (-> native-window? string? void?)]
   [native-window-render! (-> native-window? void?)]
+  [native-window-backend (-> native-window? backend?)]
+  [native-window-hear! (-> native-window? host-event? any)]
+  [rename request! native-window-request-frame! (-> native-window? any)]
+  [native-window-frame (-> native-window? (or/c #f frame?))]
+  [native-window-frames (-> native-window? exact-nonnegative-integer?)]
+  [native-window-damage (-> native-window? (listof rect?))]
   [native-window-frame-times (-> native-window? (listof real?))]
   [native-host-run! (->* (backend?) (#:until (-> boolean?)) void?)]
   [native-host-step! (->* (backend?) (#:timeout (or/c #f (>=/c 0))) void?)]

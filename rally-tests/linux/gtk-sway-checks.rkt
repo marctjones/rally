@@ -10,7 +10,10 @@
   (define t0 (current-inexact-milliseconds))
   (let loop () (when (< (current-inexact-milliseconds) (+ t0 ms)) (native-host-step! gtk-backend #:timeout 0.01) (loop))))
 (define (wait-for done?) (for ([_ 100] #:unless (done?)) (run 50)))
-(define (open title el w h) (open-native-window gtk-backend el #:title title #:width w #:height h #:theme light-theme #:menus menus))
+(define (open title el w h)
+  (define nw (open-native-window gtk-backend el #:title title #:width w #:height h #:theme light-theme))
+  (root-set-menus! (native-window-root nw) menus)
+  nw)
 ;; floats, with its corner there
 (define (put! title x y)
   (wait-for (lambda () (sway-window title)))

@@ -30,7 +30,7 @@
                      (only-in rally/private/tree/drag arriving-drag-data drag-data-clip)
                      (only-in rally/private/tree/clipboard clipboard clipboard-read clipboard-write clipboard-forms set-system-clipboard!)
                      (only-in rally/private/drawing/paint resolve-roles shadow-reach)
-                     (only-in rally/private/runtime/root element-may-move? element-shown-bounds root-set-backdrops! root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
+                     (only-in rally/private/runtime/root element-may-move? element-shown-bounds root-set-backdrops! root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots root-set-menus! root-menus root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
 @(define ev (make-base-eval))
 @(ev '(require racket/contract/base rally/private/tree/keys rally/private/base/words rally/private/mechanisms/edit-menu rally/private/drawing/text-layout rally/private/drawing/font rally/private/drawing/path rally/private/drawing/picture (only-in racket/list first) rally/private/tree/signal rally/private/tree/action rally/private/tree/invoker rally/private/drawing/color rally/private/drawing/look rally/private/drawing/fonts rally/private/drawing/icon rally/private/base/field-model rally/private/tree/property rally/private/tree/text-span rally/private/elements/slider rally/private/elements/dialog rally/private/elements/progress rally/private/elements/reveal rally/private/drawing/motion rally/private/runtime/moving rally/private/paint-kit/base
@@ -6001,8 +6001,10 @@ Everything here runs on the @tech{interface thread}, except @racket[native-host-
                              [#:min-width min-width (>=/c 0) 0] [#:min-height min-height (>=/c 0) 0]
                              [#:resizable? resizable? boolean? #t]
                              [#:owner owner (or/c #f native-window?) #f] [#:modal? modal? boolean? #f]
-                             [#:icon icon (or/c #f picture?) #f]) native-window?]{Opens a window. The arguments are
-those of @racket[open-window] in @racketmodname[rally].}
+                             [#:icon icon (or/c #f picture?) #f]
+                             [#:clock clock (or/c #f (-> real?)) current-inexact-milliseconds] [#:by-hand? by-hand? boolean? #f]) native-window?]{Opens a window. The arguments are
+those of @racket[open-window] in @racketmodname[rally], and @racket[clock], which @racket[make-root] takes. With @racket[by-hand?] a test turns the window:
+the loop does not tell it the time, and its callbacks run in the parameters of whoever turns it.}
 @deftogether[(@defproc[(native-window? [v any/c]) boolean?]
               @defproc[(native-window-closed? [w native-window?]) boolean?]
               @defproc[(native-window-root [w native-window?]) root?]
@@ -6409,6 +6411,10 @@ of, above, to the right of and below what throws them.}
 @defproc[(set-root-accessibility-dirty?! [r root?] [dirty? boolean?]) void?]{See @racket[root-accessibility-changed!].}
 
 @defproc[(all-roots) (listof root?)]{Every root that has not been closed, in no order. For tools that look at a whole program.}
+
+@deftogether[(@defproc[(root-set-menus! [r root?] [menus any/c]) void?]
+              @defproc[(root-menus [r root?]) any/c])]{What makes a menu of a list of entries, for @racket[#:context-menu] and for what
+opens a menu of its own. A window's root has it, and so have those of @racketmodname[rally/test] and @racketmodname[rally/element].}
 
 @defproc[(element-may-move? [el element?]) boolean?]{Whether @racket[el] is in a root with a clock. Without one nothing moves.}
 

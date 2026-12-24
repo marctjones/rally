@@ -176,9 +176,9 @@ Each layer is a folder of `rally/private/`. A module requires only modules of it
 Above them are the public modules, `rally/*.rkt`, which nothing in `rally/private/` requires.
 
 A menu is a control, but the root opens context menus, and a grid, a dock and a drawn menu bar open menus of their own. They ask the root for
-its **menu service** (`root-menus`, `runtime/menu-service.rkt`, #457), a struct of procedures that whoever makes the root gives it. `open-window`,
+its **menu service** (`root-menus`, `runtime/menu-service.rkt`, #457), a struct of procedures that whoever makes the root gives it (`root-set-menus!`). `open-window`,
 and `make-root` and `make-headless` as `rally/element` and `rally/test` have them (`entry/with-menus.rkt`), give `controls/menu.rkt`'s `menus`. In a
-root made without one an element can still be a context menu, and a list of entries is an error that says what is missing.
+root without one an element can still be a context menu, and a list of entries is an error that says what is missing.
 
 The test checks more rules: beside the layers `rally/` has only the public modules; each other collection keeps to the table under
 "Packages"; nothing in the repository, tests and tools included, requires racket/gui (GTK 4 cannot share a process with racket/gui's
@@ -496,7 +496,7 @@ context menu. An element hears one finger at a time, and two fingers are not a p
 what an element's author gets of it: the focus, overlays, time, the theme, commands and hooks. `elements/`, `controls/` and `paint-kit/`
 require that one. The work is in `root/`, a module for each part, from the struct (`state.rkt`) up to a root made and closed
 (`open.rkt`) and its frame (`frame.rkt`); `root.rkt` lists them. None requires a later one, so what would go back up is a
-value that the later one sets (`set-root-made-hook!`) or something it is given (`#:menus`).
+value that the later one sets (`set-root-made-hook!`) or that a host gives it (`root-set-menus!`).
 
 **The root and the frame** (`root.rkt`): one root per window holds the tree and runs a frame in phases, each
 skipped when clean: style, layout, damage (at most six rectangles), then the accessibility update. Handlers only
@@ -974,7 +974,9 @@ Underneath, `host/native/driver.rkt` does everything that is the same on every O
 the window's scale, frame pacing, input routing, the accessibility session), over a backend from
 `host/native/backend.rkt`: a struct of procedures, one per OS, that only translates and queues. The OS calls a
 backend from its own loop, often in atomic mode; the driver's thread syncs on the backend's event and pumps it. Its
-fields are windows and the loop, and no more are added (#38).
+fields are windows and the loop, and no more are added (#38). The driver is in `host/native/driver/`, a module for each part (#458), from what
+waits for the interface thread (`work.rkt`) and the windows (`window.rkt`) up to the events (`dispatch.rkt`) and the loop
+(`loop.rkt`); `driver.rkt` lists them. What it keeps is kept for each backend and goes with it, as a test makes many.
 
 **Host services** (`tree/service.rkt`): whatever else a system offers (a formatted clipboard, notifications, a print
 dialog, glass behind a window) is a value a host has or lacks. A service is a struct of procedures with
@@ -986,7 +988,10 @@ knowing nothing of the service, and a program's procedure goes through `host-cal
 new service changes no file of the interface, the driver or another service: it is one new module and one line in each
 host that has it. The older fields that are services (plain clipboard, dialogs, popups, drag) move as each is next
 changed. `host/native/test-backend.rkt` is the headless
-OS. `host/headless.rkt` is the older offscreen host for tests of one tree. Host checks that need a real desktop run
+OS. `host/headless.rkt`, the headless host of `rally/test`, is a window of the driver's over a test backend of its own (#458), so a
+test drives what a program's window is. It differs in what the test does itself (`#:by-hand?`): each input is followed by one frame, the
+root is told the time by the test and not by the loop, no thread becomes the interface thread, and callbacks run in the test's own
+parameters. The test kit posts its events to the test backend and turns the loop, whichever of the two hosts a window is on. Host checks that need a real desktop run
 in child processes from `rally-tests/macos/`, `rally-tests/linux/`, `rally-tests/windows/` and `rally-tests/headless/`.
 
 On a Mac whatever opens a window (the Cocoa checks, the packaged program, the benches) is skipped, and says so, unless a setting

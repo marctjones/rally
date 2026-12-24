@@ -2,7 +2,7 @@
 ;; The loop: its turns, whose thread turns it, and work given to it from another.
 (require "../../../base/interface-thread.rkt" "../../../runtime/root.rkt" "../backend.rkt" "../watchdog.rkt" "work.rkt" "window.rkt" "frames.rkt"
          "dispatch.rkt")
-(provide native-host-wait native-host-own-loop! native-host-call native-host-step! native-host-run!)
+(provide native-window-hear! native-host-wait native-host-own-loop! native-host-call native-host-step! native-host-run!)
 
 ;; On the interface thread a nested loop: each turn may run handlers that call native-host-wait again; each returns when
 ;; its own done has been called, innermost first.
@@ -65,16 +65,19 @@
      (answer)]))
 
 (define (next-deadline b)
-  (for/fold ([d #f]) ([nw (in-list (open-windows b))])
+  (for/fold ([d #f]) ([nw (in-list (open-windows b))] #:unless (native-window-by-hand? nw))
     (define x (root-next-deadline (native-window-root nw)))
     (if (and x (or (not d) (< x d))) x d)))
 
+;; Whether a test turns b itself for the one window it has (host/headless.rkt). Such a host makes no thread the interface thread,
+;; so a test may set a signal from any thread, and none watches its turns.
+(define (by-hand? b) (ormap native-window-by-hand? (open-windows b)))
 ;; One turn: wait for the backend or the earliest deadline (or timeout seconds), then run both.
 (define (native-host-step! b #:timeout [timeout #f])
   (define w (work-of b))
   (unless (interface-thread) (set-work-settings! w #f))   ; the thread that turned it may have been killed at it
   (define outer (work-settings w))
-  (unless (eq? (interface-thread) (current-thread))
+  (unless (or (by-hand? b) (eq? (interface-thread) (current-thread)))
     (when (or (work-own? w) outer)
       (raise-arguments-error 'run-host-step! (if (work-own? w) "the host's loop has a thread of its own" "another thread turns the loop")
                              "this thread" (current-thread)))
@@ -88,24 +91,30 @@
 ;; within?: whether this turn is inside another's work (native-host-wait)
 (define (turn! b w timeout #:within? within?)
   (define d (let ([a (next-deadline b)] [t (next-timer b)]) (if (and a t) (min a t) (or a t))))
-  (define dog (work-watchdog w))
-  (watchdog-rest! dog)
+  (define dog (and (not (by-hand? b)) (work-watchdog w)))
+  (define (work!) (when dog (watchdog-work! dog)))
+  (define (rest!) (when dog (watchdog-rest! dog)))
+  (rest!)
   (sync/timeout (if (work-waits? w) 0 timeout)
                 ((backend-event-evt b))
                 (semaphore-peek-evt (work-wake w))
                 (if d (alarm-evt d) never-evt))
   (dynamic-wind
-   (lambda () (watchdog-work! dog))
+   work!
    (lambda () (take-turn! b w))
-   (lambda () (if within? (watchdog-work! dog) (watchdog-rest! dog)))))
+   (if within? work! rest!)))
+;; -> what the event did: for a key, whether something took it
+(define (hear! b e)
+  (define nw (window-of b (event-window e)))
+  (run-event (work-of b) (and nw (native-window-settings nw)) (lambda () (dispatch! b e))))
+(define (native-window-hear! nw e) (hear! (native-window-backend nw) e))
 (define (take-turn! b w)
   (for ([e (in-list ((backend-pump! b)))])
     (when (input? e) (note-last-input!))
-    (define nw (window-of (event-window e)))
-    (run-event w (and nw (native-window-settings nw)) (lambda () (dispatch! b e))))
+    (hear! b e))
   (run-work! b)
   (define now (current-inexact-milliseconds))
-  (for ([nw (in-list (open-windows b))])
+  (for ([nw (in-list (open-windows b))] #:unless (native-window-by-hand? nw))
     (define x (root-next-deadline (native-window-root nw)))
     (when (and x (<= x now)) (run-event w (native-window-settings nw) (lambda () (root-tick! (native-window-root nw) now)))))
   (for ([nw (in-list (open-windows b))]) (update-secure-input! nw)))

@@ -117,7 +117,7 @@
          "../tree/signal.rkt" (only-in "../tree/clipboard.rkt" request-clipboard set-clipboard! clip as-text) (only-in "../base/interface-thread.rkt" check-interface-thread)
          (only-in "../tree/service.rkt" set-host-service-source! host-service)
          (only-in "../tree/backdrop.rkt" backdrop-service? backdrop-service-names backdrop-service-show!)
-         (only-in "../drawing/theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../drawing/system-look.rkt" system-look?) (only-in "../runtime/root.rkt" root? root-set-backdrops! root-focus! element-root-of root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "../host/native/driver.rkt" "../host/native/test-backend.rkt"
+         (only-in "../drawing/theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../drawing/system-look.rkt" system-look?) (only-in "../runtime/root.rkt" root? root-set-backdrops! root-set-menus! root-focus! element-root-of root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "../host/native/driver.rkt" "../host/native/test-backend.rkt"
          (only-in "../host/native/backend.rkt" backend-window-set-menu-bar! backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale host-screen-work) (only-in "../drawing/picture.rkt" picture?)
@@ -325,37 +325,42 @@
 ;; window -> its menu-bar frame, on the hosts that draw the bar
 (define frames (make-weak-hasheq))
 
-(define (open-window tree #:title [title ""] #:edited? [edited? #f] #:file [file #f] #:width [width 480] #:height [height 320] #:theme [theme #f]
+;; The two kinds of function here that act on a window (the thread rule above): one that raises on any thread but the interface
+;; thread, in its own name, and one that gives its work to that thread and answers with what came of it.
+(define-syntax-rule (define/interface-thread (name . formals) body ...)
+  (define (name . formals) (check-interface-thread 'name) body ...))
+(define-syntax-rule (define/any-thread (name . formals) body ...)
+  (define (name . formals) (call-now (lambda () body ...))))
+
+(define/any-thread (open-window tree #:title [title ""] #:edited? [edited? #f] #:file [file #f] #:width [width 480] #:height [height 320] #:theme [theme #f]
                      #:follow-appearance [follow #f] #:can-close? [can-close? (lambda () #t)]
                      #:on-close [on-close void] #:on-activate [on-activate void]
                      #:menu-bar? [bar? #t]
                      #:x [x #f] #:y [y #f] #:screen [screen #f] #:placement [placement #f]
                      #:min-width [min-width 0] #:min-height [min-height 0] #:resizable? [resizable? #t]
                      #:owner [owner #f] #:modal? [modal? #f] #:icon [icon #f])
-  (define (open)
-    (define frame (and bar? (draws-menu-bar?) (menu-bar-frame tree #:bar current-bar)))
-    (define w (open-native-window (backend) (or frame tree) #:title title #:edited? edited? #:file file #:width width #:height height
-                                  #:theme theme #:follow-appearance (or follow (and (not theme) (not (has-theme-source?)) system-theme))
-                                  #:can-close? can-close? #:on-close on-close
-                                  #:x x #:y y #:screen screen #:placement placement #:min-width min-width #:min-height min-height
-                                  #:resizable? resizable? #:owner owner #:modal? modal? #:icon icon #:menus menus
-                                  #:on-activate (lambda (in?) (when in? (set! front w) (note-edits! w)) (on-activate in?))))
-    (unless (draws-menu-bar?)
-      (define r (native-window-root w))
-      (root-add-frame-hook! r (lambda (r) (note-edits! w)))
-      (root-add-key-hook! r (lambda (type key mods) (and (eq? type 'key-down) (run-hidden-shortcut! r key mods)))))
-    (define behind (host-service backdrop-service?))
-    (when behind
-      (root-set-backdrops! (native-window-root w) (backdrop-service-names behind)
-                           (lambda (backdrops) ((backdrop-service-show! behind) (native-window-handle w) backdrops))))
-    (cond [frame (hash-set! frames w frame)]
-          [(and current-bar (not (draws-menu-bar?))) (set-bar! w current-bar)])
-    w)
-  (call-now open))
+  (define frame (and bar? (draws-menu-bar?) (menu-bar-frame tree #:bar current-bar)))
+  (define w (open-native-window (backend) (or frame tree) #:title title #:edited? edited? #:file file #:width width #:height height
+                                #:theme theme #:follow-appearance (or follow (and (not theme) (not (has-theme-source?)) system-theme))
+                                #:can-close? can-close? #:on-close on-close
+                                #:x x #:y y #:screen screen #:placement placement #:min-width min-width #:min-height min-height
+                                #:resizable? resizable? #:owner owner #:modal? modal? #:icon icon
+                                #:on-activate (lambda (in?) (when in? (set! front w) (note-edits! w)) (on-activate in?))))
+  (root-set-menus! (native-window-root w) menus)
+  (unless (draws-menu-bar?)
+    (define r (native-window-root w))
+    (root-add-frame-hook! r (lambda (r) (note-edits! w)))
+    (root-add-key-hook! r (lambda (type key mods) (and (eq? type 'key-down) (run-hidden-shortcut! r key mods)))))
+  (define behind (host-service backdrop-service?))
+  (when behind
+    (root-set-backdrops! (native-window-root w) (backdrop-service-names behind)
+                         (lambda (backdrops) ((backdrop-service-show! behind) (native-window-handle w) backdrops))))
+  (cond [frame (hash-set! frames w frame)]
+        [(and current-bar (not (draws-menu-bar?))) (set-bar! w current-bar)])
+  w)
 
 (define (window-root w) (native-window-root w))
-(define (focus! el [w #f])
-  (check-interface-thread 'focus!)
+(define/interface-thread (focus! el [w #f])
   (define r (if w (window-root w) (element-root-of el)))
   (unless r
     (raise-arguments-error 'focus! "the element is in no window yet; name the window that is about to show it" "element" el))
@@ -366,27 +371,23 @@
 (define (window-menu-strip w)
   (define f (hash-ref frames w #f))
   (and f (menu-bar-frame-strip f)))
-(define (window-close! w) (call-now (lambda () (native-window-close! w))))
-(define (window-request-close! w) (call-now (lambda () (native-window-request-close! w))))
-(define (window-resize! w width height)
-  (check-interface-thread 'window-resize!)
+(define/any-thread (window-close! w) (native-window-close! w))
+(define/any-thread (window-request-close! w) (native-window-request-close! w))
+(define/interface-thread (window-resize! w width height)
   (native-window-resize! w width height))
 ;; The title of the window whose root is r, for the inspector; #f when no window has it.
 (define (root-window-title r)
   (for/first ([w (in-list (open-windows (backend)))] #:when (eq? (native-window-root w) r)) (native-window-title w)))
-(define (set-window-title! w s)
-  (check-interface-thread 'set-window-title!)
+(define/interface-thread (set-window-title! w s)
   (native-window-set-title! w s))
 (define (window-closed? w) (native-window-closed? w))
-(define (window-run-frame! w)
-  (check-interface-thread 'window-run-frame!)
+(define/interface-thread (window-run-frame! w)
   (native-window-render! w))
 (define (window-placement w) (native-window-placement w))
 (define (window-width w) (let-values ([(width _h) (native-window-size w)]) width))
 (define (window-height w) (let-values ([(_w height) (native-window-size w)]) height))
 (define (window-active? w) (native-window-active? w))
-(define (window-to-front! w)
-  (check-interface-thread 'window-to-front!)
+(define/interface-thread (window-to-front! w)
   (set! front w)                   ; the system says later that it is the active one
   (native-window-to-front! w))
 
@@ -417,8 +418,7 @@
   (if f
       (menu-bar-frame-set-bar! f mb)
       ((backend-window-set-menu-bar! (backend)) (native-window-handle w) mb)))
-(define (set-menu-bar! mb)
-  (check-interface-thread 'set-menu-bar!)
+(define/interface-thread (set-menu-bar! mb)
   (stop-following)
   (set! live-bar (computed (lambda ()
                              (define ours (signal-ref application-actions))
@@ -442,38 +442,33 @@
 (define (call-after ms thunk)
   (define cancel (native-host-after! (backend) ms thunk))
   (lambda () (cancel) (void)))
-(define (request-clipboard-text on-text)
-  (check-interface-thread 'request-clipboard-text)
+(define/interface-thread (request-clipboard-text on-text)
   (backend)   ; a program with no window yet has its system's clipboard too
   (request-clipboard '(text) (lambda (form s) (on-text s)))
   (void))
-(define (set-clipboard-text! s)
-  (check-interface-thread 'set-clipboard-text!)
+(define/interface-thread (set-clipboard-text! s)
   (backend)
   (set-clipboard! (clip (as-text s)))
   (void))
-(define (choose-file w mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
+(define/any-thread (choose-file w mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
                      #:filters [filters '()] #:multiple? [multiple? #f])
   (define d (and dir (if (path? dir) (path->string dir) dir)))
-  (call-now (lambda ()
-              ;; a host answers with strings (native/backend.rkt)
-              (native-window-choose-file! (dialog-owner w) mode (lambda (chosen) (on-done (and chosen (map string->path chosen)))) #:title title #:directory d #:name name
-                                          #:filters filters #:multiple? multiple?))))
+  ;; a host answers with strings (native/backend.rkt)
+  (native-window-choose-file! (dialog-owner w) mode (lambda (chosen) (on-done (and chosen (map string->path chosen)))) #:title title #:directory d #:name name
+                              #:filters filters #:multiple? multiple?))
 ;; What a dialog is over: w, or for #f the oldest open window; with no window open it stands alone.
 (define (dialog-owner w)
   (define open (open-windows (backend)))
   (cond [w w] [(pair? open) (car open)] [else (backend)]))
 (define (system-appearance) (native-system-look (backend)))
 (define (screens) (native-screens (backend)))
-(define (window-set-fullscreen! w on? #:screen [i 0])
-  (check-interface-thread 'window-set-fullscreen!)
+(define/interface-thread (window-set-fullscreen! w on? #:screen [i 0])
   (define n (length (screens)))
   (when (and on? (>= i n))
     (raise-arguments-error 'window-set-fullscreen! "no display has this index" "screen" i "displays" n))
   ((backend-window-set-fullscreen! (backend)) (native-window-handle w) (and on? i))
   (void))
 
-(define (ask-choice w message buttons on-done #:title [title #f] #:detail [detail #f] #:default [default #f])
-  (call-now (lambda ()
-              (native-window-ask-choice! (dialog-owner w) message buttons on-done #:title title #:detail detail #:default default))))
+(define/any-thread (ask-choice w message buttons on-done #:title [title #f] #:detail [detail #f] #:default [default #f])
+  (native-window-ask-choice! (dialog-owner w) message buttons on-done #:title title #:detail detail #:default default))
 (define (wait-for-answer start) (native-host-wait (backend) start))

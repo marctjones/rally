@@ -4,7 +4,7 @@
 ;; break when a button moves, and it fails when a person could not reach the button.
 ;;
 ;; A target is a headless host (host/headless.rkt) or a window of the headless window host (windows/window.rkt with
-;; RALLY_HOST=headless). A handle is a node of a target's accessibility tree: an element, or a row or a cell that
+;; RALLY_HOST=headless). Both are the driver's windows, and nothing here asks which of the two it is. A handle is a node of a target's accessibility tree: an element, or a row or a cell that
 ;; has no element of its own. It keeps the node's id, so it is good for as long as the node is there, whatever
 ;; changes about it.
 ;;
@@ -27,12 +27,12 @@
 ;; Each act runs the frames it asks for before it returns.
 (require racket/contract/base racket/list racket/pretty racket/string rackunit
          "../base/geom.rkt" "../mechanisms/accessibility.rkt" "../runtime/accessibility-bridge.rkt" "../tree/keys.rkt" "../tree/element.rkt" "../runtime/root.rkt"
-         "../host/headless.rkt" "../windows/window.rkt"
          "../tree/signal.rkt" "../tree/drag.rkt" "../drawing/theme.rkt" "../drawing/fonts.rkt" (only-in "../theme/default.rkt" fluent-theme)
-         (only-in "../host/native/driver.rkt" native-window? native-window-handle)
-         (only-in "../host/native/backend.rkt" make-host-pointer))
+         (only-in "../host/native/driver.rkt" native-window? native-window-handle native-window-root native-window-backend native-host-step! native-host-queue!)
+         (only-in "../host/native/backend.rkt" make-host-pointer host-key host-text)
+         (only-in "../host/native/test-backend.rkt" test-backend-control))
 
-(define (target? v) (or (headless? v) (native-window? v)))
+(define target? native-window?)
 (define place/c (or/c target? (lambda (v) (handle? v))))
 (define name/c (or/c #f string? regexp?))
 (define finder/c
@@ -68,7 +68,7 @@
   (lambda (h port mode) (fprintf port "#<handle: ~a>" (describe (handle-said h)))))
 
 (define (target-of p) (if (handle? p) (handle-target p) p))
-(define (root-of t) (if (headless? t) (headless-root t) (window-root t)))
+(define (root-of t) (native-window-root t))
 ;; The root as a person would see it: what the test itself changed is laid out first, and a new window drawn.
 (define (root-now t)
   (when (root-needs-frame? (root-of t)) (settle! t))
@@ -137,12 +137,12 @@
 (define (settle! t)
   (define r (root-of t))
   (for ([i (in-range most-frames)] #:break (and (>= i 2) (not (root-needs-frame? r))))
-    (if (headless? t) (headless-frame! t) (run-host-step!))))
+    (native-host-step! (native-window-backend t) #:timeout 0)))
 
+;; An event as the window system sends it, after those that wait already.
+(define (post! t e) ((test-backend-control (native-window-backend t)) 'post! e))
 (define (pointer! t type x y button clicks mods)
-  (if (headless? t)
-      (root-pointer! (headless-root t) type x y #:button button #:clicks clicks #:mods mods)
-      ((headless-control) 'post! (make-host-pointer (native-window-handle t) type x y #:button button #:clicks clicks #:mods mods)))
+  (post! t (make-host-pointer (native-window-handle t) type x y #:button button #:clicks clicks #:mods mods))
   (settle! t))
 
 (define (click! h #:button [button 'left] #:clicks [clicks 1] #:mods [mods '()])
@@ -207,7 +207,8 @@
   (define chord (key-chord key))
   (key! (target-of p) (if (pair? chord) (last chord) chord) (if (pair? chord) (drop-right chord 1) '())))
 (define (key! t key mods)
-  (cond [(headless? t) (headless-key! t key #:mods mods)] [else (headless-window-key! t key #:mods mods)])
+  (for ([type (in-list '(key-down key-up))])
+    (post! t (host-key (native-window-handle t) type key mods #f)))
   (settle! t))
 
 ;; Text arrives as a host sends it: committed by the input method where an element shows a caret, else as keys.
@@ -219,8 +220,7 @@
       [(memv c '(#\newline #\return)) (key! t 'enter '())]
       [(eqv? c #\tab) (key! t 'tab '())]
       [(not (root-caret-rect (root-of t))) (key! t c '())]
-      [(headless? t) (root-text-input! (headless-root t) 'commit (string c)) (settle! t)]
-      [else (headless-window-type! t (string c)) (settle! t)])))
+      [else (post! t (host-text (native-window-handle t) 'commit (string c) 0 0)) (settle! t)])))
 
 (define (act! h action [arg #f])
   (define n (handle-node h))
@@ -237,17 +237,15 @@
 
 (define (wait-until t ok? #:what [what "what the test waits for"] #:timeout [timeout 10] #:on [on never-evt])
   (define end (+ (current-inexact-milliseconds) (* 1000 timeout)))
+  (define b (native-window-backend t))
   (define (sleep-until-something! seconds)
-    (cond
-      [(headless? t)
-       (define due (root-next-deadline (headless-root t)))
-       (sync/timeout seconds signals-posted-evt on (if due (alarm-evt due) never-evt))
-       (root-tick! (headless-root t) (current-inexact-milliseconds))]
-      [else
-       ;; the host's loop waits on its own events; the test's is told to it as work
-       (define ear (thread (lambda () (sync on) (call-soon void))))
-       (run-host-step! #:timeout seconds)
-       (kill-thread ear)]))
+    (define due (root-next-deadline (root-of t)))
+    (define until-due (if due (max 0 (/ (- due (current-inexact-milliseconds)) 1000)) seconds))
+    ;; the host's loop waits on its own events; the test's is told to it as work
+    (define ear (thread (lambda () (sync on) (native-host-queue! b void))))
+    (native-host-step! b #:timeout (min seconds until-due))
+    (kill-thread ear)
+    (root-tick! (root-of t) (current-inexact-milliseconds)))   ; the loop does not tell the time to a headless host's root
   (let loop ()
     (settle! t)
     (define left (/ (- end (current-inexact-milliseconds)) 1000))

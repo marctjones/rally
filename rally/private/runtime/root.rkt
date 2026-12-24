@@ -5,12 +5,12 @@
 ;; observer sees a half-updated tree.
 ;;
 ;;   (make-root el #:width w #:height h #:scale s #:theme t #:request-frame thunk)
-;;                         #:menus: what makes its menus (menu-service.rkt); without it a context menu has to be an element
 ;;   root-close! r         the root is done with: its trees leave it, and what lives while attached ends
 ;;   root-resize!  root-frame! (-> damage rects)  root-paint!  root-needs-frame?
 ;;   root-pointer!  root-key!  root-focus!  root-focused  root-hovered  root-hit  focus-order
 ;;   root-set-theme! r t   switch the theme (a value or a thunk); root-theme-changed! r, when a
 ;;                         thunk's answer changed (the system went dark): both restyle everything
+;;   root-set-menus! r menus   what makes its menus (menu-service.rkt); without it a context menu has to be an element
 ;;   root-tick! r now  root-next-deadline r   time: a host calls root-tick! at the deadline (ms)
 ;;   root-text-input! r type text #:start #:length   an input method's composition or committed
 ;;                         text (input.rkt's text-event), to the focused element
@@ -45,7 +45,7 @@
 (require racket/contract/base "../base/geom.rkt" "../base/cursor.rkt" "../tree/element.rkt"
          "../tree/drag.rkt" "../tree/keys.rkt" "../mechanisms/input.rkt" "../drawing/theme.rkt" (only-in "../drawing/gfx.rkt" gfx?) "../drawing/drawing-backend.rkt" (only-in "../drawing/material.rkt" backdrop?) "element-services.rkt" (only-in "menu-service.rkt" menu-service?)
          (only-in "root/state.rkt" root-element root-width root-height root-scale root-accessibility-dirty? set-root-accessibility-dirty?!
-                  set-root-drag-out! set-root-popups! root-popup-damage set-root-theme-maker! set-root-watcher! window-watcher window-watcher?
+                  set-root-drag-out! set-root-popups! set-root-menus! root-popup-damage set-root-theme-maker! set-root-watcher! window-watcher window-watcher?
                   struct:window-watcher window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint
                   window-watcher-on-close set-root-made-hook! frame-work frame-work? struct:frame-work frame-work-ms frame-work-layouts
                   frame-work-paints frame-work-damage add-damage-now! popup-host popup-host? struct:popup-host popup-host-room popup-host-place!
@@ -70,7 +70,7 @@
  (contract-out
   [make-root (->* (element?) (#:width real/c #:height real/c #:scale (and/c real? positive?)
                               #:theme (or/c #f theme/c) #:request-frame (-> any)
-                              #:clock (or/c #f (-> real?)) #:menus (or/c #f menu-service?))
+                              #:clock (or/c #f (-> real?)))
                   root?)]
   [root-close! (-> root? void?)]
   [all-roots (-> (listof root?))]
@@ -122,6 +122,7 @@
   [set-root-theme-maker! (-> root? (or/c #f (-> (or/c #f theme/c))) void?)]
   [struct window-watcher ([on-event (-> event? (or/c #f element?) (-> any/c any))] [on-frame (-> frame-work? any)]
                         [on-pointer (-> symbol? real? real? any/c)] [paint (-> any/c any)] [on-close (-> any)])]
+  [rename set-root-menus! root-set-menus! (-> root? (or/c #f menu-service?) void?)]
   [set-root-made-hook! (-> (or/c #f (-> root? any)) void?)]
   [struct frame-work ([ms real?] [layouts exact-nonnegative-integer?] [paints exact-nonnegative-integer?] [damage (listof rect?)])]
   [rename set-root-watcher! root-watch! (-> root? (or/c #f window-watcher?) void?)]

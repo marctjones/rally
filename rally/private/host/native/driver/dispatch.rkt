@@ -15,7 +15,7 @@
     ;; the action runs even when its window has closed
     [(host-menu? e)
      (define a (host-menu-id e))
-     (define nw (window-of (host-menu-window e)))
+     (define nw (window-of b (host-menu-window e)))
      (when (procedure? a) (if nw (root-perform! (native-window-root nw) a) (perform a)))]
     ;; the look the windows already have is no change, whoever says so
     [(host-appearance? e)
@@ -25,7 +25,7 @@
     ;; a service's own news (tree/service.rkt): the driver knows nothing of it
     [(host-call? e) ((host-call-thunk e))]
     [else
-     (define nw (window-of (event-window e)))
+     (define nw (window-of b (event-window e)))
      (when nw
        (define r (native-window-root nw))
        (define waits-for (blocker nw))

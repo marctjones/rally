@@ -1,11 +1,12 @@
 #lang racket/base
 ;; What waits for the interface thread: queued thunks and timers, per backend, and the settings that each callback runs in.
 (require racket/list (only-in "../../../base/memory.rkt" give-back-memory!) "../../../tree/action.rkt" "../../../tree/signal.rkt" "../watchdog.rkt")
-(provide (struct-out job) (struct-out call) (struct-out work) work-of native-host-queue! queue! native-host-after! posted-signals-wake work-waits?
+(provide (struct-out job) (struct-out call) (struct-out work) all-works work-made work-of native-host-queue! queue! native-host-after! posted-signals-wake work-waits?
   run-work! next-timer reporting note-last-input! give-back-when-left-alone! (struct-out settings) settings-now in-settings current-event-wrapper
   run-event)
 
-;; per backend: boxes of the thunks to run at the next turn, newest first, and of the timers
+;; What the driver keeps for a backend, for as long as somebody has the backend: a test makes one for each of its hosts.
+;; queue, timers, wake: boxes of the thunks to run at the next turn, newest first, and of the timers
 ;; (due-ms . thunk), with a semaphore that wakes the loop when either is added from another thread.
 ;; Each box is swapped whole. A lock would be left held by a thread that is killed inside it, as a
 ;; view's threads are when it leaves its window (rally #140), and the loop would wait for it for ever.
@@ -16,12 +17,19 @@
 ;; whose giver waits for it, as if it ran there: no event, so not wrapped, and it catches what is raised itself.
 (struct job (settings thunk))
 (struct call job ())
-(struct work (queue timers wake [ready #:mutable] watchdog [settings #:mutable] [own? #:mutable]))
-(define works (box (hasheq)))
+;; started: once the backend is, what has it set the signals that were posted, else #f.
+;; windows: handle -> native-window, those that are open; replaced whole, by the interface thread, and any may read it.
+;; look: a signal of what the desktop says of looks, so what is computed from it follows its changes, or #f until it is asked for
+(struct work (backend queue timers wake [ready #:mutable] watchdog [settings #:mutable] [own? #:mutable]
+                      [started #:mutable] [windows #:mutable] [look #:mutable]))
+(define works (box '()))   ; ephemerons: backend -> work
+(define (all-works) (filter values (map ephemeron-value (unbox works))))
+(define (work-made b) (findf (lambda (w) (eq? (work-backend w) b)) (all-works)))   ; or #f
 (define (work-of b)
-  (or (hash-ref (unbox works) b #f)
-      (begin (swap! works (lambda (h) (if (hash-ref h b #f) h (hash-set h b (work (box '()) (box '()) (make-semaphore 0) '() (make-watchdog) #f #f)))))
-             (work-of b))))
+  (or (work-made b)
+      (let ([new (make-ephemeron b (work b (box '()) (box '()) (make-semaphore 0) '() (make-watchdog) #f #f #f (hasheq) #f))])
+        (swap! works (lambda (es) (if (work-made b) es (cons new (filter ephemeron-value es)))))
+        (work-of b))))
 ;; Puts (f v) in place of v, and gives v.
 (define (swap! bx f)
   (define old (unbox bx))
@@ -91,7 +99,7 @@
 (define given-back? #f)
 (define left-alone 1000)                                                ; ms
 (define (give-back-when-left-alone! b)
-  (define w (hash-ref (unbox works) b #f))   ; a loop of its own has one by now; none is made here, so not before the first turn
+  (define w (work-made b))   ; a loop of its own has one by now; none is made here, so not before the first turn
   (when (and w (work-own? w) (not given-back?))
     (set! given-back? #t)
     (define opened (current-inexact-milliseconds))

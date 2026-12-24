@@ -110,6 +110,7 @@
          "../rally/private/host/native/backend.rkt" "../rally/private/host/native/driver.rkt" "../rally/private/host/native/test-backend.rkt"
          racket/runtime-path (for-syntax racket/base))
 (define-runtime-module-path-index menu-module "../rally/private/controls/menu.rkt")
+(define-runtime-module-path-index root-module "../rally/private/runtime/root.rkt")
 
 (define (page-ids) (map page-id gallery-pages))
 (define-values (wide high) (values 780 460))
@@ -151,6 +152,7 @@
     (define page-element ((page-view p)))
     (define d ((if (eq? way 'root) at-root at-driver) (column page-element) logging))
     (define r (drive-root d))
+    (give-menus! r)
     (root-watch! r (window-watcher
                     (lambda (e target)
                       (define event (event-line e))
@@ -173,20 +175,15 @@
     (exercise-page! d page-element step!)
     ((drive-close! d))))
 
-;; A root or a window with Rally's menus. In a checkout from before 0.15 it takes none: loading them was enough.
-(define with-menus
-  (let ([menus (dynamic-require menu-module 'menus (lambda () #f))])
-    (make-keyword-procedure
-     (lambda (kws vals make . args)
-       (if menus
-           (let ([all (sort (cons (cons '#:menus menus) (map cons kws vals)) keyword<? #:key car)])
-             (keyword-apply make (map car all) (map cdr all) args))
-           (keyword-apply make kws vals args))))))
+;; r has Rally's menus, as a window's root has. In a checkout from before 0.15 loading them was enough.
+(define (give-menus! r)
+  (define set-menus! (dynamic-require root-module 'root-set-menus! (lambda () #f)))
+  (when set-menus! (set-menus! r (dynamic-require menu-module 'menus))))
 
 ;; The root itself, by a clock that goes on 16 ms a frame.
 (define (at-root el backend)
   (define now 0)
-  (define r (with-menus make-root el #:width wide #:height high #:theme light-theme #:clock (lambda () now)))
+  (define r (make-root el #:width wide #:height high #:theme light-theme #:clock (lambda () now)))
   (define (paper) ((drawing-backend-make-frame backend) (exact-ceiling* (root-width r)) (exact-ceiling* (root-height r)) 1 #f '()))
   (define fr (paper))
   (drive r dark-theme
@@ -205,7 +202,7 @@
 ;; no time passes by itself: what is due is due by at least half a second.
 (define (at-driver el backend)
   (define-values (b control) (make-test-backend))
-  (define w (with-menus open-native-window b el #:width wide #:height high #:theme (fluent-theme #:reduced-motion? #t)))
+  (define w (open-native-window b el #:width wide #:height high #:theme (fluent-theme #:reduced-motion? #t)))
   (define h (native-window-handle w))
   (define (post! e) (control 'post! e))
   (drive (native-window-root w) (fluent-theme #:scheme 'dark #:reduced-motion? #t)

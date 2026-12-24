@@ -14,7 +14,8 @@
                             #:on-activate [on-activate void]
                             #:x [x #f] #:y [y #f] #:screen [screen #f] #:placement [placement #f]
                             #:min-width [min-width 0] #:min-height [min-height 0] #:resizable? [resizable? #t]
-                            #:owner [owner #f] #:modal? [modal? #f] #:icon [icon #f] #:menus [menus #f])
+                            #:owner [owner #f] #:modal? [modal? #f] #:icon [icon #f] #:clock [clock current-inexact-milliseconds]
+                            #:by-hand? [by-hand? #f])
   (when (and owner (native-window-closed? owner))
     (raise-arguments-error 'open-window "the owner is closed" "owner" owner))
   (when (and modal? (not owner))
@@ -34,7 +35,8 @@
   (define nw-box (box #f))
   ;; the root is there before its window, which may open at the size of what the root holds
   (define r (make-root tree #:theme t #:scale (if (pair? displays) (host-screen-scale (list-ref displays (or screen 0))) 1)
-                       #:menus menus #:request-frame (lambda () (request! (unbox nw-box)))))
+                       #:clock clock
+                       #:request-frame (lambda () (request! (unbox nw-box)))))
   (when follow (set-root-theme-maker! r (lambda () (follow ((backend-appearance b))))))
   (define sized? (and (not placement) (or (eq? w 'content) (eq? h 'content))))
   (define-values (w0 h0 least-w least-h) (opening-size r w h min-width min-height (and (pair? displays) (list-ref displays (or screen 0)))))
@@ -58,7 +60,7 @@
   (define-values (cw ch) ((backend-window-size b) handle))
   (define scale ((backend-window-scale b) handle))
   (root-resize! r (points cw) (points ch) scale)
-  (define nw (native-window b handle r #f #f #f '() #f can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons least-w least-h) #f (settings-now) (make-semaphore 0)
+  (define nw (native-window b handle r #f #f #f '() #f can-close? on-close on-activate owner modal? 'default (hasheq) (now title) (now edited?) '() (cons least-w least-h) #f (and (not by-hand?) (settings-now)) (make-semaphore 0) by-hand? 0 '()
                             (signal ((backend-window-placement b) handle) #:name 'window-placement)
                             (signal (cons (points cw) (points ch)) #:name 'window-size) (signal #f #:name 'window-active)))
   (set-box! nw-box nw)
@@ -85,7 +87,7 @@
 ;; queues the close.
 (define (keep-in-custodian! nw)
   (define (close-soon! nw) (queue! (native-window-backend nw) (job #f (lambda () (native-window-close! nw)))))
-  (define kept (register-custodian-shutdown nw close-soon!))
+  (define kept (register-custodian-shutdown nw close-soon! #:weak? #t))   ; an open window is its backend's, not the custodian's
   (unless kept
     (native-window-close! nw)
     (raise-arguments-error 'open-window "the custodian is shut down" "custodian" (current-custodian)))

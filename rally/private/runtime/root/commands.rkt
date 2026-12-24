@@ -29,7 +29,7 @@
         [(and (element? v) (not (root-menus r))) v]
         [else ((menu-service-for-context (root-menus* r)) v edits)]))
 (define (root-menus* r)
-  (or (root-menus r) (error 'root-menus "the root was made with no menus: give it #:menus, controls/menu.rkt's menus")))
+  (or (root-menus r) (error 'root-menus "the root has no menus: (root-set-menus! r menus), with controls/menu.rkt's menus")))
 
 ;; 'context-menu to el; when nothing takes it, the nearest 'context-menu property builds a menu,
 ;; opened at (x, y) in surface coordinates. #t when a menu opened or a handler took it.

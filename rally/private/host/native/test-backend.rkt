@@ -22,6 +22,7 @@
 ;;            (control 'maximize! h on?)       the person maximizes it, or puts it back
 ;;            (control 'input h)      whether the input method was to be on: each change of it, oldest first
 ;;            (control 'front)        the window that was opened, or brought to the front, last and is open still
+;;   (test-backend-control backend) -> its control, for who has only the backend
 ;;   A window has no frame, and one with no place opens in the middle of the first display. 'resize! keeps to the
 ;;   smallest size, as a person's resizing does.
 ;;   #:edited-mark?: whether it has a mark of its own for unsaved changes (default #f, so the title has it)
@@ -46,7 +47,8 @@
                                   #:accessibility? boolean? #:screens (listof host-screen?) #:popups? boolean? #:edited-mark? boolean?
                                   #:secure-input! (or/c #f (-> any/c boolean? any))
                                   #:services (listof host-service?))
-                                  (values backend? procedure?))]))
+                                  (values backend? procedure?))]
+          [test-backend-control (-> backend? procedure?)]))
 
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
               [updates #:mutable] [closed? #:mutable] [fullscreen #:mutable] [restore #:mutable] [cursor #:mutable]
@@ -58,6 +60,11 @@
 
 ;; The newest records only, so a long test holds no growing history.
 (define (keep-recent l) (if (> (length l) 64) (take l 64) l))
+
+;; backend -> its control
+(define controls (make-ephemeron-hasheq))
+(define (test-backend-control b)
+  (hash-ref controls b (lambda () (raise-argument-error 'test-backend-control "a backend of make-test-backend's" b))))
 
 (define (make-test-backend #:scale [scale0 1] #:appearance [look (make-system-look)] #:accessibility? [a11y? #t]
                            #:screens [screens (list (host-screen 0 0 1440 900 scale0 (rect 0 0 1440 900)))]
@@ -206,4 +213,5 @@
        (set-twin-h! t (max (caddr args) (window-options-min-height (twin-options t))))
        (when (pair? (cdddr args)) (set-twin-scale! t (cadddr args)))
        (post! (host-resize t (twin-w t) (twin-h t) (twin-scale t)))]))
+  (hash-set! controls b control)
   (values b control))
