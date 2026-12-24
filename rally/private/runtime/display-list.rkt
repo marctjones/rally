@@ -15,6 +15,8 @@
 ;;                              screen with what its painter draws now; -> the stale ones, each
 ;;                              (list element kept now), and how many were compared. Painters run
 ;;                              more often under it, so a test that counts painter runs cannot.
+;;   (comparable-display-list ops)   what a drawing backend is given to paint, as such text, each number inexact and each path as what
+;;                              it holds: two that are equal draw the same (rally-tools/behaviour.rkt compares old and new code so)
 (require racket/contract/base
          "../tree/element.rkt" "../drawing/color.rkt" "../drawing/font.rkt" "../base/geom.rkt" "../drawing/gfx.rkt" "../drawing/paint.rkt" "../drawing/path.rkt" "../drawing/picture.rkt" (submod "../drawing/gfx.rkt" recording) "../drawing/text-layout.rkt" "../drawing/theme.rkt" "root.rkt"
          "../drawing/shaped-text.rkt"
@@ -24,6 +26,7 @@
   [element-display-list (-> element? list?)]
   [element-replayed? (-> element? boolean?)]
   [element-kept-display-list (-> element? (or/c #f list?))]
+  [comparable-display-list (-> list? list?)]
   [call-with-replay-check (-> (-> any) (values list? exact-nonnegative-integer?))]))
 
 (define (element-kept-display-list el)
@@ -45,6 +48,8 @@
     (cond [(pair? v) (cons (inexact (car v)) (inexact (cdr v)))]
           [(real? v) (exact->inexact v)]
           [else v])))
+
+(define (comparable-display-list ops) (map comparable ops))
 
 (define (element-display-list el)
   (map readable (painted-ops (call-with-theme (element-theme el) (lambda () (record-element el (measure-gfx)))))))
