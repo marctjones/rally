@@ -48,7 +48,7 @@ A program sees new module paths, less memory and a faster start, and no other ch
    that programs take them from today move.
 8. **Saving:** a saved file and its recovery copy survive a power cut (#442), a program with no window can keep recovery
    copies (#415), and the tests that are missing there (#453).
-9. **Fixes and housekeeping:** long undo steps (#427), a selected row under a grey accent (#421), a cut focus ring (#423),
+9. **Fixes and housekeeping:** long undo steps (#427), a value posted to a signal before the host starts (#473), a selected row under a grey accent (#421), a cut focus ring (#423),
    on macOS a
    method that AppKit can call while Racket is in a blocking call (#476), one spelling of "several rows can be chosen" (part of #299), and the release's own tools (#460).
 
