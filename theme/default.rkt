@@ -59,14 +59,15 @@
                   [#:states (disabled) foreground 'text-disabled])
    'button
    (element-style [background 'control border 'control-line foreground 'text radius 'radius-md padding-x 14]
-                  [#:states (hover) background 'control-hover]
-                  [#:states (pressed) background 'control-pressed border 'stroke foreground 'text-2]
+                  [#:states (hover) background 'control-hover border 'stroke-strong]
+                  [#:states (pressed) background 'subtle-pressed border 'stroke-strong foreground 'text-2]
                   [#:class accent background 'accent border 'accent foreground 'on-accent]
                   [#:class accent #:states (hover) background 'accent-hover border 'accent-hover]
                   [#:class accent #:states (pressed) background 'accent-pressed border 'accent-pressed]
-                  [#:class subtle background #f border #f]
-                  [#:class subtle #:states (hover) background 'subtle-hover]
-                  [#:class subtle #:states (pressed) background 'subtle-pressed]
+                  ;; without a box, its colour tells it from a label
+                  [#:class subtle background #f border #f foreground 'accent]
+                  [#:class subtle #:states (hover) background 'subtle-hover border #f]
+                  [#:class subtle #:states (pressed) background 'subtle-pressed border #f foreground 'accent]
                   [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled]
                   [#:class subtle #:states (disabled) background #f border #f])
    'checkbox
@@ -153,8 +154,8 @@
                   [#:part scroll-bar background 'stroke-strong])
    'choice
    (element-style [background 'control border 'control-line foreground 'text radius 'radius-sm padding-x 10]
-                  [#:states (hover) background 'control-hover]
-                  [#:states (pressed) background 'control-pressed border 'stroke]
+                  [#:states (hover) background 'control-hover border 'stroke-strong]
+                  [#:states (pressed) background 'subtle-pressed border 'stroke-strong]
                   [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled])
    'menu
    (element-style #:for menu
@@ -198,7 +199,7 @@
                   [#:states (focused) background 'accent])
    ;; the dock: a strip's tabs are drawn as tabs' are, with a bar and a mark for a drop
    'dock-strip
-   (element-style [border 'divider])
+   (element-style [border 'strip-line])
    'dock-tab
    (element-style #:for dock-tab
                   [foreground 'text-2 radius 'radius-md]
@@ -221,8 +222,11 @@
                    transition (transition 'motion-fast #:of '(scroll))]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part hover background 'subtle-hover foreground 'text]
-                  [#:part selected background 'subtle-hover foreground 'text]
-                  [#:part selected-hover background 'subtle-pressed foreground 'text]
+                  [#:part selected background 'selection foreground 'on-selection]
+                  [#:part selected #:states (focused) background 'row-selection foreground 'on-row-selection]
+                  [#:part selected-hover background 'selection foreground 'on-selection]
+                  [#:part selected-hover #:states (focused) background 'row-selection foreground 'on-row-selection]
+                  [#:part selected-view background 'selection-ground foreground 'text]
                   [#:part indicator background 'accent transition (transition 'motion-fast #:of '(place))]
                   [#:part scroll-bar background 'stroke-strong]
                   [#:part expander foreground 'text-2]
@@ -263,14 +267,16 @@
    (element-style #:for popup-list
                   [background 'surface border 'stroke foreground 'text radius 'radius-md padding-x 'list-inset shadow 'shadow-flyout]
                   [#:part hover background 'subtle-hover foreground 'text]
-                  [#:part selected background 'subtle-hover foreground 'text]
-                  [#:part selected-hover background 'subtle-pressed foreground 'text]
+                  [#:part selected background 'selection foreground 'on-selection]
+                  [#:part selected #:states (focused) background 'row-selection foreground 'on-row-selection]
+                  [#:part selected-hover background 'selection foreground 'on-selection]
+                  [#:part selected-hover #:states (focused) background 'row-selection foreground 'on-row-selection]
                   [#:part indicator background 'accent]
                   [#:part scroll-bar background 'stroke-strong]
                   [#:part disabled foreground 'text-disabled])
    'tab-list
    (element-style #:for tab-list
-                  [background #f border 'divider foreground 'text-2 radius 'radius-md]
+                  [background #f border 'strip-line foreground 'text-2 radius 'radius-md]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part hover background 'subtle-hover foreground 'text]
                   [#:part selected foreground 'text font 'body-strong]
@@ -307,9 +313,10 @@
     (success         system-fill-color-success)
     (caution         system-fill-color-caution)
     (error           system-fill-color-critical)
+    (strip-line      control-strong-stroke-color-disabled)
     (match           system-fill-color-caution-background)
     (smoke           smoke-fill-color-default)))
-(define semantic-roles (append (map car semantic) '(selection on-selection shadow)))
+(define semantic-roles (append (map car semantic) '(selection on-selection row-selection on-row-selection selection-ground shadow)))
 
 ;; The accent's seven shades: base, dark1..3, light1..3.
 (define (accent-shades accent)
@@ -325,7 +332,11 @@
              'dark3 (color-shade a (- (step 'dark3step))) 'light1 (color-shade a (step 'light1step))
              'light2 (color-shade a (step 'light2step)) 'light3 (color-shade a (step 'light3step)))]))
 
-;; Every palette token of a light or dark scheme, opaque, on the window's ground.
+;; Every palette token of a light or dark scheme, opaque, on the window's ground. The roles that no token is:
+;;   selection, on-selection          what is selected in a text or a grid, and in a list that does not have the focus
+;;   row-selection, on-row-selection  a selected row of the list with the focus: on macOS the accent, as AppKit draws it
+;;   selection-ground                 a selected row that a view of #:row's is on, which keeps the colours it has
+;;   subtle-pressed                   the fill under the pointer three times over: Fluent's own is fainter than that one
 (define (fluent-colors scheme accent)
   (define pal (hash-ref fluent-palette scheme))
   (define shades (accent-shades accent))
@@ -342,9 +353,18 @@
                                                              (if (eq? scheme 'light) 0.02 -0.02)
                                                              (lambda (c) (readable? (hash-ref tokens 'text-fill-color-primary) c)))
                                      'on-selection (hash-ref tokens 'text-fill-color-primary)
+                                     'subtle-pressed (let ([hover (hash-ref pal 'subtle-fill-color-secondary)])
+                                                       (for/fold ([under ground]) ([_ 3]) (color-over (parse-color hover) under)))
                                      'smoke (parse-color (hash-ref pal 'smoke-fill-color-default))
                                      'shadow (rgba 0 0 0 (if (eq? scheme 'light) 0.14 0.26))))])
     (hash-set h k v)))
+;; colours with the roles of a selected row, which each system has its own way with. Secondary text too can be read on
+;; the ground that a row's elements are on.
+(define (with-row-selection h scheme os)
+  (define-values (ground ink) (if (eq? os 'macos) (values 'accent 'on-accent) (values 'selection 'on-selection)))
+  (hash-set* h 'row-selection (hash-ref h ground) 'on-row-selection (hash-ref h ink)
+             'selection-ground (shade-until (hash-ref h 'selection) (if (eq? scheme 'light) 0.02 -0.02)
+                                            (lambda (c) (readable? (hash-ref h 'text-2) c)))))
 
 ;; c, made lighter or darker by dl at a time until ok? is true of it; c as it is when it never is.
 (define (shade-until c dl ok?)
@@ -388,10 +408,11 @@
   (define roles (for/hasheq ([r (in-list semantic)]) (values (car r) (hash-ref all (cadr r)))))
   (hash-union (hash-union all roles)
               (hasheq 'selection (of 'highlight) 'on-selection (of 'highlight-text)
+                      'row-selection (of 'highlight) 'on-row-selection (of 'highlight-text) 'selection-ground (of 'pressed)
                       'control-hover (of 'hover) 'control-pressed (of 'pressed)
                       'subtle-hover (of 'hover) 'subtle-pressed (of 'pressed)
-                      'line-highlight (of 'hover) 'match (of 'pressed)
-                      'accent-hover (of 'hotlight) 'accent-pressed (of 'hotlight)
+                      'line-highlight (of 'hover) 'match (of 'pressed) 'strip-line (of 'button-text)
+                      'accent-hover (of 'hotlight) 'accent-pressed (of 'window-text)
                       'shadow (rgba 0 0 0 0.0))))
 
 ;; ---- effects --------------------------------------------------------------------------------------------
@@ -404,7 +425,7 @@
   (if (memq scheme '(high-contrast high-contrast-light))
       (hasheq 'control-line 'stroke 'shadow-card '() 'shadow-flyout '())
       (hasheq 'control-line (linear-gradient #:from (if (eq? scheme 'light) 'bottom 'top) #:length 3
-                                             (list (cons 0 (token 'control-stroke-color-secondary)) (cons 1 (token 'control-stroke-color-default))))
+                                             (list (cons 0 (token 'control-strong-stroke-color-default)) (cons 1 (token 'control-strong-stroke-color-disabled))))
               'shadow-card (list (shadow #:y 2 #:blur 4) (shadow #:blur 2))
               'shadow-flyout (list (shadow #:y 8 #:blur 16) (shadow #:blur 2)))))
 (define effect-names (hash-keys (effects-of 'high-contrast)))
@@ -469,7 +490,7 @@
    #:colors (case scheme
               [(high-contrast) (high-contrast-colors hc-black)]
               [(high-contrast-light) (high-contrast-colors hc-white)]
-              [else (fluent-colors scheme accent)])))
+              [else (with-row-selection (fluent-colors scheme accent) scheme os)])))
 
 ;; The theme the desktop asks for. An accent is any colour, yellow for one: it is taken darker (lighter in a dark scheme)
 ;; until text on it, and text of it, can be read.
@@ -486,7 +507,7 @@
     (define roles (fluent-colors scheme c))
     (for/and ([pair (in-list '((on-accent accent) (on-accent accent-hover) (on-accent accent-pressed)
                                (accent-text surface) (accent-text window)
-                               (accent surface) (accent-hover surface) (accent-pressed surface)))])
+                               (accent surface) (accent subtle-pressed) (accent-hover surface) (accent-pressed surface)))])
       (readable? (hash-ref roles (car pair)) (hash-ref roles (cadr pair)))))
   (shade-until accent (if (eq? scheme 'light) -0.02 0.02) legible?))
 

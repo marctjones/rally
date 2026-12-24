@@ -11,6 +11,11 @@
   `cells-edited` and what goes with them. A module that defines one of its own is not affected.
 - `cell-style` and its accessors are new names of `rally` (#105). A module that defines one of its own is not affected; one that requires it from elsewhere
   too leaves out one of the two.
+- Rally's themes look different (#420): a selected row has a coloured ground, on macOS the solid accent while the list has the focus; a button's outline
+  is stronger; a button of the class `'subtle` has its text in the accent's colour; a tab's mark is as wide as the tab. A program that drew its own
+  selection over a list's takes it out. The theme has the new colours `row-selection`, `on-row-selection`, `selection-ground` and `strip-line`,
+  and a list has the part `selected-view`, the ground of a selected row that `#:row` made. To have quiet buttons in plain text again:
+  `(theme-refine theme 'button (element-style [#:class subtle foreground 'text] [#:class subtle #:states (disabled) foreground 'text-disabled]))`.
 
 # From 0.9 to 0.10
 

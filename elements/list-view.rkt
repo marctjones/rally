@@ -721,7 +721,7 @@
 
 (define (looks-of el)
   (hasheq 'look (element-look el) 'selected (element-look el 'selected) 'hover (element-look el 'hover)
-          'selected-hover (element-look el 'selected-hover) 'indicator (element-look el 'indicator)
+          'selected-hover (element-look el 'selected-hover) 'indicator (element-look el 'indicator) 'selected-view (element-look el 'selected-view)
           'expander (element-look el 'expander) 'detail (element-look el 'detail)
           'disabled (element-look el 'disabled)))
 
@@ -750,11 +750,12 @@
   (define mark (mark-place el sel))
   (define (paint-mark rx ry rw rh)
     (define (bar! x y w h) (draw-look! g x y w h (hash-ref looks 'indicator) (fill-ground 1.5)))
-    (define bw (min 16 (- rw 8)))
+    (define bw (max 0 (- rw (* 2 gap))))
     (define end (floor (/ rh 4)))
     (if h?
         (bar! (+ rx (floor (/ (- rw bw) 2))) (- rh 4) bw 3)
         (bar! (if rtl? (- w 7) 4) (+ ry end) 3 (- rh (* 2 end)))))
+  (define (ringed? i) (and (eqv? i sel) focused (not (heading-on el))))
   (define (paint-row i rr)
     (define r (rows-ref rs i)) (define it (source-row-item r))
     (define-values (rx ry rw rh)
@@ -770,11 +771,14 @@
          (define on? (source-enabled? s it))
          (define sel? (selected-row? el i (source-row-key r) sel)) (define current? (eqv? i sel))
          (define hov? (and on? (eqv? i hover) (not (menu? el))))
-         (define rl (hash-ref looks (cond [(not on?) 'disabled] [(and sel? hov?) 'selected-hover]
-                                          [sel? 'selected] [hov? 'hover] [else 'look])))
+         (define rl (hash-ref looks (cond [(not on?) 'disabled] [(and sel? (property el 'row)) 'selected-view]
+                                          [(and sel? hov?) 'selected-hover] [sel? 'selected] [hov? 'hover] [else 'look])))
          (define dim? (and on? (source-dimmed? s it)))
          (when (or (not on?) sel? hov?)
-           (draw-look! g (+ rx (if h? 0 4)) (+ ry (if h? 4 2)) (- rw (if h? 0 8)) (- rh (if h? 8 4)) rl (fill-ground radius)))
+           ;; under a focus ring the ground is a pixel smaller, so that the ring shows round one of its own colour
+           (define ringed (if (and sel? (not h?) (ringed? i)) 1 0))
+           (draw-look! g (+ rx (if h? 0 4) ringed) (+ ry (if h? 4 2) ringed) (- rw (if h? 0 8) (* 2 ringed)) (- rh (if h? 8 4) (* 2 ringed))
+                       rl (fill-ground radius)))
          (when (and sel? (or (not current?) (eqv? mark sel))) (paint-mark rx ry rw rh))
          (define row-ink (look-ref rl 'foreground (look-ref look 'foreground)))
          (define ink (if dim? (look-ref (hash-ref looks 'disabled) 'foreground row-ink) row-ink))
@@ -799,7 +803,7 @@
                  (unless (eq? (source-row-kind r) 'leaf)
                    (draw-icon! g (if (eq? (source-row-kind r) 'expanded) 'chevron-down 'chevron-right)
                                (x-of x0 chevron) (+ ry (quotient (- rh chevron) 2)) chevron
-                               (look-ref (hash-ref looks 'expander) 'foreground ink) #:direction direction))
+                               (if sel? ink (look-ref (hash-ref looks 'expander) 'foreground ink)) #:direction direction))
                  (+ x0 chevron gap)]
                 [else x0]))
             (cond [(property el 'row) (void)]    ; the row's element shows the item, from here to the end
@@ -830,8 +834,8 @@
             (when detail
               (define-values (sw sh) (text-size detail rfont))
               (draw-label! g detail (x-of (- w inset sw) sw) (+ ry (floor (/ (- rh sh) 2))) rfont
-                          (if on? (look-ref (hash-ref looks 'detail) 'foreground ink) ink)))])])
-         (when (and current? focused (not (heading-on el)))
+                          (if (and on? (not sel?)) (look-ref (hash-ref looks 'detail) 'foreground ink) ink)))])])
+         (when (ringed? i)
            (if h?
                (draw-ring! g el (+ rx 1) 5 (- rw 2) (- rh 10) look)
                (draw-ring! g el 5 (+ ry 3) (- w 10) (- rh 6) look)))]))
@@ -1410,7 +1414,7 @@
            #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size))))
 
 (define-element list-view
-  #:style-names (#:parts (hover selected selected-hover indicator scroll-bar expander detail disabled))
+  #:style-names (#:parts (hover selected selected-hover selected-view indicator scroll-bar expander detail disabled))
   #:keeps '(top shift anchor)
   #:properties (append look-properties
                   (properties [source (list-source '()) measure paint accessibility #:contract item-source?]
