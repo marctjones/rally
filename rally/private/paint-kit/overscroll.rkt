@@ -11,7 +11,7 @@
 ;;   (overscroll-on? el)            whether el's theme has it: the axis 'springy-scrolling?, and no 'reduced-motion?
 ;;
 ;; Only a device that tells the phase of a scroll (input.rkt) pulls anything out. A notched wheel stops at the end.
-(require racket/contract/base racket/math "../tree/element.rkt" "../drawing/theme.rkt" "../mechanisms/input.rkt" "../runtime/root.rkt")
+(require racket/contract/base racket/math "../tree/element.rkt" "../drawing/theme.rkt" "../mechanisms/input.rkt" "../runtime/element-services.rkt")
 (provide
  (contract-out
   [overscroll-wheel! (-> element? symbol? real? (>=/c 0) wheel-event? (-> real? real?) #:springy? any/c void?)]

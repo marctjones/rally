@@ -40,7 +40,7 @@
 ;; 'scroll-bar (its background is the thumb), 'hover, 'selected-hover (row backgrounds and text), 'indicator (the selected row's accent mark),
 ;; 'expander (the chevron), 'detail (a shortcut), 'disabled (a disabled row's text).
 (require racket/contract/base racket/math racket/string racket/list racket/set (only-in "../tree/keys.rkt" current-key-os)
-         "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt" "../tree/semantics.rkt" "../runtime/root.rkt" "../runtime/moving.rkt" "../mechanisms/input.rkt" "../runtime/behavior.rkt"
+         "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt" "../tree/semantics.rkt" "../runtime/element-services.rkt" "../runtime/moving.rkt" "../mechanisms/input.rkt" "../runtime/behavior.rkt"
          "../mechanisms/item-source.rkt" "../mechanisms/items.rkt" (only-in "../tree/signal.rkt" signal-observe-weakly! signal-drop) "../tree/drag.rkt" (only-in "../tree/invoker.rkt" invoke-callback) "../drawing/icon.rkt" (only-in "../mechanisms/accessibility.rkt" vnode)
          (only-in "../drawing/look.rkt" text-size fit-text draw-label! draw-label-mark!) "../base/row-scroll.rkt" "../paint-kit/scroll-bar.rkt"
          "../mechanisms/style.rkt" "../paint-kit/base.rkt")

@@ -15,7 +15,7 @@
 ;; is for what only a choice does.
 ;;
 ;; `choice` is for one of a few things and no other.
-(require racket/contract/base racket/list racket/string "../tree/element.rkt" "../tree/signal.rkt" "../mechanisms/layout.rkt" "../runtime/root.rkt" "../mechanisms/item-source.rkt"
+(require racket/contract/base racket/list racket/string "../tree/element.rkt" "../tree/signal.rkt" "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/item-source.rkt"
          (only-in "../base/words.rkt" word) "../elements/text-field.rkt" "../elements/list-view.rkt" "../elements/popup.rkt" "../elements/button.rkt" "../elements/image.rkt" "../paint-kit/base.rkt")
 (provide combo-box
          (contract-out [combo-box? (-> any/c boolean?)]

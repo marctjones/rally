@@ -13,7 +13,7 @@
 ;;   (text-line-drop el line #:at? (x y -> any))    the element's #:drop, where at? says the line is
 ;;   (drop-mark el)                where what is over it would go, (cons position side) for its painter, or #f
 ;;   (forget-drags! el)            the line is edited no more
-(require racket/contract/base "../tree/drag.rkt" "text.rkt" "../base/field-model.rkt" "../runtime/root.rkt" "../tree/element.rkt")
+(require racket/contract/base "../tree/drag.rkt" "text.rkt" "../base/field-model.rkt" "../runtime/element-services.rkt" "../tree/element.rkt")
 (provide (contract-out
           [text-drag (-> drag-data? #:actions (non-empty-listof drop-action/c) #:on-end (-> (or/c #f drop-action/c) any) drag?)]
           [dropped-text (-> drag-data? (or/c #f string?))]

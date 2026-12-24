@@ -6,7 +6,7 @@
 ;;
 ;;   (layout-child! el constraints) -> size     cached while el is clean and constraints is the same
 ;;   (place-child! el x y)             x, y in the parent's coordinates; edges rounded, not sizes
-;;   (relayout! el) -> boolean         a relayout boundary laid out again in place (root.rkt's frame)
+;;   (relayout! el) -> boolean         a relayout boundary laid out again in place (root/frame.rkt)
 ;;   (intrinsic-size el) -> size       cached until el's size may have changed
 ;;   (min-content-width el) -> w or #f  how narrow el can be, when it can be narrower than that
 ;;   (overflowing-elements [el])       of every tree, or of el and what is in it: each with the children its layout put past its edge

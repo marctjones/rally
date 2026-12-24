@@ -12,7 +12,7 @@
 ;; those for a whole subtree, are the data grid's own (base.rkt's #:wraps?); the rest are the grid-view's. The bar follows
 ;; the grid's source and selection, whoever changes them, and the source's data: the source's #:revision
 ;; says that the data changed (grid-source.rkt). It keeps line breaks (they show as symbols), so editing a cell there never changes text it did not touch.
-(require racket/contract/base (only-in "../tree/signal.rkt" signal-observe!) "../tree/element.rkt" "../mechanisms/layout.rkt" "../runtime/root.rkt" "../mechanisms/input.rkt" (only-in "../base/words.rkt" word)
+(require racket/contract/base (only-in "../tree/signal.rkt" signal-observe!) "../tree/element.rkt" "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" (only-in "../base/words.rkt" word)
          "../mechanisms/grid-source.rkt" "../elements/grid-view.rkt" "../elements/text-field.rkt" "../elements/text.rkt"
          "../paint-kit/base.rkt")
 (provide data-grid

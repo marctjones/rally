@@ -10,7 +10,7 @@
 ;; open? goes one way as a popup's does. The layer over the window, which dims it and centres the box, is the element type
 ;; here; the box is a column. Escape and Cancel dismiss it. Return, when nothing in it takes the key, runs #:default. That
 ;; action does not close the dialog by itself: what was filled in may be refused, so the program sets open? to #f.
-(require racket/contract/base racket/list "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../runtime/root.rkt" "../mechanisms/layout.rkt" "../mechanisms/input.rkt"
+(require racket/contract/base racket/list "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../runtime/element-services.rkt" "../mechanisms/layout.rkt" "../mechanisms/input.rkt"
          "../tree/action.rkt" "../tree/signal.rkt" "../drawing/theme.rkt" (only-in "../base/words.rkt" word)
          "../paint-kit/base.rkt" "button.rkt" "popup.rkt" "text.rkt")
 (provide dialog dialog-layer-style-names

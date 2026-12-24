@@ -40,7 +40,7 @@
 ;; the selection and underlined, with the caret at its selected part, until it is committed (inserted
 ;; as one edit) or emptied. The painter keeps the caret's rectangle under 'caret-rect in the
 ;; element's data, where the host finds it for the candidate window (root.rkt's root-caret-rect).
-(require racket/contract/base racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/signal.rkt" "../runtime/root.rkt" "../mechanisms/input.rkt" (only-in "../tree/clipboard.rkt" set-clipboard! clip as-text) "paste.rkt" "text-drag.rkt" "../tree/drag.rkt"
+(require racket/contract/base racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/signal.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" (only-in "../tree/clipboard.rkt" set-clipboard! clip as-text) "paste.rkt" "text-drag.rkt" "../tree/drag.rkt"
          (only-in "../tree/keys.rkt" default-text-keymap keymap-lookup)
          "../base/field-model.rkt" "../drawing/text-layout.rkt"
          (only-in "../base/text-lib.rkt" grapheme-next grapheme-previous editor-state-text) (only-in "../mechanisms/text-view-state.rkt" word-range)

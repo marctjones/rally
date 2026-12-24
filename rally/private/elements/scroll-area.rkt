@@ -20,7 +20,7 @@
 ;;   (scroll-area #:grow 1 content)    (scroll-area #:scroll 'both content)
 ;;   (scroll-area-offset el)  (scroll-area-offset-x el)  (scroll-area-scroll-to! el y [x])
 (require racket/contract/base racket/math racket/list "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt"
-         "../runtime/root.rkt" "../mechanisms/input.rkt" "../paint-kit/base.rkt" "../paint-kit/scroll-bar.rkt" "../paint-kit/overscroll.rkt")
+         "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../paint-kit/base.rkt" "../paint-kit/scroll-bar.rkt" "../paint-kit/overscroll.rkt")
 (provide scroll-area scroll-area-type scroll-area-style-names
          (contract-out
           [scroll-area? (-> any/c boolean?)]

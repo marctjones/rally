@@ -32,7 +32,7 @@
 ;;       type 'commit: text to insert (the composition's result); start and length are 0.
 ;;   edit-event  type time                       an editing command chosen from a menu, for the element with the
 ;;       focus: 'copy 'cut 'paste 'select-all 'undo 'redo. An element that edits text answers #t; when none
-;;       does, the application's own command runs (root.rkt's root-perform!)
+;;       does, the application's own command runs (element-services.rkt's root-perform!)
 ;;   mods: a list of 'shift 'control 'alt 'meta
 ;;
 ;; More fields may come, so an event is matched by field, (struct* pointer-event ([type 'click] [x x])), and made with

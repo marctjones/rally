@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What the root knows of a pointer that is down, and how a finger's scroll runs on (layer 2; rally #383). The root
-;; (root.rkt, "Fingers") says what is done with it.
+;; (root/fingers.rkt) says what is done with it.
 ;;
 ;;   contact   one pointer that is down: its id, what it was pressed on (#f once that is gone) and the event of its press
 ;;       kind: 'press, what was pressed knows of it; for a finger also 'waiting, it may still be a tap, a scroll or a long

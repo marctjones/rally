@@ -93,7 +93,7 @@
 (define (action-offered? a) (or (and (action-edit a) #t) (action-enabled-now? a)))
 
 ;; Whether a would do anything now, as a menu shows it, where the element that hears editing commands takes edits
-;; (root.rkt's root-edits). One that no element takes is the application's.
+;; (element-services.rkt's root-edits). One that no element takes is the application's.
 (define (action-ready? a edits)
   (hash-ref edits (action-edit a) (lambda () (action-enabled-now? a))))
 

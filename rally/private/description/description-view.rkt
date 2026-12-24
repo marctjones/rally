@@ -32,7 +32,7 @@
 ;; several elements (checkbox, choice); their constructors make those.
 (require racket/contract/base racket/list racket/set (only-in racket/string string-join)
          "../tree/action.rkt" "../tree/clipboard.rkt" "../tree/drag.rkt" "../mechanisms/input.rkt" "../mechanisms/item-source.rkt" "../mechanisms/layout.rkt" "../tree/property.rkt" "../tree/signal.rkt"
-         (only-in "../tree/keys.rkt" key-spec/c) (only-in "../runtime/root.rkt" element-keep-keys! element-after-layout!) "../mechanisms/grid-source.rkt"
+         (only-in "../tree/keys.rkt" key-spec/c) (only-in "../runtime/element-services.rkt" element-keep-keys! element-after-layout!) "../mechanisms/grid-source.rkt"
          "../tree/element.rkt" "../tree/view-values.rkt" "view-kinds.rkt" "view-queue.rkt" "view-editor.rkt" "view-grid.rkt"
          "../elements/button.rkt" "../elements/image.rkt" (only-in "../elements/list-view.rkt" row-drop) "../elements/signal-view.rkt"
          "../elements/text.rkt" "../paint-kit/base.rkt" "../controls/choice.rkt" "../controls/simple.rkt"

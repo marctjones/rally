@@ -189,7 +189,7 @@
                          (for/or ([row (in-hash-values (element-datum el 'a11y-ids (hash)))]) (eqv? row id))))
     el))
 
-;; Where el shows: its root knows of the filters that move it (root.rkt's element-shown-bounds).
+;; Where el shows: its root knows of the filters that move it (element-services.rkt's element-shown-bounds).
 (define (shown-bounds el)
   (define owner (element-owner (element-root el)))
   (if owner (owner 'shown-bounds el) (element-absolute-bounds el)))

@@ -38,7 +38,7 @@
 ;;   (bar-items-flat items)                    items with each submenu's own items in its place, between
 ;;       separators: for a host that cannot yet show a submenu
 ;;   (menu-command-ready? c edits)             whether it would do anything now, where the element that hears
-;;       editing commands takes edits (root.rkt's root-edits). enabled? alone says that of any other command
+;;       editing commands takes edits (element-services.rkt's root-edits). enabled? alone says that of any other command
 ;;   (menu-bar-ready mb edits)                 a bar of commands with enabled? so
 ;;
 ;; Labels may mark a mnemonic with "&" before its letter ("&File", "Save &As…"); "&&" is a literal

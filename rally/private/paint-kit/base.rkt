@@ -13,7 +13,7 @@
 ;;   (element-look el [part])   the resolved look; with a part, that part's element-style rules
 ;;   (draw-part! g el part x y w h [drawer])   draws a part: with the drawer that the theme gives it (its look's 'draw,
 ;;                              rally #356), or with this one. A painter that has the part's look calls draw-look!
-(require (for-syntax racket/base) racket/list racket/contract/base "../drawing/font.rkt" "../drawing/gfx.rkt" (only-in "../drawing/look.rkt" text-size fit-text draw-label! focus-width focus-margin) "../tree/property.rkt" "../drawing/text-style.rkt" "../tree/constructor.rkt" "../tree/element.rkt" "../runtime/kept-look.rkt" "../tree/look-properties.rkt" "../drawing/theme.rkt" "../mechanisms/style.rkt" "../runtime/root.rkt" "../runtime/moving.rkt")
+(require (for-syntax racket/base) racket/list racket/contract/base "../drawing/font.rkt" "../drawing/gfx.rkt" (only-in "../drawing/look.rkt" text-size fit-text draw-label! focus-width focus-margin) "../tree/property.rkt" "../drawing/text-style.rkt" "../tree/constructor.rkt" "../tree/element.rkt" "../runtime/kept-look.rkt" "../tree/look-properties.rkt" "../drawing/theme.rkt" "../mechanisms/style.rkt" "../runtime/element-services.rkt" "../runtime/moving.rkt")
 ;; Only that it is an immutable hash: a painter is handed one many times a frame.
 (define look/c (and/c hash? immutable?))
 (define box-drawer/c (-> gfx? real? real? real? real? look/c any))

@@ -11,7 +11,7 @@
 ;; undo takes it back.
 ;;
 ;; A number is written and read as the person's system writes one (rally #348): 2,5 in Germany, and 2.5 is refused there.
-(require racket/contract/base racket/list "../tree/element.rkt" (only-in "../base/range.rkt" decimal) "../mechanisms/layout.rkt" "../runtime/root.rkt" "../tree/signal.rkt" "../elements/text-field.rkt" (only-in "../base/platform-lib.rkt" format-number parse-number) (only-in "../base/words.rkt" word)
+(require racket/contract/base racket/list "../tree/element.rkt" (only-in "../base/range.rkt" decimal) "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../tree/signal.rkt" "../elements/text-field.rkt" (only-in "../base/platform-lib.rkt" format-number parse-number) (only-in "../base/words.rkt" word)
          "../elements/stepper.rkt" "../paint-kit/base.rkt")
 (provide number-field
          (contract-out [number-field? (-> any/c boolean?)]

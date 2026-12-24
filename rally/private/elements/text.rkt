@@ -17,7 +17,7 @@
 ;; stops at, what the pointer presses and what assistive technology finds, with the role 'link.
 (require racket/contract/base racket/list racket/math "../base/geom.rkt" (only-in "../drawing/gfx.rkt" gfx? fill-rect!) "../tree/element.rkt" "../tree/semantics.rkt"
          (only-in "../drawing/look.rkt" text-size) "../drawing/text-layout.rkt"
-         "../tree/text-span.rkt" "../drawing/text-style.rkt" "../drawing/theme.rkt" "../tree/action.rkt" "../runtime/behavior.rkt" "../mechanisms/layout.rkt" "../runtime/root.rkt" "../mechanisms/input.rkt" (only-in "../tree/property.rkt" takes/c)
+         "../tree/text-span.rkt" "../drawing/text-style.rkt" "../drawing/theme.rkt" "../tree/action.rkt" "../runtime/behavior.rkt" "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" (only-in "../tree/property.rkt" takes/c)
          "../paint-kit/base.rkt")
 (define align/c (or/c 'start 'center 'end))
 (provide text text-type

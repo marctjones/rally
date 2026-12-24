@@ -22,9 +22,9 @@
 ;;   (scroll-bar-release! el)         let go; -> whether a thumb was held
 ;;   (scroll-bar-dragged el [axis])   while that bar's thumb is held, the fraction the pointer has it at, else #f
 ;;
-;; What is held is kept in the element's data. Paging while held uses root.rkt's element-wake!, of which an
+;; What is held is kept in the element's data. Paging while held uses element-services.rkt's element-wake!, of which an
 ;; element has one: an element that wakes itself for something else does not do both at once.
-(require racket/contract/base "../tree/element.rkt" "../runtime/root.rkt")
+(require racket/contract/base "../tree/element.rkt" "../runtime/element-services.rkt")
 (provide
  (contract-out
   [struct scroll-bar ([axis (or/c 'vertical 'horizontal)] [track (-> real?)] [place (-> (or/c #f (cons/c real? real?)))]

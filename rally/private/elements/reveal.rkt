@@ -6,7 +6,7 @@
 ;; open?: a boolean, or a signal of one. The content, a column of what it is given, slides out from under what is
 ;; above it, and what is below makes room. While it is closed it takes no room, and neither the focus nor a screen reader comes to it.
 ;; Element style 'reveal: the 'transition that covers 'open says how long it takes; with none it is open or closed at once.
-(require racket/contract/base "../base/geom.rkt" "../mechanisms/layout.rkt" "../runtime/root.rkt" "../runtime/moving.rkt" "../tree/element.rkt" "../paint-kit/base.rkt")
+(require racket/contract/base "../base/geom.rkt" "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../runtime/moving.rkt" "../tree/element.rkt" "../paint-kit/base.rkt")
 (provide (rename-out [make-reveal reveal]) reveal-type
          (contract-out [reveal? (-> any/c boolean?)]))
 

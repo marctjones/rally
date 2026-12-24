@@ -162,7 +162,7 @@ Each layer is a folder of `rally/private/`, or two that are one layer. A module 
 | `drawing/` | the drawing layer, colours, fonts, icons, pictures, effects, transitions (section 6, "Motion"), themes and the shared look, text styles (section 11, C2), the layout of a paragraph (section 6), and the backend, `skia/` |
 | `tree/` | elements, properties, the invoker, signals, actions, keys, semantics, what is dragged and dropped, the clipboard, what a text's decorations say (section 11, C2), what a host service is, and settings |
 | `mechanisms/` | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows, a text view's state, and what a program shows outside its windows |
-| `runtime/` | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions |
+| `runtime/` | the root (`root/`, its parts), what an element may ask of it, what an element shows while it changes, function views, reloading a running program, accessibility sessions |
 | `host/` | the headless host, the native driver and its backend interface (`native/`), and the backends `cocoa/`, `gtk/` and `win32/` |
 | `paint-kit/` | the look resolver and the drawers that elements and controls share |
 | `elements/`, `controls/` | the primitives, and the controls composed from them. One layer until #457: some primitives open a control's menu |
@@ -479,11 +479,17 @@ macOS and GTK say the phases and send the gestures (#360, #383), and GTK tells f
 itself lets a scroll run on; GTK leaves that to the toolkit, so its host makes the `'momentum` events.
 Pens on macOS are planned.
 
-**Fingers** (`root.rkt`, `mechanisms/touch.rkt`, #383): every pointer that is down has a contact by its id, so two fingers press
+**Fingers** (`root/fingers.rkt`, `mechanisms/touch.rkt`, #383): every pointer that is down has a contact by its id, so two fingers press
 two things. What a finger means is not known when it comes down, so what it is on looks pressed and is told of the press only
 once it is a tap, a hold where no context menu opens, or a move that nothing scrolls by. A move that way of an element with
 `#:pans` (a scroll area, a text view) scrolls it, as wheel events with a touchpad's phases, and the root lets it run on. A hold of half a second opens the
 context menu. An element hears one finger at a time, and two fingers are not a pinch yet. A pen is a mouse with a pressure.
+
+**The root's modules** (`runtime/`, #456). `root.rkt` is what hosts, tests and tools require, with the contracts. `element-services.rkt` is
+what an element's author gets of it: the focus, overlays, time, the theme, commands and hooks. `elements/`, `controls/` and `paint-kit/`
+require that one. The work is in `root/`, a module for each part, from the struct (`state.rkt`) up to a root made and closed
+(`open.rkt`) and its frame (`frame.rkt`); `root.rkt` lists them. None requires a later one, so what would go back up is a
+value that the later one sets (`set-context-menu-maker!`) or a procedure it is given.
 
 **The root and the frame** (`root.rkt`): one root per window holds the tree and runs a frame in phases, each
 skipped when clean: style, layout, damage (at most six rectangles), then the accessibility update. Handlers only
@@ -912,7 +918,7 @@ tabs and the stepper use them, so a type of an application's own acts as they do
 
 ### Suggestions (#214)
 
-The list under a field that is typed in is a popup of the kind `'suggestions` (section 8's table of kinds is in `root.rkt`), and the
+The list under a field that is typed in is a popup of the kind `'suggestions` (the table of kinds is in `root/state.rkt`), and the
 field is told of it: `#:suggestions` is the `list-view` that the popup shows. (It may as well be a list beside the field, in the
 same window, as in the kit's command palette, #362.) That one property gives the rest. While the list is
 open the field hands it Up, Down, the paging keys and, when a row is chosen, Return, so what a key does in a list is written
@@ -1175,6 +1181,10 @@ runs without a screen reader's support and `accesskit-available?` says why.
   accessibility tree and display lists, which are text (`runtime/display-list.rkt`).
 - Time is the test's: the headless host has no clock unless a test gives one, so a change shows in the next frame, and a test of
   motion sets the time and looks (`rally-tests/rally-motion-test.rkt`). Nothing sleeps.
+- A change that is to change nothing is compared with the code before it: `racket rally-tools/behaviour.rkt OTHER-CHECKOUT` (#454) runs the same
+  script of input on each page of the gallery in both, at the root and through the driver, and compares as text what is painted, the
+  accessibility tree, the focus, the pointer's shape, the caret, who heard each event and how many frames were made. `--only` takes a
+  few pages. It says which step of which page differs first. No result is stored, so it can't be out of date.
 - Property tests (rackcheck) for layout invariants, item-source changes and, from C2, `dock-apply`.
 - Budgets: the owner's typing gate is about 16 ms from keystroke to screen for small and normal documents; huge
   files are best effort. A 100,000-row list scrolls within 8 ms a frame with memory proportional to the viewport.

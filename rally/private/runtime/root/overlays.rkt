@@ -1,0 +1,114 @@
+#lang racket/base
+;; The overlays, opened and closed, and the focus, which each of the two moves of the other's: a menu takes the focus and gives it
+;; back, and suggestions close when it goes elsewhere.
+(require "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "state.rkt" "damage.rkt" "route.rkt" "contacts.rkt"
+         "popups.rkt")
+(provide root-focused root-focus! note-input! root-open-overlay! root-close-overlay! dismiss! root-dismiss-overlay! dismiss-suggestions!
+  root-dismiss-overlays! hide-tooltip!)
+
+;; The element with the focus: in the tree, or awaited there by the next frame.
+(define (root-focused r) (if (root-focus-awaited? r) (root-focus r) (still-in r (root-focus r))))
+
+;; el may be one that the next frame adds (a view a signal was just set to, which its signal-view makes
+;; or places in layout): it has the focus from now, keys included, and keeps it if that frame adds it.
+;; Suggestions leave the focus where it is, so nothing in them takes it; and they go when it goes elsewhere.
+(define (root-focus! r el)
+  (unless (and el (for/or ([o (in-list (root-overlays r))]) (and (eq? (overlay-kind o) 'suggestions) (within? el (overlay-element o)))))
+    (move-focus! r el)))
+(define (move-focus! r el)
+  (set-root-focus-awaited?! r (and el (not (still-in r el))))
+  (unless (eq? el (root-focus r))
+    (define old (root-focus r))
+    (set-root-focus! r el)
+    (root-accessibility-changed! r)
+    (when old (remove-state! old 'focused) (remove-state! old 'focus-visible) (route! r old (make-focus-event 'blur)))
+    (when el
+      (for ([a (in-list (element-ancestors el))] #:when (property a 'roving))
+        (hash-set! (element-data a) 'roving-current el))
+      (add-state! el 'focused)
+      (when (root-keyboard? r) (add-state! el 'focus-visible))
+      (route! r el (make-focus-event 'focus)))
+    (dismiss-suggestions! r el)))
+
+;; The person used the keyboard, or the pointer. The focus shows its ring ('focus-visible) to who is moving it with
+;; keys, and one a press gave does not (#269); a program that moves it leaves this as it is, so a dialog opened by a
+;; click starts without a ring and one opened by a key with it.
+(define (note-input! r keyboard?)
+  (unless (eq? keyboard? (root-keyboard? r))
+    (set-root-keyboard?! r keyboard?)
+    (define f (root-focus r))
+    (when f (if keyboard? (add-state! f 'focus-visible) (remove-state! f 'focus-visible)))))
+
+;; An overlay is a tree of its own, so it is under the window's theme and direction, not those of the part of
+;; the window it belongs to. from is the element it opens for: el takes its theme and its direction, unless el
+;; was given its own. What was taken is remembered, so that the next opening, from elsewhere, takes anew.
+(define (take-context! el from)
+  (define given (hash-ref (element-data el) 'overlay-context (hasheq)))
+  (define now
+    (for/fold ([h given]) ([name (in-list '(theme direction))])
+      (define-values (own src) (property-source el name))
+      (cond
+        [(and (eq? src 'argument) (not (eq? own (hash-ref given name (void))))) h]   ; its own
+        [else
+         (define v (if (eq? name 'theme) (element-theme from) (property from name)))
+         (unless (and (eq? src 'argument) (eq? own v)) (set-property! el name v))
+         (hash-set h name v)])))
+  (hash-set! (element-data el) 'overlay-context now))
+
+;; Opens el as an overlay beside anchor by placement. focus: an element in it to focus, or #f. from: the element
+;; it opens for, whose theme and direction it takes. pass-through: the element that hears the moves over it meanwhile.
+(define (root-open-overlay! r el #:anchor anchor #:placement [placement 'below] #:kind [kind 'menu]
+                            #:on-dismiss [on-dismiss void] #:focus [focus #f] #:from [from #f]
+                            #:pass-through [pass-through #f])
+  (check-free! 'root-open-overlay! el)
+  (when from (take-context! el from))
+  (set-element-owner! el (root-owner r))
+  (set-root-overlays! r (cons (overlay el anchor placement kind on-dismiss (root-focus r) from pass-through)
+                              (root-overlays r)))
+  (invalidate-subtree! el '(measure paint style accessibility))
+  (set-root-layout?! r #t)
+  (set-hover! r #f)
+  ;; nothing behind a modal one keeps the keys, also when nothing in it takes them
+  (when (or focus (eq? kind 'modal)) (root-focus! r focus))
+  ((root-request r)))
+(define (root-close-overlay! r el)
+  (define o (overlay-of r el))
+  (when o
+    (leave-surface! r el)
+    (set-root-overlays! r (remq o (root-overlays r)))
+    (note-damage! r el)
+    (hash-remove! (element-data el) 'effect)      ; opened again, it arrives again
+    ;; a press inside the popup ends with it; one elsewhere (a thumb held while a tooltip goes) goes on
+    (release-captures! r (lambda (cap) (within? cap el)))
+    (set-hover! r #f)
+    (set-element-owner! el #f)
+    (let ([at (element-datum el 'opened-at #f)]) (when at (remove-state! at 'menu)))
+    (set-root-accessibility-dirty?! r #t)
+    (when (let ([f (root-focus r)]) (if f (within? f el) ((of-kind? 'modal) o)))
+      (root-focus! r (still-in r (overlay-return-focus o))))
+    ((root-request r))))
+;; Closes one that the person, or the host, is done with, and tells whoever opened it.
+(define (dismiss! r o)
+  (root-close-overlay! r (overlay-element o))
+  (perform (overlay-on-dismiss o)))
+(define (root-dismiss-overlay! r el) (let ([o (overlay-of r el)]) (when o (dismiss! r o))))
+;; What an overlay opened for. An element that takes no room (a popup) stands for the one it is in.
+(define (opened-for o)
+  (define from (overlay-from o))
+  (if (and from (element-type-out-of-flow? (element-type from))) (element-parent from) from))
+;; Closes the suggestions that el, where the pointer or the focus now is (or #f), is outside of.
+(define (dismiss-suggestions! r el)
+  (for ([o (in-list (filter (of-kind? 'suggestions) (root-overlays r)))])
+    (define for-it (opened-for o))
+    (unless (and el (or (within? el (overlay-element o)) (and for-it (within? el for-it))))
+      (dismiss! r o))))
+
+;; What a person's turning to something else does, as a press on the title bar or in another program: menus and
+;; suggestions close, as for a press outside them, and so does a tooltip.
+(define (root-dismiss-overlays! r)
+  (hide-tooltip! r)
+  (for ([o (in-list (filter (of-kind? 'menu 'suggestions) (root-overlays r)))]) (root-dismiss-overlay! r (overlay-element o))))
+(define (hide-tooltip! r)
+  (set-root-tip-pending! r #f)
+  (define shown (root-tip r))
+  (when shown (root-dismiss-overlay! r (cdr shown))))

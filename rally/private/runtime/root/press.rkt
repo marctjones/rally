@@ -1,0 +1,79 @@
+#lang racket/base
+;; What a press, a move, a release and the wheel do, whichever pointer they come from.
+(require "../../tree/element.rkt" "../../mechanisms/input.rkt" "../../mechanisms/touch.rkt" "state.rkt" "route.rkt" "contacts.rkt" "overlays.rkt"
+         "commands.rkt")
+(provide tooltip-delay finger? route-pointer! focus-pressed! scroll-target!)
+
+(define tooltip-delay 500)
+
+(define (focus-on-press? el)
+  (or (not (type-property (element-type el) 'focus-on-press?)) (property el 'focus-on-press?)))
+;; A finger is not over anything, so it hovers nowhere and shows no tooltip.
+(define (finger? e) (and (pointer-event? e) (eq? (pointer-event-device e) 'touch)))
+(define (route-pointer! r type x y button mods e target)
+  (define id (if (pointer-event? e) (pointer-event-id e) 0))
+  (case type
+    [(pointer-leave) (set-hover! r #f) (hide-tooltip! r)]
+    [(pointer-move)
+     (unless (finger? e)
+       (set-hover! r (hoverable target))
+       (note-tooltip! r target x y (event-time e)))
+     (route! r (or (still-in r (captured-by r id)) target (passed-through r x y) (root-element r)) e)]
+    [(pointer-down)
+     (hide-tooltip! r)
+     (note-input! r #f)
+     (dismiss-suggestions! r target)
+     (when (and (not target) (pair? (menus r))) (dismiss! r (car (menus r))))
+     (when target
+       (focus-pressed! r target)
+       (when (and (element-enabled? target) (eq? button 'left))
+         (add-contact! r (contact id target e 'press (cons x y)))
+         (add-state! target 'pressed))
+       (route! r target e)
+       (when (eq? button 'right) (context-menu! r target x y e)))]
+    [(pointer-up)
+     (define cap (captured-by r id))
+     (drop-contact! r id)
+     (when (and cap (not (held? r cap))) (remove-state! cap 'pressed))
+     (route! r (or (still-in r cap) target (root-element r)) e)
+     ;; a click: the left button released over the element it was pressed on
+     (when (and cap target (eq? button 'left) (or (eq? target cap) (memq cap (element-ancestors target))) (element-enabled? cap))
+       (route! r cap (struct-copy pointer-event e [type 'click])))
+     ;; what was pressed heard the moves outside it too, after it was told that the pointer left
+     (when (and (still-in r cap) (not (let ([h (root-hover r)]) (and h (memq cap (cons h (element-ancestors h)))))))
+       (tell-left! r cap))]
+    [(wheel) (dismiss-suggestions! r target)
+             (define to (scroll-target! r target (wheel-event-phase e)))
+             (when to (route! r to e))]))
+;; The element at (x, y) that an open menu lets the pointer's moves through to, where it shows, or #f. None from behind a
+;; modal overlay.
+(define (passed-through r x y)
+  (for/or ([o (in-list (root-overlays r))] #:break ((of-kind? 'modal) o))
+    (define el (still-in r (overlay-pass-through o)))
+    (and el (find-in r (element-root el) x y (lambda (a lx ly) (eq? a el))))))
+;; The focus goes to what was pressed, or the nearest above it that takes it.
+(define (focus-pressed! r target)
+  (define f (findf element-focusable? (cons target (element-ancestors target))))
+  (when (and f (focus-on-press? f)) (root-focus! r f)))
+
+;; A scroll stays with what it began on until the next begins, momentum and all, whatever has come under the pointer since:
+;; the end of it is for the element that heard the beginning. When that one is gone, what held it goes on.
+(define (scroll-target! r target phase)
+  (when (eq? phase 'began) (set-root-scrolling! r (if target (cons target (element-ancestors target)) '())))
+  (or (and phase (findf (lambda (a) (still-in r a)) (root-scrolling r))) target))
+
+(define (tooltip-owner el)
+  (and el (for/first ([a (in-list (cons el (element-ancestors el)))]
+                      #:when (let ([t (property a 'tooltip)]) (and (string? t) (not (string=? t "")))))
+            a)))
+(define (note-tooltip! r target x y now)
+  (define owner (and (null? (menus r)) (tooltip-owner target)))
+  (define pending (root-tip-pending r))
+  (define shown (root-tip r))
+  (cond
+    [(and shown (eq? owner (car shown))) (void)]                 ; still over the one showing
+    [(and pending (eq? owner (vector-ref pending 0)))            ; still waiting on the same one
+     (vector-set! pending 1 x) (vector-set! pending 2 y)]
+    [else
+     (hide-tooltip! r)
+     (set-root-tip-pending! r (and owner (vector owner x y (+ now tooltip-delay))))]))

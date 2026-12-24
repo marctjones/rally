@@ -13,7 +13,7 @@
 ;; 1 px; Home and End go to the limits. Its accessibility role is 'splitter with the position as
 ;; its value and a set-value action. Element style 'split: 'background is the divider's line, the 'hover
 ;; and 'pressed states darken it, 'focus-visible draws the ring.
-(require racket/contract/base racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../mechanisms/layout.rkt" "../runtime/root.rkt" "../mechanisms/input.rkt"
+(require racket/contract/base racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt"
          "../paint-kit/base.rkt" (only-in "../drawing/look.rkt" focus-margin))
 (provide split-pane split-pane-type
          (contract-out

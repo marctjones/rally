@@ -69,7 +69,7 @@
 ;; 'cell nodes (and 'column-header and 'row-header ones), each with its row and column index, the
 ;; actions 'select and, when editable, 'set-value.
 (require racket/contract/base racket/match racket/math racket/string racket/list
-         "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/action.rkt" "../runtime/root.rkt" "../mechanisms/input.rkt" "paste.rkt" "text-drag.rkt" "../tree/drag.rkt"
+         "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/action.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "paste.rkt" "text-drag.rkt" "../tree/drag.rkt"
          "../mechanisms/grid-source.rkt" "../base/row-scroll.rkt" (only-in "../tree/signal.rkt" signal-observe! signal-peek) "../base/field-model.rkt" (only-in "../mechanisms/accessibility.rkt" vnode) "../paint-kit/scroll-bar.rkt" (only-in "../base/words.rkt" word) (only-in "../controls/menu.rkt" menu)
          (only-in "../drawing/color.rkt" color-with-alpha rgba?) (only-in "../drawing/theme.rkt" theme-color) "../drawing/text-style.rkt" "../drawing/text-layout.rkt"
          (only-in "../drawing/look.rkt" text-size fit-text draw-label! box-pad-x)

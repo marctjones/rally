@@ -13,7 +13,7 @@
 ;;                                      less than its natural width (a text that wraps); #f, the default, when not
 ;;     #:layout    (el constraints -> size)      size under constraints; a panel lays out and places its children
 ;;     #:paint     (el g w h -> any)    draws at the element's origin, under its theme. What it drew is kept and
-;;                                      drawn again while the element is unchanged (root.rkt's display
+;;                                      drawn again while the element is unchanged (root/paint.rkt's display
 ;;                                      lists): it runs again once the element is marked for paint, its
 ;;                                      layout runs, or an ancestor's painter runs
 ;;     #:hit       (el x y -> boolean)  whether a point (element coordinates) is the element's
@@ -118,7 +118,7 @@
 
 (struct focus-in (element))
 
-;; What an element drew last, as the root keeps it (root.rkt, "Display lists"): the stamp of the run, and the operations
+;; What an element drew last, as the root keeps it (root/paint.rkt): the stamp of the run, and the operations
 ;; below its children and above them.
 (struct painted (stamp under over))
 (define (painted-ops p) (append (painted-under p) (painted-over p)))
