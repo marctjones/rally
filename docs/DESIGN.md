@@ -543,8 +543,8 @@ An element draws below its children. A type may also draw above them (`#:paint-o
 list's mark of where a drop would go. That is a second list, made by the same run, compared and replayed like the first.
 
 `tests/rally-damage-difference-test.rkt` compares the window with one painted whole after each kind of change, and
-`tests/rally-replay-check-test.rkt`
-runs the other headless suites and, after every paint, compares each list kept in the window with what its painter
+`tests/replay.rkt`, in four parts
+(`tests/rally-replay-check-1-test.rkt` to `-4-test.rkt`), runs the other headless suites and, after every paint, compares each list kept in the window with what its painter
 draws at that moment, so a control that changes what it draws and marks nothing fails there. Display lists are internal; tests read them as text
 through `private/display-list.rkt`.
 
