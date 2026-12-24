@@ -1432,10 +1432,10 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   while edits move it. Line prefixes and the gutter are not told.
 - `demo/editor.rkt` (#125) is an application on Rally alone: a dock of text views, actions, a menu bar, folding and
   search. `tools/editor-bench.rkt` types into its whole window and fails when a median key is over 16 ms. It also sends keys through
-  the host's loop, and tells the program's work from the wait for the frame (#406); that has not been run yet. On the owner's
+  the host's loop, and tells the program's work from the wait for the frame (#406). On the owner's
   Mac, in a Cocoa window of 1000 by 700 at scale 2, from the key to the frame handed to the window system: 3 ms in a
   page of prose and in 60,000 lines, 6 ms with the text shown twice, 7 ms with 1,000 styled ranges in view, 9 ms in one
-  line of 100,000 characters (medians, 2026-12-21). GTK and Windows are still to be run.
+  line of 100,000 characters (medians, 2026-12-21). GTK and Windows were run on GitHub's shared machines only: `docs/BENCHMARKS.md`.
 - **Where a position is, and drawing over the text** (#351). `text-view-position-rect`, `text-view-range-rects` and
   `text-view-position-at` answer from the rows in view, in the view's coordinates, with document positions even while an
   input method composes; a position in a fold or out of view has no rectangle. `#:overlay` is a painter the view runs as

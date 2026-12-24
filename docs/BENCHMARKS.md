@@ -94,3 +94,73 @@ a window does once a client has asked it, such as VoiceOver; `layout-one` then c
 
 Not measured: 4K, since this display has no room for such a window (the largest was 1249x895 points, where the figures are alike);
 battery use; a window that is seen, whose compositing by the system is not in these figures.
+
+## Typing on Linux and Windows, 2026-12-24 (rally #406)
+
+GitHub's machines, which are shared and have no graphics card. So this shows what is badly slow, and not what a person would feel. No real
+Windows PC or Linux desktop was measured. The systems had different processors: do not compare them with each other. Started by the
+tags of `.github/workflows/bench.yml`:
+
+| System | Machine | Commit | Run |
+|---|---|---|---|
+| Windows Server 2025 | 4 processors of an AMD EPYC 9V45, 16 GB | 53c7e39 | [bench-all-1](https://github.com/marctjones/rally/actions/runs/51585975849) |
+| Ubuntu 24.04, X11 (Xvfb) and Wayland (Weston, headless) | 4 processors of an AMD EPYC 7763, 15 GB | 341943a | [bench-linux-2](https://github.com/marctjones/rally/actions/runs/51587733577) |
+
+One run each of `racket tools/editor-bench.rkt --report`, 200 keys a scenario each way, in a window of 1000x700 at scale 1. Linux stopped
+in bench-all-1 after two scenarios, on a fault in the completion list that 341943a has the fix of. Milliseconds.
+
+*Total* is from the queued key to its frame handed to the window system: the program's *work*, and the *wait* for the host's loop and the
+frame clock. *At once* is the same key with its frame made without waiting, and *with the host's turn* adds what the host does after it.
+The scenarios are described in the tool. It does not print the slowest key of the total.
+
+### Windows
+
+| Scenario | total p50 | total p95 | work p50 | wait p50 | wait p95 | at once p50 | p95 | slowest | with the host's turn p50 |
+|---|---|---|---|---|---|---|---|---|---|
+| note | 3.29 | 4.80 | 3.03 | 0.25 | 0.43 | 2.47 | 3.23 | 4.13 | 2.51 |
+| program | 4.29 | 5.06 | 3.99 | 0.28 | 0.37 | 2.80 | 3.71 | 4.96 | 2.86 |
+| large | 5.19 | 20.55 | 4.30 | 0.82 | 16.38 | 3.39 | 4.05 | 8.45 | 3.41 |
+| long-line | 4.72 | 6.21 | 4.39 | 0.31 | 0.39 | 3.67 | 4.58 | 10.55 | 3.72 |
+| split | 6.29 | 7.21 | 5.99 | 0.28 | 0.54 | 4.44 | 5.72 | 9.79 | 4.48 |
+| decorated | 7.34 | 8.02 | 7.02 | 0.30 | 0.36 | 7.26 | 9.57 | 15.31 | 7.32 |
+| rich | 3.03 | 4.13 | 2.83 | 0.18 | 0.31 | 2.72 | 3.42 | 6.07 | 2.75 |
+| rich-cell | 8.17 | 13.61 | 7.85 | 0.30 | 0.59 | 6.76 | 8.47 | 16.25 | 6.82 |
+| rich-marked | 11.82 | 16.10 | 11.59 | 0.24 | 0.33 | 5.92 | 8.34 | 11.47 | 5.99 |
+
+### X11
+
+| Scenario | total p50 | total p95 | work p50 | wait p50 | wait p95 | at once p50 | p95 | slowest | with the host's turn p50 |
+|---|---|---|---|---|---|---|---|---|---|
+| note | 6.00 | 6.65 | 5.43 | 0.54 | 0.63 | 4.38 | 5.56 | 5.91 | 5.34 |
+| program | 6.56 | 7.04 | 6.04 | 0.50 | 0.76 | 6.12 | 7.92 | 10.14 | 11.30 |
+| large | 8.42 | 10.42 | 7.85 | 0.52 | 1.93 | 6.85 | 8.02 | 9.70 | 11.48 |
+| long-line | 7.89 | 8.62 | 7.35 | 0.55 | 0.64 | 6.35 | 7.57 | 13.49 | 11.39 |
+| split | 9.91 | 10.49 | 9.47 | 0.44 | 0.52 | 8.72 | 10.89 | 13.54 | 14.74 |
+| decorated | 11.33 | 12.46 | 10.80 | 0.51 | 0.72 | 12.66 | 15.02 | 20.87 | 19.53 |
+| rich | 6.44 | 6.93 | 5.98 | 0.43 | 0.50 | 5.45 | 6.60 | 9.38 | 7.35 |
+| rich-cell | 13.74 | 14.68 | 13.27 | 0.46 | 0.55 | 14.38 | 15.25 | 26.50 | 21.14 |
+| rich-marked | 20.35 | 23.92 | 19.84 | 0.53 | 0.62 | 11.74 | 15.49 | 16.81 | 18.41 |
+
+### Wayland
+
+| Scenario | total p50 | total p95 | work p50 | wait p50 | wait p95 | at once p50 | p95 | slowest | with the host's turn p50 |
+|---|---|---|---|---|---|---|---|---|---|
+| note | 5.55 | 6.19 | 5.23 | 0.31 | 0.36 | 4.02 | 5.08 | 5.81 | 4.42 |
+| program | 6.14 | 6.58 | 5.83 | 0.29 | 0.34 | 5.41 | 7.11 | 7.76 | 6.12 |
+| large | 7.86 | 9.98 | 7.51 | 0.32 | 1.45 | 6.45 | 7.84 | 10.12 | 7.45 |
+| long-line | 7.48 | 8.23 | 7.16 | 0.32 | 0.37 | 5.76 | 6.89 | 13.78 | 6.43 |
+| split | 9.75 | 10.27 | 9.45 | 0.31 | 0.37 | 8.77 | 10.94 | 15.31 | 10.99 |
+| decorated | 11.00 | 11.98 | 10.67 | 0.32 | 0.59 | 12.43 | 14.61 | 18.87 | 17.35 |
+| rich | 6.30 | 6.98 | 5.98 | 0.31 | 0.37 | 5.13 | 6.22 | 9.31 | 5.72 |
+| rich-cell | 13.81 | 14.60 | 13.46 | 0.33 | 0.39 | 14.44 | 15.80 | 25.60 | 19.74 |
+| rich-marked | 19.74 | 23.32 | 19.35 | 0.36 | 0.42 | 11.44 | 15.68 | 19.74 | 15.11 |
+
+### Against 16 ms
+
+- Total, median: only `rich-marked` on Linux is over, at 20.35 on X11 and 19.74 on Wayland. Nearly all of it is work. It takes about 8 ms
+  more than the same key at once, on Windows 6; why is not known.
+- Total, p95: `rich-marked` on all three, and `large` on Windows (20.55), where the wait has a p95 of 16.38.
+- At once: no median is over. The slowest key is over in `rich-cell` on all three (26.50 at most), and in `decorated` and `rich-marked` on Linux.
+- With the host's turn, medians over: `decorated` and `rich-cell` on X11 and Wayland, and `rich-marked` on X11.
+- A key in a cell of the 500-row table has a total of 13.74 and 13.81 on Linux and 8.17 on Windows, 5 to 8 ms more than one in a paragraph
+  of the same text. The figures do not tell the reading of the table from the rest of that.
