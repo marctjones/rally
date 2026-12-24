@@ -38,15 +38,18 @@
 (define rally-root (simplify-path (build-path (path-only (variable-reference->module-source (#%variable-reference))) 'up)))
 ;; "/" between the parts on every system, as the table has them
 (define (slashed p) (string-replace (path->string p) "\\" "/"))
+;; Whether a listing goes into the folder d: not into what is compiled, nor into one whose name starts with a dot, such as git's
+;; own and .claude, which can hold other checkouts of Rally (rally #408).
+(define (own-folder? d) (not (regexp-match? #rx"^(compiled$|[.])" (path->string (file-name-from-path d)))))
 (define (rel p) (slashed (find-relative-path rally-root (simplify-path p))))
 
 ;; ---- what the modules export today ----------------------------------------------------------------------------
 
 ;; Every module a program could require by path: not private/, tests, demos, tools or the platform package.
 (define (candidate-modules)
-  (sort (for/list ([p (in-directory rally-root)]
+  (sort (for/list ([p (in-directory rally-root own-folder?)]
                    #:when (regexp-match? #rx"[.]rkt$" (path->string p))
-                   #:unless (regexp-match? #rx"^(tests|demo|tools|rally-platform|rally-kit|rally-racket-draw|rally-bundle|scribblings|native|icons|fonts)/|(^|/)(private|compiled|tests|bench)/|^info[.]rkt$|/info[.]rkt$"
+                   #:unless (regexp-match? #rx"^(tests|demo|tools|rally-platform|rally-kit|rally-racket-draw|rally-bundle|scribblings|native|icons|fonts)/|(^|/)(private|tests|bench)/|^info[.]rkt$|/info[.]rkt$"
                                            (rel p))
                    #:unless (generated? p))
           (rel p))
@@ -186,9 +189,9 @@
 ;; ---- the public modules, written ---------------------------------------------------------------------------------
 
 (define (all-sources)
-  (for/list ([p (in-directory rally-root)]
+  (for/list ([p (in-directory rally-root own-folder?)]
              #:when (regexp-match? #rx"[.](rkt|scrbl)$" (path->string p))
-             #:unless (regexp-match? #rx"(^|/)compiled/|^rally-platform/" (rel p)))
+             #:unless (regexp-match? #rx"^rally-platform/" (rel p)))
     p))
 (define (as-require-string from-dir to) (slashed (find-relative-path (simplify-path from-dir) (simplify-path to))))
 

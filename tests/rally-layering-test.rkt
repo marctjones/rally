@@ -8,6 +8,10 @@
 ;; simplified: the unsimplified path runs through tests/, which the listing below leaves out
 (define rally (simple-form-path rally-dir))
 
+;; Whether a listing goes into the folder d: not into what is compiled, nor into one whose name starts with a dot, such as git's
+;; own and .claude, which can hold other checkouts of Rally (rally #408).
+(define (own-folder? d) (not (regexp-match? #rx"^(compiled$|[.])" (path->string (file-name-from-path d)))))
+
 (define (code-of p) (regexp-replace* #px"(?m:;[^\n]*$)" (file->string p) ""))
 
 (test-case "rally's top-level modules never require a host"
@@ -234,7 +238,7 @@
 (test-case "nothing in the repository requires racket/gui"
   (check-true (names-racket/gui? '(module m racket/base (#%module-begin (require racket/list racket/gui/base)))))
   (check-false (names-racket/gui? '(module m racket/base (module-declared? 'racket/gui/base #f) "racket/gui")))
-  (define files (for/list ([p (in-directory rally (lambda (d) (not (regexp-match? #rx"/(compiled|[.]git)$" (path->string d)))))]
+  (define files (for/list ([p (in-directory rally own-folder?)]
                            #:when (regexp-match? #rx"[.](rkt|scrbl)$" (path->string p))
                            ;; this file: its examples above name it
                            #:unless (equal? (path->string (file-name-from-path p)) "rally-layering-test.rkt"))
@@ -248,7 +252,7 @@
 ;; included, may be required from inside it, and no drawing.
 (test-case "rally-text requires racket/base's libraries and itself only"
   (define text-dir (build-path rally "rally-text"))
-  (for ([p (in-directory text-dir (lambda (d) (not (regexp-match? #rx"/compiled$" (path->string d)))))]
+  (for ([p (in-directory text-dir own-folder?)]
         #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
     (define code (code-of p))
     (check-false (regexp-match? #px"\\brally/|racket/(?:draw|gui|class)|rackmac" code) (format "~a reaches outside the package" p))
@@ -261,7 +265,7 @@
   (define public (for/list ([f '("main.rkt" "draw.rkt" "element.rkt" "editor.rkt" "text.rkt" "description.rkt" "test.rkt")]) (build-path rally f)))
   (for* ([name '("rally-kit" "rally-racket-draw")]
          [dir (in-value (build-path rally name))]
-         [p (in-directory dir (lambda (d) (not (regexp-match? #rx"/compiled$" (path->string d)))))]
+         [p (in-directory dir own-folder?)]
          #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
     (define in-tests? (regexp-match? #rx"[/\\]tests[/\\]" (path->string p)))
     (for ([m (in-list (regexp-match* #px"\"((?:\\.\\./)+[a-z/-]*[a-z-]+[.]rkt)\"" (code-of p) #:match-select cadr))])
@@ -272,11 +276,11 @@
 
 ;; rally-platform/ is its own package with its own layering test (rally-platform/rally/platform/tests/).
 (test-case "rally modules require only their own layer or lower ones"
-  (define files (for*/list ([p (in-directory rally)]
+  (define files (for*/list ([p (in-directory rally own-folder?)]
                             #:when (regexp-match? #rx"[.]rkt$" (path->string p))
                             ;; "/"-separated on every platform, as the table names them
                             [rel (in-value (string-join (map path->string (explode-path (find-relative-path rally (simple-form-path p)))) "/"))]
-                            #:unless (regexp-match? #rx"(^|/)(compiled|tests|tools|native/rally-skia|[.]git)/|^rally-(platform|text|kit|racket-draw|bundle)/" rel))
+                            #:unless (regexp-match? #rx"(^|/)(tests|tools|native/rally-skia)/|^rally-(platform|text|kit|racket-draw|bundle)/" rel))
                   rel))
   (check-true (> (length files) 20) "the listing finds the modules")
   (for ([rel (in-list files)])
