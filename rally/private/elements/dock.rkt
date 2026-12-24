@@ -37,7 +37,7 @@
          "../tree/semantics.rkt" "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../runtime/behavior.rkt" (only-in "../tree/drag.rkt" drag drag-data drag-data-value drop-event-data drop-event-x drop-event-y [drop-target make-drop-target]) "../drawing/icon.rkt" "../mechanisms/dock-layout.rkt"
          "../mechanisms/dock-geometry.rkt" (only-in "../drawing/look.rkt" text-size) "../paint-kit/base.rkt"
          (only-in "split-pane.rkt" draw-split-pane!)
-         (only-in "../controls/menu.rkt" menu-button menu-item) (only-in "../controls/icon-button.rkt" icon-button) (only-in "../base/words.rkt" word))
+         (only-in "../mechanisms/menu-item.rkt" menu-item) "menu-button.rkt" (only-in "button.rkt" button) (only-in "image.rkt" image) (only-in "../base/words.rkt" word))
 (provide dock dock-type dock-tab dock-tab-type dock-tab-style-names
          (contract-out
           [dock? (-> any/c boolean?)]
@@ -309,8 +309,10 @@
   (or (data s 'more)
       (let ([b (menu-button (lambda () (map tab-item (element-children s)))
                             (lambda (open! open?)
-                              (icon-button 'chevron-down #:name (word 'all-tabs) #:action open! #:focus-on-press? #f
-                                           #:has-popup? #t #:expanded? open?)))])
+                              ;; as controls/icon-button.rkt makes one
+                              (define name (word 'all-tabs))
+                              (button #:style 'icon-button #:min-width 0 #:name name #:tooltip name #:action open! #:focus-on-press? #f
+                                      #:has-popup? #t #:expanded? open? (image 'chevron-down #:look-from 'parent))))])
         (data! s 'more b)
         b)))
 (define (tab-item t)

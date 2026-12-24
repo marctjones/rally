@@ -25,7 +25,7 @@
 (require racket/contract/base racket/list "../drawing/gfx.rkt" "../tree/element.rkt"
          "../tree/action.rkt" (only-in "../mechanisms/menu-bar.rkt" menu-separator? menu-label-text submenu*? submenu*-label submenu*-items
                                    submenu*-enabled?)
-         (only-in "../runtime/element-services.rkt" element-root-of root-add-frame-hook! root-edits root-focused root-remove-frame-hook!) (only-in "menu.rkt" menu-button)
+         (only-in "../runtime/element-services.rkt" element-root-of root-add-frame-hook! root-edits root-focused root-remove-frame-hook!) (only-in "../elements/menu-button.rkt" menu-button)
          "../tree/signal.rkt" "../base/words.rkt" "../elements/image.rkt" "../elements/button.rkt" "../elements/toolbar-panel.rkt" "icon-button.rkt" "../mechanisms/style.rkt" "../paint-kit/base.rkt")
 (provide toolbar toolbar-style-names
          (contract-out [toolbar? (-> any/c boolean?)]

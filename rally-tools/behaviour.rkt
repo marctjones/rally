@@ -107,7 +107,9 @@
          "../rally/private/tree/element.rkt" "../rally/private/tree/invoker.rkt" (only-in "../rally/private/tree/clipboard.rkt" current-clipboard memory-clipboard)
          "../rally/private/tree/keys.rkt" "../rally/private/mechanisms/input.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/mechanisms/accessibility.rkt"
          "../rally/private/base/geom.rkt" "../rally/private/drawing/current-backend.rkt" "../rally/private/drawing/drawing-backend.rkt" "../rally/private/theme/default.rkt"
-         "../rally/private/host/native/backend.rkt" "../rally/private/host/native/driver.rkt" "../rally/private/host/native/test-backend.rkt")
+         "../rally/private/host/native/backend.rkt" "../rally/private/host/native/driver.rkt" "../rally/private/host/native/test-backend.rkt"
+         racket/runtime-path (for-syntax racket/base))
+(define-runtime-module-path-index menu-module "../rally/private/controls/menu.rkt")
 
 (define (page-ids) (map page-id gallery-pages))
 (define-values (wide high) (values 780 460))
@@ -171,10 +173,20 @@
     (exercise-page! d page-element step!)
     ((drive-close! d))))
 
+;; A root or a window with Rally's menus. In a checkout from before 0.15 it takes none: loading them was enough.
+(define with-menus
+  (let ([menus (dynamic-require menu-module 'menus (lambda () #f))])
+    (make-keyword-procedure
+     (lambda (kws vals make . args)
+       (if menus
+           (let ([all (sort (cons (cons '#:menus menus) (map cons kws vals)) keyword<? #:key car)])
+             (keyword-apply make (map car all) (map cdr all) args))
+           (keyword-apply make kws vals args))))))
+
 ;; The root itself, by a clock that goes on 16 ms a frame.
 (define (at-root el backend)
   (define now 0)
-  (define r (make-root el #:width wide #:height high #:theme light-theme #:clock (lambda () now)))
+  (define r (with-menus make-root el #:width wide #:height high #:theme light-theme #:clock (lambda () now)))
   (define (paper) ((drawing-backend-make-frame backend) (exact-ceiling* (root-width r)) (exact-ceiling* (root-height r)) 1 #f '()))
   (define fr (paper))
   (drive r dark-theme
@@ -193,7 +205,7 @@
 ;; no time passes by itself: what is due is due by at least half a second.
 (define (at-driver el backend)
   (define-values (b control) (make-test-backend))
-  (define w (open-native-window b el #:width wide #:height high #:theme (fluent-theme #:reduced-motion? #t)))
+  (define w (with-menus open-native-window b el #:width wide #:height high #:theme (fluent-theme #:reduced-motion? #t)))
   (define h (native-window-handle w))
   (define (post! e) (control 'post! e))
   (drive (native-window-root w) (fluent-theme #:scheme 'dark #:reduced-motion? #t)

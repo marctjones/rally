@@ -2,7 +2,7 @@
 ;; A drawn menu bar (layer 4; primitive): the row of menu titles Rally draws on Windows and Linux,
 ;; where it owns no native menu (macOS keeps its own bar: host/cocoa/menu.rkt). It shows a
 ;; menu-bar.rkt value, the same data set-menu-bar! gives the native bar, and opens each menu as
-;; controls/menu.rkt's menu in a popup under its title.
+;; menu (runtime/menu-service.rkt) in a popup under its title.
 ;;
 ;;   (menu-bar-frame content #:bar mb #:os os)   the bar above content: a window's top element, or anywhere in a tree
 ;;   (menu-bar-frame-set-bar! f mb)               show new data; an open menu is updated in place
@@ -30,8 +30,7 @@
 (require racket/contract/base racket/list racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/action.rkt"
          "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../mechanisms/accessibility.rkt" "../mechanisms/menu-bar.rkt" (only-in "../base/words.rkt" word)
          (only-in "../drawing/look.rkt" text-size draw-label! draw-label-mark!) "../paint-kit/base.rkt"
-         (only-in "../controls/menu.rkt" menu menu-item menu-item? menu-item-enabled? menu-entries menu-set-entries!
-                  menu-close-submenu! menu-show-mnemonics!)
+         "../mechanisms/menu-item.rkt" "../runtime/menu-service.rkt"
          "popup.rkt")
 (define os/c (or/c 'macosx 'windows 'unix))
 (provide menu-strip-type menu-strip-style-names menu-bar-frame-type
@@ -65,7 +64,7 @@
   (or (data el 'edits)
       (if r (root-edits r #:from (data el 'return-focus)) (hasheq))))
 
-;; The menu's entries for controls/menu.rkt: labels keep their marks (the menu shows them without),
+;; The menu's entries, as the menu service takes them: labels keep their marks (the menu shows them without),
 ;; shortcuts become text in the system's terms.
 (define (entries-of el i)
   (define edits (edits-now el))
@@ -113,7 +112,7 @@
     i))
 
 ;; ---- the state --------------------------------------------------------------------------------------
-;; element-data: 'open (index or #f), 'popup and 'menu (the open menu's), 'active (the keyboard's
+;; element-data: 'open (index or #f), 'popup and 'menu (the open menu's), 'service (the menu-service that made it), 'active (the keyboard's
 ;; title), 'hover, 'underline? (mnemonics shown), 'alt-tap? (Alt is down and nothing else was
 ;; pressed), 'return-focus (what had the focus before the bar took it)
 
@@ -124,12 +123,12 @@
 ;; The mnemonics show, or no longer do, in the titles and in the open menu.
 (define (underline! el on?)
   (data! el 'underline? on?)
-  (when (data el 'menu) (menu-show-mnemonics! (data el 'menu) on?)))
+  (when (data el 'menu) ((menu-service-show-mnemonics! (data el 'service)) (data el 'menu) on?)))
 
 (define (close-menu! el)
   (define p (data el 'popup)) (define m (data el 'menu)) (define r (element-root-of el))
   (data! el 'open #f) (data! el 'popup #f) (data! el 'menu #f)
-  (when m (menu-close-submenu! m))
+  (when m ((menu-service-close-submenu! (data el 'service)) m))
   (data! el 'edits #f)
   (when (and r m (memq m (root-overlays r))) (root-close-overlay! r m))
   (when (and p (memq p (element-children el))) (remove-child! el p))
@@ -139,23 +138,26 @@
   (close-menu! el)
   (define n (length (menus el)))
   (define edits (edits-now el))
-  (define m (menu (entries-of el i)
-                  #:on-close (lambda () (ran! el))
-                  ;; the neighbouring menu: right to left, the next one is to the left
-                  #:keys (let ([d (if (eq? (property el 'direction) 'rtl) -1 1)])
-                           (hash 'left (lambda () (step! el (- d))) 'right (lambda () (step! el d))))))
+  (define service (root-menus (element-root-of el)))
+  (define entries (entries-of el i))
+  (define m ((menu-service-make service)
+             entries
+             #:on-close (lambda () (ran! el))
+             ;; the neighbouring menu: right to left, the next one is to the left
+             #:keys (let ([d (if (eq? (property el 'direction) 'rtl) -1 1)])
+                      (hash 'left (lambda () (step! el (- d))) 'right (lambda () (step! el d))))))
   ;; opened from the keyboard, the first command is highlighted, as Down on a title does
   (when keyboard?
-    (define first-on (for/first ([e (in-list (menu-entries m))] [j (in-naturals)]
+    (define first-on (for/first ([e (in-list entries)] [j (in-naturals)]
                                  #:when (and (menu-item? e) (menu-item-enabled? e)))
                        j))
     (set-property! m 'selected first-on))
-  (menu-show-mnemonics! m (and (data el 'underline?) #t))
+  ((menu-service-show-mnemonics! service) m (and (data el 'underline?) #t))
   (define p (popup #:open? #t #:anchor (menu-strip-title-rect el i) #:placement 'below m))
   (set-property! p 'on-dismiss (lambda () (dismissed! el p)))
   (data! p 'pass-through el)      ; the bar goes on hearing the moves over it
   (data! el 'edits edits)
-  (data! el 'open i) (data! el 'popup p) (data! el 'menu m)
+  (data! el 'open i) (data! el 'popup p) (data! el 'menu m) (data! el 'service service)
   (when (data el 'active) (data! el 'active i))
   (append-child! el p)
   (invalidate! el '(measure paint accessibility))
@@ -340,7 +342,7 @@
   (define i (data el 'open)) (define m (data el 'menu))
   (when (and i m)
     (if (< i (length (menus el)))
-        (menu-set-entries! m (entries-of el i))
+        ((menu-service-set-entries! (data el 'service)) m (entries-of el i))
         (begin (close-menu! el) (leave! el)))))
 
 (define (a11y-titles el)

@@ -6,7 +6,7 @@
          "../rally/private/entry/test-kit.rkt" "../rally/private/tree/signal.rkt" "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/tree/keys.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/mechanisms/item-source.rkt"
          "../rally/private/controls/simple.rkt" "../rally/private/controls/menu.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt"
          "../rally/private/elements/list-view.rkt" "../rally/private/elements/scroll-area.rkt" "../rally/private/elements/signal-view.rkt"
-         "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt" "../rally/private/windows/window.rkt" "threads.rkt")
+         "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/windows/window.rkt" "threads.rkt")
 
 (define (headless-of el) (make-headless el #:width 300 #:height 200 #:theme light-theme))
 (define (window-of el) (open-window el #:width 300 #:height 200 #:theme light-theme #:menu-bar? #f))

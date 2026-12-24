@@ -18,6 +18,7 @@
 ;;       #:owner: a window this one stays in front of and closes with (its on-close runs then; can-close? is not
 ;;       asked). #:modal?: until it closes, its owner takes no input, and a click there brings this one forward.
 ;;       That is a rule for the owner's events (blocker, below): the loop goes on as always
+;;       #:menus: controls/menu.rkt's menus, for a tree that opens menus (runtime/menu-service.rkt)
 ;;   (native-window-placement w)      where w is; (native-window-to-front! w)
 ;;   (native-window-root w)  (native-window-close! w)  (native-window-render! w)
 ;;   (native-window-request-close! w)   closes it as the person does: asks can-close?, and runs on-close
@@ -56,7 +57,7 @@
 ;; burst of input costs one frame per vsync.
 (require racket/contract/base racket/list racket/match racket/math ffi/unsafe/custodian (only-in "../../drawing/picture.rkt" picture?)
          "../../base/interface-thread.rkt" (only-in "../../base/memory.rkt" give-back-memory!)
-         "../../tree/action.rkt" "../../tree/invoker.rkt" "../../tree/signal.rkt" "../../drawing/system-look.rkt" "../../base/geom.rkt" "../../drawing/theme.rkt" "../../tree/element.rkt" "../../runtime/root.rkt" "../../tree/drag.rkt"
+         "../../tree/action.rkt" "../../tree/invoker.rkt" "../../tree/signal.rkt" "../../drawing/system-look.rkt" "../../base/geom.rkt" "../../drawing/theme.rkt" "../../tree/element.rkt" "../../runtime/root.rkt" (only-in "../../runtime/menu-service.rkt" menu-service?) "../../tree/drag.rkt"
          (only-in "../../tree/keys.rkt" current-key-os)
          "../../runtime/accessibility-bridge.rkt" (only-in "../../mechanisms/accessibility.rkt" element-semantics) (only-in "../../tree/semantics.rkt" semantics-states) (only-in "../../tree/clipboard.rkt" set-system-clipboard! clipboard clipboard? clipboard-read clipboard-write clipboard-forms memory-clipboard clip as-text) "../../drawing/current-backend.rkt" "../../drawing/drawing-backend.rkt" "backend.rkt" "placement.rkt" "watchdog.rkt"
          (only-in "../../tree/service.rkt" host-service?))
@@ -96,7 +97,7 @@
                             #:can-close? can-close/c #:on-close (-> any) #:on-activate (-> boolean? any)
                             #:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
                             #:placement (or/c #f placement?) #:min-width (or/c (>=/c 0) 'content) #:min-height (or/c (>=/c 0) 'content)
-                            #:resizable? boolean? #:owner (or/c #f native-window?) #:modal? boolean? #:icon (or/c #f picture?))
+                            #:resizable? boolean? #:owner (or/c #f native-window?) #:modal? boolean? #:icon (or/c #f picture?) #:menus (or/c #f menu-service?))
                            native-window?)]
   [native-window-placement (-> native-window? placement?)]
   [native-window-size (-> native-window? (values exact-positive-integer? exact-positive-integer?))]
@@ -190,7 +191,7 @@
                             #:on-activate [on-activate void]
                             #:x [x #f] #:y [y #f] #:screen [screen #f] #:placement [placement #f]
                             #:min-width [min-width 0] #:min-height [min-height 0] #:resizable? [resizable? #t]
-                            #:owner [owner #f] #:modal? [modal? #f] #:icon [icon #f])
+                            #:owner [owner #f] #:modal? [modal? #f] #:icon [icon #f] #:menus [menus #f])
   (when (and owner (native-window-closed? owner))
     (raise-arguments-error 'open-window "the owner is closed" "owner" owner))
   (when (and modal? (not owner))
@@ -210,7 +211,7 @@
   (define nw-box (box #f))
   ;; the root is there before its window, which may open at the size of what the root holds
   (define r (make-root tree #:theme t #:scale (if (pair? displays) (host-screen-scale (list-ref displays (or screen 0))) 1)
-                       #:request-frame (lambda () (request! (unbox nw-box)))))
+                       #:menus menus #:request-frame (lambda () (request! (unbox nw-box)))))
   (when follow (set-root-theme-maker! r (lambda () (follow ((backend-appearance b))))))
   (define sized? (and (not placement) (or (eq? w 'content) (eq? h 'content))))
   (define-values (w0 h0 least-w least-h) (opening-size r w h min-width min-height (and (pair? displays) (list-ref displays (or screen 0)))))

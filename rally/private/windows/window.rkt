@@ -122,6 +122,7 @@
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale host-screen-work) (only-in "../drawing/picture.rkt" picture?)
          "../host/native/placement.rkt" "../base/renamed.rkt" (only-in "../tree/keys.rkt" key/c)
+         (only-in "../controls/menu.rkt" menus)
          (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-content
                   menu-bar-frame-strip))
 (define size/c (and/c real? positive?))
@@ -337,7 +338,7 @@
                                   #:theme theme #:follow-appearance (or follow (and (not theme) (not (has-theme-source?)) system-theme))
                                   #:can-close? can-close? #:on-close on-close
                                   #:x x #:y y #:screen screen #:placement placement #:min-width min-width #:min-height min-height
-                                  #:resizable? resizable? #:owner owner #:modal? modal? #:icon icon
+                                  #:resizable? resizable? #:owner owner #:modal? modal? #:icon icon #:menus menus
                                   #:on-activate (lambda (in?) (when in? (set! front w) (note-edits! w)) (on-activate in?))))
     (unless (draws-menu-bar?)
       (define r (native-window-root w))

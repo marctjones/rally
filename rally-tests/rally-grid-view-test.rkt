@@ -3,7 +3,7 @@
 (require rackunit racket/list racket/string
          "../rally/private/base/geom.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" (only-in "../rally/private/tree/element.rkt" element-shown?) "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/input.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/mechanisms/items.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/runtime/accessibility-bridge.rkt" "../rally/private/tree/clipboard.rkt" "../rally/private/mechanisms/edit-menu.rkt"
          "../rally/private/elements/grid-view.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/controls/data-grid.rkt"
-         "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt" "../rally/private/tree/drag.rkt" "../rally/private/tree/action.rkt" "../rally/private/controls/menu.rkt")
+         "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/tree/drag.rkt" "../rally/private/tree/action.rkt" "../rally/private/controls/menu.rkt")
 
 ;; A small editable table: rows of strings the on-edit callback writes, as an application's model would.
 (define (table rows) (for/vector ([r (in-list rows)]) (list->vector r)))

@@ -5,7 +5,7 @@
 (require rackunit "pixels.rkt" racket/list racket/class racket/math (only-in "../rally/private/drawing/color.rkt" parse-color rgba-red rgba-green rgba-blue) (only-in "../rally/private/drawing/theme.rkt" theme-refine) (only-in "../rally/private/mechanisms/style.rkt" element-style)
          "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/accessibility.rkt"
          "../rally/private/mechanisms/menu-bar.rkt" "../rally/private/controls/simple.rkt" "../rally/private/controls/menu.rkt" "../rally/private/elements/text-field.rkt"
-         "../rally/private/elements/menu-strip.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt" (only-in "../rally/private/runtime/display-list.rkt" element-display-list))
+         "../rally/private/elements/menu-strip.rkt" "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) (only-in "../rally/private/runtime/display-list.rkt" element-display-list))
 
 (define log '())
 (define (did! what) (lambda () (set! log (cons what log))))

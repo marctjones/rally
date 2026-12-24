@@ -345,10 +345,15 @@
    ((rally/test settled)
     act! check-semantics-snapshot click! drag! drop! find find-all handle-element handle-node handle? press! semantics-snapshot target? test-theme
     type! wait-until))
+  ("rally/private/entry/with-menus.rkt"   ; a root and a headless host that have Rally's menus (#457)
+   ((rally/element rally/test settled)
+    make-root)
+   ((rally/test settled)
+    make-headless))
   ("rally/private/host/headless.rkt"
    ((rally/test settled)
     headless-click! headless-down! headless-frame! headless-frames headless-key! headless-move! headless-paint-all! headless-picture headless-resize!
-    headless-right-click! headless-root headless-tick! headless-up! headless? make-headless))
+    headless-right-click! headless-root headless-tick! headless-up! headless?))
   ("rally/private/host/native/watchdog.rkt"   ; a report of a stuck interface thread (#368): new
    ((rally may-change)
     current-watchdog-limit))
@@ -471,7 +476,7 @@
    ((rally rally/element rally/test settled)
     element-root-of root-focused root?)
    ((rally/element rally/test settled)
-    element-after-layout! element-animate! element-frame-time element-keep-keys! element-theme element-wake! fire! focus-order make-root
+    element-after-layout! element-animate! element-frame-time element-keep-keys! element-theme element-wake! fire! focus-order
     overlay-kind/c popup-host popup-host-close! popup-host-place! popup-host-room popup-host? root-accessibility-changed! root-add-frame-hook!
     root-add-key-hook! root-caret-rect root-close! root-close-overlay! root-cursor root-dismiss-overlay! root-dismiss-overlays! root-drag-ended!
     root-drag-leave! root-drag-over! root-drag-preview root-dragged root-drop! root-edits root-element root-focus! root-frame! root-height root-hit

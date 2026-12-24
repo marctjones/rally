@@ -30,6 +30,7 @@
               [dragging #:mutable]   ; the drag there is, or #f
               [drag-out #:mutable]   ; the host's: (drag -> whether the system has taken it over)
               [keyboard? #:mutable]  ; whether the person last used the keyboard, not the pointer: the focus then shows its ring
+              menus                  ; the menu-service that whoever made it gave it, or #f
               clock                  ; -> ms, or #f: nothing moves
               [time #:mutable]       ; the last frame's, by the clock
               [in-frame? #:mutable]  ; whether a frame is being made or painted

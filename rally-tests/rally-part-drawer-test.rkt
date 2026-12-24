@@ -8,7 +8,7 @@
          "../rally/private/elements/slider.rkt" "../rally/private/elements/progress.rkt" "../rally/private/elements/stepper.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt"
          "../rally/private/elements/list-view.rkt" "../rally/private/elements/grid-view.rkt" "../rally/private/elements/scroll-area.rkt" "../rally/private/elements/split-pane.rkt"
          "../rally/private/elements/menu-strip.rkt" "../rally/private/elements/dock.rkt" "../rally/private/elements/dialog.rkt"
-         "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt")
+         "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless))
 
 ;; the ring of a split pane's divider goes round a box with no width
 (define (mark! g x y w h look) (fill-rect! g "#FF00FF" x y (max 1 w) (max 1 h)))

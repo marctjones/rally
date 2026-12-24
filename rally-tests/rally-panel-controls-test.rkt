@@ -4,7 +4,7 @@
          "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/drawing/icon.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/drawing/color.rkt"
          "../rally/private/paint-kit/base.rkt" "../rally/private/controls/simple.rkt" "../rally/private/controls/icon-button.rkt"
          "../rally/private/controls/toolbar.rkt" "../rally/private/controls/tabs.rkt" "../rally/private/elements/split-pane.rkt" "../rally/private/controls/tree.rkt" "../rally/private/elements/list-view.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/mechanisms/item-source.rkt"
-         "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/action.rkt" (only-in racket/math exact-ceiling))
+         "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/tree/signal.rkt" "../rally/private/tree/action.rkt" (only-in racket/math exact-ceiling))
 
 (define (center el)
   (define b (element-absolute-bounds el))

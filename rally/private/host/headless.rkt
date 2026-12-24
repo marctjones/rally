@@ -5,6 +5,7 @@
 ;;
 ;;   (make-headless el #:width w #:height h #:scale s #:theme t #:clock now)  -> headless
 ;;       now: the time in ms, for a test to set, by which transitions run; without one a change shows at once
+;;       #:menus controls/menu.rkt's menus, for a tree that opens menus (runtime/menu-service.rkt); rally/test's has them
 ;;   (headless-frame! hl)      one frame: style, layout, paint the damage; -> the damage painted
 ;;   (headless-picture hl)     what the window would show, a picture (w*s x h*s pixels)
 ;;   (headless-click! hl x y) (headless-move! hl x y) (headless-key! hl key #:mods m)
@@ -15,7 +16,7 @@
 ;;   (headless-resize! hl w h) (headless-root hl)
 ;;
 ;; Each input runs a frame after it, as a window's event loop would.
-(require racket/contract/base "../base/geom.rkt" "../drawing/picture.rkt" "../drawing/theme.rkt" "../tree/element.rkt" "../runtime/root.rkt" "../drawing/current-backend.rkt" "../drawing/drawing-backend.rkt"
+(require racket/contract/base "../base/geom.rkt" "../drawing/picture.rkt" "../drawing/theme.rkt" "../tree/element.rkt" "../runtime/root.rkt" (only-in "../runtime/menu-service.rkt" menu-service?) "../drawing/current-backend.rkt" "../drawing/drawing-backend.rkt"
          (only-in "../tree/signal.rkt" run-posted-signals!) (only-in "../tree/keys.rkt" key/c))
 (define size/c (and/c real? (not/c negative?)))
 (define damage/c (listof rect?))
@@ -28,7 +29,7 @@
 (provide
  (contract-out
   [make-headless (->* (element?) (#:width size/c #:height size/c #:scale (and/c real? positive?) #:theme (or/c #f theme/c)
-                                        #:clock (or/c #f (-> real?)))
+                                        #:clock (or/c #f (-> real?)) #:menus (or/c #f menu-service?))
                       headless?)]
   [headless? (-> any/c boolean?)]
   [headless-root (-> headless? root?)]
@@ -56,8 +57,8 @@
   (define (pixels v) (inexact->exact (ceiling (* scale (max 1 v)))))
   ((drawing-backend-make-frame (current-drawing-backend)) (pixels w) (pixels h) scale #f '()))
 
-(define (make-headless el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f] #:clock [clock #f])
-  (define r (make-root el #:width w #:height h #:scale scale #:theme theme #:clock clock))
+(define (make-headless el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f] #:clock [clock #f] #:menus [menus #f])
+  (define r (make-root el #:width w #:height h #:scale scale #:theme theme #:clock clock #:menus menus))
   (define hl (headless r (backing w h scale) #f 0))
   (headless-frame! hl)
   hl)

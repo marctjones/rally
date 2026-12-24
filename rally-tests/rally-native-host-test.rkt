@@ -137,7 +137,7 @@
 (test-case "a context menu opened and closed 500 times leaves no overlay, element or frame behind"
   (define-values (b ctl) (make-test-backend))
   (define target (button "Wrap" #:context-menu (lambda () (menu (list (menu-item "Copy" void) (menu-item "Paste" void))))))
-  (define nw (open-native-window b (column #:padding 8 target) #:width 300 #:height 200 #:theme light-theme))
+  (define nw (open-native-window b (column #:padding 8 target) #:width 300 #:height 200 #:theme light-theme #:menus menus))
   (define h (car (ctl 'windows)))
   (drain! b)
   (define r (native-window-root nw))

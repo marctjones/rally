@@ -29,9 +29,9 @@
               #:when (file-exists? there))
     (rel there)))
 
-;; The layers, the lowest first. Folders in one row are one layer: a primitive opens a control's menu (#457).
+;; The layers, the lowest first.
 (define layers
-  '(("base") ("drawing") ("tree") ("mechanisms") ("runtime") ("host") ("paint-kit") ("elements" "controls") ("description") ("theme") ("windows") ("entry")))
+  '(("base") ("drawing") ("tree") ("mechanisms") ("runtime") ("host") ("paint-kit") ("elements") ("controls") ("description") ("theme") ("windows") ("entry")))
 (define (folder-of m) (cond [(regexp-match #rx"^rally/private/([^/]+)/" m) => cadr] [else #f]))
 (define (layer-of m) (index-where layers (lambda (l) (member (folder-of m) l))))
 

@@ -6,7 +6,7 @@
          (rename-in "../rally/private/drawing/font.rkt" [font new-font]) "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/drawing/look.rkt" "../rally/private/paint-kit/base.rkt" "../rally/private/drawing/text-layout.rkt"
          "../rally/private/runtime/display-list.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/menu-bar.rkt" "../rally/private/drawing/theme.rkt"
          "../rally/private/controls/simple.rkt" "../rally/private/controls/menu.rkt" "../rally/private/elements/list-view.rkt" "../rally/private/elements/menu-strip.rkt"
-         "../rally/private/elements/text-field.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt"
+         "../rally/private/elements/text-field.rkt" "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless)
          "../rally/private/elements/grid-view.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/elements/dock.rkt" "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/tree/signal.rkt" "../rally/private/mechanisms/tooltip.rkt"
          (submod "../rally/private/drawing/gfx.rkt" recording))
 

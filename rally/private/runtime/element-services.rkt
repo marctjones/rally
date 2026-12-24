@@ -22,17 +22,18 @@
 ;;   element-keep-keys! el keys the keys, as keys.rkt has them, that nothing inside el gets while the focus is in there: such a key
 ;;                         goes to el first, with its #:keys, and on to what el is in, as if el had the focus (rally #407). For
 ;;                         what holds something that is not to be trusted with them; the outermost that keeps a key gets it
+;;   root-menus r   what makes a menu (menu-service.rkt), for an element that opens one of its own; an error in a root with none
 ;; Context menus: a right-button press, Shift-F10 or the Menu key sends 'context-menu to the element
 ;; under the pointer or with the focus. When no handler takes it, the nearest element (it or an
 ;; ancestor) whose 'context-menu property is set gets the menu: the property is a list of actions, or a
-;; procedure, of nothing or of the element, that gives one or a menu element (controls/menu.rkt's `menu`), and
+;; procedure, of nothing or of the element, that gives one or a menu element (`menu`), and
 ;; the root opens it at the pointer as an overlay of the kind 'menu, which takes the focus. While it is open the element it
 ;; opened at has the state 'menu, so that one which shows a selection only with the focus can go on showing it.
 ;; Tooltips: when the pointer rests tooltip-delay ms on an element (or a descendant of one) whose
 ;; 'tooltip property is a string, the root shows it below the pointer as an overlay of the kind 'tooltip; a
 ;; press, a key, leaving or moving to another element hides it.
 (require racket/contract/base "../base/geom.rkt" "../tree/element.rkt" (only-in "../tree/action.rkt" edits/c) "../mechanisms/input.rkt"
-         (only-in "../tree/keys.rkt" key-spec/c) "root/state.rkt" "root/scene.rkt" "root/route.rkt" "root/overlays.rkt" "root/commands.rkt")
+         (only-in "../tree/keys.rkt" key-spec/c) "menu-service.rkt" "root/state.rkt" "root/scene.rkt" "root/route.rkt" "root/overlays.rkt" "root/commands.rkt")
 (define real/c (and/c real? (not/c negative?)))
 (provide
  (contract-out
@@ -41,6 +42,7 @@
   [element-animate! (-> element? (listof (or/c 'measure 'arrange 'paint)) void?)]
   [root? (-> any/c boolean?)]
   [root-perform! (->* (root? procedure?) (#:from (or/c #f element?)) any)]
+  [rename root-menus* root-menus (-> root? menu-service?)]
   [root-edits (->* (root?) (#:from (or/c #f element?)) edits/c)]
   [root-focus! (-> root? (or/c #f element?) any)]
   [element-root-of (-> element? (or/c #f root?))]

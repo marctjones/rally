@@ -70,7 +70,7 @@
 ;; actions 'select and, when editable, 'set-value.
 (require racket/contract/base racket/match racket/math racket/string racket/list
          "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/action.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "paste.rkt" "text-drag.rkt" "../tree/drag.rkt"
-         "../mechanisms/grid-source.rkt" "../base/row-scroll.rkt" (only-in "../tree/signal.rkt" signal-observe! signal-peek) "../base/field-model.rkt" (only-in "../mechanisms/accessibility.rkt" vnode) "../paint-kit/scroll-bar.rkt" (only-in "../base/words.rkt" word) (only-in "../controls/menu.rkt" menu)
+         "../mechanisms/grid-source.rkt" "../base/row-scroll.rkt" (only-in "../tree/signal.rkt" signal-observe! signal-peek) "../base/field-model.rkt" (only-in "../mechanisms/accessibility.rkt" vnode) "../paint-kit/scroll-bar.rkt" (only-in "../base/words.rkt" word) (only-in "../runtime/menu-service.rkt" menu-service-make)
          (only-in "../drawing/color.rkt" color-with-alpha rgba?) (only-in "../drawing/theme.rkt" theme-color) "../drawing/text-style.rkt" "../drawing/text-layout.rkt"
          (only-in "../drawing/look.rkt" text-size fit-text draw-label! box-pad-x)
          "../paint-kit/base.rkt" (only-in "text-field.rkt" draw-text-input! text-input-edit text-input-key text-input-arrow text-input-scroll text-input-hit text-input-on-selection? text-input-press text-input-drag line-break-symbols))
@@ -1250,7 +1250,7 @@
 (define (open-column-menu! el c [at #f])
   (define r (element-root-of el))
   (define given (and r (perform #:default #f (property el 'column-menu) c)))
-  (define m (if (pair? given) (menu given) (and (element? given) given)))
+  (define m (if (pair? given) ((menu-service-make (root-menus r)) given) (and (element? given) given)))
   (define b (element-absolute-bounds el))
   (define left (max (gutter-w el) (min (view-w el) (column-left el c))))
   (and m

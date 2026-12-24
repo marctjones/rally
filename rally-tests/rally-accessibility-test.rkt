@@ -7,7 +7,7 @@
          "../rally/private/runtime/accessibility-bridge.rkt"
          "../rally/private/paint-kit/base.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/text-field.rkt"
          "../rally/private/controls/choice.rkt" "../rally/private/controls/menu.rkt" "../rally/private/elements/list-view.rkt"
-         "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt")
+         "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless))
 
 (define (form)
   (define clicks 0)

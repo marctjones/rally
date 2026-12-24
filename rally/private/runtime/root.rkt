@@ -5,6 +5,7 @@
 ;; observer sees a half-updated tree.
 ;;
 ;;   (make-root el #:width w #:height h #:scale s #:theme t #:request-frame thunk)
+;;                         #:menus: what makes its menus (menu-service.rkt); without it a context menu has to be an element
 ;;   root-close! r         the root is done with: its trees leave it, and what lives while attached ends
 ;;   root-resize!  root-frame! (-> damage rects)  root-paint!  root-needs-frame?
 ;;   root-pointer!  root-key!  root-focus!  root-focused  root-hovered  root-hit  focus-order
@@ -41,8 +42,8 @@
 ;;   fingers.rkt    taps, scrolls, long presses                     pointer.rkt   what a host tells of the pointer
 ;;   keys.rkt       where a key goes; Tab and the arrows            time.rkt      what is due
 ;;   open.rkt       a root made and closed
-(require racket/contract/base "../base/geom.rkt" "../base/cursor.rkt" "../tree/element.rkt" (only-in "../tree/action.rkt" edits/c)
-         "../tree/drag.rkt" "../tree/keys.rkt" "../mechanisms/input.rkt" "../drawing/theme.rkt" (only-in "../drawing/gfx.rkt" gfx?) "../drawing/drawing-backend.rkt" (only-in "../drawing/material.rkt" backdrop?) "element-services.rkt"
+(require racket/contract/base "../base/geom.rkt" "../base/cursor.rkt" "../tree/element.rkt"
+         "../tree/drag.rkt" "../tree/keys.rkt" "../mechanisms/input.rkt" "../drawing/theme.rkt" (only-in "../drawing/gfx.rkt" gfx?) "../drawing/drawing-backend.rkt" (only-in "../drawing/material.rkt" backdrop?) "element-services.rkt" (only-in "menu-service.rkt" menu-service?)
          (only-in "root/state.rkt" root-element root-width root-height root-scale root-accessibility-dirty? set-root-accessibility-dirty?!
                   set-root-drag-out! set-root-popups! root-popup-damage set-root-theme-maker! set-root-watcher! window-watcher window-watcher?
                   struct:window-watcher window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint
@@ -57,7 +58,6 @@
          (only-in "root/drag.rkt" root-drag-preview root-drag-over! root-drag-leave! root-drop! root-dragged root-drag-ended!)
          (only-in "root/open.rkt" make-root root-close!)
          (only-in "root/frame.rkt" root-needs-frame? root-resize! root-frame! root-natural-size)
-         (only-in "root/commands.rkt" set-context-menu-maker!)
          (only-in "root/press.rkt" tooltip-delay)
          (only-in "root/keys.rkt" focus-order root-key! root-text-input! root-caret-rect)
          (only-in "root/pointer.rkt" root-cursor root-pointer! root-gesture!)
@@ -70,7 +70,7 @@
  (contract-out
   [make-root (->* (element?) (#:width real/c #:height real/c #:scale (and/c real? positive?)
                               #:theme (or/c #f theme/c) #:request-frame (-> any)
-                              #:clock (or/c #f (-> real?)))
+                              #:clock (or/c #f (-> real?)) #:menus (or/c #f menu-service?))
                   root?)]
   [root-close! (-> root? void?)]
   [all-roots (-> (listof root?))]
@@ -132,8 +132,7 @@
   [root-tooltip (-> root? (or/c #f element?))]
   [root-accessibility-dirty? (-> root? boolean?)]
   [set-root-accessibility-dirty?! (-> root? boolean? void?)]
-  [root-accessibility-changed! (-> root? any)]
-  [set-context-menu-maker! (-> (-> (or/c list? element?) edits/c element?) void?)]))
+  [root-accessibility-changed! (-> root? any)]))
 
 ;; For pages.rkt: draws the whole tree on g, whatever the root's size, with nothing over it.
 (module+ printing

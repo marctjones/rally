@@ -4,7 +4,7 @@
 (require rackunit racket/list
          "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/tree/signal.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/mechanisms/accessibility.rkt"
          "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/elements/dock.rkt" "../rally/private/controls/menu.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt"
-         "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt")
+         (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/theme/default.rkt")
 
 ;; A dock over layout l, 1000 x 600; each pane is a named field. Edits are applied unless keep? is given.
 (struct world (hl dock layout edits made focuses))

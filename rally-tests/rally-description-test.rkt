@@ -8,7 +8,7 @@
          "../rally/private/tree/element-author.rkt" (only-in "../rally/private/tree/element.rkt" fresh-element-id set-element-owner! element-type-props) "../rally/private/base/geom.rkt"
          "../rally/private/tree/signal.rkt" "../rally/private/tree/action.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/tree/semantics.rkt"
          "../rally/private/controls/simple.rkt" "../rally/private/controls/choice.rkt" "../rally/private/elements/image.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/list-view.rkt"
-         "../rally/private/elements/signal-view.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt" "../rally/private/mechanisms/input.rkt" "../rally/private/tree/drag.rkt")
+         "../rally/private/elements/signal-view.rkt" "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/mechanisms/input.rkt" "../rally/private/tree/drag.rkt")
 
 ;; An element tree as a value: types, keys, every property's value and the children. A procedure is
 ;; compared only by being one, and a source by its rows.

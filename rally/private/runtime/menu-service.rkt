@@ -1,0 +1,20 @@
+#lang racket/base
+;; What a root's elements and its context menus need of menus, which are controls and so a layer above (docs/DESIGN.md section 3, #457).
+;; Who makes a root gives it one: a window's is controls/menu.rkt's `menus`.
+;;
+;;   make              (make entries #:on-close thunk #:keys hash) -> a menu element of these entries: actions, a bar's commands,
+;;                     items (mechanisms/menu-item.rkt), separators and submenus
+;;   for-context       (given edits) -> the menu that an element's #:context-menu gives, a list of entries or an element, with its
+;;                     editing commands enabled as edits says
+;;   set-entries!      (menu entries): new entries for an open menu, in place
+;;   show-mnemonics!   (menu on?): underlines the letters that run its items, in an open submenu too
+;;   close-submenu!    (menu): closes the submenu that is open, if one is
+(require racket/contract/base "../tree/element.rkt" (only-in "../tree/action.rkt" edits/c) (only-in "../tree/keys.rkt" key-spec/c))
+(provide (contract-out
+          [struct menu-service
+            ([make (->* (list?) (#:on-close (or/c #f (-> any)) #:keys (hash/c key-spec/c (procedure-arity-includes/c 0) #:flat? #t)) element?)]
+             [for-context (-> (or/c list? element?) edits/c element?)]
+             [set-entries! (-> element? list? any)]
+             [show-mnemonics! (-> element? boolean? any)]
+             [close-submenu! (-> element? any)])]))
+(struct menu-service (make for-context set-entries! show-mnemonics! close-submenu!))

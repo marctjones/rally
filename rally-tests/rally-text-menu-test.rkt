@@ -3,7 +3,7 @@
 (require rackunit "pixels.rkt" racket/class racket/list racket/file racket/path racket/runtime-path
          "../rally/private/tree/action.rkt" "../rally/private/mechanisms/edit-menu.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/base/geom.rkt" "../rally/private/mechanisms/input.rkt" (only-in "../rally/private/tree/clipboard.rkt" current-clipboard memory-clipboard request-clipboard) "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/mechanisms/style.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/base/words.rkt" "../rally/private/mechanisms/accessibility.rkt"
          "../rally/private/controls/menu.rkt" "../rally/private/controls/simple.rkt" "../rally/private/controls/toolbar.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/menu-strip.rkt" "../rally/private/mechanisms/menu-bar.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/elements/progress.rkt"
-         "../rally/private/base/text-lib.rkt" "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt")
+         "../rally/private/base/text-lib.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/theme/default.rkt")
 
 (define (show el #:theme [theme light-theme])
   (make-headless (column #:align 'stretch el (button "Elsewhere")) #:width 400 #:height 240 #:theme theme))

@@ -11,7 +11,7 @@
 ;; a small window in the middle of a large display
 (define (fixture tree #:w [w 200] #:h [h 100] #:scale [scale 1] #:x [x 600] #:y [y 400] #:popups? [popups? #t])
   (define-values (b ctl) (make-test-backend #:scale scale #:popups? popups?))
-  (define nw (open-native-window b tree #:width w #:height h #:theme light-theme #:x x #:y y))
+  (define nw (open-native-window b tree #:width w #:height h #:theme light-theme #:menus menus #:x x #:y y))
   (drain! b)
   (values b ctl nw (car (ctl 'windows))))
 (define (bounds-of el) (define b (element-absolute-bounds el)) (list (rect-x b) (rect-y b) (rect-w b) (rect-h b)))
@@ -298,7 +298,7 @@
   (define (open-in theme)
     (define-values (b ctl) (make-test-backend #:popups? #t))
     (define t (column #:grow 1 #:context-menu (list (menu-item "Cut" void) (menu-item "Copy" void)) (text "x")))
-    (define nw (open-native-window b t #:width 60 #:height 40 #:theme theme #:x 600 #:y 400))
+    (define nw (open-native-window b t #:width 60 #:height 40 #:theme theme #:menus menus #:x 600 #:y 400))
     (drain! b)
     (define h (car (ctl 'windows)))
     (click! b ctl h 10 10 'right)

@@ -2,7 +2,7 @@
 ;; The inspector (rally #15): what it says of an element, picking, events and frames, and that the window it looks at is as it was.
 (void (putenv "RALLY_HOST" "headless"))
 (require rackunit "pixels.rkt" racket/class racket/list racket/string
-         "../rally/element.rkt" "../rally/private/base/geom.rkt" "../rally/private/runtime/root.rkt" "../rally/private/tree/signal.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/test.rkt" "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt" "../rally/private/entry/inspector.rkt"
+         "../rally/element.rkt" "../rally/private/base/geom.rkt" (except-in "../rally/private/runtime/root.rkt" make-root) "../rally/private/tree/signal.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/test.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) "../rally/private/theme/default.rkt" "../rally/private/entry/inspector.rkt"
          "../rally/private/runtime/inspection.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/list-view.rkt" "../rally/private/mechanisms/item-source.rkt"
          "../rally/private/controls/tabs.rkt" "../rally/private/controls/simple.rkt" "../rally/private/windows/window.rkt")
 

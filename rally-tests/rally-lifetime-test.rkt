@@ -5,7 +5,7 @@
 (require rackunit racket/list racket/place
          "../rally/private/tree/element-author.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/description/describe.rkt"
          "../rally/private/elements/dock.rkt" "../rally/private/elements/list-view.rkt" "../rally/private/mechanisms/items.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/elements/popup.rkt" "../rally/private/elements/signal-view.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt"
-         "../rally/private/controls/data-grid.rkt" "../rally/private/description/place-view.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt" (only-in "../rally/private/entry/test-kit.rkt" wait-until) "threads.rkt")
+         "../rally/private/controls/data-grid.rkt" "../rally/private/description/place-view.rkt" "../rally/private/mechanisms/grid-source.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/theme/default.rkt" (only-in "../rally/private/entry/test-kit.rkt" wait-until) "threads.rkt")
 
 (define (show . kids) (make-headless (apply column kids) #:theme light-theme))
 (define (top hl) (root-element (headless-root hl)))

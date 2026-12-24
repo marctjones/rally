@@ -30,7 +30,7 @@
                      (only-in rally/private/tree/drag arriving-drag-data drag-data-clip)
                      (only-in rally/private/tree/clipboard clipboard clipboard-read clipboard-write clipboard-forms set-system-clipboard!)
                      (only-in rally/private/drawing/paint resolve-roles shadow-reach)
-                     (only-in rally/private/runtime/root element-may-move? element-shown-bounds root-set-backdrops! root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots set-context-menu-maker! root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
+                     (only-in rally/private/runtime/root element-may-move? element-shown-bounds root-set-backdrops! root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
 @(define ev (make-base-eval))
 @(ev '(require racket/contract/base rally/private/tree/keys rally/private/base/words rally/private/mechanisms/edit-menu rally/private/drawing/text-layout rally/private/drawing/font rally/private/drawing/path rally/private/drawing/picture (only-in racket/list first) rally/private/tree/signal rally/private/tree/action rally/private/tree/invoker rally/private/drawing/color rally/private/drawing/look rally/private/drawing/fonts rally/private/drawing/icon rally/private/base/field-model rally/private/tree/property rally/private/tree/text-span rally/private/elements/slider rally/private/elements/dialog rally/private/elements/progress rally/private/elements/reveal rally/private/drawing/motion rally/private/runtime/moving rally/private/paint-kit/base
@@ -6409,9 +6409,6 @@ of, above, to the right of and below what throws them.}
 @defproc[(set-root-accessibility-dirty?! [r root?] [dirty? boolean?]) void?]{See @racket[root-accessibility-changed!].}
 
 @defproc[(all-roots) (listof root?)]{Every root that has not been closed, in no order. For tools that look at a whole program.}
-
-@defproc[(set-context-menu-maker! [make (-> (or/c list? element?) (hash/c edit/c boolean?) element?)]) void?]{How a list of
-entries given as @racket[#:context-menu] becomes a menu. @racketmodname[rally] sets it.}
 
 @defproc[(element-may-move? [el element?]) boolean?]{Whether @racket[el] is in a root with a clock. Without one nothing moves.}
 

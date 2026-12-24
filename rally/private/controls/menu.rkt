@@ -8,12 +8,7 @@
 ;;                                                        (menu-item "Paste" paste! #:enabled? #f)))))
 ;;
 ;;   An application's entries are actions; menu-item is what one is while a menu shows it, and is Rally's own.
-;;   (menu-item label action #:enabled? #t #:shortcut #f #:check #f #:icon #f)
-;;       a command: action is a thunk, run after the menu closes. shortcut: the text shown at the
-;;       right ("Ctrl+O"). check: #f, or 'off or 'on for a check item (a mark shows when 'on).
-;;       icon: #f or an icon's name, shown before the label; a check item shows its mark there instead.
-;;       The label may mark a mnemonic with "&" (menu-bar.rkt's menu-label-text): the mark is not
-;;       shown, and the letter alone runs the item.
+;;   (menu-item label action #:enabled? #t #:shortcut #f #:check #f #:icon #f)   mechanisms/menu-item.rkt's
 ;;   an action (action.rkt) is an entry too: its title, its first shortcut in the system's terms, its
 ;;       icon, and whether it is enabled and checked when the menu opens. A list of entries is all an element's #:context-menu
 ;;       needs: (button "Copy" #:context-menu (list copy paste menu-separator select-all))
@@ -28,21 +23,20 @@
 ;;       element's #:keys (a menu bar's Left and Right)
 ;;   (menu-set-entries! m entries)   new entries for an open menu, in place: the same element, the
 ;;                                   highlight kept on the same position
-;;   (menu-button items make)        the button (make open! open?) gives, whose press opens a menu of (items) below it:
-;;                                   a toolbar's and a dock's
 ;;   (menu-show-mnemonics! m on?)     underlines the letters that run the items, here and in an open submenu
+;;
+;;   menus                          the menu-service (runtime/menu-service.rkt) of all this, which a window gives its root
 ;;
 ;; Keys and pointer are the items primitive's menu profile: Up and Down over the enabled items,
 ;; wrapping; Home, End; a letter jumps (or runs the item it marks); Return, Space or a click runs;
 ;; Escape closes (the root's).
-(require racket/contract/base "../tree/element.rkt" "../tree/action.rkt" "../runtime/root.rkt" "../mechanisms/item-source.rkt" (only-in "../drawing/icon.rkt" icon-name?) (only-in "../tree/keys.rkt" key-spec/c)
+(require racket/contract/base "../tree/element.rkt" "../tree/action.rkt" "../runtime/element-services.rkt" "../runtime/menu-service.rkt" "../mechanisms/menu-item.rkt" "../mechanisms/item-source.rkt" (only-in "../tree/keys.rkt" key-spec/c)
          (only-in "../mechanisms/menu-bar.rkt" menu-entry? submenu menu-label-text menu-label-mnemonic menu-label-mnemonic-index menu-separator shortcut->string
                   submenu* submenu*? submenu*-label submenu*-items submenu*-enabled?
                   menu-command*? menu-command*-label menu-command*-action menu-command*-enabled?
                   menu-command-shortcut menu-command*-icon menu-command-check)
          "../base/geom.rkt"
-         "../tree/signal.rkt" "../mechanisms/style.rkt" "../elements/list-view.rkt")
-(struct menu-item (label action enabled? shortcut check icon) #:transparent)
+         "../mechanisms/style.rkt" "../elements/list-view.rkt")
 (define-style-names menu #:from list-view)
 ;; What a menu takes: its own items, actions, a bar's commands, separators, and submenus of these.
 (define (given-entry? v)
@@ -54,33 +48,27 @@
                        #:flat? #t))
 (provide (contract-out
           [menu (->* (given/c) (#:on-close (or/c #f (-> any)) #:keys keys/c) element?)]
-          [rename make-menu-item menu-item
-                  (->* (string? (-> any)) (#:enabled? boolean? #:shortcut (or/c #f string?)
-                                           #:check (or/c #f 'off 'on) #:icon (or/c #f icon-name?))
-                       menu-item?)]
           [menu? (-> any/c boolean?)]
-          [menu-button (-> (-> given/c) (-> (-> any) signal? element?) element?)]
           [menu-entries (-> menu? entries/c)]
           [menu-set-entries! (-> menu? given/c void?)]
           [menu-highlight (-> menu? (or/c #f exact-nonnegative-integer?))]
           [menu-open-submenu (-> menu? (or/c #f menu?))]
           [menu-close-submenu! (-> menu? void?)]
           [menu-show-mnemonics! (-> menu? boolean? void?)]
-          [menu-activate! (-> menu? exact-nonnegative-integer? void?)])
-         menu-style-names menu-entry? submenu menu-separator menu-item? menu-item-label menu-item-enabled? menu-item-shortcut menu-item-action
+          [menu-activate! (-> menu? exact-nonnegative-integer? void?)]
+          [menus menu-service?])
+         menu-style-names menu-entry? submenu menu-separator menu-item menu-item? menu-item-label menu-item-enabled? menu-item-shortcut menu-item-action
          menu-item-check menu-item-icon)
 
-(define (make-menu-item label action #:enabled? [enabled? #t] #:shortcut [shortcut #f] #:check [check #f] #:icon [icon #f])
-  (menu-item label action enabled? shortcut check icon))
 (define (as-item e)
   (cond [(action? e)
          (define keys (action-keys e))
-         (menu-item (action-title e) e (action-offered? e) (and (pair? keys) (shortcut->string (car keys)))
-                    (action-check-now e) (action-icon e))]
+         (menu-item (action-title e) e #:enabled? (action-offered? e) #:shortcut (and (pair? keys) (shortcut->string (car keys)))
+                    #:check (action-check-now e) #:icon (action-icon e))]
         [(menu-command*? e)
          (define s (menu-command-shortcut e))
-         (menu-item (menu-command*-label e) (menu-command*-action e) (menu-command*-enabled? e)
-                    (and s (shortcut->string s)) (menu-command-check e) (menu-command*-icon e))]
+         (menu-item (menu-command*-label e) (menu-command*-action e) #:enabled? (menu-command*-enabled? e)
+                    #:shortcut (and s (shortcut->string s)) #:check (menu-command-check e) #:icon (menu-command*-icon e))]
         ;; a submenu's entries are items too, so that new entries are compared as what they show
         [(submenu*? e) (submenu* (submenu*-label e) (map as-item (submenu*-items e)) (submenu*-enabled? e))]
         [else e]))
@@ -310,19 +298,6 @@
 
 (define (menu given #:on-close [on-close #f] #:keys [keys (hash)])
   (make-menu given #:on-close on-close #:keys keys #:back #f))
-;; A button whose press opens a menu of (items) below it. make: (open! open? -> button), open? a signal, for assistive
-;; technology: whether the menu is open.
-(define (menu-button items make)
-  (define (open!)
-    (define r (element-root-of b))
-    (when r
-      (define m (menu (items) #:on-close (lambda () (signal-set! open? #f))))
-      (signal-set! open? #t)
-      (root-open-overlay! r m #:anchor (element-shown-bounds b) #:placement 'below #:focus m #:from b
-                          #:on-dismiss (lambda () (signal-set! open? #f)))))
-  (define open? (signal #f))
-  (define b (make open! open?))
-  b)
 ;; back: for a submenu, what takes the keys back to the menu it opened from
 (define (make-menu given #:on-close on-close #:keys keys #:back back)
   (define entries (map as-item given))
@@ -365,17 +340,16 @@
 ;; The index of the highlighted entry, or #f.
 (define (menu-highlight m) (property m 'selected))
 
-;; An element's #:context-menu given as a list is built here.
-;; One that comes made has its editing
-;; commands shown as the element it opens at can do them now.
-(set-context-menu-maker!
- (lambda (given edits)
-   ;; the editing commands inside submenus too
-   (define (ready e)
-     (define a (and (menu-item? e) (menu-item-action e)))
-     (cond [(and (action? a) (action-edit a)) (struct-copy menu-item e [enabled? (action-ready? a edits)])]
-           [(submenu*? e) (submenu* (submenu*-label e) (map ready (submenu*-items e)) (submenu*-enabled? e))]
-           [else e]))
-   (define el (if (list? given) (menu given) given))
-   (when (menu? el) (menu-set-entries! el (map ready (menu-entries el))))
-   el))
+;; The menu that an element's #:context-menu gives, a list or a menu that is made, with its editing commands, in submenus too, shown
+;; as the element it opens at can do them now.
+(define (menu-for-context given edits)
+  (define (ready e)
+    (define a (and (menu-item? e) (menu-item-action e)))
+    (cond [(and (action? a) (action-edit a)) (menu-item-with-enabled e (action-ready? a edits))]
+          [(submenu*? e) (submenu* (submenu*-label e) (map ready (submenu*-items e)) (submenu*-enabled? e))]
+          [else e]))
+  (define el (if (list? given) (menu given) given))
+  (when (menu? el) (menu-set-entries! el (map ready (menu-entries el))))
+  el)
+
+(define menus (menu-service menu menu-for-context menu-set-entries! menu-show-mnemonics! menu-close-submenu!))

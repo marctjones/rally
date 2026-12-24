@@ -5,7 +5,7 @@
 (require rackunit racket/list
          "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/tree/action.rkt" "../rally/private/mechanisms/menu-bar.rkt" "../rally/private/tree/signal.rkt"
          "../rally/private/mechanisms/accessibility.rkt" "../rally/private/controls/simple.rkt" "../rally/private/controls/menu.rkt" "../rally/private/elements/list-view.rkt"
-         "../rally/private/elements/text-field.rkt" "../rally/private/elements/menu-strip.rkt" "../rally/private/elements/button.rkt" "../rally/private/controls/toolbar.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt")
+         "../rally/private/elements/text-field.rkt" "../rally/private/elements/menu-strip.rkt" "../rally/private/elements/button.rkt" "../rally/private/controls/toolbar.rkt" "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless))
 
 (define ran '())
 (define (did what) (lambda () (set! ran (cons what ran))))

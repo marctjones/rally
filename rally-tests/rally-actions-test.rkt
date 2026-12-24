@@ -7,7 +7,7 @@
          "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/elements/grid-view.rkt" "../rally/private/mechanisms/grid-source.rkt"
          (only-in "../rally-text/state.rkt" editor-state-string) (only-in "../rally/private/tree/keys.rkt" default-text-keymap)
          "../rally/private/elements/button.rkt" "../rally/private/elements/menu-strip.rkt" "../rally/private/controls/toolbar.rkt" "../rally/private/controls/menu.rkt"
-         "../rally/private/controls/icon-button.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt")
+         "../rally/private/controls/icon-button.rkt" "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless))
 
 ;; what a paste would get: these clipboards answer at once
 (define (clip) (define got 'none) (request-clipboard '(text) (lambda (form s) (set! got s))) got)

@@ -77,7 +77,7 @@
    (define wheeled (scroll-area #:grow 1 (apply column (for/list ([i 30]) (text (format "row ~a" i))))))
    (define (scroll-y) (scroll-area-offset wheeled))
    (define nw (open-native-window gtk-backend (column #:padding 8 #:gap 8 ok field target wheeled)
-                                  #:title "Rally GTK checks" #:width 320 #:height 220 #:theme light-theme
+                                  #:title "Rally GTK checks" #:width 320 #:height 220 #:theme light-theme #:menus menus
                                   #:follow-appearance (lambda (look) (if (eq? (system-look-scheme look) 'dark) dark-theme light-theme))))
    (define r (native-window-root nw))
    (run 1000)
@@ -171,7 +171,7 @@
         (define picked #f)
         (define more (button "More" #:context-menu (for/list ([i 14]) (menu-item (format "Entry ~a" i) (lambda () (set! picked i))))))
         (define w2 (open-native-window gtk-backend (column #:padding 8 #:align 'start more) #:title "Rally GTK small"
-                                       #:width 200 #:height 60 #:theme light-theme))
+                                       #:width 200 #:height 60 #:theme light-theme #:menus menus))
         (run 500)
         (define wid2 (sh "xdotool search --name 'Rally GTK small' | head -1"))
         ;; GTK's own title bar is part of the X window, and Rally's points start below it

@@ -153,7 +153,7 @@ Packages of their own for the collections, with a catalog entry each, come with 
 
 ### Layers
 
-Each layer is a folder of `rally/private/`, or two that are one layer. A module requires only modules of its own layer or a lower one;
+Each layer is a folder of `rally/private/`. A module requires only modules of its own layer or a lower one;
 `rally-tests/rally-layering-test.rkt` reads that from the folders, so a new module is placed by where it is. In this document a module of
 `rally/private/` is named from there: `runtime/root.rkt`, or `root.rkt` where there is only one.
 
@@ -166,13 +166,19 @@ Each layer is a folder of `rally/private/`, or two that are one layer. A module 
 | `runtime/` | the root (`root/`, its parts), what an element may ask of it, what an element shows while it changes, function views, reloading a running program, accessibility sessions |
 | `host/` | the headless host, the native driver and its backend interface (`native/`), and the backends `cocoa/`, `gtk/` and `win32/` |
 | `paint-kit/` | the look resolver and the drawers that elements and controls share |
-| `elements/`, `controls/` | the primitives, and the controls composed from them. One layer until #457: some primitives open a control's menu |
+| `elements/` | the primitives: everything that defines an element type |
+| `controls/` | the controls, composed from primitives |
 | `description/` | interfaces as data, and the views that show them |
 | `theme/` | the default theme and its imported tokens |
 | `windows/` | the host facade, what a program does with files and printers, a tree as pages of paper, and the door for scripts |
 | `entry/` | the test kit, the inspector, and what `rally` gives of drawing and looks |
 
 Above them are the public modules, `rally/*.rkt`, which nothing in `rally/private/` requires.
+
+A menu is a control, but the root opens context menus, and a grid, a dock and a drawn menu bar open menus of their own. They ask the root for
+its **menu service** (`root-menus`, `runtime/menu-service.rkt`, #457), a struct of procedures that whoever makes the root gives it. `open-window`,
+and `make-root` and `make-headless` as `rally/element` and `rally/test` have them (`entry/with-menus.rkt`), give `controls/menu.rkt`'s `menus`. In a
+root made without one an element can still be a context menu, and a list of entries is an error that says what is missing.
 
 The test checks more rules: beside the layers `rally/` has only the public modules; each other collection keeps to the table under
 "Packages"; nothing in the repository, tests and tools included, requires racket/gui (GTK 4 cannot share a process with racket/gui's
@@ -490,7 +496,7 @@ context menu. An element hears one finger at a time, and two fingers are not a p
 what an element's author gets of it: the focus, overlays, time, the theme, commands and hooks. `elements/`, `controls/` and `paint-kit/`
 require that one. The work is in `root/`, a module for each part, from the struct (`state.rkt`) up to a root made and closed
 (`open.rkt`) and its frame (`frame.rkt`); `root.rkt` lists them. None requires a later one, so what would go back up is a
-value that the later one sets (`set-context-menu-maker!`) or a procedure it is given.
+value that the later one sets (`set-root-made-hook!`) or something it is given (`#:menus`).
 
 **The root and the frame** (`root.rkt`): one root per window holds the tree and runs a frame in phases, each
 skipped when clean: style, layout, damage (at most six rectangles), then the accessibility update. Handlers only

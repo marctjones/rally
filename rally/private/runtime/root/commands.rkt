@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What a menu, a shortcut or a right press does at an element: editing commands, and context menus.
-(require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "state.rkt" "route.rkt" "overlays.rkt")
-(provide root-perform! root-edits set-context-menu-maker! context-menu!)
+(require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "../menu-service.rkt" "state.rkt" "route.rkt" "overlays.rkt")
+(provide root-perform! root-edits root-menus* context-menu!)
 
 ;; Runs what a menu item holds. An action that is a standard editing command goes first to the element with the
 ;; focus and up from it, or to from and up (what a context menu opened at); the action itself runs when none takes it.
@@ -20,18 +20,16 @@
     (if (hash-has-key? h k) h (hash-set h k ready?))))
 
 ;; What a 'context-menu property asks for, as a menu element or #f: a list of actions and separators,
-;; or a procedure, of nothing or of el, that gives a list, an element or #f. The menu itself is a control (controls/menu.rkt, a
-;; higher layer), which registers how a list becomes one when it is loaded; every window host loads it.
-(define (context-menu-of m el edits)
+;; or a procedure, of nothing or of el, that gives a list, an element or #f. What a list becomes is the menu service's.
+(define (context-menu-of r m el edits)
   (define v (cond [(not (procedure? m)) m]
                   [(procedure-arity-includes? m 0) (perform #:default #f m)]
                   [else (perform #:default #f m el)]))
   (cond [(not (or (pair? v) (element? v))) #f]
-        [context-menu-maker (context-menu-maker v edits)]
-        [(element? v) v]
-        [else (error 'context-menu "a menu given as a list needs controls/menu.rkt: require it")]))
-(define context-menu-maker #f)
-(define (set-context-menu-maker! f) (set! context-menu-maker f))
+        [(and (element? v) (not (root-menus r))) v]
+        [else ((menu-service-for-context (root-menus* r)) v edits)]))
+(define (root-menus* r)
+  (or (root-menus r) (error 'root-menus "the root was made with no menus: give it #:menus, controls/menu.rkt's menus")))
 
 ;; 'context-menu to el; when nothing takes it, the nearest 'context-menu property builds a menu,
 ;; opened at (x, y) in surface coordinates. #t when a menu opened or a handler took it.
@@ -45,7 +43,7 @@
        (define m (property a 'context-menu))
        (and m (element-enabled? a) (cons m a)))
      => (lambda (found)
-          (define menu (context-menu-of (car found) (cdr found) (root-edits r #:from el)))
+          (define menu (context-menu-of r (car found) (cdr found) (root-edits r #:from el)))
           (cond
             [menu (hash-set! (element-data menu) 'opened-at el)
                   (add-state! el 'menu)
