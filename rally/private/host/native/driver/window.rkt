@@ -1,0 +1,148 @@
+#lang racket/base
+;; The driver's windows: the struct, which of them are open, a backend's start, and what a window says of itself.
+(require racket/contract/base racket/math "../../../tree/action.rkt" "../../../tree/signal.rkt" "../../../base/geom.rkt"
+         (only-in "../../../tree/clipboard.rkt" set-system-clipboard! clipboard clipboard? clipboard-read clipboard-write clipboard-forms memory-clipboard clip as-text)
+         "../../../drawing/current-backend.rkt" "../../../drawing/drawing-backend.rkt" "../backend.rkt" "../placement.rkt" "work.rkt")
+(provide (struct-out native-window) (struct-out shown) extent/c points add-window! remove-window! look-signal native-system-look ensure-started!
+  native-screens native-host-services native-host-callback screen-of native-window-placement native-window-size native-window-active? note-place!
+  native-window-to-front! owned-by blocker request! window-of native-clipboard native-set-clipboard-text! native-request-clipboard-text perform-for
+  open-windows)
+
+(struct native-window (backend handle root [frame #:mutable] [pending? #:mutable]
+                       [closed? #:mutable] [times #:mutable] [session #:mutable] can-close? on-close on-activate
+                       owner modal?            ; the native-window it belongs to, or #f; whether that one waits for it
+                       [cursor #:mutable]      ; the pointer's shape the backend was last given
+                       [popups #:mutable]      ; element -> shown, the overlays that have a popup of the backend's
+                       [title #:mutable] [edited? #:mutable]
+                       [following #:mutable]    ; what stops following its signals: thunks
+                       least                    ; the smallest content it was opened with, a pair
+                       [wanted #:mutable]      ; the size to get once it is neither maximized nor full screen, a pair, or #f
+                       settings                ; the parameters it was opened with, which its callbacks run in
+                       gone                    ; a semaphore, posted when it has closed
+                       place extent active     ; signals: its placement, its content's size (a pair), whether it has the keyboard
+                       [kept #:auto #:mutable]      ; what its custodian knows it by
+                       [typed #:auto #:mutable]     ; the text input the input method was last on for, or #f
+                       [secure #:auto #:mutable])   ; (cons focused secure?) as the backend was last told, or #f: not secure
+  #:auto-value #f
+  ;; what a program holds as its window (windows/window.rkt's window?): opaque, and it prints as one
+  ;; as an event it is ready once it has closed, for any number of threads, and gives itself
+  #:property prop:evt (lambda (nw) (wrap-evt (semaphore-peek-evt (native-window-gone nw)) (lambda (_) nw)))
+  #:property prop:custom-write
+  (lambda (nw out mode) (fprintf out "#<window: ~s~a>" (native-window-title nw) (if (native-window-closed? nw) " closed" ""))))
+;; A popup of the backend's: its handle, what it was last placed by, its size and the frame it is drawn on.
+(struct shown (handle [asked #:mutable] [frame #:mutable]))
+
+(define extent/c (and/c rational? positive?))
+
+;; A backend's size in points (AppKit gives flonums) as the root's: a whole number, at least 1, so
+;; every element's bounds and the frames made from them are exact. Rounded up, so the frame covers
+;; the whole view.
+(define (points v) (max 1 (exact-ceiling v)))
+
+;; handle -> native-window, for the windows open in this process. Replaced whole, by the interface thread; any may read it.
+(define windows (hasheq))
+(define (add-window! nw) (set! windows (hash-set windows (native-window-handle nw) nw)))
+(define (remove-window! nw) (set! windows (hash-remove windows (native-window-handle nw))))
+(define started (hasheq))   ; backend, once started -> what has it set the signals that were posted. Replaced whole, as windows is
+
+;; What the desktop says of looks: backend -> a signal of it, so what is computed from it follows its changes.
+;; Asking starts no window system; what is known without one is the answer until the first window starts it.
+(define looks (make-weak-hasheq))
+(define (look-signal b) (hash-ref! looks b (lambda () (signal ((backend-appearance b)) #:name 'system-look))))
+(define (native-system-look b) (signal-ref (look-signal b)))
+
+(define (ensure-started! b)
+  (unless (hash-ref started b #f)
+    (void (current-drawing-backend))     ; raises, with the reason, where nothing can be drawn
+    ((backend-start! b))
+    ;; a signal written from another thread (signal-post!) is set here, on the host's thread. Of several hosts, as tests have
+    ;; them, each is woken, since any may be the one whose loop is waited for
+    (define wake (posted-signals-wake b))
+    (set! started (hash-set started b wake))
+    (signal-set! (look-signal b) ((backend-appearance b)))
+    (set-signal-wake! (lambda () (for ([wake (in-hash-values started)]) (wake))))
+    ;; and one posted before there was a loop to wake asks for its look now (rally #473)
+    (when (sync/timeout 0 signals-posted-evt) (wake))
+    ;; what elements copy and paste is the system's clipboard
+    (set-system-clipboard! (native-clipboard b))))
+
+;; The displays: the OS is asked once its window system has started (GTK knows none before).
+(define (native-screens b) (ensure-started! b) ((backend-screens b)))
+
+;; The services b has (tree/service.rkt): with start?, once its window system has started; otherwise only if it has
+;; already, so that asking for one in a program with no window starts nothing.
+(define (native-host-services b start?)
+  (when start? (ensure-started! b))
+  (if (hash-ref started b #f) (backend-services b) '()))
+;; proc as a service calls it back: an event, in the settings of who gave it.
+(define (native-host-callback proc)
+  (define s (settings-now))
+  (lambda args (in-settings s (lambda () (apply perform proc args)))))
+
+(define (screen-of p displays)
+  (placement-screen-index p (for/list ([s (in-list displays)])
+                              (rect (host-screen-x s) (host-screen-y s) (host-screen-w s) (host-screen-h s)))))
+
+;; Its place and size are the system's: each is asked for when it is read, so it is right at once after a change that the
+;; program made. The signal beside it is what a computed that reads it depends on, set when the system tells of a change.
+(define (native-window-placement nw)
+  (when (native-window-closed? nw) (raise-arguments-error 'window-placement "the window is closed" "window" nw))
+  (void (signal-ref (native-window-place nw)))
+  (place-now nw))
+(define (native-window-size nw)
+  (void (signal-ref (native-window-extent nw)))
+  (define size (extent-now nw))
+  (values (car size) (cdr size)))
+(define (native-window-active? nw) (signal-ref (native-window-active nw)))
+(define (note-place! nw)
+  (with-transaction
+    (signal-set! (native-window-place nw) (place-now nw))
+    (signal-set! (native-window-extent nw) (extent-now nw))))
+(define (extent-now nw)
+  (define-values (w h) ((backend-window-size (native-window-backend nw)) (native-window-handle nw)))
+  (cons (points w) (points h)))
+(define (place-now nw)
+  (define p ((backend-window-placement (native-window-backend nw)) (native-window-handle nw)))
+  (define size (native-window-wanted nw))   ; what it goes back to is that by now
+  (if size (struct-copy placement p [width (car size)] [height (cdr size)]) p))
+(define (native-window-to-front! nw)
+  (unless (native-window-closed? nw)
+    ((backend-window-to-front! (native-window-backend nw)) (native-window-handle nw)))
+  (void))
+
+;; The open windows that belong to nw, and the one it waits for, or #f: a modal one of its own, or the one that waits for.
+(define (owned-by nw)
+  (for/list ([w (in-list (hash-values windows))] #:when (eq? (native-window-owner w) nw)) w))
+(define (blocker nw)
+  (define m (findf native-window-modal? (owned-by nw)))
+  (and m (or (blocker m) m)))
+
+(define (request! nw)
+  (when (and nw (not (native-window-pending? nw)) (not (native-window-closed? nw)))
+    (set-native-window-pending?! nw #t)
+    ((backend-window-request-frame! (native-window-backend nw)) (native-window-handle nw))))
+
+(define (window-of handle) (hash-ref windows handle #f))
+
+;; The system's clipboard as b reaches it (its clipboard service; one in memory where a host has none). An answer given
+;; at once runs within the event that asked; a later one on the host's thread, as a thunk that whoever asked had queued.
+(define (native-clipboard b)
+  (define c (or (backend-service b clipboard?) (hash-ref! memory-clipboards b memory-clipboard)))
+  (define (asking ask on-answer)
+    (define asking? #t)
+    (define settings (settings-now))
+    (ask (lambda vs (if asking? (apply on-answer vs) (queue! b (job settings (lambda () (apply on-answer vs)))))))
+    (set! asking? #f))
+  (clipboard (lambda (wanted on-answer) (asking (lambda (k) ((clipboard-read c) wanted k)) on-answer))
+             (clipboard-write c)
+             (lambda (on-forms) (asking (lambda (k) ((clipboard-forms c) k)) on-forms))))
+(define memory-clipboards (make-weak-hasheq))
+(define (native-set-clipboard-text! b s) ((clipboard-write (native-clipboard b)) (clip (as-text s))) (void))
+(define (native-request-clipboard-text b on-text)
+  ((clipboard-read (native-clipboard b)) '(text) (lambda (form s) (on-text s)))
+  (void))
+(define (perform-for nw #:default [default (void)] f . args)
+  (in-settings (native-window-settings nw) (lambda () (apply perform #:default default f args))))
+
+(define (open-windows b)
+  (for/list ([nw (in-hash-values windows)] #:when (eq? (native-window-backend nw) b)) nw))

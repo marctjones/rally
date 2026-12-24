@@ -1,0 +1,136 @@
+#lang racket/base
+;; What waits for the interface thread: queued thunks and timers, per backend, and the settings that each callback runs in.
+(require racket/list (only-in "../../../base/memory.rkt" give-back-memory!) "../../../tree/action.rkt" "../../../tree/signal.rkt" "../watchdog.rkt")
+(provide (struct-out job) (struct-out call) (struct-out work) work-of native-host-queue! queue! native-host-after! posted-signals-wake work-waits?
+  run-work! next-timer reporting note-last-input! give-back-when-left-alone! (struct-out settings) settings-now in-settings current-event-wrapper
+  run-event)
+
+;; per backend: boxes of the thunks to run at the next turn, newest first, and of the timers
+;; (due-ms . thunk), with a semaphore that wakes the loop when either is added from another thread.
+;; Each box is swapped whole. A lock would be left held by a thread that is killed inside it, as a
+;; view's threads are when it leaves its window (rally #140), and the loop would wait for it for ever.
+;; ready: the thunks a turn took and had no time for, oldest first. Only the host's thread has to do with it.
+;; watchdog: told when that thread works and when it waits. settings: while the loop turns, the parameters that it was
+;; entered with; a loop inside a callback turns in them too. own?: whether the loop has a thread of its own.
+;; A thunk is kept as a job, which also has the settings of who gave it, or #f for the loop's own work. A call is a job
+;; whose giver waits for it, as if it ran there: no event, so not wrapped, and it catches what is raised itself.
+(struct job (settings thunk))
+(struct call job ())
+(struct work (queue timers wake [ready #:mutable] watchdog [settings #:mutable] [own? #:mutable]))
+(define works (box (hasheq)))
+(define (work-of b)
+  (or (hash-ref (unbox works) b #f)
+      (begin (swap! works (lambda (h) (if (hash-ref h b #f) h (hash-set h b (work (box '()) (box '()) (make-semaphore 0) '() (make-watchdog) #f #f)))))
+             (work-of b))))
+;; Puts (f v) in place of v, and gives v.
+(define (swap! bx f)
+  (define old (unbox bx))
+  (if (box-cas! bx old (f old)) old (swap! bx f)))
+
+(define (native-host-queue! b thunk) (queue! b (job (settings-now) thunk)))
+(define (queue! b j)
+  (define w (work-of b))
+  (swap! (work-queue w) (lambda (q) (cons j q)))
+  (semaphore-post (work-wake w)))
+
+(define (native-host-after! b ms thunk)
+  (define w (work-of b))
+  (define t (mcons (+ (current-inexact-milliseconds) ms) (job (settings-now) thunk)))
+  (swap! (work-timers w) (lambda (ts) (cons t ts)))
+  (semaphore-post (work-wake w))
+  (lambda () (swap! (work-timers w) (lambda (ts) (remq t ts))) (void)))
+
+;; What signal-post! does to have its signals set: it queues one look at what was posted, however many posts come
+;; before that look.
+(define (posted-signals-wake b)
+  (define asked? (box #f))
+  (define (look!) (set-box! asked? #f) (run-posted-signals!))   ; in this order: a post after the first asks again
+  (lambda () (when (box-cas! asked? #f #t) (queue! b (job #f look!)))))
+
+;; The oldest queued thunk, taken from the queue, or #f. It is taken before it runs, so that a loop inside it
+;; (native-host-wait) goes on with the next.
+(define (next-work! w)
+  (when (null? (work-ready w)) (set-work-ready! w (reverse (swap! (work-queue w) (lambda (_) '())))))
+  (define q (work-ready w))
+  (and (pair? q) (begin (set-work-ready! w (cdr q)) (car q))))
+(define (work-waits? w) (or (pair? (work-ready w)) (pair? (unbox (work-queue w)))))
+
+;; Queued thunks run in the order they were queued, those queued meanwhile too, until their share of the turn is used
+;; up. The rest wait for the next turn, which does not sleep: a window paints and hears input in between, however fast
+;; other threads queue (rally #320). One thunk always runs.
+(define work-share 8)                                                ; ms, half a frame at 60 a second
+(define (run-work! b)
+  (define w (work-of b))
+  (let drain () (when (semaphore-try-wait? (work-wake w)) (drain)))
+  (define until (+ (current-inexact-milliseconds) work-share))
+  (let loop ()
+    (define j (next-work! w))
+    (when j
+      (run-job w j)
+      (when (< (current-inexact-milliseconds) until) (loop))))
+  (define now (current-inexact-milliseconds))
+  (define (due? t) (<= (mcar t) now))
+  (define due (filter due? (swap! (work-timers w) (lambda (ts) (filter-not due? ts)))))
+  (for ([t (in-list (sort due < #:key mcar))]) (run-job w (mcdr t))))
+(define (run-job w j)
+  (if (call? j)
+      (in-settings (job-settings j) (job-thunk j))
+      (run-event w (job-settings j) (lambda () (perform (job-thunk j))))))
+
+(define (next-timer b)
+  (for/fold ([d #f]) ([t (in-list (unbox (work-timers (work-of b))))])
+    (if (or (not d) (< (mcar t) d)) (mcar t) d)))
+;; What thunk raises is reported as an error in a thread is, and goes no further.
+(define (reporting thunk) (call-with-continuation-prompt thunk))
+
+;; What a start leaves behind is collected once, a second after the first window opened and after the last input: it takes some
+;; 50 ms, which nobody should be waiting for (rally #450). Only a loop of the driver's own does: a program that turns the loop
+;; says itself what it has time for.
+(define last-input 0)
+(define (note-last-input!) (set! last-input (current-inexact-milliseconds)))
+(define given-back? #f)
+(define left-alone 1000)                                                ; ms
+(define (give-back-when-left-alone! b)
+  (define w (hash-ref (unbox works) b #f))   ; a loop of its own has one by now; none is made here, so not before the first turn
+  (when (and w (work-own? w) (not given-back?))
+    (set! given-back? #t)
+    (define opened (current-inexact-milliseconds))
+    (let look ([ms left-alone])
+      (define t (mcons (+ (current-inexact-milliseconds) ms)
+                       (job #f (lambda ()
+                                 (define left (- (+ (max opened last-input) left-alone) (current-inexact-milliseconds)))
+                                 (if (positive? left) (look left) (give-back-memory!))))))
+      (swap! (work-timers w) (lambda (ts) (cons t ts))))))
+
+;;
+;; A callback sees the parameters of the code that gave it, not those of the thread that runs the loop: a window's are those
+;; that open-window was called in; a queued thunk's, a timer's and a dialog's answer those of the call that gave them. The
+;; loop's own work has the loop's.
+;;
+;; A parameterization says which cell each parameter is in, and what a cell holds is each thread's own. The giver may be
+;; another thread than the loop's, so the settings have what its cells held as well. What a callback itself sets, without
+;; parameterize, stays set for the callbacks that have the same settings.
+
+(struct settings (parameters [cells #:mutable]))
+(define (settings-now) (settings (current-parameterization) (current-preserved-thread-cell-values)))
+(define (in-settings s thunk)
+  (define here #f)
+  (if s
+      (dynamic-wind
+       (lambda ()
+         (set! here (current-preserved-thread-cell-values))
+         (current-preserved-thread-cell-values (settings-cells s)))
+       (lambda () (call-with-parameterization (settings-parameters s) thunk))
+       (lambda ()
+         (set-settings-cells! s (current-preserved-thread-cell-values))
+         (current-preserved-thread-cell-values here)))
+      (thunk)))
+
+;; How each event, queued thunk, timer and animation tick runs: ((current-event-wrapper) thunk), with the parameter as it is
+;; in those settings. An application sets it to run them outside whatever its own code was doing when it entered the loop: a
+;; command that waits on a dialog runs the loop, and a click then is the person's, not that command's. What one raises ends a
+;; loop that a program turns, and is that program's; a loop on a thread of its own reports it and goes on.
+(define current-event-wrapper (make-parameter (lambda (thunk) (thunk)) #f 'current-event-wrapper))
+(define (run-event w s thunk)
+  (define (run) (in-settings s (lambda () ((current-event-wrapper) thunk))))
+  (if (work-own? w) (reporting run) (run)))
