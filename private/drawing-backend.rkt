@@ -16,7 +16,8 @@
 ;;   shape          runs, the width to wrap at or #f, 'ltr, 'rtl or 'auto, and the first line's indent
 ;;                  -> whether the paragraph is right to left, its layout-lines, and a handle. Runs that share one ink
 ;;                  have the ink #f, which the drawing gives. The backend sees to letting go of what the handle holds
-;;   read-picture   bytes of a file -> a picture at scale 1, or #f when they hold none
+;;   read-picture   bytes of a file, and how many pixels it may have or #f -> a picture at scale 1, its size as (cons wide high)
+;;                  when it has more, for which no room is made, or #f when they hold none
 ;;   write-picture  picture, 'png or 'jpeg -> bytes of a file
 ;;   make-frame     wide high scale transparent? kinds -> a frame. kinds: what the host can show besides pixels, the best
 ;;                  first, by the names of frame-kind. And, if there is one, an old frame that nobody will draw on or read
@@ -45,7 +46,7 @@
      [families (-> (listof string?))]
      [add-font! (-> path? string? boolean?)]
      [shape (-> (listof styled-run?) (or/c #f (>=/c 0)) (or/c 'auto 'ltr 'rtl) real? (values boolean? (listof layout-line?) any/c))]
-     [read-picture (-> bytes? (or/c #f picture?))]
+     [read-picture (-> bytes? (or/c #f count/c) (or/c #f picture? (cons/c count/c count/c)))]
      [write-picture (-> picture? (or/c 'png 'jpeg) bytes?)]
      [make-frame (->* (count/c count/c scale/c boolean? (listof symbol?)) ((or/c #f frame?)) frame?)]
      [paint (-> frame? list? (listof rect?) boolean?)]

@@ -11,9 +11,12 @@
 (define (families) (string-split (bytes->string/utf-8 (rs-families)) "\n"))
 (define (add-font! path family) (rs-font (file->bytes path) (string->bytes/utf-8 family)))
 
-(define (read-picture bs)
-  (define-values (wide high pixels) (rs-decode bs))
-  (and (positive? (bytes-length pixels)) (stored->picture wide high 1 pixels)))
+(define most-there-can-be (sub1 (expt 2 64)))
+(define (read-picture bs most)
+  (define-values (wide high pixels) (rs-decode bs (if most (min most most-there-can-be) most-there-can-be)))
+  (cond [(positive? (bytes-length pixels)) (stored->picture wide high 1 pixels)]
+        [(positive? wide) (cons wide high)]
+        [else #f]))
 (define (write-picture p format)
   (rs-encode (picture-stored p) (picture-wide p) (picture-high p) (eq? format 'jpeg)))
 

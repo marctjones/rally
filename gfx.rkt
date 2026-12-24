@@ -14,6 +14,7 @@
 ;;   groups     call-with-opacity
 ;;   text       text-layout.rkt draws it
 ;;   results    render-picture  read-picture  write-picture  write-pdf
+;;   limit      current-picture-limit
 ;;
 ;; Every drawing call is stateless: it names its own color, width and font, so no call depends on
 ;; what an earlier one left behind. The one exception is the smoothing mode. A surface starts
@@ -57,7 +58,9 @@
   [draw-image! (->* (gfx? picture? real? real?) (#:part (or/c #f (list/c real? real? dim/c dim/c)) #:size (or/c #f (cons/c dim/c dim/c))) void?)]
   [draw-image-scaled! (-> gfx? picture? real? real? dim/c dim/c void?)]
   [render-picture (->* (exact-positive-integer? exact-positive-integer? (-> gfx? any)) (#:scale size/c) picture?)]
-  [read-picture (->* ((or/c bytes? path-string? input-port?)) (#:scale size/c) (or/c #f picture?))]
+  ;; any: what #:too-large answers is the caller's own
+  [read-picture (->* ((or/c bytes? path-string? input-port?)) (#:scale size/c #:too-large (-> exact-positive-integer? exact-positive-integer? any/c)) any/c)]
+  [current-picture-limit (parameter/c (or/c #f exact-positive-integer?))]
   [write-picture (->* (picture?) ((or/c 'png 'jpeg)) bytes?)]
   [write-pdf (->* (size/c size/c) (#:title string?) #:rest (listof (-> gfx? any)) bytes?)]
   [draw-shadow! (-> gfx? shadows/c real? real? real? real? dim/c void?)]
@@ -127,12 +130,17 @@
   ((drawing-backend-paint backend) f (list-of w h scale draw) '())
   ((drawing-backend-read-frame backend) f))
 
+;; How many pixels a picture that is read may have, or #f for any number: a file of a few kilobytes can say that it has billions, and
+;; four bytes are needed for each. It holds for the clipboard and a drag too (host/native/clip-parts.rkt).
+(define current-picture-limit (make-parameter 100000000 #f 'current-picture-limit))
 ;; The picture in a file, a port or bytes, in PNG, JPEG, GIF or BMP; #f when what is there is none of these. A file that is
 ;; not there is an error, as for any other read. scale: how many of its pixels go to a logical one.
-(define (read-picture from #:scale [scale 1])
+;; too-large: gives the answer for one that is over the limit, from its width and height.
+(define (read-picture from #:scale [scale 1] #:too-large [too-large (lambda (wide high) #f)])
   (define bs (cond [(bytes? from) from] [(input-port? from) (port->bytes from #:close? #f)] [else (file->bytes from)]))
-  (define p ((drawing-backend-read-picture (current-drawing-backend)) bs))
-  (and p (picture-at-scale p scale)))
+  (define p ((drawing-backend-read-picture (current-drawing-backend)) bs (current-picture-limit)))
+  (cond [(pair? p) (too-large (car p) (cdr p))]
+        [else (and p (picture-at-scale p scale))]))
 ;; The bytes of a file that holds the picture.
 (define (write-picture p [format 'png]) ((drawing-backend-write-picture (current-drawing-backend)) p format))
 

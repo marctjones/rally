@@ -3337,7 +3337,7 @@ the steps it was made of.}
 
 @subsection{Pictures}
 @declare-exporting[rally/draw]
-@margin-note{May still change before the first stable release: @racket[write-pdf].}
+@margin-note{May still change before the first stable release: @racket[write-pdf] and @racket[current-picture-limit].}
 
 A @deftech{picture} is pixels and their size: a photograph, a thumbnail, something pasted. It cannot change, and two with the
 same pixels are @racket[equal?]. An icon is not a picture: a program names it, and it is sharp at every size.
@@ -3345,9 +3345,24 @@ same pixels are @racket[equal?]. An icon is not a picture: a program names it, a
               @defproc[(picture-size [p picture?]) (values (>/c 0) (>/c 0))]
               @defproc[(picture-scale [p picture?]) (>/c 0)])]{Its width and height in logical pixels, and how many of its
 own pixels go to one of those.}
-@defproc[(read-picture [from (or/c path-string? input-port? bytes?)] [#:scale scale (and/c real? positive?) 1])
-         (or/c #f picture?)]{The picture in a file, a port or bytes, in PNG, JPEG, GIF or BMP, or @racket[#f] when it is
-none of these.}
+@defproc[(read-picture [from (or/c path-string? input-port? bytes?)] [#:scale scale (and/c real? positive?) 1]
+                       [#:too-large too-large (-> exact-positive-integer? exact-positive-integer? any/c) (lambda (wide high) #f)])
+         any/c]{The picture in a file, a port or bytes, in PNG, JPEG, GIF or BMP, or @racket[#f] when it is
+none of these. For a picture with more pixels than @racket[current-picture-limit] the result is what @racket[too-large] gives for its width and
+height in pixels, as a person sees it: a photograph that its file says to turn is turned. Of a moving picture this is the first.
+
+@examples[#:eval ev #:label "Told apart from a file that holds no picture:"
+(define wide-one (write-picture (render-picture 300 200 void)))
+(parameterize ([current-picture-limit 10000])
+  (list (read-picture wide-one #:too-large (lambda (wide high) (format "Too large: ~a x ~a" wide high)))
+        (read-picture #"something else")))]}
+@defparam[current-picture-limit pixels (or/c #f exact-positive-integer?) #:value 100000000]{How many pixels a picture may have that Rally reads, its
+width times its height, or @racket[#f] for any number. The size is read first, and no room is made for the pixels of one that has more. A small file can say that it
+has billions, and each takes four bytes; 100 million, which are about 400 megabytes, are more than most cameras make.
+
+It holds for a picture from the clipboard or a drag as well. One that is too large is left out there as one that cannot be read
+is, and the log says so. Rally reads those later, on the interface thread, so call the parameter with the new limit before the first window opens:
+@racket[parameterize] around a request for the clipboard does not reach them on every system.}
 @defproc[(write-picture [p picture?] [format (or/c 'png 'jpeg) 'png]) bytes?]{What a file of the picture holds.}
 @defproc[(render-picture [w exact-positive-integer?] [h exact-positive-integer?] [draw (-> gfx? any)]
                          [#:scale scale (and/c real? positive?) 1]) picture?]{What @racket[draw] draws on a surface

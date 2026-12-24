@@ -32,11 +32,12 @@ chose to run.
 | The platform calls back into Rally (host callbacks) | An error or a re-entrant call inside a system callback takes the process down | Callbacks are made by one guarded form, which catches what they raise (`host/native/callback.rkt`, #117) |
 | Foreign calls | A mistake corrupts memory | They are kept to the hosts (`host/`), the drawing backend (`skia/`), a few modules under `private/`, `rally-platform/` and the Rust libraries in `native/` |
 | Between the driver and a system host | A host gives the driver a value it does not expect | The host interface is a contract (`host/native/backend.rkt`, #118) |
+| Pictures from files, the clipboard and drags | A small file that says it has billions of pixels takes all memory | The size is checked against `current-picture-limit` before room is made for the pixels (#410). The Mac's TIFFs are checked before the system converts them |
 | Kept files (settings, recovery copies) | A changed file runs code when read | They are read with Racket's reader, which by default loads no `#reader` or compiled code; a file that cannot be read is ignored |
 | Applications made with `raco rally-bundle` | A download that nobody can check | They are unsigned; the manual says how a publisher signs them. The description file is read, not run, but the program it names is compiled, which runs that program's macros |
 
 ## Known gaps
 
 - Foreign calls and the Rust libraries have had no security review.
-- Input from outside has no size limits of Rally's own.
+- Input from outside has no size limits of Rally's own, but for pictures. A picture is decoded in the program's own process.
 - Nothing is signed.

@@ -2,7 +2,7 @@
 ;; Rally's own drawing values (#364): colours, fonts, paths and pictures are immutable, equal when they say the same, and
 ;; owe nothing to racket/draw; and a name that racket/draw's objects had says what replaced it.
 (require rackunit (only-in "pixels.rkt" get-argb-pixels) file/convertible syntax/macro-testing
-         "../draw.rkt" "../editor.rkt" "../fonts.rkt" (submod "../gfx.rkt" recording) "../tools/surface.rkt")
+         "../draw.rkt" "../editor.rkt" "../fonts.rkt" (submod "../gfx.rkt" recording) (only-in "../host/native/clip-parts.rkt" picture-from) "../tools/surface.rkt")
 
 (test-case "colours: strings and numbers say the same, names in any case and with spaces"
   (check-equal? (parse-color "#1A73E8") (rgba 26 115 232))
@@ -49,6 +49,23 @@
   (check-equal? (read-picture (convert p 'png-bytes) #:scale 2) p "as a manual shows it")
   (check-true (picture? (read-picture (write-picture p 'jpeg))))
   (check-false (read-picture #"GIF?")))
+
+(test-case "a picture with more pixels than the limit is told apart from a file that holds none (#410)"
+  (define file (write-picture (render-picture 6 4 void)))
+  (define (read most [from file]) (parameterize ([current-picture-limit most]) (read-picture from #:too-large list)))
+  (check-pred picture? (read 24) "as many as it may have")
+  (check-pred picture? (read #f))
+  (check-equal? (read 23) '(6 4))
+  (check-equal? (read 23 (open-input-bytes file)) '(6 4))
+  (check-false (read 23 #"GIF?") "none is not one that is too large")
+  (check-false (parameterize ([current-picture-limit 23]) (read-picture file)) "as before, where nobody asks")
+  (check-equal? (current-picture-limit) 100000000)
+  (check-exn exn:fail:contract? (lambda () (current-picture-limit 0)))
+  ;; what every host reads the clipboard's and a drag's with
+  (parameterize ([current-picture-limit 23])
+    (check-false (picture-from file))
+    (check-false (picture-from '(50000 . 50000)) "found too large by the host"))
+  (check-pred picture? (picture-from file)))
 
 (test-case "a name that is gone says what to write instead"
   (check-exn #rx"use path, with the step" (lambda () (convert-syntax-error (path-move-to! 1 2))))

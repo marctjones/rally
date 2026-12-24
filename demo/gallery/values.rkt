@@ -128,6 +128,41 @@
 (define amounts '(1000 1000000 3000000))
 (define (words n) (cond [(>= n 1000000) (format "~a million" (quotient n 1000000))] [else (number->string n)]))
 
+;; A picture file that is read under a limit the person sets (rally #410).
+(define limits '(10000 100000 100000000))
+(define (sample-file)
+  (write-picture (render-picture 320 200 (lambda (g)
+                                           (fill-rect! g (linear-gradient '((0 . "lightskyblue") (1 . "white"))) 0 0 320 200)
+                                           (fill-rounded-rect! g "gold" 230 30 50 50 25)
+                                           (fill-rect! g "seagreen" 0 150 320 50)))))
+(define ((draw-fitted p) g w h look)
+  (define-values (wide high) (picture-size p))
+  (define by (min 1 (/ w wide) (/ h high)))
+  (draw-image-scaled! g p 0 0 (* by wide) (* by high)))
+(define (open-picture-section)
+  (define limit (signal 0))
+  (define opened (signal #f))     ; a picture, the size of one too large, 'none or, before the first, #f
+  (define (open! from)
+    (signal-set! opened (parameterize ([current-picture-limit (list-ref limits (signal-ref limit))])
+                          (or (read-picture from #:too-large cons) 'none))))
+  (section "A picture file, read under a limit that you set"
+           (row #:gap 12 #:align 'center
+                (text "At most")
+                (choice '("10,000 pixels" "100,000 pixels" "100 million pixels") #:key 'limit #:name "Limit" #:selection limit
+                        #:on-change (lambda (i) (signal-set! limit i)))
+                (button "Open the sample" #:key 'open-sample #:action (lambda () (open! (sample-file))))
+                (button "Open a file..." #:key 'open-file
+                        #:action (lambda () (choose-file #f 'open (lambda (paths) (when paths (open! (car paths))))
+                                                         #:filters '(("Pictures" ("*.png" "*.jpg" "*.jpeg" "*.gif" "*.bmp")))))))
+           (text (signal-map (lambda (p)
+                               (cond [(picture? p) (define-values (wide high) (picture-size p)) (format "Opened: ~a x ~a pixels" wide high)]
+                                     [(pair? p) (format "Too large: it has ~a x ~a pixels" (car p) (cdr p))]
+                                     [p "This file holds no picture"]
+                                     [else "The sample has 320 x 200 pixels, which is 64,000"]))
+                             opened)
+                 #:key 'opened-text)
+           (signal-view opened #:key 'opened (lambda (p) (if (picture? p) (canvas (draw-fitted p) #:name "The picture opened" #:width 160 #:height 100) (column))))))
+
 (define (pictures-view)
   (define numbers (signal '(3 7 4 9 6)))
   (define names (signal '("Ada" "Grace" "Alan")))
@@ -146,6 +181,7 @@
                     ;; a new procedure for new numbers, so it is drawn again
                     (canvas (signal-map (lambda (_) (draw-bars numbers)) numbers) #:key 'bars #:name "Five bars" #:width 240 #:height 90)
                     (button "Other numbers" #:key 'other #:action (lambda () (signal-update! numbers (lambda (l) (append (cdr l) (list (add1 (modulo (* 7 (car l)) 11))))))))))
+      (open-picture-section)
       (section "Rows that come and go, each with what was typed in it"
                (keyed-view names #:key values #:gap 4
                            (lambda (n) (row #:gap 8 #:align 'center #:key n
@@ -163,7 +199,7 @@
 
 (define (primes el) (map (lambda (t) (property t 'text)) (filter text? (element-descendants (part el 'primes)))))
 (define pictures
-  (page 'pictures "Pictures and tasks" #:icon 'eye #:about "Icons, a drawing of the application's own, rows made from a list, and work on a thread of its own."
+  (page 'pictures "Pictures and tasks" #:icon 'eye #:about "Icons, a drawing of the application's own, a picture file under a limit, rows made from a list, and work on a thread of its own."
         #:view pictures-view
         #:exercise (exercise "Draw the bars for other numbers" (lambda (el r) (root-focus! r (part el 'other)) (lambda (i) (press! r 'enter))))
         #:checks
@@ -173,6 +209,15 @@
                   (define before (pixels hl))
                   (click! hl (part el 'other))
                   (expect "another picture" (equal? before (pixels hl)) #f)))
+         (check "a picture over the limit is not opened, and one under it is"
+                (lambda (hl el)
+                  (click! hl (part el 'open-sample))
+                  (expect "too large" (said el 'opened-text) "Too large: it has 320 x 200 pixels")
+                  (expect "nothing shown" (canvas? (signal-view-child (part el 'opened))) #f)
+                  (focus-on! hl (part el 'limit)) (headless-key! hl 'down)
+                  (click! hl (part el 'open-sample))
+                  (expect "opened" (said el 'opened-text) "Opened: 320 x 200 pixels")
+                  (expect "shown" (canvas? (signal-view-child (part el 'opened))) #t)))
          (check "a row that stays keeps what was typed in it when others come and go"
                 (lambda (hl el)
                   (define grace (part el "Grace"))

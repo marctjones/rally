@@ -62,7 +62,7 @@
   (define id
     (rs-shape (string->bytes/utf-8 (apply string-append (map styled-run-text runs)))
               (list->f64vector (append-map run-words runs names)) (length runs) (apply bytes-append names)
-              (if width (real->double-flonum width) -1.0) (real->double-flonum indent) (case direction [(ltr) 0] [(rtl) 1] [else -1]) out))
+              (if width (real->double-flonum width) -1.0) (real->double-flonum indent) (case direction [(ltr) 0] [(rtl) 1] [else -1]) #f out))
   (define handle (keep id))
   (define (whole v i) (inexact->exact (f64vector-ref v i)))
   (define n (whole out 0))

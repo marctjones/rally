@@ -1,5 +1,8 @@
 # From 0.10 to 0.11
 
+- A picture with more than 100 million pixels is not read (#410): `read-picture` gives `#f` for it, and one from the clipboard or a drag is left out. To
+  open larger ones, `(current-picture-limit #f)` or a number of your own; `#:too-large` of `read-picture` tells such a picture from a file that is none.
+- `current-picture-limit` is a new name of `rally/draw`.
 - `line-look` has five more fields, `align`, `space-before`, `space-after`, `indent-start` and `indent-end` (#405, #363). A program that makes one itself, or matches on it,
   adds them; `line-decoration` takes them as keywords and needs no change.
 - `text-view-state` has one more field, `corners` (#363). A program that makes one itself, or matches on it, adds it.

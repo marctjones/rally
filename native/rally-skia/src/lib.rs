@@ -44,7 +44,7 @@ unsafe fn many<'a, T>(p: *const T, n: usize) -> &'a [T] { if n == 0 || p.is_null
 /// The number of this interface. It goes up when a function here takes or answers something else, so that a caller made for
 /// another one can tell.
 #[no_mangle]
-pub extern "C" fn rs_interface() -> c_int { 3 }
+pub extern "C" fn rs_interface() -> c_int { 4 }
 /// Why this thread's last call that could not do its work could not: the bytes are kept until the next such call. -> their count
 #[no_mangle]
 pub unsafe extern "C" fn rs_error(out: *mut *const u8) -> usize { ERROR.with(|e| { let e = e.borrow(); *out = e.as_ptr(); e.len() }) }
@@ -59,14 +59,15 @@ pub unsafe extern "C" fn rs_font(bytes: *const u8, len: usize, family: *const u8
 #[no_mangle]
 pub unsafe extern "C" fn rs_families(out: *mut *const u8) -> usize { with(0, |s| Ok(keep(s.fonts.names().join("\n").into_bytes(), out))) }
 /// Shapes a paragraph (text.rs says what the words are), wrapped at a width, or not with one below 0. indent: how far its first
-/// line is set in, or, below 0, its other lines. -> its id, or 0
+/// line is set in, or, below 0, its other lines. justify: 1 to widen the spaces of the lines that wrap, so that they fill the width.
+/// -> its id, or 0
 #[no_mangle]
 pub unsafe extern "C" fn rs_shape(bytes: *const u8, len: usize, runs: *const f64, nruns: usize, families: *const u8, families_len: usize,
-                                  width: f64, indent: f64, direction: c_int, out: *mut f64, room: usize) -> u32 {
+                                  width: f64, indent: f64, direction: c_int, justify: c_int, out: *mut f64, room: usize) -> u32 {
     let (bytes, runs, families) = (many(bytes, len), many(runs, nruns.saturating_mul(text::RUN)), many(families, families_len));
     let out = slice::from_raw_parts_mut(out, room);
     with(0, |s| {
-        let t = text::Shaped::new(&s.fonts, bytes, runs, families, width, indent, direction)?;
+        let t = text::Shaped::new(&s.fonts, bytes, runs, families, width, indent, direction, justify != 0)?;
         t.tell_lines(out);
         let id = s.id();
         s.texts.insert(id, t);
@@ -101,18 +102,24 @@ pub unsafe extern "C" fn rs_image(px: *const u8, w: c_int, h: c_int, stride: usi
         Ok(id)
     })
 }
-/// A picture in a file's bytes. size: gets its width and height; out: its pixels, premultiplied BGRA, 4 bytes for each and
-/// none between rows, kept as rs_pdf's are. -> the count of those bytes, or 0
+/// A picture in a file's bytes. most: how many pixels it may have, looked at before there is room made for any. size: gets its
+/// width and height; out: its pixels, premultiplied BGRA, 4 bytes for each and none between rows, kept as rs_pdf's are.
+/// -> the count of those bytes, or 0. Then size is that of a picture with more pixels than `most`, or 0 and 0 for one that cannot be read
 #[no_mangle]
-pub unsafe extern "C" fn rs_decode(bytes: *const u8, len: usize, size: *mut c_int, out: *mut *const u8) -> usize {
-    let bytes = many(bytes, len);
+pub unsafe extern "C" fn rs_decode(bytes: *const u8, len: usize, most: u64, size: *mut c_int, out: *mut *const u8) -> usize {
+    let (bytes, size) = (many(bytes, len), slice::from_raw_parts_mut(size, 2));
+    size.fill(0);
     with(0, |_| {
         let im = Image::from_encoded(Data::new_copy(bytes)).ok_or("not a picture Skia reads")?;
-        let (w, h) = (im.width(), im.height());
+        let (w, h) = (im.width(), im.height());     // from the file's header: Skia reads the pixels when they are asked for
+        if w as u64 * h as u64 > most {
+            size.copy_from_slice(&[w, h]);
+            return Err(format!("a picture of {w} x {h} has more than {most} pixels"))
+        }
         let row = 4 * w as usize;
         let mut px = vec![0u8; row * h as usize];
         if !im.read_pixels(&info(w, h), &mut px, row, (0, 0), skia_safe::image::CachingHint::Disallow) { return Err("the picture is damaged".into()) }
-        slice::from_raw_parts_mut(size, 2).copy_from_slice(&[w, h]);
+        size.copy_from_slice(&[w, h]);
         Ok(keep(px, out))
     })
 }
