@@ -41,12 +41,14 @@
                rally/private/mechanisms/grid-source rally/private/elements/grid-view rally/private/controls/data-grid rally/private/elements/text-field
                rally/private/elements/text-view rally/private/tree/text-decoration rally/private/drawing/text-style rally/private/mechanisms/text-view-state rally/private/mechanisms/text-flow rally/private/base/text-lib rally-text/rich-text
                rally/private/mechanisms/menu-bar rally/private/elements/menu-strip
-                     rally/private/mechanisms/dock-layout rally/private/elements/dock))
+                     rally/private/mechanisms/dock-layout rally/private/elements/dock
+                     (only-in rally/private/entry/with-menus make-headless make-root)))   ; those that have menus
 @; Its own evaluator: rally/private/description/describe's item and the names of the other examples stay apart.
 @(define data-ev (make-base-eval))
 @(data-ev '(require racket/place racket/match racket/list rally/private/tree/signal rally/private/tree/action rally/private/tree/invoker rally/element rally/private/elements/signal-view
                     rally/private/host/headless rally/private/theme/default
-                    rally/private/description/describe rally/private/description/description-view rally/private/description/place-view))
+                    rally/private/description/describe rally/private/description/description-view rally/private/description/place-view
+                    (only-in rally/private/entry/with-menus make-headless make-root)))
 @; Its own evaluator too, and environment: the host is chosen from RALLY_HOST the first time it is used.
 @(define win-ev (make-base-eval))
 @(win-ev '(begin (current-environment-variables (environment-variables-copy (current-environment-variables)))
@@ -56,12 +58,12 @@
 @; rally/test's names are plain words: find, click!.
 @(define test-ev (make-base-eval))
 @(test-ev '(require rally/test rally/private/tree/signal rally/private/mechanisms/layout rally/private/elements/text rally/private/controls/simple rally/private/elements/text-field rally/private/theme/default
-                    rally/private/host/headless))
+                    rally/private/host/headless (only-in rally/private/entry/with-menus make-headless make-root)))
 @; The driver and the test backend, which need no window system.
 @(define drag-ev (make-base-eval))
-@(drag-ev '(require rally/test rally/private/tree/drag rally/private/tree/signal rally/private/mechanisms/layout rally/private/elements/text rally/private/elements/button rally/private/host/headless))
+@(drag-ev '(require rally/test rally/private/tree/drag rally/private/tree/signal rally/private/mechanisms/layout rally/private/elements/text rally/private/elements/button rally/private/host/headless (only-in rally/private/entry/with-menus make-headless make-root)))
 @(define live-ev (make-base-eval))
-@(live-ev '(require racket/file rally/private/runtime/reload rally/private/tree/signal rally/private/runtime/root rally/element rally/private/elements/text rally/private/host/headless rally/private/theme/default))
+@(live-ev '(require racket/file rally/private/runtime/reload rally/private/tree/signal rally/private/runtime/root rally/element rally/private/elements/text rally/private/host/headless rally/private/theme/default (only-in rally/private/entry/with-menus make-headless make-root)))
 @; A logger of its own: the example of a callback that raises logs an error, which would otherwise print while the package installs.
 @(define host-ev (parameterize ([current-logger (make-logger)]) (make-base-eval)))
 @(host-ev '(require rally/private/base/geom rally/private/mechanisms/layout rally/private/elements/button rally/private/elements/text rally/private/theme/default rally/private/runtime/root rally/private/tree/signal
