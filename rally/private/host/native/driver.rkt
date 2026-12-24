@@ -148,7 +148,7 @@
 
 ;; handle -> native-window, for the windows open in this process. Replaced whole, by the interface thread; any may read it.
 (define windows (hasheq))
-(define started (make-hasheq))   ; backend -> #t once started
+(define started (hasheq))   ; backend, once started -> what has it set the signals that were posted. Replaced whole, as windows is
 
 ;; What the desktop says of looks: backend -> a signal of it, so what is computed from it follows its changes.
 ;; Asking starts no window system; what is known without one is the answer until the first window starts it.
@@ -160,11 +160,12 @@
   (unless (hash-ref started b #f)
     (void (current-drawing-backend))     ; raises, with the reason, where nothing can be drawn
     ((backend-start! b))
-    (hash-set! started b #t)
-    (signal-set! (look-signal b) ((backend-appearance b)))
-    ;; a signal written from another thread (signal-post!) is set here, on the host's thread
+    ;; a signal written from another thread (signal-post!) is set here, on the host's thread. Of several hosts, as tests have
+    ;; them, each is woken, since any may be the one whose loop is waited for
     (define wake (posted-signals-wake b))
-    (set-signal-wake! wake)
+    (set! started (hash-set started b wake))
+    (signal-set! (look-signal b) ((backend-appearance b)))
+    (set-signal-wake! (lambda () (for ([wake (in-hash-values started)]) (wake))))
     ;; and one posted before there was a loop to wake asks for its look now (rally #473)
     (when (sync/timeout 0 signals-posted-evt) (wake))
     ;; what elements copy and paste is the system's clipboard
