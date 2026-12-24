@@ -113,7 +113,7 @@
   (retain event)
   (call-on-pump!
    (lambda ()
-     (guarded (end-session! w 0)
+     (guarded (begin (eprintf "DIAG the start failed\n") (end-session! w 0))
        (define-values (x y) (event-point (window-ns-view w) event))
        (begin-session! (window-ns-view w) event items picture (+ x 12) (+ y 12)))
      (release event))
@@ -334,7 +334,11 @@
   [-a #:while-waiting _NSUInteger (draggingSession: [_id s] sourceOperationMaskForDraggingContext: [_NSInteger context])
       (guarded 0 (actions->mask (or session '())))]
   [-a #:while-waiting _void (draggingSession: [_id s] endedAtPoint: [_NSPoint p] operation: [_NSUInteger operation])
-      (guarded (void) (when session (end-session! (window-of-view self) operation)))]
+      (guarded (void)
+        (let ([c (tell app currentEvent)])
+          (eprintf "DIAG endedAtPoint ~a,~a operation ~a; current event ~a\n" (NSPoint-x p) (NSPoint-y p) operation
+                   (and c (list 'type (tell #:type _NSUInteger c type) 'time (tell #:type _double c timestamp) 'now (/ (current-inexact-monotonic-milliseconds) 1000.0)))))
+        (when session (end-session! (window-of-view self) operation)))]
   [-a #:while-waiting _void (rallyFrame: [_id link])
       (guarded (void)
         (tellv link setPaused: #:type _BOOL #t)     ; the clock starts it again when a frame was wanted

@@ -50,33 +50,9 @@ jobs:
       - name: Test suite
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 40
-        run: raco test -j 3 --timeout 300 tests rally-text/tests 2>&1 | tee logs/suite.txt
-      # its test of passwords writes to the default keychain (#114)
-      - name: rally-platform
-        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
-        timeout-minutes: 10
         run: |
-          security create-keychain -p ci rally-ci.keychain
-          security default-keychain -s rally-ci.keychain
-          security unlock-keychain -p ci rally-ci.keychain
-          security set-keychain-settings rally-ci.keychain
-          raco test -j 2 --timeout 120 rally-platform/rally/platform 2>&1 | tee logs/platform.txt
-      - name: A bundled program, its disk image and the files it is given
-        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
-        timeout-minutes: 10
-        run: raco test tests/macos/bundle-checks.rkt 2>&1 | tee logs/bundle.txt
-      - name: Pictures of the demos
-        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
-        timeout-minutes: 10
-        run: |
-          for demo in demo/{gallery,editor}.rkt demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
-            echo "$demo"
-            racket "$demo" & program=$!
-            sleep 8
-            screencapture -x "pictures/$(basename "$demo" .rkt).png"
-            kill $program || echo "it had ended"
-            wait $program || true
-          done 2>&1 | tee logs/demos.txt
+          export RALLY_HOST=cocoa RALLY_NO_ACTIVATE=1
+          for i in 1 2 3 4 5 6; do echo "== $i"; raco test -y tests/macos/cocoa-host-checks.rkt; done 2>&1 | tee logs/suite.txt
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

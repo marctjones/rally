@@ -1072,6 +1072,35 @@
 
 ;; AppKit runs a drag from inside its wait for events. The session is begun as the backend does, only with no button
 ;; held; it ends with the mouse-up posted here.
+;; DIAGNOSIS ONLY, never merged: what ends a dragging session that nobody releases?
+(define (try-session! name moves? release-at)
+  (define-values (w2 h2) (drag-window "Rally session" void))
+  (define win2 (nswin-of h2))
+  (define e (tell NSEvent mouseEventWithType: #:type _NSUInteger 6 location: #:type _NSPoint (make-NSPoint 100.0 60.0)
+                  modifierFlags: #:type _NSUInteger 0 timestamp: #:type _double (/ (current-inexact-monotonic-milliseconds) 1000.0)
+                  windowNumber: #:type _NSInteger (tell #:type _NSInteger win2 windowNumber) context: #f
+                  eventNumber: #:type _NSInteger 0 clickCount: #:type _NSInteger 1 pressure: #:type _float 1.0))
+  (define-values (ticks turns released posted over?) (values 0 0 #f 0 #f))
+  (define session? (from "backend.rkt" 'session?))
+  (define began (current-inexact-monotonic-milliseconds))
+  (define (now) (exact-round (- (current-inexact-monotonic-milliseconds) began)))
+  (define (tick!) (when (session?) (set! ticks (add1 ticks))) (unless over? (call-after 10 tick!)))
+  (define other (thread (lambda () (let loop () (sleep 0.01) (when (session?) (set! turns (add1 turns))) (loop)))))
+  (tick!)
+  ((from "backend.rkt" 'start-session!) h2 e (drag-data #:text "a") '(copy move) (image-picture (make-image 40 20 #:scale 2)))
+  (define (step! i)
+    (unless over?
+      (cond [(> (now) release-at) (set! released (now)) (post-mouse! win2 2 100 40)]
+            [else (when moves? (set! posted (add1 posted)) (post-mouse! win2 6 100 (- 60 (modulo i 20))))
+                  (call-after 20 (lambda () (step! (add1 i))))])))
+  (call-after 100 (lambda () (step! 0)))
+  (step-until (lambda () (not (session?))) (+ release-at 5000))
+  (eprintf "DIAG ~a: ended ~a at ~a ms, release posted at ~a, moves ~a, ticks ~a, turns ~a, buttons ~a\n"
+           name (not (session?)) (now) released posted ticks turns (tell #:type _NSUInteger NSEvent pressedMouseButtons))
+  (set! over? #t) (kill-thread other)
+  (window-close! w2) (settle))
+(for ([_ 6]) (try-session! "moves, release at 3000" #t 3000))
+(for ([_ 6]) (try-session! "no moves, release at 3000" #f 3000))
 (test-case "while AppKit has a drag, timers and threads run, and the driver hears of its end"
   (define-values (w2 h2) (drag-window "Rally session" void))
   (define win2 (nswin-of h2))
@@ -1097,6 +1126,7 @@
   (set! over? #t)
   (kill-thread other)
   (check-false (session?) "it ended")
+  (eprintf "DIAG the check itself: ~a ms, ticks ~a, turns ~a\n" lasted ticks turns)
   (when turns?
     (check-true (> ticks 15) (format "~a timers during the drag, of ~a ms" ticks lasted))
     (check-true (> turns 15) (format "~a turns of another thread, in ~a ms" turns lasted)))
