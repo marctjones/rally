@@ -67,6 +67,26 @@
   (headless-key! hl 'enter)
   (check-equal? (doc-string el) (string-append words "price\n")))
 
+(test-case "a list that is behind what was typed puts in only a choice that goes on from it"
+  ;; the source answers for "pr" and then no more, as one does that is slower than the person
+  (define (typed-on more key)
+    (define never (make-semaphore 0))
+    (define (source d pos) (if (= pos (+ 2 (string-length words))) (word-completions d pos) (semaphore-wait never)))
+    (define el (text-view (text-document words) #:completions source))
+    (define hl (show el))
+    (at-end! hl el)
+    (type! hl "pr")
+    (wait-until hl (lambda () (open? el)))
+    (type! hl more)
+    (check-true (open? el) "the list is still there")
+    (headless-key! hl key)
+    (check-false (open? el))
+    (substring (doc-string el) (string-length words)))
+  (check-equal? (typed-on "ay" 'enter) "pray\n")
+  (check-equal? (typed-on "ice" 'enter) "price\n" "all of the choice is typed")
+  (check-equal? (typed-on "i" 'enter) "price")
+  (check-equal? (typed-on "i" 'tab) "price"))
+
 (test-case "Escape, moving the caret, losing the focus and a program's edit each close it"
   (define el (view)) (define hl (show el))
   (define (open!) (at-end! hl el) (type! hl "pr") (wait-until hl (lambda () (open? el))))
