@@ -13,6 +13,7 @@ On `develop`, for the next version.
   empty file. A copy of unsaved work that does not say whose it is, is offered as an untitled document, where it was deleted after a day (#442).
 - `rally/platform/recovery` keeps and finds copies of unsaved work in a program with no window, as many as it wants, and `rally/platform/disk` writes
   files that are whole after a power cut (#415, #442).
+- A grid's cell can be edited from another text than the one it shows: `#:cell-edit-text` of `grid-source` and `items-grid-source` (#481).
 - `rally/text` has the decorations, which only `rally/editor` had, and edits of a plain string: `edit`, `normalize-edits`, `apply-edits` and
   `map-position` (#475).
 - Word completion in a long text (`word-completions`) no longer copies the whole text after each letter, which had the garbage collector stop

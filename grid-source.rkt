@@ -9,6 +9,8 @@
 ;; rows come and go, so a source has no keys and tells no finer change (rally #110).
 ;;
 ;;   (grid-source #:rows (-> n) #:columns (-> n) #:cell (row col -> string)
+;;                #:cell-edit-text (row col -> string) what a cell is edited from, where that is not the text it shows, as a
+;;                                                     date shown long and typed short; default #:cell
 ;;                #:column-label (col -> string)       default A, B, ... Z, AA, AB, ... (column-letters)
 ;;                #:row-label (row -> string)          default 1, 2, 3, ...
 ;;                #:cell-kind (row col -> kind)        'plain, 'header (a header row's cell, drawn in a
@@ -62,7 +64,8 @@
  (struct-out grid-range) (struct-out grid-selection) (struct-out cell-edit)
  (contract-out
   [grid-source (->* (#:rows (-> index/c) #:columns (-> index/c) #:cell (-> index/c index/c string?))
-                    (#:column-label (-> index/c string?) #:row-label (-> index/c string?)
+                    (#:cell-edit-text (or/c #f (-> index/c index/c string?))
+                     #:column-label (-> index/c string?) #:row-label (-> index/c string?)
                      #:cell-kind (-> index/c index/c kind/c) #:align (-> index/c index/c align/c)
                      #:editable? (-> index/c index/c any/c) #:presents (-> index/c index/c any/c)
                      #:cell-style (or/c #f (-> index/c index/c (or/c #f cell-style?)))
@@ -71,7 +74,8 @@
                      #:revision (or/c #f signal?))
                     grid-source?)]
   [items-grid-source (->* (items? #:columns (or/c index/c (-> index/c)) #:cell (-> any/c index/c string?))
-                          (#:column-label (-> index/c string?) #:row-label (-> index/c string?)
+                          (#:cell-edit-text (or/c #f (-> any/c index/c string?))
+                           #:column-label (-> index/c string?) #:row-label (-> index/c string?)
                            #:cell-kind (-> any/c index/c kind/c) #:align (-> any/c index/c align/c)
                            #:editable? (-> any/c index/c any/c) #:presents (-> any/c index/c any/c)
                            #:cell-style (or/c #f (-> any/c index/c (or/c #f cell-style?)))
@@ -83,6 +87,7 @@
   [grid-source-rows (-> grid-source? index/c)]
   [grid-source-columns (-> grid-source? index/c)]
   [grid-source-cell (-> grid-source? index/c index/c string?)]
+  [grid-source-cell-edit-text (-> grid-source? index/c index/c string?)]
   [grid-source-column-label (-> grid-source? index/c string?)]
   [grid-source-row-label (-> grid-source? index/c string?)]
   [grid-source-cell-kind (-> grid-source? index/c index/c kind/c)]
@@ -116,7 +121,7 @@
 
 ;; ---- sources --------------------------------------------------------------------------------------
 
-(struct grid-source (rows* columns* cell* column-label* row-label* kind* align* editable* presents* revision style* merges* loading*)
+(struct grid-source (rows* columns* cell* column-label* row-label* kind* align* editable* presents* revision style* merges* loading* edit-text*)
   #:name grid-source-struct #:constructor-name grid-source*)
 
 ;; A, B, ... Z, AA, AB, ... as a spreadsheet names its columns.
@@ -125,17 +130,17 @@
     (define acc* (cons (integer->char (+ 65 (remainder n 26))) acc))
     (if (< n 26) (list->string acc*) (loop (sub1 (quotient n 26)) acc*))))
 
-(define (grid-source #:rows rows #:columns columns #:cell cell
+(define (grid-source #:rows rows #:columns columns #:cell cell #:cell-edit-text [edit-text #f]
                      #:column-label [column-label column-letters]
                      #:row-label [row-label (lambda (r) (number->string (add1 r)))]
                      #:cell-kind [kind (const 'plain)] #:align [align (const 'start)]
                      #:editable? [editable? (const #t)] #:presents [presents (const #f)]
                      #:cell-style [style #f] #:merges [merges #f] #:loading? [loading? #f] #:revision [revision #f])
-  (grid-source* rows columns cell column-label row-label kind align editable? presents revision style merges loading?))
+  (grid-source* rows columns cell column-label row-label kind align editable? presents revision style merges loading? edit-text))
 
 ;; Rows that are items: what a list reads (items.rkt), under a grid. The selection stays at its indexes when the
 ;; items are sorted or filtered, as in any grid.
-(define (items-grid-source xs #:columns columns #:cell cell
+(define (items-grid-source xs #:columns columns #:cell cell #:cell-edit-text [edit-text #f]
                            #:column-label [column-label column-letters]
                            #:row-label [row-label (lambda (r) (number->string (add1 r)))]
                            #:cell-kind [kind (const 'plain)] #:align [align (const 'start)]
@@ -143,13 +148,14 @@
                            #:cell-style [style #f] #:merges [merges #f])
   (define ((of-item f) r c) (f (items-ref xs r) c))
   (grid-source #:rows (lambda () (items-count xs)) #:columns (if (procedure? columns) columns (lambda () columns))
-               #:cell (of-item cell) #:column-label column-label #:row-label row-label
+               #:cell (of-item cell) #:cell-edit-text (and edit-text (of-item edit-text)) #:column-label column-label #:row-label row-label
                #:cell-kind (of-item kind) #:align (of-item align) #:editable? (of-item editable?)
                #:presents (of-item presents) #:cell-style (and style (of-item style)) #:merges merges #:revision (items-revision xs)))
 
 (define (grid-source-rows s) ((grid-source-rows* s)))
 (define (grid-source-columns s) ((grid-source-columns* s)))
 (define (grid-source-cell s r c) ((grid-source-cell* s) r c))
+(define (grid-source-cell-edit-text s r c) ((or (grid-source-edit-text* s) (grid-source-cell* s)) r c))
 (define (grid-source-column-label s c) ((grid-source-column-label* s) c))
 (define (grid-source-row-label s r) ((grid-source-row-label* s) r))
 (define (grid-source-cell-kind s r c) ((grid-source-kind* s) r c))

@@ -234,7 +234,7 @@
   ("controls/menu.rkt" "^menu-(item|entries$|highlight|activate|open-submenu|close-submenu|show-mnemonics|button$)" internal)
   ;; the button over a crowded strip, for tests; what a data grid's bar asks of its grid
   ("elements/dock.rkt" "^dock-more-buttons$" internal)
-  ("elements/grid-view.rkt" "^grid-view-(text-at|row-label|takes-text[?])$" internal)
+  ("elements/grid-view.rkt" "^grid-view-(text-at|edit-text-at|row-label|takes-text[?])$" internal)
   ;; the menu bar: what a host reads of it, and the command it makes of an action
   ("menu-bar.rkt" "^(assign-mnemonics|bar-items-commands|bar-items-flat|action->command|shortcut-key$|shortcut-mods$|menu-bar-command-for|menu-command|menu-label-|menu-bar-commands|menu-bar-ready)" internal)
   ;; an application gives an action, a key, a transition or a drag; who makes a control reads them

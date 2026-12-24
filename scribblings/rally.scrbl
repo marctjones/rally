@@ -1494,7 +1494,7 @@ cell typing would edit, as @racket[(cons row column)].}
 @defproc[(grid-view-editing? [g grid-view?]) boolean?]{}
 @defproc[(grid-view-draft [g grid-view?]) (or/c #f string?)]{The cell editor's text, while editing.}
 @defproc[(grid-view-begin-edit! [g grid-view?] [text (or/c #f string?) #f]) boolean?]{Edits the active
-cell, starting from @racket[text] or the cell's own; @racket[#f] when it cannot be edited.}
+cell, starting from @racket[text] or, without it, from the cell's own (@racket[grid-source-cell-edit-text]); @racket[#f] when it cannot be edited.}
 @defproc[(grid-view-set-draft! [g grid-view?] [text string?]) boolean?]{Sets the editor's text,
 starting an edit if there is none: how a cell bar types into the cell.}
 @defproc[(grid-view-commit! [g grid-view?] [#:all? all? boolean? #f]) void?]{Ends the edit and
@@ -1631,6 +1631,7 @@ follows its record, are a @racket[list-view]'s with @racket[#:columns].
 @defproc[(grid-source [#:rows rows (-> exact-nonnegative-integer?)]
                       [#:columns columns (-> exact-nonnegative-integer?)]
                       [#:cell cell (-> exact-nonnegative-integer? exact-nonnegative-integer? string?)]
+                      [#:cell-edit-text cell-edit-text (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? string?)) #f]
                       [#:column-label column-label (-> exact-nonnegative-integer? string?) column-letters]
                       [#:row-label row-label (-> exact-nonnegative-integer? string?) (lambda (r) (number->string (add1 r)))]
                       [#:cell-kind cell-kind (-> exact-nonnegative-integer? exact-nonnegative-integer? (or/c 'plain 'header 'row-header 'section)) (const 'plain)]
@@ -1643,7 +1644,9 @@ follows its record, are a @racket[list-view]'s with @racket[#:columns].
                       [#:revision revision (or/c #f signal?) #f])
          grid-source?]{A cell's kind is @racket['plain], @racket['header] (drawn in a medium weight),
 @racket['row-header] (shaded) or @racket['section] (a band). @racket[revision] is @racket[#f] for data
-that never changes. What @racket[cell-style] and @racket[merges] say is in @secref["grid-cells"].
+that never changes. An edit of a cell starts from the text it shows, or from what @racket[cell-edit-text] gives: a date shown long and typed
+short, a number shown rounded and edited in full. The bar of a @racket[data-grid] shows that text too. What an edit puts in the cell is the
+program's to read. What @racket[cell-style] and @racket[merges] say is in @secref["grid-cells"].
 @racket[loading?] says that a cell's text is still to come, which assistive technology is told; what is shown meanwhile is what @racket[cell] gives.
 @examples[#:eval ev
 (define sales (make-hash '(((0 . 0) . "12"))))
@@ -1658,6 +1661,7 @@ that never changes. What @racket[cell-style] and @racket[merges] say is in @secr
 @defproc[(items-grid-source [items items?]
                             [#:columns columns (or/c exact-nonnegative-integer? (-> exact-nonnegative-integer?))]
                             [#:cell cell (-> any/c exact-nonnegative-integer? string?)]
+                            [#:cell-edit-text cell-edit-text (or/c #f (-> any/c exact-nonnegative-integer? string?)) #f]
                             [#:column-label column-label (-> exact-nonnegative-integer? string?) column-letters]
                             [#:row-label row-label (-> exact-nonnegative-integer? string?) (lambda (r) (number->string (add1 r)))]
                             [#:cell-kind cell-kind (-> any/c exact-nonnegative-integer? (or/c 'plain 'header 'row-header 'section)) (const 'plain)]
@@ -1688,6 +1692,8 @@ source's data did, or @racket[#f].}
 @defproc[(grid-source-rows [s grid-source?]) exact-nonnegative-integer?]{}
 @defproc[(grid-source-columns [s grid-source?]) exact-nonnegative-integer?]{}
 @defproc[(grid-source-cell [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) string?]{}
+@defproc[(grid-source-cell-edit-text [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) string?]{What an edit
+of the cell starts from: the text it shows, unless the source says another.}
 @defproc[(grid-source-column-label [s grid-source?] [column exact-nonnegative-integer?]) string?]{}
 @defproc[(grid-source-row-label [s grid-source?] [row exact-nonnegative-integer?]) string?]{}
 @defproc[(grid-source-cell-kind [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) (or/c 'plain 'header 'row-header 'section)]{}
