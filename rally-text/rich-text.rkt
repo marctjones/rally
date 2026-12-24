@@ -10,8 +10,8 @@
 ;;   the clipboard      rich-text-slice, table-cells-text, text->table, fit-styled-text, styled-text->string (table-text.rkt)
 ;;   an editor state    rich-text-extension and rich-text-transaction, which only carry these over
 ;;
-;; Not part of main.rkt, whose names all go on to the public module for editors: these are new and may still change. A module
-;; requires this file by its path, as it does edits.rkt.
+;; Not part of main.rkt: these names are new and may still change, and three of them are only for a view. A program has the
+;; others from rally/text or rally/editor (tools/surface.rktd, rally #413); Rally's own modules from private/rich-text.rkt.
 (require racket/contract/base
          "rope.rkt" "changes.rkt" "markers.rkt" "properties.rkt" "document-changes.rkt" "state.rkt" "styled-text.rkt"
          "paragraphs.rkt" "tables.rkt" "table-changes.rkt" "table-text.rkt")

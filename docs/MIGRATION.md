@@ -5,6 +5,10 @@
 - `text-view-state` has one more field, `corners` (#363). A program that makes one itself, or matches on it, adds it.
 - `styled-text-plain?` is `#f` for a text with a paragraph's attributes or a table's properties, which HTML and RTF now say (#363).
 - `view-context` has one more field, `typed` (#363). A program that matches on it adds it.
+- `rally/text` is new (#413): the text model for a program with no window. A program that required `rally/rally-text/main` by its path requires this.
+- `rally/editor` has the names of rich text (#363, #413), such as `rich-text`, `text-table-at`, `insert-table` and `rich-text-extension`. A module that defines
+  one of its own is not affected; one that requires it from elsewhere too leaves out one of them.
+- The functions of a history (`history-record`, `history-undo` and the others) check what they are given, and an error names the caller (#413).
 - In a table's cell a text view uses Tab and Shift-Tab; elsewhere they leave it, as before. A keymap of a program's own that binds Tab keeps its own.
 - A line's prefix, and an indent that all its rows share, stand on the right in a wrapped line that is read from the right (#418).
 - A grid's scroll bar counts rows, as a list's does (#105). With rows of one height, as all were, it goes to the same places. An `#:on-edit` over a source

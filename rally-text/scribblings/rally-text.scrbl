@@ -37,7 +37,9 @@ may change when the repository splits into packages.
 @section{A short tour}
 @defmodule[rally/rally-text/main]
 
-An application that uses Rally gets every name of this manual from @racketidfont{rally/editor}, with the text view.
+An application that uses Rally gets the names of this manual from @racketidfont{rally/editor}, with the text view, and a program with no
+window from @racketidfont{rally/text}, which leaves out the decorations. Only @racket[text->table], @racket[fit-styled-text] and
+@racket[styled-text-table?], which are the view's own, and the module of @secref["edits"] are in neither.
 
 An @tech{editor state} holds a text, a selection and whatever the extensions it was made with keep.
 Nothing changes a state: you describe a change as a @tech{transaction} and dispatch it, which gives
@@ -1065,8 +1067,8 @@ work there as they do elsewhere.
 
 Everything here is a function of a rich text, and a change is a value: it is applied with @racket[change-apply], and joined
 and undone as every kind of change is (@secref["change"]). No editor state is needed; for one there are a filter and transactions
-(@secref["rich-text-states"]). The module is new and its names may still change, so it is required by its own path and is not
-part of @racketmodname[rally/rally-text/main].
+(@secref["rich-text-states"]). The module is new and its names may still change, so it is
+not part of @racketmodname[rally/rally-text/main]. A program has them from @racketidfont{rally/text} or @racketidfont{rally/editor}.
 
 @defproc[(rich-text [text rope?] [properties property-set?]) rich-text?]{A rich text.}
 @defproc[(rich-text? [v any/c]) boolean?]{Whether @racket[v] is one.}

@@ -25,7 +25,7 @@
 ;; - Undo is an ordinary extension (history-extension): a field holding the undo tree, and
 ;;   undo-transaction / redo-transaction, which build transactions like any command's. Whose step a
 ;;   transaction is, its source annotation says; the extension's queues say which sources are kept.
-(require racket/list racket/stream "rope.rkt" "changes.rkt" "markers.rkt" "properties.rkt" "decorations.rkt" "history.rkt" "change.rkt" "document-changes.rkt")
+(require racket/list racket/stream "rope.rkt" "changes.rkt" "markers.rkt" "properties.rkt" "decorations.rkt" (submod "history.rkt" unchecked) "change.rkt" "document-changes.rkt")
 (provide editor-state? make-editor-state editor-state-text editor-state-selection editor-state-properties
          editor-state-length editor-state-string state-field-ref state-reconfigure
          state-field state-field? state-field-name

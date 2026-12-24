@@ -35,7 +35,8 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 (wait-for-windows)
 ```
 
-`rally` is for an application. There are seven more modules for particular work: `rally/editor` (editing text),
+`rally` is for an application. There are eight more modules for particular work: `rally/editor` (editing text),
+`rally/text` (texts, changes and undo in a program with no window),
 `rally/draw` (what a canvas paints), `rally/element` (a new kind of element), `rally/test` (tests without a window),
 `rally/description` (an interface sent as data), and `rally/door` with `rally/door-client` (a script or a model in
 another process reads a program's windows and acts in them, when the program opens a door). The manual has a section

@@ -42,16 +42,59 @@
 ;; stored, in one pass over them (footprint): what takes the step back is carried along, each later step is asked whether
 ;; it builds on that (change-depends?), and one that does is taken back too, so that what builds on it is found as well.
 ;; What the change that comes out does is then all of it undone. Only what a program declares (#:relies-on) is stored.
-(require racket/list racket/match racket/stream "change.rkt")
-(provide undo-queue undo-queue? undo-queue-name person-queue
-         history? make-history empty-history history-queues history-limit history-record history-map history-undo history-redo
-         history-can-undo? history-can-redo? history-undo-step history-redo-step history-obstacle
-         history-current history-children history-node-time history-node-source history-node-label history-node-undoes
-         history-node-count history-steps history-node-relies-on
-         history-undo-plan history-undo-at undo-plan? undo-plan-steps undo-plan-dependents undo-plan-change undo-plan-obstacle
-         history-path history-past
-         ;; without its constructor, so that it can have more fields one day; state-past makes some of these
-         history-moment? history-moment-step history-moment-value history-moment-back history-moment-with-value)
+;;
+;; What a program gives is checked by the contracts here. state.rkt records every keystroke and asks after every frame, with
+;; values of its own making, so it takes the same functions without them from the submodule `unchecked`.
+(require racket/contract/base racket/list racket/match racket/stream "change.rkt")
+(define step/c exact-nonnegative-integer?)          ; a node's number
+(define (in-queue/c q) (or (not q) (undo-queue? q)))
+(define dependents/c (or/c 'with 'only 'refuse))
+(define obstacle/c (or/c step/c 'background #f))
+(provide undo-queue undo-queue? undo-queue-name     ; a structure, whose guard checks what it is made of
+         history? history-moment? undo-plan?
+         (contract-out
+          [person-queue undo-queue?]
+          [make-history (->* () (#:queues (listof undo-queue?) #:limit (or/c exact-positive-integer? #f)) history?)]
+          [empty-history history?]
+          [history-queues (-> history? (listof undo-queue?))]
+          [history-limit (-> history? (or/c exact-positive-integer? #f))]
+          [history-record (->* (history? change? any/c)
+                               (#:source any/c #:label any/c #:group any/c #:selection-before any/c #:selection-after any/c #:time real?
+                                #:group? any/c #:relies-on (listof step/c))
+                               history?)]
+          [history-map (-> history? change? any/c history?)]
+          [history-undo (->* (history? any/c) (#:queue in-queue/c) (values (or/c history? #f) (or/c change? #f) any/c))]
+          [history-redo (->* (history? any/c) ((or/c step/c #f) #:queue in-queue/c) (values (or/c history? #f) (or/c change? #f) any/c))]
+          [history-can-undo? (->* (history?) (#:queue in-queue/c) boolean?)]
+          [history-can-redo? (->* (history?) (#:queue in-queue/c) boolean?)]
+          [history-undo-step (->* (history?) (#:queue in-queue/c) (or/c step/c #f))]
+          [history-redo-step (->* (history?) (#:queue in-queue/c) (or/c step/c #f))]
+          [history-obstacle (->* (history?) (#:queue in-queue/c) obstacle/c)]
+          [history-current (-> history? step/c)]
+          [history-children (->* (history?) (step/c) (listof step/c))]
+          [history-node-time (->* (history?) (step/c) real?)]
+          [history-node-source (->* (history?) (step/c) any/c)]
+          [history-node-label (->* (history?) (step/c) any/c)]
+          [history-node-undoes (->* (history?) (step/c) (listof step/c))]
+          [history-node-relies-on (->* (history?) (step/c) (listof step/c))]
+          [history-node-count (-> history? exact-positive-integer?)]
+          [history-steps (->* (history?) (#:queue in-queue/c #:undone? any/c) (listof step/c))]
+          [history-undo-plan (->* (history? any/c step/c) (#:dependents dependents/c) (or/c undo-plan? #f))]
+          [history-undo-at (->* (history? any/c step/c) (#:dependents dependents/c #:source any/c)
+                                (values (or/c history? #f) (or/c change? #f) any/c))]
+          [undo-plan-steps (-> undo-plan? (listof step/c))]
+          [undo-plan-dependents (-> undo-plan? (listof step/c))]
+          [undo-plan-change (-> undo-plan? (or/c change? #f))]
+          [undo-plan-obstacle (-> undo-plan? obstacle/c)]
+          [history-path (-> history? (listof step/c))]
+          [history-past (-> history? any/c stream?)]
+          ;; without its constructor, so that it can have more fields one day; state-past makes some of these
+          [history-moment-step (-> history-moment? step/c)]
+          [history-moment-value (-> history-moment? any/c)]
+          [history-moment-back (-> history-moment? (or/c change? #f))]))
+(module+ unchecked
+  (provide person-queue make-history empty-history history-record history-map history-undo history-redo history-undo-plan history-undo-at
+           history-past history-moment-value history-moment-with-value))
 
 (struct undo-queue (name wants?)
   #:guard (lambda (name wants? who)

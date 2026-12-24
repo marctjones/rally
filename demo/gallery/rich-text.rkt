@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's page of rich text (rally #363): a letter with a table in it, to type in and to change with the buttons.
 (require racket/contract/base racket/list
-         "page.rkt" "../../main.rkt" "../../editor.rkt" "../../draw.rkt" "../../element.rkt" "../../private/rich-text.rkt"
+         "page.rkt" "../../main.rkt" "../../editor.rkt" "../../draw.rkt" "../../element.rkt"
          (only-in "../../test.rkt" headless-frame! headless-key! shortcut-mod))
 (provide (contract-out [rich-text-pages (listof page?)]))
 

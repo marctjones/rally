@@ -4,7 +4,7 @@
                      (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer)
                      ;; the public modules, in this order: a name that several give is linked by the last, which
                      ;; is the one its entry declares first
-                     rally rally/editor rally/draw rally/element rally/test rally/description rally/door rally/door-client
+                     rally rally/editor rally/text rally/draw rally/element rally/test rally/description rally/door rally/door-client
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/fonts ensure-inter! register-font-file! inter-files)
@@ -39,7 +39,7 @@
                rally/elements/list-view rally/item-source rally/items rally/arriving rally/elements/signal-view rally/controls/toolbar rally/elements/text rally/elements/button
                rally/controls/simple rally/controls/record-form rally/controls/number-field rally/controls/combo-box rally/controls/text-area rally/behavior rally/host/headless rally/theme/default rally/root
                rally/grid-source rally/elements/grid-view rally/controls/data-grid rally/elements/text-field
-               rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow rally/text-lib
+               rally/elements/text-view rally/text-decoration rally/text-style rally/text-view-state rally/text-flow rally/text-lib rally/rally-text/rich-text
                rally/menu-bar rally/elements/menu-strip
                      rally/dock-layout rally/elements/dock))
 @; Its own evaluator: rally/describe's item and the names of the other examples stay apart.
@@ -74,8 +74,8 @@
 Rally draws a retained tree of elements, in windows of its own on macOS, Linux and Windows. An application builds its interface once, from functions; the
 interface changes because the @tech{signals} it reads change. Rally requires nothing of Rackmac.
 
-A program requires one or more of eight modules, and never a file of Rally's by path: @racketmodname[rally] for an application,
-@racketmodname[rally/editor] for one that edits text, @racketmodname[rally/draw] for what a canvas paints,
+A program requires one or more of nine modules, and never a file of Rally's by path: @racketmodname[rally] for an application,
+@racketmodname[rally/editor] for one that edits text, @racketmodname[rally/text] for one that works on texts without a window, @racketmodname[rally/draw] for what a canvas paints,
 @racketmodname[rally/element] to make a new kind of element, @racketmodname[rally/test] for tests,
 @racketmodname[rally/description] for an interface sent as data, and @racketmodname[rally/door] with
 @racketmodname[rally/door-client] for a script or a model that reads the windows and acts in them. The reference has a section
@@ -2728,6 +2728,39 @@ inspector, or @racket[#f].}
 @include-subsection["printing.scrbl"]
 @include-subsection["services.scrbl"]
 
+@section[#:tag "module-rally-text"]{Texts without a window: @racketidfont{rally/text}}
+@defmodule[rally/text]
+
+A program that works on texts and shows none, such as a server, a command-line tool, or the part of an application that knows nothing
+of its windows. It loads no element, no host and nothing that draws. It provides the text model, whose manual is a book of its own: texts,
+changes, markers and selections, properties, editor states, finding and replacing, HTML and RTF, and rich text, which is paragraphs with
+attributes and tables. Undo is for any kind of data: a history of the program's own, with a queue for each source, takes every value
+that has changes (@racket[gen:change]), and there are kinds of change for lists, tables by key and parts side by side.
+
+@racketmodname[rally/editor] provides the same names, which are the same structures, and adds the text view, so a program with a view
+requires that one alone. Only the decorations, which are what a view shows of a text, are not here.
+
+Ropes, change sets, markers, selections, properties, range sets, editor states with their transactions, and the history itself
+are settled. These are new and may still change:
+@itemlist[
+ @item{rich text: every name of the text model's chapter on it that is here;}
+ @item{styled text, HTML and RTF: @racket[styled-text] and what goes with it, @racket[html->styled-text], @racket[rtf->styled-text];}
+ @item{queues and undo of any step: @racket[undo-queue], @racket[history-undo-at], @racket[undo-at-transaction], @racket[history-past] and
+       what goes with them;}
+ @item{the kinds of change for data: @racket[list-change], @racket[keyed-change], @racket[value-change], @racket[parts-change];}
+ @item{finding and replacing: @racket[text-search] and the names that begin with @racketidfont{search-}.}]
+
+@examples[#:eval ev #:label "A letter with a table, made and changed with no editor in sight:"
+(define letter-text
+  (rich-text (string->rope "Prices:\n") empty-property-set))
+(define-values (put-in _selection) (insert-table letter-text 8 (table-text '(("Tea" "30") ("Coffee" "45")))))
+(define-values (with-prices take-out) (change-apply put-in letter-text))
+(for/list ([row (text-table-rows (text-table-at with-prices 8))])
+  (for/list ([cell (text-table-row-cells row)])
+    (rope-ref-string (rich-text-rope with-prices) (text-table-cell-from cell) (text-table-cell-to cell))))
+(define-values (as-before _again) (change-apply take-out with-prices))
+(rope->string (rich-text-rope as-before))]
+
 @section[#:tag "module-rally-editor"]{Editing text: @racketidfont{rally/editor}}
 @defmodule[rally/editor]
 
@@ -2735,7 +2768,7 @@ An application that edits text: the text view, its styles, decorations and keys.
 
 @subsection[#:tag "text-view"]{Texts of many lines}
 @declare-exporting[rally/editor]
-@margin-note{May still change before the first stable release: @racket[text-view-styles].}
+@margin-note{May still change before the first stable release: @racket[text-view-styles], @racket[text-view-refusal].}
 
 A text view shows a document of the @racketmodname[rally/rally-text/main] package, of any size, to read and to edit.
 Only the rows in view are laid out and drawn. It has selection, the clipboard, undo, inline input methods and text of
@@ -2809,8 +2842,8 @@ A program's own text properties cover the text they were put on. What is typed i
 it is not, but for those named in @racket[typed-properties]: typed text, and text pasted without a style, goes on with these as it does
 with bold, also in a view that is not @racket[styled?].
 
-A document with the paragraph attributes and tables of the text package's @tt{rich-text.rkt} is shown with them. Give
-@racket[text-document] that module's @tt{rich-text-extension} among its @racket[#:extensions]: it keeps a table whole through every
+A document that is a rich text, with paragraph attributes and tables, is shown with them. Give
+@racket[text-document] a @racket[rich-text-extension] among its @racket[#:extensions]: it keeps a table whole through every
 edit. In a cell, Tab goes to the next one and Shift-Tab to the one before; Tab in the last cell adds a row, and elsewhere both leave the text.
 A selection from one cell into another is of whole cells: typing empties them and goes into the first. They are copied as a table, and as lines with
 tabs for a program that takes only text. A table that is pasted into whole cells goes into them cell by cell from the first one on, and so do lines
@@ -2819,9 +2852,9 @@ cell. A table pasted elsewhere stays a table, but in a cell it is a paragraph fo
 their merged cells, widths and fills; without it a table comes as lines with tabs. Up and Down go to the cell
 above or below. A cell's @racket['fill] is a color or the name of one of the theme's. The columns go from left to right, also in a text that is read from
 the right, and a screen reader is told of rows and cells, and of a merged cell how many it covers. A document that cannot have merged cells says why in
-@tt{rich-text-extension}: the command @racket['merge-cells] then does nothing, @tt{text-view-refusal} of @tt{elements/text-view.rkt} gives the
+@racket[rich-text-extension]: the command @racket['merge-cells] then does nothing, @racket[text-view-refusal] gives the
 reason, for a button to show, and a table is pasted with its cells apart. @margin-note{Tables are new, and the
-names in @tt{rich-text.rkt} may still change.}
+names of rich text may still change.}
 
 @racket[on-zoom] is called with what to multiply the text's size by, when a person pinches on a trackpad or turns the wheel with
 Command held (Ctrl on Windows and Linux). The program changes the @racket[#:font], as with a signal of a
@@ -2869,6 +2902,8 @@ here.}
 @defproc[(text-view-styles [view text-view?]) (listof symbol?)]{The styles, such as @racket['bold], that all of what is selected
 has, or with nothing selected those of what is typed next. A toolbar asks again after @racket[on-selection], which is also called
 when a command switches a style at the caret, and after @racket[on-change].}
+@defproc[(text-view-refusal [view text-view?] [command symbol?]) (or/c #f string?)]{Why the command of that name is off in the
+document, for a button to show, or @racket[#f]: the reason in @racket[rich-text-extension] for @racket['merge-cells].}
 @defproc[(text-view-dispatch! [view text-view?] [tr transaction?]) any]{Applies a transaction made from
 @racket[(text-view-document view)], as an edit of this view's. When it sets a selection, the caret goes there and is
 scrolled into sight. When it sets none, as an edit by a program should not, the caret and the scroll stay with the
@@ -2880,7 +2915,7 @@ characters they were at, and so they do when that edit is undone.}
 
 @subsection[#:tag "text-decorations"]{Decorating a text}
 @declare-exporting[rally/editor]
-@margin-note{May still change before the first stable release: @racket[styled-text-source].}
+@margin-note{May still change before the first stable release: @racket[styled-text-source], @racket[paragraph-source].}
 
 A @deftech{decoration} says how a place in a text looks or what is shown there. The text itself is not changed, so what
 is copied, saved and read aloud stays what was written. Decorations go to a view in a @racket[decoration-set], which
@@ -2969,6 +3004,8 @@ whole pixel. The space between two lines is the sum of theirs. A click in it is 
               @defproc[(gutter-mark? [v any/c]) boolean?])]{What a line shows in one column of the gutter.}
 @defproc[(line-number-source [#:column column symbol? 'numbers] [#:style style (or/c symbol? text-style?) 'line-number])
          decoration-source/c]{Numbers the lines in a column of the gutter.}
+@defproc[(paragraph-source [properties property-set?]) decoration-source/c]{A source that shows the attributes of a rich text's
+paragraphs, as a text view does by itself.}
 @defproc[(styled-text-source [properties property-set?]) decoration-source/c]{A source that shows the text properties of styled
 text, such as @racket['bold] and @racket['link], in the theme's styles and under other decorations. A text view has one for its
 document already; this is for the properties of a text shown elsewhere.}
@@ -3031,7 +3068,7 @@ style leaves one as it is.}
 
 @subsection{Keys and commands of a text view}
 @declare-exporting[rally/editor]
-@margin-note{May still change before the first stable release: @racket[styled-text->clip], @racket[view-context-styles].}
+@margin-note{May still change before the first stable release: @racket[styled-text->clip], @racket[view-context-styles], @racket[view-context-typed].}
 
 What a key does is a value: a @deftech{keymap} is an immutable hash from keys to commands, and a command is a function
 from where the view is to what comes next. A key is a character or a symbol, or a list that ends in one and begins with
@@ -3085,6 +3122,7 @@ text, or the plain text alone when nothing in it has a style.}
 the main caret at @racket[pos], its selection's other end left behind when @racket[extend?], and no other range.}
 @defproc[(view-context-styles [c view-context?]) (listof symbol?)]{What @racket[text-view-styles] gives for the view, for a command of a
 program's own.}
+@defproc[(view-context-typed [c view-context?]) list?]{The view's @racket[typed-properties], for a command that puts in text of its own.}
 @defproc[(key->command [keymap text-keymap/c] [key key/c] [mods (listof symbol?)])
          (values (or/c #f procedure?) boolean?)]{The command a key runs, and whether it extends the selection.}
 @defproc[(word-range [text rope?] [pos exact-nonnegative-integer?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{

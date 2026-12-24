@@ -123,7 +123,13 @@ mode that chunk was read in.
 
 **Planned** (13.3): font packages.
 
-Rally's modules reach `rally-text` through `text-lib.rkt`, and Rackmac's by path inside this repository
+A program with no window requires `rally/text` (#413). It gives the text model from the same files as `rally/editor` does, which are
+the only files of Rally's it loads; `tests/rally-without-window-test.rkt` holds that. Both give the names of rich text, all of them,
+since a program with a view also makes tables, changes them from its toolbar and reads them; only what fits a paste to its place is internal.
+Decorations are in `rally/editor` alone. `history.rkt` has contracts for what a program gives; `state.rkt` records every keystroke through its
+submodule `unchecked`, the same functions without them.
+
+Rally's modules reach `rally-text` through `text-lib.rkt` and `private/rich-text.rkt`, and Rackmac's by path inside this repository
 (`../rally/rally-text/`), so every way of installing gives a process one copy of its structs. Until the split (#1)
 `rally-text/` ships inside the `rally` package. Installing it by itself as well would load a second copy, whose
 editor states Rally's elements do not recognise.
@@ -1278,8 +1284,8 @@ nothing of Rally, and the layering test holds it to `racket/base`'s libraries. I
 
 ### C2. Rich text: the model (#363; built in the text package)
 
-Paragraphs with attributes, and tables, in one text with its properties. `rally-text/rich-text.rkt` is required by its own path
-and is not in `rally/editor` yet. The choices and their reasons are in the headers of `breaks.rkt`, `paragraphs.rkt`, `tables.rkt`
+Paragraphs with attributes, and tables, in one text with its properties. `rally-text/rich-text.rkt` has the names,
+and `rally/text` and `rally/editor` give them. The choices and their reasons are in the headers of `breaks.rkt`, `paragraphs.rkt`, `tables.rkt`
 and `table-changes.rkt`; the main ones:
 
 - What is said of a paragraph, a cell, a row or a table is on the line break that ends it, each thing a property of its own. A
@@ -1674,7 +1680,7 @@ They are in section 3's table.
 
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
-  A program requires one or more of eight modules, never a file by path: `rally` (an application), `rally/editor` (the text view
+  A program requires one or more of nine modules, never a file by path: `rally` (an application), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
   and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/element` (a new kind
   of element), `rally/test`, `rally/description` (an interface as data), `rally/door` and `rally/door-client`. They are written by a tool, as re-exports,
   from a table; Rally's own modules go on requiring each other by path.
@@ -1683,7 +1689,7 @@ They are in section 3's table.
   check` holds the table against what the modules export today, and `tests/rally-surface-test.rkt` fails when a module
   has no rule or a public name means two things. `list` prints the names, `facades` writes the public modules as
   re-exports (moving aside the files whose paths they take), and `rewrite FILE ...` puts a program's requires on them.
-- **What a program requires.** `rally` for ordinary applications, and seven modules more: text editors, drawing, making new
+- **What a program requires.** `rally` for ordinary applications, and eight modules more: text editors, texts without a window, drawing, making new
   controls, testing, views as data, and the two sides of the door. Everything else is internal.
 - **Names** stay short, without a prefix for each area. Where a short name meets another library's, the program renames
   one of them where it requires it.
