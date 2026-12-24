@@ -123,10 +123,9 @@
   (append
    (for*/list ([os (in-list '(macos windows linux))] [scheme (in-list '(light dark high-contrast high-contrast-light))])
      (cons (format "~a on ~a" scheme os) (fluent-theme #:scheme scheme #:os os)))
-   ;; other accents. The grey one is only in dark: in light it leaves a selected row close to one under the pointer (#421)
+   ;; other accents, a grey one among them (#421)
    (for*/list ([scheme (in-list '(light dark))]
-               [accent (in-list '("#8C8C8C" "#FFC600" "#FF5257" "#62BA46" "#A550A7"))]
-               #:unless (and (eq? scheme 'light) (equal? accent "#8C8C8C")))
+               [accent (in-list '("#8C8C8C" "#FFC600" "#FF5257" "#62BA46" "#A550A7"))])
      (cons (format "~a with ~a" scheme accent) (system-theme (make-system-look #:scheme scheme #:accent accent))))))
 
 ;; every pair of a theme that is too alike, with how far apart it is, so that a failure names them all

@@ -9,6 +9,7 @@ On `develop`, for the next version.
 
 - A value that another thread posts to a signal before Rally's first window is set when the window opens, and no longer waits for the
   next post (#473).
+- With a grey accent in light mode, what is selected has a darker ground, so that it is told from a row under the pointer (#421).
 - The web manual can be made again: a section of `rally` and the manual of `rally/text` got the same file name, which stopped it (#387, #413).
 - This file is new. It holds the release notes, which were in `docs/RELEASES.md`.
 
