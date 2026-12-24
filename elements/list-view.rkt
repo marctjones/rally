@@ -755,6 +755,9 @@
     (if h?
         (bar! (+ rx (floor (/ (- rw bw) 2))) (- rh 4) bw 3)
         (bar! (if rtl? (- w 7) 4) (+ ry end) 3 (- rh (* 2 end)))))
+  ;; how much the ring of a row at y, h high, gives way at its top and its bottom to the line that is drawn round the list last (rally #423)
+  (define edge (if (and (not h?) (look-ref look 'border)) 1 0))
+  (define (edges-at y row-h) (values (if (<= 0 y edge) edge 0) (if (<= (- h edge) (+ y row-h) h) edge 0)))
   (define (ringed? i) (and (eqv? i sel) focused (not (heading-on el))))
   (define (paint-row i rr)
     (define r (rows-ref rs i)) (define it (source-row-item r))
@@ -838,7 +841,8 @@
          (when (ringed? i)
            (if h?
                (draw-ring! g el (+ rx 1) 5 (- rw 2) (- rh 10) look)
-               (draw-ring! g el 5 (+ ry 3) (- w 10) (- rh 6) (hash-set look 'radius (look-ref rl 'radius radius)))))]))
+               (let-values ([(above below) (edges-at ry rh)])
+                 (draw-ring! g el 5 (+ ry 3 above) (- w 10) (- rh 6 above below) (hash-set look 'radius (look-ref rl 'radius radius))))))]))
     (when (< (- i top) (vector-length first-keys)) (vector-set! first-keys (- i top) (source-row-key r))))
   (define (paint-rows)
     (for ([s (in-list shown)]) (paint-row (car s) (cdr s)))
