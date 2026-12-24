@@ -1489,7 +1489,8 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
 - A new edit takes Redo away only from the queues that want it. For the others the undone steps are first put on the
   path as done and undone.
 - A step that has nothing left to do is passed over, and undone with the next. Steps with one source and group are
-  undone together, also with others' steps between them; typing groups within 500 ms.
+  undone together, also with others' steps between them; typing groups within 500 ms. What a joined step sets on ranges that
+  meet is one range, so a key typed in styled text costs the same however many were typed before it (#406).
 - A kind of data joins with the `racket/generic` interface `gen:change`: apply (giving the reverse), rebase, compose,
   empty, and how it moves a selection. All but apply may be left out. When a kind cannot tell a step from a later one,
   Undo stops there and `history-obstacle` names the step in the way.
