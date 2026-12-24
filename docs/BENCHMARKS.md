@@ -266,7 +266,7 @@ The window is 1200x800 points at scale 2, 2400x1600 pixels, with a list of 100,0
     dotnet run -c Release --project rally-tools/avalonia-bench
     RALLY_HOST=cocoa RALLY_HIDDEN=1 racket rally-tools/host-bench.rkt                  # and with RALLY_GPU=off
 
-Compile the host first (`raco make host/cocoa/*.rkt`): it is loaded when it runs, and otherwise compiled at each start.
+Compile the host first (`raco make rally/private/host/cocoa/*.rkt`): it is loaded when it runs, and otherwise compiled at each start.
 
 ### Off screen, against Avalonia 12.2.2
 
