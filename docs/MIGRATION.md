@@ -18,7 +18,7 @@ every path that changed.
 them in one command, since Racket does not let two packages hold one module:
 
 ```sh
-raco pkg update --auto rally rally-platform
+raco pkg update --auto "https://github.com/marctjones/rally.git#v0.14" "https://github.com/marctjones/rally.git?path=rally-platform#v0.14"
 ```
 
 `rally-platform` is then empty and can be removed with `raco pkg remove rally-platform`. A package that depended on it depends on `rally`.
