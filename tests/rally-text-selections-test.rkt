@@ -91,6 +91,30 @@
   (click-at! hl el 1)
   (check-equal? (ranges el) '((1 . 1))))
 
+(test-case "Shift with a click selects from where the selection began, to either side, and a drag goes on from there"
+  (define el (text-view (text-document "alpha beta gamma\nsecond line"))) (define hl (show el))
+  (click-at! hl el 8)
+  (click-at! hl el 13 'shift)
+  (check-equal? (ranges el) '((8 . 13)))
+  (click-at! hl el 20 'shift)
+  (check-equal? (ranges el) '((8 . 20)) "onto another line")
+  (click-at! hl el 3 'shift)
+  (check-equal? (ranges el) '((8 . 3)) "and to the other side")
+  (define (pointer! what pos . mods)
+    (define-values (x y) (point el pos))
+    (root-pointer! (headless-root hl) what x y #:mods mods))
+  (pointer! 'pointer-down 10 'shift) (pointer! 'pointer-move 15 'shift) (pointer! 'pointer-up 15 'shift)
+  (check-equal? (ranges el) '((8 . 15)))
+  (type! hl "X")
+  (check-equal? (doc-string el) "alpha beXa\nsecond line"))
+
+(test-case "Shift with a click leaves one selection of several, which goes on from the main one"
+  (define el (text-view (text-document "abcdef\nabcdef\nabcdef"))) (define hl (show el))
+  (carets el 2 9)
+  (define from (car (main el)))
+  (click-at! hl el 18 'shift)
+  (check-equal? (ranges el) (list (cons from 18))))
+
 (test-case "Alt and Shift select a rectangle from the caret"
   (define el (text-view (text-document "abcdef\na\nabcdef"))) (define hl (show el))
   (text-view-select! el 2 2)
