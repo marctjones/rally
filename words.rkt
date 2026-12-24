@@ -30,7 +30,7 @@
    ;; the application menu on macOS, of an application's name
    'hide "Hide ~a" 'quit "Quit ~a"
    ;; what only a screen reader says
-   'menu-bar "Menu bar" 'cell-contents "Cell contents" 'show-choices "Show the choices" 'selections "~a selections" 'percent "~a%"
+   'menu-bar "Menu bar" 'cell-contents "Cell contents" 'show-choices "Show the choices" 'selections "~a selections" 'table "Table" 'percent "~a%"
    ;; a dialog's
    'cancel "Cancel" 'ok "OK"
    ;; a document's (host/documents.rkt): its actions, and what is asked and told of it

@@ -25,7 +25,7 @@
  (only-in "elements/button.rkt" button-style-names button-text button-type)
  (only-in "elements/dialog.rkt" dialog dialog-layer-style-names dialog-shown? dialog?)
  (only-in "elements/dock.rkt" dock dock-dividers dock-drag dock-focus-pane! dock-pane-element dock-tab dock-tab-element dock-tab-style-names dock-tab-type dock-tab? dock-type dock?)
- (only-in "elements/grid-view.rkt" grid-drop grid-drop? grid-place/c grid-view grid-view-active-cell grid-view-begin-edit! grid-view-cancel-edit! grid-view-cell-rect grid-view-column-width grid-view-commit! grid-view-draft grid-view-editing? grid-view-left grid-view-scroll-to! grid-view-select! grid-view-selection grid-view-set-draft! grid-view-style-names grid-view-top grid-view-type grid-view-visible-rows grid-view?)
+ (only-in "elements/grid-view.rkt" grid-drop grid-drop? grid-place/c grid-view grid-view-active-cell grid-view-begin-edit! grid-view-cancel-edit! grid-view-cell-rect grid-view-column-width grid-view-commit! grid-view-draft grid-view-editing? grid-view-left grid-view-scroll-to! grid-view-select! grid-view-selected-range grid-view-selection grid-view-set-draft! grid-view-style-names grid-view-top grid-view-type grid-view-visible-rows grid-view?)
  (only-in "elements/image.rkt" canvas canvas-type canvas? image image-type image?)
  (only-in "elements/list-view.rkt" column/c list-view list-view-expand! list-view-row-at list-view-row-rect list-view-rows list-view-scroll-to! list-view-select! list-view-style-names list-view-top list-view-type list-view-visible-rows list-view? popup-list-style-names row-drop row-drop? tab-list-style-names)
  (only-in "elements/menu-strip.rkt" menu-strip-style-names)
@@ -38,7 +38,7 @@
  (only-in "elements/split-pane.rkt" split-pane split-pane-position split-pane-type split-pane?)
  (only-in "elements/stepper.rkt" stepper stepper-style-names stepper-type stepper?)
  (only-in "elements/text-field.rkt" invalid invalid-message invalid? parse-with set-text-field-value! text-field text-field-check! text-field-enter-value! text-field-pending? text-field-problem text-field-reset! text-field-select-all! text-field-style-names text-field-text text-field-type text-field-value text-field?)
- (only-in "grid-source.rkt" cell-edit cell-edit-range cell-edit-text cell-edit? cell-selection column-letters grid-range grid-range-bottom grid-range-cells grid-range-contains? grid-range-count grid-range-left grid-range-right grid-range-top grid-range? grid-selection grid-selection-clamp grid-selection-column grid-selection-contains? grid-selection-end-column grid-selection-end-row grid-selection-range grid-selection-row grid-selection-single? grid-selection? grid-source grid-source-align grid-source-cell grid-source-cell-kind grid-source-column-label grid-source-columns grid-source-editable? grid-source-presents grid-source-revision grid-source-row-label grid-source-rows grid-source? items-grid-source vector-grid-source)
+ (only-in "grid-source.rkt" cell-edit cell-edit-range cell-edit-text cell-edit? cell-selection cell-style cell-style-fill cell-style-text cell-style-vertical-align cell-style-wrap? cell-style? column-letters grid-range grid-range-bottom grid-range-cells grid-range-contains? grid-range-count grid-range-left grid-range-right grid-range-top grid-range? grid-selection grid-selection-clamp grid-selection-column grid-selection-contains? grid-selection-end-column grid-selection-end-row grid-selection-range grid-selection-row grid-selection-single? grid-selection? grid-source grid-source-align grid-source-cell grid-source-cell-kind grid-source-cell-style grid-source-column-label grid-source-columns grid-source-edit-cells grid-source-editable? grid-source-loading? grid-source-merged-at grid-source-merges grid-source-merges? grid-source-presents grid-source-revision grid-source-row-label grid-source-rows grid-source-whole-range grid-source? items-grid-source vector-grid-source)
  (only-in "host/app-progress.rkt" set-app-progress!)
  (only-in "host/application.rkt" application-id application-name application? current-application forget-recent-files! note-recent-file! quit-application! recent-files recent-files-menu run-application)
  (only-in "host/document-set.rkt" document-set document-set-action document-set-close! document-set-front document-set-ids document-set-leave! document-set-menu document-set-new! document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? open-document-set-window)
@@ -117,6 +117,12 @@
  cell-edit-text
  cell-edit?
  cell-selection
+ cell-style
+ cell-style-fill
+ cell-style-text
+ cell-style-vertical-align
+ cell-style-wrap?
+ cell-style?
  check-entry
  checkbox
  checkbox-style-names
@@ -342,13 +348,20 @@
  grid-source-align
  grid-source-cell
  grid-source-cell-kind
+ grid-source-cell-style
  grid-source-column-label
  grid-source-columns
+ grid-source-edit-cells
  grid-source-editable?
+ grid-source-loading?
+ grid-source-merged-at
+ grid-source-merges
+ grid-source-merges?
  grid-source-presents
  grid-source-revision
  grid-source-row-label
  grid-source-rows
+ grid-source-whole-range
  grid-source?
  grid-type
  grid-view
@@ -363,6 +376,7 @@
  grid-view-left
  grid-view-scroll-to!
  grid-view-select!
+ grid-view-selected-range
  grid-view-selection
  grid-view-set-draft!
  grid-view-style-names

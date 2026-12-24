@@ -1,5 +1,5 @@
 #lang racket/base
-;; Documentation coverage: every name that main.rkt and edits.rkt export has a documented definition
+;; Documentation coverage: every name that main.rkt, edits.rkt and rich-text.rkt export has a documented definition
 ;; (defproc, defthing, defform, defidform or defstruct*) in scribblings/rally-text.scrbl. It reads the
 ;; manual's source text, so it needs neither Scribble nor a build of the manual.
 (require rackunit racket/port racket/list racket/runtime-path)
@@ -55,6 +55,8 @@
   (check-equal? (missing "main.rkt") '()))
 (test-case "every name edits.rkt exports is documented"
   (check-equal? (missing "edits.rkt") '()))
+(test-case "every name rich-text.rkt exports is documented"
+  (check-equal? (missing "rich-text.rkt") '()))
 (test-case "the check finds the entries it should (guards against a reader that matches nothing)"
   (check-true (and (memq 'rope-replace documented) #t))
   (check-true (and (memq 'marker-side documented) #t))

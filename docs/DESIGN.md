@@ -751,7 +751,7 @@ them. Names follow the glossary adopted 2026-12-20.
 | `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
 | `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`private/row-scroll.rkt`): selection, keys, type-ahead |
-| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, scroll bars |
+| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`private/row-scroll.rkt`), styled and merged cells, scroll bars |
 | `signal-view`, `keyed-view` | `elements/signal-view.rkt` | structure that follows a signal (section 5) |
 | `menu-strip`, `menu-bar-frame` | `elements/menu-strip.rkt` | the drawn menu bar on hosts other than Cocoa |
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
@@ -816,6 +816,17 @@ not reused. `#:drag-cells` is asked what a drag takes with it, `#:drop-cells` (a
 that moves in a grid selects, so a drag begins on the selected range's edge, or on the heading of rows or columns that are
 selected whole. Such a press is held until it moves; let go, it is the click it would have been. A place is `(cell r c)`,
 `(before-row r)` or `(before-column c)`; one number for each gap, up to one past the last. `grid-source` has no part in it.
+
+Rows of different heights, styles and merged cells (#105). The grid's place is a row and how much of it is scrolled out, settled by
+`private/row-scroll.rkt` as the list's is, for rows of one height too: no height is added up but of rows in view or passed on the way,
+and a row that changes its height above the view moves nothing. A `'content` row is measured when it is in view and kept until the data's revision or a
+column's width is another. The grid keeps no height that was dragged: `#:on-row-resize` tells the application.
+A `cell-style` is the source's. A grid in a view described as data (#407) carries it as a hash (`private/cell-look.rkt`); to the left, the middle or the right stays
+`#:align`, so there is one place for it. A merged range is its top left cell. `merged` finds the range a cell is in and `merges-shown` those in view, once a paint;
+what works on a selection takes `selected-range`, which has grown until it cuts none, because a `grid-selection` is an active cell and the opposite corner, and with
+merged cells the active one may be at no corner. An edit stays one range and one text, for one step of an application's undo, and `grid-source-edit-cells` says which
+cells take the text, so that no value is left under a merged cell. Where a row far out of view begins, which only a merged range or a drop's mark asks, is
+exact for 200 rows beyond the view and reckoned in usual rows past that.
 
 A table's columns (#107) are moved by the same drag: `#:on-column-move` is all an application gives, and where `#:drag-cells` has no
 drag for the columns the grid has its own, which only it takes. The grid's widths and selection follow the columns, being the grid's.
@@ -1254,6 +1265,21 @@ Built. The rope and edit model, once `rackmac-text` in Rackmac's repository, is 
 Marc, 2026-12-22). It keeps `contract-out` and its rackunit tests. It is layer 0 for Rally, requires
 nothing of Rally, and the layering test holds it to `racket/base`'s libraries. Its Scribble manual is part of #122.
 
+### C2. Rich text: the model (#363; built in the text package)
+
+Paragraphs with attributes, and tables, in one text with its properties. `rally-text/rich-text.rkt` is required by its own path
+and is not in `rally/editor` yet. The choices and their reasons are in the headers of `breaks.rkt`, `paragraphs.rkt`, `tables.rkt`
+and `table-changes.rkt`; the main ones:
+
+- What is said of a paragraph, a cell, a row or a table is on the line break that ends it, each thing a property of its own. A
+  row and the table have a break of their own, an empty line, so putting in or taking out a row or column never changes another.
+- The cells that a merged cell covers stay in the text, empty. A span is cut to the empty cells there are, so every text reads as
+  some table and no text is hidden.
+- All of it is functions of a text with its properties, for a program without an editor state. `keep-tables-whole` is what an
+  edit that knows nothing of tables goes through; undo does not. A filter and `rich-text-transaction` carry this to a state.
+- A size (a span, the column widths) is one value. Where two sources each changed it and the earlier is undone, the later value
+  stands until it is undone too, and is read as far as it fits.
+
 ### C2. The multi-line text view (#123, as amended)
 
 Built, with the decorations of #148. A rebuild, not a file move: Rackmac's `text-engine/view-core.rkt` is a
@@ -1266,17 +1292,46 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 | Module | What |
 | --- | --- |
 | `text-style.rkt` | a named text style: partial attributes, merged by priority. A theme names them (`make-theme #:text-styles`) |
-| `text-decoration.rkt` | what the text package's decorations carry: a style, a hidden or replaced range, virtual text, an image or an element in the place of either, a line's prefixes, gutter marks and background |
-| `text-flow.rkt` | a text with its decorations and a width, as rows; pure questions about places. Only the rows asked for are laid out |
+| `text-decoration.rkt` | what the text package's decorations carry: a style, a hidden or replaced range, virtual text, an image or an element in the place of either, a line's prefixes, gutter marks, background, alignment and the space around it |
+| `text-flow.rkt` | a text with its decorations, its tables and a width, as rows; pure questions about places. Only the rows asked for are laid out |
 | `text-view-state.rkt` | one view's state (scroll, selection, preedit), the commands as pure functions, and the keymap value |
 | `elements/text-view.rkt` | the element: it paints rows, applies what a command returns, and tells the application |
 
 - **Rows.** A line is laid out in pieces of about 1,000 characters, each starting where a row starts, so typing in a
   long paragraph lays out one piece again. A line over 10,000 characters is cut there as if it ended, so nothing walks a
   line of megabytes. Layouts are kept by content from one state to the next.
+- **Aligned lines and the space around them** (#405). A line's decoration may say `#:align`, `#:space-before` and
+  `#:space-after`. The start of a line is asked about for each of its pieces, so all of a long paragraph has its look.
+  `'center` and `'end` move each row by a part of the width it leaves free, after the text is laid out, so they
+  cost no shaping and are no part of a layout's key. The start is the side the line is read from, which the backend sets it
+  against. `row-shift` in `text-flow.rkt` is the one sum of indent and alignment, and every place on a row goes through it.
+  Text that does not wrap has no width to be aligned in. `'justify` is drawn as `'start`: Skia widens spaces as it
+  shapes, so that needs `rally-skia` and the backend's `shape` to take an alignment.
+  A row's height is all it takes, with the space in it, so scrolling adds up rows as before; the row tells the space apart
+  (`flow-row-space-before`, `-after`, `-line-height`) for the caret, a selection and a background, which are as high as the
+  line, and for a paged view, which leaves it out at the top of a page.
+- **Paragraphs' attributes** (#363) are shown as the look of a line: `paragraph-source` in `text-decoration.rkt` is the one place
+  that says how. Their numbers are logical pixels, as a font's size is. Indents and prefixes are on the side the line starts
+  on, which in wrapped text read from the right is the right (#418). `'list-level` shows a bullet; numbers are not counted.
+- **Tables** (#363; built, not tested yet). A row of the flow is what stands below another; a line is where letters, the caret and a selection
+  are. In a text without tables they are the same. A table's row holds lines at places of their own (`flow-place`: the row, the
+  line, x and y in the row), so what is about letters asks for places and what scrolls asks for rows.
+  - A cell is a flow by itself over the same text, limited to the cell's characters, with the same cache. So wrapping, folds,
+    direction and hits in a cell are those of any text, and a key lays out a piece of one cell.
+  - Only rows in view are laid out, but a row lays out its cells whole, to know its height. A cell merged over rows gives what
+    it needs beyond the others to its last row, and is drawn a part in each row. So a row can be drawn, or cut between two lines
+    for a page, wherever the next one is.
+  - Which rows a table has is read again after each edit, a step for each of its breaks, behind one function (`read-again`) that is
+    given the last reading. It can take over the rows that an edit did not touch when that proves worth it.
+  - The caret stands only in a cell that is seen (`flow-stop`). `view-settle` applies that to every new state, and turns one range from
+    a cell into another into a range for each cell of the rectangle; `corners` in the state keeps where it went from and to, which
+    Shift goes on from. Typing and pasting then empty the cells and go into the first, as in Word. A selection with an end
+    outside the table is a range of text, and an edit of it goes through `keep-tables-whole`.
+  - Columns go from left to right in every text. A screen reader is told of a grid with rows and cells beside the text itself, and not
+    that a cell is merged. The scroll bar reckons a line for each cell, so its thumb is smaller than it should be beside a table.
 - **Scrolling** is kept as a position in the text and a distance below its row, never as a height from the top, which
   is not known. The scroll bar reckons a row for each line and one more for each row's length of characters, so it
-  can be dragged in a text of many lines and in one long line. While it is dragged the thumb stays under the pointer. A
+  can be dragged in a text of many lines and in one long line. Space around lines is not in the reckoning, as tall rows are not. While it is dragged the thumb stays under the pointer. A
   press beside it goes a page, again while it is held. The bar's behaviour is one module, `private/scroll-bar.rkt`
   (#176): an element says where its thumb is and how to scroll to a fraction and by a page, and hands the bar the
   pointer events on it, measured along the bar from its track's start. A bar has an axis, so an element may have one
@@ -1479,8 +1534,8 @@ Done. `host/gui/` and `tests/rally-gui-host-test.rkt` are deleted, with what onl
 
 - Beside views as procedures, a view can be a description: a tree of immutable contracted structs that Rally
   renders and reconciles by key.
-- A **closed vocabulary** only: row, column, text, button, field, list, table, form. Not every element type gets
-  a data form. **Planned** (#407): two more kinds, an editor and a grid.
+- A **closed vocabulary** only: row, column, text, button, field, list, table, form, editor, grid. Not every element type gets
+  a data form.
 - The data form is generated from `define-element`'s property table, so it cannot drift from the constructors.
 - Actions in data are named by id; events come back as data naming the id. No closure crosses the boundary.
 - Descriptions and events that cross a place boundary use prefab structs or plain data, so an extension in its
@@ -1491,7 +1546,7 @@ Done. `host/gui/` and `tests/rally-gui-host-test.rkt` are deleted, with what onl
 Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to build on it:
 
 - `describe.rkt` has a constructor for each kind: `row/data`, `column/data`, `text/data`, `button/data`,
-  `field/data`, `list/data`, `table/data`, `form/data`; and the values they hold, `item` (a row of a list or table)
+  `field/data`, `list/data`, `table/data`, `form/data`, `editor/data`, `grid/data`; and the values they hold, `item` (a row of a list or table)
   and `action-data`. All are prefab. The constructors are written while the module compiles, from the property
   tables, so a guest place that requires it loads no element and no drawing library.
 - `private/view-kinds.rkt` is the vocabulary: each kind's element type, what it adds and what it leaves out. A
@@ -1499,7 +1554,7 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
   neither are the theme and the look properties: a description says what is shown, and `#:style-class` picks among
   the theme's looks.
 - A field's `#:kind` is `'text`, `'number`, `'check` or `'choice`. A form is a grid of labels and fields. A table is
-  a `list-view` with columns, not a `grid-view`: its rows are items, and editing a cell is not in the vocabulary.
+  a `list-view` with columns, not a `grid-view`: its rows are items. Cells that are edited are a grid's.
 - `controls/description-view.rkt` draws a description, or a signal of them, through inputs (section 6, #146), matching
   children by key and then by order. An equal description touches nothing. What happens comes back as
   `(view-event id key value)`; for a list's actions and keys the value is the selected row's key, or with
@@ -1517,8 +1572,26 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
 - **A late answer does not undo typing.** What a person changes shows at once and is reported. A description that
   gives back a value already reported is an echo and is not set; any other new value is.
 - `controls/place-view.rkt` shows what another place puts on a place channel, and sends the events back. Neither
-  side waits for the other, and of descriptions that arrive together only the last is drawn. A thread reads
-  the channel while the view is in a root; out of one, descriptions wait on the channel.
+  side waits for the other, and of descriptions that arrive together only the last is drawn, but for what an editor or a grid
+  needs of the others. A thread reads the channel and checks what comes while the view is in a root; out of one, descriptions wait on
+  the channel.
+- **An editor and a grid** (#407) are too large to be sent whole for each key, so their descriptions leave things out, and the view keeps them.
+  - *Edits have numbers.* The person's edits in an editor go out as the replacements made, with the author's version they were made on and a number of
+    their own. The author says with each text which is the last edit that it holds. That one number says exactly which edits are still to be laid
+    over the text (`changes-rebase`), so an answer may be late, passed over or come out of order. To compare the texts instead would hide an
+    author's mistake. `private/text-sides.rkt` has both sides, pure; `shared-text` is the author's. What the author changes is no step of the person's undo.
+  - *An author that has stopped* costs no more than the text. 100 edits may be out without an answer. What is typed after that is one change
+    that grows, sent as one edit when an answer comes. Edits that are out are never joined, since the author may already hold some of them.
+  - *Cells come in blocks* and stay, up to 200,000; the grid asks for what is about the view and not there (`#:on-need`). A new version forgets them
+    all. An edit lies over the cells until the author holds it (`private/view-grid.rkt`). A grid that sits in an author's version has no answer to
+    wait for, so what needs one is left out: whether a column may move, what a drag takes, merged cells and new rows.
+  - *Limits* are for a whole description (`description-limits`): 1,000,000 characters, 20,000 styled ranges, 100,000 cells in 1,000 blocks, 1,000
+    cell styles. Typing that would make a text longer than an author could send back does nothing.
+  - *A flood is bounded.* Between two frames 20 descriptions with an editor or a grid are taken, or 2,500,000 characters, ranges and cells; the rest are joined into one for
+    the next frame (`private/view-queue.rkt`). Joining keeps the blocks of a grid, of two for one place the later, and drops the oldest when they
+    are more than a description may hold; then the grid asks again. The channel itself has no bound.
+- **Keys the program keeps** (`#:kept-keys` of both views, #407) are the container's rule and in no error or event, so an author does not learn of them.
+  The root gives such a key to the container as if that had the focus (`element-keep-keys!`), so its own `#:keys`, menus and Tab work as anywhere.
 - `tools/skip-bench.rkt`, 10,000 rows of two texts (macOS, 2026-12-21): drawing an equal description takes about
   10 ms, and one with a single row changed 15 ms, both after the description is made.
 

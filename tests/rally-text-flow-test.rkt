@@ -3,7 +3,10 @@
 ;; prefixes, and the caret over all of them (#123, #148). Expected places are orders, never pixel numbers.
 (require rackunit racket/list racket/string "../text-lib.rkt" "../text-flow.rkt" "../text-layout.rkt"
          "../text-style.rkt" "../font.rkt" "../text-decoration.rkt" "../theme/default.rkt" "../host/headless.rkt"
-         "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording))
+         "../geom.rkt" "../gfx.rkt" (submod "../gfx.rkt" recording)
+         (only-in "../private/rich-text.rkt" rich-text rich-text-rope rich-text-properties insert-table merge-table-cells table-text
+                  text-table-at text-table-from text-table-to text-table-cell-ref text-table-cell-from text-table-cell-to text-table-cell-row text-table-cell-column)
+         (only-in "../rally-text/main.rkt" change-apply))
 
 (define plain (font #:size 14 #:family 'sans-serif))
 (define (flow s #:width [w #f] . ds)
@@ -92,6 +95,123 @@
   (check-equal? (for/list ([r rs]) (round (flow-caret-x f r (flow-row-start r)))) (cons 0.0 (for/list ([r (cdr rs)]) 24.0)))
   (check-true (for/and ([r rs]) (<= (flow-row-width r) 205))))
 
+;; what the letters of a row cover, from the row's left: the least x and the greatest
+(define (extent f r)
+  (define spans (flow-spans f r (flow-row-start r) (flow-row-end r)))
+  (values (apply min (map car spans)) (apply max (map (lambda (s) (+ (car s) (cdr s))) spans))))
+(define latin (string-join (for/list ([i 30]) "word") " "))
+(define hebrew (string-join (for/list ([i 30]) "\u05E9\u05DC\u05D5\u05DD") " "))
+
+(test-case "each row of an aligned line stands at its start, its middle or its end, in either direction"
+  (for* ([s (list latin hebrew)] [align '(start center end justify)])
+    (define rtl? (eq? s hebrew))
+    (define f (flow s #:width 200 (line-decoration 0 #:align align)))
+    (define rs (rows f))
+    (check-true (> (length rs) 2))
+    (check-equal? (map flow-row-start rs) (map flow-row-start (rows (flow s #:width 200))) "it wraps as it did")
+    (for ([r rs])
+      (define-values (left right) (extent f r))
+      (define-values (before after) (if rtl? (values (- 200 right) left) (values left (- 200 right))))
+      (define (say what) (format "~a ~a, row ~a" what align (flow-row-start r)))
+      (case align
+        [(center) (check-= before after 1 (say "as much on both sides"))]
+        [(end) (check-= after 0 1 (say "at the end"))]
+        [else (check-= before 0 1 (say "at the start"))])
+      (check-= (flow-row-left r) left 0.6 (say "its left"))
+      (check-= (flow-row-width r) right 0.6 (say "its right")))))
+
+(test-case "in an aligned line a click finds the caret, and the caret is at the letters"
+  (for* ([s (list latin hebrew "abc \u05E9\u05DC\u05D5\u05DD de" "\u05E9\u05DC\u05D5\u05DD abc" "")] [align '(start center end justify)])
+    (define f (flow s #:width 200 (line-decoration 0 #:align align)))
+    (for ([p (in-range (add1 (string-length s)))])
+      (define r (flow-row-at f p))
+      (define x (flow-caret-x f r p))
+      (define-values (q side) (flow-hit f r x))
+      (check-= (flow-caret-x f r q side) x 0.6 (format "~a in ~s, ~a" p s align))
+      (check-true (<= (- (flow-row-left r) 0.6) x (+ (flow-row-width r) 0.6)) (format "~a in ~s, ~a" p s align)))))
+
+(test-case "an indent is at the side a line starts on, and what hangs out of it too (#418)"
+  (for ([s (list latin hebrew)])
+    (define rtl? (eq? s hebrew))
+    (define f (flow s #:width 200 (line-decoration 0 #:prefix "\u2022" #:wrap-prefix 18 #:indent-start 10 #:indent-end 30)))
+    (define rs (rows f))
+    (check-true (> (length rs) 2))
+    (for ([r rs])
+      (define-values (left right) (extent f r))
+      (define-values (before after) (if rtl? (values (- 200 right) left) (values left (- 200 right))))
+      ;; the bullet is narrower than the hang, so the first row's text starts where the others do
+      (check-= before 28 1 (format "~a, row ~a" (if rtl? "Hebrew" "English") (flow-row-start r)))
+      (check-true (>= after 24) (format "~a, row ~a" (if rtl? "Hebrew" "English") (flow-row-start r))))
+    (for ([p (in-range (add1 (string-length s)))])
+      (define r (flow-row-at f p))
+      (define x (flow-caret-x f r p))
+      (define-values (q side) (flow-hit f r x))
+      (check-= (flow-caret-x f r q side) x 0.6))))
+
+(test-case "what a rich text says of its paragraphs is the look of their lines (#363)"
+  (define (put ps p . more) (for/fold ([ps ps]) ([kv more]) (property-set-put ps p (add1 p) (car kv) (cdr kv))))
+  (define properties
+    (put (put (put empty-property-set 3 '(align . center) '(space-before . 6) '(mine . 1)) 7 '(list-level . 2))
+         11 '(indent-start . 40) '(indent-first . -10) '(indent-end . 5)))
+  (define looks (for/hash ([d ((paragraph-source properties) (string->rope "one\ntwo\nsix\nten") 0 15)])
+                  (values (decoration-from d) (decoration-spec d))))
+  (check-equal? (sort (hash-keys looks) <) '(0 4 8) "the last line has no break, and so no attributes")
+  (check-equal? (line-look-align (hash-ref looks 0)) 'center)
+  (check-equal? (line-look-space-before (hash-ref looks 0)) 6)
+  (check-equal? (line-look-prefix (hash-ref looks 4)) "\u2022")
+  (check-equal? (map (lambda (get) (get (hash-ref looks 8))) (list line-look-indent-start line-look-prefix line-look-wrap-prefix line-look-indent-end))
+                '(30 0 10 5)))
+
+(test-case "an empty line has its caret where its first letter would be"
+  (define (caret align) (define f (flow "" #:width 200 (line-decoration 0 #:align align))) (flow-caret-x f (flow-row-at f 0) 0))
+  (check-= (caret 'start) 0 0.01) (check-= (caret 'center) 100 0.01) (check-= (caret 'end) 200 0.01))
+
+(test-case "a line is aligned in what its indent leaves, and not at all without a width"
+  (define f (flow "word" #:width 200 (line-decoration 0 #:prefix 40 #:wrap-prefix 40 #:align 'center)))
+  (define-values (left right) (extent f (flow-row-at f 0)))
+  (check-= (+ left right) 240 1)
+  (define first-only (flow "word" #:width 200 (line-decoration 0 #:prefix 40 #:align 'end)))
+  (define-values (_l end) (extent first-only (flow-row-at first-only 0)))
+  (check-= end 200 1)
+  (define unwrapped (flow "word" (line-decoration 0 #:align 'end)))
+  (check-= (flow-caret-x unwrapped (flow-row-at unwrapped 0) 0) 0 0.01))
+
+(test-case "what an aligned row shows that is not in the text is where its letters leave room"
+  (define f (flow "let x = 1" #:width 300 (virtual-text 5 ": int") (line-decoration 0 #:align 'end)))
+  (define r (flow-row-at f 0))
+  (define b (flow-shown-bounds (car (flow-row-shown r))))
+  (check-= (rect-x b) (flow-caret-x f r 5 'before) 0.6)
+  (check-= (+ (rect-x b) (rect-w b)) (flow-caret-x f r 5 'after) 0.6))
+
+(test-case "space above a line's first row and below its last, apart from the height of their lines"
+  (define s (string-append latin "\nnext"))
+  (define plain-rows (rows (flow s #:width 200)))
+  (define f (flow s #:width 200 (line-decoration 0 #:space-before 12 #:space-after 7.5)))
+  (define rs (rows f))
+  (define n (- (length rs) 1))   ; the last row is the next line's
+  (check-equal? (map flow-row-space-before rs) (cons 12 (for/list ([_ n]) 0)))
+  (check-equal? (map inexact->exact (map flow-row-space-after rs)) (append (for/list ([_ (sub1 n)]) 0) '(8 0)) "whole pixels")
+  (for ([r rs] [q plain-rows])
+    (check-= (flow-row-line-height r) (flow-row-height q) 0.01)
+    (check-= (flow-row-height r) (+ (flow-row-height q) (flow-row-space-before r) (flow-row-space-after r)) 0.01)
+    (check-= (flow-row-baseline r) (+ (flow-row-space-before r) (flow-row-baseline q)) 0.01))
+  ;; a line of one row has both
+  (define one (flow "a" (line-decoration 0 #:space-before 3 #:space-after 4)))
+  (check-equal? (flow-row-space-before (flow-row-at one 0)) 3)
+  (check-equal? (flow-row-space-after (flow-row-at one 0)) 4))
+
+(test-case "a line of many pieces has its look in all of them, and its space only at its ends"
+  (define f (flow (string-append prose "\nend") #:width 300 (line-decoration 0 #:align 'end #:wrap-prefix 24 #:space-before 5 #:space-after 6)))
+  (define rs (rows f))
+  (define own (reverse (cdr (reverse rs))))
+  (for ([r own])
+    (define-values (_left right) (extent f r))
+    (check-= right 300 1 (format "row ~a" (flow-row-start r))))
+  (check-equal? (filter positive? (map flow-row-space-before rs)) '(5))
+  (check-equal? (flow-row-space-before (first rs)) 5)
+  (check-equal? (filter positive? (map flow-row-space-after rs)) '(6))
+  (check-equal? (flow-row-space-after (last own)) 6))
+
 (test-case "right-to-left lines, and the caret through mixed text over two lines"
   (define s "abc \u05E9\u05DC\u05D5\u05DD de\n\u05E9\u05DC\u05D5\u05DD x")
   (define f (flow s))
@@ -154,7 +274,8 @@
                 (define-values (a b) (range))
                 (case (random 5)
                   [(0) (and (< a b) (hide-range a b))] [(1) (and (< a b) (replace-range a b "[...]"))] [(2) (virtual-text a "hint" #:joins (if (zero? (random 2)) 'before 'after))]
-                  [(3) (and (< a b) (style-range a b 'heading #:priority (random 3)))] [else (line-decoration a #:prefix "> " #:wrap-prefix 12)]))))
+                  [(3) (and (< a b) (style-range a b 'heading #:priority (random 3)))] [else (line-decoration a #:prefix "> " #:wrap-prefix 12 #:align (list-ref '(start center end justify) (random 4))
+                                             #:space-before (random 9) #:space-after (random 9))]))))
     (define f (apply flow s ds #:width (list-ref '(#f 60 200) (random 3))))
     (define rs (rows f))
     (define (say what) (format "~a: ~s ~s" what s ds))
@@ -214,3 +335,104 @@
   (check-equal? (marked (text-search "^a+" #:regexp? #t) "aaaa a" 3 6) '((0 . 4)))
   (check-equal? (marked (text-search "(" #:regexp? #t) "((" 0 2) '())
   (check-equal? (marked (text-search "ab") (string-append (make-string 1000000 #\x) "ab" (make-string 1000000 #\x)) 999999 1000001) '((1000000 . 1000002))))
+
+;; ---- tables (#363) -------------------------------------------------------------------------------------
+
+;; "above", a table and "below". merged: two places in it, as (row column), whose cells become one
+(define (with-table cells #:widths [widths #f] #:merged [merged #f])
+  (define d0 (rich-text (string->rope "above\nbelow") empty-property-set))
+  (define (step d command . args) (define-values (c _sel) (apply command d args)) (define-values (d* _back) (change-apply c d)) d*)
+  (define d (step d0 insert-table 6 (table-text cells #:column-widths widths)))
+  (define (at place) (text-table-cell-from (apply text-table-cell-ref (text-table-at d 6) place)))
+  (if merged (step d merge-table-cells (at (first merged)) (at (second merged))) d))
+(define (table-flow d #:width [w 400])
+  (make-text-flow (rich-text-rope d) #:theme light-theme #:font plain #:ink "black" #:width w #:properties (rich-text-properties d)))
+(define (cell-in d r c) (text-table-cell-ref (text-table-at d 6) r c))
+(define nine '(("a" "b" "c") ("d" "e" "f") ("g" "h" "i")))
+
+(test-case "a table is a row for each of its own, between the lines above and below it"
+  (define d (with-table nine))
+  (define f (table-flow d))
+  (check-equal? (map flow-line? (rows f)) '(#t #f #f #f #t))
+  (check-equal? (map flow-row-start (backwards f)) (map flow-row-start (rows f)))
+  (define cells (flow-row-cells (second (rows f))))
+  (check-equal? (length cells) 3)
+  (for ([a (in-list cells)] [b (in-list (cdr cells))])
+    (check-= (+ (rect-x (flow-cell-bounds a)) (rect-w (flow-cell-bounds a))) (rect-x (flow-cell-bounds b)) 0.01 "side by side")))
+
+(test-case "columns have the widths that are said, the others share the rest, and all fit"
+  (define (widths d w) (map (lambda (c) (rect-w (flow-cell-bounds c))) (flow-row-cells (second (rows (table-flow d #:width w))))))
+  (define said (widths (with-table nine #:widths '(100 #f #f)) 401))
+  (check-= (first said) 100 1) (check-= (second said) 150 1) (check-= (third said) 150 1)
+  (define tight (widths (with-table nine #:widths '(400 200 200)) 201))
+  (check-= (apply + tight) 200 2) (check-= (first tight) 100 1)
+  (check-true (andmap positive? (widths (with-table nine) #f)) "without wrapping"))
+
+(test-case "a cell's text wraps in the cell, and makes its row higher and no other"
+  (define long "words that take more than one line in a cell this narrow")
+  (define f (table-flow (with-table (list (list "a" "b") (list long "d"))) #:width 200))
+  (define-values (short tall) (values (second (rows f)) (third (rows f))))
+  (check-true (> (flow-row-height tall) (* 2 (flow-row-height short))))
+  (define places (flow-row-places f tall))
+  (check-true (> (length places) 3))
+  (for ([p (in-list places)])
+    (check-true (<= 0 (flow-place-y p) (+ (flow-place-y p) (flow-row-height (flow-place-line p))) (flow-row-height tall)))))
+
+(test-case "a merged cell is over the columns and the rows it covers, and its lines are in the rows they stand in"
+  (define d (with-table nine #:merged '((0 0) (1 1))))
+  (define f (table-flow d))
+  (define-values (one two) (values (second (rows f)) (third (rows f))))
+  (define big (cell-in d 0 0))
+  (check-equal? (map flow-cell-cell (flow-row-cells one)) (list big (cell-in d 0 2)))
+  (check-equal? (map flow-cell-cell (flow-row-cells two)) (list big (cell-in d 1 2)) "its part of the second row")
+  (check-= (rect-w (flow-cell-bounds (first (flow-row-cells one))))
+           (apply + (map (lambda (c) (rect-w (flow-cell-bounds c))) (take (flow-row-cells (fourth (rows f))) 2))) 0.01)
+  ;; four paragraphs in two rows: each is found, and all fit
+  (define end (flow-place-at f (text-table-cell-to big)))
+  (check-eq? (flow-place-row end) two)
+  (check-true (<= (+ (flow-place-y end) (flow-row-height (flow-place-line end))) (flow-row-height two))))
+
+(test-case "every place in a table is found again by a click on it"
+  (for ([d (list (with-table nine) (with-table nine #:merged '((0 1) (1 2))) (with-table '(("one\ntwo" "\u05E9\u05DC\u05D5\u05DD") ("" "end"))))])
+    (define f (table-flow d #:width 240))
+    (for ([p (in-range (add1 (rope-length (rich-text-rope d))))] #:when (= p (flow-stop f p 'forward)))
+      (define place (flow-place-at f p))
+      (define x (+ (flow-place-x place) (flow-caret-x f (flow-place-line place) p)))
+      (define hit (flow-place-in f (flow-place-row place) x (+ (flow-place-y place) (/ (flow-row-height (flow-place-line place)) 2))))
+      (check-equal? (flow-row-start (flow-place-line hit)) (flow-row-start (flow-place-line place)) (format "the line of ~a" p))
+      (define-values (q side) (flow-hit f (flow-place-line hit) (- x (flow-place-x hit))))
+      (check-= (+ (flow-place-x hit) (flow-caret-x f (flow-place-line hit) q side)) x 0.6 (format "a click at ~a" p)))))
+
+(test-case "the caret goes from cell to cell and never on a line that ends a row, or into a covered cell"
+  (define d (with-table nine #:merged '((0 1) (1 1))))
+  (define f (table-flow d))
+  (define n (rope-length (rich-text-rope d)))
+  (define (steps p dir) (let ([q (flow-step f p dir)]) (if (= q p) '() (cons q (steps q dir)))))
+  (define forward (steps 0 'forward))
+  (define t (text-table-at d 6))
+  (check-equal? (last forward) n)
+  (check-equal? (reverse (cons 0 (drop-right forward 1))) (steps n 'back) "the same places back")
+  (for ([p (in-list forward)]) (check-equal? (flow-stop f p 'forward) p))
+  (check-equal? (walk f 0 'after 'right) forward "and by the arrow")
+  (check-not-false (memv (text-table-to t) forward) "out of it"))
+
+(test-case "up and down go to the cell above or below, and out of the table"
+  (define d (with-table nine))
+  (define f (table-flow d))
+  (define (cell-of p) (and (flow-place-cell p) (list (text-table-cell-row (flow-place-cell p)) (text-table-cell-column (flow-place-cell p)))))
+  (define x 200)   ; in the middle column
+  (define down
+    (let loop ([p (flow-place-at f 0)]) (define q (flow-place-beside f p x 'down)) (cons (cell-of p) (if q (loop q) '()))))
+  (check-equal? down '(#f (0 1) (1 1) (2 1) #f))
+  (define up
+    (let loop ([p (flow-place-at f (rope-length (rich-text-rope d)))]) (define q (flow-place-beside f p x 'up)) (cons (cell-of p) (if q (loop q) '()))))
+  (check-equal? up (reverse down)))
+
+(test-case "a fold hides a whole table, and of one that has a part of it the table shows"
+  (define d (with-table nine))
+  (define t (text-table-at d 6))
+  (define (folded from to)
+    (make-text-flow (rich-text-rope d) #:theme light-theme #:font plain #:ink "black" #:width 400 #:properties (rich-text-properties d)
+                    #:sources (list (decoration-set (list (hide-range from to))))))
+  (check-equal? (map flow-line? (rows (folded 2 (text-table-to t)))) '(#t))
+  (check-equal? (map flow-line? (rows (folded 2 (+ (text-table-from t) 3)))) '(#t #f #f #f #t)))

@@ -1,5 +1,5 @@
 #lang racket/base
-;; The closed vocabulary of views as data (layer 4; docs/DESIGN.md §11, C3; rally #127, #128): eight
+;; The closed vocabulary of views as data (layer 4; docs/DESIGN.md §11, C3; rally #127, #128, #407): ten
 ;; kinds, each over an element type. A kind's properties are read from the type's property table
 ;; (define-element), so a description cannot drift from the constructor. What a table's property is
 ;; in a description follows from the table too:
@@ -16,7 +16,8 @@
 ;; (controls/description-view.rkt) reads it as it runs, to check a description.
 (require racket/contract/base racket/list
          "element.rkt" "view-values.rkt" "../property.rkt" "../layout.rkt" "../action.rkt" (only-in "../keys.rkt" key-spec/c) "../icon.rkt" "../controls/base.rkt"
-         "../elements/text.rkt" "../elements/button.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt")
+         "../elements/text.rkt" "../elements/button.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt"
+         "../elements/text-view.rkt" "../elements/grid-view.rkt" "cell-look.rkt")
 (provide
  (contract-out
   [view-kinds (listof symbol?)]
@@ -26,7 +27,10 @@
   [kind-properties (-> symbol? (listof property-spec?))]
   [callback-property? (-> property-spec? boolean?)]
   [choice-pair/c flat-contract?]
-  [check-view (-> any/c description?)]))
+  [check-view (-> any/c description?)]
+  ;; v checked, with a number for how much it holds: characters, styled ranges and cells
+  [weigh-view (-> any/c (struct/c checked description? exact-nonnegative-integer?))])
+ (struct-out checked))
 
 (struct kind (type* content* children?* own omit))
 
@@ -61,6 +65,28 @@
        (some-of? (drop-description-actions d) '(move copy)) (some-of? (drop-description-places d) '(before on after))))
 (define (string-or-false? v) (or (not v) (string? v)))
 
+(define natural? exact-nonnegative-integer?)
+(define track/c (real-in 1 10000))                ; a column's width
+(define event? (or/c #f procedure?))             ; what a description gives an event's id for, as for a callback of the element's own
+(define editor-own
+  (properties [text "" #:contract string?] [version #f #:contract (or/c #f natural?)] [edit 0 #:contract natural?]
+              [styles '() #:contract list?] [line-numbers? #f #:contract boolean?]
+              [measure #f #:contract (or/c #f (real-in 1 10000))] [lines #f #:contract (or/c #f (integer-in 1 1000))]
+              [line-spacing 1.25 #:contract (real-in 1 10)]
+              [on-change #f #:contract event?] [on-select #f #:contract event?]))
+(define grid-own
+  (properties [cells '() #:contract list?] [version 0 #:contract natural?] [edit 0 #:contract natural?]
+              [rows 0 #:contract (integer-in 0 (hash-ref description-limits 'rows))]
+              [columns 0 #:contract (integer-in 0 (hash-ref description-limits 'columns))]
+              [column-names '() #:contract (listof string?)]
+              [column-width 100 #:contract track/c]
+              [column-widths (hash) #:contract (and/c immutable? (hash/c natural? track/c #:flat? #t))]
+              [row-height #f #:contract (or/c #f 'content (real-in 4 2000))]
+              [frozen-rows 0 #:contract (integer-in 0 100)]
+              ;; (row column end-row end-column), as grid-source.rkt's grid-selection
+              [selection #f #:contract (or/c #f (list/c natural? natural? natural? natural?))]
+              [on-need #f #:contract event?]))
+
 ;; What an element takes as procedures and a description gives as data (rally #249), for every kind.
 (define drag-own (properties [drag #f #:contract (or/c #f drag-ok?)] [drop #f #:contract (or/c #f drop-ok?)]))
 (define list-own (properties [drag-row #f #:contract (or/c #f row-drag-ok?)] [drop-row #f #:contract (or/c #f drop-ok?)]
@@ -88,8 +114,14 @@
    'list (kind list-view-type 'items #f (append drag-own list-own) '(source columns sorted on-sort))
    'table (kind list-view-type 'items #f
                 (append drag-own list-own (properties [columns '("") #:contract columns/c])) '(source expanded on-expand))
-   'form (kind grid-type #f #t drag-own '(columns rows))))
-(define view-kinds '(row column text button field list table form))
+   'form (kind grid-type #f #t drag-own '(columns rows))
+   ;; a text of several lines. What takes a procedure, or a value that is no plain data, is named here
+   'editor (kind text-view-type 'text #f editor-own
+                 '(document change decorations keymap gutter styled? on-gutter on-selection on-scroll on-zoom completions overlay))
+   ;; on-edit is of emptying too; what an answer would have to be waited for is left out
+   'grid (kind grid-view-type 'cells #f grid-own
+               '(source on-clear on-row-resize on-column-move column-menu on-row-add on-scroll on-draft on-key drag-cells drop-cells))))
+(define view-kinds '(row column text button field list table form editor grid))
 
 (define (kind-of k) (hash-ref kinds k (lambda () (raise-argument-error 'view-kind (format "one of ~a" view-kinds) k))))
 (define (kind-type k) (kind-type* (kind-of k)))
@@ -123,7 +155,16 @@
 
 ;; v, when it is a description Rally can draw; else an error that says where it is wrong. The whole of
 ;; it is checked before any of it is drawn, so a bad one changes nothing.
-(define (check-view v)
+(define (check-view v) (checked-view (weigh-view v)))
+(struct checked (view weight))
+;; What was counted so far, and the cell styles met. A limit is for the description and not for one part of it, since a
+;; description may have any number of parts.
+(struct tally ([characters #:mutable] [ranges #:mutable] [cells #:mutable] [blocks #:mutable] looks))
+(define (weigh-view v)
+  (define counted (tally 0 0 0 0 (make-hash)))
+  (check-tree v counted)
+  (checked v (+ (tally-characters counted) (tally-ranges counted) (tally-cells counted))))
+(define (check-tree v counted)
   (let check ([v v] [where '()])
     (unless (description? v) (wrong-at where "not a view description" v))
     (define k (description-kind v))
@@ -147,10 +188,11 @@
       (define item-twice (check-duplicates (item-keys (hash-ref given 'items '()))))
       (when item-twice (wrong "two items have one key" item-twice))
       (when (eq? k 'field) (check-field given wrong))
+      (when (eq? k 'editor) (check-editor given wrong counted))
+      (when (eq? k 'grid) (check-grid given wrong counted))
       ;; the list would refuse it when it is laid out, after the last good view is gone
       (when (and (eq? (hash-ref given 'selection 'one) 'many) (memq (hash-ref given 'role #f) one-row-roles))
-        (wrong "a list with this role chooses one row, not many" (hash-ref given 'role)))))
-  v)
+        (wrong "a list with this role chooses one row, not many" (hash-ref given 'role))))))
 
 (define (wrong-at where what given)
   (raise-arguments-error 'description what "in" (reverse where) "given" given))
@@ -185,6 +227,65 @@
        (list? (action-data-keys a)) (andmap shortcut? (action-data-keys a)) (boolean? (action-data-enabled? a))
        (let ([c (action-data-checked? a)]) (or (eq? c 'none) (boolean? c)))
        (let ([i (action-data-icon a)]) (or (not i) (icon-name? i)))))
+;; Adds to one of the tally's counts, by its limit's name.
+(define (count! counted what n wrong)
+  (define-values (get set)
+    (case what
+      [(characters) (values tally-characters set-tally-characters!)]
+      [(styled-ranges) (values tally-ranges set-tally-ranges!)]
+      [(cells) (values tally-cells set-tally-cells!)]))
+  (define all (+ n (get counted)))
+  (when (> all (hash-ref description-limits what))
+    (wrong (format "a description holds at most ~a ~a, all its parts together" (hash-ref description-limits what) what) all))
+  (set counted all))
+
+(define (check-editor given wrong counted)
+  (define end (string-length (hash-ref given 'text "")))
+  (count! counted 'characters end wrong)
+  (when (and (hash-ref given 'on-change #f) (not (hash-ref given 'version #f)))
+    (wrong "an editor with #:on-change, which can be typed in, needs a #:version" #f))
+  (define styles (hash-ref given 'styles '()))
+  (count! counted 'styled-ranges (length styles) wrong)
+  (for ([s (in-list styles)])
+    (unless (and (list? s) (= (length s) 3) (natural? (car s)) (natural? (cadr s)) (symbol? (caddr s)) (< (car s) (cadr s)) (<= (cadr s) end))
+      (wrong "a style is (from to name), from before to and both in the text" s))))
+
+(define (check-grid given wrong counted)
+  (define rows (hash-ref given 'rows 0)) (define columns (hash-ref given 'columns 0))
+  (define names (hash-ref given 'column-names '()))
+  (when (> (length names) columns) (wrong "there are more column names than columns" (length names)))
+  (for ([n (in-list names)]) (count! counted 'characters (string-length n) wrong))
+  (for ([c (in-hash-keys (hash-ref given 'column-widths (hash)))]) (unless (< c columns) (wrong "a width for a column that there is not" c)))
+  (define blocks (hash-ref given 'cells '()))
+  (set-tally-blocks! counted (+ (tally-blocks counted) (length blocks)))
+  (when (> (tally-blocks counted) (hash-ref description-limits 'blocks))
+    (wrong (format "a description holds at most ~a blocks of cells" (hash-ref description-limits 'blocks)) (tally-blocks counted)))
+  (for ([b (in-list blocks)])
+    (unless (and (list? b) (= (length b) 3) (natural? (car b)) (natural? (cadr b)) (list? (caddr b)) (andmap list? (caddr b)))
+      (wrong "a block of cells is (top left rows), its rows lists of cells" b))
+    (define-values (top left lines) (apply values b))
+    (unless (<= (+ top (length lines)) rows) (wrong "a block of cells goes past the last row" (list top left)))
+    (for ([line (in-list lines)])
+      (define n (length line))
+      (unless (<= (+ left n) columns) (wrong "a block of cells goes past the last column" (list top left)))
+      (count! counted 'cells (max n 1) wrong)       ; a row of none is work too
+      (for ([c (in-list line)])
+        (unless (cell-ok? c counted wrong) (wrong "not a cell" c))
+        (count! counted 'characters (string-length (if (string? c) c (cell-data-text c))) wrong)))))
+(define (cell-ok? c counted wrong)
+  (or (string? c)
+      (and (cell-data? c) (string? (cell-data-text c)) (memq (cell-data-kind c) '(plain header row-header section))
+           (memq (cell-data-align c) '(start center end)) (boolean? (cell-data-editable? c))
+           (or (not (cell-data-style c)) (look-ok? (cell-data-style c) counted wrong)) #t)))
+;; Each style once: a table has few, whatever the number of its cells.
+(define (look-ok? style counted wrong)
+  (define looks (tally-looks counted))
+  (hash-ref! looks style
+             (lambda ()
+               (when (>= (hash-count looks) (hash-ref description-limits 'cell-styles))
+                 (wrong (format "a description has at most ~a different cell styles" (hash-ref description-limits 'cell-styles)) style))
+               (and (data->cell-style style) #t))))
+
 (define (item-keys items)
   (for/fold ([acc '()]) ([i (in-list items)]) (cons (item-key i) (append (item-keys (item-children i)) acc))))
 

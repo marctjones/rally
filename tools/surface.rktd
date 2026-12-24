@@ -152,12 +152,13 @@
   ("elements/text-view.rkt" "^text-view-completion" rally/editor may-change)                                  ; a list at the caret (#352): new
   ("elements/text-view.rkt" "^text-view-set-selection!$" rally/editor may-change)                             ; several selections at once (#355): new
   ("text-decoration.rkt" "^styled-text-source$" rally/editor may-change)                                       ; styled text (#380): new
+  ("text-decoration.rkt" "^(paragraph-source|line-look-indent-(start|end))$" internal)                         ; rich text (#363): its public place is not decided
   ("text-lib.rkt" "^((state-)?styled-text.*|(html|rtf)->styled-text)$" rally/editor may-change)
   ("text-view-state.rkt" "^styled-text->clip$" rally/editor may-change)
   ("elements/text-view.rkt" "^text-view-styles$" rally/editor may-change)                                     ; bold and italic by command (#343): new
   ("text-view-state.rkt" "^(view-context-style(s|d[?])|text-view-state-switched)$" rally/editor may-change)
   ("text-view-state.rkt" "^(text-view-state|view-context)$" internal)   ; no public constructor: they gain fields
-  ("text-view-state.rkt" "^view-(singles|composing)$" internal)
+  ("text-view-state.rkt" "^(view-(singles|composing|settle)|text-view-state-corners)$" internal)
   ("text-view-state.rkt" "^(at-each-caret|view-ranges|view-paste|text-view-state-others)$" rally/editor may-change)
   ("text-view-state.rkt" "^(completions?|completions?-.*|completions?[?]|word-completions)$" rally/editor may-change)
   ("elements/" "-type$" rally rally/element may-change)

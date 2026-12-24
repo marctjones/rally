@@ -14,7 +14,7 @@
 ;; - Mapping: like a mark decoration, the start maps 'after and the end 'before. Text typed at the
 ;;   edge of a link is not part of the link; text typed inside it is. A range whose text is deleted
 ;;   is dropped. (Emacs's stickiness, per property, is deferred.)
-(require racket/list "rangeset.rkt" "changes.rkt")
+(require "rangeset.rkt" "changes.rkt")
 (provide property-set? empty-property-set property-set-put property-set-remove property-set-at
          property-set-in property-set->list property-set-map property-set-slice property-set-paste
          property-set-count)
@@ -26,36 +26,46 @@
   (unless (and (exact-nonnegative-integer? from) (exact-nonnegative-integer? to) (<= from to))
     (raise-arguments-error who "the range is not a range" "from" from "to" to)))
 
-;; Removes key from from..to, keeping the parts of its ranges outside it.
+;; Removes key from from..to, keeping the parts of its ranges outside it. Only the ranges that change are taken out of the
+;; tree and put back, so it costs O((k + 1) log n) for k of them, however many there are elsewhere.
 (define (property-set-remove ps from to key)
   (check 'property-set-remove from to)
-  (define (hit? e) (and (equal? (car (ent-value e)) key) (< (ent-from e) to) (> (ent-to e) from)))
-  ;; what is there is asked first, so that putting many ranges where there are none, as a paste does, stays cheap
-  (if (or (= from to) (not (ormap hit? (rangeset-overlapping (property-set-rs ps) from to))))
+  (define (keyed? e) (equal? (car (ent-value e)) key))
+  (define hit
+    (if (= from to)
+        '()
+        (filter (lambda (e) (and (keyed? e) (< (ent-from e) to) (> (ent-to e) from)))
+                (rangeset-overlapping (property-set-rs ps) from to))))
+  (if (null? hit)
       ps
-      (let-values ([(hit keep) (partition hit? (rangeset->list (property-set-rs ps)))])
-       (property-set
-        (list->rangeset
-         (append keep
-                 (for*/list ([e (in-list hit)]
-                             [piece (in-list (list (ent (ent-from e) (min (ent-to e) from) (ent-value e))
+      (property-set
+       (for/fold ([rs (property-set-rs ps)]) ([e (in-list hit)])
+         ;; no two ranges of one key overlap, so of those that start here only e has the key
+         (define-values (left taken) (rangeset-remove-starting rs (ent-from e) (add1 (ent-from e))))
+         (rangeset-insert*
+          left
+          (append (filter (lambda (t) (not (keyed? t))) taken)
+                  (for/list ([piece (in-list (list (ent (ent-from e) (min (ent-to e) from) (ent-value e))
                                                    (ent (max (ent-from e) to) (ent-to e) (ent-value e))))]
                              #:when (< (ent-from piece) (ent-to piece)))
-                   piece)))))))
+                    piece)))))))
 
 (define (property-set-put ps from to key value)
   (check 'property-set-put from to)
-  (if (= from to)
-      ps
-      (let* ([entry (cons key value)]
-             [cleared (property-set-rs (property-set-remove ps from to key))]
-             ;; the equal ranges that end at from and start at to, taken in
-             [touching (filter (lambda (e) (and (equal? (ent-value e) entry) (or (= (ent-to e) from) (= (ent-from e) to))))
-                               (rangeset-overlapping cleared from to))]
-             [start (apply min from (map ent-from touching))]
-             [end (apply max to (map ent-to touching))])
-        (property-set (rangeset-insert (if (null? touching) cleared (property-set-rs (property-set-remove ps start end key)))
-                                       (ent start end entry))))))
+  (define entry (cons key value))
+  ;; the ranges that say the same and meet from..to, if only at an edge
+  (define (same ps) (filter (lambda (e) (equal? (ent-value e) entry)) (rangeset-overlapping (property-set-rs ps) from to)))
+  (cond
+    [(= from to) ps]
+    [(for/or ([e (in-list (same ps))]) (<= (ent-from e) from to (ent-to e))) ps]     ; it is so already
+    [else
+     (define cleared (property-set-remove ps from to key))
+     ;; what is left of them ends at from or starts at to, and is taken in
+     (define touching (same cleared))
+     (define start (apply min from (map ent-from touching)))
+     (define end (apply max to (map ent-to touching)))
+     (define room (if (null? touching) cleared (property-set-remove cleared start end key)))
+     (property-set (rangeset-insert (property-set-rs room) (ent start end entry)))]))
 
 ;; The properties of the character at pos, as an immutable hash from key to value.
 (define (property-set-at ps pos)

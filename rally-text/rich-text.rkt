@@ -1,0 +1,156 @@
+#lang racket/base
+;; Rich text (rally #363): paragraphs with attributes, and tables, in one text with its properties. This is the module a
+;; program requires; what it gives is made in paragraphs.rkt, tables.rkt and table-changes.rkt, where the choices are.
+;;
+;;   a rich text        a text and its property set, one value; an editor state's is state-rich-text
+;;   a change of it     a change set and the properties it sets and takes off: it is applied, joined and undone through
+;;                      gen:change (change.rkt), and is what an editor state's own undo records
+;;   reading            text-paragraphs, text-table-at
+;;   changing           set-paragraph-attributes, the commands of a table, and keep-tables-whole for every other edit
+;;   an editor state    rich-text-filter and rich-text-transaction, which only carry these over
+;;
+;; Not part of main.rkt, whose names all go on to the public module for editors: these are new and may still change. A module
+;; requires this file by its path, as it does edits.rkt.
+(require racket/contract/base
+         "rope.rkt" "changes.rkt" "markers.rkt" "properties.rkt" "document-changes.rkt" "state.rkt" "styled-text.rkt"
+         "paragraphs.rkt" "tables.rkt" "table-changes.rkt")
+
+(define place/c exact-nonnegative-integer?)
+(define hash/c* (and/c hash? immutable?))
+(define change/c (or/c document-change? #f))
+(define selection/c (or/c selection? #f))
+(define side/c (or/c 'before 'after))
+(define cell/c (or/c string? styled-text?))
+(define kind/c (or/c 'paragraph 'cell-paragraph 'cell 'row 'table))
+(define widths/c (listof (or/c #f (and/c rational? positive?))))
+
+(provide
+ (contract-out
+  ;; the value and its changes
+  [rich-text? (-> any/c boolean?)]
+  [rename document rich-text (-> rope? property-set? rich-text?)]
+  [rename document-text rich-text-rope (-> rich-text? rope?)]
+  [rename document-properties rich-text-properties (-> rich-text? property-set?)]
+  [rename document-change? rich-text-change? (-> any/c boolean?)]
+  [rename make-change rich-text-change (->* (changes?) ((listof pstep?)) document-change?)]
+  [rename document-change-text rich-text-change-text (-> document-change? changes?)]
+  [rename document-change-properties rich-text-change-steps (-> document-change? (listof pstep?))]
+  [rename pstep? property-step? (-> any/c boolean?)]
+  [rename make-step property-step (->* (place/c place/c any/c any/c) (boolean?) pstep?)]
+  [rename pstep-from property-step-from (-> pstep? place/c)]
+  [rename pstep-to property-step-to (-> pstep? place/c)]
+  [rename pstep-key property-step-key (-> pstep? any/c)]
+  [rename pstep-value property-step-value (-> pstep? any/c)]
+  [rename pstep-put? property-step-put? (-> pstep? boolean?)]
+  ;; paragraphs
+  [paragraph-keys (listof symbol?)]
+  [paragraph-attribute? (-> any/c any/c boolean?)]
+  [text-paragraph? (-> any/c boolean?)]
+  [text-paragraph-from (-> text-paragraph? place/c)]
+  [text-paragraph-to (-> text-paragraph? place/c)]
+  [text-paragraph-break (-> text-paragraph? (or/c place/c #f))]
+  [text-paragraph-ends (-> text-paragraph? kind/c)]
+  [text-paragraph-properties (-> text-paragraph? hash/c*)]
+  [text-paragraph-attributes (-> text-paragraph? hash/c*)]
+  [text-paragraphs (-> rich-text? place/c place/c (listof text-paragraph?))]
+  [set-paragraph-attributes (-> rich-text? place/c place/c hash? (or/c document-change? #f))]
+  ;; tables, read
+  [text-table? (-> any/c boolean?)]
+  [text-table-at (-> rich-text? place/c (or/c text-table? #f))]
+  [text-table-from (-> text-table? place/c)]
+  [text-table-to (-> text-table? place/c)]
+  [text-table-break (-> text-table? (or/c place/c #f))]
+  [text-table-properties (-> text-table? hash/c*)]
+  [text-table-column-count (-> text-table? exact-positive-integer?)]
+  [text-table-column-widths (-> text-table? widths/c)]
+  [text-table-rows (-> text-table? (listof text-table-row?))]
+  [text-table-cell-at (-> text-table? place/c (or/c text-table-cell? #f))]
+  [text-table-cell-ref (-> text-table? exact-nonnegative-integer? exact-nonnegative-integer? text-table-cell?)]
+  [text-table-cells-between (-> text-table? text-table-cell? text-table-cell? (listof text-table-cell?))]
+  [text-table-row? (-> any/c boolean?)]
+  [text-table-row-index (-> text-table-row? exact-nonnegative-integer?)]
+  [text-table-row-from (-> text-table-row? place/c)]
+  [text-table-row-to (-> text-table-row? place/c)]
+  [text-table-row-break (-> text-table-row? (or/c place/c #f))]
+  [text-table-row-properties (-> text-table-row? hash/c*)]
+  [text-table-row-cells (-> text-table-row? (listof text-table-cell?))]
+  [text-table-cell? (-> any/c boolean?)]
+  [text-table-cell-row (-> text-table-cell? exact-nonnegative-integer?)]
+  [text-table-cell-column (-> text-table-cell? exact-nonnegative-integer?)]
+  [text-table-cell-row-span (-> text-table-cell? exact-positive-integer?)]
+  [text-table-cell-column-span (-> text-table-cell? exact-positive-integer?)]
+  [text-table-cell-from (-> text-table-cell? place/c)]
+  [text-table-cell-to (-> text-table-cell? place/c)]
+  [text-table-cell-break (-> text-table-cell? (or/c place/c #f))]
+  [text-table-cell-properties (-> text-table-cell? hash/c*)]
+  ;; tables, changed
+  [keep-tables-whole (->* (rich-text? document-change?) (#:merged-cells? boolean?) (values document-change? changes?))]
+  [table-text (->* ((non-empty-listof (non-empty-listof cell/c))) (#:column-widths (or/c widths/c #f)) styled-text?)]
+  [insert-table (->* (rich-text? place/c styled-text?) (#:merged-cells? boolean?) (values change/c selection/c))]
+  [insert-paragraph-above-table (-> rich-text? place/c (values change/c selection/c))]
+  [delete-table (-> rich-text? place/c (values change/c selection/c))]
+  [insert-table-row (->* (rich-text? place/c) (#:where side/c) (values change/c selection/c))]
+  [insert-table-column (->* (rich-text? place/c) (#:where side/c) (values change/c selection/c))]
+  [delete-table-row (-> rich-text? place/c (values change/c selection/c))]
+  [delete-table-column (-> rich-text? place/c (values change/c selection/c))]
+  [merge-table-cells (->* (rich-text? place/c place/c) (#:merged-cells? boolean?) (values change/c selection/c))]
+  [split-table-cell (-> rich-text? place/c (values change/c selection/c))]
+  ;; an editor state
+  [rename state-document state-rich-text (-> editor-state? rich-text?)]
+  [rich-text-filter (->* () (#:merged-cells? boolean?) transaction-filter?)]
+  [rich-text-transaction (->* (editor-state? (or/c document-change? #f))
+                              ((or/c selection? #f) #:annotations (listof (cons/c annotation-type? any/c)))
+                              (or/c transaction? #f))]))
+
+(define (rich-text? v) (document? v))
+(define (make-step from to key value [put? #t])
+  (unless (<= from to) (raise-arguments-error 'property-step "the range is not a range" "from" from "to" to))
+  (pstep from to key (and put? value) put?))
+(define (make-change text [steps '()])
+  (for ([s (in-list steps)])
+    (unless (<= (pstep-to s) (changes-new-length text))
+      (raise-arguments-error 'rich-text-change "a step is not inside the text that the change gives" "step" s "length" (changes-new-length text))))
+  (document-change text steps))
+
+;; ---- an editor state ----------------------------------------------------------------------------------------
+
+;; On a transaction whose change keeps tables whole by itself: the filter leaves it as it is.
+(define kept-whole (annotation-type 'tables-kept-whole))
+
+;; A change of the state's rich text as a transaction, #f for none. The filter lets it through as it is.
+(define (rich-text-transaction s change [selection #f] #:annotations [annotations '()])
+  (and change
+       (make-transaction s #:changes (document-change-text change) #:selection selection #:effects (document-change-effects change)
+                         #:annotations (append annotations (list (cons kept-whole #t))))))
+
+;; keep-tables-whole for every transaction that is none of these and no undo or redo.
+(define (rich-text-filter #:merged-cells? [merged-cells? #t])
+  (transaction-filter
+   'rich-text
+   (lambda (s tr)
+     (cond
+       [(or (transaction-moves-history? tr) (transaction-annotation tr kept-whole)) tr]
+       [else
+        (define asked (transaction-document-change tr))
+        (define-values (allowed moved) (keep-tables-whole (state-document s) asked #:merged-cells? merged-cells?))
+        (cond
+          [(eq? asked allowed) tr]
+          [else
+           (define others
+             (for*/list ([e (in-list (transaction-effects tr))] #:unless (property-effect? e)
+                         [e* (in-value (effect-map e moved))] #:when e*)
+               e*))
+           (define selection (transaction-selection tr))
+           (transaction-with-changes tr (document-change-text allowed) (and selection (carry selection moved))
+                                     (append (document-change-effects allowed) others))])]))))
+;; A selection where breaks were left that it had none of: a caret stays before them, where the typed text ended, and a
+;; range does not grow.
+(define (carry selection moved)
+  (make-selection
+   (for/list ([r (in-list (selection-ranges selection))])
+     (define (at pos side) (changes-map-pos moved pos #:side side))
+     (define-values (anchor head) (values (sel-range-anchor r) (sel-range-head r)))
+     (cond [(= anchor head) (caret (at head 'before))]
+           [(< anchor head) (sel-range (at anchor 'after) (at head 'before))]
+           [else (sel-range (at anchor 'before) (at head 'after))]))
+   (selection-main-index selection)))

@@ -1,3 +1,17 @@
+# From 0.10 to 0.11
+
+- `line-look` has five more fields, `align`, `space-before`, `space-after`, `indent-start` and `indent-end` (#405, #363). A program that makes one itself, or matches on it,
+  adds them; `line-decoration` takes them as keywords and needs no change.
+- `text-view-state` has one more field, `corners` (#363). A program that makes one itself, or matches on it, adds it.
+- In a table's cell a text view uses Tab and Shift-Tab; elsewhere they leave it, as before. A keymap of a program's own that binds Tab keeps its own.
+- A line's prefix, and an indent that all its rows share, stand on the right in a wrapped line that is read from the right (#418).
+- A grid's scroll bar counts rows, as a list's does (#105). With rows of one height, as all were, it goes to the same places. An `#:on-edit` over a source
+  with `#:merges`, which is new, puts the text in the cells of `grid-source-edit-cells`, not in all of the edit's range.
+- `rally/description` and `rally/describe` have new names (#407): `editor/data`, `grid/data`, `cell-data`, `shared-text`, `text-edited`, `text-selected`,
+  `cells-edited` and what goes with them. A module that defines one of its own is not affected.
+- `cell-style` and its accessors are new names of `rally` (#105). A module that defines one of its own is not affected; one that requires it from elsewhere
+  too leaves out one of the two.
+
 # From 0.9 to 0.10
 
 - `choose-file` gives its procedure a list of paths, as `document-path` and `run-application` do, and no longer strings (#404). Take out a

@@ -4,6 +4,7 @@
 ;; compared with equal?. describe.rkt gives applications the constructors, with their checks; a
 ;; prefab struct can be made without them, so whoever is handed one checks it (view-kinds.rkt).
 (provide (struct-out drag-struct) (struct-out row-drag-struct) (struct-out drop-struct) (struct-out dropped)
+         (struct-out text-edited) (struct-out text-selected) (struct-out cells-edited) (struct-out cell-data-struct) description-limits
          plain-data? (struct-out description) (struct-out item-struct) (struct-out action-data-struct) (struct-out view-event))
 
 ;; Immutable data with no procedure, object or channel in it. A string may be mutable: sending one to
@@ -38,6 +39,22 @@
 (struct drop-description (id takes actions places) #:prefab #:name drop-struct #:constructor-name drop-description*)
 ;; The value of a drop's event. row and place: among a list's rows, else #f.
 (struct dropped (form value action row place) #:prefab)
+
+;; An edit in a described editor (rally #407; private/text-sides.rkt): the author's version it was made on, its own number, and
+;; the replacements, a list of (from to string), each for the text as it was before all of them. A replacement may have more
+;; than three parts one day, for a text with properties; whoever reads one takes the first three.
+(struct text-edited (version number replacements) #:prefab)
+;; What is selected in one, from and to, in the text of that version with the edits up to that number.
+(struct text-selected (version number from to) #:prefab)
+;; An edit in a described grid, for the cells as that version has them: a list of ((top left bottom right) string), in order,
+;; each a text to put in every cell of a range. "" empties them.
+(struct cells-edited (version number edits) #:prefab)
+;; A cell of one that is more than its text. style: #f, or an immutable hash (private/cell-look.rkt).
+(struct cell-data (text kind align style editable?) #:prefab #:name cell-data-struct #:constructor-name cell-data*)
+
+;; What one description may hold, all its parts together: checking and drawing it is work on the interface thread, and its author
+;; may be trusted with nothing. characters: those of editors, cells and column names. A described grid is at most so many rows and columns.
+(define description-limits (hasheq 'characters 1000000 'styled-ranges 20000 'cells 100000 'blocks 1000 'cell-styles 1000 'rows 1000000 'columns 16384))
 
 ;; What happened in a described view: the id the description gave for it, the key of the element it
 ;; happened in, and the new value or the row.

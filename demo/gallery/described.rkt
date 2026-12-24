@@ -2,7 +2,7 @@
 ;; The gallery's page of views as data: a view described by values and drawn from them, and one that a program in
 ;; another place describes, which can neither slow this window nor reach into it.
 (require racket/contract/base racket/list racket/match racket/place racket/runtime-path racket/string
-         "page.rkt" "../../element.rkt" "../../main.rkt" "../../description.rkt" (only-in "../../test.rkt" headless-key! headless-root root-focus! root-focused)
+         "page.rkt" "../../element.rkt" "../../main.rkt" "../../editor.rkt" "../../description.rkt" (only-in "../../test.rkt" headless-key! headless-root root-focus! root-focused)
          (for-syntax racket/base))
 (provide (contract-out [described-pages (listof page?)]))
 
@@ -35,7 +35,11 @@
   (define guest (signal #f #:equal? eq?))
   (define from-elsewhere
     (while-attached!
-     (signal-view guest #:key 'guest #:grow 1 (lambda (p) (if p (place-view p #:grow 1) (text "Starting\u2026"))))
+     (signal-view guest #:key 'guest #:grow 1 (lambda (p) (if p
+                                                                       ;; the program's own key, wherever the focus is in there
+                                                                       (place-view p #:grow 1 #:kept-keys '(f9)
+                                                                                   #:keys (hash 'f9 (lambda () (signal-set! last-event "F9, which the guest never gets"))))
+                                                                       (text "Starting\u2026"))))
      (lambda ()
        (define p (dynamic-place guest-path 'main))
        (signal-set! guest p)
@@ -59,7 +63,7 @@
 (define (guest-button el label) (findf (lambda (b) (member label (map (lambda (t) (property t 'text)) (filter text? (element-descendants b))))) (inside el 'guest button?)))
 
 (define described
-  (page 'described "Views as data" #:icon 'document #:about "Extensions show their views this way: as values, drawn by Rally. The right one runs apart from this window."
+  (page 'described "Views as data" #:icon 'document #:about "Extensions show their views this way: as values, drawn by Rally. The right one runs apart from this window, and has an editor and 100,000 rows."
         #:view described-view
         #:exercise (exercise "Type a letter, which describes the view anew"
                              (lambda (el r)
@@ -95,6 +99,38 @@
                   (focus-on! hl field) (type! hl "still here")
                   (expect "typed at once" (< (- (current-inexact-milliseconds) t0) 800) #t)
                   (expect "typed" (text-field-value field) "still here")
-                  (wait-for hl "the end of its work" (lambda () (guest-says? el "Worked 1 times"))))))))
+                  (wait-for hl "the end of its work" (lambda () (guest-says? el "Worked 1 times")))))
+         (check "what is typed in the guest's editor while the guest is busy is all there, and reaches it"
+                (lambda (hl el)
+                  (wait-for hl "the first view" (lambda () (pair? (inside el 'guest text-view?))))
+                  (define editor (car (inside el 'guest text-view?)))
+                  (define (text-now) (rope->string (editor-state-text (text-view-document editor))))
+                  (define before (text-now))
+                  (click! hl (guest-button el "Work for a second"))
+                  (focus-on! hl editor) (headless-key! hl 'home)
+                  (type! hl "one two ")
+                  (define after (text-now))
+                  (expect "typed at once" (string-length after) (+ (string-length before) 8))
+                  (wait-for hl "the guest's count" (lambda () (guest-says? el (format "~a characters here" (string-length after)))))
+                  (expect "the text after its answers" (text-now) after)))
+         (check "the guest's sheet has the cells that are in view, and a total follows an edit"
+                (lambda (hl el)
+                  (wait-for hl "the first view" (lambda () (pair? (inside el 'guest grid-view?))))
+                  (define grid (car (inside el 'guest grid-view?)))
+                  (define (cell r c) (grid-source-cell (property grid 'source) r c))
+                  (wait-for hl "the first cells" (lambda () (equal? (cell 0 3) "2")))
+                  (grid-view-scroll-to! grid 99999 0)
+                  (wait-for hl "the last cells" (lambda () (equal? (cell 99999 0) "Item 100000")))
+                  (grid-view-select! grid '(cell 0 1)) (focus-on! hl grid)
+                  (type! hl "50") (headless-key! hl 'enter)
+                  (expect "the edit, at once" (cell 0 1) "50")
+                  (wait-for hl "the total" (lambda () (equal? (cell 0 3) "100")))))
+         (check "a key that the window keeps is not the guest's"
+                (lambda (hl el)
+                  (wait-for hl "the first view" (lambda () (pair? (inside el 'guest text-view?))))
+                  (focus-on! hl (car (inside el 'guest text-view?)))
+                  (headless-key! hl 'f9)
+                  (expect "the window's" (said el 'event) "F9, which the guest never gets"))))
+        #:gaps (list (gap 407 "In a described grid: merged cells, rows that are added, columns that are moved, and drag and drop"))))
 
 (define described-pages (list described))

@@ -1,0 +1,125 @@
+#lang racket/base
+;; The gallery's page of rich text (rally #363): a letter with a table in it, to type in and to change with the buttons.
+(require racket/contract/base racket/list
+         "page.rkt" "../../main.rkt" "../../editor.rkt" "../../draw.rkt" "../../element.rkt" "../../private/rich-text.rkt"
+         (only-in "../../test.rkt" headless-frame! headless-key! shortcut-mod))
+(provide (contract-out [rich-text-pages (listof page?)]))
+
+(define before-table "An offer\nThank you for asking. These are our prices:\n")
+(define after-table "They hold until the end of March.\n")
+(define goods '(("Item" "For" "Price") ("Tea" "The office, each month" "30") ("Coffee" "The office, each month" "45") ("Together" "" "75")))
+
+;; d after what a command of rich text gives, which Undo does not take back: this is how the letter starts.
+(define (written d change)
+  (define tr (rich-text-transaction d change #f #:annotations (list (cons add-to-history-annotation #f))))
+  (if tr (apply-transaction d tr) d))
+(define (new-letter)
+  (define d0 (text-document (string-append before-table after-table) #:extensions (list (rich-text-filter))))
+  (define (step d command . args) (define-values (change _selection) (apply command (state-rich-text d) args)) (written d change))
+  (define d1 (written d0 (set-paragraph-attributes (state-rich-text d0) 0 0 (hash 'align 'center 'space-after 8))))
+  (define at (string-length before-table))
+  (define d2 (step d1 insert-table at (table-text goods #:column-widths '(120 #f 90))))
+  (define (cell d row column) (text-table-cell-ref (text-table-at (state-rich-text d) at) row column))
+  ;; "Together" goes over two columns, and the first row has a ground of its own
+  (define d3 (step d2 merge-table-cells (text-table-cell-from (cell d2 3 0)) (text-table-cell-from (cell d2 3 1))))
+  (written d3
+           (rich-text-change (changes-empty (editor-state-length d3))
+                             (for/list ([column (in-range 3)])
+                               (define end (text-table-cell-break (cell d3 0 column)))
+                               (property-step end (add1 end) 'fill 'control)))))
+
+(define (rich-text-view)
+  (define document (signal (new-letter) #:equal? eq?))
+  (define view
+    (text-view document #:key 'view #:name "Offer" #:grow 1 #:styled? #t #:on-change (lambda (d tr) (signal-set! document d))))
+  ;; command: a rich text and the first and the last place selected -> a change and a selection
+  (define (run! command)
+    (define ranges (selection-ranges (text-view-state-selection (text-view-state-of view))))
+    (define d (text-view-document view))
+    (define-values (change selection)
+      (command (state-rich-text d) (apply min (map sel-range-from ranges)) (apply max (map sel-range-from ranges))))
+    (define tr (rich-text-transaction d change selection #:annotations (list (cons source-annotation 'person))))
+    (when tr (text-view-dispatch! view tr)))
+  (define ((at-caret command . args) d from _to) (apply command d from args))
+  (define (tool key label command) (button label #:key key #:action (lambda () (run! command))))
+  (column #:gap 8 #:grow 1
+          (row #:gap 8 #:align 'center
+               (tool 'row "Row below" (lambda (d from _to) (insert-table-row d from)))
+               (tool 'column "Column after" (lambda (d from _to) (insert-table-column d from)))
+               (tool 'no-row "Delete row" (at-caret delete-table-row))
+               (tool 'no-column "Delete column" (at-caret delete-table-column))
+               (tool 'merge "Merge cells" merge-table-cells)
+               (tool 'split "Split cell" (at-caret split-table-cell)))
+          (row #:gap 8 #:align 'center
+               (button "Paragraph above" #:key 'above #:action (lambda () (text-view-run! view 'paragraph-above-table)))
+               (button "Undo" #:key 'undo #:enabled? (signal-map (lambda (d) (history-can-undo? (state-history d))) document)
+                       #:action (lambda () (text-view-run! view 'undo)))
+               (button "Redo" #:key 'redo #:enabled? (signal-map (lambda (d) (history-can-redo? (state-history d))) document)
+                       #:action (lambda () (text-view-run! view 'redo)))
+               (text "Tab goes to the next cell, and from the last one into a new row. Drag over cells to select them whole."
+                     #:style-class 'secondary))
+          view))
+
+;; ---- what the checks do -----------------------------------------------------------------------------
+
+(define (letter el) (state-rich-text (text-view-document (part el 'view))))
+(define (table-of el) (text-table-at (letter el) (caar (regexp-match-positions #rx"Item" (string-of el)))))
+(define (string-of el) (editor-state-string (text-view-document (part el 'view))))
+(define (cell-of el row column) (text-table-cell-ref (table-of el) row column))
+(define (cell-text el row column)
+  (define c (cell-of el row column))
+  (substring (string-of el) (text-table-cell-from c) (text-table-cell-to c)))
+(define (rows-of el) (length (text-table-rows (table-of el))))
+(define (select-cells! hl el from to)
+  (define v (part el 'view))
+  (focus-on! hl v)
+  (text-view-select! v (text-table-cell-from (apply cell-of el from)) (text-table-cell-to (apply cell-of el to)))
+  (headless-frame! hl))
+
+(define rich-text-page
+  (page 'rich-text "Rich text" #:icon 'document
+        #:about "A letter with a table in it. Type in the cells, add and take out rows and columns, merge cells and split them again."
+        #:view rich-text-view
+        #:checks
+        (list
+         (check "what is typed in a cell stays in it"
+                (lambda (hl el)
+                  (select-cells! hl el '(1 0) '(1 0)) (type! hl "Green tea")
+                  (expect "the cell" (cell-text el 1 0) "Green tea")
+                  (expect "the next" (cell-text el 1 1) "The office, each month")
+                  (expect "rows" (rows-of el) 4)))
+         (check "Tab goes through the cells, and adds a row after the last"
+                (lambda (hl el)
+                  (select-cells! hl el '(1 0) '(1 0))
+                  (headless-key! hl 'tab) (type! hl "Us")
+                  (expect "the next cell" (cell-text el 1 1) "Us")
+                  (headless-key! hl 'tab #:mods '(shift)) (type! hl "Tea")
+                  (expect "back" (cell-text el 1 0) "Tea")
+                  (select-cells! hl el '(3 2) '(3 2))
+                  (headless-key! hl 'tab) (type! hl "Milk")
+                  (expect "rows" (rows-of el) 5)
+                  (expect "the new row" (cell-text el 4 0) "Milk")))
+         (check "whole cells are merged and split, and Undo takes back each"
+                (lambda (hl el)
+                  (select-cells! hl el '(1 0) '(2 0))
+                  (click! hl (part el 'merge))
+                  (expect "merged" (text-table-cell-row-span (cell-of el 1 0)) 2)
+                  (click! hl (part el 'split))
+                  (expect "split" (text-table-cell-row-span (cell-of el 1 0)) 1)
+                  (click! hl (part el 'undo)) (click! hl (part el 'undo))
+                  (expect "as it was" (map (lambda (r) (cell-text el r 0)) '(0 1 2 3)) (map car goods))))
+         (check "typing over whole cells empties them and goes into the first"
+                (lambda (hl el)
+                  (select-cells! hl el '(1 0) '(2 1)) (type! hl "x")
+                  (expect "the cells" (for*/list ([r '(1 2)] [c '(0 1)]) (cell-text el r c)) '("x" "" "" ""))
+                  (headless-key! hl #\z #:mods (list (shortcut-mod)))
+                  (expect "Undo" (cell-text el 2 1) "The office, each month")))
+         (check "a paragraph goes above the table"
+                (lambda (hl el)
+                  (select-cells! hl el '(0 0) '(0 0))
+                  (click! hl (part el 'above)) (focus-on! hl (part el 'view)) (type! hl "New")
+                  (expect "the text" (and (regexp-match? #rx"prices:\nNew\nItem" (string-of el)) #t) #t))))
+        #:gaps (list (gap 363 "The columns of a table in a text read from the right go from left to right")
+                     (gap 363 "A screen reader is not told that a cell is merged"))))
+
+(define rich-text-pages (list rich-text-page))

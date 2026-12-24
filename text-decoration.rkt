@@ -8,20 +8,24 @@
 ;;   (replace-range from to "…" #:style 'dim)       the range is shown as other text
 ;;   (virtual-text pos ": int" #:style 'hint)       text that is not in the text: an inlay hint
 ;;       in place of the text of these two, (inline-image picture) or (inline-view (inputs text-field-type #:key 'name))
-;;   (line-decoration pos #:prefix #:wrap-prefix #:gutter #:style)   for the line that holds pos
+;;   (line-decoration pos #:prefix #:wrap-prefix #:gutter #:style #:align #:space-before #:space-after
+;;                        #:indent-start #:indent-end)   for the line that holds pos; of a line longer than a piece of text-flow.rkt, all of it has the look only when pos is its start
 ;;   (gutter-mark 'numbers "12")                    what a line shows in one column of the gutter
 ;;
 ;;   (styled-text-source properties)      shows a property set's bold, italic, links and so on (rally-text's styled-text.rkt)
+;;   (paragraph-source properties)        shows what a rich text's line breaks say of its paragraphs (rally #363)
 ;;
 ;; A view takes them in decoration sets, or as a source: a procedure (text from to) -> decorations, asked only about
 ;; the lines in view, for what follows from the text itself (line-number-source, and search-source, which marks what a
 ;; search finds).
-(require racket/contract/base "picture.rkt" "private/element.rkt" "text-lib.rkt" "text-style.rkt")
+(require racket/contract/base "picture.rkt" "private/element.rkt" "text-lib.rkt" "text-style.rkt"
+         (only-in "private/rich-text.rkt" rich-text text-paragraphs text-paragraph-from text-paragraph-ends text-paragraph-attributes))
 (define shown/c (flat-named-contract 'text-without-line-breaks
                                      (lambda (s) (and (string? s) (not (regexp-match? #rx"[\r\n\u2028\u2029]" s))))))
 (define content/c (or/c shown/c (lambda (v) (or (inline-image? v) (inline-view? v)))))
 (define style/c (or/c symbol? text-style?))
 (define position/c exact-nonnegative-integer?)
+(define align/c (or/c 'start 'center 'end 'justify))
 (define source/c (or/c decoration-set? (procedure-arity-includes/c 3)))
 (provide
  (contract-out
@@ -35,7 +39,8 @@
   [struct inline-view ([inputs (and/c inputs? inputs-key)])]
   [struct shown-as ([content content/c] [style (or/c #f style/c)])]
   [struct line-look ([prefix (or/c shown/c (>=/c 0))] [wrap-prefix (or/c shown/c (>=/c 0))] [gutter (listof gutter-mark?)]
-                     [style (or/c #f style/c)])]
+                     [style (or/c #f style/c)] [align align/c] [space-before (>=/c 0)] [space-after (>=/c 0)]
+                     [indent-start (>=/c 0)] [indent-end (>=/c 0)])]
   [gutter-mark? (-> any/c boolean?)]
   [gutter-mark-column (-> gutter-mark? symbol?)]
   [gutter-mark-text (-> gutter-mark? string?)]
@@ -46,11 +51,14 @@
   [replace-range (->* (position/c position/c content/c) (#:style (or/c #f style/c)) decoration?)]
   [virtual-text (->* (position/c content/c) (#:style (or/c #f style/c) #:joins (or/c 'before 'after)) decoration?)]
   [line-decoration (->* (position/c) (#:prefix (or/c shown/c (>=/c 0)) #:wrap-prefix (or/c shown/c (>=/c 0))
-                                      #:gutter (listof gutter-mark?) #:style (or/c #f style/c))
+                                      #:gutter (listof gutter-mark?) #:style (or/c #f style/c)
+                                      #:align align/c #:space-before (>=/c 0) #:space-after (>=/c 0)
+                                      #:indent-start (>=/c 0) #:indent-end (>=/c 0))
                         decoration?)]
   [line-number-source (->* () (#:column symbol? #:style style/c) source/c)]
   [search-source (->* (text-search?) (#:style style/c #:priority real?) source/c)]
   [styled-text-source (-> property-set? source/c)]
+  [paragraph-source (-> property-set? source/c)]
   [decoration-source/c contract?]))
 (define decoration-source/c source/c)
 
@@ -65,7 +73,10 @@
 ;; An element in the line, centred on it. A source makes its decorations anew each time it is asked, so the element is
 ;; given as inputs (element.rkt), and their key, one in a view, says which element it was.
 (struct inline-view (inputs) #:transparent)
-(struct line-look (prefix wrap-prefix gutter style) #:transparent)
+;; align: 'start is where the line's direction starts. 'justify is drawn as 'start until the drawing backend can widen
+;; spaces (rally #405). space-before, space-after: room above the line's first row and below its last. indent-start,
+;; indent-end: room beside all of its rows, outside the prefixes, at the side the line starts on and at the other.
+(struct line-look (prefix wrap-prefix gutter style align space-before space-after indent-start indent-end) #:transparent)
 (struct gutter-mark (column text style) #:transparent #:constructor-name mark-of #:omit-define-syntaxes)
 (define (gutter-mark column text #:style [style #f]) (mark-of column text style))
 
@@ -76,8 +87,10 @@
 ;; between them.
 (define (virtual-text pos text #:style [style #f] #:joins [joins 'before])
   (decoration-widget pos (shown-as text style) #:side joins))
-(define (line-decoration pos #:prefix [prefix 0] #:wrap-prefix [wrap-prefix 0] #:gutter [gutter '()] #:style [style #f])
-  (decoration-line pos (line-look prefix wrap-prefix gutter style)))
+(define (line-decoration pos #:prefix [prefix 0] #:wrap-prefix [wrap-prefix 0] #:gutter [gutter '()] #:style [style #f]
+                         #:align [align 'start] #:space-before [space-before 0] #:space-after [space-after 0]
+                         #:indent-start [indent-start 0] #:indent-end [indent-end 0])
+  (decoration-line pos (line-look prefix wrap-prefix gutter style align space-before space-after indent-start indent-end)))
 
 (define ((line-number-source #:column [column 'numbers] #:style [style 'line-number]) t from to)
   (for/list ([line (in-list (rope-lines-in t from to))])
@@ -111,3 +124,26 @@
 (define struck (text-style #:strike 'line))
 (define first-heading (text-style #:weight 'bold #:size 1.6))
 (define second-heading (text-style #:weight 'bold #:size 1.4))
+
+;; The attributes of a rich text's paragraphs (rally-text/paragraphs.rkt) as line looks: this is the one place that says how
+;; they are shown. Their numbers are logical pixels, as a font's size is; a program that keeps points or a zoom of its own
+;; gives a text whose numbers it has changed.
+;;   'indent-first above 0 moves the first row in, and below 0 the others, inside 'indent-start.
+;;   'list-level     a bullet that hangs out, a step further in for each level. An indent of the paragraph's own goes before
+;;                   the level's. A prefix that a program's decoration gives the line, its number for one, takes the
+;;                   bullet's place.
+(define list-step 24)
+(define list-hang 18)
+(define ((paragraph-source properties) t from to)
+  (for*/list ([p (in-list (text-paragraphs (rich-text t properties) from to))]
+              #:unless (memq (text-paragraph-ends p) '(row table))
+              [said (in-value (text-paragraph-attributes p))]
+              #:unless (hash-empty? said))
+    (define level (hash-ref said 'list-level #f))
+    (define start (hash-ref said 'indent-start (if level (* list-step level) 0)))
+    (define first-row (max (- start) (hash-ref said 'indent-first (if level (- list-hang) 0))))
+    (line-decoration (text-paragraph-from p)
+                     #:prefix (if level "\u2022" (max 0 first-row)) #:wrap-prefix (max 0 (- first-row))
+                     #:indent-start (+ start (min 0 first-row)) #:indent-end (hash-ref said 'indent-end 0)
+                     #:align (hash-ref said 'align 'start)
+                     #:space-before (hash-ref said 'space-before 0) #:space-after (hash-ref said 'space-after 0))))

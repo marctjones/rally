@@ -13,31 +13,47 @@
 ;;
 ;; Nothing else crosses: each description is checked as it arrives, and one that is malformed is reported
 ;; and changes nothing, whatever arrives with it. The two sides never wait for each other. When
-;; descriptions come faster than they are drawn, only the latest good one is.
+;; descriptions come faster than they are drawn, only the latest good one is, but for what a grid's cells and an editor's edits
+;; need of the others (description-view.rkt).
+;;
+;; They are checked on the subscription's thread, so that an author who sends without a pause does not hold up the interface with
+;; it, and at most private/view-queue.rkt's `most` wait for the interface: more are joined. Of what is malformed as many are
+;; reported at a time. What has not been read is the channel's, which has no bound.
 ;;
 ;; The channel is read while the view is in a root (subscribe.rkt). Out of one, descriptions wait on the
 ;; channel; the last of them is drawn when the view is back.
 (require racket/contract/base racket/place
-         "../private/element-author.rkt" (only-in "../private/element.rkt" own-signal!) "../signal.rkt" "../invoker.rkt" "../subscribe.rkt" "../describe.rkt" "../private/view-kinds.rkt"
+         "../private/element-author.rkt" (only-in "../private/element.rkt" own-signal!) "../property.rkt" (only-in "../keys.rkt" key-spec/c) "../signal.rkt" "../invoker.rkt" "../subscribe.rkt" "../describe.rkt" "../private/view-kinds.rkt" "../private/view-queue.rkt"
          "../elements/signal-view.rkt" "base.rkt" "description-view.rkt")
 (provide place-view)
 
-(define-control place-view signal-view-type '()
+(define-control place-view signal-view-type
+  (properties [kept-keys '() #:contract (listof key-spec/c)])
   (lambda (opts pass ch)
     (unless (place-channel? ch) (raise-argument-error 'place-view "place-channel?" ch))
     (define described (signal (column/data)))
-    (define (take! v) (signal-set! described (check-view v)))
-    (define el (pass description-view #:on-event (lambda (e) (place-channel-put ch e)) described))
+    ;; What has come and is not heard yet. The subscription's thread fills these and the interface thread empties them.
+    (define arrived (box empty-queue))
+    (define refused (box '()))                     ; the exceptions of malformed ones, newest first
+    (define (add! v)
+      (with-handlers ([exn:fail? (lambda (e) (change! refused (lambda (es) (if (< (length es) most) (cons e es) es))))])
+        (define c (weigh-view v))
+        (change! arrived (lambda (q) (queue-add q c)))))
+    (define (hear! _)
+      (for ([e (in-list (reverse (change! refused (lambda (_) '()))))]) (invoke-callback raise e))
+      (for ([c (in-list (queue-list (change! arrived (lambda (_) empty-queue))))]) (invoke-callback signal-set! described c)))
+    (define el (pass description-view #:kept-keys (hash-ref opts '#:kept-keys) #:on-event (lambda (e) (place-channel-put ch e)) described))
     (own-signal! el 'described described)   ; made again, it shows the last one: the place does not send it twice
-    (subscribe! el
-                (wrap-evt ch (lambda (v) (cons v (waiting-on ch))))
-                (lambda (vs) (for ([v (in-list vs)]) (invoke-callback take! v))))))
+    (subscribe! el (wrap-evt ch (lambda (v) (add! v) (add-waiting! ch add!))) hear!)))
 
-;; What else is already on ch, oldest first: taken together, it is drawn once. No more than `most`, so
-;; that a place that never pauses is drawn too.
-(define most 1000)
-(define (waiting-on ch)
+;; Sets b to (f its value), whichever thread else does so too; -> the value it had.
+(define (change! b f)
+  (define old (unbox b))
+  (if (box-cas! b old (f old)) old (change! b f)))
+
+;; What else is already on ch, so that it is drawn once. No more than so many, so that a place that never pauses is drawn too.
+(define (add-waiting! ch add!)
   (define waiting (wrap-evt ch box))
-  (let loop ([left most])
+  (let loop ([left 1000])
     (define next (and (positive? left) (sync/timeout 0 waiting)))
-    (if next (cons (unbox next) (loop (sub1 left))) '())))
+    (when next (add! (unbox next)) (loop (sub1 left)))))

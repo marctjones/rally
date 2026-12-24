@@ -383,12 +383,13 @@
   (check-false (plain-data? (list (signal 1)))))
 
 (test-case "the vocabulary is closed, and follows the property tables"
-  (check-equal? view-kinds '(row column text button field list table form))
+  (check-equal? view-kinds '(row column text button field list table form editor grid))
   (define (callbacks k) (map property-spec-name (filter callback-property? (kind-properties k))))
   (check-equal? (for/list ([k view-kinds]) (cons k (callbacks k)))
                 '((row) (column) (text) (button action on-change) (field on-change on-enter)
                         (list on-activate on-expand on-select on-select-keys)
-                        (table on-activate on-select on-select-keys on-sort) (form))
+                        (table on-activate on-select on-select-keys on-sort) (form)
+                        (editor on-change on-select) (grid on-column-resize on-edit on-need on-select))
                 "a new callback of an element is a new event of its description: say what value it gives"))
 
 (test-case "an action of a description may be a check item and have an icon (#190)"
