@@ -32,25 +32,25 @@ The numbers only go on with the count.
 
 A program sees new module paths, less memory and a faster start, and no other change in behaviour.
 
-1. **Run what exists**: 441 checks inside source files and 28 Rust tests that no test run starts.
-2. **Make the test rounds dependable** (#408).
+1. **Run what exists** (#451): 441 checks inside source files and 28 Rust tests that no test run starts.
+2. **Make the test rounds dependable** (#452, #408).
 3. **Measure** where start time, memory, idle CPU and pauses go (#429).
-4. **A comparison of old and new code**, which shows that a move changed nothing.
+4. **A comparison of old and new code** (#454), which shows that a move changed nothing.
 5. **Move code, and change nothing else:**
-   - real collections in one package, with internals under `private/` by layer
-   - `root.rkt` in modules behind the same facade
-   - the paint kit, the primitives and the controls as three layers
-   - one headless host over the real driver, and the driver's loop apart from its windows
-   - a state struct each for the list and the grid
+   - real collections in one package, with internals under `private/` by layer (#455)
+   - `root.rkt` in modules behind the same facade (#456)
+   - the paint kit, the primitives and the controls as three layers (#457)
+   - one headless host over the real driver, and the driver's loop apart from its windows (#458)
+   - a state struct each for the list and the grid (#459)
 6. **Performance:** give back the graphics memory of windows nobody can see (#430), start faster (#431), load a view's
    description without the drawing library (#428).
-7. **Text without a window:** `rally/text` gains decorations and plain edits, before the paths
+7. **Text without a window:** `rally/text` gains decorations and plain edits (#475), before the paths
    that programs take them from today move.
 8. **Saving:** a saved file and its recovery copy survive a power cut (#442), a program with no window can keep recovery
-   copies (#415), and the tests that are missing there.
+   copies (#415), and the tests that are missing there (#453).
 9. **Fixes and housekeeping:** long undo steps (#427), a selected row under a grey accent (#421), a cut focus ring (#423),
-   on macOS a method that AppKit can call
-   while Racket is in a blocking call, one spelling of "several rows can be chosen" (part of #299), and the release's own tools.
+   on macOS a
+   method that AppKit can call while Racket is in a blocking call (#476), one spelling of "several rows can be chosen" (part of #299), and the release's own tools (#460).
 
 Done when the tests pass on macOS, Linux and Windows, a fresh install and an update from 0.11 work, and the comparison
 reports no change for the moves.
@@ -61,7 +61,7 @@ Against mistakes in such code, not against attackers; those are 0.15's.
 
 1. **One design** for both features, with two open questions: how a stuck layout or paint is ended, and what the invoker is told.
 2. **Tests first:** every hook of an element type raises, and never returns.
-3. **The invoker is told whose code it calls**.
+3. **The invoker is told whose code it calls** (#461).
 4. **A view whose layout or paint is stuck can be ended** (#412), through one way to call every hook, in a frame that
    loses nothing when a hook is ended.
 5. **A view cannot reach the rest of its window** (#411), on a boundary round its part of the tree.
@@ -72,14 +72,14 @@ Done when the gallery shows 4 and 5.
 ## 0.14: a tree that is cheap to read, and Claude's tools
 
 1. **The accessibility tree is updated in parts** (#399), with the whole build kept as a check in tests.
-2. **One closed list of roles, states and actions**.
-3. **The door's operations as a table,** with events for a client that asks.
-4. **Developer tools in a module of their own**.
+2. **One closed list of roles, states and actions** (#462).
+3. **The door's operations as a table,** with events for a client that asks (#463).
+4. **Developer tools in a module of their own** (#464).
 5. **A prompt inside a running program, and tools for Claude Code,** also for packaged applications (#441).
 
 ## 0.15: a sandbox, and scripting in packaged applications
 
-1. **Before the review**: the AccessKit library's safety shell, contracts on the text modules, an inventory of
+1. **Before the review** (#465): the AccessKit library's safety shell, contracts on the text modules, an inventory of
    foreign calls, one event queue for the three hosts.
 2. A child process in the system's sandbox, which cannot reach files, the network or the program's door beyond what it
    was given (#414).
@@ -89,7 +89,7 @@ Done when the gallery shows 4 and 5.
 
 ## 0.16: smaller parts that programs now build themselves
 
-1. **The structure under them**.
+1. **The structure under them** (#466).
 2. A general picker, of which the command palette is one use (#416).
 3. A whole window read as one ordered text, with each control's range, and without passwords (#446).
 4. Pictures from outside decoded in a process of their own, in 0.15's sandbox (#445).
@@ -101,10 +101,10 @@ Done when the gallery shows 4 and 5.
 The largest and riskiest structural work, which is why it stands alone.
 
 1. **Tests first:** an edit gives the same layout as starting afresh.
-2. **A persistent index of blocks and their heights**.
-3. **The text view split,** so that painting and hit testing work on placed lines.
-4. **One editing core** for the text field and the text view.
-5. **A table index kept through changes** (#439), and one row viewport under list and grid.
+2. **A persistent index of blocks and their heights** (#467).
+3. **The text view split,** so that painting and hit testing work on placed lines (#468).
+4. **One editing core** for the text field and the text view (#469).
+5. **A table index kept through changes** (#439), and one row viewport under list and grid (#470).
 6. **Numbered lists, and tables in a text read from the right** (#435).
 
 ## 0.18: documents in pages
@@ -114,7 +114,7 @@ A paged view with headers, footers and footnotes: a page model, and a document o
 
 ## 0.19: the look and accessibility on each system
 
-1. **The structure under it**: sizes from the theme, what a host can do, one role table.
+1. **The structure under it** (#471): sizes from the theme, what a host can do, one role table.
 2. The Mac's focus ring and control sizes (#437), and what is left of the design review of 0.10 (#438).
 3. What screen readers are not told: that several rows can be chosen (#299), a column's sort direction (#287), a table's
    attributes on macOS (#108), closing a tab (#158).
@@ -123,7 +123,7 @@ A paged view with headers, footers and footnotes: a page model, and a document o
 
 - **Only if 0.12's measurements show a need:** not waiting for the GPU after each frame (#432).
 - **Not planned:** live reloading as a library for code with no view (#417), freezing the public names (#388) and what
-  comes before it.
+  comes before it (#472).
 - **Needs a person or a real machine:** 0.11's new parts seen in a window, on Windows 11 and with a word processor (#433).
 - **One at a time, when work is nearby:** small gaps and ideas (#343).
 - Everything else that is open is in the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26),
