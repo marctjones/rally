@@ -343,6 +343,25 @@
   (headless-key! hl 'down)
   (check-equal? (choice-selection c) 1))
 
+(test-case "chooser: the ring of the first and of the last row is whole beside the menu's edge (#423)"
+  (define ring (parse-color "#ff00ff"))   ; a colour that nothing else has
+  (define theme (theme-refine (fluent-theme #:reduced-motion? #t) 'popup-list (element-style [focus ring focus-inner #f])))
+  (define c (choice '("System" "Light" "Dark") #:selection 0))
+  (define hl (make-headless (column #:padding 10 #:align 'start c) #:width 300 #:height 200 #:scale 2 #:theme theme))
+  (headless-key! hl 'tab)
+  (headless-key! hl #\space)
+  (headless-frame! hl)
+  (define m (element-absolute-bounds (car (root-overlays (headless-root hl)))))
+  ;; how many of the 8 pixels from the menu's edge at y on, in its middle, are the ring's: it is 2 wide, and there are 2 pixels to 1
+  (define (ring-pixels y)
+    (define px (make-bytes (* 4 8)))
+    (get-argb-pixels (headless-picture hl) (exact-round (* 2 (+ (rect-x m) (/ (rect-w m) 2)))) (exact-round (* 2 y)) 1 8 px #:unscaled? #t)
+    (for/sum ([i 8]) (if (equal? (subbytes px (add1 (* 4 i)) (* 4 (add1 i))) (bytes (rgba-red ring) (rgba-green ring) (rgba-blue ring))) 1 0)))
+  (check-equal? (ring-pixels (rect-y m)) 4 "the first row's, at the top")
+  (headless-key! hl 'end)
+  (headless-frame! hl)
+  (check-equal? (ring-pixels (- (+ (rect-y m) (rect-h m)) 4)) 4 "the last row's, at the bottom"))
+
 (test-case "scroll view: clips, scrolls by the wheel, reveals the focused element"
   (define rows (for/list ([i 30]) (checkbox (format "Option ~a" i))))
   (define sv (scroll-area #:grow 1 (apply column #:gap 2 rows)))

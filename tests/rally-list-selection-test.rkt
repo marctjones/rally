@@ -84,7 +84,7 @@
      (make #:row (lambda (item selected?) (text (format "~a~a" item (if selected? "!" ""))))))
    (press! hl 40 (row-y 0)) (press! hl 40 (row-y 2) 'meta)
    (define tree (accessibility-tree el))
-   (check-true (and (memq 'multi-selectable (fourth tree)) #t))
+   (check-true (and (memq 'multiselectable (fourth tree)) #t))
    (check-equal? (for/list ([r (in-list (fifth tree))] #:when (memq 'selected (fourth r))) (second r)) '("a" "c"))
    (check-equal? (for/list ([k (in-list (element-children el))]) (property k 'text)) '("a!" "b" "c!" "d" "e" "f"))))
 
@@ -112,7 +112,7 @@
   (press! hl 40 (row-y 1) 'shift)
   (check-equal? (property el 'selected) 'b)
   (check-true (set-empty? (property el 'selected-keys)))
-  (check-false (memq 'multi-selectable (fourth (accessibility-tree el)))))
+  (check-false (memq 'multiselectable (fourth (accessibility-tree el)))))
 
 (test-case "in a tree a range is the rows that show between the two"
   (on-mac

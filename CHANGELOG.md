@@ -15,6 +15,10 @@ On `develop`, for the next version.
   files that are whole after a power cut (#415, #442).
 - macOS: the answer of an open or save panel or an alert could run while Racket had given up the thread, which printed "non-async in callback
   during blocking" and could have harmed memory in a program with places (#476).
+- With a grey accent in light mode, what is selected has a darker ground, so that it is told from a row under the pointer (#421).
+- The focus ring round the first or the last row of a choice's open list is whole (#423).
+- A screen reader on Linux and Windows is told of a list of which several rows can be chosen, as it was of a grid. The state has one
+  spelling now, `'multiselectable` (part of #299).
 - The web manual can be made again: a section of `rally` and the manual of `rally/text` got the same file name, which stopped it (#387, #413).
 - This file is new. It holds the release notes, which were in `docs/RELEASES.md`.
 
