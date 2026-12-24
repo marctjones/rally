@@ -1,0 +1,124 @@
+# How long a typed key takes in a real window (#406): tools/editor-bench.rkt on X11, Wayland and Windows. Starts only from a tag of its
+# own, never on a push to a branch, and the try tags of test.yml and windows.yml do not start it:
+#   bench-linux-N, bench-windows-N   that system
+#   bench-all-N                      both
+#
+# Nothing fails for being slow. A runner is shared and has no GPU, so its figures show what is badly wrong, and not what a person would
+# feel. The tables, with what machine it was, are in the artifacts `bench-linux` and `bench-windows`.
+name: bench
+
+on:
+  push:
+    tags: ['bench-linux-*', 'bench-windows-*', 'bench-all-*']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  linux:
+    if: ${{ !startsWith(github.ref_name, 'bench-windows-') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RALLY_HOST: gtk
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          variant: CS
+          distribution: full
+      - name: The system's packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-1 libfontconfig-dev libfreetype-dev libcairo2 libpango-1.0-0 libpangocairo-1.0-0 xvfb weston dbus-x11
+      - name: Libraries (AccessKit, Skia, SQLite)
+        run: |
+          mkdir logs
+          cargo build --release --manifest-path native/rally-accesskit/Cargo.toml
+          cargo build --release --manifest-path native/rally-skia/Cargo.toml
+          racket rally-platform/rally/platform/tools/build-sqlite.rkt
+      - name: Packages
+        run: |
+          raco pkg install --scope user --auto --batch --no-docs --skip-installed rackcheck-lib
+          raco pkg install --scope user --auto --batch --no-docs --link --name rally-platform "$PWD/rally-platform"
+          raco link --name rally "$PWD"   # not as a package: one cannot hold another one's folder
+      - name: Compile
+        id: compile
+        run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make 2>&1 | tee logs/compile.txt
+      - name: The machine
+        run: (uname -a; lscpu; free -h; git rev-parse HEAD) | tee logs/machine.txt
+      - name: Typing on X11 (Xvfb)
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        timeout-minutes: 15
+        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" racket tools/editor-bench.rkt --report 2>&1 | tee logs/x11.txt
+      - name: Typing on Wayland (Weston, headless)
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        timeout-minutes: 15
+        run: |
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          weston --backend=headless --socket=rally-wl --width=1280 --height=1024 > logs/weston.txt 2>&1 & weston=$!
+          sleep 2
+          code=0
+          WAYLAND_DISPLAY=rally-wl GDK_BACKEND=wayland dbus-run-session -- racket tools/editor-bench.rkt --report 2>&1 | tee logs/wayland.txt || code=$?
+          kill $weston
+          exit $code
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: bench-linux
+          path: logs
+
+  windows:
+    if: ${{ !startsWith(github.ref_name, 'bench-linux-') }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    # the same group as windows.yml's: one Windows run at a time
+    concurrency:
+      group: windows
+      cancel-in-progress: false
+    env:
+      RALLY_HOST: win32
+      RALLY_NO_ACTIVATE: '1'
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          variant: CS
+          distribution: full
+      - name: Libraries (AccessKit, Skia, SQLite)
+        run: |
+          mkdir logs
+          cargo build --release --manifest-path native/rally-accesskit/Cargo.toml
+          cargo build --release --manifest-path native/rally-skia/Cargo.toml
+          racket rally-platform/rally/platform/tools/build-sqlite.rkt
+      - name: Packages
+        run: |
+          raco pkg install --scope user --auto --batch --no-docs --skip-installed rackcheck-lib
+          raco pkg install --scope user --auto --batch --no-docs --link --name rally-platform "$PWD/rally-platform"
+          raco link --name rally "$PWD"   # not as a package: one cannot hold another one's folder
+      # in batches: the raco launcher refuses a command line over 1024 characters
+      - name: Compile
+        id: compile
+        run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make 2>&1 | tee logs/compile.txt
+      - name: The machine
+        run: |
+          powershell -NoProfile -Command '
+            Get-CimInstance Win32_OperatingSystem | Format-List Caption, Version, TotalVisibleMemorySize
+            Get-CimInstance Win32_Processor | Format-List Name, NumberOfLogicalProcessors' | tee logs/machine.txt
+          git rev-parse HEAD | tee -a logs/machine.txt
+      - name: Typing
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        timeout-minutes: 15
+        run: racket tools/editor-bench.rkt --report 2>&1 | tee logs/windows.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: bench-windows
+          path: logs
