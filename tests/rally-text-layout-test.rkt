@@ -283,6 +283,12 @@
   (check-not-equal? (text-layout-width l) (text-layout-width unboxed))
   (check-equal? (text-layout-width (text-layout-in-ink l "red")) (text-layout-width l)))
 
+(test-case "Left goes on through wrapped right-to-left text, also over a space that a full line ends in"
+  (define s (string-join (for/list ([_ 8]) "\u05E9\u05DC\u05D5\u05DD") " "))
+  (for* ([width (in-range 60 200)] [justify? '(#f #t)])
+    (define l (lay-out-text (list (styled-run s plain "black")) #:width width #:justify? justify?))
+    (check-equal? (walk l 0 'after 'left) (range 1 (add1 (string-length s))) (format "~a ~a" width justify?))))
+
 (test-case "a justified paragraph fills its width, and the caret, a click and a selection are at its letters (#405)"
   (define (both s w #:indent [indent 0])
     (for/list ([justify? '(#f #t)]) (lay-out-text (list (styled-run s plain "black")) #:width w #:indent indent #:justify? justify?)))

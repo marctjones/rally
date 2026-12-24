@@ -169,13 +169,14 @@ fn what_is_not_justified() {
 fn spaces_at_the_ends_of_a_justified_line_and_before_a_tab_stay() {
     // two lead, and three end the first line: those take no share, and no room
     let t = "  one two three   four five six seven";
-    let [(a, _), (b, lines)] = both(&[plain(t)], 130.0, 0.0, 0);
+    let width = shape(&[plain("  one two three")], -1.0, 0).1[6] + 12.0;     // room for these, and not for four
+    let [(a, _), (b, lines)] = both(&[plain(t)], width, 0.0, 0);
     let (a, b) = (held(a, 0), held(b, 0));
     assert!((a[0][4] - b[0][4]).abs() < 0.01 && (a[1][4] - b[1][4]).abs() < 0.01, "leading");
     let ends = lines[0][1] as usize;
     assert!(t[..ends].ends_with("   "), "{ends}");
     let (inked, after) = b.split_at(b.len() - 3);
-    assert!((right(&inked[inked.len() - 1]) - 130.0).abs() < 0.05 && after.iter().all(|c| c[4] == 0.0 && (c[3] - 130.0).abs() < 0.05), "{after:?}");
+    assert!((right(&inked[inked.len() - 1]) - width).abs() < 0.05 && after.iter().all(|c| c[4] == 0.0 && (c[3] - width).abs() < 0.05), "{after:?}");
     // all up to the last tab is where it was
     let t = "a b\tc d e f g h i j k l m n o p";
     let [(a, _), (b, _)] = both(&[plain(t)], 180.0, 0.0, 0);

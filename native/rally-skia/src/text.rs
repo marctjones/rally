@@ -323,7 +323,12 @@ fn clusters(parts: &mut [Part], lines: &[Line], text: &str, boxes: &[usize], rig
     }
     // they go the paragraph's way, as tabs do, whatever is before them (rule L1 of Unicode's bidirectional algorithm)
     for (n, l) in lines.iter().enumerate() { all.extend(l.spaces.iter().map(|s| (n, s.at, s.x, s.width, right_to_left))) }
-    all.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.total_cmp(&b.2)));
+    // A space that a full line ends in has no width, so it is where the last letter ends: at one place, what goes right to left
+    // comes last to first. Places are compared in 64ths of a unit, for the two are not worked out alike.
+    let place = |c: &Cluster| (c.2 * 64.0).round() as i64;
+    all.sort_by(|a, b| {
+        a.0.cmp(&b.0).then(place(a).cmp(&place(b))).then(b.4.cmp(&a.4)).then(if a.4 { b.1.cmp(&a.1) } else { a.1.cmp(&b.1) })
+    });
     all
 }
 /// Gives each tab the width that takes it to the next stop of its line. The stops are eight spaces apart, as Pango has them,
