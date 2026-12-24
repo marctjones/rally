@@ -3,23 +3,23 @@
 ;; Rackmac; Rackmac depends on it.
 (define collection "rally")
 ;; Beta until the owner says that it is 1.0 (2026-12-22)
-(define version "0.11")
+(define version "0.12")
 ;; The libraries that Rally loads come built, a package for each kind of computer (tools/native-packages.rkt), by address, as they
 ;; are in no catalog (rally #338). An installed package is updated from the address it came from and never from a new one here,
 ;; so other libraries need other names: of the package, and of the library file in it, which two packages cannot both have.
 ;; Racket 9: slow work runs on a parallel thread (thread's #:pool)
 (define deps '(("base" #:version "9.0")
                "rackunit-lib"   ; rally/test, the kit for an application's tests
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-skia-aarch64-macosx-9.zip" #:platform "aarch64-macosx")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-skia-x86_64-macosx-9.zip" #:platform "x86_64-macosx")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-skia-x86_64-linux-9.zip" #:platform "x86_64-linux")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-skia-aarch64-linux-9.zip" #:platform "aarch64-linux")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-skia-win32-x86_64-9.zip" #:platform "win32\\x86_64")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-skia-win32-arm64-9.zip" #:platform "win32\\arm64")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-accesskit-x86_64-linux-9.zip" #:platform "x86_64-linux")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-accesskit-aarch64-linux-9.zip" #:platform "aarch64-linux")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-accesskit-win32-x86_64-9.zip" #:platform "win32\\x86_64")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-accesskit-win32-arm64-9.zip" #:platform "win32\\arm64")))
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-skia-aarch64-macosx-10.zip" #:platform "aarch64-macosx")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-skia-x86_64-macosx-10.zip" #:platform "x86_64-macosx")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-skia-x86_64-linux-10.zip" #:platform "x86_64-linux")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-skia-aarch64-linux-10.zip" #:platform "aarch64-linux")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-skia-win32-x86_64-10.zip" #:platform "win32\\x86_64")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-skia-win32-arm64-10.zip" #:platform "win32\\arm64")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-accesskit-x86_64-linux-10.zip" #:platform "x86_64-linux")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-accesskit-aarch64-linux-10.zip" #:platform "aarch64-linux")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-accesskit-win32-x86_64-10.zip" #:platform "win32\\x86_64")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-accesskit-win32-arm64-10.zip" #:platform "win32\\arm64")))
 (define build-deps '("compiler-lib" "rackcheck-lib" "scribble-lib" "racket-doc" "draw-lib" "draw-doc"   ; the manual links to racket/draw
                      "rackunit-doc"))   ; the tutorial's tests link to rackunit's checks
 (define scribblings '(("scribblings/rally.scrbl" (multi-page) ("GUI Libraries"))))

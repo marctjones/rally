@@ -274,6 +274,16 @@ fn more_lines_than_there_is_room_for() {
 }
 
 #[test]
+fn a_colour_is_let_through_once() {
+    // black that lets half of the ground through, on white: a fill, and a shadow that is not blurred
+    let half = 0x80000000u32 as f64;
+    for (name, ops) in [("fill", vec![1.0, 0.0, half, 10.0, 10.0, 100.0, 100.0]), ("shadow", vec![8.0, half, 0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 100.0, 100.0, 0.0])] {
+        let (b, g, r) = Shot::of(&ops).at(50, 50);
+        assert!([b, g, r].iter().all(|v| v.abs_diff(127) <= 1), "{name}: {b} {g} {r}");
+    }
+}
+
+#[test]
 fn an_outline_on_whole_pixels() {
     // one unit wide, at a place between pixels: whole pixels of one colour, and one wide on every side
     let s = Shot::of(&[4.0, 0.0, BLACK, 1.0, 10.3, 10.4, 20.0, 10.0]);
