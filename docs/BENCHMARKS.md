@@ -158,9 +158,47 @@ The scenarios are described in the tool. It does not print the slowest key of th
 ### Against 16 ms
 
 - Total, median: only `rich-marked` on Linux is over, at 20.35 on X11 and 19.74 on Wayland. Nearly all of it is work. It takes about 8 ms
-  more than the same key at once, on Windows 6; why is not known.
+  more than the same key at once, on Windows 6. The cause is found and mended: below.
 - Total, p95: `rich-marked` on all three, and `large` on Windows (20.55), where the wait has a p95 of 16.38.
 - At once: no median is over. The slowest key is over in `rich-cell` on all three (26.50 at most), and in `decorated` and `rich-marked` on Linux.
 - With the host's turn, medians over: `decorated` and `rich-cell` on X11 and Wayland, and `rich-marked` on X11.
 - A key in a cell of the 500-row table has a total of 13.74 and 13.81 on Linux and 8.17 on Windows, 5 to 8 ms more than one in a paragraph
   of the same text. The figures do not tell the reading of the table from the rest of that.
+
+### Linux again, after the fix for `rich-marked`
+
+Each key typed in styled text set the style on its character, and one step of undo kept that for each key, so the next key went through
+all that were typed before it. The steps are joined now. [bench-linux-3](https://github.com/marctjones/rally/actions/runs/51591022716), of
+commit 75ea0b3, on the same day: Ubuntu 24.04, 4 processors of an AMD EPYC 9V45, 15 GB, shared and with no graphics card.
+
+That is a faster processor than the first run's, and every other scenario took a half to two thirds of its time there without a change
+to it. So compare within a run: `rich-marked` took 3.2 times `rich`, the same text in a plain paragraph, on X11 and 3.1 on Wayland. It
+takes 1.2 and 1.1 times now. No median and no p95 is over 16 ms. The slowest key at once is, in `rich-cell`: 18.11 and 17.87.
+
+X11:
+
+| Scenario | total p50 | total p95 | work p50 | wait p50 | wait p95 | at once p50 | p95 | slowest | with the host's turn p50 |
+|---|---|---|---|---|---|---|---|---|---|
+| note | 3.71 | 4.34 | 3.40 | 0.30 | 0.43 | 2.30 | 3.01 | 3.79 | 2.46 |
+| program | 3.93 | 4.32 | 3.63 | 0.28 | 0.39 | 2.95 | 3.98 | 4.71 | 3.34 |
+| large | 5.02 | 6.21 | 4.62 | 0.40 | 1.35 | 3.54 | 4.64 | 7.79 | 3.96 |
+| long-line | 4.72 | 5.45 | 4.41 | 0.30 | 0.41 | 3.23 | 3.95 | 8.77 | 3.50 |
+| split | 5.37 | 5.75 | 5.09 | 0.28 | 0.38 | 4.31 | 5.40 | 8.82 | 4.79 |
+| decorated | 6.30 | 6.81 | 6.00 | 0.30 | 0.53 | 6.48 | 8.26 | 12.25 | 8.34 |
+| rich | 3.54 | 4.10 | 3.27 | 0.26 | 0.36 | 2.47 | 3.09 | 7.84 | 2.62 |
+| rich-cell | 7.21 | 7.81 | 6.89 | 0.30 | 0.39 | 6.67 | 7.69 | 18.11 | 10.00 |
+| rich-marked | 4.29 | 5.04 | 3.99 | 0.28 | 0.36 | 2.90 | 3.63 | 7.53 | 3.11 |
+
+Wayland:
+
+| Scenario | total p50 | total p95 | work p50 | wait p50 | wait p95 | at once p50 | p95 | slowest | with the host's turn p50 |
+|---|---|---|---|---|---|---|---|---|---|
+| note | 3.36 | 4.18 | 3.15 | 0.20 | 0.26 | 2.08 | 2.70 | 4.80 | 2.17 |
+| program | 3.68 | 4.06 | 3.47 | 0.19 | 0.25 | 2.51 | 3.66 | 4.22 | 2.73 |
+| large | 4.69 | 5.71 | 4.44 | 0.24 | 1.14 | 3.13 | 4.09 | 7.17 | 3.27 |
+| long-line | 4.52 | 5.20 | 4.30 | 0.20 | 0.27 | 3.10 | 3.91 | 7.65 | 3.25 |
+| split | 5.56 | 5.93 | 5.36 | 0.20 | 0.25 | 4.10 | 5.27 | 9.81 | 4.37 |
+| decorated | 6.57 | 7.05 | 6.34 | 0.21 | 0.39 | 6.49 | 8.10 | 13.18 | 7.46 |
+| rich | 3.62 | 4.13 | 3.43 | 0.19 | 0.26 | 2.52 | 3.08 | 7.15 | 2.60 |
+| rich-cell | 7.41 | 8.14 | 7.18 | 0.21 | 0.27 | 6.65 | 7.80 | 17.87 | 7.08 |
+| rich-marked | 3.97 | 4.69 | 3.78 | 0.17 | 0.25 | 2.73 | 3.46 | 7.34 | 2.84 |
