@@ -6,12 +6,12 @@
 (define version "0.12")   ; beta, as Rally is
 ;; SQLite with FTS5, for rally/platform/search: built, for each kind of computer. New ones need new names (Rally's info.rkt says why).
 (define deps '("base" "unix-socket-lib"
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-aarch64-macosx-9.zip" #:platform "aarch64-macosx")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-x86_64-macosx-9.zip" #:platform "x86_64-macosx")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-x86_64-linux-9.zip" #:platform "x86_64-linux")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-aarch64-linux-9.zip" #:platform "aarch64-linux")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-win32-x86_64-9.zip" #:platform "win32\\x86_64")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-win32-arm64-9.zip" #:platform "win32\\arm64")))
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-platform-sqlite-aarch64-macosx-10.zip" #:platform "aarch64-macosx")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-platform-sqlite-x86_64-macosx-10.zip" #:platform "x86_64-macosx")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-platform-sqlite-x86_64-linux-10.zip" #:platform "x86_64-linux")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-platform-sqlite-aarch64-linux-10.zip" #:platform "aarch64-linux")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-platform-sqlite-win32-x86_64-10.zip" #:platform "win32\\x86_64")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-platform-sqlite-win32-arm64-10.zip" #:platform "win32\\arm64")))
 (define build-deps '("rackunit-lib" "scribble-lib" "racket-doc"))
 (define pkg-desc "Rally's platform services without a GUI: files, watching, search, processes, paths, copies of unsaved work, credentials, spelling, number and date formats, news of updates")
 (define pkg-authors '("marctjones"))

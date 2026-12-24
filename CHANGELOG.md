@@ -62,12 +62,13 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 [rally-native-0.12](https://github.com/marctjones/rally/releases/tag/rally-native-0.12). A working copy that has built its own builds it again:
 `cargo build --release --locked` in `native/rally-skia`.
 
-What is run on the commit before it is tagged:
+What was run on the commit before the tagged one, which adds only the libraries' new addresses and these lines:
 
-- **macOS** (Apple silicon): the test suite without a window on a Mac. On GitHub's Mac the suite again, with the checks in real windows, and
-  `rally-platform`'s and a bundled application's.
-- **Linux** and **Windows** (x86_64, on GitHub): the test suite, `rally-platform`'s, and the checks in real windows; on Windows also an
-  application with its installer.
+- **macOS** (Apple silicon), **Linux** and **Windows** (x86_64), on GitHub: the test suite, the tests inside the sources, `rally-platform`'s, and the
+  checks in real windows; on macOS and Windows also a bundled application, with its disk image or installer.
+- **The libraries** were installed and loaded on GitHub before they were published, on macOS, Linux and Windows, each on x86_64 and ARM.
+
+On the tagged commit: **installing** into an empty folder, with the manual, and updating from 0.11, on a Mac and on Linux.
 
 Not tried: a real power cut, what waiting for the disk adds to a save, how long word completion holds up typing in a long text, and what a screen
 reader says aloud. The real clipboard with other programs, Windows on ARM and a real graphics card on Windows or Linux
