@@ -9,7 +9,7 @@
 ;;
 ;; A light goes over the shapes, at the pace of a progress bar that does not know how far it is; where nothing may move
 ;; they are still. A screen reader hears one thing, that it is loading, and nothing of the shapes.
-(require racket/contract/base "../main.rkt" "../draw.rkt" "../element.rkt" "words.rkt")
+(require racket/contract/base "../rally/main.rkt" "../rally/draw.rkt" "../rally/element.rkt" "words.rkt")
 (provide loading-shape loading-lines loading-rows)
 
 (define reach 0.35)   ; how far the light spreads to each side, in widths of the shape

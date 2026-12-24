@@ -1,0 +1,185 @@
+#lang racket/base
+;; The gallery's pages of controls: buttons and their kin, and a form.
+(require racket/contract/base racket/list racket/string
+         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" (only-in "../../rally/test.rkt" headless-key! headless-move! headless-root headless-tick! root-focus! root-overlays root-pointer! tooltip-delay))
+(provide (contract-out [form-pages (listof page?)]))
+
+;; ---- controls ---------------------------------------------------------------------------------------
+
+(define fruit '("Apple" "Banana" "Cherry" "Damson" "Elderberry"))
+
+(define (controls-view)
+  (define presses (signal 0))
+  (define on? (signal #t))
+  (define bold? (signal #f))
+  (define picked (signal 0))
+  (define (press!) (signal-update! presses add1))
+  (define add (action 'add "Add one" #:icon 'add #:enabled? on? #:run press!))
+  (define bold (action 'bold "Bold" #:icon 'text-bold #:checked? bold? #:run (lambda () (signal-update! bold? not))))
+  (define zero (action 'zero "Start again" #:run (lambda () (signal-set! presses 0))))
+  (scroll-area #:grow 1
+    (column #:gap 16 #:padding 4
+      (section "Buttons"
+               (row #:gap 4 #:align 'center
+                    (button "Press me" #:key 'press #:action press! #:tooltip "Counts how often it is pressed")
+                    (button "Main action" #:style-class 'accent #:action press!)
+                    (button "Quiet" #:style-class 'subtle #:action press!)
+                    (button (icon 'save #:look-from 'parent) "With an icon" #:action press!)
+                    (button "Cannot press" #:key 'dead #:enabled? #f #:action press!)
+                    (text (signal-map (lambda (n) (format "Pressed ~a times" n)) presses) #:key 'presses)))
+      (section "On or off"
+               (row #:gap 12 #:align 'center
+                    (checkbox "Allow Add one" #:key 'allow #:checked? on? #:on-change (lambda (v) (signal-set! on? v)))
+                    (checkbox "Checked and disabled" #:checked? #t #:enabled? #f)))
+      (section "A choice"
+               (row #:gap 12 #:align 'center
+                    (choice fruit #:key 'fruit #:name "Fruit" #:selection picked #:on-change (lambda (i) (signal-set! picked i)))
+                    (text (signal-map (lambda (i) (string-append "Chosen: " (list-ref fruit i))) picked) #:key 'picked)))
+      (section "A toolbar, made of actions"
+               (toolbar #:key 'toolbar #:name "Example" add bold menu-separator zero
+                        (submenu "More" (action 'ten "Add ten" #:run (lambda () (signal-update! presses (lambda (n) (+ n 10))))) zero)))
+      (section "Tabs"
+               (tabs #:key 'tabs #:name "Example" #:min-width 420 #:min-height 90
+                     (list (tab "First" (lambda () (column #:padding 8 (text "Each page is made when it is first shown."))) #:icon 'document)
+                           (tab "Second" (lambda () (column #:padding 8 (text-field "" #:name "Kept" #:placeholder "Kept while you look at another"))) #:icon 'edit)
+                           (tab "Third" (lambda () (column #:padding 8 (text "Left and Right move between tabs."))))))))))
+
+(define controls
+  (page 'controls "Controls" #:icon 'settings #:about "Buttons, check boxes, a choice, a toolbar and tabs."
+        #:view controls-view
+        #:exercise (exercise "Move the pointer from button to button"
+                             (lambda (el r)
+                               (define buttons (filter button? (element-children (element-parent (part el 'press)))))
+                               (lambda (i)
+                                 (define-values (x y) (middle (list-ref buttons (modulo i (length buttons)))))
+                                 (root-pointer! r 'pointer-move x y))))
+        #:checks
+        (list
+         (check "a click, Space and Return press a button; one that is disabled does nothing"
+                (lambda (hl el)
+                  (click! hl (part el 'press))
+                  (focus-on! hl (part el 'press)) (headless-key! hl 'enter) (type! hl " ")
+                  (click! hl (part el 'dead))
+                  (expect "presses" (said el 'presses) "Pressed 3 times")))
+         (check "an action that cannot run greys its button"
+                (lambda (hl el)
+                  (define add (car (element-children (part el 'toolbar))))
+                  (click! hl add) (click! hl (part el 'allow)) (click! hl add)
+                  (expect "greyed" (element-enabled? add) #f)
+                  (expect "ran once" (said el 'presses) "Pressed 1 times")))
+         (check "a choice opens, and the keyboard chooses"
+                (lambda (hl el)
+                  (define c (part el 'fruit))
+                  (click! hl c) (expect "open" (choice-open? c) #t)
+                  (headless-key! hl 'down) (headless-key! hl 'down) (headless-key! hl 'enter)
+                  (expect "closed" (choice-open? c) #f)
+                  (expect "chosen" (said el 'picked) "Chosen: Cherry")))
+         (check "the arrows change tabs, and a page keeps what was typed in it"
+                (lambda (hl el)
+                  (define t (part el 'tabs))
+                  (focus-on! hl (tabs-strip t)) (headless-key! hl 'right)
+                  (define field (findf text-field? (element-descendants t)))
+                  (focus-on! hl field) (type! hl "here")
+                  (focus-on! hl (tabs-strip t)) (headless-key! hl 'right) (headless-key! hl 'left)
+                  (expect "the text" (text-field-value (findf text-field? (element-descendants t))) "here")))
+         (check "a button's tooltip shows after a rest"
+                (lambda (hl el)
+                  (define-values (x y) (middle (part el 'press)))
+                  (headless-move! hl x y) (headless-tick! hl (+ tooltip-delay 100))
+                  (expect "a tooltip" (length (root-overlays (headless-root hl))) 1))))))
+
+;; ---- a form -----------------------------------------------------------------------------------------
+
+(struct person (name email age country about news?) #:transparent)
+(define nobody (person "" "" #f "France" "" #f))
+(define countries '("France" "Germany" "Kenya" "Japan" "United States"))
+
+(define ((needs ok? message) v) (and (not (ok? v)) message))
+(define (email? s) (regexp-match? #px"^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$" s))
+(define person-fields
+  (list (record-field person name "Name"
+                      (text-entry #:placeholder "As you would sign it"
+                                  #:validate (needs (lambda (s) (non-empty-string? (string-trim s))) "Everyone has a name")))
+        (record-field person email "Email" (text-entry #:placeholder "name@example.org" #:validate (needs email? "An address has an @ and a dot")))
+        (record-field person age "Age"
+                      (text-entry #:placeholder "In years" #:format (lambda (n) (if n (number->string n) ""))
+                                  #:parse (parse-with string->number "A whole number")
+                                  #:validate (needs (lambda (n) (and (exact-integer? n) (<= 1 n 130))) "A whole number, 1 to 130")))
+        (record-field person country "Country" (choice-entry countries))
+        (record-field person about "About you" (text-area-entry #:lines 3))
+        (record-field person news? "Send me news" (check-entry))))
+
+(define (form-view)
+  (define who (signal nobody))
+  (define saved (signal ""))
+  (define fields
+    (record-form person-fields who #:key 'person #:width 380 #:on-change (lambda (new) (signal-set! who new))))
+  (define (save!)
+    (when (null? (record-form-check! fields))
+      (define p (signal-ref who))
+      (signal-set! saved (format "Saved: ~a, ~a, ~a~a" (person-name p) (person-age p) (person-country p) (if (person-news? p) ", wants news" "")))))
+  (define (clear!) (signal-set! who nobody) (record-form-reset! fields) (signal-set! saved ""))
+  (column #:gap 12 #:align 'start #:padding 4 #:keys (hash 'enter save!)
+          fields
+          (row #:gap 8 #:align 'center
+               (button "Save" #:key 'save #:action save! #:style-class 'accent)
+               (button "Clear" #:key 'clear #:action clear!)
+               (text saved #:key 'saved #:live 'polite))))
+
+(define (control el key) (record-form-control (part el 'person) key))
+(define (fill! hl el . texts)
+  (for ([k '(name email age)] [t (in-list texts)]) (focus-on! hl (control el k)) (type! hl t)))
+(define (problem el key) (text-field-problem (control el key)))
+
+(define form
+  (page 'forms "Forms" #:icon 'edit #:about "A form made from a record and a list of its fields. Each says what is wrong when you leave it."
+        #:view form-view
+        #:exercise (exercise "Type a letter"
+                             (lambda (el r)
+                               (root-focus! r (control el 'name))
+                               (lambda (i) (press! r (if (= 29 (modulo i 30)) 'backspace (string-ref "a quiet morning by the sea " (modulo i 27)))))))
+        #:checks
+        (list
+         (check "Save says what is missing, and goes to it"
+                (lambda (hl el)
+                  (fill! hl el "Ada" "ada@example.org") (click! hl (part el 'save))
+                  (expect "the age" (problem el 'age) "A whole number")
+                  (expect "not saved" (said el 'saved) "")
+                  (type! hl "36")
+                  (click! hl (control el 'news?)) (click! hl (part el 'save))
+                  (expect "saved" (said el 'saved) "Saved: Ada, 36, France, wants news")))
+         (check "a wrong value says why once it is left, and stops saying it when put right"
+                (lambda (hl el)
+                  (fill! hl el "Ada" "ada" "200")
+                  (expect "the email" (problem el 'email) "An address has an @ and a dot")
+                  (expect "the age, still being typed" (problem el 'age) #f)
+                  (headless-key! hl 'enter)
+                  (expect "the age" (problem el 'age) "A whole number, 1 to 130")
+                  (headless-key! hl 'backspace)
+                  (expect "20 is an age" (problem el 'age) #f)))
+         (check "a field of several lines takes Return, and its text goes with the rest"
+                (lambda (hl el)
+                  (focus-on! hl (control el 'about))
+                  (type! hl "one") (headless-key! hl 'enter) (type! hl "two")
+                  (expect "the text" (text-area-text (control el 'about)) "one\ntwo")
+                  (expect "not saved by Return" (said el 'saved) "")
+                  (click! hl (part el 'clear))
+                  (expect "cleared" (text-area-text (control el 'about)) "")))
+         (check "Clear empties the form"
+                (lambda (hl el)
+                  (fill! hl el "Ada" "ada@example.org" "x") (click! hl (part el 'clear))
+                  (expect "empty" (map (lambda (k) (text-field-text (control el k))) '(name email age)) '("" "" ""))))
+         (check "a right press in a field opens a menu of the editing commands, which the field runs"
+                (lambda (hl el)
+                  (fill! hl el "Ada")
+                  (define name (control el 'name))
+                  (call-with-own-clipboard
+                   (lambda ()
+                     (define (after label) (choose-at! hl name label) (text-field-text name))
+                     (expect "each command" (map after '("Select All" "Cut" "Paste" "Undo")) '("Ada" "" "Ada" ""))))))
+         (check "undo takes back typing in a field"
+                (lambda (hl el)
+                  (fill! hl el "Ada") (headless-key! hl #\z #:mods '(meta))
+                  (expect "before" (text-field-text (control el 'name)) ""))))))
+
+(define form-pages (list controls form))

@@ -11,7 +11,7 @@
 (require racket/contract/base
          (only-in plot/no-gui plot/dc plot-foreground plot-background plot-background-alpha renderer2d? nonrenderer?)
          (only-in plot/utils treeof legend-anchor/c)
-         "../draw.rkt" "../element.rkt" "private/drawn.rkt")
+         "../rally/draw.rkt" "../rally/element.rkt" "private/drawn.rkt")
 (provide plot-view plot-view-type
          (contract-out [plot-view? (-> any/c boolean?)]))
 

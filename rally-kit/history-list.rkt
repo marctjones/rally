@@ -15,7 +15,7 @@
 ;;   (undo-step-button document step #:on-undo undo!)    that button by itself, beside a program's message
 ;;   (history-marks document chosen)                     a text view's #:overlay: what the button would take away
 ;;   (mark-places places)                                one that marks any places
-(require racket/contract/base racket/list "../main.rkt" "../draw.rkt" "../editor.rkt" "../element.rkt" "words.rkt" "private/parts.rkt" "private/steps.rkt")
+(require racket/contract/base racket/list "../rally/main.rkt" "../rally/draw.rkt" "../rally/editor.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt" "private/steps.rkt")
 (provide history-list undo-step-button
          (contract-out
           [history-marks (-> (or/c editor-state? signal?) (or/c #f step/c signal?) signal?)]

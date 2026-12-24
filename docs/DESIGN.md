@@ -71,22 +71,22 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    has rackunit tests (approved 2026-12-20). Code moved into Rally from Rackmac keeps all three, and gains what it
    lacks.
 7. **Classes and the foreign interface stay in `host/`.** `racket/class` appears only inside the hosts. `ffi/unsafe` appears
-   only under `host/`, in the drawing backend (`skia/`) and what it shares with a host (and in `rally-platform`, a separate package with the same rule for its `private/`
+   only under `host/`, in the drawing backend (`drawing/skia/`) and what it shares with a host (and in `rally-platform`, a separate package with the same rule for its `private/`
    backends).
    **Planned** (13.3): `racket/class` and the foreign interface are allowed only in hosts and drawing backends, and the
    exception for `gfx.rkt` goes. A module outside `host/` that needs the foreign interface is a named backend module.
 8. **Parameters, not globals,** for ambient context: the current theme, the callback invoker, test answers for
    dialogs.
 9. **No new element without a reason.** A new control is a function over the primitives unless the manual states
-   why composition cannot do the job. `tests/rally-layering-test.rkt` fails if `controls/` uses `define-element`.
+   why composition cannot do the job. `rally-tests/rally-layering-test.rkt` fails if `controls/` uses `define-element`.
 
 Two places keep a check off a path every frame takes. The structs of `geom.rkt` and `property.rkt` check their
 fields with a guard and are provided as they are, and a theme's palette is checked when the theme is built and
 not when it is read. Contracts on both reads had doubled the time of a full repaint; as written they add about 6% to
-one and nothing measurable to typing or scrolling (`tools/host-bench.rkt`, macOS, 2026-12-21).
+one and nothing measurable to typing or scrolling (`rally-tools/host-bench.rkt`, macOS, 2026-12-21).
 
 An element's constructor checks its arguments itself and carries a contract that lists its keywords (section 4), instead
-of being wrapped by `contract-out`; `look.rkt` provides syntax, which a contract cannot wrap. `tests/rally-manual-test.rkt`
+of being wrapped by `contract-out`; `look.rkt` provides syntax, which a contract cannot wrap. `rally-tests/rally-manual-test.rkt`
 holds rule 6's manual entries: it fails for a public name, a struct's field or a constructor's keyword without one in the
 modules it covers (#154, #62).
 
@@ -103,18 +103,18 @@ modules it covers (#154, #62).
 | `rally-racket-draw` | `rally-racket-draw/` | what Racket's own libraries make: `pict-view`, `plot-view`, and `lang-source`, which colours `#lang` code. All may change | the public modules of `rally`, `racket/draw`, `pict-lib`, `plot-lib`, `syntax-color-lib` |
 | `rally-accesskit-<platform>-<set>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
 | `rally-skia-<platform>-<set>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it | Rust and Skia |
-| `rally-platform-sqlite-<platform>-<set>` | `rally-platform/rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
+| `rally-platform-sqlite-<platform>-<set>` | `rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
 
-`tools/native-packages.rkt` makes the last three, for Linux and Windows from any system and for macOS on a Mac. Each puts its
-library among Racket's own as it is installed (`copy-foreign-libs`), where `host/native/accesskit.rkt`, `skia/library.rkt` and
+`rally-tools/native-packages.rkt` makes the last three, for Linux and Windows from any system and for macOS on a Mac. Each puts its
+library among Racket's own as it is installed (`copy-foreign-libs`), where `host/native/accesskit.rkt`, `drawing/skia/library.rkt` and
 `rally/platform/search` find it by name, after one that was built in the source folder. They are published with
 a release, and `rally` and `rally-platform` depend on them by address (#338, #90).
 
 `rally-kit/` (#362) ships inside the `rally` package until the split (#1) and loads Rally's public modules by path, as the
-demos do. A program requires `rally/rally-kit/main`. The layering test holds it to the public modules. Its words are its own
+demos do. A program requires `rally-kit/main`. The layering test holds it to the public modules. Its words are its own
 table (`current-kit-words`).
 
-`rally-racket-draw/` (#353) ships and loads Rally the same way, and a program requires `rally/rally-racket-draw/pict`, `plot` or
+`rally-racket-draw/` (#353) ships and loads Rally the same way, and a program requires `rally-racket-draw/pict`, `plot` or
 `lang`, each alone, since `plot` is slow to load. `rally` does not depend on the libraries it needs, so `rally`'s `info.rkt` leaves
 the folder out of what it compiles, and until the split Racket compiles it where it is used. A pict or a plot is drawn by
 `racket/draw` on a bitmap of the display's own resolution and comes in as a picture; it never sees a `gfx`. `lang-source` keeps its
@@ -124,12 +124,12 @@ mode that chunk was read in.
 **Planned** (13.3): font packages.
 
 A program with no window requires `rally/text` (#413). It gives the text model from the same files as `rally/editor` does, which are
-the only files of Rally's it loads; `tests/rally-without-window-test.rkt` holds that. Both give the names of rich text, all of them,
+the only files of Rally's it loads; `rally-tests/rally-without-window-test.rkt` holds that. Both give the names of rich text, all of them,
 since a program with a view also makes tables, changes them from its toolbar and reads them; only what fits a paste to its place is internal.
 Decorations are in `rally/editor` alone. `history.rkt` has contracts for what a program gives; `state.rkt` records every keystroke through its
 submodule `unchecked`, the same functions without them.
 
-Rally's modules reach `rally-text` through `text-lib.rkt` and `private/rich-text.rkt`, and Rackmac's by path inside this repository
+Rally's modules reach `rally-text` through `text-lib.rkt` and `base/rich-text.rkt`, and Rackmac's by path inside this repository
 (`../rally/rally-text/`), so every way of installing gives a process one copy of its structs. Until the split (#1)
 `rally-text/` ships inside the `rally` package. Installing it by itself as well would load a second copy, whose
 editor states Rally's elements do not recognise.
@@ -143,20 +143,20 @@ package and `info.rkt` omits `rally-platform/` from compiling and testing.
 
 ### Layers
 
-A module requires only modules of its own layer or a lower one. `tests/rally-layering-test.rkt` holds the table
-below and fails for a module it does not list, so a new module gets its layer there in the same commit. `tests/`
-and `tools/` are not layers. `rally-platform/` has its own layering test.
+A module requires only modules of its own layer or a lower one. `rally-tests/rally-layering-test.rkt` holds the table
+below and fails for a module it does not list, so a new module gets its layer there in the same commit. `rally-tests/`
+and `rally-tools/` are not layers. `rally-platform/` has its own layering test.
 
 | Layer | What | Modules |
 | --- | --- | --- |
-| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `private/event-struct.rkt`, `gfx.rkt`, `print-page.rkt`, `color.rkt`, `paint.rkt`, `private/drawing-backend.rkt`, `private/current-backend.rkt`, `private/metal.rkt`, `private/memory.rkt`, `private/shaped-text.rkt`, `skia/`, `motion.rkt`, `private/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `private/one-copy.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `private/style-declaration.rkt`, `private/option-names.rkt`, `private/style-rule.rkt`, `private/range.rkt`, `private/row-scroll.rkt`, the door's format and its client `private/door-wire.rkt`, `door-link.rkt` |
-| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, what a text's decorations say (section 11, C2), and what a host service is | `property.rkt`, `drag.rkt`, `host/service.rkt`, `host/print-service.rkt`, `host/global-keys.rkt`, `host/app-progress.rkt`, `clipboard.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `private/element.rkt`, `private/look-properties.rkt`, `private/view-values.rkt`, `private/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
-| 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows a text view's state, and what a program shows outside its windows | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `host/notifications.rkt`, `host/tray.rkt`, `dock-layout.rkt`, `private/dock-geometry.rkt` |
-| 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `private/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, `host/native/accesskit-text.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
-| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `controls/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `describe.rkt`, `private/view-kinds.rkt`, `private/paste.rkt`, `private/text-drag.rkt`, `controls/description-view.rkt`, `controls/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/dialog.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
+| 0 Drawing and values | geometry, structs that may get more fields, the drawing layer, colours, fonts, icons, what the desktop says of looks, themes, the shared look, the text package, the one-line field model, the layout of a paragraph (section 6), transitions (section 6, "Motion"), text styles (section 11, C2) | `geom.rkt`, `base/event-struct.rkt`, `gfx.rkt`, `print-page.rkt`, `color.rkt`, `paint.rkt`, `drawing/drawing-backend.rkt`, `drawing/current-backend.rkt`, `drawing/metal.rkt`, `base/memory.rkt`, `drawing/shaped-text.rkt`, `drawing/skia/`, `motion.rkt`, `drawing/on-the-way.rkt`, `fonts.rkt`, `icon.rkt`, `drawing/icons/fluent.rkt`, `system-look.rkt`, `theme.rkt`, `look.rkt`, `text-lib.rkt`, `platform-lib.rkt`, `base/one-copy.rkt`, `field-model.rkt`, `text-layout.rkt`, `text-style.rkt`, `drawing/style-declaration.rkt`, `base/option-names.rkt`, `drawing/style-rule.rkt`, `base/range.rkt`, `base/row-scroll.rkt`, the door's format and its client `base/door-wire.rkt`, `door-link.rkt` |
+| 1 Tree | properties, the invoker, signals, actions, semantics, elements, what is dragged and dropped, what a text's decorations say (section 11, C2), and what a host service is | `property.rkt`, `drag.rkt`, `tree/service.rkt`, `tree/print-service.rkt`, `tree/global-keys.rkt`, `tree/app-progress.rkt`, `clipboard.rkt`, `text-span.rkt`, `text-decoration.rkt`, `invoker.rkt`, `signal.rkt`, `settings.rkt`, `action.rkt`, `semantics.rkt`, `tree/element.rkt`, `tree/look-properties.rkt`, `tree/view-values.rkt`, `tree/live-loader.rkt`, `element.rkt`, `subscribe.rkt` |
+| 2 Mechanisms | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows a text view's state, and what a program shows outside its windows | `layout.rkt`, `text-flow.rkt`, `text-view-state.rkt`, `style.rkt`, `input.rkt`, `accessibility.rkt`, `tooltip.rkt`, `items.rkt`, `arriving.rkt`, `item-source.rkt`, `grid-source.rkt`, `menu-bar.rkt`, `mechanisms/notifications.rkt`, `mechanisms/tray.rkt`, `dock-layout.rkt`, `mechanisms/dock-geometry.rkt` |
+| 3 Runtime | the root, what an element shows while it changes, function views, reloading a running program, accessibility sessions, the headless host, the native driver and its backend interface, and every OS backend | `root.rkt`, `moving.rkt`, `view.rkt`, `reload.rkt`, `runtime/inspection.rkt`, `accessibility-bridge.rkt`, `host/headless.rkt`, `host/native/callback.rkt`, `host/native/placement.rkt`, `host/native/backend.rkt`, `host/native/driver.rkt`, `host/native/test-backend.rkt`, `host/native/accesskit.rkt`, `host/native/accesskit-text.rkt`, and everything under `host/cocoa/`, `host/gtk/` and `host/win32/` |
+| 4 Elements and controls | the primitives (`elements/`) and the controls composed from them (`controls/`) | `paint-kit/base.rkt`, `controls/simple.rkt`, `controls/choice.rkt`, `controls/menu.rkt`, `controls/icon-button.rkt`, `controls/toolbar.rkt`, `controls/tabs.rkt`, `controls/tree.rkt`, `controls/data-grid.rkt`, `describe.rkt`, `description/view-kinds.rkt`, `elements/paste.rkt`, `elements/text-drag.rkt`, `description/description-view.rkt`, `description/place-view.rkt`, `controls/task-view.rkt`, `controls/text-area.rkt`, `elements/text.rkt`, `elements/image.rkt`, `elements/text-field.rkt`, `elements/text-view.rkt`, `elements/button.rkt`, `elements/scroll-area.rkt`, `elements/split-pane.rkt`, `elements/slider.rkt`, `elements/progress.rkt`, `elements/reveal.rkt`, `elements/popup.rkt`, `elements/dialog.rkt`, `elements/list-view.rkt`, `elements/grid-view.rkt`, `elements/signal-view.rkt`, `elements/menu-strip.rkt`, `elements/dock.rkt` |
 | 5 Theme | the default theme and its imported tokens, and a tree as pages of paper | `theme/default.rkt`, `theme/fluent-tokens.rkt`, `pages.rkt` |
-| 8 Windows | the host facade, and what a program does with files and printers | `host/window.rkt`, `host/application.rkt`, `host/documents.rkt`, `host/document-set.rkt`, `host/print.rkt`, the door for scripts `host/door.rkt` |
-| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `inspector.rkt`, the door's public modules `door.rkt` and `door-client.rkt`, `demo/editor.rkt`, `demo/gallery.rkt` and everything under `demo/gallery/`, `demo/apps/` and `demo/tutorial/` |
+| 8 Windows | the host facade, and what a program does with files and printers | `windows/window.rkt`, `windows/application.rkt`, `windows/documents.rkt`, `windows/document-set.rkt`, `windows/print.rkt`, the door for scripts `windows/door.rkt` |
+| 9 Entry | the collection's entry and its info, and the demos | `main.rkt`, `info.rkt`, the test kit `test.rkt`, `live.rkt`, which runs an application while it is written, `inspector.rkt`, the door's public modules `door.rkt` and `door-client.rkt`, `rally-demo/editor.rkt`, `rally-demo/gallery.rkt` and everything under `rally-demo/gallery/`, `rally-demo/apps/` and `rally-demo/tutorial/` |
 
 Layers 6 and 7 are unused. The test checks three more rules: the top-level modules (all but `main.rkt`,
 `info.rkt`, `test.rkt`, `live.rkt`, `inspector.rkt` and `door.rkt`) never require `host/`; nothing in the repository, tests and tools included, requires racket/gui (GTK 4
@@ -168,7 +168,7 @@ The modules the redesign adds get their layers in section 11.
 
 ### The element and its type
 
-An element is one mutable struct (`private/element.rkt`; `element.rkt` is the public module, under contract): a process-unique id (also its accessibility node id), its type,
+An element is one mutable struct (`tree/element.rkt`; `element.rkt` is the public module, under contract): a process-unique id (also its accessibility node id), its type,
 a key for keyed views, parent and children, local property values, its resolved style map, states, dirty flags,
 size and bounds, cached intrinsic size, and its owner (the root that holds the tree). The tree belongs to the
 interface thread.
@@ -200,16 +200,16 @@ signal's current value, is checked against its property's flat contract, blaming
 
 An option that does not exist is an error while the caller's module compiles, at the option, and the message names the one that was
 meant (#346). The names come from the syntax of `#:properties`: a type, a list from `define-properties` and a constructor are bound to
-what knows them (`private/option-names.rkt`), so `(append look-properties (properties ...))` and `(type-properties stack-type)` can be read,
+what knows them (`base/option-names.rkt`), so `(append look-properties (properties ...))` and `(type-properties stack-type)` can be read,
 and a control defined with `define-control` takes the names of its element's type. Applied, a constructor's name checks its literal
 keywords and becomes a call of the procedure; anywhere else it is the procedure. Where the names do not show, or a keyword comes
 by `keyword-apply`, the procedure refuses it when it runs. This is for constructors, not for `inputs` or the data forms.
 
-The procedure is a `make-keyword-procedure` wrapper, of which Racket shows only `(arity-at-least 0)`. It carries its contract instead (`private/constructor.rkt`, #34): a `->*` with every keyword, made
+The procedure is a `make-keyword-procedure` wrapper, of which Racket shows only `(arity-at-least 0)`. It carries its contract instead (`tree/constructor.rkt`, #34): a `->*` with every keyword, made
 from the property table, which `value-contract` gives. It is not wrapped around the constructor, which checks each value
 against the same property contracts itself. A control's own keywords are properties too, so `control-procedure`
 and `define-control` make the same kind of constructor. The manual's entry for a constructor is made from it
-(`scribblings/constructor-entry.rkt`), so its keywords, contracts and defaults are the code's.
+(`rally/scribblings/constructor-entry.rkt`), so its keywords, contracts and defaults are the code's.
 
 ### Properties: three sources and context
 
@@ -237,7 +237,7 @@ and `measure` climbs to the root so the next frame lays out the path to it. Ever
 schedules a frame. Building, reordering and keyed reconciling are linear in the number of children (#131):
 appends are constant time and join the child list when it is next read, `set-children!` is one pass in which a
 child that stays keeps its layout wherever it now stands, and a subtree that joins the tree is marked in one walk
-and told to the root once. `tools/engine-bench.rkt` counts the work. `measure` climbs only to the nearest
+and told to the root once. `rally-tools/engine-bench.rkt` counts the work. `measure` climbs only to the nearest
 relayout boundary, and the root lays out from there (#133; section 6, "Containing a change").
 
 Nothing on a frame's path walks to the root for each element (#132). An element caches its context: the
@@ -317,7 +317,7 @@ An element is attached while a root holds its tree, as the window's tree or as a
   meantime and one for a failure. A new input, or leaving the root, shuts the run's custodian down. Each run posts to a
   signal of its own, so an answer that was already on its way when the run was cancelled reaches nobody. What the view
   shows is computed from the last finished run and the input there is now, so a result is never shown for another input.
-  Arriving items run their work the same way, through `private/parallel-work.rkt`. It kills the threads before it shuts
+  Arriving items run their work the same way, through `base/parallel-work.rkt`. It kills the threads before it shuts
   the custodian down: on Racket 9.3 the custodian alone can stop the whole program for good (#396). For the same reason
   the work's custodian is not below its caller's; a watcher stops the work once the caller's is shut down. All of Racket waits
   while a parallel thread stops, so a text's completions, which are stopped as the person types, use an ordinary thread.
@@ -356,8 +356,8 @@ states, part and style class only, and the last match wins. A style or a class t
 no rules for is logged once for each theme, with the names there are (#321); it is no error, since a frame is being drawn and
 a theme set later may never have heard of an extension's style. `resolve-look` is pure and memoised, so elements in
 one state share one map. Lookup never walks to another element type. The default theme is Fluent-inspired, with
-tokens imported from a pinned Avalonia release by `tools/import-fluent-tokens.rkt` and icons by
-`tools/import-fluent-icons.rkt`; licences are in `THIRD-PARTY-NOTICES.md`. Rules are written with `element-style` or
+tokens imported from a pinned Avalonia release by `rally-tools/import-fluent-tokens.rkt` and icons by
+`rally-tools/import-fluent-icons.rkt`; licences are in `THIRD-PARTY-NOTICES.md`. Rules are written with `element-style` or
 `define-element-style`; `style-rule` builds one at run time.
 
 **What a style may name** (#357). A type declares its parts, and the states and properties of its own that a style may use, with
@@ -365,7 +365,7 @@ tokens imported from a pinned Avalonia release by `tools/import-fluent-tokens.rk
 binds a compile-time value to `slider-style-names`, beside `slider`, and `(element-style #:for slider ...)` reads it, so a
 misspelt part is a syntax error for another author's type as for Rally's. It is a name of its own, and `slider` stays an ordinary
 variable that `dynamic-require` and live redefinition can use. Without `#:for` a style may name what every element
-has: the states the root sets, the look properties (`private/look-properties.rkt`, one definition for both phases) and a few of
+has: the states the root sets, the look properties (`tree/look-properties.rkt`, one definition for both phases) and a few of
 every element's properties. What a rule gives as a value is a name in a theme, which exists only at run time: `make-theme`,
 `theme-refine` and `theme-set-control` check that the theme has every role, metric, type role and effect that the rules
 name, once, and raise with the names there are. A type's own property is left alone there, since its symbols may mean anything.
@@ -373,7 +373,7 @@ The default theme requires the controls' modules for the names. Gap: a theme's a
 
 **A part's drawer** (#356). `draw`, a property of a part's rules only, is a procedure `(g x y w h look)` that draws the part in
 place of the type's painter. It travels in the part's look, so a painter that is handed looks needs nothing more:
-`draw-look!` in `controls/base.rkt` calls the look's drawer, or the painter's own, and `draw-part!` is the same for an author who
+`draw-look!` in `paint-kit/base.rkt` calls the look's drawer, or the painter's own, and `draw-part!` is the same for an author who
 has the element. A drawer gets a rectangle and a look and nothing of the element, so structure, layout, hit testing, keys and
 semantics stay the type's. What is inside a box is a part of its own (`mark`: a check, a knob, a dot), since a drawer
 for the box could not know where it goes. Every element has the part `focus-ring`, whose rules go over the look of what
@@ -398,12 +398,12 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
 - A shadow is outside its element's bounds, which is all that damage knew. The root keeps the few elements that have a
   shadow or are not opaque in a table. When one changes, moves, comes or goes, by itself or with what holds it, its shadow's extent is
   damage too, cut by whatever clips the element; and a paint goes into an element whose shadows meet the damage though its
-  bounds do not. A window with none pays for an empty table. `tests/rally-effects-test.rkt` makes random changes and
+  bounds do not. A window with none pays for an empty table. `rally-tests/rally-effects-test.rkt` makes random changes and
   compares each frame with one painted whole.
 - A type whose painter draws outside its bounds says how far with `#:overflow`, by its state and style (a ring round what
   has the focus, #272). The same table holds it, so damage, a repaint boundary's clip and a group take it in.
 - A control's size is its box's, and its focus ring is drawn outside it by that same rule (`ring-overflow` in
-  `controls/base.rkt`, #272). So boxes, labels and headings in a column share an edge, and a `#:gap` is what shows between two
+  `paint-kit/base.rkt`, #272). So boxes, labels and headings in a column share an edge, and a `#:gap` is what shows between two
   boxes. What `#:overflow` allows also shows past a container that clips, on each side where the control's own box ends inside
   it (#319): the outermost such container draws that part once its content is painted, and hits, layout and the content's
   clip stay as they are. The window's edge still cuts a ring, so controls there need a padding of `focus-margin`.
@@ -413,7 +413,7 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   popup's shadow off. A popup on a native window of its own has it too: that window is larger than the popup by the
   shadow's reach, and the backend leaves those margins out of the popup's place and its input (#330).
 - A transition may cover them ("Motion" below). A gradient is in the look a painter reads, like any colour. The root draws
-  shadows and opacity itself, so it moves them itself, with the same step (`private/on-the-way.rkt`), and runs no painter
+  shadows and opacity itself, so it moves them itself, with the same step (`drawing/on-the-way.rkt`), and runs no painter
   for it.
 
 - **Filters** (`effect.rkt`, #358, #263): the property `effects` is a list of immutable values from a closed set, or the
@@ -437,7 +437,7 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   background; `theme-value` of a material is its fallback, so a painter that knows nothing of glass is right too.
 - Glass reads what the frame holds, so damage that meets a pane, or three sigma round it, grows to all of that (`with-glass`).
   Glass in a group or a layer finds only what is drawn in that. The default theme has it behind a dialog only.
-- A material that is a name is the system's, of what is behind the window. It is a host service (`host/backdrop.rkt`): the
+- A material that is a name is the system's, of what is behind the window. It is a host service (`tree/backdrop.rkt`): the
   root clears the element's box in the frame, whatever was painted there (operation `clear`, a backend's feature), and after
   each layout tells the host the boxes when they changed. macOS lays an `NSVisualEffectView` under each. An overlay inside
   the window has the fallback, since a hole to the desktop over the window's own content would look broken; so the default
@@ -456,7 +456,7 @@ element with the focus first (`root-perform!`), and runs the application's own p
 
 An event may get more fields later, so it is matched by field, `(struct* pointer-event ([type 'click] [x x]))`, and made
 with a function that takes keywords (`make-pointer-event`). One matched or made by position does not compile, and the
-error says what to write (`private/event-struct.rkt`, #360). The host's `host-pointer`, `host-wheel` and
+error says what to write (`base/event-struct.rkt`, #360). The host's `host-pointer`, `host-wheel` and
 `host-gesture` are the same. A pointer event has the device, which finger or pen, and the pressure; a wheel event has the
 phase of a scroll: `'began`, `'changed`, `'ended` for the fingers, then `'momentum` and at last `'momentum-ended` if it runs
 on. A gesture event is a pinch, a rotation or a swipe the system recognised (`root-gesture!`), and tells what changed since
@@ -466,7 +466,7 @@ macOS and GTK say the phases and send the gestures (#360, #383), and GTK tells f
 itself lets a scroll run on; GTK leaves that to the toolkit, so its host makes the `'momentum` events.
 Pens on macOS are planned.
 
-**Fingers** (`root.rkt`, `private/touch.rkt`, #383): every pointer that is down has a contact by its id, so two fingers press
+**Fingers** (`root.rkt`, `mechanisms/touch.rkt`, #383): every pointer that is down has a contact by its id, so two fingers press
 two things. What a finger means is not known when it comes down, so what it is on looks pressed and is told of the press only
 once it is a tap, a hold where no context menu opens, or a move that nothing scrolls by. A move that way of an element with
 `#:pans` (a scroll area, a text view) scrolls it, as wheel events with a touchpad's phases, and the root lets it run on. A hold of half a second opens the
@@ -503,11 +503,11 @@ promised are written once they are dropped (#293). Over a window of the same pro
 
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text). They draw
 nothing: each is kept as an operation of a display list, plain data. One value, a `drawing-backend`
-(`private/drawing-backend.rkt`), does everything a rasteriser does: it shapes text, lays a list on a frame, reads and writes
-pictures, and writes a PDF. `private/current-backend.rkt` has the one in use, Skia's (`skia/`), which turns a list into numbers for a library of
+(`drawing/drawing-backend.rkt`), does everything a rasteriser does: it shapes text, lays a list on a frame, reads and writes
+pictures, and writes a PDF. `drawing/current-backend.rkt` has the one in use, Skia's (`drawing/skia/`), which turns a list into numbers for a library of
 Rally's own (`native/rally-skia`), which draws on the processor or on the Mac's GPU. Without the
 library nothing can be drawn, and requiring Rally raises an error that says so. It is opened when it is first asked for, so
-`rally/describe`, and a module that compiles with it, need none (#428). Each element has a display list (#134): the root runs an element's painter on a
+`rally/private/description/describe`, and a module that compiles with it, need none (#428). Each element has a display list (#134): the root runs an element's painter on a
 `gfx`, keeps what it drew on the element, and replays it for as long as the element is clean, so damage
 that passes over an unchanged element runs none of its code. A painter runs again when its element was marked for
 paint, when its layout ran, or when an ancestor's painter ran after its own, since an element may draw by what is
@@ -520,7 +520,7 @@ is one operation of the list.
 An element that draws many parts that change apart may ask to be damaged by difference (`#:damage-differences?`,
 #183). Marked for paint, it damages nothing at once. When the frame's layout is done the root runs its painter,
 compares the list with the kept one, which is what is on screen, and damages where the two differ
-(`private/display-difference.rkt`). Two clips that are alike are compared by what is in them, and an operation that
+(`drawing/display-difference.rkt`). Two clips that are alike are compared by what is in them, and an operation that
 does not say where it draws counts as all of its clip, so the painter gives each part a clip of its own; a replay
 passes over the clips that lie outside the damage. The text view draws its rows so: a key repaints its row, a moved
 caret two slivers. The rows are not elements, so the element tree, hit testing and accessibility do not see them.
@@ -543,20 +543,20 @@ into it, and in the box its filters are laid on. Damage takes whole pixels, sinc
 An element draws below its children. A type may also draw above them (`#:paint-over`, #277), for what they must not cover: a
 list's mark of where a drop would go. That is a second list, made by the same run, compared and replayed like the first.
 
-`tests/rally-damage-difference-test.rkt` compares the window with one painted whole after each kind of change, and
-`tests/replay.rkt`, in four parts
-(`tests/rally-replay-check-1-test.rkt` to `-4-test.rkt`), runs the other headless suites and, after every paint, compares each list kept in the window with what its painter
+`rally-tests/rally-damage-difference-test.rkt` compares the window with one painted whole after each kind of change, and
+`rally-tests/replay.rkt`, in four parts
+(`rally-tests/rally-replay-check-1-test.rkt` to `-4-test.rkt`), runs the other headless suites and, after every paint, compares each list kept in the window with what its painter
 draws at that moment, so a control that changes what it draws and marks nothing fails there. Display lists are internal; tests read them as text
-through `private/display-list.rkt`.
+through `runtime/display-list.rkt`.
 
-A frame (`frame`, in `private/drawing-backend.rkt`) is what a window, a popup or a picture is drawn on: pixels in memory, or a
+A frame (`frame`, in `drawing/drawing-backend.rkt`) is what a window, a popup or a picture is drawn on: pixels in memory, or a
 texture on a GPU of a kind that the window backend lists in `frame-kinds` (#372). A window of another size needs another frame, and `make-frame` may give that the memory of the one before, so a drag of
 the window's edge does not take memory for all its pixels at each step. The backend's `paint` answers `#f` when a texture is lost, and so does the host's `window-present!`; the driver then
 paints all of it again in memory and goes on there.
 
 On macOS the kind is `metal` (#374). Skia draws on a texture, and `host/cocoa/present.rkt` has the GPU copy the damage into the
 memory of the IOSurface that Core Animation shows, so nothing is read back and the rest of the presenter is the same for both kinds.
-The backend and the host share a device and a command queue (`private/metal.rkt`), which keeps the copy after the drawing. The
+The backend and the host share a device and a command queue (`drawing/metal.rkt`), which keeps the copy after the drawing. The
 first frame for a window decides whether the process uses the GPU, and the log says which (#375): it does not with `RALLY_GPU=off`,
 without a Metal device, or when Skia cannot use the one there is. A GPU that is lost is not tried again. Pictures, PDF, the
 headless host and a frame larger than 16,384 pixels a side are always drawn on the processor.
@@ -568,9 +568,9 @@ place, width and direction, as immutable data. The caret, a click, a selection's
 keys are pure functions over that data, so they are right in any script and agree with one another.
 
 - What needs a font engine is the drawing backend's `shape`: it gives the glyph clusters of each line, and a handle that only
-  that backend draws. Skia's is `skia/text.rkt`.
+  that backend draws. Skia's is `drawing/skia/text.rkt`.
 - In a display list a text is one operation: the shaped text, a line's number or `#f`, a place and an ink. Shaped text
-  (`private/shaped-text.rkt`) is equal to another made from the same runs, width, direction and indent, so lists are
+  (`drawing/shaped-text.rkt`) is equal to another made from the same runs, width, direction and indent, so lists are
   compared as data. It holds no colour that all its runs share; the operation does, so a new colour shapes nothing again.
 - A layout is drawn by the backend that measured it. In a PDF the text is text and its fonts are embedded, and a search finds
   a word with a ligature, as the ffi of "office" (#202). Skia
@@ -594,7 +594,7 @@ keys are pure functions over that data, so they are right in any script and agre
   bounded store. A label is laid out once, when it is measured; a list drawn again, a theme switch and a column
   dragged wider lay nothing out again but what changed. The first frame of 2,000 new labels takes 73 ms (128 before #173,
   26 with the text calls before #164), and painting a window of controls 100 times 300 ms (939 before #164).
-  `tools/engine-bench.rkt` has the scenarios.
+  `rally-tools/engine-bench.rkt` has the scenarios.
 - Text that is over its box by less than a pixel is drawn whole: a box is placed on whole device pixels, which at a
   scale of 1.5 can take a third of a pixel from the width its text asked for.
 
@@ -662,7 +662,7 @@ changed, it does no work for that element or its subtree. This is the counterpar
 - The table marks a property whose values cannot be compared, such as a painter procedure. It always counts as
   changed.
 
-Built (#146) in `private/element.rkt`:
+Built (#146) in `tree/element.rkt`:
 
 - `(inputs type #:prop v ... child ...)` is what an element would be made from, as a value. It takes and checks
   what the type's constructor takes, and makes nothing. A child is inputs, or an element already made.
@@ -676,7 +676,7 @@ Built (#146) in `private/element.rkt`:
   a constructor has already done the work, so there is nothing left to skip.
 - An argument the element changed itself, such as the text typed into a field nobody bound, stays until the
   argument given changes.
-- `tools/skip-bench.rkt`, 10,000 rows of two texts (macOS, 2026-12-21): making them takes about 30 ms (700 ms
+- `rally-tools/skip-bench.rkt`, 10,000 rows of two texts (macOS, 2026-12-21): making them takes about 30 ms (700 ms
   before #131); the check on equal inputs takes 3 ms, after 30 ms to make the inputs; a keyed view given an equal
   list takes 1 ms.
 
@@ -764,15 +764,15 @@ them. Names follow the glossary adopted 2026-12-20.
 | `text-field` | `elements/text-field.rkt` | caret, selection, clipboard, composition, over `field-model.rkt` |
 | `text-view` | `elements/text-view.rkt` | a text of any size: rows in view, caret, selection, clipboard, undo, composition, decorations, gutter (section 11, C2) |
 | `row`, `column` (`stack`), `grid` | `layout.rkt` | panels |
-| `scroll-area` | `elements/scroll-area.rkt` | a viewport, up and down or both ways, with paging keys and scroll bars that are dragged and page (`private/scroll-bar.rkt`) |
+| `scroll-area` | `elements/scroll-area.rkt` | a viewport, up and down or both ways, with paging keys and scroll bars that are dragged and page (`paint-kit/scroll-bar.rkt`) |
 | `split-pane` | `elements/split-pane.rkt` | two panes and a divider |
-| `slider` | `elements/slider.rkt` | a value along a track, by steps (`private/range.rkt`); drag, press and keys |
+| `slider` | `elements/slider.rkt` | a value along a track, by steps (`base/range.rkt`); drag, press and keys |
 | `progress` | `elements/progress.rkt` | how far work has come, or that it goes on |
 | `reveal` | `elements/reveal.rkt` | content that opens and closes, and slides (section 6, "Motion") |
 | `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
-| `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`private/row-scroll.rkt`): selection, keys, type-ahead |
-| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`private/row-scroll.rkt`), styled and merged cells, scroll bars |
+| `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`base/row-scroll.rkt`): selection, keys, type-ahead |
+| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`base/row-scroll.rkt`), styled and merged cells, scroll bars |
 | `signal-view`, `keyed-view` | `elements/signal-view.rkt` | structure that follows a signal (section 5) |
 | `menu-strip`, `menu-bar-frame` | `elements/menu-strip.rkt` | the drawn menu bar on hosts other than Cocoa |
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
@@ -782,7 +782,7 @@ Not built, each with an issue: a dialog inside the window (#215), a wrapping pan
 choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
 Controls: checkbox, switch and radio group
 (`controls/simple.rkt`), number field, combo box, text area, record form, icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
-(`controls/description-view.rkt`, `controls/place-view.rkt`; section 11, C3).
+(`description/description-view.rkt`, `description/place-view.rkt`; section 11, C3).
 
 Data views read protocols that hold no view state. The data is `items.rkt`'s `gen:items` (#137), a `racket/generic`
 interface of two methods, a count and a read by position, which a vector, a treelist and a list follow as they are.
@@ -807,7 +807,7 @@ still there stays where it was when they kept their order (a search, a tree), an
 selected row stays where it was if it was in view, and otherwise the list stays as far down as it was.
 
 Rows of different heights (#138): nothing is estimated. The place a list is scrolled to is a row and how much of it
-is above the view, and every other place is found by walking from there (`private/row-scroll.rkt`, pure functions over
+is above the view, and every other place is found by walking from there (`base/row-scroll.rkt`, pure functions over
 "how high is this row"), so only rows in view or passed on the way are ever asked, and a height that changes elsewhere
 moves nothing. `#:row-height` is a number, a function of the item, or `'content`: as high as the row's element at the
 row's width. There the walk needs the elements laid out, so moves wait for the list's layout, which carries them out in
@@ -839,10 +839,10 @@ selected whole. Such a press is held until it moves; let go, it is the click it 
 `(before-row r)` or `(before-column c)`; one number for each gap, up to one past the last. `grid-source` has no part in it.
 
 Rows of different heights, styles and merged cells (#105). The grid's place is a row and how much of it is scrolled out, settled by
-`private/row-scroll.rkt` as the list's is, for rows of one height too: no height is added up but of rows in view or passed on the way,
+`base/row-scroll.rkt` as the list's is, for rows of one height too: no height is added up but of rows in view or passed on the way,
 and a row that changes its height above the view moves nothing. A `'content` row is measured when it is in view and kept until the data's revision or a
 column's width is another. The grid keeps no height that was dragged: `#:on-row-resize` tells the application.
-A `cell-style` is the source's. A grid in a view described as data (#407) carries it as a hash (`private/cell-look.rkt`); to the left, the middle or the right stays
+A `cell-style` is the source's. A grid in a view described as data (#407) carries it as a hash (`mechanisms/cell-look.rkt`); to the left, the middle or the right stays
 `#:align`, so there is one place for it. A merged range is its top left cell. `merged` finds the range a cell is in and `merges-shown` those in view, once a paint;
 what works on a selection takes `selected-range`, which has grown until it cuts none, because a `grid-selection` is an active cell and the opposite corner, and with
 merged cells the active one may be at no corner. An edit stays one range and one text, for one step of an application's undo, and `grid-source-edit-cells` says which
@@ -910,7 +910,7 @@ is open follow from them, so choices that arrive late open it by themselves.
 
 ## 9. Hosts
 
-`host/window.rkt` is the facade every application uses. `RALLY_HOST` picks `cocoa`, `gtk`, `win32` or `headless`;
+`windows/window.rkt` is the facade every application uses. `RALLY_HOST` picks `cocoa`, `gtk`, `win32` or `headless`;
 the default is the native host of the OS. Only the chosen host's modules are instantiated.
 
 - `open-window tree #:title #:edited? #:file #:width #:height #:theme #:follow-appearance #:can-close? #:on-close #:on-activate #:menu-bar?`,
@@ -950,7 +950,7 @@ the window's scale, frame pacing, input routing, the accessibility session), ove
 backend from its own loop, often in atomic mode; the driver's thread syncs on the backend's event and pumps it. Its
 fields are windows and the loop, and no more are added (#38).
 
-**Host services** (`host/service.rkt`): whatever else a system offers (a formatted clipboard, notifications, a print
+**Host services** (`tree/service.rkt`): whatever else a system offers (a formatted clipboard, notifications, a print
 dialog, glass behind a window) is a value a host has or lacks. A service is a struct of procedures with
 `prop:host-service`, in a module of its own with its contract, a headless stand-in and the functions a program calls.
 A backend's last field lists the ones it has, and the test backend takes stand-ins (`#:services`). `(host-service pred)`
@@ -961,19 +961,19 @@ new service changes no file of the interface, the driver or another service: it 
 host that has it. The older fields that are services (plain clipboard, dialogs, popups, drag) move as each is next
 changed. `host/native/test-backend.rkt` is the headless
 OS. `host/headless.rkt` is the older offscreen host for tests of one tree. Host checks that need a real desktop run
-in child processes from `tests/macos/`, `tests/linux/`, `tests/windows/` and `tests/headless/`.
+in child processes from `rally-tests/macos/`, `rally-tests/linux/`, `rally-tests/windows/` and `rally-tests/headless/`.
 
 On a Mac whatever opens a window (the Cocoa checks, the packaged program, the benches) is skipped, and says so, unless a setting
-asks for it (`tests/on-screen.rkt`), so `raco test tests` opens none (#309). `RALLY_ON_SCREEN=1` runs it all as it is.
+asks for it (`rally-tests/on-screen.rkt`), so `raco test tests` opens none (#309). `RALLY_ON_SCREEN=1` runs it all as it is.
 `RALLY_HIDDEN=1` runs it, or a demo, with nothing to see: windows, popups, sheets and alerts are on their display with all that
 gives them (a display link, a scale, a work area), but transparent and open to the pointer beneath. It includes
 `RALLY_NO_ACTIVATE=1`, which only leaves the keyboard alone. What may show all the same is in
-`tests/macos/visible-checks.rkt`, which needs `RALLY_ON_SCREEN=1`: a native menu, and one real open panel, on a folder of its own.
+`rally-tests/macos/visible-checks.rkt`, which needs `RALLY_ON_SCREEN=1`: a native menu, and one real open panel, on a folder of its own.
 Everywhere else a stand-in answers for the file panels, and what is asked of them is a value (`host/cocoa/file-panel.rkt`), tested
 on every OS. A window made full screen would show too; no check makes one.
 
 `backend.rkt` is a contract: it states each procedure, event and value a host gives, and that a frame is
-the drawing backend's `frame` (section 6, "Drawing"). `tests/host-contract.rkt` checks any backend's behaviour against it;
+the drawing backend's `frame` (section 6, "Drawing"). `rally-tests/host-contract.rkt` checks any backend's behaviour against it;
 the test backend is checked everywhere and each OS's backend in its own checks. Every procedure given to the OS is
 made by `host/native/callback.rkt` (Cocoa's classes and blocks by `host/cocoa/ffi.rkt`, over it): it catches every
 raise, logs it and answers a default, because a raise there would unwind through the OS's own frames. Memory the OS
@@ -988,9 +988,9 @@ Its size (`window-width`, `window-height`), its `window-placement` and `window-a
 function reads the signal, so a `computed` that calls it follows it. The first three answer what the system says at that moment, so they
 are right directly after `window-resize!`; the signal is set when the backend tells of a change, by `host-resize`, `host-move` or `host-focus`.
 
-**Several documents in one window** (#392, `host/document-set.rkt`). A document set makes documents, each with an id that a dock can have for a pane, and gives the File menu and the window's title, marks and questions for the one in front. The program keeps the layout: it shows an id and removes it when the set says so.
+**Several documents in one window** (#392, `windows/document-set.rkt`). A document set makes documents, each with an id that a dock can have for a pane, and gives the File menu and the window's title, marks and questions for the one in front. The program keeps the layout: it shows an id and removes it when the set says so.
 
-**Documents** (#347, `host/documents.rkt`). A program gives a signal of its content, an immutable value, and how that is read and written.
+**Documents** (#347, `windows/documents.rkt`). A program gives a signal of its content, an immutable value, and how that is read and written.
 What the document is to the outside is one more immutable value in a signal, its `standing`: the file, the content that file has, what the file was
 when it was read or written, and when a copy was last kept. Unsaved is a comparison of two contents, so undo undoes it.
 
@@ -1009,17 +1009,17 @@ a tree: a root of its own lays the tree out as wide as the paper leaves and as h
 no element knows of paper. A page ends where nothing small is cut: a paragraph's lines, pictures, and shapes up to a quarter of a page keep whole, and only
 what is higher than a page is cut through. What is outside a page is left out of its list, so the text of a PDF is in it once.
 
-- `print-pages!` (`host/print.rkt`) shows the system's dialog over a window, through the host service of `host/print-service.rkt`. macOS and GTK get the pages as
+- `print-pages!` (`windows/print.rkt`) shows the system's dialog over a window, through the host service of `tree/print-service.rkt`. macOS and GTK get the pages as
   a PDF (PDFKit's print operation, `GtkPrintDialog` from GTK 4.14) and draw the preview and the paper themselves. Windows prints no PDF, so after `PrintDlgW` each
   page goes to the printer as a picture of at most 300 dots to the inch.
 - The dialog starts with the paper of the first page. The pages are made before it, so paper chosen in it scales them and does not lay them out again.
 
-**The application** (#344, `host/application.rkt`). `run-application` takes one procedure, called with the files to open: at the start, perhaps with none, and
+**The application** (#344, `windows/application.rkt`). `run-application` takes one procedure, called with the files to open: at the start, perhaps with none, and
 again when the desktop or a second start has some. It is called on the interface thread and never before the start has been handled.
 
-- macOS tells the application's delegate, which queues for `host/application.rkt` and not for the driver, since no window is concerned. `run-application` waits for
+- macOS tells the application's delegate, which queues for `windows/application.rkt` and not for the driver, since no window is concerned. `run-application` waits for
   its word that launching is over, at most 0.3 s, so a file that was double-clicked is in the first call.
-- One running copy is a lock on a file, and what a second start was given is a file in a folder that the first one watches (`private/one-copy.rkt`). It is the same on every
+- One running copy is a lock on a file, and what a second start was given is a file in a folder that the first one watches (`base/one-copy.rkt`). It is the same on every
   system, in place of GApplication and a named mutex, and needs no port. The first deletes it, which tells the second that it arrived.
 - On Linux the second start hands over its activation token too, without which a Wayland desktop does not let the running copy
   come to the front.
@@ -1029,26 +1029,26 @@ again when the desktop or a second start has some. It is called on the interface
 - An entry of a menu may be a signal of entries, which is how Open Recent follows the list.
 
 **Services with no window** (#361). Each is a host service with a module of its own, and `(host-offers? 'global-keys)` says whether the desktop has it, which on
-Linux is found out by asking. What it needs to know of the program, its id and name, `run-application` gives to `host/service.rkt`. With `#:stay? #t` a program goes
+Linux is found out by asking. What it needs to know of the program, its id and name, `run-application` gives to `tree/service.rkt`. With `#:stay? #t` a program goes
 on without a window until `quit-application!` or the person's Quit.
 
-- Global shortcuts (`host/global-keys.rkt`) run an action. macOS: Carbon's hot keys, which need no permission, as an event tap would. Windows: `RegisterHotKey`, to a
+- Global shortcuts (`tree/global-keys.rkt`) run an action. macOS: Carbon's hot keys, which need no permission, as an event tap would. Windows: `RegisterHotKey`, to a
   hidden window the services share (`host/win32/service-window.rkt`). Linux: the GlobalShortcuts portal (`host/gtk/global-keys.rkt`, over `host/gtk/dbus.rkt`), where
   the person may choose other keys; it binds a session's shortcuts once, so a change opens a new session.
 - A key that types text is refused: it would be taken from every program.
-- Notifications (`host/notifications.rkt`): a click or a button comes back as one procedure with a choice, whatever the system. macOS: UNUserNotificationCenter,
+- Notifications (`mechanisms/notifications.rkt`): a click or a button comes back as one procedure with a choice, whatever the system. macOS: UNUserNotificationCenter,
   which raises in a process without a bundle identifier, so a program started by `racket` has none. Linux: `org.freedesktop.Notifications`, and not GNotification,
   which wants a GApplication. Windows: what an icon of the notification area says, which needs no installed shortcut as a toast does, but shows no buttons.
-- The tray icon (`host/tray.rkt`): its menu is a menu bar's data, and follows the signals in it. macOS: NSStatusItem, with an NSMenu updated in place as the bar's
+- The tray icon (`mechanisms/tray.rkt`): its menu is a menu bar's data, and follows the signals in it. macOS: NSStatusItem, with an NSMenu updated in place as the bar's
   are. Windows: the notification area's icon, which notifications share (`host/win32/notify-icon.rkt`). Linux: a StatusNotifierItem and a `com.canonical.dbusmenu`,
   two objects on the session bus; GNOME shows it only with an extension, which `host-offers?` finds out.
-- Progress on the icon (`host/app-progress.rkt`) is the program's and not a window's, as macOS and Linux have it. macOS: a view in the Dock tile. Windows:
+- Progress on the icon (`tree/app-progress.rkt`) is the program's and not a window's, as macOS and Linux have it. macOS: a view in the Dock tile. Windows:
   ITaskbarList3, for each open window. Linux: the signal of Unity's launcher, which KDE and Ubuntu's dock hear.
 
 **Settings** (#347, `settings.rkt`) are signals that `keep-settings!` ties to a file. Until a program calls it, nothing is read or written, so a test
 that requires a module with settings touches no file.
 
-**One interface thread** (#365). `private/interface-thread.rkt` names it. There is none until a window opens or a loop turns; until then a
+**One interface thread** (#365). `base/interface-thread.rkt` names it. There is none until a window opens or a loop turns; until then a
 program builds what it likes on any thread. From then on what changes what shows checks it and raises on another thread, naming
 `call-soon`, `call-now` and `signal-post!`: `signal-set!`, a property or the children of an element that is in a root, and the operations on windows. Looking is
 free. Opening, closing and dialogs work on any thread, through `call-now`: the thunk is queued, and the caller waits for its result or its raise.
@@ -1078,7 +1078,7 @@ AppKit runs a drag of this process from inside its wait for the next event, for 
 scheduler's can give no turns, so while there is such a drag the pump does the waiting itself (`call-on-pump!`, #16).
 
 This depends on Racket CS beyond its documentation, which says that a callback runs in atomic mode and that `start-atomic` and
-`end-atomic` nest, not that a callback may end the atomic mode it was entered in. `tests/rally-turns-test.rkt` holds each Racket
+`end-atomic` nest, not that a callback may end the atomic mode it was entered in. `rally-tests/rally-turns-test.rkt` holds each Racket
 to it on every OS, with no window: 600 turns from callbacks under a C function and 600 under the OS's own loop, while other
 threads sleep, collect, raise and are called back. Tried: Racket CS 9.3 on macOS (arm64) and Linux (x86_64), which pass;
 not yet on Windows, nor on another version. Run it before moving to a new Racket. If it fails, `RALLY_NO_TURNS=1` is the fallback: turns never open, and Rally then needs only
@@ -1129,7 +1129,7 @@ them at a real Windows PC, and Rackmac's own windows have not run on this host (
 (#38) in place of new fields on the positional struct.
 
 **Packaged programs.** A program that uses Rally is packaged with `raco exe` and `raco distribute`
-(`tests/rally-packaging-test.rkt`). What Rally loads from its own folders is a runtime path, so it is copied in: the
+(`rally-tests/rally-packaging-test.rkt`). What Rally loads from its own folders is a runtime path, so it is copied in: the
 fonts, and the AccessKit library when it is installed or has been built. On Linux and Windows see to that first, or the packaged program
 runs without a screen reader's support and `accesskit-available?` says why.
 
@@ -1137,18 +1137,18 @@ runs without a screen reader's support and `accesskit-available?` says why.
 
 - An element keeps its properties in an immutable table, and has a table for its own state (`element-data`) only once
   something is kept there; engine code that looks at every element reads it with `element-datum`, which makes none
-  (#162). An element takes about 180 bytes when it is made and 530 once shown (`tools/engine-bench.rkt --only memory`;
+  (#162). An element takes about 180 bytes when it is made and 530 once shown (`rally-tools/engine-bench.rkt --only memory`;
   680 and 950 before, macOS, 2026-12-21).
-- Racket's collector works differently in a program with windows (`private/memory.rkt`, #431, #450; Chez Scheme's own parameters). While a
+- Racket's collector works differently in a program with windows (`base/memory.rkt`, #431, #450; Chez Scheme's own parameters). While a
   program starts nearly all it allocates stays in use, and the thirty-odd collections until the first window took a third of the
   processor time, so the first one now waits for 256 MB. A second after the first window opened, once nobody has typed or used the pointer for a second, the driver
   collects everything and has Racket keep a quarter of what is in use as empty memory, where it kept as much again. What is left at rest is live: of
   about 190 MB in Racket, 59 are Racket itself, 22 the libraries that Rally uses, and the rest is spread over some 180 modules of Rally's with no large one. A program that
   turns the loop itself gets no such collection. For a moment, while it is made, the process holds about 100 MB more than before.
-- `tests/rally-manual-test.rkt` resolves both manuals together and fails when one names a binding of Rally's that
+- `rally-tests/rally-manual-test.rkt` resolves both manuals together and fails when one names a binding of Rally's that
   neither documents, so a new public name used in the prose gets its entry in the same commit.
-- The manual's tutorial (`scribblings/tutorial.scrbl`, #256) shows the programs in `demo/tutorial/` from their files
-  (`scribblings/program.rkt`), and `tests/rally-tutorial-test.rkt` uses each as a person would. The recipes are examples that run when
+- The manual's tutorial (`rally/scribblings/tutorial.scrbl`, #256) shows the programs in `rally-demo/tutorial/` from their files
+  (`rally/scribblings/program.rkt`), and `rally-tests/rally-tutorial-test.rkt` uses each as a person would. The recipes are examples that run when
   the manual is made. The programs name modules by relative path, and the one function `shown-path` writes them as a reader requires
   them, so moving a module (#29) changes its path in the programs and nothing in the prose.
 - Everything runs headless; CI and agents never need a window. `raco test tests` (Linux: `xvfb-run -a raco test
@@ -1157,18 +1157,18 @@ runs without a screen reader's support and `accesskit-available?` says why.
   Windows when Marc asks for them, real windows and all, since nobody sits at those screens. A tag `try-all-N` starts them, and
   `try-macos-N`, `try-linux-N` and `try-windows-N` one system (`.github/workflows/test.yml`, `windows.yml`). Since 2026-12-24 also
   for measuring how fast typing is, when Marc asks for it: `bench-all-N`, `bench-linux-N` and `bench-windows-N` (`bench.yml`).
-- Pixels are asserted with probes and contrast checks, never golden images. `tests/rally-states-differ-test.rkt` draws a control in two
+- Pixels are asserted with probes and contrast checks, never golden images. `rally-tests/rally-states-differ-test.rkt` draws a control in two
   states and fails when the two look too alike; no picture is kept (Marc, 2026-12-23). Structure is asserted on layout, the
-  accessibility tree and display lists, which are text (`private/display-list.rkt`).
+  accessibility tree and display lists, which are text (`runtime/display-list.rkt`).
 - Time is the test's: the headless host has no clock unless a test gives one, so a change shows in the next frame, and a test of
-  motion sets the time and looks (`tests/rally-motion-test.rkt`). Nothing sleeps.
+  motion sets the time and looks (`rally-tests/rally-motion-test.rkt`). Nothing sleeps.
 - Property tests (rackcheck) for layout invariants, item-source changes and, from C2, `dock-apply`.
 - Budgets: the owner's typing gate is about 16 ms from keystroke to screen for small and normal documents; huge
   files are best effort. A 100,000-row list scrolls within 8 ms a frame with memory proportional to the viewport.
-  `tools/editor-bench.rkt` checks the typing gate on any host, in the demo editor and in a rich text of 100,000 words with a table of
+  `rally-tools/editor-bench.rkt` checks the typing gate on any host, in the demo editor and in a rich text of 100,000 words with a table of
   500 rows (#406).
-  `tools/host-bench.rkt` and `tools/host-frame-bench.rkt` measure frames per host, `tools/avalonia-bench` has the first one's
-  window in Avalonia, `docs/BENCHMARKS.md` has what was measured, and `tools/engine-bench.rkt`
+  `rally-tools/host-bench.rkt` and `rally-tools/host-frame-bench.rkt` measure frames per host, `tools/avalonia-bench` has the first one's
+  window in Avalonia, `docs/BENCHMARKS.md` has what was measured, and `rally-tools/engine-bench.rkt`
   counts the engine's work headless (layout hooks run, elements painted) and times it. Each performance change in
   #131 to #134 lands with a benchmark before and after.
 - Tests by role and name over semantics, so a test, a screen reader and a recording name the same thing (#141):
@@ -1280,13 +1280,13 @@ dialog completions) goes through one invoker, held in a parameter. The default c
 `exn:fail`, logs it to Rally's logger and returns a default, so one failing callback never stops a frame or
 another observer. Rackmac sets the invoker to its own call-as-owner function, which applies limits, deadlines and
 Stop to interface callbacks. Inside the hosts, one callback-defining form wraps every foreign callback the same
-way, and `tests/rally-host-callbacks-test.rkt` forbids a raw `function-ptr` or Objective-C block outside it.
+way, and `rally-tests/rally-host-callbacks-test.rkt` forbids a raw `function-ptr` or Objective-C block outside it.
 Procedures that compute a value for Rally (a computed signal, an item source) are not callbacks: they raise to
 whoever asked for the value.
 
 ### C1. The host interface and the public element module (#118), lazy signals (#119)
 
-`element.rkt` splits into a public module with `contract-out` and `private/element.rkt`, and `main.rkt` stops
+`element.rkt` splits into a public module with `contract-out` and `tree/element.rkt`, and `main.rkt` stops
 re-exporting internals. The native backend interface becomes a contract that states what a host must provide;
 the test backend proves it sufficient, and a later host has a specification to meet. That contract also names the
 drawing seam (#134). Signals become lazy and ordered as in section 5, with a diamond test that counts
@@ -1379,7 +1379,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 - **Scrolling** is kept as a position in the text and a distance below its row, never as a height from the top, which
   is not known. The scroll bar reckons a row for each line and one more for each row's length of characters, so it
   can be dragged in a text of many lines and in one long line. Space around lines is not in the reckoning, as tall rows are not. While it is dragged the thumb stays under the pointer. A
-  press beside it goes a page, again while it is held. The bar's behaviour is one module, `private/scroll-bar.rkt`
+  press beside it goes a page, again while it is held. The bar's behaviour is one module, `paint-kit/scroll-bar.rkt`
   (#176): an element says where its thumb is and how to scroll to a fraction and by a page, and hands the bar the
   pointer events on it, measured along the bar from its track's start. A bar has an axis, so an element may have one
   each way and holds one at a time. The scroll area (#176, #177), the data grid (#106) and the list (#312) use the same one. Under
@@ -1389,7 +1389,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 - **Springy scrolling** (#384) is the scroll area's, under a theme with `'springy-scrolling?` (macOS) and without reduced
   motion. Two fingers pull the content past its end, less the further it goes, and it springs back; a flick that arrives at
   the end runs past it at its own speed. The offset stays at the end, and what shows past it is a number of its own
-  (`private/overscroll.rkt`), so nothing that reads the offset sees it. It needs a scroll's phases, which only macOS tells.
+  (`paint-kit/overscroll.rkt`), so nothing that reads the offset sees it. It needs a scroll's phases, which only macOS tells.
   The root sends all of one scroll, with its momentum, to the element that heard it begin.
 - **Zooming a text** (#384). `#:on-zoom` hears by how much to multiply, from a pinch or the wheel with Command or Control
   (`zoom-behavior`). The size is the program's, in its `#:font`; the view keeps what is under the pointer where it is. A
@@ -1444,8 +1444,8 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   is a node under the view, as an element in the text is, and each has the extra property `text-range`, the range it
   stands for. An image is named by its `#:description`; `""` leaves out one that only decorates. A node keeps its id
   while edits move it. Line prefixes and the gutter are not told.
-- `demo/editor.rkt` (#125) is an application on Rally alone: a dock of text views, actions, a menu bar, folding and
-  search. `tools/editor-bench.rkt` types into its whole window and fails when a median key is over 16 ms. It also sends keys through
+- `rally-demo/editor.rkt` (#125) is an application on Rally alone: a dock of text views, actions, a menu bar, folding and
+  search. `rally-tools/editor-bench.rkt` types into its whole window and fails when a median key is over 16 ms. It also sends keys through
   the host's loop, and tells the program's work from the wait for the frame (#406). On the owner's
   Mac, in a Cocoa window of 1000 by 700 at scale 2, from the key to the frame handed to the window system: 3 ms in a
   page of prose and in 60,000 lines, 6 ms with the text shown twice, 7 ms with 1,000 styled ranges in view, 9 ms in one
@@ -1556,7 +1556,7 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   undo, recording and saved layouts; any other application can `signal-update!` with `dock-apply`, as above.
 - Done when a test changes the layout value and the tree follows, and dragging a splitter yields a new layout.
 
-As built (`dock-layout.rkt`, `private/dock-geometry.rkt`, `elements/dock.rkt`):
+As built (`dock-layout.rkt`, `mechanisms/dock-geometry.rkt`, `elements/dock.rkt`):
 
 - Edits name a node by its path in the layout, such as `'(center 1 0)`. `dock-apply` ignores an edit that names
   what the layout does not have, and tidies after a move, a split or a close: no empty group in a split, no split
@@ -1598,13 +1598,13 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
   `field/data`, `list/data`, `table/data`, `form/data`, `editor/data`, `grid/data`; and the values they hold, `item` (a row of a list or table)
   and `action-data`. All are prefab. The constructors are written while the module compiles, from the property
   tables, so a guest place that requires it loads no element and no drawing library.
-- `private/view-kinds.rkt` is the vocabulary: each kind's element type, what it adds and what it leaves out. A
+- `description/view-kinds.rkt` is the vocabulary: each kind's element type, what it adds and what it leaves out. A
   callback in the table is a symbol in a description. An `#:incomparable` property is not in descriptions, and
   neither are the theme and the look properties: a description says what is shown, and `#:style-class` picks among
   the theme's looks.
 - A field's `#:kind` is `'text`, `'number`, `'check` or `'choice`. A form is a grid of labels and fields. A table is
   a `list-view` with columns, not a `grid-view`: its rows are items. Cells that are edited are a grid's.
-- `controls/description-view.rkt` draws a description, or a signal of them, through inputs (section 6, #146), matching
+- `description/description-view.rkt` draws a description, or a signal of them, through inputs (section 6, #146), matching
   children by key and then by order. An equal description touches nothing. What happens comes back as
   `(view-event id key value)`; for a list's actions and keys the value is the selected row's key, or with
   `#:selection 'many` a list of the chosen rows' keys.
@@ -1620,7 +1620,7 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
   and goes to the invoker, and the last good view stays.
 - **A late answer does not undo typing.** What a person changes shows at once and is reported. A description that
   gives back a value already reported is an echo and is not set; any other new value is.
-- `controls/place-view.rkt` shows what another place puts on a place channel, and sends the events back. Neither
+- `description/place-view.rkt` shows what another place puts on a place channel, and sends the events back. Neither
   side waits for the other, and of descriptions that arrive together only the last is drawn, but for what an editor or a grid
   needs of the others. A thread reads the channel and checks what comes while the view is in a root; out of one, descriptions wait on
   the channel.
@@ -1628,22 +1628,22 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
   - *Edits have numbers.* The person's edits in an editor go out as the replacements made, with the author's version they were made on and a number of
     their own. The author says with each text which is the last edit that it holds. That one number says exactly which edits are still to be laid
     over the text (`changes-rebase`), so an answer may be late, passed over or come out of order. To compare the texts instead would hide an
-    author's mistake. `private/text-sides.rkt` has both sides, pure; `shared-text` is the author's. What the author changes is no step of the person's undo.
+    author's mistake. `tree/text-sides.rkt` has both sides, pure; `shared-text` is the author's. What the author changes is no step of the person's undo.
     The author keeps its own changes only until the view has them, which the view says with an edit that changes nothing when it has been silent for
     100 versions, and never more than 1,000.
   - *An author that has stopped* costs no more than the text. 100 edits may be out without an answer. What is typed after that is one change
     that grows, sent as one edit when an answer comes. Edits that are out are never joined, since the author may already hold some of them.
   - *Cells come in blocks* and stay, up to 200,000; the grid asks for what is about the view and not there (`#:on-need`). A new version forgets them
-    all. An edit lies over the cells until the author holds it (`private/view-grid.rkt`). A grid that sits in an author's version has no answer to
+    all. An edit lies over the cells until the author holds it (`description/view-grid.rkt`). A grid that sits in an author's version has no answer to
     wait for, so what needs one is left out: whether a column may move, what a drag takes, merged cells and new rows.
   - *Limits* are for a whole description (`description-limits`): 1,000,000 characters, 20,000 styled ranges, 100,000 cells in 1,000 blocks, 1,000
     cell styles. Typing that would make a text longer than an author could send back does nothing.
   - *A flood is bounded.* Between two frames 20 descriptions with an editor or a grid are taken, or 2,500,000 characters, ranges and cells; the rest are joined into one for
-    the next frame (`private/view-queue.rkt`). Joining keeps the blocks of a grid, of two for one place the later, and drops the oldest when they
+    the next frame (`description/view-queue.rkt`). Joining keeps the blocks of a grid, of two for one place the later, and drops the oldest when they
     are more than a description may hold; then the grid asks again. The channel itself has no bound.
 - **Keys the program keeps** (`#:kept-keys` of both views, #407) are the container's rule and in no error or event, so an author does not learn of them.
   The root gives such a key to the container as if that had the focus (`element-keep-keys!`), so its own `#:keys`, menus and Tab work as anywhere.
-- `tools/skip-bench.rkt`, 10,000 rows of two texts (macOS, 2026-12-21): drawing an equal description takes about
+- `rally-tools/skip-bench.rkt`, 10,000 rows of two texts (macOS, 2026-12-21): drawing an equal description takes about
   10 ms, and one with a single row changed 15 ms, both after the description is made.
 
 ### Live redefinition (#151 and #152, decided by Marc 2026-12-21; built)
@@ -1652,9 +1652,9 @@ A program that is being written takes a changed file while it runs, and shows th
 person typed, chose and scrolled kept. `racket -l- rally/live app.rkt` runs an application so and reloads it at
 each save (`live.rkt`); `rally-reload!` (`reload.rkt`) is the entry point for a program that offers it itself, such as
 Rackmac's "reload this extension". An application that is started as usual has none of it: dispatch, views and elements
-are as sections 4 and 5 say, and `tools/engine-bench.rkt` gives the same times and bytes for each element as before.
+are as sections 4 and 5 say, and `rally-tools/engine-bench.rkt` gives the same times and bytes for each element as before.
 
-- **Modules are redefined in place** (`private/live-loader.rkt`). The modules under the application's directory are
+- **Modules are redefined in place** (`tree/live-loader.rkt`). The modules under the application's directory are
   compiled from source without constants, so that declaring one again gives its variables new values, which the running
   main module sees too. Racket's `dynamic-rerequire` was planned and does not serve: it loads compiled code, whose
   variables cannot be changed, and it runs the main submodule again.
@@ -1668,14 +1668,14 @@ are as sections 4 and 5 say, and `tools/engine-bench.rkt` gives the same times a
   those that the names in body lead to. What is outside it is neither laid out nor painted, unless its size changes. New elements take the state
   of the old ones: matched under matching parents, by key or as the next of their type, and then anywhere in the place,
   since a view may put a field in a new row. An element type says what else it `#:keeps`, such as a field's document and
-  caret, and a control names the signals it made for a caller who gave none (`own-signal!`). `tests/rally-kept-state-test.rkt`
+  caret, and a control names the signals it made for a caller who gave none (`own-signal!`). `rally-tests/rally-kept-state-test.rkt`
   finds what was not said: it asks the modules for every public element and control, uses each at random, makes it again
   and compares the two. A signal defined in a view stays by itself, and `(view-state key make)` keeps anything else.
 - **Views as data** need none of this: a description is rendered again and the skip check (#146) keeps what is the same.
 - **Where an element was made (#152).** The loader marks each call in the application's code with its place in the file, and
   an element notes the calls going on when it is made: `element-sources`, the innermost first.
 - Code that does not load, or a view that raises, goes to the invoker, and the old code or view stays until it is right.
-- `tests/rally-reload-test.rkt` holds each of these. The gallery shows its pages so.
+- `rally-tests/rally-reload-test.rkt` holds each of these. The gallery shows its pages so.
 
 ### The inspector (#15, built)
 
@@ -1684,7 +1684,7 @@ chosen one its properties with where each value came from, its layout, what a sc
 made it; and the window's latest events and frames. In a program run with `rally/live` Mod-Alt-I opens it, and any program can
 call `open-inspector`.
 
-- `private/inspection.rkt` says these things as data, and has no view.
+- `runtime/inspection.rkt` says these things as data, and has no view.
 - The root has a place for one **watcher** (`root-watch!`, `root.rkt`). It hears of each event with the element that took it and
   of each frame's time, layouts, painters and damage, may take the pointer first (Pick), and paints over the finished
   window. The outline is thus no element, and what is looked at stays as it is. Without a watcher each of these costs one test.
@@ -1706,9 +1706,9 @@ They are in section 3's table.
   and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/element` (a new kind
   of element), `rally/test`, `rally/description` (an interface as data), `rally/door` and `rally/door-client`. They are written by a tool, as re-exports,
   from a table; Rally's own modules go on requiring each other by path.
-  The table is `tools/surface.rktd` (#29): every module outside `private/` has a rule, the public module its names
-  go to and whether they are settled, or internal, with exceptions by name and the renames. `racket tools/surface.rkt
-  check` holds the table against what the modules export today, and `tests/rally-surface-test.rkt` fails when a module
+  The table is `rally-tools/surface.rktd` (#29): every module outside `private/` has a rule, the public module its names
+  go to and whether they are settled, or internal, with exceptions by name and the renames. `racket rally-tools/surface.rkt
+  check` holds the table against what the modules export today, and `rally-tests/rally-surface-test.rkt` fails when a module
   has no rule or a public name means two things. `list` prints the names, `facades` writes the public modules as
   re-exports (moving aside the files whose paths they take), and `rewrite FILE ...` puts a program's requires on them.
 - **What a program requires.** `rally` for ordinary applications, and eight modules more: text editors, texts without a window, drawing, making new
@@ -1805,13 +1805,13 @@ catalog, signing, and what needs a real machine or a device. No release waits fo
 
 Until the names are frozen, a public name changes only to fix a real problem, and each change gets a line in
 `docs/MIGRATION.md`. That is a habit and no promise, so that programs can follow. The names already `settled` in
-`tools/surface.rktd` keep section 13.2's promise; #388 settles the rest.
+`rally-tools/surface.rktd` keep section 13.2's promise; #388 settles the rest.
 
 macOS, Linux and Windows are built and checked on GitHub's build service, started from a tag (#371; section 10). Nothing
 runs on a push. What a build service cannot show (a real mouse, touch, a screen reader read aloud,
 an input method used by a person) stays not verified.
 
-**The published manual** (#387). `tools/manual-site.rkt` makes everything that is published as one folder: the HTML manuals of
+**The published manual** (#387). `rally-tools/manual-site.rkt` makes everything that is published as one folder: the HTML manuals of
 Rally, rally-text, rally-kit, rally-racket-draw and rally-platform, linked to each other and to docs.racket-lang.org, and the
 same as Markdown with `llms.txt`. The folder is to be replaced as a whole on GitHub Pages by a release tag (`v*`) and by nothing
 else, so the address shows the last release and never `develop`. It runs the manuals' examples; one that raises stops the
@@ -1822,7 +1822,7 @@ There is no phone work; input events, frames and host services are shaped so tha
 ### 13.2 When each part of the API becomes a promise
 
 A promised name, its arguments and its behaviour do not change without a deprecation that lasts one release. A promise
-is made at the end of the release named, by making the part `settled` in `tools/surface.rktd`; until then it is `may-change`,
+is made at the end of the release named, by making the part `settled` in `rally-tools/surface.rktd`; until then it is `may-change`,
 and the manual says so (#369). A settled name that goes is listed there under `gone`, so a program that uses it is told what to write. The host backend's internals and anything
 under `private/` are never promised.
 
@@ -1852,14 +1852,14 @@ section 6 "Drawing").
 - A frame is pixels: a pointer, width, height, row length and scale, in premultiplied BGRA. It may have transparent
   areas. It can be a GPU texture instead, which Skia makes on macOS.
 - No drawing call takes or returns another library's object. `racket/draw` is
-  not loaded, which `tests/rally-without-racket-draw-test.rkt` holds. That stands in for a third backend in plain Racket, once planned.
+  not loaded, which `rally-tests/rally-without-racket-draw-test.rkt` holds. That stands in for a third backend in plain Racket, once planned.
 - One test suite judges every backend: measured sizes, caret positions, right-to-left order, clipping and sampled
   pixels. No screenshots are compared.
 
 Rally's own values replace `racket/draw`'s in every public name. All are immutable, compare with `equal?` and print
 readably: `rgba` (colour strings are still accepted), `font` (families in order of preference, size in logical pixels,
 weight, slant, features), `path` (`drawing-path?`, because `path?` is about files) and `picture` (opaque pixels with a size).
-A name that went gives an error that says what to write instead (the `gone` part of `tools/surface.rktd`). The paragraph is `lay-out-text`'s `text-layout`: styled
+A name that went gives an error that says what to write instead (the `gone` part of `rally-tools/surface.rktd`). The paragraph is `lay-out-text`'s `text-layout`: styled
 runs, direction, an indent and inline boxes. A control shows one with `text` (#345). Pictures from `pict` and `plot` come in through a separate
 package, `rally-racket-draw` (#353, built; section 3). Icons stay names that Rally draws as outlines.
 
@@ -1919,9 +1919,9 @@ a measurement at 4K holds the typing budget, the default theme uses Rally's glas
 
 ### 13.6 The door for scripts and models (#366; built)
 
-`host/door.rkt` (public as `rally/door`) lets a program open a door: a script or a model in another process reads the
+`windows/door.rkt` (public as `rally/door`) lets a program open a door: a script or a model in another process reads the
 windows' semantic trees and runs their actions. `door-link.rkt` (public as `rally/door-client`) is a client that loads
-nothing else of Rally. The manual's chapter (`scribblings/door.scrbl`) has the format and says what a client can do.
+nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has the format and says what a client can do.
 
 - **One source.** A door serves `window-node`, the tree the accessibility bridge sends, and runs that tree's actions.
   A client can see and do what a person with a screen reader can. There is no second description of a control.

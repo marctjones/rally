@@ -6,7 +6,7 @@
 ;;
 ;; #:value is any colour, or a signal of one; #:on-change gets "#RRGGBB". The swatches are a radio group, each named in
 ;; words. #:colors gives others, as (cons name colour).
-(require racket/contract/base racket/math "../main.rkt" "../draw.rkt" "../element.rkt" "words.rkt" "private/parts.rkt" "private/swatches.rkt")
+(require racket/contract/base racket/math "../rally/main.rkt" "../rally/draw.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt" "private/swatches.rkt")
 (provide color-picker)
 
 (define (default-colors)

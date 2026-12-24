@@ -1,4 +1,4 @@
-# How long a typed key takes in a real window (#406): tools/editor-bench.rkt on X11, Wayland and Windows. Starts only from a tag of its
+# How long a typed key takes in a real window (#406): rally-tools/editor-bench.rkt on X11, Wayland and Windows. Starts only from a tag of its
 # own, never on a push to a branch, and the try tags of test.yml and windows.yml do not start it:
 #   bench-linux-N, bench-windows-N   that system
 #   bench-all-N                      both
@@ -41,7 +41,7 @@ jobs:
           mkdir logs
           cargo build --release --manifest-path native/rally-accesskit/Cargo.toml
           cargo build --release --manifest-path native/rally-skia/Cargo.toml
-          racket rally-platform/rally/platform/tools/build-sqlite.rkt
+          racket rally/platform/tools/build-sqlite.rkt
       - name: Packages
         run: |
           raco pkg install --scope user --auto --batch --no-docs --skip-installed rackcheck-lib
@@ -55,7 +55,7 @@ jobs:
       - name: Typing on X11 (Xvfb)
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         timeout-minutes: 15
-        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" racket tools/editor-bench.rkt --report 2>&1 | tee logs/x11.txt
+        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" racket rally-tools/editor-bench.rkt --report 2>&1 | tee logs/x11.txt
       - name: Typing on Wayland (Weston, headless)
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         timeout-minutes: 15
@@ -64,7 +64,7 @@ jobs:
           weston --backend=headless --socket=rally-wl --width=1280 --height=1024 > logs/weston.txt 2>&1 & weston=$!
           sleep 2
           code=0
-          WAYLAND_DISPLAY=rally-wl GDK_BACKEND=wayland dbus-run-session -- racket tools/editor-bench.rkt --report 2>&1 | tee logs/wayland.txt || code=$?
+          WAYLAND_DISPLAY=rally-wl GDK_BACKEND=wayland dbus-run-session -- racket rally-tools/editor-bench.rkt --report 2>&1 | tee logs/wayland.txt || code=$?
           kill $weston
           exit $code
       - uses: actions/upload-artifact@v7
@@ -97,7 +97,7 @@ jobs:
           mkdir logs
           cargo build --release --manifest-path native/rally-accesskit/Cargo.toml
           cargo build --release --manifest-path native/rally-skia/Cargo.toml
-          racket rally-platform/rally/platform/tools/build-sqlite.rkt
+          racket rally/platform/tools/build-sqlite.rkt
       - name: Packages
         run: |
           raco pkg install --scope user --auto --batch --no-docs --skip-installed rackcheck-lib
@@ -116,7 +116,7 @@ jobs:
       - name: Typing
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         timeout-minutes: 15
-        run: racket tools/editor-bench.rkt --report 2>&1 | tee logs/windows.txt
+        run: racket rally-tools/editor-bench.rkt --report 2>&1 | tee logs/windows.txt
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

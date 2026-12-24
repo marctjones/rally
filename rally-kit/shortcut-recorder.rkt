@@ -5,7 +5,7 @@
 ;;
 ;; Press it, then the keys: they show as this system writes them. Escape leaves what there was, and Tab goes on. While it
 ;; waits it takes every other key, before the menu bar's shortcuts do. A shortcut is a key spec, as #:keys takes, or #f.
-(require racket/contract/base "../main.rkt" "../element.rkt" "words.rkt" "private/parts.rkt")
+(require racket/contract/base "../rally/main.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt")
 (provide shortcut-recorder)
 
 (define-control shortcut-recorder button-type #:without '(action)

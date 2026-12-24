@@ -5,7 +5,7 @@
 ;;   (star-rating #:value 4 #:read-only? #t)      only shown
 ;;
 ;; It is a radio group of stars: one stop for Tab, where the arrows change it, and a screen reader says "3 of 5".
-(require racket/contract/base racket/math "../main.rkt" "../draw.rkt" "../element.rkt" "words.rkt" "private/parts.rkt")
+(require racket/contract/base racket/math "../rally/main.rkt" "../rally/draw.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt")
 (provide star-rating)
 
 (define side 18)

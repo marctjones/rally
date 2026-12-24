@@ -7,7 +7,7 @@
 ;;
 ;; Next waits until the step is complete. A step is made the first time it is shown and then kept, so Back finds what was
 ;; entered. Back and Next put the focus in the step they show. In a dialog, give it to `dialog` as its content.
-(require racket/contract/base racket/list "../main.rkt" "../element.rkt" "words.rkt" "private/parts.rkt")
+(require racket/contract/base racket/list "../rally/main.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt")
 (provide wizard
          (contract-out
           [wizard-step (->* (string? (-> element?)) (#:complete? (or/c boolean? signal?)) wizard-step?)]

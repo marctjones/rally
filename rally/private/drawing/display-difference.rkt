@@ -1,0 +1,81 @@
+#lang racket/base
+;; What differs between two display lists of one element, as rectangles (layer 0; docs/DESIGN.md §6 "Drawing", rally
+;; #183). An element whose painter draws many things that change apart (a text's rows) is not damaged whole when it is
+;; marked for paint: the root compares what it draws now with what it drew last and damages where the two differ.
+;;
+;;   (display-difference was now area)  -> rectangles, in the element's coordinates, inside area
+;;
+;; Outside the rectangles both lists draw the same, because an operation is passed over only when the other list has
+;; the same one at the same place in its order. Operations are paired from the start, and from the end when one list is
+;; longer. Two clips, or two translations, that are alike are compared by what is in them. An operation that does not
+;; say where it draws (a text layout, a path) counts as all of the clip it is in, so a painter that gives each part its
+;; own clip gets damage no larger than the parts that changed.
+(require racket/contract/base racket/list racket/match "../base/geom.rkt" (only-in "paint.rkt" shadow-reach))
+(provide (contract-out [display-difference (-> list? list? rect? (listof rect?))]
+                       [same-drawing? (-> list? list? boolean?)]))
+
+(define (display-difference was now area)
+  ;; dx, dy: where the lists' origin is in area's coordinates. clip: what the groups around them leave
+  (define (compare was now dx dy clip)
+    (define-values (a b) (if (= (length was) (length now)) (values was now) (unpaired was now)))
+    (if (= (length a) (length b))
+        (append* (for/list ([p (in-list a)] [q (in-list b)]) (compare-one p q dx dy clip)))
+        (append (places a dx dy clip) (places b dx dy clip))))
+  (define (compare-one p q dx dy clip)
+    (match* (p q)
+      [(_ _) #:when (eq? p q) '()]
+      [((vector 'clip x y w h in-p) (vector 'clip x y w h in-q))
+       (define inner (rect-intersect clip (rect (+ x dx) (+ y dy) w h)))
+       (if (rect-empty? inner) '() (compare in-p in-q dx dy inner))]
+      [((vector 'opacity a x y w h in-p) (vector 'opacity a x y w h in-q))
+       (define inner (rect-intersect clip (rect (+ x dx) (+ y dy) w h)))
+       (if (rect-empty? inner) '() (compare in-p in-q dx dy inner))]
+      [((vector 'translate x y in-p) (vector 'translate x y in-q)) (compare in-p in-q (+ dx x) (+ dy y) clip)]
+      [(_ _) (if (same? p q) '() (places (list p q) dx dy clip))]))
+  ;; where the operations draw
+  (define (places ops dx dy clip)
+    (append*
+     (for/list ([op (in-list ops)])
+       (match op
+         [(vector 'clip x y w h _) (inside (rect x y w h) 0 dx dy clip)]
+         [(vector 'opacity _ x y w h _) (inside (rect x y w h) 1 dx dy clip)]
+         [(vector 'shadow shadows x y w h _)
+          (define-values (l t r b) (shadow-reach shadows))
+          (inside (rect (- x l) (- y t) (+ l w r) (+ t h b)) 1 dx dy clip)]
+         [(vector 'translate x y inner) (places inner (+ dx x) (+ dy y) clip)]
+         [(or (vector 'fill-rect _ x y w h) (vector 'fill-rounded-rect _ x y w h _) (vector 'image-scaled _ x y w h))
+          (inside (rect x y w h) 1 dx dy clip)]
+         [(or (vector 'stroke-rect _ width x y w h) (vector 'stroke-rounded-rect _ width x y w h _))
+          (inside (rect x y w h) (add1 width) dx dy clip)]
+         [(vector 'stroke-line _ width x0 y0 x1 y1)
+          (inside (rect (min x0 x1) (min y0 y1) (abs (- x1 x0)) (abs (- y1 y0))) (add1 width) dx dy clip)]
+         [(vector 'smoothing _) (list clip)]   ; holds for all that is drawn after it in this clip
+         [_ (list clip)]))))
+  (remove-duplicates (compare was now 0 0 area)))
+
+;; r grown by margin, for what a fill's or a pen's edge spreads, out to whole points and cut by clip: a list of one or none.
+(define (inside r margin dx dy clip)
+  (define x0 (floor (+ dx (- (rect-x r) margin)))) (define y0 (floor (+ dy (- (rect-y r) margin))))
+  (define x1 (ceiling (+ dx (rect-right r) margin))) (define y1 (ceiling (+ dy (rect-bottom r) margin)))
+  (define cut (rect-intersect clip (rect x0 y0 (- x1 x0) (- y1 y0))))
+  (if (rect-empty? cut) '() (list cut)))
+
+;; What is left of two lists without the operations alike at their starts and at their ends.
+(define (unpaired was now)
+  (define-values (a b) (without-common-start was now))
+  (define-values (c d) (without-common-start (reverse a) (reverse b)))
+  (values (reverse c) (reverse d)))
+(define (without-common-start a b)
+  (if (and (pair? a) (pair? b) (same? (car a) (car b))) (without-common-start (cdr a) (cdr b)) (values a b)))
+
+;; Whether two operations draw the same.
+(define (same? p q)
+  (match* (p q)
+    [(_ _) #:when (eq? p q) #t]
+    [((vector 'clip x y w h a) (vector 'clip x y w h b)) (same-list? a b)]
+    [((vector 'opacity o x y w h a) (vector 'opacity o x y w h b)) (same-list? a b)]
+    [((vector 'translate x y a) (vector 'translate x y b)) (same-list? a b)]
+    [(_ _) (equal? p q)]))
+;; Whether two lists draw the same, as far as can be told without drawing.
+(define (same-drawing? a b) (or (eq? a b) (same-list? a b)))
+(define (same-list? a b) (and (= (length a) (length b)) (andmap same? a b)))

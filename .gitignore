@@ -1,6 +1,6 @@
 compiled/
 .DS_Store
-rally-platform/rally/platform/native/
+rally/platform/native/
 native/rally-accesskit/target/
 native/rally-skia/target/
 tools/avalonia-bench/bin/

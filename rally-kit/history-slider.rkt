@@ -12,7 +12,7 @@
 ;;
 ;; A recorded undo is a change like another here, since what was shown then is what it left. While the past is shown others
 ;; may go on editing; the slider then stays at its change, and what is shown stays as it was given.
-(require racket/contract/base racket/list racket/stream "../main.rkt" "../editor.rkt" "../element.rkt" "words.rkt" "private/parts.rkt" "private/steps.rkt")
+(require racket/contract/base racket/list racket/stream "../rally/main.rkt" "../rally/editor.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt" "private/steps.rkt")
 (provide history-slider)
 
 (define-control history-slider stack-type #:without '(orientation)

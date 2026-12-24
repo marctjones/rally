@@ -1,14 +1,14 @@
 #lang scribble/manual
-@(require "../../scribblings/constructor-entry.rkt"
+@(require "../../rally/scribblings/constructor-entry.rkt"
           (for-label racket/base racket/contract/base (only-in pict standard-fish disk) (only-in pict/convert pict-convertible?)
                      (only-in plot/no-gui function surface3d plot3d-pict plot-legend-anchor plot-x-label plot-y-label renderer2d? nonrenderer?)
                      (only-in plot/utils treeof) rally rally/draw rally/editor rally/element rally/test
-                     rally/rally-racket-draw/pict rally/rally-racket-draw/plot rally/rally-racket-draw/lang)
+                     rally-racket-draw/pict rally-racket-draw/plot rally-racket-draw/lang)
           scribble/example)
 @(define ev (make-base-eval))
 @(ev '(require rally rally/draw rally/editor rally/test (only-in pict standard-fish disk)
                (only-in plot/no-gui function surface3d plot3d-pict plot-x-label plot-y-label)
-               rally/rally-racket-draw/pict rally/rally-racket-draw/plot rally/rally-racket-draw/lang))
+               rally-racket-draw/pict rally-racket-draw/plot rally-racket-draw/lang))
 
 @title{rally-racket-draw: picts, plots and coloured code}
 @author{Marc Jones}
@@ -22,9 +22,9 @@ the paths will change when the repository splits into packages. @tt{rally} does 
 them depends on @tt{pict-lib}, @tt{plot-lib} or @tt{syntax-color-lib} itself.
 
 @section{Picts}
-@defmodule[rally/rally-racket-draw/pict]
+@defmodule[rally-racket-draw/pict]
 
-@constructor-entry[(rally/rally-racket-draw/pict pict-view) #:content (pict)
+@constructor-entry[(rally-racket-draw/pict pict-view) #:content (pict)
                    ([pict (or/c #f pict-convertible? (-> exact-positive-integer? exact-positive-integer? pict-convertible?) signal?)])
                    element?]{Shows a pict with as many pixels as the display has, in the middle of its box. The element is as large
 as the pict unless it is given another size, and the pict is not scaled to fit.
@@ -65,9 +65,9 @@ not in a source of decorations each time it is asked.}
 no colour.}
 
 @section{Plots}
-@defmodule[rally/rally-racket-draw/plot]
+@defmodule[rally-racket-draw/plot]
 
-@constructor-entry[(rally/rally-racket-draw/plot plot-view) #:content (plot)
+@constructor-entry[(rally-racket-draw/plot plot-view) #:content (plot)
                    ([plot (or/c (treeof (or/c renderer2d? nonrenderer?)) signal?)]) element?]{Draws a plot over its whole box, and again
 when its size, the theme or one of its properties changes. The plot may be a @racket[signal]. The axes and the labels take
 the element's foreground, and the ground is left clear. @racket[#:legend] says where the legend stands, as
@@ -89,7 +89,7 @@ inside the procedure, which is called when the element is painted.}
 (headless-picture plot-window)]
 
 @section{Coloured code}
-@defmodule[rally/rally-racket-draw/lang]
+@defmodule[rally-racket-draw/lang]
 
 @defproc[(lang-source [#:style style-of (-> symbol? string? (or/c #f symbol? text-style?)) token-style]) decoration-source/c]{A
 source of decorations for a @racket[text-view], which colours a module by the lexer that its own @hash-lang[] line names, as

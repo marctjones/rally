@@ -43,11 +43,11 @@ jobs:
           raco link --name rally "$PWD"
           # compiled, or every example's evaluator compiles all of Rally again, which took over half an hour
           raco setup --no-docs --no-launcher -l rally
-          raco make -v tools/manual-site.rkt rally-racket-draw/*.rkt
+          raco make -v rally-tools/manual-site.rkt rally-racket-draw/*.rkt
       - name: The manuals
         env:
           RALLY_HOST: headless
-        run: racket tools/manual-site.rkt site
+        run: racket rally-tools/manual-site.rkt site
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

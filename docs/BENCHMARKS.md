@@ -6,17 +6,17 @@ What was measured, on what, and how to do it again. Add a section for another sy
 
 Every control in the manual has figures of its own (rally #429), on the headless host, so no window opens:
 
-    racket tools/component-bench.rkt                           # all of them, beside the saved figures
-    racket tools/component-bench.rkt --only button,list-view   # some of them
-    racket tools/component-bench.rkt --save                    # and saves them, in tools/component-bench.rktd
-    racket tools/component-bench.rkt --pages                   # the gallery's pages, each by its own exercise
-    racket tools/component-bench.rkt --profile list-view       # which functions take the time, in a control, a page or a hot spot
+    racket rally-tools/component-bench.rkt                           # all of them, beside the saved figures
+    racket rally-tools/component-bench.rkt --only button,list-view   # some of them
+    racket rally-tools/component-bench.rkt --save                    # and saves them, in rally-tools/component-bench.rktd
+    racket rally-tools/component-bench.rkt --pages                   # the gallery's pages, each by its own exercise
+    racket rally-tools/component-bench.rkt --profile list-view       # which functions take the time, in a control, a page or a hot spot
 
 For each control it tells how many elements it is made of, what is allocated to make and show it, what Racket holds for it, what one
 change allocates, and the time for each, processor time too. A + marks what is clearly over the saved figure. What is counted hardly
 changes from run to run. Times do: compare those of one quiet machine only.
 
-`raco test tests/rally-component-budget-test.rkt` fails when what is counted is over the saved figure by more than a quarter, and when a
+`raco test rally-tests/rally-component-budget-test.rkt` fails when what is counted is over the saved figure by more than a quarter, and when a
 control in the manual has no figures. It holds no control to a time. With `RALLY_BUDGETS` set it prints every figure.
 
 After a change that is meant to cost more, save the figures again and say in the commit why. A new control gets a line in the tool's
@@ -44,17 +44,17 @@ By function (`--profile`, 10 s each), own time, and with what it calls:
 
 | | |
 |---|---|
-| reading a property, `property-source` in private/element.rkt | the most in most of them: 24 to 27% of a list, a grid, a theme's change and a keyed list, 47% of laying out many texts |
-| tree-open: `row-of` in item-source.rkt | 55%, and 83% with what it calls: every open row is made again for each branch opened or closed |
-| typing-large: `rule-source` in demo/editor.rkt | 51%: the demo's own coloring by regular expressions, not Rally. The words offered are found on another thread, which this profile did not show |
-| keyed, in a column that is cut short | 95% in `overflow-in` in root.rkt, which goes through all rows past the edge for each row that moves (a trial of 3 s) |
+| reading a property, `property-source` in rally/private/tree/element.rkt | the most in most of them: 24 to 27% of a list, a grid, a theme's change and a keyed list, 47% of laying out many texts |
+| tree-open: `row-of` in rally/private/mechanisms/item-source.rkt | 55%, and 83% with what it calls: every open row is made again for each branch opened or closed |
+| typing-large: `rule-source` in rally-demo/editor.rkt | 51%: the demo's own coloring by regular expressions, not Rally. The words offered are found on another thread, which this profile did not show |
+| keyed, in a column that is cut short | 95% in `overflow-in` in rally/private/runtime/root.rkt, which goes through all rows past the edge for each row that moves (a trial of 3 s) |
 | keyed-scrolled | 95 ms a change, 39% of it placing rows and noting what they damage |
 
 A row put first among 10,000 took about 600 ms where the column was cut short by the window, 95 ms in a scroll area, and 28 ms in a column that had its full height
 but was not in a scroll area.
 
 **Racket's limit for large modules.** Above 10,000 terms (`PLT_CS_COMPILE_LIMIT`) Racket compiles the functions of a module one by one. 21 modules are above it,
-root.rkt, list-view.rkt, grid-view.rkt and text-view.rkt among them. The same sources with and without the limit, three rounds in turn: the gallery's pages take 0 to 11%
+rally/private/runtime/root.rkt, list-view.rkt, grid-view.rkt and text-view.rkt among them. The same sources with and without the limit, three rounds in turn: the gallery's pages take 0 to 11%
 less without it, most of them 3 to 10. The start is the same, and Racket holds 3 MB more.
 
 **Packaged** (`raco rally-bundle`, 11 launches): the first frame after 499 ms for the small window and 515 for the form, against 518 and 543 started with `racket` in
@@ -68,7 +68,7 @@ turn. Windows were hidden (`RALLY_HIDDEN=1`).
 
 ### A long keyed list
 
-    RALLY_HOST=headless racket tools/engine-bench.rkt --only keyed-remove,keyed-first,keyed-reverse --runs 3
+    RALLY_HOST=headless racket rally-tools/engine-bench.rkt --only keyed-remove,keyed-first,keyed-reverse --runs 3
 
 | ms, 10,000 rows | 0.11 | 0.13 |
 |---|---|---|
@@ -107,8 +107,8 @@ The load was 2 to 3, but in the runs marked * it was 3 to 5. Windows were hidden
 
 ### The start, in parts
 
-    RALLY_HOST=headless racket tools/start-bench.rkt 11           # and RALLY_HOST=cocoa RALLY_HIDDEN=1, and that with RALLY_GPU=off
-    RALLY_HOST=cocoa RALLY_HIDDEN=1 racket tools/start-parts.rkt 7
+    RALLY_HOST=headless racket rally-tools/start-bench.rkt 11           # and RALLY_HOST=cocoa RALLY_HIDDEN=1, and that with RALLY_GPU=off
+    RALLY_HOST=cocoa RALLY_HIDDEN=1 racket rally-tools/start-parts.rkt 7
 
 | | ms to the first frame | MB allocated until then | modules | MB Racket holds at rest |
 |---|---|---|---|---|
@@ -141,7 +141,7 @@ One window with 24 rows of controls and a list of 1,000 rows, 1200x800, 7 s afte
 | other graphics memory | 21 | 0 |
 | the most it was until then | 409 | 323 |
 
-`tools/host-bench.rkt --windows 1` counts at once after drawing, and has 419 MB with the GPU and 324 without. So most of the GPU's 94 MB is there only while
+`rally-tools/host-bench.rkt --windows 1` counts at once after drawing, and has 419 MB with the GPU and 324 without. So most of the GPU's 94 MB is there only while
 and shortly after it draws; at rest the GPU costs about 10 MB.
 
 ### Beside other toolkits
@@ -165,7 +165,7 @@ Not alike: each program tells its own first frame, and racket/gui has no signal 
 
 ### The tree and the grid, 100,000 rows *
 
-    RALLY_HOST=headless racket tools/host-bench.rkt --only tree,tree-open,grid,grid-styled        # and RALLY_HOST=cocoa RALLY_HIDDEN=1
+    RALLY_HOST=headless racket rally-tools/host-bench.rkt --only tree,tree-open,grid,grid-styled        # and RALLY_HOST=cocoa RALLY_HIDDEN=1
 
 | Scenario | No window p50 | p95 | max | Mac window, GPU p50 | p95 | max | over 8 ms, of 200 |
 |---|---|---|---|---|---|---|---|
@@ -186,8 +186,8 @@ A list's and a grid's follow the viewport. A tree's follows its open rows, about
 
 ### Collections
 
-    PLTSTDERR=debug@GC RALLY_HOST=cocoa RALLY_HIDDEN=1 racket tools/host-bench.rkt --only typing,scroll,theme --frames 1000        *
-    PLTSTDERR=debug@GC RALLY_HOST=cocoa RALLY_HIDDEN=1 racket tools/editor-bench.rkt --only note,large,rich --keys 600 --report
+    PLTSTDERR=debug@GC RALLY_HOST=cocoa RALLY_HIDDEN=1 racket rally-tools/host-bench.rkt --only typing,scroll,theme --frames 1000        *
+    PLTSTDERR=debug@GC RALLY_HOST=cocoa RALLY_HIDDEN=1 racket rally-tools/editor-bench.rkt --only note,large,rich --keys 600 --report
 
 A small one takes 0 to 1 ms at p95. A full one takes 39 to 51 ms, which is three frames. Scrolling the list and typing in a field had none in 1,000
 frames, besides those the tool asks for. Typing into 60,000 lines in the demo editor had one every 2.1 to 2.8 s: 134 GB were allocated
@@ -204,7 +204,7 @@ without the GPU.
 
 ### Before #412
 
-`RALLY_HOST=headless racket tools/host-bench.rkt`, ms, 200 frames, 30 for `layout-first`:
+`RALLY_HOST=headless racket rally-tools/host-bench.rkt`, ms, 200 frames, 30 for `layout-first`:
 
 | Scenario | p50 | p95 | max |
 |---|---|---|---|
@@ -217,7 +217,7 @@ without the GPU.
 | layout-first, 10,000 boxes | 56.54 | 59.05 | 60.28 |
 | layout-one of them | 0.21 | 0.23 | 0.54 |
 
-`racket tools/engine-bench.rkt`, ms, of some scenarios:
+`racket rally-tools/engine-bench.rkt`, ms, of some scenarios:
 
 | Scenario | 1,000 | 10,000 |
 |---|---|---|
@@ -240,9 +240,9 @@ MacBook with an Apple M5 (10 GPU cores, 24 GB), macOS 27.0.1, Racket 9.3, develo
 figure is the median of three runs of 200 frames, 30 for `layout-first`; p95 and max are the medians of the runs' own. Milliseconds.
 The window is 1200x800 points at scale 2, 2400x1600 pixels, with a list of 100,000 rows.
 
-    RALLY_HOST=headless racket tools/host-bench.rkt
+    RALLY_HOST=headless racket rally-tools/host-bench.rkt
     dotnet run -c Release --project tools/avalonia-bench
-    RALLY_HOST=cocoa RALLY_HIDDEN=1 racket tools/host-bench.rkt                  # and with RALLY_GPU=off
+    RALLY_HOST=cocoa RALLY_HIDDEN=1 racket rally-tools/host-bench.rkt                  # and with RALLY_GPU=off
 
 Compile the host first (`raco make host/cocoa/*.rkt`): it is loaded when it runs, and otherwise compiled at each start.
 
@@ -269,7 +269,7 @@ The start is the median of nine launches of Rally and five of Avalonia.
 ### The 100,000-row list
 
 Budget: 8 ms a frame. Every frame of `scroll` in the tables held it: the slowest took 1.05 ms off screen, and in a window 7.92 on the
-GPU and 7.50 on the processor. In eight more runs on the GPU, three frames of 1,600 took longer, 8.6 ms at most. `tools/engine-bench.rkt`, at scale 1, has 0.3 ms a frame for rows whose heights a function tells and
+GPU and 7.50 on the processor. In eight more runs on the GPU, three frames of 1,600 took longer, 8.6 ms at most. `rally-tools/engine-bench.rkt`, at scale 1, has 0.3 ms a frame for rows whose heights a function tells and
 1.1 ms for rows as high as their content.
 
 What Racket holds beside the data (`--list-memory --frames 500`), KB, of which 15,360 is the window's frame:
@@ -334,7 +334,7 @@ tags of `.github/workflows/bench.yml`:
 | Windows Server 2025 | 4 processors of an AMD EPYC 9V45, 16 GB | 53c7e39 | [bench-all-1](https://github.com/marctjones/rally/actions/runs/51585975849) |
 | Ubuntu 24.04, X11 (Xvfb) and Wayland (Weston, headless) | 4 processors of an AMD EPYC 7763, 15 GB | 341943a | [bench-linux-2](https://github.com/marctjones/rally/actions/runs/51587733577) |
 
-One run each of `racket tools/editor-bench.rkt --report`, 200 keys a scenario each way, in a window of 1000x700 at scale 1. Linux stopped
+One run each of `racket rally-tools/editor-bench.rkt --report`, 200 keys a scenario each way, in a window of 1000x700 at scale 1. Linux stopped
 in bench-all-1 after two scenarios, on a fault in the completion list that 341943a has the fix of. Milliseconds.
 
 *Total* is from the queued key to its frame handed to the window system: the program's *work*, and the *wait* for the host's loop and the

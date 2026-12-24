@@ -4,10 +4,10 @@ Rally is a widget toolkit for Racket with its own windows on macOS (Cocoa), Linu
 drawn with Skia (`native/rally-skia`). It needs nothing from Rackmac. It is a beta, and no 1.0 is planned: breaking changes are fine,
 but a public name changes only to fix a real problem, with a line in `docs/MIGRATION.md`.
 
-- Design: `docs/DESIGN.md`. Keep it in step with the code. The manual is `scribblings/rally.scrbl`.
+- Design: `docs/DESIGN.md`. Keep it in step with the code. The manual is `rally/scribblings/rally.scrbl`.
 - Public modules: `rally`, `rally/editor`, `rally/text`, `rally/draw`, `rally/element`, `rally/test`, `rally/description`,
   `rally/door`, `rally/door-client`.
-  The layers are in `docs/DESIGN.md` and `tests/rally-layering-test.rkt`; a new module gets a row there.
+  The layers are in `docs/DESIGN.md` and `rally-tests/rally-layering-test.rkt`; a new module gets a row there.
 - `rally-text/` is the text model (racket/base only). `rally-platform/` is the OS services package.
 - Racket 9.3 is installed. Never build or install Racket.
 
@@ -15,7 +15,7 @@ but a public name changes only to fix a real problem, with a line in `docs/MIGRA
 
 - Follow the idiomatic-racket skill. Fix root causes, not symptoms.
 - Work on a branch from `develop`, merge it into `develop` and push, all yourself. `develop` moves to `main` only when Marc says so.
-- A feature is not done until the gallery (`demo/gallery.rkt`) shows it.
+- A feature is not done until the gallery (`rally-demo/gallery.rkt`) shows it.
 - A change that a user of Rally would notice gets a line under "Unreleased" in `CHANGELOG.md`, with its issue number, in the same commit.
   When it makes `README.md` wrong, correct that there too (Marc, 2026-12-24).
 - A release turns "Unreleased" into its own section, with its date, how to install it and what was and was not run, and starts a new empty one.
@@ -42,6 +42,6 @@ but a public name changes only to fix a real problem, with a line in `docs/MIGRA
   `bench-windows-N` (Marc, 2026-12-24).
   Never make anything run on every push.
 - Require `racket/gui`.
-- Leave files behind: a test that makes temporary files requires `tests/temp.rkt` first.
+- Leave files behind: a test that makes temporary files requires `rally-tests/temp.rkt` first.
 
 Use the LSP tool (racket-langserver) for definitions, references and hover in `.rkt` files.

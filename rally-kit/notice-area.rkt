@@ -10,7 +10,7 @@
 ;; pointer or the focus is on it. What it offers must be found elsewhere too, as Undo is in the Edit menu, since it goes.
 ;;
 ;; An element of its own because no panel lays one child over another and leaves what is beside it to the pointer.
-(require racket/contract/base racket/match "../main.rkt" "../element.rkt" "words.rkt" "private/parts.rkt")
+(require racket/contract/base racket/match "../rally/main.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt")
 (provide notice-area
          (contract-out
           [notice (->* (string?) (#:undo (or/c #f (-> any)) #:time (or/c #f (>/c 0))) notice?)]

@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 90
     env:
       RALLY_ON_SCREEN: '1'   # nobody is at this screen
-      RALLY_ALL_INSTALLED: '1'   # a check that is skipped for want of something fails (tests/missing.rkt)
+      RALLY_ALL_INSTALLED: '1'   # a check that is skipped for want of something fails (rally-tests/missing.rkt)
     steps:
       - uses: actions/checkout@v7
       - uses: Bogdanp/setup-racket@v1.15
@@ -38,7 +38,7 @@ jobs:
         run: |
           mkdir logs pictures
           cargo build --release --manifest-path native/rally-skia/Cargo.toml
-          racket rally-platform/rally/platform/tools/build-sqlite.rkt
+          racket rally/platform/tools/build-sqlite.rkt
       - name: Packages
         id: packages
         run: |
@@ -47,7 +47,7 @@ jobs:
           raco link --name rally "$PWD"   # not as a package: one cannot hold another one's folder
       - name: Compile
         run: printf '%s\n' *.rkt */*.rkt */*/*.rkt | xargs -n 15 raco make 2>&1 | tee logs/compile.txt
-      # with the checks of real windows, a native menu and an open panel: tests/rally-cocoa-host-test.rkt
+      # with the checks of real windows, a native menu and an open panel: rally-tests/rally-cocoa-host-test.rkt
       - name: Test suite
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 40
@@ -75,16 +75,16 @@ jobs:
           security default-keychain -s rally-ci.keychain
           security unlock-keychain -p ci rally-ci.keychain
           security set-keychain-settings rally-ci.keychain
-          raco test -j 2 --timeout 120 rally-platform/rally/platform 2>&1 | tee logs/platform.txt
+          raco test -j 2 --timeout 120 rally/platform 2>&1 | tee logs/platform.txt
       - name: A bundled program, its disk image and the files it is given
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
-        run: raco test tests/macos/bundle-checks.rkt 2>&1 | tee logs/bundle.txt
+        run: raco test rally-tests/macos/bundle-checks.rkt 2>&1 | tee logs/bundle.txt
       - name: Pictures of the demos
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
         run: |
-          { ended=; for demo in demo/{gallery,editor}.rkt demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
+          { ended=; for demo in rally-demo/{gallery,editor}.rkt rally-demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
             echo "$demo"
             racket "$demo" & program=$!
             sleep 8
@@ -108,7 +108,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      RALLY_ALL_INSTALLED: '1'   # a check that is skipped for want of something fails (tests/missing.rkt)
+      RALLY_ALL_INSTALLED: '1'   # a check that is skipped for want of something fails (rally-tests/missing.rkt)
     steps:
       - uses: actions/checkout@v7
       - uses: Bogdanp/setup-racket@v1.15
@@ -129,7 +129,7 @@ jobs:
           mkdir logs pictures
           cargo build --release --manifest-path native/rally-accesskit/Cargo.toml
           cargo build --release --manifest-path native/rally-skia/Cargo.toml
-          racket rally-platform/rally/platform/tools/build-sqlite.rkt
+          racket rally/platform/tools/build-sqlite.rkt
       - name: Packages
         id: packages
         run: |
@@ -171,16 +171,16 @@ jobs:
         timeout-minutes: 10
         run: |
           dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null
-            raco test -j 2 --timeout 120 rally-platform/rally/platform' 2>&1 | tee logs/platform.txt
+            raco test -j 2 --timeout 120 rally/platform' 2>&1 | tee logs/platform.txt
       - name: Real windows, on X11, Weston and Sway
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 20
-        run: dbus-run-session -- tools/gtk-host-checks.sh 2>&1 | tee logs/windows.txt
+        run: dbus-run-session -- rally-tools/gtk-host-checks.sh 2>&1 | tee logs/windows.txt
       - name: Pictures of the demos
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
         run: |
-          { ended=; for demo in demo/{gallery,editor}.rkt demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
+          { ended=; for demo in rally-demo/{gallery,editor}.rkt rally-demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
             echo "$demo"
             dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" bash -c '
               racket "$1" & program=$!

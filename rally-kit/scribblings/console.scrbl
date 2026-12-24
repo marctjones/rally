@@ -1,9 +1,9 @@
 #lang scribble/manual
-@(require "../../scribblings/constructor-entry.rkt"
-          (for-label racket/base racket/contract/base rally rally/draw rally/editor rally/element rally/test rally/rally-kit/main))
+@(require "../../rally/scribblings/constructor-entry.rkt"
+          (for-label racket/base racket/contract/base rally rally/draw rally/editor rally/element rally/test rally-kit/main))
 
 @title{A console}
-@declare-exporting[rally/rally-kit/main]
+@declare-exporting[rally-kit/main]
 
 What a program prints and what a person types to it, in one text: an interactions window, a shell or a log. What it shows is a
 @deftech{transcript}. The program makes the transcript and keeps it, so it can be printed to before the console is on screen
@@ -20,7 +20,7 @@ and while it is not, and two consoles of one transcript show the same.
 Running the program is not the console's business. @filepath{demo/apps/racket-console.rkt} evaluates Racket in a process of its
 own, shows pictures as results, and can stop a program that prints without end.
 
-@constructor-entry[(rally/rally-kit/console console) ([transcript transcript?]) element?]{Shows a @tech{transcript}. It is a
+@constructor-entry[(rally-kit/console console) ([transcript transcript?]) element?]{Shows a @tech{transcript}. It is a
 @racket[text-view] and takes the keywords of one, such as @racket[#:completions], but for @racket[#:on-change] and
 @racket[#:read-only?].
 
@@ -54,7 +54,7 @@ does not know of:
 @defproc[(transcript? [v any/c]) boolean?]{Whether @racket[v] is a transcript.}
 
 @section{Printing}
-@declare-exporting[rally/rally-kit/main]
+@declare-exporting[rally-kit/main]
 
 All of these may be used from any thread. They do not wait: what they print is gathered, and shown as one change when the
 interface's thread comes to it. A program that prints faster than that loses only lines that the limit would drop.
@@ -75,7 +75,7 @@ the transcript's @racket[#:show] has it, on lines of its own. @racket[#:show] is
 otherwise: a @racket[picture?] as an image, void not at all, and anything else as @racket[print] has it.}
 
 @section{What was entered}
-@declare-exporting[rally/rally-kit/main]
+@declare-exporting[rally-kit/main]
 
 @defproc[(transcript-input [t transcript?]) input-port?]{A port that gives what is entered, each with a line break after it, when
 the transcript has no @racket[#:on-enter]. A thread that evaluates can @racket[read] expressions from it, and what it evaluates

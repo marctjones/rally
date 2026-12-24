@@ -1,0 +1,322 @@
+#lang racket/base
+;; The native host interface (layer 3; design §5): what one operating system's window system gives
+;; Rally, as a value. A backend is a struct of procedures: one per OS (host/gtk/ on Linux, host/cocoa/
+;; on macOS, Win32 later), plus the driver (driver.rkt) that does everything else once for all of
+;; them: the root, the frame it draws on, frame pacing, input routing, the accessibility session. So a
+;; backend never sees an element, and the driver never sees an OS call. No racket/class, no
+;; racket/gui: a process that uses a native backend need not load racket/gui at all (GTK 4 cannot
+;; share a process with racket/gui's GTK 3).
+;;
+;; Threads: the OS calls a backend from its own event loop, often in atomic mode. A backend only
+;; translates and queues; the driver's thread syncs on (backend-event-evt b), then calls
+;; (backend-pump! b), which runs the OS loop's ready work and returns the queued host events, oldest
+;; first. No callback runs Rally code. Where the OS runs a loop of its own inside a dispatch (a window's
+;; edge dragged, a native menu open), the backend gives the other threads turns from a callback
+;; (turns.rkt), which is why a backend dispatches on a Racket thread that does nothing else.
+;; Every procedure a backend gives the OS is made with callback.rkt, so no raise reaches the OS.
+;;
+;; This is the whole of what a host must provide, and the contract on `backend` states it: the driver
+;; asks nothing else of one. test-backend.rkt meets it with no OS at all, and rally-tests/host-contract.rkt
+;; checks any backend's behaviour against it.
+;;
+;; Windows. Sizes and positions are in points (logical pixels); a scale may be fractional (1.25).
+;;   (open-window title w h) -> handle
+;;   (window-present! h frame damage)    the drawing seam: the driver draws, the backend shows.
+;;                                       frame (drawing/drawing-backend.rkt): at the window's scale, its
+;;                                       pixels w*scale x h*scale; damage: rects in points changed
+;;                                       since the last present. The backend copies what it needs
+;;                                       before it returns, so the driver may draw again at once.
+;;                                       -> #f when the frame is a texture that was lost, and nothing was shown: the driver
+;;                                       presents all of it again in memory. Of a frame of pixels
+;;                                       the answer says nothing
+;;   (window-size h) -> (values w h)     (window-scale h) -> positive real
+;;   (window-set-title! h s)  (window-close! h)  (window-request-frame! h)
+;;   (window-resize! h w ht)             gives its content another size, which the driver keeps at least its smallest. Its
+;;                                       corner stays, unless the window would leave what is free of its display. Asked of a
+;;                                       window whose state is 'normal; the backend answers with a host-resize
+;;   (window-set-edited! h on?)          the system's own mark for unsaved changes; the field is #f where there is none, and
+;;                                       then the driver puts one in the title
+;;   (window-set-file! h path)           the file the window shows, a string, or #f for none; the field is #f where a
+;;                                       window's frame shows no file
+;;       request-frame: the backend answers with one host-frame event at its next frame-clock tick
+;;   (window-set-input-rect! h r)        the caret, in points, so the input method's candidate
+;;                                       window sits beside it; r a geom rect or #f
+;;   (window-set-input-enabled! h on?)   a text field has the focus: route keys through the input method. Turned off, a
+;;                                       composition is given up; it goes off and on between two text fields
+;;   (window-set-secure-input! h on?)    a password field has the focus: while the window has the keyboard, no other program
+;;                                       may see the keys, and no input method learn them, as far as the system can do that. Told only when it changes; the backend lets go by itself when the
+;;                                       window loses the keyboard. The field is #f where a system has no such thing
+;;   (window-set-menu-bar! h menus)      menus: rally/private/mechanisms/menu-bar data, or #f; replaced in place
+;;   (window-set-cursor! h shape)        the pointer's shape while it is over the window's content, a
+;;                                       cursor.rkt name; asked for only when it changes
+;;   (window-attach-accessibility! h start!) -> adapter or #f
+;;       the answer is the procedure the driver hands each accessibility-update (accessibility-bridge.rkt) to,
+;;       or #f when this OS has no bridge. None comes before the backend calls (start!), on the driver's thread; then the
+;;       whole tree comes, before it returns or, when it is called while attaching, right after that. It is
+;;       called when a client first asks, so that no tree is made for nobody (#399, #403). Actions come back as host-accessibility-action events,
+;;       so they run on the driver's thread.
+;;   (window-placement h) -> placement   where it is (placement.rkt), as open-window takes it back
+;;   (window-to-front! h)                in front of the program's other windows, with the keyboard
+;; Popups (popups: a popup-surfaces, or #f where a host has none, and then every menu stays inside its window). One is a small
+;; native window of a window's, for a menu, a list or a tooltip that reaches past the window's edge. It never takes the
+;; keyboard, and closes with its window. Every position is in its window's content, in points, and may lie outside it.
+;;   (room h) -> (values w h)            the largest a popup of h may be
+;;   (open! h anchor w h placement direction margins) -> popup     beside the rect anchor, as geom.rkt's popup-position says. The
+;;                                       backend places it, on the display and not in the window, since on Wayland
+;;                                       only the compositor can. It shows once it is presented.
+;;                                       margins, (list left top right bottom) in whole points, is room round the w x h for the
+;;                                       shadow that its frame has: it counts for no placement, may be cut by the display's
+;;                                       edge, and what the pointer does over it is not the popup's
+;;   (place! p anchor w h placement direction margins)    the same anew, when any of them changed
+;;   (position p) -> (values x y)        where it is, without its margins; a host-popup-moved event says that it changed since
+;;   (present! p frame damage)           as window-present!, with transparency; the frame is the popup's own, margins and all
+;;   (close! p)
+;; What the pointer does over a popup comes as its window's own host-pointer and host-wheel events, in its window's
+;; points, and 'pointer-leave only when it has left the window and every popup of it.
+;; Process-wide.
+;;   frame-kinds                         what window-present! and present! can show besides a frame of pixels in memory, the best
+;;                                       first, by the names of frame-kind (drawing/drawing-backend.rkt)
+;;   (start!)  (event-evt) -> evt  (pump!) -> (listof host-event)
+;;   the clipboard is a service: a clipboard.rkt clipboard in services (rally #43, #61)
+;;   (choose-file! h mode title directory name filters multiple? token)
+;;       an open or save dialog that does not block: mode 'open or 'save; title, directory, name
+;;       strings or #f; filters (listof (list label (listof glob))), e.g. '(("Markdown" ("*.md")));
+;;       when it closes the backend posts (host-file-chosen window token paths), paths a list of
+;;       path strings, or #f when cancelled
+;;   (ask-choice! h message detail buttons default title token)     h #f, here and in choose-file!: over no window
+;;       the OS's alert, attached to window h where the OS can, that does not block: buttons 1 to 3
+;;       labels, the first the rightmost (macOS) or the affirmative one; default the index of the
+;;       button Return presses, or #f; detail and title strings or #f. When it closes the backend
+;;       posts (host-choice-made window token index), index 0-based, or #f when dismissed
+;;   (appearance) -> system-look.rkt's value, all the desktop says of looks; changes come as host-appearance events
+;;   (screens) -> (listof host-screen)   the displays, the main one (with the menu bar) first: x y, where it is
+;;                                       in the desktop; w h, its size in its own points; its scale; and
+;;                                       work, the rectangle of it that menu bars, docks and task bars
+;;                                       leave free, from its own top left corner
+;;   (window-set-fullscreen! h screen)   screen: an index into (screens): the window fills that
+;;                                       display (a slide show, a presenter view); #f: it leaves full
+;;                                       screen. The size change comes as a host-resize event
+;; Services (rally #38): whatever else the system offers (a formatted clipboard, notifications, a print dialog) is not
+;; a field here. Each is a value of a struct with prop:host-service (tree/service.rkt), and services lists the ones
+;; this host has; (backend-service b pred) finds one, or #f. What a service hears from the system unasked comes back
+;; as a host-call event.
+;; Drag and drop with other applications, and between windows.
+;;   (window-begin-drag! h data actions picture) -> whether the system has it now
+;;       hands a drag that left window h to the system, while the button is held: data a drag-data, whose text and
+;;       files other applications see; actions what may be done with it; picture (or #f) what goes with the
+;;       pointer, or #f. When it is over the backend posts one host-drag-ended for h
+;;   (window-answer-drag! h action)      one answer for each host-drag-over and host-drop of h, in order: what a drop
+;;       would do now, or what the drop did; #f: nothing. The OS wants its answer inside the callback that tells of the drag, so a
+;;       backend gives it the last one it was told; the pointer's next move brings a newer one
+;;
+;; Host events (all transparent structs; window is a handle):
+;;   (make-host-pointer window type x y ...)             type: 'pointer-down 'pointer-up 'pointer-move 'pointer-leave
+;;                                                       and by keyword button clicks mods device id pressure, as input.rkt's
+;;   (make-host-wheel window x y ...)                    by keyword dx dy, in wheel steps (input.rkt), mods phase
+;;   (make-host-gesture window type x y ...)             type: 'pinch 'rotate 'swipe; by keyword phase scale angle direction
+;;                                                       mods, as input.rkt's gesture-event
+;;       these three may get more fields, so they are made by keyword and matched by field (base/event-struct.rkt, #360)
+;;   (host-key window type key mods unshifted)           type: 'key-down 'key-up; key as input.rkt; unshifted: the
+;;                                                        character the key types without Shift, or #f
+;;   (host-text window type text start length)           type: 'compose (the composition so far, ""
+;;                                                       ends it; start/length its selected part,
+;;                                                       in chars) or 'commit
+;;   (host-resize window w h scale)  (host-frame window)  (host-close window)
+;;   (host-move window)                                  its place or its state is another, and its size need not be
+;;   (host-focus window in?)  (host-appearance look)  (host-menu window id)
+;;   (host-accessibility-action window id action arg)    an assistive technology asks for an action
+;;   (host-file-chosen window token paths)               a file dialog closed (choose-file!)
+;;   (host-choice-made window token index)               an alert closed (ask-choice!)
+;;   (host-drag-over window x y data actions mods)       the system's drag is over the window at (x, y): data is a
+;;                                                       drag-data, or 'own for the one this process handed out;
+;;                                                       actions, what its source allows, in no order
+;;   (host-drag-leave window)                            it has left the window, or was given up over it
+;;   (host-drop window x y data actions mods)            it was dropped there; the last answer was not #f
+;;   (host-drag-ended window action)                     the drag that window handed out is over; action: what the
+;;                                                       other application did, or #f. After the host-drop, if any
+;;   (host-popup-moved window)                           the system put a popup of it elsewhere
+;;   (host-call thunk)                                   a service's (tree/service.rkt): the driver calls thunk on the
+;;                                                       interface thread, as an event. Of no window
+;;   (host-popups-dismissed window)                      the person turned to something that closes menus: the window's
+;;                                                       frame, or whatever else the system closes them for. Losing the
+;;                                                       keyboard is a host-focus, and need not come as this too
+(require racket/contract/base (only-in "../../drawing/picture.rkt" picture?) (only-in "../../drawing/drawing-backend.rkt" frame?)
+         "placement.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" "../../base/cursor.rkt" "../../tree/drag.rkt" (only-in "../../mechanisms/menu-bar.rkt" menu-bar*?) (only-in "../../tree/keys.rkt" key/c)
+         (only-in "../../mechanisms/input.rkt" device/c pressure/c wheel-phase/c gesture-type/c gesture-phase/c swipe-direction/c) "../../base/event-struct.rkt"
+         (only-in "../../runtime/accessibility-bridge.rkt" accessibility-update?)
+         (only-in "../../tree/service.rkt" host-service? find-host-service))
+
+(define point/c real?)
+(define extent/c (and/c rational? positive?))
+(define least/c (and/c rational? (>=/c 0)))
+(define scale/c (and/c real? positive?))
+(define popup-placement/c (or/c 'below 'right 'pointer))
+(define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
+
+(define-event-struct host-pointer (window type x y button clicks mods device id pressure)
+  #:constructor pointer #:make make-host-pointer)
+(define (make-host-pointer window type x y #:button [button #f] #:clicks [clicks 1] #:mods [mods '()]
+                           #:device [device 'mouse] #:id [id 0] #:pressure [pressure #f])
+  (pointer window type x y button clicks mods device id pressure))
+(define-event-struct host-wheel (window x y dx dy mods phase) #:constructor wheel #:make make-host-wheel)
+(define (make-host-wheel window x y #:dx [dx 0] #:dy [dy 0] #:mods [mods '()] #:phase [phase #f])
+  (wheel window x y dx dy mods phase))
+(define-event-struct host-gesture (window type x y phase scale angle direction mods)
+  #:constructor gesture #:make make-host-gesture)
+(define (make-host-gesture window type x y #:phase [phase #f] #:scale [scale 1] #:angle [angle 0]
+                           #:direction [direction #f] #:mods [mods '()])
+  (gesture window type x y phase scale angle direction mods))
+(struct host-key (window type key mods unshifted) #:transparent)
+(struct host-text (window type text start length) #:transparent)
+(struct host-resize (window w h scale) #:transparent)
+(struct host-move (window) #:transparent)
+(struct host-frame (window) #:transparent)
+(struct host-close (window) #:transparent)
+(struct host-focus (window in?) #:transparent)
+(struct host-appearance (look) #:transparent)
+(struct host-menu (window id) #:transparent)
+(struct host-accessibility-action (window id action arg) #:transparent)
+(struct host-file-chosen (window token paths) #:transparent)
+(struct host-choice-made (window token index) #:transparent)
+(struct host-drag-over (window x y data actions mods) #:transparent)
+(struct host-drag-leave (window) #:transparent)
+(struct host-drop (window x y data actions mods) #:transparent)
+(struct host-drag-ended (window action) #:transparent)
+(struct host-popup-moved (window) #:transparent)
+(struct host-popups-dismissed (window) #:transparent)
+(struct host-call (thunk))
+(struct host-screen (x y w h scale work) #:transparent)
+
+;; What open-window is given: a window as the program wants it. width and height are its content's. x and y are its top
+;; left corner in the display screen (an index into (screens)); #f is the middle; with none of the three, where the
+;; system puts windows. A window given a place is brought wholly into the display's work area (fit-window).
+;; maximized?: it opens so, and x to height are what it goes back to. min-width min-height: the content's, for the
+;; person's resizing. owner: a window (as open-window gave it) that this one stays in front of, or #f. modal?: the owner takes
+;; no input meanwhile; the driver sees to that, and a backend only tells the system, if it has a way. icon: a picture or
+;; #f, where windows have icons of their own (Windows).
+(struct window-options (title width height x y screen maximized? min-width min-height resizable? owner modal? icon) #:transparent)
+(define (make-window-options title width height #:x [x #f] #:y [y #f] #:screen [screen #f] #:maximized? [maximized? #f]
+                             #:min-width [min-width 0] #:min-height [min-height 0] #:resizable? [resizable? #t]
+                             #:owner [owner #f] #:modal? [modal? #f] #:icon [icon #f])
+  (window-options title width height x y screen maximized? min-width min-height resizable? owner modal? icon))
+;; Whether the program said where: a backend asks the system for a place otherwise.
+(define (window-options-place? o)
+  (and (or (window-options-x o) (window-options-y o) (window-options-screen o)) #t))
+
+(define (host-event? v)
+  (or (host-pointer? v) (host-wheel? v) (host-gesture? v) (host-key? v) (host-text? v) (host-resize? v) (host-move? v) (host-frame? v)
+      (host-close? v) (host-focus? v) (host-appearance? v) (host-menu? v) (host-accessibility-action? v)
+      (host-file-chosen? v) (host-choice-made? v)
+      (host-drag-over? v) (host-drag-leave? v) (host-drop? v) (host-drag-ended? v)
+      (host-popup-moved? v) (host-popups-dismissed? v) (host-call? v)))
+
+(struct popup-surfaces (room open! place! position present! close!))
+(define margins/c (list/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?))
+
+(struct backend (name frame-kinds start! event-evt pump!
+                 open-window window-present! window-size window-scale window-set-title! window-close!
+                 window-request-frame! window-set-input-rect! window-set-input-enabled!
+                 window-set-menu-bar! window-attach-accessibility!
+                 appearance choose-file! ask-choice!
+                 ;; appended (positional): full screen and displays
+                 screens window-set-fullscreen!
+                 window-set-cursor!
+                 window-placement window-to-front!
+                 window-begin-drag! window-answer-drag!
+                 popups   ; a popup-surfaces, or #f
+                 window-set-edited! window-set-file! window-resize!
+                 window-set-secure-input!
+                 ;; the last field: what else the host offers is an element of this list, not a field
+                 services))
+(define (backend-service b pred) (find-host-service (backend-services b) pred))
+
+(provide
+ (contract-out
+  [make-host-pointer (->* (any/c (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave) real? real?)
+                          (#:button (or/c #f 'left 'middle 'right) #:clicks exact-nonnegative-integer? #:mods mods/c
+                           #:device device/c #:id exact-nonnegative-integer? #:pressure pressure/c)
+                          host-pointer?)]
+  [make-host-wheel (->* (any/c real? real?) (#:dx real? #:dy real? #:mods mods/c #:phase wheel-phase/c) host-wheel?)]
+  [make-host-gesture (->* (any/c gesture-type/c real? real?)
+                          (#:phase gesture-phase/c #:scale (and/c real? positive?) #:angle real?
+                           #:direction swipe-direction/c #:mods mods/c)
+                          host-gesture?)]
+  [struct host-key ([window any/c] [type (or/c 'key-down 'key-up)] [key key/c] [mods mods/c]
+                    [unshifted (or/c #f char?)])]
+  [struct host-text ([window any/c] [type (or/c 'compose 'commit)] [text string?]
+                     [start exact-nonnegative-integer?] [length exact-nonnegative-integer?])]
+  [struct host-resize ([window any/c] [w real?] [h real?] [scale scale/c])]
+  [struct host-move ([window any/c])]
+  [struct host-frame ([window any/c])]
+  [struct host-close ([window any/c])]
+  [struct host-focus ([window any/c] [in? boolean?])]
+  [struct host-appearance ([look system-look?])]
+  [struct host-menu ([window any/c] [id any/c])]
+  [struct host-accessibility-action ([window any/c] [id exact-integer?] [action symbol?] [arg any/c])]
+  [struct host-file-chosen ([window any/c] [token any/c] [paths (or/c #f (listof string?))])]
+  [struct host-choice-made ([window any/c] [token any/c] [index (or/c #f exact-nonnegative-integer?)])]
+  [struct host-drag-over ([window any/c] [x real?] [y real?] [data (or/c drag-data? 'own)]
+                          [actions (non-empty-listof drop-action/c)] [mods mods/c])]
+  [struct host-drag-leave ([window any/c])]
+  [struct host-drop ([window any/c] [x real?] [y real?] [data (or/c drag-data? 'own)]
+                     [actions (non-empty-listof drop-action/c)] [mods mods/c])]
+  [struct host-drag-ended ([window any/c] [action (or/c #f drop-action/c)])]
+  [struct host-popup-moved ([window any/c])]
+  [struct host-popups-dismissed ([window any/c])]
+  [struct host-call ([thunk (-> any)])]
+  [backend-service (-> backend? (-> any/c any/c) (or/c #f host-service?))]
+  [struct host-screen ([x real?] [y real?] [w real?] [h real?] [scale scale/c] [work rect?])]
+  [struct window-options ([title string?] [width extent/c] [height extent/c] [x (or/c #f rational?)] [y (or/c #f rational?)]
+                          [screen (or/c #f exact-nonnegative-integer?)] [maximized? boolean?]
+                          [min-width least/c] [min-height least/c] [resizable? boolean?] [owner any/c] [modal? boolean?]
+                          [icon (or/c #f picture?)])
+    #:omit-constructor]
+  [make-window-options (->* (string? extent/c extent/c)
+                            (#:x (or/c #f rational?) #:y (or/c #f rational?) #:screen (or/c #f exact-nonnegative-integer?)
+                             #:maximized? boolean? #:min-width least/c #:min-height least/c #:resizable? boolean?
+                             #:owner any/c #:modal? boolean? #:icon (or/c #f picture?))
+                            window-options?)]
+  [window-options-place? (-> window-options? boolean?)]
+  [host-event? (-> any/c boolean?)]
+  [struct popup-surfaces
+    ([room (-> any/c (values extent/c extent/c))]
+     [open! (-> any/c rect? extent/c extent/c popup-placement/c (or/c 'ltr 'rtl) margins/c any/c)]
+     [place! (-> any/c rect? extent/c extent/c popup-placement/c (or/c 'ltr 'rtl) margins/c any)]
+     [position (-> any/c (values point/c point/c))]
+     [present! (-> any/c frame? (listof rect?) any)]
+     [close! (-> any/c any)])]
+  [struct backend
+    ([name symbol?]
+     [frame-kinds (listof symbol?)]
+     [start! (-> any)]
+     [event-evt (-> evt?)]
+     [pump! (-> (listof host-event?))]
+     [open-window (-> window-options? any/c)]
+     [window-present! (-> any/c frame? (listof rect?) any)]
+     [window-size (-> any/c (values point/c point/c))]
+     [window-scale (-> any/c scale/c)]
+     [window-set-title! (-> any/c string? any)]
+     [window-close! (-> any/c any)]
+     [window-request-frame! (-> any/c any)]
+     [window-set-input-rect! (-> any/c (or/c #f rect?) any)]
+     [window-set-input-enabled! (-> any/c boolean? any)]
+     [window-set-menu-bar! (-> any/c (or/c #f menu-bar*?) any)]
+     [window-attach-accessibility! (-> any/c (-> any) (or/c #f (-> accessibility-update? any)))]
+     [appearance (-> system-look?)]
+     [choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
+                       (listof (list/c string? (listof string?))) boolean? any/c any)]
+     [ask-choice! (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)
+                      (or/c #f string?) any/c any)]
+     [screens (-> (listof host-screen?))]
+     [window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)]
+     [window-set-cursor! (-> any/c cursor/c any)]
+     [window-placement (-> any/c placement?)]
+     [window-to-front! (-> any/c any)]
+     [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f picture?) boolean?)]
+     [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)]
+     [popups (or/c #f popup-surfaces?)]
+     [window-set-edited! (or/c #f (-> any/c boolean? any))]
+     [window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
+     [window-resize! (-> any/c extent/c extent/c any)]
+     [window-set-secure-input! (or/c #f (-> any/c boolean? any))]
+     [services (listof host-service?)])]))

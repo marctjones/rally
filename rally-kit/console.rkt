@@ -27,7 +27,7 @@
 ;; It takes every keyword of a text view but its document, #:on-change and #:read-only?. Return enters, Shift with Return
 ;; starts another line, Up and Down go through the history. While the end of the text is in view it stays in view as more is
 ;; printed; a person who has scrolled back keeps their place.
-(require racket/contract/base "../main.rkt" "../draw.rkt" "../element.rkt" "../editor.rkt" "private/transcript.rkt" "words.rkt")
+(require racket/contract/base "../rally/main.rkt" "../rally/draw.rkt" "../rally/element.rkt" "../rally/editor.rkt" "private/transcript.rkt" "words.rkt")
 (provide console make-transcript transcript? transcript-output transcript-error-output transcript-input transcript-add!
          transcript-value! transcript-clear! transcript-enter! transcript-text transcript-history value-content)
 

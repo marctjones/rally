@@ -44,7 +44,7 @@ jobs:
           cat > state.rkt <<'END'
           #lang racket/base
           ; Rally does not start without Skia's library
-          (require rally rally/host/native/accesskit)
+          (require rally rally/private/host/native/accesskit)
           (void (open-window (column #:padding 12 (text "Hello")) #:title "Hello" #:width 300 #:height 200))
           (call-after 2000 (lambda () (exit 0)))
           (printf "AccessKit: ~a\n" (accesskit-available?))
@@ -63,7 +63,7 @@ jobs:
           (wait-for-windows)
           END
           rally=$(cygpath "$(racket -l racket/base -l pkg/lib -e '(display (pkg-directory "rally"))')")
-          for file in hello.rkt "$rally/demo/gallery.rkt" "$rally"/demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
+          for file in hello.rkt "$rally-demo/gallery.rkt" "$rally"/demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
             code=0
             timeout 10 racket "$(cygpath -w "$file")" > out.txt 2>&1 || code=$?
             echo "$(basename "$file"): $code"; cat out.txt

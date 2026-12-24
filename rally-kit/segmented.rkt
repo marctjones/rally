@@ -4,7 +4,7 @@
 ;;   (segmented '("Day" "Week" "Month") #:name "Show" #:selection shown #:on-change (lambda (i) (signal-set! shown i)))
 ;;
 ;; It is a radio group in another dress: one stop for Tab, at the chosen one, where the arrows choose.
-(require racket/contract/base "../main.rkt" "../element.rkt" "private/parts.rkt")
+(require racket/contract/base "../rally/main.rkt" "../rally/element.rkt" "private/parts.rkt")
 (provide segmented)
 
 (define-control segmented stack-type #:without '(orientation gap padding align roving role backdrop)

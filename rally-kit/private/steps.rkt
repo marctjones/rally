@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What the controls that show a history share: the history in what they are given, and what a step is called.
-(require racket/contract/base "../../editor.rkt" "../words.rkt")
+(require racket/contract/base "../../rally/editor.rkt" "../words.rkt")
 (provide (contract-out
           [step/c flat-contract?]
           [history-in (-> (or/c editor-state? (cons/c history? any/c)) history?)]

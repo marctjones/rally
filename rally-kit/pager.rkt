@@ -5,7 +5,7 @@
 ;;
 ;; The buttons, the dots (with the arrows) and Page Up and Page Down go to the same pages. A page is made the first time it
 ;; is shown and then kept. A screen reader hears which page of how many when it changes.
-(require racket/contract/base racket/list "../main.rkt" "../draw.rkt" "../element.rkt" "words.rkt" "private/parts.rkt")
+(require racket/contract/base racket/list "../rally/main.rkt" "../rally/draw.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt")
 (provide pager)
 
 (define side 8)

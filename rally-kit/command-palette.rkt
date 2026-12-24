@@ -13,7 +13,7 @@
 ;;
 ;; #:rank says how well a command goes with what is typed: a number, higher first, or #f to leave it out. Commands that go
 ;; equally well keep their order.
-(require racket/contract/base racket/list racket/string "../main.rkt" "../draw.rkt" "../element.rkt" "words.rkt" "private/parts.rkt")
+(require racket/contract/base racket/list racket/string "../rally/main.rkt" "../rally/draw.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt")
 (provide command-palette
          (contract-out [command-rank (-> string? action? (or/c #f real?))]))
 

@@ -5,7 +5,7 @@
 ;;
 ;; places is a list, or a signal of one, from the outermost to the one shown, which is a text and not a button. Of more than
 ;; #:most, or more than there is width for, the first and the last ones show, and the others are in a menu between them.
-(require racket/contract/base racket/list "../main.rkt" "../element.rkt" "words.rkt" "private/parts.rkt")
+(require racket/contract/base racket/list "../rally/main.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt")
 (provide breadcrumb)
 
 ;; Tells on-room how wide its child would be and how much room it has, after each layout. It says it is as wide as

@@ -1,0 +1,66 @@
+#lang racket/base
+;; The drawing backend (drawing/drawing-backend.rkt) that is Skia, through the library in native/rally-skia (layer 0). A frame
+;; is on the Mac's GPU when the host shows such frames and there is one to use (gpu.rkt), and otherwise pixels in memory.
+;;
+;;   (open-skia)   -> the backend, or a string that says why there is none
+(require racket/contract/base racket/file racket/lazy-require racket/string (only-in ffi/unsafe malloc memset void/reference-sink) ffi/vector
+         "../picture.rkt" (submod "../picture.rkt" stored) "../drawing-backend.rkt" "library.rkt" "paint.rkt" "text.rkt")
+(lazy-require ["gpu.rkt" (make-gpu-frame paint-gpu-frame read-gpu-frame)])
+(provide (contract-out [open-skia (-> (or/c drawing-backend? string?))]))
+
+(define (families) (string-split (bytes->string/utf-8 (rs-families)) "\n"))
+(define (add-font! path family) (rs-font (file->bytes path) (string->bytes/utf-8 family)))
+
+(define most-there-can-be (sub1 (expt 2 64)))
+(define (read-picture bs most)
+  (define-values (wide high pixels) (rs-decode bs (if most (min most most-there-can-be) most-there-can-be)))
+  (cond [(positive? (bytes-length pixels)) (stored->picture wide high 1 pixels)]
+        [(positive? wide) (cons wide high)]
+        [else #f]))
+(define (write-picture p format)
+  (rs-encode (picture-stored p) (picture-wide p) (picture-high p) (eq? format 'jpeg)))
+
+;; A frame's pixels are Racket's memory, which stays in its place and goes when the frame's pointer does. It is clear, or white
+;; when nothing can be seen through it. own: how many bytes that memory has, which may be more than the frame takes.
+(define (make-frame wide high scale transparent? kinds [old #f])
+  (or (and (memq 'metal kinds) (make-gpu-frame skia-backend wide high scale transparent?))
+      (make-pixel-frame wide high scale transparent? old)))
+(define (make-pixel-frame wide high scale transparent? old)
+  (define stride (* 4 wide)) (define size (* stride high))
+  (define there (if (and old (eq? (frame-backend old) skia-backend) (eq? (frame-kind old) 'pixels)) (frame-own old) 0))
+  (define serves? (<= size there (* 2 size)))
+  ;; one that follows another may be followed by a larger one, as when a window's edge is dragged
+  (define room (cond [serves? there] [old (+ size (quotient size 8))] [else size]))
+  (define pixels (if serves? (frame-pointer old) (malloc room 'atomic-interior)))
+  (memset pixels (if transparent? 0 255) size)
+  (frame skia-backend wide high scale transparent? 'pixels pixels stride room))
+
+(define (paint f ops clear)
+  (define ws (make-words))
+  (for ([r (in-list clear)]) (put-clear! ws r))
+  (put-list! ws ops)
+  (define painted?
+    (cond
+      [(on-gpu? f) (paint-gpu-frame f ws)]
+      [else
+       (rs-paint (frame-pointer f) (frame-wide f) (frame-high f) (frame-stride f) (real->double-flonum (frame-scale f)) (words-data ws) (words-count ws))
+       #t]))
+  (void/reference-sink ops f)     ; the ids are good, and the pixels there, until now
+  painted?)
+(define (read-frame f) (if (on-gpu? f) (read-gpu-frame f) (pixel-frame->picture f)))
+(define (on-gpu? f) (eq? (frame-kind f) 'metal))
+
+(define (write-pdf pages title)
+  (define ws (make-words))
+  (define sizes
+    (for/list ([p (in-list pages)])
+      (define start (words-count ws))
+      (put-list! ws (pdf-page-ops p))
+      (list (pdf-page-width p) (pdf-page-height p) (- (words-count ws) start))))
+  (define file (rs-pdf (list->f64vector (map real->double-flonum (apply append sizes))) (words-data ws) (words-count ws) (string->bytes/utf-8 title)))
+  (void/reference-sink pages)
+  file)
+
+(define skia-backend
+  (drawing-backend engine '(blur clear font-features system-font) families add-font! shape read-picture write-picture make-frame paint read-frame write-pdf))
+(define (open-skia) (or library-problem skia-backend))

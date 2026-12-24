@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The one way from racket/draw to Rally: what a procedure draws on a dc<%>, as a picture.
-(require racket/class racket/contract/base racket/draw "../../draw.rkt")
+(require racket/class racket/contract/base racket/draw "../../rally/draw.rkt")
 (provide
  (contract-out
   [drawn-picture (-> (and/c rational? (>=/c 0)) (and/c rational? (>=/c 0)) (and/c rational? (>/c 0)) color/c (-> (is-a?/c dc<%>) any) picture?)]

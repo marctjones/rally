@@ -1,0 +1,6 @@
+#lang info
+;; An install needs no tests
+(define compile-omit-paths 'all)
+;; each runs a quarter of the other suites in one process; all of them took over five minutes on GitHub's Windows machine
+(define test-timeouts '(("rally-replay-check-1-test.rkt" 600) ("rally-replay-check-2-test.rkt" 600)
+                        ("rally-replay-check-3-test.rkt" 600) ("rally-replay-check-4-test.rkt" 600)))

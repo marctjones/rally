@@ -1,15 +1,15 @@
 #lang scribble/manual
 @(require scribble/example
           (for-label racket/base racket/contract/base
-                     rally/rally-text/main rally/rally-text/edits rally/rally-text/rich-text))
+                     rally-text/main rally-text/edits rally-text/rich-text))
 
 @(define ev (make-base-eval))
-@(ev '(require rally/rally-text/main rally/rally-text/edits))
+@(ev '(require rally-text/main rally-text/edits))
 
 @title{rally-text: a text model for editors}
 @author{Marc Jones}
 
-@racketmodname[rally/rally-text/main] is a text model for editors, written in plain Racket. It has no
+@racketmodname[rally-text/main] is a text model for editors, written in plain Racket. It has no
 GUI and uses only the libraries of @racketmodname[racket/base]'s distribution. Everything in it is an
 immutable value: an edit gives a new value and leaves the old one as it was, so a snapshot of the
 text, of the selection or of a whole editor is just the value you already hold.
@@ -31,11 +31,11 @@ the first character. Lines are numbered from 1. A range @racket[from] to @racket
 characters from @racket[from] up to, but not including, @racket[to].
 
 The package ships inside the @tt{rally} package for now, so its modules are required as
-@racketmodname[rally/rally-text/main], @racketmodname[rally/rally-text/rich-text] and @racketmodname[rally/rally-text/edits]. These module paths
+@racketmodname[rally-text/main], @racketmodname[rally-text/rich-text] and @racketmodname[rally-text/edits]. These module paths
 may change when the repository splits into packages.
 
 @section{A short tour}
-@defmodule[rally/rally-text/main]
+@defmodule[rally-text/main]
 
 An application that uses Rally gets the names of this manual from @racketidfont{rally/editor}, with the text view, and a program with no
 window from @racketidfont{rally/text}, which gives those of @secref["edits"] too. Only @racket[text->table], @racket[fit-styled-text] and
@@ -57,11 +57,11 @@ the next state. The undo history is one such extension.
 (define s3 (state-dispatch s2 (redo-transaction s2)))
 (editor-state-string s3)]
 
-The rest of this manual goes layer by layer. The module @racketmodname[rally/rally-text/edits] is
+The rest of this manual goes layer by layer. The module @racketmodname[rally-text/edits] is
 separate and is covered last (@secref["edits"]).
 
 @section[#:tag "text"]{Text}
-@declare-exporting[rally/rally-text/main]
+@declare-exporting[rally-text/main]
 
 A @deftech{text} is a balanced tree of immutable chunks of UTF-8. Every node remembers its length in
 characters, its number of line breaks and its length in bytes, so finding an offset or a line takes
@@ -160,7 +160,7 @@ words, or the empty list when it is sound.}
 (rope-invariant-errors t)]
 
 @subsection[#:tag "graphemes"]{Characters as a reader sees them}
-@declare-exporting[rally/rally-text/main]
+@declare-exporting[rally-text/main]
 
 One character to a reader can be several in a string: an accented letter written as a letter and a mark, or a
 family emoji written as seven code points. Unicode calls the whole a grapheme cluster. A caret stops only between
@@ -183,7 +183,7 @@ boundary before @racket[pos], or @racket[0] at the start.}
 (grapheme-previous accented 2)]
 
 @section[#:tag "changes"]{Change sets}
-@declare-exporting[rally/rally-text/main]
+@declare-exporting[rally-text/main]
 
 A @deftech{change set} says, for a whole document, which ranges are kept and which are replaced with
 what text. It can be applied to a text, inverted against the text it was applied to, composed with the
@@ -285,7 +285,7 @@ A replacement section: it deletes @racket[del] characters of the old document an
 (list (changes-touches? c 5) (changes-touches? c 12) (changes-empty? (changes-empty 4)))]
 
 @section[#:tag "markers"]{Markers and selections}
-@declare-exporting[rally/rally-text/main]
+@declare-exporting[rally-text/main]
 
 A @deftech{marker} is a position that moves with the text. It has a side. A marker with the side
 @racket['before] stays before text inserted exactly at it, and one with @racket['after] moves past it.
@@ -373,7 +373,7 @@ range of @racket[s] is inside a document of @racket[len] characters.}
 (selection-length-ok? s 6)]
 
 @section[#:tag "states"]{Transactions and states}
-@declare-exporting[rally/rally-text/main]
+@declare-exporting[rally-text/main]
 
 An @deftech{editor state} is an immutable value: a text, its properties, a selection, and the values
 of the fields that extensions keep. A @deftech{transaction} is a description of one change: a change
@@ -569,7 +569,7 @@ Both values are @racket[#f] when a filter refused the transaction.}
 (property-set->list (editor-state-properties marked))]
 
 @section[#:tag "history"]{History}
-@declare-exporting[rally/rally-text/main]
+@declare-exporting[rally-text/main]
 
 Undo is kept as one record of changes with any number of queues over it. Each recorded change, a @deftech{step},
 carries its @deftech{source}: who or what made it, any value, compared with @racket[equal?]. An
@@ -929,7 +929,7 @@ is a step of its own however soon it comes.}
 (editor-state-string (state-dispatch e4 (undo-transaction e4)))]
 
 @section[#:tag "properties"]{Text properties}
-@declare-exporting[rally/rally-text/main]
+@declare-exporting[rally-text/main]
 
 Text properties belong to the text. They are kept with it, copied and pasted with it, and saved where a
 format can hold them: this range was pasted from another program, this is a link to that note. A
@@ -991,7 +991,7 @@ slice
 (property-set->list (property-set-paste empty-property-set 10 slice))]
 
 @section[#:tag "styled-text"]{Styled text}
-@declare-exporting[rally/rally-text/main]
+@declare-exporting[rally-text/main]
 
 These text properties have agreed names, which a text view shows and which are carried to and from other programs:
 
@@ -1032,7 +1032,7 @@ there, and take away those of the names above that the text around it has.}
 (property-set->list (editor-state-properties s2))]
 
 @subsection[#:tag "html-rtf"]{HTML and RTF}
-@declare-exporting[rally/rally-text/main]
+@declare-exporting[rally-text/main]
 
 @deftogether[(@defproc[(styled-text->html [st styled-text?]) string?]
               @defproc[(styled-text->rtf [st styled-text?]) string?])]{@racket[st] as a fragment of HTML, and as an RTF document. A
@@ -1058,7 +1058,7 @@ cannot be read. Use the plain text then, which programs give beside these.}
 (html->styled-text "<a href='javascript:alert(1)'>press me</a>")]
 
 @section[#:tag "rich-text"]{Rich text: paragraphs and tables}
-@defmodule[rally/rally-text/rich-text]
+@defmodule[rally-text/rich-text]
 
 A @deftech{rich text} is a text with its properties, and nothing beside them. A paragraph is a line, and what is said of it
 is a property of the line break that ends it. A table is lines too: the break of each says whether it ends a cell, a row or
@@ -1068,7 +1068,7 @@ work there as they do elsewhere.
 Everything here is a function of a rich text, and a change is a value: it is applied with @racket[change-apply], and joined
 and undone as every kind of change is (@secref["change"]). No editor state is needed; for one there are a filter and transactions
 (@secref["rich-text-states"]). The module is new and its names may still change, so it is
-not part of @racketmodname[rally/rally-text/main]. A program has them from @racketidfont{rally/text} or @racketidfont{rally/editor}.
+not part of @racketmodname[rally-text/main]. A program has them from @racketidfont{rally/text} or @racketidfont{rally/editor}.
 
 @defproc[(rich-text [text rope?] [properties property-set?]) rich-text?]{A rich text.}
 @defproc[(rich-text? [v any/c]) boolean?]{Whether @racket[v] is one.}
@@ -1127,7 +1127,7 @@ text stays where it is, so a selection does too: give a transaction the one ther
 value that an attribute cannot have, and for a key of a table.}
 
 @examples[#:eval ev
-(require rally/rally-text/rich-text)
+(require rally-text/rich-text)
 (define (after d change) (let-values ([(d* back) (change-apply change d)]) d*))
 (define d (rich-text (string->rope "Fees\nDue in 30 days\n") empty-property-set))
 (define centred (after d (set-paragraph-attributes d 0 0 (hash 'align 'center))))
@@ -1302,7 +1302,7 @@ is, so @racket[change] has to keep tables whole, as the commands' do.}
 (editor-state-string (state-dispatch cut (undo-transaction cut)))]
 
 @section[#:tag "decorations"]{Decorations}
-@declare-exporting[rally/rally-text/main]
+@declare-exporting[rally-text/main]
 
 Decorations belong to a view of the text. An extension supplies them. They are never saved, never copied
 and never in undo. A @deftech{decoration set} is a sorted interval tree mapped through each change.
@@ -1393,7 +1393,7 @@ of the tree, in words, or the empty list when it is sound.}
 (eval:error (decoration-mark 2 2 'empty))]
 
 @section[#:tag "rangesets"]{Range sets}
-@declare-exporting[rally/rally-text/main]
+@declare-exporting[rally-text/main]
 
 A @deftech{range set} is a persistent interval tree, the structure under property sets and decoration
 sets. It is an AVL tree ordered by the start of each range, in which every node caches the largest end
@@ -1463,7 +1463,7 @@ are shifted or shared without calling @racket[mapper].}
 (rangeset? (rangeset-insert runs (ent 2 3 'extra)))]
 
 @section[#:tag "multi"]{Several selections}
-@declare-exporting[rally/rally-text/main]
+@declare-exporting[rally-text/main]
 
 A selection already holds several ranges, kept sorted and merged (@secref["markers"]). Mapping one
 through an edit merges ranges that the edit brought together. A transaction takes a change set that
@@ -1588,7 +1588,7 @@ first one when there is none. The other arguments are those of @racket[text-find
 (list (changes-replacements cs3) (selection-ranges sel3))]
 
 @section[#:tag "search"]{Finding and replacing}
-@declare-exporting[rally/rally-text/main]
+@declare-exporting[rally-text/main]
 
 A search is a value that says what to look for. It keeps no place, so the same one can be asked of any text, and
 two made alike are @racket[equal?]. A match is a pair of the positions where it starts and ends. Matches do not overlap,
@@ -1640,14 +1640,14 @@ it is.}
 (search-error (text-search "(" #:regexp? #t))]
 
 @section[#:tag "edits"]{Edits and patches}
-@defmodule[rally/rally-text/edits]
+@defmodule[rally-text/edits]
 
 An @deftech{edit} replaces the characters from @racket[start] to @racket[end] of an old text with
 @racket[text]. A @deftech{patch} is a list of edits, sorted and without overlaps. Nothing here knows a
 format: a format's library can return a patch from its editing operations, and an editor applies it as
-one undo step. These edits work on strings and need no text from @racketmodname[rally/rally-text/main].
+one undo step. These edits work on strings and need no text from @racketmodname[rally-text/main].
 
-This module is separate from @racketmodname[rally/rally-text/main] on purpose.
+This module is separate from @racketmodname[rally-text/main] on purpose.
 @racket[map-position] is a common name that other libraries use for something else, so a module that
 required both a library with that name and all of the main module would see two bindings. A program has these
 names from @racketidfont{rally/text}; @racketidfont{rally/editor} leaves them out.

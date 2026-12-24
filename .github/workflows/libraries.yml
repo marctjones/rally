@@ -1,4 +1,4 @@
-# The prebuilt native libraries (rally #338, #90): built by tools/native-packages.rkt, installed and loaded on each
+# The prebuilt native libraries (rally #338, #90): built by rally-tools/native-packages.rkt, installed and loaded on each
 # system they are for, then attached to a release.
 #
 # Starts only by hand or from a tag, never on a push to a branch:
@@ -23,7 +23,7 @@ permissions:
 
 env:
   RACKET_VERSION: '9.3'
-  SET: '9'   # the number in the packages' names: tools/native-packages.rkt
+  SET: '9'   # the number in the packages' names: rally-tools/native-packages.rkt
   SQLITE_ZIP: https://www.sqlite.org/2025/sqlite-amalgamation-3500200.zip   # the tool checks sqlite3.c's SHA-256
   RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'rally-native-') && github.ref_name || inputs.release }}
 
@@ -71,7 +71,7 @@ jobs:
           curl -fsSL --retry 3 -o sqlite.zip "$SQLITE_ZIP"
           unzip -q -j sqlite.zip -d sqlite-src
           for library in ${{ matrix.libraries }}; do
-            racket tools/native-packages.rkt --dest packages --sqlite-source sqlite-src --only $library ${{ matrix.platforms }}
+            racket rally-tools/native-packages.rkt --dest packages --sqlite-source sqlite-src --only $library ${{ matrix.platforms }}
           done
       - uses: actions/upload-artifact@v7
         with:
@@ -123,7 +123,7 @@ jobs:
           (cd native/rally-skia && cargo vendor --locked C:/v) >> ~/.cargo/config.toml
           cat ~/.cargo/config.toml
       - name: Build the packages
-        run: racket tools/native-packages.rkt --dest packages --only skia ${{ runner.os == 'Windows' && '--work C:/w' || '' }} ${{ matrix.platforms }}
+        run: racket rally-tools/native-packages.rkt --dest packages --only skia ${{ runner.os == 'Windows' && '--work C:/w' || '' }} ${{ matrix.platforms }}
       - uses: actions/upload-artifact@v7
         with:
           name: packages-skia-${{ matrix.name }}
@@ -170,8 +170,8 @@ jobs:
           raco pkg install --batch --auto --no-docs --link --name rally-platform "$PWD/rally-platform"
       - name: Load them
         run: |
-          racket tools/native-load-check.rkt
-          raco test rally-platform/rally/platform/tests/search-test.rkt
+          racket rally-tools/native-load-check.rkt
+          raco test rally/platform/tests/search-test.rkt
 
   publish:
     needs: load
@@ -235,5 +235,5 @@ jobs:
           raco pkg install --batch --auto --no-docs --link --name rally-platform "$PWD/rally-platform"
       - name: Load them
         run: |
-          racket tools/native-load-check.rkt
-          raco test rally-platform/rally/platform/tests/search-test.rkt
+          racket rally-tools/native-load-check.rkt
+          raco test rally/platform/tests/search-test.rkt

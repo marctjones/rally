@@ -1,0 +1,177 @@
+#lang racket/base
+;; Drag and drop (rally #16): what the root does with a press that moves, and with a drag from elsewhere.
+(require rackunit racket/list
+         "../rally/private/tree/drag.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/base/geom.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/input.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/tree/signal.rkt" "../rally/private/entry/test-kit.rkt" "../rally/private/tree/keys.rkt"
+         "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/list-view.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/elements/image.rkt" "../rally/private/controls/simple.rkt" "../rally/private/controls/number-field.rkt" "../rally/private/elements/slider.rkt" "../rally/private/elements/stepper.rkt" "../rally/private/elements/button.rkt"
+         "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt")
+
+;; a whole path on this system: "/tmp/a.txt" names no drive on Windows
+(define a-file (path->string (path->complete-path "/tmp/a.txt")))
+(define (show . kids) (make-headless (apply column kids) #:theme test-theme))
+;; A box w x h that says what happens to it.
+(define (place name #:drag [drag #f] #:drop [drop #f] #:h [h 60]) (canvas (lambda (g w h look) (void)) #:width 200 #:height h #:name name #:drag drag #:drop drop))
+(define (log-box) (let ([l '()]) (case-lambda [() (reverse l)] [(v) (set! l (cons v l))])))
+;; Takes any text, and tells what it hears.
+(define (taker log #:only [only values])
+  (drop-target #:over (lambda (e) (and (drag-data-text (drop-event-data e)) (only (drop-event-action e))))
+               #:on-leave (lambda () (log 'left))
+               #:on-drop (lambda (e action) (log (list action (drag-data-text (drop-event-data e)))))))
+(define (the hl name) (find hl #:name name))
+(define (at hl name) (define b (element-absolute-bounds (handle-element (the hl name)))) (values (+ (rect-x b) 20) (+ (rect-y b) 20)))
+(define (cursor hl) (root-cursor (headless-root hl)))
+
+(test-case "a press that moves drags; the target under the pointer takes it, then the source hears how"
+  (define log (log-box))
+  (define asked '())
+  (define hl (show (place "from" #:drag (lambda (x y) (set! asked (cons (list x y) asked))
+                                          (drag (drag-data #:text "hello") #:on-end (lambda (a) (log (list 'end a))))))
+                   (place "gap") (place "to" #:drop (taker log))))
+  (define-values (x y) (at hl "from")) (define-values (tx ty) (at hl "to"))
+  (headless-down! hl x y) (headless-move! hl (+ x 3) y)
+  (check-equal? asked '() "a hand that shakes drags nothing")
+  (headless-move! hl (+ x 9) y)
+  (check-equal? asked '((20 20)) "asked where the press was")
+  (check-equal? (cursor hl) 'not-allowed)
+  (check-false (has-state? (handle-element (the hl "from")) 'pressed))
+  (headless-move! hl tx ty)
+  (check-equal? (cursor hl) 'grabbing)
+  (check-true (has-state? (handle-element (the hl "to")) 'drop-target))
+  (headless-up! hl tx ty)
+  (check-false (has-state? (handle-element (the hl "to")) 'drop-target))
+  (check-false (root-dragged (headless-root hl)))
+  (check-equal? (log) '(left (move "hello") (end move)))
+  (check-equal? (length asked) 1))
+
+(test-case "a copy while the system's key for it is held; only what the source offers"
+  (define log (log-box))
+  (define copy-key (if (eq? (current-key-os) 'macosx) 'alt 'control))
+  (define hl (show (place "either" #:drag (lambda (x y) (drag (drag-data #:text "a"))))
+                   (place "move only" #:drag (lambda (x y) (drag (drag-data #:text "b") #:actions '(move))))
+                   (place "to" #:drop (taker log)) (place "copies" #:drop (taker log #:only (lambda (_) 'copy)))))
+  (drag! (the hl "either") (the hl "to") #:mods (list copy-key))
+  (drag! (the hl "move only") (the hl "to") #:mods (list copy-key))
+  (drag! (the hl "move only") (the hl "copies"))
+  (check-equal? (remq* '(left) (log)) '((copy "a") (move "b"))))
+
+(test-case "Escape, a drop where nothing takes it, and the source leaving end it with #f; no other key acts"
+  (define log (log-box)) (define pressed 0)
+  (define from (place "from" #:drag (lambda (x y) (drag (drag-data #:text "a") #:on-end log))))
+  (define hl (show from (place "to" #:drop (taker log)) (button "b" #:keys (hash #\x (lambda () (set! pressed 1))))))
+  (press! (the hl "b") #\x) (check-equal? pressed 1) (set! pressed 0)
+  (drag! (the hl "from") (the hl "to") #:drop? #f)
+  (headless-key! hl #\x) (check-equal? pressed 0)
+  (headless-key! hl 'escape)
+  (define-values (x y) (at hl "to")) (headless-up! hl x y)
+  (check-equal? (log) '(left #f))
+  (drag! (the hl "from") (the hl "b"))
+  (check-equal? (log) '(left #f #f))
+  (drag! (the hl "from") (the hl "to") #:drop? #f)
+  (remove-child! (element-parent from) from) (headless-frame! hl)
+  (check-equal? (log) '(left #f #f left #f))
+  (headless-up! hl x y)
+  (check-equal? (log) '(left #f #f left #f)))
+
+(test-case "what a press is for: a button in a draggable row, a click, and what claims its press"
+  (define log (log-box))
+  (define (dragged x y) (log 'drag) (drag (drag-data #:text "row")))
+  (define hl (show (row #:drag dragged (text "Label") (button "Go" #:action (lambda () (log 'click))) (text-field "some text" #:name "field"))
+                   (place "to" #:drop (taker log))))
+  (click! (the hl "Go"))
+  (check-equal? (log) '(click))
+  (drag! (find hl #:role 'label #:name "Label") (the hl "to"))
+  (drag! (the hl "Go") (the hl "to"))
+  (check-equal? (remq* '(left) (log)) '(click drag (move "row") drag (move "row")) "no click after a drag")
+  (drag! (the hl "field") (the hl "to"))
+  (check-equal? (length (filter (lambda (v) (eq? v 'drag)) (log))) 2 "a press in a field selects its text"))
+
+(test-case "what follows a held pointer keeps its press inside something that drags (#279)"
+  (define log (log-box))
+  (define s (slider #:name "level" #:width 100)) (define n (number-field 3 #:name "count" #:width 80))
+  (define hl (show (row #:drag (lambda (x y) (log 'drag) (drag (drag-data #:text "row"))) (text "Label") s n)
+                   (place "to" #:drop (taker log))))
+  (drag! (the hl "level") (the hl "to"))
+  (define b (element-absolute-bounds (findf stepper? (element-descendants n))))
+  (define-values (x y) (values (+ (rect-x b) (/ (rect-w b) 2)) (+ (rect-y b) (/ (rect-h b) 4))))
+  (headless-down! hl x y) (headless-move! hl (+ x 20) y) (headless-move! hl (+ x 40) (+ y 40)) (headless-up! hl (+ x 40) (+ y 40))
+  (check-equal? (log) '())
+  (drag! (find hl #:role 'label #:name "Label") (the hl "to"))
+  (check-equal? (remq* '(left) (log)) '(drag (move "row"))))
+
+(test-case "the nearest target that takes it: one that will not leaves it to what it is in"
+  (define outer (log-box)) (define inner (log-box))
+  (define hl (show (column #:drop (taker outer) #:width 200
+                           (place "files only" #:drop (drop-target #:over (lambda (e) (and (pair? (drag-data-files (drop-event-data e))) 'copy))
+                                                                    #:on-drop (lambda (e a) (inner (list (drop-event-x e) (drag-data-files (drop-event-data e))))))))))
+  (check-equal? (drop! (the hl "files only") (drag-data #:text "t")) 'move)
+  (check-equal? (drop! (the hl "files only") (drag-data #:files (list a-file) #:text "t")) 'copy)
+  (check-equal? (drop! (the hl "files only") (drag-data #:files (list a-file) #:text "t") #:actions '(move)) 'move)
+  (check-false (drop! (the hl "files only") (drag-data #:value 7)))
+  (check-equal? (inner) (list (list 200.0 (list a-file))))
+  (check-equal? (length (filter pair? (outer))) 2)
+  (check-false (root-dragged (headless-root hl))))
+
+(test-case "a disabled element neither drags nor takes"
+  (define log (log-box))
+  (define hl (show (column #:enabled? #f (place "from" #:drag (lambda (x y) (log 'asked) #f)) (place "to" #:drop (taker log)))))
+  (drag! (the hl "from") (the hl "to"))
+  (check-false (drop! (the hl "to") (drag-data #:text "t")))
+  (check-equal? (log) '()))
+
+(test-case "a preview goes with the pointer, and goes with the drag"
+  (define preview (text "3 files"))
+  (define hl (show (place "from" #:drag (lambda (x y) (drag (drag-data #:text "a") #:preview preview))) (place "to")))
+  (drag! (the hl "from") (the hl "to") #:drop? #f)
+  (define-values (x y) (at hl "to"))
+  (headless-move! hl x y)
+  (check-equal? (rect-x (element-absolute-bounds preview)) (+ x 12))
+  (check-equal? (rect-y (element-absolute-bounds preview)) (+ y 12))
+  (headless-up! hl x y)
+  (check-equal? (root-overlays (headless-root hl)) '()))
+
+(test-case "held near the edge of a list it scrolls it"
+  (define l (list-view #:source (list-source (for/list ([i 100]) (format "row ~a" i))) #:grow 1 #:name "rows" #:drop (taker void)))
+  (define hl (show (place "from" #:drag (lambda (x y) (drag (drag-data #:text "a")))) l))
+  (drag! (the hl "from") (the hl "rows") #:at '(1/2 1/2) #:drop? #f)
+  (headless-tick! hl 1000)
+  (check-equal? (list-view-top l) 0 "not from the middle")
+  (define b (element-absolute-bounds l))
+  (headless-move! hl 100 (- (rect-bottom b) 4))
+  (for ([i 3]) (headless-tick! hl (* 1000 (+ i 2))))
+  (check-equal? (rect-y (list-view-row-rect l 0)) (* -3 wheel-step) "a step of the wheel at a time")
+  (check-true (has-state? l 'drop-target)))
+
+(test-case "the host takes over a drag that leaves the window, and says how it ended"
+  (define log (log-box)) (define given #f)
+  (define hl (show (place "from" #:drag (lambda (x y) (drag (drag-data #:text "a" #:value 'mine) #:on-end (lambda (a) (log (list 'end a))))))
+                   (place "stays" #:drag (lambda (x y) (drag (drag-data #:text "b") #:within-window? #t #:on-end (lambda (a) (log (list 'end a))))))
+                   (place "to" #:drop (taker log))))
+  (define r (headless-root hl))
+  (root-set-drag-out! r (lambda (d) (set! given d) #t))
+  (define-values (x y) (at hl "from")) (define-values (tx ty) (at hl "to")) (define-values (sx sy) (at hl "stays"))
+  (headless-down! hl x y) (headless-move! hl (+ x 9) y)
+  (check-false given)
+  (headless-move! hl -5 y)
+  (check-equal? (drag-data-text (drag-dragged given)) "a")
+  (headless-key! hl 'escape)
+  (check-true (drag-data? (root-dragged r)) "Escape is the system's now")
+  (check-equal? (log) '())
+  ;; it comes back, told by the host as any other is
+  (check-equal? (root-drag-over! r tx ty (drag-dragged given)) 'move)
+  (root-drag-leave! r)
+  (check-equal? (root-drop! r tx ty (drag-dragged given)) 'move)
+  (root-drag-ended! r 'move)
+  (check-equal? (log) '(left left (move "a") (end move)))
+  ;; one that stays in the window is not offered
+  (set! given #f)
+  (headless-down! hl sx sy) (headless-move! hl (+ sx 9) sy) (headless-move! hl -5 sy)
+  (check-false given)
+  (check-false (root-hit r -5 sy))
+  (headless-up! hl -5 sy)
+  (check-equal? (last (log)) '(end #f)))
+
+(test-case "a closed window ends its drag"
+  (define log (log-box))
+  (define hl (show (place "from" #:drag (lambda (x y) (drag (drag-data #:text "a") #:on-end log))) (place "to")))
+  (drag! (the hl "from") (the hl "to") #:drop? #f)
+  (root-close! (headless-root hl))
+  (check-equal? (log) '(#f)))

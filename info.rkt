@@ -1,15 +1,22 @@
 #lang info
 ;; Rally (owner's name, 2026-12-20): a widget toolkit for Racket, drawn with Skia. It requires nothing of
 ;; Rackmac; Rackmac depends on it.
-(define collection "rally")
+;; One package of several collections (#455): each folder here is one. rally/ is the toolkit, with its public modules on top and the rest
+;; in rally/private/, and rally/platform/ the services that need no window; rally-text/ the text model; rally-kit/, rally-racket-draw/
+;; and rally-bundle/ what is made on top. An install compiles those. It leaves out rally-tests/, rally-demo/, rally-tools/, native/ and the
+;; tests inside the others, each by its own info.rkt, because Racket does not read what to leave out here.
+(define collection 'multi)
 ;; Beta until the owner says that it is 1.0 (2026-12-22)
 (define version "0.11")
-;; The libraries that Rally loads come built, a package for each kind of computer (tools/native-packages.rkt), by address, as they
+;; The libraries that Rally loads come built, a package for each kind of computer (rally-tools/native-packages.rkt), by address, as they
 ;; are in no catalog (rally #338). An installed package is updated from the address it came from and never from a new one here,
 ;; so other libraries need other names: of the package, and of the library file in it, which two packages cannot both have.
+;; The number and the release in the addresses are those of rally/private/base/native-set.rktd; rally-tests/rally-native-packages-test.rkt
+;; compares them, because an info.rkt cannot read a file.
 ;; Racket 9: slow work runs on a parallel thread (thread's #:pool)
 (define deps '(("base" #:version "9.0")
                "rackunit-lib"   ; rally/test, the kit for an application's tests
+               "unix-socket-lib"
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-skia-aarch64-macosx-9.zip" #:platform "aarch64-macosx")
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-skia-x86_64-macosx-9.zip" #:platform "x86_64-macosx")
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-skia-x86_64-linux-9.zip" #:platform "x86_64-linux")
@@ -19,15 +26,15 @@
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-accesskit-x86_64-linux-9.zip" #:platform "x86_64-linux")
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-accesskit-aarch64-linux-9.zip" #:platform "aarch64-linux")
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-accesskit-win32-x86_64-9.zip" #:platform "win32\\x86_64")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-accesskit-win32-arm64-9.zip" #:platform "win32\\arm64")))
-(define build-deps '("compiler-lib" "rackcheck-lib" "scribble-lib" "racket-doc" "draw-lib" "draw-doc"   ; the manual links to racket/draw
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-accesskit-win32-arm64-9.zip" #:platform "win32\\arm64")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-aarch64-macosx-9.zip" #:platform "aarch64-macosx")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-x86_64-macosx-9.zip" #:platform "x86_64-macosx")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-x86_64-linux-9.zip" #:platform "x86_64-linux")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-aarch64-linux-9.zip" #:platform "aarch64-linux")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-win32-x86_64-9.zip" #:platform "win32\\x86_64")
+               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-win32-arm64-9.zip" #:platform "win32\\arm64")))
+(define build-deps '("scribble-lib" "racket-doc" "draw-doc"   ; the manual links to racket/draw
                      "rackunit-doc"))   ; the tutorial's tests link to rackunit's checks
-(define scribblings '(("scribblings/rally.scrbl" (multi-page) ("GUI Libraries"))))
 (define pkg-desc "A GUI toolkit with its own windows on macOS, GTK 4 and Windows, drawn by Rally itself")
 (define pkg-authors '("marctjones"))
 (define license 'MIT)
-;; rally-platform/ is a package of its own (rally #46), installed beside this one; until the split into
-;; packages (#1) this repository's root is also the rally package, so it leaves that folder alone. rally-racket-draw/ (#353)
-;; is left out because it needs pict-lib, plot-lib and syntax-color-lib, which rally does not.
-(define compile-omit-paths '("rally-platform" "rally-racket-draw"))
-(define test-omit-paths '("rally-platform" "rally-racket-draw"))

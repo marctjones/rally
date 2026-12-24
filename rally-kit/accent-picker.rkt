@@ -8,7 +8,7 @@
 ;;
 ;; A theme is a value, and every element takes one for itself and all in it: the preview is a column of ordinary controls
 ;; with a #:theme, and so can the program's window be.
-(require racket/contract/base "../main.rkt" "../draw.rkt" "../element.rkt" "words.rkt" "private/parts.rkt" "private/swatches.rkt")
+(require racket/contract/base "../rally/main.rkt" "../rally/draw.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt" "private/swatches.rkt")
 (provide accent-picker theme-preview
          (contract-out
           [accented-theme (->* (system-look? (or/c #f color/c)) (#:density (or/c 'compact 'normal 'touch)) theme?)]))

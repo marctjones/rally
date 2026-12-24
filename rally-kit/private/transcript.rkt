@@ -14,7 +14,7 @@
 ;; the thread that would have to empty the queue. In its place the queue forgets what the limit would drop from the text
 ;; anyway, so a program that prints without end takes no more room than the text does.
 (require racket/contract/base racket/list racket/match racket/pretty
-         "../../main.rkt" "../../draw.rkt" "../../editor.rkt" (only-in "../../element.rkt" invoke-callback) "../words.rkt")
+         "../../rally/main.rkt" "../../rally/draw.rkt" "../../rally/editor.rkt" (only-in "../../rally/element.rkt" invoke-callback) "../words.rkt")
 (define inline/c (or/c inline-image? inline-view?))
 (define style/c (or/c #f symbol? text-style?))
 (define shown-text/c (and/c string? (not/c "") (lambda (s) (not (regexp-match? #rx"[\r\n]" s)))))

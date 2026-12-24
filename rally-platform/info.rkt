@@ -1,18 +1,9 @@
 #lang info
-;; rally-platform (rally #46): the non-GUI platform services, collection rally/platform. One
-;; contracted interface per service, a backend per OS chosen once at start-up, and a test backend.
-;; It needs only Racket's base libraries and the FFI, so a program without a GUI can install and use it alone.
+;; Nothing but a way on: rally/platform was a package of its own up to 0.13, installed from this folder, and is part of the package
+;; rally since (#455). Who has the old one updates it to this, which holds no module and brings rally.
 (define collection 'multi)
-(define version "0.11")   ; beta, as Rally is
-;; SQLite with FTS5, for rally/platform/search: built, for each kind of computer. New ones need new names (Rally's info.rkt says why).
-(define deps '("base" "unix-socket-lib"
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-aarch64-macosx-9.zip" #:platform "aarch64-macosx")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-x86_64-macosx-9.zip" #:platform "x86_64-macosx")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-x86_64-linux-9.zip" #:platform "x86_64-linux")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-aarch64-linux-9.zip" #:platform "aarch64-linux")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-win32-x86_64-9.zip" #:platform "win32\\x86_64")
-               ("https://github.com/marctjones/rally/releases/download/rally-native-0.11/rally-platform-sqlite-win32-arm64-9.zip" #:platform "win32\\arm64")))
-(define build-deps '("rackunit-lib" "scribble-lib" "racket-doc"))
-(define pkg-desc "Rally's platform services without a GUI: files, watching, search, processes, paths, copies of unsaved work, credentials, spelling, number and date formats, news of updates")
+(define version "0.11")
+(define deps '("base" "https://github.com/marctjones/rally.git"))
+(define pkg-desc "Moved into the package rally")
 (define pkg-authors '("marctjones"))
 (define license 'MIT)

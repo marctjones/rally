@@ -6,7 +6,7 @@
 ;;
 ;; With an action it is a button: one stop for Tab, with a button's looks under the pointer, pressed and focused. What is
 ;; in it is then only shown; without a #:name its texts name it. A wall of cards is a wrap-row of them.
-(require racket/contract/base "../main.rkt" "../element.rkt" "private/parts.rkt")
+(require racket/contract/base "../rally/main.rkt" "../rally/element.rkt" "private/parts.rkt")
 (provide card)
 
 (define-control card stack-type #:without '(orientation backdrop)

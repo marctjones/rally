@@ -6,7 +6,7 @@
 ;;
 ;; The pages are tabs, as for `tabs`. A page is made the first time it is shown and then kept, with what was typed and
 ;; scrolled in it. The divider between the two can be moved.
-(require racket/contract/base racket/list "../main.rkt" "../element.rkt" "words.rkt" "private/parts.rkt")
+(require racket/contract/base racket/list "../rally/main.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt")
 (provide nav-sidebar)
 
 (define-control nav-sidebar split-pane-type #:without '(orientation position)

@@ -8,7 +8,7 @@
 ;;
 ;; The value says which field a row has: a boolean a check box, a string a text field, a number a number field, or a slider
 ;; with #:slider?, and with #:choices a choice among them. The label names the field.
-(require racket/contract/base racket/list "../main.rkt" "../element.rkt" "private/parts.rkt")
+(require racket/contract/base racket/list "../rally/main.rkt" "../rally/element.rkt" "private/parts.rkt")
 (provide property-list
          (contract-out
           [property-row (->* (string? any/c)

@@ -6,7 +6,7 @@
 ;;
 ;; It is one stop for Tab: the arrows move, and Space, Return or a click checks and unchecks the row. It is a list-view,
 ;; so it stays quick with many items. What is checked is a set of items.
-(require racket/contract/base racket/set "../main.rkt" "../element.rkt" "private/parts.rkt")
+(require racket/contract/base racket/set "../rally/main.rkt" "../rally/element.rkt" "private/parts.rkt")
 (provide check-list)
 
 (define checked/c

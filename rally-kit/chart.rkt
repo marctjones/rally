@@ -8,7 +8,7 @@
 ;;
 ;; In a chart the pointer picks out the value under it. None of them takes the focus (#379).
 (require racket/contract/base racket/list racket/math racket/string
-         "../main.rkt" "../draw.rkt" "../element.rkt" "words.rkt" "private/parts.rkt")
+         "../rally/main.rkt" "../rally/draw.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt")
 (provide chart sparkline progress-ring)
 
 (define (said-number n) (number->text n 2))

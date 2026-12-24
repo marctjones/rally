@@ -7,7 +7,7 @@
 ;; A date is a racket/base date, of which only the year, month and day count; (day 2026 12 22) makes one. The arrows go by
 ;; day and week, Page Up and Page Down by month, Home and End to the ends of the week, and Return or a click chooses. Weeks
 ;; start where the person's settings say, and a screen reader says each day as a whole date.
-(require racket/contract/base racket/list "../main.rkt" "../element.rkt" "words.rkt" "private/parts.rkt")
+(require racket/contract/base racket/list "../rally/main.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt")
 (provide calendar date-picker
          (contract-out [day (-> exact-integer? (integer-in 1 12) (integer-in 1 31) date?)]))
 

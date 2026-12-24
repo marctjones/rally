@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Picts, plots and coloured code (#353).
 (require racket/list rackunit (only-in pict filled-rectangle hline) (only-in plot/no-gui function)
-         "../pict.rkt" "../plot.rkt" "../lang.rkt" "../../main.rkt" "../../draw.rkt" "../../editor.rkt" "../../test.rkt")
+         "../pict.rkt" "../plot.rkt" "../lang.rkt" "../../rally/main.rkt" "../../rally/draw.rkt" "../../rally/editor.rkt" "../../rally/test.rkt")
 
 (define (pixel p x y)
   (define-values (w h bs) (picture-pixels p))

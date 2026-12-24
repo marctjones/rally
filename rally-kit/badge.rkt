@@ -5,7 +5,7 @@
 ;;   (button "Inbox" (badge unread))            a screen reader says "Inbox 3"
 ;;
 ;; Its text is an ordinary text, so it is part of what names the button it is in.
-(require racket/contract/base "../main.rkt" "../element.rkt" "private/parts.rkt")
+(require racket/contract/base "../rally/main.rkt" "../rally/element.rkt" "private/parts.rkt")
 (provide badge)
 
 (define-control badge stack-type #:without '(orientation gap padding align backdrop)

@@ -6,7 +6,7 @@
 ;;
 ;; It comes and goes with #:visible?, as any element does, and never takes the focus. A screen reader says it when it
 ;; comes or changes: an error at once, the others when it has finished what it is saying.
-(require racket/contract/base "../main.rkt" "../element.rkt" "words.rkt" "private/parts.rkt")
+(require racket/contract/base "../rally/main.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt")
 (provide info-bar)
 
 (define-control info-bar stack-type #:without '(orientation gap padding align backdrop)

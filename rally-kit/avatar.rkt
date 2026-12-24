@@ -5,7 +5,7 @@
 ;;
 ;; A screen reader says the name. A picture that is not square is cut to its middle. Drawing clips to rectangles only, so
 ;; the picture's corners are made clear in a copy of it, at the size it is shown and twice as fine.
-(require racket/contract/base racket/math racket/string "../main.rkt" "../draw.rkt" "../element.rkt")
+(require racket/contract/base racket/math racket/string "../rally/main.rkt" "../rally/draw.rkt" "../rally/element.rkt")
 (provide avatar
          (contract-out [initials (-> string? string?)]))
 

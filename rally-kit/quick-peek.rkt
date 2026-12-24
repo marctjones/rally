@@ -11,7 +11,7 @@
 ;;
 ;; A list has the first call on Space: while a name is being typed to find a row it is a part of the name, and in a list
 ;; of which several rows can be selected it selects. #:peek-keys gives other keys for those.
-(require racket/contract/base "../main.rkt" "../draw.rkt" "../element.rkt" "words.rkt" "private/parts.rkt")
+(require racket/contract/base "../rally/main.rkt" "../rally/draw.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt")
 (provide quick-peek)
 
 (define (find-node id nodes)

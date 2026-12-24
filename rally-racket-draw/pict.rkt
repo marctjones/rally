@@ -9,7 +9,7 @@
 ;; A view draws its pict with as many pixels as the display has. Lines and text that the pict gives no colour take the
 ;; element's foreground, so they can be read in a dark theme too.
 (require racket/contract/base (only-in pict pict-width pict-height draw-pict) (only-in pict/convert pict-convertible? pict-convert)
-         "../draw.rkt" "../element.rkt" (only-in "../editor.rkt" inline-view inline-view?) "private/drawn.rkt")
+         "../rally/draw.rkt" "../rally/element.rkt" (only-in "../rally/editor.rkt" inline-view inline-view?) "private/drawn.rkt")
 (provide
  pict-view pict-view-type
  (contract-out

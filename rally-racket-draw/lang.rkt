@@ -13,7 +13,7 @@
 ;; before the change, until it comes to the start of an old chunk in the mode that chunk was read in. From there the old
 ;; chunks hold.
 (require racket/contract/base racket/list racket/port syntax-color/module-lexer (only-in syntax-color/lexer-contract dont-stop? dont-stop-val)
-         "../editor.rkt")
+         "../rally/editor.rkt")
 (define style/c (or/c #f symbol? text-style?))
 (provide
  (contract-out

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What several controls of the kit share.
-(require racket/contract/base "../../main.rkt" "../../draw.rkt" "../../element.rkt")
+(require racket/contract/base "../../rally/main.rkt" "../../rally/draw.rkt" "../../rally/element.rkt")
 (provide (contract-out
           [->signal (-> any/c signal?)]
           [choosing (-> any/c (or/c #f procedure?) (values signal? (-> any/c any)))]

@@ -3,7 +3,7 @@
 ;;
 ;;   (empty-state "No messages" #:icon 'document #:message "What people send you is shown here." #:action write)
 ;;   (list-or-empty messages (list-view ...) (empty-state ...))    the second while messages, any items, are none
-(require racket/contract/base "../main.rkt" "../element.rkt")
+(require racket/contract/base "../rally/main.rkt" "../rally/element.rkt")
 (provide empty-state
          (contract-out [list-or-empty (-> (or/c items? signal?) element? element? element?)]))
 

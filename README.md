@@ -53,7 +53,7 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 another process reads a program's windows and acts in them, when the program opens a door). The manual has a section
 for each.
 
-`rally-kit` comes with it, as `rally/rally-kit/main`. The services that need no window, such as watching files, searching and keeping
+`rally-kit` comes with it, as `rally-kit/main`. The services that need no window, such as watching files, searching and keeping
 passwords, are in a package of their own, `rally-platform`:
 
 ```sh
@@ -64,7 +64,7 @@ Installing Rally also brings the libraries that Rally loads, built for your comp
 AccessKit, for screen readers. Nothing is compiled but Racket code. On Linux Skia needs glibc 2.35 or later (Ubuntu 22.04,
 Debian 12). `raco pkg remove --auto rally` removes Rally and them.
 
-To learn it, start with "Getting started" in the manual ([its source](scribblings/tutorial.scrbl)). It makes a small
+To learn it, start with "Getting started" in the manual ([its source](rally/scribblings/tutorial.scrbl)). It makes a small
 application in steps, whose programs are in [demo/tutorial](demo/tutorial), and has recipes for common tasks.
 
 The manuals of the latest release are at <https://marctjones.github.io/rally/>, and as plain Markdown for a language model,
@@ -72,7 +72,7 @@ starting at <https://marctjones.github.io/rally/llms.txt>. For the version you h
 folder of files:
 
 ```sh
-RALLY_HOST=headless racket tools/manual-site.rkt manual     # then open manual/index.html
+RALLY_HOST=headless racket rally-tools/manual-site.rkt manual     # then open manual/index.html
 ```
 
 ## Develop
@@ -86,35 +86,35 @@ cd rally
 raco test tests rally-text/tests
 ```
 
-[demo/editor.rkt](demo/editor.rkt) is a small text editor built on Rally alone: tabs that split, folding, find and a
-menu bar. [tools/editor-bench.rkt](tools/editor-bench.rkt) times a keystroke in it.
+[rally-demo/editor.rkt](rally-demo/editor.rkt) is a small text editor built on Rally alone: tabs that split, folding, find and a
+menu bar. [rally-tools/editor-bench.rkt](rally-tools/editor-bench.rkt) times a keystroke in it.
 
 ```sh
-racket demo/editor.rkt README.md
+racket rally-demo/editor.rkt README.md
 ```
 
 [demo/apps](demo/apps) holds small complete applications to use and to read, a file each. In a program of your own, write
 `rally` where they write `"../../main.rkt"`, and so on for the other public modules.
 
 ```sh
-racket demo/apps/notepad.rkt     # a text editor: files, find and replace, word wrap, zoom
-racket demo/apps/cardfile.rkt    # people on cards: a searched and sorted list, a form that checks its fields, undo, files
-racket demo/apps/calculator.rkt  # a calculator: a grid of buttons over one pure function
-racket demo/apps/minesweeper.rkt # a game: an element of its own for the field, by mouse and by keyboard
-racket demo/apps/timer.rkt       # a timer that goes on with no window: a tray icon, a notification with a button, progress on the Dock icon, a global shortcut
-racket demo/apps/tasks-door.rkt  # the tutorial's Tasks with a door open; `racket demo/apps/drive-tasks.rkt` drives it from another process
-racket demo/apps/file-manager.rkt # a tree and a list of files, read on threads of their own; it only looks
-racket demo/apps/racket-console.rkt # a Racket console, which evaluates in a process of its own
+racket rally-demo/apps/notepad.rkt     # a text editor: files, find and replace, word wrap, zoom
+racket rally-demo/apps/cardfile.rkt    # people on cards: a searched and sorted list, a form that checks its fields, undo, files
+racket rally-demo/apps/calculator.rkt  # a calculator: a grid of buttons over one pure function
+racket rally-demo/apps/minesweeper.rkt # a game: an element of its own for the field, by mouse and by keyboard
+racket rally-demo/apps/timer.rkt       # a timer that goes on with no window: a tray icon, a notification with a button, progress on the Dock icon, a global shortcut
+racket rally-demo/apps/tasks-door.rkt  # the tutorial's Tasks with a door open; `racket rally-demo/apps/drive-tasks.rkt` drives it from another process
+racket rally-demo/apps/file-manager.rkt # a tree and a list of files, read on threads of their own; it only looks
+racket rally-demo/apps/racket-console.rkt # a Racket console, which evaluates in a process of its own
 ```
 
-[demo/gallery.rkt](demo/gallery.rkt) has a page for each of Rally's main features. Each page can be used, checked and
+[rally-demo/gallery.rkt](rally-demo/gallery.rkt) has a page for each of Rally's main features. Each page can be used, checked and
 timed, and lists what is still missing there; the first page sums it up. With `--report` it writes the same as text,
-without a window, and fails if a check does. [tools/gallery-gaps.rkt](tools/gallery-gaps.rkt) compares what it lists as
+without a window, and fails if a check does. [rally-tools/gallery-gaps.rkt](rally-tools/gallery-gaps.rkt) compares what it lists as
 missing with the open issues.
 
 ```sh
-racket demo/gallery.rkt
-racket demo/gallery.rkt --report
+racket rally-demo/gallery.rkt
+racket rally-demo/gallery.rkt --report
 ```
 
 ### See changes as you save
@@ -123,7 +123,7 @@ racket demo/gallery.rkt --report
 and scrolled kept:
 
 ```sh
-racket -l- rally/live demo/gallery.rkt
+racket -l- rally/live rally-demo/gallery.rkt
 ```
 
 Command-Option-I, or Ctrl-Alt-I, opens an inspector: the window's elements, where each property came from, and the line of

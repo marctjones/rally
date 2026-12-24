@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What the kit's two pickers of a colour share.
-(require racket/contract/base racket/match "../../main.rkt" "../../draw.rkt" "../../element.rkt" "../words.rkt")
+(require racket/contract/base racket/match "../../rally/main.rkt" "../../rally/draw.rkt" "../../rally/element.rkt" "../words.rkt")
 (provide (contract-out
           [hex-of (-> color/c string?)]
           [draw-swatch (-> color/c procedure?)]
