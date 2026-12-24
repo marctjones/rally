@@ -5,7 +5,7 @@
 ;;   rally-platform-sqlite-<platform>-<set>    rally/platform/search
 ;;   rally-skia-<platform>-<set>               drawing with Skia, on macOS with Metal (native/rally-skia; rally #373, #382)
 ;;
-;; <set> is a number that the library file has in its name too, as librally_skia-8.so. Libraries that differ from published ones
+;; <set> is a number that the library file has in its name too, as librally_skia-9.so. Libraries that differ from published ones
 ;; need a new one: raco pkg updates an installed package only from the address it came from, so people get new libraries as
 ;; other packages, and two packages cannot both install a file of one name. With `set` below go the names that skia/library.rkt,
 ;; host/native/accesskit.rkt and rally-platform's private/sqlite-ffi.rkt look for, SET in .github/workflows/libraries.yml and,
@@ -39,8 +39,8 @@
 
 (define-runtime-path accesskit "../native/rally-accesskit")
 (define-runtime-path skia "../native/rally-skia")
-(define version "0.8")
-(define set "8")
+(define version "0.11")
+(define set "9")
 
 ;; spec: as Racket names it, for #:platform and install-platform. rust: cargo's target, or #f for no AccessKit; glibc: the
 ;; oldest that will do, or #f; cc: zig's target or the arguments of a Mac's cc; skia: cargo's target.
