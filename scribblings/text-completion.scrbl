@@ -23,7 +23,8 @@ immutable value.
 
 While the list is open the keyboard focus and the input method stay with the text. Up, Down, Page Up and Page Down move
 in the list, Return and Tab put the chosen entry into the text, and Escape closes the list; every other key is the
-text's, and typing on asks again. A click on an entry accepts it. Moving the caret, an edit by the program and losing the
+text's, and typing on asks again. Until the new answer is there the list is the one from before: Return and Tab then accept
+an entry only when its text goes on from what is typed, and otherwise do what they do with no list. A click on an entry accepts it. Moving the caret, an edit by the program and losing the
 focus close the list. Accepting replaces the text from the completions' @racket[_from] to the caret in one edit, which
 Undo takes back in one step. A screen reader is told that the list is open and follows the chosen entry.
 

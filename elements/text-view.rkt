@@ -1146,13 +1146,22 @@
     (close-completions! el)
     (dispatch! el (view-replace (context el) (choice-text (list-ref (completions-choices v) i))
                                 #:from (min (completions-from v) to) #:to to #:event 'complete))))
+;; Whether the choice may go in for what is typed. While a question is out the list is of an earlier text: a choice that does not go on
+;; from the word as it is now would take away what the person typed since.
+(define (goes-on? el c i)
+  (define v (completer-shown c))
+  (define to (view-selection-to (view el)))
+  (or (eq? (completer-cancel c) void)
+      (let ([typed (rope-ref-string (editor-state-text (text-view-document el)) (min (completions-from v) to) to)]
+            [text (choice-text (list-ref (completions-choices v) i))])
+        (and (string-prefix? text typed) (not (string=? text typed))))))
 ;; What a key does while the list is open: #t when it was the list's.
 (define (completion-key! el e)
   (define c (open-completions el))
   (and c (null? (key-event-mods e))
        (case (key-event-key e)
          [(up down page-up page-down) (fire! (completer-list c) e) #t]
-         [(enter tab) (define i (signal-peek (completer-chosen c))) (and i (begin (accept-completion! el i) #t))]
+         [(enter tab) (define i (signal-peek (completer-chosen c))) (and i (goes-on? el c i) (begin (accept-completion! el i) #t))]
          [else #f])))
 ;; After an edit of this view's: typing a word asks, and so does deleting while the list is open; any other edit closes it.
 (define (completions-after-edit! el tr)
