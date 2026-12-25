@@ -7,7 +7,7 @@
 (define (make-root el #:width [w 400] #:height [h 300] #:scale [scale 1] #:theme [theme #f]
                    #:request-frame [request void] #:clock [clock current-inexact-milliseconds])
   (check-free! 'make-root el)
-  (define r (root el (make-weak-hasheq) '() (hasheq) (hasheq) '() #f 0 w h scale theme request '() '() #f #f #f #f (hasheqv) #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t #f clock #f #f (hasheq) #f '() '() '() #f #f #f '() '() #f '()))
+  (define r (root el (make-weak-hasheq) '() (hasheq) (hasheq) '() #f 0 w h scale theme request '() '() #f #f #f #f (hasheqv) #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t #f clock #f #f (hasheq) #f '() '() '() #f #f #f '() '() #f #f #f '()))
   (set-root-host! r
     (tree-host
      (lambda (el kinds) (note! r el kinds))

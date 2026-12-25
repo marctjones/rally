@@ -21,7 +21,8 @@
   (unless (eq? el (root-focus r))
     (define old (root-focus r))
     (set-root-focus! r el)
-    (root-accessibility-changed! r)
+    (set-root-accessibility-dirty?! r #t)      ; the two elements are marked as their states change
+    ((root-request r))
     (when old (remove-state! old 'focused) (remove-state! old 'focus-visible) (route! r old (make-focus-event 'blur)))
     (when el
       (for ([a (in-list (element-ancestors el))] #:when (property a 'roving))
@@ -66,6 +67,7 @@
   (set-element-host! el (root-host r))
   (set-root-overlays! r (cons (overlay el anchor placement kind on-dismiss (root-focus r) from pass-through (current-owner))
                               (root-overlays r)))
+  (mark-opener! r from)
   (invalidate-subtree! el '(measure paint style accessibility))
   (set-root-layout?! r #t)
   (set-hover! r #f)
@@ -77,6 +79,7 @@
   (when o
     (leave-surface! r el)
     (set-root-overlays! r (remq o (root-overlays r)))
+    (mark-opener! r (overlay-from o))
     (note-damage! r el)
     (hash-remove! (element-data el) 'effect)      ; opened again, it arrives again
     ;; a press inside the popup ends with it; one elsewhere (a thumb held while a tooltip goes) goes on
@@ -88,6 +91,10 @@
     (when (let ([f (root-focus r)]) (if f (within? f el) ((of-kind? 'modal) o)))
       (root-focus! r (still-in r (overlay-return-focus o))))
     ((root-request r))))
+;; What opened an overlay may say that it is open: the element it opens for, the one that is in, and the field that keeps the
+;; focus while its suggestions show.
+(define (mark-opener! r from)
+  (for ([el (in-list (list from (and from (element-parent from)) (root-focus r)))] #:when el) (mark-accessibility! r el)))
 ;; Closes one that the person, or the host, is done with, and tells whoever opened it.
 (define (dismiss! r o)
   (root-close-overlay! r (overlay-element o))

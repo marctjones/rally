@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What an inspector says of an element, a frame or an event, as data (layer 3; rally #15): inspector.rkt shows it.
 ;;
-;;   (element-title el)              "button “Save”": its type, and its name or its text
+;;   (element-title el)              "button “Save”": the control it is, or its type, and its name or its text
 ;;   (element-at root x y)           the deepest element that shows there, popups first, whether it takes the pointer or not
 ;;   (property-facts el)             a fact for each property, those that are not the default's first
 ;;   (layout-facts el)  (accessibility-facts el)
@@ -36,7 +36,7 @@
   (define said (or (own 'name) (own 'text) (semantics-name (element-semantics el))))
   (define short (and said (let ([s (car (string-split said "\n" #:trim? #f))]) (if (> (string-length s) 40) (string-append (substring s 0 39) "\u2026") s))))
   (define key (element-key el))
-  (string-append (symbol->string (element-type-name type))
+  (string-append (symbol->string (or (element-control el) (element-type-name type)))
                  (if short (format " \u201c~a\u201d" short) "")
                  (if key (format " ~a" (if (symbol? key) key (brief key))) "")))
 

@@ -4,7 +4,7 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.15, beta.** The API is not stable: names and behaviour may change from one version to the next.
+**Version 0.17, beta.** The API is not stable: names and behaviour may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 
@@ -47,7 +47,8 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 (wait-for-windows)
 ```
 
-`rally` is for an application. There are nine more modules for particular work: `rally/editor` (editing text),
+`rally` is for an application. There are ten more modules for particular work: `rally/dev` (changing a program while it runs, and the inspector),
+`rally/editor` (editing text),
 `rally/text` (texts, changes and undo in a program with no window),
 `rally/draw` (what a canvas paints), `rally/element` (a new kind of element), `rally/test` (tests without a window),
 `rally/description` (an interface sent as data) with `rally/describe` (its constructors alone), and `rally/door` with `rally/door-client` (a script or a model in

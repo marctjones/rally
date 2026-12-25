@@ -104,14 +104,15 @@
      (define i (invocation kind name owner element))
      (define c (and (eq? (interface-thread) (current-thread))
                     (call i (current-thread) innermost (or held? (if innermost (call-breaks? innermost) (break-enabled))) #f #f)))
-     (define (run) (run-as owner thunk))
-     (define (ask) ((current-invoker) (if c (lambda () (in-call c run)) run) default i))
-     (define (ask-as-program) (if (current-owner) (run-as #f ask) (ask)))
-     (if c
-         ;; one that was ended answers its default, also where the invoker lets the break out
+     (define use (current-invoker))
+     (define (run) (if c (in-call c owner thunk) (run-as owner thunk)))
+     (define (ask) (if (current-owner) (run-as #f (lambda () (use run default i))) (use run default i)))
+     ;; one that was ended answers its default, also where the invoker lets the break out, which Rally's own does not: it is spared the
+     ;; handler, since this runs for every change that a frame shows
+     (if (and c (not (eq? use guarded-invoker)))
          (with-handlers ([(lambda (e) (and (exn:break? e) (call-ended? c))) (lambda (_) default)])
-           (ask-as-program))
-         (ask-as-program))]))
+           (ask))
+         (ask))]))
 
 ;; ---- calls that can be ended -----------------------------------------------------------------------------------------
 
@@ -122,10 +123,10 @@
 (define held? #f)         ; whether the loop holds breaks back
 (define (innermost-call) innermost)
 
-(define (in-call c thunk)
+(define (in-call c owner thunk)
   (dynamic-wind
    (lambda () (set! innermost c))
-   (lambda () (if (call-breaks? c) (parameterize-break #t (thunk)) (thunk)))
+   (lambda () (if (and (call-breaks? c) (not (break-enabled))) (parameterize-break #t (run-as owner thunk)) (run-as owner thunk)))
    (lambda ()
      (define outer (call-outer c))
      (set! innermost outer)
@@ -149,6 +150,8 @@
 (define (call-in-turn hold? thunk)
   (define waiting innermost)
   (define was-held? held?)
+  (if (or waiting was-held? hold?) (in-turn hold? thunk waiting was-held?) (thunk)))     ; nothing to change, as in a test's turn
+(define (in-turn hold? thunk waiting was-held?)
   (dynamic-wind
    (lambda () (set! innermost #f) (set! held? (and hold? #t)))
    (lambda () (if hold? (parameterize-break #f (thunk)) (thunk)))

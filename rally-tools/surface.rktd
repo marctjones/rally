@@ -19,6 +19,7 @@
   (rally/test "rally/test.rkt" "tests: the headless host, handles by role and name, the accessibility tree")
   (rally/description "rally/description.rkt" "an interface sent as data, and the views that show it")
   (rally/describe "rally/describe.rkt" "a place or a module that only describes a view: rally/description's constructors, loaded without an element or the drawing library")
+  (rally/dev "rally/dev.rkt" "a program that is being written: its code changed while it runs, and the inspector")
   (rally/door "rally/door.rkt" "a program that lets scripts and models read its windows and act in them")
   (rally/door-client "rally/door-client.rkt" "a script outside the program: it finds a door, reads the windows and acts in them"))
 
@@ -39,7 +40,7 @@
     text-table-column-count text-table-column-widths text-table-from text-table-properties text-table-row-break text-table-row-cells
     text-table-row-from text-table-row-index text-table-row-properties text-table-row-to text-table-row? text-table-rows text-table-to text-table?))
   ("rally/live.rkt"
-   ((rally may-change)
+   ((rally/dev may-change)
     run-live))
   ("rally/private/base/cursor.rkt"
    ((rally/element settled)
@@ -47,7 +48,7 @@
   ("rally/private/base/door-link.rkt"
    ((rally/door-client may-change)
     door-act! door-address-file door-address-name door-address-pid door-address-port door-address? door-addresses door-connect door-connection?
-    door-directory door-disconnect! door-find door-find-all door-request door-text door-tree door-windows exn:fail:door exn:fail:door-code
+    door-directory door-disconnect! door-find door-find-all door-request door-text door-tree door-wait door-watch! door-windows exn:fail:door exn:fail:door-code
     exn:fail:door?))
   ("rally/private/base/geom.rkt"
    ((rally/draw rally/element settled)
@@ -343,7 +344,7 @@
    ((rally/editor rally/element may-change)
     text-view-type))
   ("rally/private/entry/inspector.rkt"
-   ((rally may-change)
+   ((rally/dev may-change)
     current-source-opener open-inspector))
   ("rally/private/entry/reach.rkt"   ; what leads out of an element, and stops at the edge of a view from other code (#411)
    ((rally rally/element rally/test settled)
@@ -383,7 +384,9 @@
     accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content
     accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text
     accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree
-    accessibility-tree* element-semantics set-element-text-range! vnode vnode?))
+    accessibility-tree* element-semantics set-element-text-range! vnode vnode?)
+   ((rally/element rally/test may-change)     ; which control a node is (#462): new
+    accessibility-node-control))
   ("rally/private/mechanisms/arriving.rkt"   ; rows that are still being fetched (#153): new
    ((rally may-change)
     arriving-items arriving-items-state arriving-items? fetch-while-attached! items-fetch! items-fetch-stop!))
@@ -488,7 +491,7 @@
    ((rally/element may-change)
     motion-phase motion-value moving-look))
   ("rally/private/runtime/reload.rkt"
-   ((rally may-change)
+   ((rally/dev may-change)
     current-live-redefinition? define-once element-sources live-require rally-reload! reloadable reloaded reloaded-files reloaded-problems
     reloaded-types reloaded-views reloaded? view-state))
   ("rally/private/runtime/root.rkt"
@@ -535,7 +538,9 @@
     inputs-children inputs-key inputs-type inputs? properties property-source remove-state! run-callback! same-inputs? set-state!
     set-uncontrolled! takes/c update-element!)
    ((rally/element may-change)
-    element-owner))
+    element-owner)
+   ((rally/element may-change)     ; which control an element is (#462): new
+    element-control))
   ("rally/private/tree/global-keys.rkt"   ; shortcuts that reach the program from others (#361): new
    ((rally may-change)
     remove-global-key! set-global-key!)
@@ -559,7 +564,9 @@
     live/c normalize-actions read-text semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name
     semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs
     semantics-text-source semantics-value semantics? text-content text-content-anchor text-content-caret text-content-length text-content-runs
-    text-content? text-run text-run-bounds text-run-start text-run-text text-run?))
+    text-content? text-run text-run-bounds text-run-start text-run-text text-run?)
+   ((rally/element rally/test may-change)     ; the words of the accessibility tree (#462): new
+    action-name/c role/c state/c))
   ("rally/private/tree/service.rkt"   ; host services as values (#38): for a service's own module
    ((rally may-change)
     host-offers?))

@@ -469,3 +469,17 @@ of a whole transaction (`apply-transaction`) in ms, with the undo history; the m
 
 A step that replaces every character of a stretch one by one still grows with its length, as each character has its own place to go back to: 6,000 of them took
 91 s and take 29.
+
+## A change with a screen reader on, before and after 0.17
+
+`RALLY_HOST=headless racket rally-tools/host-bench.rkt --only layout-one --accessible`: one of 10,000 boxes gets another width, 200 frames, the
+accessibility tree read after each (#399). Linux x86_64 on a cloud machine with 4 cores, 25 December 2026, two runs of each in turn. The machine is slower than
+the Mac of the other tables, where it was about 23 ms before.
+
+| | Frame, median | 95 of 100 within |
+| --- | --- | --- |
+| 0.16 (e50873c) | 78 and 81 ms | 93 and 84 ms |
+| 0.17 | 1.1 and 1.1 ms | 1.3 and 1.3 ms |
+| 0.17 with no reader | 0.9 ms | 1.1 ms |
+
+What the kept tree holds: 210 MB in the process at the end, against 207 MB in 0.16.

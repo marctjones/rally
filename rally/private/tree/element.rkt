@@ -78,13 +78,14 @@
 ;;   element-children  append-child!  remove-child!  element-ancestors  element-root
 ;;   add-state!  remove-state!  has-state?               'hover 'pressed 'focused 'focus-visible 'disabled 'checked ...
 ;;   carry-state!  own-signal!                           the person's state, from an element to the one made in its place
+;;   mark-control!  element-control  control?           what control an element is, where one made it
 ;;   while-attached!                                     threads and subscriptions that live while el is in a root
 ;;   invalidate!                                         flags: 'measure 'arrange 'paint 'accessibility 'style
 ;;
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
 (require racket/list racket/string racket/contract/base (for-syntax racket/base racket/list racket/syntax "../drawing/style-declaration.rkt" "../base/option-names.rkt")
-         "property.rkt" "../base/geom.rkt" "../base/cursor.rkt" (only-in "drag.rkt" drag? drop-target?) (only-in "../drawing/theme.rkt" theme?) (only-in "../drawing/effect.rkt" filter-value?) (only-in "../drawing/paint.rkt" shadow?) "signal.rkt" "owner.rkt" "invoker.rkt" "action.rkt" (only-in "keys.rkt" key-spec/c) "semantics.rkt" "constructor.rkt" "../base/interface-thread.rkt")
+         "property.rkt" "../base/geom.rkt" "../base/cursor.rkt" (only-in "drag.rkt" drag? drop-target?) (only-in "../drawing/theme.rkt" theme?) (only-in "../drawing/effect.rkt" filter-value?) (only-in "../drawing/paint.rkt" shadow?) "signal.rkt" "owner.rkt" "invoker.rkt" "action.rkt" (only-in "keys.rkt" key-spec/c) "semantics.rkt" "constructor.rkt" "../base/interface-thread.rkt" (only-in "../base/accessibility-words.rkt" roles))
 (provide define-element properties define-properties define-constructor (struct-out element-type-struct) base-type element-types run-callback!
          current-live-redefinition? element-type-replaced? refresh-type! set-element-made-hook! carry-state! own-signal!
          element? element-id (rename-out [type-of element-type]) element-key set-element-key! element-parent element-children
@@ -102,6 +103,7 @@
          invalidate! invalidate-subtree! clear-flag! flag?
          element-painted set-element-painted! (struct-out painted) painted-ops mark-repaint! damage!
          element-boundary? set-element-boundary?! element-clips? element-clip-rect set-element-clip-rect! element-damage-bounds element-clip-bounds cut-by-ancestors element-shown?
+         mark-control! element-control control?
          element-focusable? element-visible? element-enabled? element-style-states (struct-out focus-in)
          make-element bind-property! check-bound-values? element-binding set-uncontrolled! fresh-element-id
          size/c takes/c element-constructor-of element-in-flow?
@@ -240,7 +242,7 @@
          [style #f style paint #:contract (or/c #f symbol?)]
          [look-from #f style paint #:contract (or/c #f symbol?)]
          ;; role: the accessibility role, when not its type's
-         [role #f accessibility #:contract (or/c #f symbol?)]
+         [role #f accessibility #:contract (or/c #f role/c)]
          ;; a panel that shows part of its children (a scroll view) clips them to its bounds
          [clip-children? #f paint #:contract boolean?]
          ;; opacity: of the element and all in it, as one picture. shadow: what the element throws on what is behind
@@ -295,6 +297,7 @@
   (hook '#:on-event on-event 2) (hook '#:states states 1) (hook '#:semantics semantics 1)
   (hook '#:min-content min-content 1) (hook '#:edits edits 1) (hook '#:paint-over paint-over 4) (hook '#:outline outline 3) (hook '#:overflow overflow 1) (hook '#:pans pans 1) (hook '#:cursor cursor 3) (hook '#:drag drag 3) (hook '#:drop drop 1) (hook '#:rows rows 1) (hook '#:active-row active-row 1)
   (when (procedure? focusable?) (hook '#:focusable? focusable? 1))
+  (unless (or (not role) (role/c role)) (raise-argument-error name (format "one of ~a for #:role" roles) role))
   (define base base-type)
   (element-type* name source
                  (for/fold ([h (element-type-props base)]) ([p (in-list ps)]) (hash-set h (property-spec-name p) p))
@@ -377,7 +380,9 @@
                  [host #:mutable] owner [data* #:mutable]
                  [context-cache #:mutable] [boundary? #:mutable]
                  ;; #f, or (cons stamp display-list): what its painter drew when it last ran (root.rkt)
-                 [painted #:mutable])
+                 [painted #:mutable]
+                 ;; the controls it is, the outermost first: names (mark-control!)
+                 [controls #:mutable])
   #:property prop:owned (cons (lambda (el) (element-owner el)) (lambda (el) (element-type-name (type-of el))))
   ;; #<button 17 "OK">: its type, its id, and its name or its content when that is text
   #:property prop:custom-write
@@ -472,7 +477,12 @@
 (define (new-element c key)
   (set! next-id (add1 next-id))
   (element next-id c key #f '() '() (hasheq) (hasheq) (seteq*) all-kinds
-           no-size no-bounds #f #f #f (current-owner) #f #f #f #f))
+           no-size no-bounds #f #f #f (current-owner) #f #f #f #f '()))
+;; A control is made of elements, and the one that a person would call the control says so (rally #462): what define-control
+;; makes is marked with its name. One made of another control is both, and its own name comes first.
+(define (mark-control! el name) (set-element-controls! el (cons name (remq name (element-controls el)))))
+(define (element-control el) (let ([names (element-controls el)]) (and (pair? names) (car names))))
+(define (control? v name) (and (element? v) (memq name (element-controls v)) #t))
 (define no-size (size 0 0))
 (define no-bounds (rect 0 0 0 0))
 (define (seteq*) '())

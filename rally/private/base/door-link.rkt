@@ -18,13 +18,17 @@
 ;;   (door-text c window node)          its text now, or #f for a password's
 ;;   (door-act! c window node action [arg])   runs an action the node offers; arg: a string, a number, a boolean, or a pair
 ;;                                      of positions
+;;   (door-watch! c window [on?])       asks to be told when the window changes or closes; on? #f: no longer
+;;   (door-wait c #:timeout seconds)    the next such event, a hash: 'event ("changed" or "closed") and 'window; #f when none came in
+;;                                      that time. Between two calls several changes are one event
 ;;   (door-request c op fields)         one request as the format has it, for what has no function here
 ;;   A window is its number or its hash; a node is its id or its hash.
 (require racket/contract/base racket/list racket/tcp json "door-wire.rkt")
 (define window/c (or/c exact-positive-integer? hash?))
 (define node/c (or/c exact-positive-integer? hash?))
 (define name/c (or/c #f string? regexp?))
-(struct door-connection (in out [next-id #:mutable]))
+;; events: those that came while a reply was waited for, the oldest first
+(struct door-connection (in out [next-id #:mutable] [events #:mutable]))
 (define finder/c   ; it needs door-connection? at once
   (->* (door-connection? window/c) (#:role (or/c #f symbol? string?) #:name name/c #:value (or/c #f string? real? regexp?)
                                     #:states (listof (or/c symbol? string?)))
@@ -48,6 +52,8 @@
   [door-find finder/c]
   [door-find-all finder/c]
   [door-text (-> door-connection? window/c node/c (or/c #f string?))]
+  [door-watch! (->* (door-connection? window/c) (boolean?) void?)]
+  [door-wait (->* (door-connection?) (#:timeout (or/c #f (>=/c 0))) (or/c #f hash?))]
   [door-act! (->* (door-connection? window/c node/c (or/c symbol? string?))
                   ((or/c #f string? real? boolean? (cons/c exact-integer? exact-integer?)))
                   void?)]))
@@ -101,7 +107,7 @@
                      (lambda (e) (fail "no-door" "the program of ~a is gone; its file is still there: ~a"
                                        address (door-address-file address)))])
       (tcp-connect "127.0.0.1" (door-address-port address))))
-  (define c (door-connection in out 1))
+  (define c (door-connection in out 1 '()))
   (with-handlers ([exn:fail? (lambda (e) (door-disconnect! c) (raise e))])
     (door-request c "hello" (hasheq 'version door-version 'token (door-address-token address))))
   c)
@@ -114,14 +120,39 @@
 (define (door-request c op [fields (hasheq)])
   (define id (door-connection-next-id c))
   (set-door-connection-next-id! c (add1 id))
-  (write-message (door-connection-out c) (hash-set* fields 'id id 'op op))
-  (define reply (read-message (door-connection-in c)))
+  (closed-if-lost (lambda () (write-message (door-connection-out c) (hash-set* fields 'id id 'op op))))
+  (define reply
+    (let next ()
+      (define m (hear c))
+      (cond [(event? m) (set-door-connection-events! c (append (door-connection-events c) (list m))) (next)]
+            [else m])))
   (cond
-    [(eof-object? reply) (fail "closed" "the door closed the connection")]
     [(eq? (hash-ref reply 'ok #f) #t) reply]
     [else
      (define e (hash-ref reply 'error (hasheq)))
      (fail (hash-ref e 'code "failed") "~a" (hash-ref e 'message "the door refused"))]))
+
+;; A connection that is lost is a closed one, also when the system says so by an error and not by the end of what there is to read: it
+;; does when the door closes, or its program ends, with something of the client's unread.
+(define (closed-if-lost thunk)
+  (with-handlers ([exn:fail:network? (lambda (e) (fail "closed" "the connection to the door is lost: ~a" (exn-message e)))])
+    (thunk)))
+(define (event? m) (hash-has-key? m 'event))
+(define (hear c)
+  (define m (closed-if-lost (lambda () (read-message (door-connection-in c)))))
+  (when (eof-object? m) (fail "closed" "the door closed the connection"))
+  m)
+
+(define (door-watch! c window [on? #t])
+  (door-request c "watch" (hash-set (window-fields window) 'on on?))
+  (void))
+;; Nothing but events comes when no request is out.
+(define (door-wait c #:timeout [seconds #f])
+  (define waiting (door-connection-events c))
+  (cond
+    [(pair? waiting) (set-door-connection-events! c (cdr waiting)) (car waiting)]
+    [(sync/timeout seconds (door-connection-in c)) (hear c)]
+    [else #f]))
 
 (define (number-of v key) (if (hash? v) (hash-ref v key) v))
 (define (window-fields window) (hasheq 'window (number-of window 'window)))

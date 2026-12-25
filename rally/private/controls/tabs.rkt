@@ -51,6 +51,7 @@
                                    #:label (lambda (i) (tab-label (list-ref entries i)))
                                    #:icon (lambda (i) (tab-icon (list-ref entries i))))
              #:role 'tab-list #:style 'tab-list #:name (hash-ref opts '#:name #f) #:selected current #:on-select choose!))
+    (mark-control! strip 'tabs)      ; the panel around it means nothing of its own
     (define page
       (signal-view current #:keep? #t #:grow 1
            (lambda (i)
@@ -62,7 +63,7 @@
     el))
 
 (define (tabs-part el i) (vector-ref (hash-ref (element-data el) 'tabs) i))
-(define (tabs? v) (and (stack? v) (eq? (property v 'style) 'tabs)))
+(define (tabs? v) (control? v 'tabs))
 ;; The strip, which has the focus; the chosen index; the page shown.
 (define (tabs-strip el) (tabs-part el 0))
 (define (tabs-selected el) (signal-ref (tabs-part el 2)))

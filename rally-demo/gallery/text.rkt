@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of the text view, and of what assistive technology is told.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../rally/main.rkt" "../../rally/editor.rkt" (only-in "../../rally/test.rkt" accessibility-node-action-names accessibility-node-actions accessibility-node-children accessibility-node-id accessibility-node-name accessibility-node-role accessibility-node-states accessibility-node-value accessibility-node? accessibility-nodes headless-frame! headless-key! root-focus!) "../../rally/element.rkt")
+         "page.rkt" "../../rally/main.rkt" "../../rally/editor.rkt" (only-in "../../rally/test.rkt" accessibility-node-control accessibility-node-action-names accessibility-node-actions accessibility-node-children accessibility-node-id accessibility-node-name accessibility-node-role accessibility-node-states accessibility-node-value accessibility-node? accessibility-nodes headless-frame! headless-key! root-focus!) "../../rally/element.rkt")
 (provide (contract-out [text-pages (listof page?)]))
 
 ;; ---- the text view ----------------------------------------------------------------------------------
@@ -133,7 +133,8 @@
                      #:expanded (signal-map (lambda (ns) (for/hash ([id (in-list (all-ids ns))]) (values id #t))) nodes)
                      #:label node-text
                      #:on-select (lambda (n) (signal-set! chosen (and n (if (accessibility-node? n) (accessibility-node-id n) n)))))
-               (column #:gap 4 #:min-height 84
+               (column #:gap 4 #:min-height 104
+                       (text (line (lambda (n) (format "Made as: ~a" (or (accessibility-node-control n) "a row")))) #:key 'control)
                        (text (line (lambda (n) (format "States: ~a" (listing (accessibility-node-states n))))) #:key 'states)
                        (text (line (lambda (n) (format "Can be asked to: ~a" (listing (accessibility-node-action-names n))))) #:key 'actions)
                        (row (button "Press it, as a screen reader does" #:key 'press #:enabled? pressable?
@@ -168,6 +169,11 @@
                     (expect (cadr expected) (and (node-named x (car expected) (cadr expected)) #t) #t))
                   (click! hl (part el 'subscribe))
                   (expect "checked" (and (memq 'checked (accessibility-node-states (node-named x 'checkbox "Subscribe"))) #t) #t)))
+         (check "a control says which one it is, beside its role"
+                (lambda (hl el)
+                  (define x (part el 'example))
+                  (expect "the choice" (accessibility-node-control (node-named x 'combo-box "How often")) 'choice)
+                  (expect "the button" (accessibility-node-control (node-named x 'button "Save")) 'button)))
          (check "asked to press, a control does what a click does"
                 (lambda (hl el)
                   (define save (node-named (part el 'example) 'button "Save"))

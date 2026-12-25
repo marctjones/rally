@@ -57,14 +57,13 @@
   (define shown (canvas (lambda (g w h look) (draw g w h look (look-over look (element-look el 'mark #:draws shown)) el shown)) #:aspect aspect #:look-from 'box))
   (define el (pass button #:style style #:min-width 0 #:role style #:toggle? #t #:center? #f shown label))
   el)
-(define ((styled? style) v) (and (button? v) (eq? (property v 'style) style)))
 
 (define-control checkbox button-type '()
   (lambda (opts pass content)
     (toggle pass 'checkbox
             (lambda (g w h look mark el shown) (draw-check-mark! g w h look #:mark mark #:checked? (property el 'checked?)))
             content)))
-(define checkbox? (styled? 'checkbox))
+(define (checkbox? v) (control? v 'checkbox))
 
 ;; ---- switch ---------------------------------------------------------------------------------------
 
@@ -83,7 +82,7 @@
               (draw-switch-mark! g w h look #:mark mark
                                 #:on (motion-value el 'position (if (property el 'checked?) 1 0) #:part 'box #:draws shown)
                                 #:from-end? (eq? (property el 'direction) 'rtl))) content)))
-(define switch? (styled? 'switch))
+(define (switch? v) (control? v 'switch))
 
 ;; ---- radio buttons --------------------------------------------------------------------------------
 
@@ -119,5 +118,5 @@
     (hash-set! (element-data el) 'radio-selection current)
     (unless (signal? given) (own-signal! el 'selection current))
     el))
-(define (radio-group? v) (and (element? v) (hash-ref (element-data v) 'radio-selection #f) #t))
+(define (radio-group? v) (control? v 'radio-group))
 (define (radio-group-selection g) (signal-ref (hash-ref (element-data g) 'radio-selection)))

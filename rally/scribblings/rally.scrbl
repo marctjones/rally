@@ -4,7 +4,7 @@
                      (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer)
                      ;; the public modules, in this order: a name that several give is linked by the last, which
                      ;; is the one its entry declares first
-                     rally rally/editor rally/text rally/draw rally/element rally/test rally/description rally/door rally/door-client
+                     rally rally/dev rally/editor rally/text rally/draw rally/element rally/test rally/description rally/door rally/door-client
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! register-font-file! inter-files)
@@ -80,9 +80,9 @@
 Rally draws a retained tree of elements, in windows of its own on macOS, Linux and Windows. An application builds its interface once, from functions; the
 interface changes because the @tech{signals} it reads change. Rally requires nothing of Rackmac.
 
-A program requires one or more of ten modules, and never a file of Rally's by path: @racketmodname[rally] for an application,
+A program requires one or more of eleven modules, and never a file of Rally's by path: @racketmodname[rally] for an application,
 @racketmodname[rally/editor] for one that edits text, @racketmodname[rally/text] for one that works on texts without a window, @racketmodname[rally/draw] for what a canvas paints,
-@racketmodname[rally/element] to make a new kind of element, @racketmodname[rally/test] for tests,
+@racketmodname[rally/dev] while a program is being written, @racketmodname[rally/element] to make a new kind of element, @racketmodname[rally/test] for tests,
 @racketmodname[rally/description] for an interface sent as data, @racketmodname[rally/describe] for a place that only makes one, and @racketmodname[rally/door] with
 @racketmodname[rally/door-client] for a script or a model that reads the windows and acts in them. The reference has a section
 for each, and a name's entry is in the section of the module that provides it. A name marked as one that may still change is
@@ -2707,8 +2707,13 @@ code, and its view stays as it was last. Take the view out of the window, or put
 use this to start what has none.}
 @defproc[(current-owner) (or/c #f owner?)]{Whose code is running: @racket[#f] for the program's own.}
 
-@subsection[#:tag "live"]{Changing a running program}
-@declare-exporting[rally]
+@subsection[#:tag "live"]{Changing a running program: @racketidfont{rally/dev}}
+@defmodule[rally/dev]
+
+What a program's author uses while the program is being written: its code changed while it runs, and the inspector.
+@racketmodname[rally] has none of it, and a program that does not require this module does not load it. A program with a
+@racket[reloadable] in it requires this module also when it is finished.
+
 
 While you write an application, run it with
 
@@ -2739,7 +2744,7 @@ start the application again.}]
 An application that is started as usual has none of this, and pays nothing for it.
 
 @subsection{Views and state that can be reloaded}
-@declare-exporting[rally]
+@declare-exporting[rally/dev]
 @margin-note{May still change before the first stable release: @racket[reloadable], @racket[view-state], @racket[define-once].}
 
 @defform[(reloadable id body ...+)]{What @racket[body] makes, an element or an element's inputs, in a place of its own.
@@ -2762,7 +2767,7 @@ same place. A signal needs none of this when it is defined with @racket[(define 
 module is loaded again, until this definition is edited. For a cache or a connection, say.}
 
 @subsection{Loading and reloading}
-@declare-exporting[rally]
+@declare-exporting[rally/dev]
 @margin-note{Everything here may still change before the first stable release.}
 
 These are what @exec{rally/live} is made of, for a program that reloads parts of itself, such as its extensions.
@@ -2808,7 +2813,7 @@ Empty for an element that code outside of @racket[live-require]'s directories ma
 (delete-directory/files dir)]
 
 @subsection{Running an application so}
-@declare-exporting[rally]
+@declare-exporting[rally/dev]
 @margin-note{May still change before the first stable release: @racket[run-live].}
 
 @defproc[(run-live [path path-string?] [#:under dirs (listof path-string?) (list (code:comment "path's directory"))]
@@ -2818,7 +2823,7 @@ included, with @racket[arguments] as its command line, and calls @racket[rally-r
 Returns when the @racketid[main] submodule does.}
 
 @subsection[#:tag "inspector"]{Looking inside a window}
-@declare-exporting[rally]
+@declare-exporting[rally/dev]
 @margin-note{May still change before the first stable release: @racket[open-inspector], @racket[current-source-opener].}
 
 The inspector is a second window that shows what a window of your program is made of. In a program run with
@@ -3947,7 +3952,7 @@ A list of properties, for @racket[#:properties]. The affects say what a change c
   #:content 'value
   #:intrinsic (lambda (el) (size 100 8))
   #:paint (lambda (el g w h) (fill-rect! g "seagreen" 0 0 (* w (property el 'value)) h))
-  #:semantics (lambda (el) (semantics #:role 'meter #:value (property el 'value))))
+  #:semantics (lambda (el) (semantics #:role 'progress #:value (property el 'value))))
 (define level (signal 1/4))
 (define m (meter #:value level #:name "Disk"))
 (define h (make-headless m #:theme light-theme))
@@ -3979,13 +3984,15 @@ is in.}
               @defproc[(element-key [el element?]) any/c]
               @defproc[(element-data [el element?]) hash?]
               @defproc[(element-owner [el element?]) (or/c #f owner?)]
+              @defproc[(element-control [el element?]) (or/c #f symbol?)]
               @defproc[(element-visible? [el element?]) boolean?]
               @defproc[(element-enabled? [el element?]) boolean?]
               @defproc[(element-focusable? [el element?]) any/c])]{@racket[element-data] is a mutable
 hash for the element's own state, made when it is first asked for. @racket[element-owner] is the @tech{owner} whose code made it, or
-@racket[#f] for the program.}
+@racket[#f] for the program. @racket[element-control] is the name of the control that it was made as, such as @racket['tabs], whatever it is composed of and
+whatever its style, or @racket[#f] when no control made it.}
 
-@margin-note{May still change before the first stable release: @racket[element-owner].}
+@margin-note{May still change before the first stable release: @racket[element-owner], @racket[element-control].}
 
 @deftogether[(@defproc[(element-parent [el element?]) (or/c #f element?)]
               @defproc[(element-children [el element?]) (listof element?)]
@@ -4125,8 +4132,8 @@ child is inputs or an element. Two children with one @racket[#:key] are an error
 @deftech{Semantics} say what an element is, apart from how it looks. Assistive technology, Copy, Find
 and tests all read the same value.
 
-@defproc[(semantics [#:role role symbol?] [#:name name (or/c #f string?) #f]
-                    [#:value value (or/c #f string? real?) #f] [#:states states (listof symbol?) '()]
+@defproc[(semantics [#:role role role/c] [#:name name (or/c #f string?) #f]
+                    [#:value value (or/c #f string? real?) #f] [#:states states (listof state/c) '()]
                     [#:actions actions semantic-actions/c (hasheq)] [#:presents presents any/c #f]
                     [#:text text semantic-text/c #f] [#:relations relations hash? (hasheq)]
                     [#:live live live/c #f] [#:text-runs text-runs (or/c #f (-> text-content?)) #f]
@@ -4137,10 +4144,11 @@ and tests all read the same value.
       @racket['collapsed]. @racket['has-popup] says that activating the element opens a menu: a submenu's row, a
       menu button, a menu bar's title. With it, @racket['expanded] says the menu is open now and
       @racket['collapsed] that it is not.}
-@item{@racket[role] is a name from AccessKit's vocabulary. Without a @racket[name], Rally uses the
+@item{@racket[role] is one of a list: @racket[role/c]. Without a @racket[name], Rally uses the
       element's @racket[#:name], what labels it, or its text.}
-@item{@racket[actions] is a hash from a name such as @racket['press] to a procedure of one argument,
-      or a list of @tech{actions}.}
+@item{@racket[actions] is a hash from an @racket[action-name/c], such as @racket['press], to a procedure of one argument, or a
+      list of @tech{actions}, which may have ids of the program's own. No screen reader is told of those; a script at a
+      @tech{door} can run them.}
 @item{@racket[presents] is the value the element stands for. Rally carries it and never looks at it.}
 @item{@racket[text] may be a thunk; it runs only when something asks for the text.}
 @item{@racket[relations] maps @racket['labelled-by], @racket['described-by], @racket['controls],
@@ -4174,6 +4182,27 @@ element's own with a @racket[text-range].}
 @deftogether[(@defthing[semantic-actions/c flat-contract?]
               @defthing[semantic-text/c flat-contract?] @defthing[live/c flat-contract?])]{
 @racket[live/c] is @racket[#f], @racket['polite] or @racket['assertive].}
+@margin-note{May still change before the first stable release: @racket[role/c], @racket[state/c], @racket[action-name/c].}
+@deftogether[(@defthing[role/c flat-contract?] @defthing[state/c flat-contract?] @defthing[action-name/c flat-contract?])]{The words that the tree may use. Each is
+in one list, and what a window tells macOS, AccessKit and a door is made from it, so a word outside it is an error where it is written.
+
+Roles: @racket['window], @racket['group], @racket['generic-container], @racket['form], @racket['dialog], @racket['tooltip],
+@racket['scroll-area], @racket['toolbar], @racket['separator], @racket['splitter], @racket['label], @racket['link],
+@racket['image], @racket['progress], @racket['slider], @racket['button], @racket['toggle-button], @racket['checkbox],
+@racket['switch], @racket['radio-group], @racket['radio-button], @racket['combo-box], @racket['editable-combo-box],
+@racket['text-input], @racket['spin-button], @racket['list], @racket['list-item], @racket['list-box],
+@racket['list-box-option], @racket['tree], @racket['tree-item], @racket['tab-list], @racket['tab], @racket['tab-panel],
+@racket['menu-bar], @racket['menu], @racket['menu-item], @racket['menu-item-checkbox], @racket['grid], @racket['row],
+@racket['cell], @racket['column-header], @racket['row-header].
+
+States: @racket['focused], @racket['pressed], @racket['disabled], @racket['busy], @racket['invalid], @racket['checked],
+@racket['checkbox-role], @racket['selected], @racket['multiselectable], @racket['expanded], @racket['collapsed],
+@racket['has-popup], @racket['read-only], @racket['multiline], @racket['protected], @racket['horizontal],
+@racket['vertical], @racket['sorted-ascending], @racket['sorted-descending].
+
+Actions: @racket['press], @racket['toggle], @racket['focus], @racket['select], @racket['expand], @racket['collapse],
+@racket['show-menu], @racket['close], @racket['submit], @racket['increment], @racket['decrement], @racket['set-value],
+@racket['set-selection], @racket['replace-selection].}
 @defproc[(normalize-actions [actions semantic-actions/c]) hash?]{As a hash from name to procedure.}
 @defproc[(read-text [text semantic-text/c]) (or/c #f string?)]{The text, running a thunk.}
 
@@ -4185,8 +4214,8 @@ element's own with a @racket[text-range].}
 @deftogether[(@defproc[(accessibility-tree [el element?]) list?]
               @defproc[(accessibility-tree* [el element?]) list?])]{The tree as lists, for tests: role,
 name, value, states and children; and with actions and extras.}
-@defproc[(vnode [key any/c] [role symbol?] [name (or/c #f string?)]
-                [#:value value (or/c #f string? real?) #f] [#:states states (listof symbol?) '()]
+@defproc[(vnode [key any/c] [role role/c] [name (or/c #f string?)]
+                [#:value value (or/c #f string? real?) #f] [#:states states (listof state/c) '()]
                 [#:bounds bounds rect? (rect 0 0 0 0)] [#:actions actions semantic-actions/c (hasheq)]
                 [#:presents presents any/c #f] [#:text text semantic-text/c #f]
                 [#:level level (or/c #f exact-nonnegative-integer?) #f]
@@ -4201,7 +4230,9 @@ name, value, states and children; and with actions and extras.}
                 [#:live live live/c #f]
                 [#:children children (listof vnode?) '()]
                 [#:element element (or/c #f element?) #f]) vnode?]{A row that is not an element, for a
-@racket[#:rows] hook. @racket[text-range] is for something shown in a text that is not in it: the range it stands for.
+@racket[#:rows] hook. When a row's meaning changes for a reason that is not the element's own, call @racket[invalidate!] on the element with
+@racket['accessibility]: what is told is read again only where something was invalidated. The same is true of a @racket[#:semantics].
+@racket[text-range] is for something shown in a text that is not in it: the range it stands for.
 @racket[live] is as an element's @racket[#:live]: its changes are spoken.
 @racket[row-span] and @racket[column-span] say how many rows and columns a merged cell of a grid covers. They are in
 the tree and are sent to AccessKit on Windows and Linux, whose adapters do not pass them on
@@ -4216,8 +4247,11 @@ extra property @racket[text-range].}
 @defstruct*[accessibility-node ([id exact-positive-integer?] [role symbol?] [name (or/c #f string?)]
                                 [value any/c] [states (listof symbol?)] [bounds rect?] [actions any/c]
                                 [extras (listof pair?)] [children list?] [relations hash?] [live live/c]
-                                [presents any/c] [text semantic-text/c] [content any/c] [text-bounds any/c])]{
-An element or a row as a host's adapter reads it.}
+                                [presents any/c] [text semantic-text/c] [content any/c] [text-bounds any/c]
+                                [control (or/c #f symbol?)])]{
+An element or a row as a host's adapter reads it. @racket[control] is what the program made: the control's name, such as @racket['tabs] or
+@racket['checkbox], or the element type's where it is no control; @racket[#f] for a row.}
+@margin-note{May still change before the first stable release: @racket[accessibility-node-control].}
 @deftogether[(@defproc[(accessibility-root [el element?]) accessibility-node?]
               @defproc[(accessibility-nodes [el element?]) (listof accessibility-node?)]
               @defproc[(accessibility-node-ids [el element?]) (listof exact-positive-integer?)]

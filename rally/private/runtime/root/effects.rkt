@@ -131,6 +131,9 @@
     (unless (and (equal? (effect-offset was) (effect-offset now)) (equal? (effect-filters was) (effect-filters now))) (note-effects! r el))
     (if (equal? now no-effect) (hash-remove! (root-effects r) el) (hash-set! (root-effects r) el now))
     (set-root-reshaped! r (if (reshapes? now) (hash-set (root-reshaped r) el #t) (hash-remove (root-reshaped r) el)))
+    ;; where all that is in it shows; assistive technology is told once it is there, and not of each step
+    (unless (equal? (effect-filters was) (effect-filters now)) (mark-accessibility! r el 'subtree))
+    (when (and (not (effect-moving? now)) (or (effect-moving? was) (reshapes? was) (reshapes? now))) (set-root-accessibility-dirty?! r #t))
     (unless (equal? (effect-under was) (effect-under now)) (note-under! r el (effect-under now)))
     (unless (effect-moving? now) (when (element-datum el 'layer #f) (hash-remove! (element-data el) 'layer)))
     (damage-cover!)

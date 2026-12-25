@@ -33,4 +33,4 @@
           #:tooltip (and label (not caption) label)
           (image name #:look-from 'parent)
           (and caption (text caption #:look-from 'parent)))))
-(define (icon-button? v) (and (button? v) (eq? (property v 'style) 'icon-button)))
+(define (icon-button? v) (control? v 'icon-button))

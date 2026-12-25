@@ -2,9 +2,9 @@
 ;; Accessibility sessions (layer 3; design §9): the seam a platform bridge attaches to. A bridge
 ;; (AccessKit for VoiceOver, NVDA and Orca, after the MVP) is an adapter: a procedure that takes
 ;; tree updates. Attaching one sends the whole accessibility tree; after each frame in which anything the
-;; tree shows may have changed, the session diffs the new tree against the last one and sends only
+;; tree shows may have changed, the session has the window's kept tree (kept-tree.rkt) brought up to date and sends only
 ;; the nodes that changed, the ids that went away, and the focus. That is AccessKit's TreeUpdate
-;; shape, so the bridge is a translation, and controls never know a bridge exists.
+;; shape, so the bridge is a translation, and controls never know a bridge exists. A window can have several sessions.
 ;;
 ;;   (attach-accessibility! r adapter #:start? [#t]) -> session      adapter: (accessibility-update -> any)
 ;;   (accessibility-session-start! s)   the whole tree now, if it was attached with #:start? #f and not started since. Till
@@ -13,19 +13,16 @@
 ;;   (accessibility-action! s id action [arg]) -> #t when the node supports it, else #f
 ;;       runs it as input would: a press fires the click, 'focus moves the focus
 ;;   (accessibility-session-node s id)  the node as last sent, or #f
-;;   (window-node r)   the whole tree now, open overlays included: what a session sends first, and what
-;;       rally/test finds in
+;;   (window-node r)   kept-tree.rkt's: the whole tree, made now, which rally/test finds in
 ;;
 ;;   accessibility-update: nodes (flat accessibility-nodes whose children are ids and whose actions are
-;;   names; content is the text-content itself; text and presents are left out, since a thunk or an
-;;   opaque value says nothing about whether the node changed), removed (ids), focus (an id or #f),
+;;   names, as kept-tree.rkt has them), removed (ids), focus (an id or #f),
 ;;   root (the window node's id), announcements (what live nodes' changes say: (cons 'polite text)
 ;;   or (cons 'assertive text), for a platform that speaks them itself), live (id -> the node as it was
 ;;   built, or #f: its whole text and its text-bounds can be read from it, for a platform that is asked
 ;;   for more than the update says; good until the next update, and the newest tree's even when no
-;;   update was sent for it). The window node is the root
-;;   element's node with the open overlays (menus, tooltips) after its own children.
-(require racket/contract/base racket/list "../tree/element.rkt" "../mechanisms/accessibility.rkt" "root.rkt")
+;;   update was sent for it).
+(require racket/contract/base racket/list "../tree/element.rkt" "../mechanisms/accessibility.rkt" "kept-tree.rkt" "root.rkt")
 (define id/c exact-positive-integer?)
 (provide
  (contract-out
@@ -42,94 +39,60 @@
      [live (-> id/c (or/c #f accessibility-node?))])]))
 
 (struct accessibility-update (nodes removed focus root announcements live) #:transparent)
-(struct accessibility-session (root adapter [hook #:mutable] [last #:mutable] [focus #:mutable] [live #:mutable] [started? #:mutable]))
-
-;; The window's tree: the root element's node with the overlays' nodes after its children; under a modal overlay, only its
-;; nodes and those of what is above it.
-(define (window-node r)
-  (define n (accessibility-root (root-element r)))
-  (define overlays (reverse (root-overlays r)))
-  (define modal (root-modal r))
-  (struct-copy accessibility-node n
-               [children (append (if modal '() (accessibility-node-children n))
-                                 (append-map accessibility-nodes (if modal (memq modal overlays) overlays)))]))
-
-;; id -> node with children as ids, without what does not compare; and id -> the node itself.
-(define (flatten n)
-  (define nodes (make-hasheqv)) (define live (make-hasheqv))
-  (let loop ([n n])
-    (hash-set! live (accessibility-node-id n) n)
-    (hash-set! nodes (accessibility-node-id n)
-               (struct-copy accessibility-node n
-                            [actions (accessibility-node-action-names n)]
-                            [presents #f] [text #f] [text-bounds #f] [content (accessibility-node-read-content n)]
-                            [children (map accessibility-node-id (accessibility-node-children n))]))
-    (for-each loop (accessibility-node-children n)))
-  (values nodes live))
-
-(define (focus-of r) (accessibility-focus-id (root-focused r)))
+;; tree: the window's kept tree, #f until the session starts. stop!: ends its watch
+(struct accessibility-session (root adapter [hook #:mutable] [tree #:mutable] [stop! #:mutable]))
+(define (accessibility-session-started? s) (and (accessibility-session-tree s) #t))
 
 (define (attach-accessibility! r adapter #:start? [start? #t])
-  (define s (accessibility-session r adapter #f (hasheqv) #f (hasheqv) #f))
-  (define (hook r)
-    (when (root-accessibility-dirty? r)
-      (if (accessibility-session-started? s)
-          (send-update! s)
-          (set-root-accessibility-dirty?! r #f))))   ; the start tells it all, and a root that stays dirty asks for frames
+  (define s (accessibility-session r adapter #f #f void))
+  ;; the tree tells every session that has started, whichever hook has it read; before a start there is none, and it tells it all.
+  ;; Each session has a procedure of its own, as the root takes a hook away by eq?
+  (define (hook r) (read-changes! r))
   (set-accessibility-session-hook! s hook)
   (root-add-frame-hook! r hook)
   (when start? (accessibility-session-start! s))
   s)
 (define (accessibility-session-start! s)
   (unless (accessibility-session-started? s)
-    (set-accessibility-session-started?! s #t)
-    (send-update! s)))
+    (define r (accessibility-session-root s))
+    (define tree (window-tree r))
+    (set-root-accessibility-dirty?! r #f)
+    (set-accessibility-session-tree! s tree)
+    (define (send! nodes removed focus announcements)
+      ((accessibility-session-adapter s)
+       (accessibility-update nodes removed focus (accessibility-node-id (kept-top tree)) announcements
+                             (lambda (id) (kept-node tree id)))))
+    (set-accessibility-session-stop!! s
+      (kept-watch! tree (lambda (changed removed focus old)
+                          (send! changed removed focus (filter-map (lambda (n) (announcement (old (accessibility-node-id n)) n)) changed)))))
+    ;; the first update is the tree as it stands: nothing in it has just happened
+    (send! (kept-flats tree) '() (kept-focus tree) '())))
 
 (define (detach-accessibility! s)
-  (root-remove-frame-hook! (accessibility-session-root s) (accessibility-session-hook s)))
-
-(define (send-update! s)
   (define r (accessibility-session-root s))
-  (set-root-accessibility-dirty?! r #f)
-  (define top (window-node r))
-  (define-values (nodes live) (flatten top))
-  (define old (accessibility-session-last s))
-  (define changed
-    (for/list ([(id n) (in-hash nodes)] #:unless (equal? n (hash-ref old id #f))) n))
-  (define removed (for/list ([id (in-hash-keys old)] #:unless (hash-ref nodes id #f)) id))
-  (define ordered (sort changed < #:key accessibility-node-id))
-  ;; the first update is the tree as it stands: nothing in it has just happened
-  (define announcements (if (hash-empty? old) '() (filter-map (lambda (n) (announcement old n)) ordered)))
-  (define focus (focus-of r))
-  (set-accessibility-session-last! s nodes)
-  (set-accessibility-session-live! s live)
-  (unless (and (null? changed) (null? removed) (equal? focus (accessibility-session-focus s)))
-    (set-accessibility-session-focus! s focus)
-    ((accessibility-session-adapter s)
-     (accessibility-update ordered (sort removed <) focus (accessibility-node-id top) announcements
-                           (lambda (id) (hash-ref (accessibility-session-live s) id #f)))))
-  (void))
+  (root-remove-frame-hook! r (accessibility-session-hook s))
+  ((accessibility-session-stop! s))
+  (forget-window-tree! r))
 
 ;; What a live node's change says: its new value or name, when that differs from the last one sent.
-(define (announcement old n)
+(define (announcement before n)
   (define live (accessibility-node-live n))
   (define (says n)
     (define v (accessibility-node-value n))
     (cond [(assq 'value-text (accessibility-node-extras n)) => cdr]   ; "40 percent", not 40
           [(string? v) v] [v (format "~a" v)] [else (accessibility-node-name n)]))
-  (define before (hash-ref old (accessibility-node-id n) #f))
   (define now (and live (says n)))
   (and now (not (string=? now "")) (not (equal? now (and before (says before))))
        (cons live now)))
 
-(define (accessibility-session-node s id) (hash-ref (accessibility-session-last s) id #f))
+(define (accessibility-session-node s id) (let ([t (accessibility-session-tree s)]) (and t (kept-flat t id))))
 
 ;; A node's action, as the platform's assistive technology asks for it. The element's own actions
 ;; run as its class says; 'focus moves the focus to the element (or, for a virtual child, to the
 ;; element that holds it, and then runs the child's own 'focus when it has one).
 (define (accessibility-action! s id action [arg #f])
   (define r (accessibility-session-root s))
-  (define n (hash-ref (accessibility-session-live s) id #f))
+  (define n (let ([t (accessibility-session-tree s)]) (and t (kept-node t id))))
   (define acts (and n (accessibility-node-actions n)))
   (cond
     [(not (and acts (hash-has-key? acts action))) #f]

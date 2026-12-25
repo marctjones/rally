@@ -112,9 +112,9 @@
 (define (perform #:default [default (void)] #:kind [kind 'callback] #:name [name #f] #:element [element #f]
                  #:owner [owner (or (owned-owner element) (current-owner))] f . args)
   (cond
-    [(not (action*? f)) (apply invoke-callback #:default default #:kind kind #:name name #:element element #:owner owner f args)]
+    [(not (action*? f)) (invoke (lambda () (apply f args)) default kind name owner element)]
     [(action-enabled-now? f)
-     (invoke-callback #:default default #:name (or name (action*-id f)) #:element element #:owner (action*-owner f) (action*-run f))]
+     (invoke (action*-run f) default 'callback (or name (action*-id f)) (action*-owner f) element)]
     [else default]))
 
 (module+ test

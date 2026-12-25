@@ -57,6 +57,6 @@
     (unless (signal? given) (own-signal! el 'selection current))
     el))
 
-(define (choice? v) (and (button? v) (eq? (property v 'style) 'choice)))
+(define (choice? v) (control? v 'choice))
 (define (choice-open? el) (signal-ref (vector-ref (hash-ref (element-data el) 'choice) 0)))
 (define (choice-selection el) (signal-ref (vector-ref (hash-ref (element-data el) 'choice) 1)))

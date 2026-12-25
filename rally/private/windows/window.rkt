@@ -117,7 +117,7 @@
          "../tree/signal.rkt" (only-in "../tree/clipboard.rkt" request-clipboard set-clipboard! clip as-text) (only-in "../base/interface-thread.rkt" check-interface-thread)
          (only-in "../tree/service.rkt" set-host-service-source! host-service)
          (only-in "../tree/backdrop.rkt" backdrop-service? backdrop-service-names backdrop-service-show!)
-         (only-in "../drawing/theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../drawing/system-look.rkt" system-look?) (only-in "../runtime/root.rkt" root? root-set-backdrops! root-set-menus! root-focus! element-root-of root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "../host/native/driver.rkt" "../host/native/test-backend.rkt"
+         (only-in "../drawing/theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../drawing/system-look.rkt" system-look?) (only-in "../runtime/root.rkt" root? root-set-backdrops! root-set-menus! root-focus! element-root-of root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "../host/native/driver.rkt" "../host/native/test-answers.rkt"
          (only-in "../host/native/backend.rkt" backend-window-set-menu-bar! backend-screens
                   backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale host-screen-work) (only-in "../drawing/picture.rkt" picture?)
@@ -204,6 +204,7 @@
 (define-runtime-module-path-index cocoa-backend-module "../host/cocoa/backend.rkt")
 (define-runtime-module-path-index gtk-backend-module "../host/gtk/backend.rkt")
 (define-runtime-module-path-index win32-backend-module "../host/win32/backend.rkt")
+(define-runtime-module-path-index test-backend-module "../host/native/test-backend.rkt")   ; for tests: no program loads it
 (define-runtime-module-path-index cocoa-app-module "../host/cocoa/app.rkt")
 
 (define (default-host)
@@ -265,7 +266,7 @@
              ;; AppKit has one application per process, and racket/gui's would already be it
              (refuse-racket/gui "Cocoa")
              (dynamic-require cocoa-backend-module 'cocoa-backend)]
-            [else (let-values ([(b control) (make-test-backend)])
+            [else (let-values ([(b control) ((dynamic-require test-backend-module 'new-test-backend))])
                     (set! the-control control)
                     b)]))
     (when (eq? loop 'own) (native-host-own-loop! the-backend)))

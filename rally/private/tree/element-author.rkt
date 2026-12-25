@@ -32,6 +32,8 @@
   [element-id (-> element? exact-positive-integer?)]
   [element-key (-> element? any/c)]
   [element-data (-> element? (and/c hash? (not/c immutable?)))]
+  ;; the name of the control that it is, where define-control made it
+  [element-control (-> element? (or/c #f symbol?))]
   [element-owner (-> element? (or/c #f owner?))]
   [element-parent (-> element? (or/c #f element?))]
   [element-children (-> element? (listof element?))]

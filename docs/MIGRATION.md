@@ -1,3 +1,28 @@
+# From 0.16 to 0.17
+
+**The developer tools are in `rally/dev`** (#464). `rally` no longer has these names; a program that uses one requires `rally/dev` beside it:
+
+`reloadable`, `view-state`, `define-once`, `live-require`, `rally-reload!`, `current-live-redefinition?`, `element-sources`, `reloaded`, `reloaded?`, `reloaded-files`,
+`reloaded-types`, `reloaded-views`, `reloaded-problems`, `run-live`, `open-inspector`, `current-source-opener`.
+
+```racket
+(require rally rally/dev)     ; for (reloadable 'page (page-view))
+```
+
+`racket -l- rally/live app.rkt` is as it was.
+
+**Roles, states and actions are closed lists** (#462). `semantics`, `vnode`, `#:role`, and `find` in a test refuse a word that is not in them, where a screen reader was told nothing before. The
+manual has the lists, under `role/c`. For an action of your own, give `#:actions` a list of `action`s, whose ids are free; as a hash it takes only the names in the list.
+
+Also:
+
+- An element type whose `#:semantics` or `#:rows` read something that is neither the element's own, nor below it, nor a relation, calls `(invalidate! el 'accessibility)` when that changes (#399). Up to 0.16
+  any change in the window had it read again.
+- `accessibility-node` has one more field, `control`, the last (#462). A program that makes one itself, or matches on all its fields, adds it.
+- `checkbox?`, `switch?`, `radio-group?`, `icon-button?`, `choice?` and `tabs?` say whether that control made the element. An element that only wears the control's style is none now.
+- A door's hello has `"operations"`, a node has `"control"`, and there is a request `watch` (#463). The format is still version 1: a client for 0.16 goes on as it was.
+- New public names, in case yours clash with them: `role/c`, `state/c`, `action-name/c`, `element-control`, `accessibility-node-control`, `door-watch!` and `door-wait`.
+
 # From 0.15 to 0.16
 
 Two things a program may have to change (#461). Both concern programs that report errors in their own way or make element types.

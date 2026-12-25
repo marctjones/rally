@@ -25,7 +25,7 @@
 ;;   (ax-node b id) (ax-proxy b id) (ax-root-id b) (ax-focus-id b)   for tests
 ;;   (ax-role-of role) -> the AX role string for a Rally role
 ;;   (text-changed? old new)   whether two text-contents are of different texts, for tests
-(require ffi/unsafe racket/list "ffi.rkt" "ax-text.rkt" "../../base/geom.rkt" "../../tree/semantics.rkt" "../../mechanisms/accessibility.rkt" "../../runtime/accessibility-bridge.rkt")
+(require ffi/unsafe racket/list "ffi.rkt" "ax-text.rkt" "ax-words.rkt" "../../base/geom.rkt" "../../tree/semantics.rkt" "../../mechanisms/accessibility.rkt" "../../runtime/accessibility-bridge.rkt")
 (provide make-ax-bridge ax-update! ax-detach! ax-children ax-focused ax-hit ax-node ax-proxy ax-root-id ax-focus-id
          ax-role-of text-changed?)
 
@@ -57,22 +57,11 @@
 
 ;; ---- roles ------------------------------------------------------------------------------------------
 
-(define roles
-  (hasheq 'button "AXButton" 'checkbox "AXCheckBox" 'radio-button "AXRadioButton" 'combo-box "AXPopUpButton"
-          'text-input "AXTextField" 'spin-button "AXTextField" 'editable-combo-box "AXComboBox" 'label "AXStaticText" 'link "AXLink" 'image "AXImage" 'list "AXList" 'list-box "AXList"
-          'list-item "AXRow" 'row "AXRow" 'menu "AXMenu" 'menu-item "AXMenuItem" 'menu-bar "AXMenuBar"
-          'menu-item-checkbox "AXMenuItem" 'tab-list "AXTabGroup"
-          'tab "AXRadioButton" 'tree "AXOutline" 'tree-item "AXRow" 'scroll-area "AXScrollArea"
-          'splitter "AXSplitter" 'toolbar "AXToolbar" 'tooltip "AXHelpTag" 'slider "AXSlider" 'progress "AXProgressIndicator"
-          'switch "AXCheckBox" 'radio-group "AXRadioGroup"
-          'grid "AXTable" 'cell "AXCell" 'column-header "AXCell" 'row-header "AXCell"))
-(define (ax-role-of role) (hash-ref roles role "AXGroup"))
 ;; What a role alone does not say: a switch is a kind of check box, a password's field a kind of text field.
 (define (subrole-of n)
   (case (accessibility-node-role n)
-    [(switch) "AXSwitch"]
     [(text-input) (and (memq 'protected (accessibility-node-states n)) "AXSecureTextField")]
-    [else #f]))
+    [else (ax-subrole-of (accessibility-node-role n))]))
 (define (role-of n)
   (define states (accessibility-node-states n))
   (cond [(and (eq? (accessibility-node-role n) 'text-input) (memq 'multiline states)) "AXTextArea"]
@@ -306,7 +295,7 @@
         (define n (node-of self))
         (define v (and n (accessibility-node-value n)))
         (cond
-          [(and n (memq (accessibility-node-role n) '(checkbox switch radio-button tab)))
+          [(and n (memq (accessibility-node-role n) '(checkbox switch toggle-button radio-button tab)))
            (tell NSNumber numberWithInt: #:type _int (if (or (has? n 'checked) (has? n 'selected)) 1 0))]
           [(string? v) (ns-string v)]
           [(real? v) (tell NSNumber numberWithDouble: #:type _double (exact->inexact v))]

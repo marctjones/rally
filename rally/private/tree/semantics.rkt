@@ -6,7 +6,7 @@
 ;; and name.
 ;;
 ;;   (semantics #:role 'list-item #:name "Notes" ...)
-;;     role       a symbol, AccessKit's vocabulary
+;;     role       one of base/accessibility-words.rkt's roles, which has the lists of states and actions too
 ;;     name       a string or #f: what a person would call it. #f lets Rally find one: the element's
 ;;                #:name, the element that labels it, its text, or (merging) its children's names
 ;;     value      a string, a number or #f: a field's text, a slider's position
@@ -16,7 +16,7 @@
 ;;                with it, 'expanded says the menu is open now and 'collapsed that it is not
 ;;     actions    what can be done to it: a hash from a name ('press 'toggle 'expand 'collapse 'select
 ;;                'set-value 'submit 'show-menu ...) to a procedure of one argument (a value, or #f), or a
-;;                list of actions (action.rkt), each named by its id
+;;                list of actions (action.rkt), each named by its id, which may be a name of the application's own
 ;;     presents   the value it stands for. Opaque: Rally carries it and never looks at it. #f: none
 ;;     text       its text as a string, a thunk giving one, or #f. A thunk runs only when something
 ;;                asks (Copy, Find, assistive technology, a test), never for a frame or a key
@@ -37,19 +37,20 @@
 ;;       and 'replace-selection, whose argument is a string.
 ;;   (text-run start text bounds)       a run: where it starts in the whole text, its characters, and
 ;;       its rectangle in the element's coordinates, or #f
-(require racket/contract/base "action.rkt" "../base/geom.rkt")
+(require racket/contract/base "action.rkt" "../base/accessibility-words.rkt" "../base/geom.rkt")
 (define relation/c
   (or/c 'labelled-by 'described-by 'controls 'details 'flows-to 'member-of 'error-message))
 (define actions/c
-  (or/c (and/c immutable? (hash/c symbol? (procedure-arity-includes/c 1) #:flat? #t)) (listof action?)))
+  (or/c (and/c immutable? (hash/c action-name/c (procedure-arity-includes/c 1) #:flat? #t)) (listof action?)))
 (define text/c (or/c #f string? (procedure-arity-includes/c 0)))
 (define live/c (or/c #f 'polite 'assertive))
 (define position/c exact-nonnegative-integer?)
 (define text-bounds/c (or/c #f (procedure-arity-includes/c 2)))
 (provide
+ semantics-with-actions   ; ready-made ones, an application's own ids among them: a merged element's
  (contract-out
-  [semantics (->* (#:role symbol?)
-                  (#:name (or/c #f string?) #:value (or/c #f string? real?) #:states (listof symbol?)
+  [semantics (->* (#:role role/c)
+                  (#:name (or/c #f string?) #:value (or/c #f string? real?) #:states (listof state/c)
                    #:actions actions/c #:presents any/c #:text text/c
                    #:relations (and/c immutable? (hash/c relation/c list? #:flat? #t)) #:live live/c
                    #:text-runs (or/c #f (-> text-content?)) #:text-bounds text-bounds/c
@@ -74,6 +75,9 @@
   [semantic-actions/c flat-contract?]
   [semantic-text/c flat-contract?]
   [live/c flat-contract?]
+  [role/c flat-contract?]
+  [state/c flat-contract?]
+  [action-name/c flat-contract?]
   [normalize-actions (-> actions/c (and/c hash? immutable?))]
   [read-text (-> text/c (or/c #f string?))]))
 (define semantic-actions/c actions/c)
@@ -96,6 +100,8 @@
       as
       (for/hasheq ([a (in-list as)] #:when (action-enabled-now? a))
         (values (action-id a) (lambda (arg) (perform a))))))
+
+(define (semantics-with-actions s actions) (struct-copy semantics* s [actions actions]))
 
 (define semantics? semantics*?)
 (define semantics-role semantics*-role)
