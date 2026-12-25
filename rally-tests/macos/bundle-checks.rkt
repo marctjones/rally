@@ -83,7 +83,7 @@
    (lambda () (for ([pid (in-list (processes))]) (tool "/bin/kill" (number->string pid))))))
 
 (test-case "news of a newer version comes from a real address"
-  (define address "https://raw.githubusercontent.com/marctjones/rally/develop/demo/apps/notepad-release.json")
+  (define address "https://raw.githubusercontent.com/marctjones/rally/develop/rally-demo/apps/notepad-release.json")
   (define newer (newer-release "0.0.1" address))
   (check-true (release? newer))
   (when newer (check-equal? (release-version newer) "0.1"))

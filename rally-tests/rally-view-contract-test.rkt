@@ -7,7 +7,8 @@
 
 (define (name i) (format "row ~a" i))
 (define (middle-of r) (and r (+ (rect-y r) (/ (rect-h r) 2))))
-(define shortcut (if (eq? (current-key-os) 'macosx) 'meta 'control))
+(define mac? (eq? (current-key-os) 'macosx))
+(define shortcut (if mac? 'meta 'control))
 
 (define (a-list role)
   (view-kind (lambda (n direction)
@@ -42,4 +43,4 @@
              (lambda (el) (define-values (_anchor caret) (text-view-selection el)) (line-of caret))
              (lambda (el) (define-values (a b) (text-view-selection el)) (cons (line-of (min a b)) (line-of (max a b))))
              (lambda (el i) (middle-of (text-view-position-rect el (* i line-length))))
-             (list 'home shortcut) (list 'end shortcut) #t))
+             (if mac? '(up meta) '(home control)) (if mac? '(down meta) '(end control)) #t))
