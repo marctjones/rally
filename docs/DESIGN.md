@@ -164,7 +164,7 @@ Each layer is a folder of `rally/private/`. A module requires only modules of it
 | `base/` | values and helpers that draw nothing: geometry, words, the accessibility tree's roles, states and actions, structs that may get more fields, work on other threads, the one-line field model, the door's format and its client, and the ways to the text model and the services |
 | `drawing/` | the drawing layer, colours, fonts, icons, pictures, effects, transitions (section 6, "Motion"), themes and the shared look, text styles (section 11, C2), the layout of a paragraph (section 6), and the backend, `skia/` |
 | `tree/` | elements, properties, the invoker, signals, actions, keys, semantics, what is dragged and dropped, the clipboard, what a text's decorations say (section 11, C2), what a host service is, and settings |
-| `mechanisms/` | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows, a text view's state, and what a program shows outside its windows |
+| `mechanisms/` | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows, their heights and places, a text view's state, and what a program shows outside its windows |
 | `runtime/` | the root (`root/`, its parts), what an element may ask of it, what an element shows while it changes, function views, reloading a running program, the kept accessibility tree and its sessions |
 | `host/` | the headless host, the native driver and its backend interface (`native/`), and the backends `cocoa/`, `gtk/` and `win32/` |
 | `paint-kit/` | the look resolver and the drawers that elements and controls share |
@@ -828,8 +828,8 @@ press. AccessKit's side is `host/native/accesskit.rkt`'s to add.
 The primitives are the element types in `elements/` and `layout.rkt`; everything in `controls/` is a function over
 them. Names follow the glossary adopted 2026-12-20.
 
-**A large primitive is a folder of functions** (#459). `list-view.rkt` and `grid-view.rkt` have the element type, its properties and its public
-names, and `elements/list/` and `elements/grid/` the rest, a module for each part: the rows or the table, where they are (`geometry.rkt`), what
+**A large primitive is a folder of functions** (#459). `list-view.rkt`, `grid-view.rkt` and `text-view.rkt` (#468) have the element type, its properties and its public
+names, and `elements/list/`, `elements/grid/` and `elements/text/` the rest, a module for each part: the rows or the table, where they are (`geometry.rkt`), what
 moves the view, the selection, the keys, the pointer, dragging, painting and what assistive technology is told. A module takes the element and
 requires only modules before it; `pointer.rkt`, `paint.rkt` and `semantics.rkt` are the last. What the element keeps is in `state.rkt`: `kept`, an immutable
 struct with what is the person's (the place, an edit), which `#:keeps` hands to an element made in its place, and a mutable struct with
@@ -1437,8 +1437,11 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 | `text-style.rkt` | a named text style: partial attributes, merged by priority. A theme names them (`make-theme #:text-styles`) |
 | `text-decoration.rkt` | what the text package's decorations carry: a style, a hidden or replaced range, virtual text, an image or an element in the place of either, a line's prefixes, gutter marks, background, alignment and the space around it |
 | `text-flow.rkt` | a text with its decorations, its tables and a width, as rows; pure questions about places. Only the rows asked for are laid out |
+| `block-index.rkt` | the blocks of a text with their heights, as a balanced tree; a value, so an edit gives another and shares what it left alone (#467) |
+| `flow-heights.rkt` | that index for a flow, and what of it holds for the next flow |
+| `placed-text.rkt` | rows of a flow at places on a surface, and the questions about points there (#468) |
 | `text-view-state.rkt` | one view's state (scroll, selection, preedit), the commands as pure functions, and the keymap value |
-| `elements/text-view.rkt` | the element: it paints rows, applies what a command returns, and tells the application |
+| `elements/text-view.rkt`, `elements/text/` | the element, a module for each part: it paints placed rows, applies what a command returns, and tells the application |
 
 - **Rows.** A line is laid out in pieces of about 1,000 characters, each starting where a row starts, so typing in a
   long paragraph lays out one piece again. A line over 10,000 characters is cut there as if it ended, so nothing walks a
@@ -1485,10 +1488,29 @@ several characters, and #149 has given every text in Rally a layout that can. `t
     to it for whatever is typed, pasted or dispatched; the view asks, to turn the command off and to paste cells apart. Only
     `rich-text-transaction` passes the filter, so a program that merges cells with it itself has to ask `state-merged-cells` first.
   - Columns go from left to right in every text. A screen reader is told of a grid with rows and cells beside the text itself. What a
-    merged cell covers is in its description, in words, since no bridge passes on the numbers (#419). The scroll bar reckons a line for each cell, so its thumb is smaller than it should be beside a table.
+    merged cell covers is in its description, in words, since no bridge passes on the numbers (#419).
+- **Heights** (#467). A flow lays out the rows it is asked for, a block at a time: a piece of a line, or a table's row.
+  `flow-heights.rkt` keeps how high each came out in an index, a balanced tree whose nodes have the sums of characters, lines and
+  heights below them, so the total, the block at a height and the height of a place each take a walk down the tree. What was not laid out is a
+  gap, with a height guessed from its lines and characters.
+  - From one flow to the next the index keeps what still holds. An edit makes a gap of the lines it touched, and of the blocks beside them
+    that look at their neighbours (a table's rows, a fold's ends). Two sets of decorations or properties are compared, and gaps are made where
+    they differ. Another width, font or theme makes all of it a guess: the old heights stand in until each block is measured again.
+  - A source of decorations that is a procedure can't be asked what it says now about lines far away. While a program gives the
+    same procedure, its answers for lines that did not change are taken to be the same; another procedure makes every height a guess. Rally's own sources say
+    what they go by (`decoration-source-key`), so one made again of the same values is the same.
+  - What is known is what laying the whole text out afresh would give. `rally-tests/rally-text-heights-test.rkt` compares the two after random edits.
+  - The view measures the gaps in slices of 4 ms, with pauses, once nothing has changed for 300 ms, only while its scroll bar shows, and
+    not in a text of more than 1,000,000 characters, whose bar goes on by what was laid out and guesses. A text of up to 5,000 characters is measured at once.
+- **Placed text** (#468). A placement is a list of a flow's rows, each at a place on a surface and showing between two heights. It answers
+  what is at a point, where a position is, which rectangles a range has. The text view's scroll makes one, each row below the one before it, and
+  painting, the pointer, the drag, the caret and the semantics go by it alone, never by the scroll. Nothing in it takes the next row to be below the last: a row may be cut
+  between two lines, stand apart from the one before it or stand in two places. That is what a paged view needs (#436): its pages are placements over one flow, painted and
+  hit by the same functions.
 - **Scrolling** is kept as a position in the text and a distance below its row, never as a height from the top, which
-  is not known. The scroll bar reckons a row for each line and one more for each row's length of characters, so it
-  can be dragged in a text of many lines and in one long line. Space around lines is not in the reckoning, as tall rows are not. While it is dragged the thumb stays under the pointer. A
+  an edit further up would change. The scroll bar goes by the heights above, all that a row takes with the space around it. The thumb
+  is drawn in half pixels, so that not every block that is measured moves it. While it is dragged the thumb stays under the pointer. `view-rows` and
+  `view-scroll-fraction` still reckon in rows, for a program that has a flow and no view. A
   press beside it goes a page, again while it is held. The bar's behaviour is one module, `paint-kit/scroll-bar.rkt`
   (#176): an element says where its thumb is and how to scroll to a fraction and by a page, and hands the bar the
   pointer events on it, measured along the bar from its track's start. A bar has an axis, so an element may have one
@@ -1903,7 +1925,7 @@ Change first what is expensive to change later.
 | 0.17 | An accessibility tree updated in parts (#399), one closed list of roles, states and actions (#462), the door's operations as a table (#463), developer tools in a module of their own (#464) | About 20 names of the developer tools move |
 | 0.18 | Four fixes: a word of more than 32,767 letters ends the program (#504), a text view keeps the wheel when it has nowhere to scroll (#505), `raco make` leaves the Skia backend uncompiled (#506), `set-property!` takes a value that the property's contract refuses (#507) | Nothing |
 | 0.19 | Code and files that a program does not trust, with a security review: hardening before it (#465), a child process in the system's sandbox (#414), a review of the foreign calls and the Rust libraries, and size limits for text and files (#440) | Little: contracts on the text model, a limit for text from other programs |
-| 0.20 | Text layout that remembers, structure only, and only what pages need: a persistent index of blocks and heights (#467), the text view split so that painting works on placed lines (#468) | `text-view-state`, with facades for one release |
+| 0.20 | Text layout that remembers, structure only, and only what pages need: a persistent index of blocks and heights (#467), the text view split so that painting works on placed lines (#468) | None: no public name changed |
 | 0.21 | Documents in pages, after a design: a page model, and a document of several texts under one undo history, for headers, footers and footnotes (#436) | Additions |
 | 0.22 | A prompt inside a running program for its developer, under live reload, and tools for Claude Code over the door; for packaged applications, a door that their users can open, and Claude's server connecting to it (#441); a scripting prompt for the users of packaged applications, in 0.19's sandbox (#443) | To be seen in the design |
 | 0.23 | Smaller parts that programs now build themselves, on the structure they need (#466): a general picker, of which the command palette is one use (#416), a whole window read as one ordered text (#446), pictures from outside decoded in a process of their own, in 0.19's sandbox (#445), copying the selected rows of a list or grid (#409), what a described grid and editor leave out (#434) | Little |

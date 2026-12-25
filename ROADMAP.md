@@ -19,7 +19,7 @@ The numbers only go on with the count.
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.20](https://github.com/marctjones/rally/milestone/41) | Text layout that remembers: what pages need | `text-view-state`, with facades for one release |
+| [0.20](https://github.com/marctjones/rally/milestone/41) | Text layout that remembers: what pages need | None: no public name changed |
 | [0.21](https://github.com/marctjones/rally/milestone/38) | Documents in pages | Additions |
 | [0.22](https://github.com/marctjones/rally/milestone/45) | A prompt inside a running program, Claude's tools, and scripting in packaged applications | To be seen in the design |
 | [0.23](https://github.com/marctjones/rally/milestone/37) | Smaller parts that programs now build themselves | Little |

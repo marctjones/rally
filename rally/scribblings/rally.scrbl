@@ -2955,6 +2955,10 @@ in digits; the text is centred then. @racket[lines] is the height it asks for, i
 shows that way, and selects where there is not. In a @racket[read-only?] view the
 caret and the selection work, and edits do nothing.
 
+The scroll bar shows how much of the text's height is above what is in view. A long text is measured for it a little at a time while
+nothing else happens, so the bar may still move a little just after the text opens. In a text of more than a million characters
+it goes by what was shown so far and a guess for the rest.
+
 Text properties with the names that @racketmodname[rally-text/main] gives them, @racket['bold], @racket['link] and so
 on, are shown in every view, and what is copied or dragged goes to other programs as HTML and RTF beside the plain text.
 With @racket[styled?] a paste or a drop also takes them from HTML or RTF; without it, the default, pasted text takes the
@@ -3151,7 +3155,8 @@ document already; this is for the properties of a text shown elsewhere.}
 (define found-window (make-headless found #:width 200 #:height 40 #:theme light-theme))
 (headless-picture found-window)]
 @defthing[decoration-source/c contract?]{A @racket[decoration-set?] or a procedure of a text and two positions that
-returns a list of decorations.}
+returns a list of decorations. The procedure is asked about the lines that are laid out, again after each edit. While a view is given the same
+procedure, what it said of a line that did not change is taken to hold for the scroll bar; one that would say something else gives the view another procedure.}
 @deftogether[(@defstruct*[styled ([style (or/c symbol? text-style?)] [priority real?])]
               @defstruct*[shown-as ([content (or/c string? inline-image? inline-view?)] [style (or/c #f symbol? text-style?)])]
               @defstruct*[line-look ([prefix (or/c string? (>=/c 0))] [wrap-prefix (or/c string? (>=/c 0))]
@@ -3282,8 +3287,8 @@ scrolled as little as shows the caret in a view of that size.}
               @defproc[(view-scroll-to-fraction [state text-view-state?] [flow text-flow?] [fraction (real-in 0 1)]
                                                 [row-length (or/c #f (>/c 0))] [visible (>/c 0)] [height (>=/c 0)])
                        text-view-state?])]{What a scroll bar shows and does. The height of a long text is not known, so its
-rows are reckoned: one for each line, and one more for each @racket[row-length] characters, or none more when it is
-@racket[#f]. The space around a line is not reckoned. @racket[visible] is how many rows the view shows. The fraction is 0 at the start and 1 at the end.}
+rows are reckoned, for a program that has a flow and no view: one for each line, and one more for each @racket[row-length] characters, or none more when it is
+@racket[#f]. The space around a line is not reckoned. The bar of a @racket[text-view] itself goes by the heights of what is laid out. @racket[visible] is how many rows the view shows. The fraction is 0 at the start and 1 at the end.}
 
 @section[#:tag "module-rally-draw"]{Drawing: @racketidfont{rally/draw}}
 @defmodule[rally/draw]

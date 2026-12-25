@@ -5,7 +5,17 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-On `develop`, for the next version. Nothing yet.
+On `develop`, for the next version. The text layout that documents in pages need. Nothing that a program uses has changed its name.
+
+- **A text view's scroll bar goes by how high the text is** (#467), with its headings, wrapped paragraphs, spaces and tables, where it reckoned a row for each line. Its thumb moves evenly
+  as the text scrolls, and dragged to the middle it shows the middle. Heights are measured a little at a time while nothing else happens, and an edit measures again only what it
+  touched. In a text of more than a million characters the bar goes on with a guess for what was not shown yet. The gallery has a page for it, "Long text".
+- A program that gives a text view a procedure as `#:decorations` keeps giving the same one while it says the same, and another one when it says something else about lines that did not change;
+  the scroll bar goes by that. What is in view was always asked for again, and is.
+- **The parts of a text view work on rows that stand at places** (#468), wherever those are, so that a page can be drawn and clicked in as a view is. This is inside Rally.
+- The Left key no longer skips a character in a line of more than about 1,000, where two of its pieces meet (#498).
+- A screen reader is told where a line is when the view is scrolled sideways (#468).
+- A text view lays its text out once for a frame, not twice (#467).
 
 ## 0.19, beta (25 December 2026)
 
