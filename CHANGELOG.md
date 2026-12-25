@@ -17,6 +17,8 @@ No public name changed. [docs/MIGRATION.md](docs/MIGRATION.md) has what to look 
 - **A grid scrolls smoothly** (#470): a notch of a mouse wheel is gone over a short while, as in a list, under a theme that moves things; a trackpad scrolls at once, as before. A theme of your own
   says so with `transition` of `'scroll` in the element style `'grid-view`. A list and a grid now scroll by the same code.
 - In a list with `#:row-height 'content`, `list-view-row-rect` says where a row in view is also when the first one is out of view by less than half a pixel; it was off by the difference between that row's height and a usual one (#470).
+- **A key in a long table** reads only the row it is in, not the whole table (#439). On a cloud machine with Linux, a key and its frame in a text view alone took 5.7 ms (median) in a table of 500 rows, 8.2 before;
+  and 5.9 ms in one of 3,000 rows, 28 before.
 
 ## 0.21, beta (25 December 2026)
 

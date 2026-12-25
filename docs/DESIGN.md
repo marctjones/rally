@@ -1484,8 +1484,10 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   - Only rows in view are laid out, but a row lays out its cells whole, to know its height. A cell merged over rows gives what
     it needs beyond the others to its last row, and is drawn a part in each row. So a row can be drawn, or cut between two lines
     for a page, wherever the next one is.
-  - Which rows a table has is read again after each edit, a step for each of its breaks, behind one function (`read-again`) that is
-    given the last reading. It can take over the rows that an edit did not touch when that proves worth it.
+  - Which rows a table has is read once, a step for each of its breaks, and taken over from one text to the next (#439, `tables-follow` in
+    `rally-text/tables.rkt`). A row is kept with its places counted from its own start, so an edit reads its own row again and moves where the
+    later ones start. What the edit was is found by what the two texts and the two property sets share. The whole table is read again when a line
+    break of it comes, goes or says something else, when a merged cell might cover others than before, and when the table has no break of its own.
   - The caret stands only in a cell that is seen (`flow-stop`). `view-settle` applies that to every new state, and turns one range from
     a cell into another into a range for each cell of the rectangle; `corners` in the state keeps where it went from and to, which
     Shift goes on from. Typing and pasting then empty the cells and go into the first, as in Word. A selection with an end
