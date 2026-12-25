@@ -292,8 +292,9 @@ A Rally transaction batches notifications. It is not a Rackmac kernel transactio
 
 A change marks what depends on it; a computed signal recomputes only when something reads it, at most once for a
 change, and after everything it reads, so a diamond is computed once and never sees a mixed state (#119).
-Observers run through the one invoker, so one that fails stops no other (#135). A host sets posted changes at the
-start of its turn, and `set-signal-wake!` is how it hears of them.
+Observers run through the one invoker, so one that fails stops no other (#135). A host looks for posted changes
+at the start of its turn and before each queued thunk, and sets them; a post only wakes it (`set-signal-wake!`), so no flag
+says whether a look was asked for (#511). `box-cas!` may fail for no reason on ARM, so whatever uses it tries again.
 
 A computed signal keeps what it read. What it read keeps it only while it is held: while it has an observer, or something
 held is computed from it (#280). So an observer hears until it is stopped, whatever the program keeps, and a computed
@@ -852,8 +853,8 @@ the list, the tree, the grid and the text view all pass.
 | `reveal` | `elements/reveal.rkt` | content that opens and closes, and slides (section 6, "Motion") |
 | `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
-| `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`base/row-scroll.rkt`): selection, keys, type-ahead |
-| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`base/row-scroll.rkt`), styled and merged cells, scroll bars |
+| `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`elements/row-viewport.rkt`): selection, keys, type-ahead |
+| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`elements/row-viewport.rkt`), styled and merged cells, scroll bars |
 | `signal-view`, `keyed-view` | `elements/signal-view.rkt` | structure that follows a signal (section 5) |
 | `menu-strip`, `menu-bar-frame` | `elements/menu-strip.rkt` | the drawn menu bar on hosts other than Cocoa |
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
@@ -892,7 +893,11 @@ is above the view, and every other place is found by walking from there (`base/r
 "how high is this row"), so only rows in view or passed on the way are ever asked, and a height that changes elsewhere
 moves nothing. `#:row-height` is a number, a function of the item, or `'content`: as high as the row's element at the
 row's width. There the walk needs the elements laid out, so moves wait for the list's layout, which carries them out in
-order. There is no total height, by choice, so the scroll bar (#312) goes by rows, as the text view's goes by its text:
+order. What an element needs around those functions is `elements/row-viewport.rkt` (#470), which the list and the grid share: a move as data, carried out at once
+or by the next layout, a wheel's notch gone over a while, the rows in view and the scroll bar's place. Each says what its rows and its room are (`viewport-of`): the
+grid's are the rows under the frozen ones, and its bar takes room, while the list's lies in the margin of its rows. A page is each one's own too: a
+list keeps a usual row's height of what was in view, a grid a whole row, since its keys go by rows.
+There is no total height, by choice, so the scroll bar (#312) goes by rows, as the text view's goes by its text:
 the point a fraction f of the way through the rows is f of the way down the view, which is exact at both ends and needs
 only the rows in view. The bar is drawn in the margin of the rows, so it takes no room and lays nothing out again. A row of its own height, the separator, is one more case of it, so lists with separators scroll too.
 
@@ -1480,8 +1485,10 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   - Only rows in view are laid out, but a row lays out its cells whole, to know its height. A cell merged over rows gives what
     it needs beyond the others to its last row, and is drawn a part in each row. So a row can be drawn, or cut between two lines
     for a page, wherever the next one is.
-  - Which rows a table has is read again after each edit, a step for each of its breaks, behind one function (`read-again`) that is
-    given the last reading. It can take over the rows that an edit did not touch when that proves worth it.
+  - Which rows a table has is read once, a step for each of its breaks, and taken over from one text to the next (#439, `tables-follow` in
+    `rally-text/tables.rkt`). A row is kept with its places counted from its own start, so an edit reads its own row again and moves where the
+    later ones start. What the edit was is found by what the two texts and the two property sets share. The whole table is read again when a line
+    break of it comes, goes or says something else, when a merged cell might cover others than before, and when the table has no break of its own.
   - The caret stands only in a cell that is seen (`flow-stop`). `view-settle` applies that to every new state, and turns one range from
     a cell into another into a range for each cell of the rectangle; `corners` in the state keeps where it went from and to, which
     Shift goes on from. Typing and pasting then empty the cells and go into the first, as in Word. A selection with an end

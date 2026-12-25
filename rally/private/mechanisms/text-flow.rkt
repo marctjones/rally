@@ -918,8 +918,9 @@
 (define (hides? u l) (and (<= (vector-ref u 0) (table-from l)) (>= (vector-ref u 1) (sub1 (table-to l)))))
 
 ;; last: a rich text and the tables that were read of it, as (cons document tables), or #f. This is the one place that reads
-;; a table, which costs a step for each break it has. It knows the text it was last read in, so that it could take over
-;; the rows that an edit did not touch; now it does so only while the text is the same.
+;; a table, which costs a step for each break it has. In the next text those that were read last are taken over, so that a key reads
+;; the row it is in at most (tables-follow, rally #439).
+(define most-followed 16)
 (define (read-table f pos)
   (define cache (text-flow-cache f))
   (define last (flow-cache-reading cache))
@@ -927,21 +928,24 @@
   (set-flow-cache-reading! cache tables)
   t)
 (define (read-again last d pos)
-  (define same (and last (eq? (rich-text-rope (car last)) (rich-text-rope d)) (eq? (rich-text-properties (car last)) (rich-text-properties d)) last))
+  (define same
+    (cond [(not last) #f]
+          [(and (eq? (rich-text-rope (car last)) (rich-text-rope d)) (eq? (rich-text-properties (car last)) (rich-text-properties d))) last]
+          [else (cons d (tables-follow (if (> (length (cdr last)) most-followed) (take (cdr last) most-followed) (cdr last)) (car last) d))]))
   (define known (and same (findf (lambda (t) (and (<= (text-table-from t) pos) (< pos (text-table-to t)))) (cdr same))))
   (define t (or known (text-table-at d pos)))
-  (values (cond [(or known (not t)) last] [same (list* (car same) t (cdr same))] [else (list d t)]) t))
+  (values (cond [known same] [(not t) (or same last)] [same (list* (car same) t (cdr same))] [else (list d t)]) t))
 
 (define (lay-table f t)
-  (define rows (text-table-rows t))
-  (define b (block (text-table-from t) (text-table-to t) (text-table-to t) #f (make-vector (length rows) #f)))
+  (define rows (text-table-row-count t))
+  (define b (block (text-table-from t) (text-table-to t) (text-table-to t) #f (make-vector rows #f)))
   (define edges (column-edges t (text-flow-width f) (text-flow-zoom f)))
   (define high (vector-ref edges (sub1 (vector-length edges))))
   (define mirror (and (table-from-right? f t) (if (text-flow-width f) (max high (exact-floor (- (text-flow-width f) rule))) high)))
   (define l (table-layout f t edges (make-hasheqv) b mirror))
-  (for ([r (in-list rows)] [i (in-naturals)])
-    (define start (text-table-row-from r))
-    (vector-set! (block-rows b) i (table-row b i start (max start (if (text-table-row-break r) (sub1 (text-table-row-to r)) (text-table-row-to r))) l #f)))
+  (for ([i (in-range rows)])
+    (define-values (start end) (text-table-row-place t i))
+    (vector-set! (block-rows b) i (table-row b i start (max start end) l #f)))
   l)
 ;; Whether the first letter in it is read from the right. Of a large table that starts with numbers only so much is looked at.
 (define most-looked-at 4000)

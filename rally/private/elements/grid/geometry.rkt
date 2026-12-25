@@ -2,9 +2,9 @@
 ;; Where the cells are in the view, and what is at a place in it. Everything here is reckoned from what the grid keeps of its place
 ;; (state.rkt) and from the table as it is now.
 (require racket/match racket/math racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/input.rkt"
-         "../../mechanisms/grid-source.rkt" "../../base/row-scroll.rkt" "state.rkt" "table.rkt" "merges.rkt" "heights.rkt")
+         "../../mechanisms/grid-source.rkt" "../../base/row-scroll.rkt" "../row-viewport.rkt" "state.rkt" "table.rkt" "merges.rkt" "heights.rkt")
 (provide edge-grab full-h settled-merges merges-shown merge-shown-at merge-rect bar-size body-n body-height bars settled-bars settled-rows bar-down?
-  bar-across? view-w view-h view-x view-x-of rows-room columns-room most-x place page-rows grid-view-visible-rows scroll-x first-column grid-view-top
+  bar-across? view-w view-h view-x view-x-of columns-room most-x place page-rows viewport-of report-scroll! grid-view-visible-rows scroll-x first-column grid-view-top
   grid-view-left rows-shown shown-rows shown-columns grid-view-cell-rect cell-rect hit row-edge-at edge-at beside-view? on-bar? row-top far row-line
   column-left intrinsic)
 
@@ -83,12 +83,27 @@
 (define (view-x el) (if (and (eq? (property el 'direction) 'rtl) (bar-down? el)) bar-size 0))
 (define (view-x-of el e) (- (event-x e) (view-x el)))
 
-(define (rows-room el) (max (row-h el) (- (view-h el) (body-top el))))
 (define (columns-room el) (max 0 (- (view-w el) (gutter-w el))))
 (define (most-x el) (max 0 (- (columns-before el (ncols el)) (columns-room el))))
-;; -> the first row in view, counted from the first under the frozen ones, and how much of it is out of view
-(define (place el)
-  (settle (max 0 (- (kept-top (kept-of el)) (frozen el))) (kept-down (kept-of el)) (body-n el) (body-height el) (rows-room el)))
+;; Tells the application which cells are in view, when they are others than it was last told. Before the first layout there
+;; are none to speak of.
+(define (report-scroll! el)
+  (when (and (property el 'on-scroll) (not (rect-empty? (element-bounds el))))
+    (define rows (filter (lambda (r) (>= r (frozen el))) (shown-rows el)))
+    (define columns (map car (shown-columns el)))
+    (define range (and (pair? rows) (pair? columns) (grid-range (first rows) (first columns) (last rows) (last columns))))
+    (unless (equal? range (grid-state-reported (state el)))
+      (set-grid-state-reported! (state el) range)
+      (run-callback! el 'on-scroll range))))
+;; The view on the rows under the frozen ones, which it counts from.
+(define (viewport-of el)
+  (define f (frozen el)) (define k (kept-of el))
+  (define view (- (view-h el) (body-top el)))
+  (row-viewport el (body-n el) (body-height el) (max 0 view) (max (row-h el) view) (max 0 (- (kept-top k) f)) (kept-down k)
+                (lambda (i shift) (keep-rows! el (+ f i) shift))
+                (lambda () (invalidate! el '(paint accessibility)) (report-scroll! el))
+                #f))
+(define (place el) (viewport-place (viewport-of el)))
 ;; How many rows fit whole from row i down (way 1) or above it (-1), counted on past the table's end in usual rows: a page.
 (define (page-rows el i way)
   (define n (body-n el)) (define height (body-height el))
@@ -118,13 +133,12 @@
 (define (rows-shown el)
   (or (settled-rows)
       (let ([height (height-of el)] [f (frozen el)] [top (body-top el)])
-        (define-values (i shift) (place el))
         (define-values (frozen-rows _y)
           (for/fold ([acc '()] [y (heading-h el)]) ([r (in-range f)])
             (define h (height r))
             (values (cons (placed-row r y h) acc) (+ y h))))
         (append (reverse frozen-rows)
-                (for/list ([p (in-list (rows-from i (exact-round shift) (body-n el) (body-height el) (max 0 (- (view-h el) top))))])
+                (for/list ([p (in-list (viewport-rows (viewport-of el)))])
                   (placed-row (+ f (placed-row-index p)) (+ top (placed-row-y p)) (placed-row-height p)))))))
 (define (shown-rows el) (map placed-row-index (rows-shown el)))
 (define (row-shown el r) (findf (lambda (p) (= (placed-row-index p) r)) (rows-shown el)))

@@ -239,7 +239,8 @@
    ;; the data grid: cells on the surface, lines between them, letters and numbers in a band
    'grid-view
    (element-style #:for grid-view
-                  [background 'surface border 'stroke foreground 'text focus 'accent focus-inner #f]
+                  [background 'surface border 'stroke foreground 'text focus 'accent focus-inner #f
+                   transition (transition 'motion-fast #:of '(scroll))]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part gridline border 'divider]
                   [#:part heading background 'control foreground 'text-2 border 'stroke]

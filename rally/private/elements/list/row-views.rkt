@@ -2,7 +2,7 @@
 ;; Rows as elements (#:row; rally #137).
 (require racket/math racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../runtime/element-services.rkt"
          "../../mechanisms/input.rkt" "../../mechanisms/item-source.rkt" "../../base/row-scroll.rkt" "state.rkt" "kind.rkt" "rows.rkt" "measured.rkt"
-         "geometry.rkt" "scroll.rkt" "selection.rkt")
+         "../row-viewport.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt")
 (provide on-row-control? control-at? row-view-of layout)
 
 ;; Whether a pointer event that climbed to the list is on a control in a row's element (#:row): a button or a
@@ -37,7 +37,7 @@
   (when (and (eq? (property el 'selection) 'many) (measured? el))
     (raise-arguments-error 'list-view "#:selection 'many is for a list or a tree (no menu, tab strip or list box)"
                            "role" (list-view-role el)))
-  (glide-on! el)
+  (when (and (not (measured? el)) (viewport-glide-on! (viewport-of el))) (light-again! el))
   (define make (property el 'row))
   (cond
     [make
@@ -134,23 +134,17 @@
     (unless (content-height? el) (layout-child! (view-of i) (tight width (placed-row-height p))))
     (place-child! (view-of i) (if rtl? (- w x width) x) (+ (header-h el) (placed-row-y p)))))
 
-;; Carries out what moves the list waited for (move!), with rows as high as measure says, and keeps where that leads and
-;; the rows in view there. -> those rows
+;; Has the view carry out what it waited for, with rows as high as measure says, and keeps the rows in view then. -> those rows
 (define (settle-content! el h measure)
   (define st (state el))
-  (define n (n-rows el))
   (define seps? (source-has-separators? (src el)))
-  (define (height i) (if (and seps? (sep? el i)) sep-h (measure i)))
-  (define room (rows-room el h))
-  (define-values (top0 shift0) (kept-place el))
-  (define-values (top1 shift1)
-    (for/fold ([t top0] [s shift0]) ([m (in-list (list-state-moves st))]) (moved el m t s height room)))
-  (define-values (top shift) (settle top1 shift1 n height room))
-  (keep-place! el top shift)
-  (set-list-state-moves! st '())
-  (define placed (rows-from top (exact-round shift) n height (max 0 (- h (header-h el)))))
+  (define placed (viewport-lay-out! (viewport-of el h) (lambda (i) (if (and seps? (sep? el i)) sep-h (measure i)))))
   (set-list-state-placed! st placed)
+  (light-again! el)
+  placed)
+;; Other rows came under the pointer.
+(define (light-again! el)
+  (define st (state el))
   (when (list-state-hover st)
     (define at (list-state-pointer st))
-    (set-list-state-hover! st (row-under el (car at) (cdr at))))
-  placed)
+    (when at (set-list-state-hover! st (row-under el (car at) (cdr at))))))

@@ -62,7 +62,7 @@
                         #:states (if (hash-ref selected from #f) '(selected) '()) #:text text
                         #:actions (hasheq 'select (lambda (_arg) (text-view-select! el from to))))))))
     (vnode (list 'table (text-table-from table)) 'grid (word 'table) #:children row-nodes
-           #:value (format "~a × ~a" (length (text-table-rows table)) (text-table-column-count table))
+           #:value (format "~a × ~a" (text-table-row-count table) (text-table-column-count table))
            #:bounds (for/fold ([b (row-bounds (car of-table))]) ([at (in-list (cdr of-table))]) (rect-union b (row-bounds at))))))
 (define (row-bounds at) (define r (placed-row-row at)) (rect (placed-row-x at) (placed-row-y at) (flow-row-right r) (flow-row-height r)))
 ;; A text has one selection for a screen reader, the main one. That there are more is said, whenever their number changes.

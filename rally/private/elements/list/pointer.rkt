@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the pointer does, and the list's other events.
-(require racket/set "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../runtime/moving.rkt" "../../mechanisms/input.rkt"
-         "../../paint-kit/scroll-bar.rkt" "state.rkt" "kind.rkt" "rows.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt" "headings.rkt" "keys.rkt"
+(require racket/set "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../mechanisms/input.rkt"
+         "../../paint-kit/scroll-bar.rkt" "../row-viewport.rkt" "state.rkt" "kind.rkt" "rows.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt" "headings.rkt" "keys.rkt"
          "row-views.rkt" "drag.rkt")
 (provide on-event)
 
@@ -27,10 +27,7 @@
     [(key-down) (on-key el e)]
     [(select-all) (and (many? el) (begin (choose-all! el) #t))]     ; the Edit menu's, by way of #:edits
     [(wheel)
-     (define by (* wheel-step (wheel-event-dy e)))
-     (if (and (not (wheel-event-phase e)) (not (measured? el)) (motion-takes-time? el 'scroll))
-         (glide! el by)
-         (move! el (cons 'by by)))
+     (unless (measured? el) (viewport-wheel! (viewport-of el) e))
      (when (list-state-hover (state el)) (hover-at! el (event-x e) (event-y e)))      ; other rows came under it
      #t]
     [(pointer-down)

@@ -51,7 +51,7 @@
      (define answered (make-semaphore 0))
      (define answer (lambda () (error 'call-now "the thunk was jumped out of")))
      (define (run!)
-       (when (box-cas! state 'waiting 'taken)
+       (when (box-change! state 'waiting 'taken)
          (dynamic-wind
           void
           (lambda ()
@@ -61,7 +61,7 @@
      (queue! b (call (settings-now) run!))
      (dynamic-wind void
                    (lambda () (semaphore-wait answered))
-                   (lambda () (box-cas! state 'waiting 'given-up)))
+                   (lambda () (box-change! state 'waiting 'given-up)))
      (answer)]))
 
 (define (next-deadline b)
