@@ -34,7 +34,10 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 
 What was run on the tagged commit:
 
-RUN-NOTES
+- On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s with the sandbox, the native libraries' own, and
+  pictures of the demos; the checks in real windows; on macOS and Windows also a bundled application, with its disk image or installer.
+- The published **native libraries**, loaded on macOS, Linux and Windows on both kinds of processor, with the sandbox's tests on each.
+- **Installing** into an empty folder and updating from 0.18, on Linux.
 
 Not tried: a worker taken over by a real attack; the sandbox on a Linux with a kernel other than the test machines', on Windows on ARM beyond the libraries' own check, and in
 a bundled application on macOS and Windows; and all that 0.12 lists as not tried. The security review was made by Claude, not by a person or an outside firm.

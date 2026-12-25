@@ -82,7 +82,8 @@
                 (lambda (hl el)
                   (define (column-of key) (for/list ([i (in-range (length tries))]) (said el (cons key i))))
                   (click! hl (part el 'start))
-                  (wait-for hl "both workers ended" (lambda () (not (equal? (said el '(free . 0)) ""))))
+                  (wait-for hl "both workers ended" #:seconds 70      ; each may take 30, on a busy computer
+                            (lambda () (not (equal? (said el '(free . 0)) ""))))
                   (expect "without" (column-of 'free) (map (lambda (_) "Done") tries))
                   (define problem (sandbox-problem))
                   (if problem

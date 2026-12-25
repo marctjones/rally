@@ -51,7 +51,7 @@
   [said (-> element? any/c string?)]
   [choose-at! (-> headless? element? string? any)]
   [call-with-own-clipboard (-> (-> any) any)]
-  [wait-for (-> headless? string? (-> any/c) void?)]
+  [wait-for (->* (headless? string? (-> any/c)) (#:seconds (>/c 0)) void?)]
   [pixels (-> headless? bytes?)]
   ;; building
   [section (->* (string?) () #:rest (listof (or/c #f element?)) element?)]))
@@ -187,12 +187,12 @@
 (define (said el key) (property (part el key) 'text))
 
 ;; Frames until ready? holds, for ten seconds at most: for what comes from another thread.
-(define (wait-for hl what ready?)
-  (define end (+ (current-inexact-milliseconds) 10000))
+(define (wait-for hl what ready? #:seconds [seconds 10])
+  (define end (+ (current-inexact-milliseconds) (* 1000 seconds)))
   (let loop ()
     (headless-frame! hl)
     (cond [(ready?) (void)]
-          [(> (current-inexact-milliseconds) end) (raise-arguments-error 'wait-for "it did not happen in ten seconds" "what" what)]
+          [(> (current-inexact-milliseconds) end) (raise-arguments-error 'wait-for "it did not happen in time" "what" what "seconds" seconds)]
           [else (sleep 0.01) (loop)])))
 (define (section title . children)
   (apply column #:gap 6 #:align 'start (text title #:style-class 'heading) children))
