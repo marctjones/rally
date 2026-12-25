@@ -79,22 +79,41 @@ fn access_list(path: &[u16]) -> Result<(*mut ACL, Local), u32> {
     if e == 0 { Ok((list, Local(whole))) } else { Err(e) }
 }
 
-/// Whether every package may read here and below, as in Program Files.
-fn open_to_packages(list: *const ACL) -> bool {
-    let mut packages = ptr::null_mut();
-    if list.is_null() || unsafe { ConvertStringSidToSidW(wide(OsStr::new(EVERY_PACKAGE)).as_ptr(), &mut packages) } == 0 { return false }
-    let packages = Local(packages);
-    let below = (CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE) as u8;
-    (0..unsafe { (*list).AceCount } as u32).any(|i| {
+/// What a list lets an identity do: here, and with all that comes to lie below.
+struct Rights { here: u32, below: u32, named: bool }
+fn rights_of(list: *const ACL, who: PSID) -> Rights {
+    let mut rights = Rights { here: 0, below: 0, named: false };
+    if list.is_null() { return rights }
+    for i in 0..unsafe { (*list).AceCount } as u32 {
         let mut entry = ptr::null_mut();
-        if unsafe { GetAce(list, i, &mut entry) } == 0 { return false }
+        if unsafe { GetAce(list, i, &mut entry) } == 0 { continue }
         let entry = entry as *const ACCESS_ALLOWED_ACE;
         const ALLOWED: u8 = 0;
         unsafe {
-            (*entry).Header.AceType == ALLOWED && (*entry).Header.AceFlags & below == below && (*entry).Header.AceFlags & INHERIT_ONLY_ACE as u8 == 0
-                && (*entry).Mask & READ == READ && EqualSid(ptr::addr_of!((*entry).SidStart) as PSID, packages.0) != 0
+            if (*entry).Header.AceType != ALLOWED || EqualSid(ptr::addr_of!((*entry).SidStart) as PSID, who) == 0 { continue }
+            let (flags, mask) = ((*entry).Header.AceFlags as u32, specific((*entry).Mask));
+            rights.named = true;
+            if flags & INHERIT_ONLY_ACE == 0 { rights.here |= mask }
+            if flags & BELOW == BELOW { rights.below |= mask }
         }
-    })
+    }
+    rights
+}
+const BELOW: u32 = CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE;
+/// An entry that is only there to be inherited may name the general rights, which stand for these of a file.
+fn specific(mask: u32) -> u32 {
+    [(GENERIC_READ, FILE_GENERIC_READ), (GENERIC_EXECUTE, FILE_GENERIC_EXECUTE), (GENERIC_WRITE, FILE_GENERIC_WRITE), (GENERIC_ALL, FILE_ALL_ACCESS)]
+        .iter().filter(|(general, _)| mask & general != 0).fold(mask, |m, (_, these)| m | these)
+}
+
+/// Whether every package may read here and below, as in Program Files. An entry would then add nothing, and it takes seconds to
+/// write one to each of the files of a large folder.
+fn open_to_packages(list: *const ACL, folder: bool) -> bool {
+    let mut packages = ptr::null_mut();
+    if unsafe { ConvertStringSidToSidW(wide(OsStr::new(EVERY_PACKAGE)).as_ptr(), &mut packages) } == 0 { return false }
+    let packages = Local(packages);
+    let rights = rights_of(list, packages.0);
+    rights.here & READ == READ && (!folder || rights.below & READ == READ)
 }
 
 /// Gives the identity the rights on path and all below it, or with none takes away what it was given.
@@ -103,7 +122,8 @@ fn change_access(path: &OsStr, sid: &Sid, rights: Option<u32>) -> Result<(), Str
     let (old, _whole) = access_list(&name).map_err(|e| failed_with(&format!("the access list of {path:?}"), e))?;
     // it is open to all, and with an entry it would be open to the container alone
     if old.is_null() { return Err(format!("{path:?} has no access list to add to")) }
-    if rights == Some(READ) && open_to_packages(old) { return Ok(()) }
+    if rights == Some(READ) && open_to_packages(old, std::path::Path::new(path).is_dir()) { return Ok(()) }
+    if rights.is_none() && !rights_of(old, sid.0).named { return Ok(()) }
     let entry = EXPLICIT_ACCESS_W {
         grfAccessPermissions: rights.unwrap_or(0),
         grfAccessMode: if rights.is_some() { GRANT_ACCESS } else { REVOKE_ACCESS },
@@ -305,6 +325,16 @@ mod tests {
     use super::*;
     fn line(words: &[&str]) -> String { String::from_utf16(&command_line(&words.iter().map(OsString::from).collect::<Vec<_>>())).unwrap() }
 
+    #[test]
+    fn what_a_program_files_folder_gives_every_package_is_seen() {
+        let (list, _whole) = access_list(&wide(&std::env::var_os("ProgramFiles").unwrap())).unwrap();
+        assert!(open_to_packages(list, true));
+        let folder = std::env::temp_dir().join(format!("rally-sandbox-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let (list, _whole) = access_list(&wide(folder.as_os_str())).unwrap();
+        assert!(!open_to_packages(list, true));
+        std::fs::remove_dir(&folder).unwrap();
+    }
     #[test]
     fn arguments_come_through_as_they_were() {
         assert_eq!(line(&["a b", "", r"c:\x\"]), "\"a b\" \"\" \"c:\\x\\\\\"\0");

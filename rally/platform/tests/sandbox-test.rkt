@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A sandboxed worker (rally #414) on the system's own sandbox, the same checks on every OS, with Racket itself as the worker. Each check that
 ;; something is refused has beside it one that the same is possible without the sandbox, or for a file that was given.
-(require "temp.rkt" rackunit racket/file racket/list racket/port racket/string racket/tcp ffi/unsafe rally/platform/processes setup/dirs)
+(require "temp.rkt" rackunit racket/file racket/list racket/port racket/string racket/tcp racket/udp ffi/unsafe rally/platform/processes setup/dirs)
 
 (define racket-exe
   (let ([p (find-system-path 'exec-file)])
@@ -94,7 +94,18 @@
   (check-false heard)
   (kill-thread ears)
   (tcp-close listener)
-  (check-equal? (say '(try (let ([s (udp-open-socket)]) (udp-send-to s "127.0.0.1" 9 #"x")))) 'refused))
+  ;; Windows lets such a program send, and drops what it sent
+  (define ear (udp-open-socket))
+  (udp-bind! ear "127.0.0.1" 0)
+  (define-values (_a ear-port _b _c) (udp-addresses ear #t))
+  (define (heard-within seconds) (and (sync/timeout seconds (udp-receive!-evt ear (make-bytes 9))) #t))
+  (define send `(try (let ([s (udp-open-socket)]) (udp-send-to s "127.0.0.1" ,ear-port #"x"))))
+  (say-unheld send)
+  (check-true (heard-within 10))
+  (define said (say send))
+  (unless (eq? (system-type) 'windows) (check-equal? said 'refused))
+  (check-false (heard-within 0.5))
+  (udp-close ear))
 
 (test-case "it starts no other program"
   (define program (path->string racket-exe))

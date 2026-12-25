@@ -126,7 +126,7 @@ tries it, with a program that asks for a file it was not given.}
        read, which is held as it was.}
  @item{@bold{Windows} makes an AppContainer for each start and takes it away as the worker ends. Meanwhile the access lists of the files in
        @racket[read] and @racket[write] name it, so this program must be allowed to change those lists, and giving a folder of very many files takes
-       a while. A program that can only be loaded at one address does not start there. @exec{Racket.exe} and the programs of @exec{raco exe} are such, and Rally starts
+       seconds. A folder in Program Files, such as an installed Racket, costs nothing: every program in a container may read there. A program that can only be loaded at one address does not start there. @exec{Racket.exe} and the programs of @exec{raco exe} are such, and Rally starts
        those in a way of its own, except one made with @DFlag{embed-dlls}.}
  @item{@bold{macOS} has @exec{sandbox-exec}, which Apple calls deprecated and has nothing in the place of. A program that is in a sandbox itself, as one from the App Store is, cannot start one.}
  @item{Linux and Windows need the program @exec{rally_sandbox}, which installing Rally brings.}]
