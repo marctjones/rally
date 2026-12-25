@@ -11,9 +11,10 @@
 ;;
 ;;   look-properties                 the properties below, for a control's #:properties
 ;;   (element-look el [part])   the resolved look; with a part, that part's element-style rules
+;;   (metric el name)           a measure of its theme by name, for a size that is no look property: an icon's, a row's indent
 ;;   (draw-part! g el part x y w h [drawer])   draws a part: with the drawer that the theme gives it (its look's 'draw,
 ;;                              rally #356), or with this one. A painter that has the part's look calls draw-look!
-(require (for-syntax racket/base) racket/list racket/contract/base "../drawing/font.rkt" "../drawing/gfx.rkt" (only-in "../drawing/look.rkt" text-size fit-text draw-label! focus-width focus-margin) "../tree/property.rkt" "../drawing/text-style.rkt" "../tree/constructor.rkt" "../tree/element.rkt" "../runtime/kept-look.rkt" "../tree/look-properties.rkt" "../drawing/theme.rkt" "../mechanisms/style.rkt" "../runtime/element-services.rkt" "../runtime/moving.rkt")
+(require (for-syntax racket/base) racket/list racket/contract/base "../drawing/font.rkt" "../drawing/gfx.rkt" (only-in "../drawing/look.rkt" text-size fit-text draw-label!) "../tree/property.rkt" "../drawing/text-style.rkt" "../tree/constructor.rkt" "../tree/element.rkt" "../runtime/kept-look.rkt" "../tree/look-properties.rkt" "../drawing/theme.rkt" "../mechanisms/style.rkt" "../runtime/element-services.rkt" "../runtime/moving.rkt")
 ;; Only that it is an immutable hash: a painter is handed one many times a frame.
 (define look/c (and/c hash? immutable?))
 (define box-drawer/c (-> gfx? real? real? real? real? look/c any))
@@ -22,6 +23,7 @@
  (contract-out
   [element-look (->* (element?) ((or/c #f symbol?) #:draws element?) look/c)]
   [look-ref (->* (look/c symbol?) (any/c) any/c)]
+  [metric (-> element? symbol? real?)]
   [draw-part! (->* (gfx? element? symbol? real? real? real? real?) (box-drawer/c) any)]
   [draw-look! (->* (gfx? real? real? real? real? look/c) (procedure?) any)]
   [draw-ring! (->* (gfx? element? real? real? real? real?) (look/c) any)]
@@ -34,6 +36,7 @@
   [draw-text-in! (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c #:end? any/c) any)]
   [focused? (-> element? boolean?)]
   [ring-overflow (-> element? real?)]
+  [ring-reach (-> element? real?)]
   [control-procedure (->* (symbol? element-type? (listof property-spec?) procedure?) (#:wraps? boolean? #:without (listof symbol?)) constructor?)]))
 
 (define look-names (map property-spec-name look-properties))
@@ -81,6 +84,7 @@
   (cond [(not (eq? k 'font)) v] [(not v) (theme-font t)] [(eq? v 'bold) (theme-bold-font t)]
         [(symbol? v) (theme-type t v)] [(text-style? v) (text-style-font (theme-font t) v)] [else v]))
 (define (look-ref look k [default #f]) (hash-ref look k default))
+(define (metric el name) (theme-metric (element-theme el) name))
 
 ;; ---- a part, which a theme may draw -------------------------------------------------------------
 
@@ -95,7 +99,8 @@
   (for/fold ([look (hash-remove under 'draw)]) ([(k v) (in-hash part)]) (hash-set look k v)))
 
 ;; Every element has the part 'focus-ring, whose look is its rules over that of what the ring goes round.
-(define (ring-look el look) (look-over look (element-look el 'focus-ring)))
+(define (ring-look el look)
+  (look-over (hash-set* look 'focus-width (metric el 'focus-width) 'focus-gap (metric el 'focus-gap)) (element-look el 'focus-ring)))
 (define (draw-ring! g el x y w h [look (element-look el)])
   (draw-look! g x y w h (ring-look el look) draw-focus-ring!))
 
@@ -121,14 +126,17 @@
         (stroke-rounded-rect! g line bw (+ x 0.5) (+ y 0.5) (- w 1) (- h 1) r)
         (stroke-rect! g line bw (+ x 0.5) (+ y 0.5) (- w 1) (- h 1)))))
 
-;; The keyboard focus ring: a 2 px ring in the look's focus colour, a pixel outside the box; and in that pixel the line of
-;; its focus-inner colour, which on Windows makes the ring show on any ground.
+;; The keyboard focus ring in the look's focus colour, as wide as the theme's metric focus-width and that of focus-gap outside the box
+;; (2 px and one, where a look built by hand has neither); and in that gap the line of its focus-inner colour, which on Windows makes the
+;; ring show on any ground.
 (define (draw-focus-ring! g x y w h look)
   (define (ring! color width off)
     (stroke-rounded-rect! g color width (- x off) (- y off) (+ w (* 2 off)) (+ h (* 2 off)) (+ (look-ref look 'radius 0) off)))
+  (define width (look-ref look 'focus-width 2))
+  (define gap (look-ref look 'focus-gap 1))
   (define inner (look-ref look 'focus-inner))
-  (when inner (ring! inner 1 1/2))
-  (ring! (look-ref look 'focus) focus-width (+ 1 (/ focus-width 2))))
+  (when (and inner (positive? gap)) (ring! inner gap (/ gap 2)))
+  (ring! (look-ref look 'focus) width (+ gap (/ width 2))))
 
 ;; end?: at the box's right edge, where a right-to-left text starts
 (define (draw-text-in! g s x y w h look #:center? [center? #f] #:end? [end? #f])
@@ -144,7 +152,9 @@
 (define (focused? el) (and (has-state? el 'focus-visible) (element-enabled? el) #t))
 ;; The #:overflow of a type whose painter draws the ring round its whole box. A control's size is its box's, so that boxes,
 ;; labels and headings share an edge; the ring goes outside it while it shows (#272).
-(define (ring-overflow el) (if (focused? el) focus-margin 0))
+(define (ring-overflow el) (if (focused? el) (ring-reach el) 0))
+;; How far a ring reaches outside its box.
+(define (ring-reach el) (+ (metric el 'focus-width) (metric el 'focus-gap)))
 
 ;; ---- controls as functions -----------------------------------------------------------------------
 

@@ -27,7 +27,7 @@
 ;; Element style 'menu-strip: the band's 'background and 'border (its bottom line), parts 'hover
 ;; and 'open for a title's highlight. Its control-height is the bar's height; the part 'title says how high a title is
 ;; and, as its padding-x, how far its text is from its sides. What is left of the bar goes around each title.
-(require racket/contract/base racket/list racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/action.rkt"
+(require racket/contract/base racket/list racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/action.rkt" (only-in "../tree/keys.rkt" current-key-os)
          "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../mechanisms/accessibility.rkt" "../mechanisms/menu-bar.rkt" (only-in "../base/words.rkt" word)
          (only-in "../drawing/look.rkt" text-size draw-label! draw-label-mark!) "../paint-kit/base.rkt"
          "../mechanisms/menu-item.rkt" "../runtime/menu-service.rkt"
@@ -45,8 +45,6 @@
           [menu-strip-active-index (-> menu-strip? (or/c #f exact-nonnegative-integer?))]
           [menu-strip-open-menu (-> menu-strip? (or/c #f element?))]
           [menu-strip-title-rect (-> menu-strip? exact-nonnegative-integer? rect?)]))
-
-(define (this-os) (let ([o (system-type 'os)]) (if (memq o '(macosx windows)) o 'unix)))
 
 ;; ---- the data ---------------------------------------------------------------------------------------
 
@@ -359,7 +357,7 @@
   #:style-names (#:parts (title hover open))
   #:properties (append look-properties
                        (properties [bar #f measure paint accessibility #:contract (or/c #f menu-bar*?)]
-                                   [os (this-os) measure paint #:contract os/c]))
+                                   [os (current-key-os) measure paint #:contract os/c]))
   #:intrinsic strip-intrinsic
   #:layout strip-layout
   #:paint paint
@@ -398,7 +396,7 @@
   #:hit (lambda (el x y) #f)
   #:role 'generic-container)
 
-(define (menu-bar-frame content #:bar [mb #f] #:os [os (this-os)])
+(define (menu-bar-frame content #:bar [mb #f] #:os [os (current-key-os)])
   (define f (menu-bar-frame* (menu-strip #:bar mb #:os os) content))
   (hash-set! (element-data f) 'content content)   ; where keys go while nothing has the focus (root.rkt)
   ;; the bar's keys come first in whichever root the frame is in, while it is in it

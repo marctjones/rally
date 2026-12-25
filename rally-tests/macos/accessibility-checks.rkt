@@ -6,6 +6,8 @@
          "../../rally/private/elements/text-field.rkt" "../../rally/private/elements/slider.rkt" "../../rally/private/elements/progress.rkt" "../../rally/private/elements/text-view.rkt"
          (only-in "../../rally/private/base/text-lib.rkt" decoration-set) (only-in "../../rally/private/tree/text-decoration.rkt" virtual-text) "../../rally/private/theme/default.rkt"
          "../../rally/private/windows/window.rkt" (only-in "../../rally/private/host/native/driver.rkt" native-window-handle)
+         racket/list racket/set (only-in "../../rally/private/tree/element-author.rkt" property) "../../rally/private/mechanisms/item-source.rkt"
+         "../../rally/private/elements/list-view.rkt" "../../rally/private/mechanisms/grid-source.rkt" (only-in "../../rally/private/elements/grid-view.rkt" [grid-view data-grid])
          "first-window.rkt")
 
 (test-case "VoiceOver's questions are answered by the view: roles, names, values, focus, press"
@@ -80,6 +82,65 @@
   (check-equal? (for/list ([c (children (named "Size"))]) (list (role c) (ax-label c) (number (tell c accessibilityValue))))
                 '(("AXRadioButton" "Small" 1.0) ("AXRadioButton" "Large" 0.0)))
   (check-equal? (list (subrole (named "Password")) (ns->string (tell (named "Password") accessibilityValue))) '("AXSecureTextField" "\u2022\u2022\u2022"))
+  (window-close! w2) (settle))
+
+;; ---- rows and tables (#299, #108) ------------------------------------------------------------------------
+
+(define (array->list a) (for/list ([i (in-range (if a (tell #:type _NSUInteger a count) 0))]) (tell a objectAtIndex: #:type _NSUInteger i)))
+(define (labels a) (map ax-label (array->list a)))
+(define (nsarray . os) (let ([a (tell (objc_lookUpClass "NSMutableArray") array)]) (for ([o (in-list os)]) (tellv a addObject: o)) a))
+(test-case "VoiceOver reads which rows of a list are chosen, and chooses several"
+  (define files (list-view #:name "Files" #:source (list-source '("one" "two" "three")) #:selection 'many #:grow 1))
+  (define plain (list-view #:name "Plain" #:source (list-source '("four" "five")) #:height 60))
+  (define w2 (open-window (column files plain) #:title "Rally rows for VoiceOver" #:width 240 #:height 260 #:theme light-theme))
+  (settle)
+  (define (named n) (for/first ([c (children (view-of (native-window-handle w2)))] #:when (equal? (ax-label c) n)) c))
+  (define p (named "Files"))
+  (define rows (array->list (tell p accessibilityRows)))
+  (check-equal? (map ax-label rows) '("one" "two" "three"))
+  (check-equal? (tell #:type _NSInteger p accessibilityRowCount) 3)
+  (check-equal? (map (lambda (r) (tell #:type _NSInteger r accessibilityIndex)) rows) '(0 1 2))
+  (check-true (tell #:type _BOOL p isAccessibilitySelectorAllowed: #:type _SEL (selector setAccessibilitySelectedRows:)))
+  (tellv p setAccessibilitySelectedRows: (nsarray (first rows) (third rows))) (settle)
+  (check-equal? (property files 'selected-keys) (set "one" "three"))
+  (check-equal? (labels (tell p accessibilitySelectedRows)) '("one" "three"))
+  (tellv p setAccessibilitySelectedRows: (nsarray (second rows))) (settle)
+  (check-equal? (property files 'selected-keys) (set "two") "those, and no other")
+  (tellv p setAccessibilitySelectedRows: (nsarray)) (settle)
+  (check-equal? (property files 'selected-keys) (set))
+  (define q (named "Plain"))
+  (tellv q setAccessibilitySelectedRows: (nsarray (second (array->list (tell q accessibilityRows))))) (settle)
+  (check-equal? (property plain 'selected) "five")
+  (check-false (tell (named "Files") accessibilityColumns) "a list has no columns")
+  (window-close! w2) (settle))
+
+(test-case "VoiceOver reads a grid as a table: rows and columns, how many, where a cell is, its headings, and the cells chosen"
+  (define goods (data-grid #:name "Goods" #:grow 1 #:selection (grid-selection 1 1 1 0)
+                           #:source (grid-source #:rows (lambda () 1000) #:columns (lambda () 3) #:cell (lambda (r c) (format "~a.~a" r c)))))
+  (define w2 (open-window (column goods) #:title "Rally table for VoiceOver" #:width 400 #:height 200 #:theme light-theme))
+  (settle)
+  (define p (for/first ([o (in-list (apply append (map ax-walk (children (view-of (native-window-handle w2))))))] #:when (equal? (role o) "AXTable")) o))
+  (check-not-false p)
+  (check-equal? (list (tell #:type _NSInteger p accessibilityRowCount) (tell #:type _NSInteger p accessibilityColumnCount)) '(1000 3))
+  (define rows (array->list (tell p accessibilityVisibleRows)))
+  (check-true (< 2 (length rows) 20) "the rows in view")
+  (check-equal? (tell #:type _NSInteger (third rows) accessibilityIndex) 2)
+  (define columns (array->list (tell p accessibilityColumns)))
+  (check-equal? (map role columns) '("AXColumn" "AXColumn" "AXColumn"))
+  (check-equal? (map ax-label columns) '("A" "B" "C"))
+  (check-true (ptr-equal? (second columns) (second (array->list (tell p accessibilityColumns)))) "the same proxy each time")
+  (check-equal? (ax-label (tell (second columns) accessibilityHeader)) "B")
+  (check-equal? (length (array->list (tell (second columns) accessibilityRows))) (length rows))
+  (check-true (> ((from "ffi.rkt" 'NSSize-height) (NSRect-size (tell #:type _NSRect (second columns) accessibilityFrame))) 40))
+  (define cell (tell p accessibilityCellForColumn: #:type _NSInteger 2 row: #:type _NSInteger 1))
+  (check-equal? (ax-label cell) "1.2")
+  (define NSRange-location (from "ffi.rkt" 'NSRange-location)) (define NSRange-length (from "ffi.rkt" 'NSRange-length))
+  (define (pair r) (cons (NSRange-location r) (NSRange-length r)))
+  (check-equal? (list (pair (tell #:type _NSRange cell accessibilityRowIndexRange)) (pair (tell #:type _NSRange cell accessibilityColumnIndexRange))) '((1 . 1) (2 . 1)))
+  (check-equal? (labels (tell cell accessibilityColumnHeaderUIElements)) '("C"))
+  (check-equal? (labels (tell p accessibilityColumnHeaderUIElements)) '("A" "B" "C"))
+  (check-equal? (labels (tell cell accessibilityRowHeaderUIElements)) '("2"))
+  (check-equal? (labels (tell p accessibilitySelectedCells)) '("1.0" "1.1"))
   (window-close! w2) (settle))
 
 ;; ---- text for VoiceOver (#180) -----------------------------------------------------------------------

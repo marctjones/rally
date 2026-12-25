@@ -89,6 +89,17 @@
    (check-equal? (for/list ([r (in-list (fifth tree))] #:when (memq 'selected (fourth r))) (second r)) '("a" "c"))
    (check-equal? (for/list ([k (in-list (element-children el))]) (property k 'text)) '("a!" "b" "c!" "d" "e" "f"))))
 
+(test-case "assistive technology adds a row to the chosen and takes it away, and not in a list of one (#299)"
+  (define-values (el hl last-heard) (make))
+  (define (ask! n action) ((hash-ref (accessibility-node-actions (list-ref (accessibility-node-children (accessibility-root el)) n)) action) #f) (headless-frame! hl))
+  (ask! 0 'select) (check-equal? (chosen el) '(a))
+  (ask! 2 'toggle-selected) (check-equal? (chosen el) '(a c)) (check-equal? (property el 'selected) 'c)
+  (ask! 0 'toggle-selected) (check-equal? (chosen el) '(c))
+  (ask! 1 'select) (check-equal? (chosen el) '(b) "select lets go of the others")
+  (define one (list-view #:source (list-source '(a b))))
+  (make-headless (column one) #:width 200 #:height 200 #:theme light-theme)
+  (check-false (memq 'toggle-selected (accessibility-node-action-names (car (accessibility-node-children (accessibility-root one)))))))
+
 (test-case "a press on one of several chosen rows keeps them, so that they can all be dragged; its click chooses the one"
   (on-mac
    (define dragged #f)

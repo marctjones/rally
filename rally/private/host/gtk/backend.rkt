@@ -23,7 +23,7 @@
 ;; to a move over the window reaches GDK when it comes, and a drop is finished with what the driver then did.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/math (only-in "../../drawing/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride)
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule
-         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/event-queue.rkt" "../native/accesskit.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" "../../tree/clipboard.rkt" "../../tree/drag.rkt" "../native/clip-parts.rkt" "ffi.rkt" "clip.rkt" "drag.rkt" "pointer.rkt" "print.rkt" (only-in "global-keys.rkt" gtk-global-keys) (only-in "notifications.rkt" gtk-notifications) (only-in "tray.rkt" gtk-tray) (only-in "app-progress.rkt" gtk-app-progress))
+         "../native/backend.rkt" "../native/composition.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/event-queue.rkt" "../native/accesskit.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" "../../tree/clipboard.rkt" "../../tree/drag.rkt" "../native/clip-parts.rkt" "ffi.rkt" "clip.rkt" "drag.rkt" "pointer.rkt" "print.rkt" (only-in "global-keys.rkt" gtk-global-keys) (only-in "notifications.rkt" gtk-notifications) (only-in "tray.rkt" gtk-tray) (only-in "app-progress.rkt" gtk-app-progress))
 (provide (contract-out [gtk-backend backend?]
                        [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
@@ -134,7 +134,7 @@
               click  ; the gesture that sees the buttons over the content: a drag begins from it
               [visit #:mutable]     ; the drag that is over the window, or was dropped and is not finished, or #f
               [asked #:mutable]     ; what the driver has yet to answer, oldest first: (cons visit 'over or 'drop)
-              [composing? #:mutable]   ; the input method has a composition
+              composition              ; what the input method composes (native/composition.rkt)
               [muted? #:mutable])      ; what the input method says is for a field that has lost the focus
   #:authentic)
 ;; A drag from anywhere, over a window. data: a drag-data, 'own, 'reading, or #f for one with nothing we take.
@@ -231,7 +231,7 @@
   (define im (gtk_im_multicontext_new))
   (define key (gtk_event_controller_key_new))
   (define click (gtk_gesture_click_new))
-  (define gw (gwin win area im key (new-store CAIRO_FORMAT_RGB24) (exact-round w) (exact-round h) #f #f #f #f #f #f callbacks '() '() bar click #f '() #f #f))
+  (define gw (gwin win area im key (new-store CAIRO_FORMAT_RGB24) (exact-round w) (exact-round h) #f #f #f #f #f #f callbacks '() '() bar click #f '() (make-composition) #f))
   ;; one frame-clock callback per window, made once: a callback made per frame would be kept forever
   (set-gwin-tick! gw (cb (lambda (w clock data) (set-gwin-tick-id! gw #f) (post! (host-frame gw)) #f) tick-type))
 
@@ -258,7 +258,7 @@
   ;; the pointer
   (hear-pointer! gw area click cb post! (lambda () (values 0 0))
                  (lambda ()
-                   (end-composition! gw)
+                   (reset-composition! gw)
                    (gtk_widget_grab_focus area)))
   ;; a press on the window's frame closes menus. One on a popup comes by here too, from the popup's own surface
   (define frame-press (gtk_gesture_click_new))
@@ -308,12 +308,9 @@
   (gtk_im_context_set_client_widget im area)
   (gtk_im_context_set_use_preedit im #t)
   (connect! im "commit" commit-type
-            (lambda (ctx s data) (unless (gwin-muted? gw) (set-gwin-composing?! gw #f) (post! (host-text gw 'commit s 0 0)))))
+            (lambda (ctx s data) (unless (gwin-muted? gw) (commit! (gwin-composition gw) gw post! s))))
   ;; GTK ends a composition with an empty change and then an end: one empty 'compose says it
-  (define (compose! s start len)
-    (when (and (not (gwin-muted? gw)) (or (gwin-composing? gw) (not (string=? s ""))))
-      (set-gwin-composing?! gw (not (string=? s "")))
-      (post! (host-text gw 'compose s start len))))
+  (define (compose-here! s start len) (unless (gwin-muted? gw) (compose! (gwin-composition gw) gw post! s start len)))
   (connect! im "preedit-changed" void-type
             (lambda (ctx data)
               (define-values (p attrs cursor) (gtk_im_context_get_preedit_string ctx))
@@ -321,8 +318,8 @@
               (g_free p)
               (define-values (start len) (if attrs (clause attrs s cursor) (values cursor 0)))
               (when attrs (pango-attr-list-unref attrs))
-              (compose! s start len)))
-  (connect! im "preedit-end" void-type (lambda (ctx data) (compose! "" 0 0)))
+              (compose-here! s start len)))
+  (connect! im "preedit-end" void-type (lambda (ctx data) (compose-here! "" 0 0)))
   (define focus (gtk_event_controller_focus_new))
   (connect! focus "enter" void-type (lambda (c data) (when (gwin-input? gw) (gtk_im_context_focus_in im))))
   (connect! focus "leave" void-type (lambda (c data) (when (gwin-input? gw) (gtk_im_context_focus_out im))))
@@ -440,7 +437,7 @@
         area (cb (lambda (a cr cw ch data) (when (store-surface (gpop-store p)) (draw-store (gpop-store p) cr))) draw-type) #f #f)
        (hear-pointer! gw area (gtk_gesture_click_new) cb post!
                       (lambda () (values (- (car (gpop-at p)) (car (gpop-margins p))) (- (cdr (gpop-at p)) (cadr (gpop-margins p)))))
-                      (lambda () (end-composition! gw)))
+                      (lambda () (reset-composition! gw)))
        (connect! popover "closed" closed-type (lambda (w data) (when (gpop-open? p) (post! (host-popups-dismissed gw)))))
        (gtk_widget_set_parent popover (if parent (gpop-popover parent) (gwin-window gw)))
        (set-gwin-popups! gw (cons p (gwin-popups gw)))
@@ -714,12 +711,12 @@
                    (gtk_im_context_reset (gwin-im gw))
                    (gtk_im_context_focus_out (gwin-im gw))
                    (gtk_event_controller_key_set_im_context (gwin-key gw) #f)
-                   (set-gwin-composing?! gw #f)
+                   (forget-composition! (gwin-composition gw))
                    (set-gwin-muted?! gw #f)])))))
 ;; Before a press is told, as GTK's own text field does: the input method commits or gives up its composition while the field
 ;; it is for still has the focus, and its events come before the press.
-(define (end-composition! gw)
-  (when (and (gwin-input? gw) (gwin-composing? gw)) (gtk_im_context_reset (gwin-im gw))))
+(define (reset-composition! gw)
+  (when (and (gwin-input? gw) (composing? (gwin-composition gw))) (gtk_im_context_reset (gwin-im gw))))
 
 ;; An input method learns and suggests what is typed: it is told of a password (rally #339). An on-screen keyboard hears of
 ;; it too. Other programs do not see a window's keys on Wayland; on X11 there is no way to keep them out.
@@ -1101,37 +1098,37 @@
 ;; ---- the backend ------------------------------------------------------------------------------------
 
 (define gtk-backend
-  (backend 'gtk '() start!
-           (lambda () (apply choice-evt the-glib-evt (event-queue-evt queue) (semaphore-peek-evt answers-sema)
-                               (map cadr bridges)))
-           (lambda ()
+  (make-backend
+   #:name 'gtk
+   #:start! start!
+   #:event-evt (lambda () (apply choice-evt the-glib-evt (event-queue-evt queue) (semaphore-peek-evt answers-sema)
+                                 (map cadr bridges)))
+   #:pump! (lambda ()
              (define closed retired)
              (run-ready!)
              (set! retired (remq* closed retired))
              (deliver-answers!)
              (for ([b (in-list bridges)]) ((caddr b)))
              (without-crossings (event-take! queue)))
-           open-window present! window-size scale-of
-           (lambda (gw s) (call-as-atomic (lambda () (gtk_window_set_title (gwin-window gw) s))))
-           close! request-frame! set-input-rect! set-input-enabled!
-           (lambda (gw menus) (void))
-           attach-accessibility
-           (lambda () look)
-           choose-file!
-           ask-choice!
-           screens set-fullscreen!
-           ;; cursor.rkt's names are CSS's, which are GTK's
-           (lambda (gw shape)
-             (unless (gwin-closed? gw)
-               (call-as-atomic (lambda ()
-                                 (for ([area (in-list (cons (gwin-area gw) (map gpop-area (gwin-popups gw))))])
-                                   (gtk_widget_set_cursor_from_name area (symbol->string shape)))))))
-           window-place to-front! begin-drag! answer-drag!
-           (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (car (gpop-at p)) (cdr (gpop-at p))))
-                           popup-present! popup-close!)
-           #f #f resize! set-secure-input!
-           (list system-clipboard
-                 (gtk-global-keys post!) (gtk-notifications post!) gtk-app-progress
-                 ;; GNOME's panel is dark whatever the scheme
-                 (gtk-tray post! (lambda () (or (eq? (system-look-scheme look) 'dark) (regexp-match? #rx"GNOME" (or (getenv "XDG_CURRENT_DESKTOP") "")))))
-                 (gtk-print-service post! (lambda (gw) (and (not (gwin-closed? gw)) (gwin-window gw)))))))
+   #:open-window open-window #:window-close! close! #:window-present! present! #:window-request-frame! request-frame!
+   #:window-size window-size #:window-scale scale-of #:window-resize! resize!
+   #:window-placement window-place #:window-to-front! to-front!
+   #:screens screens #:window-set-fullscreen! set-fullscreen!
+   #:window-set-title! (lambda (gw s) (call-as-atomic (lambda () (gtk_window_set_title (gwin-window gw) s))))
+   #:window-set-input-rect! set-input-rect! #:window-set-input-enabled! set-input-enabled! #:window-set-secure-input! set-secure-input!
+   ;; cursor.rkt's names are CSS's, which are GTK's
+   #:window-set-cursor! (lambda (gw shape)
+                          (unless (gwin-closed? gw)
+                            (call-as-atomic (lambda ()
+                                              (for ([area (in-list (cons (gwin-area gw) (map gpop-area (gwin-popups gw))))])
+                                                (gtk_widget_set_cursor_from_name area (symbol->string shape)))))))
+   #:window-attach-accessibility! attach-accessibility
+   #:window-begin-drag! begin-drag! #:window-answer-drag! answer-drag!
+   #:popups (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (car (gpop-at p)) (cdr (gpop-at p))))
+                            popup-present! popup-close!)
+   #:appearance (lambda () look) #:choose-file! choose-file! #:ask-choice! ask-choice!
+   #:services (list system-clipboard
+                    (gtk-global-keys post!) (gtk-notifications post!) gtk-app-progress
+                    ;; GNOME's panel is dark whatever the scheme
+                    (gtk-tray post! (lambda () (or (eq? (system-look-scheme look) 'dark) (regexp-match? #rx"GNOME" (or (getenv "XDG_CURRENT_DESKTOP") "")))))
+                    (gtk-print-service post! (lambda (gw) (and (not (gwin-closed? gw)) (gwin-window gw)))))))

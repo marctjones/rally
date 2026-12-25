@@ -8,13 +8,13 @@
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! register-font-file! inter-files)
-                     (only-in rally/private/drawing/look label-layout label-layouts-made box-pad-x text-pad-y focus-width focus-margin)
+                     (only-in rally/private/drawing/look label-layout label-layouts-made box-pad-x text-pad-y)
                      (only-in rally/private/mechanisms/line-editing make-field-state field-text field-caret field-anchor field-range field-selected-text field-insert field-drop field-delete field-move field-place field-select-all field-undo field-redo field-edits field-command field-key field-composed)
                      (only-in rally/private/mechanisms/text-flow make-text-flow text-flow? text-flow-text make-flow-cache flow-cache? flow-row-at flow-top-row flow-row-after flow-row-before flow-row? flow-row-start flow-row-end flow-row-left flow-row-width flow-row-height flow-row-space-before flow-row-space-after flow-row-line-height flow-row-baseline flow-row-first? flow-row-last? flow-row-rtl? flow-row-look row-look row-look? row-look-style row-look-gutter flow-row-shown flow-shown flow-shown? flow-shown-content flow-shown-from flow-shown-to flow-shown-bounds flow-caret-x flow-hit flow-spans flow-move flow-step flow-hidden-range flow-style-font flow-style-ink flow-color draw-flow-row! draw-flow-text!)
                      (only-in rally/private/runtime/view keyed-children!)
                      (only-in rally/private/elements/menu-strip menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-strip menu-bar-frame-content menu-bar-frame? menu-strip? menu-strip-open-index menu-strip-active-index menu-strip-open-menu menu-strip-title-rect menu-bar-frame-type menu-strip-type)
                      (only-in rally/private/drawing/drawing-backend frame frame?)
-                     (only-in rally/private/host/native/backend backend-service host-key-unshifted host-call host-call? host-call-thunk backend backend? backend-services backend-name backend-start! backend-event-evt backend-pump! backend-open-window backend-window-present! backend-window-size backend-window-scale backend-window-set-title! backend-window-close! backend-window-request-frame! backend-window-set-input-rect! backend-window-set-input-enabled! backend-window-set-menu-bar! backend-window-attach-accessibility! backend-appearance backend-choose-file! backend-ask-choice! backend-screens backend-window-set-fullscreen! backend-window-set-cursor! backend-window-placement backend-window-to-front! backend-window-begin-drag! backend-window-answer-drag! backend-popups backend-window-set-edited! backend-window-set-file! backend-window-resize! popup-surfaces popup-surfaces? popup-surfaces-room popup-surfaces-open! popup-surfaces-place! popup-surfaces-position popup-surfaces-present! popup-surfaces-close! make-window-options window-options window-options? window-options-title window-options-width window-options-height window-options-x window-options-y window-options-screen window-options-maximized? window-options-min-width window-options-min-height window-options-resizable? window-options-owner window-options-modal? window-options-icon window-options-place? host-event? host-pointer host-pointer? host-pointer-window host-pointer-type host-pointer-x host-pointer-y host-pointer-button host-pointer-clicks host-pointer-mods host-wheel host-wheel? host-wheel-window host-wheel-x host-wheel-y host-wheel-dx host-wheel-dy host-wheel-mods host-key host-key? host-key-window host-key-type host-key-key host-key-mods host-text host-text? host-text-window host-text-type host-text-text host-text-start host-text-length host-resize host-resize? host-resize-window host-resize-w host-resize-h host-resize-scale host-frame host-frame? host-frame-window host-close host-close? host-close-window host-focus host-focus? host-focus-window host-focus-in? host-appearance host-appearance? host-appearance-look host-menu host-menu? host-menu-window host-menu-id host-accessibility-action host-accessibility-action? host-accessibility-action-window host-accessibility-action-id host-accessibility-action-action host-accessibility-action-arg host-file-chosen host-file-chosen? host-file-chosen-window host-file-chosen-token host-file-chosen-paths host-choice-made host-choice-made? host-choice-made-window host-choice-made-token host-choice-made-index host-drag-over host-drag-over? host-drag-over-window host-drag-over-x host-drag-over-y host-drag-over-data host-drag-over-actions host-drag-over-mods host-drag-leave host-drag-leave? host-drag-leave-window host-drop host-drop? host-drop-window host-drop-x host-drop-y host-drop-data host-drop-actions host-drop-mods host-drag-ended host-drag-ended? host-drag-ended-window host-drag-ended-action host-popup-moved host-popup-moved? host-popup-moved-window host-popups-dismissed host-popups-dismissed? host-popups-dismissed-window)
+                     (only-in rally/private/host/native/backend backend-service host-key-unshifted host-call host-call? host-call-thunk make-backend backend? backend-services backend-name backend-start! backend-event-evt backend-pump! backend-open-window backend-window-present! backend-window-size backend-window-scale backend-window-set-title! backend-window-close! backend-window-request-frame! backend-window-set-input-rect! backend-window-set-input-enabled! backend-window-set-menu-bar! backend-window-attach-accessibility! backend-appearance backend-choose-file! backend-ask-choice! backend-screens backend-window-set-fullscreen! backend-window-set-cursor! backend-window-placement backend-window-to-front! backend-window-begin-drag! backend-window-answer-drag! backend-popups backend-window-set-edited! backend-window-set-file! backend-window-resize! popup-surfaces popup-surfaces? popup-surfaces-room popup-surfaces-open! popup-surfaces-place! popup-surfaces-position popup-surfaces-present! popup-surfaces-close! make-window-options window-options window-options? window-options-title window-options-width window-options-height window-options-x window-options-y window-options-screen window-options-maximized? window-options-min-width window-options-min-height window-options-resizable? window-options-owner window-options-modal? window-options-icon window-options-place? host-event? host-pointer host-pointer? host-pointer-window host-pointer-type host-pointer-x host-pointer-y host-pointer-button host-pointer-clicks host-pointer-mods host-wheel host-wheel? host-wheel-window host-wheel-x host-wheel-y host-wheel-dx host-wheel-dy host-wheel-mods host-key host-key? host-key-window host-key-type host-key-key host-key-mods host-text host-text? host-text-window host-text-type host-text-text host-text-start host-text-length host-resize host-resize? host-resize-window host-resize-w host-resize-h host-resize-scale host-frame host-frame? host-frame-window host-close host-close? host-close-window host-focus host-focus? host-focus-window host-focus-in? host-appearance host-appearance? host-appearance-look host-menu host-menu? host-menu-window host-menu-id host-accessibility-action host-accessibility-action? host-accessibility-action-window host-accessibility-action-id host-accessibility-action-action host-accessibility-action-arg host-file-chosen host-file-chosen? host-file-chosen-window host-file-chosen-token host-file-chosen-paths host-choice-made host-choice-made? host-choice-made-window host-choice-made-token host-choice-made-index host-drag-over host-drag-over? host-drag-over-window host-drag-over-x host-drag-over-y host-drag-over-data host-drag-over-actions host-drag-over-mods host-drag-leave host-drag-leave? host-drag-leave-window host-drop host-drop? host-drop-window host-drop-x host-drop-y host-drop-data host-drop-actions host-drop-mods host-drag-ended host-drag-ended? host-drag-ended-window host-drag-ended-action host-popup-moved host-popup-moved? host-popup-moved-window host-popups-dismissed host-popups-dismissed? host-popups-dismissed-window)
                      (only-in rally/private/host/native/placement fit-window placement-screen-index centred-in)
                      (only-in rally/private/host/native/driver native-clipboard native-host-callback native-host-services open-native-window native-window? native-window-root native-window-handle open-windows can-close/c native-window-request-close! native-window-resize! native-window-close! native-window-title native-window-set-title! native-window-render! native-window-placement native-window-to-front! native-window-frame-times native-window-backend native-window-frame native-window-frames native-window-damage native-window-request-frame! native-window-hear! native-host-run! native-host-own-loop! native-host-call native-host-step! native-host-wait native-host-queue! native-host-after! native-window-choose-file! native-window-ask-choice! native-set-clipboard-text! native-screens native-system-look native-request-clipboard-text)
                      (only-in rally/private/host/native/test-backend make-test-backend new-test-backend test-backend-control)
@@ -422,7 +422,21 @@ for, such as @racket['scheme], @racket['density] and @racket['springy-scrolling?
 end. Among the metrics are @racket['control-height], a button's or a field's;
 @racket['radius-overlay], the corners of menus, lists in popups and dialogs; @racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; and @racket['list-inset], how far a
 list's or a menu's text is from its sides. @racket['thumb-reach], @racket['stepper-reach] and @racket['divider-reach] are how
-far beside its mark a slider, a stepper and a split pane's divider are still hit, which is more for fingers. A drawn menu bar has @racket['menu-bar-height], @racket['menu-title-height],
+far beside its mark a slider, a stepper and a split pane's divider are still hit, which is more for fingers.
+
+@racket['row-height] is a row's height in a list, a tree, a grid, a menu, a strip of tabs and a dock; @racket['menu-row-room], @racket['tab-strip-room] and
+@racket['dock-tab-room] are how much higher than that a menu's row, a strip and a dock's strip are. @racket['list-pad] is above a menu's rows and beside a
+strip's tabs, @racket['list-indent] a tree's step for each level, @racket['list-marker] how thick the selected row's mark is, and
+@racket['separator-height] how high a separator with the room around it. @racket['icon-size], @racket['icon-gap] and @racket['chevron-size] are an icon's
+in a row or a tab, the gap beside it and between the parts of a button, and a chevron's. @racket['tab-inset] and @racket['dock-tab-inset] are how far a
+tab's text is from its sides, @racket['dock-tab-least] how narrow a dock's tab gets, and @racket['close-size] the square of its ×. @racket['cell-inset]
+and @racket['cell-pad] are how far a grid cell's text is from its sides, and a styled one's from its top and bottom. A dialog has
+@racket['dialog-inset] around its content and leaves at least @racket['dialog-margin] of the window around it. A slider's track is
+@racket['slider-line] thick, and it is @racket['slider-length] long where nothing makes it longer. The keyboard focus ring is @racket['focus-width]
+wide and @racket['focus-gap] outside its box. The window's edge cuts it, so give a container that much @racket[#:padding] when controls are at that
+edge.
+
+A drawn menu bar has @racket['menu-bar-height], @racket['menu-title-height],
 @racket['menu-title-padding] and @racket['menu-title-radius].}
 @defproc[(set-theme-source! [source (or/c #f (-> theme?))]) void?]{Sets the theme of every window and drawing that is
 given none. @racket[source] is asked each time the theme is read; @racket[#f] takes it away.}
@@ -814,8 +828,8 @@ slider's is at the bottom. A value that is not on a step shows as the nearest th
 @declare-exporting[rally/element]
 
 @defproc[(draw-slider! [g gfx?] [box rect?] [along (real-in 0 1)] [track (and/c hash? immutable?)] [fill (and/c hash? immutable?)] [thumb (and/c hash? immutable?)]
-                       [#:horizontal? horizontal? any/c #t] [#:from-end? from-end? any/c #f]) any]{The painter, with the looks of its
-three parts; the least is at the right or the bottom with @racket[from-end?].}
+                       [#:horizontal? horizontal? any/c #t] [#:from-end? from-end? any/c #f] [#:line line (>/c 0) 4]) any]{The painter, with the looks of its
+three parts; the least is at the right or the bottom with @racket[from-end?], and the track is @racket[line] thick.}
 
 @subsection{Progress bars}
 @declare-exporting[rally]
@@ -4357,7 +4371,8 @@ States: @racket['focused], @racket['pressed], @racket['disabled], @racket['busy]
 @racket['has-popup], @racket['read-only], @racket['multiline], @racket['protected], @racket['horizontal],
 @racket['vertical], @racket['sorted-ascending], @racket['sorted-descending].
 
-Actions: @racket['press], @racket['toggle], @racket['focus], @racket['select], @racket['expand], @racket['collapse],
+Actions: @racket['press], @racket['toggle], @racket['focus], @racket['select],
+@racket['toggle-selected], of a row where several can be chosen, which joins them or leaves them, @racket['expand], @racket['collapse],
 @racket['show-menu], @racket['close], @racket['submit], @racket['increment], @racket['decrement], @racket['set-value],
 @racket['set-selection], @racket['replace-selection].}
 @defproc[(normalize-actions [actions semantic-actions/c]) hash?]{As a hash from name to procedure.}
@@ -4524,7 +4539,8 @@ a screen reader is told. Every part that is a shape can be drawn so. The others,
 (@racket[placeholder], @racket[detail], @racket[expander]), have no use for it. @racket[#f] is the control's own drawing.
 
 A drawer is told nothing else, so what depends on the control's state is said by the rules, one for each state.
-The rectangle of @racket[focus-ring] is that of what has the focus, and there is room outside it for @racket[focus-margin] pixels.
+The rectangle of @racket[focus-ring] is that of what has the focus, and there is room outside it for what the theme's metrics
+@racket['focus-width] and @racket['focus-gap] come to. The drawer finds them in its look, under the same names.
 
 @examples[#:eval ev
 (define (draw-diamond! g x y w h look)
@@ -4864,7 +4880,7 @@ person last used the keyboard and not the pointer, and it is enabled. A press gi
 key shows it. What marks where typing goes, such as a caret or a field's edge, goes by the state @racket['focused] instead, which
 an element with the focus has either way.}
 @defproc[(ring-overflow [el element?]) real?]{The @racket[#:overflow] of a @racket[define-element] whose painter draws the ring
-round the element's whole box: @racket[focus-margin] while @racket[focused?], and else @racket[0]. A control's size is its box's,
+round the element's whole box: the theme's metrics @racket['focus-width] and @racket['focus-gap] together while @racket[focused?], and else @racket[0]. A control's size is its box's,
 without room for the ring, so that boxes, labels and headings in a column share an edge.}
 
 @examples[#:eval ev
@@ -5947,10 +5963,8 @@ draws, which is kept and used again, and how many have been made, for a benchmar
          void?]{Draws the line under the letter at place @racket[i] of @racket[s], where @racket[draw-label!] drew @racket[s] with the
 same @racket[x], @racket[y], @racket[font] and @racket[color]: the letter that chooses a row of a menu.}
 
-@deftogether[(@defthing[box-pad-x real?] @defthing[text-pad-y real?] @defthing[focus-width real?]
-              @defthing[focus-margin real?])]{Measures that no theme changes: the room beside a control's
-text and the least room below it, the width of the focus ring, and how far
-outside a box that ring reaches. The window's edge cuts it, so give a container that much @racket[#:padding] when controls are at that edge.}
+@deftogether[(@defthing[box-pad-x real?] @defthing[text-pad-y real?])]{Measures that no theme changes: the room beside a control's
+text and the least room below it.}
 
 @defproc[(box-top [h real?] [inner real?]) real?]{Where a box @racket[inner] high starts in a height of @racket[h] to be in its
 middle: a whole number, and @racket[0] when the box is up to half a unit higher than @racket[h], as an element made for it can be
@@ -6237,8 +6251,43 @@ event and queues it. The driver waits for @racket[event-evt], and then takes the
 positions are in points, which are logical pixels. A @racket[_window] is whatever @racket[open-window] gave. The checks in
 @filepath{rally-tests/host-contract.rkt} run against any backend.
 
+@defproc[(make-backend [#:name name symbol?]
+                       [#:start! start! procedure?]
+                       [#:event-evt event-evt procedure?]
+                       [#:pump! pump! procedure?]
+                       [#:open-window open-window procedure?]
+                       [#:window-present! window-present! procedure?]
+                       [#:window-size window-size procedure?]
+                       [#:window-scale window-scale procedure?]
+                       [#:window-set-title! window-set-title! procedure?]
+                       [#:window-close! window-close! procedure?]
+                       [#:window-request-frame! window-request-frame! procedure?]
+                       [#:window-set-input-rect! window-set-input-rect! procedure?]
+                       [#:window-set-input-enabled! window-set-input-enabled! procedure?]
+                       [#:window-attach-accessibility! window-attach-accessibility! procedure?]
+                       [#:appearance appearance procedure?]
+                       [#:choose-file! choose-file! procedure?]
+                       [#:ask-choice! ask-choice! procedure?]
+                       [#:screens screens procedure?]
+                       [#:window-set-fullscreen! window-set-fullscreen! procedure?]
+                       [#:window-set-cursor! window-set-cursor! procedure?]
+                       [#:window-placement window-placement procedure?]
+                       [#:window-to-front! window-to-front! procedure?]
+                       [#:window-begin-drag! window-begin-drag! procedure?]
+                       [#:window-answer-drag! window-answer-drag! procedure?]
+                       [#:window-resize! window-resize! procedure?]
+                       [#:frame-kinds frame-kinds (listof symbol?) '()]
+                       [#:window-set-menu-bar! window-set-menu-bar! (or/c #f procedure?) #f]
+                       [#:popups popups (or/c #f popup-surfaces?) #f]
+                       [#:window-set-edited! window-set-edited! (or/c #f procedure?) #f]
+                       [#:window-set-file! window-set-file! (or/c #f procedure?) #f]
+                       [#:window-set-secure-input! window-set-secure-input! (or/c #f procedure?) #f]
+                       [#:services services list? '()])
+         backend?]{Makes a backend. Each keyword gives the field of its name, whose contract is below. What a system does not have is left
+out, and its field is @racket[#f]: that is the one way for a backend to say what it cannot do, and the driver asks nothing else, such as its
+name.}
+
 @defstruct*[backend ([name symbol?]
-                     [frame-kinds (listof symbol?)]
                      [start! (-> any)]
                      [event-evt (-> evt?)]
                      [pump! (-> (listof host-event?))]
@@ -6251,7 +6300,6 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [window-request-frame! (-> any/c any)]
                      [window-set-input-rect! (-> any/c (or/c #f rect?) any)]
                      [window-set-input-enabled! (-> any/c boolean? any)]
-                     [window-set-menu-bar! (-> any/c (or/c #f list?) any)]
                      [window-attach-accessibility! (-> any/c (-> accessibility-update?)
                                                        (or/c #f (-> accessibility-update? any)))]
                      [appearance (-> system-look?)]
@@ -6266,13 +6314,15 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [window-to-front! (-> any/c any)]
                      [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f picture?) boolean?)]
                      [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)]
+                     [window-resize! (-> any/c (and/c rational? positive?) (and/c rational? positive?) any)]
+                     [frame-kinds (listof symbol?)]
+                     [window-set-menu-bar! (or/c #f (-> any/c (or/c #f list?) any))]
                      [popups (or/c #f popup-surfaces?)]
                      [window-set-edited! (or/c #f (-> any/c boolean? any))]
                      [window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
-                     [window-resize! (-> any/c (and/c rational? positive?) (and/c rational? positive?) any)]
                      [window-set-secure-input! (or/c #f (-> any/c boolean? any))]
-                     [services list?])]{
-The fields, in order:
+                     [services list?]) #:omit-constructor]{
+What the fields are for:
 @itemlist[
 @item{@racket[frame-kinds] names what the backend can show besides a frame of pixels in memory, the best first. It may be
 empty.}
@@ -6284,7 +6334,8 @@ before it returns, since the driver draws on the same frame again.}
 @item{@racket[window-request-frame!] is answered by one @racket[host-frame] event at the display's next refresh.}
 @item{@racket[window-set-input-enabled!] says whether an element that takes text has the focus, so that keys go through the
 input method, and @racket[window-set-input-rect!] where its caret is.}
-@item{@racket[window-set-menu-bar!] is given the data of @racketmodname[rally], or @racket[#f] for none.}
+@item{@racket[window-set-menu-bar!] is given the data of @racketmodname[rally], or @racket[#f] for none. The field is @racket[#f] where
+the system has no menu bar of its own, and Rally then draws one in the window.}
 @item{@racket[window-attach-accessibility!] is given a procedure that makes an update of the whole tree. It returns the procedure
 that takes each later update, or @racket[#f] when the system has no bridge.}
 @item{@racket[choose-file!] and @racket[ask-choice!] open a dialog over a window, or over none for @racket[#f], and return at
@@ -6581,6 +6632,7 @@ gets it by @racket[dynamic-require] does not load what expands them.}
                             [#:screens screens (listof host-screen?) (list (host-screen 0 0 1440 900 scale (rect 0 0 1440 900)))]
                             [#:popups? popups? boolean? #f]
                             [#:edited-mark? edited-mark? boolean? #f]
+                            [#:menu-bar? menu-bar? boolean? #f]
                             [#:secure-input! secure-input! (or/c #f (-> any/c boolean? any)) #f]
                             [#:services services list? _in-memory])
          (values backend? procedure?)]{A backend, and a procedure @racket[_control] for the test, which takes one of these, with a
@@ -6596,7 +6648,7 @@ person does so.}
 @item{@racket['front]: the window opened or brought to the front last.}
 @item{@racket['options] and a window: the @racket[window-options] it was opened with.}
 @item{@racket['edited?] or @racket['file], and a window: whether it shows that it has unsaved changes, when
-@racket[edited-mark?] is true; and its file.}
+@racket[edited-mark?] is true; and its file. @racket['menu-bar] and a window: the menus it was given, when @racket[menu-bar?] is true.}
 @item{@racket['popups] and a window: its open popups, the oldest first, when @racket[popups?] is true. @racket['popup-place] and one
 of them: its x, y, width and height, in the window's points. @racket['presents] takes a popup too.}
 @item{@racket['title], @racket['cursor], @racket['presents], @racket['accessibility] or @racket['fullscreen], and a window: its

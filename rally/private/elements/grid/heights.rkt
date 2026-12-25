@@ -47,4 +47,4 @@
       [(or (not st) (and m (not (and (= (grid-range-top m) (grid-range-bottom m)) (= c (grid-range-left m)))))) h]
       [else
        (define w (if m (- (columns-before el (add1 (grid-range-right m))) (columns-before el c)) (col-w el c)))
-       (max h (+ (* 2 pad-y) (exact-ceiling (styled-height el (grid-view-text-at el r c) (cell-font el r c st) (- w (* 2 pad)) st))))])))
+       (max h (+ (* 2 (pad-y-of el)) (exact-ceiling (styled-height el (grid-view-text-at el r c) (cell-font el r c st) (- w (* 2 (pad-of el))) st))))])))

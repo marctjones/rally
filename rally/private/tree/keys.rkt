@@ -36,7 +36,7 @@
 ;;
 ;; Two chords are the same key when they are equal?. A chord is the key alone when there are no modifiers,
 ;; else the modifiers, in a fixed order, then the key.
-(require racket/contract/base racket/contract/combinator racket/list racket/match (only-in racket/string string-join))
+(require racket/contract/base racket/contract/combinator racket/list racket/match (only-in racket/string string-join) "../base/this-system.rkt")
 (define os/c (or/c 'macosx 'windows 'unix))
 ;; 'alt is Alt pressed alone, which Windows and Linux send for a drawn menu bar. The names a person reads when a key is
 ;; refused have F1 to F24 as one.
@@ -84,7 +84,9 @@
   [keymap-lookup (->* (key-table/c key/c (listof symbol?)) (#:os os/c) (values any/c boolean?))]))
 
 (define current-key-os
-  (make-parameter (let ([o (system-type 'os)]) (if (memq o '(macosx windows)) o 'unix))))
+  (make-derived-parameter current-system
+                          (lambda (os) (case os [(macosx) 'macos] [(unix) 'linux] [else os]))
+                          (lambda (system) (case system [(macos) 'macosx] [(linux) 'unix] [else system]))))
 
 ;; The modifiers as they count on os, each once, in a fixed order: Mod and Control are one key outside macOS.
 (define (key-mods-on mods os)

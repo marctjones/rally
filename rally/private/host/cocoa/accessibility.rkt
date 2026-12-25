@@ -72,11 +72,11 @@
 ;; ---- the bridge -----------------------------------------------------------------------------------
 
 ;; nodes: id -> accessibility-node (children as ids); parents: id -> parent id; proxies: id -> proxy; live: the last
-;; update's; texts: id -> (cons live-node ax-text), what clients asked about
-(struct bridge (view on-action nodes parents proxies [root-id #:mutable] [focus-id #:mutable] [live #:mutable] texts [start! #:mutable]))
+;; update's; columns: a grid's id -> column -> proxy, since a column is no node; texts: id -> (cons live-node ax-text), what clients asked about
+(struct bridge (view on-action nodes parents proxies columns [root-id #:mutable] [focus-id #:mutable] [live #:mutable] texts [start! #:mutable]))
 
 (define (make-ax-bridge view on-action start!)
-  (bridge view on-action (make-hasheqv) (make-hasheqv) (make-hasheqv) #f #f (lambda (id) #f) (make-hasheqv) start!))
+  (bridge view on-action (make-hasheqv) (make-hasheqv) (make-hasheqv) (make-hasheqv) #f #f (lambda (id) #f) (make-hasheqv) start!))
 (define (asked! b)
   (define start! (bridge-start! b))
   (when start!
@@ -88,7 +88,8 @@
 (define (ax-detach! b)
   (set-bridge-start!! b #f)
   (for ([p (in-hash-values (bridge-proxies b))]) (set-ivar! p bridge #f) (release p))
-  (hash-clear! (bridge-proxies b)))
+  (hash-clear! (bridge-proxies b))
+  (for ([id (in-list (hash-keys (bridge-columns b)))]) (forget-columns! b id)))
 
 (define (ax-node b id) (hash-ref (bridge-nodes b) id #f))
 (define (ax-root-id b) (bridge-root-id b))
@@ -125,6 +126,7 @@
     (hash-remove! nodes id)
     (hash-remove! (bridge-parents b) id)
     (hash-remove! (bridge-texts b) id)
+    (forget-columns! b id)
     (define p (hash-ref (bridge-proxies b) id #f))
     (when p (set-ivar! p bridge #f) (hash-remove! (bridge-proxies b) id) (release p)))
   (set-bridge-root-id! b (accessibility-update-root u))
@@ -222,6 +224,7 @@
               (hash-set! (bridge-texts b) id (cons n t))
               (values t c n)]))
 
+(define zero-rect (make-NSRect (make-NSPoint 0.0 0.0) (make-NSSize 0.0 0.0)))
 (define no-range (make-NSRange NSNotFound 0))
 (define (range t from to) (let ([a (char->unit t from)]) (make-NSRange a (- (char->unit t to) a))))
 ;; -> a range's ends as characters
@@ -268,6 +271,69 @@
                i)
              (max from (sub1 to))))))
 
+;; ---- rows, cells and columns (#299, #108) -------------------------------------------------------------
+;; The rows of a list, a tree and a grid are nodes only while they are in view, so how many there are and which one each is come from
+;; what the nodes say, and never from counting them.
+
+(define (children-of b n) (filter values (for/list ([id (in-list (accessibility-node-children n))]) (ax-node b id))))
+(define (ids ns) (map accessibility-node-id ns))
+(define (role? n . roles) (and (memq (accessibility-node-role n) roles) #t))
+(define (grid-node? n) (role? n 'grid))
+(define (rows-node? n) (role? n 'grid 'list 'list-box 'tree))
+;; The rows in view, without a grid's line of headings, which is no row of its data.
+(define (rows-in b n)
+  (filter (if (grid-node? n) (lambda (k) (and (role? k 'row) (extra-of k 'row-index))) (lambda (k) (role? k 'list-item 'list-box-option 'tree-item)))
+          (children-of b n)))
+(define (headings-in b n) (append* (for/list ([k (in-list (children-of b n))] #:when (and (role? k 'row) (not (extra-of k 'row-index)))) (children-of b k))))
+(define (cells-in b n)
+  (append* (for/list ([r (in-list (rows-in b n))]) (filter (lambda (c) (extra-of c 'column-index)) (children-of b r)))))
+(define (row-headers-in b n)
+  (append* (for/list ([r (in-list (rows-in b n))]) (filter (lambda (c) (not (extra-of c 'column-index))) (children-of b r)))))
+(define (columns-in b n) (sort (remove-duplicates (map (lambda (c) (extra-of c 'column-index)) (append (headings-in b n) (cells-in b n)))) <))
+(define (row-count-of b n)
+  (or (extra-of n 'row-count)
+      (let ([rows (rows-in b n)]) (or (and (pair? rows) (not (role? n 'tree)) (extra-of (first rows) 'set-size)) (length rows)))))
+;; The node of kind that id is in, or #f.
+(define (inside b id kind)
+  (let loop ([id (hash-ref (bridge-parents b) id #f)])
+    (define n (and id (ax-node b id)))
+    (cond [(not n) #f] [(kind n) n] [else (loop (hash-ref (bridge-parents b) id #f))])))
+(define (selected-in ns) (filter (lambda (n) (has? n 'selected)) ns))
+(define (offers? n action) (and (memq action (accessibility-node-actions n)) #t))
+
+;; Makes exactly these rows, of those in view, the chosen ones: the first as a click does, which lets go of every other, and the others joined to it.
+(define (choose-rows! b n wanted)
+  (define rows (rows-in b n))
+  (define these (filter (lambda (r) (memv (accessibility-node-id r) wanted)) rows))
+  (define (ask! r action) (when (offers? r action) (ax-ask! b (accessibility-node-id r) action)))
+  (cond [(pair? these) (ask! (first these) 'select) (for ([r (in-list (rest these))]) (ask! r 'toggle-selected))]
+        [else (for ([r (in-list (selected-in rows))]) (ask! r 'toggle-selected))]))
+;; The ids of the proxies in an array that a client gives.
+(define (proxy-ids b array)
+  (for*/list ([i (in-range (if array (tell #:type _NSUInteger array count) 0))]
+              [p (in-value (tell array objectAtIndex: #:type _NSUInteger i))]
+              [id (in-value (for/first ([(id q) (in-hash (bridge-proxies b))] #:when (ptr-equal? p q)) id))] #:when id)
+    id))
+
+(define (column-proxy b id column)
+  (hash-ref! (hash-ref! (bridge-columns b) id make-hasheqv) column
+             (lambda ()
+               (define p (tell (tell RallyAXColumn alloc) init))
+               (set-ivar! p bridge b) (set-ivar! p node-id id) (set-ivar! p column column)
+               p)))
+(define (forget-columns! b id)
+  (for ([p (in-hash-values (hash-ref (bridge-columns b) id (hasheqv)))]) (set-ivar! p bridge #f) (release p))
+  (hash-remove! (bridge-columns b) id))
+(define (column-proxies b n)
+  (define arr (tell NSMutableArray array))
+  (for ([c (in-list (columns-in b n))]) (tellv arr addObject: (column-proxy b (accessibility-node-id n) c)))
+  arr)
+(define (heading-of b n column) (findf (lambda (h) (eqv? (extra-of h 'column-index) column)) (headings-in b n)))
+;; A merged cell is in each of its columns, and in each of its rows.
+(define (covers? n index span at) (let ([from (extra-of n index)]) (and from (<= from at (+ from (or (extra-of n span) 1) -1)))))
+(define (cells-of-column b n column) (filter (lambda (c) (covers? c 'column-index 'column-span column)) (cells-in b n)))
+(define (index-range n index span) (let ([from (extra-of n index)]) (if from (make-NSRange from (or (extra-of n span) 1)) no-range)))
+
 ;; ---- the proxy ------------------------------------------------------------------------------------
 
 (define (node-of self) (let ([b (get-ivar self bridge)]) (and b (ax-node b (get-ivar self node-id)))))
@@ -282,6 +348,11 @@
   (define n (node-of self))
   (and n (memq action (accessibility-node-actions n))
        (begin (ax-ask! (get-ivar self bridge) (get-ivar self node-id) action) #t)))
+;; body, where self's node has rows or is a grid; else #f.
+(define-syntax-rule (with-kind kind? self (b n) body ...)
+  (let ([b (get-ivar self bridge)] [n (node-of self)]) (and n (kind? n) (let () body ...))))
+(define-syntax-rule (with-rows self (b n) body ...) (with-kind rows-node? self (b n) body ...))
+(define-syntax-rule (with-grid self (b n) body ...) (with-kind grid-node? self (b n) body ...))
 (define-callback-class RallyAXElement NSAccessibilityElement
   [bridge node-id]
   [-a _NSString (accessibilityRole)
@@ -306,6 +377,45 @@
   [-a _id (accessibilityMinValue) (guarded #f (number-extra (node-of self) 'min))]
   [-a _id (accessibilityMaxValue) (guarded #f (number-extra (node-of self) 'max))]
   [-a _id (accessibilityValueDescription) (guarded #f (let ([s (extra-of (node-of self) 'value-text)]) (and s (ns-string s))))]
+  ;; a list, a tree and a grid: the rows, how many there are in all, and those chosen, which a client may set
+  [-a _id (accessibilityRows) (guarded #f (with-rows self (b n) (proxies b (ids (rows-in b n)))))]
+  [-a _id (accessibilityVisibleRows) (guarded #f (with-rows self (b n) (proxies b (ids (rows-in b n)))))]
+  [-a _id (accessibilitySelectedRows) (guarded #f (with-rows self (b n) (proxies b (ids (selected-in (rows-in b n))))))]
+  [-a _void (setAccessibilitySelectedRows: [_id rows])
+      (guarded (void) (with-rows self (b n) (choose-rows! b n (proxy-ids b rows))))]
+  [-a _NSInteger (accessibilityRowCount) (guarded 0 (or (with-rows self (b n) (row-count-of b n)) 0))]
+  [-a _NSInteger (accessibilityIndex)
+      (guarded 0 (let ([n (node-of self)]) (or (extra-of n 'row-index) (let ([p (extra-of n 'position)]) (and p (sub1 p))) 0)))]
+  ;; a grid: its columns, its cells and its headings
+  [-a _NSInteger (accessibilityColumnCount) (guarded 0 (or (with-grid self (b n) (or (extra-of n 'column-count) (length (columns-in b n)))) 0))]
+  [-a _id (accessibilityColumns) (guarded #f (with-grid self (b n) (column-proxies b n)))]
+  [-a _id (accessibilityVisibleColumns) (guarded #f (with-grid self (b n) (column-proxies b n)))]
+  [-a _id (accessibilityVisibleCells) (guarded #f (with-grid self (b n) (proxies b (ids (cells-in b n)))))]
+  [-a _id (accessibilitySelectedCells) (guarded #f (with-grid self (b n) (proxies b (ids (selected-in (cells-in b n))))))]
+  [-a _id (accessibilityCellForColumn: [_NSInteger column] row: [_NSInteger row])
+      (guarded #f (with-grid self (b n)
+        (define cell (findf (lambda (c) (covers? c 'row-index 'row-span row)) (cells-of-column b n column)))
+        (and cell (ax-proxy b (accessibility-node-id cell)))))]
+  ;; and of a cell the headings of its own column and row
+  [-a _id (accessibilityColumnHeaderUIElements)
+      (guarded #f
+        (define b (get-ivar self bridge)) (define n (node-of self))
+        (define grid (and n (if (grid-node? n) n (inside b (accessibility-node-id n) grid-node?))))
+        (define column (and grid (not (eq? grid n)) (extra-of n 'column-index)))
+        (and grid (proxies b (ids (if column (filter values (list (heading-of b grid column))) (headings-in b grid))))))]
+  [-a _id (accessibilityRowHeaderUIElements)
+      (guarded #f
+        (define b (get-ivar self bridge)) (define n (node-of self))
+        (define grid (and n (if (grid-node? n) n (inside b (accessibility-node-id n) grid-node?))))
+        (define row (and grid (not (eq? grid n)) (extra-of n 'row-index)))
+        (and grid (proxies b (ids (filter (lambda (h) (or (not row) (eqv? (extra-of h 'row-index) row))) (row-headers-in b grid))))))]
+  [-a _NSRange (accessibilityRowIndexRange) (guarded no-range (index-range (node-of self) 'row-index 'row-span))]
+  [-a _NSRange (accessibilityColumnIndexRange) (guarded no-range (index-range (node-of self) 'column-index 'column-span))]
+  [-a _BOOL (isAccessibilitySelectorAllowed: [_SEL sel])
+      (guarded #t
+        (cond [(ptr-equal? sel (selector setAccessibilitySelectedRows:))
+               (and (with-rows self (b n) (ormap (lambda (r) (offers? r 'select)) (rows-in b n))) #t)]
+              [else (super-tell #:type _BOOL isAccessibilitySelectorAllowed: #:type _SEL sel)]))]
   [-a _NSInteger (accessibilitySortDirection)   ; NSAccessibilitySortDirection
       (guarded 0 (let ([n (node-of self)]) (cond [(has? n 'sorted-ascending) 1] [(has? n 'sorted-descending) 2] [else 0])))]
   [-a _NSInteger (accessibilityOrientation)
@@ -359,10 +469,33 @@
   [-a _void (setAccessibilityFocused: [_BOOL on?])
       (guarded (void) (when on? (ax-ask! (get-ivar self bridge) (get-ivar self node-id) 'focus)))])
 
+;; A column of a grid. macOS has one as an element, though nothing in Rally's tree is one: it answers from the cells in view.
+(define-syntax-rule (with-column self default (b n column) body ...)
+  (let* ([b (get-ivar self bridge)] [n (and b (ax-node b (get-ivar self node-id)))] [column (get-ivar self column)])
+    (if n (let () body ...) default)))
+(define-callback-class RallyAXColumn NSAccessibilityElement
+  [bridge node-id column]
+  [-a _NSString (accessibilityRole) (guarded "AXColumn" "AXColumn")]
+  [-a _BOOL (isAccessibilityElement) #t]
+  [-a _NSString (accessibilityLabel)
+      (guarded "" (with-column self "" (b n column) (let ([h (heading-of b n column)]) (or (and h (accessibility-node-name h)) ""))))]
+  [-a _NSInteger (accessibilityIndex) (guarded 0 (get-ivar self column))]
+  [-a _id (accessibilityHeader)
+      (guarded #f (with-column self #f (b n column) (let ([h (heading-of b n column)]) (and h (ax-proxy b (accessibility-node-id h))))))]
+  [-a _id (accessibilityRows) (guarded #f (with-column self #f (b n column) (proxies b (ids (cells-of-column b n column)))))]
+  [-a _id (accessibilityVisibleRows) (guarded #f (with-column self #f (b n column) (proxies b (ids (cells-of-column b n column)))))]
+  [-a _id (accessibilityParent) (guarded #f (with-column self #f (b n column) (ax-proxy b (accessibility-node-id n))))]
+  [-a _id (accessibilityWindow) (guarded #f (with-column self #f (b n column) (tell (bridge-view b) window)))]
+  [-a _id (accessibilityTopLevelUIElement) (guarded #f (with-column self #f (b n column) (tell (bridge-view b) window)))]
+  [-a _NSRect (accessibilityFrame)
+      (guarded zero-rect
+        (with-column self zero-rect (b n column)
+          (define shown (map accessibility-node-bounds (append (let ([h (heading-of b n column)]) (if h (list h) '())) (cells-of-column b n column))))
+          (if (pair? shown) (screen-rect b (for/fold ([all (car shown)]) ([r (in-list (cdr shown))]) (rect-union all r))) zero-rect)))])
+
 ;; A proxy's answers about its text. Ranges are in UTF-16 units of the whole text.
 (define-syntax-rule (with-text self default (t c n) body ...)
   (let-values ([(t c n) (text-of self)]) (if t (let () body ...) default)))
-(define zero-rect (make-NSRect (make-NSPoint 0.0 0.0) (make-NSSize 0.0 0.0)))
 (define-callback-class RallyAXText RallyAXElement
   []
   [-a _NSString (accessibilityValue) (guarded #f (with-text self #f (t c n) (ax-text-string t)))]

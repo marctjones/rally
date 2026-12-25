@@ -17,7 +17,7 @@
 ;; Positions are characters in the paragraph's text, in logical order (the order it is read and stored in). Where a
 ;; left-to-right and a right-to-left run meet, and where a line wraps, one position has two places. Its affinity
 ;; says which: 'after is beside the character after the position, 'before beside the one before it.
-(require racket/contract/base racket/list racket/promise racket/string
+(require racket/contract/base "../base/this-system.rkt" racket/list racket/promise racket/string
          "color.rkt" "font.rkt" "../base/geom.rkt" "gfx.rkt" (only-in (submod "gfx.rkt" recording) draw-shaped-text!) (only-in "../base/text-lib.rkt" grapheme-floor grapheme-next grapheme-previous)
          "current-backend.rkt" "drawing-backend.rkt" "shaped-text.rkt")
 
@@ -61,7 +61,7 @@
 
 ;; What the arrow keys follow in text of both directions: the drawn order, as on macOS and GNOME, or the reading
 ;; order, as on Windows.
-(define current-caret-order (make-parameter (if (eq? (system-type) 'windows) 'logical 'visual)))
+(define current-caret-order (make-parameter (if (eq? (current-system) 'windows) 'logical 'visual)))
 
 (define (lay-out-text runs #:width [width #f] #:direction [direction 'auto] #:indent [indent 0] #:justify? [asked? #f])
   (define justify? (and asked? width #t))     ; with no width there is nothing to fill

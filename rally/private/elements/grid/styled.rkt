@@ -26,6 +26,7 @@
 (define (styled-height el t font w st) (for/sum ([l (in-list (cell-layouts el t font w st))]) (text-layout-height l)))
 ;; t in the box of a cell, in ink.
 (define (draw-styled! el g t x y cw rh font ink align st)
+  (define-values (pad pad-y) (values (pad-of el) (pad-y-of el)))
   (define room (max 0 (- cw (* 2 pad))))
   (define layouts (cell-layouts el (if (cell-style-wrap? st) t (fit-text (display-text t) room font)) font room st))
   (define high (for/sum ([l (in-list layouts)]) (text-layout-height l)))

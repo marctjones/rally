@@ -36,7 +36,7 @@
 (require racket/contract/base racket/list racket/match racket/math racket/string "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt"
          "../tree/semantics.rkt" "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../runtime/behavior.rkt" (only-in "../tree/drag.rkt" drag drag-data drag-data-value drop-event-data drop-event-x drop-event-y [drop-target make-drop-target]) "../drawing/icon.rkt" "../mechanisms/dock-layout.rkt"
          "../mechanisms/dock-geometry.rkt" (only-in "../drawing/look.rkt" text-size) "../paint-kit/base.rkt"
-         (only-in "split-pane.rkt" draw-split-pane!)
+         (only-in "split-pane.rkt" draw-split-pane!) (only-in "../mechanisms/accessibility.rkt" vnode)
          (only-in "../mechanisms/menu-item.rkt" menu-item) "menu-button.rkt" (only-in "button.rkt" button) (only-in "image.rkt" image) (only-in "../base/words.rkt" word))
 (provide dock dock-type dock-tab dock-tab-type dock-tab-style-names
          (contract-out
@@ -76,11 +76,11 @@
 
 ;; ---- tabs -------------------------------------------------------------------------------------------
 
-(define icon-size 16)
-(define gap 6)
-(define pad 10)
-(define close-size 16)
-(define min-tab 48)
+;; A tab's measures, the theme's: its icon, the gap after it, what is at its sides, and its ×'s square.
+(define (icon-of t) (metric t 'icon-size))
+(define (gap-of t) (metric t 'icon-gap))
+(define (pad-of t) (metric t 'dock-tab-inset))
+(define (close-of t) (metric t 'close-size))
 
 ;; The tab's look with a part's rules over it: what the part does not set, its font say, is the tab's.
 (define (part-look t part)
@@ -89,8 +89,11 @@
 (define (tab-intrinsic t)
   ;; measured in the selected font, the wider, so selecting a tab moves no other
   (define-values (w h) (text-size (shown-title t) (look-ref (part-look t 'selected) 'font)))
-  (size (+ (* 2 pad) (exact-ceiling w) (if (property t 'icon) (+ icon-size gap) 0) (if (property t 'closable?) (+ close-size gap) 0))
-        (+ (look-ref (element-look t) 'control-height 24) 4)))
+  (define gap (gap-of t))
+  (size (+ (* 2 (pad-of t)) (exact-ceiling w) (if (property t 'icon) (+ (icon-of t) gap) 0) (if (property t 'closable?) (+ (close-of t) gap) 0))
+        (strip-height t)))
+;; A strip's height and a tab's, from the look of either or of the dock: a row and the room around a tab's ground.
+(define (strip-height el) (+ (look-ref (element-look el) 'control-height 24) (metric el 'dock-tab-room)))
 
 ;; The title as it shows: with a dot after it while there is something to save.
 (define (shown-title t) (if (property t 'edited?) (string-append (property t 'title) " \u2022") (property t 'title)))
@@ -98,6 +101,7 @@
 ;; The ×'s square in the tab's coordinates.
 (define (close-rect t)
   (define w (rect-w (element-bounds t))) (define h (rect-h (element-bounds t)))
+  (define-values (gap close-size) (values (gap-of t) (close-of t)))
   (rect (if (rtl? t) gap (- w gap close-size)) (floor (/ (- h close-size) 2)) close-size close-size))
 (define (over-close? t x y) (and (property t 'closable?) (rect-contains? (close-rect t) x y)))
 
@@ -107,6 +111,7 @@
   (define radius (look-ref look 'radius 0))
   (define ink (look-ref look 'foreground))
   (draw-look! g 1 3 (- w 2) (- h 6) look (fill-ground radius))
+  (define-values (icon-size gap pad close-size) (values (icon-of t) (gap-of t) (pad-of t) (close-of t)))
   (define icon (property t 'icon))
   (define before (+ pad (if icon (+ icon-size gap) 0)))
   (define after (if (property t 'closable?) (+ gap close-size gap) pad))
@@ -236,6 +241,11 @@
   #:drag tab-drag
   #:focusable? tab-selected?      ; one stop in the Tab order for each strip
   #:role 'tab
+  ;; its ×, as a button in it that closes it: no system has an action by that name to offer (#158)
+  #:rows (lambda (t)
+           (if (property t 'closable?)
+               (list (vnode 'close 'button (word 'close-tab) #:bounds (close-rect t) #:actions (hasheq 'press (lambda (arg) (close! t)))))
+               '()))
   #:semantics (lambda (t)
                 (define (select arg) (select! t))
                 (define own (hasheq 'press select 'select select))
@@ -254,6 +264,7 @@
   (define tabs (element-children s))
   (define natural (map (lambda (t) (size-w (intrinsic-size t))) tabs))
   (define total (apply + natural))
+  (define min-tab (metric s 'dock-tab-least))
   (define (widths-in w)
     (if (<= total w) natural (for/list ([n (in-list natural)]) (max (min n min-tab) (floor (* n (/ w total)))))))
   (define crowded? (> (apply + (widths-in all-w)) all-w))
@@ -471,9 +482,6 @@
   (define v (hash-ref! (data d 'dividers) (cons (divider-spot-index spot) (divider-spot-path spot)) (lambda () (dock-divider))))
   (set-property! v 'spot spot)
   v)
-
-;; The strip's height, in the theme's metrics: a control and the room around a tab's ground.
-(define (strip-height d) (+ (look-ref (element-look d) 'control-height 24) 4))
 
 (define (dock-layout! d c)
   (define w (if (infinite? (constraints-max-w c)) 600 (constraints-max-w c)))

@@ -14,7 +14,7 @@
 ;; its value and a set-value action. Element style 'split: 'background is the divider's line, the 'hover
 ;; and 'pressed states darken it, 'focus-visible draws the ring.
 (require racket/contract/base racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt"
-         "../paint-kit/base.rkt" (only-in "../drawing/look.rkt" focus-margin))
+         "../paint-kit/base.rkt")
 (provide split-pane split-pane-type
          (contract-out
           [split-pane? (-> any/c boolean?)]
@@ -65,7 +65,7 @@
         (fill-rect! g c (rect-x d) (+ (rect-y d) (quotient (rect-h d) 2)) (rect-w d) 1)))
   ;; the ring stays in the divider, which is all that is painted again when the focus leaves it
   (when focused?
-    (define m focus-margin)
+    (define m (+ (look-ref ring 'focus-width 2) (look-ref ring 'focus-gap 1)))
     (draw-look! g (+ (rect-x d) m) (+ (rect-y d) m) (max 0 (- (rect-w d) (* 2 m))) (max 0 (- (rect-h d) (* 2 m))) ring draw-focus-ring!)))
 
 (define (layout el c)

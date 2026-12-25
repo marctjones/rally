@@ -24,7 +24,7 @@
   '(disabled busy invalid checked checkbox-role selected multiselectable expanded collapsed read-only multiline protected
     horizontal vertical sorted-ascending sorted-descending))
 (define accesskit-actions
-  (hasheq 'press 'click 'toggle 'click 'select 'click 'focus 'focus 'expand 'expand 'collapse 'collapse
+  (hasheq 'press 'click 'toggle 'click 'select 'click 'toggle-selected 'click 'focus 'focus 'expand 'expand 'collapse 'collapse
           'set-value 'setValue 'show-menu 'showContextMenu 'increment 'increment 'decrement 'decrement
           'set-selection 'setTextSelection 'replace-selection 'replaceSelectedText))
 
@@ -32,5 +32,5 @@
   (hasheq 'focused "the update names the node with the focus"
           'pressed "how it looks while the pointer is down"
           'has-popup "AccessKit's adapters pass none on; expanded and collapsed are told"
-          'close "AccessKit has no such action (#158)"
+          'close "AccessKit has no such action; what can be closed has a button in it that does it"
           'submit "AccessKit has no such action; Return does it"))

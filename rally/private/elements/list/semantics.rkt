@@ -60,11 +60,13 @@
                         (define (idx) (rows-index (list-view-rows el) key))
                         (define a (hasheq 'select (lambda (arg) (let ([j (idx)]) (when j (select-index! el j))))
                                           'press (lambda (arg) (activate! el (idx)))))
+                        ;; as a click with the shortcut modifier
+                        (define b (if (many? el) (hash-set a 'toggle-selected (lambda (arg) (let ([j (idx)]) (when j (select-index! el j #:choose 'toggle))))) a))
                         (case (source-row-kind r)
-                          [(collapsed) (hash-set a 'expand (lambda (arg) (list-view-expand! el key #t)))]
-                          [(expanded) (hash-set a 'collapse (lambda (arg) (list-view-expand! el key #f)))]
+                          [(collapsed) (hash-set b 'expand (lambda (arg) (list-view-expand! el key #t)))]
+                          [(expanded) (hash-set b 'collapse (lambda (arg) (list-view-expand! el key #f)))]
                           ;; to open its menu is to activate it
-                          [else (if (eq? popup 'closed) (hash-set a 'expand (hash-ref a 'press)) a)])])
+                          [else (if (eq? popup 'closed) (hash-set b 'expand (hash-ref b 'press)) b)])])
            #:element (row-view-of el (source-row-key r))
            #:presents (source-presents s it) #:text (lambda () (row-line el it))
            #:shortcut (source-detail s it)

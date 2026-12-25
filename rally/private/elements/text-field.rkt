@@ -42,7 +42,7 @@
 ;; element's data, where the host finds it for the candidate window (root.rkt's root-caret-rect).
 (require racket/contract/base racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/signal.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "paste.rkt" "text-drag.rkt" "../tree/drag.rkt"
          "../mechanisms/line-editing.rkt" (only-in "../mechanisms/text-editing.rkt" preedit) "line-input.rkt" "../drawing/text-layout.rkt"
-         (only-in "../mechanisms/edit-menu.rkt" edit-menu edit-commands) (only-in "../drawing/look.rkt" focus-margin box-pad-x box-top)
+         (only-in "../mechanisms/edit-menu.rkt" edit-menu edit-commands) (only-in "../drawing/look.rkt" box-pad-x box-top)
          "../paint-kit/base.rkt")
 (provide (rename-out [make-text-field text-field]) text-field-type text-field-style-names text-field?
          (contract-out [text-field-value (-> text-field? any/c)]
@@ -406,7 +406,7 @@
   #:outline (lambda (el w h)
               (define box-height (look-ref (element-look el) 'control-height 22))
               (rect 0 (box-top h box-height) w box-height))
-  #:overflow (lambda (el) (if (active? el) focus-margin 0))
+  #:overflow (lambda (el) (if (active? el) (ring-reach el) 0))
   #:paint (lambda (el g w h)
             (define st (state el))
             (define-values (from to) (field-range st))

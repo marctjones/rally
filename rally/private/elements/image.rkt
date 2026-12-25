@@ -17,7 +17,7 @@
 ;; thought of Tab would keep the keyboard in the canvas.
 (require racket/contract/base racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../mechanisms/input.rkt"
          "../tree/element.rkt" "../tree/action.rkt" "../drawing/icon.rkt" "../drawing/picture.rkt"
-         (only-in "../drawing/look.rkt" focus-margin) "../paint-kit/base.rkt")
+         "../paint-kit/base.rkt")
 (define picture/c (or/c #f icon-name? picture?))
 (provide image image-type icon canvas canvas-type
          (contract-out
@@ -70,7 +70,7 @@
             (define drawn (if d (perform #:default hook-failed #:element el #:kind 'paint #:name 'draw d g w h (element-look el)) (void)))
             ;; inside the box, over the drawing: a canvas clips nothing for itself and has no margin (#35)
             (when (and (focused? el) (property el 'focus-ring?))
-              (draw-ring! g el focus-margin focus-margin (max 0 (- w (* 2 focus-margin))) (max 0 (- h (* 2 focus-margin)))))
+              (let ([m (ring-reach el)]) (draw-ring! g el m m (max 0 (- w (* 2 m))) (max 0 (- h (* 2 m))))))
             drawn)   ; a drawing that failed leaves the last one
   ;; the action gets the event struct: a pointer-event or wheel-event in the canvas's coordinates, all of which
   ;; the canvas takes, or a key-event, which it takes when the action used it

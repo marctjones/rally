@@ -27,7 +27,7 @@
 (provide (rename-out [make-button button]) button-type button-style-names
          (contract-out [button? (-> any/c boolean?)] [button-text (-> element? (or/c #f string?))]))
 
-(define gap 6)
+(define (gap-of el) (metric el 'icon-gap))
 
 (define (in-row el) (filter element-in-flow? (element-children el)))
 (define (box-h el) (look-ref (element-look el) 'control-height 24))
@@ -35,7 +35,7 @@
 
 (define (row-size el)
   (define ss (map intrinsic-size (in-row el)))
-  (values (+ (for/sum ([s (in-list ss)]) (size-w s)) (* gap (max 0 (sub1 (length ss)))))
+  (values (+ (for/sum ([s (in-list ss)]) (size-w s)) (* (gap-of el) (max 0 (sub1 (length ss)))))
           (for/fold ([m 0]) ([s (in-list ss)]) (max m (size-h s)))))
 
 (define (intrinsic el)
@@ -59,6 +59,7 @@
                    (if (and (null? growing) (property el 'center?)) (floor (/ spare 2)) 0)))
   (for ([k (in-list (element-children el))] #:unless (element-in-flow? k))   ; a popup
     (layout-child! k (tight 0 0)) (place-child! k 0 0))
+  (define gap (gap-of el))
   (for/fold ([x start]) ([k (in-list (in-row el))])
     (define extra (if (memq k growing) (floor (* spare (/ (property k 'grow) weight))) 0))
     (define nat (size-w (intrinsic-size k)))

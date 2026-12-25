@@ -108,7 +108,9 @@
                  (hash-set! rows-of key i)
                  (entry-of i))))
   (define (view-of i) (vector-ref (entry! i) 2))
-  (define (x-of i) (+ inset (* indent (source-row-depth (rows-ref rs i))) (if tree? (+ chevron gap) 0)))
+  (define indent (indent-of el))
+  (define before (if tree? (+ (chevron-of el) (gap-of el)) 0))      ; the chevron and its gap
+  (define (x-of i) (+ inset (* indent (source-row-depth (rows-ref rs i))) before))
   (define (width-of i) (max 0 (- w (x-of i) inset)))
   ;; what a row's element comes to at its row's width, in whole pixels, as rows are placed. It has its look
   ;; from the list, so it is a child first.
@@ -138,7 +140,7 @@
 (define (settle-content! el h measure)
   (define st (state el))
   (define seps? (source-has-separators? (src el)))
-  (define placed (viewport-lay-out! (viewport-of el h) (lambda (i) (if (and seps? (sep? el i)) sep-h (measure i)))))
+  (define placed (viewport-lay-out! (viewport-of el h) (lambda (i) (if (and seps? (sep? el i)) (sep-h el) (measure i)))))
   (set-list-state-placed! st placed)
   (light-again! el)
   placed)

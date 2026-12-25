@@ -189,7 +189,7 @@
   #:relayout-boundary? #t
   #:repaint-boundary? #t
   #:damage-differences? #t
-  #:overflow (lambda (el) (if (and (boxed? el) (typing? el)) focus-margin 0))   ; the ring
+  #:overflow (lambda (el) (if (and (boxed? el) (typing? el)) (ring-reach el) 0))   ; the ring
   #:role 'text-input
   #:semantics text-view-semantics
   #:rows shown-nodes

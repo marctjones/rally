@@ -2,14 +2,15 @@
 ;; The table as the grid shows it: what the source says, the line for a new row after its last one, the headings, and how wide columns are.
 (require racket/math "../../tree/element.rkt" "../../mechanisms/grid-source.rkt" (only-in "../../tree/signal.rkt" signal-observe! signal-peek)
          (only-in "../../base/words.rkt" word) (only-in "../../drawing/look.rkt" text-size) "../../paint-kit/base.rkt" "state.rkt")
-(provide index/c pad pad-y src follow! data-rows nrows adds-rows? new-row? grid-view-text-at grid-view-edit-text-at kind-at align-at
+(provide index/c pad-of pad-y-of src follow! data-rows nrows adds-rows? new-row? grid-view-text-at grid-view-edit-text-at kind-at align-at
   grid-view-row-label row-name grid-view-takes-text? ncols row-h headings? heading-h frozen frozen-columns data-now columns-before gutter-w grid-view-column-width
   col-w clamp-r clamp-c last-row)
 
 (define index/c exact-nonnegative-integer?)
 
-(define pad 6)          ; a cell's text inset
-(define pad-y 3)        ; and above and below it, where it has a style
+;; A cell's text from its sides, and from its top and its bottom where it has a style.
+(define (pad-of el) (metric el 'cell-inset))
+(define (pad-y-of el) (metric el 'cell-pad))
 
 (define (src el) (property el 'source))
 ;; While the grid is in a window, a change of its source's data (the source's revision, grid-source.rkt) asks for
@@ -68,7 +69,7 @@
      (define n (data-rows el))
      (define label (if (zero? n) "0" (grid-source-row-label (src el) (sub1 n))))
      (define-values (tw th) (text-size label (look-ref (element-look el) 'font)))
-     (max 32 (+ (exact-ceiling tw) (* 2 pad)))]))
+     (max 32 (+ (exact-ceiling tw) (* 2 (pad-of el))))]))
 
 (define (grid-view-column-width el c)
   (hash-ref (property el 'column-widths) c (lambda () (property el 'column-width))))

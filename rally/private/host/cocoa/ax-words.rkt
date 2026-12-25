@@ -23,9 +23,9 @@
 (define (ax-subrole-of role) (case role [(switch) "AXSwitch"] [(toggle-button) "AXToggle"] [else #f]))
 
 (define ax-states
-  '(disabled checked selected expanded has-popup read-only multiline protected horizontal vertical sorted-ascending sorted-descending))
+  '(disabled checked selected multiselectable expanded has-popup read-only multiline protected horizontal vertical sorted-ascending sorted-descending))
 (define ax-actions
-  '(press toggle focus expand show-menu increment decrement set-value set-selection replace-selection))
+  '(press toggle focus select toggle-selected expand show-menu increment decrement set-value set-selection replace-selection))
 (define ax-passed-over
   (hasheq 'focused "macOS asks the window which element has the focus"
           'pressed "how it looks while the pointer is down"
@@ -33,8 +33,6 @@
           'invalid "the description says what is wrong"
           'collapsed "what is not expanded"
           'checkbox-role "a value of 0 says it"
-          'multiselectable "not told yet (#299)"
           'collapse "a press does it"
-          'select "a press does it"
-          'close "not offered yet (#158)"
+          'close "what can be closed has a button in it that does it, or the system's own"
           'submit "Return does it"))

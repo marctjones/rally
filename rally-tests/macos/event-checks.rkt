@@ -61,7 +61,8 @@
          replacementRange: #:type _NSRange (make-NSRange (sub1 (arithmetic-shift 1 63)) 0))
   (settle)
   (check-true (tell #:type _BOOL view hasMarkedText))
-  (check-equal? (composition-of h) (vector "にほ" 2 0))
+  (let ([c (composition-of h)])
+    (check-equal? (map (lambda (part) ((from "../native/composition.rkt" part) c)) '(composition-text composition-start composition-length)) '("にほ" 2 0)))
   (check-equal? (text-field-value name) base "a composition is shown, not inserted")
   ;; the candidate window goes at the caret, on screen, inside the window
   (define fr (tell #:type _NSRect view firstRectForCharacterRange: #:type _NSRange (make-NSRange 0 2) actualRange: #f))

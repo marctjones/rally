@@ -85,13 +85,16 @@
   (define focused (and (focused? el) (not (menu? el))))
   (define icons? (and (pair? shown) (icon-column? el (car (first shown)) (add1 (car (last shown))))))
   (define mark (mark-place el sel))
+  (define thick (metric el 'list-marker))
+  (define gap (gap-of el))
+  (define pad (pad-of el))
   (define (paint-mark rx ry rw rh)
-    (define (bar! x y w h) (draw-look! g x y w h (hash-ref looks 'indicator) (fill-ground 1.5)))
+    (define (bar! x y w h) (draw-look! g x y w h (hash-ref looks 'indicator) (fill-ground (/ thick 2))))
     (define bw (max 0 (- rw (* 2 gap))))
     (define end (floor (/ rh 4)))
     (if h?
-        (bar! (+ rx (floor (/ (- rw bw) 2))) (- rh 4) bw 3)
-        (bar! (if rtl? (- w 7) 4) (+ ry end) 3 (- rh (* 2 end)))))
+        (bar! (+ rx (floor (/ (- rw bw) 2))) (- rh thick 1) bw thick)
+        (bar! (if rtl? (- w 4 thick) 4) (+ ry end) thick (- rh (* 2 end)))))
   ;; how much the ring of a row at y, h high, gives way at its top and its bottom to the line that is drawn round the list last (rally #423)
   (define edge (if (and (not h?) (look-ref look 'border)) 1 0))
   (define (edges-at y row-h) (values (if (<= 0 y edge) edge 0) (if (<= (- h edge) (+ y row-h) h) edge 0)))
@@ -106,7 +109,7 @@
        (define line (look-ref look 'border))
        (when line
          (if h? (fill-rect! g line (+ rx (quotient rw 2)) (+ ry 6) 1 (- rh 12))
-             (fill-rect! g line menu-pad (+ ry (quotient rh 2)) (- w (* 2 menu-pad)) 1)))]
+             (fill-rect! g line pad (+ ry (quotient rh 2)) (- w (* 2 pad)) 1)))]
       [else
        (define on? (source-enabled? s it))
        (define sel? (selected-row? el i (source-row-key r) sel)) (define current? (eqv? i sel))
@@ -145,6 +148,8 @@
 (define (paint-tab el g it rx rw rh font ink)
   (define s (src el))
   (define direction (property el 'direction))
+  (define icon-size (icon-of-size el))
+  (define gap (gap-of el))
   (define label (source-label s it))
   (define ic (icon-of s it))
   (define-values (lw lh) (text-size label font))
@@ -164,7 +169,8 @@
   (define x-of (from-the-start (eq? direction 'rtl) w))
   (define inset (look-ref (hash-ref looks 'look) 'padding-x))   ; inset-of's, whose look is reckoned already: this is for each row
   (define tree? (eq? (list-view-role el) 'tree))
-  (define x0 (+ inset (* indent (source-row-depth r))))
+  (define-values (chevron icon-size gap) (values (chevron-of el) (icon-of-size el) (gap-of el)))
+  (define x0 (+ inset (* (indent-of el) (source-row-depth r))))
   (when (and tree? (not (eq? (source-row-kind r) 'leaf)))
     (draw-icon! g (if (eq? (source-row-kind r) 'expanded) 'chevron-down 'chevron-right)
                 (x-of x0 chevron) (+ ry (quotient (- rh chevron) 2)) chevron
@@ -205,6 +211,7 @@
   (define font (look-ref look 'font))
   (define x-of (from-the-start (eq? (property el 'direction) 'rtl) w))
   (define now (property el 'sorted))
+  (define-values (chevron gap) (values (chevron-of el) (gap-of el)))
   (define ink (look-ref (hash-ref looks 'detail) 'foreground (look-ref look 'foreground)))
   (for ([c (in-list (columns el))] [span (in-list (column-spans el w))] [i (in-naturals)])
     ;; the sorted column's heading has a mark after it: up for ascending

@@ -36,7 +36,7 @@
 ;; stroke (outlines and rules), line-highlight (a sunk fill), selection, accent (focus, the chosen
 ;; item), match (behind what a search found), success, error, shadow (what a shadow is made of). An app's theme may hold
 ;; more; a role missing falls back to `text`, and a theme with no shadow role draws no shadow.
-(require racket/contract/base "color.rkt" "effect.rkt" "font.rkt" "material.rkt" "paint.rkt" "text-style.rkt" "style-rule.rkt")
+(require racket/contract/base "../base/this-system.rkt" "color.rkt" "effect.rkt" "font.rkt" "material.rkt" "paint.rkt" "text-style.rkt" "style-rule.rkt")
 ;;
 ;; The names that a theme's element styles give as values, and the roles in its effects, are checked when a theme is
 ;; made, also by theme-refine and theme-set-control: a rule that names what the theme lacks raises, with the names it has.
@@ -98,11 +98,31 @@
   (hasheq 'radius-sm 3         ; inputs: fields, pop-ups
           'radius-md 4         ; buttons
           'radius-overlay 4    ; what is above the window: menus, lists in popups, dialogs
-          'list-row-pad 4      ; above and below a list row's text
-          'list-pad 4          ; above a list's first row and below its last
-          'list-inset 12       ; a flat list's text from its edge
+          ;; lists, trees, menus, tab strips and grids (rally #471)
+          'row-height 22       ; a row, a line of headings and a grid's usual row, where the application says no other
+          'menu-row-room 4     ; how much higher a menu's row is
+          'tab-strip-room 8    ; and a strip of tabs
+          'dock-tab-room 4     ; and a dock's
+          'list-pad 4          ; above a menu's first row and below its last, and beside a strip's first tab and its last
+          'list-inset 12       ; a row's text from the list's sides
           'list-indent 16      ; per tree level
-          'list-marker 2       ; the selected row's accent marker
+          'list-marker 3       ; how thick the selected row's accent mark is
+          'separator-height 9  ; a line between groups of rows, with the room around it
+          'tab-inset 12        ; a tab's text from its sides
+          'dock-tab-inset 10   ; and in a dock
+          'dock-tab-least 48   ; how narrow a dock's tab gets before its strip scrolls
+          'close-size 16       ; the square of a tab's ×
+          'cell-inset 6        ; a grid cell's text from its sides
+          'cell-pad 3          ; above and below a styled cell's text
+          'icon-size 16        ; an icon beside a label
+          'icon-gap 6          ; between them, and between the parts of a button
+          'chevron-size 12     ; a tree's chevron and a sorted heading's mark
+          'dialog-inset 20     ; a dialog's content from the sides of its box
+          'dialog-margin 24    ; what is left of the window around the box, at least
+          'slider-line 4       ; how thick a slider's track is
+          'slider-length 160   ; how long a slider is that nothing makes longer
+          ;; the keyboard focus ring: how wide it is, and how far outside the box it starts
+          'focus-width 2 'focus-gap 1
           'mark-size 16        ; a check box, a radio button, a switch's height (it is twice as wide), a slider's thumb
           'thumb-reach 0       ; how far beside a slider's thumb it is still hit
           'stepper-reach 4     ; beside a stepper's chevrons
@@ -112,11 +132,13 @@
           'menu-bar-height 28 'menu-title-height 22 'menu-title-padding 10 'menu-title-radius 3
           'motion-fast 150 'motion-normal 250 'motion-loop 2000)) ; how long a change takes, and once round, in ms
 
-(define default-axes
-  (hasheq 'scheme 'light 'density 'compact 'os (case (system-type 'os) [(macosx) 'macos] [(windows) 'windows] [else 'linux]) 'desktop #f
-          'reduced-motion? #f 'reduced-transparency? #f 'primary-modifier (if (eq? (system-type 'os) 'macosx) 'cmd 'ctrl)
-          'dialog-buttons (if (eq? (system-type 'os) 'windows) '(ok cancel) '(cancel ok))
-          'overlay-scrollbars? (eq? (system-type 'os) 'macosx) 'springy-scrolling? (eq? (system-type 'os) 'macosx)))
+(define (axes-of os)
+  (define mac? (eq? os 'macos))
+  (hasheq 'scheme 'light 'density 'compact 'os os 'desktop #f
+          'reduced-motion? #f 'reduced-transparency? #f 'primary-modifier (if mac? 'cmd 'ctrl)
+          'dialog-buttons (if (eq? os 'windows) '(ok cancel) '(cancel ok))
+          'overlay-scrollbars? mac? 'springy-scrolling? mac?))
+(define default-axes (axes-of (current-system)))
 
 ;; The named text styles (text-style.rkt) every theme has; #:text-styles replaces some or adds more.
 (define default-text-styles
@@ -149,7 +171,7 @@
     (theme roles font (or bold (bold-of font))
            (for/fold ([m default-metrics]) ([(k v) (in-hash metrics)]) (hash-set m k v))
            controls (hasheq) type
-           (for/fold ([a default-axes]) ([(k v) (in-hash axes)]) (hash-set a k v))
+           (for/fold ([a (axes-of (hash-ref axes 'os current-system))]) ([(k v) (in-hash axes)]) (hash-set a k v))
            (for/fold ([m default-text-styles]) ([(k v) (in-hash text-styles)]) (hash-set m k v))
            (for/hasheq ([(k v) (in-hash effects)])
              (values k (cond [(symbol? v) (role-color roles v)] [(color/c v) (parse-color v)]

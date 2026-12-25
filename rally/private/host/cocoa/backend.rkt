@@ -16,7 +16,7 @@
 (require ffi/unsafe (only-in "../../drawing/current-backend.rkt" current-drawing-backend) (only-in "../../drawing/drawing-backend.rkt" drawing-backend-features frame-wide frame-high frame-scale)
          "ffi.rkt" "app.rkt" "present.rkt" "accessibility.rkt" "menu.rkt" "panels.rkt" "print.rkt" "drag.rkt" "pasteboard.rkt" (only-in "global-keys.rkt" cocoa-global-keys) (only-in "notifications.rkt" cocoa-notifications) (only-in "tray.rkt" cocoa-tray) (only-in "app-progress.rkt" cocoa-app-progress)
          "backdrop.rkt" (only-in "../../drawing/material.rkt" backdrop-rect backdrop-popup?)
-         "../../base/geom.rkt" "../../drawing/system-look.rkt" "../../tree/drag.rkt" (only-in "../../mechanisms/input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt"
+         "../../base/geom.rkt" "../../drawing/system-look.rkt" "../../tree/drag.rkt" (only-in "../../mechanisms/input.rkt" wheel-step wheel-notch) "../native/backend.rkt" "../native/composition.rkt" "../native/placement.rkt" "../native/turns.rkt" "../native/frame-clock.rkt"
          (only-in ffi/unsafe/custodian register-custodian-shutdown) "secure-input.rkt")
 (provide cocoa-backend use-private-pasteboard! window-ns-view window-ns-window window-composition window-presented-argb
          window-present-path window-accessibility window-closed? window-cursor window-popups popup-ns-panel popup-ns-view popup-margins
@@ -30,7 +30,7 @@
 (struct window (ns-window ns-view presenter
                 [shown #:mutable]          ; the size of the last frame presented, (cons w h) in points, or #f
                 [caret #:mutable]          ; the caret (points, y down) the driver last set, or #f
-                [composition #:mutable]    ; (vector text start length) or #f
+                composition                ; what the input method composes (native/composition.rkt)
                 [accessibility #:mutable]  ; accessibility.rkt's bridge, or #f
                 clock link                 ; native/frame-clock.rkt's clock, and the display link that ticks it, or #f
                 [closed? #:mutable]
@@ -235,12 +235,12 @@
 
 (define current-key #f) ; the key event being interpreted
 
-(define (composing? view) (let ([w (owner-of view)]) (and w (window-composition w) #t)))
+(define (composing-in view) (let ([w (owner-of view)]) (and w (composing? (window-composition w)) (window-composition w))))
 
 (define (key-down view e)
   (define mods (event-mods e))
   (cond
-    [(or (composing? view)
+    [(or (composing-in view)
          (and (null? (remq 'shift (remq 'alt mods))) (not (mac-key->rally (tell #:type _ushort e keyCode)))))
      (set! current-key e)
      (tellv view interpretKeyEvents: (tell NSArray arrayWithObject: e))
@@ -267,21 +267,18 @@
 
 (define (set-composition! view text start len)
   (define w (owner-of view))
-  (when w
-    (set-window-composition! w (and (positive? (string-length text)) (vector text start len)))
-    (queue-event! (host-text w 'compose text start len))))
+  (when w (compose! (window-composition w) w queue-event! text start len)))
 
 (define (insert-text! view s)
   (define w (owner-of view))
   (when w
-    (define had? (and (window-composition w) #t))
-    (set-window-composition! w #f)
+    (define had? (composing? (window-composition w)))
     (define e current-key)
     (cond
       ;; an ordinary key: its own key-down, so key bindings see it
       [(and e (not had?) (= 1 (string-length s)) (equal? s (tell #:type _NSString e characters)))
        (key view e 'key-down)]
-      [(or had? (positive? (string-length s))) (queue-event! (host-text w 'commit s 0 0))]
+      [(or had? (positive? (string-length s))) (commit! (window-composition w) w queue-event! s)]
       [else (void)])))
 
 ;; The input method's ranges count UTF-16 units; Racket strings count characters.
@@ -351,17 +348,17 @@
         (define start (utf16->index t (NSRange-location sel)))
         (define end (utf16->index t (+ (NSRange-location sel) (NSRange-length sel))))
         (set-composition! self t start (- end start)))]
-  [-a _void (unmarkText) (guarded (void) (when (composing? self) (set-composition! self "" 0 0)))]
-  [-a _BOOL (hasMarkedText) (guarded #f (composing? self))]
+  [-a _void (unmarkText) (guarded (void) (set-composition! self "" 0 0))]
+  [-a _BOOL (hasMarkedText) (guarded #f (and (composing-in self) #t))]
   [-a _NSRange (markedRange)
       (guarded (make-NSRange NSNotFound 0)
-        (define c (let ([w (owner-of self)]) (and w (window-composition w))))
-        (if c (make-NSRange 0 (utf16-length (vector-ref c 0))) (make-NSRange NSNotFound 0)))]
+        (define c (composing-in self))
+        (if c (make-NSRange 0 (utf16-length (composition-text c))) (make-NSRange NSNotFound 0)))]
   [-a _NSRange (selectedRange)
       (guarded (make-NSRange 0 0)
-        (define c (let ([w (owner-of self)]) (and w (window-composition w))))
+        (define c (composing-in self))
         (if c
-            (let ([t (vector-ref c 0)] [s (vector-ref c 1)] [n (vector-ref c 2)])
+            (let ([t (composition-text c)] [s (composition-start c)] [n (composition-length c)])
               (make-NSRange (utf16-length (substring t 0 s)) (utf16-length (substring t s (+ s n)))))
             (make-NSRange 0 0)))]
   [-a _id (validAttributesForMarkedText) (guarded #f (tell NSArray array))]
@@ -464,7 +461,7 @@
     (define clock (make-frame-clock (lambda () (when link (tellv link setPaused: #:type _BOOL #f)))
                                     (lambda (w) (queue-event! (host-frame w)))
                                     #:at-latest (if link 100 16)))
-    (define w (window nswin view (make-presenter view) #f #f #f #f clock link #f 'default #f #f #f #f '()))
+    (define w (window nswin view (make-presenter view) #f #f (make-composition) #f clock link #f 'default #f #f #f #f '()))
     (accept-drags! view)
     (set-ivar! view owner w)
     (set-ivar! nswin owner w)
@@ -847,8 +844,8 @@
 
 ;; Every typing key goes through the input method anyway; what ends with a field is its composition.
 (define (set-input-enabled! w on?)
-  (when (and (not on?) (not (window-closed? w)) (window-composition w))
-    (set-window-composition! w #f)
+  (when (and (not on?) (not (window-closed? w)) (composing? (window-composition w)))
+    (forget-composition! (window-composition w))
     (with-autorelease (tellv (tell (window-ns-view w) inputContext) discardMarkedText))))
 
 ;; ---- passwords -----------------------------------------------------------------------------------------
@@ -870,24 +867,27 @@
              (and on? (tell NSArray arrayWithObject: NSAllRomanInputSourcesLocaleIdentifier))))))
 
 (define cocoa-backend
-  (backend 'cocoa presentable-kinds (lambda () (start!) (observe-appearance!)) event-evt pump!
-           open-window present! size-of scale-of
-           (lambda (w s) (with-autorelease (tellv (window-ns-window w) setTitle: #:type _NSString s)))
-           window-close! request-frame!
-           (lambda (w r) (set-window-caret! w r))
-           set-input-enabled!
-           set-menu-bar-for! attach-accessibility!
-           appearance choose-file! ask-choice!
-           screens set-fullscreen! set-cursor!
-           window-place to-front! begin-drag! set-window-answer!
-           (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (popup-x p) (popup-y p)))
-                           popup-present! popup-close!)
-           ;; the dot in the close box, and the file's icon beside the title
-           (lambda (w on?) (with-autorelease (tellv (window-ns-window w) setDocumentEdited: #:type _BOOL on?)))
-           (lambda (w path)
-             (with-autorelease
-               (tellv (window-ns-window w) setRepresentedURL: (and path (tell NSURL fileURLWithPath: #:type _NSString path)))))
-           resize! set-secure-input!
-           (list cocoa-clipboard cocoa-global-keys cocoa-notifications cocoa-tray cocoa-app-progress
-                 (make-cocoa-backdrops place-of-backdrop)
-                 (cocoa-print-service queue-event! (lambda (w) (and (not (window-closed? w)) (window-ns-window w)))))))
+  (make-backend
+   #:name 'cocoa #:frame-kinds presentable-kinds
+   #:start! (lambda () (start!) (observe-appearance!)) #:event-evt event-evt #:pump! pump!
+   #:open-window open-window #:window-close! window-close! #:window-present! present! #:window-request-frame! request-frame!
+   #:window-size size-of #:window-scale scale-of #:window-resize! resize!
+   #:window-placement window-place #:window-to-front! to-front!
+   #:screens screens #:window-set-fullscreen! set-fullscreen!
+   #:window-set-title! (lambda (w s) (with-autorelease (tellv (window-ns-window w) setTitle: #:type _NSString s)))
+   ;; the dot in the close box, and the file's icon beside the title
+   #:window-set-edited! (lambda (w on?) (with-autorelease (tellv (window-ns-window w) setDocumentEdited: #:type _BOOL on?)))
+   #:window-set-file! (lambda (w path)
+                        (with-autorelease
+                          (tellv (window-ns-window w) setRepresentedURL: (and path (tell NSURL fileURLWithPath: #:type _NSString path)))))
+   #:window-set-input-rect! (lambda (w r) (set-window-caret! w r))
+   #:window-set-input-enabled! set-input-enabled! #:window-set-secure-input! set-secure-input!
+   #:window-set-menu-bar! set-menu-bar-for! #:window-set-cursor! set-cursor!
+   #:window-attach-accessibility! attach-accessibility!
+   #:window-begin-drag! begin-drag! #:window-answer-drag! set-window-answer!
+   #:popups (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (popup-x p) (popup-y p)))
+                            popup-present! popup-close!)
+   #:appearance appearance #:choose-file! choose-file! #:ask-choice! ask-choice!
+   #:services (list cocoa-clipboard cocoa-global-keys cocoa-notifications cocoa-tray cocoa-app-progress
+                    (make-cocoa-backdrops place-of-backdrop)
+                    (cocoa-print-service queue-event! (lambda (w) (and (not (window-closed? w)) (window-ns-window w)))))))

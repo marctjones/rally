@@ -11,11 +11,11 @@
 (define (on-chevron? el i x)
   (define inset (inset-of el))
   (define r (rows-ref (list-view-rows el) i))
-  (define x0 (+ inset (* indent (source-row-depth r))))
+  (define x0 (+ inset (* (indent-of el) (source-row-depth r))))
   (define w (rect-w (element-bounds el)))
   (define sx (if (eq? (property el 'direction) 'rtl) (- w x) x))
   (and (eq? (list-view-role el) 'tree) (not (eq? (source-row-kind r) 'leaf))
-       (<= (- x0 4) sx (+ x0 chevron 4))))
+       (<= (- x0 4) sx (+ x0 (chevron-of el) 4))))
 
 ;;
 ;;   #:drag-row (item -> drag or #f)    what the row a press began on drags, once the press moves (drag.rkt)
@@ -58,7 +58,7 @@
       [else
        (define w (rect-w (element-bounds el)))
        (define sx (if (eq? (property el 'direction) 'rtl) (- w x) x))
-       (define asked (max 0 (quotient (exact-floor (max 0 (- sx (inset-of el)))) indent)))
+       (define asked (max 0 (quotient (exact-floor (max 0 (- sx (inset-of el)))) (indent-of el))))
        (define level (max (or below 0) (min (depth j) asked)))
        (define row (for/fold ([r j]) ([_ (in-range (- (depth j) level))]) (or (rows-parent-index rs r) r)))
        (list row 'after j)]))
@@ -137,7 +137,7 @@
   (cond
     [(and (< (car at) (rows-count rs)) (< (caddr at) (rows-count rs)))
      (define rr (row-rect el (caddr at)))
-     (define x0 (+ 4 (* indent (source-row-depth (rows-ref rs (car at))))))
+     (define x0 (+ 4 (* (indent-of el) (source-row-depth (rows-ref rs (car at))))))
      (define line-w (max 0 (- w x0 4)))
      (define x (if (eq? (property el 'direction) 'rtl) 4 x0))
      (case (cadr at)

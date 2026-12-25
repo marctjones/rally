@@ -15,7 +15,7 @@
 ;; (turns.rkt), which is why a backend dispatches on a Racket thread that does nothing else.
 ;; Every procedure a backend gives the OS is made with callback.rkt, so no raise reaches the OS.
 ;;
-;; This is the whole of what a host must provide, and the contract on `backend` states it: the driver
+;; This is the whole of what a host must provide, and the contract of `make-backend` states it: the driver
 ;; asks nothing else of one. test-backend.rkt meets it with no OS at all, and rally-tests/host-contract.rkt
 ;; checks any backend's behaviour against it.
 ;;
@@ -46,7 +46,8 @@
 ;;   (window-set-secure-input! h on?)    a password field has the focus: while the window has the keyboard, no other program
 ;;                                       may see the keys, and no input method learn them, as far as the system can do that. Told only when it changes; the backend lets go by itself when the
 ;;                                       window loses the keyboard. The field is #f where a system has no such thing
-;;   (window-set-menu-bar! h menus)      menus: rally/private/mechanisms/menu-bar data, or #f; replaced in place
+;;   (window-set-menu-bar! h menus)      menus: rally/private/mechanisms/menu-bar data, or #f; replaced in place. The field is #f
+;;                                       where the system has no menu bar of its own, and then Rally draws one in the window
 ;;   (window-set-cursor! h shape)        the pointer's shape while it is over the window's content, a
 ;;                                       cursor.rkt name; asked for only when it changes
 ;;   (window-attach-accessibility! h start!) -> adapter or #f
@@ -140,7 +141,7 @@
 ;;   (host-popups-dismissed window)                      the person turned to something that closes menus: the window's
 ;;                                                       frame, or whatever else the system closes them for. Losing the
 ;;                                                       keyboard is a host-focus, and need not come as this too
-(require racket/contract/base (only-in "../../drawing/picture.rkt" picture?) (only-in "../../drawing/drawing-backend.rkt" frame?)
+(require racket/contract/base (for-syntax racket/base) (only-in "../../drawing/picture.rkt" picture?) (only-in "../../drawing/drawing-backend.rkt" frame?)
          "placement.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" "../../base/cursor.rkt" "../../tree/drag.rkt" (only-in "../../mechanisms/menu-bar.rkt" menu-bar*?) (only-in "../../tree/keys.rkt" key/c)
          (only-in "../../mechanisms/input.rkt" device/c pressure/c wheel-phase/c gesture-type/c gesture-phase/c swipe-direction/c) "../../base/event-struct.rkt"
          (only-in "../../runtime/accessibility-bridge.rkt" accessibility-update?)
@@ -213,21 +214,6 @@
 (struct popup-surfaces (room open! place! position present! close!))
 (define margins/c (list/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?))
 
-(struct backend (name frame-kinds start! event-evt pump!
-                 open-window window-present! window-size window-scale window-set-title! window-close!
-                 window-request-frame! window-set-input-rect! window-set-input-enabled!
-                 window-set-menu-bar! window-attach-accessibility!
-                 appearance choose-file! ask-choice!
-                 ;; appended (positional): full screen and displays
-                 screens window-set-fullscreen!
-                 window-set-cursor!
-                 window-placement window-to-front!
-                 window-begin-drag! window-answer-drag!
-                 popups   ; a popup-surfaces, or #f
-                 window-set-edited! window-set-file! window-resize!
-                 window-set-secure-input!
-                 ;; the last field: what else the host offers is an element of this list, not a field
-                 services))
 (define (backend-service b pred) (find-host-service (backend-services b) pred))
 
 (provide
@@ -284,39 +270,65 @@
      [place! (-> any/c rect? extent/c extent/c popup-placement/c (or/c 'ltr 'rtl) margins/c any)]
      [position (-> any/c (values point/c point/c))]
      [present! (-> any/c frame? (listof rect?) any)]
-     [close! (-> any/c any)])]
-  [struct backend
-    ([name symbol?]
-     [frame-kinds (listof symbol?)]
-     [start! (-> any)]
-     [event-evt (-> evt?)]
-     [pump! (-> (listof host-event?))]
-     [open-window (-> window-options? any/c)]
-     [window-present! (-> any/c frame? (listof rect?) any)]
-     [window-size (-> any/c (values point/c point/c))]
-     [window-scale (-> any/c scale/c)]
-     [window-set-title! (-> any/c string? any)]
-     [window-close! (-> any/c any)]
-     [window-request-frame! (-> any/c any)]
-     [window-set-input-rect! (-> any/c (or/c #f rect?) any)]
-     [window-set-input-enabled! (-> any/c boolean? any)]
-     [window-set-menu-bar! (-> any/c (or/c #f menu-bar*?) any)]
-     [window-attach-accessibility! (-> any/c (-> any) (or/c #f (-> accessibility-update? any)))]
-     [appearance (-> system-look?)]
-     [choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
-                       (listof (list/c string? (listof string?))) boolean? any/c any)]
-     [ask-choice! (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)
-                      (or/c #f string?) any/c any)]
-     [screens (-> (listof host-screen?))]
-     [window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)]
-     [window-set-cursor! (-> any/c cursor/c any)]
-     [window-placement (-> any/c placement?)]
-     [window-to-front! (-> any/c any)]
-     [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f picture?) boolean?)]
-     [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)]
-     [popups (or/c #f popup-surfaces?)]
-     [window-set-edited! (or/c #f (-> any/c boolean? any))]
-     [window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
-     [window-resize! (-> any/c extent/c extent/c any)]
-     [window-set-secure-input! (or/c #f (-> any/c boolean? any))]
-     [services (listof host-service?)])]))
+     [close! (-> any/c any)])]))
+
+;; A backend is made by keyword, one for each field, and what a host cannot do it does not mention: the field is then #f, and the
+;; driver does without, or does it itself. That is the only way a host says so. Nothing asks for a host's name, and no field is a
+;; procedure that does nothing (rally #471).
+;;   (define-backend name name? make #:needs ([field contract] ...) #:may ([field contract without] ...))
+;;       the structure name; and make, which takes each field by a keyword of its name, those after #:may only where the host has it
+(define-syntax (define-backend stx)
+  (syntax-case stx ()
+    [(_ name name? make #:needs ([field contract] ...) #:may ([can can-contract without] ...))
+     (let ()
+       ;; each name's keyword, with what goes after it
+       (define (keyed names things)
+         (for/list ([n (in-list (syntax->list names))] [t (in-list (syntax->list things))])
+           (list (string->keyword (symbol->string (syntax-e n))) t)))
+       (with-syntax ([((needed ...) ...) (keyed #'(field ...) #'(field ...))]
+                     [((needed/c ...) ...) (keyed #'(field ...) #'(contract ...))]
+                     [((possible ...) ...) (keyed #'(can ...) #'([can without] ...))]
+                     [((possible/c ...) ...) (keyed #'(can ...) #'(can-contract ...))])
+         #'(begin
+             (struct name (field ... can ...))
+             (define (make needed ... ... possible ... ...) (name field ... can ...))
+             (provide (contract-out
+                       [struct name ([field contract] ... [can can-contract] ...) #:omit-constructor]
+                       [make (->* (needed/c ... ...) (possible/c ... ...) name?)])))))]))
+(define-backend backend backend? make-backend
+  #:needs
+  ([name symbol?]
+   [start! (-> any)]
+   [event-evt (-> evt?)]
+   [pump! (-> (listof host-event?))]
+   [open-window (-> window-options? any/c)]
+   [window-present! (-> any/c frame? (listof rect?) any)]
+   [window-size (-> any/c (values point/c point/c))]
+   [window-scale (-> any/c scale/c)]
+   [window-set-title! (-> any/c string? any)]
+   [window-close! (-> any/c any)]
+   [window-request-frame! (-> any/c any)]
+   [window-set-input-rect! (-> any/c (or/c #f rect?) any)]
+   [window-set-input-enabled! (-> any/c boolean? any)]
+   [window-attach-accessibility! (-> any/c (-> any) (or/c #f (-> accessibility-update? any)))]
+   [appearance (-> system-look?)]
+   [choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
+                     (listof (list/c string? (listof string?))) boolean? any/c any)]
+   [ask-choice! (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)
+                    (or/c #f string?) any/c any)]
+   [screens (-> (listof host-screen?))]
+   [window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)]
+   [window-set-cursor! (-> any/c cursor/c any)]
+   [window-placement (-> any/c placement?)]
+   [window-to-front! (-> any/c any)]
+   [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f picture?) boolean?)]
+   [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)]
+   [window-resize! (-> any/c extent/c extent/c any)])
+  #:may
+  ([frame-kinds (listof symbol?) '()]
+   [window-set-menu-bar! (or/c #f (-> any/c (or/c #f menu-bar*?) any)) #f]
+   [popups (or/c #f popup-surfaces?) #f]
+   [window-set-edited! (or/c #f (-> any/c boolean? any)) #f]
+   [window-set-file! (or/c #f (-> any/c (or/c #f string?) any)) #f]
+   [window-set-secure-input! (or/c #f (-> any/c boolean? any)) #f]
+   [services (listof host-service?) '()]))

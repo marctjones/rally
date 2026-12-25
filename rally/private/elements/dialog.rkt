@@ -17,14 +17,12 @@
          (contract-out [dialog? (-> any/c boolean?)]
                        [dialog-shown? (-> dialog? boolean?)]))
 
-(define margin 24)         ; what is left of the window around the box, at least
-(define box-padding 20)
-
 (define (box-of layer) (car (in-flow-children layer)))
 
 (define (layout-layer layer c)
   (define s (size (constraints-max-w c) (constraints-max-h c)))
   (define box (box-of layer))
+  (define margin (metric layer 'dialog-margin))
   (define room (constraints-deflate (loose (size-w s) (size-h s)) (* 2 margin) (* 2 margin)))
   ;; as wide as its content wants to be, and no wider: a column takes all the width it is offered
   (define b (layout-child! box (constraints-with-max room #:w (min (constraints-max-w room) (size-w (intrinsic-size box))))))
@@ -90,7 +88,7 @@
       (run-callback! el 'on-dismiss))
     (define default-button (and default (button #:action default #:style-class 'accent)))
     (define box
-      (column #:style 'dialog #:role 'dialog #:padding box-padding #:gap (opt '#:gap)
+      (column #:style 'dialog #:role 'dialog #:padding (theme-metric (current-theme) 'dialog-inset) #:gap (opt '#:gap)
               #:width (opt '#:width) #:min-width (opt '#:min-width) #:max-width (opt '#:max-width)
               #:name title
               (and title (text title #:font 'subtitle #:wrap? #t))

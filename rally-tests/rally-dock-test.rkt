@@ -165,6 +165,17 @@
   (focus! w (tab-of w 'a)) (key! w 'delete)
   (check-equal? (dock-panes (now w)) '(files)))
 
+(test-case "a tab that can be closed has a button for assistive technology that closes it, where its × is (#158)"
+  (define w (open abc #:tab (lambda (id) (dock-tab (symbol->string id) #:closable? (not (eq? id 'files))))))
+  (define (buttons id) (accessibility-node-children (accessibility-root (tab-of w id))))
+  (check-equal? (map (lambda (n) (list (accessibility-node-role n) (accessibility-node-name n))) (buttons 'b)) '((button "Close Tab")))
+  (check-equal? (buttons 'files) '())
+  (define-values (x y) (close-point (tab-of w 'b)))
+  (check-true (rect-contains? (accessibility-node-bounds (car (buttons 'b))) x y))
+  ((hash-ref (accessibility-node-actions (car (buttons 'b))) 'press) #f)
+  (headless-frame! (world-hl w))
+  (check-equal? (last-edit w) (dock-close-edit 'b)))
+
 (test-case "the focus of a pane that closes goes to the pane in its place, then to the centre"
   (define w (open (dock-layout (dock-tabs '(a b)) (dock-side 'end (dock-tabs '(e))))))
   (focus! w (field-of w 'a))

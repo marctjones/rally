@@ -32,7 +32,9 @@
 
 ;; What each is given: a value, or #f.
 (define action-names
-  '(press toggle focus select expand collapse show-menu close submit
+  '(press toggle focus select
+    toggle-selected                      ; of a row where several can be chosen: it joins the chosen, or leaves them
+    expand collapse show-menu close submit
     increment decrement set-value          ; set-value: a string or a number
     set-selection                          ; (cons anchor caret), places in the text
     replace-selection))                    ; a string

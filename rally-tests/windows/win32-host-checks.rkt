@@ -16,6 +16,7 @@
          "../../rally/private/host/headless.rkt" "../../rally/private/windows/window.rkt"
          (only-in "../../rally/private/host/native/driver.rkt" native-window-handle native-window-frame-times open-windows))
 
+(require racket/set "../../rally/private/elements/list-view.rkt" "../../rally/private/mechanisms/item-source.rkt")
 (define here (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d))
 (require (only-in "../../rally/private/tree/semantics.rkt" semantics))
 (define win32 (build-path here 'up 'up "rally" "private" "host" "win32"))
@@ -552,6 +553,26 @@
 ;; ---- accessibility: UI Automation, asked from another process ----------------------------------------
 
 (define ak-lib (build-path here 'up 'up "native" "rally-accesskit" "target" "release" "rally_accesskit.dll"))
+;; Runs a script in another process, with the window's handle, while this one keeps its loop turning to answer. -> its lines and its errors
+(define (uia-lines ps hwnd)
+  (define script (make-temporary-file "rally-uia-~a.ps1"))
+  (call-with-output-file script #:exists 'truncate (lambda (o) (write-string ps o)))
+  (define-values (sp out in err)
+    (subprocess #f #f #f (find-executable-path "powershell.exe") "-NoProfile" "-ExecutionPolicy" "Bypass"
+                "-File" (path->string script) (number->string (cast hwnd _pointer _intptr))))
+  (close-output-port in)
+  (define output (open-output-string))
+  (define reader (thread (lambda () (copy-port out output))))
+  (let loop ([n 0])
+    (when (and (< n 1500) (eq? (subprocess-status sp) 'running))
+      (run-host-step! #:timeout 0.01)
+      (loop (add1 n))))
+  (thread-wait reader)
+  (define errs (port->string err))
+  (close-input-port out) (close-input-port err)
+  (settle 20)
+  (delete-file script)
+  (values (string-split (get-output-string output) #rx"\r?\n") errs))
 (define ps-script #<<PS
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $h = [IntPtr]::new([Int64]$args[0])
@@ -589,31 +610,39 @@ PS
     [else
      (check-not-equal? (SendMessageW hwnd WM_GETOBJECT 0 -25) 0 "AccessKit answers WM_GETOBJECT for the UIA root")
      (settle)   ; the tree is made after the first question
-     (define script (make-temporary-file "rally-uia-~a.ps1"))
-     (call-with-output-file script #:exists 'truncate (lambda (o) (write-string ps-script o)))
      (define before clicks)
-     (define-values (sp out in err)
-       (subprocess #f #f #f (find-executable-path "powershell.exe") "-NoProfile" "-ExecutionPolicy" "Bypass"
-                   "-File" (path->string script) (number->string (cast hwnd _pointer _intptr))))
-     (close-output-port in)
-     ;; the other process asks; this one must keep its loop turning to answer
-     (define output (open-output-string))
-     (define reader (thread (lambda () (copy-port out output))))
-     (let loop ([n 0])
-       (when (and (< n 1500) (eq? (subprocess-status sp) 'running))
-         (run-host-step! #:timeout 0.01)
-         (loop (add1 n))))
-     (thread-wait reader)
-     (define errs (port->string err))
-     (close-input-port out) (close-input-port err)
-     (settle 20)
-     (define lines (string-split (get-output-string output) #rx"\r?\n"))
+     (define-values (lines errs) (uia-lines ps-script hwnd))
      (eprintf "win32 host: UI Automation saw:\n~a\n~a" (string-join lines "\n") errs)
      (check-true (and (member "window|Rally on Win32" lines) #t) "the window node is named by the title")
      (check-true (and (findf (lambda (l) (regexp-match? #rx"^node\\|ControlType\\.Button\\|OK$" l)) lines) #t) "the OK button")
      (check-true (and (findf (lambda (l) (regexp-match? #rx"^node\\|ControlType\\.Edit\\|" l)) lines) #t) "the text field")
-     (check-equal? clicks (add1 before) "Invoke pressed the button, through the window's loop")
-     (delete-file script)]))
+     (check-equal? clicks (add1 before) "Invoke pressed the button, through the window's loop")]))
+
+(define ps-rows #<<PS
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$e = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]::new([Int64]$args[0]))
+function named($n) {
+  $e.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $n)))
+}
+$p = (named 'Files').GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern)
+"several|" + $p.Current.CanSelectMultiple
+foreach ($n in 'one', 'three') { (named $n).GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).AddToSelection(); Start-Sleep -Milliseconds 300 }
+(named 'one').GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).RemoveFromSelection()
+PS
+  )
+(check-case "UI Automation adds rows to those chosen and takes them away (#299)"
+  (when (file-exists? ak-lib)
+    (define files (list-view #:name "Files" #:source (list-source '("one" "two" "three")) #:selection 'many #:grow 1))
+    (define w2 (open-window (column files) #:title "Rally rows" #:width 240 #:height 160 #:theme light-theme))
+    (settle)
+    (define h2 (hwnd-of (native-window-handle w2)))
+    (SendMessageW h2 WM_GETOBJECT 0 -25)
+    (settle)
+    (define-values (lines errs) (uia-lines ps-rows h2))
+    (check-equal? lines '("several|True") errs)
+    (check-equal? (property files 'selected-keys) (set "three"))
+    (window-close! w2)
+    (settle)))
 
 ;; ---- resize, close, handles ----------------------------------------------------------------------------
 

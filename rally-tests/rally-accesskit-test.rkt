@@ -109,6 +109,12 @@
   (check-equal? (bitwise-and 1 (hash-ref l 'actions)) 0)
   (check-equal? (bitwise-and 1 (hash-ref (node nodes (first (prop l 'children))) 'actions)) 1))
 
+(test-case "a list in which several can be chosen says so, and a click on a row is what adds it (#299)"
+  (define lst (list-view #:source (list-source '("a" "b")) #:name "L" #:selection 'many))
+  (define nodes (json-of (column lst)))
+  (check-equal? (bitwise-and 2 (hash-ref (node nodes (element-id lst)) 'flags)) 2)
+  (check-equal? (bitwise-and 1 (hash-ref (node nodes (first (prop (node nodes (element-id lst)) 'children))) 'actions)) 1))
+
 (test-case "what a live node now says is spoken by a node of the window, by another one each time (#168)"
   (define status (text-field "one" #:name "Status" #:live 'polite))
   (define hl (make-headless (column status) #:theme light-theme))

@@ -40,7 +40,7 @@
   (paint-cells-drop el g w h)
   (when (and (zero? (nrows el)) (property el 'empty))
     (define gw (plan-gutter pl))
-    (paint-text g (property el 'empty) gw (plan-heading pl) (- w gw) (row-h el) (font-of looks) (heading-ink looks) 'start)))
+    (paint-text el g (property el 'empty) gw (plan-heading pl) (- w gw) (row-h el) (font-of looks) (heading-ink looks) 'start)))
 
 ;; The looks of the grid's parts, by name, 'look its own; and what follows from them.
 (define (looks-of el)
@@ -52,7 +52,8 @@
 (define (heading-ink looks) (look-ref (hash-ref looks 'heading) 'foreground (ink-of looks)))
 
 ;; t on one line in a box, as much of it as there is room for
-(define (paint-text g t x y w h font ink align)
+(define (paint-text el g t x y w h font ink align)
+  (define pad (pad-of el))
   (define shown (fit-text (display-text t) (max 0 (- w (* 2 pad))) font))
   (define-values (tw th) (text-size shown font))
   (define tx (case align
@@ -122,10 +123,10 @@
       [st
        (define own (and (or fill (not in?)) (text-style-color (cell-style-text st))))
        (draw-styled! el g (grid-view-text-at el r c) x y cw rh (cell-font el r c st) (if own (cell-color el own) plain-ink) (align-at el r c) st)]
-      [else (paint-text g (grid-view-text-at el r c) x y cw rh (look-ref (or kl look) 'font font) plain-ink (align-at el r c))])
+      [else (paint-text el g (grid-view-text-at el r c) x y cw rh (look-ref (or kl look) 'font font) plain-ink (align-at el r c))])
     ;; the line for a new row says what it is, until it is typed in
     (when (and (zero? c) (new-row? el r) (not in?))
-      (paint-text g (word 'new-row) x y cw rh font (heading-ink looks) 'start)))
+      (paint-text el g (word 'new-row) x y cw rh font (heading-ink looks) 'start)))
   (define line (line-of-cells looks))
   (define (line! x y w h) (draw-look! g x y w h lines (lambda (g x y w h look) (when line (fill-rect! g line x y w h)))))
   (line! (+ x cw -1) y 1 rh)
@@ -161,13 +162,13 @@
       (define c (car p)) (define x (cdr p)) (define cw (col-w el c))
       (define on? (and range (<= (grid-range-left range) c (grid-range-right range))))
       (when on? (draw-look! g x 0 cw hh heading-sel (fill-ground #f)))
-      (paint-text g (grid-source-column-label (src el) c) x 0 cw hh font (ink-if on?) 'center)
+      (paint-text el g (grid-source-column-label (src el) c) x 0 cw hh font (ink-if on?) 'center)
       (when line (fill-rect! g line (+ x cw -1) 0 1 hh))))
   (define (paint-number placed)
     (define r (placed-row-index placed)) (define y (placed-row-y placed)) (define rh (placed-row-height placed))
     (define on? (and range (<= (grid-range-top range) r (grid-range-bottom range))))
     (when on? (draw-look! g 0 y gw rh heading-sel (fill-ground #f)))
-    (paint-text g (grid-view-row-label el r) 0 y gw rh font (ink-if on?) 'end)
+    (paint-text el g (grid-view-row-label el r) 0 y gw rh font (ink-if on?) 'end)
     (when line (fill-rect! g line 0 (+ y rh -1) gw 1)))
   (define-values (frozen-rows body-rows) (frozen-and-body el))
   (define left (plan-left pl))

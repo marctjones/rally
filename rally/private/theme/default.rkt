@@ -27,7 +27,7 @@
 ;; A translucent token is flattened onto the window's ground, but for smoke, which dims what is under it.
 ;; High contrast is Rally's own: every token maps to one of eight system colours, modelled on
 ;; Windows' "High Contrast Black" and "High Contrast White", so a test can hold its text to 7:1.
-(require (only-in racket/string string-split) "../drawing/theme.rkt" "../drawing/font.rkt" "../mechanisms/style.rkt" "../drawing/motion.rkt" "../drawing/color.rkt" "../drawing/paint.rkt" (only-in "../drawing/effect.rkt" blur-filter) "../drawing/material.rkt" "../drawing/fonts.rkt" "../drawing/system-look.rkt" "fluent-tokens.rkt"
+(require (only-in racket/string string-split) "../base/this-system.rkt" "../drawing/theme.rkt" "../drawing/font.rkt" "../mechanisms/style.rkt" "../drawing/motion.rkt" "../drawing/color.rkt" "../drawing/paint.rkt" (only-in "../drawing/effect.rkt" blur-filter) "../drawing/material.rkt" "../drawing/fonts.rkt" "../drawing/system-look.rkt" "fluent-tokens.rkt"
          (only-in "../elements/slider.rkt" slider-style-names) (only-in "../elements/progress.rkt" progress-style-names)
          (only-in "../elements/text-field.rkt" text-field-style-names) (only-in "../elements/stepper.rkt" stepper-style-names)
          (only-in "../elements/text-view.rkt" text-view-style-names) (only-in "../elements/menu-strip.rkt" menu-strip-style-names)
@@ -162,7 +162,7 @@
                   [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled])
    'menu
    (element-style #:for menu
-                  [background 'surface border 'stroke foreground 'text radius 'radius-overlay padding-x 'list-inset shadow 'shadow-flyout]
+                  [background 'surface border 'stroke foreground 'text radius 'radius-overlay padding-x 'list-inset control-height 'row-height shadow 'shadow-flyout]
                   [#:part selected background 'subtle-hover foreground 'text radius 'radius-md]
                   [#:part detail foreground 'text-2]
                   [#:part disabled foreground 'text-disabled])
@@ -201,11 +201,13 @@
                   [#:states (pressed) background 'accent]
                   [#:states (focused) background 'accent])
    ;; the dock: a strip's tabs are drawn as tabs' are, with a bar and a mark for a drop
+   'dock
+   (element-style [control-height 'row-height])
    'dock-strip
    (element-style [border 'strip-line])
    'dock-tab
    (element-style #:for dock-tab
-                  [foreground 'text-2 radius 'radius-md]
+                  [foreground 'text-2 radius 'radius-md control-height 'row-height]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part hover background 'subtle-hover foreground 'text radius 'radius-md]
                   [#:part selected foreground 'text font 'body-strong radius 'radius-md]
@@ -221,7 +223,7 @@
    (element-style [border 'accent])
    'list-view
    (element-style #:for list-view
-                  [background #f border #f foreground 'text radius 'radius-sm padding-x 'list-inset
+                  [background #f border #f foreground 'text radius 'radius-sm padding-x 'list-inset control-height 'row-height
                    transition (transition 'motion-fast #:of '(scroll))]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part hover background 'subtle-hover foreground 'text]
@@ -239,7 +241,7 @@
    ;; the data grid: cells on the surface, lines between them, letters and numbers in a band
    'grid-view
    (element-style #:for grid-view
-                  [background 'surface border 'stroke foreground 'text focus 'accent focus-inner #f
+                  [background 'surface border 'stroke foreground 'text focus 'accent focus-inner #f control-height 'row-height
                    transition (transition 'motion-fast #:of '(scroll))]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part gridline border 'divider]
@@ -269,7 +271,7 @@
    ;; a list in a popup (a choice's): a surface with a border
    'popup-list
    (element-style #:for popup-list
-                  [background 'surface border 'stroke foreground 'text radius 'radius-overlay padding-x 'list-inset shadow 'shadow-flyout]
+                  [background 'surface border 'stroke foreground 'text radius 'radius-overlay padding-x 'list-inset control-height 'row-height shadow 'shadow-flyout]
                   [#:part hover background 'subtle-hover foreground 'text radius 'radius-md]
                   [#:part selected background 'selection foreground 'on-selection radius 'radius-md]
                   [#:part selected #:states (focused) background 'row-selection foreground 'on-row-selection radius 'radius-md]
@@ -280,7 +282,7 @@
                   [#:part disabled foreground 'text-disabled])
    'tab-list
    (element-style #:for tab-list
-                  [background #f border 'strip-line foreground 'text-2 radius 'radius-md]
+                  [background #f border 'strip-line foreground 'text-2 radius 'radius-md control-height 'row-height]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part hover background 'subtle-hover foreground 'text]
                   [#:part selected foreground 'text font 'body-strong]
@@ -460,9 +462,9 @@
 ;; ---- metrics, type and motion ---------------------------------------------------------------------------
 
 (define density-metrics
-  (hasheq 'compact (hasheq 'control-height 24 'mark-size 16 'list-row-pad 2 'list-pad 4 'thumb-reach 0 'stepper-reach 4 'divider-reach 3)
-          'normal  (hasheq 'control-height 32 'mark-size 20 'list-row-pad 6 'list-pad 4 'thumb-reach 0 'stepper-reach 4 'divider-reach 3)
-          'touch   (hasheq 'control-height 40 'mark-size 24 'list-row-pad 10 'list-pad 6 'thumb-reach 8 'stepper-reach 15 'divider-reach 12)))
+  (hasheq 'compact (hasheq 'control-height 24 'row-height 24 'mark-size 16 'list-pad 4 'thumb-reach 0 'stepper-reach 4 'divider-reach 3)
+          'normal  (hasheq 'control-height 32 'row-height 32 'mark-size 20 'list-pad 4 'thumb-reach 0 'stepper-reach 4 'divider-reach 3)
+          'touch   (hasheq 'control-height 40 'row-height 40 'mark-size 24 'list-pad 6 'thumb-reach 8 'stepper-reach 15 'divider-reach 12)))
 ;; macOS draws slightly rounder corners, and Windows 11 twice as round ones on what is above the window as on a control
 ;; (docs/DESIGN.md §6, "One look, with touches of each system").
 (define (radii os)
@@ -493,19 +495,20 @@
   (for/hasheq ([(role px) (in-hash type-sizes)])
     (values role (font #:family (or face 'system) #:size (* px scale) #:weight (if (memq role '(body-strong subtitle title display)) 'semibold 'normal)))))
 
-(define this-os (case (system-type 'os) [(macosx) 'macos] [(windows) 'windows] [else 'linux]))
 ;; Which of Linux's desktops: XDG_CURRENT_DESKTOP is a list, as "ubuntu:GNOME". One that is neither is taken for GNOME.
 (define this-desktop (if (member "KDE" (string-split (or (getenv "XDG_CURRENT_DESKTOP") "") ":")) 'kde 'gnome))
 
 (define (fluent-theme #:scheme [scheme 'light] #:accent [accent #f] #:density [density 'compact]
-                      #:os [os this-os] #:desktop [desktop this-desktop] #:reduced-motion? [reduced-motion? #f] #:reduced-transparency? [reduced-transparency? #f] #:font-face [face #f] #:text-scale [text-scale 1])
+                      #:os [os (current-system)] #:desktop [desktop this-desktop] #:reduced-motion? [reduced-motion? #f] #:reduced-transparency? [reduced-transparency? #f] #:font-face [face #f] #:text-scale [text-scale 1])
   (unless (memq scheme '(light dark high-contrast high-contrast-light))
     (raise-argument-error 'fluent-theme "(or/c 'light 'dark 'high-contrast 'high-contrast-light)" scheme))
   (unless (hash-ref density-metrics density #f)
     (raise-argument-error 'fluent-theme "(or/c 'compact 'normal 'touch)" density))
   (unless (memq desktop '(gnome kde)) (raise-argument-error 'fluent-theme "(or/c 'gnome 'kde)" desktop))
   (define ramp (type-ramp (or face (ensure-inter!)) text-scale))
-  (define density-set (hash-update (hash-ref density-metrics density) 'control-height (lambda (h) (round (* h text-scale)))))
+  (define density-set
+    (for/fold ([m (hash-ref density-metrics density)]) ([k (in-list '(control-height row-height))])
+      (hash-update m k (lambda (h) (round (* h text-scale))))))
   (make-theme
    #:font (hash-ref ramp 'body)
    #:bold-font (hash-ref ramp 'body-strong)

@@ -29,6 +29,8 @@
 ;;            (control 'popups h)     its open popups, oldest first; 'presents takes one of them too
 ;;            (control 'popup-place p) (list x y w h), in the window's points, without its margins
 ;;            (control 'popup-margins p) (list left top right bottom)
+;;   #:menu-bar?: whether it has a menu bar of its own, as macOS (default #f: Rally draws one); (control 'menu-bar h) is what a window
+;;       was given. With base/this-system.rkt's current-system, which says whose look and keys hold, it stands in for that system
 ;;   #:popups?: whether it has popups of its own, placed in the work area of the window's display; default #f, so that a
 ;;   program's tests see menus in the window
 ;;   #:secure-input!: what the window-set-secure-input! of the backend is, or #f (the default)
@@ -42,7 +44,7 @@
 (provide current-file-choice current-choice-answer new-test-backend
          (contract-out
           [make-test-backend (->* () (#:scale (and/c real? positive?) #:appearance system-look?
-                                  #:accessibility? boolean? #:screens (listof host-screen?) #:popups? boolean? #:edited-mark? boolean?
+                                  #:accessibility? boolean? #:screens (listof host-screen?) #:popups? boolean? #:edited-mark? boolean? #:menu-bar? boolean?
                                   #:secure-input! (or/c #f (-> any/c boolean? any))
                                   #:services (listof host-service?))
                                   (values backend? procedure?))]
@@ -51,7 +53,7 @@
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
               [updates #:mutable] [closed? #:mutable] [fullscreen #:mutable] [restore #:mutable] [cursor #:mutable]
               options [x #:mutable] [y #:mutable] [screen #:mutable] [maximized? #:mutable] [drag-answer #:mutable]
-              [edited? #:auto #:mutable] [file #:auto #:mutable] [input #:auto #:mutable]) #:transparent)
+              [edited? #:auto #:mutable] [file #:auto #:mutable] [input #:auto #:mutable] [menu-bar #:auto #:mutable]) #:transparent)
 
 ;; An open popup: its window, and the arguments that placed it.
 (struct pop (window [asked #:mutable] [presents #:mutable]))
@@ -69,7 +71,7 @@
 (define (new-test-backend) (make-test-backend))
 (define (make-test-backend #:scale [scale0 1] #:appearance [look (make-system-look)] #:accessibility? [a11y? #t]
                            #:screens [screens (list (host-screen 0 0 1440 900 scale0 (rect 0 0 1440 900)))]
-                           #:popups? [popups? #f] #:edited-mark? [mark? #f] #:secure-input! [secure-input! #f]
+                           #:popups? [popups? #f] #:edited-mark? [mark? #f] #:menu-bar? [menu-bar? #f] #:secure-input! [secure-input! #f]
                            #:services [services (list (memory-clipboard) (stand-in-print-service) (memory-global-keys) (memory-notifications) (memory-tray) (memory-app-progress)
                                                       (let-values ([(service shown) (memory-backdrops)]) service))])
   (define pops '())   ; the open popups, oldest first
@@ -116,65 +118,77 @@
   ;; an event, or a thunk that makes one when the loop takes it
   (define (post! e) (event-post! queue e))
   (define b
-    (backend 'test '() void
-             (lambda () (event-queue-evt queue))
-             (lambda () (for/list ([e (in-list (event-take! queue))]) (if (procedure? e) (e) e)))
-             (lambda (o)
-               (define-values (x y w h) (fitted o))
-               (define t (twin (length wins) (window-options-title o) w h scale0 '() '() #f #f #f 'default
-                               o x y (or (window-options-screen o) 0) #f #f))
-               (set! wins (append wins (list t)))
-               (set! order (cons t order))
-               (when (window-options-maximized? o) (maximize! t #t))
-               t)
-             (lambda (t bm damage) (set-twin-presents! t (keep-recent (cons (list bm damage) (twin-presents t)))))
-             (lambda (t) (values (twin-w t) (twin-h t)))
-             twin-scale
-             set-twin-title!
-             (lambda (t) (set-twin-closed?! t #t) (set! pops (filter (lambda (p) (not (eq? (pop-window p) t))) pops)))
-             (lambda (t) (post! (host-frame t)))
-             void (lambda (t on?) (unless (and (twin-input t) (eq? on? (car (twin-input t)))) (set-twin-input! t (keep-recent (cons on? (or (twin-input t) '())))))) void
-             (lambda (t start!)
-               (start!)
-               (and a11y? (lambda (u) (set-twin-updates! t (keep-recent (cons u (twin-updates t)))))))
-             (lambda () look)
-             (lambda (t mode title dir name filters multiple? token)
-               (post! (lambda ()
-                        (define paths ((current-file-choice) mode title dir name filters multiple?))
-                        (host-file-chosen t token (and paths (map (lambda (p) (if (path? p) (path->string p) p)) paths))))))
-             (lambda (t message detail buttons default title token)
-               (post! (lambda () (host-choice-made t token ((current-choice-answer) message buttons)))))
-             (lambda () screens)
-             ;; full screen: the window takes the screen's size, and leaving gives the old size back
-             (lambda (t i)
-               (define sc (and i (list-ref screens i)))
-               (unless (equal? i (twin-fullscreen t))
-                 (set-twin-fullscreen! t i)
-                 (cond [sc (fill! t (host-screen-w sc) (host-screen-h sc))]
-                       [else (set-twin-maximized?! t #f) (go-back! t)])))
-             set-twin-cursor!
-             (lambda (t)
-               (define s (list-ref screens (twin-screen t)))
-               (define size (or (twin-restore t) (cons (twin-w t) (twin-h t))))
-               (placement (rect (host-screen-x s) (host-screen-y s) (host-screen-w s) (host-screen-h s))
-                          (twin-x t) (twin-y t) (car size) (cdr size)
-                          (cond [(twin-fullscreen t) 'fullscreen] [(twin-maximized? t) 'maximized] [else 'normal])))
-             (lambda (t) (set! order (cons t (remq t order))) (post! (host-focus t #t)))
-             (lambda (t data actions picture) (set! dragged (list t data actions picture)) #t)
-             set-twin-drag-answer!
-             (and popups? surfaces)
-             (and mark? set-twin-edited?!)
-             set-twin-file!
-             ;; the corner stays where the window has room
-             (lambda (t w h)
-               (define o (twin-options t))
-               (define-values (x y w1 h1)
-                 (fit-window (twin-x t) (twin-y t) w h (host-screen-work (list-ref screens (twin-screen t)))
-                             #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)))
-               (set-twin-x! t x) (set-twin-y! t y) (set-twin-w! t w1) (set-twin-h! t h1)
-               (post! (host-resize t w1 h1 (twin-scale t))))
-             secure-input!
-             services))
+    (make-backend
+     #:name 'test
+     #:start! void
+     #:event-evt (lambda () (event-queue-evt queue))
+     #:pump! (lambda () (for/list ([e (in-list (event-take! queue))]) (if (procedure? e) (e) e)))
+     #:open-window
+      (lambda (o)
+        (define-values (x y w h) (fitted o))
+        (define t (twin (length wins) (window-options-title o) w h scale0 '() '() #f #f #f 'default
+                        o x y (or (window-options-screen o) 0) #f #f))
+        (set! wins (append wins (list t)))
+        (set! order (cons t order))
+        (when (window-options-maximized? o) (maximize! t #t))
+        t)
+     #:window-present! (lambda (t bm damage) (set-twin-presents! t (keep-recent (cons (list bm damage) (twin-presents t)))))
+     #:window-size (lambda (t) (values (twin-w t) (twin-h t)))
+     #:window-scale twin-scale
+     #:window-set-title! set-twin-title!
+     #:window-close! (lambda (t) (set-twin-closed?! t #t) (set! pops (filter (lambda (p) (not (eq? (pop-window p) t))) pops)))
+     #:window-request-frame! (lambda (t) (post! (host-frame t)))
+     #:window-set-input-rect! void
+     #:window-set-input-enabled!
+      (lambda (t on?) (unless (and (twin-input t) (eq? on? (car (twin-input t)))) (set-twin-input! t (keep-recent (cons on? (or (twin-input t) '()))))))
+     #:window-set-menu-bar! (and menu-bar? set-twin-menu-bar!)
+     #:window-attach-accessibility!
+      (lambda (t start!)
+        (start!)
+        (and a11y? (lambda (u) (set-twin-updates! t (keep-recent (cons u (twin-updates t)))))))
+     #:appearance (lambda () look)
+     #:choose-file!
+      (lambda (t mode title dir name filters multiple? token)
+        (post! (lambda ()
+                 (define paths ((current-file-choice) mode title dir name filters multiple?))
+                 (host-file-chosen t token (and paths (map (lambda (p) (if (path? p) (path->string p) p)) paths))))))
+     #:ask-choice!
+      (lambda (t message detail buttons default title token)
+        (post! (lambda () (host-choice-made t token ((current-choice-answer) message buttons)))))
+     #:screens (lambda () screens)
+     ;; full screen: the window takes the screen's size, and leaving gives the old size back
+     #:window-set-fullscreen!
+      (lambda (t i)
+        (define sc (and i (list-ref screens i)))
+        (unless (equal? i (twin-fullscreen t))
+          (set-twin-fullscreen! t i)
+          (cond [sc (fill! t (host-screen-w sc) (host-screen-h sc))]
+                [else (set-twin-maximized?! t #f) (go-back! t)])))
+     #:window-set-cursor! set-twin-cursor!
+     #:window-placement
+      (lambda (t)
+        (define s (list-ref screens (twin-screen t)))
+        (define size (or (twin-restore t) (cons (twin-w t) (twin-h t))))
+        (placement (rect (host-screen-x s) (host-screen-y s) (host-screen-w s) (host-screen-h s))
+                   (twin-x t) (twin-y t) (car size) (cdr size)
+                   (cond [(twin-fullscreen t) 'fullscreen] [(twin-maximized? t) 'maximized] [else 'normal])))
+     #:window-to-front! (lambda (t) (set! order (cons t (remq t order))) (post! (host-focus t #t)))
+     #:window-begin-drag! (lambda (t data actions picture) (set! dragged (list t data actions picture)) #t)
+     #:window-answer-drag! set-twin-drag-answer!
+     #:popups (and popups? surfaces)
+     #:window-set-edited! (and mark? set-twin-edited?!)
+     #:window-set-file! set-twin-file!
+     ;; the corner stays where the window has room
+     #:window-resize!
+      (lambda (t w h)
+        (define o (twin-options t))
+        (define-values (x y w1 h1)
+          (fit-window (twin-x t) (twin-y t) w h (host-screen-work (list-ref screens (twin-screen t)))
+                      #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)))
+        (set-twin-x! t x) (set-twin-y! t y) (set-twin-w! t w1) (set-twin-h! t h1)
+        (post! (host-resize t w1 h1 (twin-scale t))))
+     #:window-set-secure-input! secure-input!
+     #:services services))
 
   (define (control msg . args)
     (case msg
@@ -188,6 +202,7 @@
       [(title) (twin-title (car args))]
       [(edited?) (twin-edited? (car args))]
       [(file) (twin-file (car args))]
+      [(menu-bar) (twin-menu-bar (car args))]
       [(input) (reverse (or (twin-input (car args)) '()))]
       [(fullscreen) (twin-fullscreen (car args))]
       [(cursor) (twin-cursor (car args))]

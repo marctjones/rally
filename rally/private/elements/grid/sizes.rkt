@@ -26,6 +26,7 @@
 
 ;; The width that shows the widest text of column c among the rows in view and its heading.
 (define (fit-width el c)
+  (define pad (pad-of el))
   (define font (look-ref (element-look el) 'font))
   (define bold (look-ref (element-look el 'header) 'font font))
   (define (w-of s f) (let-values ([(w h) (text-size (display-text s) f)]) w))

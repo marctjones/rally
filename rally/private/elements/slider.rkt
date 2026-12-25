@@ -18,14 +18,12 @@
           [slider? (-> any/c boolean?)]
           [slider-value (-> slider? rational?)]
           [draw-slider! (->* (gfx? rect? (real-in 0 1) (and/c hash? immutable?) (and/c hash? immutable?) (and/c hash? immutable?))
-                             (#:horizontal? any/c #:from-end? any/c) any)]))
+                             (#:horizontal? any/c #:from-end? any/c #:line (>/c 0)) any)]))
 
 ;; The thumb is as big as its part's control-height, which a theme sets by its metric mark-size. The slider's padding-x is how
 ;; far to each side of the thumb a finger still hits it.
 (define (thumb-of look) (look-ref look 'control-height))
 (define (thumb-size el) (thumb-of (element-look el 'thumb)))
-(define line 4)
-(define length-at-least 160)
 
 (define (h? el) (eq? (property el 'orientation) 'horizontal))
 (define (limits el) (values (property el 'min) (property el 'max) (property el 'step)))
@@ -83,8 +81,8 @@
 
 ;; ---- drawing ----------------------------------------------------------------------------------------
 
-;; box: the slider's own rectangle, the thumb a fraction f of the way along it.
-(define (draw-slider! g box f track fill knob #:horizontal? [horizontal? #t] #:from-end? [from-end? #f])
+;; box: the slider's own rectangle, the thumb a fraction f of the way along it; line: how thick the track is.
+(define (draw-slider! g box f track fill knob #:horizontal? [horizontal? #t] #:from-end? [from-end? #f] #:line [line 4])
   (define-values (x y w h) (values (rect-x box) (rect-y box) (rect-w box) (rect-h box)))
   (define thumb (thumb-of knob))
   (define-values (a b) (travel (if horizontal? w h) thumb))
@@ -118,10 +116,11 @@
                               [on-change #f #:contract (or/c #f (takes/c (-> rational? any)))]))
   #:intrinsic (lambda (el)
                 (define across (+ (thumb-size el) (* 2 (look-ref (element-look el) 'padding-x))))
+                (define length-at-least (metric el 'slider-length))
                 (if (h? el) (size length-at-least across) (size across length-at-least)))
   #:paint (lambda (el g w h)
             (draw-slider! g (rect 0 0 w h) (fraction el) (element-look el 'track) (element-look el 'fill) (element-look el 'thumb)
-                          #:horizontal? (h? el) #:from-end? (from-end? el))
+                          #:horizontal? (h? el) #:from-end? (from-end? el) #:line (metric el 'slider-line))
             (when (focused? el)
               (draw-ring! g el 0 0 w h)))
   #:overflow ring-overflow

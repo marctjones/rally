@@ -199,7 +199,7 @@ password's field; a password's field under the node adds nothing to its text.}
                     [arg (or/c #f string? real? boolean? (cons/c exact-integer? exact-integer?)) #f])
          void?]{
 Runs an action the node offers, one of its @racket['actions], as assistive technology would: @racket['press],
-@racket['toggle], @racket['select], @racket['expand], @racket['focus], and for a field @racket['set-value] with the
+@racket['toggle], @racket['select], @racket['toggle-selected] for a row where several can be chosen, @racket['expand], @racket['focus], and for a field @racket['set-value] with the
 new text, @racket['replace-selection] with a string, @racket['set-selection] with a pair of positions and, where Return does something,
 @racket['submit]. It returns
 when the action has run. An action the node does not have raises @racket[exn:fail:door] with the code

@@ -461,7 +461,7 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   `paint-kit/base.rkt`, #272). So boxes, labels and headings in a column share an edge, and a `#:gap` is what shows between two
   boxes. What `#:overflow` allows also shows past a container that clips, on each side where the control's own box ends inside
   it (#319): the outermost such container draws that part once its content is painted, and hits, layout and the content's
-  clip stay as they are. The window's edge still cuts a ring, so controls there need a padding of `focus-margin`.
+  clip stay as they are. The window's edge still cuts a ring, so controls there need a padding of what the metrics `focus-width` and `focus-gap` come to.
 - A recorded list has both as operations (`shadow` and `opacity`), so a later backend draws them its own way.
 - High contrast has no shadow and plain outlines, by its effects and not by a test in a painter. The default theme uses
   them lightly: an outline for buttons, a shadow for menus, lists in popups and tooltips. One rule in a theme turns a

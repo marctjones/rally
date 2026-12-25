@@ -344,8 +344,8 @@
 (define (set-application-actions! settings about) (signal-set! application-actions (cons settings about)))
 (define stop-following void)
 
-;; Whether Rally draws the menu bar: on every host that has no native one it keeps
-(define (draws-menu-bar?) (not (eq? host 'cocoa)))
+;; Whether Rally draws the menu bar: where the system has none of its own
+(define (draws-menu-bar?) (not (backend-window-set-menu-bar! (backend))))
 
 ;; window -> its menu-bar frame, on the hosts that draw the bar
 (define frames (make-weak-hasheq))

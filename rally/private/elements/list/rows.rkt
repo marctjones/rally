@@ -168,7 +168,7 @@
        (lambda (i) (hash-ref placed i usual))]
       [else (lambda (i) usual)]))
   (if (source-has-separators? (src el))
-      (lambda (i) (if (sep? el i) sep-h (rows-height i)))
+      (let ([line (sep-h el)]) (lambda (i) (if (sep? el i) line (rows-height i))))
       rows-height))
 
 ;; The view on the rows, below the headings. h is the list's height: a layout that is about to give it another says which.
