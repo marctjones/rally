@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes after 0.20, in order; 0.21 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
+What comes after 0.21, in order; 0.22 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
 fixes, the sandbox, then pages. It rests on a review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -19,7 +19,6 @@ The numbers only go on with the count.
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.21](https://github.com/marctjones/rally/milestone/38) | Documents in pages | Additions |
 | [0.22](https://github.com/marctjones/rally/milestone/45) | A prompt inside a running program, Claude's tools, and scripting in packaged applications | To be seen in the design |
 | [0.23](https://github.com/marctjones/rally/milestone/37) | Smaller parts that programs now build themselves | Little |
 | [0.24](https://github.com/marctjones/rally/milestone/48) | One editing core and one row viewport | Nothing meant |
@@ -85,7 +84,7 @@ Structure only, and only what pages need. The rest of the rework is 0.24.
 2. **A persistent index of blocks and their heights** (#467).
 3. **The text view split,** so that painting and hit testing work on placed lines (#468).
 
-## 0.21: documents in pages
+## 0.21: documents in pages (released)
 
 A text view shows its document on sheets of paper, edited there, with page breaks, headers and footers, and prints the same pages (#436).
 Footnotes, headers edited in their place, and sections with paper of their own are not in it; they are in no release yet.

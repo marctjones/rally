@@ -5,7 +5,11 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-For the next version, 0.21.
+Nothing yet.
+
+## 0.21, beta (25 December 2026)
+
+Documents in pages. No public name changed; [docs/MIGRATION.md](docs/MIGRATION.md) has two things to look at.
 
 - **A document in pages** (#436): `#:pages`, a `page-setup`, shows a text view's document on sheets of paper, with its margins, headers and footers, and it is edited there as anywhere else.
   A page ends between rows, and not so that a single line of a paragraph, or a heading, is alone. `text-view-page-count`, `text-view-page-at`, `text-view-scroll-to-page!` and `#:on-pages`
@@ -14,6 +18,24 @@ For the next version, 0.21.
   `'page-break`, starts a page at the caret, and `insert-page-break` does so for a program (#436).
 - `paginate-text` prints a document on the same pages that the view shows (#436).
 - `text-view-state-offset` can be below 0, where a view with pages starts in a page's margin (#436).
+
+Not in it: footnotes (#520); sections, headers edited in their place, a table's heading row repeated on each page, pages side by side and zoom (#521).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.21"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.21"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.19.
+
+What was run, before the commit that only sets the version and writes this down:
+
+- On GitHub, **macOS** (Apple silicon): the test suite, the tests inside the sources, `rally/platform`'s, the native library's own, a bundled application with its disk image, and pictures of the demos.
+- On GitHub, **Linux** and **Windows** (x86_64): the same without the bundled application on Linux, with the checks in real windows, and on Windows with an application's installer.
+- On a Mac, without windows: the budgets for starting and for controls, and the test suite, in which one test of the door failed, for a fault older than this version.
+- Where pages start, kept from edit to edit, against laying the whole text out afresh, on random texts and edits, on Linux.
+
+Speed was measured on a cloud machine with Linux only, which is a rough measure: in a text of 100,000 words, 384 pages of A4, a key and its frame took about 4 ms in the text view alone, and 3.3 to 3.7 without
+pages (medians).
+
+Not run when this was written: installing from the published packages, and typing speed on a Mac or on Windows. Not tried: pages by a person, on paper from a printer or with a screen reader, and all that 0.12 lists as not tried.
 
 ## 0.20, beta (25 December 2026)
 
