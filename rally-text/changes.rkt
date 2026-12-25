@@ -32,6 +32,7 @@
          changes-between changes-alike? changes-length changes-new-length changes-empty?
          changes-apply changes-invert changes-compose changes-compose* changes-compose-undo changes-rebase changes/any changes-invert/slice
          changes-map-pos changes-touches? changes-depend? changes-replacements changes-sections
+         changes-plain changes-ranges changes-same-shape? text-string-max     ; for this package
          prop:mapped (struct-out rep))
 
 ;; What a struct that change sets carry along (markers.rkt's selection) says of itself: how, given it and one.
@@ -42,16 +43,20 @@
 ;; (section-ends); no part of equal? either.
 (struct changes (secs len new-len placed [ends #:mutable])
   #:methods gen:equal+hash
-  [(define (equal-proc a b rec) (rec (changes-secs a) (changes-secs b)))
-   (define (hash-proc a rec) (rec (changes-secs a)))
-   (define (hash2-proc a rec) (rec (changes-secs a)))]
+  [(define (equal-proc a b rec)
+     (and (changes-same-shape? a b)
+          (for/and ([x (in-vector (changes-secs a))] [y (in-vector (changes-secs b))] #:when (rep? x))
+            (rec (as-string (rep-ins x)) (as-string (rep-ins y))))))
+   (define (hash-proc a rec) (rec (changes-sections a)))
+   (define (hash2-proc a rec) (rec (changes-sections a)))]
   #:constructor-name make-changes
   #:omit-define-syntaxes
   #:property prop:custom-write
   (lambda (c port mode)
     (fprintf port "#<changes ~a->~a ~a>" (changes-len c) (changes-new-len c)
-             (for/list ([s (in-vector (changes-secs c))])
+             (for/list ([s (in-list (changes-sections c))])
                (if (rep? s) (list (rep-del s) (rep-ins s)) s))))
+  #:property prop:named-as (lambda (c original) (changes-plain original))
   ;; a text's kind of change, for undo (change.rkt)
   #:methods gen:change
   [(define (change-apply c t) (values (changes-apply c t) (changes-invert c t)))
@@ -75,11 +80,38 @@
 ;; ---- building, with the canonical merging ---------------------------------------------------------
 
 ;; The new text of a replacement is a string. For a list (data-changes.rkt) it is a vector of items, each of which is to
-;; the list what a character is to a text; nothing below but these four tells them apart. "" is no items either.
-(define (size-of s) (if (string? s) (string-length s) (vector-length s)))
-(define (join-text a b) (cond [(zero? (size-of a)) b] [(zero? (size-of b)) a] [(string? a) (string-append a b)] [else (vector-append a b)]))
-(define (part-of s from [to (size-of s)]) (if (string? s) (substring s from to) (vector-copy s from to)))
+;; the list what a character is to a text; nothing below but these few tells them apart. "" is no items either.
+;;
+;; A string that would grow past text-string-max is kept as a rope, and so is a longer stretch taken from the document:
+;; a step of undo that holds thousands of keys then takes the next one in without copying them (rally #427). Outside this
+;; file and the package's own use a replacement's text is always a string (changes-replacements, changes-sections).
+(define text-string-max (make-parameter 500))     ; a parameter so that tests reach ropes with short strings
+(define (size-of s) (cond [(string? s) (string-length s)] [(rope? s) (rope-length s)] [else (vector-length s)]))
+(define (join-text a b)
+  (cond [(zero? (size-of a)) b]
+        [(zero? (size-of b)) a]
+        [(vector? a) (vector-append a b)]
+        [(and (rope? a) (rope? b)) (rope-append a b)]
+        [(rope? a) (rope-insert a (rope-length a) b)]
+        [(rope? b) (rope-insert b 0 a)]
+        [(<= (+ (string-length a) (string-length b)) (text-string-max)) (string-append a b)]
+        [else (rope-append (string->rope a) (string->rope b))]))
+;; Many of them, in order, at one go: strings side by side are copied once, however many they are.
+(define (join-texts texts)
+  (define some (filter (lambda (s) (not (none-of? s))) texts))
+  (cond [(null? some) ""]
+        [(null? (cdr some)) (car some)]
+        [(vector? (car some)) (apply vector-append some)]
+        [else
+         (let loop ([some some] [all ""])
+           (define-values (strings others) (splitf-at some string?))
+           (define joined (join-text all (apply string-append strings)))
+           (if (null? others) joined (loop (cdr others) (join-text joined (car others)))))]))
+(define (part-of s from [to (size-of s)])
+  (cond [(string? s) (substring s from to)] [(rope? s) (rope-part s from to)] [else (vector-copy s from to)]))
+(define (rope-part t from to) (if (<= (- to from) (text-string-max)) (rope-ref-string t from to) (rope-slice t from to)))
 (define (none-of? s) (zero? (size-of s)))
+(define (as-string s) (if (rope? s) (rope->string s) s))
 
 ;; A builder is a list of sections, newest first. A string port for the replacement being built
 ;; would be quicker for long compositions; lists of strings are enough here.
@@ -154,6 +186,9 @@
 (define (parts c)
   (define all (parts/traces c))
   (if (ormap trace? all) (reverse (for/fold ([acc '()]) ([p (in-list all)] #:unless (trace? p)) (put-part acc p))) all))
+;; c without its traces
+(define (changes-plain c)
+  (if (ormap trace? (or (changes-placed c) '())) (finish-parts (reverse (parts c))) c))
 (define (put-part acc p)
   (cond [(ins? p) (put-ins acc (ins-text p) (ins-ids p))] [(del? p) (put-del acc (del-length p) (del-ids p))]
         [(trace? p) (put-trace acc (trace-text p) (trace-ids p))] [else (put-keep acc p)]))
@@ -164,8 +199,16 @@
         (put-keep acc s))))
 (define (finish-parts acc)
   (define placed (reverse acc))
-  (define secs (for/fold ([acc '()]) ([p (in-list placed)])
-                 (cond [(ins? p) (add-rep acc 0 (ins-text p))] [(del? p) (add-rep acc (del-length p) "")] [(trace? p) acc] [else (add-keep acc p)])))
+  ;; out and texts: what is deleted, and what is put in, newest first, since the last kept run
+  (define secs
+    (let loop ([ps placed] [acc '()] [out 0] [texts '()])
+      (define p (and (pair? ps) (car ps)))
+      (cond [(ins? p) (loop (cdr ps) acc out (cons (ins-text p) texts))]
+            [(del? p) (loop (cdr ps) acc (+ out (del-length p)) texts)]
+            [(trace? p) (loop (cdr ps) acc out texts)]
+            [else
+             (define done (add-rep acc out (join-texts (reverse texts))))
+             (if p (loop (cdr ps) (add-keep done p) 0 '()) done)])))
   (finish secs (if (equal? placed (default-parts (in-list (reverse secs)))) #f placed)))
 ;; How much of the document it is for, and of the one it gives, a part takes up.
 (define (before-length p) (cond [(or (ins? p) (trace? p)) 0] [(del? p) (del-length p)] [else p]))
@@ -224,7 +267,10 @@
   (changes-single (rope-length old) (+ start p) (+ start (- (string-length a) s)) (substring b p (- (string-length b) s))))
 
 ;; The replacements, as (list from to string) in the old document's coordinates.
-(define (changes-replacements c)
+(define (changes-replacements c) (for/list ([r (in-list (raw-replacements c))]) (list (car r) (cadr r) (as-string (caddr r)))))
+;; As (list from to size), size how much is put in there, which costs nothing however much that is.
+(define (changes-ranges c) (for/list ([r (in-list (raw-replacements c))]) (list (car r) (cadr r) (size-of (caddr r)))))
+(define (raw-replacements c)
   (let loop ([i 0] [at 0] [acc '()])
     (cond
       [(= i (vector-length (changes-secs c))) (reverse acc)]
@@ -234,8 +280,16 @@
            (loop (add1 i) (+ at (rep-del s)) (cons (list at (+ at (rep-del s)) (rep-ins s)) acc))
            (loop (add1 i) (+ at s) acc))])))
 
-(define (changes-sections c) (vector->list (changes-secs c)))
-(define changes-sections-vec changes-secs)
+(define (changes-sections c)
+  (for/list ([s (in-vector (changes-secs c))])
+    (if (and (rep? s) (rope? (rep-ins s))) (rep (rep-del s) (as-string (rep-ins s)) (rep-ilen s)) s)))
+;; Whether a and b keep and delete the same and put as much in at the same places. Two changes from one text to one
+;; other that do are equal.
+(define (changes-same-shape? a b)
+  (define-values (xs ys) (values (changes-secs a) (changes-secs b)))
+  (and (= (vector-length xs) (vector-length ys))
+       (for/and ([x (in-vector xs)] [y (in-vector ys)])
+         (if (and (rep? x) (rep? y)) (and (= (rep-del x) (rep-del y)) (= (rep-ilen x) (rep-ilen y))) (eqv? x y)))))
 
 ;; ---- apply and invert -----------------------------------------------------------------------------
 
@@ -248,13 +302,13 @@
 ;; the old document.
 (define (changes-apply c t)
   (check-len 'changes-apply c t)
-  (for/fold ([t t]) ([r (in-list (reverse (changes-replacements c)))])
-    (rope-replace t (car r) (cadr r) (caddr r))))
+  (for/fold ([t t]) ([r (in-list (reverse (raw-replacements c)))])
+    ((if (rope? (caddr r)) rope-put rope-replace) t (car r) (cadr r) (caddr r))))
 
 ;; The change set that undoes c, given the text c was applied to.
 (define (changes-invert c t)
   (check-len 'changes-invert c t)
-  (changes-invert/slice c (lambda (from to) (rope-ref-string t from to))))
+  (changes-invert/slice c (lambda (from to) (rope-part t from to))))
 ;; slice: gives what the old document has from one place to another.
 (define (changes-invert/slice c slice)
   (define fresh (token))
@@ -446,7 +500,7 @@
 
 ;; Whether pos is inside, or at an edge of, a range c replaces.
 (define (changes-touches? c pos)
-  (for/or ([r (in-list (changes-replacements c))]) (<= (car r) pos (cadr r))))
+  (for/or ([r (in-list (raw-replacements c))]) (<= (car r) pos (cadr r))))
 
 ;; Whether c builds on what `back`, a change of the same document, takes back: it deletes some of what back deletes (what
 ;; was put in), types inside that, or deletes the text on both sides of a place where back only puts text in again.
@@ -457,7 +511,7 @@
           [(< from to) (< from x to)]
           [(< x y) (< x from y)]
           [else #f]))
-  (let loop ([cs (changes-replacements c)] [bs (changes-replacements back)])
+  (let loop ([cs (raw-replacements c)] [bs (raw-replacements back)])
     (cond
       [(or (null? cs) (null? bs)) #f]
       [(meets? (caar cs) (cadar cs) (caar bs) (cadar bs)) #t]

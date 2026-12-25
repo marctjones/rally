@@ -11,9 +11,11 @@
          (only-in "document-changes.rkt" change-places)
          (only-in "rangeset.rkt" ent ent? ent-from ent-to ent-value rangeset? empty-rangeset list->rangeset sorted-list->rangeset rangeset->list
                   rangeset-map rangeset-overlapping rangeset-remove-starting rangeset-insert rangeset-at))
-(provide (except-out (all-from-out "changes.rkt") prop:mapped changes-compose-undo changes-alike? changes/any changes-invert/slice)   ; for undo's own use
-         (except-out (all-from-out "change.rkt") prop:completed change-completed)
-         (except-out (all-from-out "rope.rkt") rope-for-each-chunk)   ; it hands out a text's own bytes
+(provide (except-out (all-from-out "changes.rkt") prop:mapped changes-compose-undo changes-alike? changes/any changes-invert/slice
+                     changes-plain changes-ranges changes-same-shape? text-string-max)   ; for undo's own use
+         (except-out (all-from-out "change.rkt") prop:completed change-completed prop:named-as change-named-as)
+         (except-out (all-from-out "rope.rkt") rope-for-each-chunk     ; it hands out a text's own bytes
+                     rope-slice rope-put)
          (all-from-out "data-changes.rkt" "markers.rkt" "properties.rkt"
                        "history.rkt" "decorations.rkt" "multi.rkt" "graphemes.rkt" "search.rkt" "html.rkt" "rtf.rkt")
          (except-out (all-from-out "state.rkt")   ; for rich-text.rkt

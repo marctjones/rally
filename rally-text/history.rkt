@@ -633,7 +633,7 @@
 (define (both-ways y v)
   (define-values (after back) (change-apply y v))
   (define-values (_v y*) (change-apply back after))
-  (values y* back))
+  (values (change-named-as y* y) back))
 
 ;; h, or #f, with the change c of v added to the current step; #f when it cannot be.
 (define (join h c v label sa time relies-on)

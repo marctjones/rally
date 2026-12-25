@@ -95,7 +95,7 @@
     [else
      ;; where text went and none came, two equal ranges may touch now
      (for/fold ([ps (property-set (rangeset-map (property-set-rs ps) c map-property))])
-               ([r (in-list (changes-replacements c))] #:when (string=? (caddr r) ""))
+               ([r (in-list (changes-ranges c))] #:when (eqv? (caddr r) 0))
        (join-at ps (changes-map-pos c (car r) #:side 'before)))]))
 (define (join-at ps pos)
   (define near (rangeset-overlapping (property-set-rs ps) pos pos))

@@ -21,7 +21,7 @@
 ;;   (change-empty? c)             whether c does nothing
 ;;   (change-map-selection c sel)  a selection carried through c; without it, unchanged
 (require racket/generic)
-(provide prop:completed change-completed     ; for undo's own use
+(provide prop:completed change-completed prop:named-as change-named-as     ; for undo's own use
          gen:change change? change-apply change-rebase change-compose change-depends? change-joins? change-empty? change-map-selection)
 
 ;; When steps join, the history knows the values too, and so the change between them exactly, as change-apply gives it. A kind whose
@@ -29,6 +29,12 @@
 ;; both do.
 (define-values (prop:completed completed? completed-ref) (make-struct-type-property 'completed))
 (define (change-completed c exact) (if (completed? c) ((completed-ref c) c exact) c))
+
+;; A change gives what it takes out names (changes.rkt), so taking one back twice, only to know exactly what it does, gives the
+;; same change with new ones. A kind of change with names has this property, a procedure of such a change and the one it was made
+;; of: -> the first with the names of the second. Without it a step would have one more name to carry for each key (rally #427).
+(define-values (prop:named-as named-as? named-as-ref) (make-struct-type-property 'named-as))
+(define (change-named-as c original) (if (named-as? c) ((named-as-ref c) c original) c))
 
 (define-generics change
   (change-apply change value)

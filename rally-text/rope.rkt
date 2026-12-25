@@ -26,6 +26,7 @@
          rope-offset->line rope-line->offset rope-line-end rope-line-string rope-lines-in
          rope-offset->byte rope-chunks rope-for-each-chunk rope-shared-ends
          rope-chunk-max rope-chunk-min
+         rope-slice rope-put     ; for change sets (changes.rkt): a stretch as a text of its own, and putting one in
          ;; for tests and benchmarks
          rope-depth rope-leaf-count rope-invariant-errors)
 
@@ -247,6 +248,22 @@
 (define (rope-append a b)
   (define at (rope-length a))
   (rope (splice (join (rope-root a) (rope-root b)) at at #"")))
+
+;; The stretch from..to as a text of its own, which shares t's chunks but for those at its two ends; and t with from..to
+;; replaced by the text new, whose chunks it shares so. Both cost about the height of the trees, whatever the length.
+(define (rope-slice t from to)
+  (check-range 'rope-slice t from to)
+  (define-values (_before rest) (split (rope-root t) from))
+  (define-values (stretch _after) (split rest (- to from)))
+  (rope (seamed (seamed stretch 0) (- to from))))
+(define (rope-put t from to new)
+  (check-range 'rope-put t from to)
+  (define-values (before rest) (split (rope-root t) from))
+  (define-values (_gone after) (split rest (- to from)))
+  (define middle (seamed (join before (rope-root new)) from))
+  (rope (seamed (join middle after) (+ from (rope-length new)))))
+;; root with the chunks that meet at `at` re-chunked, as splitting may have left them too short.
+(define (seamed root at) (splice root at at #""))
 
 ;; ---- reading --------------------------------------------------------------------------------------
 

@@ -2,7 +2,7 @@
 ;; Undo by source (history.rkt, change.rkt, document-changes.rkt; rally #203): queues, undo past other sources'
 ;; steps, redo, groups, the limit, kinds of change other than text, and text properties. The tree itself, and changes
 ;; in the background, are in markers-test.rkt and state-test.rkt.
-(require rackunit racket/list racket/stream "../main.rkt" (submod "../history.rkt" private) "gen.rkt")
+(require rackunit racket/list racket/stream "../main.rkt" (only-in "../changes.rkt" text-string-max) (submod "../history.rkt" private) "gen.rkt")
 
 (define mine person-queue)
 (define helper (undo-queue 'helper (lambda (source) (eq? source 'helper))))
@@ -463,6 +463,48 @@
                     (define tr (or (undo-transaction s) (undo-transaction s #:queue helper) (undo-transaction s #:queue everyone))) (if tr (loop (apply-transaction s tr)) s)))
       (check-equal? (look all) (look first) (format "run ~a: the start" run)))))
 
+;; #426
+(test-case "two people's edits of the same text come back exactly, undone in any order and redone"
+  (define queues (list mine helper))
+  (define (by s source specs effects [group #f])
+    (change-state s specs #:effects effects (cons source-annotation source) (cons group-annotation group)))
+  ;; a step that has nothing to do by now, as another's hides all it did, is passed over
+  (define (undone s id)
+    (define tr (undo-at-transaction s id #:dependents 'only))
+    (if tr (apply-transaction s tr) s))
+  ;; until neither queue has more: what had nothing to do when it was its turn may have something later
+  (define (to-the-end s move)
+    (define tr (or (move s mine) (move s helper)))
+    (if tr (to-the-end (apply-transaction s tr) move) s))
+  (define (redo-of s q) (redo-transaction s #:queue q))
+  (define (undo-of s q) (undo-transaction s #:queue q))
+  (define (new str effects)
+    (define s (change-state (make-editor-state str) '() #:effects effects))
+    (make-editor-state (editor-state-text s) #:properties (editor-state-properties s) #:extensions (list (history-extension #:queues queues))))
+  ;; the second takes off the link that the first had put on what it typed
+  (let* ([s0 (new "abcdefghi" '())]
+         [s1 (by s0 'person '((5 8 "xyz")) (list (effect set-property-effect (list 7 8 'link 1))))]
+         [s2 (by s1 'helper '() (list (effect remove-property-effect (list 4 9 'link))))])
+    (define all (undone (undone s2 1) 2))
+    (check-equal? (look all) (look s0))
+    (check-equal? (look (to-the-end all redo-of)) (look s2)))
+  (run-property "two people" #:runs 500 #:seed 5
+    (lambda (rng run)
+      (define s0 (random-text-string rng 12))
+      (define first (new s0 (random-effects rng (string-length s0))))
+      (define last
+        (for/fold ([s first]) ([_ (in-range (+ 2 (random 4 rng)))])
+          (define specs (random-specs rng (editor-state-length s)))
+          (define source (if (zero? (random 2 rng)) 'person 'helper))
+          (by s source specs (random-effects rng (changes-new-length (changes (editor-state-length s) specs))) (and (zero? (random 3 rng)) 'group))))
+      (define by-turns (to-the-end last undo-of))
+      (check-equal? (look by-turns) (look first) "undone by turns")
+      (check-equal? (look (to-the-end by-turns redo-of)) (look last) "undone by turns, redone")
+      (define order (parameterize ([current-pseudo-random-generator rng]) (shuffle (history-steps (state-history last)))))
+      (define any-order (for/fold ([s last]) ([id (in-list order)]) (undone s id)))
+      (check-equal? (look any-order) (look first) (format "undone in the order ~a" order))
+      (check-equal? (look (to-the-end any-order redo-of)) (look last) (format "undone in the order ~a, redone" order)))))
+
 ;; #224: a change in the background is passed as exactly as a step.
 (test-case "text properties come back the same whether a program's changes are steps or are in the background"
   (run-property "properties, background" #:runs 600 #:seed 4
@@ -586,6 +628,22 @@
   (run-property "queues" #:runs 400 (lambda (rng run) (random-history-run rng run #:background? #f #:groups? #f)))
   (run-property "queues, groups" #:runs 300 #:seed 2 (lambda (rng run) (random-history-run rng run #:background? #f #:groups? #t)))
   (run-property "queues, background" #:runs 300 #:seed 3 (lambda (rng run) (random-history-run rng run #:background? #t #:groups? #t))))
+
+;; #427: long texts are kept as ropes, which these are too short for, unless the bounds are as low as here.
+(test-case "the same with what is typed kept as ropes"
+  (parameterize ([text-string-max 1] [rope-chunk-max 16])
+    (run-property "ropes, groups" #:runs 200 #:seed 6 (lambda (rng run) (random-history-run rng run #:background? #f #:groups? #t)))
+    (run-property "ropes, background" #:runs 100 #:seed 7 (lambda (rng run) (random-history-run rng run #:background? #t #:groups? #t)))))
+
+(test-case "a step of thousands of keys is undone and redone, whatever its keys did"
+  (define text (build-string 5000 (lambda (i) (integer->char (+ 97 (modulo i 26))))))
+  (for ([spec-of (list (lambda (i) (list (+ 2000 i) (+ 2000 i) "x")) (lambda (i) (list 2000 2001 "")) (lambda (i) (list (+ 2000 i) (+ 2001 i) "é")))])
+    (define s0 (make-editor-state text #:extensions (list (history-extension))))
+    (define s (for/fold ([s s0]) ([i (in-range 1500)]) (change-state s (list (spec-of i)) (cons group-annotation 'typing))))
+    (check-equal? (history-current (state-history s)) 1)
+    (define back (undo-state s))
+    (check-equal? (editor-state-string back) text)
+    (check-equal? (editor-state-string (redo-state back)) (editor-state-string s))))
 
 (test-case "looking back: the values on the way to the current one, and where a step's text is now"
   (define (typed s source at str) (state-dispatch s (make-transaction s #:changes (list (list at at str)) #:annotations (list (cons source-annotation source)))))

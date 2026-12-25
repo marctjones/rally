@@ -46,6 +46,35 @@
         (check-equal? (rope->string (changes-apply inv t2)) s "apply then invert is the identity")
         (check-equal? (changes-invert inv t2) c "the inverse's inverse is the change")))))
 
+;; #427: a long text that is put in is kept as a rope. Nobody outside can tell.
+(test-case "a change that holds ropes is the change that holds strings"
+  (define (both make) (values (parameterize ([text-string-max 1000000]) (make)) (parameterize ([text-string-max 2]) (make))))
+  (define (same? strings ropes where)
+    (check-equal? ropes strings where)
+    (check-equal? (equal-hash-code ropes) (equal-hash-code strings) where)
+    (check-equal? (changes-replacements ropes) (changes-replacements strings) where)
+    (check-equal? (changes-sections ropes) (changes-sections strings) where)
+    (check-equal? (format "~a" ropes) (format "~a" strings) where))
+  (parameterize ([rope-chunk-max 16])
+    (run-property "ropes" #:runs 300
+      (lambda (rng run)
+        (define t (string->rope (random-text-string rng 60)))
+        (define (some-change t) (changes (rope-length t) (random-specs rng (rope-length t) #:touching? #t)))
+        (define-values (a other) (values (some-change t) (some-change t)))
+        (define t2 (changes-apply a t))
+        (define b (some-change t2))
+        (define-values (ab ab/ropes) (both (lambda () (changes-compose a b))))
+        (same? ab ab/ropes "composed")
+        (define t3 (changes-apply ab/ropes t))
+        (check-equal? (rope->string t3) (rope->string (changes-apply b t2)))
+        (check-equal? (rope-invariant-errors t3) '())
+        (define-values (back back/ropes) (both (lambda () (changes-invert ab t))))
+        (same? back back/ropes "taken back")
+        (check-equal? (rope->string (changes-apply back/ropes t3)) (rope->string t))
+        (define-values (moved moved/ropes) (both (lambda () (let-values ([(x y) (changes-rebase ab/ropes other)]) (cons x y)))))
+        (same? (car moved) (car moved/ropes) "rebased")
+        (same? (cdr moved) (cdr moved/ropes) "rebased, the other")))))
+
 (test-case "mapping agrees with the character-id oracle"
   (run-property "map" #:runs 300
     (lambda (rng run)

@@ -35,6 +35,18 @@
   (check-equal? (rope-lines-in empty-rope 0 0) (list (vector 1 0 0)))
   (check-exn exn:fail:contract? (lambda () (rope-lines-in t 0 100))))
 
+(test-case "a stretch is a sound text of its own, and one text goes into another, as strings do"
+  (parameterize ([rope-chunk-max 16])
+    (run-property "slice and put" #:runs 600
+      (lambda (rng run)
+        (define-values (s new) (values (random-text-string rng 90) (random-text-string rng (if (zero? (random 2 rng)) 4 90))))
+        (define-values (t len) (values (string->rope s) (string-length s)))
+        (define-values (p q) (values (random-pos rng len) (random-pos rng len)))
+        (define-values (from to) (values (min p q) (max p q)))
+        (check-agrees (rope-slice t from to) (substring s from to) "slice")
+        (check-agrees (rope-put t from to (string->rope new)) (oracle-replace s from to new) "put")
+        (check-equal? (rope->string t) s "the text itself stays")))))
+
 (test-case "a snapshot is the old value"
   (define t (string->rope "hello world"))
   (define t2 (rope-replace t 0 5 "goodbye"))

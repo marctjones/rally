@@ -165,10 +165,10 @@
 ;; old document's; for a canonical change set that is the same as mapping through all of it.
 (define (rangeset-map s c mapper)
   (define-values (root _)
-    (for/fold ([t (rangeset-root s)] [_ #f]) ([r (in-list (reverse (changes-replacements c)))])
+    (for/fold ([t (rangeset-root s)] [_ #f]) ([r (in-list (reverse (changes-ranges c)))])
       (define o (car r))
       (define end (cadr r))
-      (define i (string-length (caddr r)))
+      (define i (caddr r))
       (define delta (- i (- end o)))
       (define (map-pos pos side)
         (cond [(< pos o) pos] [(> pos end) (+ pos delta)] [(eq? side 'before) o] [else (+ o i)]))

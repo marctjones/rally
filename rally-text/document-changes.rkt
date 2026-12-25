@@ -14,7 +14,8 @@
 ;; put back, one change set cannot say. So a change composed for an undo (change-compose with undone) also keeps the
 ;; changes it is made of, its stages, and applying it takes the properties through them one by one. Its steps are then
 ;; only an estimate, used where the stages cannot be followed (past a change whose reverse is not known), and it counts
-;; as empty only when no stage sets a property. The changes that change-apply gives have no stages.
+;; as empty only when no stage can have changed a property: by setting or removing one, or by deleting text that had one, which a later
+;; stage may put in again without it (rally #426). The changes that change-apply gives have no stages, and say whether they delete such.
 (require racket/list racket/match "rope.rkt" "changes.rkt" "change.rkt" "markers.rkt" "properties.rkt")
 (provide (struct-out document) document-change document-change-text document-change-properties document-change?
          (struct-out pstep) change-places)
@@ -23,9 +24,10 @@
 ;; from..to gets value for key, or, when put? is #f, no value.
 (struct pstep (from to key value put?) #:transparent)
 
-(struct dchange (text steps stages sets?)     ; sets?: whether it, or a stage of it, sets or removes a property
+(struct dchange (text steps stages sets?)     ; sets?: whether it, or a stage of it, can change what properties text has
   #:transparent
   #:property prop:completed (lambda (c exact) (complete c exact))
+  #:property prop:named-as (lambda (c original) (struct-copy dchange c [text (changes-plain (dchange-text original))]))
   #:methods gen:change
   [(define (change-apply c d) (apply-change c d))
    (define (change-rebase a b [back #f]) (rebase a b back))
@@ -35,7 +37,7 @@
    (define (change-empty? c) (and (not (dchange-sets? c)) (changes-empty? (dchange-text c))))
    (define (change-map-selection c sel) (and sel (selection-map sel (dchange-text c))))])
 (define (document-change text [steps '()]) (plain-change text (tidy steps)))
-(define (plain-change text steps) (dchange text steps #f (pair? steps)))
+(define (plain-change text steps [sets? (pair? steps)]) (dchange text steps #f sets?))
 ;; stages: #f, or a pair of what comes first, a change or again such a pair, and what comes after; so that adding to
 ;; it costs the same however long it is.
 (define (stages-of c) (or (dchange-stages c) c))
@@ -52,7 +54,7 @@
     (define cs (dchange-text s))
     (define (here from to) (cons (changes-map-pos cs from #:side 'before) (changes-map-pos cs to #:side 'after)))
     (append (for/list ([r (in-list ranges)]) (here (car r) (cdr r)))
-            (for/list ([r (in-list (changes-replacements cs))]) (here (car r) (cadr r)))
+            (for/list ([r (in-list (changes-ranges cs))]) (here (car r) (cadr r)))
             (for/list ([s (in-list (dchange-steps s))]) (cons (pstep-from s) (pstep-to s))))))
 ;; Where in a text the change c does something to it, first to last, each as (cons from to): what it takes out or sets
 ;; a property on, and an empty range where it only puts something in. For what undo would do (undo-plan-change), that is
@@ -64,7 +66,7 @@
   ;; only its places are used, so what it would put back does not matter
   (define back (and (pair? steps) (changes-invert/slice text (lambda (from to) (make-string (- to from) #\space)))))
   (define ranges
-    (append (for/list ([r (in-list (changes-replacements text))]) (cons (first r) (second r)))
+    (append (for/list ([r (in-list (changes-ranges text))]) (cons (first r) (second r)))
             (for/list ([s (in-list steps)])
               (cons (changes-map-pos back (pstep-from s) #:side 'before) (changes-map-pos back (pstep-to s) #:side 'after)))))
   ;; those that meet are one
@@ -126,16 +128,21 @@
   (define before (document-properties d))
   (define stages (stage-list (stages-of c)))
   (define after (apply-stages before stages))
-  (define places (for/sum ([s (in-list stages)]) (+ 1 (length (dchange-steps s)) (length (changes-replacements (dchange-text s))))))
+  (define places (for/sum ([s (in-list stages)]) (+ 1 (length (dchange-steps s)) (length (changes-ranges (dchange-text s))))))
   (define (windows)
     (if (> places many-places)
         (list (cons 0 (changes-length cs)))
-        (append (for/list ([r (in-list (changes-replacements cs))] #:when (< (car r) (cadr r))) (cons (car r) (cadr r)))
+        (append (for/list ([r (in-list (changes-ranges cs))] #:when (< (car r) (cadr r))) (cons (car r) (cadr r)))
                 (for/list ([r (in-list (if (dchange-stages c) (touched stages) (map (lambda (s) (cons (pstep-from s) (pstep-to s))) (dchange-steps c))))])
                   (cons (changes-map-pos back (car r) #:side 'before) (changes-map-pos back (cdr r) #:side 'after))))))
   (define properties? (positive? (+ (property-set-count before) (property-set-count after))))
   (values (document (changes-apply cs (document-text d)) after)
-          (plain-change back (if properties? (properties-back before cs after back (windows)) '()))))
+          (let ([steps (if properties? (properties-back before cs after back (windows)) '())])
+            (plain-change back steps (or (pair? steps) (and properties? (deletes-styled? back after)))))))
+;; Whether cs deletes text that has a property in ps.
+(define (deletes-styled? cs ps)
+  (for/or ([r (in-list (changes-ranges cs))])
+    (and (< (first r) (second r)) (pair? (property-set-in ps (first r) (second r))))))
 (define (apply-properties ps cs steps)
   (for/fold ([ps (property-set-map ps cs)]) ([s (in-list steps)])
     (if (pstep-put? s)
@@ -193,7 +200,7 @@
 ;; step below it is undone.
 (define (complete c exact)
   (define missing (without (dchange-steps exact) (dchange-steps c)))
-  (define same-text? (equal? (dchange-text c) (dchange-text exact)))
+  (define same-text? (changes-same-shape? (dchange-text c) (dchange-text exact)))
   (if (and same-text? (null? missing))
       c
       ;; the steps of both are of the text after them, and true of it
