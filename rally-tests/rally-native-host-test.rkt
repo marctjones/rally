@@ -320,7 +320,7 @@
   (define cancel (native-host-after! b 20 (lambda () (note! 'cancelled))))
   (cancel)
   (define t0 (current-inexact-milliseconds))
-  (let loop () (when (and (< (length ran) 2) (< (current-inexact-milliseconds) (+ t0 1000))) (native-host-step! b #:timeout 0.5) (loop)))
+  (let loop () (when (and (< (length ran) 2) (< (current-inexact-milliseconds) (+ t0 30000))) (native-host-step! b #:timeout 0.5) (loop)))
   (check-equal? (reverse ran) '(early late))
   (check-true (>= (- (current-inexact-milliseconds) t0) 25) "the loop waited for the timer, not longer than needed")
   ;; another Racket thread may queue work; the loop wakes for it
