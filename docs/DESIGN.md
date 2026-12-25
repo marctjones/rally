@@ -161,7 +161,7 @@ Each layer is a folder of `rally/private/`. A module requires only modules of it
 
 | Folder, the lowest first | What |
 | --- | --- |
-| `base/` | values and helpers that draw nothing: geometry, words, the accessibility tree's roles, states and actions, structs that may get more fields, work on other threads, the one-line field model, the door's format and its client, and the ways to the text model and the services |
+| `base/` | values and helpers that draw nothing: geometry, words, the accessibility tree's roles, states and actions, structs that may get more fields, work on other threads, what a word is, the door's format and its client, and the ways to the text model and the services |
 | `drawing/` | the drawing layer, colours, fonts, icons, pictures, effects, transitions (section 6, "Motion"), themes and the shared look, text styles (section 11, C2), the layout of a paragraph (section 6), and the backend, `skia/` |
 | `tree/` | elements, properties, the invoker, signals, actions, keys, semantics, what is dragged and dropped, the clipboard, what a text's decorations say (section 11, C2), what a host service is, and settings |
 | `mechanisms/` | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows, their heights and places, a text view's state, and what a program shows outside its windows |
@@ -842,7 +842,7 @@ the list, the tree, the grid and the text view all pass.
 | --- | --- | --- |
 | `text` | `elements/text.rkt` | measuring and drawing a run of text |
 | `image`, `canvas` | `elements/image.rkt` | a bitmap or icon; a draw procedure |
-| `text-field` | `elements/text-field.rkt` | caret, selection, clipboard, composition, over `field-model.rkt` |
+| `text-field` | `elements/text-field.rkt` | caret, selection, clipboard, composition, over `mechanisms/line-editing.rkt`, drawn by `line-input.rkt` |
 | `text-view` | `elements/text-view.rkt` | a text of any size: rows in view, caret, selection, clipboard, undo, composition, decorations, gutter (section 11, C2) |
 | `row`, `column` (`stack`), `grid` | `layout.rkt` | panels |
 | `scroll-area` | `elements/scroll-area.rkt` | a viewport, up and down or both ways, with paging keys and scroll bars that are dragged and page (`paint-kit/scroll-bar.rkt`) |

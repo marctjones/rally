@@ -20,6 +20,7 @@
 ;;   (flow-place-at f pos affinity)  the line that shows a position, the row it is in, and x and y from that row's left and top
 ;;   (flow-row-places f row)         all the lines that show in a row
 ;;   (flow-place-in f row x y)       the one nearest a point of the row; (flow-place-beside f place x 'up) the one above it at x
+;;   (flow-x-at f pos affinity)     where the caret at a position is across, from its row's left
 ;;   (flow-row-cells row)            a table's row's cells, each with its part of the row
 ;;   (flow-stop f pos dir)           pos, or from a place where no caret can stand the next one that way: the empty lines that
 ;;                                   end a row and a table, and the cells that a merged one covers
@@ -35,7 +36,7 @@
 ;;   'replaced  shown as something else, and passed by the caret in one step
 ;;   'virtual   shown, not in the text
 (require "../drawing/font.rkt" racket/contract/base racket/list racket/match racket/math racket/string
-         "../drawing/color.rkt" "../base/geom.rkt" "../drawing/gfx.rkt" "../base/text-lib.rkt" "../drawing/text-layout.rkt" "../drawing/text-style.rkt" "../tree/text-decoration.rkt" "../drawing/theme.rkt" "../base/rich-text.rkt")
+         "../drawing/color.rkt" "../base/geom.rkt" "../drawing/gfx.rkt" "../base/text-lib.rkt" "../drawing/text-layout.rkt" "../drawing/text-style.rkt" "../tree/text-decoration.rkt" "../drawing/theme.rkt" "../base/rich-text.rkt" "text-geometry.rkt")
 (define position/c exact-nonnegative-integer?)
 (provide
  (contract-out
@@ -86,6 +87,7 @@
   [flow-row-places (-> text-flow? flow-row? (listof flow-place?))]
   [flow-place-at (->* (text-flow? position/c) (affinity/c) flow-place?)]
   [flow-place-in (-> text-flow? flow-row? real? real? flow-place?)]
+  [flow-x-at (->* (text-flow? position/c) (affinity/c) real?)]
   [flow-place-beside (-> text-flow? flow-place? real? (or/c 'up 'down) (or/c #f flow-place?))]
   [flow-table-at (-> text-flow? position/c (or/c #f text-table?))]
   [flow-row-table (-> flow-row? (or/c #f text-table?))]
@@ -126,7 +128,21 @@
 ;; properties: those of a rich text, whose tables are laid out as such; tables: a box of a table-layout for each that was
 ;; asked about. range: in the flow of a table's cell, which is a flow over the same text, the cell's text as (cons from to);
 ;; #f in a flow of all of the text.
-(struct text-flow (text theme font ink width sources spacing cache view-size pieces ranges line base properties tables range))
+(struct text-flow (text theme font ink width sources spacing cache view-size pieces ranges line base properties tables range)
+  ;; what the editing commands ask (text-geometry.rkt)
+  #:property prop:text-geometry
+  (geometry-methods
+   (lambda (f) (text-flow-text f))
+   (lambda (f pos affinity) (flow-row-rtl? (flow-place-line (flow-place-at f pos affinity))))
+   (lambda (f pos affinity) (flow-x-at f pos affinity))
+   (lambda (f pos affinity dir) (flow-move f pos affinity dir))
+   (lambda (f pos dir) (flow-step f pos dir))
+   (lambda (f pos affinity x n) (rows-on f pos affinity x n))
+   (lambda (f pos affinity) (let ([line (flow-place-line (flow-place-at f pos affinity))]) (values (flow-row-start line) (flow-row-end line))))
+   (lambda (f pos) (flow-stop f pos 'forward))
+   (lambda (f from to) (flow-hidden-range f from to))
+   (lambda (f pos) (flow-table-at f pos))
+   (lambda (f pos) (flow-cell-range f pos))))
 (define (low-of f) (if (text-flow-range f) (car (text-flow-range f)) 0))
 (define (high-of f) (if (text-flow-range f) (cdr (text-flow-range f)) (rope-length (text-flow-text f))))
 ;; Layouts by what was laid out, kept from one flow to the next: an edit makes a new flow, and nearly every piece of
@@ -966,6 +982,17 @@
      (enter (if (< -1 i (vector-length rows))
                 (vector-ref rows i)
                 (next f (vector-ref rows (if down? (sub1 (vector-length rows)) 0)))))]))
+
+(define (flow-x-at f pos [affinity 'after]) (let ([p (flow-place-at f pos affinity)]) (+ (flow-place-x p) (flow-caret-x f (flow-place-line p) pos affinity))))
+;; n lines down from the one that shows pos (up below 0), or as many as there are: how many, and the place nearest x in the last of them.
+(define (rows-on f pos affinity x n)
+  (define-values (p gone)
+    (for/fold ([p (flow-place-at f pos affinity)] [gone 0]) ([_ (in-range (abs n))])
+      (define q (flow-place-beside f p x (if (> n 0) 'down 'up)))
+      #:break (not q)
+      (values q (add1 gone))))
+  (cond [(= gone 0) (values 0 pos affinity)]
+        [else (define-values (q side) (flow-hit f (flow-place-line p) (- x (flow-place-x p)))) (values gone q side)]))
 
 (define (flow-table-at f pos) (let ([l (table-over f pos)]) (and l (table-layout-table l))))
 (define (flow-row-table r) (and (table-row? r) (table-layout-table (table-row-layout r))))

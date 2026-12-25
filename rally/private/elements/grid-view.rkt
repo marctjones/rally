@@ -69,7 +69,7 @@
 ;; 'cell nodes (and 'column-header and 'row-header ones), each with its row and column index, the
 ;; actions 'select and, when editable, 'set-value.
 (require racket/contract/base racket/list "../base/geom.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../mechanisms/input.rkt" "text-drag.rkt"
-         "../tree/drag.rkt" "../mechanisms/grid-source.rkt" "../base/field-model.rkt" "../paint-kit/scroll-bar.rkt" "../paint-kit/base.rkt"
+         "../tree/drag.rkt" "../mechanisms/grid-source.rkt" "../mechanisms/line-editing.rkt" "../paint-kit/scroll-bar.rkt" "../paint-kit/base.rkt"
          (only-in "grid/state.rkt" kept draft-field)
          (only-in "grid/table.rkt" index/c nrows grid-view-text-at grid-view-edit-text-at grid-view-row-label grid-view-takes-text? ncols headings? grid-view-column-width)
          (only-in "grid/geometry.rkt" view-x grid-view-visible-rows grid-view-top grid-view-left grid-view-cell-rect intrinsic)

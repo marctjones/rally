@@ -1,8 +1,8 @@
 #lang racket/base
 ;; The cell editor in the view: where it is, how it is drawn, the pointer in it, and dragging its text.
-(require racket/math "../../base/geom.rkt" "../../drawing/gfx.rkt" "../../tree/element.rkt" "../text-drag.rkt" "../../base/field-model.rkt"
+(require racket/math "../../base/geom.rkt" "../../drawing/gfx.rkt" "../../tree/element.rkt" "../text-drag.rkt" "../../mechanisms/line-editing.rkt"
          (only-in "../../drawing/look.rkt" text-size box-pad-x) "../../paint-kit/base.rkt"
-         (only-in "../text-field.rkt" draw-text-input! text-input-scroll text-input-hit text-input-on-selection? text-input-press text-input-drag)
+         (only-in "../line-input.rkt" draw-text-input! text-input-scroll text-input-hit text-input-on-selection? text-input-press text-input-drag)
          "state.rkt" "table.rkt" "styled.rkt" "heights.rkt" "geometry.rkt" "editing.rkt")
 (provide editor-font active? editor-rect on-editor? on-draft-selection? line-of press-editor! drag-editor! paint-editor!)
 
@@ -40,13 +40,10 @@
 (define (line-of el)
   (text-line (lambda () (let ([e (edit el)]) (and e (draft-field e))))
              (lambda (x) (in-editor el (- x (view-x el)) (lambda (st s font scroll w x) (text-input-hit s font scroll w x))))
-             (lambda (st) (place-in-editor! el st 'before))
+             (lambda (st) (update-draft! el st 'before))
              (lambda () (grid-state-composition (state el)))
              'keep
              (lambda () (grid-view-commit! el))))
-(define (place-in-editor! el st side)
-  (set-grid-state-affinity! (state el) side)
-  (update-draft! el st))
 (define (press-editor! el x clicks extend?)
   (in-editor el x
     (lambda (st s font scroll w x)
@@ -55,12 +52,12 @@
                  (set-grid-state-drag! (state el) (vector 'text (list 1 0 0 #f)))]
         [else (define-values (new press side) (text-input-press st s font scroll w x clicks))
               (set-grid-state-drag! (state el) (vector 'text press))
-              (place-in-editor! el new side)]))))
+              (update-draft! el new side)]))))
 (define (drag-editor! el x press)
   (when (grid-view-editing? el) (in-editor el x (lambda (st s font scroll w x) (drag-in! el st press s font scroll w x)))))
 (define (drag-in! el st press s font scroll w x)
   (define-values (new side) (text-input-drag st press s font scroll w x))
-  (place-in-editor! el new side))
+  (update-draft! el new side))
 
 ;; As wide as its text needs, up to the view's edge.
 (define (editor-width el s font cr)
@@ -77,9 +74,7 @@
   (define text (field-text st))
   (define-values (shown caret a b marked)
     (if comp
-        (let* ([t (vector-ref comp 0)] [s* (string-append (substring text 0 from) t (substring text to))]
-               [caret (+ from (min (vector-ref comp 1) (string-length t)))])
-          (values s* caret caret caret (cons from (+ from (string-length t)))))
+        (let-values ([(s caret marked) (field-composed st comp)]) (values s caret caret caret marked))
         (values text (field-caret st) from to #f)))
   (define shown* (display-text shown))
   (define ew (editor-width el shown* font cr))

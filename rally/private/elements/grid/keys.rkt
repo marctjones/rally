@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the keys do, the editing commands of a menu, and typed text.
-(require "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "../../mechanisms/grid-source.rkt" "../../base/field-model.rkt"
-         (only-in "../text-field.rkt" text-input-edit text-input-key text-input-arrow) "state.rkt" "table.rkt" "styled.rkt" "geometry.rkt"
+(require "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "../../mechanisms/grid-source.rkt" "../../mechanisms/line-editing.rkt" (only-in "../../base/text-lib.rkt" editor-state?)
+         (only-in "../../mechanisms/text-editing.rkt" preedit) (only-in "../line-input.rkt" lay) "state.rkt" "table.rkt" "styled.rkt" "geometry.rkt"
          "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt")
 (provide on-edit-key on-edit-command on-grid-key on-text)
 
@@ -21,13 +21,11 @@
     [(eq? k 'tab) (grid-view-commit! el) (move! el 0 (if shift? -1 1)) #t]
     [else
      (define st (draft-field (edit el)))
-     (define-values (moved side)
-       (text-input-arrow st e (display-text (field-text st)) (editor-font el) (grid-state-affinity (state el))))
-     (set-grid-state-affinity! (state el) (if moved side 'after))
-     (define r (or moved (text-input-key st e)))
+     (define-values (r side)
+       (field-key st e #:affinity (grid-state-affinity (state el)) #:layout (lambda () (lay (display-text (field-text st)) (editor-font el)))))
      (cond [(eq? r 'paste) (paste-draft! el) #t]
            [(eq? r #t) #t]
-           [r (update-draft! el r) #t]
+           [r (update-draft! el r side) #t]
            ;; a shortcut the editor does not use: commit, then let the application have it
            [else (when (or (shortcut? e) (mod? e 'control) (mod? e 'meta)) (grid-view-commit! el)) #f])]))
 
@@ -37,9 +35,9 @@
   (define edit* (event-type e))
   (cond
     [(grid-view-editing? el)
-     (define r (text-input-edit (draft-field (edit el)) edit*))
+     (define-values (r side) (field-command (draft-field (edit el)) edit* #:time (event-time e) #:affinity (grid-state-affinity (state el))))
      (cond [(eq? r 'paste) (paste-draft! el)]
-           [(not (eq? r #t)) (update-draft! el r)])
+           [(editor-state? r) (update-draft! el r side)])
      #t]
     [(eq? edit* 'select-all) (and (current el) (select-all! el))]
     [else #f]))
@@ -90,7 +88,7 @@
      (cond
        [(string=? t "") (set-grid-state-composition! (state el) #f) (invalidate! el '(paint)) #t]
        [(or (grid-view-editing? el) (grid-view-begin-edit! el ""))
-        (set-grid-state-composition! (state el) (vector t (text-event-start e) (text-event-length e)))
+        (set-grid-state-composition! (state el) (preedit t (text-event-start e) (text-event-length e)))
         (invalidate! el '(paint)) #t]
        [else #f])]
     [(commit)

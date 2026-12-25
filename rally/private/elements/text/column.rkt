@@ -2,7 +2,7 @@
 ;; The text view's text column, with what is beside it, and the text laid out for it (text-flow.rkt).
 (require racket/math "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../drawing/look.rkt" "../../drawing/text-layout.rkt"
          "../../drawing/text-style.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/page-layout.rkt"
-         "../../mechanisms/text-view-state.rkt" "../../paint-kit/base.rkt" "../../runtime/element-services.rkt" "state.rkt" "document.rkt")
+         "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-composition composed-changes composed-end view-composed) "../../paint-kit/base.rkt" "../../runtime/element-services.rkt" "state.rkt" "document.rkt")
 (provide pad boxed? pad-x column-gap bar-width font digit paper wraps? gutter-columns gutter-left gutter-column view-width full-height view-height bar-left? text-column
          sheet-gap desk-width sheet-overflow sheet-left text-left shown flow-of (struct-out inline) inlines view-key)
 
@@ -79,7 +79,8 @@
      (define own (map cdr (state-decorations d)))
      (define p (text-view-state-preedit s))
      (define from (view-selection-from s))
-     (define c (and p (changes-single (editor-state-length d) from (view-selection-to s) (preedit-text p))))
+     (define composition (view-composition s))
+     (define c (and composition (composed-changes composition (editor-state-length d))))
      (define all (append own (sources el)))
      ;; the composition stands in place of the main range, so that one has no ink
      (define ink
@@ -90,7 +91,7 @@
      (define extra
        (append (if (= 0 (property-set-count properties)) '() (list (styled-text-source properties) (paragraph-source properties)))
                (if (and p (not (string=? (preedit-text p) "")))
-                   (list (decoration-set (list (style-range from (+ from (string-length (preedit-text p))) 'composition #:priority 1000)))) '())
+                   (list (decoration-set (list (style-range from (composed-end composition) 'composition #:priority 1000)))) '())
                (if c (map-sources ink c) ink)))
      (define f
        (make-text-flow (if c (changes-apply c (editor-state-text d)) (editor-state-text d))
@@ -99,7 +100,7 @@
                        #:sources (append (if c (map-sources all c) all) extra) #:properties properties
                        #:view-size (lambda (v) (known-size el v))
                        #:cache (or (text-state-cache (state el)) (let ([k (make-flow-cache)]) (set-text-state-cache! (state el) k) k))))
-     (define drawn (and p (view-composing (view-map s c) (+ from (min (preedit-start p) (string-length (preedit-text p)))))))
+     (define drawn (and c (view-composed s c)))
      (set-text-state-flow! (state el) (cons key (cons f drawn)))
      (values f drawn)]))
 (define (same? a b) (or (eq? a b) (and (or (pair? a) (number? a)) (equal? a b))))

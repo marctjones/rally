@@ -9,7 +9,7 @@
                      (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! register-font-file! inter-files)
                      (only-in rally/private/drawing/look label-layout label-layouts-made box-pad-x text-pad-y focus-width focus-margin)
-                     (only-in rally/private/base/field-model make-field-state field-text field-caret field-anchor field-range field-selected-text field-insert field-drop field-delete field-move field-place field-select-all field-set-text field-undo field-redo field-edits field-word-left field-word-right)
+                     (only-in rally/private/mechanisms/line-editing make-field-state field-text field-caret field-anchor field-range field-selected-text field-insert field-drop field-delete field-move field-place field-select-all field-undo field-redo field-edits field-command field-key field-composed)
                      (only-in rally/private/mechanisms/text-flow make-text-flow text-flow? text-flow-text make-flow-cache flow-cache? flow-row-at flow-top-row flow-row-after flow-row-before flow-row? flow-row-start flow-row-end flow-row-left flow-row-width flow-row-height flow-row-space-before flow-row-space-after flow-row-line-height flow-row-baseline flow-row-first? flow-row-last? flow-row-rtl? flow-row-look row-look row-look? row-look-style row-look-gutter flow-row-shown flow-shown flow-shown? flow-shown-content flow-shown-from flow-shown-to flow-shown-bounds flow-caret-x flow-hit flow-spans flow-move flow-step flow-hidden-range flow-style-font flow-style-ink flow-color draw-flow-row! draw-flow-text!)
                      (only-in rally/private/runtime/view keyed-children!)
                      (only-in rally/private/elements/menu-strip menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-strip menu-bar-frame-content menu-bar-frame? menu-strip? menu-strip-open-index menu-strip-active-index menu-strip-open-menu menu-strip-title-rect menu-bar-frame-type menu-strip-type)
@@ -33,7 +33,7 @@
                      (only-in rally/private/runtime/root element-may-move? element-shown-bounds root-set-backdrops! root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots root-set-menus! root-menus root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
 @(define ev (make-base-eval))
-@(ev '(require racket/contract/base rally/private/tree/keys rally/private/base/words rally/private/mechanisms/edit-menu rally/private/drawing/text-layout rally/private/drawing/font rally/private/drawing/path rally/private/drawing/picture (only-in racket/list first) rally/private/tree/signal rally/private/tree/action rally/private/tree/invoker rally/private/drawing/color rally/private/drawing/look rally/private/drawing/fonts rally/private/drawing/icon rally/private/base/field-model rally/private/tree/property rally/private/tree/text-span rally/private/elements/slider rally/private/elements/dialog rally/private/elements/progress rally/private/elements/reveal rally/private/drawing/motion rally/private/runtime/moving rally/private/paint-kit/base
+@(ev '(require racket/contract/base rally/private/tree/keys rally/private/base/words rally/private/mechanisms/edit-menu rally/private/drawing/text-layout rally/private/drawing/font rally/private/drawing/path rally/private/drawing/picture (only-in racket/list first) rally/private/tree/signal rally/private/tree/action rally/private/tree/invoker rally/private/drawing/color rally/private/drawing/look rally/private/drawing/fonts rally/private/drawing/icon rally/private/mechanisms/line-editing rally/private/tree/property rally/private/tree/text-span rally/private/elements/slider rally/private/elements/dialog rally/private/elements/progress rally/private/elements/reveal rally/private/drawing/motion rally/private/runtime/moving rally/private/paint-kit/base
                rally/element rally/private/tree/subscribe rally/private/controls/task-view rally/private/tree/semantics
                rally/private/mechanisms/accessibility rally/private/mechanisms/style rally/private/drawing/system-look rally/private/drawing/theme rally/private/base/geom rally/private/drawing/gfx rally/private/drawing/paint rally/private/mechanisms/layout
                rally/private/elements/list-view rally/private/mechanisms/item-source rally/private/mechanisms/items rally/private/mechanisms/arriving rally/private/elements/signal-view rally/private/controls/toolbar rally/private/elements/text rally/private/elements/button
@@ -5744,7 +5744,7 @@ at a scale such as 1.75.}
         (draw-label! g "Focused" 14 8 (theme-font (current-theme)) (ink 'text))))))]
 
 @subsection{The model of a text field}
-@defmodule[rally/private/base/field-model]
+@defmodule[rally/private/mechanisms/line-editing]
 
 Editing one line, with no element: each function takes a state and returns the next one. A state is an editor state of
 @racketmodname[rally-text/main]. A position is a number of characters, and the caret stops only between characters as a
@@ -5775,15 +5775,23 @@ none.}
               @defproc[(field-select-all [st editor-state?]) editor-state?])]{Moves the caret, or with @racket[extend?] the end of
 the selection. @racket['left] is back in the text, whatever its direction on screen; @racket[text-input-arrow] is what an arrow
 key does.}
-@defproc[(field-set-text [st editor-state?] [s string?]) editor-state?]{A new state that holds @racket[s], so undo does not go
-back past it.}
 @deftogether[(@defproc[(field-undo [st editor-state?]) editor-state?]
               @defproc[(field-redo [st editor-state?]) editor-state?]
               @defproc[(field-edits [st editor-state?]) (hash/c symbol? boolean?)])]{Undo and redo, which leave the state as it is
 when there is nothing to do, and which editing commands have something to do now.}
-@deftogether[(@defproc[(field-word-left [s string?] [position exact-nonnegative-integer?]) exact-nonnegative-integer?]
-              @defproc[(field-word-right [s string?] [position exact-nonnegative-integer?]) exact-nonnegative-integer?])]{Where the word before a position starts, and where
-the one after it ends.}
+@defproc[(field-key [st editor-state?] [e key-event?] [#:affinity affinity affinity/c 'after]
+                    [#:layout layout (or/c #f (-> text-layout?)) #f] [#:obscured? obscured? any/c #f])
+         (values (or/c editor-state? #t 'paste #f) affinity/c)]{What a key does: the next state, @racket[#t] when it was used with no change of
+state, @racket['paste] when the clipboard's text is asked for, or @racket[#f] when it is not a line's; and the caret's @tech{affinity}. It is the
+same as in a text view. @racket[layout] gives the text as it is laid out, a character for each of the state's, for the arrows to follow; without it they
+go in reading order. @racket[text-input-arrow] and @racket[text-input-key] are made of this.}
+@defproc[(field-command [st editor-state?] [name symbol?] [#:extend? extend? any/c #f] [#:time time (or/c #f real?) #f]
+                        [#:affinity affinity affinity/c 'after] [#:layout layout (or/c #f (-> text-layout?)) #f] [#:obscured? obscured? any/c #f])
+         (values (or/c editor-state? #t 'paste #f) affinity/c)]{The same for a command of @racket[text-commands] by its name; @racket[#f] for one
+that a line does not have, as @racket['caret-below].}
+@defproc[(field-composed [st editor-state?] [composition preedit?])
+         (values string? exact-nonnegative-integer? (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]{The text with an input
+method's composition in place of the selection, as it is drawn; and in that text the caret, and where the composition starts and ends.}
 
 @examples[#:eval ev
 (define st (field-insert (field-move (make-field-state "budget report") 'word-left) "annual "))

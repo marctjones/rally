@@ -240,7 +240,7 @@ What is not public, and one file for tests:
 | `elements/text-view.rkt` | `rally/private/elements/text-view.rkt` |
 | `elements/text.rkt` | `rally/private/elements/text.rkt` |
 | `elements/toolbar-panel.rkt` | `rally/private/elements/toolbar-panel.rkt` |
-| `field-model.rkt` | `rally/private/base/field-model.rkt` |
+| `field-model.rkt` | `rally/private/mechanisms/line-editing.rkt` |
 | `font.rkt` | `rally/private/drawing/font.rkt` |
 | `fonts.rkt` | `rally/private/drawing/fonts.rkt` |
 | `geom.rkt` | `rally/private/base/geom.rkt` |
