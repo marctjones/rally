@@ -39,6 +39,8 @@ chose to run.
 | Styled text from the clipboard and drags (HTML, RTF) | Text made to exhaust memory, or to fetch or run something | Nothing in it is fetched or run, and only links of a few kinds are kept. A text of more than 4 million characters, or nested more than 256 deep, is not read as styled text; ranges and cells have limits too (`rally-text/text-runs.rkt`, `html.rkt`, `rtf.rkt`) |
 | Views described as data (`rally/description`) | A description that is malformed or enormous | It is checked and refused whole; `rally/private/tree/view-values.rkt` has the limits. A program can keep keys from a view (`#:kept-keys`, #407). A view that is slow to lay out or paint still holds up its window |
 | Kept files (settings, recovery copies) | A changed file runs code when read | They are read with Racket's reader, which by default loads no `#reader` or compiled code; a file that cannot be read is ignored. One of more than 16 MB, or 1 MB for a recovery copy's description, is not read (#440) |
+| A door (`rally/door`, #366, #441) | A program that nobody expected, or a model that a text in a window misleads, does what the person at it can | There is none until the program opens it. It listens on this computer alone, and a client needs a token from a file that only the person can read. With `#:ask` the person is asked about each, by a name that nobody checks. The system's alerts are not in it, and `door-read-only` keeps a part from it. A program that runs as the same person is not held back |
+| A scripting prompt (`rally-kit/scripting`, #443) | Somebody talks the person into pasting a script that does harm | A script has the application's listed commands and nothing else; it is interpreted, not evaluated by Racket. It is off until the person says yes to an alert, and a paste of several lines is asked about. What a command allows is the application's to decide |
 | Applications made with `raco rally-bundle` | A download that nobody can check | They are unsigned; the manual says how a publisher signs them. The description file is read, not run, but the program it names is compiled, which runs that program's macros |
 
 ## Known gaps
@@ -46,4 +48,5 @@ chose to run.
 - The foreign calls and the Rust libraries were reviewed for 0.19 (#440), by Claude and not by a person or an outside firm. `racket rally-tools/foreign-calls.rkt --all` lists the calls.
 - A picture is decoded in the program's own process (#445). A dropped file is the program's to open: Rally gives its path.
 - The sandbox for workers is new in 0.19. On macOS it rests on `sandbox-exec`, which Apple calls deprecated.
+- The door's question and the scripting prompt (#441, #443) were reviewed by Claude and not by a person or an outside firm.
 - Nothing is signed.

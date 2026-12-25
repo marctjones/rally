@@ -5,7 +5,22 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-Nothing yet.
+Prompts, and tools for Claude. No public name changed.
+
+- **A prompt inside the running program** (#441): `racket -l- rally/live --prompt app.rkt` evaluates what you type in the terminal in the program's own module. `,tree`, `,find`, `,pick`, `,props` and `,source` show what the
+  windows hold and number it, so that `$1` is an element in the next expression. Control-C ends an evaluation and not the program.
+- **Tools for Claude Code and other assistants** (#441): `rally/door-mcp` starts a program that you are writing, reads its windows, takes pictures of them, uses them and finds the code of what they show. There is a plugin for Claude Code. The windows
+  stay off your screen unless you ask to see them, and there is no tool that evaluates code in the program.
+- **A door that people open** (#441): `rally-kit/door-control` has a switch, a question about each program that comes, and a sign that shows while the door is open. `open-door` has `#:ask`, and
+  `door-clients` and `door-read-only` are new; `door-connect` has `#:as`. `rally-tools/door-mcp-program.rkt` makes the assistant's side a program for people who have no Racket.
+- **A scripting prompt for an application's users** (#443): `rally-kit/scripting` is a console in which a person calls the commands that the application lists, in a small language with loops and procedures. It is off until the person says yes, a script can be
+  stopped and has a limit for its memory, and it needs neither Racket nor its compiler in the packaged application.
+- `raco rally-bundle` packs a scripting prompt only when the description says `(scripting #t)`, and refuses a program that would carry the developer's prompt (#443).
+- `rally/live` no longer misses a file that was saved in the second in which the program started (#441).
+- Two threads that open the first windows at the same time no longer load the system's part twice, which raised (#441).
+- The gallery has a page for the kit's two, "Kit: scripts and programs".
+
+Not in it: a tool with which a model evaluates code in the program; the developer's prompt in a window of its own (#474); a door that is reached from outside a Flatpak, whose files and network are its own.
 
 ## 0.21, beta (25 December 2026)
 
