@@ -44,7 +44,7 @@ Three facts bound everything else:
 2. **No racket/gui.** Windows open only on the native hosts (owner decision, 2026-12-21: no racket/gui
    anywhere, no fallback). The old `host/gui/` is deleted (#77), and the layering test holds the whole repository to it.
 3. **One process, one interface thread.** Layout, paint and input run on one thread, which Rally starts (§9).
-   Other threads post work to it. No part of the toolkit runs in a second process.
+   Other threads post work to it. No part of the toolkit runs in a second process but the decoding of pictures from strangers, when a program asks for it (§9, #445).
 
 ## 2. Idiom rules
 
@@ -1240,6 +1240,19 @@ network and one process. The interface has no switches to loosen that, and no st
 - What is not held is in the manual. Names and sizes of files can be seen; the processor and the disk are not limited; what comes back is as untrusted as what went in.
 - The helper is a program in a file named as a library, since `raco pkg` and `raco exe` find libraries and no programs.
 
+### Pictures decoded apart (#445, built)
+
+`rally/pictures` decodes pictures in such a worker (`windows/picture-worker.rkt`; the program is `drawing/picture-worker-program.rkt`, which loads the Skia library and nothing else of Rally's).
+
+- **It is the program's choice.** It takes a second Racket: about 0.4 s for the first picture on a cloud machine with Linux, and memory. A packaged program needs the worker's executable beside it, and on Windows the
+  access lists of Racket's folders are written to. A default would do all that in programs that show their own icons only.
+- **No quiet way back.** Where there is no sandbox a picture can't be read. `picture-worker-problem` says so beforehand, and the program decides.
+- **One worker for many pictures**, ended after 30 idle seconds. A new one for each would hold a bad picture apart from the next, and cost 0.4 s each time. With the kept one a photograph of 12 megapixels took 126 ms, against 62 in the program.
+- What it answers is untrusted: the count of pixels has to be the width times the height and within the limit before room is made for them. All else ends the worker.
+- One hook, `current-picture-decoder` (`drawing/gfx.rkt`), which only what comes from outside asks: `picture-from` in `native/clip-parts.rkt`, for all three hosts. A clip's picture is then answered later (`tree/answer-later.rkt`); a drop
+  waits, since the system wants its answer during the drop. `read-picture` stays in the process.
+- The Mac's TIFFs are still converted by the system in the program. Pasted HTML and RTF bring no pictures.
+
 ## 10. Tests and budgets
 
 - An element keeps its properties in an immutable table, and has a table for its own state (`element-data`) only once
@@ -1879,8 +1892,8 @@ They are in section 3's table.
 
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
-  A program requires one or more of eleven modules, never a file by path: `rally` (an application), `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
-  and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/element` (a new kind
+  A program requires one or more of twelve modules, never a file by path: `rally` (an application), `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
+  and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
   of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door` and `rally/door-client`. They are written by a tool, as re-exports,
   from a table; Rally's own modules go on requiring each other by path.
   The table is `rally-tools/surface.rktd` (#29): every public name, under the module of Rally's own that exports it, with the public modules
@@ -1889,7 +1902,7 @@ They are in section 3's table.
   `rally-tests/rally-surface-test.rkt` fails when a listed name is gone or a public name means two things. `list` prints the names,
   `unlisted` what is internal, `facades` writes the public modules as re-exports, and `rewrite FILE ...` puts a program's requires on
   them, also from the paths of before 0.14 (`docs/moved-modules.rktd`).
-- **What a program requires.** `rally` for ordinary applications, and ten modules more: a program being written, text editors, texts without a window, drawing, making new
+- **What a program requires.** `rally` for ordinary applications, and eleven modules more: pictures from strangers, a program being written, text editors, texts without a window, drawing, making new
   controls, testing, views as data, and the two sides of the door. Everything else is internal.
 - **Names** stay short, without a prefix for each area. Where a short name meets another library's, the program renames
   one of them where it requires it.

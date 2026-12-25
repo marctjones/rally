@@ -21,6 +21,7 @@
   (rally/describe "rally/describe.rkt" "a place or a module that only describes a view: rally/description's constructors, loaded without an element or the drawing library")
   (rally/dev "rally/dev.rkt" "a program that is being written: its code changed while it runs, and the inspector")
   (rally/door "rally/door.rkt" "a program that lets scripts and models read its windows and act in them")
+  (rally/pictures "rally/pictures.rkt" "a program that shows pictures made by strangers: a program of their own decodes them, in the system's sandbox")
   (rally/door-client "rally/door-client.rkt" "a script outside the program: it finds a door, reads the windows and acts in them"))
 
  (names
@@ -601,6 +602,9 @@
   ("rally/private/tree/text-span.rkt"   ; several styles and links in one label (#345): new
    ((rally may-change)
     text-content-string text-content/c text-link text-span text-span-action text-span-style text-span-text text-span?))
+  ("rally/private/windows/picture-worker.rkt"   ; pictures decoded apart (#445): new
+   ((rally/pictures may-change)
+    current-picture-worker picture-worker picture-worker-problem picture-worker? request-picture run-picture-worker))
   ("rally/private/windows/application.rkt"   ; files from the desktop, one running copy, recent files (#344): new
    ((rally may-change)
     application-id application-name application? current-application forget-recent-files! note-recent-file! quit-application! recent-files

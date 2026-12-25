@@ -4,7 +4,7 @@
                      (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer)
                      ;; the public modules, in this order: a name that several give is linked by the last, which
                      ;; is the one its entry declares first
-                     rally rally/dev rally/editor rally/text rally/draw rally/element rally/test rally/description rally/door rally/door-client
+                     rally rally/dev rally/editor rally/text rally/draw rally/pictures rally/element rally/test rally/description rally/door rally/door-client
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! register-font-file! inter-files)
@@ -80,8 +80,9 @@
 Rally draws a retained tree of elements, in windows of its own on macOS, Linux and Windows. An application builds its interface once, from functions; the
 interface changes because the @tech{signals} it reads change. Rally requires nothing of Rackmac.
 
-A program requires one or more of eleven modules, and never a file of Rally's by path: @racketmodname[rally] for an application,
+A program requires one or more of twelve modules, and never a file of Rally's by path: @racketmodname[rally] for an application,
 @racketmodname[rally/editor] for one that edits text, @racketmodname[rally/text] for one that works on texts without a window, @racketmodname[rally/draw] for what a canvas paints,
+@racketmodname[rally/pictures] for one that shows pictures made by strangers,
 @racketmodname[rally/dev] while a program is being written, @racketmodname[rally/element] to make a new kind of element, @racketmodname[rally/test] for tests,
 @racketmodname[rally/description] for an interface sent as data, @racketmodname[rally/describe] for a place that only makes one, and @racketmodname[rally/door] with
 @racketmodname[rally/door-client] for a script or a model that reads the windows and acts in them. The reference has a section
@@ -3742,6 +3743,61 @@ of it as fits in @racket[width] with an ellipsis where it is cut, and drawing it
 
 @deftogether[(@defproc[(ink [role symbol?]) any/c])]{The theme's colour for a role, and the same for
 text, which is @racket['text-disabled] when the state is not enabled.}
+
+@section[#:tag "module-rally-pictures"]{Pictures from strangers: @racketidfont{rally/pictures}}
+@defmodule[rally/pictures]
+Everything here may still change.
+
+A picture's file is read by a large library, and one made to harm can use a fault in it to take over the program that reads it. So a program that shows
+pictures from anywhere, such as attachments, downloads or what is pasted, can have them decoded in another program, which the
+system holds in a sandbox (@racket[launch-sandboxed-worker]): it reads its own files and nothing of the person's, and it reaches no
+network. What comes back is a size and pixels, and is checked.
+
+@codeblock|{
+(define apart (picture-worker))
+(define problem (picture-worker-problem apart))
+(if problem
+    (log-warning "Pictures are decoded in this program: ~a" problem)
+    (current-picture-worker apart))}|
+
+Rally does not do this by itself. It takes a second Racket, with some tens of megabytes while it runs; the first picture waits for it to start, a third of a second or more; not
+every system has the sandbox; and on Windows the access lists of the files that the worker reads are changed, as @racket[launch-sandboxed-worker] says.
+
+@defproc[(picture-worker [#:program program (or/c #f path-string?) #f] [#:arguments arguments (listof string?) '()] [#:read read (or/c #f (listof path-string?)) #f]
+                         [#:seconds seconds (>/c 0) 10] [#:memory-limit megabytes (or/c #f exact-positive-integer?) 2048]) picture-worker?]{
+A program that decodes pictures. It starts when the first one comes, decodes one after the other, and ends when none came for half a minute. One that crashes, that takes longer than
+@racket[seconds] for a picture, or whose answer cannot be right is ended: that picture is one that cannot be read, the log says why, and the next one starts the program again.
+
+The same program decodes many pictures, since starting it takes longer than most of them do. So a picture that takes it over can change those that come after it, until it ends. Programs that need
+more than that make a worker for each source.
+
+With no @racket[program] it is the Racket that runs this one, which may then read Racket's own folders and a few of Rally's, and @racket[read] adds to them. An application made with @exec{raco exe} has
+no Racket: make a second executable, of a module that calls @racket[run-picture-worker], hand both to @exec{raco distribute}, and give the second one's path as @racket[program]. It may read
+the folder it is in, or in its place what @racket[read] lists, which then has to be the whole folder that @exec{raco distribute} made.}
+@defproc[(run-picture-worker) void?]{Decodes pictures for the program that started this one, until that ends. It is all that the second executable of a packaged application does:
+@codeblock|{
+#lang racket/base
+(require rally/pictures)
+(module+ main (run-picture-worker))}|}
+@defproc[(picture-worker? [v any/c]) boolean?]{Whether @racket[v] is one.}
+@defproc[(picture-worker-problem [worker picture-worker?]) (or/c #f string?)]{Why @racket[worker] can't decode anything here, or @racket[#f]: the system has no sandbox
+(@racket[sandbox-problem]), or there is no program to start. A worker with a problem never decodes in this program instead: its pictures cannot be read. So ask before relying on it.}
+@defproc*[([(current-picture-worker) (or/c #f picture-worker?)]
+           [(current-picture-worker [worker (or/c #f picture-worker?)]) void?])]{The worker for pictures that are pasted or dropped, @racket[#f] to begin with, for decoding them in
+this program. Set it before the first window opens. A pasted picture is then answered later, without holding up the window; a dropped one is waited for.
+
+@racket[read-picture] goes on to decode in this program, for its own pictures. On macOS a TIFF is turned into a PNG by the system in this program first, also with a worker.}
+@defproc[(request-picture [from (or/c path-string? input-port? bytes?)] [on-picture (-> (or/c #f picture?) any)] [#:scale scale (and/c rational? (>/c 0)) 1]
+                          [#:worker worker (or/c #f picture-worker?) #f]) void?]{Decodes the picture in a file, a port or bytes in @racket[worker], otherwise in the current one, otherwise in one that all such
+requests share. It returns at once, and @racket[on-picture] gets the picture on the interface thread, once a window is open, or @racket[#f] when it cannot be read or has more pixels than
+@racket[current-picture-limit]. A file that is not there raises at once.}
+
+@examples[#:eval ev #:label "A picture's file, read apart from the program:"
+(require rally/pictures)
+(define worker (picture-worker #:seconds 5))
+(list (picture-worker? worker) (current-picture-worker))
+(define (show-attachment file shown)
+  (request-picture file (lambda (p) (signal-set! shown p)) #:worker worker))]
 
 @section[#:tag "module-rally-element"]{New kinds of element: @racketidfont{rally/element}}
 @defmodule[rally/element]

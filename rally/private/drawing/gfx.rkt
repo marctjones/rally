@@ -59,6 +59,8 @@
   [draw-image-scaled! (-> gfx? picture? real? real? dim/c dim/c void?)]
   [render-picture (->* (exact-positive-integer? exact-positive-integer? (-> gfx? any)) (#:scale size/c) picture?)]
   ;; any: what #:too-large answers is the caller's own
+  [current-picture-decoder (parameter/c (or/c #f (procedure-arity-includes/c 2)))]
+  [read-picture-apart (->* ((or/c bytes? path-string? input-port?)) (#:scale size/c #:too-large (-> exact-positive-integer? exact-positive-integer? any/c)) any/c)]
   [read-picture (->* ((or/c bytes? path-string? input-port?)) (#:scale size/c #:too-large (-> exact-positive-integer? exact-positive-integer? any/c)) any/c)]
   [current-picture-limit (parameter/c (or/c #f exact-positive-integer?))]
   [write-picture (->* (picture?) ((or/c 'png 'jpeg)) bytes?)]
@@ -137,9 +139,16 @@
 ;; not there is an error, as for any other read. scale: how many of its pixels go to a logical one.
 ;; too-large: gives the answer for one that is over the limit, from its width and height.
 (define (read-picture from #:scale [scale 1] #:too-large [too-large (lambda (wide high) #f)])
+  (read-with (drawing-backend-read-picture (current-drawing-backend)) from scale too-large))
+;; The same for a picture that a stranger may have made: current-picture-decoder reads it, when there is one. That is a procedure of a
+;; file's bytes and the most pixels, or #f, that answers as a drawing backend's read-picture does (windows/picture-worker.rkt; #445).
+(define current-picture-decoder (make-parameter #f #f 'current-picture-decoder))
+(define (read-picture-apart from #:scale [scale 1] #:too-large [too-large (lambda (wide high) #f)])
+  (read-with (or (current-picture-decoder) (drawing-backend-read-picture (current-drawing-backend))) from scale too-large))
+(define (read-with decode from scale too-large)
   (define most (current-picture-limit))
   (define bs (cond [(bytes? from) from] [(input-port? from) (bytes-up-to from most)] [else (call-with-input-file from (lambda (in) (bytes-up-to in most)))]))
-  (define p (and bs ((drawing-backend-read-picture (current-drawing-backend)) bs most)))
+  (define p (and bs (decode bs most)))
   (cond [(pair? p) (too-large (car p) (cdr p))]
         [else (and p (picture-at-scale p scale))]))
 ;; All that in has, or #f where that is more than a file of most pixels takes, with no packing and room for what else it says.

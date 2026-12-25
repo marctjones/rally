@@ -13,6 +13,9 @@ The smaller parts. [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
   A password is never in it. The gallery has a page for it, "A window as text".
 - **A picker** in the kit (#416): `picker` finds one of many things by typing, over a list, a signal, or rows that still arrive, with a second text beside a row, actions for the highlighted row, and questions
   in steps, where Backspace in the empty field goes back. `command-palette` is a picker now, with what it had; its list also scrolls, which it did not. The gallery has one over 100,000 files.
+- **Pictures from strangers decoded apart** (#445): the new module `rally/pictures` has them decoded in a program of their own that the system holds in its sandbox, so that a file made to harm the decoder reaches
+  neither the person's files nor the network. A program turns it on for what is pasted and dropped with `current-picture-worker`; `request-picture` reads a file that way without holding up the window.
+  The gallery has a page for it, "Pictures from strangers".
 - What a popup makes when it first shows is laid out with its style in that frame, not in the next (#416).
 - The headings of a list's columns are told to screen readers in a list that isn't sorted by them too, and a row is read with all its cells (#446).
 - A property says in one place, beside itself, what it is in a view described as data: `#:event` and `#:undescribed` in `properties` (#466). An element that shows some of its rows gives the texts of all
