@@ -16,7 +16,7 @@
     (report-scroll! el)))
 ;; A leaf's layout; the size may be another, or the rows and columns. It goes on with a wheel's notch too.
 (define (lay-out el c)
-  (viewport-glide-on! (viewport-of el))
+  (viewport-glide-on! el (lambda () (viewport-of el)))
   (element-after-layout! el (lambda () (report-scroll! el)))
   (constraints-clamp c (intrinsic el)))
 
