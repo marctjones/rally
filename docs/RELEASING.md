@@ -28,11 +28,12 @@ of them brought.
 ## One full round, on the release's commit
 
 1. Everything is in it: version numbers, `CHANGELOG.md`, `README.md`, the native set's number and addresses.
-2. Start it, and write down the commit. The commit that is tagged is the one that the round ran on.
+2. Start it, and write down the commit. The commit that is tagged is the one that the round ran on, or differs from it in text alone.
    ```
    gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=BRANCH -f 'inputs[system]=all'
    ```
-   A tag `try-all-N` does the same. A newer round of the same branch stops the older one; other branches go on beside it.
+   A tag `try-all-N` does the same, but cannot use what earlier runs of the branch cached. A newer round of the same branch stops the older one; other branches go on beside it.
+   After a round that passed, a change of nothing but text (`CHANGELOG.md`, `README.md`, `docs/`) needs no new one.
 3. If the native libraries are new, start their trial at the same time:
    `gh api -X POST repos/marctjones/rally/actions/workflows/libraries.yml/dispatches -f ref=BRANCH`.
 
