@@ -8,7 +8,7 @@
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! register-font-file! inter-files)
-                     (only-in rally/private/drawing/look label-layout label-layouts-made box-pad-x text-pad-y focus-width focus-margin)
+                     (only-in rally/private/drawing/look label-layout label-layouts-made text-width box-pad-x text-pad-y focus-width focus-margin)
                      (only-in rally/private/mechanisms/line-editing make-field-state field-text field-caret field-anchor field-range field-selected-text field-insert field-drop field-delete field-move field-place field-select-all field-undo field-redo field-edits field-command field-key field-composed)
                      (only-in rally/private/mechanisms/text-flow make-text-flow text-flow? text-flow-text make-flow-cache flow-cache? flow-row-at flow-top-row flow-row-after flow-row-before flow-row? flow-row-start flow-row-end flow-row-left flow-row-width flow-row-height flow-row-space-before flow-row-space-after flow-row-line-height flow-row-baseline flow-row-first? flow-row-last? flow-row-rtl? flow-row-look row-look row-look? row-look-style row-look-gutter flow-row-shown flow-shown flow-shown? flow-shown-content flow-shown-from flow-shown-to flow-shown-bounds flow-caret-x flow-hit flow-spans flow-move flow-step flow-hidden-range flow-style-font flow-style-ink flow-color draw-flow-row! draw-flow-text!)
                      (only-in rally/private/runtime/view keyed-children!)
@@ -1576,6 +1576,7 @@ that @racket[over] and @racket[on-drop] hear is where its first cell would go.
 
 A spreadsheet's cells may differ in how they look, its rows in height, several cells may be one (rally #105), and a long text may go on over the
 empty cells beside it (rally #485). Each of these is given by itself, and a grid that uses none is drawn as before.
+@margin-note{May still change before the first stable release: @racket[cell-border], @racket[cell-border?], @racket[cell-border-top], @racket[cell-border-right], @racket[cell-border-bottom], @racket[cell-border-left], @racket[cell-line], @racket[cell-line?], @racket[cell-line-width], @racket[cell-line-color], @racket[cell-line-kind], @racket[cell-style-border], @racket[grid-source-overflow?].}
 
 @bold{Styles.} A source's @racket[#:cell-style] gives a cell's @racket[cell-style], or @racket[#f]. It adds to the look of the
 cell's kind. Left, middle and right are the source's @racket[#:align]. A selected cell with a fill keeps it under a tint of the
@@ -5996,6 +5997,9 @@ same @racket[x], @racket[y], @racket[font] and @racket[color]: the letter that c
               @defthing[focus-margin real?])]{Measures that no theme changes: the room beside a control's
 text and the least room below it, the width of the focus ring, and how far
 outside a box that ring reaches. The window's edge cuts it, so give a container that much @racket[#:padding] when controls are at that edge.}
+
+@defproc[(text-width [s string?] [width real?] [font font? (theme-font (current-theme))]) real?]{The width of @racket[s] on one line where it is at most
+@racket[width], and otherwise some number over @racket[width]: of a long text no more is laid out than it takes to tell.}
 
 @defproc[(box-top [h real?] [inner real?]) real?]{Where a box @racket[inner] high starts in a height of @racket[h] to be in its
 middle: a whole number, and @racket[0] when the box is up to half a unit higher than @racket[h], as an element made for it can be
