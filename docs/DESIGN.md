@@ -858,7 +858,7 @@ the list, the tree, the grid and the text view all pass.
 | `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
 | `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`elements/row-viewport.rkt`): selection, keys, type-ahead |
-| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`elements/row-viewport.rkt`), styled and merged cells, scroll bars |
+| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`elements/row-viewport.rkt`), styled and merged cells, borders, long text over empty cells, scroll bars |
 | `signal-view`, `keyed-view` | `elements/signal-view.rkt` | structure that follows a signal (section 5) |
 | `menu-strip`, `menu-bar-frame` | `elements/menu-strip.rkt` | the drawn menu bar on hosts other than Cocoa |
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
@@ -942,6 +942,14 @@ what works on a selection takes `selected-range`, which has grown until it cuts 
 merged cells the active one may be at no corner. An edit stays one range and one text, for one step of an application's undo, and `grid-source-edit-cells` says which
 cells take the text, so that no value is left under a merged cell. Where a row far out of view begins, which only a merged range or a drop's mark asks, is
 exact for 200 rows beyond the view and reckoned in usual rows past that.
+
+Long text and borders (#485, #484). Whether a cell's text may run over empty ones is the source's `#:overflow?` and not part of a `cell-style`: a grid
+whose source has none asks nothing more of it, and one that has is known to need the cells beside the view. `grid/overflow.rkt` finds the runs of a row before its cells are painted, so that
+the cells know which of their lines a text goes over, and the texts are drawn after the row's cells, over their fills. How far a cell's empty neighbours go is kept by row until the data's revision is another, and is
+looked for a hundred columns at most. Each part of a grid with frozen rows or columns draws a run where that part is, as it does a merged cell. A `cell-border` is part of the `cell-style`; the
+painter gathers the cells that have one and `grid/borders.rkt` draws their lines over all the cells, one line for an edge. Which cells share an edge is told by where they are drawn, so the rule for two lines at one
+edge (the wider, then the kind, then the left or upper cell's, as tables on the web have it) holds where a frozen part meets one that scrolls. Copying gives text, so borders are not in it; a program's own `#:copy` may
+give a form that has them.
 
 A table's columns (#107) are moved by the same drag: `#:on-column-move` is all an application gives, and where `#:drag-cells` has no
 drag for the columns the grid has its own, which only it takes. The grid's widths and selection follow the columns, being the grid's.

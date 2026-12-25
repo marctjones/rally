@@ -10,10 +10,12 @@
 (define (style-at el r c) (and (not (new-row? el r)) (grid-source-cell-style (src el) r c)))
 (define (cell-color el v) (if (symbol? v) (theme-color (element-theme el) v) v))
 (define (kind-look el kind) (case kind [(header row-header section) (element-look el kind)] [else #f]))
+;; The font of a cell's text; st: its style, or #f.
 (define (cell-font el r c st)
   (define font (look-ref (element-look el) 'font))
   (define kl (kind-look el (kind-at el r c)))
-  (text-style-font (if kl (look-ref kl 'font font) font) (cell-style-text st)))
+  (define own (if kl (look-ref kl 'font font) font))
+  (if st (text-style-font own (cell-style-text st)) own))
 ;; The paragraphs of t, each laid out: in width w where the style wraps, else on one line. Kept by what they are made of.
 (define (cell-layouts el t font w st)
   (define wrap? (cell-style-wrap? st))

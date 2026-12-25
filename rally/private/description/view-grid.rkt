@@ -48,7 +48,7 @@
                [ready #:auto #:mutable]           ; (cons 'edit or 'move, its value) to tell at the next chance, oldest first
                [begun #:auto #:mutable])          ; (cons version rows) as the cell now being edited was begun, or #f
   #:auto-value #f)
-(struct cell (text kind align style editable?))
+(struct cell (text kind align style editable? overflow?))
 
 (define (make-table)
   (define t (table (make-hasheqv) (make-hash) (signal 0)))
@@ -71,7 +71,7 @@
                         (define x (stored t r c))
                         (or (edited-text t r c x) (cond [(cell? x) (cell-text x)] [x x] [else ""])))
                #:column-label (lambda (c) (if (< c (vector-length (table-names t))) (vector-ref (table-names t) c) (column-letters c)))
-               #:cell-kind (of cell-kind 'plain) #:align (of cell-align 'start) #:cell-style (of cell-style* #f)
+               #:cell-kind (of cell-kind 'plain) #:align (of cell-align 'start) #:cell-style (of cell-style* #f) #:overflow? (of cell-overflow? #f)
                #:editable? (lambda (r c)
                              (define x (stored t r c))
                              (or (if (cell? x) (cell-editable? x) (or (and x #t) (added? t r))) (being-edited? t r c)))
@@ -168,7 +168,7 @@
     [else
      (define style (cell-data-style x))
      (cell (string->immutable-string (cell-data-text x)) (cell-data-kind x) (cell-data-align x)
-           (and style (hash-ref! (table-looks t) style (lambda () (data->cell-style style)))) (cell-data-editable? x))]))
+           (and style (hash-ref! (table-looks t) style (lambda () (data->cell-style style)))) (cell-data-editable? x) (cell-data-overflow? x))]))
 ;; Where the columns that were dragged are now, all their rows selected, or #f in a table that has none.
 (define (moved-columns m rows)
   (define-values (first last before) (values (columns-moved-first m) (columns-moved-last m) (columns-moved-before m)))

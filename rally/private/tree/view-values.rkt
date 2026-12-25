@@ -56,8 +56,9 @@
 ;; What was dropped among the cells of that version with the edits up to that number. place: (cell row column), (before-row row) or
 ;; (before-column column). The rest as in `dropped`.
 (struct cells-dropped (version number form value action place) #:prefab)
-;; A cell of one that is more than its text. style: #f, or an immutable hash (mechanisms/cell-look.rkt).
-(struct cell-data (text kind align style editable?) #:prefab #:name cell-data-struct #:constructor-name cell-data*)
+;; A cell of one that is more than its text. style: #f, or an immutable hash (mechanisms/cell-look.rkt). overflow?: whether a text that is
+;; wider than the cell runs over the empty ones beside it.
+(struct cell-data (text kind align style editable? overflow?) #:prefab #:name cell-data-struct #:constructor-name cell-data*)
 
 ;; What one description may hold, all its parts together: checking and drawing it is work on the interface thread, and its author
 ;; may be trusted with nothing. characters: those of editors, cells and column names. A described grid is at most so many rows and columns.

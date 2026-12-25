@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The gallery's page of a spreadsheet's cells (rally #105): a plan of 100,000 rows with a style for a cell, rows as high as
-;; their text or as they were dragged, and cells merged into one.
+;; their text or as they were dragged, cells merged into one, long text over empty cells (#485) and borders (#484).
 (require racket/contract/base racket/list racket/set
          "page.rkt" "../../rally/main.rkt" "../../rally/editor.rkt" "../../rally/element.rkt"
          (only-in "../../rally/test.rkt" headless-frame! headless-key! shortcut-mod))
@@ -8,23 +8,28 @@
 
 (define rows 100000) (define columns 16)
 
-;; What the page is about: texts and fills by cell, (row . column); the cells in bold; heights by row; the merged ranges.
-(struct sheet (texts fills bold heights merges))
+;; What the page is about: texts and fills by cell, (row . column); the cells in bold; heights by row; the merged ranges;
+;; borders by cell.
+(struct sheet (texts fills bold heights merges borders))
 (define title-range (grid-range 0 0 0 4))
+(define total-border (cell-border #:top (cell-line) #:bottom (cell-line #:kind 'double)))
 (define first-sheet
   (sheet (hash '(0 . 0) "Moving house: what, who and when"
                '(1 . 0) "What" '(1 . 1) "Who" '(1 . 2) "Notes" '(1 . 3) "Cost" '(1 . 4) "Done"
                '(2 . 0) "Upstairs" '(2 . 1) "Ada" '(2 . 2) "Pack the books first: they are heavy, and nobody will miss them for a week." '(2 . 3) "120"
                '(3 . 1) "Grace" '(3 . 2) "The lamps go in the car." '(3 . 3) "0" '(3 . 4) "yes"
-               '(4 . 0) "Downstairs" '(4 . 1) "Alan" '(4 . 2) "Ask whether the piano can stay until March, when the new floor is in." '(4 . 3) "480")
+               '(4 . 0) "Downstairs" '(4 . 1) "Alan" '(4 . 2) "Ask whether the piano can stay until March, when the new floor is in." '(4 . 3) "480"
+               '(8 . 1) "Alan has the keys, and the neighbour at number 12 has the other set."
+               '(10 . 2) "In all" '(10 . 3) "600")
          (hash '(4 . 3) 'match)
-         (set '(4 . 3))
+         (set '(4 . 3) '(10 . 3))
          (hash)
-         (list title-range (grid-range 2 0 3 0))))
+         (list title-range (grid-range 2 0 3 0))
+         (hash '(10 . 2) total-border '(10 . 3) total-border)))
 (define (text-of s r c) (hash-ref (sheet-texts s) (cons r c) (lambda () (if (and (> r 4) (= c 0)) (format "Box ~a" (- r 4)) ""))))
 
 (define title-style (cell-style #:text (text-style #:weight 'bold #:size 1.4) #:fill 'subtle-pressed))
-(define heading-style (cell-style #:text (text-style #:weight 'bold) #:fill 'subtle-hover))
+(define heading-style (cell-style #:text (text-style #:weight 'bold) #:fill 'subtle-hover #:border (cell-border #:bottom (cell-line #:width 2 #:color 'accent))))
 ;; The notes wrap, and stand at the top as what is beside them does.
 (define (style-of s r c)
   (cond
@@ -33,7 +38,7 @@
     [else
      (define at (cons r c))
      (cell-style #:text (text-style #:weight (and (set-member? (sheet-bold s) at) 'bold)) #:fill (hash-ref (sheet-fills s) at #f)
-                 #:wrap? (= c 2) #:vertical-align (if (= c 0) 'center 'top))]))
+                 #:border (hash-ref (sheet-borders s) at #f) #:wrap? (= c 2) #:vertical-align (if (= c 0) 'center 'top))]))
 
 (define (touches? a b)
   (and (<= (grid-range-top a) (grid-range-bottom b)) (<= (grid-range-top b) (grid-range-bottom a))
@@ -47,6 +52,20 @@
       (let ([one (with-texts (split s range) (rest (grid-range-cells range)) "")])
         (struct-copy sheet one [merges (cons range (sheet-merges one))]))))
 
+;; A line round range, over what its cells have inside it.
+(define (box s range)
+  (define line (cell-line #:width 2 #:color 'accent))
+  (for/fold ([s s]) ([at (in-list (grid-range-cells range))])
+    (define old (hash-ref (sheet-borders s) at (lambda () (cell-border))))
+    (define new
+      (cell-border #:top (if (= (car at) (grid-range-top range)) line (cell-border-top old))
+                   #:right (if (= (cdr at) (grid-range-right range)) line (cell-border-right old))
+                   #:bottom (if (= (car at) (grid-range-bottom range)) line (cell-border-bottom old))
+                   #:left (if (= (cdr at) (grid-range-left range)) line (cell-border-left old))))
+    (struct-copy sheet s [borders (hash-set (sheet-borders s) at new)])))
+(define (no-box s range)
+  (struct-copy sheet s [borders (for/fold ([h (sheet-borders s)]) ([at (in-list (grid-range-cells range))]) (hash-remove h at))]))
+
 (define (cells-view)
   (define now (signal first-sheet #:equal? eq?))
   (define (change! f . args) (signal-update! now (lambda (s) (apply f s args))))
@@ -55,6 +74,8 @@
                  #:cell (lambda (r c) (text-of (signal-peek now) r c))
                  #:align (lambda (r c) (cond [(= r 0) 'center] [(= c 3) 'end] [else 'start]))
                  #:cell-style (lambda (r c) (style-of (signal-peek now) r c))
+                 ;; a long text goes on over empty cells; a number does not
+                 #:overflow? (lambda (r c) (not (= c 3)))
                  #:merges (lambda (range) (filter (lambda (m) (touches? m range)) (sheet-merges (signal-peek now))))
                  #:revision now))
   (define grid
@@ -79,7 +100,8 @@
   (column #:gap 8 #:grow 1
           (row #:gap 8 #:align 'center
                (tool 'merge "Merge cells" merge) (tool 'split "Split cells" split)
-               (tool 'bold "Bold" bold) (tool 'fill "Fill" (fill 'match)) (tool 'no-fill "No fill" (fill #f)))
+               (tool 'bold "Bold" bold) (tool 'fill "Fill" (fill 'match)) (tool 'no-fill "No fill" (fill #f))
+               (tool 'box "Border" box) (tool 'no-box "No border" no-box))
           (text "Drag the lower edge of a row's number to make the row higher; a double click there fits it to its text."
                 #:style-class 'secondary)
           grid))
@@ -102,7 +124,7 @@
 
 (define cells-page
   (page 'cells "Spreadsheet cells" #:icon 'document
-        #:about "A plan with cells in colours and weights, rows as high as their text, and cells merged into one, over 100,000 rows. The headings and what is to be done stay in place while the rest scrolls."
+        #:about "A plan with cells in colours and weights, rows as high as their text, cells merged into one, borders, and a long text that goes on over the empty cells beside it, over 100,000 rows. The headings and what is to be done stay in place while the rest scrolls."
         #:view cells-view
         #:exercise (exercise "scroll" (lambda (el root) (lambda (i) (wheel! root (the-grid el) (if (< (modulo i 60) 30) 1 -1)))))
         #:checks
@@ -139,6 +161,24 @@
                   (expect "merged" (one) (grid-range 5 1 6 2))
                   (click! hl (part el 'split))
                   (expect "split" (one) #f)))
+         (check "a border goes round the cells selected, and off again"
+                (lambda (hl el)
+                  (define (border r c) (cell-style-border (grid-source-cell-style (grid-view-source el) r c)))
+                  (select-cells! hl el '(5 1) 1 1)
+                  (click! hl (part el 'box))
+                  (define (sides b) (map (lambda (side) (and (side b) #t)) (list cell-border-top cell-border-right cell-border-bottom cell-border-left)))
+                  (expect "its first cell" (sides (border 5 1)) '(#t #f #f #t))
+                  (expect "its last" (sides (border 6 2)) '(#f #t #t #f))
+                  (click! hl (part el 'no-box))
+                  (expect "none" (border 5 1) #f)))
+         (check "a long text goes on over empty cells, and they stay cells"
+                (lambda (hl el)
+                  (expect "may it" (grid-source-overflow? (grid-view-source el) 8 1) #t)
+                  (select-cells! hl el '(8 1) 0 0)
+                  (headless-key! hl 'right)
+                  (expect "the cell beside it" (active el) '(8 . 2))
+                  (type! hl "x") (headless-key! hl 'enter)
+                  (expect "takes a text of its own" (at el 8 2) "x")))
          (check "a cell has the style it was given"
                 (lambda (hl el)
                   (define (weight) (text-style-weight (cell-style-text (grid-source-cell-style (grid-view-source el) 5 1))))

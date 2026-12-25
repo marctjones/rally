@@ -74,7 +74,8 @@
   [struct cells-dropped ([version natural/c] [number natural/c] [form (or/c 'text 'html 'rtf 'files 'value)] [value plain-data?] [action (or/c 'move 'copy)]
                          [place (or/c (list/c 'cell natural/c natural/c) (list/c 'before-row natural/c) (list/c 'before-column natural/c))])]
   [cell-data (->* (string?) (#:kind (or/c 'plain 'header 'row-header 'section) #:align (or/c 'start 'center 'end)
-                             #:style (or/c #f cell-style? (and/c hash? immutable? plain-data?)) #:editable? boolean?)
+                             #:style (or/c #f cell-style? (and/c hash? immutable? plain-data?)) #:editable? boolean?
+                             #:overflow? boolean?)
                   cell-data?)]
   [cell-data? (-> any/c boolean?)]
   [cell-data-text (-> cell-data? any/c)]
@@ -82,6 +83,7 @@
   [cell-data-align (-> cell-data? any/c)]
   [cell-data-style (-> cell-data? any/c)]
   [cell-data-editable? (-> cell-data? any/c)]
+  [cell-data-overflow? (-> cell-data? any/c)]
   ;; the author's side of a described editor's text
   [shared-text (->* () (string? #:properties properties/c) shared-text?)]
   [shared-text? (-> any/c boolean?)]
@@ -99,8 +101,8 @@
 (define (action-data id title #:keys [keys '()] #:enabled? [enabled? #t] #:checked? [checked? 'none] #:icon [icon #f])
   (action-data* id title keys enabled? checked? icon))
 
-(define (cell-data text #:kind [kind 'plain] #:align [align 'start] #:style [style #f] #:editable? [editable? #t])
-  (cell-data* text kind align (if (cell-style? style) (cell-style->data style) style) editable?))
+(define (cell-data text #:kind [kind 'plain] #:align [align 'start] #:style [style #f] #:editable? [editable? #t] #:overflow? [overflow? #f])
+  (cell-data* text kind align (if (cell-style? style) (cell-style->data style) style) editable? overflow?))
 
 (define unset (string->uninterned-symbol "unset"))
 (define (drag-description #:text [text #f] #:html [html #f] #:files [files '()] #:value [value #f]

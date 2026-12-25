@@ -45,7 +45,7 @@
  (only-in "private/mechanisms/arriving.rkt" arriving-items arriving-items-state arriving-items? fetch-while-attached! items-fetch! items-fetch-stop!)
  (only-in "private/mechanisms/dock-layout.rkt" dock-apply dock-close-edit dock-close-edit-pane dock-close-edit? dock-edit? dock-find dock-first-group dock-insert dock-layout dock-layout-center dock-layout-sides dock-layout? dock-move-tab-edit dock-move-tab-edit-index dock-move-tab-edit-pane dock-move-tab-edit-path dock-move-tab-edit? dock-node-at dock-node? dock-panes dock-path/c dock-resize-edit dock-resize-edit-path dock-resize-edit-weights dock-resize-edit? dock-resize-side-edit dock-resize-side-edit-side dock-resize-side-edit-size dock-resize-side-edit? dock-select-edit dock-select-edit-pane dock-select-edit? dock-selected? dock-set-side-open dock-side dock-side-content dock-side-of dock-side-open? dock-side-side dock-side-size dock-side? dock-split dock-split-axis dock-split-children dock-split-edit dock-split-edit-edge dock-split-edit-pane dock-split-edit-path dock-split-edit? dock-split-weights dock-split? dock-tabs dock-tabs-panes dock-tabs-selected dock-tabs?)
  (only-in "private/mechanisms/edit-menu.rkt" edit-commands edit-menu)
- (only-in "private/mechanisms/grid-source.rkt" cell-edit cell-edit-range cell-edit-text cell-edit? cell-selection cell-style cell-style-fill cell-style-text cell-style-vertical-align cell-style-wrap? cell-style? column-letters grid-range grid-range-bottom grid-range-cells grid-range-contains? grid-range-count grid-range-left grid-range-right grid-range-top grid-range? grid-selection grid-selection-clamp grid-selection-column grid-selection-contains? grid-selection-end-column grid-selection-end-row grid-selection-range grid-selection-row grid-selection-single? grid-selection? grid-source grid-source-align grid-source-cell grid-source-cell-edit-text grid-source-cell-kind grid-source-cell-style grid-source-column-label grid-source-columns grid-source-edit-cells grid-source-editable? grid-source-loading? grid-source-merged-at grid-source-merges grid-source-merges? grid-source-presents grid-source-revision grid-source-row-label grid-source-rows grid-source-whole-range grid-source? items-grid-source vector-grid-source)
+ (only-in "private/mechanisms/grid-source.rkt" cell-border cell-border-bottom cell-border-left cell-border-right cell-border-top cell-border? cell-edit cell-edit-range cell-edit-text cell-edit? cell-line cell-line-color cell-line-kind cell-line-width cell-line? cell-selection cell-style cell-style-border cell-style-fill cell-style-text cell-style-vertical-align cell-style-wrap? cell-style? column-letters grid-range grid-range-bottom grid-range-cells grid-range-contains? grid-range-count grid-range-left grid-range-right grid-range-top grid-range? grid-selection grid-selection-clamp grid-selection-column grid-selection-contains? grid-selection-end-column grid-selection-end-row grid-selection-range grid-selection-row grid-selection-single? grid-selection? grid-source grid-source-align grid-source-cell grid-source-cell-edit-text grid-source-cell-kind grid-source-cell-style grid-source-column-label grid-source-columns grid-source-edit-cells grid-source-editable? grid-source-loading? grid-source-merged-at grid-source-merges grid-source-merges? grid-source-overflow? grid-source-presents grid-source-revision grid-source-row-label grid-source-rows grid-source-whole-range grid-source? items-grid-source vector-grid-source)
  (only-in "private/mechanisms/item-source.rkt" item-source? list-source rows? tree-source)
  (only-in "private/mechanisms/items.rkt" gen:items items->list items-append! items-arriving items-change items-change-at items-change-count items-change-kind items-change-to items-change? items-changes-since items-count items-filter items-index-after items-insert! items-map items-move! items-ref items-remove! items-reset! items-revision items-set! items-sort items-touch! items? mutable-items mutable-items-treelist mutable-items?)
  (only-in "private/mechanisms/layout.rkt" auto column column? fr fr-weight fr? grid grid-type grid? px row row? stack stack-type stack? wrap-row wrap-row-type wrap-row?)
@@ -115,12 +115,24 @@
  canvas
  canvas-type
  canvas?
+ cell-border
+ cell-border-bottom
+ cell-border-left
+ cell-border-right
+ cell-border-top
+ cell-border?
  cell-edit
  cell-edit-range
  cell-edit-text
  cell-edit?
+ cell-line
+ cell-line-color
+ cell-line-kind
+ cell-line-width
+ cell-line?
  cell-selection
  cell-style
+ cell-style-border
  cell-style-fill
  cell-style-text
  cell-style-vertical-align
@@ -362,6 +374,7 @@
  grid-source-merged-at
  grid-source-merges
  grid-source-merges?
+ grid-source-overflow?
  grid-source-presents
  grid-source-revision
  grid-source-row-label

@@ -16,6 +16,13 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - A scroll area that is smaller than its scroll bar no longer raises an error in layout (#499).
 - With `RALLY_HOST=headless`, `open-file`, `open-url`, `reveal!` and `trash!` raise an error when no stand-in is set, and no longer reach the person's desktop (#487).
 
+- **A grid's long text runs over empty cells** (#485) when the source's `#:overflow?` says so of the cell: in the direction it is aligned to, up to the next cell that has content. It does so too from a cell that is scrolled out of
+  view, and beside frozen columns. The cells under it stay cells of their own.
+- **Borders for a grid's cells** (#484): `#:border` of a `cell-style` is a `cell-border` with a `cell-line` for each edge, which has a width, a color and a kind (solid, dashed, dotted, double). They work with merged cells and with frozen rows and
+  columns. Both are in grids that are described as data too: `#:overflow?` of `cell-data`, and `'border` in its style.
+- A text that is shortened with "…" is laid out only as far as there is room for it, so a grid with very long texts in its cells opens and scrolls without a wait (#512).
+- The gallery's page "Spreadsheet cells" has a long text, borders, and buttons to put a border round cells.
+
 ## 0.25, beta (25 December 2026)
 
 What was planned as 0.22 to 0.25, which were ready together, so there are no versions 0.22, 0.23 and 0.24. No public name went; [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.

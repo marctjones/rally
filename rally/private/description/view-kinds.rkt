@@ -322,7 +322,7 @@
 (define (cell-ok? c counted wrong)
   (or (string? c)
       (and (cell-data? c) (string? (cell-data-text c)) (memq (cell-data-kind c) '(plain header row-header section))
-           (memq (cell-data-align c) '(start center end)) (boolean? (cell-data-editable? c))
+           (memq (cell-data-align c) '(start center end)) (boolean? (cell-data-editable? c)) (boolean? (cell-data-overflow? c))
            (or (not (cell-data-style c)) (look-ok? (cell-data-style c) counted wrong)) #t)))
 ;; Each style once: a table has few, whatever the number of its cells.
 (define (look-ok? style counted wrong)

@@ -255,12 +255,15 @@ after")
   (check-equal? (cell (el) 1 1) "7.00"))
 
 (test-case "a cell's look crosses as data"
-  (define bold (cell-data "x" #:align 'end #:style (cell-style #:text (text-style #:weight 'bold) #:fill 'match) #:editable? #f))
+  (define bold (cell-data "x" #:align 'end #:style (cell-style #:text (text-style #:weight 'bold) #:fill 'match #:border (cell-border #:bottom (cell-line #:width 2)))
+                          #:editable? #f #:overflow? #t))
   (check-true (plain-data? bold))
   (define-values (hl say! el events s) (show (sheet (list (list 0 0 (list (list bold)))))))
   (define source (property (el) 'source))
   (check-equal? (cell-style-fill (grid-source-cell-style source 0 0)) 'match)
   (check-equal? (text-style-weight (cell-style-text (grid-source-cell-style source 0 0))) 'bold)
+  (check-equal? (cell-style-border (grid-source-cell-style source 0 0)) (cell-border #:bottom (cell-line #:width 2)))
+  (check-equal? (list (grid-source-overflow? source 0 0) (grid-source-overflow? source 0 1)) '(#t #f))
   (check-equal? (list (grid-source-align source 0 0) (grid-source-editable? source 0 0)) '(end #f)))
 
 ;; ---- merged cells, new rows, moved columns, drag and drop (rally #434) ------------------------------------------
@@ -425,9 +428,9 @@ after")
           (raw 'grid 'rows 3 'columns 3 'drop-cells '(on))
           (raw 'grid 'rows 1 'columns 1 'earlier '())                          ; view-queue.rkt's own
           (raw 'grid 'rows 1 'columns 1 'lost #t)
-          (raw 'grid 'rows 1 'columns 1 'cells (list (list 0 0 (list (list (forged-cell "a" 'plain 'start (hasheq 'color "no such colour") #t))))))
-          (raw 'grid 'rows 1 'columns 1 'cells (list (list 0 0 (list (list (forged-cell "a" 'plain 'start (hasheq 'size +nan.0) #t))))))
-          (raw 'grid 'rows 1 'columns 1 'cells (list (list 0 0 (list (list (forged-cell 7 'plain 'start #f #t))))))
+          (raw 'grid 'rows 1 'columns 1 'cells (list (list 0 0 (list (list (forged-cell "a" 'plain 'start (hasheq 'color "no such colour") #t #f))))))
+          (raw 'grid 'rows 1 'columns 1 'cells (list (list 0 0 (list (list (forged-cell "a" 'plain 'start (hasheq 'size +nan.0) #t #f))))))
+          (raw 'grid 'rows 1 'columns 1 'cells (list (list 0 0 (list (list (forged-cell 7 'plain 'start #f #t #f))))))
           (raw 'grid 'rows 1000000 'columns 3 'cells (list (list 0 0 (make-list 40000 wide))))    ; more cells than there may be
           (raw 'grid 'rows 1000 'columns 1 'cells (make-list 1001 '(0 0 ())))))
   (for ([b (in-list bad)] [i (in-naturals)])

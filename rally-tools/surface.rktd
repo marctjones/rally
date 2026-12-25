@@ -152,7 +152,7 @@
   ("rally/private/description/describe.rkt"
    ((rally/description rally/describe may-change)
     action-data action-data-checked? action-data-enabled? action-data-icon action-data-id action-data-keys action-data-title action-data? button/data
-    cell-data cell-data-align cell-data-editable? cell-data-kind cell-data-style cell-data-text cell-data? cells-dropped cells-dropped-action cells-dropped-form cells-dropped-number
+    cell-data cell-data-align cell-data-editable? cell-data-kind cell-data-overflow? cell-data-style cell-data-text cell-data? cells-dropped cells-dropped-action cells-dropped-form cells-dropped-number
     cells-dropped-place cells-dropped-value cells-dropped-version cells-dropped? cells-edited cells-edited-edits
     cells-edited-number cells-edited-version cells-edited? columns-moved columns-moved-before columns-moved-first columns-moved-last
     columns-moved-number columns-moved-version columns-moved? column/data description description-children description-key description-kind
@@ -416,7 +416,10 @@
     grid-source-align grid-source-cell grid-source-cell-edit-text grid-source-cell-kind grid-source-cell-style grid-source-column-label
     grid-source-columns grid-source-edit-cells grid-source-editable? grid-source-loading? grid-source-merged-at grid-source-merges grid-source-merges?
     grid-source-presents grid-source-revision grid-source-row-label grid-source-rows grid-source-whole-range grid-source? items-grid-source
-    vector-grid-source))
+    vector-grid-source)
+   ((rally may-change)
+    cell-border cell-border-bottom cell-border-left cell-border-right cell-border-top cell-border? cell-line cell-line-color cell-line-kind
+    cell-line-width cell-line? cell-style-border grid-source-overflow?))
   ("rally/private/mechanisms/input.rkt"
    ((rally/element rally/test settled)
     edit-event edit-event-time edit-event-type edit-event? event-at event-mods event-time event-type event-x event-y event? focus-event
