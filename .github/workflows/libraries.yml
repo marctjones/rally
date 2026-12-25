@@ -1,37 +1,80 @@
 # The prebuilt native libraries (rally #338, #90): built by rally-tools/native-packages.rkt, installed and loaded on each
 # system they are for, then attached to a release.
 #
-# Starts only by hand or from a tag, never on a push to a branch:
-#   tag rally-native-VERSION   build, test, and attach to the release of that name, making it if need be. VERSION is that of the
-#                              first Rally they come with; a later Rally whose libraries are the same names the older ones
-#   tag try-rally-native-N     build and test only
-#   by hand                    the same as a try tag, or attaching to the release named in `release`
-# (GitHub offers "by hand" only once this file is on the default branch.)
+# Never starts on a push to a branch, only
+#   from a tag try-rally-native-N, or by hand for a branch: builds and tests.
+#       gh api -X POST repos/marctjones/rally/actions/workflows/libraries.yml/dispatches -f ref=BRANCH
+#   from a tag rally-native-VERSION: takes the packages that the newest green run made, if everything they are made from is the same in
+#       the tagged commit, or else builds them; tests them, unless that run was of this very commit; and attaches them to the release of
+#       that name, making it if need be. VERSION is that of the first Rally they come with; a later Rally whose libraries are the same
+#       names the older ones
+#
+# Only a tag publishes. What is published was built here without any cache, and is compared with what was tested.
 name: libraries
 
 on:
   workflow_dispatch:
-    inputs:
-      release:
-        description: Release to attach the packages to (empty builds and tests only)
-        default: ''
   push:
     tags: ['rally-native-*', 'try-rally-native-*']
 
 permissions:
   contents: read
 
+# a trial of a branch stops when a newer one starts; a tag's run is stopped by none
+concurrency:
+  group: libraries-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+
 env:
   RACKET_VERSION: '9.3'
   SQLITE_ZIP: https://www.sqlite.org/2025/sqlite-amalgamation-3500200.zip   # the tool checks sqlite3.c's SHA-256
-  RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'rally-native-') && github.ref_name || inputs.release }}
 
 defaults:
   run:
     shell: bash
 
 jobs:
+  # The run whose packages are the ones to publish: green, of this workflow in this repository, not older than its artifacts are kept,
+  # and with nothing different in what makes the packages, this file included
+  tested:
+    if: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'rally-native-') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+      commit: ${{ steps.find.outputs.commit }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Look for it
+        id: find
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/libraries.yml/runs?status=success&per_page=30" > runs.json
+          jq -r --arg repository "$GITHUB_REPOSITORY" '.workflow_runs[]
+            | select(.event == "push" or .event == "workflow_dispatch")
+            | select(.head_repository.full_name == $repository and .path == ".github/workflows/libraries.yml")
+            | "\(.id) \(.head_sha)"' runs.json > runs.txt
+          while read -r run commit; do
+            git fetch -q --depth 1 origin "$commit" || continue
+            git diff --quiet "$commit" HEAD -- native rally-tools/native-packages.rkt rally/platform/tools/build-sqlite.rkt \
+              rally/platform/private/sqlite-ffi.rkt rally/platform/private/native-set.rkt rally/platform/private/native-set.rktd \
+              .github/workflows/libraries.yml || continue
+            kept=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" \
+              --jq '[.artifacts[] | select(.expired | not) | select(.name | startswith("packages-"))] | length')
+            [ "$kept" = 6 ] || continue
+            echo "The packages of run $run, of $commit" | tee -a "$GITHUB_STEP_SUMMARY"
+            { echo "run=$run"; echo "commit=$commit"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          done < runs.txt
+          echo "No earlier run has them: they are built now" | tee -a "$GITHUB_STEP_SUMMARY"
+
   build:
+    needs: tested
+    if: ${{ !cancelled() && !failure() && !needs.tested.outputs.run }}
     strategy:
       fail-fast: false
       matrix:
@@ -48,8 +91,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
-      - uses: Bogdanp/setup-racket@v1.15
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
           variant: CS
@@ -72,7 +115,7 @@ jobs:
           for library in ${{ matrix.libraries }}; do
             racket rally-tools/native-packages.rkt --dest packages --sqlite-source sqlite-src --only $library ${{ matrix.platforms }}
           done
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-${{ matrix.name }}
           path: |
@@ -82,6 +125,8 @@ jobs:
 
   # Skia is linked by each system's own compiler. The older Ubuntu, for its older glibc.
   skia:
+    needs: tested
+    if: ${{ !cancelled() && !failure() && !needs.tested.outputs.run }}
     strategy:
       fail-fast: false
       matrix:
@@ -96,8 +141,8 @@ jobs:
     timeout-minutes: 120
     steps:
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v7
-      - uses: Bogdanp/setup-racket@v1.15
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
           architecture: ${{ matrix.arch }}
@@ -123,7 +168,7 @@ jobs:
           cat ~/.cargo/config.toml
       - name: Build the packages
         run: racket rally-tools/native-packages.rkt --dest packages --only skia ${{ runner.os == 'Windows' && '--work C:/w' || '' }} ${{ matrix.platforms }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-skia-${{ matrix.name }}
           path: |
@@ -132,7 +177,11 @@ jobs:
           if-no-files-found: error
 
   load:
-    needs: [build, skia]
+    needs: [tested, build, skia]
+    if: ${{ !cancelled() && !failure() && (!needs.tested.outputs.run || needs.tested.outputs.commit != github.sha) }}
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -148,18 +197,20 @@ jobs:
     timeout-minutes: 30
     steps:
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v7
-      - uses: Bogdanp/setup-racket@v1.15
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
           architecture: ${{ matrix.arch }}
           variant: CS
           distribution: full
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: packages-*
           path: packages
           merge-multiple: true
+          run-id: ${{ needs.tested.outputs.run || github.run_id }}
+          github-token: ${{ github.token }}
       - name: The set's number
         run: sed -nE 's/.*[(]set "([^"]+)"[)].*/SET=\1/p' rally/platform/private/native-set.rktd >> "$GITHUB_ENV"
       - name: Install this system's packages
@@ -175,21 +226,27 @@ jobs:
           raco test rally/platform/tests/search-test.rkt rally/platform/tests/sandbox-test.rkt
 
   publish:
-    needs: load
-    if: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'rally-native-') || inputs.release != '' }}
+    needs: [tested, build, skia, load]
+    if: >-
+      ${{ !cancelled() && !failure() && github.event_name == 'push' && startsWith(github.ref_name, 'rally-native-')
+      && (needs.load.result == 'success' || needs.tested.outputs.run && needs.tested.outputs.commit == github.sha) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
     env:
+      RELEASE: ${{ github.ref_name }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: packages-*
           path: packages
           merge-multiple: true
+          run-id: ${{ needs.tested.outputs.run || github.run_id }}
+          github-token: ${{ github.token }}
       # A published file is never replaced: its checksum is what people have installed from.
       - name: Attach what the release does not have
         run: |
@@ -203,11 +260,20 @@ jobs:
               gh release upload "$RELEASE" "$zip" "$zip.CHECKSUM"
             fi
           done
+      - name: What the release has is what was tested
+        run: |
+          gh release view "$RELEASE" --json assets -q '.assets[] | "\(.digest)  \(.name)"' > published.txt
+          for file in packages/*; do
+            grep -qxF "sha256:$(sha256sum < "$file" | cut -d' ' -f1)  $(basename "$file")" published.txt ||
+              { echo "::error::$(basename "$file") in the release is another file"; exit 1; }
+          done
 
   # What a user does: install from the public addresses, with nothing built.
   public:
     needs: publish
     if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    env:
+      RELEASE: ${{ github.ref_name }}
     strategy:
       fail-fast: false
       matrix:
@@ -220,8 +286,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: Bogdanp/setup-racket@v1.15
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
           architecture: ${{ matrix.arch }}
