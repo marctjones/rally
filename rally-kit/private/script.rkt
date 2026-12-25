@@ -306,26 +306,37 @@
 
 ;; An expression is first made into a procedure of a frame, so that names are looked up once and a loop costs little. A frame: the
 ;; values of the names bound around the expression, innermost first, each in a box; names: the same as a list of symbols.
-(struct world (names commands))      ; names: a mutable table, symbol -> box
-(struct context (world call say))
+(struct world ([names #:mutable] commands))      ; names: a mutable table, symbol -> box; #f while a script has it
+;; What a run has: the names are not in it, because Racket does not count what a parameter holds for its thread's custodian
+(struct context (commands call say))
 (define current-context (make-parameter #f))
 (define nothing-yet (string->uninterned-symbol "nothing-yet"))
 
 (define (make-world commands)
-  (define names (make-hasheq))
-  (define all (make-hasheq))
+  (define seen (make-hasheq))
   (for ([c (in-list commands)])
     (define name (command-name c))
     (when (reserved-name? name) (raise-arguments-error 'make-world "a word of the language cannot be a command" "name" name))
-    (when (hash-has-key? all name) (raise-arguments-error 'make-world "two commands have the same name" "name" name))
-    (hash-set! all name c)
-    (hash-set! names name (box c)))
-  (world names commands))
+    (when (hash-has-key? seen name) (raise-arguments-error 'make-world "two commands have the same name" "name" name))
+    (hash-set! seen name #t))
+  (world (command-names commands) commands))
+(define (command-names commands)
+  (define names (make-hasheq))
+  (for ([c (in-list commands)]) (hash-set! names (command-name c) (box c)))
+  names)
 
 (define (run-script w es call say)
-  (parameterize ([current-context (context w call say)])
-    (for/fold ([last (void)]) ([e (in-list es)])
-      ((compile-form e '() w #t) '()))))
+  ;; While it runs, its thread alone has the names, so that all they hold counts for the memory that the thread's custodian may have: held here too,
+  ;; it would be the application's. A run that is killed never gives them back, and the next one starts with the commands.
+  (define own (world (or (world-names w) (command-names (world-commands w))) (world-commands w)))
+  (set-world-names! w #f)
+  (define (give-back!) (set-world-names! w (world-names own)))
+  (with-handlers ([(lambda (e) #t) (lambda (e) (give-back!) (raise e))])
+    (begin0
+      (parameterize ([current-context (context (world-commands w) call say)])
+        (for/fold ([last (void)]) ([e (in-list es)])
+          ((compile-form e '() own #t) '())))
+      (give-back!))))
 
 (define forms (make-hasheq))
 (define (reserved-name? s) (hash-has-key? forms s))
@@ -539,7 +550,7 @@
 (add! 'error 1 #f (lambda vs (fail "~a" (string-join (map (lambda (v) (if (string? v) v (value->text v))) vs) " "))))
 (add! 'help 0 1
       (lambda ([about #f])
-        (define commands (world-commands (context-world (current-context))))
+        (define commands (context-commands (current-context)))
         (define (line c) (string-append "  " (command-usage c) (if (string=? (command-help c) "") "" (string-append "   " (command-help c))) "\n"))
         (cond
           [(not about)

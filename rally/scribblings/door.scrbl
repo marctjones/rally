@@ -1,7 +1,7 @@
 #lang scribble/manual
 @; The door for scripts and models (rally #366): the application's side, the client's, the format, and what a client
 @; can and cannot do. Nothing here is evaluated: opening a door listens on the machine that makes the manual.
-@(require (for-label racket/base racket/contract/base json rally rally/editor rally/draw rally/element rally/test rally/door rally/door-client))
+@(require (for-label racket/base racket/contract/base json rally rally/editor rally/draw rally/element rally/test rally/door rally/door-client rally/door-mcp rally/dev))
 
 @title[#:tag "door"]{A door for scripts and models}
 
@@ -35,6 +35,11 @@ the owner's alone, so name a folder of the program's own with @racket[#:director
 that is killed leaves its file behind: it names a port that another program may be given later, so a client should
 expect to be refused there, and sends its token only to a door it means to trust.
 
+@bold{A person can be asked first.} With @racket[#:ask] the program asks the person about each client that comes, by the name that
+the client gives, and lets it in to act, to read, or not at all. The name proves nothing: any program of the same person can say any
+name. So the question keeps out a client that the person did not expect, and does not tell a true one from one that pretends.
+@racketidfont{rally-kit/door-control} has the switch, the question and a sign that shows while the door is open, for an application that people use.
+
 @bold{What a client with the token can do.}
 
 @itemlist[
@@ -63,6 +68,11 @@ A client can press whatever a person can. If the program has a control that show
 it, and the field is then an ordinary one whose text is read. A program that opens a door to such a window decides
 that with open eyes, or opens the door with @racket[#:act? #f], with which a client reads and can do nothing.
 
+@bold{What an application's window shows can be written by others}: a letter, a web page, a shared document. A model that reads it may take
+a sentence there for an instruction. The tools below tell the model that what is shown is data, which helps and is no guarantee. So
+let a model that you have not watched read only, keep what may never be done by it in @racket[door-read-only], and have the program ask the person
+with the system's own alert before it does what cannot be undone: an alert is not in the tree, and a client cannot answer it.
+
 @section[#:tag "module-rally-door"]{Opening a door: @racketidfont{rally/door}}
 @defmodule[rally/door]
 @margin-note{Everything here may still change before the first stable release.}
@@ -76,7 +86,8 @@ A program that lets scripts and models read its windows and act in them.
 @defproc[(open-door [windows (or/c (listof window?) (-> (listof window?)))]
                     [#:name name string? "rally"]
                     [#:act? act? boolean? #t]
-                    [#:directory directory path-string? (door-directory)])
+                    [#:directory directory path-string? (door-directory)]
+                    [#:ask ask (or/c #f (-> string? (-> (or/c 'act 'read 'refuse) any) any)) #f])
          door?]{
 Opens a door to @racket[windows]: a list, or a procedure that gives the list as it is now, for a program whose windows
 come and go. The procedure runs on the interface thread. A closed window in the list is left out.
@@ -84,6 +95,11 @@ come and go. The procedure runs on the interface thread. A closed window in the 
 @racket[name] is what clients call the program; it need not be unique. With @racket[act?] as @racket[#f] a client can
 read and run no action. The door's file is written in @racket[directory]: by default the folder of this person's
 doors, @racket[(door-directory)].
+
+@racket[ask] is called on the interface thread when a client comes that has not been asked about since the door opened. It gets the client's
+name for itself, cut short and made fit to show, and a procedure to call once with the answer, from any thread and at any time: the client waits. The answer
+holds for that name until the door closes. After three refusals the door asks no more, and refuses whoever is new. Without @racket[ask] any client with the token comes in.
+With @racket[act?] as @racket[#f] the answer @racket['act] lets a client read, no more.
 
 The door closes with @racket[door-close!], and when the custodian that was current here is shut down. Its file is
 removed when the door is closed and when the program exits. A program that is killed leaves its file; a client
@@ -96,6 +112,9 @@ that waits for a person, such as one that shows the system's alert, answers the 
 with its token.}
 @defproc[(door-close! [door door?]) void?]{Closes the door and every connection to it, and removes its file. Closing
 a closed door does nothing.}
+@defproc[(door-clients [door door?]) signal?]{A signal of the names of the clients that are in now, each once, sorted: to show the person.}
+@defproc[(door-read-only [el element?]) element?]{Gives @racket[el] back. From then on a client can read it and all that is in it, and is
+offered no action there: for a control that only the person may use.}
 @defproc[(door-file [door door?]) path?]{The door's file, which holds its port and its token.}
 @defproc[(door-port [door door?]) exact-positive-integer?]{The port it listens on, on @litchar{127.0.0.1}.}
 @defthing[door-version exact-positive-integer?]{The number of the format this Rally speaks: @racket[1]. It goes up
@@ -132,11 +151,13 @@ that this person's programs have open, read from the files in @racket[directory]
 @defproc[(door-address-file [address door-address?]) path?]{The file the address was read from.}
 
 @defproc[(door-connect [to (or/c #f string? door-address?) #f]
-                       [#:directory directory path-string? (door-directory)])
+                       [#:directory directory path-string? (door-directory)]
+                       [#:as name (or/c #f string?) #f])
          door-connection?]{
 Connects to a door and says its token: the door at an address, the one door whose program gave the name @racket[to],
 or with @racket[#f] the only door there is. None, or more than one, raises @racket[exn:fail:door] with the code
-@racket["no-door"], and so does a file whose program is gone.}
+@racket["no-door"], and so does a file whose program is gone. @racket[name] is what this client calls itself, for a program that asks
+the person: then this waits for the answer, and a refusal raises with the code @racket["refused"].}
 @defproc[(door-connection? [v any/c]) boolean?]{Whether @racket[v] is a connection to a door.}
 @defproc[(door-disconnect! [connection door-connection?]) void?]{Closes the connection.}
 
@@ -207,6 +228,57 @@ One request as the format has it, and its reply: for what no function here does,
 @racket[code] is the door's own, listed with the format below, or one of the client's: @racket["no-door"],
 @racket["not-found"], @racket["closed"].}
 
+@section[#:tag "door-mcp"]{Tools for a model: @racketidfont{rally/door-mcp}}
+@defmodule[rally/door-mcp]
+@margin-note{Everything here may still change before the first stable release.}
+
+A program that gives a door to a model as tools, in the @hyperlink["https://modelcontextprotocol.io"]{Model Context Protocol}, which Claude Code and other
+assistants speak. The assistant starts it and talks to it over its standard input and output; it sends nothing anywhere else. What the model
+reads goes to the model, and so to whoever runs it.
+
+@subsection[#:tag "door-mcp-developing"]{While you write a program}
+
+In the folder of the program, with Claude Code:
+
+@verbatim|{claude mcp add --scope project rally -- racket -l- rally/door-mcp --app app.rkt}|
+
+Or install the plugin that comes with Rally, which has the same tools and tells the model how to work with them. It asks for the file that starts your program, @filepath{main.rkt}
+unless you say another:
+
+@verbatim|{/plugin install rally --marketplace marctjones/rally}|
+
+The tools start the program under @exec{rally/live} (@secref["live"]), so that each edit shows in it at once:
+
+@itemlist[
+ @item{@tt{start}, @tt{stop} and @tt{log}: run it, end it, and read what it printed. Its windows stay off your screen, unless you ask the model to show them;}
+ @item{@tt{tree} and @tt{picture}: what a window holds, and what it looks like;}
+ @item{@tt{inspect}: which lines of code made an element, and where each of its properties came from;}
+ @item{@tt{act} and @tt{wait}: use it as a person would, and wait for what comes of it;}
+ @item{@tt{windows} and @tt{text}: the windows, and the whole text of one node.}]
+
+There is no tool that evaluates code in the running program. The program runs with your rights, as it does when you run it; so does code that the model
+writes in its files, as soon as they are saved.
+
+@subsection[#:tag "door-mcp-using"]{For a program that people use}
+
+A program that opened a door, for instance with the switch of @racketidfont{rally-kit/door-control}, can be read and used with the tools @tt{windows}, @tt{tree}, @tt{text}, @tt{act} and @tt{wait}, as far
+as the person at it allows:
+
+@verbatim|{claude mcp add notes -- racket -l- rally/door-mcp Notes}|
+
+@tt{Notes} is the name that the program gave its door; without a name it is the only door there is. For people who have no Racket, @exec{racket rally-tools/door-mcp-program.rkt} makes a program of
+it, @tt{rally-door-mcp}, for the system that it is run on: @tt{claude mcp add notes -- /path/to/rally-door-mcp Notes}.
+
+An application that was installed as a Flatpak cannot be reached so: it keeps its files, the door's among them, where a program outside does not look,
+and its network is its own.
+
+@defproc[(serve-door [name (or/c #f string?) #f] [#:directory directory path-string? (door-directory)]
+                     [#:in in input-port? (current-input-port)] [#:out out output-port? (current-output-port)]) void?]{Serves
+the tools for the program whose door has @racket[name], or the only one there is, until @racket[in] ends. It connects at the first call of a tool, and again when the program was started anew.}
+@defproc[(serve-program [file path-string?] [#:arguments arguments (listof string?) '()]
+                        [#:in in input-port? (current-input-port)] [#:out out output-port? (current-output-port)]) void?]{Serves
+the tools for the program in @racket[file] while it is being written. The program that they started ends with this.}
+
 @section[#:tag "door-format"]{The format}
 
 A client in any language needs only this. Find the door: its file is JSON with @litchar{"rally-door"} (the format's
@@ -217,7 +289,7 @@ may be 4 MiB at most.
 
 @tabular[#:sep @hspace[2] #:style 'boxed
  (list (list @bold{Request} @bold{Reply})
-       (list @litchar|{{"op":"hello","version":1,"token":T}}|
+       (list @litchar|{{"op":"hello","version":1,"token":T,"client":S}}|
              @litchar|{{"ok":true,"version":1,"application":NAME,"can":["read","act"],"operations":[S]}}|)
        (list @litchar|{{"op":"windows"}}|
              @litchar|{{"ok":true,"windows":[{"window":N,"title":S,"active":B,"width":W,"height":H}]}}|)
@@ -234,6 +306,8 @@ may be 4 MiB at most.
  @item{The first request must be the hello. With a wrong token, or another request first, the door answers
        @litchar{refused} and closes; after a first line that is not a JSON object it closes and answers nothing. With a version it does not speak it answers @litchar{version}, with the ones
        it speaks in @litchar{"versions"}, and closes.}
+ @item{@litchar{"client"} is what the client calls itself, and may be left out. The reply to a hello may take as long as a person takes to answer.
+       @litchar{"can"} is @litchar{["read"]} for a client that may not act, and @litchar{refused} is what one gets that was not let in.}
  @item{@litchar{NODE} is @litchar|{{"id":ID,"role":S,"control":S,"name":S,"value":V,"states":[S],"actions":[S],"bounds":[X,Y,W,H],"extras":{},"children":[NODE]}}|.
        A name or value that is not there is @litchar{null}. A tree request may name a @litchar{"node"}, and then the
        root of the reply is that node.}

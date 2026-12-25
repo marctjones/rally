@@ -129,6 +129,16 @@
   (run! "(nope)") (await #rx"there is no nope")
   (run! "(help)") (await #rx"[(]new-note title[)]"))
 
+(test-case "a script that fills a definition is ended too, and so is one that fills what an earlier one kept"
+  (define gone #rx"too much memory")
+  (run! "(define a '()) (let loop () (set! a (cons 1 a)) (loop))") (await gone)
+  (run! "a") (await #rx"there is no a")
+  (run! "(define grow (let ([kept '()]) (lambda () (set! kept (cons 1 kept)) (length kept) 'grown)))") (await #rx"")
+  (run! "(grow)") (await #rx"grown")
+  (run! "(define more (let ([kept '()]) (lambda () (set! kept (cons 1 kept)))))") (await #rx"")
+  (run! "(let loop () (more) (loop))") (await gone)
+  (run! "(notes)") (await #rx"one"))
+
 (test-case "what a command opens stays open when the script is over"
   (run! "(keep-open)") (await #rx"")
   (check-false (port-closed? opened))

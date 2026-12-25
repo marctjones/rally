@@ -2744,6 +2744,36 @@ start the application again.}]
 
 An application that is started as usual has none of this, and pays nothing for it.
 
+@subsection[#:tag "prompt"]{A prompt in the running program}
+@declare-exporting[rally/dev]
+
+@commandline{racket -l- rally/live --prompt app.rkt}
+
+opens your program and a prompt in the terminal. What you type there is evaluated in the program as it runs, inside the module @filepath{app.rkt}: its private
+names are there, a signal that you set shows in the window at once, and a definition replaces the program's own until the file is loaded again.
+It is for you while you write the program: @exec{raco rally-bundle} refuses to pack it.
+
+@verbatim|{> (signal-set! count 41)
+41
+> ,find button Add
+$1 button “Add”
+> (property $1 'enabled?)
+#t}|
+
+@itemlist[
+@item{@litchar{,windows}, @litchar{,tree} and @litchar{,find} show what the windows hold, and number each element: @litchar{$1} is that element from then on, in any expression. A
+result that is an element gets a number too. @litchar{,pick} waits until you click one in the window.}
+@item{@litchar{,props} and @litchar{,source} say where an element's properties came from and which lines made it.}
+@item{@litchar{,errors} shows what went wrong in callbacks, and @litchar{,reload} loads changed files now.}
+@item{@litchar{,in} @italic{file} moves the prompt into another module of the program.}
+@item{Expressions run on the interface thread, so they may touch elements, and the windows wait for them. @litchar{,bg} @italic{expression} runs on a thread of its own.
+Control-C ends an evaluation, never the program; @litchar{,stop} ends a callback of the program that does not come back.}
+@item{@litchar{,help} lists them all, and @litchar{,quit} ends the program.}]
+
+@exec{rally/live} has these options for tools as well: @DFlag{door} @italic{name} opens a door (@secref["door"]) under that name, which also tells where an element was made and sends pictures of
+the windows; @DFlag{door-directory} @italic{folder} says where its file goes; @DFlag{hidden} keeps the windows off the screen; and @DFlag{ends-with-input} ends the program when its standard input does.
+@secref["door-mcp"] has the tools that use them.
+
 @subsection{Views and state that can be reloaded}
 @declare-exporting[rally/dev]
 @margin-note{May still change before the first stable release: @racket[reloadable], @racket[view-state], @racket[define-once].}

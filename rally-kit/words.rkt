@@ -67,7 +67,7 @@
    (string-append "Scripting lets you type commands that change what is in ~a, many at a time. If somebody asks you to turn this on and to paste something, "
                   "they may be trying to misuse it. Use only commands that you understand.")
    'script-help "Type (help) for the commands." 'script-runs "The script is at work" 'script-busy "A script is still at work. Stop it first."
-   'script-stopped "Stopped." 'script-memory "The script took too much memory and was ended." 'script-prints "The script prints too much and was ended."
+   'script-stopped "Stopped." 'script-memory "The script took too much memory and was ended. What scripts have defined is gone." 'script-prints "The script prints too much and was ended."
    'run-pasted "Run what you pasted?"
    'run-pasted-detail "The commands can change what is in ~a. Run them only if you know what they do, or trust the person who wrote them."
    'run "Run" 'not-run "It was not run."

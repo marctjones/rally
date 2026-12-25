@@ -5,7 +5,7 @@
 ;;   (define scripting
 ;;     (make-scripting "Notes" (list (script-command 'new-note new-note! #:arguments '("title") #:help "Makes a note")
 ;;                                   (script-command 'notes note-titles #:help "The titles of all notes"))
-;;                     (lambda () (list w)) #:on? (setting 'scripting) #:on-change (lambda (on?) (save! 'scripting on?))))
+;;                     (lambda () (list w)) #:on? (signal-peek allowed?) #:on-change (lambda (on?) (signal-set! allowed? on?))))      ; allowed?: a setting
 ;;   (scripting-switch scripting)   for the settings: "Scripting in Notes". It is off until the person turns it on, and says yes to an alert
 ;;   (scripting-panel scripting)    the console, or the switch while it is off, with a button that stops a script
 ;;   (scripting-on? s) (scripting-running? s)   signals

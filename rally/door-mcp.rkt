@@ -8,7 +8,7 @@
 ;;                                                          NAME the only one there is. Read, act and wait: no pictures
 ;;
 ;; It loads nothing of Rally's drawing or windows. base/door-tools.rkt has the tools, base/mcp.rkt the protocol.
-(require racket/contract/base "private/base/door-tools.rkt" "private/base/mcp.rkt" (only-in "private/base/door-link.rkt" door-directory))
+(require (for-syntax racket/base setup/getinfo) racket/contract/base "private/base/door-tools.rkt" "private/base/mcp.rkt" (only-in "private/base/door-link.rkt" door-directory))
 (provide
  (contract-out
   [serve-door (->* () ((or/c #f string?) #:directory path-string? #:in input-port? #:out output-port?) void?)]
@@ -19,10 +19,15 @@
 (define (serve-program file #:arguments [arguments '()] #:in [in (current-input-port)] #:out [out (current-output-port)])
   (serve (developed-program file #:arguments arguments) in out))
 
+;; As info.rkt has it, read when this is compiled
+(define-syntax (rally-version stx)
+  (define here (let-values ([(folder _name _dir?) (split-path (syntax-source stx))]) folder))
+  (datum->syntax stx ((get-info/full (build-path here 'up)) 'version)))
+
 (define (serve s in out)
   (dynamic-wind
    void
-   (lambda () (serve-mcp (door-tools s) #:name "rally" #:version "0.22" #:instructions (source-instructions s) #:in in #:out out))
+   (lambda () (serve-mcp (door-tools s) #:name "rally" #:version (rally-version) #:instructions (source-instructions s) #:in in #:out out))
    (lambda () (source-close! s))))
 
 (module+ main
