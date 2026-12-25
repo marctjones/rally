@@ -60,14 +60,11 @@
   (unless (work-started w)
     (void (current-drawing-backend))     ; raises, with the reason, where nothing can be drawn
     ((backend-start! b))
-    ;; a signal written from another thread (signal-post!) is set here, on the host's thread. Of several hosts, as tests have
-    ;; them, each is woken, since any may be the one whose loop is waited for
-    (define wake (posted-signals-wake b))
-    (set-work-started! w wake)
+    (set-work-started! w #t)
     (signal-set! (look-signal b) ((backend-appearance b)))
-    (set-signal-wake! (lambda () (for ([w (in-list (all-works))]) (define wake (work-started w)) (when wake (wake)))))
-    ;; and one posted before there was a loop to wake asks for its look now (rally #473)
-    (when (sync/timeout 0 signals-posted-evt) (wake))
+    ;; a signal written from another thread (signal-post!) is set by this loop, which one posted before now has to wake too (rally #473)
+    (set-signal-wake! wake-for-posted!)
+    (wake-for-posted!)
     ;; what elements copy and paste is the system's clipboard; without one it stays the program's own
     (when (backend-service b clipboard?) (set-system-clipboard! (native-clipboard b)))))
 

@@ -38,17 +38,21 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.21"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.19.
 
-What was run, before the commit that only sets the version and writes this down:
+What was run on the tagged commit:
 
-- On GitHub, **macOS** (Apple silicon): the test suite, the tests inside the sources, `rally/platform`'s, the native library's own, a bundled application with its disk image, and pictures of the demos.
-- On GitHub, **Linux** and **Windows** (x86_64): the same without the bundled application on Linux, with the checks in real windows, and on Windows with an application's installer.
-- On a Mac, without windows: the budgets for starting and for controls, and the test suite, in which one test of the door failed, for a fault older than this version.
+- On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s, the native libraries' own, and pictures of the
+  demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
+- **Installing** into an empty folder and updating from 0.20, on Linux.
+
+And before 0.19's last correction was taken in:
+
+- On a Mac, without windows: the budgets for starting and for controls, and the test suite, in which one test failed, for the fault that was then corrected (#511).
 - Where pages start, kept from edit to edit, against laying the whole text out afresh, on random texts and edits, on Linux.
 
 Speed was measured on a cloud machine with Linux only, which is a rough measure: in a text of 100,000 words, 384 pages of A4, a key and its frame took about 4 ms in the text view alone, and 3.3 to 3.7 without
 pages (medians).
 
-Not run when this was written: installing from the published packages, and typing speed on a Mac or on Windows. Not tried: pages by a person, on paper from a printer or with a screen reader, and all that 0.12 lists as not tried.
+Not tried: typing speed on a Mac or on Windows; pages by a person, on paper from a printer or with a screen reader; and all that 0.12 lists as not tried.
 
 ## 0.20, beta (25 December 2026)
 
@@ -68,17 +72,20 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.20"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.19.
 
-What was run, before the commit that only sets the version and writes this down:
+What was run on the tagged commit:
 
-- On GitHub, **macOS** (Apple silicon): the test suite, the tests inside the sources, `rally/platform`'s, the native library's own, a bundled application with its disk image, and pictures of the demos.
-- On GitHub, **Linux** and **Windows** (x86_64): the same without the bundled application on Linux, with the checks in real windows, and on Windows with an application's installer. One test
-  changed after that, the key that it presses on a Mac.
-- On a Mac, without windows: the test suite, but for that one test, which was corrected and passed there; the budgets for starting and for controls.
+- On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s, the native libraries' own, and pictures of the
+  demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
+- **Installing** into an empty folder and updating from 0.19, on Linux.
+
+And before 0.19's last correction was taken in:
+
+- On a Mac, without windows: the test suite, and the budgets for starting and for controls.
 - The heights that the scroll bar goes by, against laying the whole text out afresh: 4,000 texts with 14 random edits each, on Linux.
 
 Speed was measured on a cloud machine with Linux only, which is a rough measure: in a text of 100,000 words a key and its frame took 15.5 ms where 0.19 took 18.1, and in 60,000 lines 31.7 where it took 31.1 (medians).
 
-Not run when this was written: installing from the published packages, and typing speed on a Mac or on Windows. Not tried: the scroll bar by a person, with a mouse or a trackpad, and all that 0.12 lists as not tried.
+Not tried: typing speed on a Mac or on Windows; the scroll bar by a person, with a mouse or a trackpad; and all that 0.12 lists as not tried.
 
 ## 0.19, beta (25 December 2026)
 
@@ -96,6 +103,8 @@ A sandbox for work on files from strangers, and a security review of what Rally 
   bitmap from another program on Windows, and a line of more letters than Skia counts, now in the library as well. What could reach the wrong place: `open-url` with a `file:` address of
   another computer on Windows, a trash folder on a shared disk that someone else had made, and on Linux a printed document that others on the computer could read while it printed.
   Libraries are loaded only from where they were installed.
+- **What another thread gives the interface is no longer lost on ARM processors**, as in Macs with Apple silicon (#511). What `signal-post!` set could stay unseen until something else happened in the
+  program, and a `call-now` could wait for ever. Every earlier version has this fault.
 - On macOS a closed window gives its memory back (#440).
 - Stopping `watch-folder` on Windows no longer waits for ever when a change comes at that moment, and a name that Racket cannot read no longer ends the watching (#440).
 - Pictures that are no longer used are given back sooner: the collector is told how much memory each takes (#465).
@@ -107,14 +116,10 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 
 What was run on the tagged commit:
 
-- On GitHub, **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s with the sandbox, the native libraries' own, and pictures of the demos; the checks in real
-  windows; a bundled application with its installer.
+- On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s with the sandbox, the native libraries' own, and pictures
+  of the demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
 - The published **native libraries**, loaded on macOS, Linux and Windows on both kinds of processor, with the sandbox's tests on each.
 - **Installing** into an empty folder and updating from 0.18, on Linux.
-
-And before its last change, which is to a page of the gallery and to one test:
-
-- On GitHub, **macOS** (Apple silicon) and **Linux**: the same, on macOS with a bundled application and its disk image.
 
 Not tried: a worker taken over by a real attack; the sandbox on a Linux with a kernel other than the test machines', on Windows on ARM beyond the libraries' own check, and in
 a bundled application on macOS and Windows; and all that 0.12 lists as not tried. The security review was made by Claude, not by a person or an outside firm.
