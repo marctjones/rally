@@ -33,7 +33,7 @@ but a public name changes only to fix a real problem, with a line in `docs/MIGRA
 - When it compiles, merge into `develop` and push at once, and say that it wasn't tested.
 - Tests run only when Marc asks for them in words, or as part of a merge to `main` or a release on his word.
 - The exception is a quick run: the test files that a change touches, on GitHub's macOS, Linux and Windows, while the change is being made
-  (`.github/workflows/test.yml` says how to start one; Marc, 2026-12-25).
+  (Marc, 2026-12-25). `docs/RELEASING.md` says how to start one, and how a release is tested.
 - Tests never open a window on Marc's Mac. Never set `RALLY_ON_SCREEN` or `RALLY_HIDDEN`, unless he asks.
 - Don't build or test while an Excise performance test is running.
 

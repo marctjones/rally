@@ -1262,8 +1262,8 @@ network and one process. The interface has no switches to loosen that, and no st
 - Everything runs headless; CI and agents never need a window. `raco test rally-tests` (Linux: `xvfb-run -a raco test
   tests`). The full suite runs on the owner's laptop against `develop`, or on GitHub's machines.
   GitHub's build service is used for two things only (Marc, 2026-12-23): release builds, and tests on macOS, Linux and
-  Windows when Marc asks for them, real windows and all, since nobody sits at those screens. A tag `try-all-N` starts them, and
-  `try-macos-N`, `try-linux-N` and `try-windows-N` one system (`.github/workflows/test.yml`, `windows.yml`). Since 2026-12-24 also
+  Windows when Marc asks for them, real windows and all, since nobody sits at those screens. How to start them, and chosen test files while a change
+  is made (Marc, 2026-12-25), is in `docs/RELEASING.md`. Since 2026-12-24 also
   for measuring how fast typing is, when Marc asks for it: `bench-all-N`, `bench-linux-N` and `bench-windows-N` (`bench.yml`).
 - Pixels are asserted with probes and contrast checks, never golden images. `rally-tests/rally-states-differ-test.rkt` draws a control in two
   states and fails when the two look too alike; no picture is kept (Marc, 2026-12-23). Structure is asserted on layout, the

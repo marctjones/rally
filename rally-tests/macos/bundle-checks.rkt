@@ -57,7 +57,8 @@
 (test-case "the disk image holds the application and the way to Applications"
   (define volume (build-path test-temp-dir "volume"))
   (make-directory* volume)
-  (check-true (tool "/usr/bin/hdiutil" "attach" "-quiet" "-nobrowse" "-readonly" "-mountpoint" (path->string volume)
+  ;; not -quiet: it has failed on GitHub's machines now and then, and only its message says why
+  (check-true (tool "/usr/bin/hdiutil" "attach" "-nobrowse" "-readonly" "-mountpoint" (path->string volume)
                     (path->string (build-path dist "Notepad-0.1.dmg"))))
   (dynamic-wind
    void

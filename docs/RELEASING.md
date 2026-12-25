@@ -1,0 +1,62 @@
+# Testing and releasing Rally
+
+The aim is that a full round on GitHub finds nothing: each kind of failure has a cheaper place to show.
+
+## While a change is made: a quick run
+
+As soon as a change is written, its test files run on macOS, Linux and Windows, from any machine and without a tag. Push the branch, then
+
+```
+gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=BRANCH \
+  -f 'inputs[system]=all' -f 'inputs[tests]=rally-tests/rally-keys-test.rkt rally/platform/tests/*.rkt'
+```
+
+- `system` is `all`, `macos`, `linux` or `windows`. `tests` are paths and patterns with spaces between them; the source files with tests
+  inside them count too. A name that matches nothing is an error.
+- Name every file in one run: a newer quick run of the same branch and system stops the one before it.
+- Above all for what differs between systems: windows, keys, fonts and text widths, files, processes, the sandbox.
+
+## Before a release: the whole Linux suite
+
+The suite, the sources' own tests and the manual's test run on a cloud machine first, on the commit that is to be released. A full round does
+not start before they pass. Of the eleven rounds that failed on 24 and 25
+December 2026, four failed on every system, so Linux alone would have shown it.
+
+Releases that are ready at the same time go out as one, with one round: the highest version, whose section in `CHANGELOG.md` names what each
+of them brought.
+
+## One full round, on the release's commit
+
+1. Everything is in it: version numbers, `CHANGELOG.md`, `README.md`, the native set's number and addresses.
+2. Start it, and write down the commit. The commit that is tagged is the one that the round ran on.
+   ```
+   gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=BRANCH -f 'inputs[system]=all'
+   ```
+   A tag `try-all-N` does the same. A newer round of the same branch stops the older one; other branches go on beside it.
+3. If the native libraries are new, start their trial at the same time:
+   `gh api -X POST repos/marctjones/rally/actions/workflows/libraries.yml/dispatches -f ref=BRANCH`.
+
+When something fails:
+
+- Find the cause first. What failed once and passes the next time is a fault too, in Rally or in the test.
+- A fault of GitHub's machine: run only the failed jobs again (`gh api -X POST repos/marctjones/rally/actions/runs/RUN/rerun-failed-jobs`).
+- A fix that changes only tests or one system's code: a quick run of those tests, then a round with `inputs[system]` for that system alone.
+- A fix in code that all systems share: the Linux suite, then a full round.
+
+## Publishing
+
+1. New native libraries: push the tag `rally-native-VERSION` on the release's commit. It publishes the packages that the trial built and
+   tested, if nothing they are made from has changed since, and builds them only if there is no such trial. This cannot be undone.
+2. Install the release's commit into an empty `PLTADDONDIR`, and update from the last release, on Linux and on the Mac. Only this shows an
+   install that is broken.
+3. Push the tag `vVERSION` (annotated) on the commit that passed. It publishes the manual. Then `develop` and `main` go to that commit.
+4. Fill the caches that every new branch starts from, by a quick run on `main`:
+   ```
+   gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=main \
+     -f 'inputs[system]=all' -f 'inputs[tests]=rally-tests/rally-keys-test.rkt'
+   ```
+
+## Tests that do not depend on the machine's speed
+
+A machine of GitHub's may stand still for a second. A test that needs something to happen waits for that thing, 30 seconds at most, and does
+not look after a fixed time. A test's own clock is better than the computer's.
