@@ -79,6 +79,7 @@
   [view-paste (-> view-context? text/c transaction?)]
   [view-drop (->* (view-context? text/c position/c) (#:moved (or/c #f (cons/c position/c position/c))) transaction?)]
   [view-scroll (-> text-view-state? text-flow? real? (>=/c 0) text-view-state?)]
+  [view-scroll-to-row (-> text-view-state? text-flow? flow-row? (>=/c 0) (>=/c 0) text-view-state?)]
   [view-rows (-> text-flow? (or/c #f (>/c 0)) (>/c 0))]
   [view-scroll-fraction (-> text-view-state? text-flow? (or/c #f (>/c 0)) (>/c 0) (real-in 0 1))]
   [view-scroll-to-fraction (-> text-view-state? text-flow? (real-in 0 1) (or/c #f (>/c 0)) (>/c 0) (>=/c 0) text-view-state?)]
@@ -245,14 +246,17 @@
             [(flow-row-after f q) => (lambda (n) (loop n (+ below (flow-row-height q))))]
             [else (back f r (+ off below (flow-row-height q)))])))
   (at-top s f r* off*))
+;; s scrolled so that the view starts off px below r's top, or as near that as the text's end allows.
+(define (view-scroll-to-row s f r off h) (view-scroll (at-top s f r off) f 0 h))
 ;; The row off px down from r's top, looking back when off is negative; the text's start when there is none.
 (define (back f r off)
   (cond [(>= off 0) (values r off)]
         [(flow-row-before f r) => (lambda (b) (back f b (+ off (flow-row-height b))))]
         [else (values r 0)]))
 
-;; Where the view is in the whole text, for a scroll bar. The height of text not laid out is not known, so rows are
-;; reckoned: one for each line, and one more for each row-length characters (#f: rows do not wrap).
+;; Where the view is in the whole text, for a program that draws a scroll bar and has nothing but a flow. The height of text not laid out
+;; is not known, so rows are reckoned: one for each line, and one more for each row-length characters (#f: rows do not wrap). The text
+;; view's own bar goes by the heights themselves (flow-heights.rkt).
 (define (rows-to f pos row-length)
   (define t (text-flow-text f))
   (+ (sub1 (rope-offset->line t pos)) (if row-length (/ pos row-length) 0)))

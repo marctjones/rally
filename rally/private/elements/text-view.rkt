@@ -82,7 +82,7 @@
 (require racket/contract/base racket/list racket/math racket/string
          "../tree/signal.rkt" "../tree/invoker.rkt" "../mechanisms/item-source.rkt" "list-view.rkt"
          "../drawing/color.rkt" "../base/geom.rkt" "../drawing/gfx.rkt" "../drawing/look.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt" "../tree/semantics.rkt" "../mechanisms/accessibility.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" (only-in "../tree/keys.rkt" default-text-keymap) (only-in "../mechanisms/edit-menu.rkt" edit-menu edit-commands) (only-in "../tree/action.rkt" action) (only-in "../mechanisms/menu-bar.rkt" menu-separator) "../base/text-lib.rkt" (only-in "../base/rich-text.rkt" text-table-cell-from text-table-cell-to text-table-cell-row text-table-cell-column text-table-cell-row-span text-table-cell-column-span text-table-from text-table-rows text-table-column-count state-merged-cells styled-text->string) (only-in "../base/words.rkt" word)
-         "../mechanisms/text-flow.rkt" "../drawing/text-layout.rkt" "../tree/text-decoration.rkt" "../drawing/text-style.rkt" "../mechanisms/text-view-state.rkt"
+         "../mechanisms/text-flow.rkt" "../mechanisms/flow-heights.rkt" "../drawing/text-layout.rkt" "../tree/text-decoration.rkt" "../drawing/text-style.rkt" "../mechanisms/text-view-state.rkt"
          "../paint-kit/base.rkt" "../runtime/behavior.rkt" "../paint-kit/scroll-bar.rkt" "paste.rkt" "text-drag.rkt" "../tree/drag.rkt")
 (define position/c exact-nonnegative-integer?)
 (provide text-view text-view-type text-view-style-names
@@ -179,6 +179,7 @@
 (define (view-selecting s sel affinity)
   (struct-copy text-view-state (view-ranges s (selection-ranges sel) (selection-main-index sel) affinity) [preedit #f]))
 (define (moved! el c)
+  (heights-moved! el c)
   (put! el 'view (view-map (view el) c))
   (define g (ref el 'dragged))
   (when g
@@ -268,7 +269,8 @@
      (define state (if p (view-composing (view-map s c) (+ from (min (preedit-start p) (string-length (preedit-text p))))) s))
      (put! el 'flow (cons key (cons f (and p state))))
      (values f (and p state))]))
-(define (same? a b) (or (eq? a b) (and (or (pair? a) (number? a)) (equal? a b))))
+;; A width may come as 300 from one side and as 300.0 from the other.
+(define (same? a b) (or (eq? a b) (if (and (number? a) (number? b)) (= a b) (and (pair? a) (equal? a b)))))
 (define (flow-of el) (let-values ([(f _s) (shown el)]) f))
 
 ;; ---- changing what is shown -------------------------------------------------------------------------
@@ -606,7 +608,7 @@
     (drag-on! el x (max 0 (min y (sub1 h))))
     (put! el 'holding? #t)
     (element-wake! el hold-step (lambda (now) (hold! el now)) #:from now)))
-(define (let-go! el) (for ([k '(drag held holding? pressed-on)]) (put! el k #f)) (scroll-bar-release! el) (element-wake! el 0 #f))
+(define (let-go! el) (for ([k '(drag held holding? pressed-on)]) (put! el k #f)) (scroll-bar-release! el) (measure-later! el))
 
 ;; ---- dragging text ----------------------------------------------------------------------------------
 ;; 'pressed-on, in the element's data: the button went down on the selection, and has not moved yet nor been let go.
@@ -684,39 +686,87 @@
 
 ;; ---- the scroll bar -------------------------------------------------------------------------------
 
-;; (values row-length visible): what the scroll bar reckons with, characters in a row or #f, and rows in the view.
-(define (reckoning el)
-  (define-values (_x w) (text-column el))
-  (define-values (_w line) (text-size "0" (font el)))
-  (values (and (property el 'wrap?) (max 1 (/ w (digit el)))) (/ (view-height el) (* line (property el 'line-spacing)))))
+;; How high all of the text is (flow-heights.rkt). They go from flow to flow with what an edit left alone, so they are known soon after a
+;; text opens, and stay so. 'heights, in the element's data: a heights; edits: what led from the text of its flow to the document, or #f
+;; where that is not known, as after an input method's composition.
+(struct heights (of-flow [edits #:mutable]))
+(define (heights-of el f)
+  (define held (ref el 'heights))
+  (cond
+    [(and held (eq? (flow-heights-flow (heights-of-flow held)) f)) (heights-of-flow held)]
+    [else
+     (define t (editor-state-text (text-view-document el)))
+     (define here? (eq? t (text-flow-text f)))   ; not so while an input method composes
+     (define h (cond [(not held) (make-flow-heights f)]
+                     [(and here? (heights-edits held)) => (lambda (c) (flow-heights-next (heights-of-flow held) f c))]
+                     [else (flow-heights-next (heights-of-flow held) f)]))
+     (put! el 'heights (heights h (and here? (changes-empty (rope-length t)))))
+     h]))
+(define (heights-moved! el c)
+  (define held (ref el 'heights))
+  (when (and held (heights-edits held)) (set-heights-edits! held (changes-compose (heights-edits held) c))))
+
+;; What was not laid out yet is measured a little at a time once nothing has changed for a while, so that the scroll bar comes to say
+;; what is so. Not in a text so long that this takes a computer many seconds: its bar goes on by what was measured, and a guess for the rest.
+(define measure-delay 300)     ; ms after the last layout
+(define measure-pause 12)      ; between two slices, for what the person does meanwhile
+(define measure-slice 4)
+(define measured-most 1000000) ; characters
+(define (measure-later! el [wait measure-delay] [from (current-inexact-milliseconds)])
+  (unless (or (ref el 'drag) (scroll-bar-held? el))   ; those have the element's one call to come; let-go! asks again
+    (define f (flow-of el))
+    (if (and (<= (rope-length (text-flow-text f)) measured-most) (bar-shown? el f (rows-in-view el f)) (not (heights-known? (heights-of el f))))
+        (element-wake! el wait (lambda (now) (measure-some! el now)) #:from from)
+        (element-wake! el 0 #f))))
+(define (measure-some! el now)
+  (define before (bar-place el))
+  (define end (+ (current-inexact-milliseconds) measure-slice))
+  (heights-measure! (heights-of el (flow-of el)) (lambda () (>= (current-inexact-milliseconds) end)))
+  (define after (bar-place el))
+  (unless (equal? (whole-pixels before) (whole-pixels after)) (invalidate! el '(paint)))
+  (measure-later! el measure-pause now))
+(define (whole-pixels place) (and place (cons (exact-round (car place)) (exact-round (cdr place)))))
 ;; Whether some of the text is above what the view shows, and whether some is below it.
 (define (above-and-below el f rows)
   (define s (view el))
   (values (or (> (text-view-state-top s) 0) (> (text-view-state-offset s) 0))
           (and (pair? rows)
                (or (flow-row-after f (car (last rows)))
-                   (> (+ (cdr (last rows)) (flow-row-height (car (last rows)))) (add1 (rect-h (element-bounds el)))))
+                   (> (+ (cdr (last rows)) (flow-row-height (car (last rows)))) (add1 (full-height el))))
                #t)))
-;; The thumb's top and height, or #f when all of the text is in view.
-(define (bar-place el [f (flow-of el)] [rows (rows-in-view el f)])
-  (define h (rect-h (element-bounds el)))
+;; Whether there is a bar: not when all of the text is in view.
+(define (bar-shown? el f rows)
   (define-values (above? below?) (above-and-below el f rows))
-  (define s (view el))
+  (and (> (full-height el) 30) (or above? below?)))
+;; The thumb's top and height, or #f when there is no bar.
+(define (bar-place el [f (flow-of el)] [rows (rows-in-view el f)])
   (cond
-    [(and (> h 30) (or above? below?))
-     (define-values (row-length visible) (reckoning el))
-     (define total (max visible (view-rows f row-length)))
-     (scroll-thumb h visible total
+    [(bar-shown? el f rows)
+     (define-values (above? below?) (above-and-below el f rows))
+     (define hs (heights-of el f))
+     (for ([r+y (in-list rows)]) (heights-note! hs (car r+y)))
+     (define visible (view-height el))
+     (define total (max visible (heights-total hs)))
+     (define s (view el))
+     (scroll-thumb (full-height el) visible total
                    (cond [(scroll-bar-dragged el)]   ; while it is dragged, where the pointer has it
-                         [(not below?) 1] [(not above?) 0] [else (view-scroll-fraction s f row-length visible)]))]
+                         [(not below?) 1]
+                         [(not above?) 0]
+                         [else (/ (+ (heights-row-top hs (flow-top-row f (text-view-state-top s))) (text-view-state-offset s)) (max 1 (- total visible)))]))]
     [else #f]))
 ;; The view's bar, for paint-kit/scroll-bar.rkt, which drags the thumb and pages while a press is held.
 (define (bar-of el)
-  (scroll-bar 'vertical (lambda () (rect-h (element-bounds el)))
+  (scroll-bar 'vertical (lambda () (full-height el))
               (lambda () (bar-place el))
               (lambda (fraction)
-                (define-values (row-length visible) (reckoning el))
-                (set-view! el #:reveal? #f (view-scroll-to-fraction (text-view-state-of el) (flow-of el) fraction row-length visible (view-height el))))
+                (define f (flow-of el))
+                (define hs (heights-of el f))
+                (define h (view-height el))
+                (define-values (r off)
+                  (if (>= fraction 1)
+                      (values (flow-row-at f (rope-length (text-flow-text f))) 0)
+                      (heights-row-at hs (* fraction (max 0 (- (heights-total hs) h))))))
+                (set-view! el #:reveal? #f (view-scroll-to-row (text-view-state-of el) f r off h)))
               (lambda (way)
                 (define page (* way (max wheel-step (- (view-height el) (* 2 wheel-step)))))
                 (set-view! el #:reveal? #f (view-scroll (text-view-state-of el) (flow-of el) page (view-height el))))))
@@ -908,7 +958,7 @@
   (size 200 (if lines (+ (* 2 pad) (* lines (ceiling (* line (property el 'line-spacing))))) 100)))
 (define (lay-out el c)
   (define s (constraints-clamp c (natural-size el)))
-  (dynamic-wind (lambda () (put! el 'laying s)) (lambda () (settle-scroll! el) (settle-zoom! el) (lay-inlines! el)) (lambda () (put! el 'laying #f)))
+  (dynamic-wind (lambda () (put! el 'laying s)) (lambda () (settle-scroll! el) (settle-zoom! el) (lay-inlines! el) (measure-later! el)) (lambda () (put! el 'laying #f)))
   s)
 
 ;; ---- painting -------------------------------------------------------------------------------------

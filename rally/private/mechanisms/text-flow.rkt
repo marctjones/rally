@@ -1137,7 +1137,7 @@
   (struct-copy text-flow f [cache own] [pieces (make-hasheqv)] [ranges (make-hash)] [line (box #f)] [tables (box '())]))
 (define (flow-measures-as? f g)
   (and (eq? (text-flow-theme f) (text-flow-theme g)) (equal? (text-flow-font f) (text-flow-font g))
-       (equal? (text-flow-width f) (text-flow-width g)) (= (text-flow-spacing f) (text-flow-spacing g))))
+       (let ([a (text-flow-width f)] [b (text-flow-width g)]) (if (and a b) (= a b) (eq? a b))) (= (text-flow-spacing f) (text-flow-spacing g))))
 (define (flow-guess f lines characters)
   (define line (layout-line-height (text-flow-base f)))
   (define across (and (text-flow-width f) (/ (text-flow-width f) (max 1 (text-layout-width (lay-plain f "0" #f))))))

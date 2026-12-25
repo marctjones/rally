@@ -42,7 +42,8 @@
 (define (text-of h) (text-flow-text (flow-heights-flow h)))
 ;; The text's end counts as a character, so that the last block has one when its line is empty.
 (define (places-in f) (add1 (rope-length (text-flow-text f))))
-(define (make-flow-heights f) (flow-heights f (index-of-gap (places-in f)) 0 '()))
+;; A text of a few paragraphs is measured as soon as a height is asked for (settle!).
+(define (make-flow-heights f) (flow-heights f (index-of-gap (places-in f)) 0 '(0)))
 
 ;; ---- measuring --------------------------------------------------------------------------------------
 
@@ -77,7 +78,9 @@
                (= (measured-height p) (measured-height m)) (= (measured-rows p) (measured-rows m)))
     (set-flow-heights-index! h (index-splice (flow-heights-index h) start (flow-block-end b) (list m)))))
 
-(define (heights-known? h) (not (index-first-unsure (flow-heights-index h) 0 (flow-heights-age h))))
+(define (heights-known? h)
+  (settle! h)
+  (not (index-first-unsure (flow-heights-index h) 0 (flow-heights-age h))))
 (define (heights-measure! h enough?)
   ;; by a flow of its own, so that what is laid out here only to be measured is not kept
   (define f (flow-afresh (flow-heights-flow h)))

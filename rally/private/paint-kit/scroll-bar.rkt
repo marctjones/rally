@@ -21,6 +21,7 @@
 ;;   (scroll-bar-move! el bar at)     the pointer moved while pressed; -> whether this bar is what is held
 ;;   (scroll-bar-release! el)         let go; -> whether a thumb was held
 ;;   (scroll-bar-dragged el [axis])   while that bar's thumb is held, the fraction the pointer has it at, else #f
+;;   (scroll-bar-held? el)            whether a press on one of its bars is held, on the thumb or beside it
 ;;
 ;; What is held is kept in the element's data. Paging while held uses element-services.rkt's element-wake!, of which an
 ;; element has one: an element that wakes itself for something else does not do both at once.
@@ -34,6 +35,7 @@
   [scroll-bar-move! (-> element? scroll-bar? real? boolean?)]
   [scroll-bar-release! (-> element? boolean?)]
   [scroll-bar-dragged (->* (element?) ((or/c 'vertical 'horizontal)) (or/c #f real?))]
+  [scroll-bar-held? (-> element? boolean?)]
   [scroll-bar-reach (and/c real? positive?)]
   [scroll-hold-delay (and/c real? positive?)]
   [scroll-hold-step (and/c real? positive?)]))
@@ -66,6 +68,8 @@
 (define (scroll-bar-dragged el [axis 'vertical])
   (define h (held el))
   (and (on-thumb? h) (eq? (on-thumb-axis h) axis) (on-thumb-fraction h)))
+
+(define (scroll-bar-held? el) (and (held el) #t))
 
 (define (scroll-bar-press! el bar y)
   (claim-press! el)

@@ -19,6 +19,11 @@
 (define word-mod (if (eq? (shortcut-mod) 'meta) 'alt 'control))
 (define (text-send! hl type s [start 0] [n 0]) (root-text-input! (headless-root hl) type s #:start start #:length n))
 (define lines (string-join (for/list ([i 200]) (format "line ~a" i)) "\n"))
+;; Time goes by until nothing is due: a long text is measured then (#467).
+(define (rest! hl)
+  (define r (headless-root hl))
+  (for ([_ 5000] #:break (not (root-next-deadline r))) (root-tick! r (root-next-deadline r)) (headless-frame! hl))
+  (check-false (root-next-deadline r) "it rests"))
 
 (test-case "typing, new lines, deleting, undo"
   (define heard '())
@@ -344,7 +349,8 @@
   (pointer! hl 'pointer-move 60 300) (pointer! hl 'pointer-up 60 300)
   (define done (selection el))
   (headless-tick! hl 99000) (check-equal? (selection el) done)
-  (check-false (root-next-deadline (headless-root hl))))
+  (rest! hl)
+  (check-equal? (selection el) done))
 
 (test-case "a selection held past the right edge of a text that does not wrap goes on sideways"
   (define el (text-view (text-document (make-string 500 #\a)) #:wrap? #f))
@@ -527,6 +533,7 @@
   (define hl2 (show again))
   (check-equal? (top-of again) (car told))
   (check-equal? second-told '() "what was given is not told of")
+  (rest! hl) (rest! hl2)
   (check-true (equal? (window-bytes hl) (window-bytes hl2)) "both windows show the same")
   (headless-key! hl2 'right)
   (check-equal? (top-of again) 0 "a key brings the caret in sight")
