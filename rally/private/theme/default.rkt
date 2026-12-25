@@ -74,7 +74,7 @@
                   [#:class accent #:states (disabled) background 'text-disabled border 'text-disabled foreground 'on-accent])
    'checkbox
    (element-style #:for checkbox
-                  [foreground 'text]
+                  [foreground 'text radius 'radius-md]   ; it has no box: the corners are its focus ring's
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part box background 'control border 'stroke-strong foreground 'on-accent
                    radius 'radius-sm control-height 'mark-size]
@@ -87,7 +87,7 @@
                   [#:part box #:states (checked disabled) background 'text-disabled border 'text-disabled])
    'switch
    (element-style #:for switch
-                  [foreground 'text]
+                  [foreground 'text radius 'radius-md]   ; it has no box: the corners are its focus ring's
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part box background 'control border 'stroke-strong foreground 'stroke-strong control-height 'mark-size transition (transition 'motion-fast)]
                   [#:part box #:states (hover) background 'control-hover]
@@ -99,7 +99,7 @@
                   [#:part box #:states (checked disabled) background 'text-disabled border 'text-disabled foreground 'on-accent])
    'radio-button
    (element-style #:for radio-button
-                  [foreground 'text]
+                  [foreground 'text radius 'radius-md]   ; it has no box: the corners are its focus ring's
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part box background 'control border 'stroke-strong foreground 'on-accent control-height 'mark-size]
                   [#:part box #:states (hover) background 'control-hover]

@@ -175,7 +175,7 @@
           #:leaf? (lambda (e)          ; not known until it has been read
                     (define p (place-of (entry-path e)))
                     (and (not (memq (signal-peek (place-state p)) '(idle arriving))) (zero? (items-count (place-folders p)))))
-          #:name "Folders" #:expanded open #:selected here
+          #:style-class 'plain #:name "Folders" #:expanded open #:selected here
           #:on-select (lambda (e) (go! (entry-path e)))
           #:on-expand (lambda (e open?)
                         (define p (entry-path e))

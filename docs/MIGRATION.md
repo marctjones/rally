@@ -1,3 +1,17 @@
+# From 0.26 to 0.27
+
+No public name went. What looks or measures differently, and what to look at:
+
+- A list and a tree have the ground `surface` and a thin border (#438). One in a panel that has an edge or a ground of its own, such as a side bar, takes `#:style-class 'plain`. A theme that gives `list-view` rules of its own
+  with `background` and `border` changes nothing.
+- On macOS, in the density `'normal`, `'control-height` and `'row-height` are 28 and `'mark-size` 16; they were 32 and 20 (#437). Compact and touch are as they were.
+- The metric `'list-row-pad` is gone: nothing read it. `'list-marker` is 3, which is how thick the mark was drawn all along; it said 2 (#471).
+- The height of rows in lists, grids, menus, tabs and docks is the metric `'row-height` and no longer `'control-height` (#471). A theme that sets `'control-height` to make its rows higher too sets both.
+- A painter of your own that drew a ring with the numbers 2 and 1 reads the metrics `'focus-width` and `'focus-gap`, or gives the look that it has to `draw-focus-ring!`, which has them.
+- A theme from `make-theme` with rules that name the color role `'surface-hover` or `'typing-ring` need not have them: they are its `'subtle-hover` and its accent (#437, #438).
+- The accessibility action `'toggle-selected` is new (#299). In a list where many rows can be chosen, each row offers it, so a test that counts a row's actions has to know.
+- `make-backend`, for a host of your own, takes what the system has by keyword, and what it has not is left out (#471).
+
 # From 0.25 to 0.26
 
 No public name changed. Three things to look at:

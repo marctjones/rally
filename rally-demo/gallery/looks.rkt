@@ -12,8 +12,14 @@
 
 ;; made once each: a theme is a value
 (define made (make-hash))
-(define (theme-of scheme density accent)
-  (hash-ref! made (list scheme density accent) (lambda () (fluent-theme #:scheme scheme #:density density #:accent accent))))
+;; each system's own touches: its focus ring, corners and selected rows, and its sizes in "Normal"
+(define systems '((#f . "This system") (macos . "macOS") (windows . "Windows") (linux . "Linux")))
+(define (theme-of scheme density accent [os #f])
+  (hash-ref! made (list scheme density accent os)
+             (lambda ()
+               (if os
+                   (fluent-theme #:scheme scheme #:density density #:accent accent #:os os)
+                   (fluent-theme #:scheme scheme #:density density #:accent accent)))))
 
 ;; One of each control in a theme of its own, whatever the window's.
 (define (sample scheme title theme)
@@ -22,20 +28,21 @@
           (text title #:style-class 'subtitle)
           (text "Quieter text" #:style-class 'secondary)
           (row #:gap 4 (button "Button") (button "Main" #:style-class 'accent))
-          (row #:gap 4 (button "Disabled" #:enabled? #f) (icon-button 'save #:name "Save"))
+          (row #:gap 4 (button "Off" #:enabled? #f) (button "Main, off" #:enabled? #f #:style-class 'accent) (icon-button 'save #:name "Save"))
           (checkbox "Checked" #:checked? #t)
           (choice '("Choice" "Another") #:name (string-append "Choice, " title))
           (text-field "Some text" #:name (string-append "Field, " title))
           (list-view #:grow 1 #:name (string-append "List, " title) #:source (list-source '("One" "Two, chosen" "Three")) #:selected "Two, chosen")))
 
 (define (themes-view)
-  (define density (signal 0)) (define accent (signal 0))
+  (define density (signal 0)) (define accent (signal 0)) (define system (signal 0))
   (define (theme scheme)
-    (signal-map (lambda (d a) (theme-of scheme (list-ref densities d) (car (list-ref accents a)))) density accent #:equal? eq?))
+    (signal-map (lambda (d a s) (theme-of scheme (list-ref densities d) (car (list-ref accents a)) (car (list-ref systems s)))) density accent system #:equal? eq?))
   (column #:gap 8 #:grow 1
           (row #:gap 8 #:align 'center
                (text "Room") (choice '("Compact" "Normal" "Touch") #:key 'density #:name "Room" #:selection density #:on-change (lambda (i) (signal-set! density i)))
-               (text "Accent") (choice (map cdr accents) #:key 'accent #:name "Accent" #:selection accent #:on-change (lambda (i) (signal-set! accent i))))
+               (text "Accent") (choice (map cdr accents) #:key 'accent #:name "Accent" #:selection accent #:on-change (lambda (i) (signal-set! accent i)))
+               (text "System") (choice (map cdr systems) #:key 'system #:name "System" #:selection system #:on-change (lambda (i) (signal-set! system i))))
           (apply row #:gap 0 #:grow 1
                  (for/list ([s (in-list schemes)]) (sample (car s) (cdr s) (theme (car s)))))))
 
@@ -71,7 +78,15 @@
                   (define b (findf text-field? (element-descendants (part el 'light))))
                   (define before (rect-h (element-bounds b)))
                   (focus-on! hl c) (headless-key! hl 'down) (headless-key! hl 'down)
-                  (expect "taller" (> (rect-h (element-bounds b)) before) #t))))
+                  (expect "taller" (> (rect-h (element-bounds b)) before) #t)))
+         (check "macOS has its own focus ring, and smaller controls in the normal size"
+                (lambda (hl el)
+                  (define (shown) (define t (element-theme (part el 'light))) (list (theme-metric t 'focus-width) (theme-metric t 'focus-gap) (theme-metric t 'control-height)))
+                  (define (choose! key n) (focus-on! hl (part el key)) (for ([_ n]) (headless-key! hl 'down)))
+                  (choose! 'density 1) (choose! 'system 1)
+                  (expect "macOS" (shown) '(3 0 28))
+                  (choose! 'system 1)
+                  (expect "Windows" (shown) '(2 1 32)))))
         #:gaps (list (gap 24 "A side by side comparison with Avalonia"))))
 
 ;; ---- effects ----------------------------------------------------------------------------------------

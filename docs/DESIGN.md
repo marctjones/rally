@@ -397,12 +397,20 @@ the paler `selection` elsewhere; in any other list it is `selection` everywhere.
 Windows has two more (Marc, 2026-12-24): what is above the window (menus, lists in popups, dialogs) has corners of 8 (`radius-overlay`), twice a
 control's, and the focus ring is near black with a white line inside it, or the other way round in a dark scheme (`focus-ring`,
 `focus-ring-inner`), so that it shows on any ground. Elsewhere, in high contrast and in a theme that names neither, the ring is the accent's, in one
-line. The ring of a text and of a grid's active cell is the accent's on Windows too: it says where typing goes.
+line. The ring of a text and of a grid's active cell is the accent's on Windows too: it says where typing goes (`typing-ring`).
+macOS has two more (Marc, 2026-12-25, #437), measured on macOS 26 with `rally-tools/mac-controls.rkt`. Its focus ring is 3 wide and touches the box (`focus-width`, `focus-gap`). AppKit's is
+the accent at half its strength, about 2 to 1 on a light window; Marc chose as much of the accent as gives 3 to 1 on `window` and `surface`. And in the density
+`'normal` a control and a row are 28 high and a mark 16, as AppKit's large ones; compact is 24, between AppKit's regular push button (20) and its large one, and what a table's row is.
+
+**Sizes** (#471). What a painter measures with is a metric of the theme, read with `metric` from `paint-kit/base.rkt`, and no number in the painter. A row's height is `row-height`, apart from a control's, so that a system's
+control sizes do not change its rows. A theme built by hand has all of them from `default-metrics`.
 
 **What tells one thing from another** (#420). What is selected has a ground of its own, never the one that is under the pointer. A standard
 button has an outline that shows on the window; a quiet one has no box, and is in the accent, so that it is not taken for a label. A
 tab's mark is as wide as the tab, on a line (`strip-line`) that can be seen. A `list-view` with `#:row` draws a selected row on `selection-ground`, the part
 `selected-view`, because the elements in the row keep their own colours.
+A list and a tree stand on `surface` with a thin edge, so that one sees where they end (#438); the class `'plain` is for one that fills a panel. What is under the pointer there is `surface-hover`: in a dark scheme
+`subtle-hover`, a fill meant for the window, is nearly the surface's own colour. `rally-tests/rally-states-differ-test.rkt` draws two states of each control in every scheme on every system and holds them apart; no picture is stored.
 
 **Themes and element styles** (`theme.rkt`, `style.rkt`, `theme/`): a theme is an immutable value of colour
 roles, effects, fonts, a type ramp, metrics, axes (scheme, density, OS, reduced motion, primary modifier, dialog button
@@ -792,7 +800,7 @@ the window, and it goes with its last reader. A type whose semantics follow some
 `accessibility`. `rally-tests/rally-kept-tree-test.rkt` compares the kept tree with one made anew after each kind of change.
 
 **The words** (`base/accessibility-words.rkt`, #462). Roles, states and actions are three closed lists, and semantics are held to them. Each host has a table of what it makes of every
-word or why it passes it over (`host/cocoa/ax-words.rkt`, `host/native/accesskit-words.rkt`), and a test fails for a word that is in neither. Beside its role a node says
+word or why it passes it over (`host/cocoa/ax-words.rkt`, `host/native/accesskit-words.rkt`), and a test fails for a word that is in neither. These are the one role table (#471): what a role means is said once, and only its name in each system's terms twice. Beside its role a node says
 which control the program made (`control`): `define-control` stamps what it builds, so `tabs?` and the door ask that and not the style.
 
 The first reading walks every element of the window, so nothing is read for nobody (#399): a session that is attached with
@@ -827,6 +835,15 @@ open (#196): a submenu's row (the item source's `#:popup`), a button (`#:has-pop
 toolbar's menu button sets) and a menu bar's title. On Cocoa a button with it is an `AXMenuButton`, every proxy
 answers `isAccessibilityExpanded`, and `accessibilityPerformShowMenu` runs the node's `'show-menu`, `'expand` or
 press. AccessKit's side is `host/native/accesskit.rkt`'s to add.
+
+**What is chosen** (#299). A row offers `'select`, and in a list with `#:selection 'many` also `'toggle-selected`, which adds it to what is chosen or takes it away. AccessKit knows a selection only in a list box, so a list whose rows can be chosen
+is told as one. It has no action for either: it asks for a click, and `host/native/accesskit.rkt` remembers for each node which of its actions a click is. A row that can be chosen and is not says so (`selected` false), or its
+adapters offer to choose nothing. On Cocoa the rows' `accessibilitySelected` and the list's `accessibilitySelectedRows` can be set.
+
+**Tables on Cocoa** (#108). A grid and a list with columns answer AppKit's table questions (rows, columns, headings, a cell at a place, a cell's index range), and those for what is chosen; `isAccessibilitySelectorAllowed:` keeps
+them from every other element. A column has a proxy of its own, since the tree has none. The numbers are the whole table's, and the rows those in view.
+
+**Not told**: a heading's sort direction on Linux (#287). AT-SPI has the attribute `sort`, which AccessKit's adapter does not send; macOS and Windows are told.
 
 ## 8. Primitives and controls
 
@@ -1046,7 +1063,8 @@ Underneath, `host/native/driver.rkt` does everything that is the same on every O
 the window's scale, frame pacing, input routing, the accessibility session), over a backend from
 `host/native/backend.rkt`: a struct of procedures, one per OS, that only translates and queues. The OS calls a
 backend from its own loop, often in atomic mode; the driver's thread syncs on the backend's event and pumps it. Its
-fields are windows and the loop, and no more are added (#38). The driver is in `host/native/driver/`, a module for each part (#458), from what
+fields are windows and the loop, and no more are added (#38). `define-backend` builds it by keyword: what it `#:needs`, and what a system `#:may` have; what is left out is #f, and that is how the driver knows that the system has none (#471). Which system's conventions
+hold (its keys, its menu bar, its look) is `current-system` in `base/this-system.rkt`, a parameter, so that a test has another's. What an input method is composing is kept in one way, `host/native/composition.rkt`. The driver is in `host/native/driver/`, a module for each part (#458), from what
 waits for the interface thread (`work.rkt`) and the windows (`window.rkt`) up to the events (`dispatch.rkt`) and the loop
 (`loop.rkt`); `driver.rkt` lists them. What it keeps is kept for each backend and goes with it, as a test makes many.
 

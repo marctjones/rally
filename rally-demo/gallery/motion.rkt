@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's page of motion: the same controls twice, on the same signals, as designed and with reduced motion.
 (require racket/contract/base racket/list
-         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" (only-in "../../rally/test.rkt" fluent-theme headless-frame! headless-root light-theme make-headless root-close! root-focus!) "../../rally/draw.rkt")
+         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" (only-in "../../rally/test.rkt" element-theme fluent-theme headless-frame! headless-root light-theme make-headless root-close! root-focus!) "../../rally/draw.rkt")
 (provide (contract-out [motion-pages (listof page?)]))
 
 ;; Rally's buttons change at once. An application whose buttons fade says so in a rule.
@@ -23,7 +23,7 @@
   (define ((keep! to) v) (signal-set! to v))
   (define (name what) (string-append what ", " title))
   (column #:key key #:theme theme #:grow 1 #:gap 14 #:padding 14 #:align 'start
-          #:backdrop (lambda (el g w h) (fill-rect! g (theme-color (current-theme) 'window) 0 0 w h))
+          #:backdrop (lambda (el g w h) (fill-rect! g (theme-color (element-theme el) 'window) 0 0 w h))
           (text title #:style-class 'subtitle)
           (switch "A knob that slides" #:key (list key 'switch) #:checked? (state-on? s) #:on-change (keep! (state-on? s)))
           (slider #:key (list key 'slider) #:name (name "Done") #:width 220 #:value (state-done s) #:on-change (keep! (state-done s)))

@@ -112,7 +112,7 @@
   (define-values (s2 th2) (resolve-look light-theme 'button #f '(hover) 'accent))
   (check-equal? (hash-ref th2 'background) 'accent-hover)
   (define-values (s3 th3) (resolve-look light-theme 'button #f '(hover disabled) 'accent))
-  (check-equal? (hash-ref th3 'background) 'control-disabled "disabled comes last")
+  (check-equal? (hash-ref th3 'background) 'text-disabled "disabled comes last")
   (define-values (s4 th4) (resolve-look light-theme 'checkbox 'box '(checked) #f))
   (check-equal? (hash-ref th4 'background) 'accent)
   ;; memoised: the same state gives the same map

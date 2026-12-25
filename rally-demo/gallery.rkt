@@ -158,7 +158,7 @@
   (define on-page? (signal-map (lambda (id) (and (page-of g id) #t)) current))
   (row #:grow 1 #:direction (gallery-direction g)
        (column #:min-width 190 #:max-width 190 #:padding 6
-               (list-view #:key 'pages #:grow 1 #:name "Pages" #:selected current #:on-select (lambda (id) (gallery-show! g id))
+               (list-view #:key 'pages #:style-class 'plain #:grow 1 #:name "Pages" #:selected current #:on-select (lambda (id) (gallery-show! g id))
                           #:source (list-source (cons 'overview (map page-id (gallery-pages-of g)))
                                                 #:label (lambda (id) (define p (page-of g id)) (if p (page-title p) "Overview"))
                                                 #:icon (lambda (id) (define p (page-of g id)) (if p (page-icon p) 'info)))))

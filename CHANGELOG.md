@@ -5,7 +5,22 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-Nothing yet.
+The look and accessibility on each system. Some controls look different; [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
+
+- **The Mac's keyboard focus ring** (#437): on macOS the ring is 3 points wide and touches the control, as AppKit's does, in the accent at the strength that shows on the window (3 to 1 or better). In the density
+  `'normal` a button, a field and a row there are 28 points high and a check box 16, near a Mac's own large controls; compact stays at 24.
+- **Lists and trees have a ground and a thin edge**, and column headings a line under them (#438). The style class `'plain` is without, for a list that fills a panel with an edge of its own, such as a side bar.
+- A disabled button in the accent can be told from any other disabled one (#438).
+- In a dark scheme the row under the pointer in a menu or in a list in a popup shows; it was nearly the color of its ground (#438).
+- The focus ring round a check box, a radio button and a switch has round corners, and round a row it keeps clear of the selected row's mark (#438).
+- **Sizes come from the theme** (#471). Rows have a height of their own, `'row-height`, and 19 more metrics give what was fixed in the drawing of lists, grids, docks, tabs, menus, dialogs, sliders and the focus ring.
+- **Screen readers can choose several rows** (#299): lists say that more than one can be chosen, and a row can be added to what is chosen and taken away, on Linux, macOS and Windows. A screen reader's click on a row
+  now chooses it; it opened it.
+- On a Mac, a screen reader is told grids and lists with columns as tables, with their rows, columns, headings and cells (#108).
+- A dock's tab that can be closed has a "Close Tab" button for a screen reader (#158).
+- The gallery's page "Motion" is dark in a dark window, and its page "Themes" shows the look of each system.
+- A packaged program that a test starts (`RALLY_HOST=headless` or `RALLY_NO_ACTIVATE=1`) shows no box when its start fails (#539). It tells its error port and ends.
+- Inside, each host says by keyword what it can do, and a test can have the look and the keys of another system (#471).
 
 ## 0.26, beta (25 December 2026)
 
