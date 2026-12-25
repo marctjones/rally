@@ -819,3 +819,12 @@
           (let ([i (text-view-state-of at)]) (> (+ (text-view-state-top i) (text-view-state-offset i)) 0))))
   (check-equal? (scrolled 150) '(#t #f) "all in sight: the outer text moves")
   (check-equal? (scrolled 30) '(#f #t) "some of it is not: the inner one moves"))
+
+(test-case "scrolled sideways, a line is where it is drawn for a screen reader too"
+  (define el (text-view (text-document (string-append (make-string 300 #\w) "\nshort")) #:wrap? #f))
+  (define hl (show el))
+  (define (run-rect) (text-run-bounds (car (text-content-runs ((semantics-text-runs (element-semantics el)))))))
+  (define-values (at0 at1) (values (run-rect) (begin (key! hl 'end) (run-rect))))
+  (define moved (- (rect-x at0) (rect-x at1)))
+  (check-true (> moved 100))
+  (check-= moved (text-view-state-scroll-x (text-view-state-of el)) 0.01))

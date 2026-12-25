@@ -85,19 +85,23 @@
 (define (lines-of p)
   (define f (placement-flow p))
   (for*/list ([r (in-list (placement-rows p))] [place (in-list (flow-row-places f (placed-row-row r)))]) (placed-line place r)))
-;; Whether two are one line at one place: a line of a merged cell is among the lines of every row that the cell is in.
-(define (one-place? a b)
-  (and (eq? (placed-line-line a) (placed-line-line b)) (= (placed-line-x a) (placed-line-x b)) (< (abs (- (placed-line-y a) (placed-line-y b))) 1/2)))
-(define (in-table? l) (and (flow-place-cell (placed-line-place l)) #t))
-;; ls without what one of them says already; kept: the one in sight, when one is
-(define (once ls same?) (remove-duplicates (append (filter placed-line-in-sight? ls) (filter (lambda (l) (not (placed-line-in-sight? l))) ls)) same?))
-(define (placement-lines p)
-  (define all (lines-of p))
-  (if (ormap in-table? all)
-      (let ([kept (once all one-place?)]) (filter (lambda (l) (memq l kept)) all))
-      all))
+;; Whether two of one line are at one place: a line of a merged cell is among the lines of every row that the cell is in.
+(define (one-place? a b) (and (= (placed-line-x a) (placed-line-x b)) (< (abs (- (placed-line-y a) (placed-line-y b))) 1/2)))
+;; Of ls, placed lines that are all of one line, those that same? says are apart: the one in sight, when one is, and not the other
+(define (once ls same?)
+  (define-values (in-sight others) (partition placed-line-in-sight? ls))
+  (remove-duplicates (append in-sight others) same?))
+;; the lines, with those of one line that stands several times made fewer by same?
+(define (lines-once ls same?)
+  (define by-line (for/fold ([h (hasheq)]) ([l (in-list ls)]) (hash-update h (placed-line-line l) (lambda (all) (cons l all)) '())))
+  (cond
+    [(= (hash-count by-line) (length ls)) ls]
+    [else
+     (define kept (for*/hasheq ([(_line all) (in-hash by-line)] [l (in-list (if (null? (cdr all)) all (once (reverse all) same?)))]) (values l #t)))
+     (filter (lambda (l) (hash-ref kept l #f)) ls)]))
+(define (placement-lines p) (lines-once (lines-of p) one-place?))
 (define (placement-text-lines p)
-  (sort (once (lines-of p) (lambda (a b) (eq? (placed-line-line a) (placed-line-line b)))) < #:key (lambda (l) (flow-row-start (placed-line-line l)))))
+  (sort (lines-once (lines-of p) (lambda (a b) #t)) < #:key (lambda (l) (flow-row-start (placed-line-line l)))))
 
 (define (placement-line-of p place)
   (define mine
