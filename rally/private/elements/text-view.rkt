@@ -767,13 +767,14 @@
   (define-values (above? below?) (above-and-below el f (rows-in-view el f)))
   (append (if (or above? below?) '(y) '())
           (if (and (not (property el 'wrap?)) (> (max-scroll-x el f) 0)) '(x) '())))
+;; -> whether there is text out of sight. When there is none the wheel is for what is around the view (#505).
 (define (wheel! el e)
   (define s (text-view-state-of el))
   (define moved (view-scroll s (flow-of el) (* wheel-step (wheel-event-dy e)) (view-height el)))
   (set-view! el #:reveal? #f
              (if (property el 'wrap?) moved
                  (struct-copy text-view-state moved [scroll-x (max 0 (min (max-scroll-x el (flow-of el)) (+ (text-view-state-scroll-x moved) (* wheel-step (wheel-event-dx e)))))])))
-  #t)
+  (pair? (pans el)))
 
 ;; ---- zooming (#384) ---------------------------------------------------------------------------------
 

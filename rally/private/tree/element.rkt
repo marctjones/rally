@@ -551,7 +551,7 @@
   (define wb (make-weak-box el))
   (define (follow! v)
     (define e (weak-box-value wb))
-    (cond [e (check-bound-value e p o v) (set-property! e name v)]
+    (cond [e (check-bound-value e p o v) (set-checked-property! e p v)]
           [else signal-drop]))
   (link! el name
          (lambda ()
@@ -676,10 +676,23 @@
 (define (set-property! el name v)
   (unbroken
     (define p (the-property el name))
+    (unless (or (equal? (hash-ref (element-locals el) name none) v) (property-accepts? p v)) (refuse-value el p v))
+    (set-checked-property! el p v)))
+;; The same for a value that was looked at already, as a signal's is, or that nobody wants looked at (check-bound-values?).
+(define (set-checked-property! el p v)
+  (unbroken
+    (define name (property-spec-name p))
     (unless (equal? (hash-ref (element-locals el) name none) v)
       (check-thread! 'set-property! el)
       (set-local! el name v)
       (changed! el p))))
+;; A value that a property's contract refuses would be met by the layout or the painter, and stop the whole window there (#507).
+(define (refuse-value el p v)
+  (raise-arguments-error 'set-property! "the property does not accept this value"
+                         "element" (unquoted-printing-string (format "~a" (element-type-name (type-of el))))
+                         "property" (unquoted-printing-string (format "#:~a" (property-spec-name p)))
+                         "expected" (unquoted-printing-string (format "~a" (contract-name (property-spec-contract p))))
+                         "given" v))
 (define (clear-property! el name)
   (unbroken
     (define p (the-property el name))

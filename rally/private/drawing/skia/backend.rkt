@@ -6,6 +6,8 @@
 (require racket/contract/base racket/file racket/lazy-require racket/string (only-in ffi/unsafe malloc memset void/reference-sink) ffi/vector
          "../picture.rkt" (submod "../picture.rkt" stored) "../drawing-backend.rkt" "library.rkt" "paint.rkt" "text.rkt")
 (lazy-require ["gpu.rkt" (make-gpu-frame paint-gpu-frame read-gpu-frame)])
+;; for-label loads nothing: it is there so that `raco make` of a program compiles these too (#506)
+(require (for-label (only-in "gpu.rkt")))
 (provide (contract-out [open-skia (-> (or/c drawing-backend? string?))]))
 
 (define (families) (string-split (bytes->string/utf-8 (rs-families)) "\n"))

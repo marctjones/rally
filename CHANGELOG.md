@@ -7,6 +7,13 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 On `develop`, for the next version.
 
+- **A very long line no longer ends the program** (#504). A line that is not wrapped, with more than 32,767 letters of one look, as when one is pasted into a text field, a label or a grid's
+  cell, ended the whole process, unsaved work included.
+- Such lines are quick to lay out in Arabic, Hebrew, Cyrillic and Greek letters and in letters with separate accents. 70,000 Arabic letters took nearly four minutes, and take about a second.
+- **The wheel goes on where there is nothing to scroll** (#505): over a text view or a scroll area that shows all it has, it scrolls what is around it. One that is at its end keeps the wheel, as before.
+- **`set-property!` refuses a value that the property does not accept** (#507), and says which element and which property. The window was not drawn, or not read by a screen reader, and the error named neither.
+- **`raco make` of a program compiles the parts of Rally that are loaded later** (#506). A checkout compiled that way compiled Rally's drawing code again at every start, in memory, which took about 230 ms.
+
 ## 0.17, beta (24 December 2026)
 
 An accessibility tree that is cheap to keep up to date, and a door that says when something changed. What a program has to change is in

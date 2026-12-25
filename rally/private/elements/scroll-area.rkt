@@ -151,6 +151,9 @@
          [(end) (scroll-area-scroll-to! el (max-offset el))]
          [else #f])))
 
+;; An area that shows all it has lets the wheel go on to what is around it (#505). One that is at its end keeps it, so that a scroll which
+;; reaches the end moves nothing else.
+;;
 ;; The wheel moves an offset, from where it is, by pixels: -> how many of those were past the end. An offset is a whole
 ;; number of pixels, and what is left of one is kept for the next event, since a trackpad moved slowly asks for less than
 ;; a pixel at a time.
@@ -174,7 +177,7 @@
 
 (define (on-event el e)
   (case (event-type e)
-    [(wheel) (on-wheel el e) #t]
+    [(wheel) (on-wheel el e) (or (positive? (max-offset el)) (and (both? el) (positive? (max-offset-x el))))]
     [(key-down) (on-key el e)]
     ;; a press on a bar: the strips are the area's own, the view is laid out beside them. The corner
     ;; between two bars is no one's.
