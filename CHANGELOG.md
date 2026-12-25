@@ -26,6 +26,9 @@ What was run on the tagged commit:
 
 - On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s, the native libraries' own, and pictures of
   the demos; the checks in real windows; on macOS and Windows also a bundled application, with its disk image or installer.
+
+And before its last change, which is to one test:
+
 - **Installing** into an empty folder and updating from 0.17, on Linux.
 
 Not tried: a trackpad's scroll over a text view inside another, in a real window; installing and updating on Windows; and all that 0.12 lists as not tried.
