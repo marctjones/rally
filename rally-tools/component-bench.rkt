@@ -11,7 +11,7 @@
 ;;   elements   that one copy is made of
 ;;   new KB     allocated to make a copy and to show it for the first time
 ;;   held KB    that Racket holds for a copy once it has been shown; what Skia holds is not in it
-;;   alloc KB   allocated by one copy given another value, and the frame after it
+;;   alloc KB   allocated by one copy given another value, and the frame after it: a turn of the driver's loop, as in a window
 ;;   make us    to make a copy, before it is in a window
 ;;   first us   the first frame, for each copy: its style, layout and paint
 ;;   change ms  the change and its frame: the median of 100, and the slowest
