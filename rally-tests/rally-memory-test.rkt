@@ -25,7 +25,8 @@
     (test-case "a window left alone gives the empty memory back, once"
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
       (define own `((dynamic-require (string->path ,(path->string window)) 'current-host-loop) 'own))
-      (check-equal? (tried rally own `(void ,open) '(sleep 2.5)) (list (car usual) 0.25)))
+      (define given-back '(let wait ([n 300]) (unless (or (zero? n) (< (now 'heap-reserve-ratio) 1)) (sleep 0.1) (wait (sub1 n)))))
+      (check-equal? (tried rally own `(void ,open) given-back) (list (car usual) 0.25)))
     (test-case "a program that turns the loop itself has its collector as it was"
       (define open `(,(from 'open-window) (,(from 'text) "Hello") #:width 200 #:height 100))
       (check-equal? (cadr (tried rally `(void ,open) '(sleep 1.5))) (cadr usual)))))

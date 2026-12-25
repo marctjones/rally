@@ -118,8 +118,10 @@
   (define (caret) (let-values ([(_a c) (text-view-selection tv)]) c))
   (root-pointer! r 'pointer-down 40 20) (root-pointer! r 'pointer-move 40 200)
   (define held (caret))
-  (define until (+ (current-inexact-milliseconds) 600))
-  (let loop () (when (< (current-inexact-milliseconds) until) (run-host-step! #:timeout 0.7) (loop)))
-  (check-true (> (caret) (+ held 14)))
+  ;; two lines on. A loop that did not wake by itself would be at most one further when the first step ends
+  (define until (+ (current-inexact-milliseconds) 30000))
+  (define (on?) (> (caret) (+ held 14)))
+  (let loop () (unless (or (on?) (>= (current-inexact-milliseconds) until)) (run-host-step! #:timeout 30) (loop)))
+  (check-true (on?))
   (root-pointer! r 'pointer-up 40 200)
   (window-close! w2) (settle))

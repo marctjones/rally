@@ -119,7 +119,11 @@
      (ask c (hasheq 'op "hello" 'version 1 'token secret))
      (define w (hash-ref (first (hash-ref (ask c (hasheq 'op "windows")) 'windows)) 'window))
      (for ([_ 100]) (say! c (jsexpr->string (hasheq 'op "tree" 'window w))))
-     (sleep 1.5)
+     ;; the client reads nothing, and learns that it was let go from a request that cannot be written any more
+     (check-true (for/or ([_ 300])
+                   (sleep 0.1)
+                   (with-handlers ([exn:fail:network? (lambda (_) #t)]) (say! c "") #f))
+                 "the door ends the connection")
      ;; what was on its way is still there, and then the connection's end instead of a hundred replies
      (define got (with-handlers ([exn:fail? (lambda (_) 0)]) (let loop ([n 0]) (if (eof-object? (read-line in)) n (loop (add1 n))))))
      (check-true (< got 100) (format "~a replies" got))))
@@ -175,7 +179,9 @@
       (check-false (door-wait asks #:timeout 0.1) "it asked to hear no more")
       (outside (door-watch! asks w))
       (window-close! small) (turn!)
-      (check-equal? (let last-of ([e #f]) (define n (door-wait asks #:timeout 0.2)) (if n (last-of (hash-ref n 'event)) e)) "closed")))
+      ;; after it may come what was told before
+      (check-true (let closed? ([n (door-wait asks #:timeout 30)]) (and n (or (equal? (hash-ref n 'event) "closed") (closed? (door-wait asks #:timeout 30))))))
+      (check-false (door-wait asks #:timeout 0.1) "that is the last")))
   (door-close! d))
 
 (test-case "a client that leaves, and a door that closes, leave nothing kept in the window"
