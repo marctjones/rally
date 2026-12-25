@@ -3146,7 +3146,7 @@ whole pixel. The space between two lines is the sum of theirs. A click in it is 
 (define notice-window (make-headless notice #:width 300 #:height 90 #:theme light-theme))
 (headless-picture notice-window)]
 @racket[line-spacing] is how many times the height that its letters need each row has, in place of the view's. @racket[tab-stops] are as the attribute
-@racket['tab-stops] of a paragraph has them (@secref["rich-text" #:doc '(lib "rally-text/scribblings/rally-text.scrbl")]). @racket[borders] is a list for the top, the end,
+@racket['tab-stops] of a paragraph has them in the manual of @racketmodname[rally-text/main], under rich text. @racket[borders] is a list for the top, the end,
 the bottom and the start, each @racket[#f], a width or a width with a color, and @racket[background] fills the box in them; lines next to each
 other with the same of both and the same indents are in one box. @racket[prefix-style] is how the text before the line looks.
 
@@ -5836,9 +5836,11 @@ its decorations and a width, and answers where things are. It lays out only the 
                          [#:sources sources (listof decoration-source/c) '()] [#:spacing spacing (>=/c 1) 1.25]
                          [#:cache cache flow-cache? (make-flow-cache)]
                          [#:view-size view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) (lambda (v) (values 16 16))]
-                         [#:properties properties property-set? empty-property-set])
+                         [#:properties properties property-set? empty-property-set] [#:zoom zoom (>/c 0) 1])
          text-flow?]{A text to be shown, wrapped to
-@racket[width] or not at all. The paragraph attributes and the tables in @racket[properties] are laid out. @racket[view-size] says how wide and high an element shown in it is. Flows made one after another with the same @racket[cache] lay out only what changed.}
+@racket[width] or not at all. The paragraph attributes and the tables in @racket[properties] are laid out. @racket[zoom] multiplies the widths
+of a table's columns and what a paragraph's box leaves free round its letters; the font, the spaces and the indents come larger in @racket[font] and from
+@racket[paragraph-source]. @racket[view-size] says how wide and high an element shown in it is. Flows made one after another with the same @racket[cache] lay out only what changed.}
 @deftogether[(@defproc[(text-flow? [v any/c]) boolean?] @defproc[(text-flow-text [flow text-flow?]) rope?]
               @defproc[(make-flow-cache) flow-cache?] @defproc[(flow-cache? [v any/c]) boolean?])]{A flow's text, and
 the store it shares with the next ones.}
@@ -5898,12 +5900,14 @@ a line at a time, with @racket[draw-flow-row!].}
 @deftogether[(@defproc[(flow-block-at [flow text-flow?] [pos exact-nonnegative-integer?]) flow-block?]
               @defproc[(flow-block-after [flow text-flow?] [block flow-block?]) (or/c #f flow-block?)]
               @defstruct*[flow-block ([start exact-nonnegative-integer?] [end exact-positive-integer?] [rows exact-positive-integer?] [height (>=/c 0)]
-                                      [joined? boolean?] [shape (or/c #f flow-shape?)] [sized (listof (cons/c inline-view? size?))])]
+                                      [joined? boolean?] [shape (or/c #f flow-shape?)] [sized (listof (cons/c inline-view? size?))]
+                                      [boxed? boolean?])]
               @defproc[(flow-row-in-block [flow text-flow?] [row flow-row?]) (values exact-nonnegative-integer? (>=/c 0))]
               @defproc[(flow-block-row [flow text-flow?] [start exact-nonnegative-integer?] [y (>=/c 0)]) (values flow-row? (>=/c 0))])]{A
 flow is laid out a block at a time: a line, a piece of a very long line, or a table's row. These give the block with a position and the one
 after it: where it starts, where the next one does (for the last block, one past the text's end), how many rows it has and how high they
-are, whether the next block goes on from it, and what elements in it were taken to measure. The last two say where a row is in its block, and
+are, whether the next block goes on from it, what elements in it were taken to measure, and whether it is in a paragraph's box, so that its
+height goes by the paragraphs beside it too. The last two say where a row is in its block, and
 which row is so far below a block's start. A block's height stays as it is for as long as the text, the decorations and the properties of
 its line do, which is what an index of heights can be made of.}
 @deftogether[(@defproc[(flow-table-row-at [flow text-flow?] [pos exact-nonnegative-integer?]) (or/c #f flow-table-row?)]
@@ -5944,6 +5948,15 @@ hidden or replaced, whole.}
               @defproc[(flow-style-ink [flow text-flow?] [style (or/c #f symbol? text-style?)]) color/c]
               @defproc[(flow-color [flow text-flow?] [color (or/c symbol? color/c)]) color/c])]{What a style and a
 colour's role are in this flow's theme.}
+@deftogether[(@defproc[(flow-row-prefix [row flow-line?]) (or/c #f string?)]
+              @defproc[(flow-row-prefix-bounds [flow text-flow?] [row flow-line?]) rect?])]{The text that stands before a row and is not in the
+document, such as an item's number, and where it is, from the row's left end and top.}
+@deftogether[(@defproc[(flow-row-boxed? [row flow-line?]) boolean?]
+              @defproc[(draw-flow-box! [g gfx?] [flow text-flow?] [row flow-line?] [x real?] [y real?]) void?]
+              @defproc[(flow-row-room-above [row flow-line?]) (>=/c 0)]
+              @defproc[(flow-row-box-below [row flow-line?]) (>=/c 0)])]{Whether the row's paragraph has borders or a background, and drawing what of
+them is behind the row, with its top left corner at @racket[x], @racket[y]. That goes under everything that is drawn of any row. The other two say how much of the space before the
+row is above the box, and how far the box goes on below the row's letters.}
 @defproc[(draw-flow-row! [g gfx?] [flow text-flow?] [row flow-row?] [x real?] [y real?] [#:under under (-> any) void]) void?]{
 Draws a row with its top left corner at @racket[x], @racket[y]. @racket[under] is called after the backgrounds and before
 the letters, to draw a selection.}
