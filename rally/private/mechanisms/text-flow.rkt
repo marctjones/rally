@@ -853,12 +853,13 @@
     (cond [(eq? left r*) (if (eq? dir 'right) (> x* (+ x 0.01)) (< x* (- x 0.01)))]
           [(eq? (flow-row-piece left) (flow-row-piece r*)) (eq? forward? (> (flow-row-index r*) (flow-row-index left)))]
           [else (eq? forward? (> (block-start (flow-row-piece r*)) (block-start (flow-row-piece left))))]))
-  ;; not inside something that is one step, nor only past something the text does not hold
-  (define (good? at side)
-    (and (not (for/or ([s (in-list segs)]) (and (not (eq? (seg-kind s) 'text)) (< (seg-shown-from s) at) (< at (seg-shown-to s)))))
-         (let-values ([(q s) (shown->text segs start at side)])
-           (and (not (= q pos)) (on-the-way? q s)))))
   (define at (text->shown segs start pos affinity))
+  ;; not inside something that is one step, nor only past something the text does not hold. Over a character between two runs of the
+  ;; other direction the caret comes to the same position, drawn on the character's other side: that is a step.
+  (define (good? to side)
+    (and (not (for/or ([s (in-list segs)]) (and (not (eq? (seg-kind s) 'text)) (< (seg-shown-from s) to) (< to (seg-shown-to s)))))
+         (let-values ([(q s) (shown->text segs start to side)])
+           (and (or (not (= q pos)) (= to at)) (on-the-way? q s)))))
   (define-values (at* side*) (text-layout-step l at affinity dir good?))
   (if (or (and (= at at*) (eq? affinity side*)) (and (block-joined? p) (> at* limit)))
       (leave f r pos affinity dir forward?)

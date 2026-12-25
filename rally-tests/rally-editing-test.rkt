@@ -118,6 +118,15 @@
     (check-true (< (abs (- (- x3 x0) (* 3 (- x1 x0)))) 3))
     (ime! e 'commit "mmm") (check-equal? (at e) x3)))
 
+(test-case "in visual order an arrow goes over one character, also over one that stands between two runs of the other direction"
+  (parameterize ([current-caret-order 'visual])
+    (in-each (e "ab \u05E9 1 \u05E9 cd")
+      ;; the caret at 5, before the 1, is drawn on either side of it: before what is read next, and after what was read last
+      (define (stops k) (for/list ([_ 11]) (key! e k) (cdr ((editor-selection e)))))
+      (key! e 'home)
+      (check-equal? (stops 'right) '(1 2 3 7 6 6 4 3 9 10 11))
+      (check-equal? (stops 'left) '(10 9 8 4 5 5 7 8 2 1 0)))))
+
 ;; Keys drawn by lot, for a field, a view and a cell's editor alike.
 (define words '#("don't" "snake_case" "caf\u0065\u0301" "3.14" "\u05E9\u05DC\u05D5\u05DD" " " "  " "-" "\U1F469\u200D\U1F467" "a" "'" "_"))
 (define (some-word) (vector-ref words (random (vector-length words))))
