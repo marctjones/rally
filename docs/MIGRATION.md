@@ -1,3 +1,10 @@
+# From 0.19 to 0.20
+
+No public name changed. One thing to look at:
+
+- A procedure given to a text view as `#:decorations` is taken to say the same of a line that did not change for as long as the view has the same procedure (#467). A program whose procedure reads something of
+  its own, such as a setting, gives another procedure when that changes; otherwise the scroll bar is a little off until the lines have been in view. What is in view is right either way.
+
 # From 0.18 to 0.19
 
 Little that a program has to change:

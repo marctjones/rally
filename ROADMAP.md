@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes after 0.19, in order; 0.20 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
+What comes after 0.20, in order; 0.21 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
 fixes, the sandbox, then pages. It rests on a review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -19,7 +19,6 @@ The numbers only go on with the count.
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.20](https://github.com/marctjones/rally/milestone/41) | Text layout that remembers: what pages need | None: no public name changed |
 | [0.21](https://github.com/marctjones/rally/milestone/38) | Documents in pages | Additions |
 | [0.22](https://github.com/marctjones/rally/milestone/45) | A prompt inside a running program, Claude's tools, and scripting in packaged applications | To be seen in the design |
 | [0.23](https://github.com/marctjones/rally/milestone/37) | Smaller parts that programs now build themselves | Little |
@@ -78,7 +77,7 @@ Against mistakes in such code, not against attackers; those are 0.19's.
 3. A review of the foreign calls and the Rust libraries, and size limits for text and files (#440), and a security review
    of the sandbox.
 
-## 0.20: text layout that remembers
+## 0.20: text layout that remembers (released)
 
 Structure only, and only what pages need. The rest of the rework is 0.24.
 

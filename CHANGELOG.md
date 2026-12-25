@@ -5,7 +5,11 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-On `develop`, for the next version. The text layout that documents in pages need. Nothing that a program uses has changed its name.
+On `develop`, for the next version. Nothing yet.
+
+## 0.20, beta (25 December 2026)
+
+The text layout that documents in pages need. No public name changed; [docs/MIGRATION.md](docs/MIGRATION.md) has the one thing to look at.
 
 - **A text view's scroll bar goes by how high the text is** (#467), with its headings, wrapped paragraphs, spaces and tables, where it reckoned a row for each line. Its thumb moves evenly
   as the text scrolls, and dragged to the middle it shows the middle. Heights are measured a little at a time while nothing else happens, and an edit measures again only what it
@@ -16,6 +20,22 @@ On `develop`, for the next version. The text layout that documents in pages need
 - The Left key no longer skips a character in a line of more than about 1,000, where two of its pieces meet (#498).
 - A screen reader is told where a line is when the view is scrolled sideways (#468).
 - A text view lays its text out once for a frame, not twice (#467).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.20"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.20"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.19.
+
+What was run, before the commit that only sets the version and writes this down:
+
+- On GitHub, **macOS** (Apple silicon): the test suite, the tests inside the sources, `rally/platform`'s, the native library's own, a bundled application with its disk image, and pictures of the demos.
+- On GitHub, **Linux** and **Windows** (x86_64): the same without the bundled application on Linux, with the checks in real windows, and on Windows with an application's installer. One test
+  changed after that, the key that it presses on a Mac.
+- On a Mac, without windows: the test suite, but for that one test, which was corrected and passed there; the budgets for starting and for controls.
+- The heights that the scroll bar goes by, against laying the whole text out afresh: 4,000 texts with 14 random edits each, on Linux.
+
+Speed was measured on a cloud machine with Linux only, which is a rough measure: in a text of 100,000 words a key and its frame took 15.5 ms where 0.19 took 18.1, and in 60,000 lines 31.7 where it took 31.1 (medians).
+
+Not run when this was written: installing from the published packages, and typing speed on a Mac or on Windows. Not tried: the scroll bar by a person, with a mouse or a trackpad, and all that 0.12 lists as not tried.
 
 ## 0.19, beta (25 December 2026)
 
