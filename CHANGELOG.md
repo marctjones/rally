@@ -22,7 +22,8 @@ What was planned as 0.22 to 0.25, which were ready together, so there are no ver
 - `raco rally-bundle` packs a scripting prompt only when the description says `(scripting #t)`, and refuses a program that would carry the developer's prompt (#443).
 - `rally/live` no longer misses a file that was saved in the second in which the program started (#441).
 - A callback in a tight loop, in a program run with `rally/live`, is always ended when it is told to, by the watchdog too; sometimes it went on (#441).
-- Two threads that open the first windows at the same time no longer load the system's part twice, which raised (#441).
+- Threads that need one part of Rally for the first time at the same moment load it once, also while `rally/live` is still loading the program;
+  before, that sometimes ended the program with "cannot re-define a constant" (#441).
 - The gallery has a page for the kit's two, "Kit: scripts and programs".
 - **Lists that count** (#435): a paragraph's attributes `'list-marker`, `'list-format` and `'list-start`, beside `'list-level`, make numbered, lettered and Roman items on any level, such as "2.", "(b)" or "1.2". The numbers are
   not in the text: they follow every edit. A list can start at any number or go on after other text, `text-list-marker` says what an item shows, and a screen reader is told it.

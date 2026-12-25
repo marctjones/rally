@@ -12,7 +12,7 @@
 ;; copy of a packaged one. Elsewhere, and for a program started by racket, a second start hands its files over
 ;; (base/one-copy.rkt). Both come to one handler, on the interface thread, after the program's start.
 (require racket/contract/base racket/runtime-path racket/list racket/string (for-syntax racket/base)
-         "window.rkt" "../tree/action.rkt" "../tree/signal.rkt" "../tree/settings.rkt" "../mechanisms/menu-bar.rkt" "../base/words.rkt" "../base/one-copy.rkt"
+         "window.rkt" "../tree/action.rkt" "../tree/signal.rkt" "../tree/settings.rkt" "../mechanisms/menu-bar.rkt" "../base/words.rkt" "../base/late.rkt" "../base/one-copy.rkt"
          (only-in "../tree/service.rkt" set-program!) (only-in "../base/platform-lib.rkt" app-name?)
          (only-in "../tree/owner.rkt" check-program))
 (provide
@@ -76,7 +76,7 @@
                          #:settings [settings #f] #:about [about #f])
   (when running (raise-arguments-error 'run-application "an application runs already" "application" (application-name running)))
   (define given (map full files))
-  (when (and one-copy? (eq? (current-host) 'win32)) ((dynamic-require win32-shell 'let-another-copy-forward!)))
+  (when (and one-copy? (eq? (current-host) 'win32)) ((load-late win32-shell 'let-another-copy-forward!)))
   (define claim (and one-copy? (claim-copy! id (list (map path->bytes given) links (activation-token)))))
   (cond
     [(and one-copy? (not claim)) #f]
@@ -119,7 +119,7 @@
       ;; a second start; without files it is for the program itself
       [(and (pair? e) (eq? (car e) 'copy))
        (define-values (files links token) (values (cadr e) (caddr e) (cadddr e)))
-       (when token ((dynamic-require gtk-backend 'gtk-set-activation-token!) token))
+       (when token ((load-late gtk-backend 'gtk-set-activation-token!) token))
        (define before (all-windows))
        (if (and (null? files) (null? links)) (unless (front-window) (open '())) (hand-over! files links))
        ;; the last window that this opened, which the system does not call active yet, or the one that is used
@@ -131,8 +131,8 @@
     (when claim
       (receive-messages! claim (lambda (message) (deliver! (list 'copy (map bytes->path (car message)) (cadr message) (caddr message))))))
     (when (eq? (current-host) 'cocoa)
-      (define events-evt ((dynamic-require cocoa-app 'application-events-evt)))
-      (define take! (dynamic-require cocoa-app 'take-application-events!))
+      (define events-evt ((load-late cocoa-app 'application-events-evt)))
+      (define take! (load-late cocoa-app 'take-application-events!))
       (thread (lambda () (let loop () (sync events-evt) (for-each deliver! (take!)) (loop))))
       (call-now (lambda () (show-in-application-menu! settings about)))
       (wait-for-answer
@@ -149,8 +149,8 @@
 
 ;; macOS's application menu, which follows whether they can run now.
 (define (show-in-application-menu! settings about)
-  (define show! (dynamic-require cocoa-menu 'set-application-commands!))
-  (define post! (dynamic-require cocoa-app 'post-application-event!))
+  (define show! (load-late cocoa-menu 'set-application-commands!))
+  (define post! (load-late cocoa-app 'post-application-event!))
   (define commands (computed (lambda () (list (and settings (action->command settings)) (and about (action->command about))))))
   (define (update! both) (show! (car both) (cadr both) (lambda (c) (post! (list 'command c)))))
   (signal-observe! commands update!)
@@ -175,7 +175,7 @@
   ;; a program that is no application to the desktop has no list there
   (when running
     (define shell (case (current-host) [(cocoa) cocoa-app] [(gtk) gtk-shell] [(win32) win32-shell] [else #f]))
-    (when shell ((dynamic-require shell 'note-recent-document!) p)))
+    (when shell ((load-late shell 'note-recent-document!) p)))
   (void))
 (define (forget-recent-files!) (void (signal-set! kept '())))
 

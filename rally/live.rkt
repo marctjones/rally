@@ -14,7 +14,7 @@
 ;;   --ends-with-input     it ends when its standard input does, so with the program that started it
 ;; Nothing of these is loaded without its option, nor by run-live.
 (require racket/contract/base racket/lazy-require racket/list racket/path racket/string "private/runtime/reload.rkt" "private/windows/window.rkt" "private/entry/inspector.rkt")
-(lazy-require ["private/tree/live-loader.rkt" (live-loader live-files)])      ; not at every start, as in reload.rkt
+(lazy-require ["private/tree/live-loader.rkt" (live-loader live-files load-program!)])      ; not at every start, as in reload.rkt
 (provide (contract-out [run-live (->* (path-string?) (#:under (listof path-string?) #:arguments (listof string?)) any)]))
 
 (define (run-live path #:under [dirs (list (directory-of path))] #:arguments [arguments '()]) (run-it path dirs arguments void))
@@ -27,7 +27,7 @@
   (current-command-line-arguments (list->vector arguments))
   (current-load/use-compiled (live-loader dirs))   ; also for what the application requires later
   (define began (current-seconds))
-  (define (run name) (when (module-declared? `(submod ,file ,name) #t) (dynamic-require `(submod ,file ,name) #f)))
+  (define (run name) (when (module-declared? `(submod ,file ,name) #t) (load-program! `(submod ,file ,name))))
   (live-require file #:under dirs)
   (define stop (watch! began (lambda () (call-soon reload-and-tell!))))
   (loaded!)

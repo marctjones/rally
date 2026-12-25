@@ -36,7 +36,7 @@
          (for-syntax racket/base)
          (only-in "../tree/owner.rkt" check-program))
 ;; loaded for a program that is being developed, and not at every start (rally #431): it needs Racket's compiler tools
-(lazy-require ["../tree/live-loader.rkt" (live-loader reload-files! live-uses call-with-view-state view-state-table call-sites)])
+(lazy-require ["../tree/live-loader.rkt" (live-loader load-program! reload-files! live-uses call-with-view-state view-state-table call-sites)])
 ;; So that `raco make` of a program compiles these too (#506). A submodule, since it is not loaded with the module: what is required for-label is.
 (module compiled-too racket/base
   (require (for-label (only-in "../tree/live-loader.rkt"))))
@@ -180,7 +180,7 @@
 (define (live-require path #:under [dirs (let-values ([(dir _name _dir?) (split-path (path->complete-path path))]) (list dir))])
   (record-sources!)
   (parameterize ([current-live-redefinition? #t] [current-load/use-compiled (live-loader dirs)])
-    (dynamic-require (path->complete-path path) #f))
+    (load-program! (simplify-path (path->complete-path path))))
   (void))
 
 (define (record-sources!)
