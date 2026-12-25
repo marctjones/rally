@@ -22,12 +22,17 @@
   [set-tabs (-> (non-empty-listof styled-run?) (listof place/c) (listof stop/c) #:width (or/c #f (>=/c 0)) #:direction (or/c 'ltr 'rtl)
                 #:first (>=/c 0) #:others (>=/c 0) #:apart (>=/c 0)
                 (values (listof styled-run?) boolean? (listof (or/c #f 'dots 'line))))]
-  [decimal-sign (-> string? (or/c #f place/c))]))
+  [decimal-sign (-> string? (or/c #f place/c))])
+ tabs-set)
 
 (define near 0.5)      ; a stop no further on than this is where the tab is already
 (define hair 0.02)     ; what a row is held short of its end by, so that rounding wraps nothing
 
-(define (set-tabs runs places all-stops #:width width #:direction direction #:first first-at #:others others-at #:apart apart)
+(define (set-tabs runs places stops #:width width #:direction direction #:first first-at #:others others-at #:apart apart)
+  (tabs-set runs places stops width direction first-at others-at apart))
+;; The same without keywords or a contract: text-flow.rkt loads this module when a paragraph first has stops, and those would load
+;; Racket's expander with it (rally #367).
+(define (tabs-set runs places all-stops width direction first-at others-at apart)
   (define stops (sort all-stops < #:key car))
   (define indent (- first-at others-at))
   (define end (and width (+ (min first-at others-at) width)))

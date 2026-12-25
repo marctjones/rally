@@ -21,7 +21,7 @@
 ;; The text is looked at one character at a time, from an index: a regexp matched from the middle of a string costs as much
 ;; as the rest of the string is long, which a page of a million tags would make felt.
 (require racket/list racket/string "styled-text.rkt" "text-runs.rkt" "table-text.rkt" "breaks.rkt" "lists.rkt" "number-words.rkt")
-(provide styled-text->html html->styled-text)
+(provide styled-text->html html->styled-text read-html)      ; read-html: for exchange.rkt
 
 ;; ---- writing --------------------------------------------------------------------------------------------------------
 
@@ -544,7 +544,8 @@
 
 ;; ---- reading --------------------------------------------------------------------------------------------------------
 
-(define (html->styled-text s #:rich? [rich? #f])
+(define (html->styled-text s #:rich? [rich? #f]) (read-html s rich?))
+(define (read-html s rich?)
   (unless (string? s) (raise-argument-error 'html->styled-text "string?" s))
   (and (<= (string-length s) input-limit)
        (or (and rich? (let ([st (let/ec stop (read-page s (lambda () (stop #f))))]) (and st (without-needless-starts st))))

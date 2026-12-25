@@ -18,7 +18,7 @@
 ;; which level it is in. Where rich text starts a number anew, or an item looks different from those before it, a new list begins here.
 ;; An item's further paragraphs, which have no marker, are written as indented text, for RTF has no word for them.
 (require racket/list racket/string "styled-text.rkt" "text-runs.rkt" "table-text.rkt" "breaks.rkt" "lists.rkt")
-(provide styled-text->rtf rtf->styled-text)
+(provide styled-text->rtf rtf->styled-text read-rtf)      ; read-rtf: for exchange.rkt
 
 ;; ---- writing --------------------------------------------------------------------------------------------------------
 
@@ -329,7 +329,8 @@
 (struct font (fixed? charset))
 (define no-font (font #f #f))
 
-(define (rtf->styled-text s #:rich? [rich? #f])
+(define (rtf->styled-text s #:rich? [rich? #f]) (read-rtf s rich?))
+(define (read-rtf s rich?)
   (unless (string? s) (raise-argument-error 'rtf->styled-text "string?" s))
   (define start (let skip ([i 0]) (if (and (< i (string-length s)) (char-whitespace? (string-ref s i))) (skip (add1 i)) i)))
   (define head "{\\rtf")

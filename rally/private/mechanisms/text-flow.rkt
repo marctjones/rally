@@ -36,7 +36,9 @@
 ;;   'replaced  shown as something else, and passed by the caret in one step
 ;;   'virtual   shown, not in the text
 (require "../drawing/font.rkt" racket/contract/base racket/list racket/match racket/math racket/string
-         "../drawing/color.rkt" "../base/geom.rkt" "../drawing/gfx.rkt" "../base/text-lib.rkt" "../drawing/text-layout.rkt" "../drawing/text-style.rkt" "../tree/text-decoration.rkt" "../drawing/theme.rkt" "../base/rich-text.rkt" "text-geometry.rkt" "tab-stops.rkt")
+         "../drawing/color.rkt" "../base/geom.rkt" "../drawing/gfx.rkt" "../base/text-lib.rkt" "../drawing/text-layout.rkt" "../drawing/text-style.rkt" "../tree/text-decoration.rkt" "../drawing/theme.rkt" "../base/rich-text.rkt" "text-geometry.rkt" racket/lazy-require)
+(lazy-require ["tab-stops.rkt" (tabs-set)])      ; few texts have any
+(module compiled-too racket/base (require (for-label (only-in "tab-stops.rkt"))))      ; by `raco make` (#506)
 (define position/c exact-nonnegative-integer?)
 (provide
  (contract-out
@@ -423,8 +425,8 @@
                (cache-ref! (text-flow-cache f) (list 'tabs unset-runs stops width direction w1 w2 indent-start)
                            (lambda ()
                              (define-values (runs stretched? leaders)
-                               (set-tabs unset-runs (map car tab-marks) stops #:width width #:direction direction
-                                         #:first (+ indent-start w1) #:others (+ indent-start w2) #:apart (* 8 (text-layout-width (lay-plain f "\u00A0" #f)))))
+                               (tabs-set unset-runs (map car tab-marks) stops width direction
+                                         (+ indent-start w1) (+ indent-start w2) (* 8 (text-layout-width (lay-plain f "\u00A0" #f)))))
                              (list runs stretched? leaders))))))
   (define justify? (and width stretched? (eq? align 'justify)))
   (define key (list runs width direction (- w1 w2) justify?))
