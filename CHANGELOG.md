@@ -5,7 +5,11 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-On `develop`, for the next version. What a program may have to change is in [docs/MIGRATION.md](docs/MIGRATION.md): an invoker takes a third
+On `develop`, for the next version.
+
+## 0.16, beta (24 December 2026)
+
+Views from code that a program did not write, and a more exact undo. What a program may have to change is in [docs/MIGRATION.md](docs/MIGRATION.md): an invoker takes a third
 argument, and `element-owner` means something else.
 
 - **Views from other code** (#411): `make-owner` names a part of the program that its author did not write, such as an extension, and
@@ -19,6 +23,12 @@ argument, and `element-owner` means something else.
 - Undone in any order, two people's edits of one text come back exactly when they are redone, their text properties too. A property that one had set on typed text, and
   the other had taken off, could be left (#426).
 - A key typed in a long undo step takes no longer than one in a short step: in a step of 12,000 characters 0.08 ms, where it took 0.59 (#427).
+
+An element takes 16 bytes more than in 0.15.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.16"`. To go to it from 0.14 or 0.15:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.16"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.12.
 
 ## 0.15, beta (24 December 2026)
 

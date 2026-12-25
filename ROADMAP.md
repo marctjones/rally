@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes after 0.15, in order; 0.16 is next. Marc Jones chooses what each release holds; this order is of 24 December 2026,
+What comes after 0.16, in order; 0.17 is next. Marc Jones chooses what each release holds; this order is of 24 December 2026,
 after a review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -19,7 +19,6 @@ The numbers only go on with the count.
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.16](https://github.com/marctjones/rally/milestone/40) | Views from code a program did not write | The invoker, `element-owner` |
 | [0.17](https://github.com/marctjones/rally/milestone/35) | An accessibility tree and a door that are cheap to read | About 20 names of the developer tools move |
 | [0.18](https://github.com/marctjones/rally/milestone/45) | A prompt inside a running program, and Claude's tools | To be seen in the design |
 | [0.19](https://github.com/marctjones/rally/milestone/36) | A sandbox, and scripting in packaged applications, with a security review | To be seen in the design |
@@ -50,18 +49,13 @@ No change in behaviour, shown by a comparison of old and new code (#454):
 - one headless host over the real driver, and the driver's loop apart from its windows (#458)
 - a state struct each for the list and the grid (#459)
 
-## 0.16: views from code you did not write
+## 0.16: views from code you did not write (released)
 
 Against mistakes in such code, not against attackers; those are 0.19's.
 
-1. **One design** for both features, with two open questions: how a stuck layout or paint is ended, and what the invoker is told.
-2. **Tests first:** every hook of an element type raises, and never returns.
-3. **The invoker is told whose code it calls** (#461).
-4. **A view whose layout or paint is stuck can be ended** (#412), through one way to call every hook, in a frame that
-   loses nothing when a hook is ended.
-5. **A view cannot reach the rest of its window** (#411), on a boundary round its part of the tree.
-6. **Undo:** two sources keep properties (#426), by giving property steps the identity that characters have, and long
-   undo steps stay quick (#427), in the same code.
+- The invoker is told whose code it calls (#461), and a call that hangs can be ended (#412).
+- A view from other code cannot reach the rest of its window (#411).
+- Undo: two people's edits come back exactly, text properties too (#426), and long undo steps stay quick (#427).
 
 ## 0.17: an accessibility tree and a door that are cheap to read
 
