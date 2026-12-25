@@ -5,7 +5,14 @@
          (only-in "../../drawing/theme.rkt" theme-color) "../../drawing/text-style.rkt" "../../drawing/text-layout.rkt"
          (only-in "../../drawing/look.rkt" fit-text) "../../paint-kit/base.rkt" (only-in "../line-input.rkt" line-break-symbols) "state.rkt"
          "table.rkt")
-(provide style-at cell-color cell-font styled-height draw-styled! display-text)
+(provide style-at cell-color cell-font styled-height draw-styled! display-text (struct-out run) (struct-out bordered))
+
+;; What overflow.rkt finds and borders.rkt draws, which are loaded when a grid first needs them.
+;; The text of a cell of the row that goes over the cell's edge: it is drawn as the text of a cell at x that is w wide.
+(struct run (column x w align) #:authentic)
+;; A cell with a border, in the part of the grid it is drawn in. xs and ys: the columns and the rows of it that are in view, each a pair of
+;; where it begins and how large it is; more than one of a merged cell. first-row? and first-column?: whether it is at the table's edge.
+(struct bordered (border part x y w h xs ys first-row? first-column? ground) #:authentic)
 
 (define (style-at el r c) (and (not (new-row? el r)) (grid-source-cell-style (src el) r c)))
 (define (cell-color el v) (if (symbol? v) (theme-color (element-theme el) v) v))

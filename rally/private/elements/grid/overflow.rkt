@@ -1,5 +1,5 @@
 #lang racket/base
-;; Text that is wider than its cell and runs over the empty ones beside it (rally #485).
+;; Text that is wider than its cell and runs over the empty ones beside it (rally #485). Loaded for the first grid that has any.
 ;; The source's #:overflow? says which cells' text may. It goes on in the direction it is aligned to, up to the next cell that is not
 ;; empty or the table's edge, and is shortened there. The cells it covers stay cells: only their grid lines go where the text is.
 ;; A merged cell takes no part, a cell whose text is still to come and the one being edited count as not empty, and wrapped text stays in its cell.
@@ -8,13 +8,9 @@
 ;; `reach` columns at most. What was found is kept until the data is another.
 (require "../../mechanisms/grid-source.rkt" (only-in "../../drawing/look.rkt" text-width) "../../paint-kit/base.rkt"
          "state.rkt" "table.rkt" "merges.rkt" "styled.rkt")
-(provide overflows? (struct-out run) row-runs)
+(provide row-runs)
 
 (define reach 100)
-(define (overflows? el) (any-overflow? (src el)))
-
-;; The text of a cell of the row that goes over the cell's edge: it is drawn as the text of a cell at x that is w wide.
-(struct run (column x w align) #:authentic)
 
 ;; What is known of a row: its merged ranges, and for a cell the next one after it, and before it, that is not empty.
 (struct beside (merges after before) #:authentic)

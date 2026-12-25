@@ -1,10 +1,13 @@
 #lang racket/base
 ;; How a grid looks.
-(require racket/list "../../base/geom.rkt" "../../drawing/gfx.rkt" "../../tree/element.rkt" "../../mechanisms/grid-source.rkt"
+(require racket/lazy-require racket/list "../../base/geom.rkt" "../../drawing/gfx.rkt" "../../tree/element.rkt" "../../mechanisms/grid-source.rkt"
          "../../base/row-scroll.rkt" "../../paint-kit/scroll-bar.rkt" (only-in "../../base/words.rkt" word)
          (only-in "../../drawing/color.rkt" color-with-alpha rgba?) "../../drawing/text-style.rkt"
          (only-in "../../drawing/look.rkt" text-size fit-text draw-label!) "../../paint-kit/base.rkt" "state.rkt" "table.rkt" "merges.rkt"
-         "styled.rkt" "overflow.rkt" "borders.rkt" "heights.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt" "drag.rkt")
+         "styled.rkt" "heights.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt" "drag.rkt")
+;; few grids have either, so they load when one first does; and `raco make` compiles them too (#506)
+(lazy-require ["overflow.rkt" (row-runs)] ["borders.rkt" (paint-borders!)])
+(module compiled-too racket/base (require (for-label (only-in "overflow.rkt") (only-in "borders.rkt"))))
 (provide paint-view)
 
 (define (paint-view el g w h)
@@ -76,7 +79,7 @@
   (define-values (frozen-rows body-rows) (frozen-and-body el))
   (define merges (merges-shown el))
   (define any? (positive? (hash-count merges)))
-  (define over? (overflows? el))
+  (define over? (any-overflow? (src el)))
   ;; what is behind the cell r c, where it is one color
   (define (ground-at r c)
     (define st (style-at el r c))

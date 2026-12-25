@@ -1,17 +1,15 @@
 #lang racket/base
-;; The borders of cells (rally #484): the lines that a cell-style asks for along a cell's edges, over the grid's own.
+;; The borders of cells (rally #484): the lines that a cell-style asks for along a cell's edges, over the grid's own. Loaded for the first cell that has one.
 ;;
 ;; A grid line is the last pixel of the cell before it, and a border of one pixel is in its place; a wider one goes over the edge to both sides.
 ;; At the table's own left and top edge there is no cell before, and a border is inside.
 ;; Two neighbours may each ask for a line at the edge between them. The wider one shows; of the same width a double one before a solid
 ;; one, a dashed one and a dotted one; and of the same kind that of the cell on the left or above. They are found by where they are drawn, so this is so
 ;; as well where a frozen row or column meets one that scrolls, and not when what met there has scrolled away.
-(require racket/list "../../drawing/gfx.rkt" "../../drawing/path.rkt" "../../mechanisms/grid-source.rkt")
-(provide (struct-out bordered) paint-borders!)
-
-;; A cell with a border, in the part of the grid it is drawn in. xs and ys: the columns and the rows of it that are in view, each a pair of
-;; where it begins and how large it is; more than one of a merged cell. first-row? and first-column?: whether it is at the table's edge.
-(struct bordered (border part x y w h xs ys first-row? first-column? ground) #:authentic)
+(require racket/list "../../drawing/gfx.rkt" "../../drawing/path.rkt" "../../mechanisms/grid-source.rkt"
+         (only-in "styled.rkt" bordered-border bordered-part bordered-x bordered-y bordered-w bordered-h bordered-xs bordered-ys bordered-first-row?
+                  bordered-first-column? bordered-ground))
+(provide paint-borders!)
 
 ;; One line to draw: from `from` on, `long`, along the edge at `at`.
 (struct edge (line part down? at from long inside? ground) #:authentic)
