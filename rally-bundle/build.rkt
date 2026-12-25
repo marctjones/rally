@@ -23,6 +23,11 @@
     (string->symbol (format "~a~a~a" prefix (path-replace-extension (file-name-from-path file) #"") submodule)))
   (define program (app-program a))
   (define-values (main main-submodule configure) (apply values (for/list ([s '("" "(main)" "(configure-runtime)")]) (embedded '#%mzc: program s))))
+  (define prompts (make-hash))      ; the modules with a prompt that go in, by what they are
+  (define (note-prompt! file)
+    (define kind (prompt-of file))
+    (when kind (hash-set! prompts kind file))
+    #f)                             ; what it is asked for: whether to pack the module's source, which is never so
   (define (code expression) (parameterize ([current-namespace (make-base-namespace)]) (compile expression)))
   (create-embedding-executable
    built
@@ -40,7 +45,25 @@
              (namespace-require '',main)
              (when (module-declared? '',main-submodule) (dynamic-require '',main-submodule #f)))))
    #:cmdline '("-U" "--")
-   #:aux (append icons '((config-dir . "etc")))))
+   #:src-filter note-prompt!
+   #:aux (append icons '((config-dir . "etc"))))
+  (define for-development (hash-ref prompts 'development #f))
+  (when for-development
+    (raise-user-error 'rally-bundle
+                      "the program would carry a tool for developing, which lets others evaluate code in it or see its windows: ~a. Something in the program requires it; take that out"
+                      for-development))
+  (when (and (hash-ref prompts 'scripting #f) (not (app-scripting? a)))
+    (raise-user-error 'rally-bundle
+                      "the program has a scripting prompt (~a), and its description does not say so. If it should have one, add (scripting #t) to the description; if not, something in the program requires it"
+                      (hash-ref prompts 'scripting))))
+
+;; What a module lets somebody do in the program when it is on their computer: 'development, 'scripting, or #f. A program carries the first
+;; never, and the second only when its author says so (rally #443). Rally's folder may have any name.
+(define (prompt-of file)
+  (define path (regexp-replace* #rx"\\\\" (format "~a" file) "/"))
+  (cond [(regexp-match? #rx"/rally/private/(entry/prompt|windows/door-development)[.]rkt$" path) 'development]
+        [(regexp-match? #rx"/rally-kit/scripting[.]rkt$" path) 'scripting]
+        [else #f]))
 
 (define (run program . args)
   (unless (apply system* program args)

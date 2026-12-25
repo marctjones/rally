@@ -11,19 +11,20 @@
 ;;    (file-type  "Task list" "tasks")     ; optional, and as often as there are types
 ;;    (file-type  "Plain text" "text/plain" "txt")        ; with a MIME type, for a type that others have too
 ;;    (flatpak    "--share=network")       ; optional: what more the Flatpak may do, as flatpak build-finish takes it
-;;    (deb        "Depends: libsecret-1-0"))   ; optional: fields of the .deb's control file; dependencies are added to Rally's
+;;    (deb        "Depends: libsecret-1-0")    ; optional: fields of the .deb's control file; dependencies are added to Rally's
+;;    (scripting  #t))                     ; needed when the program has a scripting prompt (rally-kit/scripting): build.rkt asks for it
 (require racket/contract/base racket/list racket/path "../rally/platform/paths.rkt")
 (provide
  (contract-out
   [struct file-type ([title string?] [mime (or/c #f string?)] [extensions (non-empty-listof string?)])]
   [struct app ([program path?] [name app-name?] [identifier string?] [version string?] [icons (listof path?)]
-               [file-types (listof file-type?)] [flatpak-options (listof string?)] [deb-fields (listof (cons/c string? string?))] [summary (or/c #f string?)])]
+               [file-types (listof file-type?)] [flatpak-options (listof string?)] [deb-fields (listof (cons/c string? string?))] [summary (or/c #f string?)] [scripting? boolean?])]
   [app-icon (-> app? string? (or/c #f path?))]
   [read-app-description (-> path-string? app?)]
   [datum->app (-> any/c (and/c path? complete-path?) app?)]))
 
 (struct file-type (title mime extensions) #:transparent)
-(struct app (program name identifier version icons file-types flatpak-options deb-fields summary) #:transparent)
+(struct app (program name identifier version icons file-types flatpak-options deb-fields summary scripting?) #:transparent)
 
 ;; The icon file with this extension, or #f
 (define (app-icon a extension)
@@ -40,7 +41,7 @@
   (unless (and (list? datum) (andmap (lambda (c) (and (pair? c) (symbol? (car c)) (list? c))) datum))
     (fail "expected a list of clauses, each a list that starts with its name, got ~e" datum))
   (for ([clause (in-list datum)])
-    (unless (memq (car clause) '(program name identifier version summary icon file-type flatpak deb))
+    (unless (memq (car clause) '(program name identifier version summary icon file-type flatpak deb scripting))
       (fail "unknown clause ~e" clause)))
   (define (all key) (filter (lambda (c) (eq? (car c) key)) datum))
   (define (one key ok? what)
@@ -76,7 +77,8 @@
          (unless parts
            (fail "expected a field of a .deb's control file, such as \"Depends: libsecret-1-0\", got ~e" field))
          (cons (cadr parts) (caddr parts)))
-       (and (pair? (all 'summary)) (one 'summary one-line? "\"one line\""))))
+       (and (pair? (all 'summary)) (one 'summary one-line? "\"one line\""))
+       (and (pair? (all 'scripting)) (one 'scripting boolean? "#t"))))
 
 (define (one-line? v) (and (string? v) (regexp-match? #px"^[^\r\n]+$" v)))
 ;; Reverse domain name, in the characters macOS takes in a bundle identifier.
