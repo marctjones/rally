@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A sandboxed worker (rally #414) on the system's own sandbox, the same checks on every OS, with Racket itself as the worker. Each check that
 ;; something is refused has beside it one that the same is possible without the sandbox, or for a file that was given.
-(require "temp.rkt" rackunit racket/file racket/list racket/port racket/string racket/tcp racket/udp ffi/unsafe rally/platform/processes setup/dirs)
+(require "temp.rkt" rackunit racket/file racket/list racket/port racket/string racket/system racket/tcp racket/udp ffi/unsafe rally/platform/processes setup/dirs)
 
 (define racket-exe
   (let ([p (find-system-path 'exec-file)])
@@ -47,10 +47,13 @@
   (check-false (sandbox-problem)))
 
 (test-case "it reads what it was given and nothing else"
+  (define home (find-system-path 'home-dir))       ; asked here: held, Racket takes another folder for one it cannot see
   (define expr `(list (try (file->string ,given-file)) (try (file->string ,secret-file)) (try (directory-list ,(path->string secret)))
-                      (try (directory-list (find-system-path 'home-dir)))))
+                      (try (directory-list ,(path->string home)))))
   (check-equal? (say-unheld expr) '(done done done done))
-  (check-equal? (say #:read (list given) expr) '(done refused refused refused)))
+  ;; a computer may let every container into this folder by itself, and then its access list says so
+  (with-check-info (['home (if (eq? (system-type) 'windows) (with-output-to-string (lambda () (system* (find-executable-path "icacls.exe") home))) home)])
+    (check-equal? (say #:read (list given) expr) '(done refused refused refused))))
 
 (test-case "a single file can be given, and a link is what it leads to"
   (check-equal? (say #:read (list secret-file) `(list (try (file->string ,secret-file)) (try (file->string ,given-file)))) '(done refused))
