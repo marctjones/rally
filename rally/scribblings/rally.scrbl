@@ -1439,7 +1439,7 @@ fetched again only if it was not all there. Gives @racket[el]. Where several vie
                    element?]{A spreadsheet's grid over a @tech{grid source}, virtualized in both
 directions: only the rows and columns on screen are read, drawn or given to assistive technology,
 so a million rows cost what thirty do. Column letters run across the top and row numbers down the
-side; @racket[frozen-rows] rows stay at the top. Dragging a heading's right edge resizes a column;
+side; @racket[frozen-rows] rows stay at the top and @racket[frozen-columns] columns at the left. Dragging a heading's right edge resizes a column;
 a double click there fits it. When the rows or the columns do not all fit there is a scroll bar down the right (the
 left when the @racket[#:direction] is @racket['rtl]) or along the bottom, in a strip of its own beside the cells: drag its thumb to any row or column of a long table, or
 press beside the thumb to go a view at a time. The grid scrolls by pixels, so the first row and column in
@@ -1569,12 +1569,12 @@ With @racket[#:on-row-resize], a row's lower edge can be dragged in the row numb
 which the application keeps and @racket[#:row-height] then gives. A double click on the edge calls it with the height that fits.
 
 With @racket[#:on-scroll] the grid tells which cells are in view when they are others than before: it is called with a @racket[grid-range]
-of those below the frozen rows, or with @racket[#f] when there are none. A program that loads its cells when they are needed does it there.
+of those beside the frozen rows and columns, or with @racket[#f] when there are none. A program that loads its cells when they are needed does it there.
 
 @bold{Merged cells.} A source's @racket[#:merges] is given a range and gives the merged ranges that touch it; it may give others
 too, and no two overlap. The top left cell stands for all of a merged range: its text, kind and style are what is seen, and a click, an edit
 or an arrow anywhere in it is on that cell. An arrow leaves it on the far side, in the row or column it came by. A selection
-grows until it cuts no merged cell. A merged cell over the edge of the frozen rows is drawn in both parts. Text in the middle of
+grows until it cuts no merged cell. A merged cell over the edge of the frozen rows or columns is drawn in each part. Text in the middle of
 a merged cell that goes more than 200 rows beyond the view may shift as the grid scrolls, because rows further away are taken
 to be of the usual height.
 
@@ -2983,15 +2983,20 @@ tabs for a program that takes only text. A table that is pasted into whole cells
 with tabs, and as many lines as rows are selected; rows and columns are added where there are too few. Any other text goes into the first
 cell. A table pasted elsewhere stays a table, but in a cell it is a paragraph for each of its cells. Tables of other programs come in with @racket[styled?], with
 their merged cells, widths and fills; without it a table comes as lines with tabs. Up and Down go to the cell
-above or below. A cell's @racket['fill] is a color or the name of one of the theme's. The columns go from left to right, also in a text that is read from
-the right, and a screen reader is told of rows and cells, and of a merged cell how many it covers. A document that cannot have merged cells says why in
+above or below. A cell's @racket['fill] is a color or the name of one of the theme's. A table goes the way that the first letter in it is read: its first column
+is at the right when that is Hebrew or Arabic, and the arrow keys go to the cell that is seen on their side. A screen reader is told of rows and cells, and of a merged cell how many it covers. A document that cannot have merged cells says why in
 @racket[rich-text-extension]: the command @racket['merge-cells] then does nothing, @racket[text-view-refusal] gives the
 reason, for a button to show, and a table is pasted with its cells apart. @margin-note{Tables are new, and the
 names of rich text may still change.}
 
 @racket[on-zoom] is called with what to multiply the text's size by, when a person pinches on a trackpad or turns the wheel with
 Command held (Ctrl on Windows and Linux). The program changes the @racket[#:font], as with a signal of a
-@racket[text-style] whose @racket[#:size] is the zoom, and the text under the pointer stays where it is.
+@racket[text-style] whose @racket[#:size] is the zoom, and the text under the pointer stays where it is. Or it gives the view @racket[#:zoom], what
+everything in the document is multiplied by: the letters, and also the indents, tab stops, borders, spaces and column widths that a rich text says. In a view with
+@racket[#:pages] it does nothing.
+
+The numbers and bullets of a rich text's lists are drawn before the items and are not in the text, so they are not selected or copied as plain text. A screen reader is told
+each. Enter in an item makes the next one, since a new paragraph takes over what is said of the one it was divided from.
 
 The selection can be dragged, and dropped text goes in where the pointer is, as in a @racket[text-field]. A view that is
 @racket[read-only?], or whose document's filters refuse the edit, takes no drop, and what is dragged out of it is a copy.}
@@ -3112,7 +3117,10 @@ away, it is kept with its state, up to some hundreds of them. Keys go to it whil
                           [#:style style (or/c #f symbol? text-style?) #f]
                           [#:align align (or/c 'start 'center 'end 'justify) 'start]
                           [#:space-before space-before (>=/c 0) 0] [#:space-after space-after (>=/c 0) 0]
-                          [#:indent-start indent-start (>=/c 0) 0] [#:indent-end indent-end (>=/c 0) 0]) decoration?]{For the
+                          [#:indent-start indent-start (>=/c 0) 0] [#:indent-end indent-end (>=/c 0) 0]
+                          [#:line-spacing line-spacing (or/c #f (>=/c 1)) #f] [#:tab-stops tab-stops list? '()]
+                          [#:borders borders (or/c #f list?) #f] [#:background background (or/c #f symbol? color/c) #f]
+                          [#:prefix-style prefix-style (or/c symbol? text-style?) 'dim]) decoration?]{For the
 line that holds @racket[pos]: what stands before its first row and before the others, a text or a width, its marks in the
 gutter, and a style, whose background fills the row, but not the space around the line. Give the line's start as
 @racket[pos]: in a line of more than about 1,000 characters, a decoration elsewhere in it may not reach all of its rows.
@@ -3137,12 +3145,17 @@ whole pixel. The space between two lines is the sum of theirs. A click in it is 
                                   (line-decoration 40 #:align 'end #:space-before 8)))))
 (define notice-window (make-headless notice #:width 300 #:height 90 #:theme light-theme))
 (headless-picture notice-window)]
+@racket[line-spacing] is how many times the height that its letters need each row has, in place of the view's. @racket[tab-stops] are as the attribute
+@racket['tab-stops] of a paragraph has them (@secref["rich-text" #:doc '(lib "rally-text/scribblings/rally-text.scrbl")]). @racket[borders] is a list for the top, the end,
+the bottom and the start, each @racket[#f], a width or a width with a color, and @racket[background] fills the box in them; lines next to each
+other with the same of both and the same indents are in one box. @racket[prefix-style] is how the text before the line looks.
+
 @deftogether[(@defproc[(gutter-mark [column symbol?] [text string?] [#:style style (or/c #f symbol? text-style?) #f]) gutter-mark?]
               @defproc[(gutter-mark? [v any/c]) boolean?])]{What a line shows in one column of the gutter.}
 @defproc[(line-number-source [#:column column symbol? 'numbers] [#:style style (or/c symbol? text-style?) 'line-number])
          decoration-source/c]{Numbers the lines in a column of the gutter.}
-@defproc[(paragraph-source [properties property-set?]) decoration-source/c]{A source that shows the attributes of a rich text's
-paragraphs, as a text view does by itself.}
+@defproc[(paragraph-source [properties property-set?] [#:zoom zoom (>/c 0) 1]) decoration-source/c]{A source that shows the attributes of a rich text's
+paragraphs, as a text view does by itself, with their lengths times @racket[zoom].}
 @defproc[(styled-text-source [properties property-set?]) decoration-source/c]{A source that shows the text properties of styled
 text, such as @racket['bold] and @racket['link], in the theme's styles and under other decorations. A text view has one for its
 document already; this is for the properties of a text shown elsewhere.}
@@ -3165,7 +3178,9 @@ procedure, what it said of a line that did not change is taken to hold for the s
               @defstruct*[line-look ([prefix (or/c string? (>=/c 0))] [wrap-prefix (or/c string? (>=/c 0))]
                                      [gutter (listof gutter-mark?)] [style (or/c #f symbol? text-style?)]
                                      [align (or/c 'start 'center 'end 'justify)] [space-before (>=/c 0)] [space-after (>=/c 0)]
-                                     [indent-start (>=/c 0)] [indent-end (>=/c 0)])]
+                                     [indent-start (>=/c 0)] [indent-end (>=/c 0)]
+                                     [line-spacing (or/c #f (>=/c 1))] [tab-stops list?] [borders (or/c #f list?)]
+                                     [background (or/c #f symbol? color/c)] [prefix-style (or/c symbol? text-style?)])]
               @defproc[(gutter-mark-column [mark gutter-mark?]) symbol?]
               @defproc[(gutter-mark-text [mark gutter-mark?]) string?]
               @defproc[(gutter-mark-style [mark gutter-mark?]) (or/c #f symbol? text-style?)])]{What the

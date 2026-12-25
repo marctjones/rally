@@ -924,6 +924,10 @@ that moves in a grid selects, so a drag begins on the selected range's edge, or 
 selected whole. Such a press is held until it moves; let go, it is the click it would have been. A place is `(cell r c)`,
 `(before-row r)` or `(before-column c)`; one number for each gap, up to one past the last. `grid-source` has no part in it.
 
+Frozen columns (#478) are to the columns what frozen rows are to the rows: `grid/geometry.rkt` counts how far the grid is scrolled from the first column that scrolls, and a cell is drawn
+in the one of four parts that its row and column are in, each cut at its edges. A merged cell over an edge is placed in each part as that part is. The columns run from
+the left also where the window is read from the right, and so the frozen ones are at the left there.
+
 Rows of different heights, styles and merged cells (#105). The grid's place is a row and how much of it is scrolled out, settled by
 `base/row-scroll.rkt` as the list's is, for rows of one height too: no height is added up but of rows in view or passed on the way,
 and a row that changes its height above the view moves nothing. A `'content` row is measured when it is in view and kept until the data's revision or a
@@ -1476,7 +1480,18 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   line, and for a paged view, which leaves it out at the top of a page.
 - **Paragraphs' attributes** (#363) are shown as the look of a line: `paragraph-source` in `text-decoration.rkt` is the one place
   that says how. Their numbers are logical pixels, as a font's size is. Indents and prefixes are on the side the line starts
-  on, which in wrapped text read from the right is the right (#418). `'list-level` shows a bullet; numbers are not counted.
+  on, which in wrapped text read from the right is the right (#418). With a view's `#:zoom` the lengths grow as the letters do (#477).
+- **Lists** (#435). An item is a paragraph with a level, a marker and a format, and no list is kept as a thing of its own: `rally-text/lists.rkt` counts, in one pass over the breaks
+  that say something, and keeps the result for the last texts. So a number can't be wrong after an edit, an undo or a merge of two people's edits, and needs no step of its own.
+  Other text ends a list, so its first item needs no mark that would go with it; an item that goes on after other text says so. `flow-heights.rkt` asks which items show something
+  else after an edit, for only their lines are laid out again. The marker is a line's prefix, so it is in no text and no selection. On a cloud machine a key and its frame
+  took 2.6 ms (median) in 100,000 words without items, 4.1 with every tenth of 2,000 paragraphs an item and 11 with all of them.
+- **Tab stops, borders and line spacing** (#477). The library lays a tab out to stops that are all as far apart, so a tab with a stop of its own is a box in the line, as wide as takes the
+  text there (`tab-stops.rkt`); it is reckoned before the line is laid out, from the widths of what is between the tabs. A row knows whether its paragraph's box goes on above
+  and below it, so boxes are drawn row by row, also where a page ends; when an edit changes what a paragraph says of its box, its neighbours are laid out again.
+- **HTML and RTF of lists.** HTML has nested `ol` and `ul`, with `data-` attributes for what these can't say; Word's `mso-list` paragraphs are read by the number they show. RTF counts by itself, by
+  a table of lists, so a list there begins wherever the numbers here don't follow. A reader gives each item the number the other program showed, and then takes off
+  those that counting gives anyway (`without-needless-starts`), so that what was pasted counts on.
 - **Tables** (#363). A row of the flow is what stands below another; a line is where letters, the caret and a selection
   are. In a text without tables they are the same. A table's row holds lines at places of their own (`flow-place`: the row, the
   line, x and y in the row), so what is about letters asks for places and what scrolls asks for rows.

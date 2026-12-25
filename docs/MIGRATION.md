@@ -1,6 +1,13 @@
 # From 0.21 to the next version
 
-No public name changed. Two things to look at, for authors of elements:
+No public name went or got another meaning. Things to look at:
+
+- `line-look` has five more fields after `indent-end`: `line-spacing`, `tab-stops`, `borders`, `background` and `prefix-style` (#435, #477). A program that makes one itself, or matches on it, gives them; one that uses
+  `line-decoration` changes nothing.
+- A bullet of a rich text's list is in the color of the text, or of the heading it stands before; it was dim (#435). An item with `'indent-first` or `'indent-start` is where it was.
+- A table of a text view whose first letter is Hebrew or Arabic has its first column at the right (#435).
+- `html->styled-text` and `rtf->styled-text` with `#:rich? #t` give a list's items `'list-level` and no longer a bullet or a number in the text (#435). Without `#:rich?` they do as before.
+- New public names, in case yours clash with them: `text-list-marker`, `line-look-line-spacing`, `line-look-tab-stops`, `line-look-borders`, `line-look-background` and `line-look-prefix-style`.
 
 - `text-input-key` and `text-input-edit` of `rally/element` answer `#t` for a key or a command that was theirs and changed nothing; they gave back the same state (#469). A caller that tells the two apart needs no change if it asks for `field-state?`.
 - The private module `rally/private/base/field-model.rkt` is `rally/private/mechanisms/line-editing.rkt`, without `field-set-text`, `field-word-left` and `field-word-right`: use `field-move` with `'word-left` or `'word-right` (#469).
