@@ -92,7 +92,8 @@ Starts the program as @racket[launch-worker] does, and the system holds it from 
  @item{Of this program's environment it gets the variables that say where the system is and which language the person has, and
        @racket[environment], pairs of a name and a value. A key that this program was given in a variable stays here.}]
 
-What it has to do with is then its arguments, its three ports and the files. Every path is followed to what it leads to. One that does not
+What it has to do with is then its arguments, its three ports and the files. It starts in the topmost folder, so give it whole paths.
+Every path is followed to what it leads to. One that does not
 exist raises @racket[exn:fail:contract], as does a whole disk.
 
 Where the system cannot do all of that, nothing is started, and @racket[exn:fail:unsupported] is raised: ask @racket[sandbox-problem] first.
@@ -103,15 +104,17 @@ A worker written in Racket has to read Racket's own files too:
 (require compiler/find-exe setup/dirs rally/platform/processes)
 (define racket (find-exe))
 (define-values (racket-folder _name _dir?) (split-path racket))
-(launch-sandboxed-worker racket (list "convert.rkt" "in.pdf")
+(define tool (path->complete-path "convert"))     (code:comment "the folder with main.rkt and its compiled files")
+(define file (path->complete-path "in.pdf"))
+(launch-sandboxed-worker racket
+                         (list (path->string (build-path tool "main.rkt")) (path->string file))
                          #:read (filter values
                                         (list racket-folder (find-collects-dir) (find-config-dir)
-                                              (find-lib-dir) (find-dll-dir)
-                                              "convert.rkt" "in.pdf"))
+                                              (find-lib-dir) (find-dll-dir) tool file))
                          #:memory-limit 1024)
 ]
 
-Compile it before, since it cannot write what it compiles. A packaged worker, made with @exec{raco exe} and @exec{raco distribute}, needs
+Compile it before (@exec{raco make convert/main.rkt}), since it cannot write what it compiles. A packaged worker, made with @exec{raco exe} and @exec{raco distribute}, needs
 only its own folder in @racket[read].}
 
 @defproc[(sandbox-problem) (or/c #f string?)]{
