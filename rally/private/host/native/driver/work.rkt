@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What waits for the interface thread: queued thunks and timers, per backend, and the settings that each callback runs in.
 (require racket/list (only-in "../../../base/memory.rkt" give-back-memory!) "../../../tree/action.rkt" "../../../tree/signal.rkt" "../watchdog.rkt")
-(provide (struct-out job) (struct-out call) (struct-out work) all-works work-made work-of native-host-queue! queue! native-host-after! posted-signals-wake work-waits?
+(provide (struct-out job) (struct-out call) (struct-out work) all-works work-made work-of watchdog-of native-host-queue! queue! native-host-after! posted-signals-wake work-waits?
   run-work! next-timer reporting note-last-input! give-back-when-left-alone! (struct-out settings) settings-now in-settings current-event-wrapper
   run-event)
 
@@ -19,15 +19,19 @@
 (struct call job ())
 ;; started: once the backend is, what has it set the signals that were posted, else #f.
 ;; windows: handle -> native-window, those that are open; replaced whole, by the interface thread, and any may read it.
+;; watchdog: made at the first turn that has one (watchdog-of), with the clock there is then.
 ;; look: a signal of what the desktop says of looks, so what is computed from it follows its changes, or #f until it is asked for
-(struct work (backend queue timers wake [ready #:mutable] watchdog [settings #:mutable] [own? #:mutable]
+(struct work (backend queue timers wake [ready #:mutable] [watchdog #:mutable] [settings #:mutable] [own? #:mutable]
                       [started #:mutable] [windows #:mutable] [look #:mutable]))
 (define works (box '()))   ; ephemerons: backend -> work
 (define (all-works) (filter values (map ephemeron-value (unbox works))))
 (define (work-made b) (findf (lambda (w) (eq? (work-backend w) b)) (all-works)))   ; or #f
+(define (watchdog-of w)
+  (unless (work-watchdog w) (set-work-watchdog! w (make-watchdog)))
+  (work-watchdog w))
 (define (work-of b)
   (or (work-made b)
-      (let ([new (make-ephemeron b (work b (box '()) (box '()) (make-semaphore 0) '() (make-watchdog) #f #f #f (hasheq) #f))])
+      (let ([new (make-ephemeron b (work b (box '()) (box '()) (make-semaphore 0) '() #f #f #f #f (hasheq) #f))])
         (swap! works (lambda (es) (if (work-made b) es (cons new (filter ephemeron-value es)))))
         (work-of b))))
 ;; Puts (f v) in place of v, and gives v.

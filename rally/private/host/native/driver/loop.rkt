@@ -91,7 +91,7 @@
 ;; within?: whether this turn is inside another's work (native-host-wait)
 (define (turn! b w timeout #:within? within?)
   (define d (let ([a (next-deadline b)] [t (next-timer b)]) (if (and a t) (min a t) (or a t))))
-  (define dog (and (not (by-hand? b)) (work-watchdog w)))
+  (define dog (and (not (by-hand? b)) (watchdog-of w)))
   (define (work!) (when dog (watchdog-work! dog)))
   (define (rest!) (when dog (watchdog-rest! dog)))
   (rest!)
