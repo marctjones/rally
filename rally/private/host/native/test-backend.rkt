@@ -38,9 +38,7 @@
 ;;   current-file-choice: what a file dialog answers, a procedure
 ;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
 ;;   current-choice-answer: what an alert answers, (message buttons -> index or #f); default: dismissed
-(require racket/contract/base racket/list (only-in "../../tree/service.rkt" host-service?) "../../tree/print-service.rkt" (only-in "../../tree/clipboard.rkt" memory-clipboard) (only-in "../../tree/global-keys.rkt" memory-global-keys) (only-in "../../mechanisms/notifications.rkt" memory-notifications) (only-in "../../mechanisms/tray.rkt" memory-tray) (only-in "../../tree/app-progress.rkt" memory-app-progress) "backend.rkt" "placement.rkt" (only-in "../../tree/backdrop.rkt" memory-backdrops) "../../base/geom.rkt" "../../drawing/system-look.rkt")
-(define current-file-choice (make-parameter (lambda (mode title dir name filters multiple?) #f)))
-(define current-choice-answer (make-parameter (lambda (message buttons) #f)))
+(require racket/contract/base racket/list (only-in "../../tree/service.rkt" host-service?) "../../tree/print-service.rkt" (only-in "../../tree/clipboard.rkt" memory-clipboard) (only-in "../../tree/global-keys.rkt" memory-global-keys) (only-in "../../mechanisms/notifications.rkt" memory-notifications) (only-in "../../mechanisms/tray.rkt" memory-tray) (only-in "../../tree/app-progress.rkt" memory-app-progress) "backend.rkt" "placement.rkt" "test-answers.rkt" (only-in "../../tree/backdrop.rkt" memory-backdrops) "../../base/geom.rkt" "../../drawing/system-look.rkt")
 (provide current-file-choice current-choice-answer
          (contract-out
           [make-test-backend (->* () (#:scale (and/c real? positive?) #:appearance system-look?

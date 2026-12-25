@@ -19,6 +19,7 @@
   (rally/test "rally/test.rkt" "tests: the headless host, handles by role and name, the accessibility tree")
   (rally/description "rally/description.rkt" "an interface sent as data, and the views that show it")
   (rally/describe "rally/describe.rkt" "a place or a module that only describes a view: rally/description's constructors, loaded without an element or the drawing library")
+  (rally/dev "rally/dev.rkt" "a program that is being written: its code changed while it runs, and the inspector")
   (rally/door "rally/door.rkt" "a program that lets scripts and models read its windows and act in them")
   (rally/door-client "rally/door-client.rkt" "a script outside the program: it finds a door, reads the windows and acts in them"))
 
@@ -39,7 +40,7 @@
     text-table-column-count text-table-column-widths text-table-from text-table-properties text-table-row-break text-table-row-cells
     text-table-row-from text-table-row-index text-table-row-properties text-table-row-to text-table-row? text-table-rows text-table-to text-table?))
   ("rally/live.rkt"
-   ((rally may-change)
+   ((rally/dev may-change)
     run-live))
   ("rally/private/base/cursor.rkt"
    ((rally/element settled)
@@ -343,7 +344,7 @@
    ((rally/editor rally/element may-change)
     text-view-type))
   ("rally/private/entry/inspector.rkt"
-   ((rally may-change)
+   ((rally/dev may-change)
     current-source-opener open-inspector))
   ("rally/private/entry/reach.rkt"   ; what leads out of an element, and stops at the edge of a view from other code (#411)
    ((rally rally/element rally/test settled)
@@ -490,7 +491,7 @@
    ((rally/element may-change)
     motion-phase motion-value moving-look))
   ("rally/private/runtime/reload.rkt"
-   ((rally may-change)
+   ((rally/dev may-change)
     current-live-redefinition? define-once element-sources live-require rally-reload! reloadable reloaded reloaded-files reloaded-problems
     reloaded-types reloaded-views reloaded? view-state))
   ("rally/private/runtime/root.rkt"

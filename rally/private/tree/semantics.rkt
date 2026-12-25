@@ -47,6 +47,7 @@
 (define position/c exact-nonnegative-integer?)
 (define text-bounds/c (or/c #f (procedure-arity-includes/c 2)))
 (provide
+ semantics-with-actions   ; ready-made ones, an application's own ids among them: a merged element's
  (contract-out
   [semantics (->* (#:role role/c)
                   (#:name (or/c #f string?) #:value (or/c #f string? real?) #:states (listof state/c)
@@ -99,6 +100,8 @@
       as
       (for/hasheq ([a (in-list as)] #:when (action-enabled-now? a))
         (values (action-id a) (lambda (arg) (perform a))))))
+
+(define (semantics-with-actions s actions) (struct-copy semantics* s [actions actions]))
 
 (define semantics? semantics*?)
 (define semantics-role semantics*-role)

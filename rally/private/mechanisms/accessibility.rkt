@@ -128,15 +128,12 @@
                             #:when (and l (not (eq? l el))))
                   (own-name l)))
         (and merge? (joined (child-names el)))))
-  (semantics #:role (or (property el 'role) (semantics-role own))
+  (define said
+   (semantics #:role (or (property el 'role) (semantics-role own))
              #:name name
              #:value (semantics-value own)
              #:states (sorted-states (append (filter (lambda (s) (memq s style-states)) (element-style-states el))
                                              (semantics-states own)))
-             ;; nothing runs on a disabled element, whoever asks (#68)
-             #:actions (cond [(not (element-enabled? el)) (hasheq)]
-                             [merge? (merged-actions el (semantics-actions own))]
-                             [else (semantics-actions own)])
              #:presents (or (property el 'presents) (semantics-presents own))
              #:text (or (semantics-text-source own) (and merge? name))
              #:relations relations
@@ -146,6 +143,10 @@
              #:extras (let ([r (element-datum el 'text-range #f)])
                         (describe el relations
                                   (if r (cons (cons 'text-range r) (semantics-extras own)) (semantics-extras own))))))
+  ;; nothing runs on a disabled element, whoever asks (#68)
+  (semantics-with-actions said (cond [(not (element-enabled? el)) (hasheq)]
+                                     [merge? (merged-actions el (semantics-actions own))]
+                                     [else (semantics-actions own)])))
 ;; A node's 'description is what assistive technology says after its name. Without one of its own it is
 ;; what the elements that describe it say, for the systems that do not follow the relation (AT-SPI, #167).
 (define (describe el relations extras)

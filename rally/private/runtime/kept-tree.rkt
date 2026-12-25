@@ -44,7 +44,7 @@
   [kept-focus (-> kept? (or/c #f id/c))]
   [kept-watch! (-> kept? (-> (listof accessibility-node?) (listof id/c) (or/c #f id/c) (-> id/c (or/c #f accessibility-node?)) any) (-> any))]))
 
-;; entries: element -> entry. related: the elements with relations. nodes: id -> node. sent: id -> flat node.
+;; entries: element -> entry, whose nodes' actions hold the element: hence the ephemerons. related: the elements with relations. nodes: id -> node. sent: id -> flat node.
 (struct kept (root entries related nodes sent [top #:mutable] [focus #:mutable] [watchers #:mutable]))
 ;; What an element gave: nodes, or #f when it was hidden; where it was, by its layout and as it showed; its context.
 (struct entry (nodes place shown context))
@@ -52,7 +52,7 @@
 (define (window-tree r)
   (define k
     (or (root-accessibility-tree r)
-        (let ([k (kept r (make-weak-hasheq) (make-weak-hasheq) (make-hasheqv) (make-hasheqv) #f #f '())])
+        (let ([k (kept r (make-ephemeron-hasheq) (make-weak-hasheq) (make-hasheqv) (make-hasheqv) #f #f '())])
           (set-root-accessibility-tree! r k)
           (set-root-accessibility-marks! r (make-weak-hasheq))
           k)))

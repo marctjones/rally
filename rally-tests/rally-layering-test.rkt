@@ -54,7 +54,7 @@
 (define public (filter (lambda (m) (regexp-match? #rx"^rally/[^/]+$" m)) modules))
 (test-case "beside the layers rally/ has the public modules only"
   (check-equal? (sort public string<?)
-                (for/list ([m '("describe" "description" "door-client" "door" "draw" "editor" "element" "live" "main" "test" "text")]) (format "rally/~a.rkt" m)))
+                (for/list ([m '("describe" "description" "dev" "door-client" "door" "draw" "editor" "element" "live" "main" "test" "text")]) (format "rally/~a.rkt" m)))
   (check-equal? (filter (lambda (m) (not (regexp-match? #rx"^rally/(private|platform)/" m))) (remove* public (in "rally/"))) '()))
 
 (test-case "rally-text/ requires itself only, and no library that draws"

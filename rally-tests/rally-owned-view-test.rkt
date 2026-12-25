@@ -3,7 +3,7 @@
 ;; is left of its view when it raises. All through the public modules, as a program and an extension of it would.
 (require rackunit racket/list rally rally/element (only-in rally/test make-headless headless-root headless-frame! headless-key! headless-click!
                                                            light-theme memory-clipboard current-clipboard)
-         rally/describe rally/description)
+         rally/describe rally/description (only-in rally/dev rally-reload!))
 
 (define (show el #:w [w 300] #:h [h 200]) (make-headless el #:width w #:height h #:theme light-theme))
 ;; Runs body with an invoker that notes what it is told and what was raised: -> the notes, oldest first, each (list kind name owner message-or-#f)
