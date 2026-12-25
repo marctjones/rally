@@ -3,6 +3,8 @@
 ;; first frame, and the memory of its window at rest. On the headless host, in a process of its own (rally-tools/start-bench.rkt,
 ;; which also gives the time). These figures hardly change from run to run, so a budget is a tenth more than what was
 ;; measured (macOS arm64, Racket 9.3, 2026-12-22, in the comment). The time was 366 ms then, on a machine at load 7.
+;; Of the modules, 450 on 2026-12-25: the root, the driver, the list and the grid are 63 modules where they were four files (rally #456, #458,
+;; #459), and nothing that was not loaded before is.
 ;; If one fails, look for what Rally has begun to load before the number is raised, and say in the commit why it is.
 (require rackunit "../rally-tools/start-bench.rkt")
 (define env (environment-variables-copy (current-environment-variables)))
@@ -12,5 +14,5 @@
   (define v (hash-ref used what))
   (when (getenv "RALLY_BUDGETS") (printf "~a: ~a of ~a\n" what v most))
   (unless (<= v most) (fail-check (format "~a: ~a, and the budget is ~a" what v most))))
-(test-case "until the first frame" (check-budget 'allocated 415) (check-budget 'modules 448))   ; 377 MB, 407
+(test-case "until the first frame" (check-budget 'allocated 415) (check-budget 'modules 495))   ; 377 MB, 450
 (test-case "a window at rest" (check-budget 'memory 167))                                       ; 152 MB

@@ -5,7 +5,17 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-On `develop`, for the next version.
+On `develop`, for the next version. Code moved inside Rally, so that it can be changed more safely. A program written for 0.14 has to change nothing, and
+no public name or path is another.
+
+- The root, the native driver, the list and the grid, each one long file until now, are folders of modules with one task each (#456, #458, #459).
+  The primitives no longer require the controls: a window gives its root the menus (#457).
+- The headless window of `rally/test` is a window of the driver's that draws in memory. A test goes through the same event queue and the same frames as a
+  window on the screen, where it had a loop of its own before (#458).
+- A menu no longer paints a second, equal frame when its rows are read again (#459).
+- For those who work on Rally: `racket rally-tools/behaviour.rkt OTHER-CHECKOUT` runs the same input on every page of the gallery in two
+  checkouts, and says where they first differ in what is painted, in the accessibility tree, the focus, the events or the frames (#454). The list, the
+  tree, the grid and the text view pass one set of checks (#459), and 38 tests cover code that no test ran (#496, #497).
 
 ## 0.14, beta (24 December 2026)
 

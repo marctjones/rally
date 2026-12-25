@@ -783,6 +783,15 @@ press. AccessKit's side is `host/native/accesskit.rkt`'s to add.
 The primitives are the element types in `elements/` and `layout.rkt`; everything in `controls/` is a function over
 them. Names follow the glossary adopted 2026-12-20.
 
+**A large primitive is a folder of functions** (#459). `list-view.rkt` and `grid-view.rkt` have the element type, its properties and its public
+names, and `elements/list/` and `elements/grid/` the rest, a module for each part: the rows or the table, where they are (`geometry.rkt`), what
+moves the view, the selection, the keys, the pointer, dragging, painting and what assistive technology is told. A module takes the element and
+requires only modules before it; `pointer.rkt`, `paint.rkt` and `semantics.rkt` are the last. What the element keeps is in `state.rkt`: `kept`, an immutable
+struct with what is the person's (the place, an edit), which `#:keeps` hands to an element made in its place, and a mutable struct with
+the rest, made when it is first asked for. A menu, a tab list and a list box are list views with another role. What differs in where their rows
+are is in `list/measured.rkt`, and all kinds draw their rows in `list/paint.rkt`. `rally-tests/view-contract.rkt` is one set of checks that
+the list, the tree, the grid and the text view all pass.
+
 | Primitive | Module | What it owns |
 | --- | --- | --- |
 | `text` | `elements/text.rkt` | measuring and drawing a run of text |
