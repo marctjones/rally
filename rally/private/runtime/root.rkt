@@ -50,7 +50,8 @@
                   window-watcher-on-close set-root-made-hook! frame-work frame-work? struct:frame-work frame-work-ms frame-work-layouts
                   frame-work-paints frame-work-damage add-damage-now! popup-host popup-host? struct:popup-host popup-host-room popup-host-place!
                   popup-host-close! popup-margins/c all-roots root-theme* root-set-theme! root-renew-theme! root-theme-changed!
-                  root-accessibility-changed! everywhere root-hovered root-modal)
+                  root-accessibility-changed! root-accessibility-marks set-root-accessibility-marks! root-accessibility-tree
+                  set-root-accessibility-tree! everywhere root-hovered root-modal)
          (only-in "root/scene.rkt" scene-of)
          (only-in "root/glass.rkt" root-set-backdrops!)
          (only-in "root/paint.rkt" root-paint! root-paint-popup! record-element current-replay-check paint-element root-paint-element!)
@@ -133,7 +134,11 @@
   [root-tooltip (-> root? (or/c #f element?))]
   [root-accessibility-dirty? (-> root? boolean?)]
   [set-root-accessibility-dirty?! (-> root? boolean? void?)]
-  [root-accessibility-changed! (-> root? any)]))
+  [root-accessibility-changed! (-> root? any)]
+  [root-accessibility-tree (-> root? any/c)]
+  [set-root-accessibility-tree! (-> root? any/c void?)]
+  [root-accessibility-marks (-> root? (or/c #f hash?))]
+  [set-root-accessibility-marks! (-> root? (or/c #f hash?) void?)]))
 
 ;; For pages.rkt: draws the whole tree on g, whatever the root's size, with nothing over it.
 (module+ printing

@@ -32,7 +32,7 @@
 (test-case "a value the element's hook gives wrongly is refused with the field's name"
   (check-exn exn:fail:contract? (lambda () (semantics #:role "button")))
   (check-exn exn:fail:contract? (lambda () (semantics #:role 'button #:live 'loud)))
-  (check-exn exn:fail:contract? (lambda () (semantics #:role 'x #:relations (hasheq 'near '())))))
+  (check-exn exn:fail:contract? (lambda () (semantics #:role 'group #:relations (hasheq 'near '())))))
 
 (define-element card
   #:merge-children? #t
@@ -133,8 +133,8 @@
 
 (test-case "presents is carried as it is, and #:role and #:name win over the type's"
   (define v (box 'opaque))
-  (define t (text "Ada" #:presents v #:role 'heading #:name "A person"))
+  (define t (text "Ada" #:presents v #:role 'link #:name "A person"))
   (check-eq? (semantics-presents (element-semantics t)) v)
-  (check-equal? (semantics-role (element-semantics t)) 'heading)
+  (check-equal? (semantics-role (element-semantics t)) 'link)
   (check-equal? (semantics-name (element-semantics t)) "A person")
   (check-equal? (semantics-text (element-semantics t)) "Ada"))

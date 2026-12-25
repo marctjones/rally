@@ -8,7 +8,7 @@
  (only-in "private/entry/test-kit.rkt" act! check-semantics-snapshot click! drag! drop! find find-all handle-element handle-node handle? press! semantics-snapshot target? test-theme type! wait-until)
  (only-in "private/entry/with-menus.rkt" make-headless make-root)
  (only-in "private/host/headless.rkt" headless-click! headless-down! headless-frame! headless-frames headless-key! headless-move! headless-paint-all! headless-picture headless-resize! headless-right-click! headless-root headless-tick! headless-up! headless?)
- (only-in "private/mechanisms/accessibility.rkt" accessibility-element accessibility-focus-id accessibility-node accessibility-node-action-names accessibility-node-actions accessibility-node-bounds accessibility-node-children accessibility-node-content accessibility-node-extras accessibility-node-id accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree accessibility-tree* element-semantics set-element-text-range! vnode vnode?)
+ (only-in "private/mechanisms/accessibility.rkt" accessibility-element accessibility-focus-id accessibility-node accessibility-node-action-names accessibility-node-actions accessibility-node-bounds accessibility-node-children accessibility-node-content accessibility-node-control accessibility-node-extras accessibility-node-id accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree accessibility-tree* element-semantics set-element-text-range! vnode vnode?)
  (only-in "private/mechanisms/input.rkt" device/c edit-event edit-event-time edit-event-type edit-event? event-at event-mods event-time event-type event-x event-y event? focus-event focus-event-type focus-event? gesture-event gesture-event-angle gesture-event-direction gesture-event-mods gesture-event-phase gesture-event-scale gesture-event-time gesture-event-type gesture-event-x gesture-event-y gesture-event? gesture-phase/c gesture-type/c key-event key-event-key key-event-mods key-event-time key-event-type key-event? make-edit-event make-focus-event make-gesture-event make-key-event make-pointer-event make-text-event make-wheel-event mod? pointer-event pointer-event-button pointer-event-clicks pointer-event-device pointer-event-id pointer-event-mods pointer-event-pressure pointer-event-time pointer-event-type pointer-event-x pointer-event-y pointer-event? pressure/c shortcut-mod shortcut? swipe-direction/c text-event text-event-length text-event-start text-event-text text-event-time text-event-type text-event? wheel-event wheel-event-dx wheel-event-dy wheel-event-mods wheel-event-phase wheel-event-time wheel-event-x wheel-event-y wheel-event? wheel-notch wheel-phase/c wheel-step)
  (only-in "private/mechanisms/notifications.rkt" headless-click-notification! headless-notifications)
  (only-in "private/mechanisms/tray.rkt" headless-click-tray! headless-tray-menu)
@@ -18,7 +18,7 @@
  (only-in "private/tree/clipboard.rkt" clipboard? current-clipboard memory-clipboard)
  (only-in "private/tree/global-keys.rkt" headless-global-key!)
  (only-in "private/tree/invoker.rkt" current-invoker direct-invoker guarded-invoker invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation? invoke-callback invoker/c)
- (only-in "private/tree/semantics.rkt" live/c normalize-actions read-text semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs semantics-text-source semantics-value semantics? text-content text-content-anchor text-content-caret text-content-length text-content-runs text-content? text-run text-run-bounds text-run-start text-run-text text-run?)
+ (only-in "private/tree/semantics.rkt" action-name/c live/c normalize-actions read-text role/c semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs semantics-text-source semantics-value semantics? state/c text-content text-content-anchor text-content-caret text-content-length text-content-runs text-content? text-run text-run-bounds text-run-start text-run-text text-run?)
  (only-in "private/tree/signal.rkt" signal-observer-count)
  (only-in "private/windows/application.rkt" headless-open-files!)
  (only-in "private/windows/print.rkt" current-print-answer)
@@ -33,6 +33,7 @@
  accessibility-node-bounds
  accessibility-node-children
  accessibility-node-content
+ accessibility-node-control
  accessibility-node-extras
  accessibility-node-id
  accessibility-node-ids
@@ -53,6 +54,7 @@
  accessibility-tree
  accessibility-tree*
  act!
+ action-name/c
  check-semantics-snapshot
  click!
  clipboard?
@@ -195,6 +197,7 @@
  press!
  pressure/c
  read-text
+ role/c
  root-accessibility-changed!
  root-add-frame-hook!
  root-add-key-hook!
@@ -268,6 +271,7 @@
  shortcut-mod
  shortcut?
  signal-observer-count
+ state/c
  swipe-direction/c
  system-theme
  target?

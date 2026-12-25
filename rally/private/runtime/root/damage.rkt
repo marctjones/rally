@@ -4,6 +4,7 @@
 (provide note! note-damage! damage-reshaped! settle-past-clips! note-effects! note-subtree! note-layout!)
 
 (define (note! r el kinds)
+  (mark-accessibility! r el)
   (when (or (memq 'accessibility kinds) (memq 'measure kinds)) (set-root-accessibility-dirty?! r #t))
   (when (memq 'style kinds) (set-root-style-dirty! r (cons el (root-style-dirty r))))
   (when (memq 'paint kinds)
@@ -50,6 +51,7 @@
 (define (note-subtree! r el kinds)
   (define style? (memq 'style kinds))
   (define paint? (memq 'paint kinds))
+  (mark-accessibility! r el 'subtree)
   (when (or (memq 'accessibility kinds) (memq 'measure kinds)) (set-root-accessibility-dirty?! r #t))
   (when (or style? paint?)
     (define-values (ox oy)

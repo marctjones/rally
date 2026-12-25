@@ -33,7 +33,7 @@
 ;; coordinates (points), which AccessKit takes as the window's client coordinates.
 (require (for-syntax racket/base "../../../platform/private/native-set.rkt") "../../../platform/private/native-set.rkt" racket/contract/base racket/list racket/match racket/string racket/runtime-path json
          (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/port
-         "../../base/geom.rkt" "../../tree/semantics.rkt" "../../mechanisms/accessibility.rkt" "../../runtime/accessibility-bridge.rkt" "accesskit-text.rkt")
+         "../../base/geom.rkt" "../../tree/semantics.rkt" "../../mechanisms/accessibility.rkt" "../../runtime/accessibility-bridge.rkt" "accesskit-text.rkt" "accesskit-words.rkt")
 (provide
  (contract-out
   [accesskit-available? (-> (or/c #t string?))]
@@ -90,30 +90,14 @@
         [else #t]))
 
 ;; ---- Rally -> AccessKit ---------------------------------------------------------------------------
-(define roles
-  (hasheq 'button "button" 'toggle-button "button" 'checkbox "checkBox" 'text-input "textInput"
-          'label "label" 'image "image" 'list "list" 'list-box "listBox" 'list-item "listItem"
-          'tree "tree" 'tree-item "treeItem" 'row "row" 'menu "menu" 'menu-item "menuItem" 'menu-bar "menuBar"
-          'menu-item-checkbox "menuItemCheckBox"
-          'tab-list "tabList" 'tab "tab" 'tab-panel "tabPanel" 'toolbar "toolbar" 'separator "splitter" 'splitter "splitter"
-          'scroll-area "scrollView" 'form "form" 'combo-box "comboBox" 'editable-combo-box "editableComboBox" 'group "group" 'generic-container "genericContainer"
-          'window "window" 'link "link" 'dialog "dialog" 'slider "slider" 'spin-button "spinButton" 'progress "progressIndicator" 'switch "switch"
-          'radio-group "radioGroup" 'radio-button "radioButton" 'tooltip "tooltip"
-          'grid "grid" 'cell "cell" 'column-header "columnHeader" 'row-header "rowHeader"))
-(define (role->accesskit r) (hash-ref roles r "unknown"))
-
 ;; AccessKit's Action enum, in order: an action's bit is 1 << its position.
 (define ak-actions '(click focus blur collapse expand customAction decrement increment hideTooltip
                      showTooltip replaceSelectedText scrollDown scrollLeft scrollRight scrollUp
                      scrollIntoView scrollToPoint setScrollOffset setTextSelection
                      setSequentialFocusNavigationStartingPoint setValue showContextMenu))
-(define rally->ak (hasheq 'press 'click 'toggle 'click 'focus 'focus 'expand 'expand 'collapse 'collapse
-                          'set-value 'setValue 'show-menu 'showContextMenu 'increment 'increment
-                          'decrement 'decrement 'select 'click
-                          'set-selection 'setTextSelection 'replace-selection 'replaceSelectedText))
 (define (action-bits names)
   (for/fold ([b 0]) ([n (in-list names)])
-    (define a (hash-ref rally->ak n #f))
+    (define a (hash-ref accesskit-actions n #f))
     (define i (and a (index-of ak-actions a)))
     (if i (bitwise-ior b (arithmetic-shift 1 i)) b)))
 ;; AccessKit's Flag enum: Disabled is bit 9, Busy 4, ReadOnly 8, Multiselectable 1.
@@ -187,8 +171,8 @@
           [(and (eq? (accessibility-node-role n) 'text-input) (memq 'protected states)) "passwordInput"]
           [else (role->accesskit (accessibility-node-role n))]))
   ;; a check box with no 'checked state is unchecked, not "no toggle"
-  ;; so is a switch and a radio button
-  (define props* (if (and (member role '("checkBox" "switch" "radioButton")) (not (hash-ref props 'toggled #f))) (hash-set props 'toggled "false") props))
+  ;; so is a switch and a radio button; and a button that says so is what AccessKit tells as a toggle button
+  (define props* (if (and (memq (accessibility-node-role n) '(checkbox switch radio-button toggle-button menu-item-checkbox)) (not (hash-ref props 'toggled #f))) (hash-set props 'toggled "false") props))
   (list (accessibility-node-id n)
         (hasheq 'role role 'childActions 0
                 'actions (action-bits (if (memq (accessibility-node-role n) keyed-views)

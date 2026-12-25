@@ -160,6 +160,7 @@
 ;; gets a second such procedure, `place`, for the panel. The caller's keywords that say where the control is among its
 ;; siblings, or that hold for a whole subtree (placing-keywords), go to it and the others to `pass`, so a control that is
 ;; asked to grow, or to hide, does so whole (rally #201).
+;; What build gives is marked as that control (element-control), and so is what pass makes for one with #:wraps?.
 ;; #:without names the primitive's properties that are not the caller's to give.
 ;; (define-control name prim own build) defines name as this, with the same options in any place, and as what checks the keywords it is
 ;; called with while the caller's module compiles, as define-element's constructor does: own is a (properties ...) or a list from
@@ -191,14 +192,18 @@
            (check-argument name (hash-ref mine k) v)
            (hash-set h k v)))
        (define given (for/list ([k (in-list ks)] [v (in-list vs)] #:unless (hash-has-key? mine k)) (cons k v)))
-       (cond
+       (define el
+        (cond
          [wraps?
           (define-values (placing others) (partition (lambda (p) (memq (car p) placing-keywords)) given))
-          (apply build opts (passing others) (passing placing) args)]
-         [else (apply build opts (passing given) args)]))))
+          (apply build opts (passing others name) (passing placing) args)]
+         [else (apply build opts (passing given) args)]))
+       (when (element? el) (mark-control! el name))
+       el)))
   (element-constructor-of name proc prim #:own own #:without without #:result element?))
-;; Calls a constructor with the keywords it is given, over which `given` win, a list of (cons keyword value).
-(define (passing given)
+;; Calls a constructor with the keywords it is given, over which `given` win, a list of (cons keyword value). control: what
+;; the element that is made is part of, and stands for where the panel around it means nothing of its own.
+(define (passing given [control #f])
   (make-keyword-procedure
    (lambda (ks vs ctor . xs)
      (define merged
@@ -206,5 +211,7 @@
                  ([p (in-list given)])
          (hash-set h (car p) (cdr p))))
      (define sorted (sort (hash-keys merged) keyword<?))
-     (keyword-apply ctor sorted (map (lambda (k) (hash-ref merged k)) sorted) xs))))
+     (define v (keyword-apply ctor sorted (map (lambda (k) (hash-ref merged k)) sorted) xs))
+     (when (and control (element? v)) (mark-control! v control))
+     v)))
 

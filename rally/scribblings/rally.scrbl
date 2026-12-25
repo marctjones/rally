@@ -3947,7 +3947,7 @@ A list of properties, for @racket[#:properties]. The affects say what a change c
   #:content 'value
   #:intrinsic (lambda (el) (size 100 8))
   #:paint (lambda (el g w h) (fill-rect! g "seagreen" 0 0 (* w (property el 'value)) h))
-  #:semantics (lambda (el) (semantics #:role 'meter #:value (property el 'value))))
+  #:semantics (lambda (el) (semantics #:role 'progress #:value (property el 'value))))
 (define level (signal 1/4))
 (define m (meter #:value level #:name "Disk"))
 (define h (make-headless m #:theme light-theme))

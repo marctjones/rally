@@ -6,7 +6,7 @@
 (provide (struct-out root) (struct-out window-watcher) root-made-hook set-root-made-hook! (struct-out frame-work) add-damage-now!
   (struct-out popup-host) popup-margins/c overlay-kind/c (struct-out overlay) of-kind? roots all-roots root-theme* root-set-theme! root-renew-theme!
   root-theme-changed! damage-everything! element-theme add-damage! effect-due! nothing rect-with grown root-add-frame-hook! root-remove-frame-hook!
-  root-add-key-hook! root-remove-key-hook! root-accessibility-changed! settle! element-after-layout! put-off! in-frame element-frame-time
+  root-add-key-hook! root-remove-key-hook! mark-accessibility! root-accessibility-changed! settle! element-after-layout! put-off! in-frame element-frame-time
   element-may-move? element-animate! everywhere popup-box element-keep-keys! fire! fire-within! still-in root-hovered root-element-overlay root-modal overlay-of
   menus within? root-overlays* element-wake! element-root-of element-root-of?)
 
@@ -45,6 +45,8 @@
               [leaving #:mutable]       ; elements taken out since the last frame, newest first (leaving structs)
               [ghosts #:mutable]        ; what still shows of those that left (ghost structs)
               [resized? #:mutable]      ; whether the surface has another size than in the last frame
+              [accessibility-tree #:mutable]    ; the kept tree (kept-tree.rkt), or #f
+              [accessibility-marks #:mutable]   ; what changed since the kept tree was last read, or #f without one
               [scrolling #:mutable]))   ; what fingers scroll: where they began and up from it, or '()
 
 ;; For a tool that looks at a window while it is used (inspector.rkt). Each procedure runs through the invoker, and none may
@@ -144,7 +146,17 @@
 (define (root-remove-frame-hook! r h) (set-root-frame-hooks! r (remq h (root-frame-hooks r))))
 (define (root-add-key-hook! r h) (set-root-key-hooks! r (cons h (root-key-hooks r))))
 (define (root-remove-key-hook! r h) (set-root-key-hooks! r (remq h (root-key-hooks r))))
-(define (root-accessibility-changed! r) (set-root-accessibility-dirty?! r #t) ((root-request r)))
+;; What the kept tree is to read again is marked: an element, and with 'subtree all in it. Its keys are held weakly, so that one
+;; that nobody reads for a while holds nothing.
+(define (mark-accessibility! r el [what 'self])
+  (define marks (root-accessibility-marks r))
+  (when marks
+    (unless (eq? (hash-ref marks el #f) 'subtree) (hash-set! marks el what))))
+;; Anything may have changed, all of the tree is read again.
+(define (root-accessibility-changed! r)
+  (for ([top (in-list (cons (root-element r) (map overlay-element (root-overlays r))))]) (mark-accessibility! r top 'subtree))
+  (set-root-accessibility-dirty?! r #t)
+  ((root-request r)))
 
 ;; What layout put off (element-after-layout!), in the order it came up. It may mark the tree dirty again.
 (define (settle! r)

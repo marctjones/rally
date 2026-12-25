@@ -383,7 +383,9 @@
     accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content
     accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text
     accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree
-    accessibility-tree* element-semantics set-element-text-range! vnode vnode?))
+    accessibility-tree* element-semantics set-element-text-range! vnode vnode?)
+   ((rally/element rally/test may-change)     ; which control a node is (#462): new
+    accessibility-node-control))
   ("rally/private/mechanisms/arriving.rkt"   ; rows that are still being fetched (#153): new
    ((rally may-change)
     arriving-items arriving-items-state arriving-items? fetch-while-attached! items-fetch! items-fetch-stop!))
@@ -535,7 +537,9 @@
     inputs-children inputs-key inputs-type inputs? properties property-source remove-state! run-callback! same-inputs? set-state!
     set-uncontrolled! takes/c update-element!)
    ((rally/element may-change)
-    element-owner))
+    element-owner)
+   ((rally/element may-change)     ; which control an element is (#462): new
+    element-control))
   ("rally/private/tree/global-keys.rkt"   ; shortcuts that reach the program from others (#361): new
    ((rally may-change)
     remove-global-key! set-global-key!)
@@ -559,7 +563,9 @@
     live/c normalize-actions read-text semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name
     semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs
     semantics-text-source semantics-value semantics? text-content text-content-anchor text-content-caret text-content-length text-content-runs
-    text-content? text-run text-run-bounds text-run-start text-run-text text-run?))
+    text-content? text-run text-run-bounds text-run-start text-run-text text-run?)
+   ((rally/element rally/test may-change)     ; the words of the accessibility tree (#462): new
+    action-name/c role/c state/c))
   ("rally/private/tree/service.rkt"   ; host services as values (#38): for a service's own module
    ((rally may-change)
     host-offers?))
