@@ -23,6 +23,8 @@ A sandbox for work on files from strangers, and a security review of what Rally 
   bitmap from another program on Windows, and a line of more letters than Skia counts, now in the library as well. What could reach the wrong place: `open-url` with a `file:` address of
   another computer on Windows, a trash folder on a shared disk that someone else had made, and on Linux a printed document that others on the computer could read while it printed.
   Libraries are loaded only from where they were installed.
+- **What another thread gives the interface is no longer lost on ARM processors**, as in Macs with Apple silicon (#511). What `signal-post!` set could stay unseen until something else happened in the
+  program, and a `call-now` could wait for ever. Every earlier version has this fault.
 - On macOS a closed window gives its memory back (#440).
 - Stopping `watch-folder` on Windows no longer waits for ever when a change comes at that moment, and a name that Racket cannot read no longer ends the watching (#440).
 - Pictures that are no longer used are given back sooner: the collector is told how much memory each takes (#465).
@@ -34,14 +36,10 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 
 What was run on the tagged commit:
 
-- On GitHub, **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s with the sandbox, the native libraries' own, and pictures of the demos; the checks in real
-  windows; a bundled application with its installer.
+- On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s with the sandbox, the native libraries' own, and pictures
+  of the demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
 - The published **native libraries**, loaded on macOS, Linux and Windows on both kinds of processor, with the sandbox's tests on each.
 - **Installing** into an empty folder and updating from 0.18, on Linux.
-
-And before its last change, which is to a page of the gallery and to one test:
-
-- On GitHub, **macOS** (Apple silicon) and **Linux**: the same, on macOS with a bundled application and its disk image.
 
 Not tried: a worker taken over by a real attack; the sandbox on a Linux with a kernel other than the test machines', on Windows on ARM beyond the libraries' own check, and in
 a bundled application on macOS and Windows; and all that 0.12 lists as not tried. The security review was made by Claude, not by a person or an outside firm.

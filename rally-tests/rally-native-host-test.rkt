@@ -9,7 +9,7 @@
          "../rally/private/elements/image.rkt" "../rally/private/elements/split-pane.rkt"
          (only-in "../rally/private/mechanisms/input.rkt" shortcut-mod) (only-in "../rally/private/tree/clipboard.rkt" clipboard current-clipboard memory-clipboard) (only-in "../rally-text/state.rkt" editor-state-string)
          "../rally/private/theme/default.rkt" "../rally/private/drawing/system-look.rkt" (only-in "../rally/private/drawing/theme.rkt" theme-metric theme-axis)
-         "../rally/private/host/native/backend.rkt" "../rally/private/host/native/driver.rkt" "../rally/private/host/native/placement.rkt" "../rally/private/host/native/test-backend.rkt" (only-in "../rally/private/host/native/watchdog.rkt" current-watchdog-limit)
+         "../rally/private/host/native/backend.rkt" "../rally/private/host/native/driver.rkt" "../rally/private/host/native/placement.rkt" "../rally/private/host/native/test-backend.rkt" (only-in "../rally/private/host/native/driver/work.rkt" wake-for-posted!) (only-in "../rally/private/host/native/watchdog.rkt" current-watchdog-limit)
          (submod "../rally/private/host/native/watchdog.rkt" clock) "threads.rkt")
 
 (define (fixture #:scale [scale 1] #:follow? [follow? #f])
@@ -239,6 +239,23 @@
   (check-equal? (signal-ref s) "one" "not before the host's turn")
   (drain! b)
   (check-equal? (signal-ref s) "two")
+  (native-window-close! nw))
+
+(test-case "the loop looks for itself whether a signal was posted, before each thunk it runs (#511)"
+  (define-values (b ctl) (make-test-backend))
+  (define s (signal "one"))
+  (define nw (open-native-window b (column (button s)) #:width 200 #:height 100 #:theme light-theme))
+  (drain! b)
+  (define seen '())
+  (define (see!) (set! seen (cons (signal-ref s) seen)))
+  ;; what wakes the loop is lost: the next turn, whatever it is for, sets the signal all the same
+  (set-signal-wake! void)
+  (thread-wait (thread (lambda () (signal-post! s "two") (native-host-queue! b see!))))
+  (native-host-queue! b (lambda () (thread-wait (thread (lambda () (signal-post! s "three"))))))
+  (native-host-queue! b see!)
+  (native-host-step! b #:timeout 0)
+  (set-signal-wake! wake-for-posted!)
+  (check-equal? (reverse seen) '("two" "three"))
   (native-window-close! nw))
 
 (test-case "closing the window ends what lives in its views"
