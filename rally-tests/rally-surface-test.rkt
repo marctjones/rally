@@ -10,7 +10,7 @@
   (check-equal? problems '()))
 
 (test-case "a name with two meanings is seen: were the text model's rope? named text?, it would meet the label's"
-  (define-values (ps problems) (surface (table-with-rename t "rally/private/base/text-lib.rkt" 'rope? 'text?)))
+  (define-values (ps problems) (surface (table-with-rename t "rally-text/main.rkt" 'rope? 'text?)))
   (check-equal? (length problems) 1)
   (check-regexp-match #rx"^text[?] means 2 things" (car problems)))
 

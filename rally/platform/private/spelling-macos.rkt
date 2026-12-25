@@ -78,7 +78,7 @@
        (define loc (NSRange-location r))
        (define len (NSRange-length r))
        (cond
-         [(or (>= loc NSNotFound) (zero? len) (> (+ loc len) units)) (reverse acc)]
+         [(or (>= loc NSNotFound) (zero? len) (> (+ loc len) units)) (void/reference-sink language) (reverse acc)]
          [else
           (define guesses
             (let ([a (tell sc guessesForWordRange: #:type _NSRange r
@@ -86,6 +86,6 @@
                            language: #:type _id ns-language
                            inSpellDocumentWithTag: #:type _long 0)])
               (if a (strings-of a) '())))
-          (void language)          ; keeps ns-language's string alive
+          (void/reference-sink language)          ; keeps ns-language's string alive
           (loop (+ loc len)
                 (cons (list (vector-ref index loc) (vector-ref index (+ loc len)) guesses) acc))])))))

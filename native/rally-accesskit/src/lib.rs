@@ -71,13 +71,16 @@ struct Shared {
     focus: Option<NodeId>,
     toolkit: (Option<String>, Option<String>),
     actions: VecDeque<String>,
+    /// Whether an update was refused, so that the adapter lacks what it said.
+    behind: bool,
 }
 
 impl Shared {
     fn push(&mut self, action: String) {
         if self.actions.len() < MOST_ACTIONS { self.actions.push_back(action) }
     }
-    fn merge(&mut self, u: &TreeUpdate) {
+    /// -> whether what there is now is a tree. AccessKit panics at one that is not, on a thread of its own too.
+    fn merge(&mut self, u: &TreeUpdate) -> bool {
         if let Some(t) = &u.tree {
             self.root = Some(t.root);
         }
@@ -86,20 +89,25 @@ impl Shared {
         }
         self.focus = Some(u.focus);
         // keep only what is reachable from the root, so removed nodes go away
-        if let Some(root) = self.root {
-            let mut keep = HashMap::new();
-            let mut stack = vec![root];
-            while let Some(id) = stack.pop() {
-                if let Some(n) = self.nodes.remove(&id) {
+        let Some(root) = self.root else { return false };
+        let mut whole = true;
+        let mut keep = HashMap::new();
+        let mut stack = vec![root];
+        while let Some(id) = stack.pop() {
+            match self.nodes.remove(&id) {
+                Some(n) => {
                     stack.extend(n.children().iter().copied());
                     keep.insert(id, n);
                 }
+                None => whole = false,      // no such node, or one in two places
             }
-            self.nodes = keep;
         }
+        self.nodes = keep;
+        whole && self.nodes.contains_key(&u.focus)
     }
 
     fn full(&self) -> Option<TreeUpdate> {
+        if self.behind { return None }
         let root = self.root?;
         let mut info = TreeInfo::new(root);
         info.toolkit_name = self.toolkit.0.clone();
@@ -287,12 +295,15 @@ pub unsafe extern "C" fn rally_ak_update(ak: *mut RallyAk, json: *const c_char) 
         let first = {
             let mut s = locked(&ak.shared);
             let first = s.root.is_none();
-            s.merge(&update);
-            first
+            if !s.merge(&update) {
+                s.behind = true;
+                return -1;
+            }
+            std::mem::take(&mut s.behind) || first
         };
         let shared = Arc::clone(&ak.shared);
         let factory = move || {
-            // the adapter's first tree must be whole
+            // the adapter's first tree must be whole, and one after an update it was not given
             if first { locked(&shared).full().unwrap_or(update) } else { update }
         };
         #[cfg(target_os = "linux")]
@@ -398,6 +409,27 @@ mod tests {
         let mut s = Shared::default();
         for _ in 0..MOST_ACTIONS + 5 { s.push(String::new()) }
         assert_eq!(s.actions.len(), MOST_ACTIONS);
+    }
+    #[test]
+    fn what_is_no_tree_is_told_apart() {
+        let node = |children: &[u64]| {
+            let mut n = Node::new(Role::Group);
+            n.set_children(children.iter().map(|c| NodeId(*c)).collect::<Vec<_>>());
+            n
+        };
+        let update = |nodes: Vec<(u64, Node)>, focus: u64| TreeUpdate {
+            nodes: nodes.into_iter().map(|(id, n)| (NodeId(id), n)).collect(),
+            tree: Some(TreeInfo::new(NodeId(1))),
+            tree_id: TreeId::ROOT,
+            focus: NodeId(focus),
+        };
+        let mut s = Shared::default();
+        assert!(s.merge(&update(vec![(1, node(&[2, 3])), (2, node(&[])), (3, node(&[]))], 2)));
+        assert!(!s.merge(&update(vec![], 9)), "the focus is on no node");
+        assert!(!s.merge(&update(vec![(1, node(&[2, 3, 4]))], 1)), "a child is missing");
+        assert!(!s.merge(&update(vec![(1, node(&[2, 3])), (2, node(&[3]))], 1)), "a node is in two places");
+        assert!(s.merge(&update(vec![(1, node(&[2])), (2, node(&[]))], 1)));
+        assert_eq!(s.nodes.len(), 2);
     }
     #[test]
     fn nothing_is_asked_of_no_adapter() {

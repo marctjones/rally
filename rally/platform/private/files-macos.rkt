@@ -73,12 +73,12 @@
   (define name (get-ffi-obj (symbol->string 'name) lib type (lambda () #f))))
 
 (define kCFStringEncodingUTF8 #x08000100)
-(define-c CFStringCreateWithCString cf (_fun _pointer _bytes _uint32 -> _pointer))
+(define-c CFStringCreateWithCString cf (_fun _pointer _bytes/nul-terminated _uint32 -> _pointer))
 (define-c CFArrayCreate cf (_fun _pointer _pointer _long _pointer -> _pointer))
 (define-c CFRelease cf (_fun _pointer -> _void))
 (define kCFTypeArrayCallBacks (and cf (ffi-obj-ref "kCFTypeArrayCallBacks" cf (lambda () #f))))
 
-(define-c dispatch_queue_create #f (_fun _bytes _pointer -> _pointer))
+(define-c dispatch_queue_create #f (_fun _bytes/nul-terminated _pointer -> _pointer))
 (define-c dispatch_release #f (_fun _pointer -> _void))
 (define-c realpath #f (_fun _path _pointer -> _pointer))
 
@@ -136,8 +136,11 @@
           (cons (cast (ptr-ref paths _pointer i) _pointer _bytes)
                 (ptr-ref flags _uint32 i)))))
      callback-type))
-  (hash-set! live-callbacks callback #t)
+  ;; #f for a name that is not UTF-8
   (define cf-path (CFStringCreateWithCString #f (path->bytes real-root) kCFStringEncodingUTF8))
+  (unless cf-path
+    (raise (exn:fail:filesystem (format "watch-folder: FSEvents takes no such name: ~a" root) (current-continuation-marks))))
+  (hash-set! live-callbacks callback #t)
   (define values-ptr (malloc _pointer 'raw))
   (ptr-set! values-ptr _pointer cf-path)
   (define paths (CFArrayCreate #f values-ptr 1 kCFTypeArrayCallBacks))

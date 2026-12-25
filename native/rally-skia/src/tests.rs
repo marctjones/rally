@@ -516,3 +516,17 @@ fn text_shaped_on_one_thread_is_drawn_on_another() {
     let id = std::thread::spawn(|| shape(&[plain("word")], -1.0, 0).0).join().unwrap();
     assert!(Shot::of(&text_op(id, BLACK)).count(|p| p.0 < 100) > 20);
 }
+
+#[test]
+fn a_run_of_more_glyphs_than_skia_counts_is_no_end_of_the_program() {
+    for n in [32_767, 32_768, 66_000] {
+        for t in ["a".repeat(n), "\u{628}".repeat(n)] {
+            let (id, _) = shape(&[plain(&t)], -1.0, -1);
+            let mut out = vec![0.0; 6 * n];
+            let told = unsafe { rs_clusters(id, out.as_mut_ptr(), out.len()) };
+            if n <= 32_767 { assert_eq!(told, 6 * n) }
+            Shot::of(&text_op(id, BLACK));
+            rs_forget(id);
+        }
+    }
+}

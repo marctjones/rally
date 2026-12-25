@@ -18,7 +18,7 @@
 (test-case "rally/text loads the text model, and no element, host, signal or drawing of Rally's"
   (check-true (loaded? (simplify-path (build-path rally 'up "rally-text" "rich-text.rkt"))) "what it requires is seen")
   (check-not-false (member (build-path rally "private" "tree" "signal.rkt") others) "the listing finds Rally's modules")
-  (check-equal? (filter loaded? others) (list (build-path rally "private" "base" "text-lib.rkt") (build-path rally "text.rkt"))))
+  (check-equal? (filter loaded? others) (list (build-path rally "text.rkt"))))
 
 (test-case "nor a library that draws or opens windows"
   (for ([m (in-list '(racket/draw pict))]) (check-false (loaded? m) (format "~a" m)))

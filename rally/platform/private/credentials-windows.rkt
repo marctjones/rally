@@ -56,6 +56,7 @@
      (define n (CREDENTIALW-CredentialBlobSize cred))
      (define bs (make-bytes n))
      (memcpy bs (CREDENTIALW-CredentialBlob cred) n)
+     (memset (CREDENTIALW-CredentialBlob cred) 0 n)
      (CredFree p)
      (utf16le->string bs)]
     [(= (saved-errno) ERROR_NOT_FOUND) #f]

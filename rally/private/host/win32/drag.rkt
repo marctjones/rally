@@ -67,6 +67,8 @@
   (ptr-set! p _uint32 6 TYMED_HGLOBAL)
   p)
 
+;; Another program tells these, and one that never says it is done would hold the interface.
+(define most-formats 1000)
 (define (object-formats object)
   (define out (zeroed 8))
   (define enumerator (and (not (negative? (enumerate! object DATADIR_GET out))) (ptr-ref out _pointer)))
@@ -75,14 +77,14 @@
   (cond
     [enumerator
      (begin0
-       (let loop ()
+       (let loop ([left most-formats])
          (cond
-           [(= S_OK (next! enumerator 1 p fetched))
+           [(and (positive? left) (= S_OK (next! enumerator 1 p fetched)))
             (define device (ptr-ref p _pointer 1))
             (when device (CoTaskMemFree device))
             (define format (ptr-ref p _uint16))
             (define memory? (bitwise-bit-set? (ptr-ref p _uint32 6) 0))
-            (if memory? (cons format (loop)) (loop))]
+            (let ([more (loop (sub1 left))]) (if memory? (cons format more) more))]
            [else '()]))
        (com-give-back! enumerator))]
     [else '()]))

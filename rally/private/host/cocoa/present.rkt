@@ -148,13 +148,14 @@
           (CGImageRelease img)))
 
 (define (cgimage-argb img pw ph x y)
-  (define buf (make-bytes 4 0))
+  (define buf (malloc 4 'atomic-interior))      ; Core Graphics keeps its address
+  (memset buf 0 4)
   (define ctx (CGBitmapContextCreate buf 1 1 8 4 color-space
                                      (bitwise-ior kCGBitmapByteOrder32Big kCGImageAlphaPremultipliedFirst)))
   ;; Core Graphics' origin is the bottom left: place the image so pixel (x, y) is at (0, 0)
   (CGContextDrawImage ctx (make-NSRect (make-NSPoint (- x) (- (- ph y 1))) (make-NSSize pw ph)) img)
   (CGContextRelease ctx)
-  (bytes->list buf))
+  (for/list ([i 4]) (ptr-ref buf _uint8 i)))
 
 ;; ---- the presenter ----------------------------------------------------------------------------------
 

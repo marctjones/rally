@@ -387,7 +387,7 @@
     [(= m WM_ENTERMENULOOP) (start-turns! hwnd) #f]
     [(= m WM_EXITMENULOOP) (stop-turns! hwnd) #f]
     [(and (= m WM_TIMER) (= wp turn-timer)) (give-turns) 0]
-    [(= m WM_DPICHANGED)
+    [(and (= m WM_DPICHANGED) (not (zero? lp)))
      (define r (ptr-ref (cast lp _intptr _pointer) _RECT))
      (SetWindowPos hwnd 0 (RECT-left r) (RECT-top r) (- (RECT-right r) (RECT-left r)) (- (RECT-bottom r) (RECT-top r))
                    (bitwise-ior SWP_NOZORDER SWP_NOACTIVATE))
@@ -614,10 +614,11 @@
   (define window message-window)
   (open-dialog! d (lambda () (PostMessageW window WM_RALLY_DIALOG n 0))))
 (define (dialog-closed! n)
-  (define d (hash-ref dialogs n))
-  (hash-remove! dialogs n)
-  ;; whatever goes wrong in reading the answer, the program hears one: it may be waiting
-  (post! ((cdr d) (guarded #f (dialog-answer! (car d))))))
+  (define d (hash-ref dialogs n #f))      ; #f when the message is not one of ours
+  (when d
+    (hash-remove! dialogs n)
+    ;; whatever goes wrong in reading the answer, the program hears one: it may be waiting
+    (post! ((cdr d) (guarded #f (dialog-answer! (car d)))))))
 (define (owner w) (and w (not (wwin-closed? w)) (wwin-hwnd w)))
 (define (choose-file! w mode title dir name filters multiple? token)
   (show-dialog! (file-dialog (owner w) mode title dir name filters multiple?)

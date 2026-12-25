@@ -36,7 +36,7 @@
 (define (has-type? formats type) (gdk_content_formats_contain_mime_type formats type))
 (define (mime-types formats)
   (define-values (all n) (gdk_content_formats_get_mime_types formats))
-  (if all (for/list ([i (in-range n)]) (ptr-ref all _string/utf-8 i)) '()))
+  (if all (for/list ([i (in-range n)]) (bytes->string/utf-8 (ptr-ref all _bytes i) #\?)) '()))
 
 (define (holds? formats form)
   (define type (gtype-of form))

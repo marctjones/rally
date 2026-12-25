@@ -71,7 +71,10 @@
   (define info (build-path trash "info"))
   (for ([d (list trash files info)])
     (unless (directory-exists? d)
-      (make-directory d #o700)))
+      (make-directory d #o700))
+    ;; on a disk that others write to, one of them may have made it, or a link in its place, to get what is thrown away
+    (unless (or home? (and (not (link-exists? d)) (= (hash-ref (file-or-directory-stat d #t) 'user-id) (getuid))))
+      (raise (exn:fail:filesystem (format "trash: this folder is not yours: ~a" d) (current-continuation-marks)))))
   (define-values (parent name must-be-dir?) (split-path p))
   ;; the path recorded: absolute in the home trash, relative to the mount's top elsewhere
   (define recorded

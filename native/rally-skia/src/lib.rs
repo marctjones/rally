@@ -40,6 +40,7 @@ fn with<R>(bad: R, f: impl FnOnce(&mut State) -> Result<R, String>) -> R {
 }
 /// n values at p; none when n is 0, whatever p is.
 unsafe fn many<'a, T>(p: *const T, n: usize) -> &'a [T] { if n == 0 || p.is_null() { &[] } else { slice::from_raw_parts(p, n) } }
+unsafe fn many_mut<'a, T>(p: *mut T, n: usize) -> &'a mut [T] { if n == 0 || p.is_null() { &mut [] } else { slice::from_raw_parts_mut(p, n) } }
 
 /// The number of this interface. It goes up when a function here takes or answers something else, so that a caller made for
 /// another one can tell.
@@ -65,7 +66,7 @@ pub unsafe extern "C" fn rs_families(out: *mut *const u8) -> usize { with(0, |s|
 pub unsafe extern "C" fn rs_shape(bytes: *const u8, len: usize, runs: *const f64, nruns: usize, families: *const u8, families_len: usize,
                                   width: f64, indent: f64, direction: c_int, justify: c_int, out: *mut f64, room: usize) -> u32 {
     let (bytes, runs, families) = (many(bytes, len), many(runs, nruns.saturating_mul(text::RUN)), many(families, families_len));
-    let out = slice::from_raw_parts_mut(out, room);
+    let out = many_mut(out, room);
     with(0, |s| {
         let t = text::Shaped::new(&s.fonts, bytes, runs, families, width, indent, direction, justify != 0)?;
         t.tell_lines(out);
@@ -77,13 +78,13 @@ pub unsafe extern "C" fn rs_shape(bytes: *const u8, len: usize, runs: *const f64
 /// The lines of a shaped paragraph again, for one with more than there was room for. -> the words that takes
 #[no_mangle]
 pub unsafe extern "C" fn rs_lines(id: u32, out: *mut f64, room: usize) -> usize {
-    let out = slice::from_raw_parts_mut(out, room);
+    let out = many_mut(out, room);
     with(0, |s| Ok(s.texts.get(&id).ok_or("no such text")?.tell_lines(out)))
 }
 /// The glyph clusters of a shaped paragraph. -> the words that takes, more than `room` when they did not fit
 #[no_mangle]
 pub unsafe extern "C" fn rs_clusters(id: u32, out: *mut f64, room: usize) -> usize {
-    let out = slice::from_raw_parts_mut(out, room);
+    let out = many_mut(out, room);
     with(0, |s| Ok(s.texts.get_mut(&id).ok_or("no such text")?.tell_clusters(out)))
 }
 /// Lets go of a shaped paragraph or a picture. An id that is not one is passed over.
@@ -117,7 +118,9 @@ pub unsafe extern "C" fn rs_decode(bytes: *const u8, len: usize, most: u64, size
             return Err(format!("a picture of {w} x {h} has more than {most} pixels"))
         }
         let row = 4 * w as usize;
-        let mut px = vec![0u8; row * h as usize];
+        let mut px = Vec::new();
+        px.try_reserve_exact(row * h as usize).map_err(|_| "no memory for the picture")?;
+        px.resize(row * h as usize, 0u8);
         if !im.read_pixels(&info(w, h), &mut px, row, (0, 0), skia_safe::image::CachingHint::Disallow) { return Err("the picture is damaged".into()) }
         size.copy_from_slice(&[w, h]);
         Ok(keep(px, out))

@@ -14,7 +14,7 @@
 //! wraps where the same text does at its start. Skia can justify too, but it leaves out the spaces a line starts with, takes a
 //! tab for a space, and tells only some of its callers where the letters went.
 use skia_safe::{font_style, textlayout::*, Data, FontMgr, FontStyle, Point, Rect, TextBlob, TextBlobBuilder};
-use std::{collections::HashMap, ops::Range};
+use std::{collections::HashMap, ops::Range, panic};
 
 pub const RUN: usize = 9;
 /// Fonts for characters that ask for their colour form.
@@ -254,20 +254,33 @@ impl Shaped {
         pieces.get_or_insert_with(|| cut(parts, lines, text, styles, justified.as_ref()))
     }
 }
+/// Skia counts a run's glyphs in 15 bits here, and one with more has a count that means nothing.
+const MOST_GLYPHS: usize = 32_767;
+/// f for each run a visitor of Skia's is told of. Skia calls it from C++, which a panic must not go through: it goes on when Skia is done.
+fn walk<I>(visit: impl FnOnce(&mut dyn FnMut(I)), mut f: impl FnMut(I)) {
+    let mut fault = None;
+    visit(&mut |i| if fault.is_none() { fault = panic::catch_unwind(panic::AssertUnwindSafe(|| f(i))).err() });
+    if let Some(p) = fault { panic::resume_unwind(p) }
+}
 impl Part {
     /// The runs of glyphs of the lines that count, each with its line in the whole paragraph.
     fn visit(&mut self, mut f: impl FnMut(usize, &paragraph::VisitorInfo)) {
         let (first, lines) = (self.line, self.lines);
-        self.para.visit(|line, info| if let Some(i) = info { if line < lines { f(first + line, i) } });
+        walk(|each| self.para.visit(|line, info| each((line, info))),
+             |(line, info): (usize, Option<&paragraph::VisitorInfo>)| if let Some(i) = info { if line < lines && i.count() <= MOST_GLYPHS { f(first + line, i) } });
+    }
+    /// The same runs with what more Skia says of them, and boxes too.
+    fn visit_more(&mut self, mut f: impl FnMut(usize, &paragraph::ExtendedVisitorInfo)) {
+        let (first, lines) = (self.line, self.lines);
+        walk(|each| self.para.extended_visit(|line, info| each((line, info))),
+             |(line, info): (usize, Option<&paragraph::ExtendedVisitorInfo>)| if let Some(i) = info { if line < lines && i.count() <= MOST_GLYPHS { f(first + line, i) } });
     }
     /// Skia moves a line right by half of what its first letter is spaced by, though it puts all of the space after the letter. A
     /// tab is a letter with space here, so a line that starts with one would start inside the tab. This finds how far each is moved.
     fn unshift(&mut self, lines: &mut [Line], rtl: bool) {
-        let (first, count, dx) = (self.line, self.lines, self.x);
+        let dx = self.x;
         let mut left = vec![f64::INFINITY; lines.len()];
-        self.para.extended_visit(|line, info| if let (true, Some(i)) = (line < count, info) {
-            if let Some(p) = i.positions().first() { left[first + line] = left[first + line].min(dx + (i.origin().x + p.x) as f64) }
-        });
+        self.visit_more(|line, i| if let Some(p) = i.positions().first() { left[line] = left[line].min(dx + (i.origin().x + p.x) as f64) });
         for (l, left) in lines.iter_mut().zip(left).filter(|(_, left)| left.is_finite()) {
             let spaces: f64 = if rtl { l.spaces.iter().map(|s| s.width).sum() } else { 0.0 };
             l.shift = left - l.x - spaces;
@@ -276,11 +289,8 @@ impl Part {
     /// Where the pen is at each glyph, from its run's origin, in the order of visit: line, glyph, x. What visit tells is where
     /// the glyph is drawn, and a mark is drawn away from the pen, over a letter.
     fn pens(&mut self) -> Vec<(usize, u16, f32)> {
-        let (first, lines) = (self.line, self.lines);
         let mut out = Vec::new();
-        self.para.extended_visit(|line, info| if let Some(i) = info {
-            if line < lines { out.extend(i.glyphs().iter().zip(i.positions()).map(|(g, p)| (first + line, *g, p.x))) }
-        });
+        self.visit_more(|line, i| out.extend(i.glyphs().iter().zip(i.positions()).map(|(g, p)| (line, *g, p.x))));
         out
     }
 }
@@ -303,12 +313,13 @@ fn clusters(parts: &mut [Part], lines: &[Line], text: &str, boxes: &[usize], rig
             let (gs, starts, x) = (i.glyphs(), i.utf8_starts(), i.origin().x);
             // the same glyphs come in the same order there, but for the boxes, which have none here
             told += pens[told..].windows(gs.len().max(1)).position(|w| w.iter().zip(gs).all(|(p, g)| p.0 == line && p.1 == *g)).unwrap_or(0);
-            let ps = &pens[told..told + gs.len()];
-            told += gs.len();
+            let ps = pens.get(told..told + gs.len()).unwrap_or(&[]);
+            told += ps.len();
+            let pen = |g: usize| ps.get(g).map_or_else(|| i.positions()[g].x, |p| p.2);     // where it is drawn, for want of better
             // positions are from the run's origin, and its advance is where it ends in the paragraph
             for g in 0..gs.len() {
-                let next = if g + 1 < gs.len() { ps[g + 1].2 } else { i.advance_x() - x };
-                let (byte, left, w) = (from + starts[g] as usize, dx - lines[line].shift + (x + ps[g].2) as f64, (next - ps[g].2) as f64);
+                let next = if g + 1 < gs.len() { pen(g + 1) } else { i.advance_x() - x };
+                let (byte, left, w) = (from + starts[g] as usize, dx - lines[line].shift + (x + pen(g)) as f64, (next - pen(g)) as f64);
                 match all.last_mut() {
                     Some(c) if c.0 == line && c.1 == byte => c.3 += w,      // a letter and its mark
                     _ => all.push((line, byte, left, w, rtl(byte))),

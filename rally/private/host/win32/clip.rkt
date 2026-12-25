@@ -139,11 +139,23 @@
   (define formats (formats-of form))
   (case form
     [(text) (call-with-held (car formats) text-in)]
-    [(files) (call-with-held (car formats) (lambda (h p size) (files-in h)))]
+    [(files) (call-with-held (car formats) (lambda (h p size) (and (fits? form size 'bytes) (whole-file-list? p size) (files-in h))))]
     [(picture) (or (call-with-held (car formats) (copied form))
                    (let ([dib (call-with-held (cadr formats) (copied form))]) (and dib (cons 'dib dib))))]
     [else (call-with-held (car formats) (copied form))]))
 
+;; Whether a DROPFILES of another program's, whose first number says where its names begin and whose last says whether they are wide,
+;; has the empty name that ends the list within its memory. Windows' own reader looks for that without an end.
+(define (whole-file-list? p size)
+  (and (>= size 20)
+       (let ([unit (if (zero? (ptr-ref p _int32 4)) _uint8 _uint16)])
+         (define from (ptr-ref p _uint32 0))
+         (define wide (ctype-sizeof unit))
+         (and (>= from 20)
+              (let loop ([at from] [ended? #t])
+                (and (<= (+ at wide) size)
+                     (let ([zero (zero? (ptr-ref p unit 'abs at))])
+                       (or (and zero ended?) (loop (+ at wide) zero)))))))))
 (define (files-in h)
   (define paths
     (for/list ([i (in-range (DragQueryFileW h #xFFFFFFFF #f 0))])
@@ -158,7 +170,7 @@
     [(text) (string-replace raw "\r\n" "\n")]
     [(html) (html-in raw)]
     [(rtf) (bytes->string/latin-1 (car (regexp-match #rx#"^[^\0]*" raw)))]
-    [(picture) (picture-from (if (pair? raw) (dib->bmp (cdr raw)) raw))]
+    [(picture) (let ([file (if (pair? raw) (dib->bmp (cdr raw)) raw)]) (and file (picture-from file)))]
     [else raw]))
 
 ;; The copied part, or #f where the header is not one.
@@ -170,7 +182,7 @@
   (define to (offset #"EndFragment"))
   (and from to (<= from to (bytes-length raw)) (bytes->string/utf-8 (subbytes raw from to) #\?)))
 
-;; A bitmap's file is a header with where the pixels begin, and then what the clipboard has.
+;; A bitmap's file is a header with where the pixels begin, and then what the clipboard has. #f when they would begin past its end.
 (define (dib->bmp dib)
   (cond
     [(< (bytes-length dib) 40) dib]   ; none that can be read
@@ -180,4 +192,5 @@
      (define-values (depth compression used) (values (at 14 2) (at 16 4) (at 32 4)))
      (define colors (cond [(positive? used) used] [(<= depth 8) (expt 2 depth)] [else 0]))
      (define masks (if (and (= info 40) (= compression 3)) 12 0))   ; BI_BITFIELDS
-     (bytes-append #"BM" (u32 (+ 14 (bytes-length dib))) (u32 0) (u32 (+ 14 info masks (* 4 colors))) dib)]))
+     (define-values (pixels end) (values (+ 14 info masks (* 4 colors)) (+ 14 (bytes-length dib))))
+     (and (<= pixels end) (bytes-append #"BM" (u32 end) (u32 0) (u32 pixels) dib))]))

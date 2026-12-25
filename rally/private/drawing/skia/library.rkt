@@ -26,7 +26,8 @@
 ;; installed by a package, under the name of its set (rally/platform/private/native-set.rktd)
 (define-runtime-path installed (list 'so (string-append (if (eq? (system-type 'os) 'windows) "" "lib") "rally_skia-" (native-set set))))
 (define given (getenv "RALLY_SKIA_LIB"))
-(define lib (for/or ([l (in-list (if given (list given) (list (car built) installed)))]) (ffi-lib l #:fail (lambda () #f))))
+;; A name that is no complete path would be looked for in the folder the program runs in.
+(define lib (for/or ([l (in-list (if given (list given) (filter complete-path? (list (car built) installed))))]) (ffi-lib l #:fail (lambda () #f))))
 
 (define missing '())
 (define (find name type)
@@ -43,7 +44,8 @@
   b)
 (define-syntax-rule (define-keeping (id arg ...) f) (define (id arg ...) (call-as-atomic (lambda () (f arg ...)))))
 
-(define error-text (find "rs_error" (_fun (p : (_ptr o _pointer)) f:-> (n : _size) f:-> (bytes->string/utf-8 (copied p n) #\?))))
+(define error-text* (find "rs_error" (_fun (p : (_ptr o _pointer)) f:-> (n : _size) f:-> (bytes->string/utf-8 (copied p n) #\?))))
+(define-keeping (error-text) error-text*)
 (define (rs-problem) (error-text))
 (define (fail who) (error 'skia "~a: ~a" who (error-text)))
 (define-syntax-rule (or-fail who e) (or (let ([v e]) (and (not (eqv? v 0)) v)) (fail who)))

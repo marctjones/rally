@@ -966,16 +966,16 @@
 ;; each time, once there are any.
 (define look (make-system-look))
 (define portal-has (hash "color-scheme" 0 "contrast" 0 "accent-color" '()))    ; what each means when unset
-(define (unwrap v) (if (equal? (g_variant_get_type_string v) "v") (unwrap (g_variant_get_variant v)) v))
+(define (with-variant v proc) (begin0 (proc v) (g_variant_unref v)))
 ;; -> a number, a list of three, or #f for a type none of the keys has
-(define (portal-value v0)
-  (define v (unwrap v0))
+(define (portal-value v)
   (define type (g_variant_get_type_string v))
-  (cond [(equal? type "u") (g_variant_get_uint32 v)]
-        [(equal? type "(ddd)") (for/list ([i 3]) (g_variant_get_double (g_variant_get_child_value v i)))]
+  (cond [(equal? type "v") (with-variant (g_variant_get_variant v) portal-value)]
+        [(equal? type "u") (g_variant_get_uint32 v)]
+        [(equal? type "(ddd)") (for/list ([i 3]) (with-variant (g_variant_get_child_value v i) g_variant_get_double))]
         [else #f]))
-(define (keep-portal-value! key v0)
-  (define v (portal-value v0))
+(define (keep-portal-value! key held)
+  (define v (with-variant held portal-value))
   (when v (set! portal-has (hash-set portal-has key v))))
 (define (read-look)
   (define settings (gtk_settings_get_default))
@@ -1017,13 +1017,13 @@
     ;; when nobody answers for the portal, asking for the other keys would only wait again
     (for/and ([key '("color-scheme" "contrast" "accent-color")])
       (define-values (reply portal?) (portal-read bus key))
-      (when reply (keep-portal-value! key (g_variant_get_child_value reply 0)))
+      (when reply (with-variant reply (lambda (r) (keep-portal-value! key (g_variant_get_child_value r 0)))))
       portal?)
     (g_dbus_connection_signal_subscribe
-     bus #f "org.freedesktop.portal.Settings" "SettingChanged" "/org/freedesktop/portal/desktop"
+     bus "org.freedesktop.portal.Desktop" "org.freedesktop.portal.Settings" "SettingChanged" "/org/freedesktop/portal/desktop"
      "org.freedesktop.appearance" 0
      (cb (lambda (conn sender path iface signal params data)
-           (define key (g_variant_get_string (g_variant_get_child_value params 1) #f))
+           (define key (with-variant (g_variant_get_child_value params 1) (lambda (v) (g_variant_get_string v #f))))
            (when (hash-has-key? portal-has key)
              (keep-portal-value! key (g_variant_get_child_value params 2))
              (look-again!)))

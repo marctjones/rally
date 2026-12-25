@@ -70,7 +70,7 @@
   (list 'so (string-append (if (eq? (system-type 'os) 'windows) "" "lib") "rally_accesskit-" (native-set set))))
 (define lib
   (let ([given (getenv "RALLY_ACCESSKIT_LIB")])
-    (for/or ([l (in-list (if given (list given) (list (car lib-files) installed-lib)))])
+    (for/or ([l (in-list (if given (list given) (filter complete-path? (list (car lib-files) installed-lib))))])
       (ffi-lib l #:fail (lambda () #f)))))
 (define (fn name type) (and lib (get-ffi-obj name lib type (lambda () #f))))
 (define ak-new (fn "rally_ak_new" (_fun _string _string f:-> _pointer)))

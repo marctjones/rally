@@ -132,7 +132,12 @@
   (define parsed (with-handlers ([exn:fail? (lambda (_) #f)]) (string->url u)))
   (unless (and parsed (member (url-host parsed) '(#f "" "localhost")))
     (raise-argument-error 'open-url "a file: url of this computer" u))
-  (url->path parsed))
+  (define p (url->path parsed))
+  (when (on-another-computer? (path->bytes p)) (raise-argument-error 'open-url "a file: url of this computer" u))
+  p)
+;; Windows signs in to the computer that such a path names, with the person's own name and a proof of the password.
+(define (on-another-computer? p)
+  (and (regexp-match? #rx#"^[\\/][\\/]" p) (not (regexp-match? #rx#"^[\\][\\][?][\\][a-zA-Z]:" p))))
 (define (cloud-only? p) (and ((files-backend-cloud-only? (backend)) (full p)) #t))
 
 ;; ---- folding a batch ------------------------------------------------------------------------

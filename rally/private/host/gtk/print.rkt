@@ -37,6 +37,7 @@
   (cond
     [(and widget (>= (gtk_get_minor_version) 14))
      (define file (make-temporary-file "rally-print-~a.pdf"))
+     (file-or-directory-permissions file #o600)       ; others on this computer can read the folder it is in
      (call-with-output-file file #:exists 'truncate (lambda (out) (write-bytes (pages->pdf pages #:title title) out)))
      (define (end printed?)
        (post! (host-call (lambda ()

@@ -3,7 +3,7 @@
 ;; and acts in it through a real connection, while this thread turns the host as a program's loop would. What a
 ;; password's field holds never leaves, and nobody comes in without the token.
 (void (putenv "RALLY_HOST" "headless"))
-(require "temp.rkt" rackunit racket/file racket/list racket/tcp json
+(require "temp.rkt" rackunit racket/file racket/list racket/port racket/tcp json setup/dirs rally/platform/processes
          "../rally/main.rkt" "../rally/door.rkt" "../rally/door-client.rkt" (only-in "../rally/private/windows/window.rkt" run-host-step!))
 
 (define dir (make-temporary-file "rally-doors-~a" 'directory))
@@ -42,6 +42,24 @@
   (check-equal? (door-address-name a) "Account")
   (check-equal? (door-address-port a) (door-port door))
   (check-false (regexp-match? #px"[0-9a-f]{16}" (format "~a ~a" a door)) "the token is not printed"))
+
+;; Another program of this person's can use the door. One that is held to its files cannot, not even when it is told the port (#414).
+(test-case "a sandboxed worker neither finds the door nor reaches it"
+  (define expr
+    `(let ()
+       (define-syntax-rule (try e) (with-handlers ([exn:fail? (lambda (x) 'refused)]) e 'done))
+       (write (list (try (call-with-input-file ,(path->string (door-file door)) read-line)) (try (directory-list ,(path->string dir)))
+                    (try (let-values ([(in out) (tcp-connect "127.0.0.1" ,(door-port door))]) (close-output-port out)))))))
+  (define exe (let ([p (find-system-path 'exec-file)]) (if (complete-path? p) p (find-executable-path p))))
+  (define args (list "-n" "-l" "racket/base" "-l" "racket/tcp" "-e" (format "~s" expr)))
+  (define folder-of-exe (let-values ([(folder name dir?) (split-path exe)]) folder))
+  (define (said w)
+    (close-output-port (worker-stdin w))
+    (define errors (thread (lambda () (port->string (worker-stderr w)))))
+    (begin0 (read (worker-stdout w)) (worker-wait w) (thread-wait errors)))
+  (check-equal? (said (launch-worker exe args)) '(done done done))
+  (check-equal? (said (launch-sandboxed-worker exe args #:read (filter values (list folder-of-exe (find-collects-dir) (find-config-dir) (find-lib-dir) (find-dll-dir)))))
+                '(refused refused refused)))
 
 (test-case "a script reads the window and acts in it"
   (define c (door-connect "Account" #:directory dir))

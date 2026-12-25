@@ -183,11 +183,14 @@
                   [(eq? v 'stopped)
                    ;; the folder itself went away or was renamed
                    (deliver! (list (file-change 'rescan root 'directory)))]
-                  [else (deliver! (changes-of v)) (loop)])))))
+                  [else
+                   ;; a name that is no path of Racket's is told as the folder
+                   (deliver! (with-handlers ([exn:fail? (lambda (_) (list (file-change 'rescan root 'directory)))]) (changes-of v)))
+                   (loop)])))))
   (lambda ()
     (kill-thread reader)
-    (CancelIoEx h #f)
-    (sync done)
+    ;; again, for a read that began just after
+    (let again () (CancelIoEx h #f) (unless (sync/timeout 0.05 done) (again)))
     (CloseHandle h)
     (CloseHandle event)
     (free buf) (free ov) (free got)))

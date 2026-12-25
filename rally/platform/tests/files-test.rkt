@@ -155,6 +155,8 @@
     (check-exn #rx"with its scheme" (lambda () (open-url (path->string program))))
     (check-exn #rx"with its scheme" (lambda () (open-url "-a Terminal")))
     (check-exn #rx"of this computer" (lambda () (open-url "file://elsewhere/share/a.txt")))
+    (when (eq? (system-type 'os) 'windows)
+      (check-exn #rx"of this computer" (lambda () (open-url "file:////elsewhere/share/a.txt"))))
     (check-true (runs-when-opened? program))
     (check-false (runs-when-opened? note))
     (check-equal? (test-files-calls ctl) (list (list 'open-file note) (list 'open-file note)))

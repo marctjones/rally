@@ -43,6 +43,7 @@
   (write-char #\' out)
   (for ([c (in-string s)])
     (cond [(memv c '(#\' #\\)) (write-char #\\ out) (write-char c out)]
+          [(char=? c #\nul) (write-char #\uFFFD out)]      ; a text of GVariant's has none, and GLib ends the program for one
           [(char<? c #\space) (fprintf out "\\u~a" (~hex4 (char->integer c)))]
           [else (write-char c out)]))
   (write-char #\' out)
@@ -113,6 +114,10 @@
 (define-gio g_dbus_connection_register_object (_fun _pointer _string _pointer _pointer _pointer _pointer _pointer -> _uint))
 (define-gio g_dbus_connection_unregister_object (_fun _pointer _uint -> _gboolean))
 (define-gio g_dbus_method_invocation_return_value (_fun _pointer _pointer -> _void))
+(define-gio g_dbus_method_invocation_return_dbus_error (_fun _pointer _string _string -> _void))
+(define-gio g_dbus_error_quark (_fun -> _uint32))
+(define-glib g_error_new_literal (_fun _uint32 _int _string -> _pointer))
+(define G_DBUS_ERROR_FAILED 0)
 (define-gio g_dbus_connection_emit_signal (_fun _pointer _string _string _string _string _pointer _pointer -> _gboolean))
 
 (define call-type (callback-type (_fun #:atomic? #t _pointer _string _string _string _string _pointer _pointer _pointer -> _void) (void)))
@@ -121,12 +126,21 @@
 (define (bus-serve! path xml interface on-call property)
   (define called
     (foreign-callback (lambda (conn sender path interface method arguments invocation data)
-                        (define text (guarded #f (on-call method arguments)))   ; the caller waits, so it is answered whatever happened
-                        (define v (and text (parse text)))
-                        (g_dbus_method_invocation_return_value invocation v)
-                        (when v (g_variant_unref v)))
+                        ;; the caller waits, so it is answered whatever happened
+                        (define v (guarded 'failed (let ([text (on-call method arguments)]) (and text (parse text)))))
+                        (cond
+                          [(eq? v 'failed)
+                           (g_dbus_method_invocation_return_dbus_error invocation "org.freedesktop.DBus.Error.Failed" "the program could not answer")]
+                          [else
+                           (g_dbus_method_invocation_return_value invocation v)
+                           (when v (g_variant_unref v))]))
                       call-type))
-  (define asked (foreign-callback (lambda (conn sender path interface name problem data) (parse (property name))) property-type))
+  (define asked (foreign-callback (lambda (conn sender path interface name problem data)
+                                    ;; GLib ends the program when there is neither a value nor an error
+                                    (or (guarded #f (parse (property name)))
+                                        (begin (ptr-set! problem _pointer (g_error_new_literal (g_dbus_error_quark) G_DBUS_ERROR_FAILED "the program could not answer"))
+                                               #f)))
+                                  property-type))
   ;; GDBusInterfaceVTable: the two, one that sets a property, and room for eight more
   (define table (malloc 'raw (* 11 (ctype-sizeof _pointer))))
   (memset table 0 (* 11 (ctype-sizeof _pointer)))

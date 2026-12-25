@@ -584,7 +584,12 @@
       (define parent (tell (window-ns-window w) parentWindow))
       (when parent (tellv parent removeChildWindow: (window-ns-window w)))
       (tellv (window-ns-window w) orderOut: #f)
-      (tellv (window-ns-window w) close))))
+      (tellv (window-ns-window w) close)
+      (release-presenter! (window-presenter w))
+      ;; the program may hold w and ask it something, so its window goes after it
+      (register-finalizer w (lambda (w)
+                              (tellv (window-ns-window w) performSelectorOnMainThread: #:type _SEL (selector release)
+                                     withObject: #f waitUntilDone: #:type _BOOL #f))))))
 
 ;; ---- popups ----------------------------------------------------------------------------------------
 

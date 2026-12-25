@@ -123,9 +123,9 @@
        [else
         ;; one file: its full path; several (multiple?): the folder, then each name, NUL-separated
         (define-values (first next) (read-wide file 0))
-        (define rest (let loop ([i next] [acc '()])
+        (define rest (let loop ([i next] [acc '()])      ; after the one name comes what Windows left there
                        (define-values (s j) (read-wide file i))
-                       (if (string=? s "") (reverse acc) (loop j (cons s acc)))))
+                       (if (or (not multiple?) (string=? s "")) (reverse acc) (loop j (cons s acc)))))
         (if (null? rest)
             (list first)
             (for/list ([n (in-list rest)]) (path->string (build-path first n))))]))
