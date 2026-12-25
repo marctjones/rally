@@ -11,6 +11,8 @@
 //!   --container ID  Windows: the name of its AppContainer, new for each start
 //!   --memory BYTES  Windows: the most memory it may hold. Elsewhere whoever starts this has set a limit, which the program inherits
 //!
+//! In a container on Windows it is also started as `rally_sandbox --racket PROGRAM ARG ...`, in the place of Racket.exe (racket.rs).
+//!
 //! On Linux this process becomes the program. On Windows it stays, answers with the program's exit code, and the program ends when it does.
 //! Whatever cannot be done ends it with 125 before the program has run: it never starts one unprotected.
 use std::ffi::OsString;
@@ -23,6 +25,8 @@ use linux as system;
 mod windows;
 #[cfg(windows)]
 use windows as system;
+
+mod racket;
 
 const CANNOT: i32 = 125;
 
@@ -76,11 +80,21 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Task, String> {
 }
 
 fn main() {
+    #[cfg(windows)]
+    {
+        let words: Vec<OsString> = std::env::args_os().skip(1).collect();
+        if let [first, program, arguments @ ..] = words.as_slice() {
+            if first == racket::OPTION { end(racket::run(program, arguments)) }
+        }
+    }
     let done = parse(std::env::args_os().skip(1)).and_then(|task| match task {
         Task::Check => system::check().map(|()| 0).inspect_err(|e| println!("{e}")),
         Task::Release(r) => system::release(&r).map(|()| 0),
         Task::Start(r) => system::start(&r),
     });
+    end(done)
+}
+fn end(done: Result<i32, String>) -> ! {
     std::process::exit(done.unwrap_or_else(|e| {
         eprintln!("rally_sandbox: {e}");
         CANNOT

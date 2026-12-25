@@ -4,7 +4,7 @@
 //!
 //! Its identity is given the files by an entry in their access lists, which --release takes away again. The identity is new for
 //! each start, so an entry that stays, since the computer was turned off, is nobody's.
-use super::Request;
+use super::{racket, Request};
 use std::ffi::{c_void, OsStr, OsString};
 use std::os::windows::ffi::OsStrExt;
 use std::{mem, ptr};
@@ -212,12 +212,23 @@ impl Attributes {
 }
 impl Drop for Attributes { fn drop(&mut self) { unsafe { DeleteProcThreadAttributeList(self.list()) } } }
 
+/// Whether the program is one that Windows starts at one address only, and so not in a container.
+fn stands_in(program: &OsStr) -> bool { std::fs::read(program).is_ok_and(|file| racket::at_one_address(&file)) }
+fn own_path() -> Result<OsString, String> { std::env::current_exe().map(OsString::from).map_err(|e| format!("rally_sandbox's own file: {e}")) }
+
 /// Starts the program in the container and the job, with the three standard handles and no other.
 fn run(r: &Request, sid: &Sid) -> Result<i32, String> {
     let program = &r.program[0];
     let lower = program.to_ascii_lowercase();
     // Windows would give these to its command line, with other rules for the arguments
     if [".bat", ".cmd"].iter().any(|e| lower.to_string_lossy().trim_end_matches(['.', ' ']).ends_with(e)) { return Err(format!("{program:?} is not a program")) }
+    // rally_sandbox in the place of a Racket.exe, which Windows would not start here
+    let words: Vec<OsString> = if stands_in(program) {
+        [own_path()?, racket::OPTION.into()].into_iter().chain(r.program.iter().cloned()).collect()
+    } else {
+        r.program.clone()
+    };
+    let program = &words[0];
     let (job, port) = make_job(r.memory)?;
     let standard = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE].map(|n| unsafe { GetStdHandle(n) });
     let mut given: Vec<HANDLE> = Vec::new();
@@ -238,7 +249,7 @@ fn run(r: &Request, sid: &Sid) -> Result<i32, String> {
     about.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     [about.StartupInfo.hStdInput, about.StartupInfo.hStdOutput, about.StartupInfo.hStdError] = standard;
     about.lpAttributeList = attributes.list();
-    let (name, mut line, variables) = (wide(program), command_line(&r.program), environment(&r.keep));
+    let (name, mut line, variables) = (wide(program), command_line(&words), environment(&r.keep));
     // no console: that would be another process
     let flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | DETACHED_PROCESS;
     let mut made: PROCESS_INFORMATION = unsafe { mem::zeroed() };
@@ -258,6 +269,7 @@ pub fn start(r: &Request) -> Result<i32, String> {
     alone(|| {
         for p in &r.read { change_access(p, &sid, Some(READ))? }
         for p in &r.write { change_access(p, &sid, Some(WRITE))? }
+        if stands_in(&r.program[0]) { change_access(&own_path()?, &sid, Some(READ))? }
         Ok::<(), String>(())
     })??;
     run(r, &sid)
@@ -266,7 +278,7 @@ pub fn start(r: &Request) -> Result<i32, String> {
 pub fn release(r: &Request) -> Result<(), String> {
     let sid = container_sid(&r.container)?;
     // one that is gone needs nothing taken back
-    alone(|| for p in r.read.iter().chain(&r.write) { let _ = change_access(p, &sid, None); })?;
+    alone(|| for p in r.read.iter().chain(&r.write).chain(&own_path()) { let _ = change_access(p, &sid, None); })?;
     remove_container(&r.container);
     Ok(())
 }

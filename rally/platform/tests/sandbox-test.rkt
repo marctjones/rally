@@ -9,7 +9,7 @@
 ;; what Racket itself reads to start
 (define racket-files
   (filter (lambda (p) (and p (or (directory-exists? p) (file-exists? p))))
-          (list (find-system-path 'collects-dir) (find-system-path 'config-dir) (find-lib-dir) (find-dll-dir)
+          (list (find-collects-dir) (find-config-dir) (find-lib-dir) (find-dll-dir)
                 (let-values ([(folder name dir?) (split-path racket-exe)]) folder))))
 (define prelude "(define-syntax-rule (try e) (with-handlers ([void (lambda (x) 'refused)]) e 'done))")
 (define (racket-args expr) (list "-n" "-l" "racket/base" "-l" "racket/tcp" "-l" "racket/udp" "-l" "racket/file" "-e" prelude "-e" expr))
@@ -129,6 +129,20 @@
 (test-case "its exit code is the program's"
   (define-values (code out err) (finish (launch-sandboxed-worker racket-exe (racket-args "(exit 7)") #:read racket-files)))
   (check-equal? code 7 err))
+
+;; On Windows this and Racket.exe run at one address only, which its container takes no program for (native/rally-sandbox/src/racket.rs)
+(test-case "a program that raco exe made can be a worker"
+  (define source (build-path folder "packed.rkt"))
+  (define program (build-path given (if (eq? (system-type) 'windows) "packed.exe" "packed")))
+  (display-to-file "(module packed racket/base (write (list (vector->list (current-command-line-arguments)) (with-handlers ([void (lambda (e) 'refused)]) (file-size (vector-ref (current-command-line-arguments) 1))))))" source)
+  (define-values (made out in err) (subprocess #f #f #f racket-exe "-l-" "raco" "exe" "-o" program source))
+  (close-output-port in)
+  (define said (string-append (port->string out) (port->string err)))
+  (subprocess-wait made)
+  (check-equal? (subprocess-status made) 0 said)
+  (define-values (code answer complaint) (finish (launch-sandboxed-worker program (list "a \"b\" \\" given-file "naïve") #:read (cons given racket-files))))
+  (check-equal? code 0 complaint)
+  (check-equal? (with-input-from-string answer read*) (list (list "a \"b\" \\" given-file "naïve") 5)))
 
 (test-case "nothing is started where the system cannot hold it"
   (define-values (test ctl) (make-test-processes-backend))

@@ -106,7 +106,7 @@
 ;; The paths are parameters, so no name of a file can be read as a rule. The last rule that fits is the one that counts.
 ;; system.sb is what Apple's own services start from: the system's libraries and the few services that every program calls.
 (define (mac-profile reads writes)
-  (define (each count form) (string-append* (for/list ([i (in-range count)]) (string-append (string-replace form "N" (number->string i)) "\n"))))
+  (define (each count form) (string-append* (for/list ([i (in-range count)]) (string-append (string-replace form "_N" (format "_~a" i)) "\n"))))
   (string-append
    "(version 1)\n(deny default)\n(import \"system.sb\")\n"
    "(deny network*)\n(deny process-fork)\n(deny process-exec*)\n"
