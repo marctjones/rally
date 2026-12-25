@@ -10,6 +10,7 @@
 (define window (open-window (column (door-sign control) (door-switch control) (button "Go")) #:title "Notes" #:width 500 #:height 300))
 (define asked '())
 (define answers '())
+(define usual-answer (current-choice-answer))
 (current-choice-answer (lambda (message buttons) (set! asked (cons (cons message buttons) asked)) (begin0 (car answers) (set! answers (cdr answers)))))
 (define (answering . as) (set! answers as) (set! asked '()))
 (define the-switch (find window #:name "Let other programs use Notes"))
@@ -64,3 +65,7 @@
   (check-exn exn:fail:door? (lambda () (outside (lambda () (door-windows c)))))
   (check-equal? (directory-list dir) '())
   (check-equal? (signs) '()))
+
+;; another suite may run in this process after it (replay.rkt)
+(current-choice-answer usual-answer)
+(window-close! window)

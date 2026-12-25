@@ -100,6 +100,12 @@
   (check-equal? (ask "(+ 3 3)") "6")
   (check-regexp-match #rx"user break" (ask ",errors")))
 
+(test-case ",stop ends a tight loop each time, wherever Racket had stopped it"
+  (for ([_ 12])
+    (ask "(void (call-after 20 spin))")
+    (sleep 0.06)
+    (check-regexp-match #rx"^ended " (ask ",stop"))))
+
 (test-case ",pick gives the element that is pressed, and the window does not get the press"
   (define w (dynamic-require app 'w))
   (type! ",pick")

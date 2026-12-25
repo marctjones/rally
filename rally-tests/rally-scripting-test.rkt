@@ -96,6 +96,7 @@
 (define said (scripting-transcript scripting))
 (define asked '())
 (define answers '())
+(define usual-answer (current-choice-answer))
 (current-choice-answer (lambda (message buttons) (set! asked (cons message asked)) (begin0 (car answers) (set! answers (cdr answers)))))
 (define (answering . as) (set! answers as) (set! asked '()))
 (define (idle?) (not (signal-peek (scripting-running? scripting))))
@@ -202,3 +203,7 @@
     (check-exn #rx"do nothing in it" (lambda () (outside (lambda () (door-act! c 1 n action "(notes)"))))))
   (door-disconnect! c)
   (door-close! d))
+
+;; another suite may run in this process after it (replay.rkt)
+(current-choice-answer usual-answer)
+(window-close! window)

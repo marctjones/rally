@@ -105,7 +105,7 @@
   (let loop ()
     (define windows
       (and (running s)
-           (with-handlers ([exn:fail:door? (lambda (_) #f)]) (with-door s client door-windows))))
+           (with-handlers ([exn:fail? (lambda (_) #f)]) (with-door s client door-windows))))      ; #f also for one that ended as it was asked
     (cond
       [(pair? windows) windows]
       [(not (running s))

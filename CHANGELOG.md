@@ -17,6 +17,7 @@ Prompts, and tools for Claude. No public name changed.
   stopped and has a limit for its memory, and it needs neither Racket nor its compiler in the packaged application.
 - `raco rally-bundle` packs a scripting prompt only when the description says `(scripting #t)`, and refuses a program that would carry the developer's prompt (#443).
 - `rally/live` no longer misses a file that was saved in the second in which the program started (#441).
+- A callback in a tight loop, in a program run with `rally/live`, is always ended when it is told to, by the watchdog too; sometimes it went on (#441).
 - Two threads that open the first windows at the same time no longer load the system's part twice, which raised (#441).
 - The gallery has a page for the kit's two, "Kit: scripts and programs".
 
