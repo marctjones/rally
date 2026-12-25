@@ -32,7 +32,8 @@ of them brought.
    ```
    gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=BRANCH -f 'inputs[system]=all'
    ```
-   A tag `try-all-N` does the same, but cannot use what earlier runs of the branch cached. A newer round of the same branch stops the older one; other branches go on beside it.
+   A tag `try-all-N` does the same, but cannot use what earlier runs of the branch cached. A newer round of the same branch stops the
+   older one; other branches go on beside it.
    After a round that passed, a change of nothing but text (`CHANGELOG.md`, `README.md`, `docs/`) needs no new one.
 3. If the native libraries are new, start their trial at the same time:
    `gh api -X POST repos/marctjones/rally/actions/workflows/libraries.yml/dispatches -f ref=BRANCH`.
@@ -61,3 +62,16 @@ When something fails:
 
 A machine of GitHub's may stand still for a second. A test that needs something to happen waits for that thing, 30 seconds at most, and does
 not look after a fixed time. A test's own clock is better than the computer's.
+
+## What a round takes
+
+Measured on 25 December 2026, the same 8,169 tests each time but for a macOS test file that failed in the first:
+
+| | the slowest machine | all machines together |
+| --- | --- | --- |
+| one machine for each system (try-all-31) | 27 min | 69 min |
+| three for each system, each set up from nothing (try-all-32, on 0.24) | 17 min | 122 min |
+| three for each system, with the caches | 11 min | 69 min |
+| a quick run of about 20 files, nothing cached | 5 min | 13 min |
+
+A trial of the native libraries takes 22 minutes, and 64 of all machines together.
