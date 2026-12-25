@@ -7,7 +7,8 @@
 ;;   (handle-id handle)                     the library's id of shaped text, good while the handle is held
 ;;   (color-word c)                         a colour as the library takes it
 (require racket/contract/base racket/list racket/promise racket/string ffi/vector
-         "../color.rkt" "../font.rkt" "../shaped-text.rkt" "library.rkt" "kept.rkt")
+         "../color.rkt" "../font.rkt" "../shaped-text.rkt" "library.rkt" "kept.rkt"
+         (only-in "../../base/text-lib.rkt" grapheme-floor))
 (provide engine
          (contract-out
           [shape (-> (listof styled-run?) (or/c #f (>=/c 0)) (or/c 'auto 'ltr 'rtl) real? boolean? (values boolean? (listof layout-line?) any/c))]
@@ -54,9 +55,47 @@
              (if (styled-run-ink r) (color-word (styled-run-ink r)) -1)
              w ascent descent)))
 
+;; Skia counts the glyphs of one run in 16 bits, and one of more than 32,767 ends the process when its clusters are asked for (#504). An
+;; unwrapped line of one look is one run, however many it was given as. So a long paragraph goes to the library in pieces, and every other piece is
+;; a hundredth of a pixel larger, which keeps Skia from joining them. Texts of up to `most-letters` go as they are.
+(define most-letters 15000)          ; a letter may need two glyphs
+(define cut-space 500)               ; how far back a cut looks for a space: letters that join or kern are better not parted
+(define (short-runs runs)
+  (if (<= (for/sum ([r (in-list runs)]) (string-length (styled-run-text r))) most-letters)
+      runs
+      ;; count: the letters since the last cut
+      (let loop ([runs runs] [count 0] [larger? #f])
+        (cond
+          [(null? runs) '()]
+          [else
+           (define r (car runs))
+           (define n (string-length (styled-run-text r)))
+           (define room (- most-letters count))
+           (cond
+             [(<= n room) (cons (piece r 0 n larger?) (loop (cdr runs) (+ count n) larger?))]
+             [else
+              (define at (cut-before (styled-run-text r) room))
+              (define rest (loop (if (box-run? r) runs (cons (piece r at n #f) (cdr runs))) 0 (not larger?)))
+              (if (zero? at) rest (cons (piece r 0 at larger?) rest))])]))))
+(define (piece r from to larger?)
+  (define font (styled-run-font r))
+  (cond [(box-run? r) r]
+        [else (run-in-ink (styled-run (substring (styled-run-text r) from to)
+                                      (if larger? (font-with font #:size (+ (font-size font) 1/100)) font)
+                                      "#000000" #:underline? (styled-run-underline? r))
+                          (styled-run-ink r))]))
+;; Where to cut text at `most` or before it: after a space, or else between two graphemes. 0 when the text is better left to the next piece.
+(define (cut-before text most)
+  (define from (max 0 (- most cut-space)))
+  (or (for/first ([i (in-range most from -1)] #:when (and (char-whitespace? (string-ref text (sub1 i))) (= i (grapheme-floor text i)))) i)
+      (let ([at (grapheme-floor text most)])
+        ;; a pile of accents longer than a piece is cut all the same
+        (if (and (zero? at) (= most most-letters)) most at))))
+
 (define line-words 7) (define cluster-words 6)
 (define room (+ 2 (* 10 line-words)))
-(define (shape runs width direction indent justify?)
+(define (shape given width direction indent justify?)
+  (define runs (short-runs given))
   (define names (map (lambda (r) (font-names (styled-run-font r))) runs))
   (define out (make-f64vector room))
   (define id

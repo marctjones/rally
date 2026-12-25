@@ -15,15 +15,22 @@
   [grapheme-next (->i ([s string?] [pos (s) (position-in/c s)]) [r exact-nonnegative-integer?])]
   [grapheme-previous (->i ([s string?] [pos (s) (position-in/c s)]) [r exact-nonnegative-integer?])]))
 
-;; Characters that never join with one of their own kind beside them: ASCII, and the Han and kana letters. Where
-;; two meet there is a boundary whatever comes before, so a search may start there and need not read the string
-;; from its beginning. A carriage return and its line feed are the exception.
-(define (plain? c)
-  (or (char<? c #\u80) (char<=? #\u4E00 c #\u9FFF) (char<=? #\u3041 c #\u3096) (char<=? #\u30A1 c #\u30FA)))
+;; Characters that never join what is before them: ASCII, the letters up to Arabic's, and the Han and kana ones. There is a boundary
+;; before one whatever the text is, so a search may start there and need not read the string from its beginning. What the character
+;; before it is matters all the same: a carriage return holds its line feed, and a few signs (Unicode's Prepend) hold any letter.
+(define (starter? c)
+  (or (char<? c #\u80) (char<=? #\u4E00 c #\u9FFF) (char<=? #\u3041 c #\u3096) (char<=? #\u30A1 c #\u30FA)
+      (and (char<? c #\u900) (memq (char-general-category c) '(lo ll lu lt lm)) #t)))
 (define (sure-boundary? s p)
   (or (= p 0)
       (let ([a (string-ref s (sub1 p))] [b (string-ref s p)])
-        (and (plain? a) (plain? b) (not (and (char=? a #\return) (char=? b #\newline)))))))
+        (and (starter? b)
+             (not (and (char=? a #\return) (char=? b #\newline)))
+             (if (char<? #\return a #\u300)
+                 #t
+                 (let-values ([(_end? state) (char-grapheme-step a 0)])
+                   (define-values (end? _state) (char-grapheme-step b state))
+                   end?))))))
 
 (define (grapheme-floor s pos)
   (cond

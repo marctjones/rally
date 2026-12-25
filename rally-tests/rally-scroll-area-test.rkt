@@ -105,6 +105,19 @@
   (headless-frame! hl)
   (check-equal? (scroll-area-offset area) 58))
 
+;; (#505)
+(test-case "an area that shows all it has lets the wheel go on to the area around it, and one at its end keeps it"
+  (define (offsets inner-height dy)
+    (define inner (scroll-area #:height 60 (column #:height inner-height (button "In"))))
+    (define outer (scroll-area #:grow 1 (column inner (column #:height 600))))
+    (define hl (make-headless outer #:width 300 #:height 200 #:theme light-theme))
+    (headless-frame! hl)
+    (for ([d (in-list dy)]) (root-pointer! (headless-root hl) 'wheel 100 40 #:dy d) (headless-frame! hl))
+    (list (scroll-area-offset inner) (scroll-area-offset outer)))
+  (check-equal? (offsets 40 '(1)) (list 0 wheel-step))
+  (check-equal? (offsets 100 '(1)) (list wheel-step 0))
+  (check-equal? (offsets 100 '(50 1)) '(40 0) "at its end"))
+
 (test-case "content a few pixels too tall: the thumb follows each step of the pointer, and what is on screen is what is drawn"
   ;; 5 px more than the view: the thumb has 20 px to travel, so most steps of the pointer move no content
   (define area (scroll-area #:grow 1 (column #:height 205 (button "One"))))

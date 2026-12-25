@@ -129,6 +129,17 @@
   (signal-set! items '(2 3))
   (check-equal? (signal-observer-count items) 0))
 
+;; (#507)
+(test-case "set-property! refuses a value that the property does not accept, and the element keeps the one it has"
+  (define c (column #:gap 3))
+  (for ([name '(gap role name)] [v '("x" nonsense 5)])
+    (define before (property c name))
+    (check-exn (lambda (e) (and (exn:fail:contract? e) (regexp-match? (format "^set-property!:.*stack.*#:~a" name) (exn-message e))))
+               (lambda () (set-property! c name v)))
+    (check-equal? (property c name) before))
+  (set-property! c 'gap 4)
+  (check-equal? (property c 'gap) 4))
+
 (test-case "a bound property's later values meet its contract; the error names the signal and the old value stays"
   (define s (signal "one" #:name 'title))
   (define t (text s))

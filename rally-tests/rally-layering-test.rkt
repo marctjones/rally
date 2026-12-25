@@ -51,6 +51,16 @@
          [r (in-list (required-by m))] #:when (regexp-match? #rx"^(rally-text|rally/platform)/" r))
     (check-equal? r "rally/platform/private/native-set.rkt" (format "~a requires ~a" m r))))
 
+;; `raco make` does not see what a module loads when it is wanted, unless that is required for-label too (#506).
+(test-case "what a layer loads later is compiled with it"
+  (define (named rx code) (regexp-match* rx code #:match-select cadr))
+  (for ([m (in-list (in "rally/private/"))])
+    (define code (code-of (build-path root m)))
+    (define later (append (append* (for/list ([form (in-list (regexp-match* #px"[(]lazy-require[^()]*(?:[(][^()]*[)][^()]*)*[)]" code))]) (named #rx"\"([^\"]+[.]rkt)\"" form)))
+                          (named #rx"[(]define-runtime-module-path-index [^ ]+ \"([^\"]+)\"" code)))
+    (for ([l (in-list later)] #:unless (equal? l "../host/native/test-backend.rkt"))     ; for tests: no program loads it
+      (check-true (regexp-match? (regexp (string-append "[(]only-in \"" (regexp-quote l) "\"[)]")) code) (format "~a loads ~a" m l)))))
+
 (define public (filter (lambda (m) (regexp-match? #rx"^rally/[^/]+$" m)) modules))
 (test-case "beside the layers rally/ has the public modules only"
   (check-equal? (sort public string<?)

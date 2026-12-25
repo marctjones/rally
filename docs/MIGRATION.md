@@ -1,3 +1,12 @@
+# From 0.17 to 0.18
+
+Little that a program has to change:
+
+- `set-property!` refuses a value that the property's contract does not accept, as a constructor and a bound signal do (#507). Up to 0.17 it took any, and the window was then not drawn.
+- An element's `#:on-event` around a text view or a scroll area may now hear `wheel-event`s that those kept: they pass on the wheel when all they have is in sight (#505).
+- A checkout is compiled with `raco make` of the program alone: it finds the parts of Rally that are loaded later (#506). Only the services that a program requires by themselves, such as
+  `rally/platform/files`, load a part for each system that has to be compiled by name, for example `raco make rally/platform/private/files-macos.rkt`. An install compiles all of it, as before.
+
 # From 0.16 to 0.17
 
 **The developer tools are in `rally/dev`** (#464). `rally` no longer has these names; a program that uses one requires `rally/dev` beside it:
@@ -16,7 +25,7 @@ manual has the lists, under `role/c`. For an action of your own, give `#:actions
 
 Also:
 
-- An element type whose `#:semantics` or `#:rows` read something that is neither the element's own, nor below it, nor a relation, calls `(invalidate! el 'accessibility)` when that changes (#399). Up to 0.16
+- An element type whose `#:semantics` or `#:rows` read something that is neither the element's own, nor below it, nor a relation, calls `(invalidate! el '(accessibility))` when that changes (#399). Up to 0.16
   any change in the window had it read again.
 - `accessibility-node` has one more field, `control`, the last (#462). A program that makes one itself, or matches on all its fields, adds it.
 - `checkbox?`, `switch?`, `radio-group?`, `icon-button?`, `choice?` and `tabs?` say whether that control made the element. An element that only wears the control's style is none now.
@@ -88,7 +97,7 @@ Also:
 - Folders of a checkout: `tests/` is `rally-tests/`, `demo/` is `rally-demo/`, `tools/` is `rally-tools/`, `scribblings/` is `rally/scribblings/`, and
   `rally-platform/rally/platform/` is `rally/platform/`. `rally-text/`, `rally-kit/`, `rally-racket-draw/`, `rally-bundle/`, `native/` and `docs/` are where they were.
 - A checkout is compiled with `raco make rally/main.rkt rally/private/drawing/skia/backend.rkt rally/private/tree/live-loader.rkt`: the last two are loaded when they are
-  needed, so the first does not compile them. An install compiles all of it.
+  needed, so the first does not compile them (from 0.18 on it does). An install compiles all of it.
 - An install no longer compiles Rally's tests, demos and tools. The gallery runs from a checkout, as before.
 
 The public modules, from the root of a checkout:

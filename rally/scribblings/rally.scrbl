@@ -769,7 +769,8 @@ it, so what it steps must have keys for the same.}
                    element?]{Shows part of a
 larger child, scrolled up and down by the wheel and by its scroll bar: drag the thumb, or press beside it to go a view
 at a time, which goes on while the press is held. Page Up, Page Down, Home and End scroll too, when no element inside
-takes the key; at its end an area lets the key go on, to an area that holds it. Moving the keyboard focus to an element
+takes the key; at its end an area lets the key go on, to an area that holds it. The wheel goes on only from an area
+that shows its whole child; one that is at its end keeps it. Moving the keyboard focus to an element
 out of sight scrolls it into view.
 
 The child is laid out at the view's width, so text in it wraps. With @racket[scroll] @racket['both] it is laid out at
@@ -4037,7 +4038,8 @@ are is for the reader of an error or of a manual: @racket[(or/c #f (takes/c (-> 
 @defproc[(property [el element?] [name symbol?]) any/c]{A property's value now.}
 
 @defproc[(set-property! [el element?] [name symbol?] [v any/c]) any]{The element's own change to its
-property. A caller changes the signal it passed instead.}
+property. A caller changes the signal it passed instead. A value that the property's contract does not accept raises
+@racket[exn:fail:contract], as it does when the element is made.}
 
 @defproc[(invalidate! [el element?] [what (listof (or/c 'measure 'arrange 'paint 'accessibility 'style))]) any]{
 Says what changed; the next frame does that much work. @racket['measure] marks the element's

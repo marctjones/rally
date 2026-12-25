@@ -17,6 +17,29 @@ On `develop`, for the next version.
 - An error inside the accessibility library no longer ends the program (#465).
 - Pictures that are no longer used are given back sooner: the collector is told how much memory each takes (#465).
 
+## 0.18, beta (25 December 2026)
+
+Four fixes. A program has to change only where it gave an element a value that its property does not accept: see [docs/MIGRATION.md](docs/MIGRATION.md).
+
+- **A very long line no longer ends the program** (#504). A line that is not wrapped, with more than 32,767 letters of one look, as when one is pasted into a text field, a label or a grid's
+  cell, ended the whole process, unsaved work included.
+- Such lines are quick to lay out in Arabic, Hebrew, Cyrillic and Greek letters and in letters with separate accents. 70,000 Arabic letters took nearly four minutes, and take about a second.
+- **The wheel goes on where there is nothing to scroll** (#505): over a text view or a scroll area that shows all it has, it scrolls what is around it. One that is at its end keeps the wheel, as before.
+- **`set-property!` refuses a value that the property does not accept** (#507), and says which element and which property. The window was not drawn, or not read by a screen reader, and the error named neither.
+- **`raco make` of a program compiles the parts of Rally that are loaded later** (#506). A checkout compiled that way compiled Rally's drawing code again at every start, in memory, which took about 230 ms.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.18"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.18"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.12.
+
+What was run on the tagged commit:
+
+- On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s, the native libraries' own, and pictures of
+  the demos; the checks in real windows; on macOS and Windows also a bundled application, with its disk image or installer.
+- **Installing** into an empty folder and updating from 0.17, on Linux.
+
+Not tried: a trackpad's scroll over a text view inside another, in a real window; installing and updating on Windows; and all that 0.12 lists as not tried.
+
 ## 0.17, beta (24 December 2026)
 
 An accessibility tree that is cheap to keep up to date, and a door that says when something changed. What a program has to change is in

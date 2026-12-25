@@ -206,6 +206,9 @@
 (define-runtime-module-path-index win32-backend-module "../host/win32/backend.rkt")
 (define-runtime-module-path-index test-backend-module "../host/native/test-backend.rkt")   ; for tests: no program loads it
 (define-runtime-module-path-index cocoa-app-module "../host/cocoa/app.rkt")
+;; So that `raco make` of a program compiles these too (#506). A submodule, since it is not loaded with the module: what is required for-label is.
+(module compiled-too racket/base
+  (require (for-label (only-in "../host/cocoa/backend.rkt") (only-in "../host/gtk/backend.rkt") (only-in "../host/win32/backend.rkt") (only-in "../host/cocoa/app.rkt"))))
 
 (define (default-host)
   (case (system-type 'os)

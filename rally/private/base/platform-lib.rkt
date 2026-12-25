@@ -6,6 +6,14 @@
 (require "../../platform/paths.rkt" "../../platform/locale.rkt"
          "../../platform/paper.rkt" "../../platform/disk.rkt"
          "../../platform/recovery.rkt")
+;; Each service loads its own system's part when it is first asked. This is so that `raco make` of a program compiles those parts too (#506).
+;; It cannot be in the services, which their parts require. A submodule, since it is not loaded with the module: what is required for-label is.
+(module compiled-too racket/base
+  (require (for-label (only-in "../../platform/private/paths-macos.rkt") (only-in "../../platform/private/paths-windows.rkt") (only-in "../../platform/private/paths-unix.rkt")
+                      (only-in "../../platform/private/locale-macos.rkt") (only-in "../../platform/private/locale-windows.rkt")
+                      (only-in "../../platform/private/locale-unix.rkt") (only-in "../../platform/private/icu.rkt")
+                      (only-in "../../platform/private/paper-macos.rkt") (only-in "../../platform/private/paper-windows.rkt")
+                      (only-in "../../platform/private/paper-unix.rkt"))))
 (provide (all-from-out "../../platform/recovery.rkt")
          write-whole-file! read-kept-value put-in-place! flush-to-disk! current-disk-flush
          app-paths app-dirs-config app-dirs-data app-name? ensure-directory!
