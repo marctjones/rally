@@ -465,8 +465,9 @@
   (eprintf "  ~a turns; width ~a -> ~a\n" n w0 (root-width r))
   (check-true (and n (> n 20)))
   (check-true (> (root-width r) w0)))
+;; The window's own menu (Alt+Space): Rally draws its menu bar itself, so a letter would open nothing
 (check-case "Racket's threads run while a native menu is open"
-  (define n (turns-during SC_KEYMENU (char->integer #\f) VK_ESCAPE VK_ESCAPE))
+  (define n (turns-during SC_KEYMENU (char->integer #\space) VK_ESCAPE VK_ESCAPE))
   (eprintf "  ~a turns\n" n)
   (check-true (and n (> n 20))))
 ;; Two alerts that open at the same moment. The first check must come before any other alert of this process: Windows sets
