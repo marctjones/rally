@@ -8,7 +8,7 @@
          (only-in "../rally/private/windows/door.rkt" stalled-seconds) "../rally/private/windows/door-operations.rkt"
          (only-in "../rally/private/host/native/driver/window.rkt" native-window-session)
          (only-in "../rally/private/runtime/accessibility-bridge.rkt" detach-accessibility!)
-         (only-in "../rally/private/runtime/root.rkt" root-accessibility-tree)
+         (only-in "../rally/private/runtime/root/state.rkt" root-accessibility-tree)
          (only-in "../rally/private/windows/window.rkt" run-host-step! window-root))
 
 (define dir (make-temporary-file "rally-doors-~a" 'directory))

@@ -2,7 +2,7 @@
 ;; The kept accessibility tree (runtime/kept-tree.rkt, rally #399): after any change it says what a tree made anew says, a small
 ;; change reads few elements again, and several readers may use the tree of one window.
 (require rackunit racket/list
-         "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt"
+         "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" (only-in "../rally/private/runtime/root/state.rkt" root-accessibility-tree)
          "../rally/private/tree/signal.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/drawing/effect.rkt"
          "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/accessibility.rkt"
          (except-in "../rally/private/runtime/accessibility-bridge.rkt" window-node) "../rally/private/runtime/kept-tree.rkt"

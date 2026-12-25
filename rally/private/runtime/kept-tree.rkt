@@ -28,7 +28,9 @@
 ;; those in the window. An element with relations is read each time, as the names of others are part of what it says.
 ;; So a type whose #:semantics or #:rows reads what is neither its own, below it nor a relation invalidates its element
 ;; when that changes, with 'accessibility.
-(require racket/contract/base racket/list "../base/geom.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../mechanisms/accessibility.rkt" "root.rkt")
+(require racket/contract/base racket/list "../base/geom.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../mechanisms/accessibility.rkt" "root.rkt"
+         ;; the two fields of a root that are this module's own
+         (only-in "root/state.rkt" root-accessibility-tree set-root-accessibility-tree! root-accessibility-marks set-root-accessibility-marks!))
 (define id/c exact-positive-integer?)
 (provide
  (contract-out

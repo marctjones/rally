@@ -12,7 +12,8 @@ On `develop`, for the next version.
 An accessibility tree that is cheap to keep up to date, and a door that says when something changed. What a program has to change is in
 [docs/MIGRATION.md](docs/MIGRATION.md): the names of the developer tools moved to `rally/dev`, and a role, a state or an action that is not in Rally's list is an error.
 
-- **The accessibility tree is read again only where it changed** (#399). With a screen reader on, or a door in use, each change read the whole window. @FIGURES@
+- **The accessibility tree is read again only where it changed** (#399). With a screen reader on, or a door in use, each change read the whole window. Another width for
+  one of 10,000 boxes took 78 ms so, and takes 1.1 ms; without a reader it is 0.9 ms (Linux, headless, on a cloud machine).
   Scrolling a scroll area with thousands of elements still reads all of them, since the places of all change.
 - **One list of roles, states and actions** (#462), in the manual with `role/c`, `state/c` and `action-name/c`. A word outside it is refused where it is written. A test fails for a word
   that macOS or AccessKit is neither told nor said to be spared. That found two faults, now corrected: the rows of a list box, as in a choice or a combo box, reached no screen reader as
@@ -21,6 +22,7 @@ An accessibility tree that is cheap to keep up to date, and a door that says whe
   others like them no longer go by the style, so they also hold for a control with a style of its own.
 - **A door tells a client that asks when a window changed or closed** (#463): `door-watch!` and `door-wait`. It does not tell that a password's field was typed into, which would give
   its length away. A client that stops reading holds up nobody, and is let go when it takes nothing of its reply for 30 seconds.
+- Scrolling a list or a grid takes 7 to 10 KB less memory for each change; 0.15 had made it more (#459).
 - **`rally/dev`** (#464) has live reload and the inspector. `rally` no longer loads them, nor the headless host that tests use.
 
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.17"`. To go to it from 0.14 or later:
