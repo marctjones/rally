@@ -2,7 +2,9 @@
 ;; A tree as pages (pages.rkt), as a PDF (print-page.rkt), and the print dialog on the headless host (windows/print.rkt); #283.
 (void (putenv "RALLY_HOST" "headless"))
 (require rackunit racket/list racket/match "../rally/private/windows/pages.rkt" "../rally/private/drawing/print-page.rkt" "../rally/private/windows/print.rkt" "../rally/private/windows/window.rkt" "../rally/private/mechanisms/layout.rkt"
-         "../rally/private/elements/text.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/drawing/shaped-text.rkt")
+         "../rally/private/elements/text.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/drawing/shaped-text.rkt"
+         "../rally/private/tree/element-author.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/path.rkt"
+         "../rally/private/drawing/picture.rkt")
 
 (define (paper lines) (apply column (for/list ([i (in-range lines)]) (text (format "line ~a" i)))))
 ;; the texts a page draws, in order
@@ -55,3 +57,63 @@
   (check-equal? asked '("Report" 1))
   (window-close! w)
   (check-exn exn:fail:contract? (lambda () (print-pages! w pages))))
+
+;; ---- what a page may not end in (#498) ----------------------------------------------------------------
+
+;; An element of 200 by high that draws what draw does.
+(define-element drawn
+  #:properties (properties [high 400 measure] [draw void paint])
+  #:intrinsic (lambda (el) (size 200 (property el 'high)))
+  #:paint (lambda (el g w h) ((property el 'draw) g)))
+(define red-square (pixels->picture 10 10 (apply bytes-append (make-list 100 (bytes 255 0 0 255)))))
+;; How far down the drawing each page starts, on paper with 160 between its margins, and the kinds of operation on each.
+(define (pages-of draw #:high [high 400]) (paginate (drawn #:high high #:draw draw) #:paper '(240 . 200) #:margins 20))
+(define (shown-on page)
+  (define g (make-gfx 240 200 1))
+  ((print-page-draw page) g)
+  (match (recorded g)
+    [(list (vector 'clip 0 20 240 160 (list (vector 'translate 20 dy ops)))) (cons (- 20 dy) ops)]
+    [(list (vector 'clip 0 20 240 160 '())) (cons #f '())]))
+(define (starts draw #:high [high 400]) (map (lambda (p) (car (shown-on p))) (pages-of draw #:high high)))
+;; draw, and a line far below, so that there is more than one page
+(define ((and-below draw) g) (draw g) (fill-rect! g "black" 0 390 10 1))
+(define (kinds page) (let loop ([ops (cdr (shown-on page))])
+                       (append-map (match-lambda [(vector 'translate _ _ inner) (loop inner)]
+                                                 [(vector (and k (or 'clip 'opacity)) _ ... (? list? inner)) (cons k (loop inner))]
+                                                 [op (list (vector-ref op 0))]) ops)))
+
+(test-case "a page ends above a picture and above every kind of small shape that would not fit whole"
+  (for ([draw (list (lambda (g) (draw-image! g red-square 0 150 #:size '(10 . 30)))
+                    (lambda (g) (draw-image! g red-square 0 155))
+                    (lambda (g) (draw-image! g red-square 0 155 #:part '(0 0 5 8)))
+                    (lambda (g) (draw-image-scaled! g red-square 0 150 10 30))
+                    (lambda (g) (fill-rect! g "red" 0 150 10 30))
+                    (lambda (g) (fill-rounded-rect! g "red" 0 150 10 30 4))
+                    (lambda (g) (stroke-rect! g "red" 2 0 151 10 30))
+                    (lambda (g) (stroke-rounded-rect! g "red" 2 0 151 10 30 4))
+                    (lambda (g) (stroke-line! g "red" 2 0 180 10 151))
+                    (lambda (g) (fill-path! g "red" (path '((move 0 0) (line 10 5) (curve 1 2 3 4 5 30) (close))) 0 150)))]
+        [top '(150 155 155 150 150 150 150 150 150 150)] [i (in-naturals)])
+    (check-equal? (take (starts (and-below draw)) 2) (list 0 top) (format "shape ~a" i))))
+
+(test-case "what is in a moved, cut or half clear group counts where it shows"
+  (define (square g) (fill-rect! g "red" 0 0 10 30))
+  (check-equal? (second (starts (and-below (lambda (g) (call-with-translation g 5 150 (lambda () (square g))))))) 150)
+  (check-equal? (second (starts (and-below (lambda (g) (call-with-opacity g 0.5 0 0 200 300 (lambda () (call-with-translation g 0 150 (lambda () (square g))))))))) 150)
+  (check-equal? (second (starts (and-below (lambda (g) (call-with-clip g 0 158 200 100 (lambda () (call-with-translation g 0 150 (lambda () (square g))))))))) 158)
+  (check-equal? (second (starts (and-below (lambda (g) (call-with-clip g 0 0 200 155 (lambda () (call-with-translation g 0 150 (lambda () (square g))))))))) 160
+                "nothing of it shows below the cut"))
+
+(test-case "a tall shape is a ground, which a page may end in, and is drawn on each page that it is on"
+  (define pages (pages-of (lambda (g) (fill-rect! g "white" 0 0 200 400) (fill-rect! g "red" 0 150 10 30) (stroke-line! g "red" 1 0 300 9 300))))
+  (check-equal? (map (lambda (p) (car (shown-on p))) pages) '(0 150 310))
+  (check-equal? (map kinds pages) '((fill-rect) (fill-rect fill-rect stroke-line) (fill-rect))))
+
+(test-case "a group is on the pages that some of it shows on, and an empty outline on none"
+  (define pages
+    (pages-of (lambda (g)
+                (call-with-clip g 0 0 200 100 (lambda () (fill-rect! g "red" 0 10 10 10)))
+                (call-with-opacity g 0.5 0 200 200 50 (lambda () (fill-rect! g "red" 0 210 10 10)))
+                (fill-path! g "red" (path '()) 0 0)
+                (fill-rect! g "black" 0 390 10 1))))
+  (check-equal? (map kinds pages) '((clip fill-rect) (opacity fill-rect) (fill-rect))))
