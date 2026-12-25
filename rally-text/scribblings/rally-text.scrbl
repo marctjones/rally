@@ -1101,7 +1101,7 @@ takes it off when @racket[put?] is @racket[#f].}
        (list @racket['list-level] "an integer from 1, the outermost")
        (list @racket['page-break-before] @elem{@racket[#t]: it starts a new page})
        (list @racket['keep-with-next] @elem{@racket[#t]: it is on the page on which the next paragraph starts})
-       (list @racket['keep-together] @elem{@racket[#t]: it is on one page})]
+       (list @racket['keep-together] @elem{@racket[#t]: it is on one page}))]
 
 The numbers are in the unit the program shows them in. A program's own keys are kept beside these, and so is a value that is
 not listed. The last paragraph has no line break when the text does not end with one, and then has no attributes.

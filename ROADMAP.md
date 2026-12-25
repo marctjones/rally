@@ -87,8 +87,8 @@ Structure only, and only what pages need. The rest of the rework is 0.24.
 
 ## 0.21: documents in pages
 
-A paged view with headers, footers and footnotes: a page model, and a document of several texts under one undo history
-(#436). After a design.
+A text view shows its document on sheets of paper, edited there, with page breaks, headers and footers, and prints the same pages (#436).
+Footnotes, headers edited in their place, and sections with paper of their own are not in it; they are in no release yet.
 
 ## 0.22: a prompt, Claude's tools, and scripting in packaged applications
 

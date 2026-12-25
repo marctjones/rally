@@ -132,7 +132,15 @@
   (define p (and (in-pages? el) (pages-of el (flow-of el))))
   (and p (paged-known? p) (paged-count p)))
 (define (text-view-page-at el pos)
-  (and (in-pages? el) (add1 (page-of el (min pos (editor-state-length (as:text-view-document el))) 'after))))
+  (cond
+    [(in-pages? el)
+     (define (reached) (let-values ([(n _pos) (paged-reached (pages-of el (flow-of el)))]) n))
+     (define before (reached))
+     (define page (page-of el (min pos (editor-state-length (as:text-view-document el))) 'after))
+     ;; what was found out for it is news to the scroll bar and to a footer that says the count
+     (unless (= before (reached)) (invalidate! el '(paint accessibility)))
+     (add1 page)]
+    [else #f]))
 (define (text-view-scroll-to-page! el page)
   (when (in-pages? el) (set-view! el #:reveal? #f (state-at-page el (as:text-view-state-of el) (sub1 page)))))
 

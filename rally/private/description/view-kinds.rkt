@@ -117,7 +117,7 @@
    'form (kind grid-type #f #t drag-own '(columns rows))
    ;; a text of several lines. What takes a procedure, or a value that is no plain data, is named here
    'editor (kind text-view-type 'text #f editor-own
-                 '(document change decorations keymap gutter styled? on-gutter on-selection on-scroll on-zoom completions overlay))
+                 '(document change decorations keymap gutter styled? on-gutter on-selection on-scroll on-zoom pages on-pages completions overlay))
    ;; on-edit is of emptying too; what an answer would have to be waited for is left out
    'grid (kind grid-view-type 'cells #f grid-own
                '(source on-clear on-row-resize on-column-move column-menu on-row-add on-scroll on-draft on-key drag-cells drop-cells))))
