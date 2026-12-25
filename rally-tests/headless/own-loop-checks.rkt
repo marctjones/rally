@@ -50,6 +50,21 @@
   (check-equal? (call-now (lambda () (call-now (lambda () 'nested)))) 'nested)
   (check-exn #rx"^what it raised$" (lambda () (call-now (lambda () (raise (exn:fail "what it raised" (current-continuation-marks))))))))
 
+;; Threads that run on other processors: on ARM what they gave the loop was now and then lost (#511).
+(test-case "nothing that another processor's thread gives the loop is lost, however often it does"
+  (define given (signal 0))
+  (define heard (make-semaphore 0))
+  (define stop (call-now (lambda () (signal-observe! given (lambda (_) (semaphore-post heard))))))
+  (define (in-time? t) (and (sync/timeout 60 t) #t))
+  (define posts
+    (thread #:pool 'own
+            (lambda () (for ([n (in-range 1 50001)]) (signal-post! given n) (semaphore-wait heard)))))
+  (check-true (in-time? posts) "each posted signal is set, with no other post after it")
+  (define calls (thread #:pool 'own (lambda () (for ([n 50000]) (call-now void)))))
+  (check-true (in-time? calls) "each call-now returns")
+  (kill-thread posts) (kill-thread calls)
+  (call-now stop))
+
 (test-case "a caller that is broken off while it waits leaves nothing to run"
   (define gate (make-semaphore 0))
   (define ran? #f)
