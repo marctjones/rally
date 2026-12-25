@@ -533,7 +533,7 @@
         (run 300)
         (check-equal? (slider-value volume) 55 "set through AT-SPI")
         (check-regexp-match #rx"node list box 'Files' [^\n]*'multiselectable'" tree "several rows can be chosen (#299)")
-        (check-equal? (sort (set->list (property files 'selected-keys)) string<?) '("two" "three") "rows added and one taken away through AT-SPI's selection")
+        (check-equal? (property files 'selected-keys) (set "two" "three") "rows added and one taken away through AT-SPI's selection")
         (check-equal? closed (dock-close-edit 'notes) "a tab closed through its button (#158)")
         (when xdotool?
           (native-set-clipboard-text! gtk-backend "before") (run 100)
