@@ -39,7 +39,7 @@
 ;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
 ;;   current-choice-answer: what an alert answers, (message buttons -> index or #f); default: dismissed
 (require racket/contract/base racket/list (only-in "../../tree/service.rkt" host-service?) "../../tree/print-service.rkt" (only-in "../../tree/clipboard.rkt" memory-clipboard) (only-in "../../tree/global-keys.rkt" memory-global-keys) (only-in "../../mechanisms/notifications.rkt" memory-notifications) (only-in "../../mechanisms/tray.rkt" memory-tray) (only-in "../../tree/app-progress.rkt" memory-app-progress) "backend.rkt" "placement.rkt" "test-answers.rkt" (only-in "../../tree/backdrop.rkt" memory-backdrops) "../../base/geom.rkt" "../../drawing/system-look.rkt")
-(provide current-file-choice current-choice-answer
+(provide current-file-choice current-choice-answer new-test-backend
          (contract-out
           [make-test-backend (->* () (#:scale (and/c real? positive?) #:appearance system-look?
                                   #:accessibility? boolean? #:screens (listof host-screen?) #:popups? boolean? #:edited-mark? boolean?
@@ -64,6 +64,9 @@
 (define (test-backend-control b)
   (hash-ref controls b (lambda () (raise-argument-error 'test-backend-control "a backend of make-test-backend's" b))))
 
+;; For windows/window.rkt, which loads this file when it needs it. By dynamic-require a function with keywords is syntax, and
+;; what expands it comes along: 9 MB that stay.
+(define (new-test-backend) (make-test-backend))
 (define (make-test-backend #:scale [scale0 1] #:appearance [look (make-system-look)] #:accessibility? [a11y? #t]
                            #:screens [screens (list (host-screen 0 0 1440 900 scale0 (rect 0 0 1440 900)))]
                            #:popups? [popups? #f] #:edited-mark? [mark? #f] #:secure-input! [secure-input! #f]

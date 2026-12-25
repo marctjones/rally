@@ -266,7 +266,7 @@
              ;; AppKit has one application per process, and racket/gui's would already be it
              (refuse-racket/gui "Cocoa")
              (dynamic-require cocoa-backend-module 'cocoa-backend)]
-            [else (let-values ([(b control) ((dynamic-require test-backend-module 'make-test-backend))])
+            [else (let-values ([(b control) ((dynamic-require test-backend-module 'new-test-backend))])
                     (set! the-control control)
                     b)]))
     (when (eq? loop 'own) (native-host-own-loop! the-backend)))

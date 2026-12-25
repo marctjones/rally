@@ -120,7 +120,7 @@
 (define (door-request c op [fields (hasheq)])
   (define id (door-connection-next-id c))
   (set-door-connection-next-id! c (add1 id))
-  (write-message (door-connection-out c) (hash-set* fields 'id id 'op op))
+  (closed-if-lost (lambda () (write-message (door-connection-out c) (hash-set* fields 'id id 'op op))))
   (define reply
     (let next ()
       (define m (hear c))
@@ -132,9 +132,14 @@
      (define e (hash-ref reply 'error (hasheq)))
      (fail (hash-ref e 'code "failed") "~a" (hash-ref e 'message "the door refused"))]))
 
+;; A connection that is lost is a closed one, also when the system says so by an error and not by the end of what there is to read: it
+;; does when the door closes, or its program ends, with something of the client's unread.
+(define (closed-if-lost thunk)
+  (with-handlers ([exn:fail:network? (lambda (e) (fail "closed" "the connection to the door is lost: ~a" (exn-message e)))])
+    (thunk)))
 (define (event? m) (hash-has-key? m 'event))
 (define (hear c)
-  (define m (read-message (door-connection-in c)))
+  (define m (closed-if-lost (lambda () (read-message (door-connection-in c)))))
   (when (eof-object? m) (fail "closed" "the door closed the connection"))
   m)
 

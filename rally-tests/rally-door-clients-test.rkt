@@ -4,7 +4,7 @@
 (void (putenv "RALLY_HOST" "headless"))
 (require "temp.rkt" rackunit racket/file racket/list racket/string racket/tcp json
          "../rally/main.rkt" "../rally/door.rkt" "../rally/door-client.rkt"
-         (only-in "../rally/private/base/door-wire.rkt" most-line-bytes)
+         (only-in "../rally/private/base/door-wire.rkt" most-line-bytes write-door-file!)
          (only-in "../rally/private/windows/door.rkt" stalled-seconds) "../rally/private/windows/door-operations.rkt"
          (only-in "../rally/private/host/native/driver/window.rkt" native-window-session)
          (only-in "../rally/private/runtime/accessibility-bridge.rkt" detach-accessibility!)
@@ -196,6 +196,28 @@
   (check-false (root-accessibility-tree r))
   (check-exn exn:fail:door? (lambda () (door-windows c)))
   (door-disconnect! c))
+
+;; A connection closed with something unread is reset, and the system says so by an error in reading or in writing, whichever comes first
+(test-case "a client whose connection is lost is told that the door closed, whatever the system calls it"
+  (define l (tcp-listen 0 4 #t "127.0.0.1"))
+  (define port (let-values ([(_h port _to _p) (tcp-addresses l #t)]) port))
+  (define elsewhere (build-path dir "lost"))
+  (write-door-file! (build-path elsewhere "lost.json") (hasheq 'rally-door 1 'name "Lost" 'pid 1 'port port 'token "t"))
+  (for ([after '(0.2 0)])   ; while the client waits for its answer, and before it asks
+    (define gone
+      (thread (lambda ()
+                (define-values (in out) (tcp-accept l))
+                (write-string (string-append (jsexpr->string (hasheq 'ok #t 'id (hash-ref (string->jsexpr (read-line in)) 'id))) "\n") out)
+                (flush-output out)
+                (sleep after)
+                (close-input-port in) (close-output-port out))))
+    (define c (door-connect "Lost" #:directory elsewhere))
+    (when (zero? after) (sync gone))
+    (define (closed? e) (and (exn:fail:door? e) (equal? (exn:fail:door-code e) "closed")))
+    (for ([_ 3]) (check-exn closed? (lambda () (door-windows c))))
+    (check-exn closed? (lambda () (door-wait c #:timeout 5)))
+    (door-disconnect! c))
+  (tcp-close l))
 
 (test-case "the hello says which operations there are, and each has a capability and a thread"
   (define all (make-served (lambda () (list window)) #t)) (define some (make-served (lambda () (list window)) #f))
