@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What waits for the interface thread: queued thunks and timers, per backend, and the settings that each callback runs in.
 (require racket/list (only-in "../../../base/memory.rkt" give-back-memory!) "../../../tree/action.rkt" "../../../tree/signal.rkt" "../watchdog.rkt")
-(provide (struct-out job) (struct-out call) (struct-out work) all-works work-made work-of watchdog-of native-host-queue! queue! native-host-after! posted-signals-wake work-waits?
+(provide (struct-out job) (struct-out call) (struct-out work) all-works work-made work-of watchdog-of native-host-queue! queue! native-host-after! wake-for-posted! box-change! work-waits?
   run-work! next-timer reporting note-last-input! give-back-when-left-alone! (struct-out settings) settings-now in-settings current-event-wrapper
   run-event)
 
@@ -19,7 +19,7 @@
 ;; A timer is one that waited for its time.
 (struct call job ())
 (struct timer job ())
-;; started: once the backend is, what has it set the signals that were posted, else #f.
+;; started: whether the backend is. Its loop then sets the signals that were posted.
 ;; windows: handle -> native-window, those that are open; replaced whole, by the interface thread, and any may read it.
 ;; watchdog: made at the first turn that has one (watchdog-of), with the clock there is then.
 ;; look: a signal of what the desktop says of looks, so what is computed from it follows its changes, or #f until it is asked for
@@ -40,6 +40,11 @@
 (define (swap! bx f)
   (define old (unbox bx))
   (if (box-cas! bx old (f old)) old (swap! bx f)))
+;; Puts `to` in place of `from`, and says whether it did: #f only when something else was there. On ARM box-cas! alone may
+;; fail with nobody else at the box (rally #511).
+(define (box-change! bx from to)
+  (or (box-cas! bx from to)
+      (and (eq? (unbox bx) from) (box-change! bx from to))))
 
 (define (native-host-queue! b thunk) (queue! b (job (settings-now) thunk)))
 (define (queue! b j)
@@ -54,12 +59,13 @@
   (semaphore-post (work-wake w))
   (lambda () (swap! (work-timers w) (lambda (ts) (remq t ts))) (void)))
 
-;; What signal-post! does to have its signals set: it queues one look at what was posted, however many posts come
-;; before that look.
-(define (posted-signals-wake b)
-  (define asked? (box #f))
-  (define (look!) (set-box! asked? #f) (run-posted-signals!))   ; in this order: a post after the first asks again
-  (lambda () (when (box-cas! asked? #f #t) (queue! b (job #f look!)))))
+;; What signal-post! does to have its signals set: it only wakes the loops. Each looks for itself whether something was posted
+;; (run-work!), so nothing has to keep in step whether a look was asked for, which could go wrong between two processors (rally #511).
+;; Of several hosts, as tests have them, each is woken, since any may be the one whose loop is waited for.
+(define (wake-for-posted!)
+  (for ([w (in-list (all-works))] #:when (work-started w)) (semaphore-post (work-wake w))))
+(define (set-posted! w)
+  (when (and (work-started w) (sync/timeout 0 signals-posted-evt)) (run-job w (job #f run-posted-signals!))))
 
 ;; The oldest queued thunk, taken from the queue, or #f. It is taken before it runs, so that a loop inside it
 ;; (native-host-wait) goes on with the next.
@@ -72,13 +78,16 @@
 ;; Queued thunks run in the order they were queued, those queued meanwhile too, until their share of the turn is used
 ;; up. The rest wait for the next turn, which does not sleep: a window paints and hears input in between, however fast
 ;; other threads queue (rally #320). One thunk always runs.
+;; Before each, what was posted is set. Whether a thunk waits is read before that, so it finds set what was posted before it was queued.
 (define work-share 8)                                                ; ms, half a frame at 60 a second
 (define (run-work! b)
   (define w (work-of b))
   (let drain () (when (semaphore-try-wait? (work-wake w)) (drain)))
   (define until (+ (current-inexact-milliseconds) work-share))
   (let loop ()
-    (define j (next-work! w))
+    (define more? (work-waits? w))
+    (set-posted! w)
+    (define j (and more? (next-work! w)))
     (when j
       (run-job w j)
       (when (< (current-inexact-milliseconds) until) (loop))))
