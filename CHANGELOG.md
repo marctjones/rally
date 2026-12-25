@@ -25,17 +25,20 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.20"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.19.
 
-What was run, before the commit that only sets the version and writes this down:
+What was run on the tagged commit:
 
-- On GitHub, **macOS** (Apple silicon): the test suite, the tests inside the sources, `rally/platform`'s, the native library's own, a bundled application with its disk image, and pictures of the demos.
-- On GitHub, **Linux** and **Windows** (x86_64): the same without the bundled application on Linux, with the checks in real windows, and on Windows with an application's installer. One test
-  changed after that, the key that it presses on a Mac.
-- On a Mac, without windows: the test suite, but for that one test, which was corrected and passed there; the budgets for starting and for controls.
+- On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s, the native libraries' own, and pictures of the
+  demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
+- **Installing** into an empty folder and updating from 0.19, on Linux.
+
+And before 0.19's last correction was taken in:
+
+- On a Mac, without windows: the test suite, and the budgets for starting and for controls.
 - The heights that the scroll bar goes by, against laying the whole text out afresh: 4,000 texts with 14 random edits each, on Linux.
 
 Speed was measured on a cloud machine with Linux only, which is a rough measure: in a text of 100,000 words a key and its frame took 15.5 ms where 0.19 took 18.1, and in 60,000 lines 31.7 where it took 31.1 (medians).
 
-Not run when this was written: installing from the published packages, and typing speed on a Mac or on Windows. Not tried: the scroll bar by a person, with a mouse or a trackpad, and all that 0.12 lists as not tried.
+Not tried: typing speed on a Mac or on Windows; the scroll bar by a person, with a mouse or a trackpad; and all that 0.12 lists as not tried.
 
 ## 0.19, beta (25 December 2026)
 
