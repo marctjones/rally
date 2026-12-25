@@ -1,14 +1,9 @@
-# From 0.20 to 0.21
+# From 0.19 to 0.21
 
-No public name changed. Two things to look at:
+There is no version 0.20. No public name changed. Three things to look at:
 
 - `text-view-state-offset` can be below 0 in a view with `#:pages`, where the view starts in a page's margin (#436). Without pages it is as it was.
 - Command-Return, and Control-Enter on Linux and Windows, starts a page in a text view with pages (#436). A program that has a use of its own for the key binds it, as for any other command.
-
-# From 0.19 to 0.20
-
-No public name changed. One thing to look at:
-
 - A procedure given to a text view as `#:decorations` is taken to say the same of a line that did not change for as long as the view has the same procedure (#467). A program whose procedure reads something of
   its own, such as a setting, gives another procedure when that changes; otherwise the scroll bar is a little off until the lines have been in view. What is in view is right either way.
 

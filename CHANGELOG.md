@@ -9,7 +9,8 @@ Nothing yet.
 
 ## 0.21, beta (25 December 2026)
 
-Documents in pages. No public name changed; [docs/MIGRATION.md](docs/MIGRATION.md) has two things to look at.
+Documents in pages, and the text layout that they need. The layout was to be 0.20; both were ready together, so there is no version 0.20. No public name changed;
+[docs/MIGRATION.md](docs/MIGRATION.md) has three things to look at.
 
 - **A document in pages** (#436): `#:pages`, a `page-setup`, shows a text view's document on sheets of paper, with its margins, headers and footers, and it is edited there as anywhere else.
   A page ends between rows, and not so that a single line of a paragraph, or a heading, is alone. `text-view-page-count`, `text-view-page-at`, `text-view-scroll-to-page!` and `#:on-pages`
@@ -18,33 +19,6 @@ Documents in pages. No public name changed; [docs/MIGRATION.md](docs/MIGRATION.m
   `'page-break`, starts a page at the caret, and `insert-page-break` does so for a program (#436).
 - `paginate-text` prints a document on the same pages that the view shows (#436).
 - `text-view-state-offset` can be below 0, where a view with pages starts in a page's margin (#436).
-
-Not in it: footnotes (#520); sections, headers edited in their place, a table's heading row repeated on each page, pages side by side and zoom (#521).
-
-To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.21"`. To go to it from 0.14 or later:
-`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.21"`. From 0.13 or earlier with `rally-platform` installed, use the command in
-[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.19.
-
-What was run on the tagged commit:
-
-- On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s, the native libraries' own, and pictures of the
-  demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
-- **Installing** into an empty folder and updating from 0.20, on Linux.
-
-And before 0.19's last correction was taken in:
-
-- On a Mac, without windows: the budgets for starting and for controls, and the test suite, in which one test failed, for the fault that was then corrected (#511).
-- Where pages start, kept from edit to edit, against laying the whole text out afresh, on random texts and edits, on Linux.
-
-Speed was measured on a cloud machine with Linux only, which is a rough measure: in a text of 100,000 words, 384 pages of A4, a key and its frame took about 4 ms in the text view alone, and 3.3 to 3.7 without
-pages (medians).
-
-Not tried: typing speed on a Mac or on Windows; pages by a person, on paper from a printer or with a screen reader; and all that 0.12 lists as not tried.
-
-## 0.20, beta (25 December 2026)
-
-The text layout that documents in pages need. No public name changed; [docs/MIGRATION.md](docs/MIGRATION.md) has the one thing to look at.
-
 - **A text view's scroll bar goes by how high the text is** (#467), with its headings, wrapped paragraphs, spaces and tables, where it reckoned a row for each line. Its thumb moves evenly
   as the text scrolls, and dragged to the middle it shows the middle. Heights are measured a little at a time while nothing else happens, and an edit measures again only what it
   touched. In a text of more than a million characters the bar goes on with a guess for what was not shown yet. The gallery has a page for it, "Long text".
@@ -55,11 +29,13 @@ The text layout that documents in pages need. No public name changed; [docs/MIGR
 - A screen reader is told where a line is when the view is scrolled sideways (#468).
 - A text view lays its text out once for a frame, not twice (#467).
 
-To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.20"`. To go to it from 0.14 or later:
-`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.20"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+Not in it: footnotes (#520); sections, headers edited in their place, a table's heading row repeated on each page, pages side by side and zoom (#521).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.21"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.21"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.19.
 
-What was run on the tagged commit:
+What was run, on GitHub on the commit before the tagged one, which differs only in four texts such as this one, and on Linux on the tagged one:
 
 - On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s, the native libraries' own, and pictures of the
   demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
@@ -67,12 +43,14 @@ What was run on the tagged commit:
 
 And before 0.19's last correction was taken in:
 
-- On a Mac, without windows: the test suite, and the budgets for starting and for controls.
+- On a Mac, without windows: the budgets for starting and for controls, and the test suite, in which one test failed, for the fault that was then corrected (#511).
+- Where pages start, kept from edit to edit, against laying the whole text out afresh, on random texts and edits, on Linux.
 - The heights that the scroll bar goes by, against laying the whole text out afresh: 4,000 texts with 14 random edits each, on Linux.
 
-Speed was measured on a cloud machine with Linux only, which is a rough measure: in a text of 100,000 words a key and its frame took 15.5 ms where 0.19 took 18.1, and in 60,000 lines 31.7 where it took 31.1 (medians).
+Speed was measured on a cloud machine with Linux only, which is a rough measure (medians). In an editor with a text of 100,000 words a key and its frame took 15.5 ms where 0.19 took 18.1, and in 60,000 lines 31.7
+where it took 31.1; this was before pages were built. In the text view alone, with 100,000 words on 384 pages of A4, they took about 4 ms, and 3.3 to 3.7 without pages.
 
-Not tried: typing speed on a Mac or on Windows; the scroll bar by a person, with a mouse or a trackpad; and all that 0.12 lists as not tried.
+Not tried: typing speed on a Mac or on Windows; the scroll bar by a person, with a mouse or a trackpad; pages by a person, on paper from a printer or with a screen reader; and all that 0.12 lists as not tried.
 
 ## 0.19, beta (25 December 2026)
 
