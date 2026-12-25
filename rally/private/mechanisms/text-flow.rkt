@@ -701,7 +701,8 @@
 (define (visible-unit? u) (visible? (vector-ref u 2)))
 
 ;; One character left or right as drawn. At a line's end it goes on, in reading order, to the next line.
-(define (move f pos affinity dir)
+;; from: the row that the caret leaves, where that is another than the one pos is looked for in.
+(define (move f pos affinity dir #:from [from #f])
   (define r (flow-row-at f pos affinity))
   (define p (flow-row-piece r))
   (define l (piece-layout p)) (define segs (piece-segs p)) (define start (block-start p))
@@ -710,12 +711,13 @@
   (define x (flow-caret-x f r pos affinity))
   ;; A place of the text beside a hint may be drawn on its other side where directions meet, so a step counts only when
   ;; it is on the way as drawn: further along the row, or on a later one.
+  (define left (or from r))
   (define (on-the-way? q s)
     (define r* (flow-row-at f q s))
     (define x* (flow-caret-x f r* q s))
-    (cond [(eq? r r*) (if (eq? dir 'right) (> x* (+ x 0.01)) (< x* (- x 0.01)))]
-          [(eq? p (flow-row-piece r*)) (eq? forward? (> (flow-row-index r*) (flow-row-index r)))]
-          [else (eq? forward? (> (block-start (flow-row-piece r*)) start))]))
+    (cond [(eq? left r*) (if (eq? dir 'right) (> x* (+ x 0.01)) (< x* (- x 0.01)))]
+          [(eq? (flow-row-piece left) (flow-row-piece r*)) (eq? forward? (> (flow-row-index r*) (flow-row-index left)))]
+          [else (eq? forward? (> (block-start (flow-row-piece r*)) (block-start (flow-row-piece left))))]))
   ;; not inside something that is one step, nor only past something the text does not hold
   (define (good? at side)
     (and (not (for/or ([s (in-list segs)]) (and (not (eq? (seg-kind s) 'text)) (< (seg-shown-from s) at) (< at (seg-shown-to s)))))
@@ -724,19 +726,20 @@
   (define at (text->shown segs start pos affinity))
   (define-values (at* side*) (text-layout-step l at affinity dir good?))
   (if (or (and (= at at*) (eq? affinity side*)) (and (block-joined? p) (> at* limit)))
-      (leave f p pos affinity dir forward?)
+      (leave f r pos affinity dir forward?)
       (shown->text segs start at* side*)))
 ;; Off the end of a piece: into the next or the last one, or over the line break.
-(define (leave f p pos affinity dir forward?)
+(define (leave f r pos affinity dir forward?)
+  (define p (flow-row-piece r))
   (cond
     [forward?
      (cond [(not (block-next p)) (values pos affinity)]
            [(and (block-joined? p) (not (= pos (block-next p)))) (values (block-next p) 'after)]
-           [(block-joined? p) (if (eq? affinity 'before) (move f pos 'after dir) (values pos affinity))]
+           [(block-joined? p) (if (eq? affinity 'before) (move f pos 'after dir #:from r) (values pos affinity))]
            [else (values (block-next p) 'after)])]
     [(= (block-start p) (low-of f)) (values pos affinity)]
     [(char=? (rope-char-ref (text-flow-text f) (sub1 (block-start p))) #\newline) (values (line-end-of f (sub1 (block-start p))) 'before)]
-    [(eq? affinity 'after) (move f pos 'before dir)]
+    [(eq? affinity 'after) (move f pos 'before dir #:from r)]
     [else (values pos affinity)]))
 
 ;; ---- tables (#363) ------------------------------------------------------------------------------------
