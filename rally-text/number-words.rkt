@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Numbers as a list's items show them (lists.rkt, rally #435), and read back from there.
 (require racket/string)
-(provide counting-markers number->marker marker->number)
+(provide counting-markers number->marker marker->number label->marker)
 
 (define counting-markers '(decimal lower-letter upper-letter lower-roman upper-roman))
 
@@ -43,3 +43,28 @@
                     [(string-prefix? s (cdar parts)) (loop (substring s (string-length (cdar parts))) parts (+ n (caar parts)))]
                     [else (loop s (cdr parts) n)])))]))
   (and n (equal? (number->marker n marker) s) n))
+
+;; What another program shows before an item, such as "(b)" or "1.2.", as a marker, a number and a format, each of the last two #f where it
+;; says nothing. before: the marker and the number of the item before it on this level, as a pair, or #f: "i" comes after "h", and starts "i, ii".
+(define (label->marker label level before)
+  (define m (regexp-match #px"^(.*?)([0-9]{1,6}|[A-Za-z]{1,15})([^0-9A-Za-z]*)$" label))
+  (define (read marker) (let ([n (marker->number (caddr m) marker)]) (and n (cons marker n))))
+  (define found
+    (and m
+         (or (and before (read (car before)))
+             (read 'decimal)
+             (and (or (> (string-length (caddr m)) 1) (member (caddr m) '("i" "I"))) (or (read 'lower-roman) (read 'upper-roman)))
+             (read 'lower-letter) (read 'upper-letter))))
+  (cond
+    [(and found (not (and (string=? label "o") (not before))))      ; Word's bullet of the second level is an "o"
+     ;; the numbers before the last one are those of the levels around it, one each
+     (define outer (regexp-match-positions* #px"[0-9]+" (cadr m)))
+     (define first-level (- level (length outer)))
+     (define head
+       (if (and (pair? outer) (> first-level 0))
+           (let loop ([at 0] [outer outer] [l first-level])
+             (if (null? outer) (substring (cadr m) at) (string-append (substring (cadr m) at (caar outer)) (format "%~a" l) (loop (cdar outer) (cdr outer) (add1 l)))))
+           (cadr m)))
+     (define shown (string-append head (format "%~a" level) (cadddr m)))
+     (values (car found) (cdr found) (and (<= level 9) (< (string-length shown) 100) (not (string=? shown (format "%~a." level))) shown))]
+    [else (values 'bullet #f #f)]))

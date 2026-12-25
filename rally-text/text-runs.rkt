@@ -10,13 +10,13 @@
 ;;   a style is an immutable hasheq of styled-text.rkt's names
 (require racket/math "styled-text.rkt")
 (provide make-runs runs-char! runs-string! runs-length runs-style runs-result pieces-result plain-style
-         length-value rgb->string
+         length-value rgb->string solid-color paragraph-ground
          input-limit depth-limit
          allowed-link fixed-family? windows-1252)
 
 (define input-limit 4000000)   ; characters read
 (define depth-limit 256)       ; elements or groups inside one another
-(define range-limit 5000)      ; ranges with a property
+(define range-limit 20000)     ; ranges with a property: each item of a list has some of its own
 ;; Of a text with tables, where each cell is a piece of its own. The tables' breaks are not counted: cell-limit bounds those.
 (define pieces-range-limit 50000)
 (define link-limit 8192)       ; characters of a link
@@ -76,6 +76,23 @@
 ;; Three numbers from 0 as "#rrggbb"; one over 255 is that.
 (define (rgb->string numbers)
   (apply string-append "#" (for/list ([n (in-list numbers)]) (let ([s (number->string (min n 255) 16)]) (if (< n 16) (string-append "0" s) s)))))
+
+;; A colour of a text as "#rrggbb", or #f for a program's own value, such as a name in its theme. One that is seen through is what it is on
+;; white paper: "#aarrggbb" means another colour in CSS, and nothing in RTF.
+(define (solid-color v)
+  (cond
+    [(not (string? v)) #f]
+    [(regexp-match? #px"^#[0-9A-Fa-f]{6}$" v) (string-downcase v)]
+    [(regexp-match? #px"^#[0-9A-Fa-f]{8}$" v)
+     (define-values (alpha parts) (let ([parts (parts-of v 1 9)]) (values (/ (car parts) 255) (cdr parts))))
+     (rgb->string (for/list ([part (in-list parts)]) (exact-round (+ (* alpha part) (* (- 1 alpha) 255)))))]
+    [else #f]))
+(define (parts-of s from to) (for/list ([i (in-range from to 2)]) (string->number (substring s i (+ i 2)) 16)))
+;; What another program puts behind a paragraph, "#rrggbb", if it is kept: white is the page's own, and on a dark one its letters are
+;; light, which styled text doesn't say.
+(define (paragraph-ground color)
+  (define-values (r g b) (apply values (parts-of color 1 7)))
+  (and (not (string=? color "#ffffff")) (>= (+ (* 0.3 r) (* 0.59 g) (* 0.11 b)) 128) color))
 
 ;; The character of a byte from 128 to 159 in Windows' Western code page, which both formats use for them; U+FFFD for none.
 (define (windows-1252 n)
