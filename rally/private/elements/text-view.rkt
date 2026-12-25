@@ -723,9 +723,8 @@
   (define end (+ (current-inexact-milliseconds) measure-slice))
   (heights-measure! (heights-of el (flow-of el)) (lambda () (>= (current-inexact-milliseconds) end)))
   (define after (bar-place el))
-  (unless (equal? (whole-pixels before) (whole-pixels after)) (invalidate! el '(paint)))
+  (unless (equal? before after) (invalidate! el '(paint)))
   (measure-later! el measure-pause now))
-(define (whole-pixels place) (and place (cons (exact-round (car place)) (exact-round (cdr place)))))
 ;; Whether some of the text is above what the view shows, and whether some is below it.
 (define (above-and-below el f rows)
   (define s (view el))
@@ -738,7 +737,7 @@
 (define (bar-shown? el f rows)
   (define-values (above? below?) (above-and-below el f rows))
   (and (> (full-height el) 30) (or above? below?)))
-;; The thumb's top and height, or #f when there is no bar.
+;; The thumb's top and height, or #f when there is no bar. In half pixels, so that not every row that is measured moves it.
 (define (bar-place el [f (flow-of el)] [rows (rows-in-view el f)])
   (cond
     [(bar-shown? el f rows)
@@ -748,11 +747,14 @@
      (define visible (view-height el))
      (define total (max visible (heights-total hs)))
      (define s (view el))
-     (scroll-thumb (full-height el) visible total
+     (define (halves x) (/ (round (* 2 x)) 2))
+     (define thumb
+      (scroll-thumb (full-height el) visible total
                    (cond [(scroll-bar-dragged el)]   ; while it is dragged, where the pointer has it
                          [(not below?) 1]
                          [(not above?) 0]
-                         [else (/ (+ (heights-row-top hs (flow-top-row f (text-view-state-top s))) (text-view-state-offset s)) (max 1 (- total visible)))]))]
+                         [else (/ (+ (heights-row-top hs (flow-top-row f (text-view-state-top s))) (text-view-state-offset s)) (max 1 (- total visible)))])))
+     (cons (halves (car thumb)) (halves (cdr thumb)))]
     [else #f]))
 ;; The view's bar, for paint-kit/scroll-bar.rkt, which drags the thumb and pages while a press is held.
 (define (bar-of el)

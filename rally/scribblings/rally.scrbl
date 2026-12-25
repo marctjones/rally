@@ -5863,6 +5863,32 @@ top left corner. A cell merged over several rows is in each of them.}
                            [#:over over (-> text-table-cell? rect? any) void]) void?]{Draws the grounds of a table's row, with its top left corner at
 @racket[x], @racket[y], then what @racket[over] draws in each cell, such as a selection, and then the lines round the cells. The letters are drawn
 a line at a time, with @racket[draw-flow-row!].}
+@deftogether[(@defproc[(flow-block-at [flow text-flow?] [pos exact-nonnegative-integer?]) flow-block?]
+              @defproc[(flow-block-after [flow text-flow?] [block flow-block?]) (or/c #f flow-block?)]
+              @defstruct*[flow-block ([start exact-nonnegative-integer?] [end exact-positive-integer?] [rows exact-positive-integer?] [height (>=/c 0)]
+                                      [joined? boolean?] [shape (or/c #f flow-shape?)] [sized (listof (cons/c inline-view? size?))])]
+              @defproc[(flow-row-in-block [flow text-flow?] [row flow-row?]) (values exact-nonnegative-integer? (>=/c 0))]
+              @defproc[(flow-block-row [flow text-flow?] [start exact-nonnegative-integer?] [y (>=/c 0)]) (values flow-row? (>=/c 0))])]{A
+flow is laid out a block at a time: a line, a piece of a very long line, or a table's row. These give the block with a position and the one
+after it: where it starts, where the next one does (for the last block, one past the text's end), how many rows it has and how high they
+are, whether the next block goes on from it, and what elements in it were taken to measure. The last two say where a row is in its block, and
+which row is so far below a block's start. A block's height stays as it is for as long as the text, the decorations and the properties of
+its line do, which is what an index of heights can be made of.}
+@deftogether[(@defproc[(flow-table-row-at [flow text-flow?] [pos exact-nonnegative-integer?]) (or/c #f flow-table-row?)]
+              @defstruct*[flow-table-row ([start exact-nonnegative-integer?] [end exact-positive-integer?] [shape flow-shape?])]
+              @defstruct*[flow-shape ([columns (vectorof real?)] [last? boolean?] [above? boolean?] [below? boolean?])])]{What the height of a
+table's row goes by besides its own text, without laying it out: where the columns are, whether it is the table's last row, and whether a
+merged cell comes into it from the row above or goes on below it.}
+@deftogether[(@defproc[(flow-measures-as? [a text-flow?] [b text-flow?]) boolean?]
+              @defproc[(flow-guess [flow text-flow?] [lines exact-nonnegative-integer?] [characters exact-nonnegative-integer?]) (>=/c 0)]
+              @defproc[(flow-view-size [flow text-flow?] [view inline-view?]) size?]
+              @defproc[(flow-afresh [flow text-flow?]) text-flow?]
+              @defproc[(text-flow-theme [flow text-flow?]) theme?]
+              @defproc[(text-flow-sources [flow text-flow?]) (listof decoration-source/c)]
+              @defproc[(text-flow-properties [flow text-flow?]) property-set?])]{For measuring all of a long text: whether two flows give the
+same line the same height, by their theme, font, width and spacing; how high so many lines and characters may be; the size that an element in
+the text is taken to have; the same flow with nothing laid out yet, so that what is laid out only to be measured is not kept; and what a
+flow was made with.}
 @deftogether[(@defproc[(flow-row-shown [row flow-row?]) (listof flow-shown?)]
               @defstruct*[flow-shown ([content (or/c string? inline-image? inline-view?)] [from exact-nonnegative-integer?]
                                       [to exact-nonnegative-integer?] [bounds rect?])])]{What a row shows that is not in

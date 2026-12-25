@@ -25,6 +25,8 @@
     (define hl (make-headless el #:width wide #:height high #:theme light-theme))
     (root-focus! (headless-root hl) el)
     (headless-frame! hl)
+    ;; a text's heights are measured first (rally #467), so that nothing is due later but what a press makes
+    (for ([_ 1000] #:break (still? hl)) (root-tick! (headless-root hl) (root-next-deadline (headless-root hl))) (headless-frame! hl))
     (values el hl))
   (define (pointer! hl type x y #:mods [mods '()]) (root-pointer! (headless-root hl) type x y #:mods mods) (headless-frame! hl) (void))
   (define (press! hl x y #:mods [mods '()]) (pointer! hl 'pointer-down x y #:mods mods) (pointer! hl 'pointer-up x y #:mods mods))

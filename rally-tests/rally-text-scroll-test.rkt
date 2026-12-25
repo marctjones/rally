@@ -46,14 +46,14 @@
     (let loop ([tops (list (top el))] [was (place el)])
       (wheel! hl 20)
       (if (equal? (place el) was) (values (reverse tops) was) (loop (cons (top el) tops) (place el)))))
-  (define steps (for/list ([a tops] [b (cdr tops)]) (- b a)))
-  (check-true (> (length steps) 5) say)
-  (define step (first steps))
-  ;; the last one is what was left
-  (for ([s (drop-right steps 1)]) (check-= s step 0.02 say))
-  (check-true (<= 0 (last steps) (+ step 0.02)) say)
-  (check-= (cdr (thumb el)) (- height 2) 0.01 say)
-  (length steps))
+  (define n (sub1 (length tops)))
+  (check-true (> n 5) say)
+  ;; it is drawn in half pixels. The last notch is what was left
+  (define step (/ (- (list-ref tops (sub1 n)) (first tops)) (sub1 n)))
+  (for ([t (drop-right tops 1)] [i (in-naturals)]) (check-= t (+ (first tops) (* i step)) 0.51 say))
+  (check-true (<= 0 (- (last tops) (list-ref tops (sub1 n))) (+ step 0.51)) say)
+  (check-= (cdr (thumb el)) (- height 2) 0.51 say)
+  n)
 
 (test-case "once the view has rested, the thumb goes as the content does, whatever its lines are"
   (for ([d (list (text-document plain) (with-table))] [what '("plain" "with a table")])
@@ -79,7 +79,7 @@
     (define other (text-view (text-view-document el)))
     (define hl2 (show other))
     (rest! hl2) (text-view-scroll-to! el 0) (headless-frame! hl)
-    (check-= (cdr (thumb el)) (cdr (thumb other)) 0.01 say))
+    (check-= (cdr (thumb el)) (cdr (thumb other)) 0 say))
   (define (length-now) (editor-state-length (text-view-document el)))
   (text-view-select! el 0 (quotient (length-now) 2))
   (headless-key! hl 'delete) (check-after! "half of it deleted")
