@@ -22,12 +22,19 @@ An accessibility tree that is cheap to keep up to date, and a door that says whe
   others like them no longer go by the style, so they also hold for a control with a style of its own.
 - **A door tells a client that asks when a window changed or closed** (#463): `door-watch!` and `door-wait`. It does not tell that a password's field was typed into, which would give
   its length away. A client that stops reading holds up nobody, and is let go when it takes nothing of its reply for 30 seconds.
-- Scrolling a list or a grid takes 7 to 10 KB less memory for each change; 0.15 had made it more (#459).
+- Scrolling a list or a grid takes 7 to 9 KB less memory for each change; 0.15 had made it more (#459).
 - **`rally/dev`** (#464) has live reload and the inspector. `rally` no longer loads them, nor the headless host that tests use.
 
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.17"`. To go to it from 0.14 or later:
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.17"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.12.
+
+What was run before the tag, on the commit before this section's last lines were written:
+
+- **Linux** (x86_64), on a cloud machine: the test suite of 2,073 tests, the tests inside the sources, `rally/platform`'s, and the checks in real windows on X11, Weston and Sway.
+- During the work, at every frame of the whole suite, the kept accessibility tree was compared with one made anew (#399).
+
+Not tried: a screen reader read by a person, on any system.
 
 ## 0.16, beta (24 December 2026)
 
@@ -58,11 +65,12 @@ costs again, and adds these lines:
 - **macOS** (Apple silicon), **Linux** and **Windows** (x86_64), on GitHub: the test suite, the tests inside the sources, `rally/platform`'s, the native
   libraries' own, and pictures of the demos; the checks in real windows; on macOS and Windows also a bundled
   application, with its disk image or installer. One of 2,031 tests failed on macOS, a control's budget of memory that was passed by 0.2 percent.
-- On the tagged commit: the test suite on **macOS** and **Linux**.
-- **Installing** into an empty folder and updating from 0.15, on Linux, with the version set.
+- On the tagged commit: the test suite on **macOS** and **Linux**, and all of the above on **Windows**, which passed.
+- **Installing** into an empty folder and updating from 0.15, on Linux and on macOS, with the version set.
 
 The saved figures show more memory for each change of a control than before: 26 KB of it is the turn of the window's loop, which the measurement includes since 0.15.
-A list, a grid and a data grid take 9 to 14 KB more than that, about 4 percent of theirs, and why is not known.
+A list, a grid and a data grid take 9 to 14 KB more than that, about 4 percent of theirs. That came with 0.15, whose parts of a painting each worked out the same
+sizes again (#459), and 0.17 takes most of it back.
 
 Not tried: installing and updating on Windows and macOS, Windows after the last changes, and all that 0.12 lists as not tried.
 
