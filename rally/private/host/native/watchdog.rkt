@@ -248,7 +248,10 @@
   (test-case "a turn with no call at work has nothing to end"
     (define ends '())
     (in-turn 25 #:limit 40 #:action (lambda (s) (set! ends (cons (list (stall-invocation s) (end-stalled-call! s)) ends)))
-             (lambda () (let ([t (current-inexact-monotonic-milliseconds)]) (let loop () (when (< (- (current-inexact-monotonic-milliseconds) t) 200) (loop))))))
+             ;; busy until the watchdog has told of it, however slow the computer is, and 30 s at most
+             (lambda ()
+               (define until (+ (current-inexact-monotonic-milliseconds) 30000))
+               (let loop () (when (and (null? ends) (< (current-inexact-monotonic-milliseconds) until)) (loop)))))
     (check-equal? ends '((#f #f))))
   (test-case "an action that fails is logged, and the watchdog goes on"
     (define-values (d advance!) (dog-and-clock))

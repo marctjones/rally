@@ -35,7 +35,7 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.21"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.19.
 
-What was run, on GitHub on the commit before the tagged one, which differs only in four texts such as this one, and on Linux on the tagged one:
+What was run, on macOS and for installing on the tagged commit, and on Linux and Windows on one before it, which differs only in four texts such as this one and in how long one test waits:
 
 - On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s, the native libraries' own, and pictures of the
   demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
