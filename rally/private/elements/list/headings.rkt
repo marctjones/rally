@@ -20,7 +20,7 @@
   (run-callback! el 'on-sort column (if (and now (eqv? (car now) column) (eq? (cdr now) 'ascending)) 'descending 'ascending)))
 (define (heading-nodes el)
   (cond
-    [(and (property el 'on-sort) (positive? (header-h el)))
+    [(positive? (header-h el))
      (define w (rect-w (element-bounds el)))
      (define now (property el 'sorted))
      (define rtl? (eq? (property el 'direction) 'rtl))
@@ -31,7 +31,7 @@
               #:states (cond [(not (and now (eqv? (car now) i))) '()]
                              [(eq? (cdr now) 'ascending) '(sorted-ascending)]
                              [else '(sorted-descending)])
-              #:actions (hasheq 'press (lambda (arg) (sort-by! el i)))))]
+              #:actions (if (property el 'on-sort) (hasheq 'press (lambda (arg) (sort-by! el i))) (hasheq))))]
     [else '()]))
 
 ;; The keyboard's way to a heading (rally #292): Up from the first row goes to the headings, where Left and Right

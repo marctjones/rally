@@ -14,7 +14,7 @@
 ;; - A plain symbol is the key and there is no table to register one in. A program's own properties have other keys. They
 ;;   stay with the text inside the program and are left out of HTML and RTF.
 ;; - A property that is not there is absent, so none of these has the value #f.
-(require racket/list "rope.rkt" "properties.rkt" "state.rkt" (only-in "breaks.rkt" table-keys) (only-in "paragraphs.rkt" paragraph-attribute?))
+(require racket/list "rope.rkt" "properties.rkt" "state.rkt" (only-in "breaks.rkt" table-keys paragraph-attribute?))
 (provide (struct-out styled-text) styled-text-keys styled-text-property? styled-text-plain? styled-text-split styled-text-join
          state-styled-text styled-text-effects
          styled-text-lines)   ; for the writers: main.rkt leaves it out

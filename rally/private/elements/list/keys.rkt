@@ -30,6 +30,7 @@
           (roving-behavior el (struct-copy key-event e [mods '()]) #:count n #:current sel #:select! go!
                            #:enabled? enabled? #:page (rows-in-view el)))
      #t]
+    [(and (equal? mods (list (shortcut-mod))) (memv k '(#\c #\C)) (copy! el)) #t]
     [(and (many? el) (equal? mods (list (shortcut-mod))) (memv k '(#\a #\A))) (choose-all! el) #t]
     [(and (many? el) (null? mods) (memv k '(#\space space)))
      ;; unless it is a space in a word that is being typed to find a row

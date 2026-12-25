@@ -18,6 +18,12 @@
        (for/list ([e (in-list (edges-in-view el))])
          (vnode (list (edge-side e) (edge-page e)) 'label (edge-text e) #:bounds (edge-bounds e)))
        '())
+   ;; an item's bullet or number, and what else stands before a line
+   (for*/list ([l (in-list (placement-text-lines (placed el)))] [r (in-value (placed-line-line l))] #:when (flow-row-first? r)
+               [prefix (in-value (flow-row-prefix r))] #:when (and prefix (non-empty-string? (string-trim prefix))))
+     (vnode (list 'line-prefix (flow-row-start r)) 'label (string-trim prefix)
+            #:bounds (rect-translate (flow-row-prefix-bounds (placement-flow (placed el)) r) (placed-line-x l) (placed-line-y l))
+            #:text-range (cons (flow-row-start r) (flow-row-start r))))
    (for*/list ([s (in-list (placement-shown (placed el)))]
                [c (in-value (flow-shown-content s))]
                [name (in-value (cond [(string? c) (string-trim c)] [(inline-image? c) (inline-image-description c)] [else ""]))]
@@ -56,7 +62,7 @@
                         #:states (if (hash-ref selected from #f) '(selected) '()) #:text text
                         #:actions (hasheq 'select (lambda (_arg) (text-view-select! el from to))))))))
     (vnode (list 'table (text-table-from table)) 'grid (word 'table) #:children row-nodes
-           #:value (format "~a × ~a" (length (text-table-rows table)) (text-table-column-count table))
+           #:value (format "~a × ~a" (text-table-row-count table) (text-table-column-count table))
            #:bounds (for/fold ([b (row-bounds (car of-table))]) ([at (in-list (cdr of-table))]) (rect-union b (row-bounds at))))))
 (define (row-bounds at) (define r (placed-row-row at)) (rect (placed-row-x at) (placed-row-y at) (flow-row-right r) (flow-row-height r)))
 ;; A text has one selection for a screen reader, the main one. That there are more is said, whenever their number changes.

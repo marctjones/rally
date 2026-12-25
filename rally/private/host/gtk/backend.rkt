@@ -751,8 +751,8 @@
   (for ([a (in-list ready)])
     (semaphore-try-wait? answers-sema)
     (define form (vector-ref a 1))
-    (define value (and form (decoded form (vector-ref a 2))))
-    ((vector-ref a 0) (and value form) value)))
+    (call-with-decoded form (lambda () (and form (decoded form (vector-ref a 2))))
+                       (lambda (value) ((vector-ref a 0) (and value form) value)))))
 
 (define system-clipboard
   (clipboard

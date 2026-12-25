@@ -239,7 +239,7 @@
 
 (define (make-accesskit-adapter post-action! #:on-asked [on-asked void] #:toolkit [toolkit "Rally"] #:window-name [window-name (lambda () #f)]
                                 #:hwnd [hwnd #f] #:wake-message [wake-message 0])
-  (define p (if hwnd (ak-new-window toolkit "0.21" hwnd wake-message) (ak-new toolkit "0.21")))
+  (define p (if hwnd (ak-new-window toolkit "0.25" hwnd wake-message) (ak-new toolkit "0.25")))
   (unless p (error 'make-accesskit-adapter "AccessKit made no adapter"))
   (define a (ak p))
   (define first? #t)

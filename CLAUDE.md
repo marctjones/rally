@@ -5,7 +5,7 @@ drawn with Skia (`native/rally-skia`). It needs nothing from Rackmac. It is a be
 but a public name changes only to fix a real problem, with a line in `docs/MIGRATION.md`.
 
 - Design: `docs/DESIGN.md`. Keep it in step with the code. The manual is `rally/scribblings/rally.scrbl`.
-- Public modules: `rally`, `rally/editor`, `rally/text`, `rally/draw`, `rally/element`, `rally/test`, `rally/description`,
+- Public modules: `rally`, `rally/editor`, `rally/text`, `rally/draw`, `rally/pictures`, `rally/element`, `rally/test`, `rally/description`,
   `rally/describe`, `rally/door`, `rally/door-client`. Everything else of Rally's is in `rally/private/`, a folder for each layer.
   The layers are in `docs/DESIGN.md` and `rally-tests/rally-layering-test.rkt`; a new module goes into the folder of its layer.
   A new public name goes into `rally-tools/surface.rktd`, and then `racket rally-tools/surface.rkt facades`.
@@ -33,7 +33,7 @@ but a public name changes only to fix a real problem, with a line in `docs/MIGRA
 - When it compiles, merge into `develop` and push at once, and say that it wasn't tested.
 - Tests run only when Marc asks for them in words, or as part of a merge to `main` or a release on his word.
 - The exception is a quick run: the test files that a change touches, on GitHub's macOS, Linux and Windows, while the change is being made
-  (`.github/workflows/test.yml` says how to start one; Marc, 2026-12-25).
+  (Marc, 2026-12-25). `docs/RELEASING.md` says how to start one, and how a release is tested.
 - Tests never open a window on Marc's Mac. Never set `RALLY_ON_SCREEN` or `RALLY_HIDDEN`, unless he asks.
 - Don't build or test while an Excise performance test is running.
 

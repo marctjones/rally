@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Editing a cell: the draft, from its begin to its commit.
 (require "../../tree/element.rkt" "../../tree/action.rkt" "../paste.rkt" "../text-drag.rkt" "../../mechanisms/grid-source.rkt"
-         "../../base/field-model.rkt" "state.rkt" "table.rkt" "merges.rkt" "scroll.rkt" "selection.rkt")
+         "../../mechanisms/line-editing.rkt" "state.rkt" "table.rkt" "merges.rkt" "scroll.rkt" "selection.rkt")
 (provide edit grid-view-editing? grid-view-draft editable-at? grid-view-begin-edit! grid-view-set-draft! grid-view-cancel-edit! grid-view-commit!
   update-draft! paste-draft!)
 
@@ -71,8 +71,10 @@
       (run-callback! el 'on-row-add c text))
     (set-edit! el #f)))
 
-(define (update-draft! el st)
+;; side: the caret's affinity, where the text did not change; after an edit the caret stays by what was typed, the character before it.
+(define (update-draft! el st [side 'after])
   (define e (edit el))
+  (set-grid-state-affinity! (state el) (if (string=? (field-text st) (field-text (draft-field e))) side 'before))
   (set-edit! el (with-draft e st)))
 
 (define (paste-draft! el)

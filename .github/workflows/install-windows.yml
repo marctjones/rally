@@ -19,7 +19,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: Bogdanp/setup-racket@v1.15
+      - uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
         with:
           version: '9.3'
           variant: CS

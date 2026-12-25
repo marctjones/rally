@@ -28,7 +28,7 @@
   (define ch (and (char? key) key))
   (cond
     [(completion-key! el e) #t]
-    [(and command (perform! el (command (context el #:extend? extend? #:time (event-time e))))) #t]
+    [(and command (run-command! el command (context el #:extend? extend? #:time (event-time e)))) #t]
     [(and ch (not (char-iso-control? ch)) (not (memq 'control mods)) (not (memq 'meta mods)))
      (dispatch! el (view-replace (context el #:time (event-time e)) (string ch)))
      #t]
@@ -38,9 +38,8 @@
   (define d (text-view-document el)) (define s (view el))
   (define selected? (pair? (selected-spans s)))
   (define writable? (not (property el 'read-only?)))
-  (define h (with-handlers ([exn:fail:contract? (lambda (e) #f)]) (state-history d)))   ; a document may keep none
   (define ready (hasheq 'copy selected? 'cut (and selected? writable?) 'paste writable? 'select-all (positive? (editor-state-length d))
-                        'undo (and h writable? (history-can-undo? h)) 'redo (and h writable? (history-can-redo? h))))
+                        'undo (can-move-history? el 'undo) 'redo (can-move-history? el 'redo)))
   (if (and (element-enabled? el) (not (focus-inside? el)))
       (for/hasheq ([c (in-hash-values (keymap-of el))] #:when (hash-has-key? ready c)) (values c (hash-ref ready c)))
       (hasheq)))

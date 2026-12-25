@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the pointer does, and the grid's other events.
 (require "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "../text-drag.rkt" "../../mechanisms/grid-source.rkt"
-         "../../paint-kit/scroll-bar.rkt" "state.rkt" "table.rkt" "heights.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt"
+         "../../paint-kit/scroll-bar.rkt" "../row-viewport.rkt" "state.rkt" "table.rkt" "heights.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt"
          "keys.rkt" "sizes.rkt" "drag.rkt" "heading-menu.rkt")
 (provide on-event cursor-at)
 
@@ -56,7 +56,7 @@
   (cond
     [(and (has-state? el 'pressed)
           (or (scroll-bar-move! el (down-bar el) (- (event-y e) (body-top el)))
-              (scroll-bar-move! el (across-bar el) (- (view-x-of el e) (gutter-w el)))))
+              (scroll-bar-move! el (across-bar el) (- (view-x-of el e) (body-left el)))))
      #t]
     [(and d (has-state? el 'pressed))
      (define x (view-x-of el e)) (define y (event-y e))
@@ -108,7 +108,7 @@
     [(click) (on-click el e)]
     [(context-menu) (heading-menu! el e)]
     [(wheel)
-     (scroll-by-y! el (* wheel-step (wheel-event-dy e)))
+     (viewport-wheel! (viewport-of el) e)
      (scroll-to-x! el (+ (scroll-x el) (* wheel-step (wheel-event-dx e))))
      #t]
     ;; a draft whose text is on its way elsewhere waits for the end of that: line-of

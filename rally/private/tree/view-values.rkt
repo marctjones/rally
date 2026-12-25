@@ -4,7 +4,7 @@
 ;; compared with equal?. describe.rkt gives applications the constructors, with their checks; a
 ;; prefab struct can be made without them, so whoever is handed one checks it (view-kinds.rkt).
 (provide (struct-out drag-struct) (struct-out row-drag-struct) (struct-out drop-struct) (struct-out dropped)
-         (struct-out text-edited) (struct-out text-selected) (struct-out cells-edited) (struct-out cell-data-struct) description-limits
+         (struct-out text-edited) (struct-out rich-text-edited) (struct-out text-selected) (struct-out cells-edited) (struct-out columns-moved) (struct-out cells-dropped) (struct-out cell-data-struct) description-limits
          plain-data? (struct-out description) (struct-out item-struct) (struct-out action-data-struct) (struct-out view-event))
 
 ;; Immutable data with no procedure, object or channel in it. A string may be mutable: sending one to
@@ -41,20 +41,27 @@
 (struct dropped (form value action row place) #:prefab)
 
 ;; An edit in a described editor (rally #407; tree/text-sides.rkt): the author's version it was made on, its own number, and
-;; the replacements, a list of (from to string), each for the text as it was before all of them. A replacement may have more
-;; than three parts one day, for a text with properties; whoever reads one takes the first three.
+;; the replacements, a list of (from to string), each for the text as it was before all of them.
 (struct text-edited (version number replacements) #:prefab)
+;; The same in one whose text has properties (rally #434). steps: in the text that the replacements give, (from to key value) for a property
+;; set and (from to key) for one taken off.
+(struct rich-text-edited (version number replacements steps) #:prefab)
 ;; What is selected in one, from and to, in the text of that version with the edits up to that number.
 (struct text-selected (version number from to) #:prefab)
 ;; An edit in a described grid, for the cells as that version has them: a list of ((top left bottom right) string), in order,
 ;; each a text to put in every cell of a range. "" empties them.
 (struct cells-edited (version number edits) #:prefab)
+;; Columns first to last of that version dragged to before column `before` (rally #434). Its number is one of the edits'.
+(struct columns-moved (version number first last before) #:prefab)
+;; What was dropped among the cells of that version with the edits up to that number. place: (cell row column), (before-row row) or
+;; (before-column column). The rest as in `dropped`.
+(struct cells-dropped (version number form value action place) #:prefab)
 ;; A cell of one that is more than its text. style: #f, or an immutable hash (mechanisms/cell-look.rkt).
 (struct cell-data (text kind align style editable?) #:prefab #:name cell-data-struct #:constructor-name cell-data*)
 
 ;; What one description may hold, all its parts together: checking and drawing it is work on the interface thread, and its author
 ;; may be trusted with nothing. characters: those of editors, cells and column names. A described grid is at most so many rows and columns.
-(define description-limits (hasheq 'characters 1000000 'styled-ranges 20000 'cells 100000 'blocks 1000 'cell-styles 1000 'rows 1000000 'columns 16384))
+(define description-limits (hasheq 'characters 1000000 'styled-ranges 20000 'cells 100000 'merges 2000 'blocks 1000 'cell-styles 1000 'rows 1000000 'columns 16384))
 
 ;; What happened in a described view: the id the description gave for it, the key of the element it
 ;; happened in, and the new value or the row.

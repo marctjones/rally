@@ -306,11 +306,12 @@
   (check-equal? (map second (filter (lambda (n) (eq? (first n) 'list-item)) (fifth (accessibility-tree el)))) '("b" "a")
                 "the list sorts nothing itself"))
 
-(test-case "without #:on-sort headings are not told and a click on one does nothing"
+(test-case "without #:on-sort headings are told as headings (rally #446), and a press on one does nothing"
   (define el (list-view #:row-height 20 #:grow 1 #:columns '(("Name" #f) ("Size" 60)) #:source (list-source '("b" "a"))))
   (define hl (make-headless (column el) #:width 200 #:height 200 #:theme light-theme))
   (headless-click! hl 30 10)
-  (check-equal? (map first (fifth (accessibility-tree el))) '(list-item list-item)))
+  (check-equal? (map first (fifth (accessibility-tree el))) '(column-header column-header list-item list-item))
+  (check-equal? (accessibility-node-action-names (car (accessibility-node-children (accessibility-root el)))) '()))
 
 (test-case "the sorted heading has a mark, which turns with the direction"
   (define sorted (signal #f))

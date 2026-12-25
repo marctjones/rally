@@ -3,7 +3,7 @@
 (require racket/math "../../tree/element.rkt" "../../mechanisms/grid-source.rkt" (only-in "../../tree/signal.rkt" signal-observe! signal-peek)
          (only-in "../../base/words.rkt" word) (only-in "../../drawing/look.rkt" text-size) "../../paint-kit/base.rkt" "state.rkt")
 (provide index/c pad pad-y src follow! data-rows nrows adds-rows? new-row? grid-view-text-at grid-view-edit-text-at kind-at align-at
-  grid-view-row-label row-name grid-view-takes-text? ncols row-h headings? heading-h frozen data-now columns-before gutter-w grid-view-column-width
+  grid-view-row-label row-name grid-view-takes-text? ncols row-h headings? heading-h frozen frozen-columns data-now columns-before gutter-w grid-view-column-width
   col-w clamp-r clamp-c last-row)
 
 (define index/c exact-nonnegative-integer?)
@@ -52,6 +52,7 @@
 (define (headings? el) (property el 'headings?))
 (define (heading-h el) (if (headings? el) (row-h el) 0))
 (define (frozen el) (min (property el 'frozen-rows) (data-rows el)))
+(define (frozen-columns el) (min (property el 'frozen-columns) (ncols el)))
 ;; The heights that were measured, by row: kept until the data, a column's width or the font is another.
 (define (data-now el) (let ([revision (grid-source-revision (src el))]) (cons (src el) (and revision (signal-peek revision)))))
 ;; How wide the first n columns are.

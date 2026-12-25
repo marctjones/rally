@@ -3,6 +3,7 @@
 ;; else: text.rkt, paint.rkt and backend.rkt give it Rally's values. Requiring this looks for the library.
 ;;
 ;;   library-problem     #f, or why the functions here cannot be called, as a string
+;;   library-file        the file that it is, or #f, for a program that is to use the same (windows/picture-worker.rkt)
 ;;   rs-...              the functions. One that could not do its work raises, with the library's own reason
 ;;   rs-gpu-...          on macOS only. These answer #f when the GPU could not do it, except for reading, which raises
 ;;   (rs-problem)        why the last call of this thread could not
@@ -12,7 +13,7 @@
 ;; (host/native/accesskit.rkt says how).
 (require (for-syntax racket/base "../../../platform/private/native-set.rkt") "../../../platform/private/native-set.rkt" racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/vector)
 (provide
- (contract-out [library-problem (or/c #f string?)])
+ (contract-out [library-problem (or/c #f string?)] [library-file (or/c #f path?)])
  rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-decode rs-encode rs-paint rs-pdf
  rs-gpu-open rs-gpu-paint rs-gpu-read rs-gpu-close rs-problem)
 
@@ -27,7 +28,10 @@
 (define-runtime-path installed (list 'so (string-append (if (eq? (system-type 'os) 'windows) "" "lib") "rally_skia-" (native-set set))))
 (define given (getenv "RALLY_SKIA_LIB"))
 ;; A name that is no complete path would be looked for in the folder the program runs in.
-(define lib (for/or ([l (in-list (if given (list given) (filter complete-path? (list (car built) installed))))]) (ffi-lib l #:fail (lambda () #f))))
+(define-values (lib library-file)
+  (for/fold ([lib #f] [file #f]) ([l (in-list (if given (list given) (filter complete-path? (list (car built) installed))))] #:break lib)
+    (define found (ffi-lib l #:fail (lambda () #f)))
+    (values found (and found (if (path? l) l (string->path l))))))
 
 (define missing '())
 (define (find name type)

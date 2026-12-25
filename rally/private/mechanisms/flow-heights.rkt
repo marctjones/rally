@@ -23,7 +23,7 @@
 ;; can't be asked what it says now of text far away. While a program gives the same procedure, or one that Rally made of the same values, its
 ;; answers are taken to be the same for lines that did not change; and wherever rows are laid out, heights-note! puts right what is not
 ;; so. Another procedure makes every height a guess, to be measured again.
-(require racket/contract/base racket/list "text-flow.rkt" "block-index.rkt" "layout.rkt" "../base/text-lib.rkt" "../tree/text-decoration.rkt"
+(require racket/contract/base racket/list "text-flow.rkt" "block-index.rkt" "layout.rkt" "../base/text-lib.rkt" "../base/rich-text.rkt" "../tree/text-decoration.rkt"
          "../drawing/text-style.rkt" "../drawing/theme.rkt")
 (provide
  (contract-out
@@ -60,7 +60,7 @@
 (define (lines-before t pos) (if (> pos (rope-length t)) (rope-line-count t) (sub1 (rope-offset->line t pos))))
 (define (measure b t age)
   (measured (- (flow-block-end b) (flow-block-start b)) (- (lines-before t (flow-block-end b)) (lines-before t (flow-block-start b)))
-            (flow-block-rows b) (inexact->exact (flow-block-height b)) (flow-block-joined? b) (flow-block-shape b) (flow-block-sized b) age))
+            (flow-block-rows b) (inexact->exact (flow-block-height b)) (flow-block-joined? b) (flow-block-shape b) (flow-block-sized b) (flow-block-boxed? b) age))
 ;; The block that starts at pos, when it is known.
 (define (known-at h pos)
   (define-values (p before) (index-at (flow-heights-index h) pos))
@@ -204,8 +204,13 @@
   (define-values (first-part first-before) (index-at ix from))
   (define-values (last-part last-before) (index-at ix (max from (sub1 to))))
   (define (beside? p) (or (gap? p) (measured-shape p)))
-  (values (if (beside? first-part) (block-before ix (sums-chars first-before)) from)
-          (if (beside? last-part) (block-after ix (+ (sums-chars last-before) (part-chars last-part))) to)))
+  (define-values (a* b*)
+    (values (if (beside? first-part) (block-before ix (sums-chars first-before)) from)
+            (if (beside? last-part) (block-after ix (+ (sums-chars last-before) (part-chars last-part))) to)))
+  ;; a paragraph's box ends or goes on with the one beside it
+  (define (boxed-at? pos) (let-values ([(p _before) (index-at ix pos)]) (and (measured? p) (measured-boxed? p))))
+  (values (if (and (> a* 0) (boxed-at? (sub1 a*))) (block-before ix a*) a*)
+          (if (and (< b* (sums-chars (index-sums ix))) (boxed-at? b*)) (block-after ix b*) b*)))
 (define (part-chars p) (if (gap? p) (gap-chars p) (measured-chars p)))
 ;; A block's edge moved over the one before it, or after it, and those joined to that.
 (define (block-before ix edge) (if (= edge 0) 0 (let-values ([(from _to) (index-touched ix (sub1 edge) (sub1 edge))]) from)))
@@ -220,7 +225,9 @@
   (define-values (before after) (values (sets old) (sets f)))
   (define n (max (length before) (length after)))
   (define (filled l) (append l (for/list ([_ (in-range (- n (length l)))]) empty-decoration-set)))
-  (append (property-set-differences (property-set-map (text-flow-properties old) c) (text-flow-properties f)
+  (define (items-of g) (list-items (rich-text (text-flow-text g) (text-flow-properties g))))
+  (append (list-item-differences (items-of old) (items-of f) c)
+          (property-set-differences (property-set-map (text-flow-properties old) c) (text-flow-properties f)
                                     (lambda (kv) (and (not (memq (car kv) '(link underline strike fill))) kv)))
           (append* (for/list ([a (in-list (filled before))] [b (in-list (filled after))])
                      (decoration-set-differences (decoration-set-map a c) b key)))))
@@ -234,8 +241,10 @@
     [(widget) (and (shown-as? spec) (list 'widget spec (decoration-side d)))]
     [(line) (and (line-look? spec)
                  (let ([key (list (line-look-prefix spec) (line-look-wrap-prefix spec) (and (wide? (line-look-style spec)) (line-look-style spec))
-                                  (line-look-space-before spec) (line-look-space-after spec) (line-look-indent-start spec) (line-look-indent-end spec))])
-                   (and (not (equal? key '(0 0 #f 0 0 0 0))) key)))]
+                                  (line-look-space-before spec) (line-look-space-after spec) (line-look-indent-start spec) (line-look-indent-end spec)
+                                  (line-look-line-spacing spec) (line-look-tab-stops spec) (line-look-borders spec) (line-look-background spec)
+                                  (and (string? (line-look-prefix spec)) (wide? (line-look-prefix-style spec)) (line-look-prefix-style spec)))])
+                   (and (not (equal? key '(0 0 #f 0 0 0 0 #f () #f #f #f))) key)))]
     [else #f]))
 (define (style-measures? s theme)
   (define style (if (symbol? s) (theme-text-style theme s) s))

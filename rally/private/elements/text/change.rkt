@@ -3,7 +3,7 @@
 (require racket/math "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../tree/element.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/text-view-state.rkt"
          "../paste.rkt" "state.rkt" "document.rkt" "geometry.rkt" "completions.rkt")
 (provide watch-document! context text-view-styles text-view-refusal set-view! text-view-scroll-to! settle-scroll! reveal! dispatch! text-view-select! text-view-set-selection!
-         perform! rich-document? line-breaks-of text-view-run!)
+         perform! run-command! rich-document? line-breaks-of text-view-run! can-move-history?)
 
 ;; What a command goes by.
 (define (context el #:extend? [extend? #f] #:time [time (current-inexact-milliseconds)])
@@ -155,4 +155,16 @@
   (define proc (if (symbol? command)
                    (hash-ref text-commands command (lambda () (raise-argument-error 'text-view-run! "the name of a text command" command)))
                    command))
-  (perform! el (proc (context el))))
+  (run-command! el proc (context el)))
+;; Undo and Redo are the program's where it says so (#:on-undo).
+(define (run-command! el command context)
+  (define asked (and (property el 'on-undo) (for/first ([name (in-list '(undo redo))] #:when (eq? command (hash-ref text-commands name))) name)))
+  (cond [asked (when (can-move-history? el asked) (run-callback! el 'on-undo asked)) #t]
+        [else (perform! el (command context))]))
+(define (can-move-history? el which)
+  (define d (text-view-document el))
+  (cond [(property el 'read-only?) #f]
+        [(property el 'on-undo) (property el (if (eq? which 'undo) 'can-undo? 'can-redo?))]
+        [else
+         (define h (with-handlers ([exn:fail:contract? (lambda (e) #f)]) (state-history d)))   ; a document may keep none
+         (and h (if (eq? which 'undo) (history-can-undo? h) (history-can-redo? h)))]))

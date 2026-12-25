@@ -3,7 +3,7 @@
 ;; selection in right-to-left text, joined letters, emoji and accents (#149). The expected places are orders and
 ;; joins, never pixel numbers, which follow the machine's fonts.
 (require rackunit "pixels.rkt" file/gunzip racket/list racket/promise racket/string "../rally/private/drawing/color.rkt" "../rally/private/drawing/font.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/drawing/text-layout.rkt"
-         "../rally/private/base/text-lib.rkt" "../rally/private/base/field-model.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/tree/element.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/input.rkt"
+         "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/line-editing.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/tree/element.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/input.rkt"
          "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt" "../rally/private/drawing/fonts.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/drawing/current-backend.rkt" "../rally/private/drawing/drawing-backend.rkt"
          (only-in "../rally/private/drawing/shaped-text.rkt" make-layout-line) (only-in "../rally/private/elements/text.rkt" text))
 
@@ -193,7 +193,7 @@
   (check-equal? (field-text (field-delete (field-move (field-move st 'start) 'right) 'forward)) "ab")
   (check-equal? (field-text (field-delete (field-move (make-field-state accent) 'left) 'back)) "x")
   (check-equal? (field-caret (field-place (make-field-state family) 4)) 1 "never inside one")
-  (check-equal? (field-word-right "cafe\u0301 au" 0) 5 "an accent belongs to its word"))
+  (check-equal? (field-caret (field-move (field-move (make-field-state "cafe\u0301 au") 'start) 'word-right)) 5 "an accent belongs to its word"))
 
 (test-case "the field's arrows follow what is drawn, or the reading order"
   (parameterize ([current-caret-order 'visual])

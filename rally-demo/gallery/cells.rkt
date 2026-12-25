@@ -6,7 +6,7 @@
          (only-in "../../rally/test.rkt" headless-frame! headless-key! shortcut-mod))
 (provide (contract-out [cell-pages (listof page?)]))
 
-(define rows 100000) (define columns 8)
+(define rows 100000) (define columns 16)
 
 ;; What the page is about: texts and fills by cell, (row . column); the cells in bold; heights by row; the merged ranges.
 (struct sheet (texts fills bold heights merges))
@@ -58,7 +58,7 @@
                  #:merges (lambda (range) (filter (lambda (m) (touches? m range)) (sheet-merges (signal-peek now))))
                  #:revision now))
   (define grid
-    (data-grid #:key 'grid #:grow 1 #:name "Plan" #:source source #:frozen-rows 2 #:column-widths (hash 0 110 2 210)
+    (data-grid #:key 'grid #:grow 1 #:name "Plan" #:source source #:frozen-rows 2 #:frozen-columns 1 #:column-widths (hash 0 110 2 210)
                ;; a height that was dragged, or as high as what is in the row
                #:row-height (lambda (r) (hash-ref (sheet-heights (signal-peek now)) r 'content))
                #:on-row-resize (lambda (r h) (change! (lambda (s) (struct-copy sheet s [heights (hash-set (sheet-heights s) r h)]))))
@@ -102,11 +102,21 @@
 
 (define cells-page
   (page 'cells "Spreadsheet cells" #:icon 'document
-        #:about "A plan with cells in colours and weights, rows as high as their text, and cells merged into one, over 100,000 rows."
+        #:about "A plan with cells in colours and weights, rows as high as their text, and cells merged into one, over 100,000 rows. The headings and what is to be done stay in place while the rest scrolls."
         #:view cells-view
         #:exercise (exercise "scroll" (lambda (el root) (lambda (i) (wheel! root (the-grid el) (if (< (modulo i 60) 30) 1 -1)))))
         #:checks
         (list
+         (check "the first column stays where it is while the others scroll under it"
+                (lambda (hl el)
+                  (define g (the-grid el))
+                  (define (x r c) (let ([b (grid-view-cell-rect g r c)]) (and b (rect-x b))))
+                  (define before (x 5 0))
+                  (grid-view-scroll-to! g 5 (sub1 columns))
+                  (headless-frame! hl)
+                  (expect "the first column" (x 5 0) before)
+                  (expect "the second is out of view" (x 5 1) #f)
+                  (expect "the last is in it" (and (x 5 (sub1 columns)) #t) #t)))
          (check "a row is as high as the text that wraps in it"
                 (lambda (hl el) (expect "higher than a row of one line" (> (high el 2) (high el 5)) #t)))
          (check "a merged cell is one cell to the keys"

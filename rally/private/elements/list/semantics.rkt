@@ -66,6 +66,6 @@
                           ;; to open its menu is to activate it
                           [else (if (eq? popup 'closed) (hash-set a 'expand (hash-ref a 'press)) a)])])
            #:element (row-view-of el (source-row-key r))
-           #:presents (source-presents s it) #:text (lambda () (source-text s it))
+           #:presents (source-presents s it) #:text (lambda () (row-line el it))
            #:shortcut (source-detail s it)
            #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size))))
