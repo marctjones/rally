@@ -10,11 +10,14 @@
 ;;       run         (visitor request) -> the reply's fields, a hash for JSON; or a thunk that gives them, which runs on the
 ;;                   client's thread: to turn a large tree into JSON holds up no window
 ;;   (make-served windows act?)         what a door serves, for all its clients: windows, a thunk; act?, whether they may act
-;;   (visit s tell!) -> a visitor       one client. (tell! key event): how it is told of what it asked to watch, called on the
+;;   (visit s tell! [act?]) -> a visitor   one client; act?: whether this one may act, as the door says unless given. (tell! key event): how it is told of what it asked to watch, called on the
 ;;                                      interface thread or another, and must not hold it up. A second event under the key of one that
 ;;                                      has not gone out yet says nothing new
-;;   (allowed-operations s [table])     the names of the operations its clients may use, sorted
+;;   (allowed-operations v [table])     the names of the operations that a visitor, or any client of a served, may use, sorted
 ;;   (answer v request [table])         the whole reply to a request, a failure's too. On the client's thread
+;;   (request-window v request) (request-node v request) (request-element v request)   what a request's "window" and "node" name, for
+;;                                      an operation of another module (door-development.rkt); a refusal when there is no such thing
+;;   (read-only-to-doors! el)           a client may read el and what is in it, and is offered no action there
 ;;   (visitor-leave! v)                 the client went: it watches nothing, and no tree is kept for it
 ;;
 ;; What is said of a protected node (a password's field) is decided here, in node->json, node-text and shows-as: nothing of its value,
@@ -23,7 +26,7 @@
          "../base/door-wire.rkt"
          (only-in "../base/geom.rkt" rect-x rect-y rect-w rect-h)
          (only-in "../tree/semantics.rkt" read-text text-content-anchor text-content-caret text-content-length)
-         "../mechanisms/accessibility.rkt" "../runtime/kept-tree.rkt"
+         "../mechanisms/accessibility.rkt" "../runtime/kept-tree.rkt" (only-in "../tree/element.rkt" element? element-ancestors)
          (only-in "../runtime/root.rkt" root? root-element root-overlays root-focus! root-needs-frame?)
          (only-in "../runtime/element-services.rkt" root-add-frame-hook! root-remove-frame-hook!)
          (only-in "window.rkt" window? window-closed? window-root window-run-frame! window-active? window-width
@@ -35,10 +38,14 @@
   [door-operations table/c]
   [make-served (-> (-> any) boolean? served?)]
   [served? (-> any/c boolean?)]
-  [visit (-> served? (-> any/c hash? any) visitor?)]
+  [visit (->* (served? (-> any/c hash? any)) (boolean?) visitor?)]
   [visitor? (-> any/c boolean?)]
   [visitor-leave! (-> visitor? void?)]
-  [allowed-operations (->* (served?) (table/c) (listof string?))]
+  [allowed-operations (->* ((or/c served? visitor?)) (table/c) (listof string?))]
+  [request-window (-> visitor? hash? window?)]
+  [request-node (-> visitor? hash? accessibility-node?)]
+  [request-element (-> visitor? hash? element?)]
+  [read-only-to-doors! (-> element? void?)]
   [answer (->* (visitor? hash?) (table/c) hash?)]
   [failure (-> any/c string? string? hash?)]))
 
@@ -47,8 +54,8 @@
 (struct served (windows act? ids [next-id #:mutable]))
 (define (make-served windows act?) (served windows act? (make-weak-hasheq) 1))
 ;; watching: window -> a thunk that ends it. read: the roots whose trees it had read
-(struct visitor (served tell! watching read))
-(define (visit s tell!) (visitor s tell! (make-hasheq) (make-weak-hasheq)))
+(struct visitor (served tell! act? watching read))
+(define (visit s tell! [act? (served-act? s)]) (visitor s tell! (and act? (served-act? s)) (make-hasheq) (make-weak-hasheq)))
 
 (struct exn:door exn:fail (code))
 (define (refuse code message . vs)
@@ -56,9 +63,10 @@
 (define (failure id code message)
   (hasheq 'id id 'ok #f 'error (hasheq 'code code 'message message)))
 
-(define (allowed? s o) (or (served-act? s) (not (eq? (operation-capability o) 'act))))
+(define (allowed? act? o) (or act? (not (eq? (operation-capability o) 'act))))
 (define (allowed-operations s [table door-operations])
-  (sort (for/list ([(name o) (in-hash table)] #:when (allowed? s o)) name) string<?))
+  (define act? (if (visitor? s) (visitor-act? s) (served-act? s)))
+  (sort (for/list ([(name o) (in-hash table)] #:when (allowed? act? o)) name) string<?))
 
 (define (answer v m [table door-operations])
   (define id (hash-ref m 'id (json-null)))
@@ -66,7 +74,7 @@
                   [exn:fail? (lambda (e) (failure id "failed" (exn-message e)))])
     (define o (or (hash-ref table (hash-ref m 'op #f) #f)
                   (refuse "unknown-op" "there is no such request; there are: ~a" (string-join (sort (hash-keys table) string<?) ", "))))
-    (unless (allowed? (visitor-served v) o) (refuse "not-allowed" "this door lets a client read, and do nothing"))
+    (unless (allowed? (visitor-act? v) o) (refuse "not-allowed" "this door lets a client read, and do nothing"))
     (define (run) ((operation-run o) v m))
     (define said (case (operation-thread o) [(interface) (call-now run)] [else (run)]))
     (hash-set* (if (procedure? said) (said) said) 'id id 'ok #t)))
@@ -92,7 +100,7 @@
   (define k (tree-of v w))
   (define top (if (hash-has-key? m 'node) (node-of k m) (kept-top k)))
   (define said (hasheq 'version door-version 'window (window-id s w) 'focus (or (kept-focus k) (json-null))))
-  (define act? (served-act? s))
+  (define act? (and (visitor-act? v) (not (and (hash-has-key? m 'node) (read-only? w (accessibility-node-id top))))))
   ;; nodes do not change, so the rest needs no turn
   (lambda () (hash-set said 'root (node->json top act?))))
 
@@ -110,6 +118,7 @@
   (define w (window-of (visitor-served v) m))
   (define n (node-of (tree-of v w) m))
   (define wanted (field m 'action string? "the name of an action"))
+  (when (read-only? w (accessibility-node-id n)) (refuse "not-allowed" "the program lets a client read this, and do nothing in it"))
   (define actions (accessibility-node-actions n))
   ;; found among the node's own, so a client's words never become symbols
   (define action (for/first ([name (in-hash-keys actions)] #:when (string=? (symbol->string name) wanted)) name))
@@ -188,11 +197,29 @@
 ;; The focus is the one action with no procedure of its own (accessibility.rkt): the root gives it.
 (define (focus-node! w n)
   (define r (window-root w))
-  (define el (for/or ([top (in-list (cons (root-element r) (root-overlays r)))])
-               (accessibility-element top (accessibility-node-id n))))
+  (define el (element-of w (accessibility-node-id n)))
   (unless el (refuse "no-such-node" "the node is no longer there"))
   (root-focus! r el)
   (void))
+
+;; The element that a node's id is of: for a row's, the list.
+(define (element-of w id)
+  (define r (window-root w))
+  (for/or ([top (in-list (cons (root-element r) (root-overlays r)))]) (accessibility-element top id)))
+
+(define (request-window v m) (window-of (visitor-served v) m))
+(define (request-node v m) (node-of (tree-of v (request-window v m)) m))
+(define (request-element v m)
+  (or (element-of (request-window v m) (accessibility-node-id (request-node v m))) (refuse "no-such-node" "the node is no longer there")))
+
+;; ---- what a client may only read ------------------------------------------------------------------
+
+;; The mark is in the element's semantics (accessibility.rkt's extras), so that the tree says it without a look at the element; an action
+;; looks at the elements themselves, as they are when it is asked for.
+(define (read-only-to-doors! el) (set-element-door-read-only! el) (void))
+(define (read-only? w id)
+  (define el (element-of w id))
+  (and el (for/or ([e (in-list (cons el (element-ancestors el)))]) (element-door-read-only? e))))
 
 ;; ---- watching -------------------------------------------------------------------------------------
 
@@ -241,7 +268,8 @@
   (define all (accessibility-node-extras n))
   (if (protected? n) (filter (lambda (p) (eq? (car p) 'description)) all) all))
 
-(define (node->json n act?)
+(define (node->json n may-act?)
+  (define act? (and may-act? (not (assq 'door-read-only (accessibility-node-extras n)))))
   (define b (accessibility-node-bounds n))
   (hasheq 'id (accessibility-node-id n)
           'role (symbol->string (accessibility-node-role n))

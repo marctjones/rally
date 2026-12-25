@@ -6,11 +6,21 @@
 ;; as `racket app.rkt argument ...` does, its main submodule included, and at each save of a file under app.rkt's directory
 ;; (or those given with --under) loads what changed and brings the windows up to date. What it did, and what is wrong
 ;; with code that does not load, goes to the error port. Mod-Alt-I opens the inspector for a window (inspector.rkt).
+;;
+;;   --prompt              a prompt in the terminal: expressions evaluated in the running program (private/entry/prompt.rkt, rally #441)
+;;   --door NAME           a door under that name (windows/door-development.rkt), which also sends an element's properties and
+;;                         pictures of the windows; --door-directory DIR: its file goes there
+;;   --hidden              no window comes on the screen: the program runs on the windowless host
+;;   --ends-with-input     it ends when its standard input does, so with the program that started it
+;; Nothing of these is loaded without its option, nor by run-live.
 (require racket/contract/base racket/lazy-require racket/list racket/path racket/string "private/runtime/reload.rkt" "private/windows/window.rkt" "private/entry/inspector.rkt")
 (lazy-require ["private/tree/live-loader.rkt" (live-loader live-files)])      ; not at every start, as in reload.rkt
 (provide (contract-out [run-live (->* (path-string?) (#:under (listof path-string?) #:arguments (listof string?)) any)]))
 
-(define (run-live path #:under [dirs (list (directory-of path))] #:arguments [arguments '()])
+(define (run-live path #:under [dirs (list (directory-of path))] #:arguments [arguments '()]) (run-it path dirs arguments void))
+
+;; loaded!: called when the module is there, before its main submodule runs
+(define (run-it path dirs arguments loaded!)
   (define file (simplify-path (path->complete-path path)))
   (current-live-redefinition? #t)
   (inspect-on-key!)
@@ -19,6 +29,7 @@
   (define stop (watch! (lambda () (call-soon reload-and-tell!))))
   (define (run name) (when (module-declared? `(submod ,file ,name) #t) (dynamic-require `(submod ,file ,name) #f)))
   (live-require file #:under dirs)
+  (loaded!)
   (run 'configure-runtime)
   (run 'main)
   (stop))
@@ -60,9 +71,35 @@
 
 (module+ main
   (require racket/cmdline)
+  (lazy-require ["private/entry/prompt.rkt" (run-prompt)] ["private/windows/door-development.rkt" (open-development-door)])
+  (module compiled-too racket/base     ; as in reload.rkt
+    (require (for-label (only-in "private/entry/prompt.rkt") (only-in "private/windows/door-development.rkt"))))
   (define dirs '())
+  (define prompt? #f)
+  (define door-name #f)
+  (define door-directory #f)
+  (define hidden? #f)
+  (define ends-with-input? #f)
   (define-values (file arguments)
     (command-line #:program "rally/live"
+                  #:once-each
+                  ["--prompt" "Evaluate expressions from the terminal in the running program" (set! prompt? #t)]
+                  ["--door" name "Let programs of yours read and use the windows, and see them, under this name" (set! door-name name)]
+                  ["--door-directory" dir "Put the door's file there" (set! door-directory dir)]
+                  ["--hidden" "Show no window" (set! hidden? #t)]
+                  ["--ends-with-input" "End when the standard input does" (set! ends-with-input? #t)]
                   #:multi ["--under" dir "Reload the files under this directory too" (set! dirs (cons dir dirs))]
                   #:args (file . argument) (values file argument)))
-  (run-live file #:under (if (null? dirs) (list (directory-of file)) (cons (directory-of file) dirs)) #:arguments arguments))
+  (define (run loaded!)
+    (run-it file (if (null? dirs) (list (directory-of file)) (cons (directory-of file) dirs)) arguments loaded!))
+  (when hidden?
+    (putenv "RALLY_HOST" "headless")
+    (current-host-loop 'own))
+  (when door-name
+    (if door-directory
+        (open-development-door all-windows #:name door-name #:directory door-directory)
+        (open-development-door all-windows #:name door-name)))
+  (when (and ends-with-input? (not prompt?))
+    (void (thread (lambda () (let loop () (unless (eof-object? (read-bytes-avail! (make-bytes 4096))) (loop))) (exit 0)))))
+  (cond [prompt? (when (eq? (run-prompt (simplify-path (path->complete-path file)) run) 'quit) (exit 0))]
+        [else (run void)]))
