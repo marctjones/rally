@@ -76,7 +76,7 @@ jobs:
       - name: Test
         run: |
           part() { grep "$@" chosen.txt > part.txt; }
-          echo 'xargs racket -l- raco test -j 4 --timeout 300 < part.txt' > run.sh   # a file, as xvfb-run's sh does not pass a function on
+          echo 'xargs racket -l- raco test --process -j 4 --timeout 300 < part.txt' > run.sh   # --process, or a single file's hang holds the time limit up too; a file, as xvfb-run's sh does not pass a function on
           tests='^(rally-tests|rally-text/tests|rally-racket-draw/tests)/'
           {
             failed=
