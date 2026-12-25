@@ -50,7 +50,7 @@
 (define (lines-before t pos) (if (> pos (rope-length t)) (rope-line-count t) (sub1 (rope-offset->line t pos))))
 (define (measure b t age)
   (measured (- (flow-block-end b) (flow-block-start b)) (- (lines-before t (flow-block-end b)) (lines-before t (flow-block-start b)))
-            (flow-block-rows b) (inexact->exact (flow-block-height b)) (flow-block-joined? b) (flow-block-table b) (flow-block-sized b) age))
+            (flow-block-rows b) (inexact->exact (flow-block-height b)) (flow-block-joined? b) (flow-block-shape b) (flow-block-sized b) age))
 ;; The block that starts at pos, when it is known.
 (define (known-at h pos)
   (define-values (p before) (index-at (flow-heights-index h) pos))
@@ -161,13 +161,19 @@
     (values (index-splice ix from to (list (gap (+ (- to from) more)))) (cons from (map (lambda (p) (+ p more)) places)))))
 
 ;; The blocks to lay out again for a change of a..b. Beside a table's row also the one before or after it: a fold that has a part of a table
-;; hides only what is outside it, so what a paragraph beside it shows goes by where the table ends.
+;; hides only what is outside it, so what a paragraph beside it shows goes by where the table ends. A gap may have such a row in it.
 (define (touched ix a b)
   (define-values (from to) (index-touched ix a b))
-  (define (row-at? pos) (let-values ([(p _before) (index-at ix pos)]) (and (measured? p) (measured-table p) #t)))
-  (define-values (from* _to) (if (and (> from 0) (< from to) (row-at? from)) (index-touched ix from from) (values from to)))
-  (define-values (_from to*) (if (and (< from to) (row-at? (sub1 to))) (index-touched ix to to) (values from to)))
-  (values (min from from*) (max to to*)))
+  (define-values (first-part first-before) (index-at ix from))
+  (define-values (last-part last-before) (index-at ix (max from (sub1 to))))
+  (define (beside? p) (or (gap? p) (measured-shape p)))
+  (values (if (beside? first-part) (block-before ix (sums-chars first-before)) from)
+          (if (beside? last-part) (block-after ix (+ (sums-chars last-before) (part-chars last-part))) to)))
+(define (part-chars p) (if (gap? p) (gap-chars p) (measured-chars p)))
+;; A block's edge moved over the one before it, or after it, and those joined to that.
+(define (block-before ix edge) (if (= edge 0) 0 (let-values ([(from _to) (index-touched ix (sub1 edge) (sub1 edge))]) from)))
+(define (block-after ix edge)
+  (if (= edge (sums-chars (index-sums ix))) edge (let-values ([(_from to) (index-touched ix (add1 edge) (add1 edge))]) to)))
 
 ;; Where the decorations or the properties say something else than before, of what a height depends on.
 (define (said-otherwise old f c)
@@ -218,38 +224,36 @@
              #:when (for/or ([v+size (in-list (measured-sized (cdr at+block)))]) (not (equal? (cdr v+size) (flow-view-size f (car v+size))))))
     (cons (car at+block) (car at+block))))
 
-;; A table's rows depend on more than their own text: on where the columns are, and through merged cells on one another. The gap at pos
-;; made as wide as that takes, in the text as it is now.
+;; A table's rows depend on more than their own text: on where the columns are, on being the last, and through merged cells on one
+;; another. The gap at pos made as wide as that takes, in the text as it is now.
 (define (tables-checked ix f pos)
   (define-values (p before) (index-at ix pos))
   (define from (sums-chars before)) (define to (+ from (if (gap? p) (gap-chars p) 0)))
-  (define end (sub1 (places-in f)))
-  ;; the first block after the gap, and the last one before it
-  (define-values (next _b) (if (<= to end) (index-at ix to) (values #f #f)))
-  (define-values (last-one last-before) (if (> from 0) (index-at ix (sub1 from)) (values #f #f)))
-  (define (row? q) (and (measured? q) (measured-table q)))
+  ;; the table's row that ends or starts where the gap does, as it was laid out, and where it starts
+  (define (row-with pos) (let-values ([(q before) (index-at ix pos)]) (values (and (measured? q) (measured-shape q) q) (sums-chars before))))
+  (define-values (next next-at) (if (< to (places-in f)) (row-with to) (values #f #f)))
+  (define-values (above above-at) (if (> from 0) (row-with (sub1 from)) (values #f #f)))
   (define (widened a b) (tables-checked (index-splice ix a b (list (gap (- b a)))) f a))
+  ;; what has to go beside the gap: 'table, all with the same columns; 'row, that one; or #f
+  (define (outdated q at joined?)
+    (define now (flow-table-row-at f at))
+    (cond [(not (and now (equal? (flow-shape-columns (flow-table-row-shape now)) (columns-of q)))) 'table]
+          [(or (joined? (flow-table-row-shape now)) (not (= (flow-table-row-start now) at)) (not (= (- (flow-table-row-end now) at) (measured-chars q)))
+               (not (equal? (flow-table-row-shape now) (measured-shape q))))
+           'row]
+          [else #f]))
   (cond
     [(not (gap? p)) ix]
-    [(and (row? next) (let-values ([(edges above? _below?) (flow-table-row-at f to)])
-                        (cond [(not (equal? edges (row? next))) (end-of-table ix to (row? next))]
-                              [above? (let-values ([(_a b) (index-touched ix (add1 to) (add1 to))]) (max b (+ to (measured-chars next))))]
-                              [else #f])))
-     => (lambda (b) (widened from b))]
-    [(and (row? last-one) (let ([start (sums-chars last-before)])
-                            (define-values (edges _above? below?) (flow-table-row-at f start))
-                            (cond [(not (equal? edges (row? last-one))) (start-of-table ix start (row? last-one))]
-                                  [below? start]
-                                  [else #f])))
-     => (lambda (a) (widened a to))]
+    [(and next (outdated next next-at flow-shape-above?))
+     => (lambda (what) (widened from (if (eq? what 'table) (block-after ix (end-of-table ix to (columns-of next))) (+ to (measured-chars next)))))]
+    [(and above (outdated above above-at flow-shape-below?))
+     => (lambda (what) (widened (if (eq? what 'table) (block-before ix (start-of-table ix from (columns-of above))) above-at) to))]
     [else ix]))
-;; How far the rows with these columns go on from a block, and how far back.
-(define (end-of-table ix at edges)
-  (let loop ([at at])
-    (define-values (p before) (index-at ix at))
-    (cond [(and (measured? p) (= (sums-chars before) at) (equal? (measured-table p) edges)) (loop (+ at (measured-chars p)))]
-          [else at])))
-(define (start-of-table ix at edges)
-  (let loop ([at at])
-    (define-values (p before) (if (> at 0) (index-at ix (sub1 at)) (values #f #f)))
-    (if (and (measured? p) (equal? (measured-table p) edges)) (loop (sums-chars before)) at)))
+(define (columns-of p) (and (measured? p) (measured-shape p) (flow-shape-columns (measured-shape p))))
+;; How far the rows with these columns go on from a place, and how far back.
+(define (end-of-table ix at columns)
+  (define-values (p before) (index-at ix at))
+  (if (and (= (sums-chars before) at) (equal? (columns-of p) columns)) (end-of-table ix (+ at (measured-chars p)) columns) at))
+(define (start-of-table ix at columns)
+  (define-values (p before) (if (> at 0) (index-at ix (sub1 at)) (values #f #f)))
+  (if (equal? (columns-of p) columns) (start-of-table ix (sums-chars before) columns) at))

@@ -15,7 +15,7 @@
 (define (whole f) (define h (make-flow-heights f)) (heights-measure! h (lambda () #f)) h)
 (define (parts h) (index-parts (flow-heights-index h)))
 ;; what a block says, apart from which laying out it is of
-(define (told m) (list (measured-chars m) (measured-breaks m) (measured-rows m) (measured-height m) (measured-joined? m) (and (measured-table m) #t)))
+(define (told m) (list (measured-chars m) (measured-breaks m) (measured-rows m) (measured-height m) (measured-joined? m) (and (measured-shape m) #t)))
 
 ;; ---- the index alone ----------------------------------------------------------------------------------
 
@@ -179,7 +179,7 @@
     (when known?
       (for/fold ([y 0]) ([r all] [i (in-naturals)])
         (when (= 0 (modulo i 13))
-          (check-equal? (heights-row-top h r) y)
+          (check-= (heights-row-top h r) y 0)
           (define-values (q off) (heights-row-at h (+ y 5)))
           (check-equal? (flow-row-start q) (flow-row-start r))
           (check-= off 5 0))

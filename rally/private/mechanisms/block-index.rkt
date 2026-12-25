@@ -3,12 +3,12 @@
 ;; docs/DESIGN.md section 11, C2, "Heights"; rally #467). A balanced tree, as the text itself is (rally-text/rope.rkt): every node has the sums
 ;; of what is under it, and a change makes a new tree that shares every part it did not touch.
 ;;
-;;   (measured chars breaks rows height joined? table sized age)   a block that was laid out
+;;   (measured chars breaks rows height joined? shape sized age)   a block that was laid out
 ;;       chars     from its start to the next block's
 ;;       breaks    how many of the text's line breaks are among them
 ;;       joined?   whether the next block goes on from this one: the same paragraph, or a table's row under a cell merged over both. What
 ;;                 changes one of such a chain may change them all
-;;       table     of a table's row, where its columns are, else #f
+;;       shape     of a table's row, what its height goes by beside its own text (text-flow.rkt), else #f
 ;;       sized     (listof (cons element size)), the elements in it and how large it was told each is
 ;;       age       which laying out it is of. One older than the tree's owner asks for is taken for an estimate
 ;;   (gap chars)   a stretch of which nothing is known
@@ -28,7 +28,7 @@
          index-of-gap index-sums index-splice index-touched index-at index-find index-first-unsure index-parts index-sized
          index-invariant-errors)
 
-(struct measured (chars breaks rows height joined? table sized age) #:transparent)
+(struct measured (chars breaks rows height joined? shape sized age) #:transparent)
 (struct gap (chars) #:transparent)
 ;; gap-chars: of the characters, those in gaps. breaks, rows, height: of the blocks alone
 (struct sums (chars breaks rows height gap-chars) #:transparent)

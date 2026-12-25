@@ -101,12 +101,14 @@
   [draw-flow-row! (->* (gfx? text-flow? flow-line? real? real?) (#:under (-> any)) void?)]
 ;; blocks, for what keeps their heights (flow-heights.rkt)
   [struct flow-block ([start position/c] [end position/c] [rows exact-positive-integer?] [height (>=/c 0)] [joined? boolean?]
-                      [table (or/c #f (vectorof real?))] [sized (listof (cons/c inline-view? size?))])]
+                      [shape (or/c #f flow-shape?)] [sized (listof (cons/c inline-view? size?))])]
   [flow-block-at (-> text-flow? position/c flow-block?)]
   [flow-block-after (-> text-flow? flow-block? (or/c #f flow-block?))]
   [flow-row-in-block (-> text-flow? flow-row? (values position/c (>=/c 0)))]
   [flow-block-row (-> text-flow? position/c (>=/c 0) (values flow-row? (>=/c 0)))]
-  [flow-table-row-at (-> text-flow? position/c (values (or/c #f (vectorof real?)) boolean? boolean?))]
+  [struct flow-table-row ([start position/c] [end position/c] [shape flow-shape?])]
+  [struct flow-shape ([columns (vectorof real?)] [last? boolean?] [above? boolean?] [below? boolean?])]
+  [flow-table-row-at (-> text-flow? position/c (or/c #f flow-table-row?))]
   [flow-afresh (-> text-flow? text-flow?)]
   [flow-measures-as? (-> text-flow? text-flow? boolean?)]
   [flow-view-size (-> text-flow? inline-view? size?)]
@@ -1066,16 +1068,18 @@
 ;;   (flow-block-at f pos)      the block that has pos; (flow-block-after f b), the one after it, or #f
 ;;   (flow-row-in-block f r)    -> where r's block starts, and how far r is below its top
 ;;   (flow-block-row f start y) -> the row y below the top of the block that starts there, and how far below the row's top
-;;   (flow-table-row-at f pos)  -> of the table's row at pos: where its columns are, whether a merged cell goes on in it from the row above, and
-;;                              whether one goes on below it; #f and no when pos is in no table that shows
+;;   (flow-table-row-at f pos)  what a table's row at pos is apart from its height, laid out or not, or #f when no table shows there
 ;;   (flow-afresh f)            the same flow with nothing laid out and a cache of its own: what is laid out by it goes with it
 ;;   (flow-measures-as? f g)    whether a block that says the same is as high in both
 ;;   (flow-guess f lines characters)   how high so much text would be, for text that was not laid out
 
 ;; end: where the next block starts, or for the last one the place after the text's end, so that every place is in one. rows, height:
-;; of all of it. joined?: the next block goes on from it, and may change with it. table: of a table's row, where the columns are.
-;; sized: the elements in it, each with the size it was laid out with.
-(struct flow-block (start end rows height joined? table sized))
+;; of all of it. joined?: the next block goes on from it, and may change with it. shape: of a table's row, what its height goes by besides
+;; its text: where the columns are, whether it is the last, whether a merged cell comes from the row above it, and whether one goes on
+;; below it. sized: the elements in it, each with the size it was laid out with.
+(struct flow-block (start end rows height joined? shape sized))
+(struct flow-table-row (start end shape))
+(struct flow-shape (columns last? above? below?) #:transparent)
 
 (define (flow-block-at f pos) (row-block f (flow-row-at f (min pos (rope-length (text-flow-text f))))))
 (define (flow-block-after f b)
@@ -1087,9 +1091,8 @@
   (cond
     [(table-row? r)
      (define l (table-row-layout r)) (define i (flow-row-index r))
-     (define last? (= (add1 i) (vector-length (table-rows l))))
-     (flow-block (flow-row-start r) (if last? after (flow-row-start (vector-ref (table-rows l) (add1 i)))) 1 (row-height l i)
-                 (goes-on-below? l i) (table-layout-edges l)
+     (define facts (row-facts l i after))
+     (flow-block (flow-row-start r) (flow-table-row-end facts) 1 (row-height l i) (flow-shape-below? (flow-table-row-shape facts)) (flow-table-row-shape facts)
                  (for*/list ([cell (in-list (cells-in r))] #:when (= i (text-table-cell-row cell))
                              [own (in-value (cell-layout-flow (lay-cell l cell)))]
                              [(_start q) (in-hash (text-flow-pieces own))] #:when (piece? q)
@@ -1120,11 +1123,13 @@
              [else (values q (min y (flow-row-height q)))]))]))
 (define (flow-table-row-at f pos)
   (define l (table-over f pos))
-  (cond
-    [l
-     (define i (or (for/last ([r (in-vector (table-rows l))] [i (in-naturals)] #:when (<= (flow-row-start r) pos)) i) 0))
-     (values (table-layout-edges l) (and (> i 0) (goes-on-below? l (sub1 i))) (goes-on-below? l i))]
-    [else (values #f #f #f)]))
+  (and l (row-facts l (or (for/last ([r (in-vector (table-rows l))] [i (in-naturals)] #:when (<= (flow-row-start r) pos)) i) 0) (table-to l))))
+;; after: where the block after the table starts
+(define (row-facts l i after)
+  (define rows (table-rows l))
+  (define last? (= (add1 i) (vector-length rows)))
+  (flow-table-row (flow-row-start (vector-ref rows i)) (if last? after (flow-row-start (vector-ref rows (add1 i))))
+                  (flow-shape (table-layout-edges l) last? (and (> i 0) (goes-on-below? l (sub1 i))) (goes-on-below? l i))))
 
 (define (flow-afresh f)
   (define own (make-flow-cache))
