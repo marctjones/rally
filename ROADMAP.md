@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes after 0.17, in order; 0.18 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
+What comes after 0.18, in order; 0.19 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
 fixes, the sandbox, then pages. It rests on a review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -19,7 +19,6 @@ The numbers only go on with the count.
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.18](https://github.com/marctjones/rally/milestone/47) | Four fixes | Nothing |
 | [0.19](https://github.com/marctjones/rally/milestone/36) | A sandbox, with a security review | To be seen in the design |
 | [0.20](https://github.com/marctjones/rally/milestone/41) | Text layout that remembers: what pages need | `text-view-state`, with facades for one release |
 | [0.21](https://github.com/marctjones/rally/milestone/38) | Documents in pages | Additions |
@@ -64,7 +63,7 @@ Against mistakes in such code, not against attackers; those are 0.19's.
 - The door's operations are a table, with events for a client that asks (#463).
 - Developer tools are in a module of their own, `rally/dev` (#464).
 
-## 0.18: four fixes
+## 0.18: four fixes (released)
 
 Nothing a program has to change.
 
