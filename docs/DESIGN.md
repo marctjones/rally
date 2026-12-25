@@ -159,11 +159,11 @@ Each layer is a folder of `rally/private/`. A module requires only modules of it
 
 | Folder, the lowest first | What |
 | --- | --- |
-| `base/` | values and helpers that draw nothing: geometry, words, structs that may get more fields, work on other threads, the one-line field model, the door's format and its client, and the ways to the text model and the services |
+| `base/` | values and helpers that draw nothing: geometry, words, the accessibility tree's roles, states and actions, structs that may get more fields, work on other threads, the one-line field model, the door's format and its client, and the ways to the text model and the services |
 | `drawing/` | the drawing layer, colours, fonts, icons, pictures, effects, transitions (section 6, "Motion"), themes and the shared look, text styles (section 11, C2), the layout of a paragraph (section 6), and the backend, `skia/` |
 | `tree/` | elements, properties, the invoker, signals, actions, keys, semantics, what is dragged and dropped, the clipboard, what a text's decorations say (section 11, C2), what a host service is, and settings |
 | `mechanisms/` | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows, a text view's state, and what a program shows outside its windows |
-| `runtime/` | the root (`root/`, its parts), what an element may ask of it, what an element shows while it changes, function views, reloading a running program, accessibility sessions |
+| `runtime/` | the root (`root/`, its parts), what an element may ask of it, what an element shows while it changes, function views, reloading a running program, the kept accessibility tree and its sessions |
 | `host/` | the headless host, the native driver and its backend interface (`native/`), and the backends `cocoa/`, `gtk/` and `win32/` |
 | `paint-kit/` | the look resolver and the drawers that elements and controls share |
 | `elements/` | the primitives: everything that defines an element type |
@@ -776,12 +776,23 @@ spreading:
 `accessibility.rkt` builds an AccessKit-shaped tree: each visible element is a node with its id, role, name,
 value, states, bounds, actions and extra properties; plain unnamed containers flatten into their parent; a
 virtualised view gives the rows in view as virtual nodes whose ids stay stable per row key.
-`accessibility-bridge.rkt` diffs the tree after each frame that may have changed it and sends AccessKit's
+`accessibility-bridge.rkt` sends what changed after each frame that may have changed the tree, in AccessKit's
 `TreeUpdate` shape; actions come back as host events and run as input would. Bridges: AccessKit on GTK and Win32
 through `native/rally-accesskit` and `host/native/accesskit.rkt`; on Cocoa Rally's own, `host/cocoa/accessibility.rkt`,
 one NSAccessibilityElement per node.
 
-Reading the tree walks every element of the window, so nothing is read for nobody (#399): a session that is attached with
+**The kept tree** (`runtime/kept-tree.rkt`, #399). A window that somebody reads keeps what each element gave. The root marks an element when it is
+invalidated, for whatever reason; a reading takes the marked elements and those they are in, and leaves the rest as it was. An element is read with
+all that is under it when it moved, was hidden, or its context (enabled, live, direction) or a filter on it changed, since bounds are the window's. One with relations is
+read each time. So a small change in a window of thousands costs little, but scrolling a scroll area of thousands reads all of them. Sessions and the door read the one tree of
+the window, and it goes with its last reader. A type whose semantics follow something that is neither its own, below it nor a relation invalidates its element with
+`accessibility`. `rally-tests/rally-kept-tree-test.rkt` compares the kept tree with one made anew after each kind of change.
+
+**The words** (`base/accessibility-words.rkt`, #462). Roles, states and actions are three closed lists, and semantics are held to them. Each host has a table of what it makes of every
+word or why it passes it over (`host/cocoa/ax-words.rkt`, `host/native/accesskit-words.rkt`), and a test fails for a word that is in neither. Beside its role a node says
+which control the program made (`control`): `define-control` stamps what it builds, so `tabs?` and the door ask that and not the style.
+
+The first reading walks every element of the window, so nothing is read for nobody (#399): a session that is attached with
 `#:start? #f` waits until the backend calls `start!`. Cocoa does when a client first asks the view for its children, its focus or
 what is at a point, and the answer waits for the tree. On GTK and Win32 AccessKit says when it is first asked (#403): the library has no tree
 then and answers with none, so AccessKit gives an empty window and takes the first update, which is the whole tree, as soon as it comes. On
@@ -1781,7 +1792,7 @@ They are in section 3's table.
 
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
-  A program requires one or more of ten modules, never a file by path: `rally` (an application), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
+  A program requires one or more of eleven modules, never a file by path: `rally` (an application), `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
   and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/element` (a new kind
   of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door` and `rally/door-client`. They are written by a tool, as re-exports,
   from a table; Rally's own modules go on requiring each other by path.
@@ -1791,7 +1802,7 @@ They are in section 3's table.
   `rally-tests/rally-surface-test.rkt` fails when a listed name is gone or a public name means two things. `list` prints the names,
   `unlisted` what is internal, `facades` writes the public modules as re-exports, and `rewrite FILE ...` puts a program's requires on
   them, also from the paths of before 0.14 (`docs/moved-modules.rktd`).
-- **What a program requires.** `rally` for ordinary applications, and nine modules more: text editors, texts without a window, drawing, making new
+- **What a program requires.** `rally` for ordinary applications, and ten modules more: a program being written, text editors, texts without a window, drawing, making new
   controls, testing, views as data, and the two sides of the door. Everything else is internal.
 - **Names** stay short, without a prefix for each area. Where a short name meets another library's, the program renames
   one of them where it requires it.
@@ -2004,7 +2015,10 @@ a measurement at 4K holds the typing budget, the default theme uses Rally's glas
 windows' semantic trees and runs their actions. `door-link.rkt` (public as `rally/door-client`) is a client that loads
 nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has the format and says what a client can do.
 
-- **One source.** A door serves `window-node`, the tree the accessibility bridge sends, and runs that tree's actions.
+- **A table of operations** (#463). `windows/door-operations.rkt` has each request's name, whether it reads or acts, the thread it runs on and what it does, and
+  knows no connection. `windows/door.rkt` has the connections: one thread reads a request and waits until its reply is out, another alone writes. The interface thread
+  writes nothing and waits for no client.
+- **One source.** A door serves the kept tree (section 7), which the accessibility bridge sends, and runs that tree's actions.
   A client can see and do what a person with a screen reader can. There is no second description of a control.
 - **Off unless opened.** Nothing listens until the program calls `open-door` with the windows it shows. No
   environment variable or setting opens one.
@@ -2017,7 +2031,9 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
   say how many characters there are. Such a field can be set. What a node presents is never sent.
 - **Versioned.** `door-version` is in the door's file, the hello and every tree. A door refuses a version it does not
   speak and says which it does.
-- **On the interface thread.** Each request runs in `call-now`, so it reads a whole tree.
+- **On the interface thread.** Each request runs in `call-now`, so it reads a whole tree. A tree is made into JSON on the client's thread.
+- **Events** (#463). A client that asked (`watch`) is told that a window changed or closed, and reads the tree again. One of a kind waits for each window at most. A change of a protected node that the
+  door would not show is not told, or a client could count the keys.
 
-Not built: telling a client that something changed (it reads the tree again), keys and the pointer (only actions), and
+Not built: saying in an event what changed, keys and the pointer (only actions), and
 an adapter that offers a door to a model as tools. The last is planned for 0.18 (#441).

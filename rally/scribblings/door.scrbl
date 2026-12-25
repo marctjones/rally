@@ -54,6 +54,8 @@ expect to be refused there, and sends its token only to a door it means to trust
        and cannot read it back. An element of your own that holds a secret gives the state @racket['protected] in
        its semantics, and is kept the same way.}
  @item{What a node presents (@racket[#:presents]): the application's own value stays in the application.}
+ @item{That a password's field was typed into. Events say that a window changed, and this change is left out, since a client could
+       count the characters by it.}
  @item{The clipboard, the pixels of a window, files, or a window the program did not name.}
  @item{Anything from an element that is disabled: it offers no actions.}]
 
@@ -144,7 +146,7 @@ whether it has the keyboard; @racket['width] and @racket['height].}
 
 @defproc[(door-tree [connection door-connection?] [window (or/c exact-positive-integer? hash?)]) hash?]{The window's
 root node as it is now. A node is a hash: @racket['id], which stays the same for as long as the node is there;
-@racket['role]; @racket['name]; @racket['value], a string, a number or null; @racket['states] and @racket['actions],
+@racket['role]; @racket['control], what the program made it as, such as @racket["tabs"], or null for a row; @racket['name]; @racket['value], a string, a number or null; @racket['states] and @racket['actions],
 lists of strings; @racket['bounds], a list of x, y, width and height in the window; @racket['extras], a hash of what
 else is known, such as @racket['description] and @racket['shortcut]; and @racket['children], its nodes. Open menus
 and dialogs are the last children of the root.}
@@ -183,6 +185,20 @@ when the action has run. An action the node does not have raises @racket[exn:fai
 @racket["no-such-action"] and the names of those it has; a door opened with @racket[#:act? #f] answers
 @racket["not-allowed"].}
 
+@defproc[(door-watch! [connection door-connection?] [window (or/c exact-positive-integer? hash?)] [on? boolean? #t]) void?]{
+Asks the door to tell when what it says of @racket[window] changes, and when the window closes; with @racket[#f], no longer. Nothing is
+told to a client that has not asked.}
+@defproc[(door-wait [connection door-connection?] [#:timeout seconds (or/c #f (>=/c 0)) #f]) (or/c #f hash?)]{
+Waits for the next thing told: a hash with @racket['event], @racket["changed"] or @racket["closed"], and @racket['window], the window's number.
+@racket[#f] when @racket[seconds] pass first. An event says that the tree is another, not what is different: read it again.
+Changes that come faster than they are heard are told as one. That the text of a password's field changed is not told.
+
+@racketblock[
+(door-watch! c w)
+(let loop ()
+  (displayln (door-text c w (door-find c w #:role 'list #:name "Tasks")))
+  (when (equal? (hash-ref (door-wait c) 'event) "changed") (loop)))]}
+
 @defproc[(door-request [connection door-connection?] [op string?] [fields (and/c hash? immutable?) (hasheq)]) hash?]{
 One request as the format has it, and its reply: for what no function here does, such as a part of a tree
 (@racket["tree"] with a @racket['node]) or a text's selection (@racket["text"]).}
@@ -202,7 +218,7 @@ may be 4 MiB at most.
 @tabular[#:sep @hspace[2] #:style 'boxed
  (list (list @bold{Request} @bold{Reply})
        (list @litchar|{{"op":"hello","version":1,"token":T}}|
-             @litchar|{{"ok":true,"version":1,"application":NAME,"can":["read","act"]}}|)
+             @litchar|{{"ok":true,"version":1,"application":NAME,"can":["read","act"],"operations":[S]}}|)
        (list @litchar|{{"op":"windows"}}|
              @litchar|{{"ok":true,"windows":[{"window":N,"title":S,"active":B,"width":W,"height":H}]}}|)
        (list @litchar|{{"op":"tree","window":N}}|
@@ -210,13 +226,15 @@ may be 4 MiB at most.
        (list @litchar|{{"op":"text","window":N,"node":ID}}|
              @litchar|{{"ok":true,"text":S,"protected":B,"selection":[A,C],"length":L}}|)
        (list @litchar|{{"op":"act","window":N,"node":ID,"action":S,"arg":V}}|
+             @litchar|{{"ok":true}}|)
+       (list @litchar|{{"op":"watch","window":N,"on":B}}|
              @litchar|{{"ok":true}}|))]
 
 @itemlist[
  @item{The first request must be the hello. With a wrong token, or another request first, the door answers
        @litchar{refused} and closes; after a first line that is not a JSON object it closes and answers nothing. With a version it does not speak it answers @litchar{version}, with the ones
        it speaks in @litchar{"versions"}, and closes.}
- @item{@litchar{NODE} is @litchar|{{"id":ID,"role":S,"name":S,"value":V,"states":[S],"actions":[S],"bounds":[X,Y,W,H],"extras":{},"children":[NODE]}}|.
+ @item{@litchar{NODE} is @litchar|{{"id":ID,"role":S,"control":S,"name":S,"value":V,"states":[S],"actions":[S],"bounds":[X,Y,W,H],"extras":{},"children":[NODE]}}|.
        A name or value that is not there is @litchar{null}. A tree request may name a @litchar{"node"}, and then the
        root of the reply is that node.}
  @item{In a text reply, @litchar{"selection"} and @litchar{"length"} are there for text a person can move through:
@@ -230,4 +248,8 @@ may be 4 MiB at most.
        @litchar{no-such-node}, @litchar{no-such-action}, @litchar{not-allowed}, and @litchar{failed}, when the
        action itself raised. After a line that is not a JSON object the door answers @litchar{bad-request} and
        closes.}
- @item{A door does not tell a client that something changed. A client reads the tree again.}]
+ @item{After a @litchar{watch} request the door sends events too, between replies: @litchar|{{"event":"changed","window":N}}| and
+       @litchar|{{"event":"closed","window":N}}|. An event has no @litchar{"id"} and no @litchar{"ok"}. At most one of a kind waits for each window.
+       @litchar{"on"} may be left out; @litchar{false} ends it. A client that asks for none is sent none.}
+ @item{@litchar{"operations"} in the hello's reply has the requests that this client may send, so that one written for a newer Rally can tell.}
+ @item{A client that takes nothing of its reply for 30 seconds is let go.}]

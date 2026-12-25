@@ -7,6 +7,26 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 On `develop`, for the next version.
 
+## 0.17, beta (24 December 2026)
+
+An accessibility tree that is cheap to keep up to date, and a door that says when something changed. What a program has to change is in
+[docs/MIGRATION.md](docs/MIGRATION.md): the names of the developer tools moved to `rally/dev`, and a role, a state or an action that is not in Rally's list is an error.
+
+- **The accessibility tree is read again only where it changed** (#399). With a screen reader on, or a door in use, each change read the whole window. @FIGURES@
+  Scrolling a scroll area with thousands of elements still reads all of them, since the places of all change.
+- **One list of roles, states and actions** (#462), in the manual with `role/c`, `state/c` and `action-name/c`. A word outside it is refused where it is written. A test fails for a word
+  that macOS or AccessKit is neither told nor said to be spared. That found two faults, now corrected: the rows of a list box, as in a choice or a combo box, reached no screen reader as
+  options, and a toggle button did not say that it can be on.
+- **A control says which one it is**: `element-control`, `accessibility-node-control`, the inspector and the door give `tabs` or `checkbox`, whatever the control is made of. `checkbox?`, `tabs?` and
+  others like them no longer go by the style, so they also hold for a control with a style of its own.
+- **A door tells a client that asks when a window changed or closed** (#463): `door-watch!` and `door-wait`. It does not tell that a password's field was typed into, which would give
+  its length away. A client that stops reading holds up nobody, and is let go when it takes nothing of its reply for 30 seconds.
+- **`rally/dev`** (#464) has live reload and the inspector. `rally` no longer loads them, nor the headless host that tests use.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.17"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.17"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.12.
+
 ## 0.16, beta (24 December 2026)
 
 Views from code that a program did not write, and a more exact undo. What a program may have to change is in [docs/MIGRATION.md](docs/MIGRATION.md): an invoker takes a third

@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes after 0.16, in order; 0.17 is next. Marc Jones chooses what each release holds; this order is of 24 December 2026,
+What comes after 0.17, in order; 0.18 is next. Marc Jones chooses what each release holds; this order is of 24 December 2026,
 after a review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -19,7 +19,6 @@ The numbers only go on with the count.
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.17](https://github.com/marctjones/rally/milestone/35) | An accessibility tree and a door that are cheap to read | About 20 names of the developer tools move |
 | [0.18](https://github.com/marctjones/rally/milestone/45) | A prompt inside a running program, and Claude's tools | To be seen in the design |
 | [0.19](https://github.com/marctjones/rally/milestone/36) | A sandbox, and scripting in packaged applications, with a security review | To be seen in the design |
 | [0.20](https://github.com/marctjones/rally/milestone/37) | Smaller parts that programs now build themselves | Little |
@@ -57,12 +56,11 @@ Against mistakes in such code, not against attackers; those are 0.19's.
 - A view from other code cannot reach the rest of its window (#411).
 - Undo: two people's edits come back exactly, text properties too (#426), and long undo steps stay quick (#427).
 
-## 0.17: an accessibility tree and a door that are cheap to read
+## 0.17: an accessibility tree and a door that are cheap to read (released)
 
-1. **The accessibility tree is updated in parts** (#399), with the whole build kept as a check in tests.
-2. **One closed list of roles, states and actions** (#462).
-3. **The door's operations as a table,** with events for a client that asks (#463).
-4. **Developer tools in a module of their own** (#464).
+- The accessibility tree is updated in parts (#399), and there is one closed list of roles, states and actions (#462).
+- The door's operations are a table, with events for a client that asks (#463).
+- Developer tools are in a module of their own, `rally/dev` (#464).
 
 ## 0.18: a prompt and Claude's tools
 
