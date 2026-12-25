@@ -266,7 +266,6 @@
   (define number-field? (and (eq? k 'field) (eq? (given v 'kind) 'number)))
   (define list? (memq k '(list table)))
   (define (report id value) (on-event (view-event id key value)))
-  (define (changed id name x) (reported! self name x) (report id x))
   ;; what an action or a key in a list is about: the selected row, or the rows chosen where several can be
   (define (report-selection id)
     (define el (live-element self))
@@ -274,30 +273,22 @@
                      [(not list?) #f]
                      [(eq? (property el 'selection) 'many) (set->list (property el 'selected-keys))]
                      [else (property el 'selected)])))
-  (define (callback name id)
+  ;; the callback for an event: it sends what the property's table says the event carries (tree/property.rkt)
+  (define (callback p id)
+    (define form (property-spec-described p))
+    (define of (event-form-of form))
+    (lambda arguments
+      (define el (live-element self))
+      (define told (apply (event-form-value form) el arguments))
+      (define value (if number-field? (read-number told) told))
+      (when (or value (not number-field?))      ; a number half typed is no news
+        (when of (reported! self of (reported-as el of value)))
+        (report id value))))
+  ;; what a description would give for the property el has now
+  (define (reported-as el name value)
     (case name
-      [(action) (lambda () (report id #f))]
-      [(on-select) (if (eq? k 'grid)
-                       (lambda (s) (changed id 'selection (selection->list s)))
-                       (lambda (it) (changed id 'selected (item-key it))))]
-      [(on-column-resize) (lambda (column width)
-                            (reported! self 'column-widths (property (live-element self) 'column-widths))
-                            (report id (cons column width)))]
-      [(on-select-keys) (lambda (keys)
-                          (reported! self 'selected-keys keys)
-                          (report id (set->list keys)))]
-      [(on-activate) (lambda (it) (report id (item-key it)))]
-      ;; as #:sorted takes it, so a description can give it back as it is
-      [(on-sort) (lambda (column direction) (report id (cons column direction)))]
-      [(on-expand) (lambda (it open?)
-                     (reported! self 'expanded (property (live-element self) 'expanded))
-                     (report id (list (item-key it) open?)))]
-      [(on-change) (if number-field?
-                       (lambda (s) (define n (read-number s)) (when n (changed id 'value n)))
-                       (lambda (x) (changed id (if (eq? k 'button) 'checked? 'value) x)))]
-      [(on-enter) (if number-field?
-                      (lambda (s) (define n (read-number s)) (when n (report id n)))
-                      (lambda (s) (report id s)))]))
+      [(value selection) value]
+      [else (property el name)]))
   ;; the argument for a property a person can change too
   (define (shared name argument make)
     (case (if (and was (hash-has-key? (node-arguments was) argument)) (asks was v self name) 'set)
@@ -320,7 +311,7 @@
       (define name (property-spec-name p))
       (define x (hash-ref now name))
       (cond
-        [(callback-property? p) (if x (hash-set args name (made-from (list name 'kind) name (lambda () (callback name x)))) args)]
+        [(callback-property? p) (if x (hash-set args name (made-from (list name 'kind) name (lambda () (callback p x)))) args)]
         [else
          (case name
            [(items actions keys label icon kind choices) args]

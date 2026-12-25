@@ -2,7 +2,7 @@
 ;; What the keys do, the editing commands of a menu, and typed text.
 (require "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "../../mechanisms/grid-source.rkt" "../../base/field-model.rkt"
          (only-in "../text-field.rkt" text-input-edit text-input-key text-input-arrow) "state.rkt" "table.rkt" "styled.rkt" "geometry.rkt"
-         "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt")
+         "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt" "copy.rkt")
 (provide on-edit-key on-edit-command on-grid-key on-text)
 
 (define (plain-char? e k)
@@ -31,7 +31,7 @@
            ;; a shortcut the editor does not use: commit, then let the application have it
            [else (when (or (shortcut? e) (mod? e 'control) (mod? e 'meta)) (grid-view-commit! el)) #f])]))
 
-;; An editing command from a menu: all of it for the cell being edited; else Select All, and the rest is the
+;; An editing command from a menu: all of it for the cell being edited; else Copy and Select All, and the rest is the
 ;; application's, whose data it is.
 (define (on-edit-command el e)
   (define edit* (event-type e))
@@ -41,6 +41,7 @@
      (cond [(eq? r 'paste) (paste-draft! el)]
            [(not (eq? r #t)) (update-draft! el r)])
      #t]
+    [(eq? edit* 'copy) (copy! el)]
     [(eq? edit* 'select-all) (and (current el) (select-all! el))]
     [else #f]))
 
@@ -52,6 +53,7 @@
   (cond
     [(not s) #f]
     [(and cmd? (eqv? k #\a)) (select-all! el)]
+    [(and cmd? (not shift?) (eqv? k #\c) (copy! el)) #t]
     [(eq? k 'up) (go! -1 0)]
     [(eq? k 'down) (go! 1 0)]
     [(eq? k 'left) (go! 0 -1)]

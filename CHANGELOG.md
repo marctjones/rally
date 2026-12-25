@@ -5,7 +5,18 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-Nothing yet.
+The smaller parts. [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
+
+- **Copy in a list and a grid** (#409): Copy, from a menu or the key, puts the rows or cells selected on the clipboard as text, those out of view too, with tabs between columns as spreadsheets take them.
+  `#:copy` of `list-view` and `grid-view` gives something else or leaves Copy to the program.
+- **A window as one text** (#446): `root->text` gives what a window says, a line for each thing, and where each thing is in it (`root-text-at`, `root-text-range`), with the rows in view or all of them.
+  A password is never in it. The gallery has a page for it, "A window as text".
+- **A picker** in the kit (#416): `picker` finds one of many things by typing, over a list, a signal, or rows that still arrive, with a second text beside a row, actions for the highlighted row, and questions
+  in steps, where Backspace in the empty field goes back. `command-palette` is a picker now, with what it had; its list also scrolls, which it did not. The gallery has one over 100,000 files.
+- What a popup makes when it first shows is laid out with its style in that frame, not in the next (#416).
+- The headings of a list's columns are told to screen readers in a list that isn't sorted by them too, and a row is read with all its cells (#446).
+- A property says in one place, beside itself, what it is in a view described as data: `#:event` and `#:undescribed` in `properties` (#466). An element that shows some of its rows gives the texts of all
+  with `#:row-texts` (#466).
 
 ## 0.21, beta (25 December 2026)
 

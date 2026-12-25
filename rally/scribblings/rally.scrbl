@@ -6,7 +6,7 @@
                      ;; is the one its entry declares first
                      rally rally/dev rally/editor rally/text rally/draw rally/element rally/test rally/description rally/door rally/door-client
                      ;; what is not public, name by name, so that a public name is linked by its public module
-                     (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source make-property-spec property-accepts? property-same? property-spec-affects-layout?)
+                     (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! register-font-file! inter-files)
                      (only-in rally/private/drawing/look label-layout label-layouts-made box-pad-x text-pad-y focus-width focus-margin)
                      (only-in rally/private/base/field-model make-field-state field-text field-caret field-anchor field-range field-selected-text field-insert field-drop field-delete field-move field-place field-select-all field-set-text field-undo field-redo field-edits field-word-left field-word-right)
@@ -1142,7 +1142,7 @@ menu (an action with @racket[#:edit 'select-all]) reaches a list of several that
 every row's key (a third of a second for 100,000). A menu and a tab strip choose one, and
 refuse @racket['many].
 
-@(ev '(require racket/set))
+@(ev '(require racket/set rally/private/tree/clipboard rally/private/tree/row-texts rally/private/runtime/root-text (only-in rally request-clipboard-text)))
 @examples[#:eval ev
 (define picked (signal (set "b")))
 (define several
@@ -1156,6 +1156,18 @@ refuse @racket['many].
 (sort (set->list (signal-peek picked)) string<?)
 (property several 'selected)]
 
+Copy, from a menu or with the shortcut modifier and C, puts the chosen rows on the clipboard as text (rally #409): a line for each, in the
+rows' order, those out of view too, and in a list with @racket[#:columns] a tab between a row's cells, so that they go into a spreadsheet
+as cells. In a list that chooses one it copies that row. @racket[#:copy] changes that. A procedure is given the list of the chosen
+items and gives a string, a @racket[clip] of several forms, or @racket[#f] to copy nothing; @racket[#f] leaves Copy to the
+application, which then handles the command or the key itself. Menus, tab strips and lists of suggestions copy nothing.
+
+@examples[#:eval ev
+(parameterize ([current-clipboard (memory-clipboard "")])
+  (root-focus! (headless-root several-window) several)
+  (root-perform! (headless-root several-window) (action 'copy "Copy" #:edit 'copy #:run void))
+  (request-clipboard-text displayln))]
+
 Each of a list's @racket[#:columns] is a @racket[column/c]: a heading and a width, @racket[#f] for what the others leave, and
 where wanted @racket['start], @racket['center] or @racket['end] for its heading and what is under it. The first shows the
 source's label, after its icon, and the others the source's cells. Numbers are compared by their ends, so give a column of them
@@ -1166,8 +1178,8 @@ tells the press and shows the mark. @racket[#:on-sort] is called with the column
 @racket['descending] when a heading is clicked: the sorted column's heading asks for the other direction, another's for
 @racket['ascending]. @racket[#:sorted] is @racket[#f] or @racket[(cons column direction)], what the rows are sorted by
 now, and puts a mark after that heading. The list keeps no order of its own: the application sets @racket[#:sorted]
-from what it hears, and sorts with @racket[items-sort] under the source, its order a signal. With @racket[#:on-sort]
-each heading is told to assistive technology as a @racket['column-header] that can be pressed, the sorted one with the
+from what it hears, and sorts with @racket[items-sort] under the source, its order a signal. Each heading is told to assistive
+technology as a @racket['column-header]. With @racket[#:on-sort] it can be pressed there, and the sorted one has the
 state @racket['sorted-ascending] or @racket['sorted-descending]. The keyboard reaches the headings too (rally #292): Up from the
 first row, or with no row chosen, goes to the sorted column's heading, or else the first; there Left and Right move among the headings, Space
 or Return presses one, and Down or Escape goes back to the rows. The selection stays as it is meanwhile, the heading has
@@ -1465,6 +1477,13 @@ With @racket[on-column-move], columns that are selected whole can be dragged by 
 the first and the last of them and the column they go before, which is one past the last column at the end, and moves them in the
 application's data. The grid's own column widths and selection follow, unless it answers @racket[#f], which refuses the move. An
 application that binds @racket[column-widths] to a signal moves those itself.
+
+Copy, from a menu or with the shortcut modifier and C, puts the selected cells on the clipboard as text (rally #409): a line for each
+row and a tab between its cells, out of view or not, as spreadsheets take them. A cell with a tab, a line break or a quotation mark at its start
+is put in quotation marks. A merged cell gives its text once, in its first cell's place. @racket[copy] changes that: a procedure is given the
+selected @racket[grid-range] and gives a string, a @racket[clip] of several forms, or @racket[#f] to copy nothing; @racket[#f] leaves
+Copy to the application. While a cell is edited, Copy is the editor's. Cut and Paste are the application's: only it knows what a cell
+may hold.
 
 @racket[column-menu] is asked for a heading's menu: a list of @tech{actions}, a @racket[menu], or @racket[#f] for none, given the
 column. A right press on the heading opens it, and so do the Menu key and Shift-F10 while the column is selected whole. A press on
@@ -3850,6 +3869,7 @@ slant and family and may give nothing else. A signal of a style is how an applic
 
 @subsection{Defining an element}
 @declare-exporting[rally/element]
+@margin-note{May still change: @racket[row-texts], @racket[row-texts-line], @racket[row-texts->string], @racket[element-row-texts].}
 
 An application composes the elements this manual lists. A new kind of element, with its own painting,
 layout or input, is defined with @racket[define-element]; do that when no composition can do the job.
@@ -3862,7 +3882,8 @@ layout or input, is defined with @racket[define-element]; do that when no compos
                             (code:line #:on-event (el event . -> . boolean))
                             (code:line #:focusable? boolean-or-proc) (code:line #:states (el . -> . symbols))
                             (code:line #:role symbol) (code:line #:semantics (el . -> . semantics))
-                            (code:line #:rows (el . -> . vnodes)) (code:line #:active-row (el . -> . key-or-focus-in))
+                            (code:line #:rows (el . -> . vnodes)) (code:line #:row-texts (el which . -> . row-texts))
+                            (code:line #:active-row (el . -> . key-or-focus-in))
                             (code:line #:merge-children? #t) (code:line #:exclude-children? #t)
                             (code:line #:out-of-flow? #t)
                             (code:line #:relayout-boundary? #t) (code:line #:repaint-boundary? #t)
@@ -3886,6 +3907,19 @@ button's label is part of the button. @racket[#:exclude-children?] leaves them o
 names another element instead, whose active row it is.
 @defstruct*[focus-in ([element element?])]{For @racket[#:active-row]: the keys move a row of @racket[element], as those of a
 field do in the list of its suggestions.}
+
+@racket[#:row-texts] is for an element that shows only some of its rows at a time: the texts of all of them (@racket[which] is
+@racket['all]) or of those selected (@racket['chosen]), as a @racket[row-texts], or @racket[#f]. @racket[root->text] reads them.
+@defstruct*[row-texts ([count exact-nonnegative-integer?] [key (-> exact-nonnegative-integer? any/c)]
+                       [cells (-> exact-nonnegative-integer? (listof string?))])]{What an element's @racket[#:row-texts] gives (rally #466): how many rows
+there are, and for each, by its number, its key and the texts of its cells. They are made when they are asked for, and hold until the rows change.}
+@deftogether[(@defproc[(element-row-texts [el element?] [which (or/c 'all 'chosen)]) (or/c #f row-texts?)]
+              @defproc[(row-texts-line [t row-texts?] [i exact-nonnegative-integer?]) string?]
+              @defproc[(row-texts->string [t row-texts?]) string?])]{The texts of @racket[el]'s rows, or @racket[#f] when it has none; a row as a
+line, with tabs between its cells; and all rows, a line for each.
+@examples[#:eval ev
+(define books (list-view #:source (list-source '("SICP" "HtDP")) #:selected "HtDP"))
+(row-texts->string (element-row-texts books 'all))]}
 
 Rally keeps what a @racket[#:paint] procedure drew and draws that again for as long as the element is
 unchanged, so the procedure does not run each time the element's part of the window is repainted. It runs
@@ -3947,10 +3981,16 @@ boundary.}
 
 @defform[(properties [name default affect ... option ...] ...)
          #:grammar ([affect measure arrange paint accessibility style]
-                    [option #:inherits (code:line #:contract flat-contract-expr) #:incomparable])]{
+                    [option #:inherits (code:line #:contract flat-contract-expr) #:incomparable #:undescribed
+                            (code:line #:event value) (code:line #:event (value property))])]{
 A list of properties, for @racket[#:properties]. The affects say what a change calls for.
 @racket[#:incomparable] marks a property whose values cannot be compared, such as a painter: see
-@secref["rebuilding"].}
+@secref["rebuilding"].
+
+The rest says what a property is in a view described as data (@racketmodname[rally/description]; rally #466), beside the property and in no other list. One with plain
+data is described as it is. @racket[#:event] is for a callback: it comes back as an event with the plain data that @racket[value] makes,
+a procedure of the element and the callback's arguments. With @racket[_property] the event is also the news that the person changed that
+property, as @racket[#:on-change] is of a field's text. @racket[#:undescribed] keeps a property out of descriptions.}
 
 @defform[(define-properties id [name default affect ... option ...] ...)]{Defines @racket[id] as the list that
 @racket[properties] makes, for more than one element or control. Its names are known while a module compiles, so that a constructor whose
@@ -4219,12 +4259,44 @@ Actions: @racket['press], @racket['toggle], @racket['focus], @racket['select], @
 
 @subsection{Reading the tree}
 @declare-exporting[rally/test rally/element]
+@margin-note{May still change: @racket[root->text], @racket[root-text], @racket[root-text-at], @racket[root-text-range], @racket[text-place].}
 
 @defproc[(element-semantics [el element?]) semantics?]{The element's semantics, with its own
 @racket[#:name], @racket[#:role], @racket[#:presents], @racket[#:live] and labels.}
 @deftogether[(@defproc[(accessibility-tree [el element?]) list?]
               @defproc[(accessibility-tree* [el element?]) list?])]{The tree as lists, for tests: role,
 name, value, states and children; and with actions and extras.}
+@bold{A window as one text.} For a search over a window, a command that copies all of a dialog, a test, or a model that reads the
+screen (rally #446).
+@defproc[(root->text [r root?] [#:rows rows (or/c 'shown 'all) 'shown] [#:limit limit exact-nonnegative-integer? 1000000])
+         root-text?]{What the window @racket[r] says, as the last frame laid it out: what a screen reader would read, in its order, a line for
+each thing. A field is its name and its text, @litchar{Name: Ada}; a check box has @litchar{[x]} or @litchar{[ ]} before it; the cells of a
+row have tabs between them. Of a password field only the name is there. An open menu or dialog comes last, and is alone when it is modal. A
+menu bar that the system draws is not in it.
+
+Of a list, a tree or a grid the rows in view are read, or with @racket['all] every row, which reads them all from the source: @racket[limit] is the most
+characters, and @racket[root-text-cut?] says that it ended there.
+
+@examples[#:eval ev
+(define form-window
+  (make-headless (column (text "Your order" #:style-class 'title)
+                         (text-field "Ada" #:name "Name")
+                         (checkbox "Gift" #:checked? #t)
+                         (list-view #:name "Books" #:height 60 #:source (list-source '("SICP" "HtDP"))))
+                 #:width 300 #:height 240 #:theme light-theme))
+(define said-there (root->text (headless-root form-window)))
+(display (root-text-string said-there))
+(map text-place-role (root-text-at said-there 17))]}
+@defstruct*[root-text ([string string?] [places (listof text-place?)] [cut? boolean?])]{The text, and where each thing is in it, in reading
+order, a thing before what is in it.}
+@defstruct*[text-place ([node (or/c #f exact-positive-integer?)] [key any/c] [role symbol?] [control (or/c #f symbol?)] [name (or/c #f string?)]
+                        [states (listof symbol?)] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])]{A thing in the window, and
+the characters that are its: from @racket[from] up to but not @racket[to]. @racket[node] is its @racket[accessibility-node-id], by which
+@racket[accessibility-element] finds it, or @racket[#f] for a row that is out of view, which @racket[key] names.}
+@deftogether[(@defproc[(root-text-at [t root-text?] [position exact-nonnegative-integer?]) (listof text-place?)]
+              @defproc[(root-text-range [t root-text?] [node exact-positive-integer?]) (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))])]{The
+things that a character is in, the outermost first, and the characters of a thing.}
+
 @defproc[(vnode [key any/c] [role role/c] [name (or/c #f string?)]
                 [#:value value (or/c #f string? real?) #f] [#:states states (listof state/c) '()]
                 [#:bounds bounds rect? (rect 0 0 0 0)] [#:actions actions semantic-actions/c (hasheq)]
@@ -5676,15 +5748,20 @@ examined, as data.
 @defstruct*[property-spec ([name symbol?] [default any/c] [inherits? boolean?]
                            [affects (listof (or/c 'measure 'arrange 'paint 'accessibility 'style))]
                            [contract flat-contract?] [comparable? boolean?] [required? boolean?]
-                           [default-source any/c]) #:transparent]{A property: its value when nothing
+                           [default-source any/c] [described (or/c 'data 'no event-form?)]) #:transparent]{A property: its value when nothing
 gives it one, whether the elements below take theirs from it, what a change to it calls for, and which values it accepts.
 One that is not @racket[comparable?], such as a painter, counts as changed whenever it is set. A constructor must be given one that is @racket[required?]; write
 @racket[#:required] in @racket[properties] for it. The @racket[default-source] is the expression @racket[properties] was given
-for the default, as a datum, which this manual shows.}
+for the default, as a datum, which this manual shows. @racket[described] is what it is in a view described as data: @racket['data], @racket['no], or an
+event.}
+@defstruct*[event-form ([value (or/c #t procedure?)] [of (or/c #f symbol?)]) #:transparent]{What @racket[#:event] in @racket[properties] makes:
+the procedure that gives what an event carries, from the element and the callback's arguments, and the property that the person changed
+with it. With @racket[#t] the kind of view makes the value itself.}
 @defproc[(make-property-spec [name symbol?] [default any/c] [#:inherits? inherits? boolean? #f]
                              [#:affects affects (listof (or/c 'measure 'arrange 'paint 'accessibility 'style)) '(paint)]
                              [#:contract contract flat-contract? any/c] [#:comparable? comparable? boolean? #t]
-                             [#:required? required? boolean? #f] [#:default-source source any/c #f])
+                             [#:required? required? boolean? #f] [#:default-source source any/c #f]
+                             [#:described described (or/c 'data 'no event-form?) 'data])
          property-spec?]{}
 @deftogether[(@defproc[(property-accepts? [p property-spec?] [v any/c]) boolean?]
               @defproc[(property-same? [p property-spec?] [a any/c] [b any/c]) boolean?]

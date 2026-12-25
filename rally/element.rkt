@@ -35,6 +35,7 @@
  (only-in "private/paint-kit/base.rkt" control-procedure define-control draw-box! draw-focus-ring! draw-part! draw-text-in! element-look focused? look-properties look-ref ring-overflow)
  (only-in "private/runtime/behavior.rkt" hold-behavior press-behavior roving-behavior roving-step type-ahead-behavior zoom-behavior)
  (only-in "private/runtime/moving.rkt" motion-phase motion-value moving-look)
+ (only-in "private/runtime/root-text.rkt" root->text root-text root-text-at root-text-cut? root-text-places root-text-range root-text-string root-text? text-place text-place-control text-place-from text-place-key text-place-name text-place-node text-place-role text-place-states text-place-to text-place?)
  (only-in "private/runtime/root.rkt" element-after-layout! element-animate! element-frame-time element-keep-keys! element-root-of element-theme element-wake! overlay-kind/c popup-host popup-host-close! popup-host-place! popup-host-room popup-host? root-accessibility-changed! root-height root-scale root-width root? tooltip-delay)
  (only-in "private/tree/action.rkt" action-check-now action-enabled-now? action-offered? action-ready? edits/c perform)
  (only-in "private/tree/drag.rkt" drag drag-actions drag-data drag-data-files drag-data-forms drag-data-text drag-data-value drag-data? drag-dragged drag-on-end drag-preview drag-within-window? drag? drop-action/c drop-event drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y drop-event? drop-target drop-target-on-drop drop-target-on-leave drop-target-over drop-target? request-drag-data)
@@ -42,6 +43,7 @@
  (only-in "private/tree/invoker.rkt" current-invoker direct-invoker guarded-invoker invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation? invoke-callback invoker/c)
  (only-in "private/tree/keys.rkt" key-chord key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign?)
  (only-in "private/tree/owner.rkt" call-as-owner close-owner! current-owner make-owner owner-closed? owner-custodian owner-limit owner-name owner?)
+ (only-in "private/tree/row-texts.rkt" element-row-texts row-texts row-texts->string row-texts-cells row-texts-count row-texts-key row-texts-line row-texts?)
  (only-in "private/tree/semantics.rkt" action-name/c live/c normalize-actions read-text role/c semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs semantics-text-source semantics-value semantics? state/c text-content text-content-anchor text-content-caret text-content-length text-content-runs text-content? text-run text-run-bounds text-run-start text-run-text text-run?)
  "private/base/gone.rkt")
 (provide
@@ -197,6 +199,7 @@
  element-parent
  element-root
  element-root-of
+ element-row-texts
  element-semantics
  element-size
  element-style
@@ -366,6 +369,7 @@
  reveal-type
  ring-overflow
  role/c
+ root->text
  root-accessibility-changed!
  root-add-frame-hook!
  root-add-key-hook!
@@ -409,7 +413,14 @@
  root-scale
  root-set-popup-host!
  root-set-theme!
+ root-text
+ root-text-at
+ root-text-cut?
  root-text-input!
+ root-text-places
+ root-text-range
+ root-text-string
+ root-text?
  root-theme-changed!
  root-tick!
  root-tooltip
@@ -418,6 +429,13 @@
  round-edge
  roving-behavior
  roving-step
+ row-texts
+ row-texts->string
+ row-texts-cells
+ row-texts-count
+ row-texts-key
+ row-texts-line
+ row-texts?
  rows-arriving?
  rows-changes!
  rows-count
@@ -519,6 +537,16 @@
  text-input-key
  text-input-press
  text-input-scroll
+ text-place
+ text-place-control
+ text-place-from
+ text-place-key
+ text-place-name
+ text-place-node
+ text-place-role
+ text-place-states
+ text-place-to
+ text-place?
  text-run
  text-run-bounds
  text-run-start

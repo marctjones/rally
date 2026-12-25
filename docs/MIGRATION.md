@@ -1,3 +1,15 @@
+# From 0.21 to 0.23
+
+(What 0.22 changes is under its own heading.) Little that a program has to change:
+
+- A list and a grid take Copy themselves while something in them is selected (#409). A program that copies from one by itself, with an `edit-menu`'s `#:run`, an `#:on-key` or a key of its own above the view,
+  gives the view that procedure as `#:copy`, or `#:copy #f` to go on as before.
+- The accessibility tree of a list with `#:columns` starts with its headings, also without `#:on-sort`, and a row's text has its cells after its label (#446). A test that counts a list's nodes has to know.
+- `property-spec` has one more field, `described`, the last (#466). `make-property-spec` takes it as `#:described` and needs no change.
+- `list/data` and `table/data` no longer take `#:row`, which did nothing (#466).
+- New public names, in case yours clash with them, in `rally/element`: `root->text`, `root-text`, `root-text-at`, `root-text-range`, `text-place`, `row-texts`, `row-texts-line`, `row-texts->string`, `element-row-texts` and what
+  belongs to them; `rally/test` has the first five too.
+
 # From 0.20 to 0.21
 
 No public name changed. Two things to look at:

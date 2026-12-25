@@ -593,15 +593,15 @@
                               [format #f #:contract (or/c #f (takes/c (-> any/c string?)))]
                               [parse #f #:contract (or/c #f (takes/c (-> string? (or/c any/c invalid?))))]
                               [validate #f #:contract (or/c #f (takes/c (-> any/c (or/c #f string?))))]
-                              [on-change #f #:contract (or/c #f (takes/c (-> any/c any)))]
-                              [on-enter #f accessibility #:contract (or/c #f (takes/c (-> any/c any)))]
+                              [on-change #f #:event ((lambda (el v) v) value) #:contract (or/c #f (takes/c (-> any/c any)))]
+                              [on-enter #f accessibility #:event (lambda (el v) v) #:contract (or/c #f (takes/c (-> any/c any)))]
                               ;; what Up, Down and the paging keys do instead of moving the caret: a number of steps
                               [on-step #f accessibility #:contract (or/c #f (takes/c (-> exact-integer? any)))]
-                              [range #f accessibility #:contract (or/c #f (cons/c real? real?))]
+                              [range #f accessibility #:undescribed #:contract (or/c #f (cons/c real? real?))]
                               [on-problem #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))]
                               [on-edit #f #:contract (or/c #f (takes/c (-> string? any)))]
-                              [suggestions #f accessibility #:contract (or/c #f element?)]
-                              [context-menu own-menu #:contract (or/c #f list? (takes/c (-> (or/c #f list? element?))) (takes/c (-> element? (or/c #f list? element?))))]))
+                              [suggestions #f accessibility #:undescribed #:contract (or/c #f element?)]
+                              [context-menu own-menu #:undescribed #:contract (or/c #f list? (takes/c (-> (or/c #f list? element?))) (takes/c (-> element? (or/c #f list? element?))))]))
   #:content 'value
   #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x)) (hash-ref (element-look el) 'control-height)))
   #:outline (lambda (el w h)

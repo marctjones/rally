@@ -1,17 +1,9 @@
 #lang racket/base
 ;; What assistive technology is told of the rows and the cells in view.
-(require racket/string "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/grid-source.rkt"
+(require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/grid-source.rkt"
          "../../base/row-scroll.rkt" (only-in "../../mechanisms/accessibility.rkt" vnode) "table.rkt" "merges.rkt" "geometry.rkt" "selection.rkt"
-         "editing.rkt" "heading-menu.rkt")
+         "editing.rkt" "heading-menu.rkt" "copy.rkt")
 (provide a11y-rows)
-
-;; A row's cells as text, a tab between them: how a table's row is copied.
-(define (row-text el r)
-  (define merges (row-merges el r))
-  (define (text c)
-    (define m (merge-of merges r c))
-    (if (and m (not (and (= r (grid-range-top m)) (= c (grid-range-left m))))) "" (grid-view-text-at el r c)))
-  (string-join (for/list ([c (in-range (ncols el))]) (text c)) "\t"))
 
 (define (a11y-rows el)
   (define s (src el))

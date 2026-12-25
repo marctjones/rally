@@ -26,6 +26,7 @@
   (case (event-type e)
     [(key-down) (on-key el e)]
     [(select-all) (and (many? el) (begin (choose-all! el) #t))]     ; the Edit menu's, by way of #:edits
+    [(copy) (copy! el)]
     [(wheel)
      (define by (* wheel-step (wheel-event-dy e)))
      (if (and (not (wheel-event-phase e)) (not (measured? el)) (motion-takes-time? el 'scroll))

@@ -19,7 +19,7 @@
    extents          ; a menu's, a tab strip's and a list box's: a vector of (start . extent)
    ordinals         ; a vector: how many of the rows up to each are no separators
    selected-at      ; (cons key index), the selected row where it was last found; index is #f where no row has the key
-   chosen-range     ; a chosen-range: what the last set of chosen keys was made of
+   chosen-range     ; a row-selection's range: what the last set of chosen keys was made of
    ;; the scrolling that waits
    moves            ; with rows as high as their content: what moves the list at its next layout, first to last (move!)
    placed           ; and the rows that the last one placed

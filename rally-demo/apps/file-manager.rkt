@@ -198,6 +198,7 @@
                                                    #:cells (lambda (e) (list (size-text (entry-size e)) (date-text (entry-seconds e))))))
                                     here)
                #:empty (signal-map (lambda (news) (or news "Nothing here")) news)
+               #:copy #f          ; Copy takes the paths: copy-path
                #:selection 'many #:selected current #:on-select (lambda (e) (signal-set! current (entry-path e)))
                #:selected-keys chosen #:on-select-keys choose-entries!
                #:on-activate open-entry!

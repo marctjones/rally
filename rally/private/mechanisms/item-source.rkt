@@ -35,48 +35,24 @@
 ;;   (source-label src item)  (source-icon src item)  (source-key src item)  (source-tree? src)
 ;;   (source-enabled? src item)  (source-detail src item)  (source-separator? src item)
 ;;   (source-has-separators? src)
+;;   (source-copy-cells src item cells?)   the item as text, a string for each column: its #:text alone, else its label and, with
+;;                                         cells?, its cells
 ;;
 ;; Keys are compared with equal?, so a key may be a path, a string, a number.
-(require racket/contract/base racket/function racket/format racket/fixnum racket/treelist "items.rkt" (only-in "../tree/signal.rkt" signal? signal-peek))
+(require (for-syntax racket/base racket/syntax) racket/contract/base racket/format racket/fixnum racket/treelist "items.rkt"
+         (only-in "../tree/signal.rkt" signal? signal-peek))
 (define item-fn/c (-> any/c any/c))
 (define item-pred/c (-> any/c any/c))
+(define ((always v) _) v)
 (provide
  (struct-out source-row)
  (contract-out
-  [list-source (->* ((or/c list? items?))
-                    (#:label item-fn/c #:icon item-fn/c #:key item-fn/c
-                     #:enabled? item-pred/c #:detail item-fn/c #:separator? (or/c #f item-pred/c)
-                     #:cells (-> any/c (listof string?)) #:dimmed? item-pred/c
-                     #:checked? (-> any/c (or/c #f 'off 'on))
-                     #:popup (-> any/c (or/c #f 'closed 'open)) #:mnemonic (-> any/c (or/c #f exact-nonnegative-integer?))
-                     #:presents item-fn/c #:text (or/c #f (-> any/c string?)))
-                    item-source?)]
-  [tree-source (->* ((or/c list? items?) (-> any/c (or/c list? items?)))
-                    (#:label item-fn/c #:icon item-fn/c #:key item-fn/c #:leaf? (or/c #f item-pred/c)
-                     #:enabled? item-pred/c #:detail item-fn/c #:separator? (or/c #f item-pred/c)
-                     #:cells (-> any/c (listof string?)) #:dimmed? item-pred/c
-                     #:checked? (-> any/c (or/c #f 'off 'on))
-                     #:popup (-> any/c (or/c #f 'closed 'open)) #:mnemonic (-> any/c (or/c #f exact-nonnegative-integer?))
-                     #:presents item-fn/c #:text (or/c #f (-> any/c string?)))
-                    item-source?)]
   [item-source? (-> any/c boolean?)]
   [source-tree? (-> item-source? boolean?)]
-  [source-enabled? (-> item-source? any/c boolean?)]
-  [source-detail (-> item-source? any/c (or/c #f string?))]
-  [source-cells (-> item-source? any/c (listof string?))]
-  [source-dimmed? (-> item-source? any/c boolean?)]
-  [source-checked (-> item-source? any/c (or/c #f 'off 'on))]
-  [source-popup (-> item-source? any/c (or/c #f 'closed 'open))]
-  [source-mnemonic (-> item-source? any/c (or/c #f exact-nonnegative-integer?))]
-  [source-presents (-> item-source? any/c any/c)]
-  [source-text (-> item-source? any/c string?)]
-  [source-separator? (-> item-source? any/c boolean?)]
   [source-has-separators? (-> item-source? boolean?)]
-  [source-label (-> item-source? any/c any/c)]
-  [source-icon (-> item-source? any/c any/c)]
-  [source-key (-> item-source? any/c any/c)]
   [source-children (-> item-source? any/c list?)]
   [source-has-children? (-> item-source? any/c boolean?)]
+  [source-copy-cells (-> item-source? any/c boolean? (listof string?))]
   [source-roots (-> item-source? list?)]
   [source-rows (-> item-source? (and/c hash? immutable?) rows?)]
   [rows? (-> any/c boolean?)]
@@ -88,47 +64,62 @@
   [rows-index (-> rows? any/c (or/c #f exact-nonnegative-integer?))]
   [rows-parent-index (-> rows? exact-nonnegative-integer? (or/c #f exact-nonnegative-integer?))]))
 
-;; leaf?: #f for a tree whose items are leaves when they have no children just now
-(struct item-source (roots children label icon key leaf? tree? enabled? detail separator? cells dimmed? checked presents text popup mnemonic))
+;; What a source tells of an item, one line each (rally #466): the keyword of both constructors and its contract, its default, and
+;; the reader, (reader source item), with the contract of its answer. A reader answers what the procedure does, or with #:by what
+;; the procedure given there makes of the source, that procedure (its default when none was given) and the item.
+;;   (define-item-parts item-source list-source tree-source [name default given/c reader answer/c maybe-by] ...)
+;; defines the struct, the two constructors and the readers. leaf?, which only a tree has, is #f for one whose items are leaves
+;; when they have no children just now.
+(define-syntax (define-item-parts stx)
+  (syntax-case stx ()
+    [(_ item-source list-source tree-source [name default given/c reader answer/c by ...] ...)
+     (with-syntax ([item-source? (format-id #'item-source "~a?" #'item-source)]
+                   [(keyword ...) (for/list ([n (in-list (syntax->list #'(name ...)))]) (string->keyword (symbol->string (syntax-e n))))]
+                   [(get ...) (for/list ([n (in-list (syntax->list #'(name ...)))]) (format-id #'item-source "~a-~a" #'item-source n))]
+                   [(answer ...) (for/list ([by (in-list (syntax->list #'((by ...) ...)))])
+                                   (syntax-case by () [() #'(lambda (s f it) (f it))] [(#:by f) #'f]))])
+       (with-syntax ([((option ...) ...) #'((keyword [name default]) ...)]
+                     [((option/c ...) ...) #'((keyword given/c) ...)])
+         #'(begin
+             (provide (contract-out
+                       [list-source (->* ((or/c list? items?)) (option/c ... ...) item-source?)]
+                       [tree-source (->* ((or/c list? items?) (-> any/c (or/c list? items?)))
+                                         (#:leaf? (or/c #f item-pred/c) option/c ... ...) item-source?)]
+                       [reader (-> item-source? any/c answer/c)] ...))
+             (struct item-source (roots children leaf? tree? name ...))
+             (define (list-source items option ... ...)
+               (item-source (as-items items) (always '()) (always #t) #f name ...))
+             (define (tree-source roots children #:leaf? [leaf? #f] option ... ...)
+               (item-source (as-items roots) children leaf? #t name ...))
+             (define (reader s it) (answer s (get s) it)) ...)))]))
+(define (yes? s f it) (and f (f it) #t))
+(define-item-parts item-source list-source tree-source
+  [label ~a item-fn/c source-label any/c]
+  [icon (always #f) item-fn/c source-icon any/c]
+  [key values item-fn/c source-key any/c]
+  [enabled? (always #t) item-pred/c source-enabled? boolean? #:by (lambda (s f it) (and (f it) (not (source-separator? s it))))]
+  [detail (always #f) item-fn/c source-detail (or/c #f string?)]
+  [separator? #f (or/c #f item-pred/c) source-separator? boolean? #:by yes?]
+  [cells (always '()) (-> any/c (listof string?)) source-cells (listof string?)]
+  [dimmed? (always #f) item-pred/c source-dimmed? boolean? #:by yes?]
+  [checked? (always #f) (-> any/c (or/c #f 'off 'on)) source-checked (or/c #f 'off 'on)]
+  [popup (always #f) (-> any/c (or/c #f 'closed 'open)) source-popup (or/c #f 'closed 'open)]
+  [mnemonic (always #f) (-> any/c (or/c #f exact-nonnegative-integer?)) source-mnemonic (or/c #f exact-nonnegative-integer?)]
+  [presents values item-fn/c source-presents any/c]
+  [text #f (or/c #f (-> any/c string?)) source-text string? #:by (lambda (s f it) (if f (f it) (source-label s it)))])
+
 (struct source-row (item key depth kind) #:transparent)
-
-(define (list-source items #:label [label ~a] #:icon [icon (const #f)] #:key [key values]
-                     #:enabled? [enabled? (const #t)] #:detail [detail (const #f)] #:separator? [sep? #f]
-                     #:cells [cells (const '())] #:dimmed? [dimmed? (const #f)] #:checked? [checked (const #f)] #:popup [popup (const #f)]
-                     #:mnemonic [mnemonic (const #f)]
-                     #:presents [presents values] #:text [text #f])
-  (item-source (as-items items) (const '()) label icon key (const #t) #f
-               enabled? detail sep? cells dimmed? checked presents text popup mnemonic))
-
-(define (tree-source roots children #:label [label ~a] #:icon [icon (const #f)] #:key [key values]
-                     #:leaf? [leaf? #f]
-                     #:enabled? [enabled? (const #t)] #:detail [detail (const #f)] #:separator? [sep? #f]
-                     #:cells [cells (const '())] #:dimmed? [dimmed? (const #f)] #:checked? [checked (const #f)] #:popup [popup (const #f)]
-                     #:mnemonic [mnemonic (const #f)]
-                     #:presents [presents values] #:text [text #f])
-  (item-source (as-items roots) children label icon key
-               leaf? #t enabled? detail sep? cells dimmed? checked presents text popup mnemonic))
 
 ;; A list is copied into a vector once, so reading by position is fast; anything else is read where it is.
 (define (as-items xs) (if (list? xs) (list->vector xs) xs))
 
-(define (source-enabled? s it) (and ((item-source-enabled? s) it) (not (source-separator? s it))))
-(define (source-detail s it) ((item-source-detail s) it))
-(define (source-cells s it) ((item-source-cells s) it))
-(define (source-dimmed? s it) (and ((item-source-dimmed? s) it) #t))
-(define (source-checked s it) ((item-source-checked s) it))
-(define (source-popup s it) ((item-source-popup s) it))
-(define (source-mnemonic s it) ((item-source-mnemonic s) it))
-(define (source-presents s it) ((item-source-presents s) it))
-(define (source-text s it) ((or (item-source-text s) (item-source-label s)) it))
-(define (source-separator? s it) (let ([f (item-source-separator? s)]) (and f (f it) #t)))
 (define (source-has-separators? s) (and (item-source-separator? s) #t))
+
+(define (source-copy-cells s it cells?)
+  (cons (source-text s it) (if (and cells? (not (item-source-text s))) (source-cells s it) '())))
 
 (define (source-tree? s) (item-source-tree? s))
 (define (source-roots s) (items->list (item-source-roots s)))
-(define (source-label s it) ((item-source-label s) it))
-(define (source-icon s it) ((item-source-icon s) it))
-(define (source-key s it) ((item-source-key s) it))
 (define (source-children s it) (items->list ((item-source-children s) it)))
 (define (source-has-children? s it)
   (define leaf? (item-source-leaf? s))
@@ -142,6 +133,10 @@
 (define (rows-ref rs i) ((rows-at rs) i))
 (define (rows-parent-index rs i) ((rows-parent-of rs) i))
 (define (rows-index rs key)
+  (or (and (not (rows-codes rs))        ; the row looked for after a search is most often the first
+           (for/first ([i (in-range (min 16 (rows-count rs)))] #:when (equal? key (source-row-key (rows-ref rs i)))) i))
+      (index-by-code rs key)))
+(define (index-by-code rs key)
   (define codes (or (rows-codes rs) (let ([made (key-codes rs)]) (set-rows-codes! rs made) made)))
   (define code (equal-hash-code key))
   (for/first ([i (in-range (sub1 (fxvector-length codes)) -1 -1)]

@@ -13,6 +13,8 @@
 ;;              #:row-height 24, 'content or (lambda (row) ...)   #:on-row-resize (lambda (row height) ...)
 ;;              #:on-scroll (lambda (range) ...)          after other cells came into view: the grid-range of those that show below
 ;;                                                        the frozen rows, in part too; #f when there are none
+;;              #:copy #t, #f or (lambda (range) ...)     what Copy copies (copy-rows.rkt): the cells selected, a tab between two and
+;;                                                        a line for each row; the procedure's string or clip; #f: the application's
 ;;              #:on-draft (lambda (text-or-#f) ...)      the cell editor's text as it changes
 ;;              #:on-key (lambda (key-event) ...)         a key the grid does not use; #t if it was used
 ;;              #:drag-cells (lambda (what range) ...)    what the selection drags; #:drop-cells a grid-drop (below)
@@ -34,6 +36,7 @@
 ;;   Mod-arrows (Shift)          to the edge of the data, as spreadsheets do (and extend)
 ;;   Home, End, Mod-Home, Mod-End  the row's first and last cell; the table's first and last
 ;;   Page Up, Page Down          a screen of rows;  Tab, Shift-Tab: the next and previous cell
+;;   Mod-C                       copy the selected cells, when there is a selection
 ;;   Mod-A                       every cell;  Delete, Backspace: on-clear with the selection
 ;;   Return                      edit the active cell, keeping its text
 ;;   typing                      edit the active cell, replacing its text (an input method's too)
@@ -77,7 +80,8 @@
          (only-in "grid/selection.rkt" grid-view-selection grid-view-selected-range current grid-view-active-cell grid-view-select!)
          (only-in "grid/editing.rkt" edit grid-view-editing? grid-view-draft grid-view-begin-edit! grid-view-set-draft! grid-view-cancel-edit! grid-view-commit!)
          (only-in "grid/editor.rkt" line-of) (only-in "grid/drag.rkt" grid-place/c grid-drop grid-drop? make-grid-drop drag-cells drop-of)
-         (only-in "grid/pointer.rkt" on-event cursor-at) (only-in "grid/paint.rkt" paint-view) (only-in "grid/semantics.rkt" a11y-rows))
+         (only-in "grid/pointer.rkt" on-event cursor-at) (only-in "grid/paint.rkt" paint-view) (only-in "grid/semantics.rkt" a11y-rows)
+         (only-in "grid/copy.rkt" texts-of can-copy?) (only-in "copy-rows.rkt" copy/c))
 
 (provide grid-view grid-view-type grid-view-style-names grid-place/c
          (contract-out
@@ -112,7 +116,7 @@
   #:style-names (#:parts (gridline heading heading-selected header row-header section selected active editor editor-selection scroll-bar))
   #:keeps '(kept)
   #:properties (append look-properties
-                  (properties [source (vector-grid-source '()) measure paint accessibility #:contract grid-source?]
+                  (properties [source (vector-grid-source '()) #:undescribed measure paint accessibility #:contract grid-source?]
                               [selection #f paint accessibility #:contract (or/c #f grid-selection?)]
                               [frozen-rows 0 paint accessibility #:contract exact-nonnegative-integer?]
                               [headings? #t measure paint accessibility #:contract boolean?]
@@ -122,14 +126,16 @@
                               [column-widths (hash) measure paint accessibility
                                              #:contract (and/c immutable? (hash/c exact-nonnegative-integer? (>/c 0) #:flat? #t))]
                               [empty #f paint #:contract (or/c #f string?)]
-                              [on-select #f #:contract (or/c #f (takes/c (-> grid-selection? any)))]
-                              [on-edit #f #:contract (or/c #f (takes/c (-> cell-edit? any)))]
+                              [on-select #f #:event ((lambda (el s) (list (grid-selection-row s) (grid-selection-column s) (grid-selection-end-row s) (grid-selection-end-column s))) selection)
+                                         #:contract (or/c #f (takes/c (-> grid-selection? any)))]
+                              [on-edit #f #:event #t #:contract (or/c #f (takes/c (-> cell-edit? any)))]
                               [on-clear #f #:contract (or/c #f (takes/c (-> grid-range? any)))]
-                              [on-column-resize #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? (>/c 0) any)))]
+                              [on-column-resize #f #:event ((lambda (el column width) (cons column width)) column-widths) #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? (>/c 0) any)))]
                               [on-column-move #f #:contract (or/c #f (takes/c (-> index/c index/c index/c any/c)))]
                               [column-menu #f accessibility #:contract (or/c #f (takes/c (-> index/c (or/c #f list? element?))))]
                               [on-row-add #f measure paint accessibility #:contract (or/c #f (takes/c (-> index/c string? any)))]
                               [on-scroll #f #:contract (or/c #f (takes/c (-> (or/c #f grid-range?) any)))]
+                              [copy #t #:undescribed #:contract copy/c]
                               [on-draft #f #:contract (or/c #f (takes/c (-> (or/c #f string?) any)))]
                               [on-key #f #:contract (or/c #f (takes/c (-> key-event? any/c)))]
                               [drag-cells #f #:contract (or/c #f (takes/c (-> (or/c 'cells 'rows 'columns) grid-range? (or/c #f drag?))))]
@@ -146,7 +152,7 @@
   #:edits (lambda (el)
             (cond [(not (element-enabled? el)) (hasheq)]
                   [(grid-view-editing? el) (field-edits (draft-field (edit el)))]
-                  [(current el) (hasheq 'select-all #t)]
+                  [(current el) (if (property el 'copy) (hasheq 'select-all #t 'copy (can-copy? el)) (hasheq 'select-all #t))]
                   [else (hasheq)]))
   #:focusable? #t
   #:repaint-boundary? #t   ; the first and last rows and columns may show in part
@@ -158,6 +164,7 @@
                            #:actions (hasheq 'select (lambda (key) (grid-view-select! el key)))
                            #:extras (list (cons 'row-count (nrows el)) (cons 'column-count (ncols el)))))
   #:rows a11y-rows
+  #:row-texts texts-of
   #:active-row (lambda (el)
                  (define s (grid-view-selection el))
                  (and s (list 'cell (grid-selection-row s) (grid-selection-column s)))))

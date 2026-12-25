@@ -106,21 +106,22 @@
 (define-element button
   #:style-names (#:states (checked))
   #:properties (append look-properties
-                  (properties [action #f #:contract (or/c #f (takes/c (-> any)))]
+                  (properties [action #f #:event (lambda (el) #f) #:contract (or/c #f (takes/c (-> any)))]
                          [toggle? #f accessibility #:contract boolean?]
                          [checked? #f style paint accessibility #:contract boolean?]
-                         [on-change #f #:contract (or/c #f (takes/c (-> boolean? any)))]
+                         [on-change #f #:event ((lambda (el on?) on?) checked?) #:contract (or/c #f (takes/c (-> boolean? any)))]
                          [focus-on-press? #t #:contract boolean?]
                          ;; #f: it never takes the focus, for a button whose work the keys do elsewhere
                          [tab-stop? #t #:contract boolean?]
-                         [center? #t measure #:contract boolean?]
+                         [center? #t measure #:undescribed #:contract boolean?]
                          ;; for assistive technology: a value (a chooser's choice), whether it is
-                         ;; expanded ('n/a when it opens nothing), and actions beyond its press
-                         [value #f accessibility #:contract (or/c #f string?)]
-                         [expanded? 'n/a accessibility #:contract (or/c 'n/a boolean?)]
+                         ;; expanded ('n/a when it opens nothing), and actions beyond its press: how a control made of a button
+                         ;; describes itself, so in no description
+                         [value #f accessibility #:undescribed #:contract (or/c #f string?)]
+                         [expanded? 'n/a accessibility #:undescribed #:contract (or/c 'n/a boolean?)]
                          ;; pressing it opens a menu; expanded? then says whether that menu is open
                          [has-popup? #f accessibility #:contract boolean?]
-                         [actions (hasheq) accessibility #:contract (hash/c symbol? (procedure-arity-includes/c 1) #:flat? #t)]))
+                         [actions (hasheq) accessibility #:undescribed #:contract (hash/c symbol? (procedure-arity-includes/c 1) #:flat? #t)]))
   #:intrinsic intrinsic
   #:layout layout
   #:paint paint

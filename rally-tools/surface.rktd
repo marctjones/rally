@@ -484,6 +484,10 @@
   ("rally/private/paint-kit/base.rkt"
    ((rally/element settled)
     control-procedure define-control draw-box! draw-focus-ring! draw-part! draw-text-in! element-look focused? look-properties look-ref ring-overflow))
+  ("rally/private/runtime/root-text.rkt"   ; a window as one text (#446): new
+   ((rally/element rally/test may-change)
+    root->text root-text root-text-at root-text-cut? root-text-places root-text-range root-text-string root-text? text-place text-place-control
+    text-place-from text-place-key text-place-name text-place-node text-place-role text-place-states text-place-to text-place?))
   ("rally/private/runtime/behavior.rkt"
    ((rally/element settled)
     hold-behavior press-behavior roving-behavior roving-step type-ahead-behavior zoom-behavior))
@@ -541,6 +545,9 @@
     element-owner)
    ((rally/element may-change)     ; which control an element is (#462): new
     element-control))
+  ("rally/private/tree/row-texts.rkt"   ; the texts of rows, those out of view too (#466): new
+   ((rally/element may-change)
+    element-row-texts row-texts row-texts->string row-texts-cells row-texts-count row-texts-key row-texts-line row-texts?))
   ("rally/private/tree/global-keys.rkt"   ; shortcuts that reach the program from others (#361): new
    ((rally may-change)
     remove-global-key! set-global-key!)

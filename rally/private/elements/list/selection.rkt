@@ -1,12 +1,10 @@
 #lang racket/base
 ;; The current row, the rows chosen (rally #218) and the branches that are open: what a press or a key changes of them.
-(require racket/contract/base racket/set  "../../tree/element.rkt" "../../mechanisms/item-source.rkt"
-         "state.rkt" "kind.rkt" "rows.rkt" "scroll.rkt")
-(provide keys/c selected-index selected-row? choose-only! choose-toggle! choose-all! select-index! list-view-select! list-view-expand!
+(require racket/set racket/string "../../tree/element.rkt" "../../mechanisms/item-source.rkt" "../../mechanisms/row-selection.rkt"
+         "../../tree/row-texts.rkt" "../copy-rows.rkt" "state.rkt" "kind.rkt" "rows.rkt" "scroll.rkt")
+(provide selected-index selected-row? choose-only! choose-toggle! choose-all! row-line texts-of can-copy? copy! select-index! list-view-select! list-view-expand!
   activate! toggle!)
 
-;; an immutable set that compares with equal?: checked without a walk of its members, which may be every row
-(define keys/c (flat-named-contract 'immutable-set-of-keys (lambda (v) (and (set? v) (set-equal? v) (not (set-mutable? v)) (not (set-weak? v))))))
 ;; The selected row's index. It is remembered with its key (#f: no row has the key) and checked against the
 ;; row now there, so a change of the data that moved it (changed!) costs nothing, and only a key that is new
 ;; is looked up.
@@ -28,62 +26,43 @@
     (set-uncontrolled! el 'selected-keys keys)
     (invalidate! el (shown-changed el))
     (run-callback! el 'on-select-keys keys)))
-(define (can-choose? el i) (and (enabled-row? el i) (not (sep? el i))))
-;; The row is the current one and the only one chosen, and the anchor of a range to come.
-(define (choose-only! el i)
-  (when (can-choose? el i)
-    (keep-anchor! el (key-at el i))
-    (set-keys! el (set (key-at el i)))))
+;; What is chosen, as the value that row-selection.rkt works on; the element's properties and state keep its parts.
+(define (chosen el)
+  (row-selection (property el 'selected) (property el 'selected-keys) (kept-anchor (kept-of el)) (list-state-chosen-range (state el))))
+(define (take-chosen! el s)
+  (keep-anchor! el (row-selection-anchor s))
+  (set-list-state-chosen-range! (state el) (row-selection-range s))
+  (set-keys! el (row-selection-keys s)))
+(define (choose! el i how)
+  (take-chosen! el (selection-go (chosen el) (src el) (list-view-rows el) i how #:current-index (and (eq? how 'to) (selected-index el)))))
+;; The row is the only one chosen, and the anchor of a range to come.
+(define (choose-only! el i) (choose! el i 'only))
 ;; The row joins the chosen or leaves them, and is the anchor.
-(define (choose-toggle! el i)
-  (when (can-choose? el i)
-    (define key (key-at el i)) (define keys (property el 'selected-keys))
-    (keep-anchor! el key)
-    (set-keys! el (if (set-member? keys key) (set-remove keys key) (set-add keys key)))))
-;; The rows from one to another, both among them, are the chosen. The state's chosen-range remembers which
-;; rows, by their places, the last such set was made of. While those rows and that set are still the list's, the next
-;; set is made from it by the rows that join and leave, so that Shift with an arrow costs one row however many are
-;; chosen (rally #328).
-(define (choose-between! el one other)
-  (define lo (min one other)) (define hi (add1 (max one other)))
-  (define rs (list-view-rows el)) (define s (src el))
-  (define (add keys from to)
-    (for*/fold ([keys keys]) ([j (in-range from to)] [r (in-value (rows-ref rs j))] [it (in-value (source-row-item r))]
-                              #:when (and (source-enabled? s it) (not (source-separator? s it))))
-      (set-add keys (source-row-key r))))
-  (define (take-away keys from to) (for/fold ([keys keys]) ([j (in-range from to)]) (set-remove keys (source-row-key (rows-ref rs j)))))
-  (define was (list-state-chosen-range (state el)))
-  (define keys
-    (cond
-      [(and was (eq? (chosen-range-rows was) rs) (eq? (chosen-range-keys was) (property el 'selected-keys))
-            (< lo (chosen-range-hi was)) (< (chosen-range-lo was) hi))      ; they share a row
-       (define lo0 (chosen-range-lo was)) (define hi0 (chosen-range-hi was))
-       (add (add (take-away (take-away (chosen-range-keys was) lo0 lo) hi hi0) lo lo0) hi0 hi)]
-      [else (add (set) lo hi)]))
-  (set-list-state-chosen-range! (state el) (chosen-range rs keys lo hi))
-  (set-keys! el keys))
-(struct chosen-range (rows keys lo hi))   ; from lo up to but not hi
-;; Chooses the rows from the anchor to row i.
-;; (With no anchor yet, or one whose row has gone, the range is from the current row.)
-(define (choose-to! el i)
-  (define anchor (or (let ([k (kept-anchor (kept-of el))]) (and k (rows-index (list-view-rows el) k)))
-                     (let ([sel (selected-index el)])
-                       (when sel (keep-anchor! el (key-at el sel)))
-                       sel)))
-  (cond
-    [(not anchor) (choose-only! el i)]
-    [else
-     (choose-between! el anchor i)]))
-(define (choose-all! el)
-  (define n (n-rows el))
-  (if (zero? n) (set-keys! el (set)) (choose-between! el 0 (sub1 n))))
+(define (choose-toggle! el i) (choose! el i 'toggle))
+(define (choose-all! el) (take-chosen! el (selection-all (chosen el) (src el) (list-view-rows el))))
+;; Where the chosen rows are, in their order: the current row in a list where one is chosen.
+(define (chosen-indices el) (selection-indices (chosen el) (list-view-rows el) (many? el)))
 
-(define (select-index! el i #:choose [choose 'only])
-  (when (many? el)
-    (define n (n-rows el))
-    (when (positive? n)
-      (define i* (max 0 (min (sub1 n) i)))
-      (case choose [(only) (choose-only! el i*)] [(toggle) (choose-toggle! el i*)] [(to) (choose-to! el i*)] [else (void)])))
+;; ---- the rows as text, those out of view too (tree/row-texts.rkt; rally #409, #466) ---------------------------------
+(define (item-at el i) (source-row-item (rows-ref (list-view-rows el) i)))
+(define (row-cells el item) (source-copy-cells (src el) item (and (columns el) #t)))
+(define (row-line el item) (string-join (row-cells el item) "\t"))
+(define (texts-of el which)
+  (define at
+    (case which
+      [(chosen) (list->vector (chosen-indices el))]
+      [else (and (source-has-separators? (src el)) (for/vector ([i (in-range (n-rows el))] #:unless (sep? el i)) i))]))
+  (define (index i) (if at (vector-ref at i) i))
+  (row-texts (if at (vector-length at) (n-rows el)) (lambda (i) (key-at el (index i))) (lambda (i) (row-cells el (item-at el (index i))))))
+;; A menu, a strip of tabs and a choice's list have nothing to copy.
+(define (can-copy? el)
+  (and (property el 'copy) (not (measured? el)) (if (many? el) (not (set-empty? (property el 'selected-keys))) (selected-index el)) #t))
+(define (copy! el)
+  (and (can-copy? el) (copy-chosen! el (lambda () (for/list ([i (in-list (chosen-indices el))]) (item-at el i))))))
+
+(define (select-index! el i #:choose [how 'only])
+  (define n (n-rows el))
+  (when (and (many? el) (positive? n)) (choose! el (max 0 (min (sub1 n) i)) how))
   (make-current! el i))
 (define (make-current! el i)
   (define n (n-rows el))
