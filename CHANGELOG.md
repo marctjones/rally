@@ -5,7 +5,11 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-On `develop`, for the next version. Code moved inside Rally, so that it can be changed more safely. A program written for 0.14 has to change nothing, and
+On `develop`, for the next version.
+
+## 0.15, beta (24 December 2026)
+
+Code moved inside Rally, so that it can be changed more safely. A program written for 0.14 has to change nothing, and
 no public name or path is another.
 
 - The root, the native driver, the list and the grid, each one long file until now, are folders of modules with one task each (#456, #458, #459).
@@ -16,6 +20,10 @@ no public name or path is another.
 - For those who work on Rally: `racket rally-tools/behaviour.rkt OTHER-CHECKOUT` runs the same input on every page of the gallery in two
   checkouts, and says where they first differ in what is painted, in the accessibility tree, the focus, the events or the frames (#454). The list, the
   tree, the grid and the text view pass one set of checks (#459), and 38 tests cover code that no test ran (#496, #497).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.15"`. To go to it from 0.14:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.15"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.12.
 
 ## 0.14, beta (24 December 2026)
 

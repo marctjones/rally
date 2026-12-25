@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes after 0.14, in order; 0.15 is next. Marc Jones chooses what each release holds; this order is of 24 December 2026,
+What comes after 0.15, in order; 0.16 is next. Marc Jones chooses what each release holds; this order is of 24 December 2026,
 after a review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -19,7 +19,6 @@ The numbers only go on with the count.
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.15](https://github.com/marctjones/rally/milestone/44) | Code moved inside, with no change in behaviour | Nothing |
 | [0.16](https://github.com/marctjones/rally/milestone/40) | Views from code a program did not write | The invoker, `element-owner` |
 | [0.17](https://github.com/marctjones/rally/milestone/35) | An accessibility tree and a door that are cheap to read | About 20 names of the developer tools move |
 | [0.18](https://github.com/marctjones/rally/milestone/45) | A prompt inside a running program, and Claude's tools | To be seen in the design |
@@ -42,7 +41,7 @@ Long keyed lists change fast, a program starts sooner, and a window at rest take
 
 Rally is one package of real collections, with what is not public in `rally/private/`.
 
-## 0.15: code moved inside
+## 0.15: code moved inside (released)
 
 No change in behaviour, shown by a comparison of old and new code (#454):
 
