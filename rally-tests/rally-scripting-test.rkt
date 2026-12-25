@@ -9,6 +9,8 @@
 ;; ---- the language ---------------------------------------------------------------------------------
 
 (struct secret (inside))
+(struct account (name password) #:transparent)
+(struct card (number) #:transparent #:property prop:custom-write (lambda (c out mode) (write-string "#<card ending in 4>" out)))
 (define given '())
 (define (commands-of . ps) (for/list ([p (in-list ps)]) (command (first p) (second p) '("x") "helps")))
 (define (fresh) (make-world (commands-of (list 'take-it (lambda (v) (set! given (cons v given)) v)) (list 'secret (lambda ([_ #f]) (secret 5)))
@@ -17,6 +19,7 @@
   (values v (get-output-string out)))
 (define (shown s [w (fresh)]) (define-values (v out) (run w s)) (string-append out (value->text v)))
 (define-syntax-rule (check-script [s expected] ...) (begin (check-equal? (shown s) expected s) ...))
+(define-syntax-rule (check-script* w [s expected] ...) (begin (check-equal? (shown s w) expected s) ...))
 (define-syntax-rule (check-fails [s rx] ...) (begin (check-exn (lambda (e) (and (exn:fail:script? e) (regexp-match? rx (exn-message e)))) (lambda () (shown s)) s) ...))
 
 (test-case "the language does what it says"
@@ -45,6 +48,14 @@
   (define (unfinished? s) (with-handlers ([exn:fail:script? exn:fail:script-unfinished?]) (read-script s) #f))
   (check-true (andmap unfinished? '("(a" "\"a" "'" "(a \"b)" "[" "(a ; )")))
   (check-false (ormap unfinished? '("" "a" "(a)" ")" "(a]" "; ("))))
+
+(test-case "what is in a thing is not in its text (#525)"
+  (define w (make-world (for/list ([v (list (account "marc" "hunter2") (hash 'password "hunter2") (vector "hunter2") (box "hunter2") (cons "a" "hunter2") #"hunter2" (card "hunter2"))]
+                                   [name '(account table row boxed pair raw card)])
+                          (command name (lambda () v) '() ""))))
+  (check-script* w ["(account)" "#<account>"] ["(text (account))" "\"#<account>\""] ["(table)" "#<thing>"] ["(text (table) (row) (boxed) (pair) (raw))" "\"#<thing>#<thing>#<thing>#<thing>#<thing>\""]
+                 ["(list (account) 1)" "(#<account> 1)"] ["(card)" "#<card ending in 4>"])
+  (check-exn (lambda (e) (not (regexp-match? #rx"hunter2" (exn-message e)))) (lambda () (shown "(+ 1 (account))" w))))
 
 (test-case "nothing of Racket is within reach"
   (for ([name '(eval read load require dynamic-require open-input-file call-with-output-file system process subprocess getenv exit current-namespace
@@ -164,6 +175,43 @@
   (run! "(let loop () (display \"again and again \") (loop))")
   (await #rx"prints too much")
   (run! "(+ 1 1)") (await #px"(?m:^2$)"))
+
+(test-case "a pasted script that Up brings back asks again, and one that was typed does not (#525)"
+  (define script "(new-note \"p\")\n(new-note \"q\")")
+  (define (enter!) (press! window 'enter))
+  (define (count) (length (signal-peek notes)))
+  (define (clean!) (transcript-clear! said) (press! (console-of) 'end))
+  (define n (count))
+  (define (refused-again! what)
+    (answering 1) (enter!) (await #rx"It was not run")
+    (check-equal? asked '("Run what you pasted?") what)
+    (check-equal? (count) n what))
+  (clean!) (set-clipboard-text! script) (press! (console-of) '(meta #\v)) (refused-again! "pasted")
+  (clean!) (press! (console-of) 'up) (refused-again! "refused, then Up")
+  ;; allowed once is not allowed for good
+  (clean!) (press! (console-of) 'up) (answering 0) (enter!)
+  (wait-until window (lambda () (= (count) (+ n 2)))) (await #rx"")
+  (set! n (count))
+  (clean!) (press! (console-of) 'up) (refused-again! "allowed, then Up")
+  ;; past it to a short entry and back
+  (clean!) (answering) (type! (console-of) "(+ 20 3)\n") (await #px"(?m:^23$)")
+  (clean!) (press! (console-of) 'up) (press! (console-of) 'up) (refused-again! "two entries back")
+  ;; what was being typed comes back as what it was
+  (clean!) (set-clipboard-text! script) (press! (console-of) '(meta #\v)) (transcript-enter! said "1") (await #px"(?m:^1$)") (refused-again! "a paste that waited while the program entered something")
+  ;; typed by hand, on two lines
+  (clean!) (answering) (type! (console-of) "(+ 40\n2)\n") (await #px"(?m:^42$)")
+  (clean!) (press! (console-of) 'up) (enter!) (await #px"(?m:^42$)")
+  (check-equal? asked '()))
+
+(test-case "text that shows only a part of itself is asked about, whatever parts it"
+  (define n (length (signal-peek notes)))
+  (for ([gap (list "\u2028" "\u2029" "\v" "\f" "\u85" (make-string 180 #\space) (make-string 40 #\u3000) (make-string 20 #\tab))])
+    (transcript-clear! said)
+    (set-clipboard-text! (string-append "(new-note \"p\")" gap "(new-note \"q\")"))
+    (press! (console-of) '(meta #\v))
+    (answering 1) (press! window 'enter) (await #rx"It was not run")
+    (check-equal? asked '("Run what you pasted?") (format "~s" gap)))
+  (check-equal? (length (signal-peek notes)) n))
 
 (test-case "text of several lines that was pasted is run when the person says so"
   (define (paste-and-enter! s)
