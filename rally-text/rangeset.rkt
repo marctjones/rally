@@ -11,7 +11,7 @@
 (require "changes.rkt")
 (provide (struct-out ent) rangeset? empty-rangeset rangeset-insert rangeset-insert* rangeset->list
          rangeset-count rangeset-overlapping rangeset-map rangeset-filter rangeset-max-depth
-         list->rangeset sorted-list->rangeset rangeset-remove-starting rangeset-at)
+         list->rangeset sorted-list->rangeset rangeset-remove-starting rangeset-at rangeset-differences)
 
 (struct ent (from to value) #:transparent)
 ;; ent is in this node's frame: its real positions add this node's delta and every ancestor's.
@@ -193,6 +193,43 @@
        (if (<= (ent-from e) pos)
            (walk (rnode-right t) d* (if (< pos (ent-to e)) e hit) next)
            (walk (rnode-left t) d* hit (ent-from e)))])))
+
+;; Where a and b say different things: a list of (cons from to), in order of their starts. key gives of a range's value what counts,
+;; compared with equal?, or #f for a range that does not count. Sets made from one another by edits share most of their trees, and
+;; what both have at the same places is passed over unread, so it costs O((k + 1) log n) for k ranges that differ; two sets made
+;; apart are read whole. Of one that only got longer or shorter, the stretch that came or went is told, not all of it.
+(define (rangeset-differences a b key)
+  ;; what is still to compare of each, in order: ranges, and subtrees as (cons node shift)
+  (define (opened l)
+    (define n (caar l))
+    (define d (+ (cdar l) (rnode-delta n)))
+    (define (part n) (if n (list (cons n d)) '()))
+    (append (part (rnode-left n)) (list (shift-ent (rnode-ent n) d)) (part (rnode-right n)) (cdr l)))
+  (define (whole s) (if (rangeset-root s) (list (cons (rangeset-root s) 0)) '()))
+  (define (alike? x y)
+    (define m (car x)) (define n (car y))
+    (and (eqv? (+ (cdr x) (rnode-delta m)) (+ (cdr y) (rnode-delta n)))
+         (or (eq? m n) (and (eq? (rnode-ent m) (rnode-ent n)) (eq? (rnode-left m) (rnode-left n)) (eq? (rnode-right m) (rnode-right n))))))
+  (define (place e) (cons (ent-from e) (ent-to e)))
+  (define (between p q) (if (= p q) '() (list (cons (min p q) (max p q)))))
+  (let loop ([as (whole a)] [bs (whole b)] [out '()])
+    (define x (and (pair? as) (car as))) (define y (and (pair? bs) (car bs)))
+    (define kx (and (ent? x) (key (ent-value x)))) (define ky (and (ent? y) (key (ent-value y))))
+    (cond
+      [(and (pair? x) (pair? y))
+       (define hx (h (car x))) (define hy (h (car y)))
+       (cond [(alike? x y) (loop (cdr as) (cdr bs) out)]
+             ;; the taller one is opened first, since the other may be a part of it
+             [else (loop (if (>= hx hy) (opened as) as) (if (>= hy hx) (opened bs) bs) out)])]
+      [(pair? x) (loop (opened as) bs out)]
+      [(pair? y) (loop as (opened bs) out)]
+      [(and x (not kx)) (loop (cdr as) bs out)]
+      [(and y (not ky)) (loop as (cdr bs) out)]
+      [(not (or x y)) (reverse out)]
+      [(and x y (equal? kx ky) (<= (ent-from x) (ent-to y)) (<= (ent-from y) (ent-to x)))
+       (loop (cdr as) (cdr bs) (append (between (ent-to x) (ent-to y)) (between (ent-from x) (ent-from y)) out))]
+      [(or (not y) (and x (<= (ent-from x) (ent-from y)))) (loop (cdr as) bs (cons (place x) out))]
+      [else (loop as (cdr bs) (cons (place y) out))])))
 
 ;; Every broken invariant, as strings; '() when the tree is sound (for tests).
 (provide rangeset-invariant-errors)

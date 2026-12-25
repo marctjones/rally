@@ -99,6 +99,21 @@
   [flow-style-ink (-> text-flow? (or/c #f symbol? text-style?) color/c)]
   [flow-color (-> text-flow? (or/c symbol? color/c) color/c)]
   [draw-flow-row! (->* (gfx? text-flow? flow-line? real? real?) (#:under (-> any)) void?)]
+;; blocks, for what keeps their heights (flow-heights.rkt)
+  [struct flow-block ([start position/c] [end position/c] [rows exact-positive-integer?] [height (>=/c 0)] [joined? boolean?]
+                      [table (or/c #f (vectorof real?))] [sized (listof (cons/c inline-view? size?))])]
+  [flow-block-at (-> text-flow? position/c flow-block?)]
+  [flow-block-after (-> text-flow? flow-block? (or/c #f flow-block?))]
+  [flow-row-in-block (-> text-flow? flow-row? (values position/c (>=/c 0)))]
+  [flow-block-row (-> text-flow? position/c (>=/c 0) (values flow-row? (>=/c 0)))]
+  [flow-table-row-at (-> text-flow? position/c (values (or/c #f (vectorof real?)) boolean? boolean?))]
+  [flow-afresh (-> text-flow? text-flow?)]
+  [flow-measures-as? (-> text-flow? text-flow? boolean?)]
+  [flow-view-size (-> text-flow? inline-view? size?)]
+  [flow-guess (-> text-flow? position/c position/c (>=/c 0))]
+  [text-flow-theme (-> text-flow? theme?)]
+  [text-flow-sources (-> text-flow? (listof decoration-source/c))]
+  [text-flow-properties (-> text-flow? property-set?)]
   [draw-flow-text! (-> gfx? text-flow? string? (or/c #f symbol? text-style?) real? real? #:right? boolean? void?)]))
 
 (define piece-size 1000)
@@ -1044,6 +1059,84 @@
   (cond [(symbol? v) (and (hash-has-key? (theme-colors (text-flow-theme f)) v) (flow-color f v))]
         [(color/c v) (flow-color f v)]
         [else #f]))
+
+;; ---- blocks (#467) ----------------------------------------------------------------------------------
+;; A block is what is laid out at once and can be measured by itself: a piece of a line, or a table's row. Every row is in
+;; one. A line longer than a piece is several, joined.
+;;   (flow-block-at f pos)      the block that has pos; (flow-block-after f b), the one after it, or #f
+;;   (flow-row-in-block f r)    -> where r's block starts, and how far r is below its top
+;;   (flow-block-row f start y) -> the row y below the top of the block that starts there, and how far below the row's top
+;;   (flow-table-row-at f pos)  -> of the table's row at pos: where its columns are, whether a merged cell goes on in it from the row above, and
+;;                              whether one goes on below it; #f and no when pos is in no table that shows
+;;   (flow-afresh f)            the same flow with nothing laid out and a cache of its own: what is laid out by it goes with it
+;;   (flow-measures-as? f g)    whether a block that says the same is as high in both
+;;   (flow-guess f lines characters)   how high so much text would be, for text that was not laid out
+
+;; end: where the next block starts, or for the last one the place after the text's end, so that every place is in one. rows, height:
+;; of all of it. joined?: the next block goes on from it, and may change with it. table: of a table's row, where the columns are.
+;; sized: the elements in it, each with the size it was laid out with.
+(struct flow-block (start end rows height joined? table sized))
+
+(define (flow-block-at f pos) (row-block f (flow-row-at f (min pos (rope-length (text-flow-text f))))))
+(define (flow-block-after f b)
+  (and (<= (flow-block-end b) (rope-length (text-flow-text f))) (flow-block-at f (flow-block-end b))))
+(define (flow-block-start-of r) (if (table-row? r) (flow-row-start r) (block-start (flow-row-piece r))))
+(define (row-block f r)
+  (define p (flow-row-piece r))
+  (define after (or (block-next p) (add1 (rope-length (text-flow-text f)))))
+  (cond
+    [(table-row? r)
+     (define l (table-row-layout r)) (define i (flow-row-index r))
+     (define last? (= (add1 i) (vector-length (table-rows l))))
+     (flow-block (flow-row-start r) (if last? after (flow-row-start (vector-ref (table-rows l) (add1 i)))) 1 (row-height l i)
+                 (goes-on-below? l i) (table-layout-edges l)
+                 (for*/list ([cell (in-list (cells-in r))] #:when (= i (text-table-cell-row cell))
+                             [own (in-value (cell-layout-flow (lay-cell l cell)))]
+                             [(_start q) (in-hash (text-flow-pieces own))] #:when (piece? q)
+                             [sized (in-list (sized-in f q))])
+                   sized))]
+    [else
+     (flow-block (block-start p) after (vector-length (block-rows p)) (for/sum ([q (in-vector (block-rows p))]) (flow-row-height q))
+                 (and (block-joined? p) #t) #f (sized-in f p))]))
+(define (sized-in f p)
+  (for/list ([s (in-list (piece-spots p))] #:when (inline-view? (spot-content s))) (cons (spot-content s) (flow-view-size f (spot-content s)))))
+(define (flow-view-size f v) (let-values ([(w h) ((text-flow-view-size f) v)]) (size w h)))
+(define (goes-on-below? l i)
+  (define t (table-layout-table l))
+  (for/or ([c (in-range (text-table-column-count t))]) (> (cell-stop (text-table-cell-ref t i c)) (add1 i))))
+
+(define (flow-row-in-block f r)
+  (values (flow-block-start-of r)
+          (if (table-row? r) 0 (for/sum ([q (in-vector (block-rows (flow-row-piece r)) 0 (flow-row-index r))]) (flow-row-height q)))))
+(define (flow-block-row f start y)
+  (define r (flow-row-at f start))
+  (cond
+    [(table-row? r) (values r (min y (flow-row-height r)))]
+    [else
+     (define rows (block-rows (flow-row-piece r)))
+     (let loop ([i 0] [y y])
+       (define q (vector-ref rows i))
+       (cond [(and (>= y (flow-row-height q)) (< (add1 i) (vector-length rows))) (loop (add1 i) (- y (flow-row-height q)))]
+             [else (values q (min y (flow-row-height q)))]))]))
+(define (flow-table-row-at f pos)
+  (define l (table-over f pos))
+  (cond
+    [l
+     (define i (or (for/last ([r (in-vector (table-rows l))] [i (in-naturals)] #:when (<= (flow-row-start r) pos)) i) 0))
+     (values (table-layout-edges l) (and (> i 0) (goes-on-below? l (sub1 i))) (goes-on-below? l i))]
+    [else (values #f #f #f)]))
+
+(define (flow-afresh f)
+  (define own (make-flow-cache))
+  (set-flow-cache-reading! own (flow-cache-reading (text-flow-cache f)))   ; a table is not read again
+  (struct-copy text-flow f [cache own] [pieces (make-hasheqv)] [ranges (make-hash)] [line (box #f)] [tables (box '())]))
+(define (flow-measures-as? f g)
+  (and (eq? (text-flow-theme f) (text-flow-theme g)) (equal? (text-flow-font f) (text-flow-font g))
+       (equal? (text-flow-width f) (text-flow-width g)) (= (text-flow-spacing f) (text-flow-spacing g))))
+(define (flow-guess f lines characters)
+  (define line (layout-line-height (text-flow-base f)))
+  (define across (and (text-flow-width f) (/ (text-flow-width f) (max 1 (text-layout-width (lay-plain f "0" #f))))))
+  (* (ceiling (* line (text-flow-spacing f))) (+ lines (if across (/ characters (max 1 across)) 0))))
 
 ;; ---- drawing --------------------------------------------------------------------------------------
 

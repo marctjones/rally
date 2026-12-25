@@ -59,8 +59,14 @@
   [search-source (->* (text-search?) (#:style style/c #:priority real?) source/c)]
   [styled-text-source (-> property-set? source/c)]
   [paragraph-source (-> property-set? source/c)]
-  [decoration-source/c contract?]))
+  [decoration-source/c contract?]
+  [decoration-source-key (-> source/c any/c)]))
 (define decoration-source/c source/c)
+;; A source made here says what it goes by, so that a text's layout knows what it kept still holds when a program makes the same source again
+;; (flow-heights.rkt): (list* 'text style more ...) for one that goes by the text alone and gives that style, or #f for no style, and (cons 'properties set). For
+;; any other procedure decoration-source-key gives #f.
+(struct keyed-source (say key) #:property prop:procedure (struct-field-index say))
+(define (decoration-source-key s) (and (keyed-source? s) (keyed-source-key s)))
 
 (struct styled (style priority) #:transparent)
 (struct shown-as (content style) #:transparent)
@@ -92,14 +98,18 @@
                          #:indent-start [indent-start 0] #:indent-end [indent-end 0])
   (decoration-line pos (line-look prefix wrap-prefix gutter style align space-before space-after indent-start indent-end)))
 
-(define ((line-number-source #:column [column 'numbers] #:style [style 'line-number]) t from to)
-  (for/list ([line (in-list (rope-lines-in t from to))])
-    (line-decoration (vector-ref line 1) #:gutter (list (gutter-mark column (number->string (vector-ref line 0)) #:style style)))))
+(define (line-number-source #:column [column 'numbers] #:style [style 'line-number])
+  (keyed-source (lambda (t from to)
+                  (for/list ([line (in-list (rope-lines-in t from to))])
+                    (line-decoration (vector-ref line 1) #:gutter (list (gutter-mark column (number->string (vector-ref line 0)) #:style style)))))
+                '(text #f . #f)))
 
 ;; The matches that meet [from, to]. They are told apart from the start of the line, as search-matches does it from the
 ;; start of the text, unless that is further back than a view should read.
 (define far 10000)
-(define ((search-source s #:style [style 'match] #:priority [priority 1]) t from to)
+(define (search-source s #:style [style 'match] #:priority [priority 1])
+  (keyed-source (lambda (t from to) (matches-in s style priority t from to)) (list* 'text style s)))
+(define (matches-in s style priority t from to)
   (define n (string-length (text-search-query s)))
   (define line-start (rope-line->offset t (rope-offset->line t from)))
   (define line-end (rope-line-end t (rope-offset->line t to)))
@@ -109,7 +119,9 @@
     (style-range (car m) (cdr m) style #:priority priority)))
 
 ;; The names of styled text (rally #380) as styles, under what other decorations say.
-(define ((styled-text-source properties) t from to)
+(define (styled-text-source properties)
+  (keyed-source (lambda (t from to) (styles-in properties t from to)) (cons 'properties properties)))
+(define (styles-in properties _t from to)
   (for*/list ([r (in-list (property-set-in properties from to))]
               [style (in-value (and (styled-text-property? (caddr r) (cadddr r)) (property-style (caddr r) (cadddr r))))]
               #:when style)
@@ -134,7 +146,9 @@
 ;;                   bullet's place.
 (define list-step 24)
 (define list-hang 18)
-(define ((paragraph-source properties) t from to)
+(define (paragraph-source properties)
+  (keyed-source (lambda (t from to) (paragraph-looks properties t from to)) (cons 'properties properties)))
+(define (paragraph-looks properties t from to)
   (for*/list ([p (in-list (text-paragraphs (rich-text t properties) from to))]
               #:unless (memq (text-paragraph-ends p) '(row table))
               [said (in-value (text-paragraph-attributes p))]

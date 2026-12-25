@@ -17,7 +17,7 @@
 (require "rangeset.rkt" "changes.rkt")
 (provide property-set? empty-property-set property-set-put property-set-remove property-set-at
          property-set-in property-set->list property-set-map property-set-slice property-set-paste
-         property-set-count)
+         property-set-count property-set-differences)
 
 (struct property-set (rs) #:transparent)
 (define empty-property-set (property-set empty-rangeset))
@@ -83,6 +83,9 @@
   (for/list ([e (in-list (rangeset->list (property-set-rs ps)))])
     (list (ent-from e) (ent-to e) (car (ent-value e)) (cdr (ent-value e)))))
 (define (property-set-count ps) (rangeset-count (property-set-rs ps)))
+
+;; Where two sets say different things (rangeset-differences); key is given (cons key value).
+(define (property-set-differences a b key) (rangeset-differences (property-set-rs a) (property-set-rs b) key))
 
 (define (map-property e map-pos inside?)
   (define from (map-pos (ent-from e) 'after))

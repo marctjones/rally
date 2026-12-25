@@ -23,7 +23,7 @@
          decoration-set? empty-decoration-set decoration-set decoration-set-add decoration-set-map
          decoration-set->list decoration-set-count decorations-in decorations-on-line
          decoration-set-filter decoration-set-remove-starting decoration-set-invariant-errors
-         decoration-set-depth)
+         decoration-set-depth decoration-set-differences)
 
 (struct decoration (kind from to spec side) #:transparent)
 
@@ -93,6 +93,9 @@
              #:when (and (eq? (decoration-kind d) 'line)
                          (= (rope-offset->line t (decoration-from d)) line)))
     d))
+
+;; Where two sets say different things (rangeset-differences); key is given a decoration, whose places are not to be read.
+(define (decoration-set-differences a b key) (rangeset-differences (decoration-set-rs a) (decoration-set-rs b) key))
 
 (define (decoration-set-invariant-errors s) (rangeset-invariant-errors (decoration-set-rs s)))
 (define (decoration-set-depth s) (rangeset-max-depth (decoration-set-rs s)))

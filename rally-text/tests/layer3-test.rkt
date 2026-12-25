@@ -218,3 +218,32 @@
 
 (test-case "a widget's side is 'before or 'after (#161)"
   (check-exn #rx"decoration-widget: contract violation" (lambda () (decoration-widget 0 'w #:side 'left))))
+
+(test-case "where two sets differ is found without reading what they share"
+  (define (says rs p) (sort (for/list ([e (rangeset-overlapping rs p p)] #:when (or (< p (ent-to e)) (= p (ent-from e)))) (ent-value e)) <))
+  (define (told? spans p) (for/or ([s spans]) (<= (car s) p (cdr s))))
+  (run-property "rangeset-differences" #:runs 200
+    (lambda (rng run)
+      (define len 150)
+      (define (some n) (for/list ([_ (in-range n)]) (define-values (a b) (random-range rng len)) (ent a (min b (+ a 20)) (random 4 rng))))
+      (define a (list->rangeset (some (random 60 rng))))
+      ;; from a by edits, or made apart from what a has
+      (define taken (let-values ([(left _gone) (rangeset-remove-starting a (random 100 rng) (random 150 rng))]) left))
+      (define more (rangeset-insert* taken (some (random 3 rng))))
+      (define b (if (zero? (random 3 rng)) (list->rangeset (rangeset->list more)) more))
+      (define spans (rangeset-differences a b values))
+      (for ([p (in-range (add1 len))] #:unless (told? spans p)) (check-equal? (says a p) (says b p) (format "at ~a" p)))
+      (check-equal? (rangeset-differences a a values) '())
+      (check-equal? (rangeset-differences a (list->rangeset (rangeset->list a)) values) '() "made apart")
+      (check-equal? (rangeset-differences a b (lambda (v) #f)) '() "what does not count")))
+  (define asked 0)
+  (define (key v) (set! asked (add1 asked)) v)
+  (define many (sorted-list->rangeset (for/list ([i 20000]) (ent (* 3 i) (+ 2 (* 3 i)) i))))
+  (define (moved c) (rangeset-map many c (lambda (e to _inside) (ent (to (ent-from e) 'after) (to (ent-to e) 'before) (ent-value e)))))
+  (define c (changes-single 60000 30000 30000 "xy"))
+  (define-values (left _gone) (rangeset-remove-starting (moved c) 45000 45001))
+  (check-equal? (rangeset-differences (moved c) left key) '())
+  (define-values (without _one) (rangeset-remove-starting (moved c) 44999 45002))
+  (check-equal? (length (rangeset-differences (moved c) without key)) 1)
+  (check-true (< asked 400) (format "~a of 20,000 read" asked))
+  (check-equal? (rangeset-differences (list->rangeset (list (ent 5 90 'x))) (list->rangeset (list (ent 5 91 'x))) values) '((90 . 91)) "one that got longer"))

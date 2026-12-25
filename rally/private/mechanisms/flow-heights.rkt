@@ -1,0 +1,255 @@
+#lang racket/base
+;; How high a long text is, all of it, and where in it a height is (layer 2; docs/DESIGN.md section 11, C2, "Heights"; rally #467). A flow
+;; (text-flow.rkt) lays out the rows that it is asked for; this keeps how high each block came out, in an index
+;; (block-index.rkt), and goes from one flow to the next, the text after an edit for one, with all that the edit did not touch.
+;; What was never laid out has a height that is guessed, from the number of lines and characters.
+;;
+;;   (make-flow-heights f)            those of a flow of which nothing is known yet
+;;   (flow-heights-next h f [change]) those for f, the flow that comes after h's. change: what led from the one's text to the other's,
+;;                                    a change set, where that is known
+;;   (heights-total h)                how high all of it is
+;;   (heights-row-top h r)            how far below the text's top a row of the flow starts
+;;   (heights-row-at h y)             -> the row that far down, and how far below its top
+;;   (heights-note! h r)              a row that was laid out: its block is known now
+;;   (heights-measure! h enough?)     lays out what is not known yet, from the top, until enough? says yes; -> whether all is known
+;;   (heights-known? h)               whether all is
+;;
+;; What is known is what laying the whole text out afresh would give, with one exception. A source of decorations that is a procedure
+;; can't be asked what it says now of text far away. While a program gives the same procedure, or one that Rally made of the same values, its
+;; answers are taken to be the same for lines that did not change; and wherever rows are laid out, heights-note! puts right what is not
+;; so. Another procedure makes every height a guess, to be measured again.
+(require racket/contract/base racket/list "text-flow.rkt" "block-index.rkt" "layout.rkt" "../base/text-lib.rkt" "../tree/text-decoration.rkt"
+         "../drawing/text-style.rkt" "../drawing/theme.rkt")
+(provide
+ (contract-out
+  [flow-heights? (-> any/c boolean?)]
+  [flow-heights-flow (-> flow-heights? text-flow?)]
+  [make-flow-heights (-> text-flow? flow-heights?)]
+  [flow-heights-next (->* (flow-heights? text-flow?) (changes?) flow-heights?)]
+  [heights-total (-> flow-heights? (>=/c 0))]
+  [heights-row-top (-> flow-heights? flow-row? (>=/c 0))]
+  [heights-row-at (-> flow-heights? real? (values flow-row? (>=/c 0)))]
+  [heights-note! (-> flow-heights? flow-row? any)]
+  [heights-measure! (-> flow-heights? (-> any/c) boolean?)]
+  [heights-known? (-> flow-heights? boolean?)]
+  ;; for tests
+  [flow-heights-index (-> flow-heights? any/c)]
+  [flow-heights-age (-> flow-heights? exact-nonnegative-integer?)]))
+
+;; index: replaced as more becomes known. age: of the blocks that hold for this flow. changed: places in what the last edits
+;; changed, which is laid out when a height is next asked for.
+(struct flow-heights (flow [index #:mutable] age [changed #:mutable]))
+(define (text-of h) (text-flow-text (flow-heights-flow h)))
+;; The text's end counts as a character, so that the last block has one when its line is empty.
+(define (places-in f) (add1 (rope-length (text-flow-text f))))
+(define (make-flow-heights f) (flow-heights f (index-of-gap (places-in f)) 0 '()))
+
+;; ---- measuring --------------------------------------------------------------------------------------
+
+;; How many lines start before a place; one more than there are breaks for the place after the text.
+(define (lines-before t pos) (if (> pos (rope-length t)) (rope-line-count t) (sub1 (rope-offset->line t pos))))
+(define (measure b t age)
+  (measured (- (flow-block-end b) (flow-block-start b)) (- (lines-before t (flow-block-end b)) (lines-before t (flow-block-start b)))
+            (flow-block-rows b) (inexact->exact (flow-block-height b)) (flow-block-joined? b) (flow-block-table b) (flow-block-sized b) age))
+;; The block that starts at pos, when it is known.
+(define (known-at h pos)
+  (define-values (p before) (index-at (flow-heights-index h) pos))
+  (and (measured? p) (= (sums-chars before) pos) (= (measured-age p) (flow-heights-age h)) p))
+
+;; Lays out from the block that has pos on by f, the flow of h or one like it, until what follows is known, or enough? says yes after a block.
+(define (measure-on! h f pos enough?)
+  (define t (text-of h))
+  (define first-block (flow-block-at f pos))
+  (let loop ([b first-block] [out '()])
+    (define all (cons (measure b t (flow-heights-age h)) out))
+    (define end (flow-block-end b))
+    (if (or (enough?) (>= end (places-in f)) (known-at h end))
+        (set-flow-heights-index! h (index-splice (flow-heights-index h) (flow-block-start first-block) end (reverse all)))
+        (loop (flow-block-after f b) all))))
+
+(define (heights-note! h r)
+  (define f (flow-heights-flow h))
+  (define-values (start _y) (flow-row-in-block f r))
+  (define b (flow-block-at f start))
+  (define m (measure b (text-of h) (flow-heights-age h)))
+  (define-values (p before) (index-at (flow-heights-index h) start))
+  (unless (and (measured? p) (= (sums-chars before) start) (= (measured-age p) (measured-age m)) (= (measured-chars p) (measured-chars m))
+               (= (measured-height p) (measured-height m)) (= (measured-rows p) (measured-rows m)))
+    (set-flow-heights-index! h (index-splice (flow-heights-index h) start (flow-block-end b) (list m)))))
+
+(define (heights-known? h) (not (index-first-unsure (flow-heights-index h) 0 (flow-heights-age h))))
+(define (heights-measure! h enough?)
+  ;; by a flow of its own, so that what is laid out here only to be measured is not kept
+  (define f (flow-afresh (flow-heights-flow h)))
+  (let loop ()
+    (define at (index-first-unsure (flow-heights-index h) 0 (flow-heights-age h)))
+    (cond [(not at) #t]
+          [(enough?) #f]
+          [else (measure-on! h f at enough?) (loop)])))
+
+;; What an edit changed is mostly in view, and laid out for that already. More than a few paragraphs wait for heights-measure!.
+(define at-once 5000)
+(define (settle! h)
+  (define changed (flow-heights-changed h))
+  (unless (null? changed)
+    (set-flow-heights-changed! h '())
+    (for ([pos (in-list changed)])
+      (define-values (p before) (index-at (flow-heights-index h) pos))
+      (when (and (gap? p) (<= (gap-chars p) at-once)) (measure-on! h (flow-heights-flow h) (sums-chars before) (lambda () #f))))))
+
+;; ---- asking -----------------------------------------------------------------------------------------
+
+;; How high what these sums are of is: the sums from the text's start up to a block's edge.
+(define ((height-by h) s)
+  (define all (index-sums (flow-heights-index h)))
+  (define f (flow-heights-flow h))
+  (define (guess lines characters) (flow-guess f lines characters))
+  ;; what was laid out says how much higher than a guess this text's lines are, with its headings and the space between its paragraphs
+  (define known (guess (sums-breaks all) (- (sums-chars all) (sums-gap-chars all))))
+  (define scale (if (> (sums-rows all) 20) (/ (sums-height all) (max 1 known)) 1))
+  (cond [(= 0 (sums-gap-chars s)) (sums-height s)]
+        [else (+ (sums-height s)
+                 (* scale (guess (max 0 (- (lines-before (text-of h) (sums-chars s)) (sums-breaks s))) (sums-gap-chars s))))]))
+
+(define (heights-total h) (settle! h) ((height-by h) (index-sums (flow-heights-index h))))
+(define (heights-row-top h r)
+  (settle! h)
+  (heights-note! h r)
+  (define-values (start y) (flow-row-in-block (flow-heights-flow h) r))
+  (define-values (_p before) (index-at (flow-heights-index h) start))
+  (+ ((height-by h) before) y))
+(define (heights-row-at h y)
+  (settle! h)
+  (define f (flow-heights-flow h))
+  (define height (height-by h))
+  (define-values (p before) (index-find (flow-heights-index h) (lambda (s) (> (height s) y))))
+  (define start (sums-chars before))
+  (define down (max 0 (- y (height before))))
+  (cond
+    [(measured? p) (flow-block-row f start down)]
+    [else
+     (define high (max 1 (- (height (sums-add before (sums (gap-chars p) 0 0 0 (gap-chars p)))) (height before))))
+     (values (flow-row-at f (+ start (min (sub1 (gap-chars p)) (exact-floor* (* (gap-chars p) (/ down high)))))) 0)]))
+(define (exact-floor* x) (inexact->exact (floor x)))
+
+;; ---- from one flow to the next ------------------------------------------------------------------------
+
+(define (flow-heights-next h f [change #f])
+  (define old (flow-heights-flow h))
+  (define old-text (text-flow-text old)) (define new-text (text-flow-text f))
+  (define c (if (and change (= (changes-length change) (rope-length old-text)) (= (changes-new-length change) (rope-length new-text)))
+                change
+                (changes-between old-text new-text)))
+  (define age (if (and (flow-measures-as? old f) (same-procedures? old f)) (flow-heights-age h) (add1 (flow-heights-age h))))
+  (define-values (index places) (text-changed (flow-heights-index h) (changes-ranges c)))
+  (define-values (index* places*)
+    (for/fold ([ix index] [places places]) ([span (in-list (append (said-otherwise old f c) (sized-otherwise index f)))])
+      (define end (sub1 (places-in f)))
+      (define-values (from to) (touched ix (min (car span) end) (min (cdr span) end)))
+      (values (index-splice ix from to (list (gap (- to from)))) (cons from places))))
+  (define places-now (remove-duplicates places*))
+  (define carried (for/list ([p (in-list (flow-heights-changed h))]) (changes-map-pos c (min p (rope-length old-text)))))
+  (flow-heights f (for/fold ([ix index*]) ([p (in-list places-now)]) (tables-checked ix f p)) age
+                  (let ([all (remove-duplicates (append places-now carried))]) (if (> (length all) 50) (take all 50) all))))
+
+;; The index with a gap for all that touches a range that was replaced, and a place in each gap. ranges: (list from to size).
+(define (text-changed ix ranges)
+  (for/fold ([ix ix] [places '()]) ([r (in-list (reverse ranges))])     ; the last first, so that the places of the others hold
+    (define-values (a b) (values (first r) (second r)))
+    (define more (- (third r) (- b a)))
+    (define-values (from to) (touched ix a b))
+    (values (index-splice ix from to (list (gap (+ (- to from) more)))) (cons from (map (lambda (p) (+ p more)) places)))))
+
+;; The blocks to lay out again for a change of a..b. Beside a table's row also the one before or after it: a fold that has a part of a table
+;; hides only what is outside it, so what a paragraph beside it shows goes by where the table ends.
+(define (touched ix a b)
+  (define-values (from to) (index-touched ix a b))
+  (define (row-at? pos) (let-values ([(p _before) (index-at ix pos)]) (and (measured? p) (measured-table p) #t)))
+  (define-values (from* _to) (if (and (> from 0) (< from to) (row-at? from)) (index-touched ix from from) (values from to)))
+  (define-values (_from to*) (if (and (< from to) (row-at? (sub1 to))) (index-touched ix to to) (values from to)))
+  (values (min from from*) (max to to*)))
+
+;; Where the decorations or the properties say something else than before, of what a height depends on.
+(define (said-otherwise old f c)
+  (define theme (text-flow-theme f))
+  (define (key d) (decoration-height-key d theme))
+  (define (sets g) (filter decoration-set? (text-flow-sources g)))
+  (define-values (before after) (values (sets old) (sets f)))
+  (define n (max (length before) (length after)))
+  (define (filled l) (append l (for/list ([_ (in-range (- n (length l)))]) empty-decoration-set)))
+  (append (property-set-differences (property-set-map (text-flow-properties old) c) (text-flow-properties f)
+                                    (lambda (kv) (and (not (memq (car kv) '(link underline strike fill))) kv)))
+          (append* (for/list ([a (in-list (filled before))] [b (in-list (filled after))])
+                     (decoration-set-differences (decoration-set-map a c) b key)))))
+;; What of a decoration can make rows higher or lower, or #f.
+(define (decoration-height-key d theme)
+  (define spec (decoration-spec d))
+  (define (wide? style) (style-measures? style theme))
+  (case (decoration-kind d)
+    [(mark) (and (styled? spec) (wide? (styled-style spec)) spec)]
+    [(replace) (list 'replace spec)]
+    [(widget) (and (shown-as? spec) (list 'widget spec (decoration-side d)))]
+    [(line) (and (line-look? spec)
+                 (let ([key (list (line-look-prefix spec) (line-look-wrap-prefix spec) (and (wide? (line-look-style spec)) (line-look-style spec))
+                                  (line-look-space-before spec) (line-look-space-after spec) (line-look-indent-start spec) (line-look-indent-end spec))])
+                   (and (not (equal? key '(0 0 #f 0 0 0 0))) key)))]
+    [else #f]))
+(define (style-measures? s theme)
+  (define style (if (symbol? s) (theme-text-style theme s) s))
+  (and style (or (text-style-weight style) (text-style-slant style) (text-style-family style) (text-style-size style)) #t))
+
+;; Whether the sources that are procedures say what those of the flow before did, of lines that did not change.
+(define (same-procedures? old f)
+  (define (those g)
+    (for*/list ([s (in-list (text-flow-sources g))] #:unless (decoration-set? s)
+                [key (in-value (decoration-source-key s))]
+                ;; not one of the flow's own properties, which said-otherwise compares, nor one that changes no height
+                #:unless (and key (case (car key)
+                                    [(properties) (eq? (cdr key) (text-flow-properties g))]
+                                    [else (not (style-measures? (cadr key) (text-flow-theme g)))])))
+      (or key s)))
+  (define-values (a b) (values (those old) (those f)))
+  (and (= (length a) (length b))
+       (andmap (lambda (x y) (or (eq? x y) (and (pair? x) (pair? y) (eq? (car x) (car y) 'text) (equal? (cdr x) (cdr y))))) a b)))
+
+;; Where an element in the text has another size than its block was laid out with.
+(define (sized-otherwise ix f)
+  (for/list ([at+block (in-list (index-sized ix))]
+             #:when (for/or ([v+size (in-list (measured-sized (cdr at+block)))]) (not (equal? (cdr v+size) (flow-view-size f (car v+size))))))
+    (cons (car at+block) (car at+block))))
+
+;; A table's rows depend on more than their own text: on where the columns are, and through merged cells on one another. The gap at pos
+;; made as wide as that takes, in the text as it is now.
+(define (tables-checked ix f pos)
+  (define-values (p before) (index-at ix pos))
+  (define from (sums-chars before)) (define to (+ from (if (gap? p) (gap-chars p) 0)))
+  (define end (sub1 (places-in f)))
+  ;; the first block after the gap, and the last one before it
+  (define-values (next _b) (if (<= to end) (index-at ix to) (values #f #f)))
+  (define-values (last-one last-before) (if (> from 0) (index-at ix (sub1 from)) (values #f #f)))
+  (define (row? q) (and (measured? q) (measured-table q)))
+  (define (widened a b) (tables-checked (index-splice ix a b (list (gap (- b a)))) f a))
+  (cond
+    [(not (gap? p)) ix]
+    [(and (row? next) (let-values ([(edges above? _below?) (flow-table-row-at f to)])
+                        (cond [(not (equal? edges (row? next))) (end-of-table ix to (row? next))]
+                              [above? (let-values ([(_a b) (index-touched ix (add1 to) (add1 to))]) (max b (+ to (measured-chars next))))]
+                              [else #f])))
+     => (lambda (b) (widened from b))]
+    [(and (row? last-one) (let ([start (sums-chars last-before)])
+                            (define-values (edges _above? below?) (flow-table-row-at f start))
+                            (cond [(not (equal? edges (row? last-one))) (start-of-table ix start (row? last-one))]
+                                  [below? start]
+                                  [else #f])))
+     => (lambda (a) (widened a to))]
+    [else ix]))
+;; How far the rows with these columns go on from a block, and how far back.
+(define (end-of-table ix at edges)
+  (let loop ([at at])
+    (define-values (p before) (index-at ix at))
+    (cond [(and (measured? p) (= (sums-chars before) at) (equal? (measured-table p) edges)) (loop (+ at (measured-chars p)))]
+          [else at])))
+(define (start-of-table ix at edges)
+  (let loop ([at at])
+    (define-values (p before) (if (> at 0) (index-at ix (sub1 at)) (values #f #f)))
+    (if (and (measured? p) (equal? (measured-table p) edges)) (loop (sums-chars before)) at)))

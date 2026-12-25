@@ -1,4 +1,5 @@
 #lang racket/base
 ;; The text model (rally-text/, #122), for Rally's own modules: without the contracts that rally-text/main.rkt adds for a program (#465).
-(require "../../../rally-text/model.rkt" (only-in "../../../rally-text/rope.rkt" rope-for-each-chunk))
-(provide (all-from-out "../../../rally-text/model.rkt") rope-for-each-chunk)
+(require "../../../rally-text/model.rkt" (only-in "../../../rally-text/rope.rkt" rope-for-each-chunk) (only-in "../../../rally-text/changes.rkt" changes-ranges)
+         (only-in "../../../rally-text/properties.rkt" property-set-differences) (only-in "../../../rally-text/decorations.rkt" decoration-set-differences))
+(provide (all-from-out "../../../rally-text/model.rkt") rope-for-each-chunk changes-ranges property-set-differences decoration-set-differences)
