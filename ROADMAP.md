@@ -65,12 +65,10 @@ Against mistakes in such code, not against attackers; those are 0.19's.
 
 ## 0.18: four fixes (released)
 
-Nothing a program has to change.
-
-- A text with a word of more than 32,767 letters ends the program (#504).
-- A text view keeps the wheel when it has nowhere to scroll, so what is around it stops scrolling (#505).
-- `raco make` leaves the Skia backend uncompiled, so a program compiles Rally's drawing code again at every start (#506).
-- `set-property!` takes a value that the property's contract refuses, and then the whole window is not drawn (#507).
+- A line of more than 32,767 letters no longer ends the program (#504).
+- A text view that has nowhere to scroll leaves the wheel to what is around it (#505).
+- `raco make` of a program compiles Rally's drawing code too, so it is not compiled again at every start (#506).
+- `set-property!` refuses a value that the property's contract does not accept (#507).
 
 ## 0.19: a sandbox
 
