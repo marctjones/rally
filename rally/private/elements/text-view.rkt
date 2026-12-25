@@ -17,6 +17,8 @@
 ;;                       pixel. #f, the default: one column as wide as the view
 ;;       #:on-pages      (lambda (count) ...) once it is known how many pages there are, and when that changes
 ;;       #:lines         how many lines of its font it asks room for, where its height is not given; #f: 100 pixels
+;;       #:zoom          how many times as large the text is shown: its font, and the indents, spaces, tab stops, borders and column widths that a
+;;                       rich text says (rally #477). What a program's decorations say is as it says it, and sheets of paper stay as they are
 ;;       #:read-only?    the caret and the selection work and edits do nothing
 ;;       #:styled?       #t: what is pasted or dropped keeps its bold, italic, links and so on, where the other program gives
 ;;                       them (rally #380); else it takes the style of the text around it. The document's own are shown
@@ -35,8 +37,8 @@
 ;;                       switched a style for what is typed next
 ;;       #:on-scroll     (lambda (position) ...) after another row is the top one: where in the text it starts
 ;;       #:on-zoom       (lambda (by) ...) when a pinch, or the wheel with Command or Control, asks for text that many times as
-;;                       large (behavior.rkt's zoom-behavior): the program changes its #:font. What is under the pointer
-;;                       stays there. #f: those do not zoom (#384)
+;;                       large (behavior.rkt's zoom-behavior): the program changes its #:zoom, or its #:font. What is under
+;;                       the pointer stays there. #f: those do not zoom (#384)
 ;;       #:completions   (lambda (document position) ...) says what could be typed at the caret: a (completions from
 ;;                       choices) of text-view-state.rkt, or #f. It is asked as the person types a word, and by the command
 ;;                       'complete, on a thread of its own; an answer for a text or a caret that has changed since
@@ -158,6 +160,7 @@
                             [gutter '() #:undescribed arrange paint #:contract (listof (cons/c symbol? (>/c 0)))]
                             [wrap? #t arrange paint #:contract boolean?] [lines #f measure #:contract (or/c #f exact-positive-integer?)] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
                             [pages #f #:undescribed arrange paint accessibility #:contract (or/c #f page-setup?)]
+                            [zoom 1 #:undescribed arrange paint accessibility #:contract (and/c rational? (>/c 0))]
                             [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?] [styled? #f #:contract boolean?]
                             [typed-properties '() #:contract list?]
                             [change #f #:undescribed #:contract (or/c #f transaction?)]

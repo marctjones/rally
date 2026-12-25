@@ -11,8 +11,8 @@
 ;;              #:on-column-resize (lambda (col width) ...)
 ;;              (grid-view-selected-range gv)    the cells selected, grown so that they cut no merged cell
 ;;              #:row-height 24, 'content or (lambda (row) ...)   #:on-row-resize (lambda (row height) ...)
-;;              #:on-scroll (lambda (range) ...)          after other cells came into view: the grid-range of those that show below
-;;                                                        the frozen rows, in part too; #f when there are none
+;;              #:on-scroll (lambda (range) ...)          after other cells came into view: the grid-range of those that show beside
+;;                                                        the frozen rows and columns, in part too; #f when there are none
 ;;              #:copy #t, #f or (lambda (range) ...)     what Copy copies (copy-rows.rkt): the cells selected, a tab between two and
 ;;                                                        a line for each row; the procedure's string or clip; #f: the application's
 ;;              #:on-draft (lambda (text-or-#f) ...)      the cell editor's text as it changes
@@ -25,10 +25,10 @@
 ;;
 ;; It shows the source's cells with column letters across the top and row numbers down the side
 ;; (#:headings? #f hides both), header rows in a medium weight, row headers shaded and section rows
-;; as a band. #:frozen-rows rows stay at the top while the rest scroll. Columns are #:column-width
+;; as a band. #:frozen-rows rows stay at the top while the rest scroll, and #:frozen-columns columns at the left. Columns are #:column-width
 ;; wide unless #:column-widths says otherwise; dragging a heading's right edge resizes a column and a
 ;; double click there fits it to the text in view. It scrolls by pixels, so the first row and column in view
-;; may show in part, under the headings and the frozen rows; the keys bring the active cell fully into view.
+;; may show in part, under the headings and the frozen rows and columns; the keys bring the active cell fully into view.
 ;;
 ;; The selection is a rectangle with an active cell (grid-source.rkt's grid-selection). The keys
 ;; (the Tables design §5.2, modern conventions):
@@ -72,7 +72,7 @@
 ;; 'cell nodes (and 'column-header and 'row-header ones), each with its row and column index, the
 ;; actions 'select and, when editable, 'set-value.
 (require racket/contract/base racket/list "../base/geom.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../mechanisms/input.rkt" "text-drag.rkt"
-         "../tree/drag.rkt" "../mechanisms/grid-source.rkt" "../base/field-model.rkt" "../paint-kit/scroll-bar.rkt" "../paint-kit/base.rkt"
+         "../tree/drag.rkt" "../mechanisms/grid-source.rkt" "../mechanisms/line-editing.rkt" "../paint-kit/scroll-bar.rkt" "../paint-kit/base.rkt"
          (only-in "grid/state.rkt" kept draft-field)
          (only-in "grid/table.rkt" index/c nrows grid-view-text-at grid-view-edit-text-at grid-view-row-label grid-view-takes-text? ncols headings? grid-view-column-width)
          (only-in "grid/geometry.rkt" view-x grid-view-visible-rows grid-view-top grid-view-left grid-view-cell-rect intrinsic)
@@ -119,6 +119,7 @@
                   (properties [source (vector-grid-source '()) #:undescribed measure paint accessibility #:contract grid-source?]
                               [selection #f paint accessibility #:contract (or/c #f grid-selection?)]
                               [frozen-rows 0 paint accessibility #:contract exact-nonnegative-integer?]
+                              [frozen-columns 0 paint accessibility #:contract exact-nonnegative-integer?]
                               [headings? #t measure paint accessibility #:contract boolean?]
                               [row-height #f measure paint accessibility #:contract (or/c #f (>/c 0) 'content (procedure-arity-includes/c 1))]
                               [on-row-resize #f #:contract (or/c #f (takes/c (-> index/c (>/c 0) any)))]

@@ -1,6 +1,17 @@
-# From 0.21 to 0.23
+# From 0.21 to the next version
 
-(What 0.22 changes is under its own heading.) Little that a program has to change:
+No public name went or got another meaning. Things to look at in lists, paragraphs, tables and text fields:
+
+- `line-look` has five more fields after `indent-end`: `line-spacing`, `tab-stops`, `borders`, `background` and `prefix-style` (#435, #477). A program that makes one itself, or matches on it, gives them; one that uses
+  `line-decoration` changes nothing.
+- A bullet of a rich text's list is in the color of the text, or of the heading it stands before; it was dim (#435). An item with `'indent-first` or `'indent-start` is where it was.
+- A table of a text view whose first letter is Hebrew or Arabic has its first column at the right (#435).
+- `html->styled-text` and `rtf->styled-text` with `#:rich? #t` give a list's items `'list-level` and no longer a bullet or a number in the text (#435). Without `#:rich?` they do as before.
+- New public names, in case yours clash with them: `text-list-marker`, `line-look-line-spacing`, `line-look-tab-stops`, `line-look-borders`, `line-look-background` and `line-look-prefix-style`.
+- `text-input-key` and `text-input-edit` of `rally/element` answer `#t` for a key or a command that was theirs and changed nothing; they gave back the same state (#469). A caller that tells the two apart needs no change if it asks for `field-state?`.
+- The private module `rally/private/base/field-model.rkt` is `rally/private/mechanisms/line-editing.rkt`, without `field-set-text`, `field-word-left` and `field-word-right`: use `field-move` with `'word-left` or `'word-right` (#469).
+
+And in lists and grids, the accessibility tree and views described as data:
 
 - A list and a grid take Copy themselves while something in them is selected (#409). A program that copies from one by itself, with an `edit-menu`'s `#:run`, an `#:on-key` or a key of its own above the view,
   gives the view that procedure as `#:copy`, or `#:copy #f` to go on as before.
@@ -248,7 +259,7 @@ What is not public, and one file for tests:
 | `elements/text-view.rkt` | `rally/private/elements/text-view.rkt` |
 | `elements/text.rkt` | `rally/private/elements/text.rkt` |
 | `elements/toolbar-panel.rkt` | `rally/private/elements/toolbar-panel.rkt` |
-| `field-model.rkt` | `rally/private/base/field-model.rkt` |
+| `field-model.rkt` | `rally/private/mechanisms/line-editing.rkt` |
 | `font.rkt` | `rally/private/drawing/font.rkt` |
 | `fonts.rkt` | `rally/private/drawing/fonts.rkt` |
 | `geom.rkt` | `rally/private/base/geom.rkt` |

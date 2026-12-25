@@ -19,9 +19,9 @@
 ;; - In plain text a line break or a tab inside a cell is a space, so that a row is always one line. Spreadsheets put such
 ;;   a cell in quotes, which every other program would show.
 (require racket/list racket/string
-         "rope.rkt" "properties.rkt" "document-changes.rkt" "breaks.rkt" "paragraphs.rkt" "tables.rkt" "styled-text.rkt")
+         "rope.rkt" "properties.rkt" "document-changes.rkt" "breaks.rkt" "paragraphs.rkt" "tables.rkt" "lists.rkt" "styled-text.rkt")
 (provide (struct-out cell-text) cells->table cell-limit column-limit
-         (struct-out paragraph-block) (struct-out table-block) (struct-out cell-block) (struct-out covered-block) styled-text-blocks
+         (struct-out paragraph-block) (struct-out table-block) (struct-out cell-block) (struct-out covered-block) styled-text-blocks from-right?
          styled-text->string styled-text-document rich-text-slice table-cells-text text->table fit-styled-text styled-text-table?)
 
 (define cell-limit 10000)
@@ -37,8 +37,8 @@
 
 ;; ---- for a writer ------------------------------------------------------------------------------------------
 
-;; runs: as a line of styled-text-lines. attributes: a hash, empty for the last paragraph when it has no break.
-(struct paragraph-block (runs attributes))
+;; runs: as a line of styled-text-lines. attributes: a hash, empty for the last paragraph when it has no break. item: the list-item it is, or #f.
+(struct paragraph-block (runs attributes item))
 ;; rows: a list of lists, each with a cell-block or a covered-block for every column. widths: a number or #f for each column.
 (struct table-block (widths rows))
 (struct cell-block (row-span column-span fill paragraphs))
@@ -47,6 +47,9 @@
 
 (define (styled-text-blocks st)
   (define d (styled-text-document st))
+  (blocks-of st d (lambda (at) (hash-ref (list-items d) at #f))))
+;; d: st as a document. item-at: a break's place in it -> its list-item, or #f
+(define (blocks-of st d item-at)
   (define size (string-length (styled-text-string st)))
   (define breaks (breaks-in d 0 size))
   (let loop ([lines (styled-text-lines st)] [breaks breaks] [at 0] [after-table? #f] [blocks '()])
@@ -54,20 +57,20 @@
       [(null? lines) (reverse blocks)]
       ;; the line after a table's last break is there when something is on it
       [(and after-table? (null? breaks) (null? (car lines))) (reverse blocks)]
-      [(null? breaks) (loop '() '() at #f (cons (paragraph-block (car lines) (hash)) blocks))]
+      [(null? breaks) (loop '() '() at #f (cons (paragraph-block (car lines) (hash) #f) blocks))]
       [(break-kind (line-break-properties (car breaks)))
        (define t (text-table-at d at))
        (define end (text-table-to t))
        (define n (for/sum ([b (in-list breaks)] #:break (>= (line-break-pos b) end)) 1))
        ;; without a break at its end, the last line is the table's too
        (define open? (and (= end size) (not (char=? (string-ref (styled-text-string st) (sub1 size)) #\newline))))
-       (loop (if open? '() (drop lines n)) (drop breaks n) end #t (cons (block-of d t) blocks))]
+       (loop (if open? '() (drop lines n)) (drop breaks n) end #t (cons (block-of d t item-at) blocks))]
       [else
        (loop (cdr lines) (cdr breaks) (add1 (line-break-pos (car breaks))) #f
-             (cons (paragraph-block (car lines) (attributes-of (line-break-properties (car breaks)))) blocks))])))
+             (cons (paragraph-block (car lines) (attributes-of (line-break-properties (car breaks))) (item-at (line-break-pos (car breaks)))) blocks))])))
 (define (attributes-of properties) (for/hash ([(key value) (in-hash properties)] #:when (paragraph-attribute? key value)) (values key value)))
 
-(define (block-of d t)
+(define (block-of d t item-at)
   (table-block
    (text-table-column-widths t)
    (for/list ([r (in-range (table-row-count t))])
@@ -77,16 +80,24 @@
        (if (or below? right?)
            (covered-block below? right?)
            (cell-block (text-table-cell-row-span cell) (text-table-cell-column-span cell) (hash-ref (text-table-cell-properties cell) 'fill #f)
-                       (cell-paragraphs d cell)))))))
-(define (cell-paragraphs d cell)
+                       (cell-paragraphs d cell item-at)))))))
+(define (cell-paragraphs d cell item-at)
   (define st (slice d (text-table-cell-from cell) (text-table-cell-to cell) #:cells? #f))
-  (define blocks (styled-text-blocks st))
+  (define blocks (blocks-of st (styled-text-document st) (lambda (at) (item-at (+ at (text-table-cell-from cell))))))
   (append (drop-right blocks 1)
-          (list (paragraph-block (paragraph-block-runs (last blocks)) (attributes-of (text-table-cell-properties cell))))))
+          (list (paragraph-block (paragraph-block-runs (last blocks)) (attributes-of (text-table-cell-properties cell)) (item-at (text-table-cell-to cell))))))
 
 (define (slice d from to #:cells? cells?)
   (define properties (property-set-slice (document-properties d) from to))
   (styled-text (rope-ref-string (document-text d) from to) (if cells? properties (filter (lambda (r) (not (table-key? r))) properties))))
+
+;; Whether the first letter in a table-block is read from the right, which is how a view tells where its first column goes.
+(define (from-right? block)
+  (for*/or ([row (in-list (table-block-rows block))] [cell (in-list row)] #:when (cell-block? cell)
+            [paragraph (in-list (cell-block-paragraphs cell))] [run (in-list (paragraph-block-runs paragraph))]
+            [m (in-value (regexp-match #px"\\p{L}" (car run)))] #:when m)
+    #:final #t
+    (regexp-match? #px"[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefe]" (car m))))
 
 ;; ---- from a reader --------------------------------------------------------------------------------------------
 

@@ -16,8 +16,9 @@
 ;;   processor; what the change itself says of it is stronger. The styles of characters (styled-text.rkt) are no part of
 ;;   that. Of a cell's break only the attributes of a paragraph are copied: a program's data there is the cell's. A break
 ;;   that comes with a table's or a cell's own meaning takes over nothing.
-;; - A page break before a paragraph (rally #436) is said of where the paragraph starts, though its break at the end holds it. So of
-;;   the paragraphs that one is divided into only the first has it, and paragraphs that are joined have it when the first of them did.
+;; - A page break before a paragraph (rally #436) and the number that a list starts with (rally #435) are said of where the paragraph starts,
+;;   though its break at the end holds them (start-keys). So of the paragraphs that one is divided into only the first has them, and
+;;   paragraphs that are joined have what the first of them did.
 ;; - A program's data is never copied to a row, column or cell that a command makes. A break that stays keeps its data. As
 ;;   a row and the table have breaks of their own, no command makes one break take over from another: a row's data stays
 ;;   on its break when its last cell goes or a new one comes after it, the table's when its last row does, and what goes
@@ -44,7 +45,7 @@
   (define properties (line-break-properties b))
   (define kind (break-kind properties))
   (for/list ([(key value) (in-hash properties)]
-             #:unless (eq? key 'page-break-before)   ; page-starts sees to that one
+             #:unless (memq key start-keys)   ; starts-kept sees to those
              #:when (case kind
                       [(row table) #f]
                       [(cell) (memq key paragraph-keys)]
@@ -85,15 +86,16 @@
       (define start (+ from shift))
       (define-values (taken forced) (if (string=? ins "") (values '() '()) (steps-for d from to ins (car e) start given)))
       (values (append taken before) (append forced after) (+ shift (string-length ins) (length (car e)) (- from to)))))
-  (define starts (page-starts d edits text))
+  (define starts (append* (for/list ([key (in-list start-keys)]) (starts-kept key d edits text))))
   (if (and all-gone? (null? before) (null? after) (null? starts) (= (length given) (length asked)))
       (values c moved)
       (values (document-change text (append before starts given after)) moved)))
 
-;; The steps that keep a page break where the paragraph starts that it was said of (rally #436), after these edits, which give the text by `text`.
-(define (page-starts d edits text)
+;; The steps that keep what key says, one of start-keys, with the start of the paragraph that it was said of, after these edits, which give the text
+;; by `text`.
+(define (starts-kept key d edits text)
   (define t (document-text d))
-  (define (said? b) (eq? #t (hash-ref (line-break-properties b) 'page-break-before #f)))
+  (define (said b) (let ([value (hash-ref (line-break-properties b) key #f)]) (and (paragraph-attribute? key value) value)))
   (define (plain? b) (or (not b) (not (break-kind (line-break-properties b)))))
   (for/fold ([steps '()] [shift 0] [last-end #f] #:result (reverse steps)) ([e (in-list edits)])
     (define-values (from to ins) (apply values (cdr e)))
@@ -105,18 +107,18 @@
       [else
        (define a (break-after d from)) (define b (if (= line-from line-to) a (break-after d to)))
        (define (at-start? pos line) (= pos (rope-line->offset t line)))
-       ;; whether the first of the paragraphs that this edit gives starts a page: as the one did that it began in, if no other edit has
-       ;; divided that already, or, where whole paragraphs went, as the one does that is there now
-       (define first?
-         (cond [(and (null? breaks) (at-start? from line-from) (at-start? to line-to)) (and b (said? b))]
-               [else (and a (said? a) (not (eqv? last-end (line-break-pos a))))]))
+       ;; what is said of the first of the paragraphs that this edit gives, or #f: what was of the one that it began in, if no other edit has
+       ;; divided that already, or, where whole paragraphs went, what is of the one that is there now
+       (define first-one
+         (cond [(and (null? breaks) (at-start? from line-from) (at-start? to line-to)) (and b (said b))]
+               [else (and a (not (eqv? last-end (line-break-pos a))) (said a))]))
        (define end (and b (changes-map-pos text (line-break-pos b) #:side 'after)))
-       (define (mark at on?) (pstep at (add1 at) 'page-break-before on? on?))
-       (define end? (and (null? breaks) first?))
+       (define (mark at value) (pstep at (add1 at) key value (and value #t)))
+       (define end-one (and (null? breaks) first-one))
        (values (cond
                  [(or (pair? (car e)) (not (plain? a)) (not (plain? b))) steps]
-                 [else (append (if (and b (not (eq? (said? b) end?))) (list (mark end end?)) '())
-                               (if (and first? (pair? breaks)) (list (mark (+ from shift (car breaks)) #t)) '())
+                 [else (append (if (and b (not (equal? (said b) end-one))) (list (mark end end-one)) '())
+                               (if (and first-one (pair? breaks)) (list (mark (+ from shift (car breaks)) first-one)) '())
                                steps)])
                (+ shift more) (and b (line-break-pos b)))])))
 
@@ -298,14 +300,14 @@
     [else
      (define split? (> pos (line-start d pos)))
      (define b (and split? (break-after d pos)))
-     (define page? (and b (hash-ref (line-break-properties b) 'page-break-before #f)))
+     (define starts (if b (for*/list ([key (in-list start-keys)] [value (in-value (hash-ref (line-break-properties b) key #f))] #:when value) (cons key value)) '()))
      (define start (if split? 1 0))
      (define slice (if merged-cells? (styled-text-properties table) (filter (lambda (r) (not (memq (third r) span-keys))) (styled-text-properties table))))
      (values (build d (list (splice pos pos (if split? (string-append "\n" s) s)
                                     (append (if b (for/list ([p (in-list (continued b))]) (mark 0 (car p) (cdr p))) '())
-                                            (if page? (list (mark 0 'page-break-before #t)) '())
+                                            (for/list ([p (in-list starts)]) (mark 0 (car p) (cdr p)))
                                             (slice->steps slice start))))
-                      (if page? (list (mark-off (line-break-pos b) 'page-break-before)) '()))
+                      (for/list ([p (in-list starts)]) (mark-off (line-break-pos b) (car p))))
              (selection-cursor (+ pos start)))]))
 
 ;; The cells of table, a styled text that is a table, put over the cells from the one at pos on, to the right and down: the text, the fill

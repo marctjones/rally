@@ -84,7 +84,7 @@
               [column-width 100 #:contract track/c]
               [column-widths (hash) #:contract (and/c immutable? (hash/c natural? track/c #:flat? #t))]
               [row-height #f #:contract (or/c #f 'content (real-in 4 2000))]
-              [frozen-rows 0 #:contract (integer-in 0 100)]
+              [frozen-rows 0 #:contract (integer-in 0 100)] [frozen-columns 0 #:contract (integer-in 0 100)]
               ;; (row column end-row end-column), as grid-source.rkt's grid-selection
               [selection #f #:contract (or/c #f (list/c natural? natural? natural? natural?))]
               [on-need #f #:event #t]

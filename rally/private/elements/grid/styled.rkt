@@ -3,7 +3,7 @@
 ;; a ground behind it, and be wrapped: its text is laid out by paragraph and drawn line by line.
 (require "../../drawing/gfx.rkt" "../../runtime/element-services.rkt" "../../mechanisms/grid-source.rkt"
          (only-in "../../drawing/theme.rkt" theme-color) "../../drawing/text-style.rkt" "../../drawing/text-layout.rkt"
-         (only-in "../../drawing/look.rkt" fit-text) "../../paint-kit/base.rkt" (only-in "../text-field.rkt" line-break-symbols) "state.rkt"
+         (only-in "../../drawing/look.rkt" fit-text) "../../paint-kit/base.rkt" (only-in "../line-input.rkt" line-break-symbols) "state.rkt"
          "table.rkt")
 (provide style-at cell-color cell-font styled-height draw-styled! display-text)
 

@@ -1,8 +1,8 @@
 #lang racket/base
 ;; The text view's text column, with what is beside it, and the text laid out for it (text-flow.rkt).
-(require racket/math "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../drawing/look.rkt" "../../drawing/text-layout.rkt"
+(require racket/math "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../drawing/look.rkt" "../../drawing/font.rkt" "../../drawing/text-layout.rkt"
          "../../drawing/text-style.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/page-layout.rkt"
-         "../../mechanisms/text-view-state.rkt" "../../paint-kit/base.rkt" "../../runtime/element-services.rkt" "state.rkt" "document.rkt")
+         "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-composition composed-changes composed-end view-composed) "../../paint-kit/base.rkt" "../../runtime/element-services.rkt" "state.rkt" "document.rkt")
 (provide pad boxed? pad-x column-gap bar-width font digit paper wraps? gutter-columns gutter-left gutter-column view-width full-height view-height bar-left? text-column
          sheet-gap desk-width sheet-overflow sheet-left text-left shown flow-of (struct-out inline) inlines view-key)
 
@@ -13,7 +13,18 @@
 (define column-gap 8)
 (define bar-width 8)
 
-(define (font el) (look-ref (element-look el) 'font))
+;; How many times as large as it says the text is shown: its font, and what a rich text says of its paragraphs and tables in pixels. Paper has a
+;; size of its own.
+(define (zoom-of el) (if (paper el) 1 (property el 'zoom)))
+(define (font el) (let ([own (look-ref (element-look el) 'font)] [zoom (zoom-of el)]) (if (= zoom 1) own (font-zoomed own zoom))))
+;; One font for each: a text is laid out again for another one.
+(define zoomed-fonts (make-weak-hasheq))      ; a font -> the last one made of it, as (cons zoom font)
+(define (font-zoomed own zoom)
+  (define last (hash-ref zoomed-fonts own #f))
+  (cond [(and last (= (car last) zoom)) (cdr last)]
+        [else (define f (font-with own #:size (* zoom (font-size own))))
+              (hash-set! zoomed-fonts own (cons zoom f))
+              f]))
 (define (digit el) (let-values ([(w _h) (text-size "0" (font el))]) w))
 ;; The paper of a view in pages, a page-setup (page-layout.rkt), else #f; and whether its rows end at the column's edge.
 (define (paper el) (property el 'pages))
@@ -71,7 +82,7 @@
   ;; what is selected, where its ink is another than the text's
   (define inked (if (and (active? el) (not (equal? sel-ink (look-ref look 'foreground)))) (selected-spans s) '()))
   (define key (list (text-view-document el) (text-view-state-preedit s) (and (text-view-state-preedit s) (view-selection-from s)) (and (pair? inked) (cons sel-ink inked))
-                    (sources el) w (and (wraps? el) #t) (property el 'line-spacing) (font el) (look-ref look 'foreground) (element-theme el) (text-state-sizes (state el))))
+                    (sources el) w (and (wraps? el) #t) (property el 'line-spacing) (font el) (zoom-of el) (look-ref look 'foreground) (element-theme el) (text-state-sizes (state el))))
   (define memo (text-state-flow (state el)))
   (cond
     [(and memo (= (length key) (length (car memo))) (andmap same? key (car memo))) (values (cadr memo) (cddr memo))]
@@ -79,7 +90,8 @@
      (define own (map cdr (state-decorations d)))
      (define p (text-view-state-preedit s))
      (define from (view-selection-from s))
-     (define c (and p (changes-single (editor-state-length d) from (view-selection-to s) (preedit-text p))))
+     (define composition (view-composition s))
+     (define c (and composition (composed-changes composition (editor-state-length d))))
      (define all (append own (sources el)))
      ;; the composition stands in place of the main range, so that one has no ink
      (define ink
@@ -88,18 +100,18 @@
              (list (decoration-set (for/list ([span (in-list these)]) (style-range (car span) (cdr span) (text-style #:color sel-ink) #:priority 1001)))))))
      (define properties (if c (property-set-map (editor-state-properties d) c) (editor-state-properties d)))
      (define extra
-       (append (if (= 0 (property-set-count properties)) '() (list (styled-text-source properties) (paragraph-source properties)))
+       (append (if (= 0 (property-set-count properties)) '() (list (styled-text-source properties) (paragraph-source properties #:zoom (zoom-of el))))
                (if (and p (not (string=? (preedit-text p) "")))
-                   (list (decoration-set (list (style-range from (+ from (string-length (preedit-text p))) 'composition #:priority 1000)))) '())
+                   (list (decoration-set (list (style-range from (composed-end composition) 'composition #:priority 1000)))) '())
                (if c (map-sources ink c) ink)))
      (define f
        (make-text-flow (if c (changes-apply c (editor-state-text d)) (editor-state-text d))
                        #:theme (element-theme el) #:font (font el) #:ink (look-ref look 'foreground)
                        #:width (and (wraps? el) w) #:spacing (property el 'line-spacing)
-                       #:sources (append (if c (map-sources all c) all) extra) #:properties properties
+                       #:sources (append (if c (map-sources all c) all) extra) #:properties properties #:zoom (zoom-of el)
                        #:view-size (lambda (v) (known-size el v))
                        #:cache (or (text-state-cache (state el)) (let ([k (make-flow-cache)]) (set-text-state-cache! (state el) k) k))))
-     (define drawn (and p (view-composing (view-map s c) (+ from (min (preedit-start p) (string-length (preedit-text p)))))))
+     (define drawn (and c (view-composed s c)))
      (set-text-state-flow! (state el) (cons key (cons f drawn)))
      (values f drawn)]))
 (define (same? a b) (or (eq? a b) (and (or (pair? a) (number? a)) (equal? a b))))

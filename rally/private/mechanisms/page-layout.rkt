@@ -197,7 +197,7 @@
   (define first-row (flow-top-row f pos))
   (define-values (block y) (flow-row-in-block f first-row))
   (define (line-top p) (+ (flow-place-y p) (flow-row-space-before (flow-place-line p))))
-  (define (line-bottom p) (+ (line-top p) (flow-row-line-height (flow-place-line p))))
+  (define (line-bottom p) (+ (line-top p) (flow-row-line-height (flow-place-line p)) (flow-row-box-below (flow-place-line p))))
   ;; the row that has the end of the room, d below its top; and the first row whose lines do not all fit, whatever is below them
   (define-values (at-end d) (heights-down! h f block (+ y off room)))
   (define over
@@ -214,7 +214,7 @@
   (define (mark r y [skip 0]) (list (flow-row-start r) (+ (below-first f r) y) skip))
   (define (after? m) (or (> (first m) pos) (and (= (first m) pos) (> (second m) off))))
   ;; a page that starts with r leaves out the space above it
-  (define (top-mark r) (if (flow-line? r) (mark r (flow-row-space-before r)) (between-lines r 0)))
+  (define (top-mark r) (if (flow-line? r) (mark r (flow-row-room-above r)) (between-lines r 0)))
   ;; the next page's mark when this one ends y below the top of a table's row r: at the top of the lines that go on below there
   (define (between-lines r y)
     (define top (for/fold ([top y]) ([p (in-list (flow-row-places f r))] #:when (< (line-top p) y (line-bottom p))) (min top (line-top p))))
@@ -233,7 +233,7 @@
       [(or (flow-row-first? b) (flow-row-last? r)) (up b together?)]
       [else r]))
   ;; whether r is below the row that the page starts with, and so some of the text is on it when it ends there
-  (define (below? r) (after? (mark r (if (flow-line? r) (flow-row-space-before r) 0))))
+  (define (below? r) (after? (mark r (if (flow-line? r) (flow-row-room-above r) 0))))
   ;; A mark must be below this page's, or the pages would not get on: a line of a merged cell that is higher than the page would call for one above it
   (define (further m) (and (after? m) m))
   (define done (and over (+ (- d room) (or skip 0))))   ; from the top of over: the lines that end above there were on the page before
@@ -262,7 +262,7 @@
                (let loop ([r (flow-top-row f pos)] [y (- off)] [below 0] [end #f])
                  (define (marked? at) (and r (= (flow-row-start r) next-pos) (<= next-off at)))
                  (cond
-                   [(or (not r) (if end (>= y end) (or (> (flow-row-start r) next-pos) (and (eqv? next-skip 0) (marked? (+ below (if (flow-line? r) (flow-row-space-before r) 0)))))))
+                   [(or (not r) (if end (>= y end) (or (> (flow-row-start r) next-pos) (and (eqv? next-skip 0) (marked? (+ below (if (flow-line? r) (flow-row-room-above r) 0)))))))
                     '()]
                    [else
                     (define h (flow-row-height r))

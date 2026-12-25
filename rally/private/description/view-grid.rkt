@@ -305,11 +305,16 @@
     (define-values (top left bottom right) (apply values (range->list view)))
     (define half (quotient (- bottom top -1) 2))
     (ask-for! t (list (max 0 (- top half)) left (min (sub1 (table-rows t)) (+ bottom half)) (min (sub1 (table-columns t)) right)) (about t view))
-    ;; the frozen rows are in view wherever it is
-    (define frozen (min top (if (table-el t) (property (table-el t) 'frozen-rows) 0)))
-    (when (positive? frozen)
-      (define range (about t view))
-      (ask-for! t (list 0 left (sub1 frozen) (min (sub1 (table-columns t)) right)) (list 0 (second range) (sub1 frozen) (fourth range))))))
+    ;; the frozen rows and columns are in view wherever it is
+    (define (frozen name most) (min most (if (table-el t) (property (table-el t) name) 0)))
+    (define-values (rows columns) (values (frozen 'frozen-rows top) (frozen 'frozen-columns left)))
+    (define-values (last-row last-column) (values (min (sub1 (table-rows t)) bottom) (min (sub1 (table-columns t)) right)))
+    (define range (about t view))
+    (when (positive? rows) (ask-for! t (list 0 left (sub1 rows) last-column) (list 0 (second range) (sub1 rows) (fourth range))))
+    (when (positive? columns) (ask-for! t (list top 0 last-row (sub1 columns)) (list (first range) 0 (third range) (sub1 columns))))
+    (when (and (positive? rows) (positive? columns))
+      (define corner (list 0 0 (sub1 rows) (sub1 columns)))
+      (ask-for! t corner corner))))
 ;; Asks for range when a cell of `needed` is missing, unless it was asked for.
 (define (ask-for! t needed range)
   (define-values (top left bottom right) (apply values range))

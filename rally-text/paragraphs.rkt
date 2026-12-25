@@ -6,7 +6,14 @@
 ;;   'indent-start 'indent-end    a number from 0: room at the side where lines start, and at the other
 ;;   'indent-first    a number, below 0 for a first line that hangs out: what the first line has beyond 'indent-start
 ;;   'space-before 'space-after   a number from 0: room above and below
-;;   'list-level      an integer from 1, the outermost: the paragraph is an item of a list
+;;   'line-spacing    a number from 1: how many times its own height each of its rows is, in place of the view's spacing for all of the text
+;;   'tab-stops       a list of stops, each (list place align leader), place above 0, from where rows without an indent start. align: what of the
+;;                    text up to the next tab stands there, its 'start, 'center, 'end or its 'decimal sign. leader: what fills the way there,
+;;                    #f, 'dots or 'line
+;;   'border-top 'border-end 'border-bottom 'border-start    a line on that side: how wide it is, a number above 0, or (list width color), a
+;;                    colour as a string. Paragraphs that follow one another with the same borders, background and indents have one box
+;;   'background      a colour as a string, or a name that a program gives a meaning: what is behind the paragraph
+;;   'list-level 'list-marker 'list-format 'list-start    the paragraph is an item of a list (lists.rkt)
 ;;   'page-break-before 'keep-with-next 'keep-together    #t: on pages (rally #436) it starts a new one, ends on the page where the
 ;;                    next paragraph starts, or is not divided between two. No page breaks inside a table go by these
 ;;
@@ -22,19 +29,10 @@
 ;;   follows the last break.
 (require racket/list "rope.rkt" "changes.rkt" "properties.rkt" "document-changes.rkt" "breaks.rkt")
 (provide text-paragraph? text-paragraph-from text-paragraph-to text-paragraph-break text-paragraph-ends text-paragraph-properties
-         text-paragraph-attributes paragraph-keys paragraph-attribute? text-paragraphs set-paragraph-attributes)
+         text-paragraph-attributes text-paragraphs set-paragraph-attributes)
 
 ;; from, to: its text, without the break. break: where that is, or #f. ends: 'paragraph, or what else the break ends.
 (struct text-paragraph (from to break ends properties) #:transparent)
-
-(define (paragraph-attribute? key value)
-  (case key
-    [(align) (and (memq value '(start center end justify)) #t)]
-    [(indent-start indent-end space-before space-after) (and (rational? value) (>= value 0))]
-    [(indent-first) (rational? value)]
-    [(list-level) (exact-positive-integer? value)]
-    [(page-break-before keep-with-next keep-together) (eq? value #t)]
-    [else #f]))
 
 ;; Those of the paragraph's properties that are attributes, with a value they can have.
 (define (text-paragraph-attributes p)

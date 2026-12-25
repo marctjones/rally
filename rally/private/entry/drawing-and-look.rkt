@@ -11,7 +11,7 @@
 ;;   icon.rkt         Fluent UI System Icons (a subset, drawing/icons/fluent.rkt), drawn as paths
 ;;   theme.rkt        a theme: colours, fonts, type ramp, metrics and axes as one immutable value
 ;;   look.rkt         the shared state (cstate), metrics and parts every control draws
-;;   field-model.rkt  the one-line text field's model, on a rally-text editor state
+;;   line-editing.rkt  editing one line, on a rally-text editor state
 ;;
 ;; The rest of rally/private/ that a program gets from rally or rally/element:
 ;;   signal.rkt, action.rkt, semantics.rkt, invoker.rkt   state, what a person can do, what things mean,
@@ -21,5 +21,5 @@
 ;;   layout.rkt, elements/, controls/, theme/default.rkt, style.rkt, view.rkt   what a window is made of
 ;;   accessibility.rkt, input.rkt, root.rkt, host/headless.rkt   the tree as read, events, frames, tests
 ;;   windows/window.rkt  windows, on the operating system's own host
-(require "../drawing/gfx.rkt" "../drawing/color.rkt" "../drawing/font.rkt" "../drawing/path.rkt" "../drawing/picture.rkt" "../drawing/paint.rkt" "../drawing/icon.rkt" "../drawing/theme.rkt" "../drawing/look.rkt" "../base/field-model.rkt")
-(provide (all-from-out "../drawing/gfx.rkt" "../drawing/color.rkt" "../drawing/font.rkt" "../drawing/path.rkt" "../drawing/picture.rkt" "../drawing/paint.rkt" "../drawing/icon.rkt" "../drawing/theme.rkt" "../drawing/look.rkt" "../base/field-model.rkt"))
+(require "../drawing/gfx.rkt" "../drawing/color.rkt" "../drawing/font.rkt" "../drawing/path.rkt" "../drawing/picture.rkt" "../drawing/paint.rkt" "../drawing/icon.rkt" "../drawing/theme.rkt" "../drawing/look.rkt" "../mechanisms/line-editing.rkt")
+(provide (all-from-out "../drawing/gfx.rkt" "../drawing/color.rkt" "../drawing/font.rkt" "../drawing/path.rkt" "../drawing/picture.rkt" "../drawing/paint.rkt" "../drawing/icon.rkt" "../drawing/theme.rkt" "../drawing/look.rkt" "../mechanisms/line-editing.rkt"))

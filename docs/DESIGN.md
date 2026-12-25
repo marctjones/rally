@@ -161,7 +161,7 @@ Each layer is a folder of `rally/private/`. A module requires only modules of it
 
 | Folder, the lowest first | What |
 | --- | --- |
-| `base/` | values and helpers that draw nothing: geometry, words, the accessibility tree's roles, states and actions, structs that may get more fields, work on other threads, the one-line field model, the door's format and its client, and the ways to the text model and the services |
+| `base/` | values and helpers that draw nothing: geometry, words, the accessibility tree's roles, states and actions, structs that may get more fields, work on other threads, what a word is, the door's format and its client, and the ways to the text model and the services |
 | `drawing/` | the drawing layer, colours, fonts, icons, pictures, effects, transitions (section 6, "Motion"), themes and the shared look, text styles (section 11, C2), the layout of a paragraph (section 6), and the backend, `skia/` |
 | `tree/` | elements, properties, the invoker, signals, actions, keys, semantics, what is dragged and dropped, the clipboard, what a text's decorations say (section 11, C2), what a host service is, and settings |
 | `mechanisms/` | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows, their heights and places, a text view's state, and what a program shows outside its windows |
@@ -847,7 +847,7 @@ the list, the tree, the grid and the text view all pass.
 | --- | --- | --- |
 | `text` | `elements/text.rkt` | measuring and drawing a run of text |
 | `image`, `canvas` | `elements/image.rkt` | a bitmap or icon; a draw procedure |
-| `text-field` | `elements/text-field.rkt` | caret, selection, clipboard, composition, over `field-model.rkt` |
+| `text-field` | `elements/text-field.rkt` | caret, selection, clipboard, composition, over `mechanisms/line-editing.rkt`, drawn by `line-input.rkt` |
 | `text-view` | `elements/text-view.rkt` | a text of any size: rows in view, caret, selection, clipboard, undo, composition, decorations, gutter (section 11, C2) |
 | `row`, `column` (`stack`), `grid` | `layout.rkt` | panels |
 | `scroll-area` | `elements/scroll-area.rkt` | a viewport, up and down or both ways, with paging keys and scroll bars that are dragged and page (`paint-kit/scroll-bar.rkt`) |
@@ -857,8 +857,8 @@ the list, the tree, the grid and the text view all pass.
 | `reveal` | `elements/reveal.rkt` | content that opens and closes, and slides (section 6, "Motion") |
 | `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
-| `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`base/row-scroll.rkt`): selection, keys, type-ahead |
-| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`base/row-scroll.rkt`), styled and merged cells, scroll bars |
+| `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`elements/row-viewport.rkt`): selection, keys, type-ahead |
+| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`elements/row-viewport.rkt`), styled and merged cells, scroll bars |
 | `signal-view`, `keyed-view` | `elements/signal-view.rkt` | structure that follows a signal (section 5) |
 | `menu-strip`, `menu-bar-frame` | `elements/menu-strip.rkt` | the drawn menu bar on hosts other than Cocoa |
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
@@ -897,7 +897,11 @@ is above the view, and every other place is found by walking from there (`base/r
 "how high is this row"), so only rows in view or passed on the way are ever asked, and a height that changes elsewhere
 moves nothing. `#:row-height` is a number, a function of the item, or `'content`: as high as the row's element at the
 row's width. There the walk needs the elements laid out, so moves wait for the list's layout, which carries them out in
-order. There is no total height, by choice, so the scroll bar (#312) goes by rows, as the text view's goes by its text:
+order. What an element needs around those functions is `elements/row-viewport.rkt` (#470), which the list and the grid share: a move as data, carried out at once
+or by the next layout, a wheel's notch gone over a while, the rows in view and the scroll bar's place. Each says what its rows and its room are (`viewport-of`): the
+grid's are the rows under the frozen ones, and its bar takes room, while the list's lies in the margin of its rows. A page is each one's own too: a
+list keeps a usual row's height of what was in view, a grid a whole row, since its keys go by rows.
+There is no total height, by choice, so the scroll bar (#312) goes by rows, as the text view's goes by its text:
 the point a fraction f of the way through the rows is f of the way down the view, which is exact at both ends and needs
 only the rows in view. The bar is drawn in the margin of the rows, so it takes no room and lays nothing out again. A row of its own height, the separator, is one more case of it, so lists with separators scroll too.
 
@@ -923,6 +927,10 @@ not reused. `#:drag-cells` is asked what a drag takes with it, `#:drop-cells` (a
 that moves in a grid selects, so a drag begins on the selected range's edge, or on the heading of rows or columns that are
 selected whole. Such a press is held until it moves; let go, it is the click it would have been. A place is `(cell r c)`,
 `(before-row r)` or `(before-column c)`; one number for each gap, up to one past the last. `grid-source` has no part in it.
+
+Frozen columns (#478) are to the columns what frozen rows are to the rows: `grid/geometry.rkt` counts how far the grid is scrolled from the first column that scrolls, and a cell is drawn
+in the one of four parts that its row and column are in, each cut at its edges. A merged cell over an edge is placed in each part as that part is. The columns run from
+the left also where the window is read from the right, and so the frozen ones are at the left there.
 
 Rows of different heights, styles and merged cells (#105). The grid's place is a row and how much of it is scrolled out, settled by
 `base/row-scroll.rkt` as the list's is, for rows of one height too: no height is added up but of rows in view or passed on the way,
@@ -1460,9 +1468,16 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 | `flow-heights.rkt` | that index for a flow, and what of it holds for the next flow |
 | `placed-text.rkt` | rows of a flow at places on a surface, and the questions about points there (#468) |
 | `page-layout.rkt` | a page's paper and margins, and where the pages of a flow start (#436) |
-| `text-view-state.rkt` | one view's state (scroll, selection, preedit), the commands as pure functions, and the keymap value |
+| `text-editing.rkt` | the editing core (#469): one view's state (selection, preedit), the commands as pure functions, the keymap value and what is composed. The text view, the text field and a grid's cell editor all edit by it |
+| `text-geometry.rkt` | what the core asks of a text that is laid out: a struct property, which a `text-flow` has, and `line-geometry` for one line |
+| `text-view-state.rkt` | the same for the text view, with where it is scrolled to, and completions |
+| `line-editing.rkt` | the same for one line: a field's state and its commands, over the core |
 | `elements/text-view.rkt`, `elements/text/` | the element, a module for each part: it paints placed rows, applies what a command returns, and tells the application |
 
+- **One editing core** (#469). A command is a function of a document, a view's state and a geometry. The geometry answers what turns on the
+  layout: one step as drawn or in reading order, the place some rows away at an x, the ends of a row, what is hidden, a table's cells. A `text-flow`
+  answers for a wrapped text; one line answers with itself, so `Up` there goes nowhere. So a field and a cell have the undo, words, bidirectional
+  caret and composition of the text view, and a password's dots are a line whose places are the letters behind them. What a word is, `base/text-words.rkt` says for all.
 - **Rows.** A line is laid out in pieces of about 1,000 characters, each starting where a row starts, so typing in a
   long paragraph lays out one piece again. A line over 10,000 characters is cut there as if it ended, so nothing walks a
   line of megabytes. Layouts are kept by content from one state to the next.
@@ -1482,7 +1497,18 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   line, and for a paged view, which leaves it out at the top of a page.
 - **Paragraphs' attributes** (#363) are shown as the look of a line: `paragraph-source` in `text-decoration.rkt` is the one place
   that says how. Their numbers are logical pixels, as a font's size is. Indents and prefixes are on the side the line starts
-  on, which in wrapped text read from the right is the right (#418). `'list-level` shows a bullet; numbers are not counted.
+  on, which in wrapped text read from the right is the right (#418). With a view's `#:zoom` the lengths grow as the letters do (#477).
+- **Lists** (#435). An item is a paragraph with a level, a marker and a format, and no list is kept as a thing of its own: `rally-text/lists.rkt` counts, in one pass over the breaks
+  that say something, and keeps the result for the last texts. So a number can't be wrong after an edit, an undo or a merge of two people's edits, and needs no step of its own.
+  Other text ends a list, so its first item needs no mark that would go with it; an item that goes on after other text says so. `flow-heights.rkt` asks which items show something
+  else after an edit, for only their lines are laid out again. The marker is a line's prefix, so it is in no text and no selection. On a cloud machine a key and its frame
+  took 2.6 ms (median) in 100,000 words without items, 4.1 with every tenth of 2,000 paragraphs an item and 11 with all of them.
+- **Tab stops, borders and line spacing** (#477). The library lays a tab out to stops that are all as far apart, so a tab with a stop of its own is a box in the line, as wide as takes the
+  text there (`tab-stops.rkt`); it is reckoned before the line is laid out, from the widths of what is between the tabs. A row knows whether its paragraph's box goes on above
+  and below it, so boxes are drawn row by row, also where a page ends; when an edit changes what a paragraph says of its box, its neighbours are laid out again.
+- **HTML and RTF of lists.** HTML has nested `ol` and `ul`, with `data-` attributes for what these can't say; Word's `mso-list` paragraphs are read by the number they show. RTF counts by itself, by
+  a table of lists, so a list there begins wherever the numbers here don't follow. A reader gives each item the number the other program showed, and then takes off
+  those that counting gives anyway (`without-needless-starts`), so that what was pasted counts on.
 - **Tables** (#363). A row of the flow is what stands below another; a line is where letters, the caret and a selection
   are. In a text without tables they are the same. A table's row holds lines at places of their own (`flow-place`: the row, the
   line, x and y in the row), so what is about letters asks for places and what scrolls asks for rows.
@@ -1491,8 +1517,10 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   - Only rows in view are laid out, but a row lays out its cells whole, to know its height. A cell merged over rows gives what
     it needs beyond the others to its last row, and is drawn a part in each row. So a row can be drawn, or cut between two lines
     for a page, wherever the next one is.
-  - Which rows a table has is read again after each edit, a step for each of its breaks, behind one function (`read-again`) that is
-    given the last reading. It can take over the rows that an edit did not touch when that proves worth it.
+  - Which rows a table has is read once, a step for each of its breaks, and taken over from one text to the next (#439, `tables-follow` in
+    `rally-text/tables.rkt`). A row is kept with its places counted from its own start, so an edit reads its own row again and moves where the
+    later ones start. What the edit was is found by what the two texts and the two property sets share. The whole table is read again when a line
+    break of it comes, goes or says something else, when a merged cell might cover others than before, and when the table has no break of its own.
   - The caret stands only in a cell that is seen (`flow-stop`). `view-settle` applies that to every new state, and turns one range from
     a cell into another into a range for each cell of the rectangle; `corners` in the state keeps where it went from and to, which
     Shift goes on from. Typing and pasting then empty the cells and go into the first, as in Word. A selection with an end

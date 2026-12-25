@@ -21,7 +21,7 @@
                 #:unless (and m (hash-ref told m #f)))
       (cond
         [m (hash-set! told m #t)
-           (define b (merge-rect el m (< r (frozen el))))
+           (define b (merge-rect el m r (car p)))
            (cell-node (grid-range-top m) (grid-range-left m) (rect-translate b left 0)
                       (add1 (- (grid-range-bottom m) (grid-range-top m))) (add1 (- (grid-range-right m) (grid-range-left m))))]
         [else (cell-node r (car p) (rect (cdr p) (placed-row-y placed) (col-w el (car p)) (placed-row-height placed)) #f #f)])))

@@ -5,8 +5,28 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-The smaller parts. [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
+No public name went. [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
 
+- **Lists that count** (#435): a paragraph's attributes `'list-marker`, `'list-format` and `'list-start`, beside `'list-level`, make numbered, lettered and Roman items on any level, such as "2.", "(b)" or "1.2". The numbers are
+  not in the text: they follow every edit. A list can start at any number or go on after other text, `text-list-marker` says what an item shows, and a screen reader is told it.
+- **Paragraphs** (#477) can have a line spacing, borders on each side, a background, and tab stops at the start, center, end or decimal sign of what stands there, with dots or a line before it. All of it works in
+  pages and in print too. A text view's `#:zoom` makes indents, tab stops, borders and columns larger with the letters.
+- Lists, borders, backgrounds, tab stops and line spacing are copied to other programs and pasted from them, as HTML and as RTF (#435, #477).
+- A table whose first letter is read from the right has its first column at the right (#435).
+- **Frozen columns** (#478): `#:frozen-columns` of a grid keeps its first columns in place while the others scroll, as `#:frozen-rows` does for rows, also in a grid that is described as data.
+- The gallery has a page for lists and paragraphs, "Lists and layout", and its page "Spreadsheet cells" has a frozen column.
+- **One editing core** (#469): a text field, a text view and the cell being edited in a grid take their keys, commands, undo and composed text from the same code, so they do the same. What was different and no longer is:
+  - A word is the same everywhere: letters, digits, marks, `_` and the apostrophe. In a field `don't` and `snake_case` were several words for the keys that go or delete by a word.
+  - Taking out a word is a step of its own to undo in a field and in a grid's cell, as it was in a text view.
+  - In a cell with text in both directions the caret stands on the side where the last letter was typed.
+  - On a Mac, Control-B and Control-F in a field go left and right as drawn, as the arrows do.
+- An arrow in a password no longer stops inside an emoji made of several characters (#469).
+- In a text view with text in both directions an arrow leaves a selection at the end that is drawn on that side (#469).
+- **A grid scrolls smoothly** (#470): a notch of a mouse wheel is gone over a short while, as in a list, under a theme that moves things; a trackpad scrolls at once, as before. A theme of your own
+  says so with `transition` of `'scroll` in the element style `'grid-view`. A list and a grid now scroll by the same code.
+- In a list with `#:row-height 'content`, `list-view-row-rect` says where a row in view is also when the first one is out of view by less than half a pixel; it was off by the difference between that row's height and a usual one (#470).
+- **A key in a long table** reads only the row it is in, not the whole table (#439). On a cloud machine with Linux, a key and its frame in a text view alone took 5.7 ms (median) in a table of 500 rows, 8.2 before;
+  and 5.9 ms in one of 3,000 rows, 28 before.
 - **Copy in a list and a grid** (#409): Copy, from a menu or the key, puts the rows or cells selected on the clipboard as text, those out of view too, with tabs between columns as spreadsheets take them.
   `#:copy` of `list-view` and `grid-view` gives something else or leaves Copy to the program.
 - **A window as one text** (#446): `root->text` gives what a window says, a line for each thing, and where each thing is in it (`root-text-at`, `root-text-range`), with the rows in view or all of them.
@@ -15,6 +35,7 @@ The smaller parts. [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
   in steps, where Backspace in the empty field goes back. `command-palette` is a picker now, with what it had; its list also scrolls, which it did not. The gallery has one over 100,000 files.
 - **Pictures from strangers decoded apart** (#445): the new module `rally/pictures` has them decoded in a program of their own that the system holds in its sandbox, so that a file made to harm the decoder reaches
   neither the person's files nor the network. A program turns it on for what is pasted and dropped with `current-picture-worker`; `request-picture` reads a file that way without holding up the window.
+  It works in an application made with `raco rally-bundle` too, without more to do.
   The gallery has a page for it, "Pictures from strangers".
 - **An editor and a grid in a view described as data have what they left out** (#434). An editor's text can have properties, so formatting, paragraphs and tables cross and come back with each edit (`#:properties`,
   `#:styled?`, `rich-text-edited`), and Undo can be the author's, for one history of several things (`#:on-undo`). A grid takes merged cells, new rows, moved columns, and cells dragged and dropped

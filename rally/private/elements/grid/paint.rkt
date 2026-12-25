@@ -19,12 +19,14 @@
             (call-with-translation g (view-x el) 0 (lambda () (paint-grid el g (view-w el) h)))))))
     (paint-bars el g w h)))
 ;; What the parts of a painting all need, reckoned once for each, as each of them takes some work: the view's width and height, the
-;; gutter's width, where the headings end and where the rows that scroll start, and the columns in view.
-(struct plan (w h gutter heading top columns) #:authentic)
+;; gutter's width, where the headings end, where the rows and the columns that scroll start, and the columns in view, those that scroll and
+;; the frozen ones.
+(struct plan (w h gutter heading top left columns frozen-columns) #:authentic)
 ;; The cells and the headings, in the view's coordinates; w is its width.
 (define (paint-grid el g w h)
   (define looks (looks-of el))
-  (define pl (plan w h (gutter-w el) (heading-h el) (body-top el) (shown-columns el)))
+  (define-values (frozen-cols cols) (partition (lambda (p) (< (car p) (frozen-columns el))) (shown-columns el)))
+  (define pl (plan w h (gutter-w el) (heading-h el) (body-top el) (body-left el) cols frozen-cols))
   (define sel (grid-view-selection el))
   (define range (and sel (selected-range el sel)))
   (define e (edit el))
@@ -32,7 +34,7 @@
   (when (and sel (not e)) (paint-active-cell el g pl looks sel))
   (when e
     (define cr (editor-rect el e))
-    (when cr (call-in-cells el g pl (draft-row e) (lambda () (paint-editor! el g cr e (hash-ref looks 'editor))))))
+    (when cr (call-in-cells el g pl (draft-row e) (draft-column e) (lambda () (paint-editor! el g cr e (hash-ref looks 'editor))))))
   (when (headings? el) (paint-headings el g pl looks range))
   (paint-cells-drop el g w h)
   (when (and (zero? (nrows el)) (property el 'empty))
@@ -57,26 +59,27 @@
                [(center) (+ x (floor (/ (- w tw) 2)))]
                [else (+ x pad)]))
   (draw-label! g shown (floor tx) (+ y (floor (/ (- h th) 2))) font ink))
-;; What scrolls is cut where it goes under what does not: the headings, and the frozen rows. draw draws a part of row r.
-(define (call-in-cells el g pl r draw)
-  (define gw (plan-gutter pl))
+;; What scrolls is cut where it goes under what does not: the headings, and the frozen rows and columns. draw draws a part of the cell r c.
+(define (call-in-cells el g pl r c draw)
+  (define left? (< c (frozen-columns el)))
+  (define x (if left? (plan-gutter pl) (plan-left pl)))
   (define frozen? (< r (frozen el)))
   (define y (if frozen? (plan-heading pl) (plan-top pl)))
-  (call-with-clip g gw y (max 0 (- (plan-w pl) gw)) (max 0 (- (if frozen? (plan-top pl) (plan-h pl)) y)) draw))
+  (call-with-clip g x y (max 0 (- (if left? (min (plan-left pl) (plan-w pl)) (plan-w pl)) x)) (max 0 (- (if frozen? (plan-top pl) (plan-h pl)) y)) draw))
 (define (frozen-and-body el) (partition (lambda (p) (< (placed-row-index p) (frozen el))) (rows-shown el)))
 
-;; The cells in view, and the line under the frozen rows.
+;; The cells in view, and the lines beside the frozen rows and columns.
 (define (paint-cells el g pl looks range e)
   (define-values (frozen-rows body-rows) (frozen-and-body el))
   (define merges (merges-shown el))
   (define any? (positive? (hash-count merges)))
   (define (cell! r c x y cw rh) (paint-cell el g looks range e r c x y cw rh))
-  (for ([rs (in-list (list body-rows frozen-rows))] #:when (pair? rs))
-    (define first-row (placed-row-index (car rs)))
+  (for* ([rs (in-list (list body-rows frozen-rows))] #:when (pair? rs) [cs (in-list (list (plan-columns pl) (plan-frozen-columns pl)))] #:when (pair? cs))
+    (define-values (first-row first-column) (values (placed-row-index (car rs)) (caar cs)))
     (define drawn (make-hasheq))               ; the merged cells, each of which is drawn where the first of its cells is
-    (call-in-cells el g pl first-row
+    (call-in-cells el g pl first-row first-column
       (lambda ()
-        (for* ([placed (in-list rs)] [p (in-list (plan-columns pl))])
+        (for* ([placed (in-list rs)] [p (in-list cs)])
           (define r (placed-row-index placed)) (define c (car p))
           (define m (and any? (merge-of (hash-ref merges r '()) r c)))
           (cond
@@ -84,12 +87,15 @@
             [(hash-ref drawn m #f) (void)]
             [else
              (hash-set! drawn m #t)
-             (define b (merge-rect el m (< first-row (frozen el))))
+             (define b (merge-rect el m first-row first-column))
              (cell! (grid-range-top m) (grid-range-left m) (rect-x b) (rect-y b) (rect-w b) (rect-h b))])))))
   (define line (line-of-cells looks))
-  (when (and line (positive? (frozen el)))
-    (define gw (plan-gutter pl))
-    (fill-rect! g (look-ref (hash-ref looks 'heading) 'border line) gw (- (plan-top pl) 1) (- (plan-w pl) gw) 1)))
+  (define edge (and line (look-ref (hash-ref looks 'heading) 'border line)))
+  (define gw (plan-gutter pl))
+  (when (and edge (positive? (frozen el)))
+    (fill-rect! g edge gw (- (plan-top pl) 1) (- (plan-w pl) gw) 1))
+  (when (and edge (positive? (frozen-columns el)))
+    (fill-rect! g edge (- (plan-left pl) 1) (plan-heading pl) 1 (- (plan-h pl) (plan-heading pl)))))
 ;; (r, c) in its box, which for a merged one is all of it
 (define (paint-cell el g looks range e r c x y cw rh)
   (define look (hash-ref looks 'look)) (define selected (hash-ref looks 'selected)) (define lines (hash-ref looks 'gridline))
@@ -129,14 +135,14 @@
   (define look (hash-ref looks 'look)) (define active (hash-ref looks 'active))
   (define r (grid-selection-row sel)) (define c (grid-selection-column sel))
   (define m (merged el r c))
-  ;; a cell that goes over the edge of the frozen rows has a part in each
-  (define parts (if (and m (< r (frozen el)) (>= (grid-range-bottom m) (frozen el))) (list r (frozen el)) (list r)))
+  ;; a cell that goes over the edge of the frozen rows or columns has a part in each
+  (define (parts at end edge) (if (and end (< at edge) (>= end edge)) (list at edge) (list at)))
   (define ring (if (active? el) (look-ref look 'focus) (look-ref active 'border (look-ref look 'focus))))
   (define (draw-active! g x y w h look) (stroke-rect! g ring 2 (+ x 1) (+ y 1) (- w 2) (- h 2)))
-  (for ([part (in-list parts)])
-    (define cr (cell-rect el part c))
+  (for* ([r (in-list (parts r (and m (grid-range-bottom m)) (frozen el)))] [c (in-list (parts c (and m (grid-range-right m)) (frozen-columns el)))])
+    (define cr (cell-rect el r c))
     (when cr
-      (call-in-cells el g pl part
+      (call-in-cells el g pl r c
         (lambda () (draw-look! g (rect-x cr) (rect-y cr) (rect-w cr) (rect-h cr) active draw-active!))))))
 
 ;; The headings: letters across the top, numbers down the side, the corner.
@@ -149,8 +155,8 @@
   (define (ink-if on?) (if on? (look-ref heading-sel 'foreground ink) ink))
   (draw-look! g 0 0 w hh heading (fill-ground #f))
   (draw-look! g 0 0 gw h heading (fill-ground #f))
-  (define (paint-letters)
-    (for ([p (in-list (plan-columns pl))])
+  (define (paint-letters columns)
+    (for ([p (in-list columns)])
       (define c (car p)) (define x (cdr p)) (define cw (col-w el c))
       (define on? (and range (<= (grid-range-left range) c (grid-range-right range))))
       (when on? (draw-look! g x 0 cw hh heading-sel (fill-ground #f)))
@@ -163,7 +169,9 @@
     (paint-text g (grid-view-row-label el r) 0 y gw rh font (ink-if on?) 'end)
     (when line (fill-rect! g line 0 (+ y rh -1) gw 1)))
   (define-values (frozen-rows body-rows) (frozen-and-body el))
-  (call-with-clip g gw 0 (max 0 (- w gw)) hh paint-letters)
+  (define left (plan-left pl))
+  (call-with-clip g left 0 (max 0 (- w left)) hh (lambda () (paint-letters (plan-columns pl))))
+  (call-with-clip g gw 0 (max 0 (- (min left w) gw)) hh (lambda () (paint-letters (plan-frozen-columns pl))))
   (call-with-clip g 0 top gw (max 0 (- h top)) (lambda () (for-each paint-number body-rows)))
   (for-each paint-number frozen-rows)
   (when line
@@ -190,6 +198,6 @@
     (when line (fill-rect! g line 0 vh w 1))
     (define place ((scroll-bar-place (across-bar el))))
     (when place
-      (draw-scroll-thumb! g el (+ left (gutter-w el) (car place) 2) (+ vh 3) (max 0 (- (cdr place) 4)) 4 thumb)))
+      (draw-scroll-thumb! g el (+ left (body-left el) (car place) 2) (+ vh 3) (max 0 (- (cdr place) 4)) 4 thumb)))
   (when (look-ref look 'border)
     (stroke-rect! g (look-ref look 'border) 1 0.5 0.5 (- w 1) (- h 1))))

@@ -2,9 +2,9 @@
 ;; Where the cells are in the view, and what is at a place in it. Everything here is reckoned from what the grid keeps of its place
 ;; (state.rkt) and from the table as it is now.
 (require racket/match racket/math racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/input.rkt"
-         "../../mechanisms/grid-source.rkt" "../../base/row-scroll.rkt" "state.rkt" "table.rkt" "merges.rkt" "heights.rkt")
+         "../../mechanisms/grid-source.rkt" "../../base/row-scroll.rkt" "../row-viewport.rkt" "state.rkt" "table.rkt" "merges.rkt" "heights.rkt")
 (provide edge-grab full-h settled-merges merges-shown merge-shown-at merge-rect bar-size body-n body-height bars settled-bars settled-rows bar-down?
-  bar-across? view-w view-h view-x view-x-of rows-room columns-room most-x place page-rows grid-view-visible-rows scroll-x first-column grid-view-top
+  bar-across? view-w view-h view-x view-x-of body-left columns-room most-x place page-rows viewport-of report-scroll! grid-view-visible-rows scroll-x first-column grid-view-top
   grid-view-left rows-shown shown-rows shown-columns grid-view-cell-rect cell-rect hit row-edge-at edge-at beside-view? on-bar? row-top far row-line
   column-left intrinsic)
 
@@ -17,26 +17,25 @@
   (or (settled-merges)
       (let ([rows (if (merges? el) (shown-rows el) '())] [cols (if (merges? el) (shown-columns el) '())])
         (define-values (frozen-rows body-rows) (partition (lambda (r) (< r (frozen el))) rows))
+        (define-values (frozen-cols body-cols) (partition (lambda (p) (< (car p) (frozen-columns el))) cols))
         (define found
-          (if (null? cols)
-              '()
-              (append* (for/list ([rs (in-list (list frozen-rows body-rows))] #:when (pair? rs))
-                         (merges-in el (car rs) (car (first cols)) (last rs) (car (last cols)))))))
+          (append* (for*/list ([rs (in-list (list frozen-rows body-rows))] #:when (pair? rs) [cs (in-list (list frozen-cols body-cols))] #:when (pair? cs))
+                     (merges-in el (car rs) (car (first cs)) (last rs) (car (last cs))))))
         (for*/fold ([h (hasheqv)]) ([m (in-list (remove-duplicates found))] [r (in-list rows)]
                                     #:when (<= (grid-range-top m) r (grid-range-bottom m)))
           (hash-update h r (lambda (ms) (cons m ms)) '())))))
 (define (merge-shown-at el r c) (merge-of (hash-ref (merges-shown el) r '()) r c))
-;; The whole of m in the view's coordinates. One that goes over the edge of the frozen rows is drawn in two parts, each cut at
-;; that edge: where its frozen part is, and where the part that scrolls is.
-(define (merge-rect el m frozen-part?)
+;; The whole of m in the view's coordinates. One that goes over the edge of the frozen rows or columns is drawn in parts, each cut at
+;; that edge: where its frozen part is, and where the part that scrolls is. r and c: a cell of the part that is asked about.
+(define (merge-rect el m r c)
   (match-define (grid-range top left bottom right) m)
-  (define f (frozen el))
+  (define f (frozen el)) (define fc (frozen-columns el))
   (define end (add1 bottom))
   (define above (if (< top f) (heights el top (min f end)) 0))          ; how much of it the frozen rows are
   (define body-start (if (> end f) (row-line el (max f top)) 0))
   (define body (if (> end f) (- (row-line el end) body-start) 0))
-  (rect (- (+ (gutter-w el) (columns-before el left)) (exact-round (scroll-x el)))
-        (if (and frozen-part? (< top f)) (+ (heading-h el) (heights el 0 top)) (- body-start above))
+  (rect (- (+ (gutter-w el) (columns-before el left)) (if (< c fc) 0 (exact-round (scroll-x el))))
+        (if (< r f) (+ (heading-h el) (heights el 0 top)) (- body-start above))
         (- (columns-before el (add1 right)) (columns-before el left))
         (+ above body)))
 
@@ -83,12 +82,29 @@
 (define (view-x el) (if (and (eq? (property el 'direction) 'rtl) (bar-down? el)) bar-size 0))
 (define (view-x-of el e) (- (event-x e) (view-x el)))
 
-(define (rows-room el) (max (row-h el) (- (view-h el) (body-top el))))
-(define (columns-room el) (max 0 (- (view-w el) (gutter-w el))))
-(define (most-x el) (max 0 (- (columns-before el (ncols el)) (columns-room el))))
-;; -> the first row in view, counted from the first under the frozen ones, and how much of it is out of view
-(define (place el)
-  (settle (max 0 (- (kept-top (kept-of el)) (frozen el))) (kept-down (kept-of el)) (body-n el) (body-height el) (rows-room el)))
+;; Where the columns that scroll begin, how much room they have, and how far they scroll: scroll-x is 0 where the first of them stands there.
+(define (body-left el) (+ (gutter-w el) (columns-before el (frozen-columns el))))
+(define (columns-room el) (max 0 (- (view-w el) (body-left el))))
+(define (most-x el) (max 0 (- (+ (gutter-w el) (columns-before el (ncols el))) (body-left el) (columns-room el))))
+;; Tells the application which cells are in view, when they are others than it was last told. Before the first layout there
+;; are none to speak of.
+(define (report-scroll! el)
+  (when (and (property el 'on-scroll) (not (rect-empty? (element-bounds el))))
+    (define rows (filter (lambda (r) (>= r (frozen el))) (shown-rows el)))
+    (define columns (filter (lambda (c) (>= c (frozen-columns el))) (map car (shown-columns el))))
+    (define range (and (pair? rows) (pair? columns) (grid-range (first rows) (first columns) (last rows) (last columns))))
+    (unless (equal? range (grid-state-reported (state el)))
+      (set-grid-state-reported! (state el) range)
+      (run-callback! el 'on-scroll range))))
+;; The view on the rows under the frozen ones, which it counts from.
+(define (viewport-of el)
+  (define f (frozen el)) (define k (kept-of el))
+  (define view (- (view-h el) (body-top el)))
+  (row-viewport el (body-n el) (body-height el) (max 0 view) (max (row-h el) view) (max 0 (- (kept-top k) f)) (kept-down k)
+                (lambda (i shift) (keep-rows! el (+ f i) shift))
+                (lambda () (invalidate! el '(paint accessibility)) (report-scroll! el))
+                #f))
+(define (place el) (viewport-place (viewport-of el)))
 ;; How many rows fit whole from row i down (way 1) or above it (-1), counted on past the table's end in usual rows: a page.
 (define (page-rows el i way)
   (define n (body-n el)) (define height (body-height el))
@@ -97,16 +113,17 @@
                       (if (<= h left) (loop (+ j way) (- left h) (add1 count)) (max 1 count))]
           [else (max 1 (+ count (exact-floor (/ left (row-h el)))))])))
 (define (grid-view-visible-rows el) (let-values ([(i _shift) (place el)]) (page-rows el i 1)))   ; how many below the frozen ones fit whole
+(define (kept-column el) (max (frozen-columns el) (min (kept-left (kept-of el)) (max 0 (sub1 (ncols el))))))
 (define (scroll-x el)
-  (define c (min (kept-left (kept-of el)) (max 0 (sub1 (ncols el)))))
-  (max 0 (min (most-x el) (+ (columns-before el c) (min (col-w el c) (kept-across (kept-of el)))))))
-;; What is drawn, and what the pointer is on, is at whole pixels: the first column there, with how much of it is out of the
-;; view; and the rows, below.
+  (define c (kept-column el))
+  (max 0 (min (most-x el) (+ (- (columns-before el c) (columns-before el (frozen-columns el))) (min (col-w el c) (kept-across (kept-of el)))))))
+;; What is drawn, and what the pointer is on, is at whole pixels: the first column there that is not frozen, with how much of it is out of
+;; the view; and the rows, below.
 (define (first-column el [x (exact-round (scroll-x el))])
   ;; from the column kept as the first, which is the one unless the view reached the end of the columns
-  (define from (min (kept-left (kept-of el)) (max 0 (sub1 (ncols el)))))
-  (let loop ([c from] [out (- x (columns-before el from))])
-    (cond [(and (< out 0) (> c 0)) (loop (sub1 c) (+ out (col-w el (sub1 c))))]
+  (define from (kept-column el)) (define fc (frozen-columns el))
+  (let loop ([c from] [out (- (+ x (columns-before el fc)) (columns-before el from))])
+    (cond [(and (< out 0) (> c fc)) (loop (sub1 c) (+ out (col-w el (sub1 c))))]
           [(and (< c (sub1 (ncols el))) (>= out (col-w el c))) (loop (add1 c) (- out (col-w el c)))]
           [else (values c (max 0 out))])))
 (define (grid-view-top el)
@@ -118,25 +135,23 @@
 (define (rows-shown el)
   (or (settled-rows)
       (let ([height (height-of el)] [f (frozen el)] [top (body-top el)])
-        (define-values (i shift) (place el))
         (define-values (frozen-rows _y)
           (for/fold ([acc '()] [y (heading-h el)]) ([r (in-range f)])
             (define h (height r))
             (values (cons (placed-row r y h) acc) (+ y h))))
         (append (reverse frozen-rows)
-                (for/list ([p (in-list (rows-from i (exact-round shift) (body-n el) (body-height el) (max 0 (- (view-h el) top))))])
+                (for/list ([p (in-list (viewport-rows (viewport-of el)))])
                   (placed-row (+ f (placed-row-index p)) (+ top (placed-row-y p)) (placed-row-height p)))))))
 (define (shown-rows el) (map placed-row-index (rows-shown el)))
 (define (row-shown el r) (findf (lambda (p) (= (placed-row-index p) r)) (rows-shown el)))
 (define (row-bottom p) (+ (placed-row-y p) (placed-row-height p)))
-;; The columns drawn and their x: from left while they start inside the view.
+;; The columns drawn and their x: the frozen ones, then from left, each while they start inside the view.
 (define (shown-columns el)
-  (define w (view-w el))
+  (define w (view-w el)) (define fc (frozen-columns el))
   (define-values (left out) (first-column el))
-  (let loop ([c left] [x (- (gutter-w el) out)] [acc '()])
-    (if (or (>= c (ncols el)) (>= x w))
-        (reverse acc)
-        (loop (add1 c) (+ x (col-w el c)) (cons (cons c x) acc)))))
+  (define (from c x end)
+    (if (or (>= c end) (>= x w)) '() (cons (cons c x) (from (add1 c) (+ x (col-w el c)) end))))
+  (append (from 0 (gutter-w el) fc) (from left (- (body-left el) out) (ncols el))))
 
 (define (column-x el c)
   (for/first ([p (in-list (shown-columns el))] #:when (= (car p) c)) (cdr p)))
@@ -149,7 +164,7 @@
   (cond
     [m (and (for/or ([r (in-list (shown-rows el))]) (<= (grid-range-top m) r (grid-range-bottom m)))
             (for/or ([p (in-list (shown-columns el))]) (<= (grid-range-left m) (car p) (grid-range-right m)))
-            (merge-rect el m (< r (frozen el))))]
+            (merge-rect el m r c))]
     [else
      (define p (row-shown el r))
      (define x (and p (column-x el c)))
@@ -163,7 +178,7 @@
   (define r (if (< y (heading-h el)) 'heading (row-at el y)))
   (define c
     (cond [(< x (gutter-w el)) 'gutter]
-          [else (let loop ([c left] [at (- (gutter-w el) across)])
+          [else (let loop ([c (if (< x (body-left el)) 0 left)] [at (if (< x (body-left el)) (gutter-w el) (- (body-left el) across))])
                   (cond [(>= c m) (if clamp? (sub1 m) #f)]
                         [(< x (+ at (col-w el c))) c]
                         [else (loop (add1 c) (+ at (col-w el c)))]))]))
@@ -198,7 +213,7 @@
 (define (edge-at el x)
   (for/first ([p (in-list (shown-columns el))]
               #:when (let ([edge (+ (cdr p) (col-w el (car p)))])
-                       (and (> edge (gutter-w el)) (<= (abs (- x edge)) edge-grab))))
+                       (and (> edge (if (< (car p) (frozen-columns el)) (gutter-w el) (body-left el))) (<= (abs (- x edge)) edge-grab))))
     (car p)))
 (define (beside-view? el x) (or (< x 0) (>= x (view-w el))))
 (define (on-bar? el x y)
@@ -224,7 +239,7 @@
         [(< r top) (- from (heights el r top))]
         [(> r last-exact) (+ from (heights el top last-exact) (* (- r last-exact) (row-h el)))]
         [else (+ from (heights el top r))]))
-(define (column-left el c) (- (+ (gutter-w el) (columns-before el c)) (scroll-x el)))
+(define (column-left el c) (- (+ (gutter-w el) (columns-before el c)) (if (< c (frozen-columns el)) 0 (scroll-x el))))
 
 (define (intrinsic el)
   (follow! el)
