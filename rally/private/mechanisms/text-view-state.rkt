@@ -5,6 +5,7 @@
 ;;
 ;;   (text-view-state top offset scroll-x selection affinity goal-x others preedit switched corners)
 ;;       top, offset   the row at the top of the view, by a position in it, and how much of it is scrolled out
+;;                     On pages of paper it may be below 0: the view then starts in the margin above that row
 ;;       scroll-x      how far unwrapped text is scrolled
 ;;       selection     the text package's: one range or several (rally #355), one of them the main one. A range is a fixed
 ;;                     end and the end that moves, its caret; equal when nothing is selected
@@ -23,6 +24,7 @@
 ;;              'paste (ask for the clipboard's text and insert it),
 ;;              'paste-plain (the same without its styles, where 'paste would bring them),
 ;;              'complete (ask the view's #:completions what could be typed here, and show it),
+;;              'page-break (start a new page here, where the view has pages),
 ;;              #t (done, with nothing to change), or #f (not for this command: the key goes on)
 ;;   (view-context document state flow page extend? time styled? typed)   styled?: the person may style the text. What is typed or
 ;;                          pasted as plain text then goes on in the style of the text it follows, and the commands 'bold and
@@ -56,7 +58,7 @@
 (define keymap/c (hash/c key-spec/c (or/c symbol? (procedure-arity-includes/c 1)) #:immutable #t #:flat? #t))
 (provide
  (contract-out
-  [struct text-view-state ([top position/c] [offset (>=/c 0)] [scroll-x (>=/c 0)] [selection selection?]
+  [struct text-view-state ([top position/c] [offset real?] [scroll-x (>=/c 0)] [selection selection?]
                            [affinity affinity/c] [goal-x (or/c #f real?)] [others others/c] [preedit (or/c #f preedit?)] [switched (listof symbol?)]
                            [corners (or/c #f (cons/c position/c position/c))])]
   [text-view-state-anchor (-> text-view-state? position/c)]
@@ -79,6 +81,7 @@
   [view-paste (-> view-context? text/c transaction?)]
   [view-drop (->* (view-context? text/c position/c) (#:moved (or/c #f (cons/c position/c position/c))) transaction?)]
   [view-scroll (-> text-view-state? text-flow? real? (>=/c 0) text-view-state?)]
+  [view-page-break (-> view-context? (or/c #f transaction?))]
   [view-scroll-to-row (-> text-view-state? text-flow? flow-row? (>=/c 0) (>=/c 0) text-view-state?)]
   [view-rows (-> text-flow? (or/c #f (>/c 0)) (>/c 0))]
   [view-scroll-fraction (-> text-view-state? text-flow? (or/c #f (>/c 0)) (>/c 0) (real-in 0 1))]
@@ -732,6 +735,11 @@
   (define s (view-context-state c))
   (define at (if (text-view-state-corners s) (car (text-view-state-corners s)) (text-view-state-caret s)))
   (table-edit c (lambda (d) (split-table-cell d at)) 'table-split))
+;; A new page where the caret is, in place of what is selected; #f in a table, and in a text that is no rich one.
+(define (view-page-break c)
+  (define s (view-context-state c))
+  (and (state-merged-cells (view-context-document c))
+       (table-edit c (lambda (d) (insert-page-break d (view-selection-from s) (view-selection-to s))) 'page-break)))
 (define (command-refusal d name)
   (define merged-cells (state-merged-cells d))
   (and (eq? name 'merge-cells) (string? merged-cells) merged-cells))
@@ -794,7 +802,7 @@
    'new-line (lambda (c) (view-replace c "\n" #:event 'new-line))
    'undo (move-history undo-transaction) 'redo (move-history redo-transaction)
    'next-cell (cell-beside 'next) 'previous-cell (cell-beside 'previous) 'paragraph-above-table paragraph-above-table
-   'merge-cells merge-cells 'split-cell split-cell
+   'merge-cells merge-cells 'split-cell split-cell 'page-break (lambda (c) 'page-break)
    'copy copy 'cut cut 'paste paste 'paste-plain paste-plain 'complete complete
    'bold (switch-style 'bold) 'italic (switch-style 'italic)))
 

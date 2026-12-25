@@ -2951,7 +2951,8 @@ one may stay. It may start at any document with that text.
 shown in every view of it. Decorations that the application has not made anew after an edit move with the text
 meanwhile. @racket[gutter] lists the columns at the left, each a name and a width in digits, and @racket[on-gutter]
 is called with the column and the line, counted from 1, when one is clicked. @racket[measure] is the widest a row may be,
-in digits; the text is centred then. @racket[lines] is the height it asks for, in lines of its font. Without @racket[wrap?] the view scrolls sideways. A finger that moves over text scrolls it where there is more than the view
+in digits; the text is centred then. @racket[lines] is the height it asks for, in lines of its font. Without @racket[wrap?] the view scrolls sideways. With
+@racket[pages] the text is on sheets of paper, and @racket[on-pages] is told how many (@secref["text-pages"]). A finger that moves over text scrolls it where there is more than the view
 shows that way, and selects where there is not. In a @racket[read-only?] view the
 caret and the selection work, and edits do nothing.
 
@@ -3000,7 +3001,8 @@ person did and leaves the program's. A @tt{history-extension} among the @racket[
 one, for undo queues or a limit of the program's own. A new @racket[text-document], for another text, starts with nothing to undo.}
 @defproc[(text-view? [v any/c]) boolean?]{Whether @racket[v] is a text view.}
 @defidform[text-view-style-names]{For @racket[element-style]'s @racket[#:for] (@secref["style-names"]): the parts @racket[selection],
-@racket[scroll-bar] and @racket[table-line], whose border is the colour of the lines in a table.}
+@racket[scroll-bar], @racket[table-line], whose border is the colour of the lines in a table, and @racket[page] and @racket[desk], a sheet of paper and
+what it lies on.}
 @deftogether[(@defproc[(text-view-document [view text-view?]) editor-state?]
               @defproc[(text-view-selection [view text-view?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]
               @defproc[(text-view-state-of [view text-view?]) text-view-state?])]{What the view shows now. The selection
@@ -3044,6 +3046,7 @@ characters they were at, and so they do when that edit is undone.}
 @include-subsection["text-overlay.scrbl"]
 @include-subsection["text-completion.scrbl"]
 @include-subsection["text-selections.scrbl"]
+@include-subsection["text-pages.scrbl"]
 
 @subsection[#:tag "text-decorations"]{Decorating a text}
 @declare-exporting[rally/editor]
@@ -3234,7 +3237,8 @@ its own.
 @racket['paragraph-above-table], which puts an empty paragraph above the table the caret is in, @racket['merge-cells], for cells that are
 selected whole, and @racket['split-cell]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
 when the clipboard gives it. The @racket['complete] command returns @racket['complete]: the view then asks
-its @racket[#:completions] (@secref["text-completion"]). No key is bound to it. The @racket['bold] and @racket['italic] commands
+its @racket[#:completions] (@secref["text-completion"]). No key is bound to it. The @racket['page-break] command, on Command-Return or Control-Enter,
+returns @racket['page-break]: a view with pages then starts a new one at the caret (@secref["text-pages"]), and in any other the key goes on. The @racket['bold] and @racket['italic] commands
 give @racket[#f] in a view that is not @racket[styled?], so their keys are free for the program there.}
 @defstruct*[view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
                           [extend? boolean?] [time real?] [styled? boolean?] [typed list?])
@@ -3261,7 +3265,7 @@ program's own.}
          (values (or/c #f procedure?) boolean?)]{The command a key runs, and whether it extends the selection.}
 @defproc[(word-range [text rope?] [pos exact-nonnegative-integer?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]{
 The word at a position, or the run of spaces or other signs there.}
-@deftogether[(@defstruct*[text-view-state ([top exact-nonnegative-integer?] [offset (>=/c 0)] [scroll-x (>=/c 0)]
+@deftogether[(@defstruct*[text-view-state ([top exact-nonnegative-integer?] [offset real?] [scroll-x (>=/c 0)]
                                            [selection selection?] [affinity affinity/c] [goal-x (or/c #f real?)]
                                            [others (hash/c exact-nonnegative-integer? (cons/c affinity/c (or/c #f real?)))]
                                            [preedit (or/c #f preedit?)] [switched (listof symbol?)])

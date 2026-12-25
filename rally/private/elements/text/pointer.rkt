@@ -79,10 +79,10 @@
 ;; without the keys.
 (define (drag-rectangle! el corner x y)
   (define f (flow-of el)) (define s (view el))
-  (define-values (tx _w) (text-column el))
   (define-values (pos side x0) (apply values corner))
-  (define x1 (+ (- x tx) (text-view-state-scroll-x s)))
-  (define r0 (flow-row-at f pos side)) (define r1 (placed-row-row (placement-row-at (placed el #:to y) y)))
+  (define x1 (- x (text-left el)))
+  (define-values (near at) (placed-near el y))
+  (define r0 (flow-row-at f pos side)) (define r1 (placed-row-row (placement-row-at near at)))
   (define up? (< (flow-row-start r1) (flow-row-start r0)))
   (define end (flow-row-start (if up? r0 r1)))
   (define all   ; (cons range side), from the top down
@@ -104,7 +104,7 @@
   (drag-on! el x (max 0 (min y (sub1 h))))
   (set-text-state-held! (state el) (cons x y))
   (define past (cond [(< y 0) y] [(>= y h) (- y h -1)] [else 0]))
-  (define sideways? (and (not (property el 'wrap?)) (not (<= 0 x (view-width el)))))
+  (define sideways? (and (not (wraps? el)) (not (<= 0 x (view-width el)))))
   (cond
     [(and (= past 0) (not sideways?)) (set-text-state-holding?! (state el) #f) (element-wake! el 0 #f)]
     [(not (text-state-holding? (state el))) (set-text-state-holding?! (state el) #t) (element-wake! el hold-step (lambda (now) (hold! el now)))]))
@@ -116,7 +116,7 @@
     (define past (cond [(< y 0) y] [(>= y h) (- y h -1)] [else 0]))
     (unless (= past 0)
       (define step (min (view-height el) (+ 6 (/ (abs past) 2))))
-      (keep-view! el (view-scroll (text-view-state-of el) (flow-of el) (if (< past 0) (- step) step) (view-height el))))
+      (keep-view! el (scrolled el (text-view-state-of el) (if (< past 0) (- step) step))))
     (drag-on! el x (max 0 (min y (sub1 h))))
     (set-text-state-holding?! (state el) #t)
     (element-wake! el hold-step (lambda (now) (hold! el now)) #:from now)))

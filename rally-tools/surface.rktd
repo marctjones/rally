@@ -29,7 +29,7 @@
     apply-edits edit edit-end edit-start edit-text edit? map-position normalize-edits))
   ("rally-text/rich-text.rkt"   ; paragraphs and tables (#363, #413): new
    ((rally/editor rally/text may-change)
-    delete-table delete-table-column delete-table-row insert-paragraph-above-table insert-table insert-table-column insert-table-row keep-tables-whole
+    delete-table delete-table-column delete-table-row insert-page-break insert-paragraph-above-table insert-table insert-table-column insert-table-row keep-tables-whole
     merge-table-cells paragraph-attribute? paragraph-keys paste-table-cells property-step property-step-from property-step-key property-step-put?
     property-step-to property-step-value property-step? rich-text rich-text-change rich-text-change-steps rich-text-change-text rich-text-change?
     rich-text-extension rich-text-properties rich-text-rope rich-text-slice rich-text-transaction rich-text? set-paragraph-attributes split-table-cell
@@ -340,7 +340,7 @@
     text-view-state-of text-view-style-names text-view?)
    ((rally/editor may-change)
     text-view-completion-list text-view-completions text-view-position-at text-view-position-rect text-view-range-rects text-view-refusal
-    text-view-set-selection! text-view-styles)
+    text-view-page-at text-view-page-count text-view-scroll-to-page! text-view-set-selection! text-view-styles)
    ((rally/editor rally/element may-change)
     text-view-type))
   ("rally/private/entry/inspector.rkt"
@@ -612,9 +612,14 @@
   ("rally/private/windows/door.rkt"
    ((rally/door may-change)
     door-close! door-file door-port door-version door? open-door))
+  ("rally/private/mechanisms/page-layout.rkt"   ; the paper of a text in pages (#436): new
+   ((rally/editor may-change)
+    page-setup page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width page-setup?))
   ("rally/private/windows/pages.rkt"
    ((rally may-change)
-    paginate))
+    paginate)
+   ((rally/editor may-change)
+    paginate-text))
   ("rally/private/windows/print.rkt"   ; the print dialog, and pages (#283): new
    ((rally may-change)
     print-pages!)

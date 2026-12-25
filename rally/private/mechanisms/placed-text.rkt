@@ -9,6 +9,7 @@
 ;;   (cut-row row x y top bottom over under)   a table's row that a page ends in, of which only the lines are there whose bottom is below over and not
 ;;                                      below under, both from the row's top. The lines of two cells do not end at one height, so where a row is cut the
 ;;                                      clip alone would leave parts of some
+;;   (placed-row-moved r x y from to)   the same row x further right and y further down, showing no more than from..to there
 ;;   (placed-row-lines f row)           the lines of a placed row
 ;;   (placed-line place row)            a line of one: a place (text-flow.rkt), and the placed row that it is in
 ;;
@@ -35,6 +36,7 @@
   [struct placement ([flow text-flow?] [rows (listof placed-row?)])]
   [struct placed-row ([row flow-row?] [x real?] [y real?] [top real?] [bottom real?])]
   [struct (cut-row placed-row) ([row flow-row?] [x real?] [y real?] [top real?] [bottom real?] [over real?] [under real?])]
+  [placed-row-moved (-> placed-row? real? real? real? real? placed-row?)]
   [placed-row-lines (-> text-flow? placed-row? (listof placed-line?))]
   [struct placed-line ([place flow-place?] [row placed-row?])]
   [placed-line-line (-> placed-line? flow-line?)]
@@ -58,6 +60,13 @@
 (struct placed-row (row x y top bottom))
 (struct cut-row placed-row (over under))
 (struct placed-line (place row))
+
+(define (placed-row-moved r x y from to)
+  (define-values (left top) (values (+ (placed-row-x r) x) (+ (placed-row-y r) y)))
+  (define-values (high low) (values (max from (+ (placed-row-top r) y)) (min to (+ (placed-row-bottom r) y))))
+  (if (cut-row? r)
+      (cut-row (placed-row-row r) left top high low (cut-row-over r) (cut-row-under r))
+      (placed-row (placed-row-row r) left top high low)))
 
 (define (row-height r) (flow-row-height (placed-row-row r)))
 (define (row-bottom r) (+ (placed-row-y r) (row-height r)))

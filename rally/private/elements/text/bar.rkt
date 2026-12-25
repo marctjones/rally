@@ -1,24 +1,9 @@
 #lang racket/base
-;; The text view's scroll bar, and how high the text is that it speaks of (rally #467).
+;; The text view's scroll bar, and the measuring of what was not laid out yet, which it speaks of (rally #467).
 (require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../drawing/look.rkt" "../../runtime/element-services.rkt"
-         "../../mechanisms/text-flow.rkt" "../../mechanisms/flow-heights.rkt" "../../mechanisms/placed-text.rkt" "../../mechanisms/text-view-state.rkt"
-         "../../paint-kit/base.rkt" "../../paint-kit/scroll-bar.rkt" "state.rkt" "document.rkt" "geometry.rkt")
+         "../../mechanisms/text-flow.rkt" "../../mechanisms/flow-heights.rkt" "../../mechanisms/placed-text.rkt" "../../mechanisms/page-layout.rkt" "../../mechanisms/text-view-state.rkt"
+         "../../paint-kit/base.rkt" "../../paint-kit/scroll-bar.rkt" "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt")
 (provide more-text? scroll-to-fraction on-bar? bar-place paint-bar measure-later!)
-
-;; How high all of the text of f is (flow-heights.rkt). They go from flow to flow with what an edit left alone, so they are known soon
-;; after a text opens, and stay so.
-(define (heights-of el f)
-  (define held (text-state-heights (state el)))
-  (cond
-    [(and held (eq? (flow-heights-flow (heights-of-flow held)) f)) (heights-of-flow held)]
-    [else
-     (define t (editor-state-text (text-view-document el)))
-     (define here? (eq? t (text-flow-text f)))   ; not so while an input method composes
-     (define h (cond [(not held) (make-flow-heights f)]
-                     [(and here? (heights-edits held)) => (lambda (c) (flow-heights-next (heights-of-flow held) f c))]
-                     [else (flow-heights-next (heights-of-flow held) f)]))
-     (set-text-state-heights! (state el) (heights h (and here? (changes-empty (rope-length t)))))
-     h]))
 
 ;; What was not laid out yet is measured a little at a time once nothing has changed for a while, so that the scroll bar comes to say
 ;; what is so. Not in a text so long that this takes a computer many seconds: its bar goes on by what was measured, and a guess for the rest.
@@ -28,26 +13,40 @@
 (define measured-most 1000000) ; characters
 (define (measure-later! el [wait measure-delay] [from (current-inexact-milliseconds)])
   (unless (or (text-state-drag (state el)) (scroll-bar-held? el))   ; those have the element's one call to come; let-go! asks again
-    (define f (flow-of el))
-    (if (and (<= (rope-length (text-flow-text f)) measured-most) (bar-shown? el (placed el)) (not (heights-known? (heights-of el f))))
+    (if (left-to-measure? el)
         (element-wake! el wait (lambda (now) (measure-some! el now)) #:from from)
         (element-wake! el 0 #f))))
+;; Pages are worked out however long the text is, since a person asks how many there are.
+(define (left-to-measure? el)
+  (define f (flow-of el))
+  (if (paper el)
+      (let ([p (pages-of el f)]) (or (not (paged-known? p)) (not (eqv? (paged-count p) (text-state-told-pages (state el))))))
+      (and (<= (rope-length (text-flow-text f)) measured-most) (bar-shown? el (placed el)) (not (heights-known? (heights-of el f))))))
 (define (measure-some! el now)
   (define before (bar-place el))
+  (define said (and (paper el) (pages-said el)))
   (define end (+ (current-inexact-milliseconds) measure-slice))
-  (heights-measure! (heights-of el (flow-of el)) (lambda () (>= (current-inexact-milliseconds) end)))
-  (define after (bar-place el))
-  (unless (equal? before after) (invalidate! el '(paint)))
+  (define (enough?) (>= (current-inexact-milliseconds) end))
+  (define f (flow-of el))
+  (if (paper el) (paged-measure! (pages-of el f) (flow-afresh f) enough?) (heights-measure! (heights-of el f) enough?))
+  (unless (and (equal? before (bar-place el)) (or (not (paper el)) (equal? said (pages-said el)))) (invalidate! el '(paint accessibility)))
+  (when (paper el)
+    (define p (pages-of el f))
+    (when (and (paged-known? p) (not (eqv? (paged-count p) (text-state-told-pages (state el)))))
+      (set-text-state-told-pages! (state el) (paged-count p))
+      (run-callback! el 'on-pages (paged-count p))))
   (measure-later! el measure-pause now))
 ;; Whether some of the text is above what the view shows, and whether some is below it. p: the rows in view.
 (define (above-and-below el p)
   (define s (view el))
   (define rows (placement-rows p))
+  (if (paper el)
+      (let ([Y (desk-top el)]) (values (> Y 1/2) (> (- (desk-height el (pages-of el (flow-of el))) (+ Y (full-height el))) 1/2)))
   (values (or (> (text-view-state-top s) 0) (> (text-view-state-offset s) 0))
           (and (pair? rows)
                (let* ([r (last rows)] [row (placed-row-row r)])
                  (or (flow-row-after (placement-flow p) row) (> (+ (placed-row-y r) (flow-row-height row)) (add1 (full-height el)))))
-               #t)))
+               #t))))
 (define (more-text? el [p (placed el)]) (let-values ([(above? below?) (above-and-below el p)]) (or above? below?)))
 ;; Whether there is a bar: not when all of the text is in view.
 (define (bar-shown? el p) (and (> (full-height el) 30) (more-text? el p)))
@@ -58,14 +57,15 @@
      (define f (placement-flow p))
      (define-values (above? below?) (above-and-below el p))
      (define hs (heights-of el f))
-     (for ([r (in-list (placement-rows p))]) (heights-note! hs (placed-row-row r)))
+     (unless (paper el) (for ([r (in-list (placement-rows p))]) (heights-note! hs (placed-row-row r))))
      (define visible (view-height el))
-     (define total (max visible (heights-total hs)))
+     (define total (max visible (if (paper el) (desk-height el (pages-of el f)) (heights-total hs))))
      (define s (view el))
      (define fraction
        (cond [(scroll-bar-dragged el)]   ; while it is dragged, where the pointer has it
              [(not below?) 1]
              [(not above?) 0]
+             [(paper el) (/ (desk-top el) (max 1 (- total visible)))]
              [else (/ (+ (heights-row-top hs (flow-top-row f (text-view-state-top s))) (text-view-state-offset s)) (max 1 (- total visible)))]))
      (define thumb (scroll-thumb (full-height el) visible total fraction))
      (define (halves x) (/ (round (* 2 x)) 2))
@@ -74,13 +74,19 @@
 ;; The state scrolled to a fraction of the way from the text's start to its end.
 (define (scroll-to-fraction el fraction)
   (define f (flow-of el))
-  (define hs (heights-of el f))
   (define h (view-height el))
-  (define-values (r off)
-    (if (>= fraction 1)
-        (values (flow-row-at f (rope-length (text-flow-text f))) 0)
-        (heights-row-at hs (* fraction (max 0 (- (heights-total hs) h))))))
-  (view-scroll-to-row (text-view-state-of el) f r off h))
+  (cond
+    [(paper el)
+     (define p (pages-of el f))
+     (when (>= fraction 1) (paged-measure! p (flow-afresh f) (lambda () #f)))
+     (state-at-desk el (text-view-state-of el) (* fraction (max 0 (- (desk-height el p) h))))]
+    [else
+     (define hs (heights-of el f))
+     (define-values (r off)
+       (if (>= fraction 1)
+           (values (flow-row-at f (rope-length (text-flow-text f))) 0)
+           (heights-row-at hs (* fraction (max 0 (- (heights-total hs) h))))))
+     (view-scroll-to-row (text-view-state-of el) f r off h)]))
 ;; Whether a press at x is on the bar.
 (define (on-bar? el x)
   (and (if (bar-left? el) (< x scroll-bar-reach) (>= x (- (view-width el) scroll-bar-reach))) (bar-place el) #t))

@@ -46,7 +46,7 @@
   (define top (min position (editor-state-length (text-view-document el))))
   (define s (struct-copy text-view-state (view el) [top top] [offset 0]))
   (cond
-    [(laid-out? el) (set-view! el #:reveal? #f (view-scroll s (flow-of el) 0 (view-height el)))]
+    [(laid-out? el) (set-view! el #:reveal? #f (scrolled el s 0))]
     [else (keep-view! el s) (set-text-state-reported! (state el) top) (set-text-state-revealed?! (state el) #f) (set-text-state-unsettled?! (state el) #t)]))
 ;; Before the view had a size: a caret to show ('reveal), or a place to scroll to, held to a row's start and to the
 ;; text's end. Done now that it has one.
@@ -55,12 +55,11 @@
   (define what (text-state-unsettled? (state el)))
   (when what
     (set-text-state-unsettled?! (state el) #f)
-    (if (eq? what 'reveal) (reveal! el) (keep-view! el (view-scroll (view el) (flow-of el) 0 (view-height el))))))
+    (if (eq? what 'reveal) (reveal! el) (keep-view! el (scrolled el (view el) 0)))))
 (define (reveal! el)
   (define s (view el))
-  (define-values (f drawn) (shown el))
-  (define-values (_x w) (text-column el))
-  (define r (view-reveal (or drawn s) f (view-height el) (and (not (property el 'wrap?)) w)))
+  (define-values (_f drawn) (shown el))
+  (define r (revealed el (or drawn s)))
   (keep-view! el (struct-copy text-view-state s [top (min (text-view-state-top r) (editor-state-length (text-view-document el)))]
                               [offset (text-view-state-offset r)] [scroll-x (text-view-state-scroll-x r)])))
 
@@ -147,6 +146,7 @@
          (define (put-in! t) (dispatch! el (view-paste (context el) (line-breaks-of t))))
          (if (property el 'styled?) (paste-styled-clipboard! el put-in! #:rich? (rich-document? el)) (paste-clipboard! el put-in!))
          #t]
+        [(eq? r 'page-break) (let ([tr (and (paper el) (not (property el 'read-only?)) (view-page-break (context el)))]) (and tr (begin (dispatch! el tr) #t)))]
         [(eq? r 'complete) (and (property el 'completions) (begin (ask-completions! el (inserter el)) #t))]
         [else (and r #t)]))
 (define (rich-document? el) (and (state-merged-cells (text-view-document el)) #t))

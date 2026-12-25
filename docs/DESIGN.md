@@ -1638,12 +1638,14 @@ sheets. What a program needs of this first came from Rackmac (#363, "Room for pa
   measured, and until then the number of pages is reckoned from the height. The place where a page ends is looked up in the index of heights, so a page costs
   a few rows laid out and not all of its own.
 - **Scrolling** still keeps a position and a distance from its row, so an edit further up moves nothing on the screen. The distance may be below 0: above the
-  first row of a page there is its margin. A view with pages goes to its place by the height of the sheets, which is known, and the bar too. A jump
+  first row of a page there is its margin; and 0 at that row is the page's upper edge. `elements/text/sheets.rkt` turns a place on the desk into that and back. A view with pages goes to its place by the height of the sheets, which is known, and the bar too. A jump
   to a page that is not worked out yet works out those before it at once.
 - **The size.** A unit is a point of paper, as in `paginate`, and one pixel on the screen; a sheet wider than the view scrolls sideways. The text's width is the
   paper's, so resizing the window lays nothing out again. `#:wrap?` and `#:measure` have no say then.
 - **Headers and footers** are the setup's, a function of the page's number and the count that gives a string, centred, or a rich text. They are shown and printed, and not
   edited in the page: a program edits them in a view of their own. Another function with the same paper and margins moves no page.
+- **A page break** is Command-Return, or Control-Enter. The same key at the start of the page takes it out: there is no character to delete, and Backspace joins two
+  paragraphs as it always does. In an empty paragraph it makes another page, since that is a blank page wanted.
 - **Printing** (`paginate-text`) is the same view on a surface of one sheet, page by page, in a light theme and without a caret or a selection. The rows are whole
   pixels high on every surface, so a page ends at the same line on the screen and on paper.
 

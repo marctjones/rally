@@ -17,7 +17,8 @@ A tree of elements becomes pages of paper with @racket[paginate], and the system
     (write-file! "report.pdf" (lambda (out) (write-bytes (pages->pdf pages) out)))))]
 
 What is printed is a tree of its own, made for paper, and not the one in the window: an element has one place, and a page has no
-scroll bars. A view of rows that makes only the ones in sight, such as @racket[list-view], prints only those.
+scroll bars. A view of rows that makes only the ones in sight, such as @racket[list-view], prints only those. The document of a
+@racket[text-view] is printed with @racket[paginate-text] (@secref["text-pages"]).
 
 @defproc[(paginate [view element?]
                    [#:paper paper (or/c 'default 'a4 'a3 'a5 'letter 'legal (cons/c (and/c rational? positive?) (and/c rational? positive?))) 'default]

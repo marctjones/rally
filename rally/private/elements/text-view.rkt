@@ -12,6 +12,10 @@
 ;;                       the text package counts them
 ;;       #:wrap?         #f: rows are as long as their lines, and the view scrolls sideways
 ;;       #:measure       the widest a row may be, in digits, or #f; the text is then centred
+;;       #:pages         a page-setup (mechanisms/page-layout.rkt), and the text is on sheets of that paper, one below another (rally #436), as wide as
+;;                       the paper is between its margins: #:wrap?, #:measure and #:gutter have no say then. A point of the paper is one
+;;                       pixel. #f, the default: one column as wide as the view
+;;       #:on-pages      (lambda (count) ...) once it is known how many pages there are, and when that changes
 ;;       #:lines         how many lines of its font it asks room for, where its height is not given; #f: 100 pixels
 ;;       #:read-only?    the caret and the selection work and edits do nothing
 ;;       #:styled?       #t: what is pasted or dropped keeps its bold, italic, links and so on, where the other program gives
@@ -46,6 +50,9 @@
 ;;                                     (text-view-state-selection (text-view-state-of el)) is what is selected now
 ;;   (text-view-scroll-to! el position)   shows the row that holds position at the top, or as near it as the text's end
 ;;                                     allows; before the view is first laid out too
+;;   (text-view-page-count el)         how many pages the text has, or #f while they are being worked out, which is soon after an edit; and
+;;                                     without #:pages
+;;   (text-view-page-at el position)   the page, from 1, that shows position, or #f; (text-view-scroll-to-page! el page) shows one from its upper edge
 ;;   (text-view-run! el 'undo)         runs a command, as its key would
 ;;   (text-view-refusal el 'merge-cells)   why a command is off in the document, for a button that says so, or #f
 ;;   (text-view-styles el)             the styles that all of what is selected has, or that what is typed next will have, as
@@ -79,14 +86,15 @@
 ;; edit. Whole cells are copied as a table and pasted cell by cell; with #:styled?, so are those of other programs.
 ;;
 ;; This module has the element, its properties and its public names. The rest is in text/, a module for each part, each of which requires only
-;; those before it: state, document, geometry, bar, completions, change, scroll, inlines, drag, keys, pointer, paint, semantics. The rows in view
+;; those before it: state, document, column, sheets, geometry, edges, bar, completions, change, scroll, inlines, drag, keys, pointer, paint, semantics. The rows in view
 ;; are a placement (mechanisms/placed-text.rkt), made by the scroll in geometry.rkt; whatever is drawn, hit or told of is asked of that.
 (require racket/contract/base "../base/geom.rkt" "../base/text-lib.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/text-decoration.rkt"
-         "../mechanisms/text-view-state.rkt" "../drawing/look.rkt" "../drawing/text-layout.rkt" "../paint-kit/base.rkt"
+         "../mechanisms/text-view-state.rkt" "../mechanisms/page-layout.rkt" "../drawing/look.rkt" "../drawing/text-layout.rkt" "../paint-kit/base.rkt"
          "text/state.rkt" (only-in "text/document.rkt" text-document) (prefix-in as: (only-in "text/document.rkt" text-view-document text-view-state-of text-view-selection))
          (only-in "text/geometry.rkt" boxed? text-view-position-rect text-view-range-rects text-view-position-at)
          (only-in "text/completions.rkt" text-view-completions text-view-completion-list completion-chosen)
-         (only-in "text/change.rkt" watch-document! dispatch! text-view-styles text-view-refusal text-view-scroll-to! text-view-select! text-view-set-selection! text-view-run!)
+         (only-in "text/change.rkt" watch-document! dispatch! text-view-styles text-view-refusal text-view-scroll-to! text-view-select! text-view-set-selection! text-view-run! set-view!)
+         (only-in "text/column.rkt" paper flow-of) (only-in "text/sheets.rkt" page-of pages-of state-at-page) (only-in "text/state.rkt" laid-out?)
          (only-in "text/scroll.rkt" pans) (only-in "text/inlines.rkt" natural-size lay-out) (only-in "text/drag.rkt" drag-of drop-of)
          (only-in "text/keys.rkt" own-menu edits-of) (only-in "text/pointer.rkt" on-event cursor) (only-in "text/paint.rkt" paint paint-overlay)
          (only-in "text/semantics.rkt" shown-nodes text-view-semantics))
@@ -101,6 +109,9 @@
           [text-view-select! (-> text-view? position/c position/c any)]
           [text-view-set-selection! (-> text-view? selection? any)]
           [text-view-scroll-to! (-> text-view? position/c any)]
+          [text-view-page-count (-> text-view? (or/c #f exact-positive-integer?))]
+          [text-view-page-at (-> text-view? position/c (or/c #f exact-positive-integer?))]
+          [text-view-scroll-to-page! (-> text-view? exact-positive-integer? any)]
           [text-view-dispatch! (-> text-view? transaction? any)]
           [text-view-styles (-> text-view? (listof symbol?))]
           [text-view-refusal (-> text-view? symbol? (or/c #f string?))]
@@ -116,9 +127,17 @@
 (define (text-view-state-of el) (watch-document! el) (as:text-view-state-of el))
 (define (text-view-selection el) (watch-document! el) (as:text-view-selection el))
 (define (text-view-dispatch! el tr) (dispatch! el tr))
+(define (in-pages? el) (watch-document! el) (and (paper el) (laid-out? el)))
+(define (text-view-page-count el)
+  (define p (and (in-pages? el) (pages-of el (flow-of el))))
+  (and p (paged-known? p) (paged-count p)))
+(define (text-view-page-at el pos)
+  (and (in-pages? el) (add1 (page-of el (min pos (editor-state-length (as:text-view-document el))) 'after))))
+(define (text-view-scroll-to-page! el page)
+  (when (in-pages? el) (set-view! el #:reveal? #f (state-at-page el (as:text-view-state-of el) (sub1 page)))))
 
 (define-element text-view
-  #:style-names (#:parts (selection scroll-bar table-line))
+  #:style-names (#:parts (selection scroll-bar table-line page desk))
   #:keeps '(document view)
   #:properties (append look-properties
                 (properties [document (text-document) arrange paint accessibility #:contract editor-state?]
@@ -127,12 +146,14 @@
                             [context-menu own-menu #:contract (or/c #f list? (takes/c (-> (or/c #f list? element?))) (takes/c (-> element? (or/c #f list? element?))))]
                             [gutter '() arrange paint #:contract (listof (cons/c symbol? (>/c 0)))]
                             [wrap? #t arrange paint #:contract boolean?] [lines #f measure #:contract (or/c #f exact-positive-integer?)] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
+                            [pages #f arrange paint accessibility #:contract (or/c #f page-setup?)]
                             [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?] [styled? #f #:contract boolean?]
                             [typed-properties '() #:contract list?]
                             [change #f #:contract (or/c #f transaction?)]
                             [on-change #f #:contract (or/c #f (takes/c (-> editor-state? transaction? any)))]
                             [on-selection #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? exact-nonnegative-integer? any)))]
                             [on-scroll #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))]
+                            [on-pages #f #:contract (or/c #f (takes/c (-> exact-positive-integer? any)))]
                             [on-zoom #f #:contract (or/c #f (takes/c (-> (and/c real? positive?) any)))]
                             [on-gutter #f #:contract (or/c #f (takes/c (-> symbol? exact-positive-integer? any)))]
                             [completions #f accessibility #:contract (or/c #f (takes/c (-> editor-state? exact-nonnegative-integer? any/c)))]

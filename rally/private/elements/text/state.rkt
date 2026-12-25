@@ -17,7 +17,13 @@
    flow          ; (cons key (cons flow state)), the text as shown, and what it was made from (geometry.rkt)
    cache         ; what one flow leaves for the next
    sizes         ; a number that goes up when an element in the text turns out to have another size
-   heights       ; how high all of the text is (bar.rkt)
+   heights       ; how high all of the text is (sheets.rkt)
+   ;; on sheets of paper (sheets.rkt, edges.rkt)
+   pages         ; where each page starts, of the heights' flow
+   desk          ; #(pages top offset Y), where the view was last scrolled to
+   counted       ; how many pages there are said to be: while they are being worked out, what it was
+   told-pages    ; the number that on-pages was last told
+   edges         ; the headers and footers laid out, by what they say
    ;; the scrolling that waits
    revealed?     ; whether the view is where it is for its caret to be in sight
    unsettled?    ; before the view has a size: 'reveal, a caret to show; #t, a place to scroll to
@@ -38,7 +44,7 @@
 (define (state el)
   (define data (element-data el))
   (or (hash-ref data 'text #f)
-      (let ([st (text-state #f #f #f #f #f #f 0 #f #f #f 0 #f #f #f #f #f #f #f #f #f #f)])
+      (let ([st (text-state #f #f #f #f #f #f 0 #f #f #f #f #f #f #f #f 0 #f #f #f #f #f #f #f #f #f #f)])
         (hash-set! data 'text st)
         st)))
 

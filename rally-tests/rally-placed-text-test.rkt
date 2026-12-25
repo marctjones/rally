@@ -105,7 +105,7 @@
   (define-values (tx tw) (text-column el))
   (define (drawn . rows)
     (define i (make-image 220 700 #:opaque? #t))
-    (paint-placement! el (image-gfx i) (placement (placement-flow p) rows) (text-view-state-of el) tx tw 220)
+    (paint-placement! el (image-gfx i) (placement (placement-flow p) rows) (text-view-state-of el) tx tw 0 220)
     (pixels i))
   (define r (row-of p 2))
   (define row (placed-row-row r))

@@ -44,7 +44,7 @@
 ;;   open.rkt       a root made and closed
 (require racket/contract/base "../base/geom.rkt" "../base/cursor.rkt" "../tree/element.rkt"
          "../tree/drag.rkt" "../tree/keys.rkt" "../mechanisms/input.rkt" "../drawing/theme.rkt" (only-in "../drawing/gfx.rkt" gfx?) "../drawing/drawing-backend.rkt" (only-in "../drawing/material.rkt" backdrop?) "element-services.rkt" (only-in "menu-service.rkt" menu-service?)
-         (only-in "root/state.rkt" root-element root-width root-height root-scale root-accessibility-dirty? set-root-accessibility-dirty?!
+         (only-in "root/state.rkt" set-root-surface! root-element root-width root-height root-scale root-accessibility-dirty? set-root-accessibility-dirty?!
                   set-root-drag-out! set-root-popups! set-root-menus! root-popup-damage set-root-theme-maker! set-root-watcher! window-watcher window-watcher?
                   struct:window-watcher window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint
                   window-watcher-on-close set-root-made-hook! frame-work frame-work? struct:frame-work frame-work-ms frame-work-layouts
@@ -135,10 +135,11 @@
   [set-root-accessibility-dirty?! (-> root? boolean? void?)]
   [root-accessibility-changed! (-> root? any)]))
 
-;; For pages.rkt: draws the whole tree on g, whatever the root's size, with nothing over it.
+;; For pages.rkt: draws the whole tree on g, whatever the root's size, with nothing over it. It may be scrolled and drawn again, a page
+;; at a time: the next frame then measures with this g.
 (module+ printing
   (provide (contract-out [root-draw-tree! (-> root? gfx? void?)]))
-  (define (root-draw-tree! r g) (void (paint-element (root-element r) g everywhere 0 0 #f (scene-of r)))))
+  (define (root-draw-tree! r g) (set-root-surface! r g) (void (paint-element (root-element r) g everywhere 0 0 #f (scene-of r)))))
 
 (module+ checking
   (provide record-element (contract-out [current-replay-check (parameter/c (or/c #f (-> element? list? list? any)))])))

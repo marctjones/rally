@@ -401,16 +401,20 @@
       (values #f #f)))
 (define (all-of-it d t) (values (build d (list (removal (text-table-from t) (text-table-to t)))) #f #f))
 
-;; What follows from..to starts a new page (rally #436), and from..to goes: a paragraph is divided there, and one that starts there is
-;; only told so. Nothing in a table.
+;; What follows from..to starts a new page (rally #436), and from..to goes: a paragraph is divided there, and one with text that starts there is
+;; only told so, or told not to when it does. Nothing in a table.
 (define (insert-page-break d from to)
   (define n (length-of d))
   (define b (break-after d to))
   (define (mark at) (list (put at (add1 at) 'page-break-before #t)))
   (cond
     [(or (table-range d from) (table-range d to)) (values #f #f)]
-    [(and (= from to (line-start d from)) (< 0 from (if b (line-break-end b) n)) (not (and b (hash-ref (line-break-properties b) 'page-break-before #f))))
-     (values (if b (document-change (changes-empty n) (mark (line-break-pos b))) (document-change (changes-single n n n "\n") (mark n)))
+    ;; at the start of a paragraph that is not empty: it is told so, or where it does so already, not to
+    [(and (= from to (line-start d from)) (< 0 from (if b (line-break-end b) n)))
+     (define at (and b (line-break-pos b)))
+     (values (cond [(not b) (document-change (changes-single n n n "\n") (mark n))]
+                   [(hash-ref (line-break-properties b) 'page-break-before #f) (document-change (changes-empty n) (list (take-off at (add1 at) 'page-break-before)))]
+                   [else (document-change (changes-empty n) (mark at))])
              (selection-cursor from))]
     [else
      ;; the last paragraph gets a break, which holds what is said of it

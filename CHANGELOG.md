@@ -5,7 +5,15 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-On `develop`, for the next version. Nothing yet.
+For the next version, 0.21.
+
+- **A document in pages** (#436): `#:pages`, a `page-setup`, shows a text view's document on sheets of paper, with its margins, headers and footers, and it is edited there as anywhere else.
+  A page ends between rows, and not so that a single line of a paragraph, or a heading, is alone. `text-view-page-count`, `text-view-page-at`, `text-view-scroll-to-page!` and `#:on-pages`
+  speak of the pages. The gallery has a page for it, "Pages".
+- A paragraph can start a page, stay whole or stay with the next one: the attributes `'page-break-before`, `'keep-together` and `'keep-with-next`. Command-Return or Control-Enter, the command
+  `'page-break`, starts a page at the caret, and `insert-page-break` does so for a program (#436).
+- `paginate-text` prints a document on the same pages that the view shows (#436).
+- `text-view-state-offset` can be below 0, where a view with pages starts in a page's margin (#436).
 
 ## 0.20, beta (25 December 2026)
 

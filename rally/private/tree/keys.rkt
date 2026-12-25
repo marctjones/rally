@@ -145,6 +145,7 @@
 (define text-keys-everywhere
   (hash 'left 'left 'right 'right 'up 'up 'down 'down 'page-up 'page-up 'page-down 'page-down
         'backspace 'delete-back 'delete 'delete-forward 'enter 'new-line
+        '(meta enter) 'page-break   ; of a view with pages; any other leaves the key to what it is in
         '(meta #\a) 'select-all '(meta #\c) 'copy '(meta #\x) 'cut '(meta #\v) 'paste '(meta #\z) 'undo '(meta shift #\z) 'redo
         ;; a text view alone has more carets than one (rally #355); a field leaves these keys to what it is in
         '(alt meta up) 'caret-above '(alt meta down) 'caret-below 'escape 'one-selection

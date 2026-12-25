@@ -9,20 +9,26 @@
 ;;                    in points, the wider first for a page on its side
 ;;       #:margins    in points, on every side; #:header and #:footer go in the middle of the upper and lower one:
 ;;                    (n count -> element or #f), for page n, from 1, of count
+;;   (paginate-text document (page-setup) #:font #f #:line-spacing 1.25 #:decorations '() #:theme light-theme) -> (listof print-page?)
+;;       a document of a text view on the pages that the view has with the same #:pages, #:font, #:line-spacing and #:decorations (rally #436).
 ;;   Pages are immutable values: (append (paginate a) (paginate b)) starts b on a page of its own.
 ;;
 ;; view is in no window, and may go in one afterwards. It is drawn once, as it is now, with nothing moving.
 (require racket/contract/base racket/list racket/match racket/math
          "../drawing/print-page.rkt" "../base/platform-lib.rkt" "../runtime/root.rkt" (submod "../runtime/root.rkt" printing) "../drawing/theme.rkt" "../drawing/path.rkt" "../drawing/picture.rkt"
          "../drawing/gfx.rkt" (submod "../drawing/gfx.rkt" recording) "../tree/element-author.rkt" "../drawing/current-backend.rkt"
-         "../drawing/drawing-backend.rkt" "../drawing/shaped-text.rkt" "../theme/default.rkt")
+         "../drawing/drawing-backend.rkt" "../drawing/shaped-text.rkt" "../theme/default.rkt"
+         "../base/text-lib.rkt" "../drawing/font.rkt" "../mechanisms/page-layout.rkt" "../tree/text-decoration.rkt" "../elements/text-view.rkt")
 (define points/c (and/c rational? positive?))
 (define paper/c (or/c 'default 'a4 'a3 'a5 'letter 'legal (cons/c points/c points/c)))
 (define edge/c (or/c #f (-> exact-positive-integer? exact-positive-integer? (or/c #f element?))))
 (provide
  (contract-out
   [paginate (->* (element?) (#:paper paper/c #:margins (and/c rational? (>=/c 0)) #:theme theme? #:header edge/c #:footer edge/c)
-                 (listof print-page?))]))
+                 (listof print-page?))]
+  [paginate-text (->* (editor-state? page-setup?)
+                      (#:font (or/c #f font?) #:line-spacing (>=/c 1) #:decorations (or/c decoration-source/c (listof decoration-source/c)) #:theme theme?)
+                      (listof print-page?))]))
 
 (define (paginate view #:paper [paper 'default] #:margins [margin 54] #:theme [theme light-theme] #:header [header #f] #:footer [footer #f])
   (define-values (w h) (paper-points paper))
@@ -52,21 +58,43 @@
                   (call-with-clip g 0 margin w room-h
                     (lambda () (draw-list! g (cdr s) margin (- margin (car s)))))))))
 
+;; By a text view on a surface of one sheet, scrolled from page to page.
+(define (paginate-text document setup #:font [font #f] #:line-spacing [spacing 1.25] #:decorations [decorations '()] #:theme [theme light-theme])
+  (define-values (w h) (values (page-setup-width setup) (page-setup-height setup)))
+  (define view (text-view document #:pages (page-setup-as-sheet setup) #:line-spacing spacing #:decorations decorations #:read-only? #t))
+  (when font (set-property! view 'font font))
+  (define r (make-root view #:width w #:height (exact-ceiling h) #:scale print-scale #:theme theme #:clock #f))
+  (dynamic-wind
+   void
+   (lambda ()
+     (void (root-frame! r))
+     (text-view-page-at view (editor-state-length document))   ; all of them, so that a footer can say how many there are
+     (for/list ([n (in-range 1 (add1 (text-view-page-count view)))])
+       (text-view-scroll-to-page! view n)
+       (void (root-frame! r))
+       (define g (make-gfx (root-width r) (root-height r) print-scale))
+       (root-draw-tree! r g)
+       (define ops (recorded g))
+       (print-page w h (lambda (g) (draw-list! g ops 0 0)))))
+   (lambda () (root-close! r))))
+
 (define (paper-points paper)
   (cond [(pair? paper) (values (car paper) (cdr paper))]
         [else (define size (if (eq? paper 'default) (default-paper-size) (paper-size-by-name paper)))
               (values (paper-size-width size) (paper-size-height size))]))
 
-;; What el draws at this width, and how high it is then. Places go by quarters of a point, finer than a screen's.
+;; Places go by quarters of a point, finer than a screen's.
+(define print-scale 4)
+;; What el draws at this width, and how high it is then.
 (define (tree-drawing el width theme)
-  (define r (make-root el #:width width #:height 1 #:scale 4 #:theme theme #:clock #f))
+  (define r (make-root el #:width width #:height 1 #:scale print-scale #:theme theme #:clock #f))
   (dynamic-wind
    void
    (lambda ()
      (define-values (_ high) (root-natural-size r width))
      (root-resize! r width (max 1 (exact-ceiling high)))
      (void (root-frame! r))
-     (define g (make-gfx width (root-height r) 4))
+     (define g (make-gfx width (root-height r) print-scale))
      (root-draw-tree! r g)
      (values (recorded g) (root-height r)))
    (lambda () (root-close! r))))

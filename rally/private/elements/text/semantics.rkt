@@ -2,7 +2,7 @@
 ;; What a text view tells assistive technology.
 (require racket/list racket/string "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" (only-in "../../base/words.rkt" word) "../../tree/element.rkt" "../../tree/semantics.rkt"
          "../../tree/text-decoration.rkt" "../../mechanisms/accessibility.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
-         "../../mechanisms/text-view-state.rkt" "state.rkt" "document.rkt" "geometry.rkt" "completions.rkt" "change.rkt")
+         "../../mechanisms/text-view-state.rkt" "state.rkt" "document.rkt" "geometry.rkt" "edges.rkt" "completions.rkt" "change.rkt")
 (provide shown-nodes text-view-semantics)
 
 ;; Three things make up the text as assistive technology has it. The runs, caret and selection are of the document. What
@@ -14,6 +14,10 @@
   (append
    (selections-node el)
    (table-nodes el)
+   (if (paper el)
+       (for/list ([e (in-list (edges-in-view el))])
+         (vnode (list (edge-side e) (edge-page e)) 'label (edge-text e) #:bounds (edge-bounds e)))
+       '())
    (for*/list ([s (in-list (placement-shown (placed el)))]
                [c (in-value (flow-shown-content s))]
                [name (in-value (cond [(string? c) (string-trim c)] [(inline-image? c) (inline-image-description c)] [else ""]))]

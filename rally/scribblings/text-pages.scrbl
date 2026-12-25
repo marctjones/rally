@@ -1,0 +1,73 @@
+#lang scribble/manual
+@; A document in pages (rally #436). Included by rally.scrbl.
+@(require scribble/example (for-label racket/base racket/contract/base rally rally/editor rally/draw rally/element rally/test))
+@(define ev (make-base-eval))
+@(ev '(require rally rally/editor rally/test))
+
+@title[#:tag "text-pages"]{A document in pages}
+@declare-exporting[rally/editor]
+@margin-note{Everything here may still change before the first stable release.}
+
+Give a @racket[text-view] a @racket[page-setup] as its @racket[#:pages] and its document is on sheets of paper, one below another, and is edited there
+as anywhere else. With @racket[#f] it is one column again; the caret and what Undo knows stay.
+
+@examples[#:eval ev #:label "A memo on small paper:"
+(define setup
+  (page-setup #:paper '(260 . 170) #:margins 34
+              #:footer (lambda (page count) (format "Page ~a of ~a" page count))))
+(define memo
+  (text-view (text-document "Memo\nThe library is closed on Friday.\nIt opens again on Monday at nine.\nThe librarian"
+                            #:extensions (list (rich-text-extension)))
+             #:pages setup))
+(define memo-window (make-headless memo #:width 320 #:height 330 #:theme light-theme))
+(headless-picture memo-window)
+(text-view-page-count memo)]
+
+@defproc[(page-setup [#:paper paper (or/c 'default 'a4 'a3 'a5 'letter 'legal (cons/c (and/c rational? positive?) (and/c rational? positive?))) 'default]
+                     [#:margins margins (or/c (and/c rational? (>=/c 0)) (list/c (and/c rational? (>=/c 0)) (and/c rational? (>=/c 0)) (and/c rational? (>=/c 0)) (and/c rational? (>=/c 0)))) 72]
+                     [#:header header (or/c #f (-> exact-positive-integer? exact-positive-integer? (or/c #f string? rich-text?))) #f]
+                     [#:footer footer (or/c #f (-> exact-positive-integer? exact-positive-integer? (or/c #f string? rich-text?))) #f])
+         page-setup?]{Paper, in points, 72 to the inch. In a view a point is one pixel. @racket['default] is the size that the print system starts with; a pair is a
+width and a height. @racket[margins] is one number for all sides, or the top, right, bottom and left one.
+
+@racket[header] and @racket[footer] are given the number of a page, from 1, and how many there are. A string that they answer is centered in the
+upper or the lower margin, and a rich text stands there as its own attributes say. They are not edited in the page. While the pages are being worked out the
+count is an estimate, or what it was before the last edit.}
+@defproc[(page-setup? [v any/c]) boolean?]{Whether @racket[v] is one.}
+@deftogether[(@defproc[(page-setup-width [setup page-setup?]) (and/c rational? positive?)]
+              @defproc[(page-setup-height [setup page-setup?]) (and/c rational? positive?)]
+              @defproc[(page-setup-margins [setup page-setup?]) (list/c (and/c rational? (>=/c 0)) (and/c rational? (>=/c 0)) (and/c rational? (>=/c 0)) (and/c rational? (>=/c 0)))]
+              @defproc[(page-setup-header [setup page-setup?]) (or/c #f procedure?)]
+              @defproc[(page-setup-footer [setup page-setup?]) (or/c #f procedure?)])]{Its parts, the size and the margins in points.}
+
+@bold{Where a page ends.} A page holds as many rows as fit. It ends earlier for a paragraph that has @racket['page-break-before], so that a first or a last line
+of a paragraph is not alone on a page, for one with @racket['keep-together], and for one that stays with the next: with
+@racket['keep-with-next], or as a heading. These are paragraph attributes, set with @racket[set-paragraph-attributes]; a view without pages keeps
+them. A row of a table goes to the next page whole, and only one higher than a page is divided. Lines and pages do not break exactly where another word
+processor breaks them.
+
+Command-Return, or Control-Enter, starts a new page at the caret, in a document that has a @racket[rich-text-extension]. At the start of a paragraph
+that starts a page already, it takes the break out. A program does it with @racket[(text-view-run! view 'page-break)], or with @racket[insert-page-break].
+
+In pages the view's @racket[#:wrap?], @racket[#:measure] and @racket[#:gutter] have no say. The theme styles the sheets as the part @racket['page] and what
+they lie on as @racket['desk].
+
+@defproc[(text-view-page-count [view text-view?]) (or/c #f exact-positive-integer?)]{How many pages the document has. It is @racket[#f] without
+@racket[#:pages], and while they are being worked out, which goes on for a while after a long document was opened or changed. The view's
+@racket[#:on-pages] is called with the number once it is known, and whenever it is another one.}
+@defproc[(text-view-page-at [view text-view?] [position exact-nonnegative-integer?]) (or/c #f exact-positive-integer?)]{The page, from 1, that shows
+@racket[position], or @racket[#f] without pages or before the view is laid out.}
+@defproc[(text-view-scroll-to-page! [view text-view?] [page exact-positive-integer?]) any]{Scrolls to the upper edge of a page, or to the end when there are
+fewer.}
+
+@defproc[(paginate-text [document editor-state?] [setup page-setup?]
+                        [#:font font (or/c #f font?) #f]
+                        [#:line-spacing line-spacing (>=/c 1) 1.25]
+                        [#:decorations decorations (or/c decoration-source/c (listof decoration-source/c)) '()]
+                        [#:theme theme theme? light-theme])
+         (listof print-page?)]{The pages of a document, for @racket[print-pages!] and @racket[pages->pdf]. They are those that a text view shows with the same setup, font, line
+spacing and decorations.}
+@examples[#:eval ev
+(length (paginate-text (text-view-document memo) setup))]
+
+@(close-eval ev)

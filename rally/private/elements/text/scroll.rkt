@@ -2,7 +2,7 @@
 ;; What scrolls a text view besides its caret: the bar, the wheel, a finger; and a change of the text's size, which keeps what is at the pointer there.
 (require racket/math "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/input.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
          "../../mechanisms/text-view-state.rkt" "../../runtime/behavior.rkt" "../../paint-kit/base.rkt" "../../paint-kit/scroll-bar.rkt"
-         "state.rkt" "document.rkt" "geometry.rkt" "bar.rkt" "change.rkt")
+         "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "bar.rkt" "change.rkt")
 (provide bar-of pans wheel! zoom settle-zoom!)
 
 ;; The view's bar, for paint-kit/scroll-bar.rkt, which drags the thumb and pages while a press is held.
@@ -12,23 +12,18 @@
               (lambda (fraction) (set-view! el #:reveal? #f (scroll-to-fraction el fraction)))
               (lambda (way)
                 (define page (* way (max wheel-step (- (view-height el) (* 2 wheel-step)))))
-                (set-view! el #:reveal? #f (view-scroll (text-view-state-of el) (flow-of el) page (view-height el))))))
+                (set-view! el #:reveal? #f (scrolled el (text-view-state-of el) page)))))
 
-;; How far a text that does not wrap is scrolled sideways at most: to the end of the widest row in view, or as far as it is.
-(define (max-scroll-x el)
-  (define-values (_x w) (text-column el))
-  (for/fold ([most (text-view-state-scroll-x (view el))]) ([r (in-list (placement-rows (placed el)))])
-    (max most (- (flow-row-right (placed-row-row r)) w))))
 ;; The ways a finger scrolls the text now; any other way it selects.
 (define (pans el)
   (append (if (more-text? el) '(y) '())
-          (if (and (not (property el 'wrap?)) (> (max-scroll-x el) 0)) '(x) '())))
+          (if (> (max-scroll-x el) 0) '(x) '())))
 ;; -> whether there is text out of sight. When there is none the wheel is for what is around the view (#505).
 (define (wheel! el e)
   (define s (text-view-state-of el))
-  (define moved (view-scroll s (flow-of el) (* wheel-step (wheel-event-dy e)) (view-height el)))
+  (define moved (scrolled el s (* wheel-step (wheel-event-dy e))))
   (set-view! el #:reveal? #f
-             (if (property el 'wrap?) moved
+             (if (not (sideways? el)) moved
                  (struct-copy text-view-state moved [scroll-x (max 0 (min (max-scroll-x el) (+ (text-view-state-scroll-x moved) (* wheel-step (wheel-event-dx e)))))])))
   (pair? (pans el)))
 
@@ -60,8 +55,16 @@
     (define p (min (pinned-position was) (rope-length (text-flow-text f))))
     (define place (flow-place-at f p (pinned-side was)))
     (define line (flow-place-line place))
-    (define down (+ pad (flow-place-y place) (flow-row-space-before line) (* (pinned-part was) (flow-row-line-height line)) (- (pinned-y was))))
-    (define scrolled (view-scroll (struct-copy text-view-state s [top (flow-row-start (flow-place-row place))] [offset 0]) f down (view-height el)))
+    (define part (* (pinned-part was) (flow-row-line-height line)))
     (set-text-state-revealed?! (state el) #f)
-    (keep-view! el (if (property el 'wrap?) scrolled
-                       (struct-copy text-view-state scrolled [scroll-x (max 0 (- (+ (flow-place-x place) (flow-caret-x f line p (pinned-side was))) (pinned-x was)))])))))
+    (keep-view! el
+      (cond
+        [(paper el)   ; the sheets stay as wide as they are
+         (define-values (_page top) (line-on-desk el place))
+         (state-at-desk el s (+ top part (- (pinned-y was))))]
+        [else
+         (define down (+ pad (flow-place-y place) (flow-row-space-before line) part (- (pinned-y was))))
+         (define moved (view-scroll (struct-copy text-view-state s [top (flow-row-start (flow-place-row place))] [offset 0]) f down (view-height el)))
+         (if (wraps? el) moved
+             (struct-copy text-view-state moved
+                          [scroll-x (max 0 (- (+ (flow-place-x place) (flow-caret-x f line p (pinned-side was))) (pinned-x was)))]))]))))

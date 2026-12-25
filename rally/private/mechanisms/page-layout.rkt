@@ -13,6 +13,7 @@
 ;;   (paged-next p h room)      those after p's text or its look has changed, with what of them still holds. Called before h is asked anything
 ;;   (paged-page! p f n)        whether there is a page n, counted from 0; it works out those up to it. f: the flow, or one like it (flow-afresh)
 ;;   (paged-measure! p f enough?)    works out pages until enough? says yes; -> whether all are known
+;;   (paged-reached p)          -> how many are known, and the position up to which the text is on them, or #f when all of it is
 ;;   (paged-known? p)  (paged-count p)     whether all are, and how many there are: an estimate until then
 ;;   (paged-mark p n)           where page n, one that is known, starts: a position, how far below the top of the row that starts there, and how far below
 ;;                              that again the page before went on
@@ -49,6 +50,7 @@
   [paged-next (-> paged? flow-heights? points/c paged?)]
   [paged-page! (-> paged? text-flow? place/c boolean?)]
   [paged-measure! (-> paged? text-flow? (-> any/c) boolean?)]
+  [paged-reached (-> paged? (values place/c (or/c #f place/c)))]
   [paged-known? (-> paged? boolean?)]
   [paged-count (-> paged? exact-positive-integer?)]
   [paged-mark (-> paged? place/c (values place/c (>=/c 0) (or/c #f (>=/c 0))))]
@@ -121,6 +123,7 @@
   (follow! p)
   p)
 
+(define (paged-reached p) (values (paged-n p) (let ([m (next-mark p)]) (and m (first m)))))
 (define (paged-known? p) (not (next-mark p)))
 (define (find-next! p f)
   (define m (next-mark p))

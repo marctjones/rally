@@ -2,7 +2,8 @@
 ;; Draws a text view: its rows as they are placed, the selection and the carets in them, the gutter, and what a program draws over it.
 (require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../drawing/gfx.rkt" "../../drawing/look.rkt" "../../drawing/color.rkt"
          "../../drawing/text-style.rkt" "../../tree/element.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
-         "../../mechanisms/text-view-state.rkt" "../../paint-kit/base.rkt" "state.rkt" "geometry.rkt" "bar.rkt")
+         "../../mechanisms/text-view-state.rkt" "../../paint-kit/base.rkt" "state.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt" "bar.rkt")
+(require (only-in "../../mechanisms/page-layout.rkt" page-setup-width page-setup-height page-setup-sheet?))
 (provide paint paint-placement! paint-overlay)
 
 (define (paint el g w h)
@@ -16,14 +17,28 @@
     (when (typing? el) (draw-ring! g el 0 0 w h look)))
   (call-with-clip g edge edge (max 0 (- w edge edge)) (max 0 (- h edge edge))
     (lambda ()
-      (when (and (look-ref look 'background) (not (boxed? el))) (fill-rect! g (look-ref look 'background) 0 0 w h))
+      (when (and (look-ref look 'background) (not (boxed? el)) (not (paper el))) (fill-rect! g (look-ref look 'background) 0 0 w h))
       (define-values (tx tw) (text-column el))
-      (paint-placement! el g p (or drawn (view el)) tx tw w)
+      (define s (or drawn (view el)))
+      (cond [(paper el) (paint-sheets el g p s tx tw w h)]
+            [else (paint-placement! el g p s tx tw 0 w)])
       (paint-bar el g p w))))
 
-;; Draws the rows of a placement (placed-text.rkt), in the view el's look, with the selection and the carets of state s. tx, tw: the text's column,
-;; which cuts the letters; w: how wide the ground of a line is that has one.
-(define (paint-placement! el g placement s tx tw w)
+;; The sheets of paper in view, on their desk, and what is on them. A surface that is a sheet itself, as a printer's is, has its own ground.
+(define (paint-sheets el g p s tx tw w h)
+  (define on (paper el))
+  (define left (sheet-left el))
+  (unless (page-setup-sheet? on)
+    (draw-part! g el 'desk 0 0 w h)
+    (for ([sheet (in-list (sheets-in-view el))]) (draw-part! g el 'page left (cdr sheet) (page-setup-width on) (page-setup-height on))))
+  (call-with-clip g (max 0 left) 0 (max 0 (- (min w (+ left (page-setup-width on))) (max 0 left))) h
+    (lambda ()
+      (paint-placement! el g p s tx tw tx tw)
+      (for ([e (in-list (edges-in-view el))]) (paint-placement! el g (edge-placement e) #f tx tw tx tw)))))
+
+;; Draws the rows of a placement (placed-text.rkt), in the view el's look, with the selection and the carets of state s, or none for #f. tx, tw: the text's
+;; column, which cuts the letters; gx, gw: where the ground of a line is that has one.
+(define (paint-placement! el g placement s tx tw gx gw)
   (define look (element-look el))
   (define f (placement-flow placement))
   (define focused? (typing? el))
@@ -34,11 +49,11 @@
   (define top (if (pair? lines) (flow-row-start (first lines)) 0))
   (define bottom (if (pair? lines) (flow-row-end (last lines)) 0))
   (define ranges
-    (for/list ([q (in-list (view-singles s))] #:when (and (<= (view-selection-from q) bottom) (>= (view-selection-to q) top)))
+    (for/list ([q (in-list (if s (view-singles s) '()))] #:when (and (<= (view-selection-from q) bottom) (>= (view-selection-to q) top)))
       (cons q (flow-place-at f (text-view-state-caret q) (text-view-state-affinity q)))))
   ;; where the selection is whole cells of a table, where each of them starts: they are filled, and have no caret
-  (define whole-cells (and (text-view-state-corners s) (for/hasheqv ([r (in-list (ranges-of s))]) (values (sel-range-from r) #t))))
-  (define drop-at (let ([at (text-state-drop-at (state el))]) (and at (<= (car at) (rope-length (text-flow-text f))) at)))
+  (define whole-cells (and s (text-view-state-corners s) (for/hasheqv ([r (in-list (ranges-of s))]) (values (sel-range-from r) #t))))
+  (define drop-at (let ([at (text-state-drop-at (state el))]) (and s at (<= (car at) (rope-length (text-flow-text f))) at)))
   (define drop-place (and drop-at (flow-place-at f (car drop-at) (cdr drop-at))))
   (define (at-place? place r p) (and place (eq? (flow-place-line place) r) (eq? (flow-place-row place) (flow-place-row p))))
   ;; What draw does, cut at the text's column and where the row is.
@@ -56,10 +71,10 @@
                     (cons (view-selection-from q) (view-selection-to q))))
     (define line-ground (text-style-background (row-look-style (flow-row-look r))))
     (when line-ground
-      (define-values (from width) (if cell (cell-room (flow-place-row p) cell (placed-row-x (placed-line-row l))) (values 0 w)))
+      (define-values (from width) (if cell (cell-room (flow-place-row p) cell (placed-row-x (placed-line-row l))) (values gx gw)))
       (fill-rect! g (flow-color f line-ground) from y width rh))
     ;; beside a table's row the gutter has the marks of its first column
-    (when (and (pair? (property el 'gutter)) (not (and cell (> (text-table-cell-column cell) 0)))) (paint-gutter el g f r row-y))
+    (when (and (pair? (gutter-columns el)) (not (and cell (> (text-table-cell-column cell) 0)))) (paint-gutter el g f r row-y))
     (in-column (placed-line-row l)
       (lambda ()
         (draw-flow-row! g f r x row-y
@@ -94,7 +109,7 @@
                    (when (and whole-cells (hash-ref whole-cells (text-table-cell-from cell) #f))
                      (draw-look! g (rect-x b) (rect-y b) (rect-w b) (rect-h b) sel-look (fill-ground #f)))))))
     (paint-lines at))
-  (define (paint-lines at) (for ([p (in-list (flow-row-places f (placed-row-row at)))]) (paint-line (placed-line p at))))
+  (define (paint-lines at) (for ([l (in-list (placed-row-lines f at))] #:when (placed-line-in-sight? l)) (paint-line l)))
   ;; each row in a clip of its own, so that a key repaints the rows it changed (#:damage-differences?)
   (for ([at (in-list (placement-rows placement))])
     (define r (placed-row-row at)) (define row-y (placed-row-y at))
@@ -103,11 +118,11 @@
        ;; with room for letters that reach out of their row, as stacked accents do
        (define rh (flow-row-line-height r))
        (define spill (ceiling (/ rh 2)))
-       (call-with-clip g 0 (floor (- (+ row-y (flow-row-space-before r)) spill)) w (ceiling (+ rh spill spill 1)) (lambda () (paint-lines at)))]
+       (call-with-clip g (min gx (- tx 2)) (floor (- (+ row-y (flow-row-space-before r)) spill)) (max gw (+ tw 4 (pad-x el))) (ceiling (+ rh spill spill 1)) (lambda () (paint-lines at)))]
       [else
        ;; a table's row is cut at its edges, where a merged cell goes on in the next, and where less of it shows
        (define from (max row-y (placed-row-top at)))
-       (call-with-clip g 0 from w (max 0 (- (min (+ row-y (flow-row-height r)) (placed-row-bottom at)) from)) (lambda () (paint-table-row at)))])))
+       (call-with-clip g (min gx (- tx 2)) from (max gw (+ tw 4 (pad-x el))) (max 0 (- (min (+ row-y (flow-row-height r)) (placed-row-bottom at)) from)) (lambda () (paint-table-row at)))])))
 ;; Where a cell's part of a row starts, and how wide it is, with the row's left end at x.
 (define (cell-room row cell x)
   (define b (for/first ([c (in-list (flow-row-cells row))] #:when (eq? (flow-cell-cell c) cell)) (flow-cell-bounds c)))
@@ -115,7 +130,7 @@
 (define (paint-gutter el g f r y)
   (when (flow-row-first? r)
     (define marks (row-look-gutter (flow-row-look r)))
-    (for/fold ([left (gutter-left el)]) ([c (in-list (property el 'gutter))])
+    (for/fold ([left (gutter-left el)]) ([c (in-list (gutter-columns el))])
       (define right (+ left (ceiling (* (cdr c) (digit el)))))
       (for ([m (in-list marks)] #:when (eq? (gutter-mark-column m) (car c)))
         (draw-flow-text! g f (gutter-mark-text m) (or (gutter-mark-style m) 'line-number) right (+ y (flow-row-baseline r)) #:right? #t))

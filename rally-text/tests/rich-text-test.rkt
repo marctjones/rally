@@ -625,6 +625,7 @@
   (check-equal? (list (string-of at-start) (page-starts at-start)) '("one two\nthree\n" ("three")) "the last paragraph gets a break to say it on")
   (define told (do (doc "one\ntwo\n") insert-page-break 4 4))
   (check-equal? (list (string-of told) (page-starts told)) '("one\ntwo\n" ("two")) "a paragraph that starts there is only told so")
+  (check-equal? (page-starts (do told insert-page-break 4 4)) '() "and the second time not to")
   (define at-end (do (doc "one") insert-page-break 3 3))
   (check-equal? (list (string-of at-end) (page-starts at-end)) '("one\n\n" (""))))
 

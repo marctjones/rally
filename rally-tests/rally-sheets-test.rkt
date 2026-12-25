@@ -1,0 +1,180 @@
+#lang racket/base
+;; A text view on sheets of paper (rally #436): where its text is, what scrolls it, what a key and a press do there, its headers and footers, and the
+;; same pages printed. What a page may hold is rally-page-layout-test.rkt's.
+(require rackunit racket/list racket/match racket/string "random-text.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/base/rich-text.rkt" "../rally/private/base/geom.rkt"
+         "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/print-page.rkt" "../rally/private/drawing/shaped-text.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/elements/text-view.rkt" "../rally/private/host/headless.rkt" "../rally/private/mechanisms/page-layout.rkt"
+         "../rally/private/mechanisms/accessibility.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/runtime/root.rkt" "../rally/private/theme/default.rkt" "../rally/private/tree/element-author.rkt"
+         "../rally/private/windows/pages.rkt" (only-in "../rally/private/elements/text/geometry.rkt" placed) "../rally/private/mechanisms/placed-text.rkt" (only-in "../rally/private/mechanisms/text-flow.rkt" flow-row-start))
+
+(define-values (width height) (values 360 300))
+(define gap 16)
+(define paper (page-setup #:paper '(300 . 400) #:margins 50))
+(define (rich text [properties empty-property-set]) (make-editor-state text #:properties properties #:extensions (list (history-extension) (rich-text-extension))))
+(define lines (string-join (for/list ([i 100]) (format "line ~a" i)) "\n"))
+(define (show el #:width [w width] #:height [h height])
+  (define hl (make-headless el #:width w #:height h #:theme light-theme))
+  (root-focus! (headless-root hl) el) (headless-frame! hl) hl)
+(define (rest! hl)
+  (define r (headless-root hl))
+  (let loop ([n 0]) (define at (root-next-deadline r)) (cond [(> n 5000) (fail "it never rests")] [at (root-tick! r at) (headless-frame! hl) (loop (add1 n))])))
+(define (key! hl key . mods) (root-key! (headless-root hl) 'key-down key #:mods mods) (headless-frame! hl))
+(define (wheel! hl dy #:dx [dx 0]) (root-pointer! (headless-root hl) 'wheel 100 100 #:dy dy #:dx dx) (headless-frame! hl))
+(define (click! hl x y) (for ([type '(pointer-down pointer-up)]) (root-pointer! (headless-root hl) type x y)) (headless-frame! hl))
+(define (offset-of el line) (rope-line->offset (editor-state-text (text-view-document el)) line))
+(define (says el) (rope->string (editor-state-text (text-view-document el))))
+(define (caret el) (define-values (_a c) (text-view-selection el)) c)
+(define (caret-y el pos) (define r (text-view-position-rect el pos)) (and r (rect-y r)))
+(define (go! hl el page) (text-view-scroll-to-page! el page) (headless-frame! hl))
+
+(test-case "the text is between the margins of its sheets, which are one below another"
+  (define el (text-view (rich lines) #:pages paper))
+  (define hl (show el))
+  (define first-line (text-view-position-rect el 0))
+  (check-= (rect-x first-line) (+ (floor (/ (- width 8 300) 2)) 50) 0 "the sheet is in the middle of what the scroll bar leaves")
+  (check-true (<= (+ gap 50) (rect-y first-line) (+ gap 53)))
+  (check-false (text-view-page-count el) "nobody waited for the others")
+  (rest! hl)
+  (define count (text-view-page-count el))
+  (check-true (< 5 count 12))
+  (define starts (for/list ([n (in-range 1 (add1 count))]) (go! hl el n) (for/first ([i (in-range 100)] #:when (= n (text-view-page-at el (offset-of el (add1 i))))) i)))
+  (check-equal? (remove-duplicates starts) starts)
+  (for ([n (in-range 1 count)] [i starts])   ; the last one is shown as far up as the text's end lets it
+    (go! hl el n)
+    (check-= (caret-y el (offset-of el (add1 i))) (rect-y first-line) 1 (format "page ~a starts where the first does" n))))
+
+(test-case "scrolling goes over the desk evenly, down and up again, and the bar with it"
+  (define el (text-view (rich lines) #:pages paper))
+  (define hl (show el)) (rest! hl)
+  (define total (+ gap (* (text-view-page-count el) (+ 400 gap))))
+  (define (place) (define s (text-view-state-of el)) (list (text-view-state-top s) (text-view-state-offset s)))
+  (define down (let loop ([l (list (place))]) (wheel! hl 0.3) (if (equal? (place) (car l)) l (loop (cons (place) l)))))
+  (check-= (length down) (add1 (ceiling (/ (- total height) (* 0.3 16)))) (length down) "it ends")
+  (define up (let loop ([l (list (place))]) (wheel! hl -0.3) (if (equal? (place) (car l)) l (loop (cons (place) l)))))
+  (check-equal? (length up) (length down))
+  (check-equal? (place) '(0 0)))
+
+(test-case "an edit further up leaves what is in view where it is, also in the margin above a page"
+  (define el (text-view (rich lines) #:pages paper))
+  (define hl (show el)) (rest! hl)
+  (go! hl el 4) (wheel! hl 1)
+  (define at (offset-of el (for/first ([i (in-range 1 100)] #:when (= 4 (text-view-page-at el (offset-of el i)))) i)))
+  (define y (caret-y el at))
+  (text-view-dispatch! el (make-transaction (text-view-document el) #:changes (list (list 3 3 "abc"))))
+  (headless-frame! hl)
+  (check-equal? (caret-y el (+ at 3)) y))
+
+(test-case "a caret that goes to the next page is shown, with the page's upper edge"
+  (define el (text-view (rich lines) #:pages paper))
+  (define hl (show el)) (rest! hl)
+  (for ([i 60]) (key! hl 'down) (define r (text-view-position-rect el (caret el)))
+    (check-true (and r (<= 0 (rect-y r)) (<= (rect-bottom r) height)) (format "~a down" i)))
+  (for ([i 60]) (key! hl 'up) (define r (text-view-position-rect el (caret el)))
+    (check-true (and r (<= 0 (rect-y r)) (<= (rect-bottom r) height)) (format "~a up" i)))
+  (check-equal? (caret el) 0)
+  (check-true (>= (caret-y el 0) 50) "the first page's margin is there again"))
+
+(test-case "a press beside the text of a page goes to the nearest place on that page"
+  (define el (text-view (rich "a\nbb\nccc" ) #:pages paper))
+  (define hl (show el #:height 900))
+  (click! hl 60 380) (check-equal? (caret el) 5 "below its last line: that line's start, since the press is left of it")
+  (click! hl 340 380) (check-equal? (caret el) 8)
+  (click! hl 340 20) (check-equal? (caret el) 1 "in the upper margin"))
+
+(test-case "a page break by its key; the same again takes it out, and undo too"
+  (define d0 (rich "one\ntwo\nthree"))
+  (define el (text-view d0 #:pages paper))
+  (define hl (show el #:height 900))
+  (text-view-select! el 4 4) (key! hl 'enter 'meta)
+  (check-equal? (says el) "one\ntwo\nthree" "two starts a page as it is")
+  (check-equal? (text-view-page-count el) 2)
+  (check-equal? (map (lambda (p) (text-view-page-at el p)) '(0 3 4 8)) '(1 1 2 2))
+  (key! hl 'enter 'meta) (check-equal? (text-view-page-count el) 1)
+  (key! hl #\z 'meta) (check-equal? (text-view-page-count el) 2)
+  (key! hl #\z 'meta) (check-equal? (text-view-page-count el) 1)
+  (text-view-select! el 1 1) (key! hl 'enter 'meta)
+  (check-equal? (says el) "o\nne\ntwo\nthree")
+  (check-equal? (list (caret el) (text-view-page-at el 1) (text-view-page-at el 2)) '(2 1 2))
+  ;; not where there are no pages, nor in a text that is only read
+  (define plain (text-view d0)) (show plain) (check-false (text-view-run! plain 'page-break))
+  (define only-read (text-view d0 #:pages paper #:read-only? #t)) (show only-read) (check-false (text-view-run! only-read 'page-break))
+  (define no-rich (text-view (text-document "a") #:pages paper)) (show no-rich) (check-false (text-view-run! no-rich 'page-break)))
+
+(test-case "a sheet wider than the view scrolls sideways, and to the caret"
+  (define el (text-view (rich "a long line that takes up all of it, up to the other margin") #:pages paper))
+  (define hl (show el #:width 200))
+  (define (x) (rect-x (or (text-view-position-rect el 0) (rect -1000 0 0 0))))
+  (check-= (x) (+ gap 50) 0)
+  (wheel! hl 0 #:dx 2) (check-= (x) (- (+ gap 50) 32) 0)
+  (wheel! hl 0 #:dx 100) (check-= (x) (- (+ gap 50) (- (+ 300 gap gap) (- 200 8))) 0)
+  (text-view-select! el 0 0) (headless-frame! hl) (check-true (<= 0 (x) 200))
+  (key! hl 'end) (define r (text-view-position-rect el (caret el) 'before)) (check-true (<= 0 (rect-x r) 192)))
+
+(define (flatten-nodes nodes) (append-map (lambda (n) (cons n (flatten-nodes (filter accessibility-node? (accessibility-node-children n))))) nodes))
+(test-case "headers and footers say the page and the count, are told of, and one that is a rich text keeps its looks"
+  (define told '())
+  (define setup (page-setup #:paper '(300 . 400) #:margins 50 #:header (lambda (n count) (and (> n 1) (rich-text (string->rope "Memo\n") (property-set-put empty-property-set 0 4 'bold #t))))
+                            #:footer (lambda (n count) (format "~a of ~a" n count))))
+  (define el (text-view (rich lines) #:pages setup #:on-pages (lambda (n) (set! told (cons n told)))))
+  (define hl (show el #:height 900)) (rest! hl)
+  (define count (text-view-page-count el))
+  (check-equal? told (list count))
+  (define (labels) (for/list ([n (flatten-nodes (accessibility-nodes el))] #:when (eq? (accessibility-node-role n) 'label)) (accessibility-node-name n)))
+  (check-equal? (labels) (list (format "1 of ~a" count) "Memo" (format "2 of ~a" count) "Memo" (format "3 of ~a" count)))
+  ;; an edit that makes a page more
+  (text-view-select! el 0 0) (key! hl 'enter 'meta) (text-view-run! el 'new-line) (key! hl 'enter 'meta) (rest! hl)
+  (check-equal? (car told) (text-view-page-count el))
+  (check-equal? (length told) (length (remove-duplicates told))))
+
+(test-case "pages on and off keep the text, the caret and what undo knows"
+  (define el (text-view (rich lines) #:pages paper))
+  (define hl (show el))
+  (text-view-select! el 200 200) (key! hl #\x)
+  (set-property! el 'pages #f) (headless-frame! hl)
+  (check-equal? (caret el) 201) (check-false (text-view-page-count el)) (check-false (text-view-page-at el 3))
+  (set-property! el 'pages paper) (headless-frame! hl)
+  (key! hl #\z 'meta) (check-equal? (says el) lines))
+
+;; the texts a page draws, in order
+(define (texts-of page)
+  (define g (make-gfx (print-page-width page) (print-page-height page) 1))
+  ((print-page-draw page) g)
+  (let loop ([ops (recorded g)])
+    (append-map (match-lambda
+                  [(vector 'text shaped _ ...) (list (string-append* (map styled-run-text (shaped-text-runs shaped))))]
+                  [(vector 'translate _ _ inner) (loop inner)]
+                  [(vector 'clip _ _ _ _ inner) (loop inner)]
+                  [_ '()])
+                ops)))
+(test-case "each line of a page is drawn on it once, and printed on the page that shows it"
+  (define d (rich lines))
+  (define setup (page-setup #:paper '(300 . 400) #:margins 50 #:footer (lambda (n count) (format "p~a/~a" n count))))
+  (define pages (paginate-text d setup))
+  (define el (text-view d #:pages setup)) (define hl (show el #:height 100)) (rest! hl)
+  (check-equal? (length pages) (text-view-page-count el))
+  (for ([p pages]) (check-equal? (list (print-page-width p) (print-page-height p)) '(300 400)))
+  (define printed (map texts-of pages))
+  (check-equal? (append-map (lambda (l) (filter (lambda (t) (string-prefix? t "line")) l)) printed) (string-split lines "\n"))
+  (for ([l printed] [n (in-naturals 1)])
+    (check-not-false (member (format "p~a/~a" n (length pages)) l))
+    (check-equal? n (text-view-page-at el (offset-of el (add1 (string->number (cadr (string-split (car l))))))) "the same page as on the screen")))
+
+(test-case "after any edits and scrolling the view draws what one made afresh does at that place"
+  (random-seed 4360)
+  (define footer (page-setup #:paper '(260 . 220) #:margins 30 #:footer (lambda (n count) (format "~a" n))))
+  (for ([run 12])
+    (define d (doc (string-append* (for/list ([_ 12]) (some-text)))))
+    (define el (text-view (rich (rope->string (rich-text-rope d)) (rich-text-properties d)) #:pages footer))
+    (define hl (show el))
+    (for ([step 12])
+      (case (random 5)
+        [(0) (wheel! hl (- (random 40) 15))]
+        [(1) (define n (editor-state-length (text-view-document el))) (define at (random (add1 n))) (text-view-select! el at at) (key! hl 'enter 'meta)]
+        [(2) (key! hl 'backspace)]
+        [(3) (key! hl 'enter)]
+        [else (key! hl #\x)])
+      (define s (text-view-state-of el))
+      (define (tops v) (for/list ([l (placement-lines (placed v))]) (list (flow-row-start (placed-line-line l)) (placed-line-top l))))
+      (define again (text-view (text-view-document el) #:pages footer))
+      (hash-set! (element-data again) 'view s)
+      (show again)
+      (check-equal? (tops el) (tops again) (format "run ~a, step ~a, ~a" run step (list (text-view-state-top s) (text-view-state-offset s)))))))

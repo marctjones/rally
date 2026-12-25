@@ -1098,7 +1098,10 @@ takes it off when @racket[put?] is @racket[#f].}
        (list @elem{@racket['indent-start], @racket['indent-end]} "a number from 0")
        (list @racket['indent-first] "a number, below 0 for a first line that hangs out")
        (list @elem{@racket['space-before], @racket['space-after]} "a number from 0")
-       (list @racket['list-level] "an integer from 1, the outermost"))]
+       (list @racket['list-level] "an integer from 1, the outermost")
+       (list @racket['page-break-before] @elem{@racket[#t]: it starts a new page})
+       (list @racket['keep-with-next] @elem{@racket[#t]: it is on the page on which the next paragraph starts})
+       (list @racket['keep-together] @elem{@racket[#t]: it is on one page})]
 
 The numbers are in the unit the program shows them in. A program's own keys are kept beside these, and so is a value that is
 not listed. The last paragraph has no line break when the text does not end with one, and then has no attributes.
@@ -1212,6 +1215,10 @@ Puts in @racket[table], one that @racket[table-text] made or that was copied wit
 paragraph when @racket[pos] is at its start, and else between its two parts. Nothing is done inside a table. Without
 @racket[merged-cells?] the table has no spans. Raises @racket[exn:fail:contract] when @racket[table] does not end with the break
 of a table.}
+@defproc[(insert-page-break [d rich-text?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
+         (values (or/c rich-text-change? #f) (or/c selection? #f))]{Has what follows @racket[to] start a new page, in place of the text from
+@racket[from] on: the paragraph is divided there. One with text that starts there stays as it is and gets @racket['page-break-before], or loses it
+when it has that already. Nothing is done in a table.}
 @defproc[(insert-paragraph-above-table [d rich-text?] [pos exact-nonnegative-integer?])
          (values (or/c rich-text-change? #f) (or/c selection? #f))]{Puts an empty paragraph above the table that @racket[pos] is in. At the
 start of a text there is no other way to one, since what is typed at a table's start goes into its first cell.}
