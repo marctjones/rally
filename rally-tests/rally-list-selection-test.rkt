@@ -1,6 +1,7 @@
 #lang racket/base
 ;; Choosing several rows of a list or a tree (rally #218).
-(require rackunit "pixels.rkt" racket/list racket/set
+(require (only-in "../rally/private/elements/list/state.rkt" kept-anchor kept-of)
+         rackunit "pixels.rkt" racket/list racket/set
          "../rally/private/tree/drag.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/keys.rkt" "../rally/private/mechanisms/items.rkt" "../rally/private/mechanisms/item-source.rkt"
          "../rally/private/mechanisms/accessibility.rkt" "../rally/private/runtime/accessibility-bridge.rkt" "../rally/private/tree/action.rkt" racket/class "../rally/private/elements/list-view.rkt" "../rally/private/elements/text.rkt" "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt")
 
@@ -201,7 +202,7 @@
      (random-seed 328)
      (for ([step (in-range 300)])
        (define at (random n))
-       (define anchor (hash-ref (element-data el) 'anchor #f))
+       (define anchor (kept-anchor (kept-of el)))
        (define now (items->list items))
        (case (random 8)
          [(0) (list-view-select! el (list-ref now at))]

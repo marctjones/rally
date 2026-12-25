@@ -1,7 +1,8 @@
 #lang racket/base
 ;; Transitions and animation (#32): the curves and mixes, a look on its way, parts that move, what goes round, and
 ;; the frames asked for. Headless, with the time set by the test.
-(require rackunit "pixels.rkt" racket/class racket/list
+(require (rename-in (only-in "../rally/private/elements/list/state.rkt" state list-state-hover) [state list-state-of])
+         rackunit "pixels.rkt" racket/class racket/list
          "../rally/private/drawing/motion.rkt" "../rally/private/runtime/moving.rkt" "../rally/private/drawing/color.rkt" "../rally/private/base/geom.rkt" "../rally/private/tree/signal.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/mechanisms/style.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/runtime/root.rkt"
          "../rally/private/tree/element.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt"
          "../rally/private/paint-kit/base.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/image.rkt" "../rally/private/elements/progress.rkt" "../rally/private/elements/reveal.rkt" "../rally/private/elements/signal-view.rkt" "../rally/private/elements/list-view.rkt" "../rally/private/mechanisms/item-source.rkt")
@@ -326,7 +327,7 @@
 
 (test-case "the row that is lit is the one under the pointer all the while a list glides (#497)"
   (define-values (l hl at) (list-window))
-  (define (lit) (hash-ref (element-data l) 'hover #f))
+  (define (lit) (list-state-hover (list-state-of l)))
   (define r (headless-root hl))
   (root-pointer! r 'pointer-move 50 50) (at 0)
   (define first-lit (lit))

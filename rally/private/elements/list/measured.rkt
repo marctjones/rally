@@ -1,0 +1,55 @@
+#lang racket/base
+;; The kinds that show every row: a menu, a tab strip and a list box. Where each row is, and the size they all come to.
+(require racket/math "../../base/geom.rkt" "../../mechanisms/item-source.rkt" (only-in "../../drawing/look.rkt" text-size) "../../paint-kit/base.rkt"
+         "state.rkt" "kind.rkt" "rows.rkt")
+(provide extents icon-column? intrinsic)
+
+(define (extents el)
+  (and (measured? el)
+       (let ([rs (list-view-rows el)] [st (state el)])      ; the rows first, since those that caught up with their data have no extents
+         (unless (list-state-extents st) (set-list-state-extents! st (measure-rows el rs)))
+         (list-state-extents st))))
+(define (measure-rows el rs)
+  (define font (look-ref (element-look el) 'font))
+  ;; a tab has room for its label in the font of the selected one too, so that choosing one moves no other
+  (define chosen (look-ref (element-look el 'selected) 'font font))
+  (define (label-w s) (let-values ([(w h) (text-size s font)] [(cw ch) (text-size s chosen)]) (max w cw)))
+  (define h? (horizontal? el))
+  (for/fold ([at (if h? 4 (if (menu? el) menu-pad 0))] [acc '()] #:result (list->vector (reverse acc)))
+            ([i (in-range (rows-count rs))])
+    (define it (source-row-item (rows-ref rs i)))
+    (define e
+      (cond [(source-separator? (src el) it) sep-h]
+            [h? (+ (* 2 tab-pad) (exact-ceiling (label-w (source-label (src el) it))) (if (source-icon (src el) it) (+ icon-size gap) 0))]
+            [else (row-h el)]))
+    (values (+ at e) (cons (cons at e) acc))))
+
+;; Whether rows from to end have a column of icons before their labels: one has an icon, or a check mark's place (a
+;; checked menu item shows the mark there, an unchecked one keeps the room). Every one of them is then set in by it,
+;; which the list's own width reckons with too.
+(define (icon-column? el from end)
+  (define rs (list-view-rows el)) (define s (src el))
+  (for/or ([i (in-range from end)])
+    (define it (source-row-item (rows-ref rs i)))
+    (and (or (source-icon s it) (source-checked s it)) #t)))
+
+(define (intrinsic el)
+  (define ex (extents el))
+  (cond
+    [(horizontal? el)
+     (size (+ 8 (if (zero? (vector-length ex)) 0 (let ([e (vector-ref ex (sub1 (vector-length ex)))]) (+ (car e) (cdr e)))))
+           (+ (row-h el) 8))]
+    [ex
+     (define font (look-ref (element-look el) 'font))
+     (define s (src el)) (define rs (list-view-rows el))
+     (define widest
+       (for/fold ([m 0]) ([i (in-range (rows-count rs))])
+         (define it (source-row-item (rows-ref rs i)))
+         (define-values (lw lh) (text-size (source-label s it) font))
+         (define d (source-detail s it))
+         (max m (+ lw (if d (let-values ([(dw dh) (text-size d font)]) (+ dw 24)) 0)))))
+     (define icons (if (icon-column? el 0 (rows-count rs)) (+ icon-size gap) 0))
+     (size (max 120 (exact-ceiling (+ widest icons (* 2 (inset-of el)))))
+           (+ (if (menu? el) menu-pad 0)
+              (if (zero? (vector-length ex)) 0 (let ([e (vector-ref ex (sub1 (vector-length ex)))]) (+ (car e) (cdr e))))))]
+    [else (size 200 (* 8 (row-h el)))]))
