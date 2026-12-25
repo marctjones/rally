@@ -110,11 +110,31 @@
   (check-false (heard-within 0.5))
   (udp-close ear))
 
+;; A program of the system's own, which every program may read, so that nothing but the sandbox is in its way. What counts is that it does
+;; nothing: whether the system starts none, or ends it before its first instruction, is its own business. The answer is how it went:
+;; what it wrote and its exit code, or why it was not started.
 (test-case "it starts no other program"
-  (define program (path->string racket-exe))
-  (define expr `(try (let-values ([(sp out in err) (subprocess #f #f #f ,program "-n" "-e" "")]) (subprocess-wait sp) (unless (zero? (subprocess-status sp)) (error "it failed")))))
-  (check-equal? (say-unheld expr) 'done)
-  (check-equal? (say expr) 'refused))
+  (define left (path->string (build-path writable "left.txt")))
+  (define-values (program arguments)
+    (if (eq? (system-type) 'windows)
+        (values (path->string (find-executable-path "cmd.exe")) (list "/c" (format "echo hello> ~a& echo hello" left)))
+        (values "/bin/sh" (list "-c" (format "echo hello > '~a'; echo hello" left)))))
+  (define expr
+    `(with-handlers ([exn:fail? exn-message])
+       (define-values (sp out in err) (subprocess #f #f #f ,program ,@arguments))
+       (close-output-port in)
+       (define said (read-line out))
+       (subprocess-wait sp)
+       (list (if (eof-object? said) "" said) (subprocess-status sp))))
+  (define free (say-unheld expr))
+  (check-pred pair? free)
+  (check-regexp-match #rx"hello" (car free))
+  (check-true (file-exists? left))
+  (delete-file left)
+  (define held (say #:write (list writable) expr))
+  (with-check-info (['held held])
+    (check-true (or (string? held) (and (equal? (car held) "") (not (zero? (cadr held))))))
+    (check-false (file-exists? left))))
 
 (test-case "it gets the environment it was given and none of this program's own"
   (putenv "RALLY_TEST_KEY" "a secret")
