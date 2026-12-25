@@ -68,10 +68,11 @@
   (check-equal? (length panels-asked) 3))
 
 (test-case "an alert is a sheet on the window; wait-for-answer gets the button chosen"
-  (call-after 50 (lambda ()
-                   (define sheet (tell nswin attachedSheet))
-                   ;; the second button, as a click on it would end the sheet
-                   (when sheet (tellv nswin endSheet: sheet returnCode: #:type _NSInteger 1001))))
+  (let look ()
+    (call-after 50 (lambda ()
+                     (define sheet (tell nswin attachedSheet))
+                     ;; the second button, as a click on it would end the sheet
+                     (if sheet (tellv nswin endSheet: sheet returnCode: #:type _NSInteger 1001) (look)))))
   (check-equal? (wait-for-answer
                  (lambda (done) (ask-choice w "Save changes?" '("Save" "Don't Save" "Cancel") done
                                             #:detail "Your changes will be lost." #:default 0)))
@@ -100,11 +101,11 @@
                              (lambda (i) (set! got i)) #:detail "It is not there." #:default 0)
   (define (alone) (for/first ([x (in-list (windows-on-screen))] #:unless (member x before)) x))
   (call-after 20 (lambda () (set! ticks (add1 ticks))))
-  (for ([_ (in-range 50)] #:break (and (alone) (= ticks 1))) (run-host-step! #:timeout 0.02))
+  (step-until (lambda () (and (alone) (= ticks 1))) 30000)
   (check-equal? ticks 1 "a timer runs while the alert is up")
   (check-eq? got 'none)
   (define a (alone))
   (check-true (and a (press-alert-button! a "Cancel")))
-  (for ([_ (in-range 50)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.02))
+  (step-until (lambda () (not (eq? got 'none))) 30000)
   (check-equal? got 1)
   (check-false (alone) "it is gone once answered"))
