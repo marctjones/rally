@@ -11,11 +11,6 @@ on:
 permissions:
   contents: read
 
-# the same group as windows.yml's: one Windows run at a time
-concurrency:
-  group: windows
-  cancel-in-progress: false
-
 jobs:
   install:
     runs-on: windows-latest

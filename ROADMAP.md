@@ -131,7 +131,7 @@ Structure only: the part of the text and list rework that pages did not need.
 - **Measured, and left out for now:** the graphics memory of windows nobody can see (#430), opening a branch of a tree
   with 100,000 rows (#449), not waiting for the GPU after each frame (#432).
 - **Not planned:** live reloading as a library for code with no view (#417), freezing the public names (#388) and what
-  comes before it (#472), the prompt in a window (#474).
+  comes before it (#472), the prompt in a window (#474), a listing in Racket's package catalog (#389).
 - **Needs a person or a real machine:** 0.11's new parts seen in a window, on Windows 11 and with a word processor (#433).
 - **One at a time, when work is nearby:** small gaps and ideas (#343).
 - Everything else that is open is in the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26),

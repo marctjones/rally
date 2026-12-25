@@ -1,13 +1,28 @@
 # Rally on macOS and Linux: compiles it there, runs the test suite, opens real windows and sends them input, and takes a picture of
-# each demo. windows.yml does the same on Windows. Starts only from a tag, when Marc asks for tests; never on a push to a branch:
-#   try-macos-N, try-linux-N   that system
-#   try-all-N                  both, and windows.yml
+# each demo. windows.yml does the same on Windows. Never starts on a push to a branch, only
+#   from a tag    try-macos-N, try-linux-N: that system; try-all-N: both, and windows.yml
+#   by hand       a quick run: chosen test files, on the systems asked for, in a few minutes. For a change that is being made:
+#                   gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=BRANCH \
+#                     -f 'inputs[system]=all' -f 'inputs[tests]=rally-tests/rally-sandbox-test.rkt rally-tests/*key*-test.rkt'
+#                 A newer quick run of the branch on that system stops the one before it.
 #
-# Once Rally is set up, every step runs whatever the one before found. The whole output is in the artifacts `logs-macos` and
-# `logs-linux`, the pictures in `pictures-macos` and `pictures-linux`.
+# Three machines share a system's work, each set up by itself: `suite` and `slow` have the test suite between them, `rest` all else.
+# Once Rally is set up, every step runs whatever the one before found. The whole output is in the artifacts `logs-macos-PART` and
+# `logs-linux-PART`, the pictures in `pictures-macos` and `pictures-linux`.
 name: test
+run-name: "${{ inputs.tests && format('quick, {0}: {1}', inputs.system, inputs.tests) || '' }}"
 
 on:
+  workflow_dispatch:
+    inputs:
+      system:
+        description: Where to run them
+        type: choice
+        options: [all, macos, linux, windows]
+        default: all
+      tests:
+        description: The test files, by path or with *, with spaces between them
+        required: true
   push:
     tags: ['try-macos-*', 'try-linux-*', 'try-all-*']
 
@@ -19,8 +34,83 @@ defaults:
     shell: bash
 
 jobs:
+  quick:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    name: quick (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ${{ fromJSON(inputs.system == 'all' && '["macos", "linux", "windows"]' || format('["{0}"]', inputs.system)) }}
+    runs-on: ${{ fromJSON('{"macos":"macos-latest","linux":"ubuntu-24.04","windows":"windows-latest"}')[matrix.system] }}
+    timeout-minutes: 40
+    concurrency:
+      group: quick-${{ matrix.system }}-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      RALLY_ALL_INSTALLED: '1'
+      RALLY_ON_SCREEN: ${{ matrix.system != 'linux' && '1' || '' }}
+      RALLY_NO_ACTIVATE: ${{ matrix.system == 'windows' && '1' || '' }}
+      TESTS: ${{ inputs.tests }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      # before the minutes that setting up takes. A name that matches nothing is an error, not a test that passes
+      - name: The files
+        run: |
+          set -f
+          git ls-files --error-unmatch -- $TESTS > chosen.txt
+          if grep -v '\.rkt$' chosen.txt; then echo "::error::these are not Racket files"; exit 1; fi
+          cat chosen.txt
+      - uses: ./.github/actions/setup
+        with:
+          compile: none
+      # by racket itself, for the length of a command line on Windows
+      - name: Compile
+        run: xargs racket -l- raco make -v -j 4 < chosen.txt 2>&1 | tee logs/compile.txt
+      # the files under the folders of tests run as the suite does, rally/platform's with its services, and other sources without a window
+      - name: Test
+        run: |
+          part() { grep "$@" chosen.txt > part.txt; }
+          echo 'xargs racket -l- raco test -j 4 --timeout 300 < part.txt' > run.sh   # a file, as xvfb-run's sh does not pass a function on
+          tests='^(rally-tests|rally-text/tests|rally-racket-draw/tests)/'
+          {
+            failed=
+            if part -E "$tests"; then
+              if [ "$RUNNER_OS" = Linux ]; then
+                dbus-run-session -- xvfb-run -a bash -c '
+                  /usr/libexec/at-spi-bus-launcher --launch-immediately & sleep 1
+                  gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
+                    --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled "<true>"
+                  bash run.sh' || failed=1
+              else bash run.sh || failed=1; fi
+            fi
+            if part '^rally/platform/'; then
+              case $RUNNER_OS in
+                Linux) dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets > /dev/null; bash run.sh' || failed=1 ;;
+                macOS) security create-keychain -p ci rally-ci.keychain
+                       security default-keychain -s rally-ci.keychain
+                       security unlock-keychain -p ci rally-ci.keychain
+                       security set-keychain-settings rally-ci.keychain
+                       bash run.sh || failed=1 ;;
+                *) bash run.sh || failed=1 ;;
+              esac
+            fi
+            if part -vE "$tests|^rally/platform/"; then RALLY_HOST=headless bash run.sh || failed=1; fi
+            [ -z "$failed" ]
+          } 2>&1 | tee logs/quick.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: logs-quick-${{ matrix.system }}
+          path: logs
+
   macos:
-    if: ${{ !startsWith(github.ref_name, 'try-linux-') }}
+    if: ${{ github.event_name == 'push' && !startsWith(github.ref_name, 'try-linux-') }}
+    name: macos (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [suite, slow, rest]
     runs-on: macos-latest
     timeout-minutes: 90
     env:
@@ -48,12 +138,18 @@ jobs:
         run: git ls-files '*.rkt' | xargs -n 15 raco make 2>&1 | tee logs/compile.txt
       # with the checks of real windows, a native menu and an open panel: rally-tests/rally-cocoa-host-test.rkt
       - name: Test suite
-        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.part != 'rest' && steps.packages.outcome == 'success' }}
         timeout-minutes: 40
-        run: raco test -j 3 --timeout 300 rally-tests rally-text/tests rally-racket-draw/tests 2>&1 | tee logs/suite.txt
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          files=$(git ls-files ':(glob)rally-tests/*.rkt' ':(glob)rally-text/tests/*.rkt' ':(glob)rally-racket-draw/tests/*.rkt')
+          slow='replay-check|rally-racket-draw/'
+          if [ "$PART" = slow ]; then files=$(grep -E "$slow" <<< "$files"); else files=$(grep -vE "$slow" <<< "$files"); fi
+          raco test -j 3 --timeout 300 $files 2>&1 | tee logs/suite.txt
       # the tests inside the source files themselves, the demos' too (#451); in batches, for the length of a command line on Windows
       - name: The sources' own tests
-        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.part == 'rest' && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
         env:
           RALLY_HOST: headless
@@ -62,12 +158,12 @@ jobs:
             | xargs -n 15 raco test -j 3 --timeout 120 2>&1 | tee logs/sources.txt
       # rally-accesskit is for Linux and Windows, and does not compile here
       - name: The native library's own tests
-        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.part == 'rest' && steps.packages.outcome == 'success' }}
         timeout-minutes: 20
         run: cargo test --release --manifest-path native/rally-skia/Cargo.toml 2>&1 | tee logs/native.txt
       # its test of passwords writes to the default keychain (#114)
       - name: rally/platform
-        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.part == 'rest' && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
         run: |
           security create-keychain -p ci rally-ci.keychain
@@ -76,11 +172,11 @@ jobs:
           security set-keychain-settings rally-ci.keychain
           raco test -j 2 --timeout 120 rally/platform 2>&1 | tee logs/platform.txt
       - name: A bundled program, its disk image and the files it is given
-        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.part == 'rest' && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
         run: raco test rally-tests/macos/bundle-checks.rkt 2>&1 | tee logs/bundle.txt
       - name: Pictures of the demos
-        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.part == 'rest' && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
         run: |
           { ended=; for demo in rally-demo/{gallery,editor}.rkt rally-demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
@@ -94,16 +190,21 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: logs-macos
+          name: logs-macos-${{ matrix.part }}
           path: logs
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'rest' }}
         with:
           name: pictures-macos
           path: pictures
 
   linux:
-    if: ${{ !startsWith(github.ref_name, 'try-macos-') }}
+    if: ${{ github.event_name == 'push' && !startsWith(github.ref_name, 'try-macos-') }}
+    name: linux (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [suite, slow, rest]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -139,17 +240,22 @@ jobs:
         run: git ls-files '*.rkt' | xargs -n 15 raco make 2>&1 | tee logs/compile.txt
       # AccessKit gives nothing to AT-SPI until the desktop says that somebody asks for it
       - name: Test suite
-        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.part != 'rest' && steps.packages.outcome == 'success' }}
         timeout-minutes: 40
+        env:
+          PART: ${{ matrix.part }}
         run: |
+          files=$(git ls-files ':(glob)rally-tests/*.rkt' ':(glob)rally-text/tests/*.rkt' ':(glob)rally-racket-draw/tests/*.rkt')
+          slow='replay-check|rally-racket-draw/'
+          if [ "$PART" = slow ]; then files=$(grep -E "$slow" <<< "$files"); else files=$(grep -vE "$slow" <<< "$files"); fi
           dbus-run-session -- xvfb-run -a bash -c '
             /usr/libexec/at-spi-bus-launcher --launch-immediately & sleep 1
             gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
               --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled "<true>"
-            raco test -j 4 --timeout 300 rally-tests rally-text/tests rally-racket-draw/tests' 2>&1 | tee logs/suite.txt
+            raco test -j 4 --timeout 300 "$@"' suite $files 2>&1 | tee logs/suite.txt
       # the tests inside the source files themselves, the demos' too (#451); in batches, for the length of a command line on Windows
       - name: The sources' own tests
-        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.part == 'rest' && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
         env:
           RALLY_HOST: headless
@@ -157,7 +263,7 @@ jobs:
           git grep -lF '(module+ test' -- '*.rkt' ':!rally-tests' ':!rally-tools' ':!rally/platform' ':!*/tests/*' \
             | xargs -n 15 raco test -j 3 --timeout 120 2>&1 | tee logs/sources.txt
       - name: The native libraries' own tests
-        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.part == 'rest' && steps.packages.outcome == 'success' }}
         timeout-minutes: 20
         run: |
           {
@@ -167,17 +273,17 @@ jobs:
           } 2>&1 | tee logs/native.txt
       # credentials need a session bus and an unlocked Secret Service
       - name: rally/platform
-        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.part == 'rest' && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
         run: |
           dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null
             raco test -j 2 --timeout 120 rally/platform' 2>&1 | tee logs/platform.txt
       - name: Real windows, on X11, Weston and Sway
-        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.part == 'rest' && steps.packages.outcome == 'success' }}
         timeout-minutes: 20
         run: dbus-run-session -- rally-tools/gtk-host-checks.sh 2>&1 | tee logs/windows.txt
       - name: Pictures of the demos
-        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.part == 'rest' && steps.packages.outcome == 'success' }}
         timeout-minutes: 10
         run: |
           { ended=; for demo in rally-demo/{gallery,editor}.rkt rally-demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
@@ -191,10 +297,10 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: logs-linux
+          name: logs-linux-${{ matrix.part }}
           path: logs
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'rest' }}
         with:
           name: pictures-linux
           path: pictures

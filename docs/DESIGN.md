@@ -292,8 +292,9 @@ A Rally transaction batches notifications. It is not a Rackmac kernel transactio
 
 A change marks what depends on it; a computed signal recomputes only when something reads it, at most once for a
 change, and after everything it reads, so a diamond is computed once and never sees a mixed state (#119).
-Observers run through the one invoker, so one that fails stops no other (#135). A host sets posted changes at the
-start of its turn, and `set-signal-wake!` is how it hears of them.
+Observers run through the one invoker, so one that fails stops no other (#135). A host looks for posted changes
+at the start of its turn and before each queued thunk, and sets them; a post only wakes it (`set-signal-wake!`), so no flag
+says whether a look was asked for (#511). `box-cas!` may fail for no reason on ARM, so whatever uses it tries again.
 
 A computed signal keeps what it read. What it read keeps it only while it is held: while it has an observer, or something
 held is computed from it (#280). So an observer hears until it is stopped, whatever the program keeps, and a computed
