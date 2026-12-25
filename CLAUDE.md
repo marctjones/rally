@@ -16,7 +16,8 @@ but a public name changes only to fix a real problem, with a line in `docs/MIGRA
 ## How work is done
 
 - Follow the idiomatic-racket skill. Fix root causes, not symptoms.
-- Work on a branch from `develop`, merge it into `develop` and push, all yourself. `develop` moves to `main` only when Marc says so.
+- Work on a branch from `develop`, merge it into `develop` and push, all yourself. `main` moves to each release
+  when it is out, and to nothing else (Marc, 2026-12-25).
 - A feature is not done until the gallery (`rally-demo/gallery.rkt`) shows it.
 - A change that a user of Rally would notice gets a line under "Unreleased" in `CHANGELOG.md`, with its issue number, in the same commit.
   When it makes `README.md` wrong, correct that there too (Marc, 2026-12-24).
@@ -25,23 +26,20 @@ but a public name changes only to fix a real problem, with a line in `docs/MIGRA
 - Search the issues before you file one. File one for a bug you leave or a workaround you ship (label `tech-debt`).
 - Add no hooks, gates, checking scripts or process rules.
 
-## Build. Don't test.
+## Build and test
 
 - `nice raco make -j 2 <the files you changed>`
-- Don't run tests or checks of any kind: no test files, suites, manual test, window checks, benchmarks or timings,
-  not even one quick one. This overrides the idiomatic-racket skill where it asks for `raco test` to pass.
-- When it compiles, merge into `develop` and push at once, and say that it wasn't tested.
-- Tests run only when Marc asks for them in words, or as part of a merge to `main` or a release on his word.
-- The exception is a quick run: the test files that a change touches, on GitHub's macOS, Linux and Windows, while the change is being made
-  (Marc, 2026-12-25). `docs/RELEASING.md` says how to start one, and how a release is tested.
+- While a change is being made, its test files run on GitHub's macOS, Linux and Windows, in a quick run. Before a release the whole Linux suite
+  runs on a cloud machine, and then one full round, on the release's commit (Marc, 2026-12-25). `docs/RELEASING.md` says how.
+- Compile and test in the cloud. The Mac is for what needs one.
 - Tests never open a window on Marc's Mac. Never set `RALLY_ON_SCREEN` or `RALLY_HIDDEN`, unless he asks.
 - Don't build or test while an Excise performance test is running.
 
 ## Never
 
 - Open pull requests, or wait for or start GitHub CI. The exception is releases: `.github/workflows/libraries.yml`
-  builds and checks what gets released, on macOS, Linux and Windows (Marc, 2026-12-22); and tests, when Marc asks for them:
-  a tag `try-all-N` runs them on all three, `try-macos-N`, `try-linux-N` or `try-windows-N` on one (Marc, 2026-12-23);
+  builds and checks what gets released, on macOS, Linux and Windows (Marc, 2026-12-22); and the runs
+  named above, by hand or by a tag: `try-all-N` runs the tests on all three, `try-macos-N`, `try-linux-N` or `try-windows-N` on one (Marc, 2026-12-23);
   and measuring how fast typing is, only when Marc asks for a measurement: a tag `bench-all-N`, `bench-linux-N` or
   `bench-windows-N` (Marc, 2026-12-24).
   Never make anything run on every push.
