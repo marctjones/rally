@@ -2,7 +2,7 @@
 ;; Fingers (rally #383): each has its own press; a tap clicks, a move scrolls what scrolls that way, a hold opens the menu.
 (require rackunit racket/list racket/string "../rally/private/tree/drag.rkt" "../rally/private/base/geom.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/controls/simple.rkt"
          "../rally/private/controls/menu.rkt" "../rally/private/elements/scroll-area.rkt" "../rally/private/elements/slider.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/stepper.rkt" "../rally/private/elements/split-pane.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/list-view.rkt"
-         "../rally/private/mechanisms/item-source.rkt" "../rally/private/elements/text.rkt"
+         "../rally/private/mechanisms/item-source.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/image.rkt" "../rally/private/mechanisms/input.rkt"
          (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/theme/default.rkt")
 
 (define log '())
@@ -165,3 +165,25 @@
   (define-values (x y) (center b))
   (down! hl x y) (up! hl x y)
   (check-equal? log '(b)))
+
+(test-case "a canvas with an on-pointer opens its context menu, or its parent's, unless it takes the event itself (#486)"
+  (define (menu-of what) (list (menu-item "Copy" (did! what))))
+  (define (opens? el c answer how)
+    (define hl (show el))
+    (define r (headless-root hl))
+    (define-values (x y) (center c))
+    (case how
+      [(press) (root-pointer! r 'pointer-down x y #:button 'right)]
+      [(key) (root-focus! r c) (set! log '()) (root-key! r 'key-down 'f10 #:mods '(shift))])
+    (headless-frame! hl)
+    (check-equal? (filter (lambda (t) (eq? t 'context-menu)) log) '(context-menu) "the action is told, once")
+    (when (eq? how 'press) (check-not-false (memq 'pointer-down log)))
+    (pair? (root-overlays r)))
+  (for* ([how '(press key)] [answer (list (void) 'something #f #t)])
+    (define (a-canvas . menu)
+      (canvas void #:width 40 #:height 40 #:on-key (lambda (e) #f) #:context-menu (and (pair? menu) (car menu))
+              #:on-pointer (lambda (e) (set! log (cons (event-type e) log)) answer)))
+    (define own (a-canvas (menu-of 'own)))
+    (check-equal? (opens? (column own) own answer how) (not (eq? answer #t)) (format "~a ~a" how answer))
+    (define inner (a-canvas))
+    (check-equal? (opens? (column #:context-menu (menu-of 'outer) inner) inner answer how) (not (eq? answer #t)) (format "~a ~a, its parent's" how answer))))

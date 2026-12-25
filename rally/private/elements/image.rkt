@@ -14,7 +14,8 @@
 ;;
 ;; on-key answers #f for a key it did not use, which then does what it does in the window (rally #379). Tab and
 ;; Shift-Tab are the canvas's only on #t: most procedures answer whatever their last expression did, and one that never
-;; thought of Tab would keep the keyboard in the canvas.
+;; thought of Tab would keep the keyboard in the canvas. on-pointer is told of 'context-menu as of every pointer event, and takes
+;; it only by #t for the same reason: with anything else the nearest #:context-menu opens (rally #486).
 (require racket/contract/base racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../mechanisms/input.rkt"
          "../tree/element.rkt" "../tree/action.rkt" "../drawing/icon.rkt" "../drawing/picture.rkt"
          (only-in "../drawing/look.rkt" focus-margin) "../paint-kit/base.rkt")
@@ -73,10 +74,12 @@
               (draw-ring! g el focus-margin focus-margin (max 0 (- w (* 2 focus-margin))) (max 0 (- h (* 2 focus-margin)))))
             drawn)   ; a drawing that failed leaves the last one
   ;; the action gets the event struct: a pointer-event or wheel-event in the canvas's coordinates, all of which
-  ;; the canvas takes, or a key-event, which it takes when the action used it
+  ;; the canvas takes but 'context-menu, or a key-event; it takes those two when the action used them
   #:on-event (lambda (el e)
                (cond
                  [(key-event? e) (let ([f (property el 'on-key)]) (and f (used-key? e (perform #:default #f #:element el #:name 'on-key f e))))]
+                 [(eq? (event-type e) 'context-menu)
+                  (let ([f (property el 'on-pointer)]) (and f (eq? #t (perform #:default #f #:element el #:name 'on-pointer f e))))]
                  [else (and (property el 'on-pointer) (not (focus-event? e)) (begin (run-callback! el 'on-pointer e) #t))]))
   #:focusable? (lambda (el) (and (property el 'on-key) #t))
   #:hit (lambda (el x y) (and (or (property el 'tooltip) (property el 'on-pointer)) #t))
