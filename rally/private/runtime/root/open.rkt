@@ -8,34 +8,35 @@
                    #:request-frame [request void] #:clock [clock current-inexact-milliseconds])
   (check-free! 'make-root el)
   (define r (root el (make-weak-hasheq) '() (hasheq) (hasheq) '() #f 0 w h scale theme request '() '() #f #f #f #f (hasheqv) #t '() '() #f '() #f #f #t '() '() (hasheq) #f '() #f #f (lambda (d) #f) #t #f clock #f #f (hasheq) #f '() '() '() #f #f #f '() '() #f '()))
-  (set-root-owner! r (lambda (msg . args)
-                       (case msg
-                         [(invalidated) (apply note! r args)]
-                         [(damaged) (note-damage! r (car args))
-                                    (when (style-moves? (car args) 'place) (effect-due! r (car args)))
-                                    ((root-request r))]
-                         ;; its children were damaged as they were placed, before what filters show of them could be told
-                         [(overflowed) (damage-reshaped! r (car args))]
-                         [(leaving) (note-leaving! r (car args))]
-                         [(subtree) (apply note-subtree! r args)]
-                         [(layout) (note-layout! r (car args))]
-                         [(context) (hasheq 'theme (root-theme* r) 'scale (root-scale r))]
-                         [(fire) (apply route! r args)]
-                         [(life) (put-off! r (lambda () (settle-life! (car args)))) (request)]
-                         [(claim-press) (claim! r (car args))]
-                         [(shown-bounds) (element-shown-bounds (car args))]
-                         [(root) r])))
-  (set-element-owner! el (root-owner r))
+  (set-root-host! r
+    (tree-host
+     (lambda (el kinds) (note! r el kinds))
+     (lambda (el)
+       (note-damage! r el)
+       (when (style-moves? el 'place) (effect-due! r el))
+       ((root-request r)))
+     ;; its children were damaged as they were placed, before what filters show of them could be told
+     (lambda (el) (damage-reshaped! r el))
+     (lambda (el) (note-leaving! r el))
+     (lambda (el kinds) (note-subtree! r el kinds))
+     (lambda (el) (note-layout! r el))
+     (lambda () (hasheq 'theme (root-theme* r) 'scale (root-scale r)))
+     (lambda (el e within?) (route! r el e #:within? within?))
+     (lambda (el) (put-off! r (lambda () (settle-life! el))) (request))
+     (lambda (el) (claim! r el))
+     element-shown-bounds
+     (lambda () r)))
+  (set-element-host! el (root-host r))
   (for ([e (in-list (cons el (element-descendants el)))]) (set-root-style-dirty! r (cons e (root-style-dirty r))))
   (invalidate! el '(measure paint))
   (hash-set! roots r #t)
-  (when root-made-hook (perform root-made-hook r))
+  (when root-made-hook (perform #:owner #f root-made-hook r))
   r)
 
 ;; For a host whose window closed. An element of r's may go into another root afterwards.
 (define (root-close! r)
   (hash-remove! roots r)
-  (for ([el (in-list (cons (root-element r) (map overlay-element (root-overlays r))))]) (set-element-owner! el #f))
+  (for ([el (in-list (cons (root-element r) (map overlay-element (root-overlays r))))]) (set-element-host! el #f))
   (end-drag! r #f)
   (for ([el (in-list (root-surfaced r))]) (leave-surface! r el))
   (set-root-overlays! r '())
@@ -43,7 +44,7 @@
   (set-root-wakes! r (hasheq))
   (set-root-moving! r (hasheq))
   (settle! r)
-  (let ([w (root-watcher r)]) (when w (set-root-watcher! r #f) (perform (window-watcher-on-close w)))))
+  (let ([w (root-watcher r)]) (when w (set-root-watcher! r #f) (perform #:owner #f (window-watcher-on-close w)))))
 
 ;; Lets go of what has left the tree, once a frame's layout is done: an element taken out and put back
 ;; before then (a pane that moves) keeps the focus. One that lost it hears 'blur. This is also where a

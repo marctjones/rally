@@ -84,14 +84,15 @@
 ;; Each element has a process-unique id, also its accessibility node id, and a key for the view
 ;; layer's matching. The tree belongs to the interface thread.
 (require racket/list racket/string racket/contract/base (for-syntax racket/base racket/list racket/syntax "../drawing/style-declaration.rkt" "../base/option-names.rkt")
-         "property.rkt" "../base/geom.rkt" "../base/cursor.rkt" (only-in "drag.rkt" drag? drop-target?) (only-in "../drawing/theme.rkt" theme?) (only-in "../drawing/effect.rkt" filter-value?) (only-in "../drawing/paint.rkt" shadow?) "signal.rkt" "invoker.rkt" "action.rkt" (only-in "keys.rkt" key-spec/c) "semantics.rkt" "constructor.rkt" "../base/interface-thread.rkt")
+         "property.rkt" "../base/geom.rkt" "../base/cursor.rkt" (only-in "drag.rkt" drag? drop-target?) (only-in "../drawing/theme.rkt" theme?) (only-in "../drawing/effect.rkt" filter-value?) (only-in "../drawing/paint.rkt" shadow?) "signal.rkt" "owner.rkt" "invoker.rkt" "action.rkt" (only-in "keys.rkt" key-spec/c) "semantics.rkt" "constructor.rkt" "../base/interface-thread.rkt")
 (provide define-element properties define-properties define-constructor (struct-out element-type-struct) base-type element-types run-callback!
          current-live-redefinition? element-type-replaced? refresh-type! set-element-made-hook! carry-state! own-signal!
          element? element-id (rename-out [type-of element-type]) element-key set-element-key! element-parent element-children
          element-size element-bounds set-element-size! set-element-bounds! element-last-c set-element-last-c!
          element-intrinsic set-element-intrinsic! element-min-content set-element-min-content! element-flags element-data element-datum element-states
          element-style-map element-locals (rename-out [set-style-map! set-element-style-map!])
-         element-owner (rename-out [set-owner! set-element-owner!]) check-free!
+         element-host (rename-out [set-host! set-element-host!]) (struct-out tree-host) check-free!
+         element-owner element-guarded? call-hook hook-failed hook-failed? element-within-reach? element-edge? mark-edge!
          while-attached! settle-life! link!
          type-property type-properties element-is?
          property set-property! clear-property! property-source watch-properties!
@@ -112,6 +113,7 @@
 (struct element-type (name source props content intrinsic layout paint hit on-event focusable? states
                       role semantics merge-children? exclude-children? rows active-row out-of-flow?
                       relayout-boundary? repaint-boundary? child-boundaries? damage-differences? edits cursor drag drop min-content paint-over outline overflow pans keeps
+                      outside?   ; whether a program defines it, and not Rally: its hooks then go through the invoker (call-hook)
                       [next #:auto #:mutable])   ; the type that replaced this one, or #f
   #:auto-value #f
   #:name element-type-struct #:constructor-name element-type*)
@@ -270,7 +272,7 @@
   (element-type* 'element #f (for/hasheq ([p (in-list base-properties)]) (values (property-spec-name p) p)) #f
           default-intrinsic default-layout (lambda (el g w h) (void)) (lambda (el x y) #t)
           (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f #f #f #f #f (lambda (el) (hasheq)) (lambda (el x y) #f)
-          (lambda (el x y) #f) (lambda (el) #f) (lambda (el) #f) #f (lambda (el w h) (rect 0 0 w h)) (lambda (el) 0) (lambda (el) '()) '()))
+          (lambda (el x y) #f) (lambda (el) #f) (lambda (el) #f) #f (lambda (el w h) (rect 0 0 w h)) (lambda (el) 0) (lambda (el) '()) '() #f))
 
 ;; An element type: its own properties over the base properties every element has, and its hooks,
 ;; each defaulting to the base's. Element types do not inherit from one another: behaviour two types
@@ -284,7 +286,8 @@
                            #:relayout-boundary? [relayout-boundary? #f] #:repaint-boundary? [repaint-boundary? #f]
                            #:child-boundaries? [child-boundaries? #f] #:damage-differences? [damage-differences? #f]
                            #:edits [edits #f] #:cursor [cursor #f] #:drag [drag #f] #:drop [drop #f]
-                           #:min-content [min-content #f] #:paint-over [paint-over #f] #:outline [outline #f] #:overflow [overflow #f] #:pans [pans #f] #:keeps [keeps '()])
+                           #:min-content [min-content #f] #:paint-over [paint-over #f] #:outline [outline #f] #:overflow [overflow #f] #:pans [pans #f] #:keeps [keeps '()]
+                           #:outside? [outside? #f])
   (define (hook who v arity)
     (unless (or (not v) (procedure-arity-includes? v arity))
       (raise-argument-error name (format "a procedure of ~a argument~a for ~a" arity (if (= arity 1) "" "s") who) v)))
@@ -304,7 +307,7 @@
                  (and relayout-boundary? #t) (and repaint-boundary? #t) (and child-boundaries? #t) (and damage-differences? #t)
                  (or edits (element-type-edits base)) (or cursor (element-type-cursor base))
                  (or drag (element-type-drag base)) (or drop (element-type-drop base))
-                 (or min-content (element-type-min-content base)) paint-over (or outline (element-type-outline base)) (or overflow (element-type-overflow base)) (or pans (element-type-pans base)) keeps))
+                 (or min-content (element-type-min-content base)) paint-over (or outline (element-type-outline base)) (or overflow (element-type-overflow base)) (or pans (element-type-pans base)) keeps (and outside? #t)))
 
 (begin-for-syntax
   ;; define-element's options -> what follows #:style-names, or #f, and the other options
@@ -370,10 +373,12 @@
                  [states #:mutable] [flags #:mutable]
                  [size #:mutable] [bounds #:mutable] [last-c #:mutable] [intrinsic #:mutable]
                  ;; data*: #f until something is kept of the element (element-data)
-                 [owner #:mutable] [data* #:mutable]
+                 ;; host: at the top of a tree that shows somewhere, what holds it (tree-host), else #f. owner: whose code made it (owner.rkt)
+                 [host #:mutable] owner [data* #:mutable]
                  [context-cache #:mutable] [boundary? #:mutable]
                  ;; #f, or (cons stamp display-list): what its painter drew when it last ran (root.rkt)
                  [painted #:mutable])
+  #:property prop:owned (cons (lambda (el) (element-owner el)) (lambda (el) (element-type-name (type-of el))))
   ;; #<button 17 "OK">: its type, its id, and its name or its content when that is text
   #:property prop:custom-write
   (lambda (el port mode)
@@ -383,6 +388,48 @@
     (fprintf port "#<~a ~a" (element-type-name (type-of el)) (element-id el))
     (when (string? label) (fprintf port " ~s" (if (> (string-length label) 40) (string-append (substring label 0 40) "...") label)))
     (write-string ">" port)))
+
+;; What the top of a tree that shows somewhere has: procedures of the root that holds it (runtime/root/open.rkt), which hears what
+;; changed and answers for the whole.
+;;   (invalidated el kinds) (damaged el) (overflowed el) (leaving el) (subtree el kinds) (layout el) (life el) (claim-press el)
+;;   (context) -> the inherited properties of the top   (fire el event within)   (shown-bounds el)   (root) -> the root
+(struct tree-host (invalidated damaged overflowed leaving subtree layout context fire life claim-press shown-bounds root))
+
+;; ---- hooks, and whose they are (rally #412, #461) ---------------------------------------------------------------------
+;;
+;; A hook of a type that a program defines, and any hook of an element that an owner's code made, is the application's code: it goes
+;; through the invoker, told of the element and the hook, so one that raises, or that is ended, ends nothing else. A hook of Rally's own
+;; types is called directly otherwise, which costs a frame nothing.
+(define (element-guarded? el) (and (or (element-owner el) (element-type-outside? (type-of el))) #t))
+(define hook-failed (string->uninterned-symbol "failed"))
+(define (hook-failed? v) (eq? v hook-failed))
+;; (call-hook el kind name accessor default arg ...)   what the hook gives; default, an expression, when it failed.
+;; #:check says what a guarded one has to give.
+(define-syntax call-hook
+  (syntax-rules ()
+    [(_ el kind name accessor default #:check ok? arg ...)
+     (let* ([e el] [f (accessor (type-of e))])
+       (if (element-guarded? e)
+           (let ([v (invoke (lambda () (check-hook-result e 'name ok? (f e arg ...))) hook-failed 'kind 'name (element-owner e) e)])
+             (if (hook-failed? v) default v))
+           (f e arg ...)))]
+    [(_ el kind name accessor default arg ...) (call-hook el kind name accessor default #:check values* arg ...)]))
+(define (values* v) #t)
+(define (check-hook-result el name ok? v)
+  (unless (ok? v)
+    (raise-arguments-error (element-type-name (type-of el)) (format "its ~a gave something else than it has to" name) "gave" v "wanted" ok?))
+  v)
+
+;; ---- a view that keeps to itself (rally #411) ---------------------------------------------------------------------------
+;;
+;; An edge is the element that holds an owner's view (elements/owned-view.rkt). What Rally looks up by a name in the tree stops at one,
+;; and so does what an owner's code can walk to: from its own elements up to the edge, and all that is in them.
+(define (element-edge? el) (element-datum el 'edge? #f))
+(define (mark-edge! el) (hash-set! (element-data el) 'edge? #t))
+;; Whether the code that runs may have el: the program's any, an owner's what it made and what is in that.
+(define (element-within-reach? el)
+  (define o (current-owner))
+  (or (not o) (let up ([e el]) (and e (or (eq? (element-owner e) o) (up (element-parent e)))))))
 
 ;; What is kept of an element besides its properties, by the element's own type and by the engine: a mutable table,
 ;; made when it is first asked for. element-datum reads it without making one, and gives default back
@@ -397,10 +444,10 @@
 ;; change and what shows after it.
 (define (set-local! el name v) (change-locals! el name (hash-set (element-locals el) name v)))
 (define (change-locals! el name locals)
-  (define owner (and (eq? name 'clip-children?) (element-owner (element-root el))))
-  (when owner (owner 'subtree el '(paint)))
+  (define host (and (eq? name 'clip-children?) (element-host (element-root el))))
+  (when host ((tree-host-subtree host) el '(paint)))
   (set-element-locals! el locals)
-  (when owner (owner 'subtree el '(paint))))
+  (when host ((tree-host-subtree host) el '(paint))))
 
 ;; An element's type now: the one it was made of, or what has replaced that since.
 (define (type-of el) (latest (element-type el)))
@@ -425,7 +472,7 @@
 (define (new-element c key)
   (set! next-id (add1 next-id))
   (element next-id c key #f '() '() (hasheq) (hasheq) (seteq*) all-kinds
-           no-size no-bounds #f #f #f #f #f #f #f))
+           no-size no-bounds #f #f #f (current-owner) #f #f #f #f))
 (define no-size (size 0 0))
 (define no-bounds (rect 0 0 0 0))
 (define (seteq*) '())
@@ -499,7 +546,7 @@
   (link! el name
          (lambda ()
            (begin0 (signal-observe-weakly! o follow!)
-                   (invoke-callback (lambda ()
+                   (invoke-callback #:element el #:name name (lambda ()
                                       (define v (signal-peek o))
                                       (unless (equal? v (hash-ref (element-locals el) name none)) (follow! v))))))))
 ;; A bound property's later values meet its contract too, or the element keeps the value it has and
@@ -545,7 +592,7 @@
      (define from-above (hash-ref (context-inherited c) name none))
      (cond
        [(not (eq? from-above none)) (values from-above 'context)]
-       [(let ([owner (element-owner (context-top c))]) (and owner (hash-ref (owner 'context) name #f)))
+       [(let ([host (element-host (context-top c))]) (and host (hash-ref ((tree-host-context host)) name #f)))
         => (lambda (v) (values v 'context))]
        [else (values (property-spec-default p) 'default)])]
     [else (values (property-spec-default p) 'default)]))
@@ -617,23 +664,25 @@
   (for ([n (in-list names)]) (the-property el n))
   (hash-update! (element-data el) 'watchers (lambda (ws) (append ws (list (cons names proc)))) '()))
 (define (set-property! el name v)
-  (define p (the-property el name))
-  (unless (equal? (hash-ref (element-locals el) name none) v)
-    (check-thread! 'set-property! el)
-    (set-local! el name v)
-    (changed! el p)))
+  (unbroken
+    (define p (the-property el name))
+    (unless (equal? (hash-ref (element-locals el) name none) v)
+      (check-thread! 'set-property! el)
+      (set-local! el name v)
+      (changed! el p))))
 (define (clear-property! el name)
-  (define p (the-property el name))
-  (when (hash-has-key? (element-locals el) name)
-    (check-thread! 'clear-property! el)
-    (change-locals! el name (hash-remove (element-locals el) name))
-    (changed! el p)))
+  (unbroken
+    (define p (the-property el name))
+    (when (hash-has-key? (element-locals el) name)
+      (check-thread! 'clear-property! el)
+      (change-locals! el name (hash-remove (element-locals el) name))
+      (changed! el p))))
 
 ;; What a callback property (or a key binding) holds, called through the invoker, exactly once: an
 ;; action, a thunk or a value callback. Nothing happens when it is #f.
 (define (run-callback! el name . args)
   (define f (property el name))
-  (when f (apply perform f args))
+  (when f (apply perform #:element el #:name name f args))
   (void))
 ;; ---- the tree ---------------------------------------------------------------------------------------
 
@@ -660,48 +709,51 @@
   (cond
     [(element-parent child)
      => (lambda (p) (apply refuse "the element is already in a container; take it out first, with remove-child!" "its container" p into))]
-    [(element-owner child) (apply refuse "the element is already the top of a root or an overlay" into)]
+    [(element-host child) (apply refuse "the element is already the top of a root or an overlay" into)]
     [(and container (eq? child (element-root container))) (apply refuse "the element would be inside itself" into)]))
 
 ;; child, with its subtree, is now parent's: every element of the subtree is marked as new, in one
-;; walk that climbs nowhere, and the tree's owner hears of the subtree once.
+;; walk that climbs nowhere, and the tree's host hears of the subtree once.
 (define (adopt! parent child)
   (set-element-parent! child parent)
   (context-changed!)
   (mark-subtree! child all-kinds)
-  (define owner (element-owner (element-root parent)))
-  (when owner
-    (owner 'subtree child all-kinds)
-    (join! child owner)))
+  (define host (element-host (element-root parent)))
+  (when host
+    ((tree-host-subtree host) child all-kinds)
+    (join! child host)))
 (define (orphan! child)
-  (define owner (element-owner (element-root child)))
-  (when owner (owner 'leaving child))
+  (define host (element-host (element-root child)))
+  (when host ((tree-host-leaving host) child))
   (damage! child)                     ; where it was
   (set-element-parent! child #f)
   (context-changed!)
-  (when owner (leave! child owner)))
+  (when host (leave! child host)))
 
 (define (insert-child! parent child i)
-  (check-thread! 'insert-child! parent)
-  (check-free! 'insert-child! child parent)
-  (define-values (before after) (split-at (element-children parent) i))
-  (set-element-children! parent (append before (cons child after)))
-  (adopt! parent child)
-  (invalidate! parent '(measure accessibility)))
+  (unbroken
+    (check-thread! 'insert-child! parent)
+    (check-free! 'insert-child! child parent)
+    (define-values (before after) (split-at (element-children parent) i))
+    (set-element-children! parent (append before (cons child after)))
+    (adopt! parent child)
+    (invalidate! parent '(measure accessibility))))
 (define (append-child! parent child) (add-child! 'append-child! parent child))
 (define (add-child! who parent child)
-  (check-thread! who parent)
-  (check-free! who child parent)
-  (set-element-appended! parent (cons child (element-appended parent)))
-  (adopt! parent child)
-  (invalidate! parent '(measure accessibility)))
+  (unbroken
+    (check-thread! who parent)
+    (check-free! who child parent)
+    (set-element-appended! parent (cons child (element-appended parent)))
+    (adopt! parent child)
+    (invalidate! parent '(measure accessibility))))
 (define (remove-child! parent child)
-  (check-thread! 'remove-child! parent)
-  (unless (eq? (element-parent child) parent)
-    (raise-arguments-error 'remove-child! "the element is not in that container" "element" child "container" parent))
-  (orphan! child)
-  (set-element-children! parent (remq child (element-children parent)))
-  (invalidate! parent '(measure accessibility)))
+  (unbroken
+    (check-thread! 'remove-child! parent)
+    (unless (eq? (element-parent child) parent)
+      (raise-arguments-error 'remove-child! "the element is not in that container" "element" child "container" parent))
+    (orphan! child)
+    (set-element-children! parent (remq child (element-children parent)))
+    (invalidate! parent '(measure accessibility))))
 ;; parent's children become exactly `children`, in one pass: those that leave are let go, those that
 ;; arrive are adopted, and those that stay keep everything, wherever they now stand (the parent is
 ;; laid out again and places them).
@@ -715,18 +767,19 @@
 ;; The same for a layout that is still gathering its children, since it has to have them to know which it wants: what
 ;; carry-state! has for them waits until it has them all, and says so with set-children!.
 (define (replace-children! parent children)
-  (check-thread! 'set-children! parent)
-  (define old (element-children parent))
-  (unless (and (= (length old) (length children)) (andmap eq? old children))
-    (define staying (for/hasheq ([c (in-list children)]) (values c #t)))
-    (unless (= (hash-count staying) (length children))
-      (raise-arguments-error 'set-children! "an element is given twice" "children" children))
-    (define arriving (filter (lambda (c) (not (eq? (element-parent c) parent))) children))
-    (for ([c (in-list arriving)]) (check-free! 'set-children! c parent))
-    (for ([c (in-list old)] #:unless (hash-ref staying c #f)) (orphan! c))
-    (set-element-children! parent children)
-    (for ([c (in-list arriving)]) (adopt! parent c))
-    (invalidate! parent '(measure accessibility))))
+  (unbroken
+    (check-thread! 'set-children! parent)
+    (define old (element-children parent))
+    (unless (and (= (length old) (length children)) (andmap eq? old children))
+      (define staying (for/hasheq ([c (in-list children)]) (values c #t)))
+      (unless (= (hash-count staying) (length children))
+        (raise-arguments-error 'set-children! "an element is given twice" "children" children))
+      (define arriving (filter (lambda (c) (not (eq? (element-parent c) parent))) children))
+      (for ([c (in-list arriving)]) (check-free! 'set-children! c parent))
+      (for ([c (in-list old)] #:unless (hash-ref staying c #f)) (orphan! c))
+      (set-element-children! parent children)
+      (for ([c (in-list arriving)]) (adopt! parent c))
+      (invalidate! parent '(measure accessibility)))))
 
 (define (element-ancestors el) (let loop ([p (element-parent el)]) (if p (cons p (loop (element-parent p))) '())))
 (define (element-root el) (let loop ([e el]) (if (element-parent e) (loop (element-parent e)) e)))
@@ -756,7 +809,7 @@
 
 ;; ---- in a root and out of it (rally #31) -----------------------------------------------------------
 ;;
-;; An element is attached while its tree's top has an owner: a root holds the tree, as its own or as
+;; An element is attached while its tree's top has a host: a root holds the tree, as its own or as
 ;; an overlay. What follows signals for it follows them only then, so an element that is gone, or kept
 ;; for later (a pane behind another tab, a closed popup's content), costs a signal nothing.
 ;;
@@ -764,7 +817,7 @@
 ;; change that attaches or detaches: they run no application callback, and what joined the tree must
 ;; be up to date before it is laid out. An application's work (while-attached!) waits until the
 ;; frame's layout is done, so an element that was only moved never notices.
-(define (attached? el) (and (element-owner (element-root el)) #t))
+(define (attached? el) (and (element-host (element-root el)) #t))
 ;; A tree that shows somewhere is changed on the interface thread alone. One that is still being built is its maker's.
 (define (check-thread! who el)
   (unless (or (on-interface-thread?) (not (attached? el))) (check-interface-thread who)))
@@ -775,32 +828,32 @@
   (unlink! el key)
   (define l (link start #f))
   (hash-set! (hash-ref! (element-data el) 'links make-hasheq) key l)
-  (when (attached? el) (start-link! l)))
+  (when (attached? el) (start-link! l el)))
 (define (unlink! el key)
   (define links (element-datum el 'links #f))
   (define l (and links (hash-ref links key #f)))
   (when l (hash-remove! links key) (stop-link! l)))
-(define (start-link! l) (unless (link-stop l) (set-link-stop! l ((link-start l)))))
-(define (stop-link! l)
+(define (start-link! l el) (unless (link-stop l) (run-as (element-owner el) (lambda () (set-link-stop! l ((link-start l)))))))
+(define (stop-link! l [el #f])
   (define stop (link-stop l))
   (when stop (set-link-stop! l #f) (stop)))
 
-;; el's subtree joined, or left, a tree that owner holds.
-(define ((through-subtree change-link!) el owner)
+;; el's subtree joined, or left, a tree that host holds.
+(define ((through-subtree change-link!) el host)
   (let walk ([e el])
     (define links (element-datum e 'links #f))
-    (when links (for-each change-link! (hash-values links)))
-    (when (element-datum e 'lives #f) (owner 'life e))
+    (when links (for ([l (in-list (hash-values links))]) (change-link! l e)))
+    (when (element-datum e 'lives #f) ((tree-host-life host) e))
     (for-each walk (element-children e))))
 (define join! (through-subtree start-link!))
 (define leave! (through-subtree stop-link!))
 
-;; The top of a tree gets an owner, or loses it.
-(define (set-owner! el owner)
-  (define old (element-owner el))
-  (set-element-owner! el owner)
-  (cond [(and owner (not old)) (join! el owner)]
-        [(and old (not owner)) (leave! el old)]))
+;; The top of a tree gets a host, or loses it.
+(define (set-host! el host)
+  (define old (element-host el))
+  (set-element-host! el host)
+  (cond [(and host (not old)) (join! el host)]
+        [(and old (not host)) (leave! el old)]))
 
 ;; Runs start each time el joins a root, under a custodian of its own that is shut down when el leaves:
 ;; a thread start makes ends then. When start gives a procedure, that is called first; signal-observe!
@@ -808,18 +861,18 @@
 (struct life (start custodian [running #:mutable]))
 (define (while-attached! el start)
   (hash-update! (element-data el) 'lives (lambda (ls) (append ls (list (life start (current-custodian) #f)))) '())
-  (define owner (element-owner (element-root el)))
-  (when owner (owner 'life el))
+  (define host (element-host (element-root el)))
+  (when host ((tree-host-life host) el))
   el)
 ;; For the root, once layout is done: brings el's work in line with whether el is attached.
 (define (settle-life! el)
   (for ([l (in-list (element-datum el 'lives '()))])
     (define running (life-running l))
     (cond
-      [(and (attached? el) (not running)) (invoke-callback start-life! l)]
+      [(and (attached? el) (not running)) (invoke-callback #:element el #:name 'while-attached! start-life! l)]
       [(and running (not (attached? el)))
        (set-life-running! l #f)
-       (when (cdr running) (invoke-callback (cdr running)))
+       (when (cdr running) (invoke-callback #:element el #:name 'while-attached! (cdr running)))
        (custodian-shutdown-all (car running))])))
 (define (start-life! l)
   (define c (make-custodian (life-custodian l)))
@@ -1020,35 +1073,35 @@
 ;; For a type whose own #:on-event follows the pointer while it is pressed (a text's selection, a divider), called at
 ;; the 'pointer-down: the press drags nothing by #:drag, neither el nor what el is in.
 (define (claim-press! el)
-  (define owner (element-owner (element-root el)))
-  (when owner (owner 'claim-press el))
+  (define host (element-host (element-root el)))
+  (when host ((tree-host-claim-press host) el))
   (void))
 (define (set-state! el s on?) (if on? (add-state! el s) (remove-state! el s)))
 
 (define all-kinds '(measure paint style accessibility))
 (define (flag? el f) (and (memq f (element-flags el)) #t))
 (define (clear-flag! el f) (set-element-flags! el (remq f (element-flags el))))
-;; Marks el for what changed, and tells the tree's owner, which schedules a frame and records damage
+;; Marks el for what changed, and tells the tree's host, which schedules a frame and records damage
 ;; for 'paint. 'measure climbs: each ancestor is marked, so the next frame lays out the path, up to
 ;; the nearest relayout boundary (docs/DESIGN.md §6, rally #133): an ancestor whose size does not
 ;; follow its content, because it was laid out under tight constraints or its type says so. The climb
-;; stops there, and the owner is told where ('layout boundary) and lays out from it. It goes on past a
+;; stops there, and the host is told where (layout) and lays out from it. It goes on past a
 ;; boundary whose natural size someone asked for since it last changed (a grid's auto column holds a
-;; child tight at a size that came from the child), and to the top in a tree no owner holds, which
+;; child tight at a size that came from the child), and to the top in a tree no host holds, which
 ;; nothing would lay out from a boundary. element-boundary? is #t for a boundary; layout.rkt's
 ;; layout-child! sets it, and gives 'measured to an element whose tight size its parent took from a
 ;; loose layout of it (a grid's auto row).
 ;; 'arrange is for a change inside el that leaves its own size as it is (a text scrolled under the
 ;; elements in it): el alone is laid out again when it is a boundary, else it is as 'measure.
 (define (invalidate! el kinds0)
-  (define alone? (and (memq 'arrange kinds0) (not (memq 'measure kinds0)) (eq? (element-boundary? el) #t) (element-owner (element-root el)) #t))
+  (define alone? (and (memq 'arrange kinds0) (not (memq 'measure kinds0)) (eq? (element-boundary? el) #t) (element-host (element-root el)) #t))
   (define kinds (if alone? (remq 'arrange kinds0) kinds0))
   (when alone?
     (unless (flag? el 'measure) (set-element-flags! el (cons 'measure (element-flags el))))
-    ((element-owner (element-root el)) 'layout el))
+    ((tree-host-layout (element-host (element-root el))) el))
   (for ([k (in-list kinds)])
     (unless (flag? el k) (set-element-flags! el (cons k (element-flags el)))))
-  (define owner (element-owner (element-root el)))
+  (define host (element-host (element-root el)))
   (when (or (memq 'measure kinds) (memq 'arrange kinds))
     (set-element-intrinsic! el #f)
     (forget-min-content! el)
@@ -1062,14 +1115,14 @@
            (set-element-intrinsic! p #f)
            (forget-min-content! p)
            (unless (flag? p 'measure) (set-element-flags! p (cons 'measure (element-flags p))))
-           (if (and owner (eq? (element-boundary? p) #t) (not asked?)) p (climb p))])))
-    (when owner (owner 'layout stop)))
-  (when owner (owner 'invalidated el kinds)))
+           (if (and host (eq? (element-boundary? p) #t) (not asked?)) p (climb p))])))
+    (when host ((tree-host-layout host) stop)))
+  (when host ((tree-host-invalidated host) el kinds)))
 ;; Where el is drawn, with the shadows on it, is to be painted again, and el's painter need not run for it: for an
 ;; element that moved or goes. What it draws is the same at its new place, so its kept list serves (root.rkt).
 (define (damage! el)
-  (define owner (element-owner (element-root el)))
-  (when owner (owner 'damaged el)))
+  (define host (element-host (element-root el)))
+  (when host ((tree-host-damaged host) el)))
 ;; Its width and height are both given: its natural size is those, whatever it holds.
 (define (fixed-size? el) (and (property el 'width) (property el 'height) #t))
 
@@ -1122,13 +1175,13 @@
                               (for/fold ([fs flags]) ([k (in-list kinds)]) (if (memq k fs) fs (cons k fs)))))
     (when measure? (set-element-intrinsic! e #f) (forget-min-content! e))
     (for ([k (in-list (element-children e))]) (mark! k))))
-;; invalidate! for el and all its descendants: one walk down, one climb, and the owner hears of el
-;; and then once of the subtree ('subtree el kinds), not once of each element.
+;; invalidate! for el and all its descendants: one walk down, one climb, and the host hears of el
+;; and then once of the subtree, not once of each element.
 (define (invalidate-subtree! el kinds)
   (mark-subtree! el kinds)
   (invalidate! el kinds)
-  (define owner (element-owner (element-root el)))
-  (when owner (owner 'subtree el kinds)))
+  (define host (element-host (element-root el)))
+  (when host ((tree-host-subtree host) el kinds)))
 
 (define (element-visible? el) (and (property el 'visible?) #t))
 ;; Whether a panel lays el out among its children: a popup (an #:out-of-flow? type) is
@@ -1139,11 +1192,11 @@
 (define (element-enabled? el) (context-enabled? (element-context el)))
 (define (element-focusable? el)
   (define f (element-type-focusable? (type-of el)))
-  (and (if (procedure? f) (f el) f)
+  (and (if (procedure? f) (call-hook el event focusable? element-type-focusable? #f) f)
        (let ([c (element-context el)]) (and (context-enabled? c) (context-visible? c)))))
 
 ;; The states a element style's rules see: the element's own (hover, pressed, focused, ...), the
 ;; type's (a checkbox adds checked), and disabled when it or an ancestor is not enabled.
 (define (element-style-states el)
-  (append (element-states el) ((element-type-states (type-of el)) el)
+  (append (element-states el) (call-hook el paint states element-type-states '())
           (if (element-enabled? el) '() '(disabled))))

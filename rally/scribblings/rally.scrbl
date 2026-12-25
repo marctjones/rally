@@ -55,6 +55,10 @@
                  (void (putenv "RALLY_HOST" "headless"))))
 @(win-ev '(require rally/private/windows/window rally/private/mechanisms/layout rally/private/elements/text-field rally/private/theme/default rally/private/runtime/root))
 
+@; What a program and code that it did not write require.
+@(define owner-ev (make-base-eval))
+@(owner-ev '(require rally rally/element (only-in rally/test make-headless headless-root headless-key!)))
+
 @; rally/test's names are plain words: find, click!.
 @(define test-ev (make-base-eval))
 @(test-ev '(require rally/test rally/private/tree/signal rally/private/mechanisms/layout rally/private/elements/text rally/private/controls/simple rally/private/elements/text-field rally/private/theme/default
@@ -256,8 +260,11 @@ takes, each with whether there is anything for it to do now.}
 @defproc[(menu-label-text [label string?]) string?]{An action's title, or another label of a menu, as it is shown: @litchar{&} marks
 removed, @litchar{&&} a literal @litchar{&}.}
 
-@defproc[(perform [f procedure?] [arg any/c] ... [#:default default any/c (void)]) any]{Calls
-@racket[f], an action or any procedure, through the @tech{invoker} exactly once.}
+@defproc[(perform [f procedure?] [arg any/c] ... [#:default default any/c (void)]
+                  [#:kind kind invocation-kind/c 'callback] [#:name name (or/c #f symbol?) #f] [#:element element any/c #f]
+                  [#:owner owner (or/c #f owner?) (if element (element-owner element) (current-owner))]) any]{Calls
+@racket[f], an action or any procedure, through the @tech{invoker} exactly once. The keywords tell the invoker what is called, as those
+of @racket[invoke-callback]; an action is always its own maker's code.}
 
 @subsection{Hearing events while a view is shown}
 @declare-exporting[rally]
@@ -2343,12 +2350,35 @@ thread must not be waiting for that other thread. Before the first window it sta
 @defproc[(call-after [ms (>=/c 0)] [thunk (-> any)]) (-> void?)]{Runs @racket[thunk] once, @racket[ms] milliseconds
 from now. Call the result before then to stop it.}
 @defparam[current-watchdog-limit ms (or/c #f (and/c real? positive?))]{How long the windows' thread may work without
-taking a turn of the loop. When it has worked longer, the windows stand still, and the @racket['rally] topic of the log gets
-one error that says for how long and where in the program the thread is. Racket prints such an error unless it is told
-otherwise. At first this is 2000 where a program runs from its files, and @racket[#f], no report, in an executable that
+taking a turn of the loop. When it has worked longer, the windows stand still, and @racket[current-watchdog-action] is called. At
+first that logs one error to the @racket['rally] topic, which says for how long and where in the program the thread is. Racket prints such
+an error unless it is told otherwise. At first this is 2000 where a program runs from its files, and @racket[#f], no report, in an executable that
 @exec{raco exe} made. A program that ships chooses by setting it before its first window opens. A foreign call that does
 not return stops the whole of Racket, and so this too.}
-@margin-note{May still change before the first stable release: @racket[current-watchdog-limit].}
+@defparam[current-watchdog-action act (-> stall? any)]{What is called when the limit is over, on a thread of its own, while the interface
+thread is still at work: once for each stretch of work, and again if a call was ended and the work goes on past another. It is also called
+when one call of an @tech{owner}'s code has taken longer than that owner's limit, whatever @racket[current-watchdog-limit] is. It may ask
+@racket[end-stalled-call!] to break off the call, and must not touch elements. At first it is @racket[report-stall]. Set it, as the
+limit, before the first window opens.}
+@defproc[(report-stall [s stall?]) void?]{Logs what the stall is. Where an owner's limit is over it ends the call too.}
+@deftogether[(@defproc[(stall? [v any/c]) boolean?]
+              @defproc[(stall-ms [s stall?]) real?]
+              @defproc[(stall-thread [s stall?]) thread?]
+              @defproc[(stall-invocation [s stall?]) (or/c #f invocation?)]
+              @defproc[(stall-overdue? [s stall?]) boolean?])]{How long it has taken so far, the interface thread, the call of the
+application's code that is at work, or @racket[#f] where there is none, and whether it is an owner's limit that is over.}
+@defproc[(end-stalled-call! [s stall?]) boolean?]{Breaks off the call, and says whether there was still one. In the call an
+@racket[exn:break] is raised, which goes to the @tech{invoker} as anything raised there does; the call then answers its default. The
+break waits while the call is inside Rally, setting a property or a signal, so the tree is never left half changed. What the
+program's own code was in the middle of is left so.}
+
+A program that shows a button to stop what hangs, in a process of its own, or that ends every call after ten seconds:
+
+@racketblock[
+(current-watchdog-limit 10000)
+(current-watchdog-action (lambda (s) (report-stall s) (end-stalled-call! s)))]
+
+@margin-note{May still change before the first stable release: @racket[current-watchdog-limit], @racket[current-watchdog-action], @racket[report-stall], @racket[end-stalled-call!], @racket[stall?], @racket[stall-ms], @racket[stall-thread], @racket[stall-invocation], @racket[stall-overdue?].}
 
 @subsubsection[#:style 'unnumbered]{The loop and timers, from @racketmodname[rally/test]}
 @declare-exporting[rally/test]
@@ -2595,6 +2625,87 @@ what the source allows, and the modifiers held.}
 @defproc[(drop-event-action [e drop-event?]) drop-action/c]{The action a person asks for, for a target that takes either: a copy
 while the system's key for it is held, Option on macOS and Control elsewhere, or else a move; and only what the source allows.}
 @defthing[drop-action/c flat-contract?]{@racket['move] or @racket['copy].}
+
+@subsection[#:tag "owners"]{Views from other code}
+@declare-exporting[rally]
+@margin-note{Everything here may still change before the first stable release.}
+
+A program may show views that it did not write: an extension's panel, or a preview that somebody else's module draws. Give each
+such part an @deftech{owner}, a value that says whose code it is, and show its view with @racket[owned-view]. Then
+
+@itemlist[
+@item{what that code makes is the owner's: elements, actions, observers, timers, and the threads it starts. The @tech{invoker} is told
+the owner with each call, so the program can name the part at fault;}
+@item{what it raises, also while its view is laid out or painted, costs its own view and nothing else of the window;}
+@item{one call that takes longer than the owner's limit is ended;}
+@item{it reaches its own view and no further. Walking up the tree stops at the edge, and what reads or drives the rest of the window is
+refused.}]
+
+This guards against mistakes. It does not stop an attacker: the code runs in the program's own process, and may require any module there
+is. Code that is not to be trusted belongs in another place, or in another process, that describes its view
+(@secref["views-as-data"]).
+
+@constructor-entry[(rally/private/elements/owned-view owned-view) ([owner owner?] [make-view (-> (or/c element? inputs?))]) owned-view?]{
+Shows the element that @racket[make-view] returns, called at once as @racket[owner]'s code. What the view paints ends at its bounds. When
+@racket[make-view] raises, the @tech{invoker} is told, and the view is empty and takes no room. Accepts every common property.}
+@defproc[(owned-view? [v any/c]) boolean?]{}
+@defproc[(owned-view-made? [v owned-view?]) boolean?]{Whether there is a view, for a program that shows something else where there is none.}
+
+@examples[#:eval owner-ev
+(define notes (make-owner "Notes" #:limit 500))
+(define theirs
+  (owned-view notes
+    (lambda ()
+      (column (button "Look it up" #:action (lambda () (error "nothing found")))))))
+(define h (make-headless (column (text "My window") theirs) #:theme light-theme))
+(define (telling thunk default what)
+  (with-handlers ([exn:fail? (lambda (e)
+                               (printf "~a: ~a\n" (invocation->string what) (exn-message e))
+                               default)])
+    (thunk)))
+(define look-it-up (car (element-children (car (element-children theirs)))))
+(parameterize ([current-invoker telling])
+  (root-focus! (headless-root h) look-it-up)
+  (headless-key! h 'enter))
+(element-root look-it-up)
+(eval:error (call-as-owner notes (lambda () (root-element (headless-root h)))))
+(call-as-owner notes (lambda () (eq? (element-root look-it-up) (element-parent look-it-up))))]
+
+An owner's code can do this in the window it is shown in:
+
+@itemlist[
+@item{@racket[element-parent], @racket[element-ancestors] and @racket[element-root] stop at the edge of its view.}
+@item{@racket[root-focused], @racket[root-hit], @racket[root-hovered], @racket[root-caret-rect] and @racket[root-overlays] tell of what is
+its own, and give @racket[#f] or leave out the rest.}
+@item{@racket[focus!], @racket[root-focus!], @racket[root-open-overlay!], @racket[root-close-overlay!], @racket[root-dismiss-overlay!] and
+@racket[fire!] take its own elements only. An event that it fires is not heard outside its view, and an overlay that it opens is not
+@racket['modal].}
+@item{Everything else that takes a @tech{root} raises, unless the whole root is the owner's own, as in a test it runs.}
+@item{What sets something for the whole program raises: @racket[set-theme-source!], @racket[current-invoker],
+@racket[current-watchdog-limit], @racket[current-watchdog-action], @racket[set-menu-bar!], @racket[set-app-name!], @racket[set-tray!],
+@racket[set-global-key!], @racket[quit-application!], @racket[open-door], @racket[open-inspector] and @racket[rally-reload!].}]
+
+Rally's controls work in such a view as anywhere: a @racket[choice] opens its list, and a @racket[dialog] covers the window. The clipboard,
+files, notifications and windows of its own are open to an owner's code too.
+
+@subsubsection[#:style 'unnumbered]{Owners, from @racketmodname[rally] and @racketmodname[rally/element]}
+@declare-exporting[rally/element rally]
+@margin-note{Everything here may still change before the first stable release.}
+
+@defproc[(make-owner [name any/c] [#:custodian custodian custodian? (make-custodian)] [#:limit limit (or/c #f (and/c real? positive?)) #f])
+         owner?]{An owner. @racket[name] is for the program's reports. The owner's code runs under @racket[custodian], so its threads and
+ports end with it. @racket[limit] is how many milliseconds one call of its code may take on the @tech{interface thread}. A call that
+goes on is ended after at most twice as long: @racket[current-watchdog-action].}
+@deftogether[(@defproc[(owner? [v any/c]) boolean?]
+              @defproc[(owner-name [o owner?]) any/c]
+              @defproc[(owner-custodian [o owner?]) custodian?]
+              @defproc[(owner-limit [o owner?]) (or/c #f (and/c real? positive?))])]{}
+@deftogether[(@defproc[(close-owner! [o owner?]) void?]
+              @defproc[(owner-closed? [o owner?]) boolean?])]{Shuts its custodian down. From then on Rally calls none of the owner's
+code, and its view stays as it was last. Take the view out of the window, or put another in its place.}
+@defproc[(call-as-owner [o owner?] [thunk (-> any)]) any]{Runs @racket[thunk] as the owner's code. @racket[owned-view] does so for a view;
+use this to start what has none.}
+@defproc[(current-owner) (or/c #f owner?)]{Whose code is running: @racket[#f] for the program's own.}
 
 @subsection[#:tag "live"]{Changing a running program}
 @declare-exporting[rally]
@@ -3611,23 +3722,44 @@ as @racket[#:on-change], signal observers, timers and the answers of dialogs all
 Procedures that compute a value for Rally, such as a @racket[computed] thunk, do not; what they raise
 reaches whoever asked for the value.
 
-@defparam[current-invoker invoke invoker/c]{Given a thunk and a default, runs the thunk and answers
-its result, or answers the default. An application sets its own to run callbacks with limits, or as
-the extension that owns them. The default is @racket[guarded-invoker].}
-@defthing[invoker/c contract?]{@racket[(-> (-> any) any/c any)]}
-@defproc[(guarded-invoker [thunk (-> any)] [default any/c]) any]{Catches whatever @racket[thunk]
-raises, logs it to the @racketidfont{rally} topic as an error, and answers @racket[default].}
-@defproc[(direct-invoker [thunk (-> any)] [default any/c]) any]{Calls @racket[thunk] and lets a raise
+@defparam[current-invoker invoke invoker/c]{Given a thunk, a default and an @racket[invocation?], runs the thunk and answers
+its result, or answers the default. An application sets its own to report by @tech{owner}, or to run callbacks with limits of its own. It
+runs as the program's code, whoever's code the thunk calls. The default is @racket[guarded-invoker].}
+@defthing[invoker/c contract?]{@racket[(-> (-> any) any/c invocation? any)]}
+@defproc[(guarded-invoker [thunk (-> any)] [default any/c] [what invocation?]) any]{Catches whatever @racket[thunk]
+raises, logs it to the @racketidfont{rally} topic as an error that says what was called, and answers @racket[default].}
+@defproc[(direct-invoker [thunk (-> any)] [default any/c] [what invocation?]) any]{Calls @racket[thunk] and lets a raise
 out, for a test that wants the error.}
-@defproc[(invoke-callback [proc procedure?] [arg any/c] ... [#:default default any/c (void)]) any]{
-Calls @racket[proc] through @racket[current-invoker].}
+@defproc[(invoke-callback [proc procedure?] [arg any/c] ... [#:default default any/c (void)] [#:kind kind invocation-kind/c 'callback]
+                          [#:name name (or/c #f symbol?) #f] [#:element element any/c #f]
+                          [#:owner owner (or/c #f owner?) (if element (element-owner element) (current-owner))]) any]{
+Calls @racket[proc] through @racket[current-invoker], as code of @racket[owner]. Of an owner that is closed it calls nothing, and answers
+@racket[default].}
 
 @examples[#:eval ev
-(define (loud thunk default) (printf "calling\n") (guarded-invoker thunk default))
+(define (loud thunk default what)
+  (printf "calling ~a\n" (invocation->string what))
+  (guarded-invoker thunk default what))
 (parameterize ([current-invoker loud])
-  (invoke-callback + 1 2))
+  (invoke-callback + 1 2 #:name 'sum))
 (eval:error (parameterize ([current-invoker direct-invoker])
               (invoke-callback (lambda () (error "no")))))]
+
+@subsubsection[#:style 'unnumbered]{What an invoker is told, from @racketmodname[rally], @racketmodname[rally/element] and @racketmodname[rally/test]}
+@declare-exporting[rally/test rally/element rally]
+@margin-note{Everything here may still change before the first stable release.}
+
+@deftogether[(@defproc[(invocation? [v any/c]) boolean?]
+              @defproc[(invocation-kind [i invocation?]) invocation-kind/c]
+              @defproc[(invocation-name [i invocation?]) (or/c #f symbol?)]
+              @defproc[(invocation-owner [i invocation?]) (or/c #f owner?)]
+              @defproc[(invocation-element [i invocation?]) any/c])]{A call of code that is not Rally's: for what, the property or hook by
+name, whose code it is, and the element it belongs to. Each but the kind is @racket[#f] where there is none to tell, as for the element of a
+signal's observer.}
+@defthing[invocation-kind/c flat-contract? #:value (or/c 'callback 'observer 'timer 'layout 'paint 'semantics 'event)]{The last four are
+hooks of an element type (@racket[define-element]) that is not Rally's, or whose element has an @tech{owner}. When one raises, Rally goes on
+with what it had: the last layout, the last painting, no name for a screen reader, an event that nobody took.}
+@defproc[(invocation->string [i invocation?]) string?]{For a report, such as @racket["on-change of text-field, owner Notes"].}
 
 @subsection{Elements and their properties}
 @declare-exporting[rally/element rally]
@@ -3846,17 +3978,21 @@ is in.}
 @deftogether[(@defproc[(element-id [el element?]) exact-positive-integer?]
               @defproc[(element-key [el element?]) any/c]
               @defproc[(element-data [el element?]) hash?]
-              @defproc[(element-owner [el element?]) (or/c #f procedure?)]
+              @defproc[(element-owner [el element?]) (or/c #f owner?)]
               @defproc[(element-visible? [el element?]) boolean?]
               @defproc[(element-enabled? [el element?]) boolean?]
               @defproc[(element-focusable? [el element?]) any/c])]{@racket[element-data] is a mutable
-hash for the element's own state, made when it is first asked for.}
+hash for the element's own state, made when it is first asked for. @racket[element-owner] is the @tech{owner} whose code made it, or
+@racket[#f] for the program.}
+
+@margin-note{May still change before the first stable release: @racket[element-owner].}
 
 @deftogether[(@defproc[(element-parent [el element?]) (or/c #f element?)]
               @defproc[(element-children [el element?]) (listof element?)]
               @defproc[(element-ancestors [el element?]) (listof element?)]
               @defproc[(element-descendants [el element?]) (listof element?)]
-              @defproc[(element-root [el element?]) element?])]{The tree.}
+              @defproc[(element-root [el element?]) element?])]{The tree. For the code of an @tech{owner} it ends at the edge of the view
+that the owner made.}
 
 @deftogether[(@defproc[(element-size [el element?]) size?]
               @defproc[(element-bounds [el element?]) rect?]
@@ -4923,6 +5059,8 @@ An element type names a kind of element where no element is made yet: @racket[in
 @defthing[grid-view-type element-type?]{}
 
 @defthing[signal-view-type element-type?]{}
+
+@defthing[owned-view-type element-type?]{See @racket[owned-view?].}
 
 @deftogether[(@defthing[dock-type element-type?] @defthing[dock-tab-type element-type?])]{The element types,
 for @racket[inputs].}

@@ -190,8 +190,8 @@ GTK 3); and `controls/` defines no element type.
 
 An element is one mutable struct (`tree/element.rkt`; `element.rkt` is the public module, under contract): a process-unique id (also its accessibility node id), its type,
 a key for keyed views, parent and children, local property values, its resolved style map, states, dirty flags,
-size and bounds, cached intrinsic size, and its owner (the root that holds the tree). The tree belongs to the
-interface thread.
+size and bounds, cached intrinsic size, whose code made it (`owner`, section 5) and, at the top of a tree that shows, its host (the root
+that holds the tree, as a struct of procedures). The tree belongs to the interface thread.
 
 An element type is an immutable descriptor, made by `define-element`:
 
@@ -343,6 +343,38 @@ An element is attached while a root holds its tree, as the window's tree or as a
   while a parallel thread stops, so a text's completions, which are stopped as the person types, use an ordinary thread.
 - Threads are killed as a matter of course here, so nothing an application's thread calls may hold a lock while it
   runs: `signal-post!` and the native host's queue swap a box whole.
+
+### Views from other code (#411, #412, #461)
+
+A program that shows views it did not write gives each such part an owner (`tree/owner.rkt`): a value with a name, a custodian and a
+limit for one call. This is protection against mistakes and none against an attacker, since all the code is in one process.
+
+- **Whose code runs** is a parameter that only `run-as` sets, with the owner's custodian. What is made while an owner's code runs keeps
+  the owner: an element, an action, an observer, a computed signal, a timer (through the settings it is given with), an overlay's
+  `#:on-dismiss`. Rally calls it as the owner's again, and the program's code that an owner's code sets off, such as an observer of a
+  signal that both have, runs as the program's. Nothing of a closed owner's is called.
+- **A type's hooks** (layout, paint, semantics, events, drags) go through the invoker when the type is not Rally's own, which
+  `define-element` of the public module marks, or when the element has an owner. Rally's own types in a program's own view are called
+  directly, so a frame costs what it did. A hook that fails gives way to what there was: the last layout with its children put back, the
+  last painting, no semantics, an event not taken.
+- **`owned-view`** holds such a view. It is marked as an edge and clips. What Rally looks up by name in the tree (a label's target) stops at
+  an edge, and so does an event that an owner's code fires.
+- **What an owner's code reaches** (`entry/reach.rkt`) is decided by who asks and not by what is asked for: `element-parent` gives the
+  program the parent, and an owner's code nothing beyond its edge. The functions that lead out of an element are wrapped there for the
+  public modules only, with the contracts they have, so Rally's own modules pay nothing, and a control in an owner's view opens its
+  popup as anywhere. What sets something for the whole program calls `check-program` where it is defined.
+- **Ending a call** (`tree/invoker.rkt`, `host/native/watchdog.rkt`). A thread cannot be made to leave Rally's own code half way without
+  leaving the tree half changed, and killing the interface thread ends every window. So the loop holds breaks back, and a call through the
+  invoker lets them in; what Rally does on behalf of the called code, a property set or a signal settled, holds them again
+  (`unbroken`), but for the application's code that this calls in turn. The watchdog then breaks the thread in the one call. It is marked
+  as ended, so it answers its default whatever the invoker does with the break, and a break that comes too late for its call is taken up
+  as the call returns. Calls that wait for a loop inside them, as for a dialog's answer, are not at work and are not timed. A foreign
+  call that does not return cannot be ended.
+- The watchdog has two limits: the turn's, for which it calls `current-watchdog-action`, at first a report; and each owner's, over which
+  the call is ended too. It looks as often as the shortest limit, so a call ends after between one and two limits. Reading the clock at
+  each call would cost every callback.
+
+Left to a program that needs it: which of the clipboard, files and notifications an owner's code may use (section 12).
 
 ## 6. Layout, styles, input and the frame
 
@@ -1322,8 +1354,8 @@ These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) need
 Every call Rally makes into application code (actions, value callbacks, observers, timers, deferred calls,
 dialog completions) goes through one invoker, held in a parameter. The default catches every raise, not only
 `exn:fail`, logs it to Rally's logger and returns a default, so one failing callback never stops a frame or
-another observer. Rackmac sets the invoker to its own call-as-owner function, which applies limits, deadlines and
-Stop to interface callbacks. Inside the hosts, one callback-defining form wraps every foreign callback the same
+another observer. Since 0.16 the invoker is also given an `invocation`: the kind of call, the property's or hook's name, the element and
+the owner (section 5, "Views from other code"), so a program can report by owner and apply limits of its own. Inside the hosts, one callback-defining form wraps every foreign callback the same
 way, and `rally-tests/rally-host-callbacks-test.rkt` forbids a raw `function-ptr` or Objective-C block outside it.
 Procedures that compute a value for Rally (a computed signal, an item source) are not callbacks: they raise to
 whoever asked for the value.
@@ -1542,7 +1574,9 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
 - **An undo is worked out as one goal**, the value without the edits that are undone, in one pass from the oldest of
   them to the present: those edits, and the undos and redos recorded since, are taken back, and every other change is
   passed (`change-rebase`). Reversing only the one step would not do: two steps that built on each other could then not
-  be undone in both orders. So undoing all steps in any order gives exactly the start.
+  be undone in both orders. So undoing all steps in any order gives exactly the start, and redoing them the end, text and text properties.
+  A step that has nothing to do when it is its turn, since another's hides what it did, is passed over. With two queues it may have something to do again
+  once the other's is undone, so "all" means until neither queue has a step left (#426).
 - **Characters keep their identity in that pass.** Text that an undo puts back and a later step had taken out is the same
   text, so an edit made inside it since keeps its place (`changes-compose-undo`). It is known by name and not by what
   it says, since of two equal letters side by side the wrong one could come back (#258): the reverse of a deletion
@@ -1552,7 +1586,8 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   path as done and undone.
 - A step that has nothing left to do is passed over, and undone with the next. Steps with one source and group are
   undone together, also with others' steps between them; typing groups within 500 ms. What a joined step sets on ranges that
-  meet is one range, so a key typed in styled text costs the same however many were typed before it (#406).
+  meet is one range, and a long text that it puts in is kept as a rope, as the document is, so a key costs the same however many were typed
+  before it in the step (#406, #427).
 - A kind of data joins with the `racket/generic` interface `gen:change`: apply (giving the reverse), rebase, compose,
   empty, and how it moves a selection. All but apply may be left out. When a kind cannot tell a step from a later one,
   Undo stops there and `history-obstacle` names the step in the way.
@@ -1791,7 +1826,7 @@ It signs nothing and takes no identity; the manual says how to. A program that w
 
 ## 12. Open
 
-- From #120: views opened under an owner with a custodian (beyond #31's lifetimes) are planned for 0.16 (#411). Proposed and not decided:
+- From #120 and #411, proposed and not decided:
   capability-checked host services (clipboard read, key observation outside a view's region, opening files with
   the system), with permission prompts drawn where confined views cannot draw. Rackmac's trust work (its Core 4)
   decides whether Rally needs them.

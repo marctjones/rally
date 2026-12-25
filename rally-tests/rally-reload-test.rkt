@@ -21,7 +21,7 @@
                    at #:exists 'truncate))
 (define-syntax-rule (with-program (dir) body ...)
   (let ([dir (make-temporary-file "rally-reload~a" 'directory)])
-    (dynamic-wind void (lambda () (parameterize ([current-invoker (lambda (thunk default) (with-handlers ([exn:fail? (lambda (e) default)]) (thunk)))]) body ...))
+    (dynamic-wind void (lambda () (parameterize ([current-invoker (lambda (thunk default _i) (with-handlers ([exn:fail? (lambda (e) default)]) (thunk)))]) body ...))
                   (lambda () (set-element-made-hook! #f) (delete-directory/files dir)))))
 (define (start dir name view)
   (live-require (build-path dir name))
@@ -236,7 +236,7 @@
   (with-program (dir)
     (define (theme! colour) (write-file! dir "look.rkt" (format "(require (file ~s)) (provide look other) (define other 1) (define look (theme-refine light-theme 'text (element-style [foreground ~s])))"
                                                                (string-append rally "theme/default.rkt") colour)
-                                         (format "(require (file ~s) (file ~s))" (string-append rally "drawing/theme.rkt") (string-append rally "mechanisms/style.rkt"))))
+                                         (format "(require (except-in (file ~s) set-theme-source!) (file ~s))" (string-append rally "drawing/theme.rkt") (string-append rally "mechanisms/style.rkt"))))
     (theme! "#112233")
     (write-file! dir "app.rkt" "(require \"look.rkt\") (provide app now) (define (now) look) (define (app) (column (text \"a\")))")
     (live-require (build-path dir "app.rkt"))

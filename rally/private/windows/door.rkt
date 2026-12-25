@@ -51,7 +51,8 @@
          (only-in "../runtime/accessibility-bridge.rkt" window-node)
          (only-in "../runtime/root.rkt" root-element root-overlays root-focused root-focus! root-needs-frame?)
          (only-in "window.rkt" window? window-closed? window-root window-run-frame! window-active? window-width
-                  window-height root-window-title call-now))
+                  window-height root-window-title call-now)
+         (only-in "../tree/owner.rkt" check-program))
 (define windows/c (or/c (listof window?) (-> (listof window?))))
 (provide
  door-version
@@ -82,6 +83,7 @@
 (define doors-opened 0)
 
 (define (open-door windows #:name [name "rally"] #:act? [act? #t] #:directory [directory (door-directory)])
+  (check-program 'open-door)
   (define cust (make-custodian))
   (define listener (parameterize ([current-custodian cust]) (tcp-listen 0 8 #f "127.0.0.1")))
   (define port (let-values ([(_here port _there _port) (tcp-addresses listener #t)]) port))

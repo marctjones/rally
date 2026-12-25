@@ -39,7 +39,7 @@
   (set-root-boundaries! r '())
   (define (depth el) (let up ([e (element-parent el)] [n 0]) (if e (up (element-parent e) (add1 n)) n)))
   (for ([b (in-list (if (and (pair? bs) (pair? (cdr bs))) (sort bs < #:key depth #:cache-keys? #t) bs))])
-    (when (and (flag? b 'measure) (element-shown? b) (eq? (element-owner (element-root b)) (root-owner r)))
+    (when (and (flag? b 'measure) (element-shown? b) (eq? (element-host (element-root b)) (root-host r)))
       (unless (relayout! b)
         (define p (element-parent b))
         (when p (invalidate! p '(measure)))))))

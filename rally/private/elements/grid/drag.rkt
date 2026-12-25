@@ -71,7 +71,7 @@
           [(and (> c to) (< c before)) (- c n)]
           [(and (>= c before) (< c from)) (+ c n)]
           [else c]))
-  (when (perform #:default #f (property el 'on-column-move) from to before)
+  (when (perform #:default #f #:element el #:name 'on-column-move (property el 'on-column-move) from to before)
     (set-uncontrolled! el 'column-widths (for/hash ([(c w) (in-hash (property el 'column-widths))]) (values (goes-to c) w)))
     (select! el (grid-selection 0 at (last-row el) (+ at n -1)) #:scroll-to 'active)
     (invalidate! el '(measure paint accessibility))))
@@ -81,7 +81,7 @@
   (define what (held-at el x y))
   (define range (and what (grid-view-selected-range el)))
   (define f (property el 'drag-cells))
-  (define d (and what (or (and f (perform #:default #f f what range))
+  (define d (and what (or (and f (perform #:default #f #:element el #:name 'drag f what range))
                           (and (eq? what 'columns) (property el 'on-column-move) (own-column-drag el range)))))
   (and d (set-grid-state-cells-held! (state el) (cons e d)) #t))
 (define (let-cells-go! el)
@@ -134,7 +134,7 @@
   (define over (grid-drop-over (property el 'drop-cells)))
   (define taken
     (for/or ([place (in-list (drop-places el e (- (drop-event-x e) (view-x el)) (drop-event-y e)))])
-      (define action (perform #:default #f over e place))
+      (define action (perform #:default #f #:element el #:name 'drop over e place))
       (and action (cons place action))))
   (if taken (values (car taken) (cdr taken)) (values #f #f)))
 (define (set-cells-drop! el place)
@@ -166,7 +166,7 @@
                                 (cond [v (define before (column-place el v e))
                                          (when before (move-columns! el v before))]
                                       [d (define-values (place asked) (cells-drop-at el e))
-                                         (when place (perform (grid-drop-on-drop d) e action place))])))))
+                                         (when place (perform #:element el #:name 'drop (grid-drop-on-drop d) e action place))])))))
 
 ;; The mark, over the cells and the headings: a frame round the cells, or a line between two rows or columns.
 (define (paint-cells-drop el g w h)

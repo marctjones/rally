@@ -101,9 +101,13 @@
 (define style-states '(focused checked disabled pressed invalid))
 (define (sorted-states ss) (sort (remove-duplicates ss) symbol<?))
 
+(define (own-semantics el)
+  (define t (element-type el))
+  (define (plain) (semantics #:role (element-type-role t)))
+  (if (element-type-semantics t) (call-hook el semantics semantics element-type-semantics (plain) #:check semantics?) (plain)))
 (define (element-semantics el)
   (define t (element-type el))
-  (define own (let ([f (element-type-semantics t)]) (if f (f el) (semantics #:role (element-type-role t)))))
+  (define own (own-semantics el))
   (define merge? (element-type-merge-children? t))
   (define relations
     (for/fold ([h (semantics-relations own)])
@@ -154,8 +158,7 @@
 
 ;; A labelling element's name, without following its own labels: two that label each other end here.
 (define (own-name el)
-  (define f (element-type-semantics (element-type el)))
-  (or (property el 'name) (and f (semantics-name (f el))) (joined (child-names el))))
+  (or (property el 'name) (semantics-name (own-semantics el)) (joined (child-names el))))
 
 ;; The names under el: a named child's, or those under it when it has none.
 (define (child-names el)
@@ -169,12 +172,16 @@
     (if (hash-has-key? h name) h (hash-set h name f))))
 
 ;; What a relation's target names, from el: an element is itself; a key is the nearest element that
-;; has it, looking under el's parent, then under each ancestor.
+;; has it, looking under el's parent, then under each ancestor. An owner's view has keys of its own: from inside one nothing
+;; beyond its edge is found, and nothing inside one from outside.
 (define (relation-target el t)
+  (define (below a)
+    (for/or ([k (in-list (element-children a))])
+      (cond [(equal? (element-key k) t) k] [(element-edge? k) #f] [else (below k)])))
   (if (element? t)
       t
-      (for/or ([a (in-list (element-ancestors el))])
-        (for/first ([d (in-list (element-descendants a))] #:when (equal? (element-key d) t)) d))))
+      (let up ([a (element-parent el)])
+        (and a (or (below a) (and (not (element-edge? a)) (up (element-parent a))))))))
 
 ;; ---- nodes ----------------------------------------------------------------------------------------
 
@@ -191,13 +198,13 @@
 
 ;; Where el shows: its root knows of the filters that move it (element-services.rkt's element-shown-bounds).
 (define (shown-bounds el)
-  (define owner (element-owner (element-root el)))
-  (if owner (owner 'shown-bounds el) (element-absolute-bounds el)))
+  (define host (element-host (element-root el)))
+  (if host ((tree-host-shown-bounds host) el) (element-absolute-bounds el)))
 (define (node-of el)
   (define t (element-type el))
   (define s (element-semantics el))
   (define bounds (shown-bounds el))
-  (define vnodes (let ([f (element-type-rows t)]) (if f (f el) '())))
+  (define vnodes (if (element-type-rows t) (call-hook el semantics rows element-type-rows '() #:check list?) '()))
   (define on? (element-enabled? el))
   (define rows (map (lambda (v) (virtual el bounds v on?)) vnodes))
   ;; a child that shows a row (a vnode's #:element) is under its row's node, and not a node beside the rows
@@ -280,7 +287,7 @@
 
 (define (accessibility-focus-id el)
   (and el
-       (let* ([f (element-type-active-row (element-type el))] [k (and f (f el))])
+       (let* ([f (element-type-active-row (element-type el))] [k (and f (call-hook el semantics active-row element-type-active-row #f))])
          (cond [(focus-in? k) (accessibility-focus-id (focus-in-element k))]
                [k (virtual-id el k)]
                [else (element-id el)]))))

@@ -58,5 +58,5 @@
   (link! parent 'children
          (lambda ()
            (begin0 (signal-observe-weakly! items follow!)
-                   (invoke-callback (lambda () (follow! (signal-peek items)))))))
+                   (invoke-callback #:element parent #:name 'items (lambda () (follow! (signal-peek items)))))))
   parent)

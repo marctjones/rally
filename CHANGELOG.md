@@ -5,7 +5,20 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-On `develop`, for the next version.
+On `develop`, for the next version. What a program may have to change is in [docs/MIGRATION.md](docs/MIGRATION.md): an invoker takes a third
+argument, and `element-owner` means something else.
+
+- **Views from other code** (#411): `make-owner` names a part of the program that its author did not write, such as an extension, and
+  `owned-view` shows that part's view. What fails in it, also in its layout and its painting, costs that view and nothing else in the window. Its code reaches its own view and not the
+  rest of the window or what is set for the whole program. This guards against mistakes, not against attackers. The gallery has it under
+  "Views from other code".
+- **The invoker is told whose code it calls** (#461): the kind of call, the name of the property or hook, the element and the owner. The hooks of an
+  element type of the program's own go through it too, so one that raises while it is laid out or painted no longer costs the whole frame.
+- **A call that hangs can be ended** (#412): an owner has a limit for one call, and `current-watchdog-action` says what happens when the interface
+  thread is stuck, with `end-stalled-call!` to break off the call at work. Nothing is ended by itself but an owner's call over its limit.
+- Undone in any order, two people's edits of one text come back exactly when they are redone, their text properties too. A property that one had set on typed text, and
+  the other had taken off, could be left (#426).
+- A key typed in a long undo step takes no longer than one in a short step: in a step of 12,000 characters 0.08 ms, where it took 0.59 (#427).
 
 ## 0.15, beta (24 December 2026)
 

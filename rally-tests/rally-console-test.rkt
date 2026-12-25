@@ -1,7 +1,7 @@
 #lang racket/base
 ;; rally-kit's console (rally #350), on the headless host: typing, the history, what cannot be edited, output from other
 ;; threads, a flood of it, and the place of a person who reads further up.
-(require rackunit racket/list racket/string "../rally/main.rkt" "../rally/editor.rkt" "../rally/draw.rkt" "../rally/private/runtime/root.rkt" "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt"
+(require rackunit racket/list racket/string (except-in "../rally/main.rkt" root-focused) "../rally/editor.rkt" "../rally/draw.rkt" "../rally/private/runtime/root.rkt" "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt"
          "../rally-kit/console.rkt" (only-in "../rally/private/entry/test-kit.rkt" wait-until))
 
 (define (show t #:height [h 200])

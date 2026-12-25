@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Time: what is due, and when the host is to say that it is.
-(require "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/tooltip.rkt" "state.rkt" "overlays.rkt" "drag.rkt"
+(require "../../base/geom.rkt" "../../tree/element.rkt" (only-in "../../tree/invoker.rkt" invoke-callback) "../../mechanisms/tooltip.rkt" "state.rkt" "overlays.rkt" "drag.rkt"
          "fingers.rkt")
 (provide root-next-deadline root-tick! root-tooltip)
 
@@ -13,7 +13,7 @@
 (define (root-tick! r now)
   (for ([(el w) (in-hash (root-wakes r))] #:when (>= now (car w)))
     (set-root-wakes! r (hash-remove (root-wakes r) el))
-    (when (eq? (element-root-of el) r) ((cdr w) now)))
+    (when (eq? (element-root-of el) r) (invoke-callback #:kind 'timer #:name 'element-wake! #:element el (cdr w) now)))
   (drag-scroll! r now)
   (long-presses! r now)
   (run-pan! r now)

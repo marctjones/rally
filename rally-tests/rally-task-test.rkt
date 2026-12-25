@@ -68,7 +68,7 @@
 
 (test-case "a raise in the callback is reported and the next value heard; one in the event ends it"
   (define ch (make-channel)) (define heard '()) (define reports 0)
-  (define (reporting thunk default) (with-handlers ([void (lambda (_) (set! reports (add1 reports)) default)]) (thunk)))
+  (define (reporting thunk default _i) (with-handlers ([void (lambda (_) (set! reports (add1 reports)) default)]) (thunk)))
   (parameterize ([current-invoker reporting])
     (define el (subscribe! (text "log") (wrap-evt ch (lambda (v) (if (eq? v 'bad) (error "bad event") v)))
                            (lambda (v) (if (eq? v 'refused) (error "refused") (set! heard (cons v heard))))))
@@ -180,7 +180,7 @@
 
 (test-case "an input that fails is reported, and the work runs when it recovers"
   (define n (signal 1)) (define reports 0)
-  (define (reporting thunk default) (with-handlers ([void (lambda (_) (set! reports (add1 reports)) default)]) (thunk)))
+  (define (reporting thunk default _i) (with-handlers ([void (lambda (_) (set! reports (add1 reports)) default)]) (thunk)))
   (define v (tasks (signal-map (lambda (x) (/ 6 x)) n) values))
   (parameterize ([current-invoker reporting])
     (signal-set! n 0)

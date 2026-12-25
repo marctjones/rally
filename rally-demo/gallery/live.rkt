@@ -52,7 +52,7 @@ END
   (define (save!)
     (write-program! dir (editor-state-string (signal-peek document)))
     ;; what is wrong with the program is said here, and is no error of the gallery's
-    (define r (parameterize ([current-invoker (lambda (thunk default) (with-handlers ([exn:fail? (lambda (e) default)]) (thunk)))])
+    (define r (parameterize ([current-invoker (lambda (thunk default _i) (with-handlers ([exn:fail? (lambda (e) default)]) (thunk)))])
                 (rally-reload!)))
     (signal-set! said
                  (cond [(pair? (reloaded-problems r))

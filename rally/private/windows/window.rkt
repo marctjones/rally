@@ -124,7 +124,9 @@
          "../host/native/placement.rkt" "../base/renamed.rkt" (only-in "../tree/keys.rkt" key/c)
          (only-in "../controls/menu.rkt" menus)
          (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-content
-                  menu-bar-frame-strip))
+                  menu-bar-frame-strip)
+         (only-in "../tree/owner.rkt" check-program)
+         (only-in "../tree/element.rkt" element-within-reach?))
 (define size/c (and/c real? positive?))
 (define least/c (or/c (>=/c 0) 'content))
 (define filters/c (listof (list/c string? (listof string?))))
@@ -298,6 +300,7 @@
 ;; The application's name, before the first window: on Cocoa the process's name (menu bar, Dock), on
 ;; GTK the name recent documents are filed under; on Windows the window titles carry it
 (define (set-app-name! s)
+  (check-program 'set-app-name!)
   (case host
     [(cocoa) ((dynamic-require cocoa-app-module 'set-app-name!) s)]
     [(gtk) ((dynamic-require gtk-backend-module 'gtk-set-app-name!) s)])
@@ -361,6 +364,7 @@
 
 (define (window-root w) (native-window-root w))
 (define/interface-thread (focus! el [w #f])
+  (unless (element-within-reach? el) (check-program 'focus!))
   (define r (if w (window-root w) (element-root-of el)))
   (unless r
     (raise-arguments-error 'focus! "the element is in no window yet; name the window that is about to show it" "element" el))
@@ -419,6 +423,7 @@
       (menu-bar-frame-set-bar! f mb)
       ((backend-window-set-menu-bar! (backend)) (native-window-handle w) mb)))
 (define/interface-thread (set-menu-bar! mb)
+  (check-program 'set-menu-bar!)
   (stop-following)
   (set! live-bar (computed (lambda ()
                              (define ours (signal-ref application-actions))

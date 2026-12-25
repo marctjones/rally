@@ -67,15 +67,16 @@
                 (size (* (or aspect 1) h) h))
   #:paint (lambda (el g w h)
             (define d (property el 'draw))
-            (when d (perform d g w h (element-look el)))
+            (define drawn (if d (perform #:default hook-failed #:element el #:kind 'paint #:name 'draw d g w h (element-look el)) (void)))
             ;; inside the box, over the drawing: a canvas clips nothing for itself and has no margin (#35)
             (when (and (focused? el) (property el 'focus-ring?))
-              (draw-ring! g el focus-margin focus-margin (max 0 (- w (* 2 focus-margin))) (max 0 (- h (* 2 focus-margin))))))
+              (draw-ring! g el focus-margin focus-margin (max 0 (- w (* 2 focus-margin))) (max 0 (- h (* 2 focus-margin)))))
+            drawn)   ; a drawing that failed leaves the last one
   ;; the action gets the event struct: a pointer-event or wheel-event in the canvas's coordinates, all of which
   ;; the canvas takes, or a key-event, which it takes when the action used it
   #:on-event (lambda (el e)
                (cond
-                 [(key-event? e) (let ([f (property el 'on-key)]) (and f (used-key? e (perform #:default #f f e))))]
+                 [(key-event? e) (let ([f (property el 'on-key)]) (and f (used-key? e (perform #:default #f #:element el #:name 'on-key f e))))]
                  [else (and (property el 'on-pointer) (not (focus-event? e)) (begin (run-callback! el 'on-pointer e) #t))]))
   #:focusable? (lambda (el) (and (property el 'on-key) #t))
   #:hit (lambda (el x y) (and (or (property el 'tooltip) (property el 'on-pointer)) #t))

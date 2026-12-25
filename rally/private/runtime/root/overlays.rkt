@@ -2,7 +2,8 @@
 ;; The overlays, opened and closed, and the focus, which each of the two moves of the other's: a menu takes the focus and gives it
 ;; back, and suggestions close when it goes elsewhere.
 (require "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "state.rkt" "damage.rkt" "route.rkt" "contacts.rkt"
-         "popups.rkt")
+         "popups.rkt"
+         (only-in "../../tree/owner.rkt" current-owner))
 (provide root-focused root-focus! note-input! root-open-overlay! root-close-overlay! dismiss! root-dismiss-overlay! dismiss-suggestions!
   root-dismiss-overlays! hide-tooltip!)
 
@@ -62,8 +63,8 @@
                             #:pass-through [pass-through #f])
   (check-free! 'root-open-overlay! el)
   (when from (take-context! el from))
-  (set-element-owner! el (root-owner r))
-  (set-root-overlays! r (cons (overlay el anchor placement kind on-dismiss (root-focus r) from pass-through)
+  (set-element-host! el (root-host r))
+  (set-root-overlays! r (cons (overlay el anchor placement kind on-dismiss (root-focus r) from pass-through (current-owner))
                               (root-overlays r)))
   (invalidate-subtree! el '(measure paint style accessibility))
   (set-root-layout?! r #t)
@@ -81,7 +82,7 @@
     ;; a press inside the popup ends with it; one elsewhere (a thumb held while a tooltip goes) goes on
     (release-captures! r (lambda (cap) (within? cap el)))
     (set-hover! r #f)
-    (set-element-owner! el #f)
+    (set-element-host! el #f)
     (let ([at (element-datum el 'opened-at #f)]) (when at (remove-state! at 'menu)))
     (set-root-accessibility-dirty?! r #t)
     (when (let ([f (root-focus r)]) (if f (within? f el) ((of-kind? 'modal) o)))
@@ -90,7 +91,7 @@
 ;; Closes one that the person, or the host, is done with, and tells whoever opened it.
 (define (dismiss! r o)
   (root-close-overlay! r (overlay-element o))
-  (perform (overlay-on-dismiss o)))
+  (perform #:name 'on-dismiss #:element (overlay-element o) #:owner (overlay-owner o) (overlay-on-dismiss o)))
 (define (root-dismiss-overlay! r el) (let ([o (overlay-of r el)]) (when o (dismiss! r o))))
 ;; What an overlay opened for. An element that takes no room (a popup) stands for the one it is in.
 (define (opened-for o)

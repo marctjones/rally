@@ -36,7 +36,7 @@
   (define i (and make (row-under el x y)))
   ;; (a row's element kept for the press, place-row-views!, is let go by the event that ends the press for the list)
   (and i (enabled-row? el i) (not (on-chevron? el i x)) (not (control-at? el x y))
-       (invoke-callback #:default #f make (source-row-item (rows-ref (list-view-rows el) i)))))
+       (invoke-callback #:default #f #:element el #:name 'drag make (source-row-item (rows-ref (list-view-rows el) i)))))
 
 ;; The places to ask about for a drop at (x, y), the likeliest first: each (list row place mark-row), the row
 ;; and place the application hears and the row the mark is drawn at.
@@ -82,7 +82,7 @@
   (define (item-of j) (and j (source-row-item (rows-ref rs j))))
   (define taken
     (for/or ([at (in-list (drop-places el (drop-event-x e) (drop-event-y e)))])
-      (define action (invoke-callback #:default #f over e (item-of (car at)) (cadr at)))
+      (define action (invoke-callback #:default #f #:element el #:name 'drop over e (item-of (car at)) (cadr at)))
       (and action (cons at action))))
   (if taken (values (car taken) (cdr taken)) (values #f #f)))
 
@@ -119,7 +119,7 @@
                     (define-values (at asked) (drop-at el e))
                     (set-drop-at! el #f)
                     (when at
-                      (invoke-callback (row-drop-on-drop d) e action
+                      (invoke-callback #:element el #:name 'drop (row-drop-on-drop d) e action
                                        (and (car at) (source-row-item (rows-ref (list-view-rows el) (car at)))) (cadr at)))))))
 
 ;; The mark of where a drop would go, above the rows' own elements: a line between rows, from the row's indent, or a

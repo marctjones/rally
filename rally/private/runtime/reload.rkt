@@ -33,7 +33,8 @@
 ;; says what stays as it was). Code that does not load is reported, and the old code stays. Values that are there already
 ;; keep the shape they have, so after a struct's fields change, start again.
 (require racket/contract/base racket/lazy-require racket/list "../base/geom.rkt" "../tree/element.rkt" "root.rkt" "../mechanisms/layout.rkt" "../tree/invoker.rkt"
-         (for-syntax racket/base))
+         (for-syntax racket/base)
+         (only-in "../tree/owner.rkt" check-program))
 ;; loaded for a program that is being developed, and not at every start (rally #431): it needs Racket's compiler tools
 (lazy-require ["../tree/live-loader.rkt" (live-loader reload-files! live-uses call-with-view-state view-state-table call-sites)])
 (provide
@@ -186,6 +187,7 @@
 (define (element-sources el) (element-datum el 'sources '()))
 
 (define (rally-reload!)
+  (check-program 'rally-reload!)
   (define types (element-types))
   (define themes (for/list ([r (in-list (all-roots))]) (cons r (root-current-theme r))))
   (define-values (edited files problem) (parameterize ([current-live-redefinition? #t]) (reload-files!)))

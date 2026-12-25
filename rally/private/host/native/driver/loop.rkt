@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The loop: its turns, whose thread turns it, and work given to it from another.
-(require "../../../base/interface-thread.rkt" "../../../runtime/root.rkt" "../backend.rkt" "../watchdog.rkt" "work.rkt" "window.rkt" "frames.rkt"
+(require "../../../base/interface-thread.rkt" "../../../runtime/root.rkt" "../backend.rkt" "../watchdog.rkt" (only-in "../../../tree/invoker.rkt" call-in-turn) "work.rkt" "window.rkt" "frames.rkt"
          "dispatch.rkt")
 (provide native-window-hear! native-host-wait native-host-own-loop! native-host-call native-host-step! native-host-run!)
 
@@ -101,7 +101,8 @@
                 (if d (alarm-evt d) never-evt))
   (dynamic-wind
    work!
-   (lambda () (take-turn! b w))
+   ;; on a loop of its own only Rally ends what runs, and then only the program's part of it (tree/invoker.rkt)
+   (lambda () (call-in-turn (work-own? w) (lambda () (take-turn! b w))))
    (if within? work! rest!)))
 ;; -> what the event did: for a key, whether something took it
 (define (hear! b e)

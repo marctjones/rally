@@ -15,7 +15,7 @@
 (define (subscribe! el evt proc #:once? [once? #f])
   (define heard? #f)
   (define (hear . vs) (set! heard? #t) (apply proc vs))
-  (while-attached! el (lambda () (unless (and once? heard?) (listen evt hear once?)))))
+  (while-attached! el (lambda () (unless (and once? heard?) (listen el evt hear once?)))))
 
 ;; How many values may wait for the interface thread.
 (define room-for 100)
@@ -23,7 +23,7 @@
 ;; Starts to wait for evt, and gives the procedure that ends it. calls: what arrived and is not yet
 ;; heard, newest first, each a thunk. bell: a signal that is posted to for each, so that the host
 ;; wakes and hears them on its thread.
-(define (listen evt proc once?)
+(define (listen el evt proc once?)
   (define calls (box '()))
   (define bell (signal #f #:equal? (lambda (a b) #f)))
   (define room (make-semaphore room-for))
@@ -39,7 +39,7 @@
     (define arrived (let loop () (define old (unbox calls)) (if (box-cas! calls old '()) (reverse old) (loop))))
     (for ([call (in-list arrived)])
       (semaphore-post room)
-      (invoke-callback call)))
+      (invoke-callback #:element el #:name 'subscribe! call)))
   (define reader
     (thread
      (lambda ()

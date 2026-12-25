@@ -6,7 +6,9 @@
 ;; An application mostly needs none of this: it makes elements with their constructors and gives
 ;; them signals and actions. An element's author needs it: a hook gets the element, reads its
 ;; properties, keeps its state in element-data, and says what changed with invalidate!.
-(require racket/contract/base "element.rkt" "constructor.rkt" "property.rkt" "../base/geom.rkt" "signal.rkt")
+(require racket/contract/base (except-in "element.rkt" define-element) (rename-in (only-in "element.rkt" define-element) [define-element own:define-element]) "constructor.rkt" "property.rkt" "../base/geom.rkt" "signal.rkt" "owner.rkt")
+;; As element.rkt's, for a type that is not Rally's own: its hooks go through the invoker.
+(define-syntax-rule (define-element name option ...) (own:define-element name #:outside? #t option ...))
 (define kind/c (or/c 'measure 'arrange 'paint 'accessibility 'style))
 (provide
  define-element properties define-properties takes/c
@@ -30,7 +32,7 @@
   [element-id (-> element? exact-positive-integer?)]
   [element-key (-> element? any/c)]
   [element-data (-> element? (and/c hash? (not/c immutable?)))]
-  [element-owner (-> element? (or/c #f procedure?))]
+  [element-owner (-> element? (or/c #f owner?))]
   [element-parent (-> element? (or/c #f element?))]
   [element-children (-> element? (listof element?))]
   [element-ancestors (-> element? (listof element?))]

@@ -66,7 +66,7 @@
                         (not (covered? el r c))))
     ;; the application has the edit before the draft ends, so on-draft's #f finds the new text
     (when (and f there? (or all? (not (string=? text (grid-source-cell-edit-text (src el) r c)))))
-      (perform f (cell-edit range text)))
+      (perform #:element el #:name 'on-edit f (cell-edit range text)))
     (when (and (draft-new? e) (adds-rows? el) (< c (ncols el)) (not (string=? text "")))
       (run-callback! el 'on-row-add c text))
     (set-edit! el #f)))

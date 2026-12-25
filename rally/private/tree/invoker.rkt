@@ -1,40 +1,82 @@
 #lang racket/base
-;; The callback invoker (layer 1; docs/DESIGN.md §11, rally #117): the one way Rally calls an
-;; application's code. Actions, value callbacks (on-change, on-select), signal observers, timers,
-;; deferred calls and dialog completions all go through invoke-callback, which hands the call to
-;; the procedure current-invoker holds.
+;; The callback invoker (layer 1; docs/DESIGN.md section 11, "One callback invoker"; rally #117, #461): the one way Rally calls an
+;; application's code. Actions, value callbacks (on-change, on-select), signal observers, timers, deferred calls, dialog completions, and
+;; the hooks of an element type that Rally does not define itself, all go through it to the procedure current-invoker holds, which is
+;; told whose code it is.
 ;;
 ;;   (invoke-callback #:default d proc arg ...)   what (proc arg ...) gives, or d when it raised
-;;   current-invoker    a parameter: (thunk default -> any). It calls thunk, or does not, and answers
-;;                      with its result or default. An application sets its own, to run callbacks as
-;;                      their owner, with limits and deadlines.
+;;       #:kind k #:name n #:element el #:owner o    what the invoker is told; without #:owner it is el's, and without el the current one
+;;   current-invoker    a parameter: (thunk default invocation -> any). It calls thunk, or does not, and answers
+;;                      with its result or default. An application sets its own, to run callbacks with limits of its own, or to
+;;                      report by owner. It runs as the program's code itself, and thunk runs as the owner's
+;;   invocation         whose code is called, and for what:
+;;       kind      'callback, 'observer, 'timer, or, of an element type's hooks, 'layout, 'paint, 'semantics or 'event
+;;       name      the property or hook, such as 'on-change or 'paint, or #f
+;;       owner     an owner (owner.rkt), or #f for the program itself
+;;       element   the element, or #f where there is none, as for a signal's observer
 ;;   guarded-invoker    the default: catches every raise (a raised value that is no exception and a
 ;;                      break too), logs it to the rally topic at the error level, answers default
 ;;   direct-invoker     calls the thunk and lets a raise out: for a test that wants the error
 ;;
 ;; What it does not cover: procedures an application gives that compute a value for Rally (a
 ;; computed signal's thunk, an item source's label). Those raise to whoever asked for the value.
-(require racket/contract/base)
-(define invoker/c (-> (-> any) any/c any))
+;; Nothing of a closed owner's is called: that answers the default.
+;;
+;; Ending a call (rally #412). Only what is called through here can be ended from outside, since what it leaves half done is its own.
+;; The loop that Rally turns itself holds breaks back (call-in-turn), and a call lets them in; what a call does to the tree or to a
+;; signal is held together too (unbroken). So a break lands in the code that was called and never in Rally's own.
+;;
+;;   (innermost-call)     the call that the interface thread is in, or #f; call-outer: the one that it was made in
+;;   (end-call! c)        breaks that thread in c, unless c is over: -> whether it did. c's invoker sees an exn:break, and
+;;                        whatever it makes of that, the call answers its default
+(require racket/contract/base ffi/unsafe/atomic "owner.rkt" "../base/interface-thread.rkt")
+(define invocation-kind/c (or/c 'callback 'observer 'timer 'layout 'paint 'semantics 'event))
+(define invoker/c (-> (-> any) any/c (lambda (v) (invocation? v)) any))
 (provide
+ invoke unbroken interruptible
  (contract-out
   [invoker/c contract?]
+  [invocation-kind/c flat-contract?]
   [current-invoker (parameter/c invoker/c)]
   [guarded-invoker invoker/c]
   [direct-invoker invoker/c]
-  [invoke-callback (->* (procedure?) (#:default any/c) #:rest list? any)]))
+  [invocation? (-> any/c boolean?)]
+  [invocation-kind (-> invocation? invocation-kind/c)]
+  [invocation-name (-> invocation? (or/c #f symbol?))]
+  [invocation-owner (-> invocation? (or/c #f owner?))]
+  [invocation-element (-> invocation? any/c)]
+  [invocation->string (-> invocation? string?)]
+  [invoke-callback (->* (procedure?) (#:default any/c #:kind invocation-kind/c #:name (or/c #f symbol?) #:element any/c #:owner (or/c #f owner?))
+                        #:rest list? any)]
+  ;; for the loop and its watchdog
+  [call-in-turn (-> any/c (-> any) any)]
+  [innermost-call (-> (or/c #f call?))]
+  [call? (-> any/c boolean?)]
+  [call-invocation (-> call? invocation?)]
+  [call-outer (-> call? (or/c #f call?))]
+  [call-seen (-> call? (or/c #f real?))]
+  [set-call-seen! (-> call? (or/c #f real?) void?)]
+  [end-call! (-> call? boolean?)]))
 
 (define-logger rally)
 
-(define (guarded-invoker thunk default)
-  (with-handlers ([void (lambda (e) (log-raise e) default)])
+(struct invocation (kind name owner element))
+;; For a report: "on-change of a button, owner notes"
+(define (invocation->string i)
+  (define label (owned-label (invocation-element i)))
+  (define what (or (invocation-name i) (invocation-kind i)))
+  (define o (invocation-owner i))
+  (string-append (format "~a" what) (if label (format " of ~a" label) "") (if o (format ", owner ~a" (owner-name o)) "")))
+
+(define (guarded-invoker thunk default i)
+  (with-handlers ([void (lambda (e) (log-raise e i) default)])
     (thunk)))
 
-(define (direct-invoker thunk default) (thunk))
+(define (direct-invoker thunk default i) (thunk))
 
 ;; The message, and where it was raised when the exception says so. Building the text must not raise:
 ;; an exception's message and a value's printer are the application's.
-(define (log-raise e)
+(define (log-raise e i)
   (define text
     (with-handlers ([void (lambda (_) "a raise that could not be printed")])
       (cond
@@ -43,12 +85,85 @@
          (parameterize ([current-error-port out]) ((error-display-handler) (exn-message e) e))
          (get-output-string out)]
         [else (format "raised ~e" e)])))
-  (log-rally-error "callback failed: ~a" text))
+  (define known? (or (invocation-name i) (invocation-owner i) (invocation-element i)))
+  (define whose (if known? (with-handlers ([void (lambda (_) "")]) (format "\n   in: ~a" (invocation->string i))) ""))
+  (log-rally-error "callback failed: ~a~a" text whose))
 
-(define current-invoker (make-parameter guarded-invoker))
+;; An owner's code that set it would decide about the calls of others.
+(define current-invoker (make-parameter guarded-invoker (lambda (v) (check-program 'current-invoker) v) 'current-invoker))
 
-(define (invoke-callback #:default [default (void)] proc . args)
-  ((current-invoker) (lambda () (apply proc args)) default))
+(define (invoke-callback #:default [default (void)] #:kind [kind 'callback] #:name [name #f] #:element [element #f]
+                         #:owner [owner (or (owned-owner element) (current-owner))] proc . args)
+  (invoke (lambda () (apply proc args)) default kind name owner element))
+
+;; The same without keywords, for what runs in every frame.
+(define (invoke thunk default kind name owner element)
+  (cond
+    [(and owner (owner-closed? owner)) default]
+    [else
+     (define i (invocation kind name owner element))
+     (define c (and (eq? (interface-thread) (current-thread))
+                    (call i (current-thread) innermost (or held? (if innermost (call-breaks? innermost) (break-enabled))) #f #f)))
+     (define (run) (run-as owner thunk))
+     (define (ask) ((current-invoker) (if c (lambda () (in-call c run)) run) default i))
+     (define (ask-as-program) (if (current-owner) (run-as #f ask) (ask)))
+     (if c
+         ;; one that was ended answers its default, also where the invoker lets the break out
+         (with-handlers ([(lambda (e) (and (exn:break? e) (call-ended? c))) (lambda (_) default)])
+           (ask-as-program))
+         (ask-as-program))]))
+
+;; ---- calls that can be ended -----------------------------------------------------------------------------------------
+
+;; A call on the interface thread. breaks?: whether what it calls hears breaks. ended?: whether somebody asked for its end.
+;; seen: the watchdog's, when it first saw it.
+(struct call (invocation thread outer breaks? [ended? #:mutable] [seen #:mutable]))
+(define innermost #f)     ; the interface thread's alone to set
+(define held? #f)         ; whether the loop holds breaks back
+(define (innermost-call) innermost)
+
+(define (in-call c thunk)
+  (dynamic-wind
+   (lambda () (set! innermost c))
+   (lambda () (if (call-breaks? c) (parameterize-break #t (thunk)) (thunk)))
+   (lambda ()
+     (define outer (call-outer c))
+     (set! innermost outer)
+     ;; asked for too late, the break is still to come: it is not the next call's
+     (when (call-ended? c) (with-handlers ([exn:break? void]) (parameterize-break #t (void))))
+     ;; the break for one further out landed in c
+     (when (let up ([o outer]) (and o (or (call-ended? o) (up (call-outer o))))) (break-thread (current-thread))))))
+
+(define (end-call! c)
+  ;; no other thread runs between the look and the break
+  (start-atomic)
+  (define there? (let up ([o innermost]) (and o (or (eq? o c) (up (call-outer o))))))
+  (when there?
+    (set-call-ended?! c #t)
+    (break-thread (call-thread c)))
+  (end-atomic)
+  there?)
+
+;; For the loop: thunk is a turn's work. Calls that wait for a turn inside them, as for a dialog's answer, are not at work
+;; meanwhile. hold?: whether breaks wait, but where the application's code is called.
+(define (call-in-turn hold? thunk)
+  (define waiting innermost)
+  (define was-held? held?)
+  (dynamic-wind
+   (lambda () (set! innermost #f) (set! held? (and hold? #t)))
+   (lambda () (if hold? (parameterize-break #f (thunk)) (thunk)))
+   (lambda ()
+     (let up ([o waiting]) (when o (set-call-seen! o #f) (up (call-outer o))))
+     (set! innermost waiting)
+     (set! held? was-held?))))
+
+;; In a call, body is Rally's own work, which a break must not leave half done; the application's code that it calls through the
+;; invoker or as interruptible still hears one.
+(define-syntax-rule (unbroken body ...)
+  (let ([work (lambda () body ...)])
+    (if (and (innermost-call) (break-enabled)) (parameterize-break #f (work)) (work))))
+(define (interruptible thunk)
+  (if (and innermost (call-breaks? innermost) (not (break-enabled))) (parameterize-break #t (thunk)) (thunk)))
 
 (module+ test
   (require rackunit racket/logging)
@@ -73,8 +188,85 @@
 
   (test-case "an application's invoker is the one used"
     (define calls 0)
-    (parameterize ([current-invoker (lambda (thunk default) (set! calls (add1 calls)) (thunk))])
+    (parameterize ([current-invoker (lambda (thunk default i) (set! calls (add1 calls)) (thunk))])
       (check-equal? (invoke-callback string-append "a" "b") "ab"))
     (check-equal? calls 1)
     (parameterize ([current-invoker direct-invoker])
-      (check-exn #rx"boom" (lambda () (invoke-callback (lambda () (error "boom"))))))))
+      (check-exn #rx"boom" (lambda () (invoke-callback (lambda () (error "boom")))))))
+
+  (test-case "the invoker is told whose code it calls, and runs as the program's itself"
+    (define o (make-owner 'notes))
+    (define told '())
+    (define (telling thunk default i)
+      (set! told (cons (list (invocation-kind i) (invocation-name i) (invocation-owner i) (current-owner)) told))
+      (thunk))
+    (parameterize ([current-invoker telling])
+      (invoke-callback #:name 'on-change void)
+      (check-eq? (invoke-callback #:owner o #:kind 'timer current-owner) o)
+      (call-as-owner o (lambda () (invoke-callback void) (check-false (invoke-callback #:owner #f current-owner)))))
+    (check-equal? (reverse told) (list (list 'callback 'on-change #f #f) (list 'timer #f o #f) (list 'callback #f o #f) (list 'callback #f #f #f)))
+    (check-exn #rx"owner's code cannot" (lambda () (call-as-owner o (lambda () (current-invoker direct-invoker))))))
+
+  (test-case "nothing of a closed owner's is called"
+    (define o (make-owner 'notes))
+    (close-owner! o)
+    (check-equal? (invoke-callback #:owner o #:default 'd (lambda () 'v)) 'd))
+
+  ;; ---- ending a call ----
+  ;; Runs body on an interface thread of its own, in a turn; helper is given a thunk that waits until a call is in progress.
+  (define (on-loop body)
+    (define result (make-channel))
+    (thread (lambda () (claim-interface-thread!) (channel-put result (call-in-turn #t body))))
+    (channel-get result))
+  (define (end-when-in! name)
+    (thread (lambda ()
+              (let look ()
+                (define c (innermost-call))
+                (if (and c (eq? (invocation-name (call-invocation c)) name)) (end-call! c) (begin (sleep 0.001) (look)))))))
+  (define (forever) (let loop () (loop)))
+  (define-syntax-rule (quiet body ...) (cdr (cons (logged (lambda () body ...)) (void))))
+
+  (test-case "a call that does not return is ended with its default, whatever the invoker does with the break"
+    (for ([invoker (list guarded-invoker direct-invoker (lambda (thunk default i) (with-handlers ([exn:fail? (lambda (_) 'other)]) (thunk))))])
+      (define answers
+        (parameterize ([current-invoker invoker])
+          (on-loop (lambda ()
+                     (end-when-in! 'stuck)
+                     (list (invoke-callback #:name 'stuck #:default 'ended forever)
+                           (break-enabled)
+                           (invoke-callback #:default 'd (lambda () (sleep 0.01) 'next)))))))
+      (check-equal? answers '(ended #f next))))
+
+  (test-case "ending a call ends it through the calls inside it"
+    (define answers
+      (on-loop (lambda ()
+                 (define t (thread (lambda ()
+                                     (let look ()
+                                       (define c (innermost-call))
+                                       (if (and c (call-outer c)) (end-call! (call-outer c)) (begin (sleep 0.001) (look)))))))
+                 (define inner #f)
+                 (list (invoke-callback #:default 'outer-ended
+                                        (lambda () (let loop () (set! inner (invoke-callback #:default 'inner-ended (lambda () (sleep 0.005) 'ran))) (loop))))
+                       (invoke-callback (lambda () 'next))))))
+    (check-equal? answers '(outer-ended next)))
+
+  (test-case "a break waits while Rally's own work goes on, and one for a call that is over does not reach the next"
+    (define steps '())
+    (define answers
+      (on-loop (lambda ()
+                 (define (work) (unbroken (set! steps (cons 'begun steps)) (end-call! (innermost-call)) (sleep 0.01) (set! steps (cons 'whole steps))))
+                 (list (invoke-callback #:default 'ended (lambda () (work) (sleep 0.01) (set! steps (cons 'after steps)) 'returned))
+                       ;; asked for as it returns, with breaks off till the end
+                       (invoke-callback #:default 'ended (lambda () (parameterize-break #f (end-call! (innermost-call)) 'returned)))
+                       (invoke-callback (lambda () (sleep 0.01) 'next))))))
+    (check-equal? steps '(whole begun))
+    (check-equal? (car answers) 'ended)
+    (check-not-false (memq (cadr answers) '(ended returned)))
+    (check-equal? (caddr answers) 'next))
+
+  (test-case "a call that waits for a turn inside it cannot be ended meanwhile"
+    (check-equal? (on-loop (lambda ()
+                             (invoke-callback (lambda ()
+                                                (define c (innermost-call))
+                                                (call-in-turn #t (lambda () (list (end-call! c) (innermost-call))))))))
+                  '(#f #f))))

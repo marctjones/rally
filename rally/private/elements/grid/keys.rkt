@@ -75,7 +75,7 @@
     [(and (eq? k 'enter) (not cmd?) (not (mod? e 'control)) (not (mod? e 'meta))) (grid-view-begin-edit! el) #t]
     [(and (memq k '(delete backspace)) (not cmd?))
      (define f (property el 'on-clear))
-     (when (and f (property el 'on-edit) (element-enabled? el) (not (new-row? el (grid-selection-row s)))) (perform f (selected-range el s)))
+     (when (and f (property el 'on-edit) (element-enabled? el) (not (new-row? el (grid-selection-row s)))) (perform #:element el f (selected-range el s)))
      (and f #t)]
     [(plain-char? e k)
      (and (grid-view-begin-edit! el (string k)) #t)]

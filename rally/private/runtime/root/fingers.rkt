@@ -68,7 +68,7 @@
   (define from (contact-event c))
   (define way (if (> (abs (- x (event-x from))) (abs (- y (event-y from)))) 'x 'y))
   (define target (still-in r (contact-element c)))
-  (define (pans a) (if (element-enabled? a) ((element-type-pans (element-type a)) a) '()))
+  (define (pans a) (if (element-enabled? a) (call-hook a event pans element-type-pans '() #:check list?) '()))
   (define panner (and target (findf (lambda (a) (memq way (pans a))) (cons target (element-ancestors target)))))
   (cond
     [(and panner (not (root-pan r)))

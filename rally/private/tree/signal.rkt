@@ -38,7 +38,7 @@
 ;; Threads: the signal graph belongs to the interface thread, once there is one: signal-set! raises on any
 ;; other (base/interface-thread.rkt). Another thread uses signal-post!; the
 ;; host runs what was posted (run-posted-signals!) as one transaction at its loop's next turn.
-(require racket/contract/base racket/list "invoker.rkt" "../base/interface-thread.rkt")
+(require racket/contract/base racket/list "owner.rkt" "invoker.rkt" "../base/interface-thread.rkt")
 (define same/c (-> any/c any/c any/c))
 (provide
  with-transaction
@@ -76,11 +76,11 @@
 ;; reads: the signals the thunk read last time and the version each had, in the order it read them,
 ;; or #f before the first run. They are held strongly, so a chain of computed signals lives as long
 ;; as its end does. stale?: something it depends on may have changed. failure: #f, or a box of what
-;; the thunk raised, which each reader gets.
-(struct derived sig (thunk [reads #:mutable] [stale? #:mutable] [failure #:mutable] [running? #:mutable]))
+;; the thunk raised, which each reader gets. owner: whose code the thunk is (owner.rkt).
+(struct derived sig (thunk owner [reads #:mutable] [stale? #:mutable] [failure #:mutable] [running? #:mutable]))
 ;; seen: the version it was last told, so a change is told once however notifications nest. holds?: whether it holds
-;; the signal it observes.
-(struct observer (proc id holds? [seen #:mutable] [on? #:mutable]))
+;; the signal it observes. owner: whose code proc is.
+(struct observer (proc owner id holds? [seen #:mutable] [on? #:mutable]))
 
 (define next-id 0)
 (define (fresh-id!) (set! next-id (add1 next-id)) next-id)
@@ -89,7 +89,7 @@
 (define (writable-signal? v) (and (sig? v) (not (derived? v))))
 (define (signal v #:name [name #f] #:equal? [same? equal?]) (sig v 0 #f #f 0 name same? (fresh-id!)))
 (define (computed thunk #:name [name #f] #:equal? [same? equal?])
-  (derived (void) 0 #f #f 0 name same? (fresh-id!) thunk #f #t #f #f))
+  (derived (void) 0 #f #f 0 name same? (fresh-id!) thunk (current-owner) #f #t #f #f))
 (define (signal-map f #:equal? [same? equal?] . ss)
   (computed (lambda () (apply f (map signal-ref ss))) #:equal? same?))
 
@@ -143,8 +143,9 @@
      (lambda () (set-derived-running?! s #t) (set-derived-stale?! s #f))
      (lambda ()
        (begin0
-         (with-handlers ([(lambda (e) (not (exn:break? e))) (lambda (e) (values (void) (box e)))])
-           (values (parameterize ([reading t]) ((derived-thunk s))) #f))
+         ;; in a call that can be ended (invoker.rkt) a break ends the thunk alone, and is what a reader gets
+         (with-handlers ([(lambda (e) (or (not (exn:break? e)) (innermost-call))) (lambda (e) (values (void) (box e)))])
+           (values (parameterize ([reading t]) (interruptible (lambda () (run-as (derived-owner s) (derived-thunk s))))) #f))
          (set! done? #t)))
      ;; a break or a jump out leaves it to be computed again
      (lambda () (set-derived-running?! s #f) (unless done? (set-derived-stale?! s #t)))))
@@ -197,11 +198,12 @@
 (define (signal-set! s v)
   (check-interface-thread 'signal-set!)
   (unless ((sig-same? s) (sig-value s) v)
-    (set-sig-value! s v)
-    (bump! s)
-    (define p (pending))
-    (cond [p (mark! s p)]
-          [else (let ([p (make-hasheq)]) (mark! s p) (settle! p))]))
+    (unbroken
+     (set-sig-value! s v)
+     (bump! s)
+     (define p (pending))
+     (cond [p (mark! s p)]
+           [else (let ([p (make-hasheq)]) (mark! s p) (settle! p))])))
   v)
 (define (signal-update! s f) (signal-set! s (f (sig-value s))))
 
@@ -232,8 +234,8 @@
         ;; an observer's own reads are no dependency of a computed signal that set s
         (parameterize ([reading #f])
           (if failure
-              (invoke-callback raise (unbox failure))
-              (invoke-callback (observer-proc o) (sig-value s)))))
+              (invoke (lambda () (raise (unbox failure))) (void) 'observer #f (derived-owner s) #f)
+              (let ([v (sig-value s)]) (invoke (lambda () ((observer-proc o) v)) (void) 'observer #f (observer-owner o) #f)))))
       (when (eq? answer signal-drop) (stop! s o)))))
 
 (define (call-with-transaction thunk)
@@ -243,9 +245,9 @@
      (define p (make-hasheq))
      ;; a body that raises has still changed what it set before that: the observers hear of it
      (begin0
-       (with-handlers ([void (lambda (e) (settle! p) (raise e #t))])
+       (with-handlers ([void (lambda (e) (unbroken (settle! p)) (raise e #t))])
          (parameterize ([pending p]) (thunk)))
-       (settle! p))]))
+       (unbroken (settle! p)))]))
 (define-syntax-rule (with-transaction body ...) (call-with-transaction (lambda () body ...)))
 
 ;; ---- observing --------------------------------------------------------------------------------------
@@ -262,7 +264,7 @@
 (define (observe! s proc holds?)
   (refresh! s)
   (unless (sig-observers s) (set-sig-observers! s (make-hasheq)))
-  (define o (observer proc (fresh-id!) holds? (sig-version s) #t))
+  (define o (observer proc (current-owner) (fresh-id!) holds? (sig-version s) #t))
   (hash-set! (sig-observers s) o #t)
   (when holds? (hold! s))
   (lambda () (stop! s o)))
@@ -383,7 +385,7 @@
     (define s (signal 0))
     (signal-observe! s (lambda (_) (error "the first observer fails")))
     (signal-observe! s (lambda (v) (set! told (cons v told))))
-    (parameterize ([current-invoker (lambda (thunk default) (with-handlers ([void (lambda (_) default)]) (thunk)))])
+    (parameterize ([current-invoker (lambda (thunk default i) (with-handlers ([void (lambda (_) default)]) (thunk)))])
       (signal-set! s 1))
     (check-equal? told '(1)))
 

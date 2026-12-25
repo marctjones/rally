@@ -19,8 +19,8 @@
        (define b (element-absolute-bounds a))
        (define-values (x y) (values (- (car at) (rect-x b)) (- (cdr at) (rect-y b))))
        (define own (property a 'cursor))
-       (or (if (procedure? own) (perform own x y) own)
-           ((element-type-cursor (element-type a)) a x y)))
+       (or (if (procedure? own) (perform #:default #f #:element a #:kind 'event #:name 'cursor own x y) own)
+           (call-hook a event cursor element-type-cursor #f x y)))
      (or (for/or ([a (in-list (cons el (element-ancestors el)))]) (of a)) 'default)]
     [else 'default]))
 (define (root-pointer! r type x y #:button [button 'left] #:clicks [clicks 1] #:mods [mods '()]
@@ -30,7 +30,7 @@
                 (make-wheel-event #:x x #:y y #:dx dx #:dy dy #:mods mods #:phase phase)
                 (make-pointer-event type #:x x #:y y #:button button #:clicks clicks #:mods mods
                                     #:device device #:id id #:pressure pressure)))
-  (define watched? (let ([w (root-watcher r)]) (and w (perform #:default #f (window-watcher-on-pointer w) type x y))))
+  (define watched? (let ([w (root-watcher r)]) (and w (perform #:default #f #:owner #f (window-watcher-on-pointer w) type x y))))
   (unless watched? (pointer-in! r type x y button mods e))
   (void))
 (define (pointer-in! r type x y button mods e)

@@ -20,7 +20,7 @@
 ;; not fit), and grid (pixel, auto and fractional tracks; children name
 ;; their cell with the attached grid-row, grid-column, row-span and column-span). Start and end, not
 ;; left and right: a horizontal stack runs right to left under direction 'rtl.
-(require racket/contract/base racket/list racket/math "../base/geom.rkt" "../tree/property.rkt" "../tree/element.rkt")
+(require racket/contract/base racket/list racket/math "../base/geom.rkt" "../tree/property.rkt" "../tree/element.rkt" (only-in "../tree/invoker.rkt" unbroken))
 (provide row column stack stack-type wrap-row wrap-row-type grid grid-type auto
          (contract-out
           [layout-child! (-> element? constraints? size?)]
@@ -63,29 +63,49 @@
     [(not (element-visible? el)) (set-element-size! el (size 0 0)) (set-element-boundary?! el #f) (size 0 0)]
     [(and (not (flag? el 'measure)) (equal? (element-last-c el) c)) (element-size el)]
     [else
-     (define c* (own-constraints el c))
-     ;; a relayout boundary (design §6): its size cannot follow its content. An element its parent
-     ;; first measured under loose constraints and then held tight (a grid's auto row) is none: the
-     ;; tight size came from its content. 'measured says so until the parent's next layout
-     (define tight? (or (element-type-relayout-boundary? (element-type el)) (constraints-tight? c*)))
-     (set-element-boundary?! el (cond [(not tight?) 'measured]
-                                      [(eq? (element-boundary? el) 'measured) 'measured]
-                                      [else #t]))
-     (for ([k (in-list (element-children el))])
-       (when (eq? (element-boundary? k) 'measured) (set-element-boundary?! k #f)))
-     (set! layouts (add1 layouts))
-     (define s (constraints-clamp c* ((element-type-layout (element-type el)) el c*)))
-     ;; its painter may draw what its layout decided (a scroll bar's thumb): it runs again when the
-     ;; element is next painted; only a new size is damage. One that is repainted where it differs is
-     ;; compared now, since the list it keeps must stay what is on screen
-     (if (and (equal? s (element-size el)) (not (element-type-damage-differences? (element-type el))))
-         (mark-repaint! el)
-         (invalidate! el '(paint)))
-     (set-element-size! el s)
-     (note-overflow! el s)
-     (set-element-last-c! el c)
-     (clear-flag! el 'measure) (clear-flag! el 'arrange)
-     s]))
+     (unbroken
+      (define c* (own-constraints el c))
+      ;; a relayout boundary (design §6): its size cannot follow its content. An element its parent
+      ;; first measured under loose constraints and then held tight (a grid's auto row) is none: the
+      ;; tight size came from its content. 'measured says so until the parent's next layout
+      (define tight? (or (element-type-relayout-boundary? (element-type el)) (constraints-tight? c*)))
+      (set-element-boundary?! el (cond [(not tight?) 'measured]
+                                       [(eq? (element-boundary? el) 'measured) 'measured]
+                                       [else #t]))
+      (for ([k (in-list (element-children el))])
+        (when (eq? (element-boundary? k) 'measured) (set-element-boundary?! k #f)))
+      (set! layouts (add1 layouts))
+      (define s (constraints-clamp c* (own-size el c*)))
+      ;; its painter may draw what its layout decided (a scroll bar's thumb): it runs again when the
+      ;; element is next painted; only a new size is damage. One that is repainted where it differs is
+      ;; compared now, since the list it keeps must stay what is on screen
+      (if (and (equal? s (element-size el)) (not (element-type-damage-differences? (element-type el))))
+          (mark-repaint! el)
+          (invalidate! el '(paint)))
+      (set-element-size! el s)
+      (note-overflow! el s)
+      (set-element-last-c! el c)
+      (clear-flag! el 'measure) (clear-flag! el 'arrange)
+      s)]))
+
+;; What el's own layout makes of c. One that fails leaves el and its children as they were: each has the constraints and
+;; the place that it had last, and el its size.
+(define (own-size el c)
+  (define before
+    (if (element-guarded? el)
+        (for/list ([k (in-list (element-children el))]) (vector k (element-last-c k) (element-bounds k)))
+        '()))
+  (call-hook el layout layout element-type-layout (begin (put-back! el before) (element-size el)) #:check size? c))
+(define (put-back! el before)
+  (for ([was (in-list before)])
+    (define-values (k last-c b) (vector->values was))
+    (when (and last-c (eq? (element-parent k) el))
+      (layout-child! k last-c)
+      (unless (equal? b (element-bounds k))
+        (damage! k)
+        (set-element-bounds! k b)
+        (damage! k)
+        (invalidate! k '(accessibility))))))
 
 ;; The elements that have children past their edge, with those children: a frame looks for these, since what an element that
 ;; does not clip shows is otherwise reckoned from its bounds (root.rkt). A type that always cuts its children off has none.
@@ -99,8 +119,8 @@
         (for/list ([k (in-list (element-children el))] #:when (past-edge? (element-bounds k) s)) k)))
   (cond [(pair? past)
          (hash-set! overflowing el past)
-         (define owner (element-owner (element-root el)))
-         (when owner (owner 'overflowed el))]
+         (define host (element-host (element-root el)))
+         (when host ((tree-host-overflowed host) el))]
         [(hash-has-key? overflowing el) (hash-remove! overflowing el)]))
 (define (past-edge? b s)
   (and (not (rect-empty? b))
@@ -135,7 +155,7 @@
      s]))
 ;; The same for one that is not visible too, and not kept: for a panel that decides which of its children show.
 (define (natural-size el)
-  (define s ((element-type-intrinsic (element-type el)) el))
+  (define s (call-hook el layout intrinsic element-type-intrinsic (element-size el) #:check size?))
   (define w (property el 'width)) (define h (property el 'height))
   (size (max (property el 'min-width) (or w (size-w s))) (max (property el 'min-height) (or h (size-h s)))))
 
@@ -150,7 +170,7 @@
        [(not (eq? cached 'unknown)) cached]
        [else
         ;; a width that was given is the width
-        (define m (and (not (property el 'width)) ((element-type-min-content (element-type el)) el)))
+        (define m (and (not (property el 'width)) (call-hook el layout min-content element-type-min-content #f)))
         (define v (and m (min (property el 'max-width) (max (property el 'min-width) m))))
         ;; a leaf is cheap to ask again, and most are asked only once
         (when (pair? (element-children el)) (set-element-min-content! el v))

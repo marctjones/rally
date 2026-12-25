@@ -51,7 +51,7 @@
     (root-focus! (headless-root hl) todo) (headless-key! hl 'down)
     ;; what is not a view is reported, and the view stays. The report comes after the equal view, so that has been read too
     (define reports 0)
-    (parameterize ([current-invoker (lambda (thunk default) (with-handlers ([exn:fail? (lambda (e) (set! reports (add1 reports)) default)]) (thunk)))])
+    (parameterize ([current-invoker (lambda (thunk default _i) (with-handlers ([exn:fail? (lambda (e) (set! reports (add1 reports)) default)]) (thunk)))])
       (place-channel-put p 'garbage)
       (frames-until! hl (lambda () (positive? reports))))
     (headless-frame! hl)
@@ -65,7 +65,7 @@
   (define v (place-view ours))
   (define reports 0)
   (define (put-all! . ds) (for ([d (in-list ds)]) (place-channel-put theirs d)))
-  (parameterize ([current-invoker (lambda (thunk default) (with-handlers ([exn:fail? (lambda (e) (set! reports (add1 reports)) default)]) (thunk)))])
+  (parameterize ([current-invoker (lambda (thunk default _i) (with-handlers ([exn:fail? (lambda (e) (set! reports (add1 reports)) default)]) (thunk)))])
     (put-all! (text/data "one") 'garbage (text/data "two"))
     (define hl (make-headless (column v) #:theme light-theme))
     (define (shows? s) (lambda () (pair? (find-all hl #:name s))))

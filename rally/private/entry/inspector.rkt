@@ -14,7 +14,8 @@
 (require racket/contract/base racket/list racket/string (only-in racket/format ~r)
          "../tree/element.rkt" "../runtime/inspection.rkt" "../base/geom.rkt" "../drawing/gfx.rkt" "../mechanisms/input.rkt" "../mechanisms/item-source.rkt" "../tree/keys.rkt" "../mechanisms/layout.rkt"
          (only-in "../runtime/reload.rkt" element-sources) "../runtime/root.rkt" "../tree/signal.rkt" "../base/words.rkt" "../controls/simple.rkt" "../controls/tabs.rkt" "../controls/tree.rkt"
-         "../elements/button.rkt" "../elements/list-view.rkt" "../elements/split-pane.rkt" "../elements/text.rkt" "../windows/window.rkt")
+         "../elements/button.rkt" "../elements/list-view.rkt" "../elements/split-pane.rkt" "../elements/text.rkt" "../windows/window.rkt"
+         (only-in "../tree/owner.rkt" check-program))
 (provide
  (contract-out
   [open-inspector (-> (or/c window? root?) void?)]
@@ -233,6 +234,7 @@
 
 (define open-ones (make-weak-hasheq))   ; the root looked at -> a thunk that closes its inspector
 (define (open-inspector of)
+  (check-program 'open-inspector)
   (define r (if (root? of) of (window-root of)))
   (define close! (hash-ref open-ones r #f))
   (cond

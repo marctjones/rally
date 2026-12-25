@@ -22,10 +22,10 @@
 
 (define (drag-of el x y)
   (define own (property el 'drag))
-  (define d (or (and own (perform #:default #f own x y)) ((element-type-drag (element-type el)) el x y)))
+  (define d (or (and own (perform #:default #f #:element el #:name 'drag own x y)) (call-hook el event drag element-type-drag #f x y)))
   (unless (or (not d) (drag? d)) (raise-result-error 'drag "(or/c #f drag?)" d))
   d)
-(define (drop-target-of el) (or (property el 'drop) ((element-type-drop (element-type el)) el)))
+(define (drop-target-of el) (or (property el 'drop) (call-hook el event drop element-type-drop #f)))
 
 ;; The pointer did something: #t when it was a drag's.
 (define (drag-pointer! r type x y button mods e)
@@ -125,7 +125,7 @@
       [(not a) (values #f #f)]
       [else
        (define t (and (element-enabled? a) (drop-target-of a)))
-       (define action (and t (perform #:default #f (drop-target-over t) (event-in a d))))
+       (define action (and t (perform #:default #f #:element a #:name 'drop (drop-target-over t) (event-in a d))))
        (if (and action (memq action (dragging-actions d))) (values a action) (up (element-parent a)))])))
 (define (event-in el d)
   (define b (element-absolute-bounds el))
@@ -137,7 +137,7 @@
   (unless (eq? was target)
     (when was
       (remove-state! was 'drop-target)
-      (let ([t (drop-target-of was)]) (when t (perform (drop-target-on-leave t)))))
+      (let ([t (drop-target-of was)]) (when t (perform #:element was #:name 'drop (drop-target-on-leave t)))))
     (when target (add-state! target 'drop-target))))
 
 ;; It is over the window no more. One from elsewhere is forgotten.
@@ -158,7 +158,7 @@
     (define e (event-in target d))
     (define on-drop (drop-target-on-drop (drop-target-of target)))
     (root-drag-leave! r)
-    (perform on-drop e action))
+    (perform #:element target #:name 'drop on-drop e action))
   (unless target (root-drag-leave! r))
   action)
 
@@ -169,7 +169,7 @@
     (root-drag-leave! r)
     (set-root-dragging! r #f)
     (close-preview! r d)
-    (when (dragging-given d) (perform (drag-on-end (dragging-given d)) action))))
+    (when (dragging-given d) (perform #:element (dragging-source d) #:name 'drag (drag-on-end (dragging-given d)) action))))
 ;; What is being dragged in or over r now, or #f.
 (define (root-dragged r) (let ([d (root-dragging r)]) (and d (dragging-data d))))
 (define (root-drag-ended! r action) (end-drag! r action) (void))
@@ -196,7 +196,7 @@
              (let* ([b (element-damage-bounds a)] [o (element-absolute-bounds a)]
                     [dx (way x (rect-x b) (rect-w b))] [dy (way y (rect-y b) (rect-h b))])
                (or (and (not (and (zero? dx) (zero? dy))) (element-enabled? a)
-                        ((element-type-on-event (element-type a)) a (make-wheel-event #:x (- x (rect-x o)) #:y (- y (rect-y o)) #:dx dx #:dy dy #:time now)))
+                        (call-hook a event on-event element-type-on-event #f (make-wheel-event #:x (- x (rect-x o)) #:y (- y (rect-y o)) #:dx dx #:dy dy #:time now)))
                    (up (element-parent a)))))))
     ;; what is under it may be something else now
     (when scrolled?

@@ -39,7 +39,7 @@
 
 (define (paint-watcher! r g)
   (define w (root-watcher r))
-  (when w (perform (window-watcher-paint w) g)))
+  (when w (perform #:owner #f (window-watcher-paint w) g)))
 (define (start-work! r)
   (when (root-watcher r) (set-root-work! r (list (current-inexact-milliseconds) (layouts-run) records '()))))
 (define (end-work! r)
@@ -47,7 +47,7 @@
   (define began (root-work r))
   (set-root-work! r #f)
   (when (and w began)
-    (perform (window-watcher-on-frame w)
+    (perform #:owner #f (window-watcher-on-frame w)
              (frame-work (- (current-inexact-milliseconds) (car began)) (- (layouts-run) (cadr began)) (- records (caddr began)) (cadddr began)))))
 
 ;; Lays what draw! draws, on a surface that measures as frame does, on frame, in one call to its backend, once `clear` is
@@ -119,13 +119,19 @@
 (define records 0)   ; how many times an element's painters have run
 (define (record-element el g)
   (set! records (add1 records))
-  (define b (element-bounds el)) (define type (element-type el))
-  (define (record . painters)
-    (define recorder (recording-gfx g))
-    (for ([paint (in-list painters)] #:when paint) (paint el recorder (rect-w b) (rect-h b)))
-    (recorded recorder))
-  (define over (element-type-paint-over type))
-  (painted #f (record (property el 'backdrop) (element-type-paint type)) (if over (record over) '())))
+  (define b (element-bounds el))
+  (define-values (w h) (values (rect-w b) (rect-h b)))
+  (define backdrop (property el 'backdrop))
+  (define under (recording-gfx g))
+  (define over (and (element-type-paint-over (element-type el)) (recording-gfx g)))
+  (define whole?
+    (and (not (hook-failed? (if backdrop (perform #:default hook-failed #:element el #:kind 'paint #:name 'backdrop backdrop el under w h) (void))))
+         (not (hook-failed? (call-hook el paint paint element-type-paint hook-failed under w h)))
+         (not (and over (hook-failed? (call-hook el paint paint-over element-type-paint-over hook-failed over w h))))))
+  ;; one that failed is drawn as it was last
+  (cond [whole? (painted #f (recorded under) (if over (recorded over) '()))]
+        [(element-painted el) => (lambda (was) (struct-copy painted was [stamp #f]))]
+        [else (painted #f '() '())]))
 
 ;; Display lists (design §6 "Drawing", rally #134; internal): an element's painter runs into a recording
 ;; surface, and what it drew is kept on the element and replayed for as long as the element is clean,

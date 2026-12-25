@@ -11,7 +11,7 @@
 ;; measured on the page shown, by the input its exercise gives, so it is what the window takes.
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/main.rkt" action action-id action? button checkbox choice column dark-theme high-contrast-theme light-theme list-source list-view make-system-look reloadable root-focused root? row signal signal-map signal-peek signal-set! signal-update! signal-view signal-view-child system-look? system-theme tab tabs text theme? with-transaction) (only-in "../rally/test.rkt" dark-theme headless-frame! headless-root high-contrast-theme light-theme root-close! root-focus! root-focused root-set-theme! root? system-theme) "../rally/element.rkt" "../rally/private/mechanisms/menu-bar.rkt"
-         "gallery/page.rkt" "gallery/data.rkt" "gallery/documents.rkt" "gallery/forms.rkt" "gallery/live.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/kit.rkt" "gallery/kit-bars.rkt" "gallery/kit-pages.rkt" "gallery/kit-lists.rkt" "gallery/kit-pickers.rkt" "gallery/kit-numbers.rkt" "gallery/kit-waiting.rkt" "gallery/kit-console.rkt" "gallery/kit-history.rkt" "gallery/looks.rkt" "gallery/menus.rkt" "gallery/motion.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/text-overlay.rkt" "gallery/paragraphs.rkt" "gallery/rich-text.rkt" "gallery/cells.rkt" "gallery/undo.rkt" "gallery/dragging.rkt" "gallery/described.rkt")
+         "gallery/page.rkt" "gallery/data.rkt" "gallery/documents.rkt" "gallery/forms.rkt" "gallery/live.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/kit.rkt" "gallery/kit-bars.rkt" "gallery/kit-pages.rkt" "gallery/kit-lists.rkt" "gallery/kit-pickers.rkt" "gallery/kit-numbers.rkt" "gallery/kit-waiting.rkt" "gallery/kit-console.rkt" "gallery/kit-history.rkt" "gallery/looks.rkt" "gallery/menus.rkt" "gallery/motion.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/text-overlay.rkt" "gallery/paragraphs.rkt" "gallery/rich-text.rkt" "gallery/cells.rkt" "gallery/undo.rkt" "gallery/dragging.rkt" "gallery/described.rkt" "gallery/add-ons.rkt")
 (provide
  (contract-out
   [gallery-pages (listof page?)]
@@ -31,7 +31,7 @@
   [gallery-status (-> gallery? string?)]
   [report (->* ((listof page?)) (output-port?) boolean?)]))
 
-(define gallery-pages (append data-pages form-pages value-pages part-pages kit-pages kit-bar-pages kit-pages-pages kit-list-pages kit-picker-pages kit-number-pages kit-waiting-pages kit-console-pages kit-history-pages menu-pages panel-pages document-pages text-pages text-overlay-pages paragraph-pages rich-text-pages cell-pages undo-pages drag-pages look-pages motion-pages described-pages live-pages))
+(define gallery-pages (append data-pages form-pages value-pages part-pages kit-pages kit-bar-pages kit-pages-pages kit-list-pages kit-picker-pages kit-number-pages kit-waiting-pages kit-console-pages kit-history-pages menu-pages panel-pages document-pages text-pages text-overlay-pages paragraph-pages rich-text-pages cell-pages undo-pages drag-pages look-pages motion-pages described-pages add-on-pages live-pages))
 
 ;; What the pages list as missing, each issue once. rally-tools/gallery-gaps.rkt compares it with the issues.
 (define (all-gaps pages) (remove-duplicates (append-map page-gaps pages) #:key gap-issue))
@@ -268,7 +268,7 @@
   ok?)
 
 (module+ main
-  (require racket/cmdline "../rally/private/windows/window.rkt")
+  (require racket/cmdline "../rally/private/windows/window.rkt" (only-in "../rally/element.rkt" current-invoker))
   (define report? #f)
   (command-line #:program "gallery" #:once-each ["--report" "Write every check and speed as text, off screen" (set! report? #t)])
   (cond
@@ -281,5 +281,6 @@
                               #:follow-appearance (lambda (look) (gallery-theme g look))))
        (gallery-attach! g (window-root w) #:frame! (lambda () (window-run-frame! w)) #:soon call-soon #:appearance system-appearance)
        (set-menu-bar! (gallery-menu-bar g)))
-     (void (call-now open))
+     ;; the window's callbacks run with the settings it is opened with, so this invoker hears of the add-ons on that page
+     (void (parameterize ([current-invoker add-on-invoker]) (call-now open)))
      (wait-for-windows)]))

@@ -62,7 +62,7 @@
 
 (define (effect-goal el)
   (define given (property el 'shadow)) (define opacity (property el 'opacity))
-  (define overflow ((element-type-overflow (element-type el)) el))
+  (define overflow (call-hook el paint overflow element-type-overflow 0 #:check real?))
   (define filters
     (let* ([given (property el 'effects)] [v (and given (theme-value (element-theme el) given))])
       (if (and (pair? v) (andmap filter-value? v)) v '())))

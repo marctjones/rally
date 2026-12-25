@@ -230,9 +230,8 @@
     text-style-slant text-style-strike text-style-underline text-style-weight text-style?))
   ("rally/private/drawing/theme.rkt"
    ((rally rally/element settled)
-    call-with-theme current-theme default-axes default-metrics default-text-styles default-theme make-theme set-theme-source! theme-axes theme-axis
-    theme-bold-font theme-color theme-colors theme-font theme-metric theme-metrics theme-refine theme-set-control theme-text-style theme-type theme/c
-    theme?)
+    call-with-theme current-theme default-axes default-metrics default-text-styles default-theme make-theme theme-axes theme-axis theme-bold-font
+    theme-color theme-colors theme-font theme-metric theme-metrics theme-refine theme-set-control theme-text-style theme-type theme/c theme?)
    ((rally/element settled)
     has-theme-source? theme-control-rules theme-style-names theme-value)
    ((rally rally/element may-change)
@@ -275,6 +274,11 @@
   ("rally/private/elements/menu-strip.rkt"
    ((rally may-change)
     menu-strip-style-names))
+  ("rally/private/elements/owned-view.rkt"   ; a view that other code makes (#411): new
+   ((rally may-change)
+    owned-view owned-view-made? owned-view?)
+   ((rally rally/element may-change)
+    owned-view-type))
   ("rally/private/elements/popup.rkt"
    ((rally may-change)
     popup popup-content popup-shown? popup?)
@@ -341,6 +345,21 @@
   ("rally/private/entry/inspector.rkt"
    ((rally may-change)
     current-source-opener open-inspector))
+  ("rally/private/entry/reach.rkt"   ; what leads out of an element, and stops at the edge of a view from other code (#411)
+   ((rally rally/element rally/test settled)
+    root-focused)
+   ((rally rally/element settled)
+    set-theme-source!)
+   ((rally/element settled)
+    element-ancestors element-parent element-root)
+   ((rally/element rally/test settled)
+    fire! focus-order root-add-frame-hook! root-add-key-hook! root-caret-rect root-close! root-close-overlay! root-cursor root-dismiss-overlay!
+    root-dismiss-overlays! root-drag-ended! root-drag-leave! root-drag-over! root-drag-preview root-dragged root-drop! root-edits root-element
+    root-focus! root-frame! root-hit root-hovered root-key! root-modal root-natural-size root-needs-frame? root-next-deadline root-open-overlay!
+    root-overlays root-paint! root-paint-element! root-paint-popup! root-perform! root-pointer! root-popup-damage root-remove-frame-hook!
+    root-remove-key-hook! root-resize! root-set-popup-host! root-set-theme! root-text-input! root-theme-changed! root-tick! root-tooltip)
+   ((rally/element rally/test may-change)
+    root-gesture!))
   ("rally/private/entry/test-kit.rkt"
    ((rally/test settled)
     act! check-semantics-snapshot click! drag! drop! find find-all handle-element handle-node handle? press! semantics-snapshot target? test-theme
@@ -356,7 +375,7 @@
     headless-right-click! headless-root headless-tick! headless-up! headless?))
   ("rally/private/host/native/watchdog.rkt"   ; a report of a stuck interface thread (#368): new
    ((rally may-change)
-    current-watchdog-limit))
+    current-watchdog-action current-watchdog-limit end-stalled-call! report-stall stall-invocation stall-ms stall-overdue? stall-thread stall?))
   ("rally/private/mechanisms/accessibility.rkt"
    ((rally/element rally/test settled)
     accessibility-element accessibility-focus-id accessibility-node accessibility-node-action-names accessibility-node-actions
@@ -474,17 +493,10 @@
     reloaded-types reloaded-views reloaded? view-state))
   ("rally/private/runtime/root.rkt"
    ((rally rally/element rally/test settled)
-    element-root-of root-focused root?)
+    element-root-of root?)
    ((rally/element rally/test settled)
-    element-after-layout! element-animate! element-frame-time element-keep-keys! element-theme element-wake! fire! focus-order
-    overlay-kind/c popup-host popup-host-close! popup-host-place! popup-host-room popup-host? root-accessibility-changed! root-add-frame-hook!
-    root-add-key-hook! root-caret-rect root-close! root-close-overlay! root-cursor root-dismiss-overlay! root-dismiss-overlays! root-drag-ended!
-    root-drag-leave! root-drag-over! root-drag-preview root-dragged root-drop! root-edits root-element root-focus! root-frame! root-height root-hit
-    root-hovered root-key! root-modal root-natural-size root-needs-frame? root-next-deadline root-open-overlay! root-overlays root-paint!
-    root-paint-element! root-paint-popup! root-perform! root-pointer! root-popup-damage root-remove-frame-hook! root-remove-key-hook! root-resize!
-    root-scale root-set-popup-host! root-set-theme! root-text-input! root-theme-changed! root-tick! root-tooltip root-width tooltip-delay)
-   ((rally/element rally/test may-change)
-    root-gesture!))
+    element-after-layout! element-animate! element-frame-time element-keep-keys! element-theme element-wake! overlay-kind/c popup-host
+    popup-host-close! popup-host-place! popup-host-room popup-host? root-accessibility-changed! root-height root-scale root-width tooltip-delay))
   ("rally/private/theme/default.rkt"
    ((rally rally/test settled)
     dark-theme default-control-themes fluent-theme high-contrast-theme light-theme motion-durations semantic-roles system-theme type-sizes)
@@ -517,11 +529,13 @@
     append-child! element-children element? inputs insert-child! invalidate! property remove-child! set-children! set-property! while-attached!)
    ((rally/element settled)
     add-state! claim-press! clear-property! constructor-own-properties constructor-properties constructor? define-element define-properties
-    element-absolute-bounds element-ancestors element-binding element-bounds element-data element-descendants element-enabled? element-focusable?
-    element-id element-inputs element-key element-owner element-parent element-root element-size element-type element-type-has-rows?
-    element-type-has-semantics? element-type-name element-type-properties element-type? element-visible? focus-in focus-in-element focus-in?
-    has-state? inputs->element inputs-arguments inputs-children inputs-key inputs-type inputs? properties property-source remove-state! run-callback!
-    same-inputs? set-state! set-uncontrolled! takes/c update-element!))
+    element-absolute-bounds element-binding element-bounds element-data element-descendants element-enabled? element-focusable? element-id
+    element-inputs element-key element-size element-type element-type-has-rows? element-type-has-semantics? element-type-name
+    element-type-properties element-type? element-visible? focus-in focus-in-element focus-in? has-state? inputs->element inputs-arguments
+    inputs-children inputs-key inputs-type inputs? properties property-source remove-state! run-callback! same-inputs? set-state!
+    set-uncontrolled! takes/c update-element!)
+   ((rally/element may-change)
+    element-owner))
   ("rally/private/tree/global-keys.rkt"   ; shortcuts that reach the program from others (#361): new
    ((rally may-change)
     remove-global-key! set-global-key!)
@@ -529,12 +543,17 @@
     headless-global-key!))
   ("rally/private/tree/invoker.rkt"
    ((rally/element rally/test settled)
-    current-invoker direct-invoker guarded-invoker invoke-callback invoker/c))
+    current-invoker direct-invoker guarded-invoker invoke-callback invoker/c)
+   ((rally rally/element rally/test may-change)   ; whose code the invoker calls (#461): new
+    invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation?))
   ("rally/private/tree/keys.rkt"
    ((rally settled)
     current-key-os default-text-keymap key-spec/c)
    ((rally/element settled)
     key-chord key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign?))
+  ("rally/private/tree/owner.rkt"   ; whose code runs (#461, #411): new
+   ((rally rally/element may-change)
+    call-as-owner close-owner! current-owner make-owner owner-closed? owner-custodian owner-limit owner-name owner?))
   ("rally/private/tree/semantics.rkt"
    ((rally/element rally/test settled)
     live/c normalize-actions read-text semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name

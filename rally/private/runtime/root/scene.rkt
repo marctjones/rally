@@ -109,7 +109,7 @@
 ;; coordinates of its parent.
 (define (outline-of el)
   (define b (element-bounds el))
-  ((element-type-outline (element-type el)) el (rect-w b) (rect-h b)))
+  (call-hook el paint outline element-type-outline (rect 0 0 (rect-w b) (rect-h b)) #:check rect? (rect-w b) (rect-h b)))
 (define (drawn r el) (grown (element-bounds el) (effect-overflow (effect-of r el))))
 (define (effect-cover r el) (if (spills? (effect-of r el)) (own-cover r el) nothing))
 (define (own-cover r el)
@@ -147,7 +147,9 @@
        (define view (and (element-clips? p) (element-clip-rect p)))
        (define clip (if (and boundary view) (rect-intersect boundary view) (or boundary view)))
        (define (up q) (rect-translate q (rect-x pb) (rect-y pb)))
-       (climb p (up b) (up (if clip (cut-past ink b clip) ink)) (if clip p clipper))])))
+       ;; what a type of a program's draws ends at the edge of the view that an owner has; Rally's own, as a focus ring, does not
+       (define cut (if (and (element-edge? p) (element-type-outside? (element-type el))) (lambda (ink b clip) (rect-intersect ink clip)) cut-past))
+       (climb p (up b) (up (if clip (cut ink b clip) ink)) (if clip p clipper))])))
 ;; ink cut by clip, but only on the sides where b goes past it.
 (define (cut-past ink b clip)
   (cond

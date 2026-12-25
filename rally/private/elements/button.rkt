@@ -141,7 +141,7 @@
                            #:actions (for/fold ([h (hasheq (if (property el 'toggle?) 'toggle 'press)
                                                            (lambda (arg) (fire! el (make-pointer-event 'click))))])
                                                ([(k f) (in-hash (property el 'actions))])
-                                       (hash-set h k (lambda (arg) (perform f arg))))))
+                                       (hash-set h k (lambda (arg) (perform #:element el #:name k f arg))))))
   #:merge-children? #t)
 
 ;; The constructor: strings, and signals of strings, among the content become text in the button's

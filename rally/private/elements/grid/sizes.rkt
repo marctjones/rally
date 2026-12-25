@@ -13,7 +13,7 @@
     (set-uncontrolled! el 'column-widths (hash-set (property el 'column-widths) c w*))
     (invalidate! el '(paint accessibility))
     (define f (property el 'on-column-resize))
-    (when f (perform f c w*))))
+    (when f (perform #:element el f c w*))))
 
 ;; What the program makes of it, its #:row-height gives: the grid keeps no height of a row.
 (define (set-row-height! el r h)

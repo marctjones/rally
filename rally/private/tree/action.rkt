@@ -22,11 +22,12 @@
 ;;   (save)        an action is a procedure of no arguments: applying it runs it through the invoker
 ;;                 (invoker.rkt), or does nothing while it is not enabled
 ;;   (perform f arg ...)   calls f, an action or any procedure, through the invoker exactly once:
-;;                 how Rally runs whatever was given as an #:action, a key binding or a callback
+;;                 how Rally runs whatever was given as an #:action, a key binding or a callback. #:element, #:name and #:kind
+;;                 are what the invoker is told; an action is run as whoever made it
 ;;
 ;; Two actions are equal? when their fields are, the procedure and an enabled? signal by identity:
 ;; giving an element the same action again is no change.
-(require racket/contract/base "invoker.rkt" "signal.rkt" (only-in "keys.rkt" key-spec/c) (only-in "../drawing/icon.rkt" icon-name?))
+(require racket/contract/base "owner.rkt" "invoker.rkt" "signal.rkt" (only-in "keys.rkt" key-spec/c) (only-in "../drawing/icon.rkt" icon-name?))
 (define shortcut/c key-spec/c)
 (define edit/c (or/c 'copy 'cut 'paste 'select-all 'undo 'redo))
 (define edits/c (hash/c edit/c boolean? #:immutable #t #:flat? #t))
@@ -56,10 +57,12 @@
   [edits/c flat-contract?]
   [edit/c flat-contract?]
   [shortcut/c flat-contract?]
-  [perform (->* (procedure?) (#:default any/c) #:rest list? any)]))
+  [perform (->* (procedure?) (#:default any/c #:kind invocation-kind/c #:name (or/c #f symbol?) #:element any/c #:owner (or/c #f owner?)) #:rest list? any)]))
 
-(struct action* (id title keys enabled? run checked? icon edit)
+;; owner: whose code made it (owner.rkt), which run then is, wherever the action is put
+(struct action* (id title keys enabled? run checked? icon edit owner)
   #:transparent
+  #:property prop:owned (cons (lambda (a) (action*-owner a)) (lambda (a) #f))
   #:property prop:object-name (lambda (a) (action*-id a))
   #:property prop:procedure (lambda (a) (perform a)))
 
@@ -67,13 +70,14 @@
                 #:checked? [checked? 'none] #:icon [icon #f] #:edit [edit #f])
   (unless (or run edit)
     (raise-arguments-error 'action "needs #:run, or an #:edit for the element with the focus to do" "id" id "title" title))
-  (action* id title (for/list ([k (in-list keys)]) (if (list? k) k (list k))) (and run enabled?) (or run void) checked? icon edit))
+  (action* id title (for/list ([k (in-list keys)]) (if (list? k) k (list k))) (and run enabled?) (or run void) checked? icon edit (current-owner)))
 ;; One made without #:run is not enabled; given one, it is, unless #:enabled? says otherwise.
 (define (for-its-element? a) (and (action*-edit a) (not (action*-enabled? a)) (eq? (action*-run a) void)))
 (define (action-with a #:id [id (action*-id a)] #:title [title (action*-title a)] #:keys [keys (action*-keys a)]
                      #:run [run #f] #:enabled? [enabled? (or (and run (for-its-element? a)) (action*-enabled? a))]
                      #:checked? [checked? (action*-checked? a)] #:icon [icon (action*-icon a)] #:edit [edit (action*-edit a)])
-  (action id title #:keys keys #:enabled? enabled? #:run (or run (action*-run a)) #:checked? checked? #:icon icon #:edit edit))
+  (define new (action id title #:keys keys #:enabled? enabled? #:run (or run (action*-run a)) #:checked? checked? #:icon icon #:edit edit))
+  (if run new (struct-copy action* new [owner (action*-owner a)])))   ; whose run it still is
 (define action? action*?)
 (define action-id action*-id)
 (define action-title action*-title)
@@ -105,10 +109,12 @@
         [(if (signal? c) (signal-ref c) c) 'on]
         [else 'off]))
 
-(define (perform #:default [default (void)] f . args)
+(define (perform #:default [default (void)] #:kind [kind 'callback] #:name [name #f] #:element [element #f]
+                 #:owner [owner (or (owned-owner element) (current-owner))] f . args)
   (cond
-    [(not (action*? f)) (apply invoke-callback #:default default f args)]
-    [(action-enabled-now? f) (invoke-callback #:default default (action*-run f))]
+    [(not (action*? f)) (apply invoke-callback #:default default #:kind kind #:name name #:element element #:owner owner f args)]
+    [(action-enabled-now? f)
+     (invoke-callback #:default default #:name (or name (action*-id f)) #:element element #:owner (action*-owner f) (action*-run f))]
     [else default]))
 
 (module+ test
@@ -128,7 +134,7 @@
 
   (test-case "the invoker sees each run once, applied or performed"
     (define calls 0)
-    (parameterize ([current-invoker (lambda (thunk default) (set! calls (add1 calls)) (thunk))])
+    (parameterize ([current-invoker (lambda (thunk default i) (set! calls (add1 calls)) (thunk))])
       (save)
       (perform save)
       (perform void 1 2))

@@ -132,7 +132,7 @@
   (define r (element-root-of el))
   (when (and r (memq el (root-overlays r))) (root-close-overlay! r el))
   (define on-close (hash-ref (element-data el) 'menu-on-close #f))
-  (when on-close (perform on-close))
+  (when on-close (perform #:element el #:name 'on-close on-close))
   (void))
 
 ;; Shows entry i's submenu beside its row, the keys still el's; -> the submenu, or #f when i is not one.
@@ -261,7 +261,7 @@
      ;; an editing command goes to the element with the focus, or to what the menu opened at
      (if r
          (root-perform! r (menu-item-action e) #:from from)
-         (perform (menu-item-action e)))]
+         (perform #:element el (menu-item-action e)))]
     [else (void)])
   (void))
 
@@ -280,7 +280,7 @@
       (if m (hash-set h m (lambda () (menu-activate! el i))) h)))
   (define (opener k)
     (define f (hash-ref given k #f))
-    (when f (perform f)))
+    (when f (perform #:element el f)))
   (define (arrow k)
     (lambda ()
       (define in (if (eq? (property el 'direction) 'rtl) 'left 'right))

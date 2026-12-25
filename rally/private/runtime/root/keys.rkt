@@ -89,7 +89,7 @@
   (define taken (or (and dragged (begin (when (and (eq? key 'escape) (eq? type 'key-down)) (end-drag! r #f)) #t))
                     (and (for/or ([h (in-list (root-key-hooks r))]) (and (h type key mods) #t))
                          ;; a shortcut: no element got it
-                         (let ([w (root-watcher r)]) (when w ((perform #:default void (window-watcher-on-event w) e #f) #t)) #t))
+                         (let ([w (root-watcher r)]) (when w ((perform #:default void #:owner #f (window-watcher-on-event w) e #f) #t)) #t))
                     (route! r (or keeper target) e)))
   (cond
     [taken #t]

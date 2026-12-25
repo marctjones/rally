@@ -16,7 +16,9 @@
 ;; A thunk is kept as a job, which also has the settings of who gave it, or #f for the loop's own work. A call is a job
 ;; whose giver waits for it, as if it ran there: no event, so not wrapped, and it catches what is raised itself.
 (struct job (settings thunk))
+;; A timer is one that waited for its time.
 (struct call job ())
+(struct timer job ())
 ;; started: once the backend is, what has it set the signals that were posted, else #f.
 ;; windows: handle -> native-window, those that are open; replaced whole, by the interface thread, and any may read it.
 ;; watchdog: made at the first turn that has one (watchdog-of), with the clock there is then.
@@ -47,7 +49,7 @@
 
 (define (native-host-after! b ms thunk)
   (define w (work-of b))
-  (define t (mcons (+ (current-inexact-milliseconds) ms) (job (settings-now) thunk)))
+  (define t (mcons (+ (current-inexact-milliseconds) ms) (timer (settings-now) thunk)))
   (swap! (work-timers w) (lambda (ts) (cons t ts)))
   (semaphore-post (work-wake w))
   (lambda () (swap! (work-timers w) (lambda (ts) (remq t ts))) (void)))
@@ -87,7 +89,7 @@
 (define (run-job w j)
   (if (call? j)
       (in-settings (job-settings j) (job-thunk j))
-      (run-event w (job-settings j) (lambda () (perform (job-thunk j))))))
+      (run-event w (job-settings j) (lambda () (perform #:kind (if (timer? j) 'timer 'callback) (job-thunk j))))))
 
 (define (next-timer b)
   (for/fold ([d #f]) ([t (in-list (unbox (work-timers (work-of b))))])

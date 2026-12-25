@@ -146,7 +146,7 @@
                ;; the parts that are painted come in no fixed order
                (for ([part (in-list (sort (map (lambda (op) (format "~s" op)) (comparable-display-list ops)) string<?))]) (say! "  ~a" part))
                #t)]))
-  (define (noting-invoker thunk default)
+  (define (noting-invoker thunk default _i)
     (with-handlers ([exn:fail? (lambda (e) (say! "raised ~a" (exn-message e)) default)]) (thunk)))
   (parameterize ([current-drawing-backend logging] [current-invoker noting-invoker] [current-clipboard (memory-clipboard)])
     (define page-element ((page-view p)))

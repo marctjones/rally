@@ -6,7 +6,7 @@
 ;; one has to look, and read to a screen reader, as the old one does, and still do so after both are used alike, which
 ;; finds state that did not show. What is not kept, and so is put away first: the focus, the hover, and what is open on top.
 (require rackunit "pixels.rkt" racket/class racket/list racket/match racket/runtime-path racket/string
-         "../rally/private/tree/element-author.rkt" (only-in "../rally/private/tree/element.rkt" carry-state!) "../rally/private/tree/signal.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/description/describe.rkt"
+         "../rally/private/tree/element-author.rkt" (only-in "../rally/private/tree/element.rkt" carry-state!) "../rally/private/tree/owner.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/description/describe.rkt"
          (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/entry/test-kit.rkt" "../rally/private/controls/record-form.rkt" "../rally/private/controls/tabs.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt")
 (define-runtime-path here "../rally/private")
 ;; RALLY_LONG_TESTS=1: many random uses of each sample, about a minute; for a control that is new or has new state.
@@ -24,6 +24,7 @@
 (define sources (hasheq 'grid (grid-source #:rows (lambda () 30) #:columns (lambda () 12) #:cell (lambda (r c) (format "~a.~a" r c)))))
 ;; A procedure that is given the constructor. An option that brings state of its own, which nothing here can find
 ;; out, needs a sample of its own: then it is a list of them.
+(define notes (make-owner 'notes))
 (define samples
   (hasheq 'row (lambda (f) (apply f (rows-of 2)))
           'column (lambda (f) (apply f (rows-of 3)))
@@ -61,6 +62,7 @@
           'icon-button (lambda (f) (f 'folder #:name "Open"))
           'tabs (lambda (f) (f (for/list ([n '("One" "Two")]) (tab n (lambda () (text-field n)))) #:name "Pages"))
           'tree (lambda (f) (f '(1 2 3) (lambda (v) (if (< v 100) (for/list ([i 6]) (+ (* v 10) i)) '()))))
+          'owned-view (lambda (f) (f notes (lambda () (column (text-field "a") (button "b")))))
           'icon (lambda (f) (f 'folder))
           'switch (lambda (f) (f "a"))
           'toolbar (lambda (f) (f (button "a") 'separator (checkbox "b")))
@@ -161,7 +163,7 @@
       [sample (in-list (samples-of name))])
   (define (make) (column #:align 'stretch (sample (hash-ref constructors name))))
   (test-case (format "~a keeps what was done to it" name)
-    (parameterize ([current-invoker (lambda (thunk default) (thunk))])
+    (parameterize ([current-invoker (lambda (thunk default _i) (thunk))])
       (define-values (loss changed?)
         (for/fold ([loss #f] [changed? #f]) ([seed (if long? 150 2)] #:unless (or loss (and changed? (>= seed 40))))
           (define-values (l c?) (lost make seed))

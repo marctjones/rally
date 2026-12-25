@@ -452,3 +452,20 @@ Wayland:
 | rich | 3.62 | 4.13 | 3.43 | 0.19 | 0.26 | 2.52 | 3.08 | 7.15 | 2.60 |
 | rich-cell | 7.41 | 8.14 | 7.18 | 0.21 | 0.27 | 6.65 | 7.80 | 17.87 | 7.08 |
 | rich-marked | 3.97 | 4.69 | 3.78 | 0.17 | 0.25 | 2.73 | 3.46 | 7.34 | 2.84 |
+
+## Typing in a long undo step, before and after 0.16
+
+A step of undo kept what was typed in it as one string, and each key copied that, so a key took longer the more the step held (#427). It is a rope
+now. Single characters typed into 600,000 characters, all in one group, on a shared cloud machine with 4 processors of an Intel Xeon at 2.10 GHz, headless. Median time
+of a whole transaction (`apply-transaction`) in ms, with the undo history; the middle one of three runs each:
+
+| In the step already | 0.15 | 0.16 |
+|---|---|---|
+| up to 1,000 characters | 0.080 | 0.068 |
+| 2,000 to 3,000 | 0.175 | 0.076 |
+| 5,000 to 6,000 | 0.321 | 0.077 |
+| 11,000 to 12,000 | 0.592 | 0.079 |
+| All 12,000, together | 4,381 | 958 |
+
+A step that replaces every character of a stretch one by one still grows with its length, as each character has its own place to go back to: 6,000 of them took
+91 s and take 29.

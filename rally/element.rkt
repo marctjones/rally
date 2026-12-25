@@ -7,12 +7,13 @@
  (only-in "private/base/geom.rkt" constraints constraints-bounded-h? constraints-bounded-w? constraints-clamp constraints-deflate constraints-max-h constraints-max-w constraints-min-h constraints-min-w constraints-tight? constraints-with-max constraints? loose max-damage merge-damage place-rect popup-position rect rect-bottom rect-contains? rect-empty? rect-h rect-intersect rect-right rect-translate rect-union rect-w rect-x rect-y rect? round-edge size size-h size-w size? tight unbounded)
  (only-in "private/controls/simple.rkt" draw-check-mark! draw-radio-mark! draw-switch-mark! draw-text! text-type)
  (only-in "private/drawing/motion.rkt" cubic-bezier cubic-bezier-x1 cubic-bezier-x2 cubic-bezier-y1 cubic-bezier-y2 cubic-bezier? ease easing/c interpolate mixable? prop:interpolate spring transition transition-duration transition-easing transition-for transition-of transition-value/c transition?)
- (only-in "private/drawing/theme.rkt" call-with-theme current-theme default-axes default-metrics default-text-styles default-theme has-theme-source? make-theme set-theme-source! theme-axes theme-axis theme-bold-font theme-color theme-colors theme-control-rules theme-effects theme-font theme-metric theme-metrics theme-refine theme-set-control theme-style-names theme-text-style theme-type theme-value theme/c theme?)
+ (only-in "private/drawing/theme.rkt" call-with-theme current-theme default-axes default-metrics default-text-styles default-theme has-theme-source? make-theme theme-axes theme-axis theme-bold-font theme-color theme-colors theme-control-rules theme-effects theme-font theme-metric theme-metrics theme-refine theme-set-control theme-style-names theme-text-style theme-type theme-value theme/c theme?)
  (only-in "private/elements/button.rkt" button-type)
  (only-in "private/elements/dock.rkt" dock-tab-type dock-type)
  (only-in "private/elements/grid-view.rkt" grid-view-type)
  (only-in "private/elements/image.rkt" canvas-type draw-picture! image-type)
  (only-in "private/elements/list-view.rkt" list-view-role list-view-type)
+ (only-in "private/elements/owned-view.rkt" owned-view-type)
  (only-in "private/elements/popup.rkt" popup-type)
  (only-in "private/elements/progress.rkt" draw-progress! progress-type)
  (only-in "private/elements/reveal.rkt" reveal-type)
@@ -23,6 +24,7 @@
  (only-in "private/elements/stepper.rkt" stepper-type)
  (only-in "private/elements/text-field.rkt" draw-text-input! line-break-symbols text-field-type text-input-arrow text-input-drag text-input-edit text-input-key text-input-press text-input-scroll)
  (only-in "private/elements/text-view.rkt" text-view-type)
+ (only-in "private/entry/reach.rkt" element-ancestors element-parent element-root fire! focus-order root-add-frame-hook! root-add-key-hook! root-caret-rect root-close! root-close-overlay! root-cursor root-dismiss-overlay! root-dismiss-overlays! root-drag-ended! root-drag-leave! root-drag-over! root-drag-preview root-dragged root-drop! root-edits root-element root-focus! root-focused root-frame! root-gesture! root-hit root-hovered root-key! root-modal root-natural-size root-needs-frame? root-next-deadline root-open-overlay! root-overlays root-paint! root-paint-element! root-paint-popup! root-perform! root-pointer! root-popup-damage root-remove-frame-hook! root-remove-key-hook! root-resize! root-set-popup-host! root-set-theme! root-text-input! root-theme-changed! root-tick! root-tooltip set-theme-source!)
  (only-in "private/entry/with-menus.rkt" make-root)
  (only-in "private/mechanisms/accessibility.rkt" accessibility-element accessibility-focus-id accessibility-node accessibility-node-action-names accessibility-node-actions accessibility-node-bounds accessibility-node-children accessibility-node-content accessibility-node-extras accessibility-node-id accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree accessibility-tree* element-semantics set-element-text-range! vnode vnode?)
  (only-in "private/mechanisms/input.rkt" device/c edit-event edit-event-time edit-event-type edit-event? event-at event-mods event-time event-type event-x event-y event? focus-event focus-event-type focus-event? gesture-event gesture-event-angle gesture-event-direction gesture-event-mods gesture-event-phase gesture-event-scale gesture-event-time gesture-event-type gesture-event-x gesture-event-y gesture-event? gesture-phase/c gesture-type/c key-event key-event-key key-event-mods key-event-time key-event-type key-event? make-edit-event make-focus-event make-gesture-event make-key-event make-pointer-event make-text-event make-wheel-event mod? pointer-event pointer-event-button pointer-event-clicks pointer-event-device pointer-event-id pointer-event-mods pointer-event-pressure pointer-event-time pointer-event-type pointer-event-x pointer-event-y pointer-event? pressure/c shortcut-mod shortcut? swipe-direction/c text-event text-event-length text-event-start text-event-text text-event-time text-event-type text-event? wheel-event wheel-event-dx wheel-event-dy wheel-event-mods wheel-event-phase wheel-event-time wheel-event-x wheel-event-y wheel-event? wheel-notch wheel-phase/c wheel-step)
@@ -33,12 +35,13 @@
  (only-in "private/paint-kit/base.rkt" control-procedure define-control draw-box! draw-focus-ring! draw-part! draw-text-in! element-look focused? look-properties look-ref ring-overflow)
  (only-in "private/runtime/behavior.rkt" hold-behavior press-behavior roving-behavior roving-step type-ahead-behavior zoom-behavior)
  (only-in "private/runtime/moving.rkt" motion-phase motion-value moving-look)
- (only-in "private/runtime/root.rkt" element-after-layout! element-animate! element-frame-time element-keep-keys! element-root-of element-theme element-wake! fire! focus-order overlay-kind/c popup-host popup-host-close! popup-host-place! popup-host-room popup-host? root-accessibility-changed! root-add-frame-hook! root-add-key-hook! root-caret-rect root-close! root-close-overlay! root-cursor root-dismiss-overlay! root-dismiss-overlays! root-drag-ended! root-drag-leave! root-drag-over! root-drag-preview root-dragged root-drop! root-edits root-element root-focus! root-focused root-frame! root-gesture! root-height root-hit root-hovered root-key! root-modal root-natural-size root-needs-frame? root-next-deadline root-open-overlay! root-overlays root-paint! root-paint-element! root-paint-popup! root-perform! root-pointer! root-popup-damage root-remove-frame-hook! root-remove-key-hook! root-resize! root-scale root-set-popup-host! root-set-theme! root-text-input! root-theme-changed! root-tick! root-tooltip root-width root? tooltip-delay)
+ (only-in "private/runtime/root.rkt" element-after-layout! element-animate! element-frame-time element-keep-keys! element-root-of element-theme element-wake! overlay-kind/c popup-host popup-host-close! popup-host-place! popup-host-room popup-host? root-accessibility-changed! root-height root-scale root-width root? tooltip-delay)
  (only-in "private/tree/action.rkt" action-check-now action-enabled-now? action-offered? action-ready? edits/c perform)
  (only-in "private/tree/drag.rkt" drag drag-actions drag-data drag-data-files drag-data-forms drag-data-text drag-data-value drag-data? drag-dragged drag-on-end drag-preview drag-within-window? drag? drop-action/c drop-event drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y drop-event? drop-target drop-target-on-drop drop-target-on-leave drop-target-over drop-target? request-drag-data)
- (only-in "private/tree/element-author.rkt" add-state! append-child! claim-press! clear-property! constructor-own-properties constructor-properties constructor? define-element define-properties element-absolute-bounds element-ancestors element-binding element-bounds element-children element-data element-descendants element-enabled? element-focusable? element-id element-inputs element-key element-owner element-parent element-root element-size element-type element-type-has-rows? element-type-has-semantics? element-type-name element-type-properties element-type? element-visible? element? focus-in focus-in-element focus-in? has-state? inputs inputs->element inputs-arguments inputs-children inputs-key inputs-type inputs? insert-child! invalidate! properties property property-source remove-child! remove-state! run-callback! same-inputs? set-children! set-property! set-state! set-uncontrolled! takes/c update-element! while-attached!)
- (only-in "private/tree/invoker.rkt" current-invoker direct-invoker guarded-invoker invoke-callback invoker/c)
+ (only-in "private/tree/element-author.rkt" add-state! append-child! claim-press! clear-property! constructor-own-properties constructor-properties constructor? define-element define-properties element-absolute-bounds element-binding element-bounds element-children element-data element-descendants element-enabled? element-focusable? element-id element-inputs element-key element-owner element-size element-type element-type-has-rows? element-type-has-semantics? element-type-name element-type-properties element-type? element-visible? element? focus-in focus-in-element focus-in? has-state? inputs inputs->element inputs-arguments inputs-children inputs-key inputs-type inputs? insert-child! invalidate! properties property property-source remove-child! remove-state! run-callback! same-inputs? set-children! set-property! set-state! set-uncontrolled! takes/c update-element! while-attached!)
+ (only-in "private/tree/invoker.rkt" current-invoker direct-invoker guarded-invoker invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation? invoke-callback invoker/c)
  (only-in "private/tree/keys.rkt" key-chord key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign?)
+ (only-in "private/tree/owner.rkt" call-as-owner close-owner! current-owner make-owner owner-closed? owner-custodian owner-limit owner-name owner?)
  (only-in "private/tree/semantics.rkt" live/c normalize-actions read-text semantic-actions/c semantic-text/c semantics semantics-actions semantics-extras semantics-live semantics-name semantics-presents semantics-relations semantics-role semantics-states semantics-text semantics-text-bounds semantics-text-runs semantics-text-source semantics-value semantics? text-content text-content-anchor text-content-caret text-content-length text-content-runs text-content? text-run text-run-bounds text-run-start text-run-text text-run?)
  "private/base/gone.rkt")
 (provide
@@ -77,11 +80,13 @@
  append-child!
  apply-style!
  button-type
+ call-as-owner
  call-with-theme
  canvas-type
  claim-press!
  clear-property!
  clear-style-cache!
+ close-owner!
  constraints
  constraints-bounded-h?
  constraints-bounded-w?
@@ -105,6 +110,7 @@
  cubic-bezier-y2
  cubic-bezier?
  current-invoker
+ current-owner
  current-theme
  cursor/c
  default-axes
@@ -249,6 +255,13 @@
  interpolate
  intrinsic-size
  invalidate!
+ invocation->string
+ invocation-element
+ invocation-kind
+ invocation-kind/c
+ invocation-name
+ invocation-owner
+ invocation?
  invoke-callback
  invoker/c
  key-chord
@@ -274,6 +287,7 @@
  make-focus-event
  make-gesture-event
  make-key-event
+ make-owner
  make-pointer-event
  make-root
  make-text-event
@@ -291,6 +305,12 @@
  named-keys
  normalize-actions
  overlay-kind/c
+ owned-view-type
+ owner-closed?
+ owner-custodian
+ owner-limit
+ owner-name
+ owner?
  perform
  place-child!
  place-rect

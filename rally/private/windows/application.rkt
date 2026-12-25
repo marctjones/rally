@@ -13,7 +13,8 @@
 ;; (base/one-copy.rkt). Both come to one handler, on the interface thread, after the program's start.
 (require racket/contract/base racket/runtime-path racket/list racket/string (for-syntax racket/base)
          "window.rkt" "../tree/action.rkt" "../tree/signal.rkt" "../tree/settings.rkt" "../mechanisms/menu-bar.rkt" "../base/words.rkt" "../base/one-copy.rkt"
-         (only-in "../tree/service.rkt" set-program!) (only-in "../base/platform-lib.rkt" app-name?))
+         (only-in "../tree/service.rkt" set-program!) (only-in "../base/platform-lib.rkt" app-name?)
+         (only-in "../tree/owner.rkt" check-program))
 (provide
  (contract-out
   [run-application (->* ((-> (listof path?) any) #:id app-name? #:name string?)
@@ -46,6 +47,7 @@
 
 ;; Each window is asked, as its close box would ask. One that stays keeps the program until it is closed.
 (define (quit-application!)
+  (check-program 'quit-application!)
   (call-soon (lambda ()
                (when running
                  (set! quitting? #t)

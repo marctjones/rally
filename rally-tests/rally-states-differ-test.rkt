@@ -4,7 +4,7 @@
 ;; long as its states stay apart.
 (require rackunit racket/list racket/math "pixels.rkt"
          "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/picture.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/mechanisms/style.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt"
-         "../rally/main.rkt" "../rally/editor.rkt")
+         (except-in "../rally/main.rkt" set-theme-source!) "../rally/editor.rkt")
 
 ;; ---- how different two pictures are ------------------------------------------------------------------
 

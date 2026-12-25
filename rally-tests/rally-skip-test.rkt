@@ -2,7 +2,7 @@
 ;; Skipping unchanged subtrees (docs/DESIGN.md §6; rally #146): an element given the inputs it had is
 ;; not touched, nor is anything under it, and one given others changes only in what differs.
 (require rackunit racket/list
-         "../rally/private/tree/element-author.rkt" (only-in "../rally/private/tree/element.rkt" fresh-element-id set-element-owner!) "../rally/private/base/geom.rkt" "../rally/private/tree/signal.rkt"
+         "../rally/private/tree/element-author.rkt" (only-in "../rally/private/tree/element.rkt" fresh-element-id element-host set-element-host! struct:tree-host tree-host tree-host-invalidated) "../rally/private/base/geom.rkt" "../rally/private/tree/signal.rkt"
          "../rally/private/tree/action.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/image.rkt"
          "../rally/private/elements/text-field.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/signal-view.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt")
 
@@ -17,19 +17,19 @@
 ;; marked as changed (every property set marks one), and the probes laid out.
 (define (work hl thunk)
   (define top (root-element (headless-root hl)))
-  (define owner (element-owner top))
+  (define host (element-host top))
   (define marked '())
   (define id (fresh-element-id))
   (set! layouts 0)
-  (set-element-owner! top (lambda (what . args)
-                            (when (eq? what 'invalidated)
-                              (set! marked (cons (element-type-name (element-type (car args))) marked)))
-                            (apply owner what args)))
+  (set-element-host! top (struct-copy tree-host host
+                                      [invalidated (lambda (el kinds)
+                                                     (set! marked (cons (element-type-name (element-type el)) marked))
+                                                     ((tree-host-invalidated host) el kinds))]))
   (parameterize ([current-invoker direct-invoker]) (thunk))
   (define made (- (fresh-element-id) id 1))
   (define changed (sort (remove-duplicates marked) symbol<?))
   (headless-frame! hl)
-  (set-element-owner! top owner)
+  (set-element-host! top host)
   (list made changed layouts))
 (define nothing '(0 () 0))
 

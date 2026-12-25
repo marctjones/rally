@@ -7,7 +7,7 @@
 ;; The deepest visible element at (x, y) whose type claims the point; later children are on top.
 (define (root-hit r x y) (root-find r x y claims?))
 ;; One that says what it #:drags takes a press wherever it is, as a label or a panel otherwise does not.
-(define (claims? el lx ly) (or ((element-type-hit (element-type el)) el lx ly) (and (property el 'drag) #t)))
+(define (claims? el lx ly) (or (call-hook el event hit element-type-hit #f lx ly) (and (property el 'drag) #t)))
 ;; The deepest visible one at (x, y) that found? takes, given the point in the element.
 (define (root-find r x y found?)
   (for/or ([top (in-list (tops-in-reach r))]) (find-in r top x y found?)))
@@ -53,16 +53,17 @@
 ;; a key, the element's own key bindings (an application's #:keys win over what the element does
 ;; with that key by itself), then the element type's input hook (#t when it consumed the event:
 ;; element authors only). #t when something took it.
-(define (route! r el e)
+;; within?: whether it ends where the reach of the code that runs does, which is an owner's (state.rkt's fire-within!).
+(define (route! r el e #:within? [within? #f])
   (define w (root-watcher r))
   (cond
-    [w (define tell (perform #:default void (window-watcher-on-event w) e el))
-       (define taker (route-up! r el e))
+    [w (define tell (perform #:default void #:owner #f (window-watcher-on-event w) e el))
+       (define taker (route-up! r el e within?))
        (tell taker)
        (and taker #t)]
-    [else (and (route-up! r el e) #t)]))
+    [else (and (route-up! r el e within?) #t)]))
 ;; -> the element that took it, or #f
-(define (route-up! r el e)
+(define (route-up! r el e within?)
   ;; the target's origin in the surface, found once for el and stepped back to each ancestor's
   (define a (element-absolute-bounds el))
   (let up ([target el] [ox (rect-x a)] [oy (rect-y a)])
@@ -72,9 +73,9 @@
     (define parent (element-parent target))
     (define b (element-bounds target))
     (or (let ([action (binding-for target e)])
-          (and action (begin (perform action) target)))
-        (and ((element-type-on-event (element-type target)) target e*) target)
-        (and parent (up parent (- ox (rect-x b)) (- oy (rect-y b)))))))
+          (and action (begin (perform #:element target #:name 'keys action) target)))
+        (and (call-hook target event on-event element-type-on-event #f e*) target)
+        (and parent (or (not within?) (element-within-reach? parent)) (up parent (- ox (rect-x b)) (- oy (rect-y b)))))))
 (define (keeper-of el key mods)
   (for/fold ([keeper #f]) ([e (in-list (cons el (element-ancestors el)))])
     (define kept (element-datum e 'kept-keys #f))

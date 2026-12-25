@@ -16,15 +16,15 @@
 (define (root-edits r #:from [from #f])
   (define el (or (still-in r from) (root-focused r)))
   (for*/fold ([h (hasheq)]) ([a (in-list (if el (cons el (element-ancestors el)) '()))]
-                             [(k ready?) (in-hash ((element-type-edits (element-type a)) a))])
+                             [(k ready?) (in-hash (call-hook a event edits element-type-edits (hasheq) #:check hash?))])
     (if (hash-has-key? h k) h (hash-set h k ready?))))
 
 ;; What a 'context-menu property asks for, as a menu element or #f: a list of actions and separators,
 ;; or a procedure, of nothing or of el, that gives a list, an element or #f. What a list becomes is the menu service's.
 (define (context-menu-of r m el edits)
   (define v (cond [(not (procedure? m)) m]
-                  [(procedure-arity-includes? m 0) (perform #:default #f m)]
-                  [else (perform #:default #f m el)]))
+                  [(procedure-arity-includes? m 0) (perform #:default #f #:element el #:name 'context-menu m)]
+                  [else (perform #:default #f #:element el #:name 'context-menu m el)]))
   (cond [(not (or (pair? v) (element? v))) #f]
         [(and (element? v) (not (root-menus r))) v]
         [else ((menu-service-for-context (root-menus* r)) v edits)]))

@@ -57,7 +57,7 @@
     [(null? shadows) '(0 0 0 0)]
     [else
      (define-values (left top right bottom) (shadow-reach shadows))
-     (define o ((element-type-outline (element-type el)) el w h))
+     (define o (call-hook el paint outline element-type-outline (rect 0 0 w h) #:check rect? w h))
      (map whole (list (- left (rect-x o)) (- top (rect-y o)) (- (+ (rect-right o) right) w) (- (+ (rect-bottom o) bottom) h)))]))
 (define (leave-surface! r el)
   (when (memq el (root-surfaced r))

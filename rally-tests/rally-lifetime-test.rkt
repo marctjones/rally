@@ -54,7 +54,7 @@
   (signal-set! s 0)
   (define reports 0)
   (define hl
-    (parameterize ([current-invoker (lambda (thunk default) (with-handlers ([void (lambda (e) (set! reports (add1 reports)) default)]) (thunk)))])
+    (parameterize ([current-invoker (lambda (thunk default _i) (with-handlers ([void (lambda (e) (set! reports (add1 reports)) default)]) (thunk)))])
       (show t)))
   (check-equal? reports 1)
   (check-equal? (property t 'text) "6")
@@ -107,7 +107,7 @@
   (define a (while-attached! (text "a") busy))
   (define b (while-attached! (text "b") (lambda () (busy) (error "refused"))))
   (define hl (show a b))
-  (parameterize ([current-invoker (lambda (thunk default) (with-handlers ([exn:fail? (lambda (_) default)]) (thunk)))])
+  (parameterize ([current-invoker (lambda (thunk default _i) (with-handlers ([exn:fail? (lambda (_) default)]) (thunk)))])
     (headless-frame! hl) (headless-frame! hl))
   (check-equal? (length threads) 2 "it is not begun again")
   (check-true (andmap thread-running? threads))

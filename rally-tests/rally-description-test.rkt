@@ -5,7 +5,7 @@
 (require rackunit racket/list racket/match (only-in racket/set list->set)
          "../rally/private/description/describe.rkt" "../rally/private/description/description-view.rkt" "../rally/private/description/view-kinds.rkt" "../rally/private/tree/property.rkt" (only-in "../rally/private/controls/menu.rkt" menu menu-entries menu-item-check menu-item-icon)
          (only-in "../rally/private/tree/view-values.rkt" [description forged])
-         "../rally/private/tree/element-author.rkt" (only-in "../rally/private/tree/element.rkt" fresh-element-id set-element-owner! element-type-props) "../rally/private/base/geom.rkt"
+         "../rally/private/tree/element-author.rkt" (only-in "../rally/private/tree/element.rkt" fresh-element-id element-host set-element-host! struct:tree-host tree-host tree-host-invalidated element-type-props) "../rally/private/base/geom.rkt"
          "../rally/private/tree/signal.rkt" "../rally/private/tree/action.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/tree/semantics.rkt"
          "../rally/private/controls/simple.rkt" "../rally/private/controls/choice.rkt" "../rally/private/elements/image.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/list-view.rkt"
          "../rally/private/elements/signal-view.rkt" "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/mechanisms/input.rkt" "../rally/private/tree/drag.rkt")
@@ -245,12 +245,13 @@
   (define-values (s hl child events) (show (panel "Ada" '("a" "b"))))
   (define r (headless-root hl))
   (define top (root-element r))
-  (define owner (element-owner top))
+  (define host (element-host top))
   (define marked '())
   (define v (child))
-  (set-element-owner! top (lambda (what . args)
-                            (when (eq? what 'invalidated) (set! marked (cons (element-type-name (element-type (car args))) marked)))
-                            (apply owner what args)))
+  (set-element-host! top (struct-copy tree-host host
+                                      [invalidated (lambda (el kinds)
+                                                     (set! marked (cons (element-type-name (element-type el)) marked))
+                                                     ((tree-host-invalidated host) el kinds))]))
   (define id (fresh-element-id))
   (set hl s (panel (string-copy "Ada") (list "a" "b")))
   (check-equal? (- (fresh-element-id) id) 1 "nothing was made")
@@ -262,7 +263,7 @@
   (set hl s (panel "Ada" '("a" "b" "c")))
   (check-equal? (- (fresh-element-id) id2) 1)
   (check-equal? (sort (remove-duplicates marked) symbol<?) '(list-view signal-view))
-  (set-element-owner! top owner))
+  (set-element-host! top host))
 
 (test-case "elements stay by key, with the focus, the caret and what was typed"
   (define-values (s hl child events) (show (panel "Ada" '("a"))))
@@ -343,7 +344,7 @@
   (define-values (s hl child events) (show (text/data "good")))
   (define v (child))
   (define reported '())
-  (parameterize ([current-invoker (lambda (thunk default)
+  (parameterize ([current-invoker (lambda (thunk default _i)
                                     (with-handlers ([exn:fail? (lambda (e) (set! reported (cons (exn-message e) reported)) default)]) (thunk)))])
     (for ([bad (list "text" (forged 'canvas #f (hasheq) '()) (column/data (text/data "new") (column/data #:gap "x")))])
       (set hl s bad)

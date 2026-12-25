@@ -1,3 +1,32 @@
+# From 0.15 to 0.16
+
+Two things a program may have to change (#461). Both concern programs that report errors in their own way or make element types.
+
+**An invoker takes a third argument**, an `invocation?`, which says what is called: `invocation-kind`, `invocation-name`, `invocation-element` and
+`invocation-owner`.
+
+```racket
+(current-invoker (lambda (thunk default) ...))         ; up to 0.15
+(current-invoker (lambda (thunk default what) ...))    ; since 0.16
+```
+
+One that is called directly, such as `guarded-invoker`, takes it as well. `(invocation->string what)` is a line for a report.
+
+- The invoker is also given calls that it was not given before: layout, painting, semantics and events of element types that the program defines. An
+  invoker that counts calls, or that shows a message for each error, now meets a painting that fails, on each frame.
+- When such a hook raises under `guarded-invoker`, the window goes on with the element's last layout or painting. Until 0.15 the whole frame was lost.
+  `direct-invoker`, which tests use, still lets the raise through.
+
+**`element-owner`** gives the owner whose code made the element, an `owner?`, or `#f` for the program's own. Until 0.15 it gave a
+procedure of Rally's own for an element that shows, and `#f` for one that does not; use `element-root-of` for that.
+
+Also:
+
+- A module that requires both a public module and one of `rally/private/`, which was never promised to work, may find that `element-parent`, `root-focus!`,
+  `fire!`, `set-theme-source!` and others like them are two different bindings now, and Racket refuses the second. Take them from the public module.
+- New public names, in case yours clash with them: `owned-view`, `make-owner`, `call-as-owner`, `current-owner`, `close-owner!`, the `invocation-` and `stall-`
+  names, `report-stall`, `end-stalled-call!` and `current-watchdog-action`.
+
 # From 0.13 to 0.14
 
 Every file of Rally is at a new path (#455). The public modules keep the names a program uses, so a program that requires `rally`, `rally/editor`,

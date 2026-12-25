@@ -63,7 +63,7 @@
          (unless (and ran (current? ran i))
            (set! cancel! (start-run work i (lambda (o) (set! ran (cons i o)) (signal-set! finished ran))))))
        (define stop (signal-observe! input run!))
-       (invoke-callback (lambda () (run! (signal-peek input))))     ; an input that fails is reported
+       (invoke-callback #:element el #:name 'input (lambda () (run! (signal-peek input))))     ; an input that fails is reported
        (lambda () (stop) (cancel!))))))
 
 ;; Runs (work i) under a custodian of its own and calls tell! with its outcome on the interface thread.

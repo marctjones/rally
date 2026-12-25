@@ -7,7 +7,7 @@
   (struct-out popup-host) popup-margins/c overlay-kind/c (struct-out overlay) of-kind? roots all-roots root-theme* root-set-theme! root-renew-theme!
   root-theme-changed! damage-everything! element-theme add-damage! effect-due! nothing rect-with grown root-add-frame-hook! root-remove-frame-hook!
   root-add-key-hook! root-remove-key-hook! root-accessibility-changed! settle! element-after-layout! put-off! in-frame element-frame-time
-  element-may-move? element-animate! everywhere popup-box element-keep-keys! fire! still-in root-hovered root-element-overlay root-modal overlay-of
+  element-may-move? element-animate! everywhere popup-box element-keep-keys! fire! fire-within! still-in root-hovered root-element-overlay root-modal overlay-of
   menus within? root-overlays* element-wake! element-root-of element-root-of?)
 
 (struct root (element effects [effects-due #:mutable]
@@ -20,7 +20,7 @@
               [damage #:mutable] [differing #:mutable] [surface #:mutable] [focus #:mutable] [focus-awaited? #:mutable] [hover #:mutable]
               [contacts #:mutable]   ; the pointers that are down: id -> contact (mechanisms/touch.rkt)
               [layout? #:mutable] [boundaries #:mutable] [style-dirty #:mutable]
-              [owner #:mutable] [overlays #:mutable]
+              [host #:mutable] [overlays #:mutable]
               [tip-pending #:mutable] [tip #:mutable]
               [accessibility-dirty? #:mutable] [frame-hooks #:mutable] [key-hooks #:mutable]
               [wakes #:mutable]     ; element -> (cons due-ms proc)
@@ -97,7 +97,8 @@
 ;; that still hears the pointer's moves over it while the menu is open (pass-through): a menu bar, whose menus change so (#86). However one is closed but by
 ;; the program, it is dismiss!, which calls its on-dismiss.
 (define overlay-kind/c (or/c 'menu 'suggestions 'tooltip 'modal))
-(struct overlay (element anchor placement kind on-dismiss return-focus from pass-through))
+;; owner: whose code opened it, and so whose on-dismiss is
+(struct overlay (element anchor placement kind on-dismiss return-focus from pass-through owner))
 (define ((of-kind? . kinds) o) (and (memq (overlay-kind o) kinds) #t))
 ;; The roots there are, for a tool that looks at everything on screen.
 (define roots (make-weak-hasheq))
@@ -114,7 +115,7 @@
 ;; looks as `was` does, the theme that root-current-theme gave before.
 (define (root-renew-theme! r was)
   (define maker (root-theme-maker r))
-  (define made (and maker (perform #:default #f maker)))
+  (define made (and maker (perform #:default #f #:owner #f maker)))
   (when made (set-root-theme! r made))
   (unless (same-theme? was (root-theme* r)) (root-theme-changed! r)))
 (define (root-theme-changed! r)
@@ -186,8 +187,12 @@
 
 ;; An element sends itself an event (a button pressed from the keyboard fires 'click).
 (define (fire! el e)
-  (define owner (element-owner (element-root el)))
-  (and owner (owner 'fire el e)))
+  (define host (element-host (element-root el)))
+  (and host ((tree-host-fire host) el e #f)))
+;; The same for an owner's code: el and what of the owner's it is in hear it, and nothing beyond the owner's view.
+(define (fire-within! el e)
+  (define host (element-host (element-root el)))
+  (and host ((tree-host-fire host) el e #t)))
 
 ;; el while it is in r's tree or an overlay of r's, else #f. The root holds elements (the focus, the
 ;; hover, the capture, where a closed overlay returns the focus), and a container may take any of them
@@ -215,9 +220,9 @@
 (define (element-wake! el ms proc #:from [from (current-inexact-milliseconds)])
   (define r (element-root-of el))
   (when r (set-root-wakes! r (if proc (hash-set (root-wakes r) el (cons (+ from ms) proc)) (hash-remove (root-wakes r) el)))))
-;; The root el's tree is in: its top element's owner answers 'root.
+;; The root el's tree is in: its top element's host has it.
 (define (element-root-of el)
-  (define o (element-owner (element-root el)))
-  (and o (o 'root)))
+  (define h (element-host (element-root el)))
+  (and h ((tree-host-root h))))
 
 (define (element-root-of? r el) (eq? (element-root el) (root-element r)))

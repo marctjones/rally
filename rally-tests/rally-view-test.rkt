@@ -150,7 +150,7 @@
   (define top (column #:align 'start #:keys (hash '(meta #\s) save 'f5 (lambda () (note 'f5))) b c f))
   (define hl (make-headless top #:theme light-theme))
   (define r (headless-root hl))
-  (parameterize ([current-invoker (lambda (thunk default) (set! calls (add1 calls)) (guarded-invoker thunk default))])
+  (parameterize ([current-invoker (lambda (thunk default _i) (set! calls (add1 calls)) (guarded-invoker thunk default _i))])
     (root-focus! r b) (headless-key! hl 'enter)
     (headless-key! hl #\s #:mods '(meta))
     (headless-key! hl 'f5)

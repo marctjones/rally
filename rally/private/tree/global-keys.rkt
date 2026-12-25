@@ -15,7 +15,8 @@
 ;;   (offered?)              whether this desktop has any, as a Linux one may not
 ;; A chord is keys.rkt's: a key, or modifiers and a key. GNOME and KDE ask the person, who may choose other keys or none, so
 ;; there #t says only that they are asked.
-(require racket/contract/base "action.rkt" "keys.rkt" "service.rkt")
+(require racket/contract/base "action.rkt" "keys.rkt" "service.rkt"
+         (only-in "owner.rkt" check-program))
 
 ;; A key that types would be taken from every program there is.
 (define (types-text? spec)
@@ -49,6 +50,7 @@
   (and run #t))
 
 (define (set-global-key! spec act)
+  (check-program 'set-global-key!)
   (define g (host-service global-keys? #:start? #t))
   (define chord (key-chord spec))
   (cond

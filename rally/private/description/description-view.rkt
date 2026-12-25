@@ -71,17 +71,18 @@
     (define early? #f)                             ; whether one was taken since the last frame: then the next ones are too
     ;; for the frame: then one is new also when it says what the last frame showed
     (define to-show (signal-map values described #:equal? (lambda (a b) (and (not early?) (equal? (view-of a) (view-of b))))))
+    (define this #f)                               ; el, once there is one
     (define el
       (pass signal-view (signal-map arrival to-show)
             (lambda (a)
               (set! early? #f) (set! taken 0) (set! taken-weight 0)
               (define late waiting)                ; the last one is in it
               (set! waiting #f)
-              (if late (perform show-checked! late) (perform show! (arrival-description a)))
+              (if late (perform #:element this #:name 'description show-checked! late) (perform #:element this #:name 'description show! (arrival-description a)))
               (if shown (node-element shown) (column)))))
     (define (take! v)
       (when (and shown (or early? (awaits-answer? shown) (adds-up? (view-of v))))
-        (perform take-early! v)))
+        (perform #:element el #:name 'description take-early! v)))
     (define (take-early! v)
       (cond
         [(and (< taken most) (< taken-weight most-weight))
@@ -95,6 +96,7 @@
          (define c (if (checked? v) v (weigh-view v)))
          (set! waiting (if waiting (joined waiting c) c))
          (set! early? #t)]))
+    (set! this el)
     (element-keep-keys! el (hash-ref opts '#:kept-keys))
     (while-attached! el (lambda () (signal-observe! described take!)))))
 (define (view-of v) (if (checked? v) (checked-view v) v))

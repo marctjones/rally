@@ -23,7 +23,7 @@
  (only-in "private/drawing/motion.rkt" cubic-bezier cubic-bezier? easing/c spring transition transition?)
  (only-in "private/drawing/print-page.rkt" pages->pdf print-page print-page-draw print-page-height print-page-width print-page?)
  (only-in "private/drawing/system-look.rkt" make-system-look system-look system-look-accent system-look-font-face system-look-high-contrast? system-look-reduced-motion? system-look-reduced-transparency? system-look-scheme system-look-text-scale system-look?)
- (only-in "private/drawing/theme.rkt" call-with-theme current-theme default-axes default-metrics default-text-styles default-theme make-theme set-theme-source! theme-axes theme-axis theme-bold-font theme-color theme-colors theme-effects theme-font theme-metric theme-metrics theme-refine theme-set-control theme-text-style theme-type theme/c theme?)
+ (only-in "private/drawing/theme.rkt" call-with-theme current-theme default-axes default-metrics default-text-styles default-theme make-theme theme-axes theme-axis theme-bold-font theme-color theme-colors theme-effects theme-font theme-metric theme-metrics theme-refine theme-set-control theme-text-style theme-type theme/c theme?)
  (only-in "private/elements/button.rkt" button-style-names button-text button-type)
  (only-in "private/elements/dialog.rkt" dialog dialog-layer-style-names dialog-shown? dialog?)
  (only-in "private/elements/dock.rkt" dock dock-dividers dock-drag dock-focus-pane! dock-pane-element dock-tab dock-tab-element dock-tab-style-names dock-tab-type dock-tab? dock-type dock?)
@@ -31,6 +31,7 @@
  (only-in "private/elements/image.rkt" canvas canvas-type canvas? image image-type image?)
  (only-in "private/elements/list-view.rkt" column/c list-view list-view-expand! list-view-row-at list-view-row-rect list-view-rows list-view-scroll-to! list-view-select! list-view-style-names list-view-top list-view-type list-view-visible-rows list-view? popup-list-style-names row-drop row-drop? tab-list-style-names)
  (only-in "private/elements/menu-strip.rkt" menu-strip-style-names)
+ (only-in "private/elements/owned-view.rkt" owned-view owned-view-made? owned-view-type owned-view?)
  (only-in "private/elements/popup.rkt" popup popup-content popup-shown? popup-type popup?)
  (only-in "private/elements/progress.rkt" progress progress-style-names progress-type progress?)
  (only-in "private/elements/reveal.rkt" reveal reveal-type reveal?)
@@ -41,7 +42,8 @@
  (only-in "private/elements/stepper.rkt" stepper stepper-style-names stepper-type stepper?)
  (only-in "private/elements/text-field.rkt" invalid invalid-message invalid? parse-with set-text-field-value! text-field text-field-check! text-field-enter-value! text-field-pending? text-field-problem text-field-reset! text-field-select-all! text-field-style-names text-field-text text-field-type text-field-value text-field?)
  (only-in "private/entry/inspector.rkt" current-source-opener open-inspector)
- (only-in "private/host/native/watchdog.rkt" current-watchdog-limit)
+ (only-in "private/entry/reach.rkt" root-focused set-theme-source!)
+ (only-in "private/host/native/watchdog.rkt" current-watchdog-action current-watchdog-limit end-stalled-call! report-stall stall-invocation stall-ms stall-overdue? stall-thread stall?)
  (only-in "private/mechanisms/arriving.rkt" arriving-items arriving-items-state arriving-items? fetch-while-attached! items-fetch! items-fetch-stop!)
  (only-in "private/mechanisms/dock-layout.rkt" dock-apply dock-close-edit dock-close-edit-pane dock-close-edit? dock-edit? dock-find dock-first-group dock-insert dock-layout dock-layout-center dock-layout-sides dock-layout? dock-move-tab-edit dock-move-tab-edit-index dock-move-tab-edit-pane dock-move-tab-edit-path dock-move-tab-edit? dock-node-at dock-node? dock-panes dock-path/c dock-resize-edit dock-resize-edit-path dock-resize-edit-weights dock-resize-edit? dock-resize-side-edit dock-resize-side-edit-side dock-resize-side-edit-size dock-resize-side-edit? dock-select-edit dock-select-edit-pane dock-select-edit? dock-selected? dock-set-side-open dock-side dock-side-content dock-side-of dock-side-open? dock-side-side dock-side-size dock-side? dock-split dock-split-axis dock-split-children dock-split-edit dock-split-edit-edge dock-split-edit-pane dock-split-edit-path dock-split-edit? dock-split-weights dock-split? dock-tabs dock-tabs-panes dock-tabs-selected dock-tabs?)
  (only-in "private/mechanisms/edit-menu.rkt" edit-commands edit-menu)
@@ -53,7 +55,7 @@
  (only-in "private/mechanisms/notifications.rkt" notification notification-action notification-actions notification-body notification-id notification-title notification? notify! withdraw-notification!)
  (only-in "private/mechanisms/tray.rkt" set-tray! tray tray?)
  (only-in "private/runtime/reload.rkt" current-live-redefinition? define-once element-sources live-require rally-reload! reloadable reloaded reloaded-files reloaded-problems reloaded-types reloaded-views reloaded? view-state)
- (only-in "private/runtime/root.rkt" element-root-of root-focused root?)
+ (only-in "private/runtime/root.rkt" element-root-of root?)
  (only-in "private/theme/default.rkt" dark-theme default-control-themes effect-names fluent-theme high-contrast-theme light-theme motion-durations semantic-roles system-theme type-sizes)
  (only-in "private/tree/action.rkt" action action-checked? action-edit action-enabled? action-icon action-id action-keys action-title action-with action? edit/c shortcut/c)
  (only-in "private/tree/app-progress.rkt" set-app-progress!)
@@ -61,7 +63,9 @@
  (only-in "private/tree/drag.rkt" drag drag-data drag-data-files drag-data-forms drag-data-text drag-data-value drag-data? drag? drop-action/c drop-event drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y drop-event? drop-target drop-target? request-drag-data)
  (only-in "private/tree/element-author.rkt" append-child! element-children element? inputs insert-child! invalidate! property remove-child! set-children! set-property! while-attached!)
  (only-in "private/tree/global-keys.rkt" remove-global-key! set-global-key!)
+ (only-in "private/tree/invoker.rkt" invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation?)
  (only-in "private/tree/keys.rkt" current-key-os default-text-keymap key-spec/c)
+ (only-in "private/tree/owner.rkt" call-as-owner close-owner! current-owner make-owner owner-closed? owner-custodian owner-limit owner-name owner?)
  (only-in "private/tree/service.rkt" host-offers?)
  (only-in "private/tree/settings.rkt" keep-settings! setting)
  (only-in "private/tree/signal.rkt" call-with-transaction computed signal signal-drop signal-map signal-observe! signal-observe-weakly! signal-peek signal-post! signal-ref signal-set! signal-update! signal? with-transaction writable-signal?)
@@ -106,6 +110,7 @@
  button-type
  button?
  call-after
+ call-as-owner
  call-now
  call-soon
  call-with-theme
@@ -141,6 +146,7 @@
  clip-ref
  clip?
  clipboard?
+ close-owner!
  column
  column-letters
  column/c
@@ -157,8 +163,10 @@
  current-format-locale
  current-key-os
  current-live-redefinition?
+ current-owner
  current-source-opener
  current-theme
+ current-watchdog-action
  current-watchdog-limit
  current-words
  dark-theme
@@ -304,6 +312,7 @@
  element-root-of
  element-sources
  element?
+ end-stalled-call!
  english-words
  fetch-while-attached!
  first-day-of-week
@@ -411,6 +420,13 @@
  invalid-message
  invalid?
  invalidate!
+ invocation->string
+ invocation-element
+ invocation-kind
+ invocation-kind/c
+ invocation-name
+ invocation-owner
+ invocation?
  item-source?
  items->list
  items-append!
@@ -459,6 +475,7 @@
  list-view?
  live-require
  locale-tag?
+ make-owner
  make-system-look
  make-theme
  memory-clipboard
@@ -494,6 +511,15 @@
  open-document-window
  open-inspector
  open-window
+ owned-view
+ owned-view-made?
+ owned-view-type
+ owned-view?
+ owner-closed?
+ owner-custodian
+ owner-limit
+ owner-name
+ owner?
  pages->pdf
  paginate
  parse-number
@@ -555,6 +581,7 @@
  reloaded?
  remove-child!
  remove-global-key!
+ report-stall
  request-clipboard
  request-clipboard-forms
  request-clipboard-text
@@ -623,6 +650,11 @@
  stack
  stack-type
  stack?
+ stall-invocation
+ stall-ms
+ stall-overdue?
+ stall-thread
+ stall?
  step-number
  stepper
  stepper-style-names

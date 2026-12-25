@@ -26,7 +26,7 @@
 ;; Runs thunk; -> how many errors callbacks raised.
 (define (reports thunk)
   (define n 0)
-  (parameterize ([current-invoker (lambda (thunk default) (with-handlers ([exn:fail? (lambda (e) (set! n (add1 n)) default)]) (thunk)))]) (thunk))
+  (parameterize ([current-invoker (lambda (thunk default _i) (with-handlers ([exn:fail? (lambda (e) (set! n (add1 n)) default)]) (thunk)))]) (thunk))
   n)
 
 ;; ---- the editor ----------------------------------------------------------------------------------------

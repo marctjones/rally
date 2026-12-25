@@ -95,7 +95,7 @@
      (and (element-enabled? el)
           (or (if (grid-view-editing? el) (on-edit-key el e) (on-grid-key el e))
               ;; a key the grid does not use: the application's (its keymap, its menus' shortcuts)
-              (let ([f (property el 'on-key)]) (and f (perform #:default #f f e) #t))))]
+              (let ([f (property el 'on-key)]) (and f (perform #:default #f #:element el #:name 'on-key f e) #t))))]
     [(compose commit) (and (element-enabled? el) (on-text el e))]
     [(copy cut paste select-all undo redo) (and (element-enabled? el) (on-edit-command el e))]
     [(pointer-down) (on-pointer-down el e)]

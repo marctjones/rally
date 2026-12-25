@@ -18,6 +18,7 @@ to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 - **Looks**: a theme after Fluent, light, dark and high contrast, that follows some of each system's ways; effects, transitions and glass.
 - **Applications**: documents with recovery after a crash, settings, printing and PDF, the clipboard, drags, notifications and a tray icon.
   `raco rally-bundle` makes a disk image, a Windows installer, a Flatpak or a `.deb`.
+- **Extensions**: views from code that the program's author did not write, where a mistake costs that view and not the window.
 - **Accessibility**: an accessibility tree for the system's screen readers, and composing text with input methods.
 - **Development**: changes shown as you save, an inspector, and tests that need no window.
 

@@ -52,7 +52,7 @@
                                        (define f (property el 'on-edit))
                                        (cond
                                          [new? (when (and (string? v) (not (string=? v ""))) (run-callback! el 'on-row-add c v))]
-                                         [(and f (string? v) (not (covered? el r c))) (perform f (cell-edit (grid-range r c r c) v))])))
+                                         [(and f (string? v) (not (covered? el r c))) (perform #:element el #:name 'on-edit f (cell-edit (grid-range r c r c) v))])))
                            a))))
   (append
    (if (headings? el)

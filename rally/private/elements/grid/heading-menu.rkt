@@ -21,7 +21,7 @@
 ;; at: where, in the grid's coordinates; else under the heading.
 (define (open-column-menu! el c [at #f])
   (define r (element-root-of el))
-  (define given (and r (perform #:default #f (property el 'column-menu) c)))
+  (define given (and r (perform #:default #f #:element el #:name 'column-menu (property el 'column-menu) c)))
   (define m (if (pair? given) ((menu-service-make (root-menus r)) given) (and (element? given) given)))
   (define b (element-absolute-bounds el))
   (define left (max (gutter-w el) (min (view-w el) (column-left el c))))
