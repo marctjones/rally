@@ -2174,7 +2174,8 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
 - **The same person, the same machine.** The door listens on `127.0.0.1` only, and the first line must carry a token of
   256 random bits, kept in a file that is its owner's alone from the moment it exists. This is one way for macOS,
   Linux and Windows; a Unix socket would not exist on Windows and is not in Racket's base. The format is lines of JSON
-  and not HTTP, so a page in a browser cannot speak it.
+  and not HTTP, so a page in a browser cannot speak it. The places for clients are given once the token is shown; what has not shown it is limited apart, in number, time and
+  the length of its line.
 - **Passwords.** For a node with the state `protected` the door sends no value, text, selection or length, and leaves
   it out of the text of what is above it. The door enforces this itself and does not rely on the field's dots, which
   say how many characters there are. Such a field can be set. What a node presents is never sent.
@@ -2187,6 +2188,7 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
 - **The person is asked** (#441). With `#:ask` the program decides about each client by the name that it gives, for as long as the door is open. The name proves nothing, since any program of the
   person's can read the token and say any name; the question is there so that nothing comes in unnoticed. What a client may do is the visitor's, so one reads while another acts. After three refusals nobody
   is asked again. `door-read-only` marks what a client may read and not use, in the element's semantics, so the tree offers no action there; an action looks at the elements themselves.
+  An overlay counts as in what it was opened for, and an editing command that a client runs from elsewhere is held back at `root-perform!` (#526).
 - **Tools for a model** (#441). `rally/door-mcp` is a server of the Model Context Protocol over standard input and output (`base/mcp.rkt`, written here since Racket has none, in both ways of beginning that
   hosts use; `base/door-tools.rkt` has the tools). It is a client like any other and loads nothing that draws. For a program that is being written it starts `rally/live` with a door in a
   folder of its own, off the screen unless the person wants to see it (Marc, 2026-12-25), and the door has two operations more, `inspect` and `picture` (`windows/door-development.rkt`), which `raco rally-bundle` never packs.
@@ -2210,7 +2212,7 @@ Two prompts, for two people, which share nothing but the console's look.
 
 - **Why its own language.** Racket's `eval` in a packaged application needs the expander, the compiler and the modules' declarations, and a namespace is no wall: whatever is reachable from a value or a macro is reachable. Racket's sandbox
   holds an evaluator back by a security guard, and the application's windows run in the same process outside of it. An interpreter has what its table has. It adds 0.6 MB to an application, and no compiler.
-- **The commands are the security of it.** A script reaches the application by the listed commands alone, which run on the interface thread. What a command gives that is no plain data is opaque.
+- **The commands are the security of it.** A script reaches the application by the listed commands alone, which run on the interface thread. What a command gives that is no plain data is opaque, its text too (#525).
 - **What a script may cost.** It runs on a thread under a custodian with a limit for memory, and what one step makes is bounded, so that it can be stopped between steps. While it runs, its thread alone holds the names that scripts have defined:
   Racket counts memory for the custodian that alone reaches it, and does not count for a thread what a parameter holds.
 - **The person turns it on**, by an alert that says what it means, since "paste this here" is a known way to misuse people. A paste of several lines is asked about. A door's client can type nothing there.

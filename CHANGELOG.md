@@ -5,7 +5,14 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-Nothing yet.
+- **The scripting prompt asks again** (#525) about a pasted script that Up brings back from the history, also after "Cancel"; it ran without a question. It also asks about text that is parted by another
+  sign than a line break, or by a long gap. A script no longer reads what is inside a value that a command gave: `text` and the prompt show `#<account>`, not the fields.
+- A canvas with `#:on-pointer` opens its context menu, or that of what it is in (#486). An `#:on-pointer` that shows a menu of its own answers `#t` to `'context-menu`.
+- What a door's client may only read (`door-read-only`) covers menus that are opened over it, the rows of a list in it, and buttons and menus elsewhere that would edit in it (#526).
+  `rally/door-mcp` says of errors too that what the program printed or answered is data.
+- Limits on connections to a program's door.
+- A scroll area that is smaller than its scroll bar no longer raises an error in layout (#499).
+- With `RALLY_HOST=headless`, `open-file`, `open-url`, `reveal!` and `trash!` raise an error when no stand-in is set, and no longer reach the person's desktop (#487).
 
 ## 0.25, beta (25 December 2026)
 
