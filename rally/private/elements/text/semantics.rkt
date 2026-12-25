@@ -18,6 +18,12 @@
        (for/list ([e (in-list (edges-in-view el))])
          (vnode (list (edge-side e) (edge-page e)) 'label (edge-text e) #:bounds (edge-bounds e)))
        '())
+   ;; an item's bullet or number, and what else stands before a line
+   (for*/list ([l (in-list (placement-text-lines (placed el)))] [r (in-value (placed-line-line l))] #:when (flow-row-first? r)
+               [prefix (in-value (flow-row-prefix r))] #:when (and prefix (non-empty-string? (string-trim prefix))))
+     (vnode (list 'line-prefix (flow-row-start r)) 'label (string-trim prefix)
+            #:bounds (rect-translate (flow-row-prefix-bounds (placement-flow (placed el)) r) (placed-line-x l) (placed-line-y l))
+            #:text-range (cons (flow-row-start r) (flow-row-start r))))
    (for*/list ([s (in-list (placement-shown (placed el)))]
                [c (in-value (flow-shown-content s))]
                [name (in-value (cond [(string? c) (string-trim c)] [(inline-image? c) (inline-image-description c)] [else ""]))]

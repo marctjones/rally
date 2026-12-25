@@ -15,7 +15,7 @@
 
 (test-case "the index is balanced and sums what is in it, after any splices, and what is left of a cut block is a gap"
   (random-seed 467)
-  (define (a-block) (measured (add1 (random 9)) (random 2) (add1 (random 3)) (random 50) (zero? (random 4)) #f '() 0))
+  (define (a-block) (measured (add1 (random 9)) (random 2) (add1 (random 3)) (random 50) (zero? (random 4)) #f '() #f 0))
   (define (spread l) (append* (for/list ([p l]) (for/list ([i (if (gap? p) (gap-chars p) (measured-chars p))]) (cons p i)))))   ; a place each
   (for ([_ 40])
     (define ix
@@ -44,7 +44,7 @@
     (void)))
 
 (test-case "a stretch is widened to the blocks that touch it, and to those joined to them"
-  (define (block n [joined? #f]) (measured n 1 1 10 joined? #f '() 0))
+  (define (block n [joined? #f]) (measured n 1 1 10 joined? #f '() #f 0))
   (define ix (index-splice (index-of-gap 1) 0 1 (list (block 5) (block 5 #t) (block 5 #t) (block 5) (block 5) (gap 5) (block 5))))
   (define (touched a b) (call-with-values (lambda () (index-touched ix a b)) list))
   (check-equal? (touched 2 2) '(0 5))
