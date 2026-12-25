@@ -28,7 +28,7 @@
   [rename worker? picture-worker? (-> any/c boolean?)]
   [picture-worker-problem (-> picture-worker? (or/c #f string?))]
   [run-picture-worker (-> void?)]
-  [current-picture-worker (case-> (-> (or/c #f picture-worker?)) (-> (or/c #f picture-worker?) any))]
+  [current-picture-worker (parameter/c (or/c #f picture-worker?))]
   [request-picture (->* ((or/c bytes? path-string? input-port?) (-> (or/c #f picture?) any)) (#:scale (and/c rational? (>/c 0)) #:worker (or/c #f picture-worker?)) void?)]))
 
 (define-runtime-path program-file "../drawing/picture-worker-program.rkt")
@@ -65,9 +65,7 @@
   (filter (lambda (p) (and p (directory-exists? p))) (list (path-only racket) (find-collects-dir) (find-config-dir) (find-lib-dir) (find-dll-dir))))
 
 (define (picture-worker-problem w) ((worker-problem w)))
-(define current-picture-worker
-  (case-lambda [() (let ([d (current-picture-decoder)]) (and (worker? d) d))]
-               [(w) (current-picture-decoder w)]))
+(define current-picture-worker (make-derived-parameter current-picture-decoder values (lambda (d) (and (worker? d) d))))
 
 ;; ---- one picture after the other --------------------------------------------------------------------------
 

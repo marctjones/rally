@@ -152,12 +152,15 @@
   ("rally/private/description/describe.rkt"
    ((rally/description rally/describe may-change)
     action-data action-data-checked? action-data-enabled? action-data-icon action-data-id action-data-keys action-data-title action-data? button/data
-    cell-data cell-data-align cell-data-editable? cell-data-kind cell-data-style cell-data-text cell-data? cells-edited cells-edited-edits
-    cells-edited-number cells-edited-version cells-edited? column/data description description-children description-key description-kind
+    cell-data cell-data-align cell-data-editable? cell-data-kind cell-data-style cell-data-text cell-data? cells-dropped cells-dropped-action cells-dropped-form cells-dropped-number
+    cells-dropped-place cells-dropped-value cells-dropped-version cells-dropped? cells-edited cells-edited-edits
+    cells-edited-number cells-edited-version cells-edited? columns-moved columns-moved-before columns-moved-first columns-moved-last
+    columns-moved-number columns-moved-version columns-moved? column/data description description-children description-key description-kind
     description-properties description? drag-description drag-description? drop-description drop-description? dropped dropped-action dropped-form
     dropped-place dropped-row dropped-value dropped? editor/data field/data form/data grid/data item item-cells item-children item-detail
     item-enabled? item-icon item-key item-label item-presents item-text item? list/data plain-data? row-drag-description row-drag-description?
-    row/data shared-text shared-text-change shared-text-held shared-text-string shared-text-take shared-text-version shared-text? table/data
+    rich-text-edited rich-text-edited-number rich-text-edited-replacements rich-text-edited-steps rich-text-edited-version rich-text-edited?
+    row/data shared-text shared-text-change shared-text-held shared-text-properties shared-text-string shared-text-take shared-text-version shared-text? table/data
     text-edited text-edited-number text-edited-replacements text-edited-version text-edited? text-selected text-selected-from text-selected-number
     text-selected-to text-selected-version text-selected? text/data view-event view-event-id view-event-key view-event-value view-event?))
   ("rally/private/description/description-view.rkt"

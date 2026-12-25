@@ -5,8 +5,8 @@
 (require rackunit racket/list racket/match racket/place
          "../rally/private/description/describe.rkt" "../rally/private/description/description-view.rkt" "../rally/private/description/place-view.rkt" "../rally/private/description/view-kinds.rkt" "../rally/private/description/view-queue.rkt"
          (only-in "../rally/private/tree/view-values.rkt" description-limits [description forged] [cell-data* forged-cell])
-         "../rally/private/tree/element-author.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/drawing/text-style.rkt" "../rally/private/tree/text-decoration.rkt"
-         "../rally/private/elements/signal-view.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/elements/grid-view.rkt" "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt"
+         "../rally/private/tree/element-author.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/base/text-lib.rkt" (only-in "../rally/private/base/rich-text.rkt" state-rich-text text-table-at text-table-rows) "../rally/private/drawing/text-style.rkt" "../rally/private/tree/text-decoration.rkt"
+         "../rally/private/elements/signal-view.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/elements/grid-view.rkt" (only-in "../rally/private/elements/grid/selection.rkt" select!) "../rally/private/host/headless.rkt" "../rally/private/base/geom.rkt" "../rally/private/tree/drag.rkt" "../rally/private/tree/clipboard.rkt" (only-in "../rally/private/mechanisms/edit-menu.rkt" edit-menu) "../rally/private/theme/default.rkt"
          (only-in "../rally/private/entry/test-kit.rkt" wait-until))
 
 ;; A described view in a headless window. say!: the author's next description. events: what it was told since the last time.
@@ -109,6 +109,105 @@
   (headless-frame! hl)
   (check-match (events) (list _ ... (view-event 'chosen _ (text-selected 0 0 1 3)))))
 
+;; ---- a text with properties, and Undo left to the author (rally #434) ----------------------------------------
+
+(define (rich t #:undo? [undo? #f] #:can [can '(#t #f)])
+  (define more (if undo? (list 'did-undo (first can) (second can)) (list #f #t #t)))
+  (editor/data (shared-text-string t) #:key 'e #:properties (shared-text-properties t) #:version (shared-text-version t) #:edit (shared-text-held t)
+               #:styled? #t #:on-change 'typed #:lines 6 #:on-undo (first more) #:can-undo? (second more) #:can-redo? (third more)))
+(define (properties-of el) (property-set->list (editor-state-properties (text-view-document el))))
+(define (taken t events) (for/fold ([t t]) ([e (in-list (edits-in events))]) (shared-text-take t e)))
+;; two rows of two cells, with a line before and after
+(define table-text "before
+a
+b
+
+c
+d
+
+
+after")
+(define table-properties
+  (list '(0 6 bold #t) '(6 7 align center) '(8 9 ends cell) '(10 11 ends cell) '(11 12 ends row) '(13 14 ends cell) '(15 16 ends cell) '(16 17 ends row) '(17 18 ends table)))
+
+(test-case "properties cross both ways: the person styles words, and the author has them"
+  (define start (shared-text "one two" #:properties '((0 3 link "https://example.com"))))
+  (define-values (hl say! el events s) (show (rich start)))
+  (check-equal? (properties-of (el)) '((0 3 link "https://example.com")))
+  (focus! hl (el)) (text-view-select! (el) 4 7) (text-view-run! (el) 'bold)
+  (define told (events))
+  (check-equal? (edits-in told) (list (rich-text-edited 0 1 '() '((4 7 bold #t)))))
+  (define t (taken start told))
+  (say! (rich t))
+  (check-equal? (properties-of (el)) (shared-text-properties t))
+  (say! (rich (shared-text-change t "one two" #:properties '((4 7 bold #t) (4 7 italic #t)))))
+  (check-equal? (properties-of (el)) '((4 7 bold #t) (4 7 italic #t)))
+  (headless-key! hl 'end) (type! hl "s")
+  (check-match (edits-in (events)) (list (rich-text-edited 2 2 '((7 7 "s")) (list _ ...))))
+  (check-equal? (text-of (el)) "one twos"))
+
+(test-case "paragraphs and tables cross, and a table is edited as one"
+  (define start (shared-text table-text #:properties table-properties))
+  (define-values (hl say! el events s) (show (rich start)))
+  (define (table) (text-table-at (state-rich-text (text-view-document (el))) 7))
+  (check-equal? (length (text-table-rows (table))) 2)
+  (focus! hl (el)) (text-view-select! (el) 15 15)
+  (headless-key! hl 'tab)                                              ; from the last cell: one more row
+  (check-equal? (length (text-table-rows (table))) 3)
+  (type! hl "new")
+  (define t (taken start (events)))
+  (check-equal? (shared-text-string t) (text-of (el)))
+  (check-equal? (shared-text-properties t) (properties-of (el)))
+  (say! (rich t))
+  (check-equal? (length (text-table-rows (table))) 3)
+  (check-equal? (events) '() "an answer that says the same tells nothing"))
+
+(test-case "Undo and Redo are events when the author keeps the history, after all that was typed"
+  (define start (shared-text "a"))
+  (define-values (hl say! el events s) (show (rich start #:undo? #t)))
+  (focus! hl (el)) (headless-key! hl 'end) (type! hl "b")
+  (text-view-run! (el) 'undo)
+  (check-match (events) (list _ ... (view-event 'typed _ _) (view-event 'did-undo 'e 'undo)))
+  (check-equal? (text-of (el)) "ab" "it is the author who undoes")
+  (text-view-run! (el) 'redo)
+  (check-equal? (events) '() "there is nothing to redo, as the author says")
+  (check-equal? (hash-ref (root-edits (headless-root hl)) 'undo) #t)
+  (check-equal? (hash-ref (root-edits (headless-root hl)) 'redo) #f)
+  (say! (rich start #:undo? #t #:can '(#f #t)))
+  (check-equal? (hash-ref (root-edits (headless-root hl)) 'redo) #t)
+  ;; with more out than may be, what is typed last still comes before Undo
+  (say! (rich start #:undo? #t))
+  (type! hl (make-string 130 #\c))
+  (events)
+  (text-view-run! (el) 'undo)
+  (check-match (events) (list (view-event 'typed _ _) (view-event 'did-undo _ 'undo))))
+
+(test-case "a plain text and a rich one under one key are two editors"
+  (define-values (hl say! el events s) (show (editor (shared-text "x"))))
+  (define was (el))
+  (say! (rich (shared-text "x" #:properties '((0 1 bold #t)))))
+  (check-not-eq? (el) was)
+  (check-equal? (properties-of (el)) '((0 1 bold #t))))
+
+(test-case "an author may give the breaks of tables in any order: it is drawn, and can be typed in"
+  (define kinds '(cell-paragraph cell row table))
+  (for ([seed (in-range 40)])
+    (random-seed seed)
+    (define text (apply string-append (for/list ([_ (in-range 12)]) (if (zero? (random 3)) "word\n" "\n"))))
+    (define ranges
+      (append* (for/list ([ch (in-string text)] [i (in-naturals)] #:when (char=? ch #\newline))
+                 (append (if (zero? (random 4)) '() (list (list i (add1 i) 'ends (list-ref kinds (random 4)))))
+                         (if (zero? (random 3)) (list (list i (add1 i) 'column-span (add1 (random 10000)))) '())
+                         (if (zero? (random 3)) (list (list i (add1 i) 'row-span (add1 (random 10000)))) '())))))
+    (define start (shared-text text #:properties ranges))
+    (check-equal? 0 (reports (lambda ()
+                               (define-values (hl say! el events s) (show (rich start)))
+                               (focus! hl (el)) (text-view-select! (el) (random (string-length text)) (random (string-length text)))
+                               (type! hl "z") (headless-key! hl 'backspace) (headless-key! hl 'enter)
+                               (define t (taken start (events)))
+                               (check-equal? (shared-text-properties t) (properties-of (el)) (format "seed ~a" seed))))
+                  (format "seed ~a" seed))))
+
 ;; ---- the grid ------------------------------------------------------------------------------------------
 
 (define (sheet blocks #:version [version 0] #:edit [edit 0] #:rows [rows 100000])
@@ -164,6 +263,115 @@
   (check-equal? (text-style-weight (cell-style-text (grid-source-cell-style source 0 0))) 'bold)
   (check-equal? (list (grid-source-align source 0 0) (grid-source-editable? source 0 0)) '(end #f)))
 
+;; ---- merged cells, new rows, moved columns, drag and drop (rally #434) ------------------------------------------
+
+;; four columns; rest: more of grid/data's keywords, as a list of pairs
+(define (small rows #:version [version 0] #:edit [edit 0] #:cells [cells (list (block 0 0 (sub1 rows) 3))] . rest)
+  (keyword-apply grid/data (map car rest) (map cdr rest) (list cells) #:key 'g #:rows rows #:columns 4 #:version version #:edit edit
+                 #:height 260 #:on-need 'need #:on-edit 'filled))
+(define (sel el) (let ([s (grid-view-selection el)]) (and s (list (grid-selection-row s) (grid-selection-column s) (grid-selection-end-row s) (grid-selection-end-column s)))))
+(define (of-id id events) (for/list ([e (in-list events)] #:when (eq? (view-event-id e) id)) (view-event-value e)))
+(define (x-of el c) (+ (rect-x (grid-view-cell-rect el 0 c)) 20))
+(define (y-of el r) (+ (rect-y (grid-view-cell-rect el r 0)) 10))
+(define (drag! hl x y x2 y2) (headless-down! hl x y) (headless-move! hl (+ x 8) y) (headless-move! hl x2 y2) (headless-up! hl x2 y2))
+
+(test-case "merged cells are one cell, and an edit of a range leaves what they hide alone"
+  (define-values (hl say! el events s) (show (small 5 '(#:merges . ((1 0 2 1))))))
+  (check-equal? (grid-source-merged-at (property (el) 'source) 2 1) (grid-range 1 0 2 1))
+  (focus! hl (el)) (grid-view-select! (el) '(cell 0 0))
+  (headless-key! hl 'down) (headless-key! hl 'down)
+  (check-equal? (car (sel (el))) 3 "past the merged cell in one step")
+  (select! (el) (grid-selection 0 0 2 1))
+  (type! hl "x") (grid-view-commit! (el) #:all? #t)
+  (define edits (of-id 'filled (events)))
+  (check-equal? (cells-edited-edits (car edits)) '(((0 0 2 1) "x")))
+  (say! (small 5 #:cells '() #:edit 1))                                 ; no merges any more: the hidden cells have what they had
+  (check-equal? (list (cell (el) 0 0) (cell (el) 0 1) (cell (el) 1 0) (cell (el) 1 1) (cell (el) 2 0)) '("x" "x" "x" "1.1" "2.0")))
+
+(test-case "a row that is added shows at once, takes more text, and is the author's when it says so"
+  (define (with-new rows #:edit [edit 0] #:cells [cells (list (block 0 0 1 3))] #:version [version 0]) (small rows #:edit edit #:cells cells #:version version '(#:new-rows? . #t)))
+  (define-values (hl say! el events s) (show (with-new 2)))
+  (define (rows) (grid-source-rows (property (el) 'source)))
+  (focus! hl (el)) (grid-view-select! (el) '(cell 2 0))
+  (type! hl "tea") (headless-key! hl 'enter) (headless-frame! hl)
+  (check-equal? (list (rows) (cell (el) 2 0) (cell (el) 2 1)) '(3 "tea" ""))
+  (check-equal? (sel (el)) '(3 0 3 0) "on in the next new row")
+  (type! hl "milk") (headless-key! hl 'enter) (headless-frame! hl)
+  (grid-view-select! (el) '(cell 2 1)) (type! hl "5") (headless-key! hl 'enter)
+  (define told (of-id 'filled (events)))
+  (check-equal? (map cells-edited-edits told) '((((2 0 2 0) "tea")) (((3 0 3 0) "milk")) (((2 1 2 1) "5"))))
+  (say! (with-new 2))
+  (check-equal? (rows) 4 "a description from before the author had them")
+  (say! (with-new 3 #:edit 1 #:cells '()))
+  (check-equal? (list (rows) (cell (el) 2 0) (cell (el) 2 1) (cell (el) 3 0)) '(4 "tea" "5" "milk") "the first is held")
+  (say! (with-new 4 #:edit 3 #:cells '()))
+  (check-equal? (list (rows) (cell (el) 2 0) (cell (el) 2 1) (cell (el) 3 0)) '(4 "tea" "5" "milk"))
+  (grid-view-select! (el) '(cell 4 0)) (type! hl "coffee") (headless-key! hl 'enter) (headless-frame! hl)
+  (check-equal? (rows) 5)
+  (say! (with-new 4 #:edit 4 #:cells '()))
+  (check-equal? (rows) 4 "an author that has the edit and no more rows did not want it")
+  ;; the rows are others while one is typed: it says of which version its place is
+  (events)
+  (grid-view-select! (el) '(cell 4 0)) (type! hl "late")
+  (say! (with-new 7 #:edit 4 #:version 1 #:cells (list (block 0 0 6 3))))
+  (headless-key! hl 'enter)
+  (check-equal? (of-id 'filled (events)) (list (cells-edited 0 5 '(((4 0 4 0) "late")))))
+  (check-equal? (cell (el) 4 0) "4.0"))
+
+(test-case "columns that are dragged are the author's to move, and the selection goes with them"
+  (define (movable #:edit [edit 0] #:version [version 0]) (small 3 #:edit edit #:version version '(#:on-column-move . moved)))
+  (define-values (hl say! el events s) (show (movable)))
+  (define (drag-first!) (headless-click! hl (x-of (el) 0) 10) (events) (drag! hl (x-of (el) 0) 10 (+ (x-of (el) 1) 70) 10))
+  (drag-first!)
+  (check-equal? (of-id 'moved (events)) (list (columns-moved 0 1 0 0 2)))
+  (check-equal? (sel (el)) '(0 0 2 0))
+  (say! (movable))
+  (check-equal? (sel (el)) '(0 0 2 0) "nothing has moved yet")
+  (say! (movable #:edit 1 #:version 1))
+  (headless-frame! hl)
+  (check-equal? (sel (el)) '(0 1 2 1))
+  (drag-first!)
+  (check-equal? (of-id 'moved (events)) (list (columns-moved 1 2 0 0 2)))
+  (say! (movable #:edit 2 #:version 1))
+  (headless-frame! hl)
+  (check-equal? (sel (el)) '(0 0 2 0) "refused: held, and no new version"))
+
+(test-case "cells are dragged with their places and text, and dropped where the description says"
+  (define (sheet-with . places)
+    (small 6 (cons '#:drag-cells (row-drag-description 'cells #:on-end 'ended))
+           (cons '#:drop-cells (drop-description 'dropped '((value cells) text) #:places places))))
+  (define-values (hl say! el events s) (show (sheet-with 'on)))
+  (select! (el) (grid-selection 1 0 2 1))
+  (define r (grid-view-cell-rect (el) 1 0))
+  (events)
+  (define (drag-edge!) (drag! hl (+ (rect-x r) 30) (+ (rect-y r) 1) (x-of (el) 2) (y-of (el) 4)))
+  (drag-edge!)
+  (define told (events))
+  (check-equal? (of-id 'dropped told) (list (cells-dropped 0 0 'value '(cells 0 cells (1 0 2 1)) 'move '(cell 4 2))))
+  (check-equal? (of-id 'ended told) '(move))
+  (say! (sheet-with 'before))
+  (drag-edge!)
+  (check-match (of-id 'dropped (events)) (list (cells-dropped 0 0 'value _ 'move (list 'before-row (or 4 5)))))
+  (define d ((property (el) 'drag-cells) 'cells (grid-range 1 0 2 1)))
+  (check-equal? (drag-data-text (drag-dragged d)) "1.0\t1.1\n2.0\t2.1"))
+
+(test-case "Copy takes cells that are there, and asks for those that are not"
+  (define-values (hl say! el events s) (show (sheet (list (block 0 0 200 2)))))
+  (focus! hl (el))
+  (parameterize ([current-clipboard (memory-clipboard "before")])
+    (define (copied) (define got #f) (request-clipboard '(text) (lambda (_form v) (set! got v))) got)
+    (select! (el) (grid-selection 0 0 1 1))
+    (root-perform! (headless-root hl) (car (edit-menu #:commands '(copy))))
+    (check-equal? (copied) "0.0\t0.1\n1.0\t1.1")
+    (events)
+    (select! (el) (grid-selection 0 0 300 0))
+    (root-perform! (headless-root hl) (car (edit-menu #:commands '(copy))))
+    (check-equal? (copied) "0.0\t0.1\n1.0\t1.1" "not with holes in it")
+    (check-not-false (member '(0 0 300 0) (needs (events))))
+    (say! (sheet (list (block 201 0 300 2))))
+    (root-perform! (headless-root hl) (car (edit-menu #:commands '(copy))))
+    (check-equal? (length (regexp-split #rx"\n" (copied))) 301)))
+
 ;; ---- authors that are trusted with nothing -----------------------------------------------------------------
 
 (test-case "what is malformed or too much is refused whole, and the last good view stays"
@@ -181,6 +389,19 @@
           (raw 'editor 'text "abc" 'styles '((0 1 "strong")))
           (raw 'editor 'text "abc" 'styles '(0 . 1))
           (raw 'editor 'text "a" 'completions void)
+          (raw 'editor 'text "a" 'styled? #t)
+          (raw 'editor 'text "a" 'properties '((0 2 bold #t)))
+          (raw 'editor 'text "a" 'properties '((0 1 bold 7)))
+          (raw 'editor 'text "a" 'properties '((0 1 bold)))
+          (raw 'editor 'text "a" 'properties '((0 1 "bold" #t)))
+          (raw 'editor 'text "a" 'properties '((0 1 mine) . 2))
+          (raw 'editor 'text "a\n" 'properties '((1 2 indent-start 1e300)))
+          (raw 'editor 'text "a\n" 'properties '((1 2 ends chapter)))
+          (raw 'editor 'text "a\n" 'properties '((1 2 row-span 100000000)))
+          (raw 'editor 'text "a\n" 'properties '((1 2 column-widths (0))))
+          (raw 'editor 'text "a\n" 'properties '((1 2 fill "no colour")))
+          (raw 'editor 'text "a" 'properties (list (list 0 1 'mine (make-string 1000000 #\a))))
+          (raw 'editor 'text (make-string 20001 #\a) 'properties (for/list ([i 20001]) (list i (add1 i) 'mine i)))
           (raw 'editor 'text "a" 'version -1)
           (raw 'editor 'text (make-string (add1 (hash-ref description-limits 'characters)) #\a))
           (raw 'grid 'rows +inf.0 'columns 1)
@@ -194,6 +415,14 @@
           (raw 'grid 'rows 1 'columns 1 'column-width 0)
           (raw 'grid 'rows 1 'columns 1 'row-height 0.001)
           (raw 'grid 'rows 1 'columns 1 'source void)
+          (raw 'grid 'rows 3 'columns 3 'merges '((0 0 3 1)))
+          (raw 'grid 'rows 3 'columns 3 'merges '((0 0 1)))
+          (raw 'grid 'rows 3 'columns 3 'merges '((1 1 0 0)))
+          (raw 'grid 'rows 3 'columns 3 'merges '((0 0 2 0) (1 1 1 2) (2 0 2 1)))        ; the first and the last overlap
+          (raw 'grid 'rows 3000 'columns 3 'merges (for/list ([r 2001]) (list r 0 r 1)))
+          (raw 'grid 'rows 3 'columns 3 'new-rows? #t)
+          (raw 'grid 'rows 3 'columns 3 'drag-cells void)
+          (raw 'grid 'rows 3 'columns 3 'drop-cells '(on))
           (raw 'grid 'rows 1 'columns 1 'earlier '())                          ; view-queue.rkt's own
           (raw 'grid 'rows 1 'columns 1 'lost #t)
           (raw 'grid 'rows 1 'columns 1 'cells (list (list 0 0 (list (list (forged-cell "a" 'plain 'start (hasheq 'color "no such colour") #t))))))

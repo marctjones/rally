@@ -16,6 +16,10 @@ The smaller parts. [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
 - **Pictures from strangers decoded apart** (#445): the new module `rally/pictures` has them decoded in a program of their own that the system holds in its sandbox, so that a file made to harm the decoder reaches
   neither the person's files nor the network. A program turns it on for what is pasted and dropped with `current-picture-worker`; `request-picture` reads a file that way without holding up the window.
   The gallery has a page for it, "Pictures from strangers".
+- **An editor and a grid in a view described as data have what they left out** (#434). An editor's text can have properties, so formatting, paragraphs and tables cross and come back with each edit (`#:properties`,
+  `#:styled?`, `rich-text-edited`), and Undo can be the author's, for one history of several things (`#:on-undo`). A grid takes merged cells, new rows, moved columns, and cells dragged and dropped
+  (`#:merges`, `#:new-rows?`, `#:on-column-move`, `#:drag-cells`, `#:drop-cells`). The gallery's page "Views as data" shows them.
+- `text-view` takes `#:on-undo`, with `#:can-undo?` and `#:can-redo?`: Undo and Redo are then the program's (#434).
 - What a popup makes when it first shows is laid out with its style in that frame, not in the next (#416).
 - The headings of a list's columns are told to screen readers in a list that isn't sorted by them too, and a row is read with all its cells (#446).
 - A property says in one place, beside itself, what it is in a view described as data: `#:event` and `#:undescribed` in `properties` (#466). An element that shows some of its rows gives the texts of all

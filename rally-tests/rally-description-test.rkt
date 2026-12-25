@@ -390,7 +390,7 @@
                 '((row) (column) (text) (button action on-change) (field on-change on-enter)
                         (list on-activate on-expand on-select on-select-keys)
                         (table on-activate on-select on-select-keys on-sort) (form)
-                        (editor on-change on-select) (grid on-column-resize on-edit on-need on-select))
+                        (editor on-change on-select on-undo) (grid on-column-move on-column-resize on-edit on-need on-select))
                 "a new callback of an element is a new event of its description: say what value it gives"))
 
 (test-case "an action of a description may be a check item and have an icon (#190)"

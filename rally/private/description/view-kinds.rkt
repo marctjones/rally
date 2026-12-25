@@ -19,7 +19,8 @@
 (require racket/contract/base racket/list
          "../tree/element.rkt" "../tree/view-values.rkt" "../tree/property.rkt" "../mechanisms/layout.rkt" "../tree/action.rkt" (only-in "../tree/keys.rkt" key-spec/c) "../drawing/icon.rkt" "../paint-kit/base.rkt"
          "../elements/text.rkt" "../elements/button.rkt" "../elements/text-field.rkt" "../elements/list-view.rkt"
-         "../elements/text-view.rkt" "../elements/grid-view.rkt" "../mechanisms/cell-look.rkt")
+         "../elements/text-view.rkt" "../elements/grid-view.rkt" "../mechanisms/cell-look.rkt" "../drawing/color.rkt"
+         (only-in "../base/text-lib.rkt" styled-text-keys styled-text-property?) (only-in "../base/rich-text.rkt" paragraph-keys paragraph-attribute?))
 (provide
  (contract-out
   [view-kinds (listof symbol?)]
@@ -72,7 +73,9 @@
               [styles '() #:contract list?] [line-numbers? #f #:contract boolean?]
               [measure #f #:contract (or/c #f (real-in 1 10000))] [lines #f #:contract (or/c #f (integer-in 1 1000))]
               [line-spacing 1.25 #:contract (real-in 1 10)]
-              [on-change #f #:event #t] [on-select #f #:event #t]))
+              [on-change #f #:event #t] [on-select #f #:event #t]
+              ;; what makes it a rich text: (from to key value) ...
+              [properties #f #:contract (or/c #f list?)] [styled? #f #:contract boolean?]))
 (define grid-own
   (properties [cells '() #:contract list?] [version 0 #:contract natural?] [edit 0 #:contract natural?]
               [rows 0 #:contract (integer-in 0 (hash-ref description-limits 'rows))]
@@ -84,7 +87,9 @@
               [frozen-rows 0 #:contract (integer-in 0 100)]
               ;; (row column end-row end-column), as grid-source.rkt's grid-selection
               [selection #f #:contract (or/c #f (list/c natural? natural? natural? natural?))]
-              [on-need #f #:event #t]))
+              [on-need #f #:event #t]
+              [merges '() #:contract list?] [new-rows? #f #:contract boolean?] [on-column-move #f #:event #t]
+              [drag-cells #f #:contract (or/c #f row-drag-ok?)] [drop-cells #f #:contract (or/c #f drop-ok?)]))
 
 ;; What an element takes as procedures and a description gives as data (rally #249), for every kind.
 (define drag-own (properties [drag #f #:contract (or/c #f drag-ok?)] [drop #f #:contract (or/c #f drop-ok?)]))
@@ -115,7 +120,7 @@
    ;; a text of several lines
    'editor (kind text-view-type 'text #f editor-own '())
    ;; its on-edit is of emptying too
-   'grid (kind grid-view-type 'cells #f grid-own '(drop-cells))))
+   'grid (kind grid-view-type 'cells #f grid-own '())))
 (define view-kinds '(row column text button field list table form editor grid))
 
 (define (kind-of k) (hash-ref kinds k (lambda () (raise-argument-error 'view-kind (format "one of ~a" view-kinds) k))))
@@ -155,9 +160,9 @@
 (struct checked (view weight))
 ;; What was counted so far, and the cell styles met. A limit is for the description and not for one part of it, since a
 ;; description may have any number of parts.
-(struct tally ([characters #:mutable] [ranges #:mutable] [cells #:mutable] [blocks #:mutable] looks))
+(struct tally ([characters #:mutable] [ranges #:mutable] [cells #:mutable] [blocks #:mutable] [merges #:mutable] looks))
 (define (weigh-view v)
-  (define counted (tally 0 0 0 0 (make-hash)))
+  (define counted (tally 0 0 0 0 0 (make-hash)))
   (check-tree v counted)
   (checked v (+ (tally-characters counted) (tally-ranges counted) (tally-cells counted))))
 (define (check-tree v counted)
@@ -229,7 +234,8 @@
     (case what
       [(characters) (values tally-characters set-tally-characters!)]
       [(styled-ranges) (values tally-ranges set-tally-ranges!)]
-      [(cells) (values tally-cells set-tally-cells!)]))
+      [(cells) (values tally-cells set-tally-cells!)]
+      [(merges) (values tally-merges set-tally-merges!)]))
   (define all (+ n (get counted)))
   (when (> all (hash-ref description-limits what))
     (wrong (format "a description holds at most ~a ~a, all its parts together" (hash-ref description-limits what) what) all))
@@ -240,11 +246,42 @@
   (count! counted 'characters end wrong)
   (when (and (hash-ref given 'on-change #f) (not (hash-ref given 'version #f)))
     (wrong "an editor with #:on-change, which can be typed in, needs a #:version" #f))
+  (define ranges (hash-ref given 'properties #f))
+  (when (and (hash-ref given 'styled? #f) (not ranges)) (wrong "an editor with #:styled? gives its text's #:properties" #f))
+  (when ranges
+    (count! counted 'styled-ranges (length ranges) wrong)
+    (for ([r (in-list ranges)])
+      (unless (and (list? r) (= (length r) 4) (natural? (car r)) (natural? (cadr r)) (< (car r) (cadr r)) (<= (cadr r) end) (symbol? (caddr r)))
+        (wrong "a property is (from to name value), from before to and both in the text" r))
+      (count! counted 'characters (value-size (cadddr r)) wrong)
+      (unless (property-ok? (caddr r) (cadddr r)) (wrong "not a value for this property" r))))
   (define styles (hash-ref given 'styles '()))
   (count! counted 'styled-ranges (length styles) wrong)
   (for ([s (in-list styles)])
     (unless (and (list? s) (= (length s) 3) (natural? (car s)) (natural? (cadr s)) (symbol? (caddr s)) (< (car s) (cadr s)) (<= (cadr s) end))
       (wrong "a style is (from to name), from before to and both in the text" s))))
+
+;; Whether a property that a text view shows has a value it can show; any other is the author's own.
+(define (property-ok? key value)
+  (cond
+    [(memq key styled-text-keys) (styled-text-property? key value)]
+    [(memq key paragraph-keys) (and (paragraph-attribute? key value) (or (not (real? value)) (<= -10000 value 10000)))]
+    [else
+     (case key
+       [(ends) (and (memq value '(cell-paragraph cell row table)) #t)]
+       [(column-span row-span) (and (exact-positive-integer? value) (<= value 10000))]
+       [(column-widths) (and (list? value) (andmap (lambda (w) (or (not w) (and (rational? w) (< 0 w 10000)))) value))]
+       [(fill) (or (symbol? value) (and (string? value) (with-handlers ([exn:fail:contract? (lambda (_) #f)]) (and (parse-color value) #t))))]
+       [else #t])]))
+;; How much plain data holds, a character or a number as one.
+(define (value-size v)
+  (cond [(pair? v) (+ (value-size (car v)) (value-size (cdr v)))]
+        [(string? v) (string-length v)]
+        [(bytes? v) (bytes-length v)]
+        [(vector? v) (for/sum ([x (in-vector v)]) (value-size x))]
+        [(hash? v) (for/sum ([(k x) (in-hash v)]) (+ (value-size k) (value-size x)))]
+        [(prefab-struct-key v) (value-size (struct->vector v))]
+        [else 1]))
 
 (define (check-grid given wrong counted)
   (define rows (hash-ref given 'rows 0)) (define columns (hash-ref given 'columns 0))
@@ -252,6 +289,8 @@
   (when (> (length names) columns) (wrong "there are more column names than columns" (length names)))
   (for ([n (in-list names)]) (count! counted 'characters (string-length n) wrong))
   (for ([c (in-hash-keys (hash-ref given 'column-widths (hash)))]) (unless (< c columns) (wrong "a width for a column that there is not" c)))
+  (when (and (hash-ref given 'new-rows? #f) (not (hash-ref given 'on-edit #f))) (wrong "a grid with #:new-rows? has an #:on-edit, which tells of them" #f))
+  (check-merges (hash-ref given 'merges '()) rows columns wrong counted)
   (define blocks (hash-ref given 'cells '()))
   (set-tally-blocks! counted (+ (tally-blocks counted) (length blocks)))
   (when (> (tally-blocks counted) (hash-ref description-limits 'blocks))
@@ -268,6 +307,18 @@
       (for ([c (in-list line)])
         (unless (cell-ok? c counted wrong) (wrong "not a cell" c))
         (count! counted 'characters (string-length (if (string? c) c (cell-data-text c))) wrong)))))
+;; Two that overlap would each be a cell where the other is.
+(define (check-merges merges rows columns wrong counted)
+  (count! counted 'merges (length merges) wrong)
+  (for ([m (in-list merges)])
+    (unless (and (list? m) (= (length m) 4) (andmap natural? m) (<= (first m) (third m)) (<= (second m) (fourth m)) (< (third m) rows) (< (fourth m) columns))
+      (wrong "a merged range is (top left bottom right), inside the table" m)))
+  ;; from the top down: open are those that reach the row where the next one starts
+  (for/fold ([open '()]) ([m (in-list (sort merges < #:key first))])
+    (define still (filter (lambda (o) (>= (third o) (first m))) open))
+    (when (for/or ([o (in-list still)]) (and (<= (second o) (fourth m)) (<= (second m) (fourth o)))) (wrong "two merged ranges overlap" m))
+    (cons m still))
+  (void))
 (define (cell-ok? c counted wrong)
   (or (string? c)
       (and (cell-data? c) (string? (cell-data-text c)) (memq (cell-data-kind c) '(plain header row-header section))

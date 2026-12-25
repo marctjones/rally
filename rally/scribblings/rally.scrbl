@@ -2995,6 +2995,10 @@ A program's own text properties cover the text they were put on. What is typed i
 it is not, but for those named in @racket[typed-properties]: typed text, and text pasted without a style, goes on with these as it does
 with bold, also in a view that is not @racket[styled?].
 
+Undo and Redo go through the document's own history. A program that keeps one history of this text and other things gives @racket[on-undo]: it is called with
+@racket['undo] or @racket['redo] for the key, the view's menu and a menu bar, and the document's history is not used. @racket[can-undo?] and @racket[can-redo?] then
+say whether there is anything to undo or redo.
+
 A document that is a rich text, with paragraph attributes and tables, is shown with them. Give
 @racket[text-document] a @racket[rich-text-extension] among its @racket[#:extensions]: it keeps a table whole through every
 edit. In a cell, Tab goes to the next one and Shift-Tab to the one before; Tab in the last cell adds a row, and elsewhere both leave the text.
@@ -3782,8 +3786,7 @@ the folder it is in, or in its place what @racket[read] lists, which then has to
 @defproc[(picture-worker? [v any/c]) boolean?]{Whether @racket[v] is one.}
 @defproc[(picture-worker-problem [worker picture-worker?]) (or/c #f string?)]{Why @racket[worker] can't decode anything here, or @racket[#f]: the system has no sandbox
 (@racket[sandbox-problem]), or there is no program to start. A worker with a problem never decodes in this program instead: its pictures cannot be read. So ask before relying on it.}
-@defproc*[([(current-picture-worker) (or/c #f picture-worker?)]
-           [(current-picture-worker [worker (or/c #f picture-worker?)]) void?])]{The worker for pictures that are pasted or dropped, @racket[#f] to begin with, for decoding them in
+@defparam[current-picture-worker worker (or/c #f picture-worker?) #:value #f]{The worker for pictures that are pasted or dropped. With @racket[#f] they are decoded in
 this program. Set it before the first window opens. A pasted picture is then answered later, without holding up the window; a dropped one is waited for.
 
 @racket[read-picture] goes on to decode in this program, for its own pictures. On macOS a TIFF is turned into a PNG by the system in this program first, also with a worker.}
@@ -5522,13 +5525,25 @@ other, with their labels in a column of their own.}
                       [#:read-only? read-only? boolean? #f] [#:wrap? wrap? boolean? #t]
                       [#:line-numbers? line-numbers? boolean? #f] [#:lines lines (or/c #f exact-positive-integer?) #f]
                       [#:on-change on-change (or/c #f symbol?) #f]
-                      [#:on-select on-select (or/c #f symbol?) #f])
+                      [#:on-select on-select (or/c #f symbol?) #f]
+                      [#:properties properties (or/c #f (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? symbol? plain-data?))) #f]
+                      [#:styled? styled? boolean? #f]
+                      [#:on-undo on-undo (or/c #f symbol?) #f] [#:can-undo? can-undo? boolean? #t] [#:can-redo? can-redo? boolean? #t])
          description?]{A text of several lines. @racket[styles] gives ranges, from and to, the names of the theme's text styles. The text can be
 typed in when there are an @racket[on-change] and a @racket[version], a number that goes up with each new text; with the version it had, a text is taken to be
 the same. What is typed shows at once and comes back as a @racket[text-edited], not as the whole text. @racket[edit] is the number of the last of
 those that @racket[text] holds. The view lays the later ones over it, so nothing typed is lost, however late a description comes. A @racket[shared-text] does all this.
 
-The value of an @racket[on-select] event is a @racket[text-selected]. Undo is the view's: what the author changes is no step of it.}
+The value of an @racket[on-select] event is a @racket[text-selected].
+
+@bold{A text with properties.} With @racket[properties], a list of ranges with a key and its value, the text is a rich one: what @racket[text-view] shows of a
+document's properties it shows here, links, bold words, headings, paragraphs and tables, and any other key is the author's own and stays with its
+characters. With @racket[styled?] the person can style it too. An edit is then a @racket[rich-text-edited], which says what became of the properties as well. Give
+@racket['()] for a rich text that has none yet. @racket[shared-text-properties] is what to give, and the value of a known key is checked.
+
+@bold{Undo.} It is the view's, and what the author changes is no step of it. With @racket[on-undo] it is the author's, for a program that keeps one history of this text
+and other things: the event's value is @racket['undo] or @racket['redo], it comes after every edit made before it, and the author describes the
+text as it is then. @racket[can-undo?] and @racket[can-redo?] say whether there is anything to undo or redo.}
 @defproc[(grid/data [cells (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? (listof (listof (or/c string? cell-data?))))) '()]
                     [#:key key plain-data? #f]
                     [#:rows rows exact-nonnegative-integer? 0] [#:columns columns exact-nonnegative-integer? 0]
@@ -5537,7 +5552,10 @@ The value of an @racket[on-select] event is a @racket[text-selected]. Undo is th
                     [#:version version exact-nonnegative-integer? 0] [#:edit edit exact-nonnegative-integer? 0]
                     [#:selection selection (or/c #f list?) #f]
                     [#:on-need on-need (or/c #f symbol?) #f] [#:on-edit on-edit (or/c #f symbol?) #f]
-                    [#:on-select on-select (or/c #f symbol?) #f] [#:on-column-resize on-column-resize (or/c #f symbol?) #f])
+                    [#:on-select on-select (or/c #f symbol?) #f] [#:on-column-resize on-column-resize (or/c #f symbol?) #f]
+                    [#:merges merges (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?)) '()]
+                    [#:new-rows? new-rows? boolean? #f] [#:on-column-move on-column-move (or/c #f symbol?) #f]
+                    [#:drag-cells drag-cells (or/c #f row-drag-description?) #f] [#:drop-cells drop-cells (or/c #f drop-description?) #f])
          description?]{A @racket[grid-view] of up to 1,000,000 rows and 16,384 columns. @racket[cells] is a list of blocks, each its top row, its left column
 and its rows of cells. Cells that were sent stay, so a description has only those that are new or changed. An @racket[on-need] event asks
 for the cells about the view that are not there, once: its value is a list of the top row, the left column, the bottom row and the right column. Until they come they are
@@ -5548,7 +5566,21 @@ An edit shows at once and comes back as a @racket[cells-edited]. It stays until 
 Then the cell is what was typed, or what that description sends for it. A selection is a list of its row, column, end row and end column, for @racket[selection] and
 in an @racket[on-select] event; the value of @racket[on-column-resize] is a pair of the column and its width.
 
-Merged cells, rows that are added, columns that are moved, and dragging cells are not in a described grid.}
+@racket[merges] are the merged ranges, up to 2,000, each a list of its top, left, bottom and right; all of them are in each description. An edit's range may have cells that a merged one
+covers: put no text in those.
+
+With @racket[new-rows?] there is a line after the last row for a new one. What is typed there is an edit of the row after the last, in a @racket[cells-edited] like any
+other, and the grid shows the row at once. The author adds it, and gives one more for @racket[rows] with the number of that edit; no new version is needed, since every other cell is where it was. An
+author that holds the edit and has no more rows has refused the row. For rows that the author adds itself, give a new version.
+
+With @racket[on-column-move] columns selected whole can be dragged by a heading to between two others. The event's value is a @racket[columns-moved], and nothing moves until the author
+describes the columns in their new order, with a new version and that event's number for @racket[edit]. The selection then goes with them. Without a new version they stay.
+
+With @racket[drag-cells] the selected cells, rows or columns can be dragged by their edge or heading. The value dragged is a list of the
+@racket[row-drag-description]'s tag, the version, @racket['cells], @racket['rows] or @racket['columns], and the range. Their text goes along when all of it has come. @racket[drop-cells] says what can be dropped: of its
+places, @racket['on] is a cell and either of the others a line between two rows or columns. The event's value is a @racket[cells-dropped]. The grid moves nothing itself.
+
+Copy takes the selected cells when all of them have come. Otherwise it leaves the clipboard as it is and asks for them.}
 @defproc[(cell-data [text string?] [#:kind kind (or/c 'plain 'header 'row-header 'section) 'plain]
                     [#:align align (or/c 'start 'center 'end) 'start]
                     [#:style style (or/c #f cell-style? hash?) #f] [#:editable? editable? boolean? #t])
@@ -5564,25 +5596,36 @@ keys @racket['color], @racket['background], @racket['weight], @racket['slant], @
 
 @defstruct*[text-edited ([version exact-nonnegative-integer?] [number exact-positive-integer?] [replacements (listof list?)]) #:prefab]{An edit in
 an editor: the version of the author's text it was made on, with the person's edits before this one; its number, one more than the
-last one's; and the replacements, each a list of from, to and the new string, all for the text before the edit. A replacement may have more parts in a later release.
+last one's; and the replacements, each a list of from, to and the new string, all for the text before the edit.
 There may be none: when the author has sent a hundred versions and nothing was typed, the view says in this way which one it has.}
+@defstruct*[rich-text-edited ([version exact-nonnegative-integer?] [number exact-positive-integer?] [replacements (listof list?)] [steps (listof list?)]) #:prefab]{An edit
+in an editor with @racket[#:properties]. Each of @racket[steps] is for the text that the replacements give: a list of from, to, a key and its value where a property is set, and
+of from, to and a key where it is taken off. Text that was put in has the properties of a range it is inside of, and no others but by a step.}
 @defstruct*[text-selected ([version exact-nonnegative-integer?] [number exact-nonnegative-integer?]
                            [from exact-nonnegative-integer?] [to exact-nonnegative-integer?]) #:prefab]{What is selected, in the text of that
 version, 0 when the editor was given none, with the person's edits up to that number.}
 @defstruct*[cells-edited ([version exact-nonnegative-integer?] [number exact-positive-integer?] [edits (listof (list/c list? string?))]) #:prefab]{Edits
 in a grid, in order: each a range, as a list of top, left, bottom and right, and the text for every cell in it. An empty text empties them. A range
 may be the whole grid.}
+@defstruct*[columns-moved ([version exact-nonnegative-integer?] [number exact-positive-integer?] [first exact-nonnegative-integer?] [last exact-nonnegative-integer?]
+                           [before exact-nonnegative-integer?]) #:prefab]{Columns @racket[first] to @racket[last] of a grid were dragged to before column @racket[before], which may be one past
+the last. All three are places in the order of that version. The number is one of those that edits have.}
+@defstruct*[cells-dropped ([version exact-nonnegative-integer?] [number exact-nonnegative-integer?] [form (or/c 'text 'html 'rtf 'files 'value)] [value plain-data?]
+                           [action (or/c 'move 'copy)] [place list?]) #:prefab]{Something was dropped in a grid of that version, with the edits up to that number. The place is
+@racket['(cell _row _column)], @racket['(before-row _row)] or @racket['(before-column _column)]. The rest is as in @racket[dropped].}
 
-@deftogether[(@defproc[(shared-text [text string? ""]) shared-text?]
+@deftogether[(@defproc[(shared-text [text string? ""] [#:properties properties (listof list?) '()]) shared-text?]
               @defproc[(shared-text? [v any/c]) boolean?]
               @defproc[(shared-text-string [t shared-text?]) string?]
+              @defproc[(shared-text-properties [t shared-text?]) (listof list?)]
               @defproc[(shared-text-version [t shared-text?]) exact-nonnegative-integer?]
               @defproc[(shared-text-held [t shared-text?]) exact-nonnegative-integer?]
-              @defproc[(shared-text-take [t shared-text?] [edit text-edited?]) shared-text?]
-              @defproc[(shared-text-change [t shared-text?] [text string?]) shared-text?])]{The author's side of an editor's text: a value with
+              @defproc[(shared-text-take [t shared-text?] [edit (or/c text-edited? rich-text-edited?)]) shared-text?]
+              @defproc[(shared-text-change [t shared-text?] [text string?] [#:properties properties (or/c #f (listof list?)) #f]) shared-text?])]{The author's side of an editor's text: a value with
 the text, its version and the last edit that it holds. @racket[shared-text-take] gives one with the person's edit, moved past what the author changed
 since the version it was made on; an edit taken before changes nothing. It remembers the author's last 1,000 changes
-that the view may not have seen; an edit made before those puts what was typed in near its place, and takes nothing out. @racket[shared-text-change] gives one with a text of the author's own.}
+that the view may not have seen; an edit made before those puts what was typed in near its place, and takes nothing out. @racket[shared-text-change] gives one with a text of the author's own;
+without @racket[properties] those there are stay with their characters. Where the person and the author set one property of the same characters, the author's stands.}
 
 @examples[#:eval data-ev
 (define (notes t)

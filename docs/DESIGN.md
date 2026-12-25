@@ -817,6 +817,10 @@ A type says what it means with one hook, `#:semantics`, which returns a `semanti
 element's own `#:name`, `#:role`, `#:presents`, `#:live`, `#:labelled-by` and `#:described-by` applied. A test
 fails for an element type that shows text or rows and gives no semantics.
 
+A view that shows some of its rows gives the texts of all with `#:row-texts` (#466, `tree/row-texts.rkt`): how many there are, and for each its key and its cells, read one at a time. Copy in a list and a grid (#409)
+and a window read as one text (#446, `runtime/root-text.rkt`) both go by it. That text is made from the accessibility tree, so what a screen reader is told and what the text says are the same, and a
+password is in neither. It is made when it is asked for and nothing is kept.
+
 What opens a menu says so with the state `'has-popup`, and with `'expanded` or `'collapsed` whether that menu is
 open (#196): a submenu's row (the item source's `#:popup`), a button (`#:has-popup?` with `#:expanded?`, which a
 toolbar's menu button sets) and a menu bar's title. On Cocoa a button with it is an `AXMenuButton`, every proxy
@@ -1789,7 +1793,8 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
   and `action-data`. All are prefab. The constructors are written while the module compiles, from the property
   tables, so a guest place that requires it loads no element and no drawing library.
 - `description/view-kinds.rkt` is the vocabulary: each kind's element type, what it adds and what it leaves out. A
-  callback in the table is a symbol in a description. An `#:incomparable` property is not in descriptions, and
+  callback in the table is a symbol in a description. Which properties a description has is said beside each in the element's table (#466): `#:event` on a callback, with what the event carries, and
+  `#:undescribed` on what is not data. A callback without `#:event` is in no description, so a new one is never offered before somebody said what it tells. An `#:incomparable` property is not in descriptions, and
   neither are the theme and the look properties: a description says what is shown, and `#:style-class` picks among
   the theme's looks.
 - A field's `#:kind` is `'text`, `'number`, `'check` or `'choice`. A form is a grid of labels and fields. A table is
@@ -1824,9 +1829,14 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
   - *An author that has stopped* costs no more than the text. 100 edits may be out without an answer. What is typed after that is one change
     that grows, sent as one edit when an answer comes. Edits that are out are never joined, since the author may already hold some of them.
   - *Cells come in blocks* and stay, up to 200,000; the grid asks for what is about the view and not there (`#:on-need`). A new version forgets them
-    all. An edit lies over the cells until the author holds it (`description/view-grid.rkt`). A grid that sits in an author's version has no answer to
-    wait for, so what needs one is left out: whether a column may move, what a drag takes, merged cells and new rows.
-  - *Limits* are for a whole description (`description-limits`): 1,000,000 characters, 20,000 styled ranges, 100,000 cells in 1,000 blocks, 1,000
+    all. An edit lies over the cells until the author holds it (`description/view-grid.rkt`). Nothing in it waits for the author's word (#434). A new row is an edit of the row after the last, and shows
+    until the author holds it. What only the author can judge is said beforehand or afterwards: what can be dropped is data, and columns that are dragged move when a new version says so, since showing it
+    before would mean guessing what else moves with them. Copy and a drag's text take only cells that are there, never a range with holes.
+  - *A text with properties* (#434) uses the same two sides: a text there is a rich text, and an edit also says the properties it sets and takes off (`rich-text-edited`). Composing and
+    rebasing can leave out where a property ends among words both sides touched, so what is sent and what the view changes is compared with the text that must come out, and 400 random runs end alike on both sides.
+    Of two values for the same characters the author's stands. The value of a property that a view shows is checked with the description. Any order of table breaks is a table (`rally-text/tables.rkt`).
+  - *Undo left to the author* (#434) is a property of `text-view`, `#:on-undo`, since a program with one history for several views needs the same. The event comes after all edits before it, however many are out.
+  - *Limits* are for a whole description (`description-limits`): 1,000,000 characters, 20,000 styled ranges and properties, 100,000 cells in 1,000 blocks, 2,000 merged ranges, 1,000
     cell styles. Typing that would make a text longer than an author could send back does nothing.
   - *A flood is bounded.* Between two frames 20 descriptions with an editor or a grid are taken, or 2,500,000 characters, ranges and cells; the rest are joined into one for
     the next frame (`description/view-queue.rkt`). Joining keeps the blocks of a grid, of two for one place the later, and drops the oldest when they

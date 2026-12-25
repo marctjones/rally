@@ -63,7 +63,7 @@
 (define (guest-button el label) (findf (lambda (b) (member label (map (lambda (t) (property t 'text)) (filter text? (element-descendants b))))) (inside el 'guest button?)))
 
 (define described
-  (page 'described "Views as data" #:icon 'document #:about "Extensions show their views this way: as values, drawn by Rally. The right one runs apart from this window, and has an editor and 100,000 rows."
+  (page 'described "Views as data" #:icon 'document #:about "Extensions show their views this way: as values, drawn by Rally. The right one runs apart from this window, and has an editor with a table, a sheet of 100,000 rows, and one Undo for both."
         #:view described-view
         #:exercise (exercise "Type a letter, which describes the view anew"
                              (lambda (el r)
@@ -130,7 +130,44 @@
                   (wait-for hl "the first view" (lambda () (pair? (inside el 'guest text-view?))))
                   (focus-on! hl (car (inside el 'guest text-view?)))
                   (headless-key! hl 'f9)
-                  (expect "the window's" (said el 'event) "F9, which the guest never gets"))))
-        #:gaps (list (gap 407 "In a described grid: merged cells, rows that are added, columns that are moved, and drag and drop"))))
+                  (expect "the window's" (said el 'event) "F9, which the guest never gets")))
+         (check "bold and tables are in the guest's text, and its history is one of the notes and the sheet"
+                (lambda (hl el)
+                  (wait-for hl "the first view" (lambda () (pair? (inside el 'guest text-view?))))
+                  (define editor (car (inside el 'guest text-view?)))
+                  (define grid (car (inside el 'guest grid-view?)))
+                  (define (cell r c) (grid-source-cell (property grid 'source) r c))
+                  (define (rich) (state-rich-text (text-view-document editor)))
+                  (define (bold-at i) (hash-ref (property-set-at (rich-text-properties (rich)) i) 'bold #f))
+                  (define before (editor-state-length (text-view-document editor)))
+                  (expect "a table" (length (text-table-rows (text-table-at (rich) (- before 5)))) 2)
+                  (focus-on! hl editor)
+                  (text-view-select! editor 5 9) (text-view-run! editor 'bold)
+                  (expect "bold at once" (bold-at 6) #t)
+                  (wait-for hl "the first cells" (lambda () (equal? (cell 0 3) "2")))
+                  (grid-view-select! grid '(cell 0 1)) (focus-on! hl grid)
+                  (type! hl "9") (headless-key! hl 'enter)
+                  (wait-for hl "the total" (lambda () (equal? (cell 0 3) "18")))
+                  (focus-on! hl editor)
+                  (text-view-run! editor 'undo)
+                  (wait-for hl "the sheet as it was" (lambda () (equal? (cell 0 3) "2")))
+                  (expect "still bold" (bold-at 6) #t)
+                  (text-view-run! editor 'undo)
+                  (wait-for hl "the words as they were" (lambda () (not (bold-at 6))))))
+         (check "in the guest's sheet a row is added and a column moved"
+                (lambda (hl el)
+                  (wait-for hl "the first view" (lambda () (pair? (inside el 'guest grid-view?))))
+                  (define grid (car (inside el 'guest grid-view?)))
+                  (define (source) (property grid 'source))
+                  (grid-view-scroll-to! grid 100000 0)
+                  (grid-view-select! grid '(cell 100000 0)) (focus-on! hl grid)
+                  (type! hl "Tea") (headless-key! hl 'enter)
+                  (expect "a row more, at once" (list (grid-source-rows (source)) (grid-source-cell (source) 100000 0)) '(100001 "Tea"))
+                  (wait-for hl "its total from the guest" (lambda () (equal? (grid-source-cell (source) 100000 3) "0")))
+                  ((property grid 'on-column-move) 0 0 2)
+                  (wait-for hl "the names in another order" (lambda () (equal? (grid-source-column-label (source) 1) "Item")))
+                  (grid-view-scroll-to! grid 0 0)
+                  (wait-for hl "and the cells" (lambda () (equal? (grid-source-cell (source) 0 1) "Item 1")))
+                  (expect "a merged cell with them" (grid-source-merged-at (source) 6 1) (grid-range 5 1 6 1)))))))
 
 (define described-pages (list described))

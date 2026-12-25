@@ -28,6 +28,9 @@
 ;;                       text has such a property only inside a range of it
 ;;       #:change        the transaction that led to the document given with it, from the application (rally #391): the
 ;;                       view's places move by its edits, and its selection, if it has one, becomes the view's
+;;       #:on-undo       (lambda (command) ...) with 'undo or 'redo, from a key, a menu or a menu bar, for a program that keeps one history of more
+;;                       than this text (rally #434): the document's own is then not used. #:can-undo? and #:can-redo? say whether there is
+;;                       anything to undo or redo. #f: the document's own history
 ;;       #:on-selection  (lambda (from to) ...) after the selection changes: the ends of its main range. Also when a command
 ;;                       switched a style for what is typed next
 ;;       #:on-scroll     (lambda (position) ...) after another row is the top one: where in the text it starts
@@ -155,10 +158,12 @@
                             [gutter '() #:undescribed arrange paint #:contract (listof (cons/c symbol? (>/c 0)))]
                             [wrap? #t arrange paint #:contract boolean?] [lines #f measure #:contract (or/c #f exact-positive-integer?)] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
                             [pages #f #:undescribed arrange paint accessibility #:contract (or/c #f page-setup?)]
-                            [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?] [styled? #f #:undescribed #:contract boolean?]
+                            [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [read-only? #f accessibility #:contract boolean?] [styled? #f #:contract boolean?]
                             [typed-properties '() #:contract list?]
                             [change #f #:undescribed #:contract (or/c #f transaction?)]
                             [on-change #f #:contract (or/c #f (takes/c (-> editor-state? transaction? any)))]
+                            [on-undo #f #:event #t #:contract (or/c #f (takes/c (-> (or/c 'undo 'redo) any)))]
+                            [can-undo? #t #:contract boolean?] [can-redo? #t #:contract boolean?]
                             [on-selection #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? exact-nonnegative-integer? any)))]
                             [on-scroll #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))]
                             [on-pages #f #:contract (or/c #f (takes/c (-> exact-positive-integer? any)))]

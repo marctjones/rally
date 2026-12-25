@@ -8,7 +8,8 @@
 - `property-spec` has one more field, `described`, the last (#466). `make-property-spec` takes it as `#:described` and needs no change.
 - `list/data` and `table/data` no longer take `#:row`, which did nothing (#466).
 - New public names, in case yours clash with them, in `rally/element`: `root->text`, `root-text`, `root-text-at`, `root-text-range`, `text-place`, `row-texts`, `row-texts-line`, `row-texts->string`, `element-row-texts` and what
-  belongs to them; `rally/test` has the first five too. The module `rally/pictures` is new (#445), and changes nothing until a program uses it.
+  belongs to them; `rally/test` has the first five too. `rally/description` and `rally/describe` have `rich-text-edited`, `columns-moved`, `cells-dropped` and
+  `shared-text-properties` (#434). The module `rally/pictures` is new (#445), and changes nothing until a program uses it.
 
 # From 0.20 to 0.21
 

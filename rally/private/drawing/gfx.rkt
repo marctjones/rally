@@ -43,6 +43,7 @@
          (only-in (submod "picture.rkt" stored) picture-at-scale) "current-backend.rkt" "drawing-backend.rkt" "shaped-text.rkt")
 (define dim/c (and/c real? (not/c negative?)))
 (define size/c (and/c real? positive?))
+(provide current-picture-decoder)     ; checked by itself: with a contract no other parameter could be made from it (windows/picture-worker.rkt)
 (provide
  (contract-out
   [gfx? (-> any/c boolean?)]
@@ -59,7 +60,6 @@
   [draw-image-scaled! (-> gfx? picture? real? real? dim/c dim/c void?)]
   [render-picture (->* (exact-positive-integer? exact-positive-integer? (-> gfx? any)) (#:scale size/c) picture?)]
   ;; any: what #:too-large answers is the caller's own
-  [current-picture-decoder (parameter/c (or/c #f (procedure-arity-includes/c 2)))]
   [read-picture-apart (->* ((or/c bytes? path-string? input-port?)) (#:scale size/c #:too-large (-> exact-positive-integer? exact-positive-integer? any/c)) any/c)]
   [read-picture (->* ((or/c bytes? path-string? input-port?)) (#:scale size/c #:too-large (-> exact-positive-integer? exact-positive-integer? any/c)) any/c)]
   [current-picture-limit (parameter/c (or/c #f exact-positive-integer?))]
@@ -142,7 +142,11 @@
   (read-with (drawing-backend-read-picture (current-drawing-backend)) from scale too-large))
 ;; The same for a picture that a stranger may have made: current-picture-decoder reads it, when there is one. That is a procedure of a
 ;; file's bytes and the most pixels, or #f, that answers as a drawing backend's read-picture does (windows/picture-worker.rkt; #445).
-(define current-picture-decoder (make-parameter #f #f 'current-picture-decoder))
+(define current-picture-decoder
+  (make-parameter #f (lambda (v)
+                       (unless (or (not v) (and (procedure? v) (procedure-arity-includes? v 2))) (raise-argument-error 'current-picture-decoder "(or/c #f (procedure-arity-includes/c 2))" v))
+                       v)
+                  'current-picture-decoder))
 (define (read-picture-apart from #:scale [scale 1] #:too-large [too-large (lambda (wide high) #f)])
   (read-with (or (current-picture-decoder) (drawing-backend-read-picture (current-drawing-backend))) from scale too-large))
 (define (read-with decode from scale too-large)
