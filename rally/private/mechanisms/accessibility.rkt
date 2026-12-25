@@ -27,7 +27,7 @@
 ;;   (set-element-text-range! el r)   the same for an element shown in a text: the text's view, which lays
 ;;     it out, says where it is. It comes back as el's extra property text-range
 ;;   (set-element-door-read-only! el)   a door's client may only read el and what is in it (windows/door-operations.rkt): el's
-;;     extra property door-read-only. Assistive technology is told nothing of it
+;;     extra property door-read-only, and theirs. Assistive technology is told nothing of it. (within-door-read-only? el)
 ;;
 ;;   (accessibility-tree el)       -> (list role name value states children)   for snapshot tests
 ;;   (accessibility-tree* el)      -> (list role name value states actions extras children), extras an
@@ -68,7 +68,7 @@
   [vnode? (-> any/c boolean?)]
   [set-element-text-range! (-> element? text-range/c any)]
   [set-element-door-read-only! (-> element? any)]
-  [element-door-read-only? (-> element? boolean?)]
+  [within-door-read-only? (-> element? boolean?)]
   [element-semantics (-> element? semantics?)]
   [accessibility-tree (-> element? list?)]
   [accessibility-tree* (-> element? list?)]
@@ -146,7 +146,7 @@
              #:text-bounds (semantics-text-bounds own)
              #:extras (let ([r (element-datum el 'text-range #f)] [extras (semantics-extras own)])
                         (describe el relations
-                                  (let ([extras (if (element-door-read-only? el) (cons '(door-read-only . #t) extras) extras)])
+                                  (let ([extras (if (and any-door-read-only? (within-door-read-only? el)) (cons '(door-read-only . #t) extras) extras)])
                                     (if r (cons (cons 'text-range r) extras) extras))))))
   ;; nothing runs on a disabled element, whoever asks (#68)
   (semantics-with-actions said (cond [(not (element-enabled? el)) (hasheq)]
@@ -167,8 +167,11 @@
   (unless (equal? r (element-datum el 'text-range #f))
     (hash-set! (element-data el) 'text-range r)
     (invalidate! el '(accessibility))))
-(define (element-door-read-only? el) (element-datum el 'door-read-only #f))
+;; Whether el was marked so, or something it is in; no other program looks up from each element that it reads
+(define any-door-read-only? #f)
+(define (within-door-read-only? el) (let up ([e el]) (and e (or (element-datum e 'door-read-only #f) (up (element-parent e))))))
 (define (set-element-door-read-only! el)
+  (set! any-door-read-only? #t)
   (hash-set! (element-data el) 'door-read-only #t)
   (invalidate! el '(accessibility)))
 

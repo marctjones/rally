@@ -4,7 +4,7 @@
 ;;
 ;;   (tree-outline node #:role r #:name n #:most lines)   node: a hash as the door has it (door-link.rkt's door-tree)
 ;;       window “Notes” 3
-;;         text-field “Title” 7 = "Groceries" [focused] (focus, set-value)
+;;         text-input “Title” 7 = "Groceries" [focused] (focus, set-value)
 ;;       the role, the name, the id, the value, the states and the actions. A group with no name and nothing to do is left out,
 ;;       and what is in it moves up. #:role and #:name: only the nodes that match, each on a line of its own, name as a part
 ;;       of it in any case. #:most: how many lines at the most; the last then says how many there are more

@@ -173,7 +173,7 @@
 (define (client-name v)
   (define s (if (string? v) v ""))
   (define plain (list->string (for/list ([c (in-string s 0 (min 400 (string-length s)))]
-                                         #:unless (memq (char-general-category c) '(cc cf cs co cn zl zp)))
+                                         #:unless (and (not (char-whitespace? c)) (memq (char-general-category c) '(cc cf cs co cn))))
                                 (if (char-whitespace? c) #\space c))))
   (define trimmed (string-normalize-spaces plain))
   (cond [(string=? trimmed "") "a program that gives no name"]

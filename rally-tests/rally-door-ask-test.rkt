@@ -1,0 +1,102 @@
+#lang racket/base
+;; A door that asks the person who comes in (open-door's #:ask, rally #441): what is asked, what the answers allow, who is told to be in;
+;; and what a client may only read (door-read-only). The host turns on this thread.
+(void (putenv "RALLY_HOST" "headless"))
+(require "temp.rkt" rackunit racket/file racket/list racket/string
+         "../rally/main.rkt" "../rally/door.rkt" "../rally/door-client.rkt" (only-in "../rally/private/windows/window.rkt" run-host-step!))
+
+(define dir (make-temporary-file "rally-doors-~a" 'directory))
+(define presses 0)
+(define (press!) (set! presses (add1 presses)))
+(define window (open-window (column (button "Go" #:action press!)
+                                    (door-read-only (column (button "Inside" #:action press!) (text-field "typed" #:name "Line"))))
+                            #:title "Asks" #:width 300 #:height 200))
+(for ([_ 5]) (run-host-step!))
+
+(define (turn-until thunk) (let loop ([n 0]) (define v (thunk)) (cond [v v] [(> n 20000) (error "nothing came")] [else (run-host-step!) (sleep 0.0005) (loop (add1 n))])))
+;; What thunk gives on another thread, a raise as its exception; the host turns meanwhile
+(define (start-outside thunk)
+  (define done (make-channel))
+  (thread (lambda () (channel-put done (with-handlers ([exn:fail? values]) (box (thunk))))))
+  (lambda () (define v (turn-until (lambda () (sync/timeout 0 done)))) (if (exn? v) (raise v) (unbox v))))
+(define-syntax-rule (outside e) ((start-outside (lambda () e))))
+
+;; asked: (name . answer), the newest first
+(define asked '())
+(define (ask name answer) (set! asked (cons (cons name answer) asked)))
+(define (next-question) (turn-until (lambda () (and (pair? asked) (begin0 (car asked) (set! asked (cdr asked)))))))
+(define (refused? thunk) (with-handlers ([exn:fail:door? (lambda (e) (exn:fail:door-code e))]) (thunk) #f))
+(define-syntax-rule (with-asking-door d e ...)
+  (let ([d (open-door (list window) #:name "Asks" #:directory dir #:ask ask)]) e ... (door-close! d) (set! asked '())))
+(define (connect name) (door-connect "Asks" #:directory dir #:as name))
+
+(test-case "the person is asked once for each name, and the answer says what the client may"
+  (with-asking-door d
+    (define coming (start-outside (lambda () (connect "Claude Code"))))
+    (define q (next-question))
+    (check-equal? (car q) "Claude Code")
+    (check-equal? (signal-peek (door-clients d)) '())
+    ((cdr q) 'act)
+    ((cdr q) 'refuse)     ; the first answer counts
+    (define c (coming))
+    (turn-until (lambda () (equal? (signal-peek (door-clients d)) '("Claude Code"))))
+    (outside (door-act! c 1 (door-find c 1 #:name "Go") 'press))
+    (check-equal? presses 1)
+    ;; the same name is not asked about again
+    (define again (outside (connect "Claude Code")))
+    (check-equal? asked '())
+    (check-equal? (signal-peek (door-clients d)) '("Claude Code"))
+    (define reading (start-outside (lambda () (connect "Reader"))))
+    ((cdr (next-question)) 'read)
+    (define r (reading))
+    (define go (outside (door-find r 1 #:name "Go")))
+    (check-equal? (hash-ref go 'actions) '())
+    (check-equal? (refused? (lambda () (outside (door-act! r 1 go 'press)))) "not-allowed")
+    (check-equal? presses 1)
+    (turn-until (lambda () (equal? (signal-peek (door-clients d)) '("Claude Code" "Reader"))))
+    (for-each door-disconnect! (list c again r))
+    (turn-until (lambda () (null? (signal-peek (door-clients d)))))))
+
+(test-case "a refused client stays refused, and after three the door asks no more"
+  (with-asking-door d
+    (for ([name '("a" "b" "c")])
+      (define coming (start-outside (lambda () (refused? (lambda () (connect name))))))
+      ((cdr (next-question)) 'refuse)
+      (check-equal? (coming) "refused"))
+    (check-equal? (outside (refused? (lambda () (connect "a")))) "refused")
+    (check-equal? (outside (refused? (lambda () (connect "d")))) "refused")
+    (check-equal? asked '())
+    (check-equal? (signal-peek (door-clients d)) '())))
+
+(test-case "a name is cleaned before the person sees it"
+  (with-asking-door d
+    (for ([said (list "  Evil\n\nAllow  " "\u202Etxt\u200B" "" #f (make-string 500 #\w))]
+          [shown (list "Evil Allow" "txt" "a program that gives no name" "a program that gives no name" (string-append (make-string 59 #\w) "…"))])
+      (define coming (start-outside (lambda () (refused? (lambda () (connect said))))))
+      (define q (next-question))
+      (check-equal? (car q) shown)
+      ((cdr q) 'read)
+      (check-false (coming))
+      ;; the next empty name is the same as the one before
+      (when (equal? said "") (set! asked (list (cons shown (lambda (_) (void)))))))))
+
+(test-case "one that has no token is not asked about, and an ask that raises refuses"
+  (define d (open-door (list window) #:name "Raises" #:directory dir #:ask (lambda (_name _answer) (error "oops"))))
+  (check-equal? (outside (refused? (lambda () (door-connect "Raises" #:directory dir)))) "refused")
+  (door-close! d))
+
+(test-case "what is marked is read, and nothing is done in it"
+  (define d (open-door (list window) #:name "Marks" #:directory dir))
+  (define c (outside (door-connect "Marks" #:directory dir)))
+  (define inside (outside (door-find c 1 #:name "Inside")))
+  (check-equal? (hash-ref inside 'actions) '())
+  (check-equal? (outside (door-text c 1 (door-find c 1 #:name "Line"))) "typed")
+  (check-equal? (hash-ref (hash-ref (outside (door-request c "tree" (hasheq 'window 1 'node (hash-ref inside 'id)))) 'root) 'actions) '())
+  (define before presses)
+  (for ([action '(press focus)])
+    (check-equal? (refused? (lambda () (outside (door-act! c 1 inside action)))) "not-allowed"))
+  (check-equal? (refused? (lambda () (outside (door-act! c 1 (door-find c 1 #:name "Line") 'set-value "x")))) "not-allowed")
+  (check-equal? presses before)
+  (check-not-false (member "press" (hash-ref (outside (door-find c 1 #:name "Go")) 'actions)))
+  (door-disconnect! c)
+  (door-close! d))

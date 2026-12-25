@@ -26,9 +26,10 @@
   (inspect-on-key!)
   (current-command-line-arguments (list->vector arguments))
   (current-load/use-compiled (live-loader dirs))   ; also for what the application requires later
-  (define stop (watch! (lambda () (call-soon reload-and-tell!))))
+  (define began (current-seconds))
   (define (run name) (when (module-declared? `(submod ,file ,name) #t) (dynamic-require `(submod ,file ,name) #f)))
   (live-require file #:under dirs)
+  (define stop (watch! began (lambda () (call-soon reload-and-tell!))))
   (loaded!)
   (run 'configure-runtime)
   (run 'main)
@@ -47,20 +48,26 @@
   (when (pair? (reloaded-problems r)) (eprintf "rally: where that failed, the old code stays\n")))
 
 ;; Calls changed! after each change to a loaded file or in its directory, once for changes that come together: an editor
-;; may write a file in place, or write a new one and rename it. -> a thunk that ends it
+;; may write a file in place, or write a new one and rename it. -> a thunk that ends it. One that was written since `began`, when
+;; nobody watched it yet, has changed too.
 (define settle 0.1)
-(define (watch! changed!)
+(define (watch! began changed!)
   ;; a directory's event tells of files that come and go, a file's of what is written in it
   (define (events)
     (define files (live-files))
     (for*/list ([p (in-list (append files (remove-duplicates (map directory-of files))))]
                 [e (in-value (filesystem-change-evt p (lambda () #f)))] #:when e)
       e))
+  (define seen (make-hash))
+  (define (written-before-it-was-watched?)
+    (for/fold ([any? #f]) ([f (in-list (live-files))] #:unless (hash-ref seen f #f))
+      (hash-set! seen f #t)
+      (or any? (>= (file-or-directory-modify-seconds f #f (lambda () 0)) began))))
   (define watcher
     (thread
      (lambda ()
        (let loop ([es (events)])
-         (define change (apply sync/timeout 1 es))
+         (define change (or (written-before-it-was-watched?) (apply sync/timeout 1 es)))
          (when change (sleep settle))
          ;; the next events are there before anyone looks at the files, so no change goes between
          (define next (events))
@@ -96,9 +103,11 @@
     (putenv "RALLY_HOST" "headless")
     (current-host-loop 'own))
   (when door-name
-    (if door-directory
-        (open-development-door all-windows #:name door-name #:directory door-directory)
-        (open-development-door all-windows #:name door-name)))
+    ;; who has the door reads what the program prints as it does
+    (when (file-stream-port? (current-output-port)) (file-stream-buffer-mode (current-output-port) 'line))
+    (void (if door-directory
+              (open-development-door all-windows #:name door-name #:directory door-directory)
+              (open-development-door all-windows #:name door-name))))
   (when (and ends-with-input? (not prompt?))
     (void (thread (lambda () (let loop () (unless (eof-object? (read-bytes-avail! (make-bytes 4096))) (loop))) (exit 0)))))
   (cond [prompt? (when (eq? (run-prompt (simplify-path (path->complete-path file)) run) 'quit) (exit 0))]

@@ -26,7 +26,7 @@
          "../base/door-wire.rkt"
          (only-in "../base/geom.rkt" rect-x rect-y rect-w rect-h)
          (only-in "../tree/semantics.rkt" read-text text-content-anchor text-content-caret text-content-length)
-         "../mechanisms/accessibility.rkt" "../runtime/kept-tree.rkt" (only-in "../tree/element.rkt" element? element-ancestors)
+         "../mechanisms/accessibility.rkt" "../runtime/kept-tree.rkt" (only-in "../tree/element.rkt" element?)
          (only-in "../runtime/root.rkt" root? root-element root-overlays root-focus! root-needs-frame?)
          (only-in "../runtime/element-services.rkt" root-add-frame-hook! root-remove-frame-hook!)
          (only-in "window.rkt" window? window-closed? window-root window-run-frame! window-active? window-width
@@ -100,7 +100,7 @@
   (define k (tree-of v w))
   (define top (if (hash-has-key? m 'node) (node-of k m) (kept-top k)))
   (define said (hasheq 'version door-version 'window (window-id s w) 'focus (or (kept-focus k) (json-null))))
-  (define act? (and (visitor-act? v) (not (and (hash-has-key? m 'node) (read-only? w (accessibility-node-id top))))))
+  (define act? (visitor-act? v))
   ;; nodes do not change, so the rest needs no turn
   (lambda () (hash-set said 'root (node->json top act?))))
 
@@ -219,7 +219,7 @@
 (define (read-only-to-doors! el) (set-element-door-read-only! el) (void))
 (define (read-only? w id)
   (define el (element-of w id))
-  (and el (for/or ([e (in-list (cons el (element-ancestors el)))]) (element-door-read-only? e))))
+  (and el (within-door-read-only? el)))
 
 ;; ---- watching -------------------------------------------------------------------------------------
 
@@ -268,8 +268,7 @@
   (define all (accessibility-node-extras n))
   (if (protected? n) (filter (lambda (p) (eq? (car p) 'description)) all) all))
 
-(define (node->json n may-act?)
-  (define act? (and may-act? (not (assq 'door-read-only (accessibility-node-extras n)))))
+(define (node->json n act?)
   (define b (accessibility-node-bounds n))
   (hasheq 'id (accessibility-node-id n)
           'role (symbol->string (accessibility-node-role n))
@@ -278,7 +277,7 @@
           'value (let ([v (accessibility-node-value n)])
                    (cond [(protected? n) (json-null)] [(string? v) v] [(real? v) (number v)] [else (json-null)]))
           'states (map symbol->string (accessibility-node-states n))
-          'actions (if act? (map symbol->string (accessibility-node-action-names n)) '())
+          'actions (if (and act? (not (assq 'door-read-only (accessibility-node-extras n)))) (map symbol->string (accessibility-node-action-names n)) '())
           'bounds (list (number (rect-x b)) (number (rect-y b)) (number (rect-w b)) (number (rect-h b)))
           'extras (for*/hasheq ([p (in-list (told-extras n))]
                                 [v (in-value (plain (cdr p)))]
