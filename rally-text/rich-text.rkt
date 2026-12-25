@@ -14,7 +14,7 @@
 ;; others from rally/text or rally/editor (rally-tools/surface.rktd, rally #413); Rally's own modules from base/rich-text.rkt.
 (require racket/contract/base
          "rope.rkt" "changes.rkt" "markers.rkt" "properties.rkt" "document-changes.rkt" "state.rkt" "styled-text.rkt"
-         "paragraphs.rkt" "tables.rkt" "table-changes.rkt" "table-text.rkt")
+         "paragraphs.rkt" "tables.rkt" "table-changes.rkt" "table-text.rkt" "lists.rkt" (only-in "breaks.rkt" paragraph-keys paragraph-attribute?))
 
 (define place/c exact-nonnegative-integer?)
 (define hash/c* (and/c hash? immutable?))
@@ -55,6 +55,7 @@
   [text-paragraph-attributes (-> text-paragraph? hash/c*)]
   [text-paragraphs (-> rich-text? place/c place/c (listof text-paragraph?))]
   [set-paragraph-attributes (-> rich-text? place/c place/c hash? (or/c document-change? #f))]
+  [text-list-marker (-> rich-text? place/c (or/c #f string?))]
   ;; tables, read
   [text-table? (-> any/c boolean?)]
   [text-table-at (-> rich-text? place/c (or/c text-table? #f))]

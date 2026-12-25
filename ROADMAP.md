@@ -6,7 +6,7 @@ break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.m
 is in [CHANGELOG.md](CHANGELOG.md).
 
 Each release is a [milestone](https://github.com/marctjones/rally/milestones) of the same name, which holds its issues.
-The numbers only go on with the count.
+The numbers only go on with the count. Releases that are ready at the same time go out as one, under the last one's number.
 
 ## The rules behind the order
 
@@ -76,7 +76,7 @@ Against mistakes in such code, not against attackers; those are 0.19's.
 3. A review of the foreign calls and the Rust libraries, and size limits for text and files (#440), and a security review
    of the sandbox.
 
-## 0.20: text layout that remembers (released)
+## 0.20: text layout that remembers (released in 0.21)
 
 Structure only, and only what pages need. The rest of the rework is 0.24.
 

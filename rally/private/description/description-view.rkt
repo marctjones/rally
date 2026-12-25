@@ -34,7 +34,7 @@
          "../tree/action.rkt" "../tree/clipboard.rkt" "../tree/drag.rkt" "../mechanisms/input.rkt" "../mechanisms/item-source.rkt" "../mechanisms/layout.rkt" "../tree/property.rkt" "../tree/signal.rkt"
          (only-in "../tree/keys.rkt" key-spec/c) (only-in "../runtime/element-services.rkt" element-keep-keys! element-after-layout!) "../mechanisms/grid-source.rkt"
          "../tree/element.rkt" "../tree/view-values.rkt" "view-kinds.rkt" "view-queue.rkt" "view-editor.rkt" "view-grid.rkt"
-         "../elements/button.rkt" "../elements/image.rkt" (only-in "../elements/list-view.rkt" row-drop) "../elements/signal-view.rkt"
+         "../elements/button.rkt" "../elements/image.rkt" (only-in "../elements/grid-view.rkt" grid-drop) (only-in "../elements/list-view.rkt" row-drop) "../elements/signal-view.rkt"
          "../elements/text.rkt" "../paint-kit/base.rkt" "../controls/choice.rkt" "../controls/simple.rkt"
          "../controls/menu.rkt")   ; how a list of actions becomes a context menu
 (provide description-view
@@ -266,7 +266,6 @@
   (define number-field? (and (eq? k 'field) (eq? (given v 'kind) 'number)))
   (define list? (memq k '(list table)))
   (define (report id value) (on-event (view-event id key value)))
-  (define (changed id name x) (reported! self name x) (report id x))
   ;; what an action or a key in a list is about: the selected row, or the rows chosen where several can be
   (define (report-selection id)
     (define el (live-element self))
@@ -274,30 +273,22 @@
                      [(not list?) #f]
                      [(eq? (property el 'selection) 'many) (set->list (property el 'selected-keys))]
                      [else (property el 'selected)])))
-  (define (callback name id)
+  ;; the callback for an event: it sends what the property's table says the event carries (tree/property.rkt)
+  (define (callback p id)
+    (define form (property-spec-described p))
+    (define of (event-form-of form))
+    (lambda arguments
+      (define el (live-element self))
+      (define told (apply (event-form-value form) el arguments))
+      (define value (if number-field? (read-number told) told))
+      (when (or value (not number-field?))      ; a number half typed is no news
+        (when of (reported! self of (reported-as el of value)))
+        (report id value))))
+  ;; what a description would give for the property el has now
+  (define (reported-as el name value)
     (case name
-      [(action) (lambda () (report id #f))]
-      [(on-select) (if (eq? k 'grid)
-                       (lambda (s) (changed id 'selection (selection->list s)))
-                       (lambda (it) (changed id 'selected (item-key it))))]
-      [(on-column-resize) (lambda (column width)
-                            (reported! self 'column-widths (property (live-element self) 'column-widths))
-                            (report id (cons column width)))]
-      [(on-select-keys) (lambda (keys)
-                          (reported! self 'selected-keys keys)
-                          (report id (set->list keys)))]
-      [(on-activate) (lambda (it) (report id (item-key it)))]
-      ;; as #:sorted takes it, so a description can give it back as it is
-      [(on-sort) (lambda (column direction) (report id (cons column direction)))]
-      [(on-expand) (lambda (it open?)
-                     (reported! self 'expanded (property (live-element self) 'expanded))
-                     (report id (list (item-key it) open?)))]
-      [(on-change) (if number-field?
-                       (lambda (s) (define n (read-number s)) (when n (changed id 'value n)))
-                       (lambda (x) (changed id (if (eq? k 'button) 'checked? 'value) x)))]
-      [(on-enter) (if number-field?
-                      (lambda (s) (define n (read-number s)) (when n (report id n)))
-                      (lambda (s) (report id s)))]))
+      [(value selection) value]
+      [else (property el name)]))
   ;; the argument for a property a person can change too
   (define (shared name argument make)
     (case (if (and was (hash-has-key? (node-arguments was) argument)) (asks was v self name) 'set)
@@ -320,7 +311,7 @@
       (define name (property-spec-name p))
       (define x (hash-ref now name))
       (cond
-        [(callback-property? p) (if x (hash-set args name (made-from (list name 'kind) name (lambda () (callback name x)))) args)]
+        [(callback-property? p) (if x (hash-set args name (made-from (list name 'kind) name (lambda () (callback p x)))) args)]
         [else
          (case name
            [(items actions keys label icon kind choices) args]
@@ -331,6 +322,8 @@
             (hash-set args name (and x (made-from '(drag-row items) name
                                                   (lambda () (row-drag-made x (given v 'items '()) (lambda () (live-element self)) report)))))]
            [(drop-row) (hash-set args name (and x (made-from '(drop-row) name (lambda () (row-drop-made x report)))))]
+           [(drag-cells) (hash-set args name (and x (made-from '(drag-cells) name (lambda () (cells-drag-made x (live-part self) report)))))]
+           [(drop-cells) (hash-set args name (and x (made-from '(drop-cells) name (lambda () (cells-drop-made x (live-part self) report)))))]
            [(value)
             (case (given v 'kind)
               [(choice) args]                      ; its selection, in render-control
@@ -412,10 +405,10 @@
   (and (pair? allowed) (form-taken d (drop-event-data e))
        (drop-event-action (drop-event (drop-event-data e) (drop-event-x e) (drop-event-y e) allowed (drop-event-mods e)))))
 ;; Reports it, once what was dropped has been read; what another application fails to give is no event.
-(define (report-drop d e action row place report)
+(define (report-drop d e action row place report #:as [as (lambda (form value) (dropped form value action row place))])
   (define data (drop-event-data e))
   (define form (form-taken d data))
-  (define (tell value) (report (drop-description-id d) (dropped form value action row place)))
+  (define (tell value) (report (drop-description-id d) (as form value)))
   (cond [(eq? form 'value) (tell (drag-data-value data))]
         [form (request-drag-data data (list form) (lambda (got value) (when got (tell value))))]))
 (define (drop-made d report)
@@ -425,6 +418,22 @@
 (define (row-drop-made d report)
   (row-drop #:over (lambda (e it place) (and (or (not it) (memq place (drop-description-places d))) (action-taken d e)))
             #:on-drop (lambda (e action it place) (report-drop d e action (and it (item-key it)) place report))))
+
+;; Cells (rally #434). What is dragged says the version its places are of, for whoever it is dropped on; its text goes along when all of it is there.
+(define ((cells-drag-made d table report) what range)
+  (define text (table-text table range))
+  (drag (drag-data #:text text
+                   #:value (list (row-drag-description-tag d) (table-version table) what
+                                 (list (grid-range-top range) (grid-range-left range) (grid-range-bottom range) (grid-range-right range))))
+        #:actions (row-drag-description-actions d) #:on-end (end-of (row-drag-description-on-end d) report)))
+;; 'on is a cell, and 'before or 'after a line between two rows or columns.
+(define (cells-drop-made d table report)
+  (define places (drop-description-places d))
+  (grid-drop #:over (lambda (e place) (and (if (eq? (car place) 'cell) (memq 'on places) (or (memq 'before places) (memq 'after places))) (action-taken d e)))
+             #:on-drop (lambda (e action place)
+                         (table-send! table)
+                         (define-values (version number) (values (table-version table) (table-number table)))
+                         (report-drop d e action #f #f report #:as (lambda (form value) (cells-dropped version number form value action place))))))
 
 ;; Digits with a sign and a point: what is still being typed ("-", "3e") is not reported.
 (define (read-number s)

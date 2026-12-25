@@ -11,7 +11,7 @@ to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 ## What it has
 
 - **Interfaces**: a tree of elements with rows, columns, grids and docks, signals that keep views up to date, and element styles.
-- **Controls**: text fields, choices, tabs, trees, menus, dialogs, lists of 100,000 rows, and grids with merged and styled cells.
+- **Controls**: text fields, choices, tabs, trees, menus, dialogs, lists of 100,000 rows, and grids with frozen, merged and styled cells.
   `rally-kit` adds larger ones, such as a command palette, calendar, charts and wizard.
 - **Text**: an editor with several selections, completions, folding and undo by author; rich text with tables, which are copied and pasted
   as HTML and RTF, and which can be edited and printed on pages of paper; and the same text model for a program with no window.
@@ -48,10 +48,10 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 (wait-for-windows)
 ```
 
-`rally` is for an application. There are ten more modules for particular work: `rally/dev` (changing a program while it runs, and the inspector),
+`rally` is for an application. There are eleven more modules for particular work: `rally/dev` (changing a program while it runs, and the inspector),
 `rally/editor` (editing text),
 `rally/text` (texts, changes and undo in a program with no window),
-`rally/draw` (what a canvas paints), `rally/element` (a new kind of element), `rally/test` (tests without a window),
+`rally/draw` (what a canvas paints), `rally/pictures` (pictures from strangers, decoded in the system's sandbox), `rally/element` (a new kind of element), `rally/test` (tests without a window),
 `rally/description` (an interface sent as data) with `rally/describe` (its constructors alone), and `rally/door` with `rally/door-client` (a script or a model in
 another process reads a program's windows and acts in them, when the program opens a door). The manual has a section
 for each.

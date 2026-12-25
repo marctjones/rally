@@ -64,7 +64,7 @@
 (define public (filter (lambda (m) (regexp-match? #rx"^rally/[^/]+$" m)) modules))
 (test-case "beside the layers rally/ has the public modules only"
   (check-equal? (sort public string<?)
-                (for/list ([m '("describe" "description" "dev" "door-client" "door" "draw" "editor" "element" "live" "main" "test" "text")]) (format "rally/~a.rkt" m)))
+                (for/list ([m '("describe" "description" "dev" "door-client" "door" "draw" "editor" "element" "live" "main" "pictures" "test" "text")]) (format "rally/~a.rkt" m)))
   (check-equal? (filter (lambda (m) (not (regexp-match? #rx"^rally/(private|platform)/" m))) (remove* public (in "rally/"))) '()))
 
 (test-case "rally-text/ requires itself only, and no library that draws"
@@ -81,8 +81,11 @@
   (for* ([folder '("rally-kit/" "rally-racket-draw/")] [m (in-list (in folder))] [r (in-list (required-by m))])
     (check-true (or (string-prefix? r folder) (and (member r public) (not (equal? r "rally/test.rkt")))) (format "~a requires ~a" m r))))
 
+;; start.rkt, which goes into the application, shares with Rally how the application starts itself again (#445)
+(define shared-with-start #rx"^rally/private/(base/own-program|drawing/picture-worker-program)[.]rkt$")
 (test-case "rally-bundle/ requires itself and the services only"
-  (for* ([m (in-list (in "rally-bundle/"))] [r (in-list (required-by m))])
+  (for* ([m (in-list (in "rally-bundle/"))] [r (in-list (required-by m))]
+         #:unless (and (equal? (format "~a" m) "rally-bundle/start.rkt") (regexp-match? shared-with-start r)))
     (check-regexp-match #rx"^(rally-bundle|rally/platform)/[^/]+$" r (format "~a requires ~a" m r))))
 
 ;; Controls are functions over the primitives (elements/): none defines an element class.

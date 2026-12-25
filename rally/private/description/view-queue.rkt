@@ -32,10 +32,13 @@
   (and (description? v)
        (or (and (memq (description-kind v) '(editor grid)) #t)
            (and (list? (description-children v)) (ormap adds-up? (description-children v))))))
-;; Whether b continues the element made for a: the same kind and key, and the same kind of field.
+;; Whether b continues the element made for a: the same kind and key, and the same kind of field or text.
 (define (continues? a b)
   (and (eq? (description-kind a) (description-kind b)) (equal? (description-key a) (description-key b))
-       (or (not (eq? (description-kind a) 'field)) (eq? (given a 'kind 'text) (given b 'kind 'text)))))
+       (case (description-kind a)
+         [(field) (eq? (given a 'kind 'text) (given b 'kind 'text))]
+         [(editor) (eq? (not (given a 'properties)) (not (given b 'properties)))]     ; a rich text or a plain one
+         [else #t])))
 ;; Whether b, which continues a, is of an older version than a: it came late, and says nothing.
 (define (older? a b)
   (case (description-kind b)
@@ -103,7 +106,7 @@
 
 (define (weight-of v)
   (+ (case (description-kind v)
-       [(editor) (+ (string-length (given v 'text "")) (length (given v 'styles '())))]
+       [(editor) (+ (string-length (given v 'text "")) (length (given v 'styles '())) (length (or (given v 'properties) '())))]
        [(grid) (for/sum ([blocks (in-list (cons (given v 'cells '()) (map cdr (given v 'earlier '()))))]) (+ (cells-in blocks) (letters-in blocks)))]
        [else 0])
      (for/sum ([c (in-list (description-children v))]) (weight-of c))))

@@ -6,11 +6,14 @@
 ;;   (picture-from bs)   the picture in the bytes of a file, or #f for one that cannot be read or has more pixels than
 ;;                       current-picture-limit. In place of the bytes, (cons wide high) of a picture that the host itself found too
 ;;                       large. Not in a callback either
+;;   (call-with-decoded form decode k)     (k (decode)), where decode makes a clip's value of what the host copied out: now, or for a picture that
+;;                       another program decodes (rally/pictures, #445) later on the interface thread, which does not wait
 ;;   (fits? form n [unit])  whether n characters, or bytes with unit 'bytes, that another program has of form are within the limits
 ;;                       current-text-limit and current-picture-limit. One that is not is logged. A host asks before it copies them; also in a callback
 ;;   (most-bytes form)   the bytes that one of form may have, or #f for any number
-(require "../../tree/clipboard.rkt" (only-in "../../drawing/gfx.rkt" current-picture-limit read-picture write-picture))
-(provide made-parts picture-from fits? most-bytes)
+(require "../../tree/clipboard.rkt" (only-in "../../drawing/gfx.rkt" current-picture-decoder current-picture-limit read-picture-apart write-picture)
+         (only-in "../../tree/answer-later.rkt" answer-later))
+(provide made-parts picture-from call-with-decoded fits? most-bytes)
 
 (define (made-parts c)
   (for/list ([form (in-list (clip-forms c))])
@@ -32,4 +35,7 @@
   #f)
 (define (picture-from bs)
   (with-handlers ([exn:fail? (lambda (e) (log-warning "rally: a picture could not be read: ~a" (exn-message e)) #f)])
-    (if (pair? bs) (too-large (car bs) (cdr bs)) (read-picture bs #:too-large too-large))))
+    (if (pair? bs) (too-large (car bs) (cdr bs)) (read-picture-apart bs #:too-large too-large))))
+
+(define (call-with-decoded form decode k)
+  (if (and (eq? form 'picture) (current-picture-decoder)) (answer-later decode k) (k (decode))))

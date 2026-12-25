@@ -20,6 +20,8 @@
   (hasheq
    ;; the command palette
    'commands "Commands" 'find-command "Find a command" 'no-commands "No command has that name"
+   ;; a picker: a list with nothing that goes with what is typed, one that is still coming, and the way back
+   'nothing-found "Nothing found" 'looking "Looking\u2026" 'step-back "Back"
    ;; an info bar: its kinds, which only a screen reader says, and its button
    'info "Information" 'success "Done" 'caution "Warning" 'error "Error" 'dismiss "Dismiss"
    ;; a breadcrumb: itself, the place shown, and the button for the places left out

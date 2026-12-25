@@ -15,12 +15,38 @@
 ;;   between the breaks of two empty cells is inside their range and has their properties too, though it ends nothing.
 ;;   rich-text-change (table-changes.rkt) takes them off again.
 ;; - A key that is not here is a program's own. It is kept wherever it is.
-(require racket/list "rope.rkt" "properties.rkt" "document-changes.rkt")
-(provide (struct-out line-break) table-keys paragraph-keys break-kind breaks-in break-after line-start)
+(require racket/list "rope.rkt" "properties.rkt" "document-changes.rkt" "number-words.rkt")
+(provide (struct-out line-break) table-keys paragraph-keys start-keys paragraph-attribute? break-kind breaks-in break-after line-start)
 
 (define table-keys '(ends column-span row-span fill column-widths))
-(define paragraph-keys '(align indent-start indent-end indent-first space-before space-after list-level
+(define paragraph-keys '(align indent-start indent-end indent-first space-before space-after line-spacing tab-stops
+                         border-top border-end border-bottom border-start background
+                         list-level list-marker list-format list-start
                          page-break-before keep-with-next keep-together))
+;; Those that say something of where a paragraph starts, though its break at the end holds them: of the paragraphs that one is divided
+;; into only the first has them, and paragraphs that are joined have what the first of them did.
+(define start-keys '(page-break-before list-start))
+
+;; Whether a paragraph can have the attribute with this value (paragraphs.rkt says what each is).
+(define (paragraph-attribute? key value)
+  (case key
+    [(align) (and (memq value '(start center end justify)) #t)]
+    [(indent-start indent-end space-before space-after) (and (rational? value) (>= value 0))]
+    [(indent-first) (rational? value)]
+    [(line-spacing) (and (rational? value) (>= value 1))]
+    [(tab-stops) (and (pair? value) (list? value) (andmap tab-stop? value))]
+    [(border-top border-end border-bottom border-start)
+     (or (width? value) (and (list? value) (= (length value) 2) (width? (car value)) (string? (cadr value))))]
+    [(background) (or (string? value) (and (symbol? value) #t))]
+    [(list-level) (exact-positive-integer? value)]
+    [(list-marker) (or (eq? value 'bullet) (eq? value 'none) (and (memq value counting-markers) #t))]
+    [(list-format) (and (string? value) (< 0 (string-length value) 100) (not (regexp-match? #rx"[\r\n\t\u2028\u2029]" value)))]
+    [(list-start) (or (eq? value 'continue) (exact-nonnegative-integer? value))]
+    [(page-break-before keep-with-next keep-together) (eq? value #t)]
+    [else #f]))
+(define (width? v) (and (rational? v) (> v 0)))
+(define (tab-stop? v)
+  (and (list? v) (= (length v) 3) (width? (car v)) (memq (cadr v) '(start center end decimal)) (memq (caddr v) '(#f dots line)) #t))
 
 ;; What a break with these properties ends, #f for a plain paragraph.
 (define (break-kind properties)

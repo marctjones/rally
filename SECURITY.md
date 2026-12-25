@@ -34,6 +34,7 @@ chose to run.
 | Foreign calls | A mistake corrupts memory | They are kept to the hosts (`rally/private/host/`), the drawing backend (`rally/private/drawing/skia/`), a few modules of `rally/private/base/` and `drawing/`, `rally/platform/` and the Rust libraries in `native/` |
 | Between the driver and a system host | A host gives the driver a value it does not expect | The host interface is a contract (`rally/private/host/native/backend.rkt`, #118) |
 | Pictures from files, the clipboard and drags | A small file that says it has billions of pixels takes all memory | The size is checked against `current-picture-limit` before room is made for the pixels (#410). The Mac's TIFFs are checked before the system converts them |
+| A picture made to use a fault in the decoder | It takes over the program that shows it | A program that asks for it has pictures decoded in a sandboxed worker (`rally/pictures`, #445). Its answer is a size and pixels, checked before they are used; a worker that crashes, stalls or answers nonsense is ended. One worker decodes many pictures, so one that is taken over can falsify later ones until it ends |
 | A sandboxed worker (`launch-sandboxed-worker`, #414) | A program that a stranger's file has taken over reads the person's files, or sends them away | The system holds it to the files it was given, with no network, no second process and none of the program's environment: Landlock and seccomp on Linux, an AppContainer and a job on Windows, `sandbox-exec` on macOS (`native/rally-sandbox/`, `rally/platform/private/sandbox.rkt`). Where one of these is missing, nothing is started. The manual says what is not held, under "Workers in a Sandbox" |
 | Text from the clipboard and drags | A text that takes all memory | One of more than `current-text-limit` characters, 20 million, is left out before it is copied, in every form (#440) |
 | Styled text from the clipboard and drags (HTML, RTF) | Text made to exhaust memory, or to fetch or run something | Nothing in it is fetched or run, and only links of a few kinds are kept. A text of more than 4 million characters, or nested more than 256 deep, is not read as styled text; ranges and cells have limits too (`rally-text/text-runs.rkt`, `html.rkt`, `rtf.rkt`) |
@@ -44,6 +45,6 @@ chose to run.
 ## Known gaps
 
 - The foreign calls and the Rust libraries were reviewed for 0.19 (#440), by Claude and not by a person or an outside firm. `racket rally-tools/foreign-calls.rkt --all` lists the calls.
-- A picture is decoded in the program's own process (#445). A dropped file is the program's to open: Rally gives its path.
+- A picture is decoded in the program's own process unless the program sets a `current-picture-worker` (#445). With one, a TIFF pasted on macOS is still converted by the system in the program. A dropped file is the program's to open: Rally gives its path, and `request-picture` reads a picture apart.
 - The sandbox for workers is new in 0.19. On macOS it rests on `sandbox-exec`, which Apple calls deprecated.
 - Nothing is signed.

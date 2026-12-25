@@ -214,7 +214,7 @@
   (headless-right-click! hl nx ny)
   (check-true (menu? (car (root-overlays r)))))
 
-(require "../rally/private/tree/signal.rkt" "../rally/private/elements/popup.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/text.rkt")
+(require "../rally/private/tree/signal.rkt" "../rally/private/elements/signal-view.rkt" "../rally/private/elements/popup.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/text.rkt")
 
 (test-case "popup: declarative, one way; takes no room; dismissal reports and keeps its content"
   (define open? (signal #f))
@@ -350,3 +350,15 @@
   (headless-move! hl 40 (+ y0 60))
   (check-true (> (scroll-area-offset area) a) "the thumb is still held")
   (headless-up! hl 40 (+ y0 60)))
+
+(test-case "what a popup's layout makes has its style in the same frame (rally #416)"
+  (define open? (signal #f)) (define names (signal '()))
+  (define made (signal-view names (lambda (l) (apply row (for/list ([n l]) (button n #:key n))))))
+  (define hl (make-headless (column (popup #:open? open? (column made))) #:width 300 #:height 200 #:theme light-theme))
+  (headless-frame! hl)
+  (with-transaction (signal-set! open? #t) (signal-set! names '("One")))
+  (headless-frame! hl)
+  (define (width) (rect-w (element-bounds (findf button? (element-descendants made)))))
+  (define first-frame (width))
+  (headless-frame! hl)
+  (check-equal? first-frame (width)))

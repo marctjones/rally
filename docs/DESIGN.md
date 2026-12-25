@@ -44,7 +44,7 @@ Three facts bound everything else:
 2. **No racket/gui.** Windows open only on the native hosts (owner decision, 2026-12-21: no racket/gui
    anywhere, no fallback). The old `host/gui/` is deleted (#77), and the layering test holds the whole repository to it.
 3. **One process, one interface thread.** Layout, paint and input run on one thread, which Rally starts (§9).
-   Other threads post work to it. No part of the toolkit runs in a second process.
+   Other threads post work to it. No part of the toolkit runs in a second process but the decoding of pictures from strangers, when a program asks for it (§9, #445).
 
 ## 2. Idiom rules
 
@@ -161,7 +161,7 @@ Each layer is a folder of `rally/private/`. A module requires only modules of it
 
 | Folder, the lowest first | What |
 | --- | --- |
-| `base/` | values and helpers that draw nothing: geometry, words, the accessibility tree's roles, states and actions, structs that may get more fields, work on other threads, the one-line field model, the door's format and its client, and the ways to the text model and the services |
+| `base/` | values and helpers that draw nothing: geometry, words, the accessibility tree's roles, states and actions, structs that may get more fields, work on other threads, what a word is, the door's format and its client, and the ways to the text model and the services |
 | `drawing/` | the drawing layer, colours, fonts, icons, pictures, effects, transitions (section 6, "Motion"), themes and the shared look, text styles (section 11, C2), the layout of a paragraph (section 6), and the backend, `skia/` |
 | `tree/` | elements, properties, the invoker, signals, actions, keys, semantics, what is dragged and dropped, the clipboard, what a text's decorations say (section 11, C2), what a host service is, and settings |
 | `mechanisms/` | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows, their heights and places, a text view's state, and what a program shows outside its windows |
@@ -818,6 +818,10 @@ A type says what it means with one hook, `#:semantics`, which returns a `semanti
 element's own `#:name`, `#:role`, `#:presents`, `#:live`, `#:labelled-by` and `#:described-by` applied. A test
 fails for an element type that shows text or rows and gives no semantics.
 
+A view that shows some of its rows gives the texts of all with `#:row-texts` (#466, `tree/row-texts.rkt`): how many there are, and for each its key and its cells, read one at a time. Copy in a list and a grid (#409)
+and a window read as one text (#446, `runtime/root-text.rkt`) both go by it. That text is made from the accessibility tree, so what a screen reader is told and what the text says are the same, and a
+password is in neither. It is made when it is asked for and nothing is kept.
+
 What opens a menu says so with the state `'has-popup`, and with `'expanded` or `'collapsed` whether that menu is
 open (#196): a submenu's row (the item source's `#:popup`), a button (`#:has-popup?` with `#:expanded?`, which a
 toolbar's menu button sets) and a menu bar's title. On Cocoa a button with it is an `AXMenuButton`, every proxy
@@ -843,7 +847,7 @@ the list, the tree, the grid and the text view all pass.
 | --- | --- | --- |
 | `text` | `elements/text.rkt` | measuring and drawing a run of text |
 | `image`, `canvas` | `elements/image.rkt` | a bitmap or icon; a draw procedure |
-| `text-field` | `elements/text-field.rkt` | caret, selection, clipboard, composition, over `field-model.rkt` |
+| `text-field` | `elements/text-field.rkt` | caret, selection, clipboard, composition, over `mechanisms/line-editing.rkt`, drawn by `line-input.rkt` |
 | `text-view` | `elements/text-view.rkt` | a text of any size: rows in view, caret, selection, clipboard, undo, composition, decorations, gutter (section 11, C2) |
 | `row`, `column` (`stack`), `grid` | `layout.rkt` | panels |
 | `scroll-area` | `elements/scroll-area.rkt` | a viewport, up and down or both ways, with paging keys and scroll bars that are dragged and page (`paint-kit/scroll-bar.rkt`) |
@@ -853,8 +857,8 @@ the list, the tree, the grid and the text view all pass.
 | `reveal` | `elements/reveal.rkt` | content that opens and closes, and slides (section 6, "Motion") |
 | `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
-| `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`base/row-scroll.rkt`): selection, keys, type-ahead |
-| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`base/row-scroll.rkt`), styled and merged cells, scroll bars |
+| `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`elements/row-viewport.rkt`): selection, keys, type-ahead |
+| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`elements/row-viewport.rkt`), styled and merged cells, scroll bars |
 | `signal-view`, `keyed-view` | `elements/signal-view.rkt` | structure that follows a signal (section 5) |
 | `menu-strip`, `menu-bar-frame` | `elements/menu-strip.rkt` | the drawn menu bar on hosts other than Cocoa |
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
@@ -893,7 +897,11 @@ is above the view, and every other place is found by walking from there (`base/r
 "how high is this row"), so only rows in view or passed on the way are ever asked, and a height that changes elsewhere
 moves nothing. `#:row-height` is a number, a function of the item, or `'content`: as high as the row's element at the
 row's width. There the walk needs the elements laid out, so moves wait for the list's layout, which carries them out in
-order. There is no total height, by choice, so the scroll bar (#312) goes by rows, as the text view's goes by its text:
+order. What an element needs around those functions is `elements/row-viewport.rkt` (#470), which the list and the grid share: a move as data, carried out at once
+or by the next layout, a wheel's notch gone over a while, the rows in view and the scroll bar's place. Each says what its rows and its room are (`viewport-of`): the
+grid's are the rows under the frozen ones, and its bar takes room, while the list's lies in the margin of its rows. A page is each one's own too: a
+list keeps a usual row's height of what was in view, a grid a whole row, since its keys go by rows.
+There is no total height, by choice, so the scroll bar (#312) goes by rows, as the text view's goes by its text:
 the point a fraction f of the way through the rows is f of the way down the view, which is exact at both ends and needs
 only the rows in view. The bar is drawn in the margin of the rows, so it takes no room and lays nothing out again. A row of its own height, the separator, is one more case of it, so lists with separators scroll too.
 
@@ -919,6 +927,10 @@ not reused. `#:drag-cells` is asked what a drag takes with it, `#:drop-cells` (a
 that moves in a grid selects, so a drag begins on the selected range's edge, or on the heading of rows or columns that are
 selected whole. Such a press is held until it moves; let go, it is the click it would have been. A place is `(cell r c)`,
 `(before-row r)` or `(before-column c)`; one number for each gap, up to one past the last. `grid-source` has no part in it.
+
+Frozen columns (#478) are to the columns what frozen rows are to the rows: `grid/geometry.rkt` counts how far the grid is scrolled from the first column that scrolls, and a cell is drawn
+in the one of four parts that its row and column are in, each cut at its edges. A merged cell over an edge is placed in each part as that part is. The columns run from
+the left also where the window is read from the right, and so the frozen ones are at the left there.
 
 Rows of different heights, styles and merged cells (#105). The grid's place is a row and how much of it is scrolled out, settled by
 `base/row-scroll.rkt` as the list's is, for rows of one height too: no height is added up but of rows in view or passed on the way,
@@ -1241,6 +1253,20 @@ network and one process. The interface has no switches to loosen that, and no st
 - What is not held is in the manual. Names and sizes of files can be seen; the processor and the disk are not limited; what comes back is as untrusted as what went in.
 - The helper is a program in a file named as a library, since `raco pkg` and `raco exe` find libraries and no programs.
 
+### Pictures decoded apart (#445, built)
+
+`rally/pictures` decodes pictures in such a worker (`windows/picture-worker.rkt`; the program is `drawing/picture-worker-program.rkt`, which loads the Skia library and nothing else of Rally's).
+
+- **It is the program's choice.** It takes a second Racket: about 0.4 s for the first picture on a cloud machine with Linux, and memory. An application of `raco rally-bundle`
+  has no Racket, so it starts its own executable once more, with an argument that `rally-bundle/start.rkt` looks for before anything of the program is loaded (`base/own-program.rkt`); one of `raco exe` alone needs a second
+  executable beside it. On Windows the access lists of Racket's folders are written to. A default would do all that in programs that show their own icons only.
+- **No quiet way back.** Where there is no sandbox a picture can't be read. `picture-worker-problem` says so beforehand, and the program decides.
+- **One worker for many pictures**, ended after 30 idle seconds. A new one for each would hold a bad picture apart from the next, and cost 0.4 s each time. With the kept one a photograph of 12 megapixels took 126 ms, against 62 in the program.
+- What it answers is untrusted: the count of pixels has to be the width times the height and within the limit before room is made for them. All else ends the worker.
+- One hook, `current-picture-decoder` (`drawing/gfx.rkt`), which only what comes from outside asks: `picture-from` in `native/clip-parts.rkt`, for all three hosts. A clip's picture is then answered later (`tree/answer-later.rkt`); a drop
+  waits, since the system wants its answer during the drop. `read-picture` stays in the process.
+- The Mac's TIFFs are still converted by the system in the program. Pasted HTML and RTF bring no pictures.
+
 ## 10. Tests and budgets
 
 - An element keeps its properties in an immutable table, and has a table for its own state (`element-data`) only once
@@ -1443,9 +1469,16 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 | `flow-heights.rkt` | that index for a flow, and what of it holds for the next flow |
 | `placed-text.rkt` | rows of a flow at places on a surface, and the questions about points there (#468) |
 | `page-layout.rkt` | a page's paper and margins, and where the pages of a flow start (#436) |
-| `text-view-state.rkt` | one view's state (scroll, selection, preedit), the commands as pure functions, and the keymap value |
+| `text-editing.rkt` | the editing core (#469): one view's state (selection, preedit), the commands as pure functions, the keymap value and what is composed. The text view, the text field and a grid's cell editor all edit by it |
+| `text-geometry.rkt` | what the core asks of a text that is laid out: a struct property, which a `text-flow` has, and `line-geometry` for one line |
+| `text-view-state.rkt` | the same for the text view, with where it is scrolled to, and completions |
+| `line-editing.rkt` | the same for one line: a field's state and its commands, over the core |
 | `elements/text-view.rkt`, `elements/text/` | the element, a module for each part: it paints placed rows, applies what a command returns, and tells the application |
 
+- **One editing core** (#469). A command is a function of a document, a view's state and a geometry. The geometry answers what turns on the
+  layout: one step as drawn or in reading order, the place some rows away at an x, the ends of a row, what is hidden, a table's cells. A `text-flow`
+  answers for a wrapped text; one line answers with itself, so `Up` there goes nowhere. So a field and a cell have the undo, words, bidirectional
+  caret and composition of the text view, and a password's dots are a line whose places are the letters behind them. What a word is, `base/text-words.rkt` says for all.
 - **Rows.** A line is laid out in pieces of about 1,000 characters, each starting where a row starts, so typing in a
   long paragraph lays out one piece again. A line over 10,000 characters is cut there as if it ended, so nothing walks a
   line of megabytes. Layouts are kept by content from one state to the next.
@@ -1465,7 +1498,18 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   line, and for a paged view, which leaves it out at the top of a page.
 - **Paragraphs' attributes** (#363) are shown as the look of a line: `paragraph-source` in `text-decoration.rkt` is the one place
   that says how. Their numbers are logical pixels, as a font's size is. Indents and prefixes are on the side the line starts
-  on, which in wrapped text read from the right is the right (#418). `'list-level` shows a bullet; numbers are not counted.
+  on, which in wrapped text read from the right is the right (#418). With a view's `#:zoom` the lengths grow as the letters do (#477).
+- **Lists** (#435). An item is a paragraph with a level, a marker and a format, and no list is kept as a thing of its own: `rally-text/lists.rkt` counts, in one pass over the breaks
+  that say something, and keeps the result for the last texts. So a number can't be wrong after an edit, an undo or a merge of two people's edits, and needs no step of its own.
+  Other text ends a list, so its first item needs no mark that would go with it; an item that goes on after other text says so. `flow-heights.rkt` asks which items show something
+  else after an edit, for only their lines are laid out again. The marker is a line's prefix, so it is in no text and no selection. On a cloud machine a key and its frame
+  took 2.6 ms (median) in 100,000 words without items, 4.1 with every tenth of 2,000 paragraphs an item and 11 with all of them.
+- **Tab stops, borders and line spacing** (#477). The library lays a tab out to stops that are all as far apart, so a tab with a stop of its own is a box in the line, as wide as takes the
+  text there (`tab-stops.rkt`); it is reckoned before the line is laid out, from the widths of what is between the tabs. A row knows whether its paragraph's box goes on above
+  and below it, so boxes are drawn row by row, also where a page ends; when an edit changes what a paragraph says of its box, its neighbours are laid out again.
+- **HTML and RTF of lists.** HTML has nested `ol` and `ul`, with `data-` attributes for what these can't say; Word's `mso-list` paragraphs are read by the number they show. RTF counts by itself, by
+  a table of lists, so a list there begins wherever the numbers here don't follow. A reader gives each item the number the other program showed, and then takes off
+  those that counting gives anyway (`without-needless-starts`), so that what was pasted counts on.
 - **Tables** (#363). A row of the flow is what stands below another; a line is where letters, the caret and a selection
   are. In a text without tables they are the same. A table's row holds lines at places of their own (`flow-place`: the row, the
   line, x and y in the row), so what is about letters asks for places and what scrolls asks for rows.
@@ -1474,8 +1518,10 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   - Only rows in view are laid out, but a row lays out its cells whole, to know its height. A cell merged over rows gives what
     it needs beyond the others to its last row, and is drawn a part in each row. So a row can be drawn, or cut between two lines
     for a page, wherever the next one is.
-  - Which rows a table has is read again after each edit, a step for each of its breaks, behind one function (`read-again`) that is
-    given the last reading. It can take over the rows that an edit did not touch when that proves worth it.
+  - Which rows a table has is read once, a step for each of its breaks, and taken over from one text to the next (#439, `tables-follow` in
+    `rally-text/tables.rkt`). A row is kept with its places counted from its own start, so an edit reads its own row again and moves where the
+    later ones start. What the edit was is found by what the two texts and the two property sets share. The whole table is read again when a line
+    break of it comes, goes or says something else, when a merged cell might cover others than before, and when the table has no break of its own.
   - The caret stands only in a cell that is seen (`flow-stop`). `view-settle` applies that to every new state, and turns one range from
     a cell into another into a range for each cell of the rectangle; `corners` in the state keeps where it went from and to, which
     Shift goes on from. Typing and pasting then empty the cells and go into the first, as in Word. A selection with an end
@@ -1777,7 +1823,8 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
   and `action-data`. All are prefab. The constructors are written while the module compiles, from the property
   tables, so a guest place that requires it loads no element and no drawing library.
 - `description/view-kinds.rkt` is the vocabulary: each kind's element type, what it adds and what it leaves out. A
-  callback in the table is a symbol in a description. An `#:incomparable` property is not in descriptions, and
+  callback in the table is a symbol in a description. Which properties a description has is said beside each in the element's table (#466): `#:event` on a callback, with what the event carries, and
+  `#:undescribed` on what is not data. A callback without `#:event` is in no description, so a new one is never offered before somebody said what it tells. An `#:incomparable` property is not in descriptions, and
   neither are the theme and the look properties: a description says what is shown, and `#:style-class` picks among
   the theme's looks.
 - A field's `#:kind` is `'text`, `'number`, `'check` or `'choice`. A form is a grid of labels and fields. A table is
@@ -1812,9 +1859,14 @@ Built, on Rally's side; Rackmac's panels service (#128, #129) is Rackmac's to bu
   - *An author that has stopped* costs no more than the text. 100 edits may be out without an answer. What is typed after that is one change
     that grows, sent as one edit when an answer comes. Edits that are out are never joined, since the author may already hold some of them.
   - *Cells come in blocks* and stay, up to 200,000; the grid asks for what is about the view and not there (`#:on-need`). A new version forgets them
-    all. An edit lies over the cells until the author holds it (`description/view-grid.rkt`). A grid that sits in an author's version has no answer to
-    wait for, so what needs one is left out: whether a column may move, what a drag takes, merged cells and new rows.
-  - *Limits* are for a whole description (`description-limits`): 1,000,000 characters, 20,000 styled ranges, 100,000 cells in 1,000 blocks, 1,000
+    all. An edit lies over the cells until the author holds it (`description/view-grid.rkt`). Nothing in it waits for the author's word (#434). A new row is an edit of the row after the last, and shows
+    until the author holds it. What only the author can judge is said beforehand or afterwards: what can be dropped is data, and columns that are dragged move when a new version says so, since showing it
+    before would mean guessing what else moves with them. Copy and a drag's text take only cells that are there, never a range with holes.
+  - *A text with properties* (#434) uses the same two sides: a text there is a rich text, and an edit also says the properties it sets and takes off (`rich-text-edited`). Composing and
+    rebasing can leave out where a property ends among words both sides touched, so what is sent and what the view changes is compared with the text that must come out, and 400 random runs end alike on both sides.
+    Of two values for the same characters the author's stands. The value of a property that a view shows is checked with the description. Any order of table breaks is a table (`rally-text/tables.rkt`).
+  - *Undo left to the author* (#434) is a property of `text-view`, `#:on-undo`, since a program with one history for several views needs the same. The event comes after all edits before it, however many are out.
+  - *Limits* are for a whole description (`description-limits`): 1,000,000 characters, 20,000 styled ranges and properties, 100,000 cells in 1,000 blocks, 2,000 merged ranges, 1,000
     cell styles. Typing that would make a text longer than an author could send back does nothing.
   - *A flood is bounded.* Between two frames 20 descriptions with an editor or a grid are taken, or 2,500,000 characters, ranges and cells; the rest are joined into one for
     the next frame (`description/view-queue.rkt`). Joining keeps the blocks of a grid, of two for one place the later, and drops the oldest when they
@@ -1880,8 +1932,8 @@ They are in section 3's table.
 
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
-  A program requires one or more of eleven modules, never a file by path: `rally` (an application), `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
-  and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/element` (a new kind
+  A program requires one or more of twelve modules, never a file by path: `rally` (an application), `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
+  and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
   of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door` and `rally/door-client`. They are written by a tool, as re-exports,
   from a table; Rally's own modules go on requiring each other by path.
   The table is `rally-tools/surface.rktd` (#29): every public name, under the module of Rally's own that exports it, with the public modules
@@ -1890,7 +1942,7 @@ They are in section 3's table.
   `rally-tests/rally-surface-test.rkt` fails when a listed name is gone or a public name means two things. `list` prints the names,
   `unlisted` what is internal, `facades` writes the public modules as re-exports, and `rewrite FILE ...` puts a program's requires on
   them, also from the paths of before 0.14 (`docs/moved-modules.rktd`).
-- **What a program requires.** `rally` for ordinary applications, and ten modules more: a program being written, text editors, texts without a window, drawing, making new
+- **What a program requires.** `rally` for ordinary applications, and eleven modules more: pictures from strangers, a program being written, text editors, texts without a window, drawing, making new
   controls, testing, views as data, and the two sides of the door. Everything else is internal.
 - **Names** stay short, without a prefix for each area. Where a short name meets another library's, the program renames
   one of them where it requires it.
@@ -1968,7 +2020,7 @@ Change first what is expensive to change later.
 | 0.17 | An accessibility tree updated in parts (#399), one closed list of roles, states and actions (#462), the door's operations as a table (#463), developer tools in a module of their own (#464) | About 20 names of the developer tools move |
 | 0.18 | Four fixes: a word of more than 32,767 letters ends the program (#504), a text view keeps the wheel when it has nowhere to scroll (#505), `raco make` leaves the Skia backend uncompiled (#506), `set-property!` takes a value that the property's contract refuses (#507) | Nothing |
 | 0.19 | Code and files that a program does not trust, with a security review: hardening before it (#465), a child process in the system's sandbox (#414), a review of the foreign calls and the Rust libraries, and size limits for text and files (#440) | Little: contracts on the text model, a limit for text from other programs |
-| 0.20 | Text layout that remembers, structure only, and only what pages need: a persistent index of blocks and heights (#467), the text view split so that painting works on placed lines (#468) | None: no public name changed |
+| 0.20, released in 0.21 | Text layout that remembers, structure only, and only what pages need: a persistent index of blocks and heights (#467), the text view split so that painting works on placed lines (#468) | None: no public name changed |
 | 0.21 | Documents in pages: a text view shows, edits and prints its document on sheets of paper, with page breaks, headers and footers (#436). Not in it: footnotes (#520), sections and headers edited in place (#521) | Additions |
 | 0.22 | A prompt inside a running program for its developer, under live reload, and tools for Claude Code over the door; for packaged applications, a door that their users can open, and Claude's server connecting to it (#441); a scripting prompt for the users of packaged applications, in 0.19's sandbox (#443) | To be seen in the design |
 | 0.23 | Smaller parts that programs now build themselves, on the structure they need (#466): a general picker, of which the command palette is one use (#416), a whole window read as one ordered text (#446), pictures from outside decoded in a process of their own, in 0.19's sandbox (#445), copying the selected rows of a list or grid (#409), what a described grid and editor leave out (#434) | Little |

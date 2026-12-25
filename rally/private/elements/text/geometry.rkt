@@ -2,7 +2,7 @@
 ;; Where things are in a text view: the rows in view as a placement (placed-text.rkt), one below another as they are scrolled, or on the sheets of
 ;; paper in view (sheets.rkt). Whatever is asked of a place, by the pointer, the painter, a program or assistive technology, is asked of that placement.
 (require racket/math "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
-         "../../mechanisms/text-view-state.rkt" "state.rkt" "document.rkt" "column.rkt" "sheets.rkt")
+         "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-composition document->shown shown->document) "state.rkt" "document.rkt" "column.rkt" "sheets.rkt")
 (provide (all-from-out "column.rkt") placed placed-near position-at range-bounds scrolled revealed max-scroll-x sideways?
          text-view-position-rect text-view-range-rects text-view-position-at)
 
@@ -26,21 +26,8 @@
 
 ;; ---- where a position is on screen (#351) -------------------------------------------------------------
 
-;; The flow that is drawn has an input method's composition in place of the selection, so what follows it has moved.
-;; A position of the document, as that flow counts; and back, where all of the composition is the selection's start.
-(define (document->shown el pos)
-  (define s (view el)) (define p (text-view-state-preedit s))
-  (define from (view-selection-from s)) (define to (view-selection-to s))
-  (cond [(or (not p) (<= pos from)) pos]
-        [(< pos to) from]
-        [else (+ pos (- (string-length (preedit-text p)) (- to from)))]))
-(define (shown->document el pos)
-  (define s (view el)) (define p (text-view-state-preedit s))
-  (define from (view-selection-from s)) (define to (view-selection-to s))
-  (define n (if p (string-length (preedit-text p)) 0))
-  (cond [(or (not p) (<= pos from)) pos]
-        [(< pos (+ from n)) from]
-        [else (+ (- pos n) (- to from))]))
+;; The flow that is drawn has an input method's composition in place of the selection, so what follows it has moved (text-editing.rkt).
+(define (composition el) (view-composition (view el)))
 ;; Whether pos is inside what a fold hides or something else is shown for, where no caret can stand.
 (define (inside-unit? f pos)
   (define u (flow-hidden-range f pos pos))
@@ -51,7 +38,7 @@
     [(not (laid-out? el)) #f]
     [else
      (define f (flow-of el))
-     (define at (document->shown el pos))
+     (define at (document->shown (composition el) pos))
      (cond
        [(or (> at (rope-length (text-flow-text f))) (inside-unit? f at)) #f]
        [else (placement-caret (placed el) at affinity)])]))
@@ -59,12 +46,12 @@
   (text-view-document el)
   (define n (editor-state-length (text-view-document el)))
   (define a (min from to n)) (define b (min (max from to) n))
-  (if (and (laid-out? el) (< a b)) (range-bounds el (document->shown el a) (document->shown el b)) '()))
+  (if (and (laid-out? el) (< a b)) (range-bounds el (document->shown (composition el) a) (document->shown (composition el) b)) '()))
 (define (text-view-position-at el x y)
   (text-view-document el)
   (and (laid-out? el)
        (let-values ([(p _side) (position-at el x y)])
-         (min (shown->document el p) (editor-state-length (text-view-document el))))))
+         (min (shown->document (composition el) p) (editor-state-length (text-view-document el))))))
 
 ;; ---- scrolling ------------------------------------------------------------------------------------------
 

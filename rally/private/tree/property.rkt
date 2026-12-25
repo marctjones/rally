@@ -17,9 +17,18 @@
 ;; can be compared with equal? (a painter cannot: it always counts as changed, rally #146). An "attached" property, such as
 ;; a grid cell, is an ordinary one set on a child and read by its parent.
 ;;
+;; described: what the property is in a view described as data (description/view-kinds.rkt; rally #466):
+;;   'data        plain data that the contract takes. A property whose contract takes a procedure is none of that: it is
+;;                an event where it says so, and otherwise not in descriptions
+;;   'no          not in descriptions, whatever its contract takes: a value no plain data stands for, or the element's own affair
+;;   event-form   a callback that comes back as an event. value: (el argument ... -> plain data), what the event carries; #t where
+;;                the kind that has the event makes it. of: the property that the person changed with it, or #f
+;;
 ;; It also says what the manual does (rally #34): required?, that a constructor must be given it, and default-source,
 ;; the expression its default was written as, a datum, or #f when that is not known.
 (require racket/contract/base (for-syntax racket/base))
+(struct event-form (value of) #:transparent)
+(define described/c (or/c 'data 'no event-form?))
 (define affect/c (or/c 'measure 'arrange 'paint 'accessibility 'style))
 ;; property-spec checks its fields where it is made (#:guard); its accessors check what they are given,
 ;; so no contract is wrapped around them: every read of a property goes through one.
@@ -27,19 +36,22 @@
  (struct-out property-spec)
  takes/c
  (contract-out
+  [struct event-form ([value (or/c #t procedure?)] [of (or/c #f symbol?)])]
   [make-property-spec (->* (symbol? any/c) (#:inherits? boolean? #:affects (listof affect/c) #:contract flat-contract?
-                                               #:comparable? boolean? #:required? boolean? #:default-source any/c)
+                                               #:comparable? boolean? #:required? boolean? #:default-source any/c
+                                               #:described described/c)
                            property-spec?)]
   [property-spec-affects-layout? (-> property-spec? boolean?)]
   [property-accepts? (-> property-spec? any/c boolean?)]
   [property-same? (-> property-spec? any/c any/c boolean?)]))
 
-(struct property-spec (name default inherits? affects contract comparable? required? default-source) #:transparent
-  #:guard (struct-guard/c symbol? any/c boolean? (listof affect/c) flat-contract? boolean? boolean? any/c))
+(struct property-spec (name default inherits? affects contract comparable? required? default-source described) #:transparent
+  #:guard (struct-guard/c symbol? any/c boolean? (listof affect/c) flat-contract? boolean? boolean? any/c described/c))
 
 (define (make-property-spec name default #:inherits? [inherits? #f] #:affects [affects '(paint)] #:contract [c any/c]
-                            #:comparable? [comparable? #t] #:required? [required? #f] #:default-source [source #f])
-  (property-spec name default inherits? affects c comparable? required? source))
+                            #:comparable? [comparable? #t] #:required? [required? #f] #:default-source [source #f]
+                            #:described [described 'data])
+  (property-spec name default inherits? affects c comparable? required? source described))
 
 ;; (takes/c (-> argument ... result)): a flat contract on a callback. It checks that a procedure takes that many arguments,
 ;; which is all that can be told of it unwrapped, and its name, in an error and in the manual, says what they are.

@@ -21,6 +21,7 @@
 (define event-id/c (or/c #f symbol?))
 (define actions/c (non-empty-listof (or/c 'move 'copy)))
 (define natural/c exact-nonnegative-integer?)
+(define properties/c (listof (list/c natural/c natural/c symbol? plain-data?)))
 (define range/c (list/c natural/c natural/c natural/c natural/c))
 (provide
  (contract-out
@@ -66,8 +67,12 @@
                    [row plain-data?] [place (or/c #f 'before 'on 'after)])]
   ;; an editor's and a grid's (rally #407)
   [struct text-edited ([version natural/c] [number exact-positive-integer?] [replacements (listof list?)])]
+  [struct rich-text-edited ([version natural/c] [number exact-positive-integer?] [replacements (listof list?)] [steps (listof list?)])]
   [struct text-selected ([version natural/c] [number natural/c] [from natural/c] [to natural/c])]
   [struct cells-edited ([version natural/c] [number exact-positive-integer?] [edits (listof (list/c range/c string?))])]
+  [struct columns-moved ([version natural/c] [number exact-positive-integer?] [first natural/c] [last natural/c] [before natural/c])]
+  [struct cells-dropped ([version natural/c] [number natural/c] [form (or/c 'text 'html 'rtf 'files 'value)] [value plain-data?] [action (or/c 'move 'copy)]
+                         [place (or/c (list/c 'cell natural/c natural/c) (list/c 'before-row natural/c) (list/c 'before-column natural/c))])]
   [cell-data (->* (string?) (#:kind (or/c 'plain 'header 'row-header 'section) #:align (or/c 'start 'center 'end)
                              #:style (or/c #f cell-style? (and/c hash? immutable? plain-data?)) #:editable? boolean?)
                   cell-data?)]
@@ -78,13 +83,14 @@
   [cell-data-style (-> cell-data? any/c)]
   [cell-data-editable? (-> cell-data? any/c)]
   ;; the author's side of a described editor's text
-  [shared-text (->* () (string?) shared-text?)]
+  [shared-text (->* () (string? #:properties properties/c) shared-text?)]
   [shared-text? (-> any/c boolean?)]
   [shared-text-string (-> shared-text? string?)]
+  [shared-text-properties (-> shared-text? properties/c)]
   [shared-text-version (-> shared-text? natural/c)]
   [shared-text-held (-> shared-text? natural/c)]
-  [shared-text-take (-> shared-text? text-edited? shared-text?)]
-  [shared-text-change (-> shared-text? string? shared-text?)]
+  [shared-text-take (-> shared-text? (or/c text-edited? rich-text-edited?) shared-text?)]
+  [shared-text-change (->* (shared-text? string?) (#:properties (or/c #f properties/c)) shared-text?)]
   [struct view-event ([id symbol?] [key plain-data?] [value plain-data?])]))
 
 (define (item key label #:cells [cells '()] #:detail [detail #f] #:icon [icon #f] #:enabled? [enabled? #t]

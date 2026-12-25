@@ -172,13 +172,13 @@
   (on-mac
    (define-values (el hl last-heard) (make))
    (root-focus! (headless-root hl) el)
-   (check-equal? (root-edits (headless-root hl)) (hasheq 'select-all #t))
+   (check-equal? (root-edits (headless-root hl)) (hasheq 'select-all #t 'copy #f) "nothing is chosen that could be copied")
    (root-perform! (headless-root hl) (action 'select-all "Select All" #:run void #:edit 'select-all))
    (check-equal? (length (chosen el)) 6)
    (define one (list-view #:row-height 20 #:grow 1 #:source (list-source '(a))))
    (define hl1 (make-headless (column one) #:width 200 #:height 200 #:theme light-theme))
    (root-focus! (headless-root hl1) one)
-   (check-equal? (root-edits (headless-root hl1)) (hasheq))))
+   (check-equal? (root-edits (headless-root hl1)) (hasheq 'copy #f))))
 
 (test-case "a menu or a list with separators refuses several"
   (check-exn #rx"#:selection 'many is for a list or a tree"

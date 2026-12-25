@@ -1,14 +1,33 @@
-# From 0.20 to 0.21
+# From 0.21 to the next version
 
-No public name changed. Two things to look at:
+No public name went or got another meaning. Things to look at in lists, paragraphs, tables and text fields:
+
+- `line-look` has five more fields after `indent-end`: `line-spacing`, `tab-stops`, `borders`, `background` and `prefix-style` (#435, #477). A program that makes one itself, or matches on it, gives them; one that uses
+  `line-decoration` changes nothing.
+- A bullet of a rich text's list is in the color of the text, or of the heading it stands before; it was dim (#435). An item with `'indent-first` or `'indent-start` is where it was.
+- A table of a text view whose first letter is Hebrew or Arabic has its first column at the right (#435).
+- `html->styled-text` and `rtf->styled-text` with `#:rich? #t` give a list's items `'list-level` and no longer a bullet or a number in the text (#435). Without `#:rich?` they do as before.
+- New public names, in case yours clash with them: `text-list-marker`, `line-look-line-spacing`, `line-look-tab-stops`, `line-look-borders`, `line-look-background` and `line-look-prefix-style`.
+- `text-input-key` and `text-input-edit` of `rally/element` answer `#t` for a key or a command that was theirs and changed nothing; they gave back the same state (#469). A caller that tells the two apart needs no change if it asks for `field-state?`.
+- The private module `rally/private/base/field-model.rkt` is `rally/private/mechanisms/line-editing.rkt`, without `field-set-text`, `field-word-left` and `field-word-right`: use `field-move` with `'word-left` or `'word-right` (#469).
+
+And in lists and grids, the accessibility tree and views described as data:
+
+- A list and a grid take Copy themselves while something in them is selected (#409). A program that copies from one by itself, with an `edit-menu`'s `#:run`, an `#:on-key` or a key of its own above the view,
+  gives the view that procedure as `#:copy`, or `#:copy #f` to go on as before.
+- The accessibility tree of a list with `#:columns` starts with its headings, also without `#:on-sort`, and a row's text has its cells after its label (#446). A test that counts a list's nodes has to know.
+- `property-spec` has one more field, `described`, the last (#466). `make-property-spec` takes it as `#:described` and needs no change.
+- `list/data` and `table/data` no longer take `#:row`, which did nothing (#466).
+- New public names, in case yours clash with them, in `rally/element`: `root->text`, `root-text`, `root-text-at`, `root-text-range`, `text-place`, `row-texts`, `row-texts-line`, `row-texts->string`, `element-row-texts` and what
+  belongs to them; `rally/test` has the first five too. `rally/description` and `rally/describe` have `rich-text-edited`, `columns-moved`, `cells-dropped` and
+  `shared-text-properties` (#434). The module `rally/pictures` is new (#445), and changes nothing until a program uses it.
+
+# From 0.19 to 0.21
+
+There is no version 0.20. No public name changed. Three things to look at:
 
 - `text-view-state-offset` can be below 0 in a view with `#:pages`, where the view starts in a page's margin (#436). Without pages it is as it was.
 - Command-Return, and Control-Enter on Linux and Windows, starts a page in a text view with pages (#436). A program that has a use of its own for the key binds it, as for any other command.
-
-# From 0.19 to 0.20
-
-No public name changed. One thing to look at:
-
 - A procedure given to a text view as `#:decorations` is taken to say the same of a line that did not change for as long as the view has the same procedure (#467). A program whose procedure reads something of
   its own, such as a setting, gives another procedure when that changes; otherwise the scroll bar is a little off until the lines have been in view. What is in view is right either way.
 
@@ -240,7 +259,7 @@ What is not public, and one file for tests:
 | `elements/text-view.rkt` | `rally/private/elements/text-view.rkt` |
 | `elements/text.rkt` | `rally/private/elements/text.rkt` |
 | `elements/toolbar-panel.rkt` | `rally/private/elements/toolbar-panel.rkt` |
-| `field-model.rkt` | `rally/private/base/field-model.rkt` |
+| `field-model.rkt` | `rally/private/mechanisms/line-editing.rkt` |
 | `font.rkt` | `rally/private/drawing/font.rkt` |
 | `fonts.rkt` | `rally/private/drawing/fonts.rkt` |
 | `geom.rkt` | `rally/private/base/geom.rkt` |
