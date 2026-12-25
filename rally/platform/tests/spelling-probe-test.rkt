@@ -15,7 +15,7 @@
    "(define (show-new) (for ([s " texts "]) (printf \"  checkString ~s ~s\\n\" s (new s))))"
    "(define (state) (printf \"  automatic ~a language ~a\\n\" (tell #:type _BOOL (sc) automaticallyIdentifiesLanguages) (tell #:type _NSString (sc) language)))"))
 (define (try what code)
-  (define-values (p out in err) (subprocess #f #f 'stdout (find-system-path 'exec-file) "-l" "racket/base" "-e" (string-append prelude code)))
+  (define-values (p out in err) (subprocess #f #f 'stdout (let ([e (find-system-path 'exec-file)]) (if (absolute-path? e) e (find-executable-path e))) "-l" "racket/base" "-e" (string-append prelude code)))
   (close-output-port in)
   (printf "~a\n~a\n" what (port->string out))
   (close-input-port out) (subprocess-wait p))
