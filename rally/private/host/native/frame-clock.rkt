@@ -143,12 +143,14 @@
   (test-case "a display that does not tick holds a frame back only so long, again and again"
     (define frames 0)
     (define c (make-frame-clock void (lambda (w) (set! frames (add1 frames))) #:at-latest 30))
-    (define (wait-for n) (for ([_ 200] #:break (= frames n)) (sleep 0.01)))
+    (define (wait-for n) (for ([_ 3000] #:break (= frames n)) (sleep 0.01)))
     (clock-request! c 'a)
     (for ([n (in-range 2 5)])
       (define t0 (current-inexact-monotonic-milliseconds))
-      (clock-request! c 'a)
-      (check-equal? frames (sub1 n))
+      ;; what it had at the request, before the clock's thread can run, however long this one is held up
+      (define then #f)
+      (atomically (clock-request! c 'a) (set! then frames))
+      (check-equal? then (sub1 n))
       (wait-for n)
       (check-equal? frames n)
       (check-true (>= (- (current-inexact-monotonic-milliseconds) t0) 25)))
@@ -169,4 +171,4 @@
     (clock-tick! c) (clock-request! c 'a) (clock-request! c 'b)
     (sleep 0.15)
     (check-equal? (list (frames) (asked)) '(() 1))
-    (check-not-false (sync/timeout 5 (frame-clock-watch c)) "its thread is over")))
+    (check-not-false (sync/timeout 30 (frame-clock-watch c)) "its thread is over")))

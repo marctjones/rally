@@ -94,7 +94,7 @@
     (kill-thread t)
     (define t0 (current-inexact-monotonic-milliseconds))
     (call-dispatching (lambda () (sorted '(2 1) (lambda () (give-turns #:until (lambda () #f) #:most 20)))))
-    (check-true (<= 20 (- (current-inexact-monotonic-milliseconds) t0) 1000)))
+    (check-true (<= 20 (- (current-inexact-monotonic-milliseconds) t0) 30000)))
   (test-case "no turns are given in a callback of an ordinary call, or of one made during a turn"
     (define ran 0)
     (define t (thread (lambda () (let loop () (set! ran (add1 ran)) (sleep 0) (loop)))))

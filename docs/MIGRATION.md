@@ -1,13 +1,17 @@
-# After 0.25
+# After 0.26
 
 No public name went. Things to look at:
+
+- `rally` has new names, which a program may have for its own: `cell-border`, `cell-line`, their accessors, `cell-style-border` and `grid-source-overflow?` (#484, #485). `rally/description` has `cell-data-overflow?`. A `cell-data` has a field more, so
+  one that was stored or sent by an older version is not read: make it with `cell-data`.
+
+# From 0.25 to 0.26
+
+No public name changed. Three things to look at:
 
 - A canvas's `#:on-pointer` takes `'context-menu` only when it answers `#t` (#486). One that opens a menu of its own answers that, or the `#:context-menu` of what it is in opens too.
 - In a script, `text` of a value that a command gave says no more than its struct's name (#525). A command whose values scripts should read gives texts, numbers or lists, or a struct with `prop:custom-write`.
 - A test on the headless host that lets `open-file`, `open-url`, `reveal!` or `trash!` run needs a backend in `current-files-backend`, set in the thread that calls them (#487).
-
-- `rally` has new names, which a program may have for its own: `cell-border`, `cell-line`, their accessors, `cell-style-border` and `grid-source-overflow?` (#484, #485). `rally/description` has `cell-data-overflow?`. A `cell-data` has a field more, so
-  one that was stored or sent by an older version is not read: make it with `cell-data`.
 
 # From 0.21 to 0.25
 

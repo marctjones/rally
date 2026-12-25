@@ -5,6 +5,17 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- **A grid's long text runs over empty cells** (#485) when the source's `#:overflow?` says so of the cell: in the direction it is aligned to, up to the next cell that has content. It does so too from a cell that is scrolled out of
+  view, and beside frozen columns. The cells under it stay cells of their own.
+- **Borders for a grid's cells** (#484): `#:border` of a `cell-style` is a `cell-border` with a `cell-line` for each edge, which has a width, a color and a kind (solid, dashed, dotted, double). They work with merged cells and with frozen rows and
+  columns. Both are in grids that are described as data too: `#:overflow?` of `cell-data`, and `'border` in its style.
+- A text that is shortened with "…" is laid out only as far as there is room for it, so a grid with very long texts in its cells opens and scrolls without a wait (#512).
+- The gallery's page "Spreadsheet cells" has a long text, borders, and buttons to put a border round cells.
+
+## 0.26, beta (25 December 2026)
+
+Known faults, and nothing visibly new. No public name changed; [docs/MIGRATION.md](docs/MIGRATION.md) has three things to look at.
+
 - **The scripting prompt asks again** (#525) about a pasted script that Up brings back from the history, also after "Cancel"; it ran without a question. It also asks about text that is parted by another
   sign than a line break, or by a long gap. A script no longer reads what is inside a value that a command gave: `text` and the prompt show `#<account>`, not the fields.
 - A canvas with `#:on-pointer` opens its context menu, or that of what it is in (#486). An `#:on-pointer` that shows a menu of its own answers `#t` to `'context-menu`.
@@ -16,12 +27,17 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - A scroll area that is smaller than its scroll bar no longer raises an error in layout (#499).
 - With `RALLY_HOST=headless`, `open-file`, `open-url`, `reveal!` and `trash!` raise an error when no stand-in is set, and no longer reach the person's desktop (#487).
 
-- **A grid's long text runs over empty cells** (#485) when the source's `#:overflow?` says so of the cell: in the direction it is aligned to, up to the next cell that has content. It does so too from a cell that is scrolled out of
-  view, and beside frozen columns. The cells under it stay cells of their own.
-- **Borders for a grid's cells** (#484): `#:border` of a `cell-style` is a `cell-border` with a `cell-line` for each edge, which has a width, a color and a kind (solid, dashed, dotted, double). They work with merged cells and with frozen rows and
-  columns. Both are in grids that are described as data too: `#:overflow?` of `cell-data`, and `'border` in its style.
-- A text that is shortened with "…" is laid out only as far as there is room for it, so a grid with very long texts in its cells opens and scrolls without a wait (#512).
-- The gallery's page "Spreadsheet cells" has a long text, borders, and buttons to put a border round cells.
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.26"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.26"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.19.
+
+What was run, on the commit before the tagged one, which differs only in this text:
+
+- On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s, the native libraries' own, and pictures of the
+  demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
+- **Installing** into an empty folder and updating from 0.25, on Linux.
+
+Not tried: typing speed on a Mac or on Windows; what is new here by a person or with a screen reader; and all that 0.12 lists as not tried.
 
 ## 0.25, beta (25 December 2026)
 
