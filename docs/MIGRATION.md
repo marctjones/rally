@@ -1,3 +1,10 @@
+# From 0.20 to 0.21
+
+No public name changed. Two things to look at:
+
+- `text-view-state-offset` can be below 0 in a view with `#:pages`, where the view starts in a page's margin (#436). Without pages it is as it was.
+- Command-Return, and Control-Enter on Linux and Windows, starts a page in a text view with pages (#436). A program that has a use of its own for the key binds it, as for any other command.
+
 # From 0.19 to 0.20
 
 No public name changed. One thing to look at:

@@ -834,7 +834,8 @@ moves the view, the selection, the keys, the pointer, dragging, painting and wha
 requires only modules before it; `pointer.rkt`, `paint.rkt` and `semantics.rkt` are the last. What the element keeps is in `state.rkt`: `kept`, an immutable
 struct with what is the person's (the place, an edit), which `#:keeps` hands to an element made in its place, and a mutable struct with
 the rest, made when it is first asked for. A menu, a tab list and a list box are list views with another role. What differs in where their rows
-are is in `list/measured.rkt`, and all kinds draw their rows in `list/paint.rkt`. `rally-tests/view-contract.rkt` is one set of checks that
+are is in `list/measured.rkt`, and all kinds draw their rows in `list/paint.rkt`. The text view's geometry is in three: `column.rkt`
+has the column of text, `sheets.rkt` the pages and the place of the view among them, and `geometry.rkt` where rows stand in either; `edges.rkt` has headers and footers. `rally-tests/view-contract.rkt` is one set of checks that
 the list, the tree, the grid and the text view all pass.
 
 | Primitive | Module | What it owns |
