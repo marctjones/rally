@@ -133,6 +133,10 @@ Nothing a program has to change, and nothing visibly new.
   smaller gaps of the scripting prompt (#525).
 - A canvas with `#:on-pointer` opens its context menu (#486).
 - On macOS, spelling checked without a language finds plain mistakes (#528).
+- A context menu over a part marked `door-read-only` is read only too, with two smaller gaps of the door (#526).
+- A scroll area smaller than its scroll bar no longer raises in layout (#499).
+- On the headless host, opening a file or a link, revealing and moving to the trash raise when no stand-in is set,
+  and never reach the real system (#487).
 - Limits on connections to a program's door.
 
 ## 0.28: grid cells
