@@ -33,6 +33,7 @@
 (provide
  current-clipboard
  (contract-out
+  [current-text-limit (parameter/c (or/c #f exact-positive-integer?))]
   [rename form/c clip-form/c flat-contract?]
   [rename make-clip clip (->* () #:rest (listof clip-part?) clip?)]
   [clip? (-> any/c boolean?)]
@@ -54,6 +55,11 @@
   [set-clipboard! (-> clip? any)]
   [request-clipboard (-> (listof form/c) on-answer/c any)]
   [request-clipboard-forms (-> (-> (listof form/c) any) any)]))
+
+;; How many characters a text from another program may have, or #f for any number: another program says how much there is, and
+;; all of it would go into this one's memory. It holds for the clipboard and a drag, and for every form but a picture, which has a
+;; limit of its own (current-picture-limit), and files, which are names. A larger one is not there, as with a picture.
+(define current-text-limit (make-parameter 20000000 #f 'current-text-limit))
 
 ;; ---- the value ---------------------------------------------------------------------------------------
 

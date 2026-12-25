@@ -17,12 +17,16 @@
 //! keeps the whole tree (every update merged in), so when an assistive technology comes again, the handler
 //! answers with the full tree without calling into Racket.
 //!
-//! C interface (all strings UTF-8, NUL-terminated):
+//! Nothing here unwinds into its caller, neither Racket nor AccessKit's thread: a panic becomes the function's "could not"
+//! answer, said on standard error, and a lock that a panic left is taken all the same.
+//!
+//! C interface (all strings UTF-8, NUL-terminated; NULL for the RallyAk is answered as "could not"):
+//!   int  rally_ak_interface(void);          the number of this interface, for a caller made for another one to tell
 //!   RallyAk *rally_ak_new(const char *toolkit_name, const char *toolkit_version);         Linux
 //!   RallyAk *rally_ak_new_window(const char *toolkit_name, const char *toolkit_version,
 //!                                void *hwnd, unsigned wake_message);    Windows: before the window
 //!                                is first shown; actions post wake_message to hwnd
-//!   int  rally_ak_update(RallyAk *, const char *tree_update_json);   0 ok, -1 bad JSON
+//!   int  rally_ak_update(RallyAk *, const char *tree_update_json);   0 ok, -1 bad JSON or could not
 //!   void rally_ak_set_window_focused(RallyAk *, int focused);
 //!   void rally_ak_set_window_bounds(RallyAk *, double x, double y, double w, double h);
 //!   int  rally_ak_action_fd(RallyAk *);      readable while actions are queued (Linux; -1 elsewhere)
@@ -38,7 +42,27 @@ use std::ffi::{c_char, c_int, CStr, CString};
 #[cfg(target_os = "linux")]
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+/// The number of this interface. It goes up when a function here takes or answers something else.
+#[no_mangle]
+pub extern "C" fn rally_ak_interface() -> c_int { 1 }
+
+/// Runs f; a panic in it is said, and `bad` is the answer.
+fn guarded<R>(bad: R, f: impl FnOnce() -> R) -> R {
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|p| {
+        let why = p.downcast_ref::<String>().map(String::as_str).or_else(|| p.downcast_ref::<&str>().copied()).unwrap_or("no reason given");
+        // not eprintln!, which panics where there is no standard error
+        let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("rally-accesskit: {why}\n").as_bytes());
+        bad
+    })
+}
+/// What is shared, whatever became of the last who had it: each change to it leaves it whole.
+fn locked(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> { shared.lock().unwrap_or_else(PoisonError::into_inner) }
+
+/// More actions than a person's clicks: past this many nobody is taking them, and the newest are dropped.
+const MOST_ACTIONS: usize = 10_000;
 
 #[derive(Default)]
 struct Shared {
@@ -50,6 +74,9 @@ struct Shared {
 }
 
 impl Shared {
+    fn push(&mut self, action: String) {
+        if self.actions.len() < MOST_ACTIONS { self.actions.push_back(action) }
+    }
     fn merge(&mut self, u: &TreeUpdate) {
         if let Some(t) = &u.tree {
             self.root = Some(t.root);
@@ -113,21 +140,25 @@ struct Activation(Arc<Mutex<Shared>>, Arc<AtomicBool>, Waker);
 const ACTIVATED: &str = r#"{"action":"activated"}"#;
 impl accesskit::ActivationHandler for Activation {
     fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
-        self.1.store(true, Ordering::SeqCst);
-        let mut s = self.0.lock().unwrap();
-        s.actions.push_back(ACTIVATED.into());
-        signal(&self.2);
-        s.full()
+        guarded(None, || {
+            self.1.store(true, Ordering::SeqCst);
+            let mut s = locked(&self.0);
+            s.push(ACTIVATED.into());
+            signal(&self.2);
+            s.full()
+        })
     }
 }
 
 struct Actions(Arc<Mutex<Shared>>, Waker);
 impl accesskit::ActionHandler for Actions {
     fn do_action(&mut self, request: ActionRequest) {
-        if let Ok(json) = serde_json::to_string(&request) {
-            self.0.lock().unwrap().actions.push_back(json);
-            signal(&self.1);
-        }
+        guarded((), || {
+            if let Ok(json) = serde_json::to_string(&request) {
+                locked(&self.0).push(json);
+                signal(&self.1);
+            }
+        })
     }
 }
 
@@ -194,21 +225,23 @@ unsafe fn opt_str(p: *const c_char) -> Option<String> {
 
 unsafe fn new_shared(toolkit_name: *const c_char, toolkit_version: *const c_char) -> (Arc<Mutex<Shared>>, Arc<AtomicBool>) {
     let shared = Arc::new(Mutex::new(Shared::default()));
-    shared.lock().unwrap().toolkit = (opt_str(toolkit_name), opt_str(toolkit_version));
+    locked(&shared).toolkit = (opt_str(toolkit_name), opt_str(toolkit_version));
     (shared, Arc::new(AtomicBool::new(false)))
 }
 
 #[cfg(target_os = "linux")]
 #[no_mangle]
 pub unsafe extern "C" fn rally_ak_new(toolkit_name: *const c_char, toolkit_version: *const c_char) -> *mut RallyAk {
-    let (shared, active) = new_shared(toolkit_name, toolkit_version);
-    let waker = Waker::Fd(Arc::new(make_fd()));
-    let adapter = accesskit_unix::Adapter::new(
-        Activation(Arc::clone(&shared), Arc::clone(&active), waker.clone()),
-        Actions(Arc::clone(&shared), waker.clone()),
-        Deactivation(Arc::clone(&active)),
-    );
-    Box::into_raw(Box::new(RallyAk { shared, active, waker, adapter }))
+    guarded(std::ptr::null_mut(), || {
+        let (shared, active) = new_shared(toolkit_name, toolkit_version);
+        let waker = Waker::Fd(Arc::new(make_fd()));
+        let adapter = accesskit_unix::Adapter::new(
+            Activation(Arc::clone(&shared), Arc::clone(&active), waker.clone()),
+            Actions(Arc::clone(&shared), waker.clone()),
+            Deactivation(Arc::clone(&active)),
+        );
+        Box::into_raw(Box::new(RallyAk { shared, active, waker, adapter }))
+    })
 }
 
 /// Windows: the adapter for one window, which must not have been shown yet (AccessKit subclasses
@@ -224,52 +257,61 @@ pub unsafe extern "C" fn rally_ak_new_window(
     if hwnd.is_null() {
         return std::ptr::null_mut();
     }
-    let (shared, active) = new_shared(toolkit_name, toolkit_version);
-    let waker = Waker::Window(hwnd as isize, wake_message);
-    let adapter = accesskit_windows::SubclassingAdapter::new(
-        accesskit_windows::HWND(hwnd),
-        Activation(Arc::clone(&shared), Arc::clone(&active), waker.clone()),
-        Actions(Arc::clone(&shared), waker.clone()),
-    );
-    Box::into_raw(Box::new(RallyAk { shared, active, waker, adapter }))
+    guarded(std::ptr::null_mut(), || {
+        let (shared, active) = new_shared(toolkit_name, toolkit_version);
+        let waker = Waker::Window(hwnd as isize, wake_message);
+        let adapter = accesskit_windows::SubclassingAdapter::new(
+            accesskit_windows::HWND(hwnd),
+            Activation(Arc::clone(&shared), Arc::clone(&active), waker.clone()),
+            Actions(Arc::clone(&shared), waker.clone()),
+        );
+        Box::into_raw(Box::new(RallyAk { shared, active, waker, adapter }))
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn rally_ak_update(ak: *mut RallyAk, json: *const c_char) -> c_int {
-    let ak = &mut *ak;
-    let text = CStr::from_ptr(json).to_string_lossy();
-    let update: TreeUpdate = match serde_json::from_str(&text) {
-        Ok(u) => u,
-        Err(e) => {
-            eprintln!("rally-accesskit: bad tree update: {e}");
-            return -1;
-        }
-    };
-    let first = {
-        let mut s = ak.shared.lock().unwrap();
-        let first = s.root.is_none();
-        s.merge(&update);
-        first
-    };
-    let shared = Arc::clone(&ak.shared);
-    let factory = move || {
-        // the adapter's first tree must be whole
-        if first { shared.lock().unwrap().full().unwrap_or(update) } else { update }
-    };
-    #[cfg(target_os = "linux")]
-    ak.adapter.update_if_active(factory);
-    // UI Automation's events are raised here, on the window's thread, with no lock held
-    #[cfg(windows)]
-    if let Some(events) = ak.adapter.update_if_active(factory) {
-        events.raise();
+    if ak.is_null() || json.is_null() {
+        return -1;
     }
-    0
+    guarded(-1, || {
+        let ak = &mut *ak;
+        let text = CStr::from_ptr(json).to_string_lossy();
+        let update: TreeUpdate = match serde_json::from_str(&text) {
+            Ok(u) => u,
+            Err(e) => {
+                eprintln!("rally-accesskit: bad tree update: {e}");
+                return -1;
+            }
+        };
+        let first = {
+            let mut s = locked(&ak.shared);
+            let first = s.root.is_none();
+            s.merge(&update);
+            first
+        };
+        let shared = Arc::clone(&ak.shared);
+        let factory = move || {
+            // the adapter's first tree must be whole
+            if first { locked(&shared).full().unwrap_or(update) } else { update }
+        };
+        #[cfg(target_os = "linux")]
+        ak.adapter.update_if_active(factory);
+        // UI Automation's events are raised here, on the window's thread, with no lock held
+        #[cfg(windows)]
+        if let Some(events) = ak.adapter.update_if_active(factory) {
+            events.raise();
+        }
+        0
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn rally_ak_set_window_focused(ak: *mut RallyAk, focused: c_int) {
     #[cfg(target_os = "linux")]
-    (*ak).adapter.update_window_focus_state(focused != 0);
+    if !ak.is_null() {
+        guarded((), || (*ak).adapter.update_window_focus_state(focused != 0));
+    }
     #[cfg(not(target_os = "linux"))]
     let _ = (ak, focused);
 }
@@ -278,13 +320,18 @@ pub unsafe extern "C" fn rally_ak_set_window_focused(ak: *mut RallyAk, focused: 
 pub unsafe extern "C" fn rally_ak_set_window_bounds(ak: *mut RallyAk, x: f64, y: f64, w: f64, h: f64) {
     let r = accesskit::Rect { x0: x, y0: y, x1: x + w, y1: y + h };
     #[cfg(target_os = "linux")]
-    (*ak).adapter.set_root_window_bounds(r, r);
+    if !ak.is_null() {
+        guarded((), || (*ak).adapter.set_root_window_bounds(r, r));
+    }
     #[cfg(not(target_os = "linux"))]
     let _ = (ak, r);
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn rally_ak_action_fd(ak: *mut RallyAk) -> c_int {
+    if ak.is_null() {
+        return -1;
+    }
     match &(*ak).waker {
         #[cfg(target_os = "linux")]
         Waker::Fd(fd) => fd.as_raw_fd(),
@@ -295,25 +342,23 @@ pub unsafe extern "C" fn rally_ak_action_fd(ak: *mut RallyAk) -> c_int {
 
 #[no_mangle]
 pub unsafe extern "C" fn rally_ak_take_action(ak: *mut RallyAk) -> *mut c_char {
-    let ak = &*ak;
-    let mut s = ak.shared.lock().unwrap();
-    match s.actions.pop_front() {
-        Some(json) => {
-            if s.actions.is_empty() {
-                drain(&ak.waker);
-            }
-            CString::new(json).map(|c| c.into_raw()).unwrap_or(std::ptr::null_mut())
-        }
-        None => {
-            drain(&ak.waker);
-            std::ptr::null_mut()
-        }
+    if ak.is_null() {
+        return std::ptr::null_mut();
     }
+    guarded(std::ptr::null_mut(), || {
+        let ak = &*ak;
+        let mut s = locked(&ak.shared);
+        let action = s.actions.pop_front();
+        if s.actions.is_empty() {
+            drain(&ak.waker);
+        }
+        action.and_then(|json| CString::new(json).ok()).map_or(std::ptr::null_mut(), CString::into_raw)
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn rally_ak_is_active(ak: *mut RallyAk) -> c_int {
-    (*ak).active.load(Ordering::SeqCst) as c_int
+    (!ak.is_null() && (*ak).active.load(Ordering::SeqCst)) as c_int
 }
 
 #[no_mangle]
@@ -327,7 +372,7 @@ pub unsafe extern "C" fn rally_ak_free_string(s: *mut c_char) {
 pub unsafe extern "C" fn rally_ak_free(ak: *mut RallyAk) {
     if !ak.is_null() {
         // Windows: dropping the adapter removes its subclass from the window
-        drop(Box::from_raw(ak));
+        guarded((), || drop(Box::from_raw(ak)));
     }
 }
 
@@ -335,6 +380,35 @@ pub unsafe extern "C" fn rally_ak_free(ak: *mut RallyAk) {
 mod tests {
     use super::*;
     use accesskit::Role;
+
+    #[test]
+    fn a_panic_is_an_answer_and_leaves_the_lock_usable() {
+        let shared = Arc::new(Mutex::new(Shared::default()));
+        let answer = guarded(-1, || {
+            let _held = shared.lock().unwrap();
+            panic!("in the middle");
+        });
+        assert_eq!(answer, -1);
+        assert!(shared.is_poisoned());
+        locked(&shared).push("{}".into());
+        assert_eq!(locked(&shared).actions.len(), 1);
+    }
+    #[test]
+    fn actions_that_nobody_takes_do_not_pile_up() {
+        let mut s = Shared::default();
+        for _ in 0..MOST_ACTIONS + 5 { s.push(String::new()) }
+        assert_eq!(s.actions.len(), MOST_ACTIONS);
+    }
+    #[test]
+    fn nothing_is_asked_of_no_adapter() {
+        let none = std::ptr::null_mut();
+        unsafe {
+            assert_eq!(rally_ak_update(none, c"{}".as_ptr()), -1);
+            assert!(rally_ak_take_action(none).is_null());
+            assert_eq!((rally_ak_is_active(none), rally_ak_action_fd(none)), (0, -1));
+            rally_ak_free(none);
+        }
+    }
 
     #[test]
     fn json_round_trip_and_merge_drops_unreachable_nodes() {

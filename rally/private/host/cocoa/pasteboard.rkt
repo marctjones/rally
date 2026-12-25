@@ -8,6 +8,7 @@
 ;;   (pasteboard-files pb)            its files, as complete path strings
 ;;   (pasteboard-forms pb)            the forms it holds, best first
 ;;   (pasteboard-ref get form)        the value in a form of the pasteboard that (get) gives, or #f. Not to be called in a pool
+;;   (raw-ref pb form most)          as pasteboard-ref, not decoded, for a caller that is in a pool. most: the pixels a picture may have, or #f
 ;;   (made-parts clip)                a clip's forms with their values made, a picture as PNG. Not to be called in a pool
 ;;   (pasteboard-items made)          -> retained NSPasteboardItems with made-parts' values
 ;;
@@ -16,7 +17,7 @@
 ;; made when the clip is copied, not when another program asks (NSPasteboardItemDataProvider would do that; not built).
 ;; A picture goes out as PNG and comes in from PNG or TIFF, which is what most Mac programs copy.
 (require ffi/unsafe racket/list "ffi.rkt" "../native/clip-parts.rkt" (only-in "../../tree/clipboard.rkt" clipboard) (only-in "../../drawing/gfx.rkt" current-picture-limit))
-(provide cocoa-clipboard use-private-pasteboard! pasteboard-files pasteboard-forms pasteboard-ref made-parts pasteboard-items)
+(provide cocoa-clipboard use-private-pasteboard! pasteboard-files pasteboard-forms pasteboard-ref raw-ref made-parts pasteboard-items)
 
 (import-class NSPasteboard NSPasteboardItem NSArray NSData NSURL NSBitmapImageRep NSDictionary)
 (define-appkit NSPasteboardTypeString _id)
@@ -36,12 +37,15 @@
 
 (define (own-type form) (cast form _NSString _id))
 (define (ns-data bs) (tell NSData dataWithBytes: #:type _bytes bs length: #:type _NSUInteger (bytes-length bs)))
-(define (data-bytes d)
-  (and d (let* ([n (tell #:type _NSUInteger d length)] [bs (make-bytes n)])
+(define (data-bytes d form)
+  (and d (fits? form (tell #:type _NSUInteger d length) 'bytes)
+       (let* ([n (tell #:type _NSUInteger d length)] [bs (make-bytes n)])
            (unless (zero? n) (memcpy bs (tell #:type _pointer d bytes) n))
            bs)))
-(define (bytes-of pb type) (data-bytes (tell pb dataForType: type)))
-(define (string-of pb type) (tell #:type _NSString pb stringForType: type))
+(define (bytes-of pb type form) (data-bytes (tell pb dataForType: type) form))
+(define (string-of pb type form)
+  (define s (tell pb stringForType: type))
+  (and s (fits? form (tell #:type _NSUInteger s length)) (ns->string s)))
 (define (items-of a)
   (if a (for/list ([i (in-range (tell #:type _NSUInteger a count))]) (tell a objectAtIndex: #:type _NSUInteger i)) '()))
 
@@ -55,7 +59,7 @@
 ;; PNG bytes of the picture on pb, whatever of the two kinds it holds; or #f. A TIFF is made into a PNG here, by the system, so one of
 ;; more than most pixels is not: then it is (cons wide high).
 (define (png-of pb most)
-  (or (bytes-of pb NSPasteboardTypePNG)
+  (or (bytes-of pb NSPasteboardTypePNG 'picture)
       (let* ([tiff (tell pb dataForType: NSPasteboardTypeTIFF)]
              [rep (and tiff (tell NSBitmapImageRep imageRepWithData: tiff))])
         (define-values (wide high)
@@ -63,17 +67,17 @@
         (cond [(not rep) #f]
               [(and most (> (* wide high) most)) (cons wide high)]
               [else (data-bytes (tell rep representationUsingType: #:type _NSUInteger png-file-type
-                                      properties: (tell NSDictionary dictionary)))]))))
+                                      properties: (tell NSDictionary dictionary)) 'picture)]))))
 
 ;; What pb holds of form, not yet decoded: a picture as png-of has it. #f: nothing. most: how many pixels one may have.
 (define (raw-ref pb form most)
   (case form
-    [(text) (string-of pb NSPasteboardTypeString)]
-    [(html) (string-of pb NSPasteboardTypeHTML)]
-    [(rtf) (let ([bs (bytes-of pb NSPasteboardTypeRTF)]) (and bs (bytes->string/latin-1 bs)))]
+    [(text) (string-of pb NSPasteboardTypeString form)]
+    [(html) (string-of pb NSPasteboardTypeHTML form)]
+    [(rtf) (let ([bs (bytes-of pb NSPasteboardTypeRTF form)]) (and bs (bytes->string/latin-1 bs)))]
     [(picture) (png-of pb most)]
     [(files) (let ([files (pasteboard-files pb)]) (and (pair? files) files))]
-    [else (bytes-of pb (own-type form))]))
+    [else (bytes-of pb (own-type form) form)]))
 
 ;; A type of another program's that may be a form of its own: named as a reverse domain name, and not one of the system's,
 ;; nor the mark a drag of Rally's has.

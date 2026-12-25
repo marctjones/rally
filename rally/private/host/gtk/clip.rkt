@@ -22,7 +22,8 @@
     [(html) '("text/html")]
     [(rtf) '("text/rtf" "application/rtf")]
     [(picture) picture-types]
-    [(text files) '()]                                   ; by GTK's own types
+    [(text) '("text/plain;charset=utf-8")]               ; as bytes, whose number can be watched. Else by GTK's own type
+    [(files) '()]                                        ; by GTK's own type
     [else (list (string-append own-prefix form))]))      ; a MIME type has a slash, or GDK passes it over
 (define (own-form type)
   (define m (regexp-match #rx"^application/x-([A-Za-z0-9-]+([.][A-Za-z0-9-]+)+)$" type))
@@ -118,9 +119,14 @@
        (define form (car held))
        (define (answer raw) (if raw (done form raw) (next (cdr held) (cdr types))))
        (define type (gtype-of form))
-       (if type
-           (read-value! from type (lambda (v) (answer (and v (if (eq? form 'text) (g_value_get_string v) (paths-of v))))))
-           (read-bytes! from (car types) answer))])))
+       (cond
+         [(pair? (car types)) (read-bytes! from form (car types) (if (eq? form 'text) (lambda (bs) (answer (and bs (utf-8-text bs)))) answer))]
+         [(eq? form 'text) (read-value! from type (lambda (v) (define s (and v (g_value_get_string v))) (answer (and s (fits? 'text (string-length s)) s))))]
+         [else (read-value! from type (lambda (v) (answer (and v (paths-of v)))))])])))
+;; A program that ends its text with a zero, as C does, says so with the bytes too.
+(define (utf-8-text bs)
+  (define s (bytes->string/utf-8 (car (regexp-match #rx#"^[^\0]*" bs)) #\uFFFD))
+  (and (fits? 'text (string-length s)) s))
 
 (define normal-priority 0)
 (define (read-value! from type take)
@@ -129,8 +135,8 @@
                  (define v ((clip-source-value-finish from) object result #f))   ; a GValue the result owns, or #f
                  (take v)))))
 
-;; The bytes of the first of these MIME types, or #f. GDK gives a stream, which is poured into memory.
-(define (read-bytes! from types take)
+;; The bytes of the first of these MIME types, or #f. GDK gives a stream, which is read into memory.
+(define (read-bytes! from form types take)
   (define names (malloc 'raw _pointer (add1 (length types))))
   (define strings (for/list ([t (in-list types)]) (raw-string t)))
   (for ([s (in-list (append strings (list #f)))] [i (in-naturals)]) (ptr-set! names _pointer i s))
@@ -138,7 +144,7 @@
    (when-ready
     (lambda (object result)
       (define in ((clip-source-read-finish from) object result #f #f))
-      (cond [in (pour! in take) (g_object_unref in)]     ; the reading holds it
+      (cond [in (pour! form in take) (g_object_unref in)]     ; the reading holds it
             [else (take #f)]))))
   (for-each free strings)      ; GDK has read the names by now
   (free names))
@@ -147,23 +153,27 @@
   (define p (malloc 'raw (bytes-length bs)))
   (memcpy p bs (bytes-length bs))
   p)
-(define G_OUTPUT_STREAM_SPLICE_CLOSE_BOTH 3)
-(define (pour! in take)
-  (define out (g_memory_output_stream_new_resizable))
-  (g_output_stream_splice_async
-   out in G_OUTPUT_STREAM_SPLICE_CLOSE_BOTH normal-priority #f ready
-   (when-ready
-    (lambda (object result)
-      (define n (g_output_stream_splice_finish out result #f))
-      (define held (and (>= n 0) (g_memory_output_stream_steal_as_bytes out)))
-      (define bs
-        (and held
-             (let*-values ([(p size) (g_bytes_get_data held)] [(bs) (values (make-bytes size))])
-               (when p (memcpy bs p size))
-               bs)))
-      (when held (g_bytes_unref held))
-      (g_object_unref out)
-      (take bs)))))
+(define chunk 262144)
+;; A piece at a time, for no longer than the bytes are as many as one of form may have. The last piece is empty.
+(define (pour! form in take)
+  (g_object_ref in)
+  (define (end! bs) (g_object_unref in) (take bs))
+  (let more ([pieces '()] [have 0])
+    (g_input_stream_read_bytes_async
+     in chunk normal-priority #f ready
+     (when-ready
+      (lambda (object result)
+        (define held (g_input_stream_read_bytes_finish in result #f))
+        (define piece
+          (and held
+               (let*-values ([(p size) (g_bytes_get_data held)] [(bs) (values (make-bytes size))])
+                 (when p (memcpy bs p size))
+                 bs)))
+        (when held (g_bytes_unref held))
+        (cond [(not piece) (end! #f)]
+              [(zero? (bytes-length piece)) (end! (apply bytes-append (reverse pieces)))]
+              [(fits? form (+ have (bytes-length piece)) 'bytes) (more (cons piece pieces) (+ have (bytes-length piece)))]
+              [else (end! #f)]))))))
 
 ;; The local paths in a GValue that holds a GdkFileList, or #f; a file with none (on a share that is not mounted) is left out.
 (define (paths-of value)

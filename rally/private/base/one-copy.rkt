@@ -52,7 +52,7 @@
   (define inbox (claim-inbox c))
   (define (take!)
     (for ([f (in-list (directory-list inbox #:build? #t))] #:when (path-has-extension? f #".message"))
-      (define message (with-handlers ([exn:fail? (lambda (_) #f)]) (box (file->value f))))
+      (define message (with-handlers ([exn:fail? (lambda (_) #f)]) (box (read-kept-value f 1000000))))
       (delete-file* f)
       (when message (proc (unbox message)))))
   (set-claim-receiver! c

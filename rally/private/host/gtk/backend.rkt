@@ -23,7 +23,7 @@
 ;; to a move over the window reaches GDK when it comes, and a drop is finished with what the driver then did.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/math (only-in "../../drawing/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride)
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule
-         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" "../../tree/clipboard.rkt" "../../tree/drag.rkt" "../native/clip-parts.rkt" "ffi.rkt" "clip.rkt" "drag.rkt" "pointer.rkt" "print.rkt" (only-in "global-keys.rkt" gtk-global-keys) (only-in "notifications.rkt" gtk-notifications) (only-in "tray.rkt" gtk-tray) (only-in "app-progress.rkt" gtk-app-progress))
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/event-queue.rkt" "../native/accesskit.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" "../../tree/clipboard.rkt" "../../tree/drag.rkt" "../native/clip-parts.rkt" "ffi.rkt" "clip.rkt" "drag.rkt" "pointer.rkt" "print.rkt" (only-in "global-keys.rkt" gtk-global-keys) (only-in "notifications.rkt" gtk-notifications) (only-in "tray.rkt" gtk-tray) (only-in "app-progress.rkt" gtk-app-progress))
 (provide (contract-out [gtk-backend backend?]
                        [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
@@ -36,9 +36,8 @@
                        [gtk-window-draw-times (c:-> any/c (listof real?))]))
 
 ;; ---- the queue the signal handlers fill -------------------------------------------------------
-(define queue '())          ; newest first
-(define queue-sema (make-semaphore 0))
-(define (post! e) (set! queue (cons e queue)) (semaphore-post queue-sema))
+(define queue (make-event-queue))
+(define (post! e) (event-post! queue e))
 
 ;; Callbacks must outlive the C objects that hold them: a window's live in its own box, retired when the
 ;; window is destroyed and dropped once GLib has run what was already due; the process's in `kept`.
@@ -1103,7 +1102,7 @@
 
 (define gtk-backend
   (backend 'gtk '() start!
-           (lambda () (apply choice-evt the-glib-evt (semaphore-peek-evt queue-sema) (semaphore-peek-evt answers-sema)
+           (lambda () (apply choice-evt the-glib-evt (event-queue-evt queue) (semaphore-peek-evt answers-sema)
                                (map cadr bridges)))
            (lambda ()
              (define closed retired)
@@ -1111,10 +1110,7 @@
              (set! retired (remq* closed retired))
              (deliver-answers!)
              (for ([b (in-list bridges)]) ((caddr b)))
-             (define q (reverse queue))
-             (set! queue '())
-             (for ([_ (in-list q)]) (semaphore-try-wait? queue-sema))
-             (without-crossings q))
+             (without-crossings (event-take! queue)))
            open-window present! window-size scale-of
            (lambda (gw s) (call-as-atomic (lambda () (gtk_window_set_title (gwin-window gw) s))))
            close! request-frame! set-input-rect! set-input-enabled!

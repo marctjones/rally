@@ -7,6 +7,16 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 On `develop`, for the next version.
 
+- **A worker that the system holds to the files it is given** (#414): `launch-sandboxed-worker` of `rally/platform/processes` starts a program that reads and writes only what it was given, has no
+  network, starts no other program and gets none of this one's environment. Linux holds it with Landlock and seccomp, macOS with `sandbox-exec`, Windows with an AppContainer in a job. `sandbox-problem`
+  says why a system cannot; then nothing is started.
+- **A limit for text from other programs** (#440): a text of more than 20 million characters on the clipboard or in a drag is left out, in every form. `current-text-limit` sets another, or none.
+  A picture's file, a settings file, a recovery copy's description and a message between two copies of a program are read no further than each may be long.
+- On Windows, a text on the clipboard that another program put there without its last zero is read to its end and no further (#440).
+- **The functions of `rally/text` and `rally/editor` that are the text model's have contracts** (#465): a wrong argument is named where it is given.
+- An error inside the accessibility library no longer ends the program (#465).
+- Pictures that are no longer used are given back sooner: the collector is told how much memory each takes (#465).
+
 ## 0.17, beta (24 December 2026)
 
 An accessibility tree that is cheap to keep up to date, and a door that says when something changed. What a program has to change is in

@@ -61,6 +61,12 @@ For plain text alone there are @racket[set-clipboard-text!] and @racket[request-
 All the forms reach other programs, on every system. A picture is copied as PNG, and on Windows as a bitmap on white too, for
 the programs that know only that; it is read from PNG, or from TIFF on macOS, a bitmap on Windows and JPEG, BMP or GIF on Linux.
 One that cannot be read, or has more pixels than @racket[current-picture-limit] of @racketmodname[rally/draw], is passed over, and the next form wanted is given.
+So is a text, in any form, with more characters than @racket[current-text-limit].
+
+@defparam[current-text-limit characters (or/c #f exact-positive-integer?) #:value 20000000]{How many characters a text may have that Rally
+takes from another program, by the clipboard or a drag: plain text, HTML, RTF or a program's own form. @racket[#f] is any number. The other
+program says how much there is, and all of it would go into this one's memory. A form that is counted in bytes may have four for each
+character. What is left out is logged as a warning.}
 
 @section{Which clipboard is in use}
 @declare-exporting[rally/test rally]

@@ -5,8 +5,7 @@
          "../rally/private/drawing/text-style.rkt" "../rally/private/drawing/font.rkt" "../rally/private/tree/text-decoration.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt"
          "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" (submod "../rally/private/drawing/gfx.rkt" recording)
          (only-in "../rally/private/base/rich-text.rkt" rich-text rich-text-rope rich-text-properties insert-table merge-table-cells table-text
-                  text-table-at text-table-from text-table-to text-table-cell-ref text-table-cell-from text-table-cell-to text-table-cell-row text-table-cell-column)
-         (only-in "../rally-text/main.rkt" change-apply))
+                  text-table-at text-table-from text-table-to text-table-cell-ref text-table-cell-from text-table-cell-to text-table-cell-row text-table-cell-column))
 
 (define plain (font #:size 14 #:family 'sans-serif))
 (define (flow s #:width [w #f] . ds)

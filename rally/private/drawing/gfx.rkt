@@ -39,7 +39,7 @@
 ;;   #(clip x y w h list)                    #(translate dx dy list)
 ;;   #(opacity alpha x y w h list)
 ;;   #(layer keeper version filters matrix x y w h list)   see draw-layer!
-(require racket/contract/base racket/file racket/port (only-in "color.rkt" color/c rgba?) (only-in "effect.rkt" filter-value?) (only-in "../base/geom.rkt" rect?) "paint.rkt" "path.rkt" "picture.rkt"
+(require racket/contract/base racket/port (only-in "color.rkt" color/c rgba?) (only-in "effect.rkt" filter-value?) (only-in "../base/geom.rkt" rect?) "paint.rkt" "path.rkt" "picture.rkt"
          (only-in (submod "picture.rkt" stored) picture-at-scale) "current-backend.rkt" "drawing-backend.rkt" "shaped-text.rkt")
 (define dim/c (and/c real? (not/c negative?)))
 (define size/c (and/c real? positive?))
@@ -137,10 +137,21 @@
 ;; not there is an error, as for any other read. scale: how many of its pixels go to a logical one.
 ;; too-large: gives the answer for one that is over the limit, from its width and height.
 (define (read-picture from #:scale [scale 1] #:too-large [too-large (lambda (wide high) #f)])
-  (define bs (cond [(bytes? from) from] [(input-port? from) (port->bytes from #:close? #f)] [else (file->bytes from)]))
-  (define p ((drawing-backend-read-picture (current-drawing-backend)) bs (current-picture-limit)))
+  (define most (current-picture-limit))
+  (define bs (cond [(bytes? from) from] [(input-port? from) (bytes-up-to from most)] [else (call-with-input-file from (lambda (in) (bytes-up-to in most)))]))
+  (define p (and bs ((drawing-backend-read-picture (current-drawing-backend)) bs most)))
   (cond [(pair? p) (too-large (car p) (cdr p))]
         [else (and p (picture-at-scale p scale))]))
+;; All that in has, or #f where that is more than a file of most pixels takes, with no packing and room for what else it says.
+(define (bytes-up-to in most)
+  (cond
+    [(not most) (port->bytes in #:close? #f)]
+    [else
+     (define out (open-output-bytes))
+     (define room (+ (* 4 most) 1048576))
+     (copy-port (make-limited-input-port in (add1 room) #f) out)
+     (cond [(<= (file-position out) room) (get-output-bytes out #t)]
+           [else (log-warning "rally: a picture's file of more than ~a bytes was not read: current-picture-limit sets the limit" room) #f])]))
 ;; The bytes of a file that holds the picture.
 (define (write-picture p [format 'png]) ((drawing-backend-write-picture (current-drawing-backend)) p format))
 

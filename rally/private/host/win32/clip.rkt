@@ -123,20 +123,26 @@
   (source (lambda () (let loop ([f (EnumClipboardFormats 0)]) (if (zero? f) '() (cons f (loop (EnumClipboardFormats f))))))
           (lambda (format proc)
             (call-with-global (and (not (zero? (IsClipboardFormatAvailable format))) (GetClipboardData format)) proc))))
-(define (copied h p size)
-  (define bs (make-bytes size))
-  (memcpy bs p size)
-  bs)
+(define ((copied form) h p size)
+  (and (fits? form size 'bytes)
+       (let ([bs (make-bytes size)])
+         (memcpy bs p size)
+         bs)))
+;; Text ends at its zero, and where the memory ends when another program left that out.
+(define (text-in h p size)
+  (define most (quotient size 2))
+  (define n (let loop ([n 0]) (if (or (= n most) (zero? (ptr-ref p _uint16 n))) n (loop (add1 n)))))
+  (and (fits? 'text n) (wide->string p n)))
 
 (define (raw-form form [from the-clipboard])
   (define call-with-held (source-ref from))
   (define formats (formats-of form))
   (case form
-    [(text) (call-with-held (car formats) (lambda (h p size) (wide-z->string p)))]
+    [(text) (call-with-held (car formats) text-in)]
     [(files) (call-with-held (car formats) (lambda (h p size) (files-in h)))]
-    [(picture) (or (call-with-held (car formats) copied)
-                   (let ([dib (call-with-held (cadr formats) copied)]) (and dib (cons 'dib dib))))]
-    [else (call-with-held (car formats) copied)]))
+    [(picture) (or (call-with-held (car formats) (copied form))
+                   (let ([dib (call-with-held (cadr formats) (copied form))]) (and dib (cons 'dib dib))))]
+    [else (call-with-held (car formats) (copied form))]))
 
 (define (files-in h)
   (define paths

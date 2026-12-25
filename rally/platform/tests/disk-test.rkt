@@ -32,6 +32,15 @@
   (check-equal? (file->string file) "three")
   (check-equal? (files) before))
 
+(test-case "a kept value is read whole, or not at all when its file is too long"
+  (define kept (build-path dir "kept.rktd"))
+  (write-to-file '(a "b" 3) kept)
+  (define size (file-size kept))
+  (check-equal? (read-kept-value kept size) '(a "b" 3))
+  (check-exn #rx"more than" (lambda () (read-kept-value kept (sub1 size))))
+  (display-to-file "" kept #:exists 'truncate)
+  (check-pred eof-object? (read-kept-value kept 10)))
+
 (test-case "the system flushes a file and a folder, and other threads go on"
   (check-not-exn (lambda () (write-whole-file! file (say "five"))))
   (check-equal? (file->string file) "five")

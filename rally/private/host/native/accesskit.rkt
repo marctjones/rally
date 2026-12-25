@@ -83,8 +83,14 @@
 (define ak-new-window (fn "rally_ak_new_window" (_fun _string _string _pointer _uint32 f:-> _pointer)))
 (define ak-free (fn "rally_ak_free" (_fun _pointer f:-> _void)))
 
+;; The number of the interface these definitions are for; a library without one is older than the numbers
+(define interface (native-set accesskit-interface))
+(define its-interface (let ([f (fn "rally_ak_interface" (_fun f:-> _int))]) (and f (f))))
+
 (define (accesskit-available?)
   (cond [(not lib) "librally_accesskit is neither installed nor built (cargo build --release in native/rally-accesskit)"]
+        [(not (eqv? its-interface interface))
+         (format "librally_accesskit is another version, with interface ~a and not ~a; build native/rally-accesskit again" (or its-interface 0) interface)]
         [(eq? (system-type 'os) 'windows) #t]
         [(not (getenv "DBUS_SESSION_BUS_ADDRESS")) "no D-Bus session bus, so no AT-SPI"]
         [else #t]))
@@ -234,6 +240,7 @@
 (define (make-accesskit-adapter post-action! #:on-asked [on-asked void] #:toolkit [toolkit "Rally"] #:window-name [window-name (lambda () #f)]
                                 #:hwnd [hwnd #f] #:wake-message [wake-message 0])
   (define p (if hwnd (ak-new-window toolkit "0.16" hwnd wake-message) (ak-new toolkit "0.16")))
+  (unless p (error 'make-accesskit-adapter "AccessKit made no adapter"))
   (define a (ak p))
   (define first? #t)
   (define texts (make-texts))

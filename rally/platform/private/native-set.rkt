@@ -2,7 +2,7 @@
 ;; What native-set.rktd says, as constants: read when a module that uses one is compiled, so a packaged program needs no file.
 ;; A macro and no variable, so that define-runtime-path's expression, which runs while a program is packaged too, can use it.
 ;;
-;;   (native-set set)   -> "9"       release, version and skia-interface likewise
+;;   (native-set set)   -> "9"       release, version and the interfaces likewise
 (require (for-syntax racket/base racket/runtime-path compiler/cm-accomplice))
 (provide native-set)
 

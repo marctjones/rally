@@ -5,6 +5,7 @@
 ;;
 ;;   (write-whole-file! path proc)   what proc writes to the port it is given becomes the file, or none of it
 ;;   (put-in-place! from to)         the file from, written before, takes the name to
+;;   (read-kept-value path most)     the one value that a program of ours wrote to the file. Raises for a file of more than most bytes
 ;;   (flush-to-disk! path)           returns once the disk has the file's content, or the folder's names. Raises when it does
 ;;                                   not take a file; a folder is flushed where the system can
 ;;
@@ -15,6 +16,7 @@
  (contract-out
   [write-whole-file! (c-> path? (c-> output-port? any) void?)]
   [put-in-place! (c-> path? path? void?)]
+  [read-kept-value (c-> path? exact-positive-integer? any/c)]
   [flush-to-disk! (c-> path? void?)]
   ;; what is asked to flush a file or a folder: a test puts another in its place, to see when it is asked
   [current-disk-flush (parameter/c (c-> path? any))]))
@@ -26,6 +28,13 @@
       (close-output-port out)
       (flush-to-disk! part)))
   (flush-folder-of! path))
+
+;; What is read is counted, not what the system says of the file: a pipe has no size.
+(define (read-kept-value path most)
+  (define bs (call-with-input-file path (lambda (in) (read-bytes (add1 most) in))))
+  (when (and (bytes? bs) (> (bytes-length bs) most))
+    (raise (exn:fail:filesystem (format "~a: more than ~a bytes" path most) (current-continuation-marks))))
+  (read (open-input-bytes (if (bytes? bs) bs #""))))
 
 (define (put-in-place! from to)
   (flush-to-disk! from)

@@ -40,6 +40,9 @@
 (test-case "Skia's interface is the number that its source answers"
   (match-define (list _ number) (regexp-match #rx"fn rs_interface[(][)] -> c_int { ([0-9]+) }" (file->string (build-path root "native" "rally-skia" "src" "lib.rs"))))
   (check-equal? (string->number number) (native-set skia-interface)))
+(test-case "and AccessKit's likewise"
+  (match-define (list _ number) (regexp-match #rx"fn rally_ak_interface[(][)] -> c_int { ([0-9]+) }" (file->string (build-path root "native" "rally-accesskit" "src" "lib.rs"))))
+  (check-equal? (string->number number) (native-set accesskit-interface)))
 
 ;; The empty package in rally-platform/ (#455) asks for the rally of its own version, by its tag: with an older one rally/platform is gone.
 (test-case "the package that rally-platform became brings this version of rally"

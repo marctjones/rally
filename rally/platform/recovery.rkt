@@ -91,7 +91,7 @@
 
 (define (read-about dir)
   (with-handlers ([exn:fail? (lambda (_) #f)])
-    (define about (file->value (build-path dir "about.rktd")))
+    (define about (read-kept-value (build-path dir "about.rktd") 1000000))
     (define file (build-path dir (bytes->path (first about))))
     (and (file-exists? file)
          (recovery dir (and (second about) (bytes->path (second about))) (third about) (fourth about) file))))

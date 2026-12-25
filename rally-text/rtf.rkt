@@ -243,279 +243,41 @@
        (or (and rich? (let/ec stop (read-document s start (lambda () (stop #f)))))
            (read-document s start #f))))
 
-;; too-large: #f to read tables as lines, else what to call when there is more in them than may be. It does not return.
-(define (read-document s start too-large)
-  (define n (string-length s))
-  (define runs (make-runs))                    ; what is read goes here: the text between two tables, or a cell's
-  (define line-open? #f)                       ; the text has something after its last line break
-  (define pieces '())                          ; the styled texts before it, the last one first
-  (define rows #f)                             ; those of the table that is read, the last one first, or #f
-  (define row-cells '())                       ; those of the row that is read, the last one first
-  (define table-size 0)                        ; how many cells the table has, those that only an edge tells of too
-  (define edges '())                           ; of the row, the last one first
-  (define below? #f)                           ; what is said of the edge that comes next
-  (define beside? #f)
-  (define fill #f)
-  (define colors '())                          ; the colour table, the last one first
-  (define color #f)                            ; the entry that is read: a list of red, green and blue, or #f
-  (define (new-text!)
-    (set! runs (make-runs))
-    (set! line-open? #f))
-  (define (piece! st) (set! pieces (cons (or st (too-large)) pieces)))
-  (define (open-table! g)
-    (unless rows
-      (when line-open? (runs-char! runs #\newline (group-attributes g)))
-      (piece! (runs-result runs))
-      (new-text!)
-      (set! rows '())
-      (set! table-size 0)))
-  (define (count-cells! n)
-    (set! table-size (+ table-size n))
-    (when (> table-size cell-limit) (too-large)))
-  (define (close-cell! g)
-    (runs-char! runs #\newline (group-attributes g))
-    (set! row-cells (cons (or (runs-result runs) (too-large)) row-cells))
-    (count-cells! 1)
-    (new-text!))
-  (define (close-row! g)
-    (when (> (runs-length runs) 0) (close-cell! g))
-    (when (or (pair? row-cells) (pair? edges))
-      (count-cells! (max 0 (- (length edges) (length row-cells))))
-      (set! rows (cons (row-text (reverse row-cells) (reverse edges)) rows)))
-    (set! row-cells '()))
-  (define (close-table! g)
-    (when (or (pair? row-cells) (> (runs-length runs) 0)) (close-row! g))
-    (when (pair? rows)
-      (define-values (cells widths) (rows->cells (reverse rows)))
-      (piece! (cells->table cells widths)))
-    (set! rows #f)
-    (new-text!))
-  ;; Text comes in g: into a cell, or after the table that was read.
-  (define (at-place! g)
-    (when too-large
-      (cond [(group-in-table? g) (open-table! g)]
-            [rows (close-table! g)])))
-  (define fonts (make-hash))
-  (define font-name (open-output-string))      ; of the font whose entry is being read
-  (define instruction (open-output-string))    ; of the field whose instruction is being read
-  (define document-page "CP1252")
-  (define tables (make-hash))                  ; a code page's name -> its table
-  (define cells 0)                             ; cells ended since the last text: a tab each, unless the row ends
-  (define high #f)                             ; the first half of a character written as two UTF-16 units
-  (define fall 0)                              ; characters still to pass over after a Unicode one
+;; ---- reading: tokens ------------------------------------------------------------------------------------------------
 
-  (define (font-of g) (hash-ref fonts (group-font g) no-font))
-  (define (style-of g)
-    (define style (group-style g))
-    (define coded (if (font-fixed? (font-of g)) (hash-set style 'code #t) style))
-    (define link (and (group-result? g) (group-link g) (unbox (group-link g))))
-    (if link (hash-set coded 'link link) coded))
-  ;; the style a group had last, made once: its characters come one at a time
-  (define styled-group #f)
-  (define styled-link #f)
-  (define styled plain-style)
-  (define (text-style g)
-    (define link (and (group-link g) (unbox (group-link g))))
-    (unless (and (eq? g styled-group) (eq? link styled-link))
-      (set! styled-group g)
-      (set! styled-link link)
-      (set! styled (style-of g)))
-    styled)
-
-  (define (put-char! g ch)
-    (case (group-into g)
-      [(text)
-       (unless (or (group-hidden? g) (and (char-iso-control? ch) (not (memv ch '(#\tab #\newline)))))
-         (at-place! g)
-         (set! line-open? (not (char=? ch #\newline)))
-         (runs-string! runs (make-string cells #\tab) plain-style)
-         (set! cells 0)
-         (runs-char! runs ch (if (char=? ch #\newline) (if too-large (group-attributes g) plain-style) (text-style g))))]
-      [(colors)
-       (when (char=? ch #\;)
-         (when (< (length colors) 1000) (set! colors (cons (and color (rgb->string color)) colors)))
-         (set! color #f))]
-      [(fonts)
-       (cond [(char=? ch #\;)
-              (define name (get-output-string font-name))
-              (open-font-name!)
-              (when (fixed-family? name) (update-font! g (lambda (f) (font #t (font-charset f)))))]
-             [else (write-char ch font-name)])]
-      [(instruction) (write-char ch instruction)]
-      [else (void)]))
-  (define (open-font-name!) (set! font-name (open-output-string)))
-  (define (update-font! g f) (when (group-font g) (hash-set! fonts (group-font g) (f (font-of g)))))
-  ;; A character that a reader without Unicode shows is passed over after the Unicode one that it stands for.
-  (define (character! g ch)
-    (cond [(> fall 0) (set! fall (sub1 fall))]
-          [else (put-char! g ch)]))
-  (define (unicode-unit! g unit)
-    (define first-half high)
-    (set! high #f)
-    (cond [(<= #xD800 unit #xDBFF) (set! high unit)]
-          [(<= #xDC00 unit #xDFFF)
-           (when first-half (put-char! g (integer->char (+ 65536 (* 1024 (- first-half #xD800)) (- unit #xDC00)))))]
-          [else (put-char! g (integer->char unit))])
-    (set! fall (group-fallback g)))
-  ;; Whether the byte could be read.
-  (define (byte! g b)
-    (cond
-      [(> fall 0) (set! fall (sub1 fall)) #t]
-      [(not (eq? (group-into g) 'text)) (when (< b 128) (put-char! g (integer->char b))) #t]
-      [(< b 128) (put-char! g (integer->char b)) #t]
-      [(and (= b #xB7) (eqv? (font-charset (font-of g)) 2)) (put-char! g #\u2022) #t]   ; the Symbol font's bullet
-      [else
-       (define name (or (charset-page (font-charset (font-of g))) document-page))
-       (define table (hash-ref! tables name (lambda () (page-table name))))
-       (and table (begin (put-char! g (vector-ref table (- b 128))) #t))]))
-  (define (next-edge!)
-    (set! below? #f)
-    (set! beside? #f)
-    (set! fill #f))
-  (define (new-line! g) (unless (group-hidden? g) (put-char! g #\newline)))
-
-  ;; g after the control word, with its number or #f. starred?: \* stood before it, so what is not known is passed over.
-  (define (control g word num starred?)
-    (define on? (not (eqv? num 0)))
-    (define (with key value) (struct-copy group g [style (if value (hash-set (group-style g) key value) (hash-remove (group-style g) key))]))
-    (define (paragraph key value) (struct-copy group g [attributes (if value (hash-set (group-attributes g) key value) (hash-remove (group-attributes g) key))]))
-    (define (indent key [negative? #f])
-      (define pixels (length-value (/ (or num 0) twips)))
-      (paragraph key (and (not (zero? pixels)) (or negative? (> pixels 0)) pixels)))
-    (case (group-into g)
-      [(nowhere) g]
-      [(colors)
-       (define at (case word [("red") 0] [("green") 1] [("blue") 2] [else #f]))
-       (when at (set! color (list-set (or color '(0 0 0)) at (max 0 (min 255 (or num 0))))))
-       g]
-      [(fonts)
-       (case word
-         [("f") (open-font-name!) (let ([in-font (struct-copy group g [font num])]) (update-font! in-font values) in-font)]
-         [("fmodern") (update-font! g (lambda (f) (font #t (font-charset f)))) g]
-         [("fprq") (when (eqv? num 1) (update-font! g (lambda (f) (font #t (font-charset f))))) g]
-         [("fcharset") (update-font! g (lambda (f) (font (font-fixed? f) num))) g]
-         [else (if starred? (struct-copy group g [into 'nowhere]) g)])]
-      [else
-       (case word
-         [("par" "line" "sect" "page" "column") (new-line! g) g]
-         [("tab") (put-char! g #\tab) g]
-         [("cell" "nestcell")
-          (cond [(and too-large (string=? word "cell"))
-                 (set! cells 0)
-                 (unless (group-hidden? g) (open-table! g) (close-cell! g))]
-                [else (set! cells (add1 cells))])
-          g]
-         [("row" "nestrow")
-          (set! cells 0)
-          (if (and too-large (string=? word "row"))
-              (when rows (close-row! g))
-              (new-line! g))
-          g]
-         [("u") (when num (unicode-unit! g (bitwise-and num #xFFFF))) g]
-         [("uc") (struct-copy group g [fallback (max 0 (min 100 (or num 1)))])]
-         [("b") (with 'bold on?)]
-         [("i") (with 'italic on?)]
-         [("strike" "striked") (with 'strike on?)]
-         [("ulnone") (with 'underline #f)]
-         [("ul" "uld" "uldb" "ulw" "ulth" "uldash" "uldashd" "uldashdd" "ulwave") (with 'underline on?)]
-         [("v" "deleted") (struct-copy group g [hidden? on?])]
-         [("plain")
-          (define level (hash-ref (group-style g) 'heading #f))
-          (struct-copy group g [style (if level (hasheq 'heading level) plain-style)] [hidden? #f] [font #f])]
-         [("f") (struct-copy group g [font num])]
-         [("pard") (struct-copy group (with 'heading #f) [attributes plain-style] [in-table? #f])]
-         [("intbl") (struct-copy group g [in-table? #t])]
-         [("itap") (struct-copy group g [in-table? (and num (> num 0))])]
-         [("ql") (paragraph 'align #f)]
-         [("qr") (paragraph 'align 'end)]
-         [("qc") (paragraph 'align 'center)]
-         [("qj") (paragraph 'align 'justify)]
-         [("li" "lin") (indent 'indent-start)]
-         [("ri" "rin") (indent 'indent-end)]
-         [("fi") (indent 'indent-first #t)]
-         [("sb") (indent 'space-before)]
-         [("sa") (indent 'space-after)]
-         [("trowd") (set! edges '()) (next-edge!) g]
-         [("clvmgf" "clmgf") g]
-         [("clvmrg") (set! below? #t) g]
-         [("clmrg") (set! beside? #t) g]
-         [("clcbpat") (set! fill (and num (>= num 0) (< num (length colors)) (list-ref colors (- (length colors) num 1)))) g]
-         [("cellx")
-          (when too-large
-            (when (>= (length edges) column-limit) (too-large))
-            (set! edges (cons (edge (max -100000 (min 100000 (or num 0))) below? beside? fill) edges)))
-          (next-edge!)
-          g]
-         [("colortbl") (struct-copy group g [into (if too-large 'colors 'nowhere)])]
-         [("outlinelevel") (with 'heading (and num (<= 0 num 5) (add1 num)))]
-         [("ansicpg") (when num (set! document-page (format "CP~a" num))) g]
-         [("mac") (set! document-page "MACINTOSH") g]
-         [("pc") (set! document-page "CP437") g]
-         [("pca") (set! document-page "CP850") g]
-         [("fonttbl") (struct-copy group g [into 'fonts])]
-         [("field") (struct-copy group g [link (box #f)] [result? #f])]
-         [("fldinst") (set! instruction (open-output-string)) (struct-copy group g [into 'instruction])]
-         [("fldrslt") (struct-copy group g [result? #t])]
-         [else
-          (define ch (hash-ref word-characters word #f))
-          (cond [ch (put-char! g ch) g]
-                [(or starred? (hash-ref skipped-words word #f)) (struct-copy group g [into 'nowhere])]
-                [else g])])]))
-  ;; What is left when inner ends inside outer.
-  (define (close! inner outer)
-    (when (and (eq? (group-into inner) 'instruction) (not (eq? (group-into outer) 'instruction)) (group-link inner))
-      (define m (regexp-match #rx"HYPERLINK +\"([^\"]*)\"" (get-output-string instruction)))
-      (set-box! (group-link inner) (and m (allowed-link (cadr m))))))
-
-  ;; at: the index in s. g: what holds there, in the groups `around`, the innermost first, depth of them
-  (let loop ([at start] [g document-group] [around '()] [depth 0] [starred? #f])
-    (define (finish)
-      (when rows (close-table! g))
-      (define last-piece (runs-result runs))
-      (if (null? pieces) last-piece (and last-piece (pieces-result (reverse (cons last-piece pieces))))))
-    (cond
-      [(> depth depth-limit) #f]
-      [(>= at n) (finish)]
-      [else
-       (define ch (string-ref s at))
-       (define next (if (< (add1 at) n) (string-ref s (add1 at)) #\nul))
-       (define (on [after (add1 at)] [g g]) (loop after g around depth #f))
-       (case ch
-         [(#\{) (set! fall 0) (loop (add1 at) g (cons g around) (add1 depth) #f)]
-         [(#\})
-          (set! fall 0)
-          (cond [(null? around) (finish)]
-                [else
-                 (close! g (car around))
-                 (if (null? (cdr around)) (finish) (loop (add1 at) (car around) (cdr around) (sub1 depth) #f))])]
-         [(#\return #\newline #\nul) (loop (add1 at) g around depth starred?)]
-         [(#\\)
-          (cond
-            [(letter? next)
-             (define word-end (let scan ([i (add1 at)]) (if (and (< i n) (letter? (string-ref s i))) (scan (add1 i)) i)))
-             (define-values (num num-end) (read-number s word-end n))
-             (define after (if (and (< num-end n) (char=? (string-ref s num-end) #\space)) (add1 num-end) num-end))
-             (define word (if (<= (- word-end at) 33) (substring s (add1 at) word-end) ""))
-             (set! fall 0)
-             (if (equal? word "bin")
-                 (on (min n (+ after (max 0 (or num 0)))))   ; bytes that are no RTF
-                 (on after (control g word num starred?)))]
-            [else
-             (define after (min n (+ at 2)))
-             (case next
-               [(#\')
-                (define b (and (<= (+ at 4) n) (hex-digit (string-ref s (+ at 2))) (hex-digit (string-ref s (+ at 3)))
-                               (+ (* 16 (hex-digit (string-ref s (+ at 2)))) (hex-digit (string-ref s (+ at 3))))))
-                (cond [(not b) (on after)]
-                      [(byte! g b) (on (+ at 4))]
-                      [else #f])]
-               [(#\*) (loop after g around depth #t)]
-               [(#\\ #\{ #\}) (character! g next) (on after)]
-               [(#\~) (character! g #\u00A0) (on after)]
-               [(#\_) (character! g #\u2011) (on after)]
-               [(#\newline #\return) (when (eq? (group-into g) 'text) (new-line! g)) (on after)]
-               [else (on after)])])]
-         [else (character! g ch) (on)])])))
+;; What stands at `at` in s, which has n characters: its kind, up to two values, and the index after it, which is never more than n.
+;;   'open, 'close     a brace                    'star     \*: what the next word is of may be passed over
+;;   'word word num    a control word, with its number or #f      'char ch    a character
+;;   'byte b           a character as a byte of a code page       'line      a line's end, written as a backslash and a line break
+;;   'data             bytes that are no RTF      'blank    nothing      'unknown    an escape that is none
+(define (next-token s at n)
+  (define ch (string-ref s at))
+  (define next (if (< (add1 at) n) (string-ref s (add1 at)) #\nul))
+  (define after (min n (+ at 2)))
+  (case ch
+    [(#\{) (values 'open #f #f (add1 at))]
+    [(#\}) (values 'close #f #f (add1 at))]
+    [(#\return #\newline #\nul) (values 'blank #f #f (add1 at))]
+    [(#\\)
+     (case next
+       [(#\')
+        (define-values (high low) (if (<= (+ at 4) n) (values (hex-digit (string-ref s (+ at 2))) (hex-digit (string-ref s (+ at 3)))) (values #f #f)))
+        (if (and high low) (values 'byte (+ (* 16 high) low) #f (+ at 4)) (values 'unknown #f #f after))]
+       [(#\*) (values 'star #f #f after)]
+       [(#\\ #\{ #\}) (values 'char next #f after)]
+       [(#\~) (values 'char #\u00A0 #f after)]
+       [(#\_) (values 'char #\u2011 #f after)]
+       [(#\newline #\return) (values 'line #f #f after)]
+       [else (if (letter? next) (word-token s at n) (values 'unknown #f #f after))])]
+    [else (values 'char ch #f (add1 at))]))
+(define (word-token s at n)
+  (define word-end (let scan ([i (add1 at)]) (if (and (< i n) (letter? (string-ref s i))) (scan (add1 i)) i)))
+  (define-values (num num-end) (read-number s word-end n))
+  (define after (if (and (< num-end n) (char=? (string-ref s num-end) #\space)) (add1 num-end) num-end))
+  (define word (if (<= (- word-end at) 33) (substring s (add1 at) word-end) ""))
+  (if (string=? word "bin")
+      (values 'data #f #f (min n (+ after (max 0 (or num 0)))))
+      (values 'word word num after)))
 
 (define (letter? ch) (or (char<=? #\a ch #\z) (char<=? #\A ch #\Z)))
 (define (digit? ch) (char<=? #\0 ch #\9))
@@ -531,3 +293,283 @@
   (if (= end from)
       (values #f at)
       (let ([num (string->number (substring s from end) 10)]) (values (if minus? (- num) num) end))))
+
+;; ---- reading: words that say how text looks ---------------------------------------------------------------------------
+
+;; g after such a word, with its number or #f; or #f for another word. Nothing else is changed by one.
+(define (formatted g word num)
+  (define on? (not (eqv? num 0)))
+  (define (with key value) (struct-copy group g [style (if value (hash-set (group-style g) key value) (hash-remove (group-style g) key))]))
+  (define (paragraph key value) (struct-copy group g [attributes (if value (hash-set (group-attributes g) key value) (hash-remove (group-attributes g) key))]))
+  (define (indent key [negative? #f])
+    (define pixels (length-value (/ (or num 0) twips)))
+    (paragraph key (and (not (zero? pixels)) (or negative? (> pixels 0)) pixels)))
+  (case word
+    [("b") (with 'bold on?)]
+    [("i") (with 'italic on?)]
+    [("strike" "striked") (with 'strike on?)]
+    [("ulnone") (with 'underline #f)]
+    [("ul" "uld" "uldb" "ulw" "ulth" "uldash" "uldashd" "uldashdd" "ulwave") (with 'underline on?)]
+    [("v" "deleted") (struct-copy group g [hidden? on?])]
+    [("plain")
+     (define level (hash-ref (group-style g) 'heading #f))
+     (struct-copy group g [style (if level (hasheq 'heading level) plain-style)] [hidden? #f] [font #f])]
+    [("f") (struct-copy group g [font num])]
+    [("uc") (struct-copy group g [fallback (max 0 (min 100 (or num 1)))])]
+    [("outlinelevel") (with 'heading (and num (<= 0 num 5) (add1 num)))]
+    [("pard") (struct-copy group (with 'heading #f) [attributes plain-style] [in-table? #f])]
+    [("intbl") (struct-copy group g [in-table? #t])]
+    [("itap") (struct-copy group g [in-table? (and num (> num 0))])]
+    [("ql") (paragraph 'align #f)]
+    [("qr") (paragraph 'align 'end)]
+    [("qc") (paragraph 'align 'center)]
+    [("qj") (paragraph 'align 'justify)]
+    [("li" "lin") (indent 'indent-start)]
+    [("ri" "rin") (indent 'indent-end)]
+    [("fi") (indent 'indent-first #t)]
+    [("sb") (indent 'space-before)]
+    [("sa") (indent 'space-after)]
+    [else #f]))
+
+;; ---- reading: the text and its tables ---------------------------------------------------------------------------------
+
+;; Where the characters go: the text between two tables, or a cell's.
+;; too-large: #f to read tables as lines, else what to call when there is more in them than may be. It does not return.
+;; runs: what is read. line-open?: it has something after its last line break. pieces: the styled texts before it.
+;; rows: those of the table that is read, or #f; size: how many cells it has, those that only an edge tells of too.
+;; cells, edges: of the row that is read. below?, beside?, fill: what is said of the edge that comes next. Each list has its last first.
+(struct body (too-large runs line-open? pieces rows size cells edges below? beside? fill) #:mutable)
+(define (new-body too-large) (body too-large (make-runs) #f '() #f 0 '() '() #f #f #f))
+
+(define (body-new-text! b)
+  (set-body-runs! b (make-runs))
+  (set-body-line-open?! b #f))
+(define (body-piece! b st) (set-body-pieces! b (cons (or st ((body-too-large b))) (body-pieces b))))
+(define (body-count! b n)
+  (set-body-size! b (+ (body-size b) n))
+  (when (> (body-size b) cell-limit) ((body-too-large b))))
+
+(define (open-table! b attributes)
+  (unless (body-rows b)
+    (when (body-line-open? b) (runs-char! (body-runs b) #\newline attributes))
+    (body-piece! b (runs-result (body-runs b)))
+    (body-new-text! b)
+    (set-body-rows! b '())
+    (set-body-size! b 0)))
+(define (close-cell! b attributes)
+  (runs-char! (body-runs b) #\newline attributes)
+  (set-body-cells! b (cons (or (runs-result (body-runs b)) ((body-too-large b))) (body-cells b)))
+  (body-count! b 1)
+  (body-new-text! b))
+(define (close-row! b attributes)
+  (when (> (runs-length (body-runs b)) 0) (close-cell! b attributes))
+  (define-values (cells edges) (values (body-cells b) (body-edges b)))
+  (when (or (pair? cells) (pair? edges))
+    (body-count! b (max 0 (- (length edges) (length cells))))
+    (set-body-rows! b (cons (row-text (reverse cells) (reverse edges)) (body-rows b))))
+  (set-body-cells! b '()))
+(define (close-table! b attributes)
+  (when (or (pair? (body-cells b)) (> (runs-length (body-runs b)) 0)) (close-row! b attributes))
+  (when (pair? (body-rows b))
+    (define-values (cells widths) (rows->cells (reverse (body-rows b))))
+    (body-piece! b (cells->table cells widths)))
+  (set-body-rows! b #f)
+  (body-new-text! b))
+
+;; A character of the text, after as many tabs, in a group with these attributes: into a cell, or after the table that was read.
+(define (body-char! b ch tabs style attributes in-table?)
+  (when (body-too-large b)
+    (cond [in-table? (open-table! b attributes)]
+          [(body-rows b) (close-table! b attributes)]))
+  (set-body-line-open?! b (not (char=? ch #\newline)))
+  (runs-string! (body-runs b) (make-string tabs #\tab) plain-style)
+  (runs-char! (body-runs b) ch style))
+
+;; What a word says of the row's edges. color: what \clcbpat's number stands for.
+(define (next-edge! b)
+  (set-body-below?! b #f)
+  (set-body-beside?! b #f)
+  (set-body-fill! b #f))
+(define (edge! b right)
+  (when (body-too-large b)
+    (when (>= (length (body-edges b)) column-limit) ((body-too-large b)))
+    (set-body-edges! b (cons (edge (max -100000 (min 100000 right)) (body-below? b) (body-beside? b) (body-fill b)) (body-edges b))))
+  (next-edge! b))
+
+;; All that was read, or #f when it is past a limit.
+(define (body-result b attributes)
+  (when (body-rows b) (close-table! b attributes))
+  (define last-piece (runs-result (body-runs b)))
+  (if (null? (body-pieces b)) last-piece (and last-piece (pieces-result (reverse (cons last-piece (body-pieces b)))))))
+
+;; ---- reading: the document --------------------------------------------------------------------------------------------
+
+(define (read-document s start too-large)
+  (define n (string-length s))
+  (define b (new-body too-large))
+  (define colors '())                          ; the colour table, the last one first
+  (define color #f)                            ; the entry that is read: a list of red, green and blue, or #f
+  (define fonts (make-hash))
+  (define font-name (open-output-string))      ; of the font whose entry is being read
+  (define instruction (open-output-string))    ; of the field whose instruction is being read
+  (define document-page "CP1252")
+  (define tables (make-hash))                  ; a code page's name -> its table
+  (define tabs 0)                              ; cells ended since the last text: a tab each, unless the row ends
+  (define high #f)                             ; the first half of a character written as two UTF-16 units
+  (define fall 0)                              ; characters still to pass over after a Unicode one
+
+  (define (font-of g) (hash-ref fonts (group-font g) no-font))
+  ;; the style a group had last, made once: its characters come one at a time
+  (define styled-group #f)
+  (define styled-link #f)
+  (define styled plain-style)
+  (define (text-style g)
+    (define link (and (group-link g) (unbox (group-link g))))
+    (unless (and (eq? g styled-group) (eq? link styled-link))
+      (define coded (if (font-fixed? (font-of g)) (hash-set (group-style g) 'code #t) (group-style g)))
+      (set! styled-group g)
+      (set! styled-link link)
+      (set! styled (if (and link (group-result? g)) (hash-set coded 'link link) coded)))
+    styled)
+
+  (define (put-char! g ch)
+    (case (group-into g)
+      [(text)
+       (unless (or (group-hidden? g) (and (char-iso-control? ch) (not (memv ch '(#\tab #\newline)))))
+         (define style (cond [(not (char=? ch #\newline)) (text-style g)] [too-large (group-attributes g)] [else plain-style]))
+         (body-char! b ch tabs style (group-attributes g) (group-in-table? g))
+         (set! tabs 0))]
+      [(colors)
+       (when (char=? ch #\;)
+         (when (< (length colors) 1000) (set! colors (cons (and color (rgb->string color)) colors)))
+         (set! color #f))]
+      [(fonts)
+       (cond [(char=? ch #\;)
+              (define name (get-output-string font-name))
+              (open-font-name!)
+              (when (fixed-family? name) (fix-font! g))]
+             [else (write-char ch font-name)])]
+      [(instruction) (write-char ch instruction)]
+      [else (void)]))
+  (define (open-font-name!) (set! font-name (open-output-string)))
+  (define (update-font! g f) (when (group-font g) (hash-set! fonts (group-font g) (f (font-of g)))))
+  (define (fix-font! g) (update-font! g (lambda (f) (font #t (font-charset f)))))
+  ;; A character that a reader without Unicode shows is passed over after the Unicode one that it stands for.
+  (define (character! g ch)
+    (cond [(> fall 0) (set! fall (sub1 fall))]
+          [else (put-char! g ch)]))
+  (define (unicode-unit! g unit)
+    (define first-half high)
+    (set! high #f)
+    (cond [(<= #xD800 unit #xDBFF) (set! high unit)]
+          [(<= #xDC00 unit #xDFFF)
+           (when first-half (put-char! g (integer->char (+ 65536 (* 1024 (- first-half #xD800)) (- unit #xDC00)))))]
+          [else (put-char! g (integer->char unit))])
+    (set! fall (group-fallback g)))
+  ;; Whether the byte could be read.
+  (define (byte! g byte)
+    (cond
+      [(> fall 0) (set! fall (sub1 fall)) #t]
+      [(not (eq? (group-into g) 'text)) (when (< byte 128) (put-char! g (integer->char byte))) #t]
+      [(< byte 128) (put-char! g (integer->char byte)) #t]
+      [(and (= byte #xB7) (eqv? (font-charset (font-of g)) 2)) (put-char! g #\u2022) #t]   ; the Symbol font's bullet
+      [else
+       (define name (or (charset-page (font-charset (font-of g))) document-page))
+       (define table (hash-ref! tables name (lambda () (page-table name))))
+       (and table (begin (put-char! g (vector-ref table (- byte 128))) #t))]))
+  (define (new-line! g) (unless (group-hidden? g) (put-char! g #\newline)))
+
+  ;; g after the control word, with its number or #f. starred?: \* stood before it, so what is not known is passed over.
+  (define (control g word num starred?)
+    (case (group-into g)
+      [(nowhere) g]
+      [(colors) (color-word! word num) g]
+      [(fonts) (font-word g word num starred?)]
+      [else
+       (cond [(formatted g word num)]
+             [(into-word g word)]
+             [(text-word! g word num) g]
+             [(or starred? (hash-ref skipped-words word #f)) (struct-copy group g [into 'nowhere])]
+             [else g])]))
+  (define (color-word! word num)
+    (define at (case word [("red") 0] [("green") 1] [("blue") 2] [else #f]))
+    (when at (set! color (list-set (or color '(0 0 0)) at (max 0 (min 255 (or num 0)))))))
+  (define (font-word g word num starred?)
+    (case word
+      [("f") (open-font-name!) (let ([in-font (struct-copy group g [font num])]) (update-font! in-font values) in-font)]
+      [("fmodern") (fix-font! g) g]
+      [("fprq") (when (eqv? num 1) (fix-font! g)) g]
+      [("fcharset") (update-font! g (lambda (f) (font (font-fixed? f) num))) g]
+      [else (if starred? (struct-copy group g [into 'nowhere]) g)]))
+  ;; A word that says what the group's characters are, or #f.
+  (define (into-word g word)
+    (case word
+      [("colortbl") (struct-copy group g [into (if too-large 'colors 'nowhere)])]
+      [("fonttbl") (struct-copy group g [into 'fonts])]
+      [("field") (struct-copy group g [link (box #f)] [result? #f])]
+      [("fldinst") (set! instruction (open-output-string)) (struct-copy group g [into 'instruction])]
+      [("fldrslt") (struct-copy group g [result? #t])]
+      [else #f]))
+  ;; Whether it is a word that stands for text, or says something of a row or of the document.
+  (define (text-word! g word num)
+    (case word
+      [("par" "line" "sect" "page" "column") (new-line! g) #t]
+      [("tab") (put-char! g #\tab) #t]
+      [("u") (when num (unicode-unit! g (bitwise-and num #xFFFF))) #t]
+      [("cell" "nestcell")
+       (cond [(not (and too-large (string=? word "cell"))) (set! tabs (add1 tabs))]
+             [else (set! tabs 0)
+                   (unless (group-hidden? g)
+                     (open-table! b (group-attributes g))
+                     (close-cell! b (group-attributes g)))])
+       #t]
+      [("row" "nestrow")
+       (set! tabs 0)
+       (cond [(not (and too-large (string=? word "row"))) (new-line! g)]
+             [(body-rows b) (close-row! b (group-attributes g))])
+       #t]
+      [("trowd") (set-body-edges! b '()) (next-edge! b) #t]
+      [("clvmgf" "clmgf") #t]
+      [("clvmrg") (set-body-below?! b #t) #t]
+      [("clmrg") (set-body-beside?! b #t) #t]
+      [("clcbpat") (set-body-fill! b (and num (>= num 0) (< num (length colors)) (list-ref colors (- (length colors) num 1)))) #t]
+      [("cellx") (edge! b (or num 0)) #t]
+      [("ansicpg") (when num (set! document-page (format "CP~a" num))) #t]
+      [("mac") (set! document-page "MACINTOSH") #t]
+      [("pc") (set! document-page "CP437") #t]
+      [("pca") (set! document-page "CP850") #t]
+      [else
+       (define ch (hash-ref word-characters word #f))
+       (when ch (put-char! g ch))
+       (and ch #t)]))
+  ;; What is left when inner ends inside outer.
+  (define (close! inner outer)
+    (when (and (eq? (group-into inner) 'instruction) (not (eq? (group-into outer) 'instruction)) (group-link inner))
+      (define m (regexp-match #rx"HYPERLINK +\"([^\"]*)\"" (get-output-string instruction)))
+      (set-box! (group-link inner) (and m (allowed-link (cadr m))))))
+
+  ;; at: the index in s. g: what holds there, in the groups `around`, the innermost first, depth of them
+  (let loop ([at start] [g document-group] [around '()] [depth 0] [starred? #f])
+    (define (finish) (body-result b (group-attributes g)))
+    (cond
+      [(> depth depth-limit) #f]
+      [(>= at n) (finish)]
+      [else
+       (define-values (kind value num after) (next-token s at n))
+       (define (on [g g]) (loop after g around depth #f))
+       (case kind
+         [(char) (character! g value) (on)]
+         [(word) (set! fall 0) (on (control g value num starred?))]
+         [(open) (set! fall 0) (loop after g (cons g around) (add1 depth) #f)]
+         [(close)
+          (set! fall 0)
+          (when (pair? around) (close! g (car around)))
+          (if (or (null? around) (null? (cdr around)))
+              (finish)
+              (loop after (car around) (cdr around) (sub1 depth) #f))]
+         [(byte) (and (byte! g value) (on))]
+         [(line) (when (eq? (group-into g) 'text) (new-line! g)) (on)]
+         [(star) (loop after g around depth #t)]
+         [(blank) (loop after g around depth starred?)]
+         [(data) (set! fall 0) (on)]
+         [else (on)])])))

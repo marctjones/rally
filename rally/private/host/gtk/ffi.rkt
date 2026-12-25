@@ -231,10 +231,8 @@
 (define-gtk gdk_drop_read_finish (_fun _pointer _pointer _pointer (_ptr io _pointer atomic-interior) -> _pointer))
 (define-gtk gdk_content_formats_contain_mime_type (_fun _pointer _string/utf-8 -> _gboolean))
 (define-gtk gdk_content_formats_get_mime_types (_fun _pointer (n : (_ptr o _size atomic-interior)) -> (all : _pointer) -> (values all n)))
-(define-gio g_memory_output_stream_new_resizable (_fun -> _pointer))
-(define-gio g_memory_output_stream_steal_as_bytes (_fun _pointer -> _pointer))
-(define-gio g_output_stream_splice_async (_fun _pointer _pointer _int _int _pointer _fpointer _intptr -> _void))
-(define-gio g_output_stream_splice_finish (_fun _pointer _pointer (_ptr io _pointer atomic-interior) -> _intptr))
+(define-gio g_input_stream_read_bytes_async (_fun _pointer _size _int _pointer _fpointer _intptr -> _void))
+(define-gio g_input_stream_read_bytes_finish (_fun _pointer _pointer (_ptr io _pointer atomic-interior) -> _pointer))   ; a GBytes, ours, or #f
 (define-glib g_bytes_get_data (_fun _pointer (n : (_ptr o _size atomic-interior)) -> (p : _pointer) -> (values p n)))
 
 ;; ---- drag and drop (drag.rkt) --------------------------------------------------------------------

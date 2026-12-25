@@ -61,7 +61,7 @@
     current-format-locale date-style? first-day-of-week format-date format-number locale-tag? parse-number plural)
    ((rally/test may-change)
     current-locale-backend current-paths-backend make-test-locale-backend make-test-paths-backend))
-  ("rally/private/base/text-lib.rkt"
+  ("rally-text/main.rkt"
    ((rally/editor rally/text settled)
     add-to-history-annotation annotation-type annotation-type? apply-transaction bytes->rope caret change-apply change-compose change-empty?
     change-joins? change-map-selection change-rebase change? changes changes-apply changes-between changes-compose changes-compose* changes-empty
@@ -517,7 +517,7 @@
     headless-app-progress))
   ("rally/private/tree/clipboard.rkt"   ; what is copied, in several forms (#43): new
    ((rally may-change)
-    as-files as-html as-own as-picture as-rtf as-text clip clip-first clip-form/c clip-forms clip-ref clip? request-clipboard request-clipboard-forms
+    as-files as-html as-own as-picture as-rtf as-text clip clip-first clip-form/c clip-forms clip-ref clip? current-text-limit request-clipboard request-clipboard-forms
     set-clipboard!)
    ((rally rally/test may-change)
     clipboard? current-clipboard memory-clipboard))

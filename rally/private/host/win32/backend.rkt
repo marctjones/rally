@@ -43,7 +43,7 @@
 ;; is placed beside the caret.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule 
-         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" (only-in "../../tree/keys.rkt" sign?) (only-in "../../tree/clipboard.rkt" clipboard) "clip.rkt"
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/event-queue.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" (only-in "../../tree/keys.rkt" sign?) (only-in "../../tree/clipboard.rkt" clipboard) "clip.rkt"
          "ffi.rkt" (only-in "look.rkt" read-look) "displays.rkt" "surface.rkt" "pointer.rkt" "popups.rkt" "drag.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "global-keys.rkt" win32-global-keys) (only-in "notifications.rkt" win32-notifications) (only-in "tray.rkt" win32-tray) (only-in "app-progress.rkt" win32-app-progress) (only-in "../../base/interface-thread.rkt" host-custodian))
 (provide (contract-out [win32-backend backend?]
                        [win32-available? (c:-> (or/c #t string?))]
@@ -60,20 +60,8 @@
 
 
 ;; ---- the queue the window procedure fills -------------------------------------------------------
-(define queue '())                       ; newest first; changed in atomic mode only
-(define queue-sema (make-semaphore 0))   ; posted when the queue becomes non-empty
-(define (post! e)
-  (start-atomic)
-  (when (null? queue) (semaphore-post queue-sema))
-  (set! queue (cons e queue))
-  (end-atomic))
-(define (take-queued!)
-  (start-atomic)
-  (define es (reverse queue))
-  (set! queue '())
-  (semaphore-try-wait? queue-sema)
-  (end-atomic)
-  es)
+(define queue (make-event-queue))
+(define (post! e) (event-post! queue e))
 
 ;; ---- the message loop as a Racket evt ------------------------------------------------------------
 (define (messages-waiting?) (not (zero? (HIWORD (GetQueueStatus QS_ALLINPUT)))))
@@ -760,8 +748,8 @@
 ;; ---- the backend ------------------------------------------------------------------------------------
 (define win32-backend
   (backend 'win32 '() start!
-           (lambda () (semaphore-peek-evt queue-sema))
-           take-queued!
+           (lambda () (event-queue-evt queue))
+           (lambda () (event-take! queue))
            open-window present! window-size scale-of set-title!
            close! request-frame! set-input-rect! set-input-enabled!
            void   ; Rally draws the menu bar here (rally #37), put in place by windows/window.rkt

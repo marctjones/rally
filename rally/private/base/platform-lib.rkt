@@ -7,7 +7,7 @@
          "../../platform/paper.rkt" "../../platform/disk.rkt"
          "../../platform/recovery.rkt")
 (provide (all-from-out "../../platform/recovery.rkt")
-         write-whole-file! put-in-place! flush-to-disk! current-disk-flush
+         write-whole-file! read-kept-value put-in-place! flush-to-disk! current-disk-flush
          app-paths app-dirs-config app-dirs-data app-name? ensure-directory!
          current-paths-backend make-test-paths-backend paths-backend?
          format-number parse-number format-date date-style? first-day-of-week current-format-locale locale-tag? plural

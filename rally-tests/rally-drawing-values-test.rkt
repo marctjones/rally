@@ -65,7 +65,10 @@
   (parameterize ([current-picture-limit 23])
     (check-false (picture-from file))
     (check-false (picture-from '(50000 . 50000)) "found too large by the host"))
-  (check-pred picture? (picture-from file)))
+  (check-pred picture? (picture-from file))
+  ;; a file is read no further than one of so many pixels can be long (#440)
+  (define endless (make-input-port 'endless (lambda (bs) (bytes-fill! bs 65) (bytes-length bs)) #f void))
+  (check-false (read 1000 endless)))
 
 (test-case "a name that is gone says what to write instead"
   (check-exn #rx"use path, with the step" (lambda () (convert-syntax-error (path-move-to! 1 2))))

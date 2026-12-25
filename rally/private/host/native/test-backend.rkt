@@ -38,7 +38,7 @@
 ;;   current-file-choice: what a file dialog answers, a procedure
 ;;       (mode title directory name filters multiple? -> (listof path-string) or #f); default: cancelled
 ;;   current-choice-answer: what an alert answers, (message buttons -> index or #f); default: dismissed
-(require racket/contract/base racket/list (only-in "../../tree/service.rkt" host-service?) "../../tree/print-service.rkt" (only-in "../../tree/clipboard.rkt" memory-clipboard) (only-in "../../tree/global-keys.rkt" memory-global-keys) (only-in "../../mechanisms/notifications.rkt" memory-notifications) (only-in "../../mechanisms/tray.rkt" memory-tray) (only-in "../../tree/app-progress.rkt" memory-app-progress) "backend.rkt" "placement.rkt" "test-answers.rkt" (only-in "../../tree/backdrop.rkt" memory-backdrops) "../../base/geom.rkt" "../../drawing/system-look.rkt")
+(require racket/contract/base racket/list "event-queue.rkt" (only-in "../../tree/service.rkt" host-service?) "../../tree/print-service.rkt" (only-in "../../tree/clipboard.rkt" memory-clipboard) (only-in "../../tree/global-keys.rkt" memory-global-keys) (only-in "../../mechanisms/notifications.rkt" memory-notifications) (only-in "../../mechanisms/tray.rkt" memory-tray) (only-in "../../tree/app-progress.rkt" memory-app-progress) "backend.rkt" "placement.rkt" "test-answers.rkt" (only-in "../../tree/backdrop.rkt" memory-backdrops) "../../base/geom.rkt" "../../drawing/system-look.rkt")
 (provide current-file-choice current-choice-answer new-test-backend
          (contract-out
           [make-test-backend (->* () (#:scale (and/c real? positive?) #:appearance system-look?
@@ -73,8 +73,7 @@
                            #:services [services (list (memory-clipboard) (stand-in-print-service) (memory-global-keys) (memory-notifications) (memory-tray) (memory-app-progress)
                                                       (let-values ([(service shown) (memory-backdrops)]) service))])
   (define pops '())   ; the open popups, oldest first
-  (define queue '())
-  (define sema (make-semaphore 0))
+  (define queue (make-event-queue))
   (define wins '())
   (define dragged #f)
   (define order '())   ; the windows, the one in front first
@@ -115,15 +114,11 @@
                     (lambda (p bm damage) (set-pop-presents! p (keep-recent (cons (list bm damage) (pop-presents p)))))
                     (lambda (p) (set! pops (remq p pops)))))
   ;; an event, or a thunk that makes one when the loop takes it
-  (define (post! e) (set! queue (append queue (list e))) (semaphore-post sema))
+  (define (post! e) (event-post! queue e))
   (define b
     (backend 'test '() void
-             (lambda () (semaphore-peek-evt sema))
-             (lambda ()
-               (define q queue)
-               (set! queue '())
-               (for ([_ (in-list q)]) (semaphore-try-wait? sema))
-               (for/list ([e (in-list q)]) (if (procedure? e) (e) e)))
+             (lambda () (event-queue-evt queue))
+             (lambda () (for/list ([e (in-list (event-take! queue))]) (if (procedure? e) (e) e)))
              (lambda (o)
                (define-values (x y w h) (fitted o))
                (define t (twin (length wins) (window-options-title o) w h scale0 '() '() #f #f #f 'default

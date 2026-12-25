@@ -58,7 +58,7 @@
   (define held (pasteboard-forms pb))
   (define forms (if (and (not (memq 'files held)) (promised-files? pb)) (append held '(files)) held))
   (and (pair? forms)
-       (arriving-drag-data #:text (ns->string (tell pb stringForType: NSPasteboardTypeString)) #:files files #:forms forms
+       (arriving-drag-data #:text (raw-ref pb 'text #f) #:files files #:forms forms
                            #:read (reader (tell #:type _NSString pb name) (tell #:type _NSInteger pb changeCount)))))
 
 ;; Reads the pasteboard of that name for as long as its contents are what they were: the next drag has the same one.

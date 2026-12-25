@@ -30,7 +30,7 @@
 ;;   (note-recent-document! path)
 ;;   app  no-activate?  (add-quit-hook! thunk)   Quit (Command-Q) runs the hooks
 ;;   (add-active-hook! h)   (h on?) now, and at once, in atomic mode, when the application becomes the active one or stops being it
-(require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt" "../native/callback.rkt" "../native/turns.rkt"
+(require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt" "../native/callback.rkt" "../native/event-queue.rkt" "../native/turns.rkt"
          (only-in "../../base/interface-thread.rkt" host-custodian))
 (provide set-app-name! app start! event-evt pump! queue-event! call-on-pump! promote-to-gui! post-dummy-event no-activate? frontmost-window
          show! show-child! show-panel!)
@@ -321,26 +321,10 @@
 
 ;; ---- the queue of host events ----------------------------------------------------------------------
 
-(define queued '())                       ; host events, newest first; changed in atomic mode only
-(define queued-sema (make-semaphore 0))   ; posted when the queue becomes non-empty
-(define (queue-event! e)
-  (start-atomic)
-  (define was-empty? (null? queued))
-  (set! queued (cons e queued))
-  (end-atomic)
-  (when was-empty? (semaphore-post queued-sema)))
-
-(define (take-queued!)
-  (start-atomic)
-  (define l (reverse queued))
-  (set! queued '())
-  (semaphore-try-wait? queued-sema)
-  (end-atomic)
-  l)
-
-(define the-event-evt (semaphore-peek-evt queued-sema))
-(define (event-evt) the-event-evt)
-(define (pump!) (take-queued!))
+(define queued (make-event-queue))
+(define (queue-event! e) (event-post! queued e))
+(define (event-evt) (event-queue-evt queued))
+(define (pump!) (event-take! queued))
 
 ;; The pump's thread lives as long as the process: no program's custodian ends it.
 (define (start-pump!)

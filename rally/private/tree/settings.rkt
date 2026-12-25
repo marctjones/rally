@@ -24,9 +24,11 @@
 
 (define kept (make-hasheq))    ; key -> the setting's signal
 (define file #f)               ; where they are kept, once keep-settings! said
-(define changed (hasheq))      ; key -> the value that is still to be written
-(define lock (make-semaphore 1))
+(define changed (box (hasheq)))  ; key -> the value that is still to be written. Changed by change!, with no lock that a thread killed meanwhile could keep
 (define changes (make-semaphore 0))
+(define (change! f)
+  (define was (unbox changed))
+  (unless (box-cas! changed was (f was)) (change! f)))
 
 (define (setting key default #:contract [c any/c])
   (define ok? (flat-contract-predicate c))
@@ -54,8 +56,8 @@
   (define values (read-file))
   (with-transaction
     (for ([(key s) (in-hash kept)]) (follow! key (car s) (cdr s) values)))
-  (void (plumber-add-flush! (current-plumber) (lambda (_) (write-changed!))))
-  (void (thread write-loop)))
+  (define writer (thread write-loop))
+  (void (plumber-add-flush! (current-plumber) (lambda (_) (write-now! writer)))))
 
 (define (follow! key s ok? values)
   (when (hash-has-key? values key)
@@ -65,27 +67,35 @@
         (log-rally-settings-warning "~a: ~s is not a value of ~a" file v key)))
   (void (signal-observe! s (lambda (v)
                              (cond [(and (ok? v) (writable? v))
-                                    (call-with-semaphore lock (lambda () (set! changed (hash-set changed key v))))
+                                    (change! (lambda (all) (hash-set all key v)))
                                     (semaphore-post changes)]
                                    [else (log-rally-settings-error "~a is not written: ~s is not a value of it" key v)])))))
 
 (define (read-file)
   (with-handlers ([exn:fail? (lambda (e) (log-rally-settings-warning "~a cannot be read: ~a" file (exn-message e)) (hasheq))])
-    (define v (if (file-exists? file) (file->value file) (hasheq)))
+    (define v (if (file-exists? file) (read-kept-value file 16000000) (hasheq)))
     (if (and (hash? v) (immutable? v)) v (error "it is not a table"))))
 
-;; A slider that is dragged changes its setting many times: they are written together.
+;; One thread writes the file, so that no two do at once. A slider that is dragged changes its setting many times: they are
+;; written together. A message to it is a semaphore, posted when what had changed by then is written.
 (define (write-loop)
-  (semaphore-wait changes)
-  (sleep 0.5)
+  (define asked (thread-receive-evt))
+  (unless (eq? (sync changes asked) asked) (sync/timeout 0.5 asked))
   (write-changed!)
+  (let answer () (define done (thread-try-receive)) (when done (semaphore-post done) (answer)))
   (write-loop))
+;; Before the program ends. The writer may have been killed, with all of a custodian's threads; then nobody else writes.
+(define (write-now! writer)
+  (unless (hash-empty? (unbox changed))
+    (define done (make-semaphore 0))
+    (when (thread-send writer done #f) (sync/timeout 10 done (thread-dead-evt writer)))
+    (when (thread-dead? writer) (write-changed!))))
 (define (write-changed!)
-  (call-with-semaphore lock
-    (lambda ()
-      (unless (hash-empty? changed)
-        (with-handlers ([exn:fail? (lambda (e) (log-rally-settings-error "~a is not written: ~a" file (exn-message e)))])
-          (define all (for/fold ([all (read-file)]) ([(key v) (in-hash changed)]) (hash-set all key v)))
-          (void (ensure-directory! (let-values ([(dir _name _dir?) (split-path file)]) dir)))
-          (write-whole-file! file (lambda (out) (write all out) (newline out)))
-          (set! changed (hasheq)))))))
+  (define now (unbox changed))
+  (unless (hash-empty? now)
+    (with-handlers ([exn:fail? (lambda (e) (log-rally-settings-error "~a is not written: ~a" file (exn-message e)))])
+      (define all (for/fold ([all (read-file)]) ([(key v) (in-hash now)]) (hash-set all key v)))
+      (void (ensure-directory! (let-values ([(dir _name _dir?) (split-path file)]) dir)))
+      (write-whole-file! file (lambda (out) (write all out) (newline out)))
+      ;; what changed again meanwhile is still to be written
+      (change! (lambda (all) (for/fold ([all all]) ([(key v) (in-hash now)]) (if (equal? (hash-ref all key #f) v) (hash-remove all key) all)))))))

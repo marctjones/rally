@@ -4,14 +4,14 @@
 ;; rally-host-contract-test.rkt runs it on the test backend everywhere, and each OS's checks run it on
 ;; its own backend in the process that has a window system.
 ;;
-;;   (check-host-contract b #:clipboard? c? #:maximizes? m?)   opens and closes windows of b. c?: also writes the
+;;   (check-host-contract b #:clipboard? c? #:in-memory? i? #:maximizes? m?)   opens and closes windows of b. c?: also writes the
 ;;                                             clipboard, which on a person's machine is theirs. m?: whether
 ;;                                             a window can be maximized: not on X11 with no window manager
 (require rackunit "pixels.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/system-look.rkt" "../rally/private/host/native/backend.rkt" "../rally/private/host/native/placement.rkt" "../rally/private/runtime/accessibility-bridge.rkt"
-         (only-in "../rally/private/tree/clipboard.rkt" [clipboard? clipboard-service?] clipboard-read clipboard-write clip as-text))
+         (only-in "../rally/private/tree/clipboard.rkt" [clipboard? clipboard-service?] current-text-limit clipboard-read clipboard-write clip as-text as-html as-own))
 (provide check-host-contract)
 
-(define (check-host-contract b #:clipboard? [clipboard? #f] #:maximizes? [maximizes? #t])
+(define (check-host-contract b #:clipboard? [clipboard? #f] #:in-memory? [in-memory? #f] #:maximizes? [maximizes? #t])
   (define label (symbol->string (backend-name b)))
   ((backend-start! b))
   ;; events until one satisfies wanted?, for at most two seconds; every one seen, oldest first
@@ -178,13 +178,27 @@
   (when clipboard?
     (test-case (string-append label ": the clipboard answers a request that does not wait")
       (define c (backend-service b clipboard-service?))
+      (define (read . wanted)
+        (define got 'nothing-yet)
+        ((clipboard-read c) wanted (lambda (form s) (set! got (and form (cons form s)))))
+        (for ([_ (in-range 100)] #:when (eq? got 'nothing-yet))
+          (sync/timeout 0.02 ((backend-event-evt b)))
+          ((backend-pump! b)))
+        got)
       ((clipboard-write c) (clip (as-text "naïve ✓\nline two")))
-      (define got 'nothing-yet)
-      ((clipboard-read c) '(text) (lambda (form s) (set! got s)))
-      (for ([_ (in-range 100)] #:when (eq? got 'nothing-yet))
-        (sync/timeout 0.02 ((backend-event-evt b)))
-        ((backend-pump! b)))
-      (check-equal? got "naïve ✓\nline two")))
+      (check-equal? (read 'text) '(text . "naïve ✓\nline two"))
+      ;; one in memory holds only what this program copied (#440)
+      (unless in-memory?
+        (define long (make-string 400000 #\é))       ; more than one piece of a stream
+        ((clipboard-write c) (clip (as-html long) (as-text long) (as-own "com.example.long" (string->bytes/utf-8 long))))
+        (check-equal? (read 'text) (cons 'text long))
+        (check-equal? (read "com.example.long") (cons "com.example.long" (string->bytes/utf-8 long)))
+        (parameterize ([current-text-limit 100000])
+          (check-false (read 'text) "a text of more characters than the limit is not there")
+          (check-false (read 'html "com.example.long" 'text) "in no form"))
+        ((clipboard-write c) (clip (as-html long) (as-text "short")))
+        (parameterize ([current-text-limit 100000])
+          (check-equal? (read 'html 'text) '(text . "short") "and a form that is within it takes its place")))))
 
   (test-case (string-append label ": closing, even with a frame asked for, is quiet and final")
     ((backend-window-request-frame! b) h)

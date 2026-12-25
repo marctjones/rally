@@ -3,7 +3,7 @@
 (require rackunit "host-contract.rkt" "../rally/private/host/native/backend.rkt" "../rally/private/host/native/test-backend.rkt")
 
 (define-values (b control) (make-test-backend))
-(check-host-contract b #:clipboard? #t)
+(check-host-contract b #:clipboard? #t #:in-memory? #t)
 
 (test-case "the contract names what a host gave wrongly"
   (check-exn #rx"host-pointer" (lambda () (make-host-pointer 'w 'pointer-sideways 0 0)))

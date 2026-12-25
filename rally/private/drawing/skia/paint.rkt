@@ -156,7 +156,7 @@
 ;; The library's copy of a picture. Kept while the picture is.
 (define pictures (make-weak-hasheq))
 (define (picture-id p)
-  (kept-id (hash-ref! pictures p (lambda () (keep (rs-image (picture-stored p) (picture-wide p) (picture-high p)))))))
+  (kept-id (hash-ref! pictures p (lambda () (keep (rs-image (picture-stored p) (picture-wide p) (picture-high p)) (* 4 (picture-wide p) (picture-high p)))))))
 ;; part: of the picture, in its own units
 (define (put-picture! ws p x y w h part)
   (put! ws 13 (picture-id p) x y w h)

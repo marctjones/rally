@@ -56,7 +56,7 @@
  (only-in "private/theme/default.rkt" dark-theme default-control-themes effect-names fluent-theme high-contrast-theme light-theme motion-durations semantic-roles system-theme type-sizes)
  (only-in "private/tree/action.rkt" action action-checked? action-edit action-enabled? action-icon action-id action-keys action-title action-with action? edit/c shortcut/c)
  (only-in "private/tree/app-progress.rkt" set-app-progress!)
- (only-in "private/tree/clipboard.rkt" as-files as-html as-own as-picture as-rtf as-text clip clip-first clip-form/c clip-forms clip-ref clip? clipboard? current-clipboard memory-clipboard request-clipboard request-clipboard-forms set-clipboard!)
+ (only-in "private/tree/clipboard.rkt" as-files as-html as-own as-picture as-rtf as-text clip clip-first clip-form/c clip-forms clip-ref clip? clipboard? current-clipboard current-text-limit memory-clipboard request-clipboard request-clipboard-forms set-clipboard!)
  (only-in "private/tree/drag.rkt" drag drag-data drag-data-files drag-data-forms drag-data-text drag-data-value drag-data? drag? drop-action/c drop-event drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y drop-event? drop-target drop-target? request-drag-data)
  (only-in "private/tree/element-author.rkt" append-child! element-children element? inputs insert-child! invalidate! property remove-child! set-children! set-property! while-attached!)
  (only-in "private/tree/global-keys.rkt" remove-global-key! set-global-key!)
@@ -160,6 +160,7 @@
  current-format-locale
  current-key-os
  current-owner
+ current-text-limit
  current-theme
  current-watchdog-action
  current-watchdog-limit
