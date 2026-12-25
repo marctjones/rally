@@ -4,14 +4,14 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.21, beta.** The API is not stable: names and behaviour may change from one version to the next.
+**Version 0.25, beta.** The API is not stable: names and behaviour may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 
 ## What it has
 
 - **Interfaces**: a tree of elements with rows, columns, grids and docks, signals that keep views up to date, and element styles.
-- **Controls**: text fields, choices, tabs, trees, menus, dialogs, lists of 100,000 rows, and grids with merged and styled cells.
+- **Controls**: text fields, choices, tabs, trees, menus, dialogs, lists of 100,000 rows, and grids with frozen, merged and styled cells.
   `rally-kit` adds larger ones, such as a command palette, calendar, charts and wizard.
 - **Text**: an editor with several selections, completions, folding and undo by author; rich text with tables, which are copied and pasted
   as HTML and RTF, and which can be edited and printed on pages of paper; and the same text model for a program with no window.
@@ -21,7 +21,8 @@ to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 - **Extensions**: views from code that the program's author did not write, where a mistake costs that view and not the window.
 - **Work on strangers' files**: a worker that the system holds to the files it is given, with no network, on macOS, Linux and Windows.
 - **Accessibility**: an accessibility tree for the system's screen readers, and composing text with input methods.
-- **Development**: changes shown as you save, an inspector, and tests that need no window.
+- **Development**: changes shown as you save, an inspector, a prompt inside the running program, and tests that need no window.
+- **AI assistants and scripts**: tools with which Claude Code runs, sees and uses a program that you write; and for the people who use it, a door that they can open to an assistant and a prompt for scripts, both off until they say yes.
 
 The colours of the theme come from Avalonia's Fluent 2 theme, the icons are a subset of Fluent UI System Icons, and Inter is bundled.
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) has their licences.
@@ -48,12 +49,12 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 (wait-for-windows)
 ```
 
-`rally` is for an application. There are ten more modules for particular work: `rally/dev` (changing a program while it runs, and the inspector),
+`rally` is for an application. There are twelve more modules for particular work: `rally/dev` (changing a program while it runs, and the inspector),
 `rally/editor` (editing text),
 `rally/text` (texts, changes and undo in a program with no window),
-`rally/draw` (what a canvas paints), `rally/element` (a new kind of element), `rally/test` (tests without a window),
-`rally/description` (an interface sent as data) with `rally/describe` (its constructors alone), and `rally/door` with `rally/door-client` (a script or a model in
-another process reads a program's windows and acts in them, when the program opens a door). The manual has a section
+`rally/draw` (what a canvas paints), `rally/pictures` (pictures from strangers, decoded in the system's sandbox), `rally/element` (a new kind of element), `rally/test` (tests without a window),
+`rally/description` (an interface sent as data) with `rally/describe` (its constructors alone), `rally/door` with `rally/door-client` (a script or a model in
+another process reads a program's windows and acts in them, when the program opens a door), and `rally/door-mcp` (the same as a model's tools). The manual has a section
 for each.
 
 `rally-kit` comes with it, as `rally-kit/main`. The services that need no window, such as watching files, searching, keeping
@@ -130,7 +131,18 @@ Command-Option-I, or Ctrl-Alt-I, opens an inspector: the window's elements, wher
 code that made each.
 
 It works for any application whose views stand in a `reloadable`; the manual's section "Changing a running program" says
-how.
+how. With `--prompt` before the file there is also a prompt in the terminal, whose expressions are evaluated inside the running program.
+
+### Let Claude run and see your program
+
+In Claude Code, the plugin that comes with Rally gives Claude tools that start your program, read its windows, take pictures of them, use them, and find the code of what they show:
+
+```
+/plugin install rally --marketplace marctjones/rally
+```
+
+Or without the plugin, in the folder of your program: `claude mcp add --scope project rally -- racket -l- rally/door-mcp --app app.rkt`. The program's windows stay off your screen
+unless you ask to see them. The manual's section "Tools for a model" has the rest, and how the people who use your application can let an assistant in.
 
 ## License
 

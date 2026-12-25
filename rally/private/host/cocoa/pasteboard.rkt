@@ -128,9 +128,11 @@
 ;; ---- the service ------------------------------------------------------------------------------------
 
 (define (decoded form raw) (if (eq? form 'picture) (picture-from raw) raw))
-(define (pasteboard-ref get form)
+(define (pasteboard-raw get form)
   (define most (current-picture-limit))     ; read out here: a pool is atomic
-  (define raw (with-autorelease (raw-ref (get) form most)))
+  (with-autorelease (raw-ref (get) form most)))
+(define (pasteboard-ref get form)
+  (define raw (pasteboard-raw get form))
   (and raw (decoded form raw)))
 
 (define cocoa-clipboard
@@ -141,8 +143,10 @@
        (cond
          [(null? wanted) (on-answer #f #f)]
          [else
-          (define v (pasteboard-ref pasteboard (car wanted)))
-          (if v (on-answer (car wanted) v) (loop (cdr wanted)))])))
+          (define form (car wanted))
+          (define raw (pasteboard-raw pasteboard form))
+          (call-with-decoded form (lambda () (and raw (decoded form raw)))
+                             (lambda (v) (if v (on-answer form v) (loop (cdr wanted)))))])))
    (lambda (c)
      (define made (made-parts c))
      (with-autorelease (write! (pasteboard) made)))

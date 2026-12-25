@@ -10,29 +10,33 @@
 ;;   (editing-leave! e)                           the view goes: what still waits is sent
 ;;
 ;; What the author changes is no step of the person's Undo, which goes on over it.
-(require racket/list "../base/text-lib.rkt" "../tree/text-decoration.rkt" "../elements/text-view.rkt" "../tree/text-sides.rkt" "../tree/view-values.rkt")
+;; With #:properties the text is a rich one (rally #434): the person's edits then say which properties they set, and its paragraphs and
+;; tables are edited as in any text view. With #:on-undo Undo and Redo are events, which come after every edit made before them.
+(require racket/list "../base/text-lib.rkt" "../base/rich-text.rkt" "../tree/element.rkt" "../tree/text-decoration.rkt" "../elements/text-view.rkt" "../tree/text-sides.rkt" "../tree/view-values.rkt")
 (provide make-editing editing-arguments editing-settle! editing-leave! editing-properties)
 
-;; side: the view's side of the text. on-change, on-select: ids of events, or #f. selected: (cons from to) not told yet, or #f:
+;; side: the view's side of the text. on-change, on-select, on-undo: ids of events, or #f. selected: (cons from to) not told yet, or #f:
 ;; its places would mean nothing to an author who has not got the edits before it.
-(struct editing ([side #:mutable] [tell #:mutable] [on-change #:mutable] [on-select #:mutable] [selected #:mutable]))
-(define (make-editing) (editing #f void #f #f #f))
+(struct editing ([side #:mutable] [tell #:mutable] [on-change #:mutable] [on-select #:mutable] [on-undo #:mutable] [selected #:mutable]))
+(define (make-editing) (editing #f void #f #f #f #f))
 ;; The description's properties that are dealt with here; the rest are the element's as they stand.
-(define editing-properties '(text version edit styles line-numbers? on-change on-select read-only?))
+(define editing-properties '(text version edit styles line-numbers? on-change on-select on-undo read-only? properties))
 
 (define (editing-arguments e el now before last tell)
   (define (given name default) (hash-ref now name default))
   (set-editing-tell! e tell)
   (set-editing-on-change! e (given 'on-change #f))
   (set-editing-on-select! e (given 'on-select #f))
+  (set-editing-on-undo! e (given 'on-undo #f))
   (define-values (document change) (take-text! e el now before))
-  (define same-styles? (and last (not change) (for/and ([n (in-list '(text version edit styles line-numbers?))]) (equal? (hash-ref now n #f) (hash-ref before n #f)))))
+  (define same-styles? (and last (not change) (for/and ([n (in-list '(text version edit styles line-numbers? properties))]) (equal? (hash-ref now n #f) (hash-ref before n #f)))))
   (define args
     (hasheq 'document document
             'decorations (if same-styles? (hash-ref last 'decorations) (decorations e (given 'styles '()) (given 'line-numbers? #f)))
             'gutter (if (given 'line-numbers? #f) (list (cons 'numbers (digits (rope-line-count (editor-state-text document))))) '())
             'read-only? (or (given 'read-only? #f) (not (given 'on-change #f)))
             'on-change (or (and last (hash-ref last 'on-change)) (lambda (_document tr) (edited! e tr)))
+            'on-undo (and (given 'on-undo #f) (or (and last (hash-ref last 'on-undo #f)) (lambda (command) (undo! e command))))
             'on-selection (or (and last (hash-ref last 'on-selection)) (lambda (from to) (selected! e from to)))))
   (define tr (or change (and last (hash-ref last 'change #f))))
   (if tr (hash-set args 'change tr) args))
@@ -44,49 +48,62 @@
   (define end (view-side-length (editing-side e)))
   (define given (decoration-set (for/list ([s (in-list styles)] #:when (<= (second s) end)) (style-range (first s) (second s) (third s)))))
   ;; they are for the author's text, and the person may be ahead of it
-  (define moved (for/fold ([d given]) ([c (in-list (view-side-ahead (editing-side e)))]) (decoration-set-map d c)))
+  (define moved (for/fold ([d given]) ([c (in-list (view-side-ahead (editing-side e)))]) (decoration-set-map d (rich-text-change-text c))))
   (if numbers? (list numbers moved) (list moved)))
 
 ;; -> the document to show, and the transaction that leads to it from the one on show, or #f
 (define (take-text! e el now before)
-  (define text (string->rope (hash-ref now 'text "")))
+  (define ranges (hash-ref now 'properties #f))
+  (define (text) (data->rich-text (string->rope (hash-ref now 'text "")) (or ranges '())))
   (define version (hash-ref now 'version #f))
   (cond
     [(not el)
-     (set-editing-side! e (view-side version text (hash-ref now 'edit 0)))
-     (values (make-editor-state text #:extensions (list (history-extension) limit)) #f)]
+     (define d (text))
+     (set-editing-side! e (view-side version d (hash-ref now 'edit 0) #:rich? (and ranges #t)))
+     (values (make-editor-state (rich-text-rope d) #:properties (rich-text-properties d)
+                                #:extensions (list (history-extension) (if ranges (rich-text-extension) '()) limit))
+             #f)]
     ;; a text is of one version: with the version it had, it is the text it was
     [(and version (eqv? version (view-side-version (editing-side e)))) (values (text-view-document el) #f)]
-    [(and (not version) (equal? (hash-ref now 'text "") (hash-ref before 'text ""))) (values (text-view-document el) #f)]
+    [(and (not version) (equal? (hash-ref now 'text "") (hash-ref before 'text "")) (equal? ranges (hash-ref before 'properties #f))) (values (text-view-document el) #f)]
     [else
      (define document (text-view-document el))
-     (define-values (side change) (view-side-take (editing-side e) version (hash-ref now 'edit 0) text))
+     (define-values (side change) (view-side-take (editing-side e) version (hash-ref now 'edit 0) (text)))
      (set-editing-side! e side)
      (cond
        [change
-        (define tr (make-transaction document #:changes change
+        (define tr (make-transaction document #:changes (rich-text-change-text change) #:effects (document-change-effects change)
                                      #:annotations (list (cons add-to-history-annotation #f) (cons source-annotation 'author))))
-        (move-selected! e change)
+        (move-selected! e (rich-text-change-text change))
         (values (apply-transaction document tr) tr)]
        [else (values document #f)])]))
 
-;; An edit that would make the text longer than a description may be does nothing: no answer could hold it.
+;; An edit that would make the text longer than a description may be, or give it more ranges, does nothing: no answer could hold it.
 (define limit
   (transaction-filter 'described-text-limit
     (lambda (state tr)
       (define c (transaction-changes tr))
-      (and (or (<= (changes-new-length c) (hash-ref description-limits 'characters)) (<= (changes-new-length c) (changes-length c))) tr))))
+      (define styling (length (rich-text-change-steps (transaction-document-change tr))))
+      (and (or (<= (changes-new-length c) (hash-ref description-limits 'characters)) (<= (changes-new-length c) (changes-length c)))
+           ;; a step splits one range at most
+           (or (zero? styling) (<= (+ (property-set-count (editor-state-properties state)) (* 2 styling)) (hash-ref description-limits 'styled-ranges)))
+           tr))))
 
 ;; ---- telling the author ----------------------------------------------------------------------------------
 
 (define (edited! e tr)
-  (when (transaction-doc-changed? tr)
-    (set-editing-side! e (view-side-edit (editing-side e) (transaction-changes tr)))
+  (define change (transaction-document-change tr))
+  (unless (change-empty? change)
+    (set-editing-side! e (view-side-edit (editing-side e) change))
     (move-selected! e (transaction-changes tr))
     (send! e)))
 (define (move-selected! e change)
   (define s (editing-selected e))
   (when s (set-editing-selected! e (cons (changes-map-pos change (car s)) (changes-map-pos change (cdr s))))))
+;; Whatever was typed before it goes first, also when more edits are out than may be: the author undoes the last thing that was done.
+(define (undo! e command)
+  (send! e #:all? #t)
+  ((editing-tell e) (editing-on-undo e) command))
 (define (selected! e from to)
   (when (editing-on-select e)
     (set-editing-selected! e (cons from to))

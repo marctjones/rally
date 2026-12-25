@@ -2,7 +2,7 @@
 ;; The gallery's page of a worker that the system holds (rally #414): the same program (sandbox-worker.rkt) is started twice, in the
 ;; system's sandbox and without, and the page says how far each came.
 (require racket/contract/base racket/file racket/list racket/path racket/port racket/runtime-path racket/tcp compiler/find-exe setup/dirs
-         "page.rkt" "../../rally/main.rkt" "../../rally/platform/processes.rkt")
+         "page.rkt" "../../rally/main.rkt" "../../rally/draw.rkt" "../../rally/pictures.rkt" "../../rally/platform/processes.rkt")
 (provide (contract-out [sandbox-pages (listof page?)]))
 
 (define-runtime-path worker-file "sandbox-worker.rkt")
@@ -90,4 +90,46 @@
                       (expect "why not" (said el 'why) problem)
                       (expect "held" (column-of 'held) (cons "Done" (map (lambda (_) "Refused") (rest tries))))))))))
 
-(define sandbox-pages (list sandbox-page))
+;; ---- pictures from strangers (#445) ----------------------------------------------------------------------
+
+(define (sunset g)
+  (fill-rect! g "#f4a261" 0 0 240 160)
+  (fill-rounded-rect! g "#e76f51" 85 50 70 70 35)
+  (fill-rect! g "#264653" 0 110 240 50))
+
+(define (pictures-view)
+  (define shown (signal #f))
+  (define said (signal ""))
+  (define (read! file)
+    (signal-set! said "Reading")
+    (request-picture file
+                     (lambda (p)
+                       (signal-set! shown p)
+                       (signal-set! said (cond [p (define-values (w h) (picture-size p)) (format "A picture of ~a x ~a" w h)]
+                                               [else "It can't be read"])))))
+  (define problem (sandbox-problem))
+  (column #:gap 12 #:padding 4 #:align 'start
+          (text "A picture's file from a stranger can be decoded in a program of its own that the system holds: a file made to harm it reaches nothing of yours. The window goes on meanwhile."
+                #:wrap? #t #:style-class 'secondary)
+          (row #:gap 8
+               (button "Read a picture" #:key 'good #:action (lambda () (read! (write-picture (render-picture 240 160 sunset)))))
+               (button "Read a damaged one" #:key 'bad #:action (lambda () (read! #"not a picture"))))
+          (canvas #:width 240 #:height 160 #:name "The picture" (signal-map (lambda (p) (lambda (g w h look) (when p (draw-image! g p 0 0)))) shown))
+          (text #:key 'said said)
+          (text (or problem "") #:wrap? #t)))
+
+(define pictures-page
+  (page 'stranger-pictures "Pictures from strangers" #:icon 'lock-closed #:about "A picture's file decoded in a sandbox, apart from the program."
+        #:view pictures-view
+        #:checks
+        (list
+         (check "a picture is read apart from the program, and a damaged one can't be"
+                (lambda (hl el)
+                  (define (after! key)
+                    (click! hl (part el key))
+                    (wait-for hl "the answer" #:seconds 60 (lambda () (not (member (said el 'said) '("" "Reading")))))
+                    (said el 'said))
+                  (expect "a picture" (after! 'good) (if (sandbox-problem) "It can't be read" "A picture of 240 x 160"))
+                  (expect "a damaged one" (after! 'bad) "It can't be read"))))))
+
+(define sandbox-pages (list sandbox-page pictures-page))

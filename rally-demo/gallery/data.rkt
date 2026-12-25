@@ -68,7 +68,7 @@
                      #:on-activate (lambda (p) (signal-set! opened p)))))
 
 (define lists
-  (page 'lists "Lists" #:icon 'navigation #:about "100,000 people in columns: scroll, filter, press a heading to sort, choose with the keyboard or by typing a name, and several with Shift or the shortcut key."
+  (page 'lists "Lists" #:icon 'navigation #:about "100,000 people in columns: scroll, filter, press a heading to sort, choose with the keyboard or by typing a name, and several with Shift or the shortcut key. Copy takes the chosen rows, for a spreadsheet too."
         #:view lists-view
         #:exercise (exercise "Scroll five rows with the wheel"
                              (lambda (el r) (define l (part el 'list)) (lambda (i) (wheel! r l 7))))
@@ -126,6 +126,19 @@
                   (expect "two" (said el 'several) "2 chosen")
                   (headless-key! hl #\a #:mods (list (if (eq? (current-key-os) 'macosx) 'meta 'control)))
                   (expect "all" (said el 'several) "100,000 chosen")))
+         (check "Copy takes the chosen rows, with a tab between the columns"
+                (lambda (hl el)
+                  (call-with-own-clipboard
+                   (lambda ()
+                     (define l (part el 'list))
+                     (focus-on! hl l) (headless-key! hl 'home) (headless-key! hl 'down #:mods '(shift))
+                     (headless-key! hl #\c #:mods (list (if (eq? (current-key-os) 'macosx) 'meta 'control)))
+                     (define copied #f)
+                     (request-clipboard-text (lambda (s) (set! copied s)))   ; the check's own clipboard answers at once
+                     (expect "two lines" copied
+                             (string-join (for/list ([i 2]) (define p (source-row-item (rows-ref (list-view-rows l) i)))
+                                            (string-join (list (person-name p) (person-city p) (number->string (person-number p))) "\t"))
+                                          "\n"))))))
          (check "End goes to the last of 100,000, and the wheel comes back"
                 (lambda (hl el)
                   (define l (part el 'list))

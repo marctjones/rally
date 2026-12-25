@@ -1,0 +1,97 @@
+# Makes a GitHub machine ready for Rally: Racket, the system's packages on Linux, Rally's native libraries, and Rally itself.
+#
+# Racket (on macOS and Windows, where installing it takes minutes), the native libraries and the compiled modules come from a cache.
+# raco make compares the hash of each source and of what it requires, so it compiles again what differs from the cache. A run can use what was cached on its own branch and on the default branch, never what another branch or a tag cached. Only the test
+# workflows use this: what gets published is built without any cache (libraries.yml, manual.yml).
+name: set up Rally
+description: Racket, the native libraries and Rally's packages
+inputs:
+  compile:
+    description: 'all: everything, as an install does and then the rest. none: leaves the compiling to the caller'
+    default: all
+  from-scratch:
+    description: 'true compiles without the cache of compiled modules, to see that a clean checkout compiles'
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - id: racket
+      if: runner.os != 'Linux'   # there it takes ten seconds
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ runner.os == 'macOS' && '/Applications/Racket' || 'C:\Program Files\Racket' }}
+        key: racket-9.3-cs-full-${{ runner.os }}-${{ runner.arch }}
+    - if: steps.racket.outputs.cache-hit != 'true'
+      uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
+      with:
+        version: '9.3'
+        architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}   # the machine's, for which Skia is built
+        variant: CS
+        distribution: full
+    - if: steps.racket.outputs.cache-hit == 'true'
+      shell: bash
+      run: echo "${{ runner.os == 'macOS' && '/Applications/Racket/bin' || 'C:\Program Files\Racket' }}" >> "$GITHUB_PATH"
+
+    # GTK; what Skia and racket/draw load; the display servers and what drives them; and what rally/platform's services talk to
+    - name: The system's packages
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libgtk-4-1 libfontconfig-dev libfreetype-dev libcairo2 libpango-1.0-0 libpangocairo-1.0-0 \
+          xvfb weston sway xdotool xclip x11-utils imagemagick at-spi2-core python3-gi gir1.2-atspi-2.0 dbus-x11 \
+          libenchant-2-2 hunspell-en-us gnome-keyring libsecret-1-0 locales poppler-utils
+        sudo locale-gen en_US.UTF-8 de_DE.UTF-8
+
+    # only what Rally loads, not what cargo keeps for the next build. The image is in the key, since a library is linked to its system's
+    - name: What cargo's image is
+      id: image
+      shell: bash
+      run: echo "name=$ImageOS-$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+    - id: libraries
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: |
+          native/*/target/release/*rally_*
+          rally/platform/native
+        key: libraries-${{ runner.arch }}-${{ steps.image.outputs.name }}-${{ hashFiles('native/**/*.rs', 'native/**/Cargo.*', 'native/**/.cargo/**', 'rally/platform/tools/build-sqlite.rkt', 'rally/platform/private/sqlite-ffi.rkt', 'rally/platform/private/native-set.rktd') }}
+    # rally-accesskit and rally-sandbox are for Linux and Windows
+    - name: The native libraries
+      if: steps.libraries.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        for library in ${{ runner.os != 'macOS' && 'rally-accesskit rally-sandbox' || '' }} rally-skia; do
+          cargo build --release --locked --manifest-path "native/$library/Cargo.toml"
+        done
+        racket rally/platform/tools/build-sqlite.rkt
+
+    # Who compiles only a part does not save it, or the next run would find a part
+    - name: The compiled modules
+      id: compiled
+      if: inputs.from-scratch != 'true'
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: '**/compiled'
+        key: compiled-9.3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.rkt', '**/*.rktd', '**/*.scrbl') }}
+        restore-keys: compiled-9.3-${{ runner.os }}-${{ runner.arch }}-
+
+    # as people install it, but with the libraries built above
+    - name: Packages
+      shell: bash
+      env:
+        SETUP: ${{ inputs.compile == 'none' && '--no-setup' || '--no-docs' }}
+      run: |
+        mkdir -p logs pictures
+        raco pkg install --scope user --auto --batch "$SETUP" --skip-installed rackcheck-lib
+        raco pkg install --scope user --deps force --batch "$SETUP" --link --name rally "$PWD"
+    # by racket itself, and in batches, for the length of a command line on Windows
+    - name: Compile
+      if: inputs.compile == 'all'
+      shell: bash
+      run: git ls-files '*.rkt' | xargs -n 200 racket -l- raco make -j 4 2>&1 | tee logs/compile.txt
+    - name: Save the compiled modules
+      if: inputs.compile == 'all' && inputs.from-scratch != 'true' && steps.compiled.outputs.cache-hit != 'true'
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: '**/compiled'
+        key: ${{ steps.compiled.outputs.cache-primary-key }}

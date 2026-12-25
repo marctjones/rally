@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the pointer does, and the text view's other events.
 (require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/input.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
-         "../../mechanisms/text-view-state.rkt" "../../runtime/element-services.rkt" "../../paint-kit/scroll-bar.rkt"
+         "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" units-selected) "../../runtime/element-services.rkt" "../../paint-kit/scroll-bar.rkt"
          "state.rkt" "document.rkt" "geometry.rkt" "bar.rkt" "completions.rkt" "change.rkt" "scroll.rkt" "drag.rkt" "keys.rkt")
 (provide on-event cursor)
 
@@ -25,7 +25,6 @@
         [(and (eq? (pointer-event-button e) 'left) (on-bar? el (event-x e)))
          (scroll-bar-press! el (bar-of el) (event-y e))]
         [else (text-down! el e)]))
-(define (caret-x f pos side) (let ([p (flow-place-at f pos side)]) (+ (flow-place-x p) (flow-caret-x f (flow-place-line p) pos side))))
 (define (text-down! el e)
   (define x (event-x e)) (define y (event-y e))
   (define-values (p side) (position-at el x y))
@@ -40,7 +39,7 @@
      (define from (text-view-state-anchor s))
      (define from-side (if (= from (text-view-state-caret s)) (text-view-state-affinity s) 'after))
      (define f (flow-of el))
-     (set-text-state-drag! (state el) (selecting 1 from from '() (list from from-side (caret-x f from from-side))))
+     (set-text-state-drag! (state el) (selecting 1 from from '() (list from from-side (flow-x-at f from from-side))))
      (drag-on! el x y)]
     [(mod? e 'shift) (let ([a (if (text-view-state-corners s) (car (text-view-state-corners s)) (text-view-state-anchor s))]) (set-text-state-drag! (state el) (selecting 1 a a '() #f))) (drag-to! el p side)]
     ;; the other button keeps a selection it is pressed on, for a context menu about it
@@ -62,8 +61,7 @@
   (when d
     (define n (selecting-clicks d)) (define a (selecting-from d)) (define b (selecting-to d)) (define beside (selecting-beside d))
     (define-values (from to) (unit-at el p n))
-    (define back? (< from a))
-    (define anchor (if back? b a)) (define head (if back? from (max to b)))
+    (define-values (anchor head) (units-selected a b from to))
     (define caret-side (if (= n 1) side 'before))
     (set-view! el (if (null? beside)
                       (view-move (view-move (view el) anchor) head caret-side #:extend? #t)

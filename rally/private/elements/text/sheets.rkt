@@ -63,7 +63,7 @@
 ;; How far r is below the first row that starts where it does, from which the state's offset counts.
 (define (below-top f r)
   (let loop ([q (flow-top-row f (flow-row-start r))]) (if (or (not q) (eq? q r)) 0 (+ (flow-row-height q) (loop (flow-row-after f q))))))
-(define (lead r) (if (flow-line? r) (flow-row-space-before r) 0))
+(define (lead r) (if (flow-line? r) (flow-row-room-above r) 0))
 (define (starts-page? row rows) (and (eq? row (car rows)) (>= (+ (placed-row-y row) (lead (placed-row-row row))) -0.01)))
 (define (row-base f row) (- (placed-row-y row) (below-top f (placed-row-row row))))
 

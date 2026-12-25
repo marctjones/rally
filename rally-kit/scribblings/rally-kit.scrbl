@@ -38,6 +38,48 @@ runs when the focus is back where it was, so an editing command such as Copy goe
 in the title, in either case. Titles that start with what is typed come first, then those with a word that starts with
 each word typed.}
 
+@constructor-entry[(rally-kit/picker picker) ([step (or/c picker-step? (-> picker-step?))])
+                   element?]{One of many things, found by typing: a file to open, a heading to go to, a value for a command. It takes no room
+where it is put, and opens near the top of the window while @racket[#:open?] holds. The focus stays in its field; Up, Down and the
+paging keys move in the list, Return or a click chooses, and Escape or a press elsewhere closes it, which calls @racket[#:on-dismiss]. What it
+asks is a @racket[picker-step]. A procedure that makes the step is called each time the picker opens. @racket[command-palette] is a picker over
+actions.
+
+@racketblock[
+(define asking? (signal #f))
+(define found (arriving-items))
+(picker (lambda ()
+          (items-fetch! found (lambda (arrive!) (for ([f (in-directory folder)]) (arrive! f))))
+          (picker-step found #:title "Open a file" #:label file-name #:detail folder-name
+                       #:on-choose open-file!
+                       #:row-actions (lambda (f) (list (action 'beside "Open beside" #:keys '((meta enter))
+                                                               #:run (lambda () (open-beside! f)))))))
+        #:open? asking? #:on-dismiss (lambda () (signal-set! asking? #f)))]}
+@defproc[(picker-step [items (or/c items? signal?)] [#:title title string?] [#:prompt prompt string? title]
+                      [#:key key (-> any/c any/c) values] [#:label label (-> any/c string?) (lambda (v) (format "~a" v))]
+                      [#:icon icon (-> any/c any/c) (lambda (v) #f)] [#:detail detail (-> any/c (or/c #f string?)) (lambda (v) #f)]
+                      [#:rank rank (or/c #f (-> string? any/c (or/c #f real?))) (lambda (typed v) (text-rank typed (label v)))]
+                      [#:on-choose on-choose (-> any/c any) void] [#:row-actions row-actions (or/c #f (-> any/c (listof action?))) #f]
+                      [#:on-type on-type (or/c #f (-> string? any)) #f] [#:empty empty string? "Nothing found"]) picker-step?]{
+A question for a @racket[picker]. @racket[items] is a list, any items, or a signal of either. Rows show as they come from @racket[arriving-items]
+or a list that changes, each in its place by @racket[rank], while the row the person moved to stays theirs. @racket[title] is what the window and,
+unless @racket[prompt] says otherwise, the field are called. @racket[key] tells one item from another, as in an item source. A row has
+@racket[label], @racket[icon], and @racket[detail] at its end, such as a path or a count.
+
+@racket[on-choose] is given the item, and what it gives says what comes next. Another @racket[picker-step] is asked in the same place, and
+Backspace in its empty field, or the button above it, goes back to this one as it was left. A procedure of no arguments is called when the
+picker has closed and the focus is back where it was. With anything else the picker closes.
+
+@racket[row-actions] gives what else can be done with a row: a button each, under the list, for the highlighted one, and their shortcuts. A shortcut
+that the field has a use for, such as Copy's, is the action's here. The picker closes before the action runs.
+
+@racket[rank] is given what is typed and an item, and answers how well they go together: a number, higher first, or @racket[#f] to leave the item
+out. Those that go equally well keep their order. It is asked for every item at each key, so it should be quick. For items that are searched
+elsewhere, by a server for one, @racket[on-type] hears each text, and with @racket[#f] for @racket[rank] the items are shown as they are.}
+@defproc[(picker-step? [v any/c]) boolean?]{}
+@defproc[(text-rank [typed string?] [text string?]) (or/c #f real?)]{The usual order. Each word typed has to be in the text, in either case. Texts that
+start with what is typed come first, then those with a word that starts with each word typed.}
+
 @section{Showing things}
 @declare-exporting[rally-kit/main]
 
@@ -216,6 +258,7 @@ which closes the notice and calls it. @racket[time] is how long it stays, in mil
 between them.}
 
 @include-section["console.scrbl"]
+@include-section["programs.scrbl"]
 
 @section{Pages}
 @declare-exporting[rally-kit/main]

@@ -1037,18 +1037,22 @@ there, and take away those of the names above that the text around it has.}
               @defproc[(styled-text->rtf [st styled-text?]) string?])]{@racket[st] as a fragment of HTML, and as an RTF document. A
 text of one line is a part of a paragraph in HTML, so that a word can be pasted into a sentence; one of several lines is a
 paragraph for each, with its attributes. A table is a table, with the widths of its columns, its merged cells, and what fills a cell
-where that is a color such as @racket["#ffee00"]. An RTF document says nothing of @racket['list-level].}
+where that is a color such as @racket["#ffee00"]. An item of a list is one there too, with its number. A color with an alpha, such as
+@racket["#80ff0000"], is written as what it is on white, and a name of a theme's color not at all. In RTF a further paragraph of an item,
+one with the marker @racket['none], is indented text.}
 @deftogether[(@defproc[(html->styled-text [html string?] [#:rich? rich? boolean? #f]) (or/c #f styled-text?)]
               @defproc[(rtf->styled-text [rtf string?] [#:rich? rich? boolean? #f]) (or/c #f styled-text?)])]{The text and the styles of what another program
 wrote. Paragraphs, list items and a table's rows are a line each, with a bullet or a number before an item and a tab
 between cells. With @racket[rich?] a table is a table and a paragraph has its attributes, for a rich text (@secref["rich-text"]);
-a table inside a cell is lines all the same, and so is everything when a table has more than 10,000 cells or 1,000 columns. Left is
-taken for the start of a line, and right for its end. In HTML, styles come from the elements and from their own CSS; style sheets are not read.
+a table inside a cell is lines all the same, and so is everything when a table has more than 10,000 cells or 1,000 columns. An item of a list then has
+@racket['list-level] and no bullet or number in its text, and has @racket['list-start] only where counting gives it another number than it had. Left is
+taken for the start of a line, and right for its end. A black border is taken to have the color of the text, and a white or a dark background of a paragraph
+is left out, since the color of its letters is not read. In HTML, styles come from the elements and from their own CSS; style sheets are not read.
 
 Both take text that nobody has checked. Nothing is loaded: pictures, scripts, frames and embedded objects are left out,
 and so is text that is marked as hidden. A link is kept when it is @tt{http}, @tt{https}, @tt{mailto} or @tt{tel}, and
 otherwise only its words are. The result is @racket[#f] for more than 4,000,000 characters, elements or groups more than
-256 deep, or more than 5,000 styled ranges in one cell or between two tables, or 50,000 in all, and for RTF that does not start as RTF or has bytes in a code page that
+256 deep, or more than 20,000 styled ranges in one cell or between two tables, or 50,000 in all, and for RTF that does not start as RTF or has bytes in a code page that
 cannot be read. Use the plain text then, which programs give beside these.}
 
 @examples[#:eval ev
@@ -1098,13 +1102,43 @@ takes it off when @racket[put?] is @racket[#f].}
        (list @elem{@racket['indent-start], @racket['indent-end]} "a number from 0")
        (list @racket['indent-first] "a number, below 0 for a first line that hangs out")
        (list @elem{@racket['space-before], @racket['space-after]} "a number from 0")
-       (list @racket['list-level] "an integer from 1, the outermost")
+       (list @racket['line-spacing] "a number from 1: how many times the height that its letters need")
+       (list @racket['tab-stops] @elem{a list of @racket[(list _place _align _leader)]: a number above 0, counted from where text without an indent starts;
+                                       @racket['start], @racket['center], @racket['end] or @racket['decimal], what of the text is there;
+                                       @racket['dots], @racket['line] or @racket[#f], what the tab shows})
+       (list @elem{@racket['border-top], @racket['border-end], @racket['border-bottom], @racket['border-start]}
+             @elem{a width above 0, or @racket[(list _width _color)] with a string})
+       (list @racket['background] "a color as a string, or the name of one of a theme's as a symbol")
+       (list @racket['list-level] "an integer from 1, the outermost: it is an item of a list")
+       (list @racket['list-marker] @elem{@racket['bullet], which is meant without it; @racket['decimal], @racket['lower-letter], @racket['upper-letter],
+                                         @racket['lower-roman] or @racket['upper-roman]; or @racket['none], for one more paragraph of the item before it})
+       (list @racket['list-format] @elem{a string, such as @racket["(%2)"] or @racket["%1.%2"], where @tt{%2} is the number of the second level; for a bullet, what is
+                                         shown for it})
+       (list @racket['list-start] @elem{the item's number, an integer from 0; or @racket['continue]})
        (list @racket['page-break-before] @elem{@racket[#t]: it starts a new page})
        (list @racket['keep-with-next] @elem{@racket[#t]: it is on the page on which the next paragraph starts})
        (list @racket['keep-together] @elem{@racket[#t]: it is on one page}))]
 
 The numbers are in the unit the program shows them in. A program's own keys are kept beside these, and so is a value that is
 not listed. The last paragraph has no line break when the text does not end with one, and then has no attributes.
+
+@bold{Lists.} An item's number is not in the text: it follows from the items before it, and changes as they come and go. Items count by level. A paragraph
+that is no item ends all lists, and so does the end of a cell, so the next item is number 1 again. One with a @racket['list-start] of
+@racket['continue] goes on from the last item of its level instead, whatever was between. An item ends the counting of the levels inside it, and a
+bullet that of its own level too. A paragraph with the marker @racket['none] ends nothing and is not counted.
+
+Paragraphs next to each other that say the same of their borders, background and indents are in one box. @racket['page-break-before] and
+@racket['list-start] are of the paragraph's start: when it is divided its first part keeps them.
+
+@defproc[(text-list-marker [d rich-text?] [pos exact-nonnegative-integer?]) (or/c string? #f)]{What the paragraph that @racket[pos] is in shows before its
+text as an item of a list, such as @racket["2."] or @racket["(b)"]; @racket[#f] when it is none or shows nothing.}
+
+@examples[#:eval ev
+(require rally-text/rich-text)
+(define terms (rich-text (string->rope "Rooms\nHours\nFees\n")
+                         (for/fold ([p empty-property-set]) ([at (list 5 11 16)])
+                           (property-set-put (property-set-put p at (add1 at) 'list-level 1) at (add1 at) 'list-marker 'decimal))))
+(for/list ([at (list 0 6 12)]) (text-list-marker terms at))]
 
 @defthing[paragraph-keys (listof symbol?)]{The keys above.}
 @defproc[(paragraph-attribute? [key any/c] [value any/c]) boolean?]{Whether @racket[key] is one of them and @racket[value] is a

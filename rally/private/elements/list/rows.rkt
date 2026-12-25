@@ -2,8 +2,8 @@
 ;; The rows as the data is now, and the place that the list is scrolled to among them. The two are one matter: rows that change
 ;; move the place, and the place is found by the rows' heights.
 (require "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/item-source.rkt" "../../mechanisms/items.rkt"
-         (only-in "../../tree/signal.rkt" signal-observe-weakly! signal-drop) "../../base/row-scroll.rkt" "state.rkt" "kind.rkt")
-(provide list-view-rows n-rows sep? enabled-row? height-of rows-room kept-place place keep-scroll! key-at)
+         (only-in "../../tree/signal.rkt" signal-observe-weakly! signal-drop) "../../base/row-scroll.rkt" "../row-viewport.rkt" "state.rkt" "kind.rkt")
+(provide list-view-rows n-rows sep? enabled-row? height-of viewport-of place keep-scroll! key-at)
 
 ;; The rows as the source's data is now. Rows are kept for a source and a set of open rows; where the data
 ;; says how it changes (items.rkt), they are brought up to date by what changed, a tree's too (#137, #221), so that
@@ -171,17 +171,17 @@
       (lambda (i) (if (sep? el i) sep-h (rows-height i)))
       rows-height))
 
-;; The height there is for rows, h being the list's: a layout that is about to give it another says which.
-(define (rows-room el [h (rect-h (element-bounds el))]) (max (row-h el) (- h (header-h el))))
-;; The rows first: changes they have to tell move the place with them.
-(define (kept-place el)
-  (list-view-rows el)
+;; The view on the rows, below the headings. h is the list's height: a layout that is about to give it another says which.
+(define (viewport-of el [h (rect-h (element-bounds el))])
+  (define n (n-rows el))        ; first: changes that the rows have to tell move the place with them
   (define k (kept-of el))
-  (values (kept-top k) (kept-shift k)))
+  (define view (- h (header-h el)))
+  (row-viewport el n (height-of el) (max 0 view) (max (row-h el) view) (kept-top k) (kept-shift k)
+                (lambda (top shift) (keep-place! el top shift))
+                (lambda () (invalidate! el (shown-changed el)))
+                (content-height? el)))
 ;; -> top, shift: kept to what there is to scroll now
-(define (place el [h (rect-h (element-bounds el))])
-  (define-values (top shift) (kept-place el))
-  (if (content-height? el) (values top shift) (settle top shift (n-rows el) (height-of el) (rows-room el h))))
+(define (place el) (viewport-place (viewport-of el)))
 ;; After the rows changed: no further than there is to scroll.
 (define (keep-scroll! el)
   (unless (or (measured? el) (content-height? el)) (call-with-values (lambda () (place el)) (lambda (t s) (keep-place! el t s)))))

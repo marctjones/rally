@@ -198,7 +198,7 @@
   (check-equal? stale '())
   ;; the rows told to assistive technology are the ones that show, the first and the last in part
   (wheel! -100000) (wheel! 10)
-  (check-equal? (map second (fifth (accessibility-tree el))) '("0" "1" "2" "3" "4" "5")))
+  (check-equal? (map second (cdr (fifth (accessibility-tree el)))) '("0" "1" "2" "3" "4" "5")))
 
 (test-case "a menu is as wide as its titles beside a column for check marks and icons (#266)"
   (define (menu-of . checks)

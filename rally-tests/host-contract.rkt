@@ -14,12 +14,15 @@
 (define (check-host-contract b #:clipboard? [clipboard? #f] #:in-memory? [in-memory? #f] #:maximizes? [maximizes? #t])
   (define label (symbol->string (backend-name b)))
   ((backend-start! b))
-  ;; events until one satisfies wanted?, for at most two seconds; every one seen, oldest first
-  (define (pump-until wanted?)
-    (let loop ([seen '()] [left 100])
+  ;; events until one satisfies wanted?, or until the time is over; every one seen, oldest first
+  (define (pump-until wanted? #:seconds [seconds 30])
+    (define end (+ (current-inexact-monotonic-milliseconds) (* 1000 seconds)))
+    (let loop ([seen '()])
       (sync/timeout 0.02 ((backend-event-evt b)))
       (define es (append seen ((backend-pump! b))))
-      (if (or (ormap wanted? es) (zero? left)) es (loop es (sub1 left)))))
+      (if (or (ormap wanted? es) (>= (current-inexact-monotonic-milliseconds) end)) es (loop es))))
+  ;; what comes in two seconds, by the clock: a turn of AppKit's may take a tenth of one
+  (define (pump-all) (pump-until (lambda (e) #f) #:seconds 2))
   (define open (make-keyword-procedure
                 (lambda (names values . rest) ((backend-open-window b) (keyword-apply make-window-options names values rest)))))
   (define (close! w) ((backend-window-close! b) w))
@@ -32,7 +35,7 @@
     (check-true (positive? ((backend-window-scale b) h))))
 
   (test-case (string-append label ": each frame asked for is answered with one frame event")
-    (pump-until (lambda (e) #f))                          ; what opening the window queued
+    (pump-all)                                            ; what opening the window queued
     ((backend-window-request-frame! b) h)
     (check-equal? (length (filter frame? (pump-until frame?))) 1)
     (check-equal? (length (filter frame? ((backend-pump! b)))) 0 "and with no more")
@@ -69,7 +72,7 @@
                   "the work area is inside its display")))
 
   ;; ---- where windows are (rally #252). What a system does not say of a place is #f
-  (define (settled w) (pump-until (lambda (e) #f)) ((backend-window-placement b) w))
+  (define (settled w) (pump-all) ((backend-window-placement b) w))
   (define (near? a b) (or (not a) (not b) (<= (abs (- a b)) 1)))
   (define (same-place? p q)
     (and (near? (placement-x p) (placement-x q)) (near? (placement-y p) (placement-y q))
@@ -148,30 +151,30 @@
       ;; under a button at the bottom, then a longer one, and one beside it
       (define p ((popup-surfaces-open! surfaces) h (rect 10 (- ht 20) 60 20) 90 70 'below 'ltr '(0 0 0 0)))
       (show! p 90 70)
-      (pump-until (lambda (e) #f))
+      (pump-all)
       (check-at p 10 ht)
       ((popup-surfaces-place! surfaces) p (rect 10 (- ht 20) 60 20) 90 110 'below 'ltr '(0 0 0 0))
       (show! p 90 110)
       (define beside ((popup-surfaces-open! surfaces) h (rect 10 ht 90 20) 80 50 'right 'ltr '(0 0 0 0)))
       (show! beside 80 50)
-      (pump-until (lambda (e) #f))
+      (pump-all)
       (check-at p 10 ht)
       (check-at beside 100 ht)
       (define pointed ((popup-surfaces-open! surfaces) h (rect 30 (- ht 5) 0 0) 40 30 'pointer 'ltr '(0 0 0 0)))
       (show! pointed 40 30)
-      (pump-until (lambda (e) #f))
+      (pump-all)
       (check-at pointed 30 (- ht 5))
       ;; margins move nothing (#330)
       ((popup-surfaces-place! surfaces) p (rect 10 (- ht 20) 60 20) 90 110 'below 'ltr '(12 8 12 20))
       (show! p 114 138)
-      (pump-until (lambda (e) #f))
+      (pump-all)
       (check-at p 10 ht)
       (for ([x (in-list (list beside p p))]) ((popup-surfaces-close! surfaces) x)))   ; and pointed goes with its window
     (test-case (string-append label ": a window closes its popups")
       (define w (open "With a popup" 120 80))
       (define p ((popup-surfaces-open! (backend-popups b)) w (rect 10 60 60 20) 90 70 'below 'ltr '(0 0 0 0)))
       (close! w)
-      (pump-until (lambda (e) #f))
+      (pump-all)
       ((popup-surfaces-close! (backend-popups b)) p)
       (check-false (for/or ([e (in-list ((backend-pump! b)))]) (host-popups-dismissed? e)))))
 
@@ -204,5 +207,5 @@
     ((backend-window-request-frame! b) h)
     ((backend-window-close! b) h)
     ((backend-window-close! b) h)
-    (pump-until (lambda (e) #f))
+    (pump-all)
     (check-equal? ((backend-pump! b)) '())))

@@ -4,10 +4,17 @@
 ;; technology is given (accessibility-bridge.rkt's window-node) and runs the actions that tree offers, so a client can
 ;; see and do what a screen reader's user can, and nothing else.
 ;;
-;;   (open-door windows #:name #:act? #:directory) -> a door
+;;   (open-door windows #:name #:act? #:directory #:ask) -> a door
 ;;       windows: the windows it shows, a list, or a thunk that gives the list now (it runs on the interface thread).
 ;;       #:name: what the program is called in the door's file. #:act? #f: a client reads and can do nothing.
 ;;       #:directory: where the door's file goes, (door-directory) unless given
+;;       #:ask: (name answer), called on the interface thread when a client comes that has not been here since the door opened, to
+;;       ask the person. name: what the client calls itself, cleaned for showing. (answer 'act), (answer 'read) or (answer 'refuse)
+;;       lets it in or not, once, from any thread; the client waits for it. The answer holds for that name until the door closes. After
+;;       `most-refusals` refusals the door asks no more, and refuses. With #f any client with the token comes in
+;;   (door-clients d)   a signal: the names of the clients that are in now, each once, sorted
+;;   (door-read-only el)   el, which a client then may read, with all that is in it, and do nothing in
+;;   (open-door/table table windows ...)   for door-development.rkt: a door with other operations
 ;;   (door-close! d)   (door? v)   (door-file d)   (door-port d)   door-version
 ;;
 ;; There is no door until a program opens one: requiring this module listens to nothing, and nothing in the
@@ -26,7 +33,7 @@
 ;; the application's own value); the clipboard; pixels; anything of a window the program did not name.
 ;;
 ;; The format (door-version 1). Lines of JSON, a request and then its reply; "id" is given back as it came.
-;;   {"op":"hello","version":1,"token":T}        -> {"ok":true,"version":1,"application":NAME,"can":["read","act"],"operations":[S]}
+;;   {"op":"hello","version":1,"token":T[,"client":S]}   -> {"ok":true,"version":1,"application":NAME,"can":["read","act"],"operations":[S]}
 ;;   {"op":"windows"}                            -> {"ok":true,"windows":[{"window":N,"title":S,"active":B,"width":W,"height":H}]}
 ;;   {"op":"tree","window":N[,"node":ID]}        -> {"ok":true,"version":1,"window":N,"focus":ID or null,"root":NODE}
 ;;       NODE: {"id":ID,"role":S,"control":S or null,"name":S or null,"value":S, a number or null,"states":[S],"actions":[S],
@@ -38,6 +45,7 @@
 ;;       {"event":"closed","window":N}
 ;;   a failure: {"ok":false,"error":{"code":S,"message":S}}, code one of refused, version, bad-request, unknown-op,
 ;;       no-such-window, no-such-node, no-such-action, not-allowed, failed
+;;   "client" is what the client calls itself: what a person is asked about. It proves nothing; any program can say any name.
 ;; A node's id stays the same for as long as the node is there. An event has no "id" and no "ok"; a client that asked for none
 ;; gets none, so one written before there were any reads what it always did.
 ;;
@@ -46,15 +54,21 @@
 ;; one reply in the making. The other alone writes: replies, and events, of which at most one of a kind waits for each window. So
 ;; nothing here grows with a client that does not read, and the interface thread, where events arise, writes nothing. A client that
 ;; takes nothing of its reply for `stalled-seconds` is let go.
-(require racket/contract/base racket/tcp json (only-in racket/os getpid)
+(require racket/contract/base racket/list racket/string racket/tcp json (only-in racket/os getpid)
          "../base/door-wire.rkt" "door-operations.rkt"
          (only-in "window.rkt" window?)
+         (only-in "../tree/element.rkt" element?) (only-in "../tree/signal.rkt" signal signal? signal-post!)
+         (only-in "../tree/invoker.rkt" invoke-callback) (only-in "window.rkt" call-soon)
          (only-in "../tree/owner.rkt" check-program))
 (define windows/c (or/c (listof window?) (-> (listof window?))))
+(define ask/c (or/c #f (-> string? (-> (or/c 'act 'read 'refuse) any) any)))
 (provide
  door-version stalled-seconds
  (contract-out
-  [open-door (->* (windows/c) (#:name string? #:act? boolean? #:directory path-string?) door?)]
+  [open-door (->* (windows/c) (#:name string? #:act? boolean? #:directory path-string? #:ask ask/c) door?)]
+  [open-door/table (->* (hash? windows/c) (#:name string? #:act? boolean? #:directory path-string? #:ask ask/c) door?)]
+  [door-clients (-> door? signal?)]
+  [door-read-only (-> element? element?)]
   [door? (-> any/c boolean?)]
   [door-close! (-> door? void?)]
   [door-file (-> door? path?)]
@@ -62,10 +76,12 @@
 
 (define hello-seconds 5)
 (define most-connections 16)
+(define most-refusals 3)
 (define stalled-seconds (make-parameter 30))    ; as it is when a connection comes in; for tests
 
-;; visitors: the clients that are in, as keys. The token is never printed.
-(struct door (name file port token served custodian visitors [flush #:mutable] [closed? #:mutable])
+;; visitors: the clients that are in -> their names. The token is never printed.
+;; clients: the signal of their names. asker: #f, or who asks the person.
+(struct door (name file port token served table custodian visitors clients asker [flush #:mutable] [closed? #:mutable])
   #:property prop:custom-write
   (lambda (d out mode)
     (fprintf out "#<door: ~a on port ~a~a>" (door-name d) (door-port d) (if (door-closed? d) ", closed" ""))))
@@ -80,7 +96,11 @@
 
 (define doors-opened 0)
 
-(define (open-door windows #:name [name "rally"] #:act? [act? #t] #:directory [directory (door-directory)])
+(define (door-read-only el) (read-only-to-doors! el) el)
+
+(define (open-door windows #:name [name "rally"] #:act? [act? #t] #:directory [directory (door-directory)] #:ask [ask #f])
+  (open-door/table door-operations windows #:name name #:act? act? #:directory directory #:ask ask))
+(define (open-door/table table windows #:name [name "rally"] #:act? [act? #t] #:directory [directory (door-directory)] #:ask [ask #f])
   (check-program 'open-door)
   (define cust (make-custodian))
   (define listener (parameterize ([current-custodian cust]) (tcp-listen 0 8 #f "127.0.0.1")))
@@ -90,8 +110,8 @@
   (define file
     (path->complete-path
      (build-path directory (format "~a-~a-~a.json" (file-name-of name) (getpid) doors-opened))))
-  (define d (door name file port token (make-served (if (procedure? windows) windows (lambda () windows)) act?) cust
-                  (make-hasheq) #f #f))
+  (define d (door name file port token (make-served (if (procedure? windows) windows (lambda () windows)) act?) table cust
+                  (make-hasheq) (signal '()) (and ask (asker ask (make-hash) (make-semaphore 1) (box 0))) #f #f))
   (with-handlers ([exn:fail? (lambda (e) (custodian-shutdown-all cust) (raise e))])
     (write-door-file! file (hasheq 'rally-door door-version 'name name 'pid (getpid) 'port port 'token token)))
   ;; the file goes when the program exits, however it was left
@@ -116,8 +136,49 @@
     (custodian-shutdown-all (door-custodian d))
     ;; its threads ended with the custodian, so they do not say it
     (for ([v (in-list (hash-keys (door-visitors d)))]) (visitor-leave! v))
-    (hash-clear! (door-visitors d)))
+    (hash-clear! (door-visitors d))
+    (tell-clients! d))
   (void))
+
+(define (tell-clients! d)
+  (signal-post! (door-clients d) (sort (remove-duplicates (hash-values (door-visitors d))) string<?)))
+
+;; ---- asking the person ----------------------------------------------------------------------------
+
+;; answers: a client's name -> what the person said. turn: one question at a time. refused: how many times it was no.
+(struct asker (proc answers turn refused))
+
+;; -> 'act, 'read or 'refuse. On the client's thread, which waits
+(define (may-come-in a name)
+  (define (known) (hash-ref (asker-answers a) name #f))
+  (or (known)
+      (call-with-semaphore (asker-turn a)
+        (lambda ()
+          (cond
+            [(known)]
+            [(>= (unbox (asker-refused a)) most-refusals) 'refuse]
+            [else
+             (define said (make-channel))
+             ;; the first answer counts; one that nobody waits for any more is let go with the door
+             (define answered (make-semaphore 1))
+             (define (answer v) (when (semaphore-try-wait? answered) (thread (lambda () (channel-put said v)))) (void))
+             (call-soon (lambda () (invoke-callback #:name 'ask #:default #f
+                                                    (lambda () (with-handlers ([void (lambda (e) (answer 'refuse) (raise e))]) ((asker-proc a) name answer))))))
+             (define v (channel-get said))
+             (hash-set! (asker-answers a) name v)
+             (when (eq? v 'refuse) (set-box! (asker-refused a) (add1 (unbox (asker-refused a)))))
+             v])))))
+
+;; What a client says it is called, for a question to the person: on one line, short, and nothing that turns the writing round or cannot be seen
+(define (client-name v)
+  (define s (if (string? v) v ""))
+  (define plain (list->string (for/list ([c (in-string s 0 (min 400 (string-length s)))]
+                                         #:unless (and (not (char-whitespace? c)) (memq (char-general-category c) '(cc cf cs co cn))))
+                                (if (char-whitespace? c) #\space c))))
+  (define trimmed (string-normalize-spaces plain))
+  (cond [(string=? trimmed "") "a program that gives no name"]
+        [(> (string-length trimmed) 60) (string-append (substring trimmed 0 59) "\u2026")]
+        [else trimmed]))
 
 ;; ---- connections ----------------------------------------------------------------------------------
 
@@ -144,7 +205,7 @@
   (thread (lambda () (sleep hello-seconds) (unless (unbox greeted?) (custodian-shutdown-all cust))))
   (define mouth (make-mouth out))
   (define (say h) (unless (mouth-say mouth h) (custodian-shutdown-all cust)))
-  (define v (visit (door-served d) (lambda (key event) (mouth-note mouth key event))))
+  (define v #f)
   ;; the other side went, or was closed for saying nothing: the connection ends. A line that cannot be read is
   ;; answered, where there is still someone to answer, and ends it too
   (with-handlers ([exn:fail? (lambda (e)
@@ -153,32 +214,43 @@
                                    (say (failure (json-null) "bad-request" (exn-message e))))))])
     (define hello (read-message in))
     (unless (eof-object? hello)
-      (define reply (greet d hello))
-      (when (hash-ref reply 'ok)
-        (set-box! greeted? #t)
-        (hash-set! (door-visitors d) v #t))
+      (define-values (reply may)
+        (greet d hello (lambda () (set-box! greeted? #t))))      ; the person may take longer than hello-seconds
+      (when may
+        (set! v (visit (door-served d) (lambda (key event) (mouth-note mouth key event)) (eq? may 'act)))
+        (hash-set! (door-visitors d) v (client-name (hash-ref hello 'client #f)))
+        (tell-clients! d))
       (say reply)
       (when (hash-ref reply 'ok)
         (let loop ()
           (define m (read-message in))
           (unless (eof-object? m)
-            (say (answer v m))
+            (say (answer v m (door-table d)))
             (loop))))))
-  (when (hash-ref (door-visitors d) v #f)
+  (when (and v (hash-ref (door-visitors d) v #f))
     (hash-remove! (door-visitors d) v)
+    (tell-clients! d)
     (visitor-leave! v)))
 
-(define (greet d m)
+;; -> the reply, and 'act or 'read for a client that is let in. known!: called once it has shown the token
+(define (greet d m known!)
   (define id (hash-ref m 'id (json-null)))
   (define token (hash-ref m 'token #f))
-  (define can (allowed-operations (door-served d)))
   (cond
     [(not (and (equal? (hash-ref m 'op #f) "hello") (string? token) (same-token? token (door-token d))))
-     (failure id "refused" "the first line is a hello with this door's token")]
+     (values (failure id "refused" "the first line is a hello with this door's token") #f)]
     [(not (eqv? (hash-ref m 'version #f) door-version))
-     (hash-set (failure id "version" (format "this door speaks version ~a" door-version)) 'versions (list door-version))]
-    [else (hasheq 'id id 'ok #t 'version door-version 'application (door-name d)
-                  'can (if (member "act" can) '("read" "act") '("read")) 'operations can)]))
+     (values (hash-set (failure id "version" (format "this door speaks version ~a" door-version)) 'versions (list door-version)) #f)]
+    [else
+     (known!)
+     (define may (if (door-asker d) (may-come-in (door-asker d) (client-name (hash-ref m 'client #f))) 'act))
+     (cond
+       [(eq? may 'refuse) (values (failure id "refused" "the person at the program did not let this client in") #f)]
+       [else
+        (define can (allowed-operations (visit (door-served d) void (eq? may 'act)) (door-table d)))
+        (values (hasheq 'id id 'ok #t 'version door-version 'application (door-name d)
+                        'can (if (member "act" can) '("read" "act") '("read")) 'operations can)
+                may)])]))
 
 ;; ---- what is written to a client ------------------------------------------------------------------
 

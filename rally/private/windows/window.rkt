@@ -114,7 +114,7 @@
 ;;       thread, which waits
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base (for-syntax racket/base) "../mechanisms/menu-bar.rkt" (only-in "../tree/action.rkt" action?) (only-in "../tree/element-author.rkt" element?)
-         "../tree/signal.rkt" (only-in "../tree/clipboard.rkt" request-clipboard set-clipboard! clip as-text) (only-in "../base/interface-thread.rkt" check-interface-thread)
+         "../tree/signal.rkt" (only-in "../tree/clipboard.rkt" request-clipboard set-clipboard! clip as-text) (only-in "../base/late.rkt" load-late) (only-in "../base/interface-thread.rkt" check-interface-thread)
          (only-in "../tree/service.rkt" set-host-service-source! host-service)
          (only-in "../tree/backdrop.rkt" backdrop-service? backdrop-service-names backdrop-service-show!)
          (only-in "../drawing/theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../drawing/system-look.rkt" system-look?) (only-in "../runtime/root.rkt" root? root-set-backdrops! root-set-menus! root-focus! element-root-of root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "../host/native/driver.rkt" "../host/native/test-answers.rkt"
@@ -251,29 +251,47 @@
 
 (define the-backend #f)
 (define the-control #f)
+;; #f, or who is starting the host and a semaphore for when it is done. Two threads can come first at once: a program's own, and one that
+;; serves a door or a prompt (rally #441). The one that lost waits, but not for a thread that was killed.
+(define starting (box #f))
 (define (backend)
-  (unless the-backend
-    (define loop (or (current-host-loop) (if (eq? host 'headless) 'stepped 'own)))
-    (set! the-backend
-          (case host
-            [(gtk)
-             ;; racket/gui loads GTK 3, and one process cannot have both: ask before GTK 4 is loaded
-             (refuse-racket/gui "GTK")
-             (dynamic-require gtk-backend-module 'gtk-backend)]
-            [(win32)
-             ;; one window procedure per process: racket/gui's windows and Rally's would contend
-             ;; for the same message loop
-             (refuse-racket/gui "Win32")
-             (dynamic-require win32-backend-module 'win32-backend)]
-            [(cocoa)
-             ;; AppKit has one application per process, and racket/gui's would already be it
-             (refuse-racket/gui "Cocoa")
-             (dynamic-require cocoa-backend-module 'cocoa-backend)]
-            [else (let-values ([(b control) ((dynamic-require test-backend-module 'new-test-backend))])
-                    (set! the-control control)
-                    b)]))
-    (when (eq? loop 'own) (native-host-own-loop! the-backend)))
-  the-backend)
+  (or the-backend
+      (let ([now (unbox starting)] [me (current-thread)])
+        (cond
+          [(and now (eq? (car now) me)) (start-backend!)]      ; what it loads asks for it
+          [(and now (not (thread-dead? (car now))))
+           (sync (thread-dead-evt (car now)) (semaphore-peek-evt (cdr now)))
+           (backend)]
+          [else
+           (define mine (cons me (make-semaphore 0)))
+           (when (box-cas! starting now mine)
+             (dynamic-wind void
+                           (lambda () (unless the-backend (start-backend!)))
+                           (lambda () (set-box! starting #f) (semaphore-post (cdr mine)))))
+           (backend)]))))
+(define (start-backend!)
+  (define loop (or (current-host-loop) (if (eq? host 'headless) 'stepped 'own)))
+  (define made
+    (case host
+      [(gtk)
+       ;; racket/gui loads GTK 3, and one process cannot have both: ask before GTK 4 is loaded
+       (refuse-racket/gui "GTK")
+       (load-late gtk-backend-module 'gtk-backend)]
+      [(win32)
+       ;; one window procedure per process: racket/gui's windows and Rally's would contend
+       ;; for the same message loop
+       (refuse-racket/gui "Win32")
+       (load-late win32-backend-module 'win32-backend)]
+      [(cocoa)
+       ;; AppKit has one application per process, and racket/gui's would already be it
+       (refuse-racket/gui "Cocoa")
+       (load-late cocoa-backend-module 'cocoa-backend)]
+      [else (let-values ([(b control) ((load-late test-backend-module 'new-test-backend))])
+              (set! the-control control)
+              b)]))
+  (when (eq? loop 'own) (native-host-own-loop! made))
+  (set! the-backend made)
+  made)
 
 ;; What a service's module asks (service.rkt): the host's services, and a procedure made into an event of the program's.
 ;; Asking starts no host and chooses none, unless told to.
@@ -306,8 +324,8 @@
 (define (set-app-name! s)
   (check-program 'set-app-name!)
   (case host
-    [(cocoa) ((dynamic-require cocoa-app-module 'set-app-name!) s)]
-    [(gtk) ((dynamic-require gtk-backend-module 'gtk-set-app-name!) s)])
+    [(cocoa) ((load-late cocoa-app-module 'set-app-name!) s)]
+    [(gtk) ((load-late gtk-backend-module 'gtk-set-app-name!) s)])
   (void))
 
 ;; The headless host's control (test-backend.rkt): post host events, read its windows' presents.

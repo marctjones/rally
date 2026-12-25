@@ -7,8 +7,9 @@
 ;;   (door-directory)                   the folder of the files of this person's doors
 ;;   (door-addresses #:directory dir)   the doors this person's programs have open, by their files: door-address-name,
 ;;                                      -pid, -port and -file. A program that was killed may have left its file
-;;   (door-connect [to] #:directory dir)   to: an address, the name a program gave its door, or #f for the only one
-;;                                      there is. Raises exn:fail:door (code no-door, or what the door answered)
+;;   (door-connect [to] #:directory dir #:as name)   to: an address, the name a program gave its door, or #f for the only one
+;;                                      there is. #:as: what this client calls itself, for a program that asks the person whether to
+;;                                      let it in; the call then waits for the answer. Raises exn:fail:door (code no-door, or what the door answered)
 ;;   (door-disconnect! c)
 ;;   (door-windows c)                   a hash for each window: 'window (its number) 'title 'active 'width 'height
 ;;   (door-tree c window)               the window's root node, a hash: 'id 'role 'name 'value 'states 'actions 'bounds
@@ -43,7 +44,7 @@
   [door-address-file (-> door-address? path?)]
   [door-directory (-> path?)]
   [door-addresses (->* () (#:directory path-string?) (listof door-address?))]
-  [door-connect (->* () ((or/c #f string? door-address?) #:directory path-string?) door-connection?)]
+  [door-connect (->* () ((or/c #f string? door-address?) #:directory path-string? #:as (or/c #f string?)) door-connection?)]
   [door-connection? (-> any/c boolean?)]
   [door-disconnect! (-> door-connection? void?)]
   [door-request (->* (door-connection? string?) ((and/c hash? immutable?)) hash?)]
@@ -86,7 +87,7 @@
     (close-input-port in) (close-output-port out)
     #t))
 
-(define (door-connect [to #f] #:directory [directory (door-directory)])
+(define (door-connect [to #f] #:directory [directory (door-directory)] #:as [name #f])
   (define address
     (cond
       [(door-address? to) to]
@@ -109,7 +110,8 @@
       (tcp-connect "127.0.0.1" (door-address-port address))))
   (define c (door-connection in out 1 '()))
   (with-handlers ([exn:fail? (lambda (e) (door-disconnect! c) (raise e))])
-    (door-request c "hello" (hasheq 'version door-version 'token (door-address-token address))))
+    (let ([hello (hasheq 'version door-version 'token (door-address-token address))])
+      (door-request c "hello" (if name (hash-set hello 'client name) hello))))
   c)
 
 (define (door-disconnect! c)

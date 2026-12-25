@@ -31,7 +31,7 @@
    reported         ; the range that #:on-scroll was last told
    lane             ; (row . column) that the move into a merged cell was to
    ;; the editor
-   composition      ; (vector text start length), what an input method is composing
+   composition      ; a preedit, what an input method is composing
    edit-scroll      ; how far its text is scrolled
    affinity         ; 'before or 'after: the side of a line's turn that the caret is on
    selection-drawn? ; whether its selection was drawn, which a press can then drag

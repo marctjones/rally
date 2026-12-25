@@ -66,11 +66,10 @@
      (moving el part (kept-look el part t s th make) reader)]
     [else
      (define (make)
-       (for/hasheq ([n (in-list look-names)])
-         (values n (resolve-font t n (theme-value t (property el n))))))
-     (define look (kept-look el #f t #f #f make))
-     (define spec (hash-ref (element-style-map el) 'transition #f))   ; the style's to say: no property of an element
-     (define shown (if spec (moving el #f (hash-set look 'transition spec) reader) look))
+       (define look (for/hasheq ([n (in-list look-names)]) (values n (resolve-font t n (theme-value t (property el n))))))
+       (define spec (hash-ref (element-style-map el) 'transition #f))   ; the style's to say: no property of an element
+       (if spec (hash-set look 'transition spec) look))
+     (define shown (moving el #f (kept-look el #f t #f #f make) reader))
      ;; the root lays glass in place of the background (root.rkt)
      (if (element-datum el 'glass #f) (hash-set shown 'background #f) shown)]))
 (define (moving el part look reader)

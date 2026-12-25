@@ -123,10 +123,17 @@
 (define held? #f)         ; whether the loop holds breaks back
 (define (innermost-call) innermost)
 
+;; Runs thunk with breaks heard, and not in tail position: a program that rally/live compiled puts marks on its calls, and one on the frame that
+;; has parameterize-break's own takes that away for a moment. A loop that does nothing else is stopped by Racket at just that
+;; moment, time after time, and then never hears the break (Racket 9.3).
+(define (hearing-breaks thunk) (parameterize-break #t (call-with-values thunk results)))
+(define results values)
+(set! results values)      ; so that the compiler does not see through it, and make the call above a tail call
+
 (define (in-call c owner thunk)
   (dynamic-wind
    (lambda () (set! innermost c))
-   (lambda () (if (and (call-breaks? c) (not (break-enabled))) (parameterize-break #t (run-as owner thunk)) (run-as owner thunk)))
+   (lambda () (if (and (call-breaks? c) (not (break-enabled))) (hearing-breaks (lambda () (run-as owner thunk))) (run-as owner thunk)))
    (lambda ()
      (define outer (call-outer c))
      (set! innermost outer)
@@ -166,7 +173,7 @@
   (let ([work (lambda () body ...)])
     (if (and (innermost-call) (break-enabled)) (parameterize-break #f (work)) (work))))
 (define (interruptible thunk)
-  (if (and innermost (call-breaks? innermost) (not (break-enabled))) (parameterize-break #t (thunk)) (thunk)))
+  (if (and innermost (call-breaks? innermost) (not (break-enabled))) (hearing-breaks thunk) (thunk)))
 
 (module+ test
   (require rackunit racket/logging)

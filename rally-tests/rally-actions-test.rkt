@@ -320,7 +320,7 @@
   (define hl (make-headless gv #:width 300 #:height 100 #:theme light-theme))
   (define r (headless-root hl))
   (root-focus! r gv) (headless-frame! hl)
-  (check-equal? (root-edits r) (hasheq 'select-all #t))
+  (check-equal? (root-edits r) (hasheq 'select-all #t 'copy #f))
   (headless-key! hl 'enter)
   (check-equal? (hash-ref (root-edits r) 'paste) #t)
   (check-equal? (hash-ref (root-edits r) 'copy) #f))

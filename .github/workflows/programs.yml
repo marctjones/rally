@@ -1,0 +1,89 @@
+# The tools for a model over an application's door, as a program for people who have no Racket (rally #441): made by
+# rally-tools/door-mcp-program.rkt and tried on each system it is for, then attached to a release.
+#
+# Starts only by hand or from a tag, never on a push to a branch:
+#   tag try-rally-programs-N     make and try only; the archives are the run's artifacts
+#   tag rally-programs-VERSION   the same, and attach them to the release of that name, making it if need be
+name: programs
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['rally-programs-*', 'try-rally-programs-*']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  make:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # the older Ubuntu, for its older glibc
+          - { platform: x86_64-linux, os: ubuntu-22.04, arch: x64 }
+          - { platform: aarch64-linux, os: ubuntu-22.04-arm, arch: arm64 }
+          - { platform: win32-x86_64, os: windows-latest, arch: x64 }
+          - { platform: win32-arm64, os: windows-11-arm, arch: arm64 }
+          - { platform: aarch64-macosx, os: macos-latest, arch: arm64 }
+          - { platform: x86_64-macosx, os: macos-15-intel, arch: x64 }
+    name: make (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          architecture: ${{ matrix.arch }}
+          variant: CS
+          distribution: full
+      - name: Make it
+        run: racket rally-tools/door-mcp-program.rkt --dest programs
+      # Its host's first message, with no Racket to find; an application's window needs Rally's libraries, and is in rally-tests
+      - name: Try it
+        run: |
+          program=$(ls programs/rally-door-mcp-*/bin/rally-door-mcp programs/rally-door-mcp-*/rally-door-mcp.exe 2>/dev/null | head -1)
+          echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | env PATH=/usr/bin:/bin "$program" | tee answer.txt
+          grep -q '"windows"' answer.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: program-${{ matrix.platform }}
+          path: |
+            programs/*.tgz
+            programs/*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: make
+    if: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'rally-programs-') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: program-*
+          path: programs
+          merge-multiple: true
+      # A published file is never replaced
+      - name: Attach what the release does not have
+        run: |
+          gh release view "$RELEASE" >/dev/null 2>&1 ||
+            gh release create "$RELEASE" --verify-tag --prerelease \
+              --title "Rally's tools for a model, ${RELEASE#rally-programs-}" \
+              --notes "rally-door-mcp for each system: it lets an AI assistant that speaks the Model Context Protocol read and use the windows of an application made with Rally, as far as the person at it allows. No Racket is needed. The programs are not signed."
+          have=$(gh release view "$RELEASE" --json assets -q '.assets[].name')
+          for file in programs/*; do
+            grep -qxF "$(basename "$file")" <<< "$have" || gh release upload "$RELEASE" "$file"
+          done

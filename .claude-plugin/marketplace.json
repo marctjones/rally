@@ -1,0 +1,12 @@
+{
+  "name": "rally",
+  "owner": { "name": "Rally" },
+  "description": "For people who write programs with Rally, a widget toolkit for Racket",
+  "plugins": [
+    {
+      "name": "rally",
+      "source": "./rally-tools/claude-plugin",
+      "description": "Start a Rally program, read and use its windows, see them, and find the code of what they show"
+    }
+  ]
+}

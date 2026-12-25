@@ -1,0 +1,15 @@
+{
+  "name": "rally",
+  "description": "Start a Rally program, read and use its windows, see them, and find the code of what they show",
+  "author": { "name": "Rally" },
+  "repository": "https://github.com/marctjones/rally",
+  "license": "MIT",
+  "userConfig": {
+    "app": {
+      "type": "string",
+      "title": "The program",
+      "description": "The Racket file that you run to start your program, from the project's folder",
+      "default": "main.rkt"
+    }
+  }
+}

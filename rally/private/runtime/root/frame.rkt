@@ -116,8 +116,13 @@
     (settle! r)
     (when (and (< n 3) (or (pair? (root-style-dirty r)) (root-layout? r) (pair? (root-boundaries r))))
       (pass (add1 n))))
-  (place-overlays! r)
-  (settle! r)            ; what the overlays' layout left
+  ;; the overlays' layout can insert elements too, and leave things to settle
+  (let pass ([n 0])
+    (place-overlays! r)
+    (settle! r)
+    (when (and (< n 3) (pair? (root-style-dirty r)))
+      (restyle! r)
+      (pass (add1 n))))
   (let-go-of-gone! r)
   (settle-ghosts! r)
   (settle-effects! r)

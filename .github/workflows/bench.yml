@@ -1,5 +1,5 @@
 # How long a typed key takes in a real window (#406): rally-tools/editor-bench.rkt on X11, Wayland and Windows. Starts only from a tag of its
-# own, never on a push to a branch, and the try tags of test.yml and windows.yml do not start it:
+# own, never on a push to a branch, and the try tags of test.yml do not start it:
 #   bench-linux-N, bench-windows-N   that system
 #   bench-all-N                      both
 #
@@ -27,7 +27,7 @@ jobs:
       RALLY_HOST: gtk
     steps:
       - uses: actions/checkout@v7
-      - uses: Bogdanp/setup-racket@v1.15
+      - uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
         with:
           version: '9.3'
           variant: CS
@@ -76,17 +76,13 @@ jobs:
     if: ${{ !startsWith(github.ref_name, 'bench-linux-') }}
     runs-on: windows-latest
     timeout-minutes: 60
-    # the same group as windows.yml's: one Windows run at a time
-    concurrency:
-      group: windows
-      cancel-in-progress: false
     env:
       RALLY_HOST: win32
       RALLY_NO_ACTIVATE: '1'
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
-      - uses: Bogdanp/setup-racket@v1.15
+      - uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
         with:
           version: '9.3'
           variant: CS

@@ -1,0 +1,86 @@
+#lang scribble/manual
+@(require (for-label racket/base racket/contract/base rally rally/door rally/element rally-kit/main rally-kit/door-control rally-kit/scripting))
+
+@title{Other programs, and scripts}
+
+Two things for the people who use an application and want more of it than its windows give: to let another program, such as an AI
+assistant, use it; and to write commands that are run together. Each is a module of its own, which @racketmodname[rally-kit/main] does not have, so an
+application has them only when it asks for them. Both are off until the person turns them on, and says yes to an alert that says what it means.
+
+@section{Letting other programs in: @racketidfont{rally-kit/door-control}}
+@defmodule[rally-kit/door-control]
+
+The person's side of a door (@racketmodname[rally/door]). Put the switch in the settings and the sign at the top of each window:
+
+@racketblock[
+(define outside (make-door-control "Notes" (lambda () (list window))))
+(define window
+  (open-window (column (door-sign outside) (notes-page) (door-switch outside))))]
+
+@defproc[(make-door-control [name string?] [windows (-> (listof window?))]
+                            [#:directory directory (or/c #f path-string?) #f]) door-control?]{A door that is closed, for the program
+@racket[name] and the windows that @racket[windows] gives at the time. Whether it was open is not kept from one start of the application to the next.
+
+When it is open, the person is asked about each program that comes, by the name that it gives itself, which nobody checks: it may do what the person can, or
+only read, or is refused. The answer holds until the door is closed. After three refusals nobody is asked any more.}
+@defproc[(door-control? [v any/c]) boolean?]{Whether @racket[v] is one.}
+@defproc[(door-switch [control door-control?]) element?]{The switch: @italic{Let other programs use Notes}. Turned on, it asks first.}
+@defproc[(door-sign [control door-control?]) element?]{A bar that shows while the door is open. It says which programs are in, and has a button that lets go of them all and closes the door.
+A program that is in can read the switch and the sign and cannot use them.}
+@deftogether[(@defproc[(door-control-open? [control door-control?]) signal?]
+              @defproc[(door-control-clients [control door-control?]) signal?])]{Signals: whether the door is open, and the names of the programs that are in.}
+@defproc[(door-control-close! [control door-control?]) void?]{Closes the door and lets go of all who are in.}
+
+What a program that was let in can do is all that the person can do in the windows. Leave out of @racket[windows] what no other program should see, and put
+@racket[door-read-only] around what only the person may use.
+
+@section{A scripting prompt: @racketidfont{rally-kit/scripting}}
+@defmodule[rally-kit/scripting]
+
+A console in which a person calls commands of the application, and combines them in a small language that looks like Racket:
+
+@racketblock[
+(define allowed? (setting 'scripting? #f #:contract boolean?))
+(define scripting
+  (make-scripting "Notes"
+                  (list (script-command 'new-note new-note! #:arguments '("title") #:help "Makes a note")
+                        (script-command 'notes note-titles #:help "The titles of all notes"))
+                  (lambda () (list window))
+                  #:on? (signal-peek allowed?)
+                  #:on-change (lambda (on?) (signal-set! allowed? on?))))
+(scripting-panel scripting)]
+
+@verbatim|{> (for ([day '("Monday" "Tuesday")]) (new-note (text "Shopping, " day)))
+> (length (notes))
+2}|
+
+The language is not Racket, and a script is not evaluated by Racket. It has numbers, texts, lists, procedures and loops, and the commands that you list; @tt{(help)} shows them all. It has no files, no
+network, no other programs and no modules. What a command gives that is not a number, a text, true or false, a symbol or a list of these is a @italic{thing}: a script can name it and give it to another command, and not look into it.
+So @bold{what a script can do is what your commands do}. A command that writes to any file it is given, starts a program or evaluates text hands all of that to whoever gets the person to paste a script.
+
+@defproc[(script-command [name symbol?] [proc procedure?] [#:arguments arguments (listof string?) '()] [#:help help string? ""]) script-command?]{A
+command that scripts call by @racket[name], which is no word of the language, such as @tt{if}. @racket[proc] runs on the interface thread, as an action does, one call at a time. Check what it is given: it can be anything that a person can write.
+@racket[arguments] and @racket[help] are what @tt{(help)} shows.}
+@defproc[(script-command? [v any/c]) boolean?]{Whether @racket[v] is one.}
+
+@defproc[(make-scripting [name string?] [commands (listof script-command?)] [windows (-> (listof window?))]
+                         [#:on? on? boolean? #f] [#:on-change on-change (-> boolean? any) void]
+                         [#:history history (listof string?) '()]
+                         [#:memory memory exact-positive-integer? (* 256 1024 1024)]) scripting?]{A scripting prompt for the
+application @racket[name], whose alerts stand over one of @racket[windows]. @racket[on?] is whether the person turned it on before, and @racket[on-change] is called when they turn it on or off, so that the application can keep that.
+@racket[history] is what was entered before, as for @racket[make-transcript].
+
+A script runs on a thread of its own, so the windows stay in use. It ends when the person stops it, when it takes more than @racket[memory] bytes, and when it prints more than 200,000 characters. Text of
+more than one line that was pasted runs only after an alert asked about it.}
+@defproc[(scripting? [v any/c]) boolean?]{Whether @racket[v] is one.}
+@defproc[(scripting-switch [scripting scripting?]) element?]{The switch, for the settings: @italic{Scripting in Notes}.}
+@defproc[(scripting-panel [scripting scripting?]) element?]{The console, with a button that stops a script while one runs. While scripting is off, the switch.
+A program that came in by a door can read it and type nothing there.}
+@deftogether[(@defproc[(scripting-on? [scripting scripting?]) signal?]
+              @defproc[(scripting-running? [scripting scripting?]) signal?])]{Signals: whether it is turned on, and whether a script is at work.}
+@defproc[(scripting-transcript [scripting scripting?]) transcript?]{What the console shows, as for @racket[console].}
+@defproc[(scripting-run! [scripting scripting?] [text string?]) boolean?]{Runs @racket[text] as if the person had entered it, for a menu of the person's own scripts, and says whether it did: not while
+scripting is off or another script is at work. It asks nothing, so give it only what the person chose to run.}
+@defproc[(scripting-stop! [scripting scripting?]) void?]{Ends the script that is at work. What its commands did stays done; group them for Undo as you do for other actions.}
+
+An application with this module is packed by @exec{raco rally-bundle} only when its description says @tt{(scripting #t)}.

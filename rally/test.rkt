@@ -12,6 +12,7 @@
  (only-in "private/mechanisms/input.rkt" device/c edit-event edit-event-time edit-event-type edit-event? event-at event-mods event-time event-type event-x event-y event? focus-event focus-event-type focus-event? gesture-event gesture-event-angle gesture-event-direction gesture-event-mods gesture-event-phase gesture-event-scale gesture-event-time gesture-event-type gesture-event-x gesture-event-y gesture-event? gesture-phase/c gesture-type/c key-event key-event-key key-event-mods key-event-time key-event-type key-event? make-edit-event make-focus-event make-gesture-event make-key-event make-pointer-event make-text-event make-wheel-event mod? pointer-event pointer-event-button pointer-event-clicks pointer-event-device pointer-event-id pointer-event-mods pointer-event-pressure pointer-event-time pointer-event-type pointer-event-x pointer-event-y pointer-event? pressure/c shortcut-mod shortcut? swipe-direction/c text-event text-event-length text-event-start text-event-text text-event-time text-event-type text-event? wheel-event wheel-event-dx wheel-event-dy wheel-event-mods wheel-event-phase wheel-event-time wheel-event-x wheel-event-y wheel-event? wheel-notch wheel-phase/c wheel-step)
  (only-in "private/mechanisms/notifications.rkt" headless-click-notification! headless-notifications)
  (only-in "private/mechanisms/tray.rkt" headless-click-tray! headless-tray-menu)
+ (only-in "private/runtime/root-text.rkt" root->text root-text root-text-at root-text-cut? root-text-places root-text-range root-text-string root-text? text-place text-place-control text-place-from text-place-key text-place-name text-place-node text-place-role text-place-states text-place-to text-place?)
  (only-in "private/runtime/root.rkt" element-after-layout! element-animate! element-frame-time element-keep-keys! element-root-of element-theme element-wake! overlay-kind/c popup-host popup-host-close! popup-host-place! popup-host-room popup-host? root-accessibility-changed! root-height root-scale root-width root? tooltip-delay)
  (only-in "private/theme/default.rkt" dark-theme default-control-themes effect-names fluent-theme high-contrast-theme light-theme motion-durations semantic-roles system-theme type-sizes)
  (only-in "private/tree/app-progress.rkt" headless-app-progress)
@@ -198,6 +199,7 @@
  pressure/c
  read-text
  role/c
+ root->text
  root-accessibility-changed!
  root-add-frame-hook!
  root-add-key-hook!
@@ -241,7 +243,14 @@
  root-scale
  root-set-popup-host!
  root-set-theme!
+ root-text
+ root-text-at
+ root-text-cut?
  root-text-input!
+ root-text-places
+ root-text-range
+ root-text-string
+ root-text?
  root-theme-changed!
  root-tick!
  root-tooltip
@@ -289,6 +298,16 @@
  text-event-time
  text-event-type
  text-event?
+ text-place
+ text-place-control
+ text-place-from
+ text-place-key
+ text-place-name
+ text-place-node
+ text-place-role
+ text-place-states
+ text-place-to
+ text-place?
  text-run
  text-run-bounds
  text-run-start

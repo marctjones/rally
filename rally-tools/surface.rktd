@@ -21,6 +21,7 @@
   (rally/describe "rally/describe.rkt" "a place or a module that only describes a view: rally/description's constructors, loaded without an element or the drawing library")
   (rally/dev "rally/dev.rkt" "a program that is being written: its code changed while it runs, and the inspector")
   (rally/door "rally/door.rkt" "a program that lets scripts and models read its windows and act in them")
+  (rally/pictures "rally/pictures.rkt" "a program that shows pictures made by strangers: a program of their own decodes them, in the system's sandbox")
   (rally/door-client "rally/door-client.rkt" "a script outside the program: it finds a door, reads the windows and acts in them"))
 
  (names
@@ -33,7 +34,7 @@
     merge-table-cells paragraph-attribute? paragraph-keys paste-table-cells property-step property-step-from property-step-key property-step-put?
     property-step-to property-step-value property-step? rich-text rich-text-change rich-text-change-steps rich-text-change-text rich-text-change?
     rich-text-extension rich-text-properties rich-text-rope rich-text-slice rich-text-transaction rich-text? set-paragraph-attributes split-table-cell
-    state-merged-cells state-rich-text styled-text->string table-cells-text table-text text-paragraph-attributes text-paragraph-break
+    state-merged-cells state-rich-text styled-text->string table-cells-text table-text text-list-marker text-paragraph-attributes text-paragraph-break
     text-paragraph-ends text-paragraph-from text-paragraph-properties text-paragraph-to text-paragraph? text-paragraphs text-table-at text-table-break
     text-table-cell-at text-table-cell-break text-table-cell-column text-table-cell-column-span text-table-cell-from text-table-cell-properties
     text-table-cell-ref text-table-cell-row text-table-cell-row-span text-table-cell-to text-table-cell? text-table-cells-between
@@ -151,12 +152,15 @@
   ("rally/private/description/describe.rkt"
    ((rally/description rally/describe may-change)
     action-data action-data-checked? action-data-enabled? action-data-icon action-data-id action-data-keys action-data-title action-data? button/data
-    cell-data cell-data-align cell-data-editable? cell-data-kind cell-data-style cell-data-text cell-data? cells-edited cells-edited-edits
-    cells-edited-number cells-edited-version cells-edited? column/data description description-children description-key description-kind
+    cell-data cell-data-align cell-data-editable? cell-data-kind cell-data-style cell-data-text cell-data? cells-dropped cells-dropped-action cells-dropped-form cells-dropped-number
+    cells-dropped-place cells-dropped-value cells-dropped-version cells-dropped? cells-edited cells-edited-edits
+    cells-edited-number cells-edited-version cells-edited? columns-moved columns-moved-before columns-moved-first columns-moved-last
+    columns-moved-number columns-moved-version columns-moved? column/data description description-children description-key description-kind
     description-properties description? drag-description drag-description? drop-description drop-description? dropped dropped-action dropped-form
     dropped-place dropped-row dropped-value dropped? editor/data field/data form/data grid/data item item-cells item-children item-detail
     item-enabled? item-icon item-key item-label item-presents item-text item? list/data plain-data? row-drag-description row-drag-description?
-    row/data shared-text shared-text-change shared-text-held shared-text-string shared-text-take shared-text-version shared-text? table/data
+    rich-text-edited rich-text-edited-number rich-text-edited-replacements rich-text-edited-steps rich-text-edited-version rich-text-edited?
+    row/data shared-text shared-text-change shared-text-held shared-text-properties shared-text-string shared-text-take shared-text-version shared-text? table/data
     text-edited text-edited-number text-edited-replacements text-edited-version text-edited? text-selected text-selected-from text-selected-number
     text-selected-to text-selected-version text-selected? text/data view-event view-event-id view-event-key view-event-value view-event?))
   ("rally/private/description/description-view.rkt"
@@ -264,6 +268,9 @@
     draw-picture!)
    ((rally rally/element may-change)
     canvas-type image-type))
+  ("rally/private/elements/line-input.rkt"
+   ((rally/element settled)
+    draw-text-input! line-break-symbols text-input-arrow text-input-drag text-input-edit text-input-key text-input-press text-input-scroll))
   ("rally/private/elements/list-view.rkt"
    ((rally settled)
     column/c list-view list-view-expand! list-view-row-at list-view-row-rect list-view-rows list-view-scroll-to! list-view-select!
@@ -330,8 +337,6 @@
    ((rally settled)
     invalid invalid-message invalid? parse-with set-text-field-value! text-field text-field-check! text-field-enter-value! text-field-pending?
     text-field-problem text-field-reset! text-field-select-all! text-field-style-names text-field-text text-field-value text-field?)
-   ((rally/element settled)
-    draw-text-input! line-break-symbols text-input-arrow text-input-drag text-input-edit text-input-key text-input-press text-input-scroll)
    ((rally rally/element may-change)
     text-field-type))
   ("rally/private/elements/text-view.rkt"
@@ -484,6 +489,10 @@
   ("rally/private/paint-kit/base.rkt"
    ((rally/element settled)
     control-procedure define-control draw-box! draw-focus-ring! draw-part! draw-text-in! element-look focused? look-properties look-ref ring-overflow))
+  ("rally/private/runtime/root-text.rkt"   ; a window as one text (#446): new
+   ((rally/element rally/test may-change)
+    root->text root-text root-text-at root-text-cut? root-text-places root-text-range root-text-string root-text? text-place text-place-control
+    text-place-from text-place-key text-place-name text-place-node text-place-role text-place-states text-place-to text-place?))
   ("rally/private/runtime/behavior.rkt"
    ((rally/element settled)
     hold-behavior press-behavior roving-behavior roving-step type-ahead-behavior zoom-behavior))
@@ -541,6 +550,9 @@
     element-owner)
    ((rally/element may-change)     ; which control an element is (#462): new
     element-control))
+  ("rally/private/tree/row-texts.rkt"   ; the texts of rows, those out of view too (#466): new
+   ((rally/element may-change)
+    element-row-texts row-texts row-texts->string row-texts-cells row-texts-count row-texts-key row-texts-line row-texts?))
   ("rally/private/tree/global-keys.rkt"   ; shortcuts that reach the program from others (#361): new
    ((rally may-change)
     remove-global-key! set-global-key!)
@@ -590,10 +602,13 @@
     line-look-wrap-prefix line-look? line-number-source replace-range search-source shown-as shown-as-content shown-as-style shown-as? style-range
     styled styled-priority styled-style styled? virtual-text)
    ((rally/editor may-change)
-    line-look-indent-end line-look-indent-start paragraph-source styled-text-source))
+    line-look-background line-look-borders line-look-indent-end line-look-indent-start line-look-line-spacing line-look-prefix-style line-look-tab-stops paragraph-source styled-text-source))
   ("rally/private/tree/text-span.rkt"   ; several styles and links in one label (#345): new
    ((rally may-change)
     text-content-string text-content/c text-link text-span text-span-action text-span-style text-span-text text-span?))
+  ("rally/private/windows/picture-worker.rkt"   ; pictures decoded apart (#445): new
+   ((rally/pictures may-change)
+    current-picture-worker picture-worker picture-worker-problem picture-worker? request-picture run-picture-worker))
   ("rally/private/windows/application.rkt"   ; files from the desktop, one running copy, recent files (#344): new
    ((rally may-change)
     application-id application-name application? current-application forget-recent-files! note-recent-file! quit-application! recent-files
@@ -611,7 +626,7 @@
     offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!))
   ("rally/private/windows/door.rkt"
    ((rally/door may-change)
-    door-close! door-file door-port door-version door? open-door))
+    door-clients door-close! door-file door-port door-read-only door-version door? open-door))
   ("rally/private/mechanisms/page-layout.rkt"   ; the paper of a text in pages (#436): new
    ((rally/editor may-change)
     page-setup page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width page-setup?))
