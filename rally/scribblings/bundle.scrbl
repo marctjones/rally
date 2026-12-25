@@ -70,8 +70,9 @@ On Windows the program's file gets a manifest of its own, which says that it dra
 dialogs, UTF-8 and long paths.
 
 When the program fails while it starts, the application says what went wrong in a box, on each system, since the person who opened
-it sees no terminal. Then the error goes where it always does. Started from a terminal, it is told there alone. An error in a program
-that is running, such as in an action, shows no box.
+it sees no terminal. Then the error goes where it always does. Started from a terminal, it is told there alone. With
+@envvar{RALLY_HOST} set to @tt{headless} or @envvar{RALLY_NO_ACTIVATE} to @tt{1}, as a test starts it, there is no box either, and the
+program ends. An error in a program that is running, such as in an action, shows no box.
 
 The Windows installer is for the person who runs it, and asks for no administrator's password. An administrator installs for
 everybody with @tt{/ALLUSERS}. Inno Setup's makers ask those who use it for business to buy a licence.

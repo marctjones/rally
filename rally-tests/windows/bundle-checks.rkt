@@ -87,7 +87,11 @@
                   (vector "--no-installer" "-o" (path->string folder) (path->string (build-path folder "broken.rktd")))]
                  [current-namespace (make-base-namespace)])     ; the command runs when its module is new
     (dynamic-require `(submod ,command run) #f))
-  (define-values (p out in err) (subprocess #f #f #f (build-path folder "Broken" "Broken.exe")))
+  ;; as a person starts it: one that a test starts shows no box (#539)
+  (define env (environment-variables-copy (current-environment-variables)))
+  (for ([name '(#"RALLY_HOST" #"RALLY_NO_ACTIVATE")]) (environment-variables-set! env name #f))
+  (define-values (p out in err)
+    (parameterize ([current-environment-variables env]) (subprocess #f #f #f (build-path folder "Broken" "Broken.exe"))))
   (close-output-port in)
   (define box (wait-for 30 (lambda () (window-titled (subprocess-pid p) "Something went wrong in Broken"))))
   (check-true (cpointer? box) "the box")

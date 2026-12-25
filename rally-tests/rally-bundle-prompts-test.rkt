@@ -20,6 +20,25 @@
   (assemble-program! a name work folder #:gui? #f)
   (if windows? (build-path folder name) (build-path folder "bin" name)))
 
+;; Starts it where there is no Racket, on the host without windows. RALLY_SKIA_LIB goes along: a library that no package installed
+;; is found by it alone. DISPLAY and the bus go along too, so that a box that should not be there would be.
+(define (started program . arguments)
+  (define env (make-environment-variables))
+  (for ([(name value) (in-hash (hash #"RALLY_HOST" #"headless" #"PATH" #"" #"HOME" (path->bytes dir)))]) (environment-variables-set! env name value))
+  (for ([name '(#"SystemRoot" #"LOCALAPPDATA" #"TEMP" #"USERPROFILE" #"RALLY_SKIA_LIB" #"DISPLAY" #"DBUS_SESSION_BUS_ADDRESS")])
+    (define v (environment-variables-ref (current-environment-variables) name)) (when v (environment-variables-set! env name v)))
+  (parameterize ([current-environment-variables env] [current-directory dir]) (apply subprocess #f #f 'stdout program arguments)))
+
+(test-case "a program that fails while it starts tells its error port and ends, with no box, when a test starts it (#539)"
+  (write-program! "broken.rkt" '(module+ main (error "no such luck")))
+  (define-values (process out in _err) (started (packed (described "broken.rkt"))))
+  (close-output-port in)
+  (define ended? (sync/timeout 30 process))
+  (unless ended? (subprocess-kill process #t))
+  (check-not-false ended? "it waits for nobody")
+  (check-equal? (subprocess-status process) 1)
+  (check-regexp-match #rx"no such luck" (port->string out)))
+
 (test-case "the description says whether there is a scripting prompt"
   (write-program! "nothing.rkt" 1)
   (check-false (app-scripting? (described "nothing.rkt")))
@@ -51,12 +70,7 @@
   (check-pred file-exists? (packed (described "dev.rkt")))
   (define program (packed (described "both.rkt" '(scripting #t))))
   (define doors (make-temporary-file "doors-~a" 'directory dir))
-  (define env (make-environment-variables))
-  (for ([(name value) (in-hash (hash #"RALLY_HOST" #"headless" #"PATH" #"" #"HOME" (path->bytes dir)))]) (environment-variables-set! env name value))
-  (for ([name '(#"SystemRoot" #"LOCALAPPDATA" #"TEMP" #"USERPROFILE")])
-    (define v (environment-variables-ref (current-environment-variables) name)) (when v (environment-variables-set! env name v)))
-  (define-values (process out in _err)
-    (parameterize ([current-environment-variables env] [current-directory dir]) (subprocess #f #f 'stdout program (path->string doors))))
+  (define-values (process out in _err) (started program (path->string doors)))
   (define c
     (let loop ([left 200])
       (cond [(with-handlers ([exn:fail:door? (lambda (_) #f)]) (door-connect "Tried" #:directory doors))]
