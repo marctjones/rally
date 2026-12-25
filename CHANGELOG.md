@@ -22,6 +22,7 @@ An accessibility tree that is cheap to keep up to date, and a door that says whe
   others like them no longer go by the style, so they also hold for a control with a style of its own.
 - **A door tells a client that asks when a window changed or closed** (#463): `door-watch!` and `door-wait`. It does not tell that a password's field was typed into, which would give
   its length away. A client that stops reading holds up nobody, and is let go when it takes nothing of its reply for 30 seconds.
+- **A client whose connection to a door is lost** always gets `exn:fail:door` with the code `"closed"`. It could get the system's own error for a connection that was reset.
 - Scrolling a list or a grid takes 7 to 9 KB less memory for each change; 0.15 had made it more (#459).
 - **`rally/dev`** (#464) has live reload and the inspector. `rally` no longer loads them, nor the headless host that tests use.
 
@@ -29,12 +30,17 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.17"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.12.
 
-What was run before the tag, on the commit before this section's last lines were written:
+What was run on the tagged commit, on GitHub:
 
-- **Linux** (x86_64), on a cloud machine: the test suite of 2,073 tests, the tests inside the sources, `rally/platform`'s, and the checks in real windows on X11, Weston and Sway.
+- **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s, the native libraries' own, and pictures of
+  the demos; the checks in real windows, on macOS with what VoiceOver asks; on macOS and Windows also a bundled application, with its disk image or installer.
+
+And before its last changes, which are to the door's client, to how a program without a window loads its host, and to the saved figures:
+
+- **Installing** into an empty folder and updating from 0.16, on a Mac and on Linux.
 - During the work, at every frame of the whole suite, the kept accessibility tree was compared with one made anew (#399).
 
-Not tried: a screen reader read by a person, on any system.
+Not tried: a screen reader read by a person, on any system; installing and updating on Windows; and all that 0.12 lists as not tried.
 
 ## 0.16, beta (24 December 2026)
 
