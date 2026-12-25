@@ -1,0 +1,106 @@
+#lang racket/base
+;; What a text view tells assistive technology.
+(require racket/list racket/string "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" (only-in "../../base/words.rkt" word) "../../tree/element.rkt" "../../tree/semantics.rkt"
+         "../../tree/text-decoration.rkt" "../../mechanisms/accessibility.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
+         "../../mechanisms/text-view-state.rkt" "state.rkt" "document.rkt" "geometry.rkt" "completions.rkt" "change.rkt")
+(provide shown-nodes text-view-semantics)
+
+;; Three things make up the text as assistive technology has it. The runs, caret and selection are of the document. What
+;; is shown and is not in it, a hint, an image, an element, is a node under the view, whose text-range says where it stands.
+;; An element is one by being a child; these are the others. One keeps its id while an edit moves it: its key is what it
+;; shows and which of its like it is.
+(define (shown-nodes el)
+  (define seen (make-hash))
+  (append
+   (selections-node el)
+   (table-nodes el)
+   (for*/list ([s (in-list (placement-shown (placed el)))]
+               [c (in-value (flow-shown-content s))]
+               [name (in-value (cond [(string? c) (string-trim c)] [(inline-image? c) (inline-image-description c)] [else ""]))]
+               #:unless (equal? name ""))
+     (define role (if (string? c) 'label 'image))
+     (define n (hash-ref seen (cons role name) 0))
+     (hash-set! seen (cons role name) (add1 n))
+     (vnode (list role name n) role name #:bounds (flow-shown-bounds s)
+            #:text-range (cons (flow-shown-from s) (flow-shown-to s))))))
+;; Each table in view, with the rows and cells of it that are: they say where one is, and the text in them is the view's
+;; own, whose places they give. A row and a column are counted in the whole table.
+(define (table-nodes el)
+  (define s (view el))
+  (define t (editor-state-text (text-view-document el)))
+  (define selected (if (text-view-state-corners s) (for/hasheqv ([r (in-list (ranges-of s))]) (values (sel-range-from r) #t)) (hasheqv)))
+  (define (table-of at) (flow-row-table (placed-row-row at)))
+  (for/list ([of-table (in-list (group-by table-of (filter table-of (placement-rows (placed el))) eq?))])
+    (define table (table-of (car of-table)))
+    (define row-nodes
+      (for/list ([at (in-list of-table)])
+        (define r (placed-row-row at)) (define-values (x y) (values (placed-row-x at) (placed-row-y at)))
+        (define cells (flow-row-cells r))
+        (define index (flow-row-index r))
+        (vnode (list 'table-row (flow-row-start r)) 'row #f #:row-index index
+               #:bounds (row-bounds at)
+               #:children
+               (for/list ([c (in-list cells)]
+                          ;; one that goes on from a row above is told of there, or in the first row in view
+                          #:when (or (= index (text-table-cell-row (flow-cell-cell c))) (eq? at (car of-table))))
+                 (define cell (flow-cell-cell c))
+                 (define from (text-table-cell-from cell)) (define to (min (rope-length t) (text-table-cell-to cell)))
+                 (define (text) (if (<= from to) (rope-ref-string t from to) ""))
+                 (vnode (list 'table-cell from (text-table-cell-column cell)) 'cell (text) #:bounds (rect-translate (flow-cell-bounds c) x y)
+                        #:row-index index #:column-index (text-table-cell-column cell) #:text-range (cons from (max from to))
+                        #:row-span (text-table-cell-row-span cell) #:column-span (text-table-cell-column-span cell)
+                        #:states (if (hash-ref selected from #f) '(selected) '()) #:text text
+                        #:actions (hasheq 'select (lambda (_arg) (text-view-select! el from to))))))))
+    (vnode (list 'table (text-table-from table)) 'grid (word 'table) #:children row-nodes
+           #:value (format "~a × ~a" (length (text-table-rows table)) (text-table-column-count table))
+           #:bounds (for/fold ([b (row-bounds (car of-table))]) ([at (in-list (cdr of-table))]) (rect-union b (row-bounds at))))))
+(define (row-bounds at) (define r (placed-row-row at)) (rect (placed-row-x at) (placed-row-y at) (flow-row-right r) (flow-row-height r)))
+;; A text has one selection for a screen reader, the main one. That there are more is said, whenever their number changes.
+(define (selections-node el)
+  (define n (length (ranges-of (text-view-state-of el))))
+  (if (> n 1) (list (vnode 'selections 'label (word 'selections n) #:live 'polite)) '()))
+
+;; Where the run of a line ends: after its line break, if it has one. Runs follow one another, so in a table the last line of a
+;; cell has the breaks up to the next line too, which end a row and are covered cells'.
+(define (run-end f l next)
+  (define r (placed-line-line l))
+  (define end (flow-row-end r))
+  (define t (text-flow-text f))
+  (cond
+    [(not (flow-row-last? r)) end]
+    [(flow-place-cell (placed-line-place l))
+     (cond [(and next (flow-place-cell (placed-line-place next)) (not (regexp-match? #rx"[^\r\n]" (rope-ref-string t end (flow-row-start (placed-line-line next))))))
+            (flow-row-start (placed-line-line next))]
+           [else (define line (rope-offset->line t end))
+                 (if (< line (rope-line-count t)) (rope-line->offset t (add1 line)) end)])]
+    [(flow-row-after f r) => flow-row-start]
+    [else end]))
+;; The rows in view are its runs, with places counted in the whole text; the text itself is read only when asked for.
+(define (text-view-semantics el)
+  (define d (text-view-document el)) (define t (editor-state-text d))
+  (define (inside p) (max 0 (min p (editor-state-length (text-view-document el)))))
+  (define (insert! s) (dispatch! el (view-replace (context el) s #:event 'paste)))
+  (semantics
+   #:role 'text-input #:text (lambda () (rope->string t))
+   #:states (append (if (property el 'read-only?) '(multiline read-only) '(multiline))
+                    (cond [(not (property el 'completions)) '()] [(open-completions el) '(expanded)] [else '(collapsed)]))
+   #:relations (let ([c (text-view-completion-list el)]) (if c (hasheq 'controls (list c)) (hasheq)))
+   #:text-runs
+   (lambda ()
+     (define p (placed el))
+     (define f (placement-flow p))
+     (define n (rope-length (text-flow-text f)))
+     (define lines (placement-text-lines p))
+     (text-content (for/list ([l (in-list lines)] [next (in-list (append (if (pair? lines) (cdr lines) '()) '(#f)))])
+                     (define r (placed-line-line l)) (define a (flow-row-start r))
+                     (define left (flow-row-left r))
+                     (text-run a (rope-ref-string (text-flow-text f) a (run-end f l next))
+                               (rect (+ (placed-line-x l) left) (placed-line-top l) (max 0 (- (flow-row-width r) left)) (flow-row-line-height r))))
+                   (min n (text-view-state-anchor (view el))) (min n (text-view-state-caret (view el))) n))
+   #:text-bounds (lambda (from to) (range-bounds el from to))
+   #:actions
+   (hasheq 'set-value (lambda (s) (text-view-select! el 0 (editor-state-length (text-view-document el))) (insert! (if (string? s) s "")))
+           'replace-selection (lambda (s) (when (string? s) (insert! s)))
+           'set-selection (lambda (p)
+                            (when (and (pair? p) (exact-integer? (car p)) (exact-integer? (cdr p)))
+                              (text-view-select! el (inside (car p)) (inside (cdr p))))))))
