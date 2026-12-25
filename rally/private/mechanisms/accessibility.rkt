@@ -28,6 +28,9 @@
 ;;     it out, says where it is. It comes back as el's extra property text-range
 ;;   (set-element-door-read-only! el)   a door's client may only read el and what is in it (windows/door-operations.rkt): el's
 ;;     extra property door-read-only, and theirs. Assistive technology is told nothing of it. (within-door-read-only? el)
+;;     An overlay is in what it was opened for: the root keeps that in its element's data as 'opened-for (#526)
+;;   (call-for-door thunk)     runs what a door's client asked for; -> whether something in it was held back, because
+;;     (held-from-door? el) was asked then of an el that a client may only read
 ;;
 ;;   (accessibility-tree el)       -> (list role name value states children)   for snapshot tests
 ;;   (accessibility-tree* el)      -> (list role name value states actions extras children), extras an
@@ -69,6 +72,8 @@
   [set-element-text-range! (-> element? text-range/c any)]
   [set-element-door-read-only! (-> element? any)]
   [within-door-read-only? (-> element? boolean?)]
+  [call-for-door (-> (-> any) boolean?)]
+  [held-from-door? (-> element? boolean?)]
   [element-semantics (-> element? semantics?)]
   [accessibility-tree (-> element? list?)]
   [accessibility-tree* (-> element? list?)]
@@ -169,7 +174,18 @@
     (invalidate! el '(accessibility))))
 ;; Whether el was marked so, or something it is in; no other program looks up from each element that it reads
 (define any-door-read-only? #f)
-(define (within-door-read-only? el) (let up ([e el]) (and e (or (element-datum e 'door-read-only #f) (up (element-parent e))))))
+(define (within-door-read-only? el) (let up ([e el]) (and e (or (element-datum e 'door-read-only #f) (up (or (element-parent e) (element-datum e 'opened-for #f)))))))
+;; Of the interface thread, and no parameter: callbacks run in the parameterization of the code that gave them
+(define for-door? #f)
+(define held? #f)
+(define (call-for-door thunk)
+  (set! held? #f)
+  (dynamic-wind (lambda () (set! for-door? #t)) thunk (lambda () (set! for-door? #f)))
+  held?)
+(define (held-from-door? el)
+  (define hold? (and for-door? (within-door-read-only? el)))
+  (when hold? (set! held? #t))
+  hold?)
 (define (set-element-door-read-only! el)
   (set! any-door-read-only? #t)
   (hash-set! (element-data el) 'door-read-only #t)

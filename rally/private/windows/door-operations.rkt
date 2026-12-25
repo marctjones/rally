@@ -100,7 +100,7 @@
   (define k (tree-of v w))
   (define top (if (hash-has-key? m 'node) (node-of k m) (kept-top k)))
   (define said (hasheq 'version door-version 'window (window-id s w) 'focus (or (kept-focus k) (json-null))))
-  (define act? (visitor-act? v))
+  (define act? (and (visitor-act? v) (not (and (hash-has-key? m 'node) (read-only? w (accessibility-node-id top))))))
   ;; nodes do not change, so the rest needs no turn
   (lambda () (hash-set said 'root (node->json top act?))))
 
@@ -118,7 +118,8 @@
   (define w (window-of (visitor-served v) m))
   (define n (node-of (tree-of v w) m))
   (define wanted (field m 'action string? "the name of an action"))
-  (when (read-only? w (accessibility-node-id n)) (refuse "not-allowed" "the program lets a client read this, and do nothing in it"))
+  (define (only-read) (refuse "not-allowed" "the program lets a client read this, and do nothing in it"))
+  (when (read-only? w (accessibility-node-id n)) (only-read))
   (define actions (accessibility-node-actions n))
   ;; found among the node's own, so a client's words never become symbols
   (define action (for/first ([name (in-hash-keys actions)] #:when (string=? (symbol->string name) wanted)) name))
@@ -127,7 +128,7 @@
             (string-join (map symbol->string (accessibility-node-action-names n)) ", ")))
   (define run (hash-ref actions action))
   (define arg (argument (hash-ref m 'arg (json-null))))
-  (if run (run arg) (focus-node! w n))
+  (when (call-for-door (lambda () (if run (run arg) (focus-node! w n)))) (only-read))
   (hasheq))
 
 ;; {"on":false} ends it. An event says that the window changed and not how: a client that wants to know reads the tree.
@@ -219,7 +220,7 @@
 (define (read-only-to-doors! el) (set-element-door-read-only! el) (void))
 (define (read-only? w id)
   (define el (element-of w id))
-  (and el (within-door-read-only? el)))
+  (or (not el) (within-door-read-only? el)))      ; one that is not found could be anything
 
 ;; ---- watching -------------------------------------------------------------------------------------
 
@@ -268,7 +269,9 @@
   (define all (accessibility-node-extras n))
   (if (protected? n) (filter (lambda (p) (eq? (car p) 'description)) all) all))
 
-(define (node->json n act?)
+(define (node->json n may?)
+  ;; what is in it too, such as a list's rows, which are no elements of their own
+  (define act? (and may? (not (assq 'door-read-only (accessibility-node-extras n)))))
   (define b (accessibility-node-bounds n))
   (hasheq 'id (accessibility-node-id n)
           'role (symbol->string (accessibility-node-role n))
@@ -277,7 +280,7 @@
           'value (let ([v (accessibility-node-value n)])
                    (cond [(protected? n) (json-null)] [(string? v) v] [(real? v) (number v)] [else (json-null)]))
           'states (map symbol->string (accessibility-node-states n))
-          'actions (if (and act? (not (assq 'door-read-only (accessibility-node-extras n)))) (map symbol->string (accessibility-node-action-names n)) '())
+          'actions (if act? (map symbol->string (accessibility-node-action-names n)) '())
           'bounds (list (number (rect-x b)) (number (rect-y b)) (number (rect-w b)) (number (rect-h b)))
           'extras (for*/hasheq ([p (in-list (told-extras n))]
                                 [v (in-value (plain (cdr p)))]
