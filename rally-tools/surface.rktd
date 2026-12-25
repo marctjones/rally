@@ -47,7 +47,7 @@
   ("rally/private/base/door-link.rkt"
    ((rally/door-client may-change)
     door-act! door-address-file door-address-name door-address-pid door-address-port door-address? door-addresses door-connect door-connection?
-    door-directory door-disconnect! door-find door-find-all door-request door-text door-tree door-windows exn:fail:door exn:fail:door-code
+    door-directory door-disconnect! door-find door-find-all door-request door-text door-tree door-wait door-watch! door-windows exn:fail:door exn:fail:door-code
     exn:fail:door?))
   ("rally/private/base/geom.rkt"
    ((rally/draw rally/element settled)

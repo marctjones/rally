@@ -4,7 +4,7 @@
 ;; Rally's drawing or windows.
 ;;
 ;; A connection is a stream of lines, each one JSON object, UTF-8, ended by a newline: a request from the client, then
-;; one reply from the application, in order. It is not HTTP, so a page in a browser cannot speak it.
+;; one reply from the application, in order; between replies, the events a client asked for. It is not HTTP, so a page in a browser cannot speak it.
 ;;
 ;;   door-version               the format's number, an integer. It goes up when a client written for the old one
 ;;                              would misread the new one
@@ -14,11 +14,11 @@
 ;;   (read-door-file file)      its fields, or #f for a file that is not one
 ;;   (read-message in)          the next line as a hash, or eof; raises exn:fail for a line that is too long or is not
 ;;                              one JSON object
-;;   (write-message out hash)   one line, flushed
+;;   (write-message out hash)   one line, flushed    (message->bytes hash)   that line
 ;;   (same-token? a b)          compares all of both, however early they differ
 ;;   (fresh-token)              64 hexadecimal digits from the system's random source
 (require json racket/file racket/random (only-in racket/port make-limited-input-port))
-(provide door-version door-directory write-door-file! read-door-file read-message write-message same-token? fresh-token
+(provide door-version door-directory write-door-file! read-door-file read-message write-message message->bytes same-token? fresh-token
          most-line-bytes)
 
 (define door-version 1)
@@ -69,9 +69,9 @@
      (unless (hash? v) (error 'door "a line is not a JSON object"))
      v]))
 
+(define (message->bytes h) (bytes-append (jsexpr->bytes h) #"\n"))
 (define (write-message out h)
-  (write-json h out)
-  (newline out)
+  (write-bytes (message->bytes h) out)
   (flush-output out))
 
 (define (same-token? a b)

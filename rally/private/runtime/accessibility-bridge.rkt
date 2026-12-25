@@ -45,12 +45,9 @@
 
 (define (attach-accessibility! r adapter #:start? [start? #t])
   (define s (accessibility-session r adapter #f #f void))
-  (define (hook r)
-    (when (root-accessibility-dirty? r)
-      ;; before a start nothing is read: it tells it all, and a root that stays dirty asks for frames
-      (set-root-accessibility-dirty?! r #f)
-      ;; the tree tells every session that has started, whichever hook has it read
-      (when (root-accessibility-tree r) (window-tree r))))
+  ;; the tree tells every session that has started, whichever hook has it read; before a start there is none, and it tells it all.
+  ;; Each session has a procedure of its own, as the root takes a hook away by eq?
+  (define (hook r) (read-changes! r))
   (set-accessibility-session-hook! s hook)
   (root-add-frame-hook! r hook)
   (when start? (accessibility-session-start! s))

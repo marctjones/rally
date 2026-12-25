@@ -14,6 +14,8 @@
 ;;   (kept-watch! k proc) -> a thunk that ends it     (proc changed removed focus old) after each reading that found a change:
 ;;                              the flat nodes that are new or differ, sorted by id; the ids that went; the focus; and
 ;;                              (old id), a changed node as it was, or #f
+;;   (read-changes! r)          brings it up to date if anything changed since: for a frame hook of whoever watches. With no tree
+;;                              kept it only takes the root's note of a change, which would ask for frames for ever
 ;;   (forget-window-tree! r)    lets go of it, unless somebody watches it
 ;;
 ;; A flat node is a node with its children as ids and its actions as names. Its content is the text-content itself, and its
@@ -32,6 +34,7 @@
  (contract-out
   [window-node (-> root? accessibility-node?)]
   [window-tree (-> root? kept?)]
+  [read-changes! (-> root? any)]
   [forget-window-tree! (-> root? void?)]
   [kept? (-> any/c boolean?)]
   [kept-top (-> kept? accessibility-node?)]
@@ -55,6 +58,10 @@
           k)))
   (read-again! k)
   k)
+(define (read-changes! r)
+  (when (root-accessibility-dirty? r)
+    (set-root-accessibility-dirty?! r #f)
+    (when (root-accessibility-tree r) (window-tree r))))
 (define (forget-window-tree! r)
   (define k (root-accessibility-tree r))
   (when (and k (null? (kept-watchers k)))

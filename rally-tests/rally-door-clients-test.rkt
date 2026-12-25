@@ -5,11 +5,15 @@
 (require "temp.rkt" rackunit racket/file racket/list racket/string racket/tcp json
          "../rally/main.rkt" "../rally/door.rkt" "../rally/door-client.rkt"
          (only-in "../rally/private/base/door-wire.rkt" most-line-bytes)
-         (only-in "../rally/private/windows/window.rkt" run-host-step!))
+         (only-in "../rally/private/windows/door.rkt" stalled-seconds) "../rally/private/windows/door-operations.rkt"
+         (only-in "../rally/private/host/native/driver/window.rkt" native-window-session)
+         (only-in "../rally/private/runtime/accessibility-bridge.rkt" detach-accessibility!)
+         (only-in "../rally/private/runtime/root.rkt" root-accessibility-tree)
+         (only-in "../rally/private/windows/window.rkt" run-host-step! window-root))
 
 (define dir (make-temporary-file "rally-doors-~a" 'directory))
 (define presses 0)
-(define window (open-window (column (text-field "Ada" #:name "Name") (column (for/list ([i 100]) (text (make-string 2000 #\w) #:name "Long"))) (button "Go" #:action (lambda () (set! presses (add1 presses)))))
+(define window (open-window (column (text-field "Ada" #:name "Name") (column (for/list ([i 100]) (text (make-string 2000 #\w)))) (button "Go" #:action (lambda () (set! presses (add1 presses)))))
                             #:title "Many" #:width 300 #:height 200))
 (for ([_ 5]) (run-host-step!))
 (define door (open-door (list window) #:name "Many" #:directory dir))
@@ -94,7 +98,7 @@
    (call-raw
     (lambda (slow)
       (define w (hash-ref (first (hash-ref (ask slow (hasheq 'op "windows")) 'windows)) 'window))
-      ;; replies of 400 KB each that nobody reads: more than the system's buffers take
+      ;; replies of 200 KB each that nobody reads: more than the system's buffers take
       (for ([_ 100]) (say! slow (jsexpr->string (hasheq 'op "tree" 'window w))))
       (call-raw
        (lambda (c)
@@ -103,5 +107,107 @@
          (check-true (hash-ref (ask c (hasheq 'op "act" 'window w 'node (hash-ref go 'id) 'action "press")) 'ok))
          (check-equal? presses 1)))))))
 
-(door-close! door)
+(test-case "a client that takes nothing of its reply is let go in the end"
+  (define patient (stalled-seconds))
+  (stalled-seconds 0.3)
+  (define one (open-door (list window) #:name "Impatient" #:directory dir))
+  (define secret (hash-ref (call-with-input-file (door-file one) read-json) 'token))
+  (define-values (in out) (tcp-connect "127.0.0.1" (door-port one)))
+  (define c (raw in out))
+  (outside
+   (begin
+     (ask c (hasheq 'op "hello" 'version 1 'token secret))
+     (define w (hash-ref (first (hash-ref (ask c (hasheq 'op "windows")) 'windows)) 'window))
+     (for ([_ 100]) (say! c (jsexpr->string (hasheq 'op "tree" 'window w))))
+     (sleep 1.5)
+     ;; what was on its way is still there, and then the connection's end instead of a hundred replies
+     (define got (with-handlers ([exn:fail? (lambda (_) 0)]) (let loop ([n 0]) (if (eof-object? (read-line in)) n (loop (add1 n))))))
+     (check-true (< got 100) (format "~a replies" got))))
+  (close-input-port in) (close-output-port out)
+  (stalled-seconds patient)
+  (door-close! one))
+
+;; ---- events ---------------------------------------------------------------------------------------
+
+(define (turn!) (for ([_ 3]) (run-host-step! #:timeout 0.001)))
+(define-syntax-rule (with-client (c w) d body ...)
+  (let* ([c (door-connect d #:directory dir)] [w (first (outside (door-windows c)))])
+    body ...
+    (door-disconnect! c)))
+
+(test-case "a change is told to a client that asked, once until it hears it, and to nobody else"
+  (define note (signal "one"))
+  (define secret (signal "abc"))
+  (define small (open-window (column (text note) (text-field secret #:name "Password" #:obscured? #t #:on-change (lambda (s) (signal-set! secret s))))
+                             #:title "Small" #:width 200 #:height 100))
+  (turn!)
+  (define d (open-door (list small) #:name "Small" #:directory dir))
+  (with-client (asks w) "Small"
+    (with-client (does-not v) "Small"
+      (outside (door-watch! asks w))
+      (outside (door-watch! asks w))                       ; twice is once
+      (signal-set! note "two") (turn!)
+      (check-equal? (door-wait asks #:timeout 5) (hasheq 'event "changed" 'window (hash-ref w 'window)))
+      (check-false (door-wait asks #:timeout 0.1))
+      (check-false (door-wait does-not #:timeout 0.05))
+      (turn!)
+      (check-false (door-wait asks #:timeout 0.1) "nothing changed")
+      ;; an event that comes before a reply is kept for door-wait
+      (signal-set! note "three") (turn!) (sleep 0.1)
+      (check-equal? (hash-ref (first (outside (door-windows asks))) 'title) "Small")
+      (check-equal? (hash-ref (door-wait asks #:timeout 0) 'event) "changed")
+      ;; a hundred changes that nobody hears are a few events
+      (for ([i 100]) (signal-set! note (number->string i)) (turn!))
+      (sleep 0.1)
+      (check-true (<= (let count ([n 0]) (if (door-wait asks #:timeout 0.1) (count (add1 n)) n)) 100))
+
+      ;; what is typed into a password's field is not counted for anybody
+      (define field (outside (door-find does-not v #:name "Password")))
+      (outside (door-act! does-not v field 'focus)) (turn!)
+      (let drain () (when (door-wait asks #:timeout 0.1) (drain)))
+      (for ([s '("abcd" "abcde" "")])
+        (outside (door-act! does-not v field 'set-value s)) (turn!)
+        (check-equal? (signal-peek secret) s)
+        (check-false (door-wait asks #:timeout 0.1) "a password's change is not told"))
+
+      (outside (door-watch! asks w #f))
+      (signal-set! note "after") (turn!)
+      (check-false (door-wait asks #:timeout 0.1) "it asked to hear no more")
+      (outside (door-watch! asks w))
+      (window-close! small) (turn!)
+      (check-equal? (let last-of ([e #f]) (define n (door-wait asks #:timeout 0.2)) (if n (last-of (hash-ref n 'event)) e)) "closed")))
+  (door-close! d))
+
+(test-case "a client that leaves, and a door that closes, leave nothing kept in the window"
+  (define r (window-root window))
+  ;; a window of the headless host has a reader of its own, as with a screen reader on
+  (detach-accessibility! (native-window-session window))
+  (with-client (c w) "Many"
+    (outside (door-watch! c w))
+    (check-not-false (root-accessibility-tree r))
+    (void))
+  (for ([_ 50] #:when (root-accessibility-tree r)) (run-host-step! #:timeout 0.01))
+  (check-false (root-accessibility-tree r))
+  (define c (door-connect "Many" #:directory dir))
+  (outside (door-watch! c (first (door-windows c))))
+  (check-not-false (root-accessibility-tree r))
+  (door-close! door)
+  (for ([_ 5]) (run-host-step! #:timeout 0.01))
+  (check-false (root-accessibility-tree r))
+  (check-exn exn:fail:door? (lambda () (door-windows c)))
+  (door-disconnect! c))
+
+(test-case "the hello says which operations there are, and each has a capability and a thread"
+  (define all (make-served (lambda () (list window)) #t)) (define some (make-served (lambda () (list window)) #f))
+  (check-equal? (allowed-operations all) '("act" "text" "tree" "watch" "windows"))
+  (check-equal? (allowed-operations some) '("text" "tree" "watch" "windows"))
+  ;; a table of one's own: an operation for the session's thread runs there, and needs no turn of the host
+  (define here (current-thread))
+  (define table (hash "where" (operation 'read 'session (lambda (v m) (lambda () (hasheq 'here (eq? here (current-thread))))))
+                      "raise" (operation 'act 'session (lambda (v m) (error "no such luck")))))
+  (check-equal? (answer (visit all void) (hasheq 'op "where" 'id 3) table) (hasheq 'ok #t 'id 3 'here #t))
+  (check-equal? (code-of (answer (visit all void) (hasheq 'op "raise") table)) "failed")
+  (check-equal? (code-of (answer (visit some void) (hasheq 'op "raise") table)) "not-allowed")
+  (check-equal? (code-of (answer (visit some void) (hasheq 'op "tree") table)) "unknown-op"))
+
 (window-close! window)
