@@ -14,6 +14,9 @@ No public name changed. [docs/MIGRATION.md](docs/MIGRATION.md) has what to look 
   - On a Mac, Control-B and Control-F in a field go left and right as drawn, as the arrows do.
 - An arrow in a password no longer stops inside an emoji made of several characters (#469).
 - In a text view with text in both directions an arrow leaves a selection at the end that is drawn on that side (#469).
+- **A grid scrolls smoothly** (#470): a notch of a mouse wheel is gone over a short while, as in a list, under a theme that moves things; a trackpad scrolls at once, as before. A theme of your own
+  says so with `transition` of `'scroll` in the element style `'grid-view`. A list and a grid now scroll by the same code.
+- In a list with `#:row-height 'content`, `list-view-row-rect` says where a row in view is also when the first one is out of view by less than half a pixel; it was off by the difference between that row's height and a usual one (#470).
 
 ## 0.21, beta (25 December 2026)
 

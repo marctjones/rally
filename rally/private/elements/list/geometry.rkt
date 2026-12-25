@@ -1,18 +1,15 @@
 #lang racket/base
 ;; Where the rows are in the list, and which one is at a place.
-(require racket/math "../../base/geom.rkt" "../../tree/element.rkt" "../../base/row-scroll.rkt" "state.rkt" "kind.rkt" "rows.rkt" "measured.rkt")
+(require racket/list racket/math "../../base/geom.rkt" "../../tree/element.rkt" "../../base/row-scroll.rkt" "../row-viewport.rkt" "state.rkt" "kind.rkt" "rows.rkt" "measured.rkt")
 (provide rows-shown list-view-top rows-in-view list-view-visible-rows row-rect shown-rects list-view-row-rect row-at list-view-row-at)
 
-;; The rows that show, in part or whole, y from where the rows start. What is drawn, and what the pointer is on, is at
-;; whole pixels.
+;; The rows that show, in part or whole, y from where the rows start.
 (define (rows-shown el [h (rect-h (element-bounds el))])
   (cond
     [(content-height? el)
      (define n (n-rows el))      ; rows that went since they were placed: the next layout places what there is
      (filter (lambda (p) (< (placed-row-index p) n)) (list-state-placed (state el)))]
-    [else
-     (define-values (top shift) (place el h))
-     (rows-from top (exact-round shift) (n-rows el) (height-of el) (max 0 (- h (header-h el))))]))
+    [else (viewport-rows (viewport-of el h))]))
 (define (list-view-top el)
   (cond
     [(measured? el) 0]
@@ -36,6 +33,9 @@
   (cond
     [(horizontal? el) (let ([e (vector-ref ex i)]) (rect (car e) 0 (cdr e) (rect-h b)))]
     [ex (let ([e (vector-ref ex i)]) (rect 0 (car e) (rect-w b) (cdr e)))]
+    ;; a row that a layout placed is where it was placed: the heights of others are a guess
+    [(and (content-height? el) (findf (lambda (p) (= (placed-row-index p) i)) (rows-shown el)))
+     => (lambda (p) (rect 0 (+ (header-h el) (placed-row-y p)) (rect-w b) (placed-row-height p)))]
     [else
      (define-values (top shift) (place el))
      (define height (height-of el))

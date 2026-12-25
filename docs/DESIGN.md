@@ -852,8 +852,8 @@ the list, the tree, the grid and the text view all pass.
 | `reveal` | `elements/reveal.rkt` | content that opens and closes, and slides (section 6, "Motion") |
 | `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
-| `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`base/row-scroll.rkt`): selection, keys, type-ahead |
-| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`base/row-scroll.rkt`), styled and merged cells, scroll bars |
+| `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`elements/row-viewport.rkt`): selection, keys, type-ahead |
+| `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`elements/row-viewport.rkt`), styled and merged cells, scroll bars |
 | `signal-view`, `keyed-view` | `elements/signal-view.rkt` | structure that follows a signal (section 5) |
 | `menu-strip`, `menu-bar-frame` | `elements/menu-strip.rkt` | the drawn menu bar on hosts other than Cocoa |
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
@@ -892,7 +892,11 @@ is above the view, and every other place is found by walking from there (`base/r
 "how high is this row"), so only rows in view or passed on the way are ever asked, and a height that changes elsewhere
 moves nothing. `#:row-height` is a number, a function of the item, or `'content`: as high as the row's element at the
 row's width. There the walk needs the elements laid out, so moves wait for the list's layout, which carries them out in
-order. There is no total height, by choice, so the scroll bar (#312) goes by rows, as the text view's goes by its text:
+order. What an element needs around those functions is `elements/row-viewport.rkt` (#470), which the list and the grid share: a move as data, carried out at once
+or by the next layout, a wheel's notch gone over a while, the rows in view and the scroll bar's place. Each says what its rows and its room are (`viewport-of`): the
+grid's are the rows under the frozen ones, and its bar takes room, while the list's lies in the margin of its rows. A page is each one's own too: a
+list keeps a usual row's height of what was in view, a grid a whole row, since its keys go by rows.
+There is no total height, by choice, so the scroll bar (#312) goes by rows, as the text view's goes by its text:
 the point a fraction f of the way through the rows is f of the way down the view, which is exact at both ends and needs
 only the rows in view. The bar is drawn in the margin of the rows, so it takes no room and lays nothing out again. A row of its own height, the separator, is one more case of it, so lists with separators scroll too.
 
