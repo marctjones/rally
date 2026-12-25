@@ -18,7 +18,7 @@
 ;;   reads the worker's physical footprint and kills it past the limit (tech-debt, see the backend).
 ;;
 ;; A sandboxed worker (private/sandbox.rkt has the way of each OS) opens no file but those it is given and what every program
-;; needs to start, has no network and starts no other program. Where the system cannot do all of that, none is started.
+;; needs to start, has no network and no second process. Where the system cannot do all of that, none is started.
 (require racket/contract/base racket/lazy-require racket/path racket/string "private/os.rkt")
 
 (define stdio/c (or/c #f (and/c port? file-stream-port?)))

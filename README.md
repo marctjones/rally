@@ -56,10 +56,11 @@ another process reads a program's windows and acts in them, when the program ope
 for each.
 
 `rally-kit` comes with it, as `rally-kit/main`. The services that need no window, such as watching files, searching, keeping
-passwords and keeping copies of unsaved work, are in `rally/platform/files`, `rally/platform/search` and others.
+passwords and keeping copies of unsaved work, are in `rally/platform/files`, `rally/platform/search` and others. `rally/platform/processes`
+starts a program that the system holds to the files it is given, for work on files from strangers.
 
 Installing Rally also brings the libraries that Rally loads, built for your computer: Skia, which draws, and on Linux and Windows
-AccessKit, for screen readers. Nothing is compiled but Racket code. On Linux Skia needs glibc 2.35 or later (Ubuntu 22.04,
+AccessKit, for screen readers, and a small program that holds a worker in the system's sandbox. Nothing is compiled but Racket code. On Linux Skia needs glibc 2.35 or later (Ubuntu 22.04,
 Debian 12). `raco pkg remove --auto rally` removes Rally and them.
 
 To learn it, start with "Getting started" in the manual ([its source](rally/scribblings/tutorial.scrbl)). It makes a small

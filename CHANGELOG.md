@@ -8,13 +8,19 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 On `develop`, for the next version.
 
 - **A worker that the system holds to the files it is given** (#414): `launch-sandboxed-worker` of `rally/platform/processes` starts a program that reads and writes only what it was given, has no
-  network, starts no other program and gets none of this one's environment. Linux holds it with Landlock and seccomp, macOS with `sandbox-exec`, Windows with an AppContainer in a job. `sandbox-problem`
+  network, has no second process and gets none of this one's environment. Linux holds it with Landlock and seccomp, macOS with `sandbox-exec`, Windows with an AppContainer in a job. `sandbox-problem`
   says why a system cannot; then nothing is started.
 - **A limit for text from other programs** (#440): a text of more than 20 million characters on the clipboard or in a drag is left out, in every form. `current-text-limit` sets another, or none.
   A picture's file, a settings file, a recovery copy's description and a message between two copies of a program are read no further than each may be long.
 - On Windows, a text on the clipboard that another program put there without its last zero is read to its end and no further (#440).
 - **The functions of `rally/text` and `rally/editor` that are the text model's have contracts** (#465): a wrong argument is named where it is given.
 - An error inside the accessibility library no longer ends the program (#465).
+- **A review of the foreign calls and the Rust libraries** (#440), whose findings are corrected. What could end the program: a tray icon's title with a zero character on Linux, a broken file list or
+  bitmap from another program on Windows, and a line of more letters than Skia counts, now in the library as well. What could reach the wrong place: `open-url` with a `file:` address of
+  another computer on Windows, a trash folder on a shared disk that someone else had made, and on Linux a printed document that others on the computer could read while it printed.
+  Libraries are loaded only from where they were installed.
+- On macOS a closed window gives its memory back (#440).
+- Stopping `watch-folder` on Windows no longer waits for ever when a change comes at that moment, and a name that Racket cannot read no longer ends the watching (#440).
 - Pictures that are no longer used are given back sooner: the collector is told how much memory each takes (#465).
 
 ## 0.18, beta (25 December 2026)

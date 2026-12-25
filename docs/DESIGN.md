@@ -113,14 +113,15 @@ The native libraries are packages of their own, which `rally` depends on:
 | Package | Where | What it holds | Made with |
 | --- | --- | --- | --- |
 | `rally-accesskit-<platform>-<set>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
+| `rally-sandbox-<platform>-<set>` | `native/rally-sandbox/` | the program that holds a sandboxed worker, for Linux and Windows, in a file named as a library (section 9, "The sandbox") | Rust |
 | `rally-skia-<platform>-<set>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it | Rust and Skia |
 | `rally-platform-sqlite-<platform>-<set>` | `rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
 
 `rally-tools/native-packages.rkt` makes them, for Linux and Windows from any system and for macOS on a Mac. Each puts its
 library among Racket's own as it is installed (`copy-foreign-libs`), where `host/native/accesskit.rkt`, `drawing/skia/library.rkt` and
-`rally/platform/search` find it by name, after one that was built in the source folder. They are published with
+`rally/platform/search` find it by name, and `rally/platform/private/sandbox.rkt` its program, after one that was built in the source folder. They are published with
 a release, and `rally` depends on them by address (#338, #90). `rally/platform/private/native-set.rktd` has the set's number, its release
-and Skia's interface number, for the loaders, the tool and the workflows; a test compares `info.rkt` with it (#460).
+and the interface numbers of Skia's and AccessKit's libraries, for the loaders, the tool and the workflows; a test compares `info.rkt` with it (#460).
 
 A program requires `rally-kit/main` (#362). The layering test holds it to Rally's public modules. Its words are its own
 table (`current-kit-words`).
@@ -138,9 +139,10 @@ A program with no window requires `rally/text` (#413). It gives the text model f
 the only files of Rally's it loads; `rally-tests/rally-without-window-test.rkt` holds that. Both give the names of rich text, all of them,
 since a program with a view also makes tables, changes them from its toolbar and reads them; only what fits a paste to its place is internal.
 Decorations are in `rally/editor` alone. `history.rkt` has contracts for what a program gives; `state.rkt` records every keystroke through its
-submodule `unchecked`, the same functions without them.
+submodule `unchecked`, the same functions without them. The rest of the model has its contracts in `rally-text/main.rkt`, over
+`model.rkt`, which has the same names without them (#465).
 
-Rally's modules reach `rally-text` through `base/text-lib.rkt` and `base/rich-text.rkt`, and `rally/platform` through `base/platform-lib.rkt`,
+Rally's modules reach `rally-text` without contracts, through `base/text-lib.rkt` and `base/rich-text.rkt`, and `rally/platform` through `base/platform-lib.rkt`,
 which names only what Rally itself uses: folders for documents' copies and settings, and how numbers and dates are written, which `rally`
 gives a program too. Modules of the package require each other by relative path, so a checkout runs without being installed; in an
 installed copy that is the same module as the one the collection's name gives, so a process has one copy of every struct.
@@ -1000,6 +1002,10 @@ the default is the native host of the OS. Only the chosen host's modules are ins
   while the window is maximized or full screen until it goes back, so no host has to (#300).
 - The loop: `wait-for-windows`, `run-host-step!`, `call-soon`, `call-now`, `call-after` (returns a cancel thunk),
   `current-event-wrapper` (an application wraps every event, timer and tick: Rackmac runs them as commands).
+- Foreign resources (#465): what C gives is let go of in one place, by whoever asked for it, also when something raises. What a Racket value holds goes by a
+  will or a finalizer, and a picture tells the collector its weight, so that pictures do not pile up between collections. Nothing C keeps after a call returns is in memory that the collector moves. `rally-tools/foreign-calls.rkt` lists every foreign function, message and callback, for a review.
+- Events wait in `native/event-queue.rkt`, one for all three systems (#465).
+- What another program gives has a limit that is looked at before anything is copied (`native/clip-parts.rkt`, #440): `current-text-limit`, `current-picture-limit`.
 - The clipboard (`clipboard.rkt`, #43): what is copied is a `clip`, one immutable value with the same content in several forms
   (`'text 'html 'rtf 'picture 'files`, or a program's own type), and a reader asks for the forms it understands, best first
   (`set-clipboard!`, `request-clipboard`, `request-clipboard-forms`). A part's value may be a procedure, called only when the
@@ -1215,6 +1221,23 @@ them at a real Windows PC, and Rackmac's own windows have not run on this host (
 (`rally-tests/rally-packaging-test.rkt`). What Rally loads from its own folders is a runtime path, so it is copied in: the
 fonts, and the AccessKit library when it is installed or has been built. On Linux and Windows see to that first, or the packaged program
 runs without a screen reader's support and `accesskit-available?` says why.
+
+### The sandbox (#414, built)
+
+`launch-sandboxed-worker` (`rally/platform/processes`) starts a program that the system holds from its first instruction. It has the files it was given, no
+network and one process. The interface has no switches to loosen that, and no start without protection: where the system lacks a part, it raises.
+
+| System | How | Why so |
+| --- | --- | --- |
+| Linux | `rally_sandbox` sets no-new-privileges, a Landlock rule set and a seccomp filter on itself, gives up all capabilities, tries what must fail, and becomes the program | Needs no root, no user namespace, which Ubuntu restricts, and no installed `bwrap`. Landlock counts from its third version (Linux 6.2), the first that holds truncating a file |
+| Windows | `rally_sandbox` makes an AppContainer with no capabilities, names it in the access lists of the files, starts the program in it and in a job of one process, and stays beside it | The one sandbox of Windows' that a program can set up without rights. Windows refuses a program with a fixed address there, which Racket.exe is, so the helper starts itself in the container and does Racket.exe's work (`racket.rs`) |
+| macOS | `/usr/bin/sandbox-exec` with a profile, whose paths are parameters | Deprecated by Apple, yet the only way for a program that is not signed for the App Sandbox; browsers rest on the same part of the system |
+
+- What is meant for the worker must not act on the helper, which nothing holds: its environment goes there under names of its own.
+- The Linux filter leaves out what it does not know: control calls of devices go by a list, and calls that come as a structure in memory, which a filter cannot
+  look into, answer that the system has none, so that programs fall back to those it can check.
+- What is not held is in the manual. Names and sizes of files can be seen; the processor and the disk are not limited; what comes back is as untrusted as what went in.
+- The helper is a program in a file named as a library, since `raco pkg` and `raco exe` find libraries and no programs.
 
 ## 10. Tests and budgets
 

@@ -299,7 +299,8 @@
   (unless (= rc SQLITE_OK) (fail who conn rc)))
 
 ;; The next rows, each a vector, put before acc on the worker: (values rows code), with the code of the step that gave none.
-;; A row with a large value is read on Racket's OS thread, where Racket looks after the memory for it.
+;; A row with a large value is read on Racket's OS thread, where Racket looks after the memory for it, and in one go: a custodian that is
+;; shut down closes the connection, and its statements with it, between any two steps of a thread.
 (define small 1024)   ; bytes
 (define (step-rows who conn stmt ncols)
   (define api (sqlite-connection-api conn))
@@ -319,7 +320,8 @@
                (loop (cons (row) acc))
                (cons acc rc))))))
     (if (= (cdr answer) SQLITE_ROW)
-        (more (cons (row) (car answer)))
+        (let ([r (call-as-atomic (lambda () (and (sqlite-connection-db conn) (row))))])
+          (if r (more (cons r (car answer))) (values (car answer) SQLITE_INTERRUPT)))
         (values (car answer) (cdr answer)))))
 
 ;; A text's or a blob's pointer, then its length, as SQLite's documentation orders them

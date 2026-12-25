@@ -18,8 +18,9 @@ Fixes land on `develop`. No older version is maintained.
 
 ## What Rally protects
 
-Rally is a library in the program that uses it. It can do what that program can do, and it is no sandbox: code a program
-loads, live reload's included, is trusted as the program itself is. What Rally takes from outside the program, such as
+Rally is a library in the program that uses it. It can do what that program can do, and it holds nothing back from code that the program
+loads, live reload's included: that is trusted as the program itself is. Work on what a stranger made belongs in a process of its own, which
+`launch-sandboxed-worker` starts (`rally/platform/processes`). What Rally takes from outside the program, such as
 text, pictures, the clipboard, dragged data, dropped files and kept settings, is data. None of it is run.
 
 **Out of scope.** Someone who already controls the person's operating-system account, and code the person or the program
@@ -33,13 +34,16 @@ chose to run.
 | Foreign calls | A mistake corrupts memory | They are kept to the hosts (`rally/private/host/`), the drawing backend (`rally/private/drawing/skia/`), a few modules of `rally/private/base/` and `drawing/`, `rally/platform/` and the Rust libraries in `native/` |
 | Between the driver and a system host | A host gives the driver a value it does not expect | The host interface is a contract (`rally/private/host/native/backend.rkt`, #118) |
 | Pictures from files, the clipboard and drags | A small file that says it has billions of pixels takes all memory | The size is checked against `current-picture-limit` before room is made for the pixels (#410). The Mac's TIFFs are checked before the system converts them |
+| A sandboxed worker (`launch-sandboxed-worker`, #414) | A program that a stranger's file has taken over reads the person's files, or sends them away | The system holds it to the files it was given, with no network, no second process and none of the program's environment: Landlock and seccomp on Linux, an AppContainer and a job on Windows, `sandbox-exec` on macOS (`native/rally-sandbox/`, `rally/platform/private/sandbox.rkt`). Where one of these is missing, nothing is started. The manual says what is not held, under "Workers in a Sandbox" |
+| Text from the clipboard and drags | A text that takes all memory | One of more than `current-text-limit` characters, 20 million, is left out before it is copied, in every form (#440) |
 | Styled text from the clipboard and drags (HTML, RTF) | Text made to exhaust memory, or to fetch or run something | Nothing in it is fetched or run, and only links of a few kinds are kept. A text of more than 4 million characters, or nested more than 256 deep, is not read as styled text; ranges and cells have limits too (`rally-text/text-runs.rkt`, `html.rkt`, `rtf.rkt`) |
 | Views described as data (`rally/description`) | A description that is malformed or enormous | It is checked and refused whole; `rally/private/tree/view-values.rkt` has the limits. A program can keep keys from a view (`#:kept-keys`, #407). A view that is slow to lay out or paint still holds up its window |
-| Kept files (settings, recovery copies) | A changed file runs code when read | They are read with Racket's reader, which by default loads no `#reader` or compiled code; a file that cannot be read is ignored |
+| Kept files (settings, recovery copies) | A changed file runs code when read | They are read with Racket's reader, which by default loads no `#reader` or compiled code; a file that cannot be read is ignored. One of more than 16 MB, or 1 MB for a recovery copy's description, is not read (#440) |
 | Applications made with `raco rally-bundle` | A download that nobody can check | They are unsigned; the manual says how a publisher signs them. The description file is read, not run, but the program it names is compiled, which runs that program's macros |
 
 ## Known gaps
 
-- Foreign calls and the Rust libraries have had no security review.
-- Plain text from outside, dropped files and kept files have no size limits of Rally's own. A picture is decoded in the program's own process.
+- The foreign calls and the Rust libraries were reviewed for 0.19 (#440), by Claude and not by a person or an outside firm. `racket rally-tools/foreign-calls.rkt --all` lists the calls.
+- A picture is decoded in the program's own process (#445). A dropped file is the program's to open: Rally gives its path.
+- The sandbox for workers is new in 0.19. On macOS it rests on `sandbox-exec`, which Apple calls deprecated.
 - Nothing is signed.

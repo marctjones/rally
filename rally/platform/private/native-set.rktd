@@ -9,4 +9,4 @@
 ;;
 ;; The loaders read this as they are compiled (native-set.rkt), and rally-tools/native-packages.rkt and the workflows as they run. An
 ;; info.rkt cannot read a file, so the addresses in Rally's repeat it, and rally-tests/rally-native-packages-test.rkt compares them.
-((set "10") (release "rally-native-0.12") (version "0.12") (skia-interface 4) (accesskit-interface 1))
+((set "11") (release "rally-native-0.19") (version "0.19") (skia-interface 4) (accesskit-interface 1))

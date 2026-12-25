@@ -1,18 +1,20 @@
 #lang scribble/manual
 @(require scribble/example
-          (for-label racket/base racket/contract/base racket/os rally/platform/processes))
+          (for-label racket/base racket/contract/base racket/os setup/dirs compiler/find-exe rally/platform/processes))
 @(define ev (make-base-eval '(require rally/platform/processes racket/os)))
 
 @title[#:tag "processes"]{Processes}
 @defmodule[rally/platform/processes]
 
-Whether a process is alive, how much memory it holds, and starting a worker under a memory limit.
+Whether a process is alive, how much memory it holds, and starting a worker: under a memory limit, or in a sandbox, where the
+system holds it to the files it is given.
 
 @tabular[#:sep @hspace[2] #:style 'boxed
   (list (list @bold{Service} @bold{macOS} @bold{Windows} @bold{Linux})
         (list @racket[process-alive?] "kill(pid, 0)" "GetExitCodeProcess" "kill(pid, 0)")
         (list @racket[process-memory] "proc_pid_rusage" "K32GetProcessMemoryInfo" "/proc/pid/statm")
-        (list "memory limit" "a watchdog on the footprint" "a Job Object" "a systemd scope, or RLIMIT_AS"))]
+        (list "memory limit" "a watchdog on the footprint" "a Job Object" "a systemd scope, or RLIMIT_AS")
+        (list "sandbox" "sandbox-exec" "an AppContainer in a Job Object" "Landlock and seccomp"))]
 
 @section{Asking About a Process}
 
@@ -66,6 +68,79 @@ had no limit, or when it exited with code 0. On Windows the job reports the limi
 macOS the watchdog knows. On Linux systemd reports it, from version 253 on; without that, a limited worker that failed answers
 @racket['unknown].}
 
+@section[#:tag "sandbox"]{Workers in a Sandbox}
+
+A program that reads a stranger's file does it best in a process of its own that can do little else. When the file is made to take over
+whatever reads it, and does, it has then taken over a process that sees one folder and no network.
+
+@defproc[(launch-sandboxed-worker [command path-string?] [args (listof string?)]
+                                  [#:read read (listof path-string?) '()]
+                                  [#:write write (listof path-string?) '()]
+                                  [#:environment environment (listof (cons/c string? string?)) '()]
+                                  [#:memory-limit mb (or/c #f exact-positive-integer?) #f]
+                                  [#:stdout stdout (or/c #f (and/c output-port? file-stream-port?)) #f]
+                                  [#:stdin stdin (or/c #f (and/c input-port? file-stream-port?)) #f]
+                                  [#:stderr stderr (or/c #f (and/c output-port? file-stream-port?)) #f])
+         worker?]{
+Starts the program as @racket[launch-worker] does, and the system holds it from before its first instruction:
+
+@itemlist[
+ @item{It opens the files and folders in @racket[read], with all that is in them, and those in @racket[write], which it may also change.
+       Beside them it opens what every program needs to start, such as the system's own libraries, its fonts and its time zones.}
+ @item{It has no network, this computer's own addresses included, and reaches no other program of the person's.}
+ @item{It has one process and cannot start a second.}
+ @item{Of this program's environment it gets the variables that say where the system is and which language the person has, and
+       @racket[environment], pairs of a name and a value. A key that this program was given in a variable stays here.}]
+
+What it has to do with is then its arguments, its three ports and the files. Every path is followed to what it leads to. One that does not
+exist raises @racket[exn:fail:contract], as does a whole disk.
+
+Where the system cannot do all of that, nothing is started, and @racket[exn:fail:unsupported] is raised: ask @racket[sandbox-problem] first.
+
+A worker written in Racket has to read Racket's own files too:
+
+@racketblock[
+(require compiler/find-exe setup/dirs rally/platform/processes)
+(define racket (find-exe))
+(define-values (racket-folder _name _dir?) (split-path racket))
+(launch-sandboxed-worker racket (list "convert.rkt" "in.pdf")
+                         #:read (filter values
+                                        (list racket-folder (find-collects-dir) (find-config-dir)
+                                              (find-lib-dir) (find-dll-dir)
+                                              "convert.rkt" "in.pdf"))
+                         #:memory-limit 1024)
+]
+
+Compile it before, since it cannot write what it compiles. A packaged worker, made with @exec{raco exe} and @exec{raco distribute}, needs
+only its own folder in @racket[read].}
+
+@defproc[(sandbox-problem) (or/c #f string?)]{
+@racket[#f] when @racket[launch-sandboxed-worker] can hold a worker here, else what is missing, in words for a person. The first call
+tries it, with a program that asks for a file it was not given.}
+
+@subsection[#:tag "sandbox-limits"]{What Is Held, and What Is Not}
+
+@itemlist[
+ @item{@bold{Linux} needs version 6.2 of the kernel, of early 2023, with Landlock turned on, as the common distributions have it. An older one is refused. The worker
+       has no capabilities, even where this program runs as root. It may put another program in its own place, one that it was given to
+       read, which is held as it was.}
+ @item{@bold{Windows} makes an AppContainer for each start and takes it away as the worker ends. Meanwhile the access lists of the files in
+       @racket[read] and @racket[write] name it, so this program must be allowed to change those lists, and giving a folder of very many files takes
+       a while. A program that can only be loaded at one address does not start there. @exec{Racket.exe} and the programs of @exec{raco exe} are such, and Rally starts
+       those in a way of its own, except one made with @DFlag{embed-dlls}.}
+ @item{@bold{macOS} has @exec{sandbox-exec}, which Apple calls deprecated and has nothing in the place of. A program that is in a sandbox itself, as one from the App Store is, cannot start one.}
+ @item{Linux and Windows need the program @exec{rally_sandbox}, which installing Rally brings.}]
+
+On every system:
+
+@itemlist[
+ @item{A worker can find out that a file exists, and its size and date, without reading it. Give it no secret in a name.}
+ @item{It can use the processor without end, and fill the disk that a folder in @racket[write] is on. @racket[#:memory-limit] limits its memory. End one that takes too
+       long with @racket[worker-kill!], and wait for it with a limit, as in @racket[(sync/timeout 30 (worker-subprocess w))].}
+ @item{What it prints and what it leaves in @racket[write] can be made to harm whoever reads it: check it as you would the stranger's file. It can leave no symbolic
+       link on Linux and macOS. On Windows it may leave a junction, a folder that leads elsewhere.}
+ @item{A fault in the system itself can let it out.}]
+
 @section[#:tag "processes-backends"]{Backends}
 
 @defproc[(processes-backend? [v any/c]) boolean?]{Recognizes a backend.}
@@ -77,11 +152,19 @@ macOS the watchdog knows. On Linux systemd reports it, from version 253 on; with
           [#:launch launch (-> path? (listof string?) (or/c #f exact-positive-integer?)
                                (or/c #f file-stream-port?) (or/c #f file-stream-port?) (or/c #f file-stream-port?)
                                (values subprocess? (or/c #f input-port?) (or/c #f output-port?) (or/c #f input-port?)
-                                       (-> (or/c #t #f 'unknown))))])
+                                       (-> (or/c #t #f 'unknown))))]
+          [#:sandbox-problem problem (-> (or/c #f string?)) (λ () "this processes backend has no sandbox")]
+          [#:launch-sandboxed launch-sandboxed
+                              (-> path? (listof string?) (listof path?) (listof path?) environment-variables?
+                                  (or/c #f exact-positive-integer?)
+                                  (or/c #f file-stream-port?) (or/c #f file-stream-port?) (or/c #f file-stream-port?)
+                                  (values subprocess? (or/c #f input-port?) (or/c #f output-port?) (or/c #f input-port?)
+                                          (-> (or/c #t #f 'unknown))))
+                              (λ _ (error "no sandbox"))])
          processes-backend?]{
 A backend from its procedures. @racket[launch] gets the limit in bytes and the three ports, and
 returns @racket[subprocess]'s four results and a procedure that, after the worker exits, tells
-whether the system stopped it for memory.}
+whether the system stopped it for memory. @racket[launch-sandboxed] gets also what the worker may read, what it may write, and its whole environment.}
 
 @defproc[(processes-backend-name [b processes-backend?]) symbol?]{The backend's name, such as
 @racket['macos], @racket['windows], @racket['unix] or @racket['test].}
@@ -93,8 +176,8 @@ The backend the services use; @racket[#f] means @racket[(system-processes-backen
 
 @defproc[(make-test-processes-backend) (values processes-backend? test-processes-control?)]{
 A backend that answers @racket[process-alive?] and @racket[process-memory] as told (by default: no
-process exists) and records each call. Its @racket[launch-worker] starts the program for real,
-without a limit.
+process exists) and records each call. Its @racket[launch-worker] and @racket[launch-sandboxed-worker] start the program for real,
+without a limit and without a sandbox.
 @examples[#:eval ev
   (define-values (backend control) (make-test-processes-backend))
   (parameterize ([current-processes-backend backend])
@@ -104,8 +187,9 @@ without a limit.
 
 @defproc[(test-processes-control? [v any/c]) boolean?]{Recognizes a test backend's control.}
 @defproc[(test-processes-calls [c test-processes-control?]) (listof (cons/c symbol? (listof any/c)))]{
-The calls so far, oldest first: @racket[(list 'alive? pid)], @racket[(list 'memory pid)] and
-@racket[(list 'launch command args limit-in-bytes)].}
+The calls so far, oldest first: @racket[(list 'alive? pid)], @racket[(list 'memory pid)],
+@racket[(list 'launch command args limit-in-bytes)] and
+@racket[(list 'launch-sandboxed command args read write limit-in-bytes)].}
 @defproc[(set-test-processes-alive! [c test-processes-control?] [answer (-> exact-nonnegative-integer? boolean?)]) void?]{
 How @racket[process-alive?] answers from now on.}
 @defproc[(set-test-processes-memory! [c test-processes-control?]

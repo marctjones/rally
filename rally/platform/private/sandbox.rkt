@@ -113,14 +113,15 @@
   (and (cat "/dev/null") (not (cat "/etc/shells"))))
 
 ;; The paths are parameters, so no name of a file can be read as a rule. The last rule that fits is the one that counts.
-;; kern.proc... tells of the person's other programs, with their arguments and environment. trustd looks up certificates, on the network too.
+;; The first deny leaves process-info alone (macOS 27), so it has one of its own: it and kern.proc... tell of the person's other programs, with
+;; their arguments and environment. trustd looks up certificates, on the network too.
 ;; system.sb is what Apple's own services start from: the system's libraries and the few services that every program calls.
 (define (mac-profile reads writes)
   (define (each count form) (string-append* (for/list ([i (in-range count)]) (string-append (string-replace form "_N" (format "_~a" i)) "\n"))))
   (string-append
    "(version 1)\n(deny default)\n(import \"system.sb\")\n"
    "(deny network*)\n(deny process-fork)\n(deny process-exec*)\n"
-   "(allow signal (target self))\n(allow process-info* (target self))\n(allow sysctl-read)\n(deny sysctl-read (sysctl-name-prefix \"kern.proc\"))\n(deny mach-lookup (global-name-prefix \"com.apple.trustd\"))\n(allow file-read-metadata)\n"
+   "(allow signal (target self))\n(deny process-info*)\n(allow process-info* (target self))\n(allow sysctl-read)\n(deny sysctl-read (sysctl-name-prefix \"kern.proc\"))\n(deny mach-lookup (global-name-prefix \"com.apple.trustd\"))\n(allow file-read-metadata)\n"
    "(allow file-read* (subpath \"/usr/lib\") (subpath \"/usr/share\") (subpath \"/System/Library\") (subpath \"/Library/Fonts\") (literal \"/\"))\n"
    "(allow process-exec* file-read* file-map-executable (literal (param \"PROGRAM\")))\n"
    (each reads "(allow file-read* file-map-executable (subpath (param \"READ_N\")))")

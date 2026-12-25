@@ -1,3 +1,13 @@
+# From 0.18 to 0.19
+
+Little that a program has to change:
+
+- The functions of `rally/text`, and those that `rally/editor` has from the text model, have contracts (#465). A wrong argument, which raised somewhere inside or went into the text, raises where it is given.
+- A text of more than 20 million characters on the clipboard, or dropped, is left out (#440). A program for larger ones sets `current-text-limit`, or gives it `#f`.
+- `open-url` refuses a `file:` address of another computer in every spelling; it let `file:////server/share` through on Windows (#440).
+- On Linux a file on another disk goes to that disk's trash only when the trash folder there is the person's own; `trash!` raises otherwise (#440).
+- New public names, in case yours clash with them: `current-text-limit` in `rally`; `launch-sandboxed-worker` and `sandbox-problem` in `rally/platform/processes`.
+
 # From 0.17 to 0.18
 
 Little that a program has to change:

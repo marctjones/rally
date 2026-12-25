@@ -120,16 +120,18 @@
                   '(-1 #t #t))))
 
 (when (eq? (system-type) 'macosx)
-  (test-case "it does not see the arguments and the environment of the person's other programs"
+  (test-case "it sees no other program of the person's, nor its arguments and environment"
     (define expr
       `(let ()
          (local-require ffi/unsafe)
          (define names (list->cblock (list 1 49 ,((get-ffi-obj 'getpid #f (_fun -> _int)))) _int))      ; kern.procargs2.PID
          (define size (malloc _size 'atomic-interior))
          (ptr-set! size _size 100000)
-         ((get-ffi-obj 'sysctl #f (_fun _pointer _uint _pointer _pointer _pointer _size -> _int)) names 3 (malloc 100000 'atomic-interior) size #f 0)))
-    (check-equal? (say-unheld expr) 0)
-    (check-equal? (say expr) -1)))
+         (define room (malloc 100000 'atomic-interior))
+         (list ((get-ffi-obj 'sysctl #f (_fun _pointer _uint _pointer _pointer _pointer _size -> _int)) names 3 room size #f 0)
+               (< 1 ((get-ffi-obj 'proc_listallpids #f (_fun _pointer _int -> _int)) room 100000)))))
+    (check-equal? (say-unheld expr) '(0 #t))
+    (check-equal? (say expr) '(-1 #f))))
 
 (test-case "it speaks over its pipes, and can be ended"
   (define w (launch-sandboxed-worker racket-exe (racket-args "(let loop () (define l (read-line)) (unless (eof-object? l) (displayln (string-upcase l)) (flush-output) (loop)))")
