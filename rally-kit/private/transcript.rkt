@@ -41,14 +41,17 @@
   [transcript-prompt (-> transcript? prompt/c)]
   [transcript-input-start (-> transcript? exact-nonnegative-integer?)]
   [transcript-watch! (-> transcript? (-> (-> any)) (-> void?))]
+  ;; for scripting.rkt, asked while on-enter runs: several lines, or a long one, went into the entry in one edit, as by a paste or a drop
+  [transcript-pasted? (-> transcript? boolean?)]
   [transcript-edited! (-> transcript? editor-state? transaction? any)]
   [transcript-keymap (-> transcript? text-keymap/c text-keymap/c)]))
 
 ;; document: a signal. out-port, error-port, in-port, to-in: its ports, and the other end of in-port. waiting: a box of what was
 ;; written and is not in the text yet. news: a signal posted to when there is some. watchers: see transcript-watch!.
+;; pasted?: whether part of what is being typed came at once and was more than a person sees at a glance (transcript-pasted?).
 ;; browsing: while Up and Down go through the history, (cons which-entry what-was-typed), else #f.
 (struct transcript (document prompt on-enter complete? history limit show waiting news in-port to-in
-                    [out-port #:mutable] [error-port #:mutable] [watchers #:mutable] [browsing #:mutable]))
+                    [out-port #:mutable] [error-port #:mutable] [watchers #:mutable] [browsing #:mutable] [pasted? #:mutable]))
 
 (define prompt-style (text-style #:color 'text-2))
 (define error-style (text-style #:color 'error))
@@ -63,7 +66,7 @@
   (define t
     (transcript (signal (first-document prompt) #:equal? eq?) prompt on-enter complete?
                 (signal (if (> (length history) history-kept) (take history history-kept) history))
-                limit show (box nothing-waiting) news in to-in #f #f '() #f))
+                limit show (box nothing-waiting) news in to-in #f #f '() #f #f))
   (set-transcript-out-port! t (writing-to t #f))
   (set-transcript-error-port! t (writing-to t error-style))
   (signal-observe! news (lambda (_) (take-waiting! t)))
@@ -175,8 +178,14 @@
 ;; A view changed the text.
 (define (transcript-edited! t d tr)
   (define s (effect-value-of tr entered))
+  (unless (or (own? tr) (eq? (transaction-annotation tr user-event-annotation) 'history))
+    (cond [(string=? (typed-in d) "") (set-transcript-pasted?! t #f)]
+          [(ormap (lambda (r) (much? (third r))) (changes-replacements (transaction-changes tr))) (set-transcript-pasted?! t #t)]))
   (signal-set! (transcript-document t) (if s (forget-undo d (transcript-prompt t)) d))
   (when s (deliver! t s)))
+
+;; A new line and the spaces that begin it are typed with one key.
+(define (much? inserted) (or (> (string-length inserted) 200) (regexp-match? #px"\n\\s*\\S|\\S.*\n" inserted)))
 
 (define (transcript-enter! t given)
   (unless (transcript-prompt t) (raise-arguments-error 'transcript-enter! "a transcript with no prompt takes no input" "transcript" t))
@@ -194,6 +203,7 @@
   (define on-enter (transcript-on-enter t))
   (cond [on-enter (on-enter s)]
         [else (write-string s (transcript-to-in t)) (newline (transcript-to-in t))])
+  (set-transcript-pasted?! t #f)
   (void))
 
 ;; ---- keys -------------------------------------------------------------------------------------------

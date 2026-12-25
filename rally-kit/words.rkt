@@ -61,6 +61,16 @@
                   "and do there what you can do. Read Only lets it read. If you did not just start such a program, refuse it.")
    'allow "Allow" 'read-only "Read Only" 'refuse "Refuse"
    'programs-may "Other programs may ask to use ~a" 'programs-in "Connected to ~a: ~a" 'stop "Stop"
+   ;; a scripting prompt: its switch and the question before it, a script that was pasted, and what it says of a script
+   'scripting "Scripting in ~a" 'scripting-ask "Turn on scripting in ~a?"
+   'scripting-detail
+   (string-append "Scripting lets you type commands that change what is in ~a, many at a time. If somebody asks you to turn this on and to paste something, "
+                  "they may be trying to misuse it. Use only commands that you understand.")
+   'script-help "Type (help) for the commands." 'script-runs "The script is at work" 'script-busy "A script is still at work. Stop it first."
+   'script-stopped "Stopped." 'script-memory "The script took too much memory and was ended." 'script-prints "The script prints too much and was ended."
+   'run-pasted "Run what you pasted?"
+   'run-pasted-detail "The commands can change what is in ~a. Run them only if you know what they do, or trust the person who wrote them."
+   'run "Run" 'not-run "It was not run."
    ;; a calendar; the names of months and days are here until rally/platform/locale has them (#348)
    'calendar "Calendar" 'days "Days" 'previous-month "Previous month" 'next-month "Next month" 'choose-date "Choose a date"
    'month-year "~a ~a"
