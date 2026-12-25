@@ -579,3 +579,58 @@
   (define one (state-dispatch both (undo-transaction both #:queue (first queues))))
   (check-equal? (first (look (state-rich-text one))) '(("a\nb" 1 3) "c") "cut before the cell with text")
   (check-equal? (now (state-dispatch one (undo-transaction one #:queue (second queues)))) (now s)))
+
+;; ---- pages (rally #436) -------------------------------------------------------------------------------------
+
+;; the paragraphs that start a page
+(define (page-starts d)
+  (for/list ([p (in-list (text-paragraphs d 0 (rope-length (rich-text-rope d))))]
+             #:when (hash-ref (text-paragraph-attributes p) 'page-break-before #f))
+    (substring (string-of d) (text-paragraph-from p) (text-paragraph-to p))))
+(define two-pages (doc "one\ntwo two\nthree\n" '(11 12 page-break-before #t)))
+
+(test-case "a page break stays where the paragraph starts that it was said of"
+  (check-equal? (page-starts two-pages) '("two two"))
+  (check-equal? (page-starts (edit two-pages 7 7 "\n")) '("two") "divided")
+  (check-equal? (page-starts (edit two-pages 7 7 "\n\n")) '("two") "divided twice")
+  (check-equal? (page-starts (edit two-pages 4 4 "\n")) '("") "Enter at its start puts an empty paragraph first")
+  (check-equal? (page-starts (edit two-pages 11 11 "\nnew")) '("two two") "Enter at its end")
+  (check-equal? (page-starts (edit two-pages 5 6 "WW")) '("tWWo two") "typing")
+  (check-equal? (page-starts (edit two-pages 3 4 "")) '() "joined to the one before, which starts none")
+  (check-equal? (page-starts (edit two-pages 11 12 "")) '("two twothree") "the next one joined to it")
+  (check-equal? (page-starts (edit two-pages 0 4 "")) '("two two") "the one before goes")
+  (check-equal? (page-starts (edit two-pages 4 12 "")) '() "it goes as a whole")
+  (check-equal? (page-starts (edit two-pages 5 14 "")) '("tree") "it is joined to what is left of the next")
+  (check-equal? (page-starts (edit two-pages 7 7 "\n" (list (property-step 8 9 'page-break-before #t))))
+                '("two") "what is said of another place holds beside it"))
+
+(test-case "two edits in one change leave one page break of a paragraph that both divide"
+  (define-values (c _moved) (keep-tables-whole two-pages (rich-text-change (changes 18 '((5 5 "\n") (7 7 "\n"))))))
+  (check-equal? (string-of (changed two-pages c)) "one\nt\nwo\n two\nthree\n")
+  (check-equal? (page-starts (changed two-pages c)) '("t")))
+
+(test-case "a page break is put in, and undone"
+  (define plain (doc "one two\nthree" '(7 8 align center)))
+  (define-values (c sel) (insert-page-break plain 4 4))
+  (define after (changed plain c))
+  (check-equal? (string-of after) "one \ntwo\nthree")
+  (check-equal? (page-starts after) '("two"))
+  (check-equal? (map (lambda (p) (hash-ref (props-at after p) 'align #f)) '(4 8)) '(center center))
+  (check-equal? (sel-range-head (selection-main sel)) 5)
+  (define-values (_d back) (change-apply c plain))
+  (check-equal? (whole (changed after back)) (whole plain))
+  (check-equal? (page-starts (do plain insert-page-break 4 6)) '("o") "in place of a selection")
+  (check-equal? (string-of (do plain insert-page-break 4 6)) "one \no\nthree")
+  (define at-start (do plain insert-page-break 8 8))
+  (check-equal? (list (string-of at-start) (page-starts at-start)) '("one two\nthree\n" ("three")) "the last paragraph gets a break to say it on")
+  (define told (do (doc "one\ntwo\n") insert-page-break 4 4))
+  (check-equal? (list (string-of told) (page-starts told)) '("one\ntwo\n" ("two")) "a paragraph that starts there is only told so")
+  (define at-end (do (doc "one") insert-page-break 3 3))
+  (check-equal? (list (string-of at-end) (page-starts at-end)) '("one\n\n" (""))))
+
+(test-case "a table has no page break, and one put into a paragraph that starts a page leaves that with the first part"
+  (define small (table-text '(("a" "b"))))
+  (define with-table (do two-pages insert-table 7 small))
+  (check-equal? (page-starts with-table) '("two"))
+  (define in-table (do (doc "x\n") insert-table 0 small))
+  (check-equal? (call-with-values (lambda () (insert-page-break in-table 1 1)) list) '(#f #f)))

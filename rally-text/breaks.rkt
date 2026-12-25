@@ -19,7 +19,8 @@
 (provide (struct-out line-break) table-keys paragraph-keys break-kind breaks-in break-after line-start)
 
 (define table-keys '(ends column-span row-span fill column-widths))
-(define paragraph-keys '(align indent-start indent-end indent-first space-before space-after list-level))
+(define paragraph-keys '(align indent-start indent-end indent-first space-before space-after list-level
+                         page-break-before keep-with-next keep-together))
 
 ;; What a break with these properties ends, #f for a plain paragraph.
 (define (break-kind properties)

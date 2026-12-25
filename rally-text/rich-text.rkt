@@ -89,6 +89,7 @@
   [table-text (->* ((non-empty-listof (non-empty-listof cell/c))) (#:column-widths (or/c widths/c #f)) styled-text?)]
   [insert-table (->* (rich-text? place/c styled-text?) (#:merged-cells? boolean?) (values change/c selection/c))]
   [paste-table-cells (->* (rich-text? place/c styled-text?) (#:merged-cells? boolean?) (values change/c selection/c))]
+  [insert-page-break (-> rich-text? place/c place/c (values change/c selection/c))]
   [insert-paragraph-above-table (-> rich-text? place/c (values change/c selection/c))]
   [delete-table (-> rich-text? place/c (values change/c selection/c))]
   [insert-table-row (->* (rich-text? place/c) (#:where side/c) (values change/c selection/c))]

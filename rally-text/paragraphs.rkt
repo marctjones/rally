@@ -7,6 +7,8 @@
 ;;   'indent-first    a number, below 0 for a first line that hangs out: what the first line has beyond 'indent-start
 ;;   'space-before 'space-after   a number from 0: room above and below
 ;;   'list-level      an integer from 1, the outermost: the paragraph is an item of a list
+;;   'page-break-before 'keep-with-next 'keep-together    #t: on pages (rally #436) it starts a new one, ends on the page where the
+;;                    next paragraph starts, or is not divided between two. No page breaks inside a table go by these
 ;;
 ;; Choices:
 ;; - The numbers are in whatever unit the program shows them in; nothing here measures.
@@ -31,6 +33,7 @@
     [(indent-start indent-end space-before space-after) (and (rational? value) (>= value 0))]
     [(indent-first) (rational? value)]
     [(list-level) (exact-positive-integer? value)]
+    [(page-break-before keep-with-next keep-together) (eq? value #t)]
     [else #f]))
 
 ;; Those of the paragraph's properties that are attributes, with a value they can have.
