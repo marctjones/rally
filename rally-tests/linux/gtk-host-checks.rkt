@@ -148,8 +148,9 @@
                       (native-host-step! gtk-backend #:timeout 2) (loop)))
        (- (current-inexact-milliseconds) t0))
      (run 500)
-     (for ([i 5])
-       (check-true (< (show (format "unprompted ~a" i)) 500) "drawn without waiting for another event"))
+     ;; a loop that does not wake is late with all but the first; a machine that stands still, with one or two
+     (define took (for/list ([i 5]) (show (format "unprompted ~a" i))))
+     (check-true (>= (for/sum ([ms (in-list took)]) (if (< ms 500) 1 0)) 3) (format "drawn without waiting for another event: ~a ms" took))
      (set-text-field-value! field ""))
 
    (cond

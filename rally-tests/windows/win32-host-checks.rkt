@@ -428,31 +428,47 @@
           (eprintf "  the dialog ignored its answer; closing it\n")
           (PostMessageW dlg WM_CLOSE 0 0))]))))
 
-;; How often a thread that sleeps 5 ms got to run while Windows looped in the system command cmd, which
-;; posted keys end after half a second
+;; Whether Windows' own loop has the window's thread: it sizes or moves the window, or shows a menu
+(defu GetWindowThreadProcessId (_wfun _pointer _pointer -> _uint32))
+(defu GetGUIThreadInfo (_wfun _uint32 _bytes -> _int))
+(define gui-thread (GetWindowThreadProcessId hwnd #f))
+(define (in-system-loop?)
+  (define info (make-bytes 72 0))   ; a GUITHREADINFO: its size, then its flags
+  (integer->integer-bytes 72 4 #f #f info 0)
+  (and (not (zero? (GetGUIThreadInfo gui-thread info)))
+       (not (zero? (bitwise-and (integer-bytes->integer info #f #f 4 8) (bitwise-ior 2 4 8 16))))))   ; GUI_INMOVESIZE, and three of menus
+;; Waits for ok?, 30 seconds at most, on a thread that is not the interface's
+(define (soon? ok?) (for/or ([_ 3000]) (or (ok?) (begin (sleep 0.01) #f))))
+
+;; How often a thread that sleeps 5 ms got to run while Windows looped in the system command cmd, which posted keys end once that
+;; is over 25 times; #f when Windows did not loop
 (define (turns-during cmd lp . keys)
   (define n 0)
   (define ticker (thread (lambda () (let loop () (sleep 0.005) (set! n (add1 n)) (loop)))))
+  (define during #f)
   (define person (thread (lambda ()
-                           (sleep 0.5)
+                           (when (soon? in-system-loop?)
+                             (define before n)
+                             (soon? (lambda () (> n (+ before 25))))
+                             (when (in-system-loop?) (set! during (- n before))))
                            (for ([k (in-list keys)]) (PostMessageW hwnd WM_KEYDOWN k 1) (sleep 0.05)))))
   (PostMessageW hwnd WM_SYSCOMMAND cmd lp)
   (settle 40)
   (thread-wait person)
   (settle 10)
   (kill-thread ticker)
-  n)
+  during)
 (check-case "Racket's threads run while the window is being sized, and the content follows (rally #104)"
   (define w0 (root-width r))
   ;; the keyboard's sizing: Right picks the edge, then moves it; Enter ends it
   (define n (turns-during SC_SIZE 0 VK_RIGHT VK_RIGHT VK_RIGHT VK_RIGHT VK_RETURN))
   (eprintf "  ~a turns; width ~a -> ~a\n" n w0 (root-width r))
-  (check-true (> n 20))
+  (check-true (and n (> n 20)))
   (check-true (> (root-width r) w0)))
 (check-case "Racket's threads run while a native menu is open"
   (define n (turns-during SC_KEYMENU (char->integer #\f) VK_ESCAPE VK_ESCAPE))
   (eprintf "  ~a turns\n" n)
-  (check-true (> n 20)))
+  (check-true (and n (> n 20))))
 ;; Two alerts that open at the same moment. The first check must come before any other alert of this process: Windows sets
 ;; its task dialogs up at the first one (#395)
 (define (check-two-alerts)
