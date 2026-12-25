@@ -12,10 +12,10 @@
 ;; One program decodes all pictures, one after the other, and ends when it had none for a while: starting it takes longer than most
 ;; pictures do. So a picture that takes it over could spoil those after it, but not read or send anything.
 ;;
-;; It is a program's choice and not what Rally does by itself. It needs a second Racket, which a packaged program has only when its
-;; maker puts one there; the sandbox is not on every system; and on Windows the access lists of what the worker reads are written to.
+;; It is a program's choice and not what Rally does by itself. It needs a second program: Racket, or for an application made by raco
+;; rally-bundle its own executable once more (base/own-program.rkt); the sandbox is not on every system; and on Windows the access lists of what the worker reads are written to.
 (require racket/contract/base racket/path racket/port racket/runtime-path compiler/find-exe setup/dirs
-         "../base/worker-lib.rkt" "../drawing/gfx.rkt" "../drawing/picture.rkt" (submod "../drawing/picture.rkt" stored)
+         "../base/worker-lib.rkt" "../base/own-program.rkt" "../drawing/gfx.rkt" "../drawing/picture.rkt" (submod "../drawing/picture.rkt" stored)
          (only-in "../drawing/skia/library.rkt" library-file) "../tree/answer-later.rkt")
 ;; The other program itself, for a packaged application's second executable
 (define (run-picture-worker) ((dynamic-require program-module 'main)) (void))
@@ -31,10 +31,11 @@
   [current-picture-worker (parameter/c (or/c #f picture-worker?))]
   [request-picture (->* ((or/c bytes? path-string? input-port?) (-> (or/c #f picture?) any)) (#:scale (and/c rational? (>/c 0)) #:worker (or/c #f picture-worker?)) void?)]))
 
-(define-runtime-path program-file "../drawing/picture-worker-program.rkt")
 (define-runtime-module-path-index program-module "../drawing/picture-worker-program.rkt")
-(define-runtime-path drawing-folder "../drawing")
-(define-runtime-path platform-folder "../../platform/private")
+;; Rally's own folders, for a program run from its source. No runtime paths: a packaged program would get copies of the folders
+(define here (let ([source (variable-reference->module-source (#%variable-reference))]) (and (path? source) (path-only source))))
+(define (near . parts) (simplify-path (apply build-path here parts)))
+(define program-file (and here (near 'up "drawing" "picture-worker-program.rkt")))
 
 ;; start: starts the program. server: the thread that all pictures go through, made when the first comes; a box, for box-cas!
 ;; custodian: that thread's, so that it lasts as long as what made the worker, whoever asks first
@@ -44,20 +45,22 @@
 (define picture-worker? worker?)
 
 (define (picture-worker #:program [program #f] #:arguments [arguments '()] #:read [read #f] #:seconds [seconds 10] #:memory-limit [mb 2048])
-  (define racket (and (not program) (find-exe)))
-  (define own? (and racket (file-exists? program-file)))
+  (define from-source? (and (not program) program-file (file-exists? program-file)))
+  (define racket (and from-source? (find-exe)))      ; which raises in a packaged program
+  (define-values (own own-folder) (if (or program from-source?) (values #f #f) (own-program)))
   (define (start)
     (define-values (command its-arguments readable)
-      (if program
-          (values program arguments (or read (list (path-only (path->complete-path program)))))
-          (values racket (list "-U" (path->string (simplify-path program-file)))
-                  (append (or read '()) (racket-folders racket) (list (simplify-path drawing-folder) (simplify-path platform-folder))))))
+      (cond
+        [program (values program arguments (or read (list (path-only (path->complete-path program)))))]
+        [own (values own (list picture-worker-argument) (cons own-folder (or read '())))]
+        [else (values racket (list "-U" (path->string program-file))
+                      (append (or read '()) (racket-folders racket) (list (near 'up "drawing") (near 'up 'up "platform" "private"))))]))
     (parameterize ([current-subprocess-custodian-mode 'kill])
       (launch-sandboxed-worker command its-arguments #:read (if library-file (cons library-file readable) readable)
                                #:environment (if library-file (list (cons "RALLY_SKIA_LIB" (path->string library-file))) '())
                                #:memory-limit mb)))
   (define (problem)
-    (cond [(not (or program own?)) "a packaged program has no Racket to start: give picture-worker a #:program"]
+    (cond [(not (or program from-source? own)) "a packaged program has no Racket to start: make it with raco rally-bundle, or give picture-worker a #:program"]
           [(and program (not (file-exists? program))) (format "there is no program ~a" program)]
           [else (sandbox-problem)]))
   (worker start problem seconds (box #f) (current-custodian)))

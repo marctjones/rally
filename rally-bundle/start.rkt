@@ -6,10 +6,18 @@
 ;;                                a terminal, the terminal alone tells it
 ;;
 ;; It asks the system itself and nothing of Rally, whose own start may be what fails.
-(require racket/contract/base (rename-in ffi/unsafe [-> f:->]))
+;;
+;; The application also starts itself to decode pictures apart (rally/pictures, #445). It is then that program and nothing else.
+(require racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) "../rally/private/base/own-program.rkt")
 (provide (contract-out [start-program (-> string? (-> any) any)]))
 
+;; loaded only by the program that decodes pictures
+(define-runtime-module-path-index picture-worker "../rally/private/drawing/picture-worker-program.rkt")
+
 (define (start-program name thunk)
+  (cond [(equal? (current-command-line-arguments) (vector picture-worker-argument)) ((dynamic-require picture-worker 'main))]
+        [else (startable-again!) (run-program name thunk)]))
+(define (run-program name thunk)
   (with-handlers ([(lambda (e) (not (exn:break? e)))
                    (lambda (e)
                      (unless (terminal-port? (current-error-port)) (tell name e))

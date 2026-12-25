@@ -3790,10 +3790,11 @@ A program that decodes pictures. It starts when the first one comes, decodes one
 The same program decodes many pictures, since starting it takes longer than most of them do. So a picture that takes it over can change those that come after it, until it ends. Programs that need
 more than that make a worker for each source.
 
-With no @racket[program] it is the Racket that runs this one, which may then read Racket's own folders and a few of Rally's, and @racket[read] adds to them. An application made with @exec{raco exe} has
+With no @racket[program] it is the Racket that runs this one, which may then read Racket's own folders and a few of Rally's, and @racket[read] adds to them. An application made with
+@exec{raco rally-bundle} starts itself once more to be this program, and its maker does nothing for it; it is then asked to decode pictures by the argument @tt{--rally-picture-worker}. One made with @exec{raco exe} alone has
 no Racket: make a second executable, of a module that calls @racket[run-picture-worker], hand both to @exec{raco distribute}, and give the second one's path as @racket[program]. It may read
 the folder it is in, or in its place what @racket[read] lists, which then has to be the whole folder that @exec{raco distribute} made.}
-@defproc[(run-picture-worker) void?]{Decodes pictures for the program that started this one, until that ends. It is all that the second executable of a packaged application does:
+@defproc[(run-picture-worker) void?]{Decodes pictures for the program that started this one, until that ends. It is all that the second executable of an application made with @exec{raco exe} does:
 @codeblock|{
 #lang racket/base
 (require rally/pictures)
