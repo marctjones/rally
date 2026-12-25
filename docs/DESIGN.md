@@ -1629,8 +1629,9 @@ sheets. What a program needs of this first came from Rackmac (#363, "Room for pa
   the space above a paragraph is left out at the top of a page by a mark below that space, and a table's row that is cut is a mark inside it.
 - **Where a page ends** depends on its mark and the text after it, and on nothing before. It is the last place that the room allows, moved up for: a break
   that the person set; a single line of a paragraph left alone at the bottom or the top; a paragraph kept together; one kept with the next, as every heading
-  is; and a line of a merged cell that two rows share. Rules that would leave a page empty give way. A table's row goes to the next page whole, and is cut
-  between lines only when it is higher than a page.
+  is. Rules that would leave a page empty give way. A table's row goes to the next page whole, unless it is higher than a page. Where a row is cut, and where a
+  merged cell goes on below the row that a page ends with, each line goes whole to the one page or the other: the lines of two cells do not end at one height,
+  so the next page starts at the top of the first line that does not fit, and leaves out those beside it that did.
 - **What an edit costs.** Each page is kept with the stretch of text that was looked at to end it. After an edit, `flow-heights.rkt` already knows which
   blocks may be another height; a page whose stretch has none of them still holds, and pages are chained by their marks, so once one mark falls
   where it was, all the rest are found again. A key works out the pages up to those in view. The others are worked out in the slices in which heights are

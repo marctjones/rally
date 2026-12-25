@@ -13,6 +13,11 @@
 ;;   (heights-note! h r)              a row that was laid out: its block is known now
 ;;   (heights-measure! h enough?)     lays out what is not known yet, from the top, until enough? says yes; -> whether all is known
 ;;   (heights-known? h)               whether all is
+;;   (heights-known-in? h from to)    whether all is of what has some of from..to, before anything more is laid out for the asking
+;;   (heights-know! h f from to)      lays that out, by f: the flow of h, or one like it (flow-afresh)
+;;   (heights-down! h f pos y)        -> the row that is y, from 0, below the top of the block at pos, a block's start, and how far below its own
+;;                                    top that is, once all between is laid out; #f and what is left of y when the text ends before
+;;   (flow-heights-change h)          for those that came by flow-heights-next, the change set they came by, else #f
 ;;
 ;; What is known is what laying the whole text out afresh would give, with one exception. A source of decorations that is a procedure
 ;; can't be asked what it says now of text far away. While a program gives the same procedure, or one that Rally made of the same values, its
@@ -32,18 +37,22 @@
   [heights-note! (-> flow-heights? flow-row? any)]
   [heights-measure! (-> flow-heights? (-> any/c) boolean?)]
   [heights-known? (-> flow-heights? boolean?)]
+  [heights-known-in? (-> flow-heights? exact-nonnegative-integer? exact-nonnegative-integer? boolean?)]
+  [heights-know! (-> flow-heights? text-flow? exact-nonnegative-integer? exact-nonnegative-integer? any)]
+  [heights-down! (-> flow-heights? text-flow? exact-nonnegative-integer? (>=/c 0) (values (or/c #f flow-row?) (>=/c 0)))]
+  [flow-heights-change (-> flow-heights? (or/c #f changes?))]
   ;; for tests
   [flow-heights-index (-> flow-heights? any/c)]
   [flow-heights-age (-> flow-heights? exact-nonnegative-integer?)]))
 
 ;; index: replaced as more becomes known. age: of the blocks that hold for this flow. changed: places in what the last edits
 ;; changed, which is laid out when a height is next asked for.
-(struct flow-heights (flow [index #:mutable] age [changed #:mutable]))
+(struct flow-heights (flow [index #:mutable] age [changed #:mutable] change))
 (define (text-of h) (text-flow-text (flow-heights-flow h)))
 ;; The text's end counts as a character, so that the last block has one when its line is empty.
 (define (places-in f) (add1 (rope-length (text-flow-text f))))
 ;; A text of a few paragraphs is measured as soon as a height is asked for (settle!).
-(define (make-flow-heights f) (flow-heights f (index-of-gap (places-in f)) 0 '(0)))
+(define (make-flow-heights f) (flow-heights f (index-of-gap (places-in f)) 0 '(0) #f))
 
 ;; ---- measuring --------------------------------------------------------------------------------------
 
@@ -89,6 +98,30 @@
     (cond [(not at) #t]
           [(enough?) #f]
           [else (measure-on! h f at enough?) (loop)])))
+
+;; Where the first block starts from pos on, before to, that is not known; #f for none.
+(define (unsure-in h pos to)
+  (define at (index-first-unsure (flow-heights-index h) pos (flow-heights-age h)))
+  (and at (< at to) at))
+(define (heights-known-in? h from to) (not (unsure-in h from to)))
+(define (heights-know! h f from to)
+  (define at (unsure-in h from to))
+  (when at (measure-on! h f (max from at) (lambda () #t)) (heights-know! h f from to)))
+(define (heights-down! h f pos y)
+  (define (top at) (let-values ([(_p before) (index-at (flow-heights-index h) at)]) (sums-height before)))   ; from what is known alone
+  (define end (places-in f))
+  (let loop ()
+    (define at (unsure-in h pos end))
+    (define start (top pos))
+    (cond
+      [(and at (<= (- (top at) start) y)) (measure-on! h f (max pos at) (lambda () #t)) (loop)]
+      [else
+       (define all (- (sums-height (index-sums (flow-heights-index h))) start))
+       (cond
+         [(and (not at) (>= y all)) (values #f (- y all))]
+         [else
+          (define-values (_p before) (index-find (flow-heights-index h) (lambda (s) (> (- (sums-height s) start) y))))
+          (flow-block-row f (sums-chars before) (- y (- (sums-height before) start)))])])))
 
 ;; What an edit changed is mostly in view, and laid out for that already. More than a few paragraphs wait for heights-measure!.
 (define at-once 5000)
@@ -153,7 +186,8 @@
   (define places-now (remove-duplicates places*))
   (define carried (for/list ([p (in-list (flow-heights-changed h))]) (changes-map-pos c (min p (rope-length old-text)))))
   (flow-heights f (for/fold ([ix index*]) ([p (in-list places-now)]) (tables-checked ix f p)) age
-                  (let ([all (remove-duplicates (append places-now carried))]) (if (> (length all) 50) (take all 50) all))))
+                  (let ([all (remove-duplicates (append places-now carried))]) (if (> (length all) 50) (take all 50) all))
+                c))
 
 ;; The index with a gap for all that touches a range that was replaced, and a place in each gap. ranges: (list from to size).
 (define (text-changed ix ranges)

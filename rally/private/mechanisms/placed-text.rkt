@@ -6,6 +6,10 @@
 ;;
 ;;   (placement flow rows)              rows: placed rows, from the top down
 ;;   (placed-row row x y top bottom)    a flow's row with its top left corner at x, y. It shows between top and bottom, no more
+;;   (cut-row row x y top bottom over under)   a table's row that a page ends in, of which only the lines are there whose bottom is below over and not
+;;                                      below under, both from the row's top. The lines of two cells do not end at one height, so where a row is cut the
+;;                                      clip alone would leave parts of some
+;;   (placed-row-lines f row)           the lines of a placed row
 ;;   (placed-line place row)            a line of one: a place (text-flow.rkt), and the placed row that it is in
 ;;
 ;;   (scroll-placement f top offset x y from to)   the rows that show between from and to when the row that has position top starts offset
@@ -30,6 +34,8 @@
  (contract-out
   [struct placement ([flow text-flow?] [rows (listof placed-row?)])]
   [struct placed-row ([row flow-row?] [x real?] [y real?] [top real?] [bottom real?])]
+  [struct (cut-row placed-row) ([row flow-row?] [x real?] [y real?] [top real?] [bottom real?] [over real?] [under real?])]
+  [placed-row-lines (-> text-flow? placed-row? (listof placed-line?))]
   [struct placed-line ([place flow-place?] [row placed-row?])]
   [placed-line-line (-> placed-line? flow-line?)]
   [placed-line-x (-> placed-line? real?)]
@@ -50,6 +56,7 @@
 
 (struct placement (flow rows))
 (struct placed-row (row x y top bottom))
+(struct cut-row placed-row (over under))
 (struct placed-line (place row))
 
 (define (row-height r) (flow-row-height (placed-row-row r)))
@@ -82,9 +89,13 @@
 
 ;; ---- lines ----------------------------------------------------------------------------------------
 
-(define (lines-of p)
-  (define f (placement-flow p))
-  (for*/list ([r (in-list (placement-rows p))] [place (in-list (flow-row-places f (placed-row-row r)))]) (placed-line place r)))
+(define (line-there? r place)
+  (or (not (cut-row? r))
+      (let ([bottom (+ (flow-place-y place) (flow-row-space-before (flow-place-line place)) (flow-row-line-height (flow-place-line place)))])
+        (and (< (cut-row-over r) bottom) (<= bottom (cut-row-under r))))))
+(define (placed-row-lines f r)
+  (for/list ([place (in-list (flow-row-places f (placed-row-row r)))] #:when (line-there? r place)) (placed-line place r)))
+(define (lines-of p) (append-map (lambda (r) (placed-row-lines (placement-flow p) r)) (placement-rows p)))
 ;; Whether two of one line are at one place: a line of a merged cell is among the lines of every row that the cell is in.
 (define (one-place? a b) (and (= (placed-line-x a) (placed-line-x b)) (< (abs (- (placed-line-y a) (placed-line-y b))) 1/2)))
 ;; Of ls, placed lines that are all of one line, those that same? says are apart: the one in sight, when one is, and not the other
@@ -105,7 +116,7 @@
 
 (define (placement-line-of p place)
   (define mine
-    (for/list ([r (in-list (placement-rows p))] #:when (eq? (placed-row-row r) (flow-place-row place))) (placed-line place r)))
+    (for/list ([r (in-list (placement-rows p))] #:when (and (eq? (placed-row-row r) (flow-place-row place)) (line-there? r place))) (placed-line place r)))
   (or (findf placed-line-in-sight? mine) (and (pair? mine) (car mine))))
 
 ;; ---- points ---------------------------------------------------------------------------------------
@@ -118,7 +129,14 @@
   (define r (placement-row-at p y))
   ;; of a row that shows in part, a line in that part
   (define at (and r (- (max (placed-row-top r) (min y (placed-row-bottom r))) (placed-row-y r))))
-  (and r (placed-line (flow-place-in (placement-flow p) (placed-row-row r) (- x (placed-row-x r)) at) r)))
+  (define place (and r (flow-place-in (placement-flow p) (placed-row-row r) (- x (placed-row-x r)) at)))
+  (cond
+    [(not r) #f]
+    [(line-there? r place) (placed-line place r)]
+    [else   ; the nearest that is there, in its cell if one is
+     (define there (placed-row-lines (placement-flow p) r))
+     (define in-cell (filter (lambda (l) (eq? (flow-place-cell (placed-line-place l)) (flow-place-cell place))) there))
+     (if (null? there) (placed-line place r) (argmin (lambda (l) (abs (- (flow-place-y (placed-line-place l)) at))) (if (null? in-cell) there in-cell)))]))
 (define (placement-position-at p x y)
   (define l (placement-line-at p x y))
   (if l (flow-hit (placement-flow p) (placed-line-line l) (- x (placed-line-x l))) (values #f #f)))
