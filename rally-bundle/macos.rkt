@@ -31,5 +31,5 @@
      ;; ditto keeps the frameworks' links and the files' permissions
      (run "/usr/bin/ditto" application (build-path work (format "~a.app" (app-name a))))
      (make-file-or-directory-link "/Applications" (build-path work "Applications"))
-     (run "/usr/bin/hdiutil" "create" "-quiet" "-ov" "-format" "UDZO" "-volname" (app-name a) "-srcfolder" work result)))
+     (run "/usr/bin/hdiutil" "create" "-ov" "-format" "UDZO" "-volname" (app-name a) "-srcfolder" work result)))
   result)

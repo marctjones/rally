@@ -33,7 +33,7 @@
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-platform-sqlite-aarch64-linux-10.zip" #:platform "aarch64-linux")
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-platform-sqlite-win32-x86_64-10.zip" #:platform "win32\\x86_64")
                ("https://github.com/marctjones/rally/releases/download/rally-native-0.12/rally-platform-sqlite-win32-arm64-10.zip" #:platform "win32\\arm64")))
-(define build-deps '("scribble-lib" "racket-doc" "draw-doc"   ; the manual links to racket/draw
+(define build-deps '("scribble-lib" "racket-doc" "draw-lib" "draw-doc"   ; the manual links to racket/draw
                      "rackunit-doc"))   ; the tutorial's tests link to rackunit's checks
 (define pkg-desc "A GUI toolkit with its own windows on macOS, GTK 4 and Windows, drawn by Rally itself")
 (define pkg-authors '("marctjones"))

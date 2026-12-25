@@ -25,6 +25,18 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.15"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.12.
 
+What was run on the commit before the tagged one. The last commit adds a build dependency of the manual, takes `-quiet` from the making of a disk image, corrects
+the address in the notepad demo's news file, and adds these lines:
+
+- **macOS** (Apple silicon), **Linux** and **Windows** (x86_64), on GitHub: the test suite, the tests inside the sources, `rally/platform`'s, the native
+  libraries' own, and pictures of the demos; the checks in real windows on Linux and Windows; on macOS and Windows also a bundled
+  application, with its disk image or installer.
+- **The comparison with the code before the moves**: 39 pages of the gallery, 18,235 steps of input, headless on Linux. 38 pages gave the same, and the page of menus
+  one equal frame less, as above. Drawing by the macOS and Windows hosts is not compared, only tested.
+- **Installing** into an empty folder and updating from 0.14, on a Mac and on Linux.
+
+Not tried: installing and updating on Windows, and all that 0.12 lists as not tried.
+
 ## 0.14, beta (24 December 2026)
 
 New paths, once. A program that requires `rally`, `rally/editor`, `rally/platform/files` and the other public modules from an installed Rally has to
