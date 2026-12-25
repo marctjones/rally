@@ -264,6 +264,9 @@
     draw-picture!)
    ((rally rally/element may-change)
     canvas-type image-type))
+  ("rally/private/elements/line-input.rkt"
+   ((rally/element settled)
+    draw-text-input! line-break-symbols text-input-arrow text-input-drag text-input-edit text-input-key text-input-press text-input-scroll))
   ("rally/private/elements/list-view.rkt"
    ((rally settled)
     column/c list-view list-view-expand! list-view-row-at list-view-row-rect list-view-rows list-view-scroll-to! list-view-select!
@@ -330,8 +333,6 @@
    ((rally settled)
     invalid invalid-message invalid? parse-with set-text-field-value! text-field text-field-check! text-field-enter-value! text-field-pending?
     text-field-problem text-field-reset! text-field-select-all! text-field-style-names text-field-text text-field-value text-field?)
-   ((rally/element settled)
-    draw-text-input! line-break-symbols text-input-arrow text-input-drag text-input-edit text-input-key text-input-press text-input-scroll)
    ((rally rally/element may-change)
     text-field-type))
   ("rally/private/elements/text-view.rkt"
