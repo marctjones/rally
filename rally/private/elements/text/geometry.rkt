@@ -42,7 +42,8 @@
 ;; The document as shown: with an input method's composition in place of the selection. -> flow, state to draw.
 (define (shown el)
   (define d (text-view-document el)) (define s (view el))
-  (define-values (_x w) (text-column el))
+  (define-values (_x room) (text-column el))
+  (define w (real->double-flonum room))   ; the constraints may say 300 and the bounds 300.0, which is one flow
   (define look (element-look el))
   (define sel-ink (look-ref (element-look el 'selection) 'foreground #f))
   ;; what is selected, where its ink is another than the text's
@@ -79,8 +80,7 @@
      (define drawn (and p (view-composing (view-map s c) (+ from (min (preedit-start p) (string-length (preedit-text p)))))))
      (set-text-state-flow! (state el) (cons key (cons f drawn)))
      (values f drawn)]))
-;; A width may come as 300 from one side and as 300.0 from the other.
-(define (same? a b) (or (eq? a b) (if (and (number? a) (number? b)) (= a b) (and (pair? a) (equal? a b)))))
+(define (same? a b) (or (eq? a b) (and (or (pair? a) (number? a)) (equal? a b))))
 (define (flow-of el) (let-values ([(f _s) (shown el)]) f))
 
 ;; What is kept of each, by its key: the element, and the size it was last laid out at.
