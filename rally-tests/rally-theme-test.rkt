@@ -215,7 +215,11 @@
     (check-true (>= (apply contrast-ratio (ring t)) 7) "the two lines on each other")
     (for ([ground (in-list '(window surface control accent selection))])
       (check-true (>= (apply max (map (lambda (c) (contrast-ratio c (theme-color t ground))) (ring t))) 3) (format "~a on ~a" scheme ground)))
-    (check-equal? (first (ring (fluent-theme #:os 'macos #:scheme scheme))) (theme-color (fluent-theme #:os 'macos #:scheme scheme) 'accent)))
+    (for ([mac (in-list (list (fluent-theme #:os 'macos #:scheme scheme) (fluent-theme #:os 'macos #:scheme scheme #:accent "#FFC600")
+                              (fluent-theme #:os 'macos #:scheme scheme #:accent "#8C8C8C")))]
+          #:when #t
+          [ground (in-list '(window surface))])
+      (check-true (>= (contrast-ratio (first (ring mac)) (theme-color mac ground)) 3) (format "macOS's, ~a on ~a" scheme ground))))
   (define own (make-theme #:colors (hasheq 'text "#000000" 'accent "#336699")))
   (check-equal? (color->hex (first (ring own))) "#336699" "a theme that says nothing of it has its accent")
   (check-equal? (rgba-alpha (second (ring own))) 0.0 "and one line"))

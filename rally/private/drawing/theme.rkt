@@ -156,10 +156,11 @@
                     #:bold-font [bold #f] #:metrics [metrics default-metrics] #:controls [controls (hasheq)]
                     #:type [type (hasheq)] #:axes [axes (hasheq)] #:text-styles [text-styles (hasheq)]
                     #:effects [effects (hasheq)])
-  ;; a theme that says nothing of the focus ring has it in its accent, with no line inside it
+  ;; a theme that has a fill for what is under the pointer has it on a surface too, unless it says another.
+  ;; One that says nothing of the focus ring has it in its accent, with no line inside it; so is the ring where typing goes
   (define given (for/hasheq ([(k v) (in-hash colors)]) (values k (parse-color v))))
   (define roles
-    (for/fold ([m given]) ([(role c) (in-hash (hasheq 'focus-ring (role-color given 'accent) 'focus-ring-inner no-color))])
+    (for/fold ([m given]) ([(role c) (in-hash (hash-set* (if (hash-has-key? given 'subtle-hover) (hasheq 'surface-hover (hash-ref given 'subtle-hover)) (hasheq)) 'focus-ring (role-color given 'accent) 'focus-ring-inner no-color 'typing-ring (role-color given 'accent)))])
       (if (hash-has-key? m role) m (hash-set m role c))))
   (for ([(name v) (in-hash effects)] #:unless (color/c v))
     (define fallback (and (material? v) (material-fallback v)))

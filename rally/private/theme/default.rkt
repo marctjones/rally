@@ -69,7 +69,9 @@
                   [#:class subtle #:states (hover) background 'subtle-hover border #f]
                   [#:class subtle #:states (pressed) background 'subtle-pressed border #f foreground 'accent]
                   [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled]
-                  [#:class subtle #:states (disabled) background #f border #f])
+                  [#:class subtle #:states (disabled) background #f border #f]
+                  ;; still the one that Return would press, as a checked box that is disabled is still checked
+                  [#:class accent #:states (disabled) background 'text-disabled border 'text-disabled foreground 'on-accent])
    'checkbox
    (element-style #:for checkbox
                   [foreground 'text]
@@ -126,9 +128,9 @@
    'reveal
    (element-style [transition (transition 'motion-normal #:of '(open))])
    'text-field
-   ;; the ring of a text and of a grid's cell says where typing goes, however the focus came: in the accent on every system
+   ;; the ring of a text and of a grid's cell says where typing goes, however the focus came: in the accent on Windows too
    (element-style #:for text-field
-                  [background 'surface border 'stroke-strong foreground 'text radius 'radius-sm focus 'accent focus-inner #f]
+                  [background 'surface border 'stroke-strong foreground 'text radius 'radius-sm focus 'typing-ring focus-inner #f]
                   [#:states (hover) border 'text-2]
                   [#:states (focused) border 'stroke-strong]
                   [#:states (invalid) border 'error]
@@ -144,7 +146,7 @@
                   [#:part disabled background #f foreground 'text-disabled])
    'text-view
    (element-style #:for text-view
-                  [background 'surface foreground 'text focus 'accent focus-inner #f]
+                  [background 'surface foreground 'text focus 'typing-ring focus-inner #f]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:class field border 'stroke-strong radius 'radius-sm]
                   [#:class field #:states (hover) border 'text-2]
@@ -163,7 +165,7 @@
    'menu
    (element-style #:for menu
                   [background 'surface border 'stroke foreground 'text radius 'radius-overlay padding-x 'list-inset control-height 'row-height shadow 'shadow-flyout]
-                  [#:part selected background 'subtle-hover foreground 'text radius 'radius-md]
+                  [#:part selected background 'surface-hover foreground 'text radius 'radius-md]
                   [#:part detail foreground 'text-2]
                   [#:part disabled foreground 'text-disabled])
    ;; a drawn menu bar (Windows, Linux): the band and its bottom line, a title's highlight
@@ -223,10 +225,12 @@
    (element-style [border 'accent])
    'list-view
    (element-style #:for list-view
-                  [background #f border #f foreground 'text radius 'radius-sm padding-x 'list-inset control-height 'row-height
+                  [background 'surface border 'stroke foreground 'text radius 'radius-sm padding-x 'list-inset control-height 'row-height
                    transition (transition 'motion-fast #:of '(scroll))]
                   [#:states (disabled) foreground 'text-disabled]
-                  [#:part hover background 'subtle-hover foreground 'text]
+                  ;; one that fills a panel which has an edge of its own, such as a side bar
+                  [#:class plain background #f border #f]
+                  [#:part hover background 'surface-hover foreground 'text]
                   [#:part selected background 'selection foreground 'on-selection]
                   [#:part selected #:states (focused) background 'row-selection foreground 'on-row-selection]
                   [#:part selected-hover background 'selection foreground 'on-selection]
@@ -241,7 +245,7 @@
    ;; the data grid: cells on the surface, lines between them, letters and numbers in a band
    'grid-view
    (element-style #:for grid-view
-                  [background 'surface border 'stroke foreground 'text focus 'accent focus-inner #f control-height 'row-height
+                  [background 'surface border 'stroke foreground 'text focus 'typing-ring focus-inner #f control-height 'row-height
                    transition (transition 'motion-fast #:of '(scroll))]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part gridline border 'divider]
@@ -249,7 +253,7 @@
                   [#:part heading-selected background 'subtle-pressed foreground 'text]
                   [#:part header font 'body-strong]
                   [#:part row-header background 'control font 'body-strong]
-                  [#:part section background 'subtle-hover font 'body-strong]
+                  [#:part section background 'surface-hover font 'body-strong]
                   [#:part selected background 'selection foreground 'on-selection]
                   [#:part active border 'text-2]
                   [#:part editor background 'surface border 'accent foreground 'text radius 0]
@@ -272,7 +276,7 @@
    'popup-list
    (element-style #:for popup-list
                   [background 'surface border 'stroke foreground 'text radius 'radius-overlay padding-x 'list-inset control-height 'row-height shadow 'shadow-flyout]
-                  [#:part hover background 'subtle-hover foreground 'text radius 'radius-md]
+                  [#:part hover background 'surface-hover foreground 'text radius 'radius-md]
                   [#:part selected background 'selection foreground 'on-selection radius 'radius-md]
                   [#:part selected #:states (focused) background 'row-selection foreground 'on-row-selection radius 'radius-md]
                   [#:part selected-hover background 'selection foreground 'on-selection radius 'radius-md]
@@ -322,7 +326,7 @@
     (strip-line      control-strong-stroke-color-disabled)
     (match           system-fill-color-caution-background)
     (smoke           smoke-fill-color-default)))
-(define semantic-roles (append (map car semantic) '(selection on-selection row-selection on-row-selection selection-ground focus-ring focus-ring-inner shadow)))
+(define semantic-roles (append (map car semantic) '(selection on-selection row-selection on-row-selection selection-ground surface-hover focus-ring focus-ring-inner typing-ring shadow)))
 
 ;; The accent's seven shades: base, dark1..3, light1..3.
 (define (accent-shades accent)
@@ -342,6 +346,8 @@
 ;;   selection, on-selection          what is selected in a text or a grid, and in a list that does not have the focus
 ;;   row-selection, on-row-selection  a selected row of the list with the focus: on macOS the accent, as AppKit draws it
 ;;   selection-ground                 a selected row that a view of #:row's is on, which keeps the colours it has
+;;   surface-hover                    the fill under the pointer in what stands on a surface: a list, a menu. In a dark scheme a surface is lighter
+;;                                    than the window, and what shows on the window would not on it
 ;;   subtle-pressed                   the fill under the pointer three times over: Fluent's own is fainter than that one
 (define (fluent-colors scheme accent)
   (define pal (hash-ref fluent-palette scheme))
@@ -366,6 +372,7 @@
                                      'on-selection (hash-ref tokens 'text-fill-color-primary)
                                      'subtle-pressed (let ([hover (hash-ref pal 'subtle-fill-color-secondary)])
                                                        (for/fold ([under ground]) ([_ 3]) (color-over (parse-color hover) under)))
+                                     'surface-hover (color-over (parse-color (hash-ref pal 'subtle-fill-color-secondary)) (if (eq? scheme 'light) ground (hash-ref roles 'surface)))
                                      'smoke (parse-color (hash-ref pal 'smoke-fill-color-default))
                                      'shadow (rgba 0 0 0 (if (eq? scheme 'light) 0.14 0.26))))])
     (hash-set h k v)))
@@ -377,10 +384,26 @@
              'selection-ground (shade-until (hash-ref h 'selection) (if (eq? scheme 'light) 0.02 -0.02)
                                             (lambda (c) (readable? (hash-ref h 'text-2) c)))))
 
-;; colours with the focus ring of Windows, near black with white inside it, and the other way round in a dark scheme. That of
-;; the other systems is the accent's, as make-theme has it, and so is high contrast's.
+;; colours with the focus ring of Windows, near black with white inside it, and the other way round in a dark scheme; and with that of
+;; macOS, whose own is the accent at half its strength: here as much of it as shows on what a control stands on (3 to 1), and so
+;; still another colour than an accent button's, which it touches. Elsewhere it is the accent's, as make-theme has it, and so is
+;; high contrast's.
 (define (with-focus-ring h os)
-  (if (eq? os 'windows) (hash-set* h 'focus-ring (hash-ref h 'focus-outer) 'focus-ring-inner (hash-ref h 'focus-inner)) h))
+  (case os
+    [(windows) (hash-set* h 'focus-ring (hash-ref h 'focus-outer) 'focus-ring-inner (hash-ref h 'focus-inner))]
+    [(macos)
+     (define accent (hash-ref h 'accent))
+     (define grounds (list (hash-ref h 'window) (hash-ref h 'surface)))
+     (define ring
+       (or (for/first ([strength (in-range 50 100 5)]
+                       #:do [(define c (color-over (color-with-alpha accent (/ strength 100.0)) (car grounds)))]
+                       #:when (for/and ([g (in-list grounds)]) (>= (contrast-ratio c g) 3.2)))
+             c)
+           ;; an accent that shows too little itself, as a light yellow
+           (shade-until accent (if (> (relative-luminance (car grounds)) 0.5) -0.02 0.02)
+                        (lambda (c) (for/and ([g (in-list grounds)]) (>= (contrast-ratio c g) 3.2))))))
+     (hash-set* h 'focus-ring ring 'typing-ring ring)]
+    [else h]))
 
 ;; c, made lighter or darker by dl at a time until ok? is true of it; c as it is when it never is.
 (define (shade-until c dl ok?)
@@ -439,7 +462,7 @@
               (hasheq 'selection (of 'highlight) 'on-selection (of 'highlight-text)
                       'row-selection (of 'highlight) 'on-row-selection (of 'highlight-text) 'selection-ground (of 'pressed)
                       'control-hover (of 'hover) 'control-pressed (of 'pressed)
-                      'subtle-hover (of 'hover) 'subtle-pressed (of 'pressed)
+                      'subtle-hover (of 'hover) 'surface-hover (of 'hover) 'subtle-pressed (of 'pressed)
                       'line-highlight (of 'hover) 'match (of 'pressed) 'strip-line (of 'button-text)
                       'accent-hover (of 'hotlight) 'accent-pressed (of 'window-text)
                       'shadow (rgba 0 0 0 0.0))))
@@ -465,6 +488,12 @@
   (hasheq 'compact (hasheq 'control-height 24 'row-height 24 'mark-size 16 'list-pad 4 'thumb-reach 0 'stepper-reach 4 'divider-reach 3)
           'normal  (hasheq 'control-height 32 'row-height 32 'mark-size 20 'list-pad 4 'thumb-reach 0 'stepper-reach 4 'divider-reach 3)
           'touch   (hasheq 'control-height 40 'row-height 40 'mark-size 24 'list-pad 6 'thumb-reach 8 'stepper-reach 15 'divider-reach 12)))
+;; What macOS has other sizes for, measured on macOS 26 with rally-tools/mac-controls.rkt: a push button is 20 points high and a large one 28,
+;; and a check box 16 in either. Compact is between the two, and close to a table's row of 24, so it is as everywhere.
+(define mac-metrics
+  (hasheq 'normal (hasheq 'control-height 28 'row-height 28 'mark-size 16)))
+;; The keyboard focus ring of macOS goes round a box without a gap, and 3 points out from it.
+(define (ring-metrics os scheme) (if (and (eq? os 'macos) (memq scheme '(light dark))) (hasheq 'focus-width 3 'focus-gap 0) (hasheq)))
 ;; macOS draws slightly rounder corners, and Windows 11 twice as round ones on what is above the window as on a control
 ;; (docs/DESIGN.md §6, "One look, with touches of each system").
 (define (radii os)
@@ -507,7 +536,7 @@
   (unless (memq desktop '(gnome kde)) (raise-argument-error 'fluent-theme "(or/c 'gnome 'kde)" desktop))
   (define ramp (type-ramp (or face (ensure-inter!)) text-scale))
   (define density-set
-    (for/fold ([m (hash-ref density-metrics density)]) ([k (in-list '(control-height row-height))])
+    (for/fold ([m (hash-union (hash-ref density-metrics density) (if (eq? os 'macos) (hash-ref mac-metrics density (hasheq)) (hasheq)))]) ([k (in-list '(control-height row-height))])
       (hash-update m k (lambda (h) (round (* h text-scale))))))
   (make-theme
    #:font (hash-ref ramp 'body)
@@ -515,7 +544,7 @@
    #:type ramp
    #:controls default-control-themes
    #:effects (effects-of scheme)
-   #:metrics (hash-union (hash-union density-set (radii os)) (menu-bar-metrics os desktop (hash-ref density-set 'control-height) text-scale)
+   #:metrics (hash-union (hash-union density-set (radii os) (ring-metrics os scheme)) (menu-bar-metrics os desktop (hash-ref density-set 'control-height) text-scale)
                          (for/hasheq ([(k v) (in-hash motion-durations)])
                            (values (string->symbol (format "motion-~a" k)) (if reduced-motion? 0 v))))
    #:axes (hasheq 'scheme scheme 'density density 'os os 'desktop (and (eq? os 'linux) desktop) 'reduced-motion? reduced-motion? 'reduced-transparency? reduced-transparency?

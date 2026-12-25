@@ -8,8 +8,14 @@
 (define-element-style fading-style
   [#:class fading transition (transition 'motion-normal #:of '(background border foreground) #:easing 'linear)])
 (define (with-fading t) (theme-refine t 'button fading-style))
-(define usual (with-fading light-theme))
-(define calm (with-fading (fluent-theme #:scheme 'light #:reduced-motion? #t)))
+;; The window's theme is light or dark, and so are these two; each is made once for a scheme, since a theme that is another one every time it is
+;; asked for would have the page laid out again for each frame.
+(define made (make-hash))
+(define ((in-scheme calm?))
+  (define scheme (theme-axis (current-theme) 'scheme))
+  (hash-ref! made (cons scheme calm?) (lambda () (with-fading (fluent-theme #:scheme scheme #:reduced-motion? calm?)))))
+(define usual (in-scheme #f))
+(define calm (in-scheme #t))
 
 (struct state (on? open? done))
 
@@ -17,7 +23,7 @@
   (define ((keep! to) v) (signal-set! to v))
   (define (name what) (string-append what ", " title))
   (column #:key key #:theme theme #:grow 1 #:gap 14 #:padding 14 #:align 'start
-          #:backdrop (lambda (el g w h) (fill-rect! g (theme-color (property el 'theme) 'window) 0 0 w h))
+          #:backdrop (lambda (el g w h) (fill-rect! g (theme-color (current-theme) 'window) 0 0 w h))
           (text title #:style-class 'subtitle)
           (switch "A knob that slides" #:key (list key 'switch) #:checked? (state-on? s) #:on-change (keep! (state-on? s)))
           (slider #:key (list key 'slider) #:name (name "Done") #:width 220 #:value (state-done s) #:on-change (keep! (state-done s)))
