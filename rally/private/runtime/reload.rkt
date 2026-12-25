@@ -37,8 +37,9 @@
          (only-in "../tree/owner.rkt" check-program))
 ;; loaded for a program that is being developed, and not at every start (rally #431): it needs Racket's compiler tools
 (lazy-require ["../tree/live-loader.rkt" (live-loader reload-files! live-uses call-with-view-state view-state-table call-sites)])
-;; for-label loads nothing: it is there so that `raco make` of a program compiles these too (#506)
-(require (for-label (only-in "../tree/live-loader.rkt")))
+;; So that `raco make` of a program compiles these too (#506). A submodule, since it is not loaded with the module: what is required for-label is.
+(module compiled-too racket/base
+  (require (for-label (only-in "../tree/live-loader.rkt"))))
 (provide
  reloadable define-once
  (contract-out

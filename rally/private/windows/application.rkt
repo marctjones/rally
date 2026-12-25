@@ -37,8 +37,9 @@
 (define-runtime-module-path-index gtk-shell "../host/gtk/shell.rkt")
 (define-runtime-module-path-index gtk-backend "../host/gtk/backend.rkt")
 (define-runtime-module-path-index win32-shell "../host/win32/shell.rkt")
-;; for-label loads nothing: it is there so that `raco make` of a program compiles these too (#506)
-(require (for-label (only-in "../host/cocoa/app.rkt") (only-in "../host/cocoa/menu.rkt") (only-in "../host/gtk/shell.rkt") (only-in "../host/gtk/backend.rkt") (only-in "../host/win32/shell.rkt")))
+;; So that `raco make` of a program compiles these too (#506). A submodule, since it is not loaded with the module: what is required for-label is.
+(module compiled-too racket/base
+  (require (for-label (only-in "../host/cocoa/app.rkt") (only-in "../host/cocoa/menu.rkt") (only-in "../host/gtk/shell.rkt") (only-in "../host/gtk/backend.rkt") (only-in "../host/win32/shell.rkt"))))
 
 (struct application (id name) #:transparent)
 (define running #f)                ; the application, while run-application runs

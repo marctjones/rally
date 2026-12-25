@@ -8,8 +8,9 @@
 ;;   (add-font-file! path family)    as the backend's add-font!
 (require racket/contract/base racket/lazy-require "drawing-backend.rkt")
 (lazy-require ["skia/backend.rkt" (open-skia)])
-;; for-label loads nothing: it is there so that `raco make` of a program compiles these too (#506)
-(require (for-label (only-in "skia/backend.rkt")))
+;; So that `raco make` of a program compiles these too (#506). A submodule, since it is not loaded with the module: what is required for-label is.
+(module compiled-too racket/base
+  (require (for-label (only-in "skia/backend.rkt"))))
 (provide (contract-out
           [current-drawing-backend (parameter/c drawing-backend?)]
           [add-font-file! (-> path? string? boolean?)]))
