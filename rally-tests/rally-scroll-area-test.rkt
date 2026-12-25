@@ -69,7 +69,8 @@
   (pointer! hl 'pointer-down 295 150)
   (define one (scroll-area-offset area))
   (check-true (< 100 one 200) "about a view, with a little kept in sight")
-  (headless-tick! hl 100) (check-equal? (scroll-area-offset area) one "not yet")
+  ;; by when it is due, and not by the clock, which goes on while a busy machine does something else
+  (root-tick! (headless-root hl) (sub1 (root-next-deadline (headless-root hl)))) (check-equal? (scroll-area-offset area) one "not yet")
   (headless-tick! hl 500) (check-true (> (scroll-area-offset area) one) "it repeats")
   (for ([i 100]) (headless-tick! hl (+ 600 (* i 60))))
   (define there (scroll-area-offset area))

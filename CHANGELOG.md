@@ -5,6 +5,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.27, beta (25 December 2026)
+
 The look and accessibility on each system. Some controls look different; [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
 
 - **The Mac's keyboard focus ring** (#437): on macOS the ring is 3 points wide and touches the control, as AppKit's does, in the accent at the strength that shows on the window (3 to 1 or better). In the density
@@ -21,6 +25,12 @@ The look and accessibility on each system. Some controls look different; [docs/M
 - The gallery's page "Motion" is dark in a dark window, and its page "Themes" shows the look of each system.
 - A packaged program that a test starts (`RALLY_HOST=headless` or `RALLY_NO_ACTIVATE=1`) shows no box when its start fails (#539). It tells its error port and ends.
 - Inside, each host says by keyword what it can do, and a test can have the look and the keys of another system (#471).
+
+Not told yet: a column's sort direction on Linux (#287), which AccessKit does not pass on. Nobody has tried this version with a screen reader; the tests ask as one does.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.27"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.27"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.19.
 
 ## 0.26, beta (25 December 2026)
 

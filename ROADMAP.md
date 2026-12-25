@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes after 0.26; 0.27 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
+What comes after 0.27; 0.28 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
 fixes, the sandbox, then pages; then known faults, the look and accessibility, grid cells, and speed and memory. It rests on a review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -19,7 +19,6 @@ The numbers only go on with the count. Releases that are ready at the same time 
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.27](https://github.com/marctjones/rally/milestone/39) | The look and accessibility on each system | Some controls look different |
 | [0.28](https://github.com/marctjones/rally/milestone/50) | Grid cells: long text over empty neighbours, borders | Additions |
 | [0.29](https://github.com/marctjones/rally/milestone/51) | Speed and memory | Nothing |
 
@@ -131,12 +130,15 @@ Little that a program has to change, and nothing visibly new.
   and never reach the real system (#487).
 - Limits on connections to a program's door.
 
-## 0.27: the look and accessibility on each system
+## 0.27: the look and accessibility on each system (released)
 
-1. **The structure under it** (#471): sizes from the theme, what a host can do, one role table.
-2. The Mac's focus ring and control sizes (#437), and what is left of the design review of 0.10 (#438).
-3. What screen readers are not told: that several rows can be chosen (#299), a column's sort direction (#287), a table's
-   attributes on macOS (#108), closing a tab (#158).
+Some controls look different.
+
+- The structure under it (#471): sizes from the theme, what a host can do, one role table.
+- The Mac's focus ring and control sizes (#437), and what was left of the design review of 0.10 (#438).
+- Screen readers are told that several rows can be chosen, and can choose them (#299), a table's attributes on macOS (#108),
+  and closing a tab (#158). A column's sort direction (#287) is told on macOS and Windows; on Linux AccessKit does not pass it on.
+- A packaged program that a test starts shows no box when its start fails (#539).
 
 ## 0.28: grid cells
 
