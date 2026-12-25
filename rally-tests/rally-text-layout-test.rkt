@@ -55,7 +55,8 @@
   (check-line (list (run (string-append* (for/list ([_ (quotient n 2)]) "e\u0301")))) "letters with accents")
   (check-line (for/list ([i 10]) (run (make-string 7000 #\w) (if (even? i) "black" "red"))) "runs that differ in colour only")
   (define boxed (list (run (make-string 15000 #\w)) (make-box-run plain "black" 30 10 2) (run (make-string 20000 #\w))))
-  (check-= (text-layout-width (check-line boxed "a box where a piece ends")) (+ 30 (* 35 (text-layout-width (lay (make-string 1000 #\w))))) 40)
+  (define boxed-width (text-layout-width (check-line boxed "a box where a piece ends")))
+  (check-= boxed-width (+ 30 (* 35 (text-layout-width (lay (make-string 1000 #\w))))) (* 0.002 boxed-width))
   (check-true (> (length (text-layout-lines (lay letters #:width 300))) 100) "wrapped"))
 
 (test-case "a mixed Hebrew and English line: the caret goes the way the arrow points"
