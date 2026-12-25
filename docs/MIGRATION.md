@@ -1,6 +1,6 @@
 # From 0.21 to the next version
 
-No public name changed. One thing to look at, for authors of elements:
+No public name changed. Two things to look at, for authors of elements:
 
 - `text-input-key` and `text-input-edit` of `rally/element` answer `#t` for a key or a command that was theirs and changed nothing; they gave back the same state (#469). A caller that tells the two apart needs no change if it asks for `field-state?`.
 - The private module `rally/private/base/field-model.rkt` is `rally/private/mechanisms/line-editing.rkt`, without `field-set-text`, `field-word-left` and `field-word-right`: use `field-move` with `'word-left` or `'word-right` (#469).
