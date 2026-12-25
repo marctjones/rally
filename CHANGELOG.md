@@ -5,6 +5,12 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.26, beta (25 December 2026)
+
+Known faults, and nothing visibly new. No public name changed; [docs/MIGRATION.md](docs/MIGRATION.md) has three things to look at.
+
 - **The scripting prompt asks again** (#525) about a pasted script that Up brings back from the history, also after "Cancel"; it ran without a question. It also asks about text that is parted by another
   sign than a line break, or by a long gap. A script no longer reads what is inside a value that a command gave: `text` and the prompt show `#<account>`, not the fields.
 - A canvas with `#:on-pointer` opens its context menu, or that of what it is in (#486). An `#:on-pointer` that shows a menu of its own answers `#t` to `'context-menu`.
@@ -15,6 +21,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
   the person's own where a text is too short to tell.
 - A scroll area that is smaller than its scroll bar no longer raises an error in layout (#499).
 - With `RALLY_HOST=headless`, `open-file`, `open-url`, `reveal!` and `trash!` raise an error when no stand-in is set, and no longer reach the person's desktop (#487).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.26"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.26"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.19.
 
 ## 0.25, beta (25 December 2026)
 

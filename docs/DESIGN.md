@@ -2032,16 +2032,16 @@ Change first what is expensive to change later.
 | 0.23, released in 0.25 | Smaller parts that programs now build themselves, on the structure they need (#466): a general picker, of which the command palette is one use (#416), a whole window read as one ordered text (#446), pictures from outside decoded in a process of their own, in 0.19's sandbox (#445), copying the selected rows of a list or grid (#409), what a described grid and editor leave out (#434) | Little |
 | 0.24, released in 0.25 | Structure only, what pages did not need: one editing core for the field and the view (#469), one row viewport under list and grid (#470), a table index kept through changes (#439) | Nothing meant |
 | 0.25 | What the layout of 0.20 allows: numbered lists and tables read from the right (#435), a paragraph's own line spacing, borders and tab stops (#477), frozen columns in a grid (#478) | Additions |
-| 0.26 | The look and accessibility on each system, on sizes from the theme, host capabilities and one role table (#471): the Mac's focus ring and control sizes (#437), the rest of the design review (#438), and what screen readers are not told: selection (#299), sorting (#287), tables (#108), closing tabs (#158) | Some controls look different |
-| 0.27 | Known faults: a refused paste that the scripting prompt's history runs without a question (#525), a canvas with `#:on-pointer` that never opens its context menu (#486), spelling on macOS checked without a language (#528), a context menu over a part marked `door-read-only` (#526), a scroll area smaller than its scroll bar (#499), the headless host's file services without a stand-in (#487), limits on connections to a program's door | Nothing |
+| 0.26 | Known faults: a refused paste that the scripting prompt's history runs without a question (#525), a canvas with `#:on-pointer` that never opens its context menu (#486), spelling on macOS checked without a language (#528), a context menu over a part marked `door-read-only` (#526), a scroll area smaller than its scroll bar (#499), the headless host's file services without a stand-in (#487), limits on connections to a program's door | Little |
+| 0.27 | The look and accessibility on each system, on sizes from the theme, host capabilities and one role table (#471): the Mac's focus ring and control sizes (#437), the rest of the design review (#438), and what screen readers are not told: selection (#299), sorting (#287), tables (#108), closing tabs (#158) | Some controls look different |
 | 0.28 | Grid cells: text that does not wrap runs over empty neighbours (#485), a cell's style has borders (#484) | Additions |
 | 0.29 | Speed and memory: reading a property first (#483); the rest after 0.25 has been measured | Nothing |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
 change and is small, tests come before moves of code, and moves before the features that need them. On 2026-12-25 he put four
-fixes, the sandbox and pages ahead of the prompt and Claude's tools, which gives 0.18 to 0.26, and chose what follows:
-known faults (0.27), grid cells (0.28), speed and memory (0.29). Their numbers only go on with the count. The
+fixes, the sandbox and pages ahead of the prompt and Claude's tools, which gives 0.18 to 0.25, and chose what follows:
+known faults (0.26), the look and accessibility (0.27), grid cells (0.28), speed and memory (0.29). Their numbers only go on with the count. The
 [roadmap](../ROADMAP.md) has the order of work. Each is a milestone of that name.
 Rally is a beta in active development, and breaking changes are allowed. No 1.0 is planned: Marc says when. What is in no
 release is in the milestone "Rally: later" or in none, without an order: the rest of accessibility, freezing the public names (#388), the package

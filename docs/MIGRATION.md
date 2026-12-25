@@ -1,6 +1,6 @@
-# After 0.25
+# From 0.25 to 0.26
 
-No public name changed. Things to look at:
+No public name changed. Three things to look at:
 
 - A canvas's `#:on-pointer` takes `'context-menu` only when it answers `#t` (#486). One that opens a menu of its own answers that, or the `#:context-menu` of what it is in opens too.
 - In a script, `text` of a value that a command gave says no more than its struct's name (#525). A command whose values scripts should read gives texts, numbers or lists, or a struct with `prop:custom-write`.
