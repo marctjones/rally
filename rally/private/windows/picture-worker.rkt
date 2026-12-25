@@ -15,10 +15,10 @@
 ;; It is a program's choice and not what Rally does by itself. It needs a second program: Racket, or for an application made by raco
 ;; rally-bundle its own executable once more (base/own-program.rkt); the sandbox is not on every system; and on Windows the access lists of what the worker reads are written to.
 (require racket/contract/base racket/path racket/port racket/runtime-path compiler/find-exe setup/dirs
-         "../base/worker-lib.rkt" "../base/own-program.rkt" "../drawing/gfx.rkt" "../drawing/picture.rkt" (submod "../drawing/picture.rkt" stored)
+         "../base/late.rkt" "../base/worker-lib.rkt" "../base/own-program.rkt" "../drawing/gfx.rkt" "../drawing/picture.rkt" (submod "../drawing/picture.rkt" stored)
          (only-in "../drawing/skia/library.rkt" library-file) "../tree/answer-later.rkt")
 ;; The other program itself, for a packaged application's second executable
-(define (run-picture-worker) ((dynamic-require program-module 'main)) (void))
+(define (run-picture-worker) ((load-late program-module 'main)) (void))
 ;; so that `raco make` of a program compiles the other one too (#506)
 (module compiled-too racket/base
   (require (for-label (only-in "../drawing/picture-worker-program.rkt"))))

@@ -61,6 +61,13 @@
     (for ([l (in-list later)] #:unless (equal? l "../host/native/test-backend.rkt"))     ; for tests: no program loads it
       (check-true (regexp-match? (regexp (string-append "[(]only-in \"" (regexp-quote l) "\"[)]")) code) (format "~a loads ~a" m l)))))
 
+;; Two threads that load one module at once spoil it, unless both hold the lock that racket/lazy-require and base/late.rkt hold (#441).
+(test-case "what a layer loads later is loaded with the lock held"
+  (for ([m (in-list (append (in "rally/private/") (in "rally/platform/") (in "rally-text/") (in "rally-kit/")))]
+        ;; the first is the lock; the others hold it around their own
+        #:unless (member m '("rally/private/base/late.rkt" "rally/private/tree/live-loader.rkt" "rally/private/entry/prompt.rkt")))
+    (check-false (regexp-match? #rx"[(]dynamic-require " (code-of (build-path root m))) (format "~a loads without load-late" m))))
+
 (define public (filter (lambda (m) (regexp-match? #rx"^rally/[^/]+$" m)) modules))
 (test-case "beside the layers rally/ has the public modules only"
   (check-equal? (sort public string<?)

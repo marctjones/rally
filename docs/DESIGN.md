@@ -1189,6 +1189,12 @@ what Racket documents. The price is what #155 was about. While an edge is dragge
 the content keeps its last frame; they go on when it is over. It is no parameter, since it is for a whole process (#155 describes
 another way, that keeps them running).
 
+**Loading on first use** (#441). What a plain window does without is loaded when it is first asked for, on whichever thread asks. Racket
+does not keep two threads from instantiating one module at the same moment, and one that loads without the lock of the module registry spoils
+it for the one that has it. So everything here loads through `racket/lazy-require` or `load-late` (`base/late.rkt`), which hold it, and
+`rally-tests/rally-layering-test.rkt` looks for what doesn't. `rally/live`, whose door may be asked while the program is still loading, holds it for
+all but the bodies of the application's own modules, which may wait for a window to close.
+
 Two threads therefore make AppKit calls, though never at the same moment. What must be seen whole by the other
 (an autorelease pool, a present, an accessibility update) is atomic: `with-autorelease`.
 

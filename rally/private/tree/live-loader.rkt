@@ -7,6 +7,7 @@
 ;; that made it (call-sites).
 ;;
 ;;   (live-loader dirs)      a current-load/use-compiled that loads the modules under dirs so
+;;   (load-program! module)  instantiates a module, a complete path or a submod of one, with that loader as current-load/use-compiled
 ;;   (live-files)            the files it has loaded
 ;;   (reload-files!)         loads again what has changed since, and what requires it
 ;;       -> (values changed loaded problem): the files that changed and those loaded again, and what was raised, or #f
@@ -23,11 +24,15 @@
 ;;   as the text of its definition is the same
 ;; So does a signal defined in a view, when that view is run again (call-with-view-state). A computed signal is made
 ;; again, from code that may have changed.
+;;
+;; A door or a prompt may load a part of Rally while the program is loaded, so what loads here holds the lock of base/late.rkt. The
+;; bodies of the application's own modules run without it when they are first loaded: one may show a window and wait until it is closed.
 (require racket/contract/base racket/list racket/file file/sha1 syntax/modcode syntax/kerncase
-         "signal.rkt" (for-template '#%kernel "signal.rkt"))
+         "../base/late.rkt" "signal.rkt" (for-template '#%kernel "signal.rkt"))
 (provide
  (contract-out
   [live-loader (-> (listof path-string?) procedure?)]
+  [load-program! (-> (or/c path? (list/c 'submod path? symbol?)) void?)]
   [live-files (-> (listof path?))]
   [reload-files! (-> (values (listof path?) (listof path?) any/c))]
   [live-uses (-> (listof path?) (listof path?))]
@@ -49,7 +54,8 @@
     (for/or ([r (in-list roots)])
       (and (< (length r) (length parts)) (equal? r (take parts (length r))))))
   (define others (current-load/use-compiled))
-  (define (load path name)
+  (define (load path name) (while-loading (lambda () (load-file path name))))
+  (define (load-file path name)
     (cond
       [(not (ours? path)) (parameterize ([compile-enforce-module-constants #t]) (others path name))]
       ;; asked for a submodule alone, if it is compiled so: it is not, and comes with its module
@@ -57,6 +63,38 @@
       [(file-exists? path) (declare! (clean path) load)]
       [else (others path name)]))
   load)
+
+;; Racket would instantiate a module and all that it requires in one go, so what it requires comes first here, in the same order: the
+;; application's own modules in this way too, and the others with the lock held.
+(define (load-program! module)
+  (define seen (make-hash))   ; resolved name -> #t
+  (let load! ([name (if (pair? module) (cdr module) module)])
+    (unless (hash-ref seen name #f)
+      (hash-set! seen name #t)
+      (define path (name->path name))
+      (define imports
+        (while-loading (lambda ()
+                         (module-declared? path #t)
+                         (cond [(assv 0 (module->imports path)) => cdr] [else '()]))))
+      (for ([i (in-list imports)])
+        (define import (import-name i name))
+        (cond [(hash-has-key? files (if (pair? import) (car import) import)) (load! import)]
+              [else (while-loading (lambda () (dynamic-require (name->path import) #f)))]))
+      (dynamic-require path #f)))
+  (void))
+;; The module path of a resolved name
+(define (name->path name)
+  (cond [(pair? name) (list* 'submod (name->path (car name)) (cdr name))]
+        [(symbol? name) (list 'quote name)]
+        [else name]))
+;; The resolved name of a module path index that the module `from`, a resolved name too, requires
+(define (import-name index from)
+  (define-values (name base) (module-path-index-split index))
+  (cond
+    [(not name) from]      ; that module itself
+    [else
+     (define base-name (if (module-path-index? base) (import-name base from) from))
+     (resolved-module-path-name (module-path-index-resolve (module-path-index-join name (make-resolved-module-path base-name))))]))
 
 (define (declare! path load)
   (define again? (hash-has-key? files path))
@@ -93,7 +131,9 @@
   (define file (if (pair? r) (car r) r))
   (and (path? file) (not (equal? file from)) (clean file)))
 
-(define (reload-files!)
+;; The bodies run again with the lock held: they ran before, so none of them waits
+(define (reload-files!) (while-loading reload-changed!))
+(define (reload-changed!)
   (define seen (make-hash))   ; path -> whether it was loaded again
   (define changed '())
   (define loaded '())

@@ -15,7 +15,7 @@
 ;; An element or a window that is a result gets a number, and $3 is it from then on. What a comma command shows of a window is what a door's
 ;; client is told (windows/door-operations.rkt), written by base/door-outline.rkt.
 (require racket/contract/base racket/list racket/string racket/port racket/file racket/pretty racket/logging
-         "../base/door-outline.rkt" (only-in "../mechanisms/accessibility.rkt" accessibility-element) "../drawing/picture.rkt" "../drawing/gfx.rkt"
+         "../base/door-outline.rkt" (only-in "../base/late.rkt" while-loading) (only-in "../mechanisms/accessibility.rkt" accessibility-element) "../drawing/picture.rkt" "../drawing/gfx.rkt"
          "../tree/element.rkt" "../tree/invoker.rkt" "../tree/signal.rkt" "../tree/live-loader.rkt"
          "../runtime/inspection.rkt" (except-in "../runtime/reload.rkt" current-live-redefinition?) "../runtime/root.rkt" (only-in "../runtime/root/state.rkt" root-watcher)
          "../windows/window.rkt" "../windows/door-operations.rkt")
@@ -107,7 +107,7 @@
   (define editor
     (and (terminal-port? in) (terminal-port? out) (collection-file-path "main.rkt" "expeditor" #:fail (lambda (_) #f))
          (with-handlers ([exn:fail? (lambda (_) #f)])
-           (define (its name) (dynamic-require 'expeditor name))
+           (define (its name) (while-loading (lambda () (dynamic-require 'expeditor name))))
            (define ee (parameterize ([current-input-port in] [current-output-port out]) ((its 'expeditor-open) '())))
            (define usual-ready? ((its 'current-expeditor-ready-checker)))
            (and ee (list ee (its 'expeditor-read) (its 'current-expeditor-reader) (its 'current-expeditor-ready-checker)
