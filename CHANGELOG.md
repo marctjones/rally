@@ -5,7 +5,11 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-No public name went. [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
+Nothing yet.
+
+## 0.25, beta (25 December 2026)
+
+What was planned as 0.22 to 0.25, which were ready together, so there are no versions 0.22, 0.23 and 0.24. No public name went; [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
 
 - **Lists that count** (#435): a paragraph's attributes `'list-marker`, `'list-format` and `'list-start`, beside `'list-level`, make numbered, lettered and Roman items on any level, such as "2.", "(b)" or "1.2". The numbers are
   not in the text: they follow every edit. A list can start at any number or go on after other text, `text-list-marker` says what an item shows, and a screen reader is told it.
@@ -45,6 +49,18 @@ No public name went. [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
 - The headings of a list's columns are told to screen readers in a list that isn't sorted by them too, and a row is read with all its cells (#446).
 - A property says in one place, beside itself, what it is in a view described as data: `#:event` and `#:undescribed` in `properties` (#466). An element that shows some of its rows gives the texts of all
   with `#:row-texts` (#466).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.25"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.25"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.19.
+
+What was run on the tagged commit:
+
+- On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s, the native libraries' own, and pictures of the
+  demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
+- **Installing** into an empty folder and updating from 0.21, on Linux.
+
+Not tried: typing speed on a Mac or on Windows; what is new here by a person, with a screen reader or with another word processor or spreadsheet; and all that 0.12 lists as not tried.
 
 ## 0.21, beta (25 December 2026)
 

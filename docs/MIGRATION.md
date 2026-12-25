@@ -1,6 +1,6 @@
-# From 0.21 to the next version
+# From 0.21 to 0.25
 
-No public name went or got another meaning. Things to look at in lists, paragraphs, tables and text fields:
+There are no versions 0.22 to 0.24. No public name went or got another meaning. Things to look at in lists, paragraphs, tables and text fields:
 
 - `line-look` has five more fields after `indent-end`: `line-spacing`, `tab-stops`, `borders`, `background` and `prefix-style` (#435, #477). A program that makes one itself, or matches on it, gives them; one that uses
   `line-decoration` changes nothing.

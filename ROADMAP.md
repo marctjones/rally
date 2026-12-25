@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes after 0.21, in order; 0.22 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
+What comes after 0.25; 0.26 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
 fixes, the sandbox, then pages. It rests on a review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -19,10 +19,6 @@ The numbers only go on with the count. Releases that are ready at the same time 
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.22](https://github.com/marctjones/rally/milestone/45) | A prompt inside a running program, Claude's tools, and scripting in packaged applications | To be seen in the design |
-| [0.23](https://github.com/marctjones/rally/milestone/37) | Smaller parts that programs now build themselves | Little |
-| [0.24](https://github.com/marctjones/rally/milestone/48) | One editing core and one row viewport | Nothing meant |
-| [0.25](https://github.com/marctjones/rally/milestone/46) | What the new text layout allows: lists, paragraphs, frozen columns | Additions |
 | [0.26](https://github.com/marctjones/rally/milestone/39) | The look and accessibility on each system | Some controls look different |
 
 ## 0.12: dependable (released)
@@ -89,14 +85,14 @@ Structure only, and only what pages need. The rest of the rework is 0.24.
 A text view shows its document on sheets of paper, edited there, with page breaks, headers and footers, and prints the same pages (#436).
 Footnotes, headers edited in their place, and sections with paper of their own are not in it; they are in no release yet.
 
-## 0.22: a prompt, Claude's tools, and scripting in packaged applications
+## 0.22: a prompt, Claude's tools, and scripting in packaged applications (released in 0.25)
 
 1. A prompt inside a running program for its developer, under live reload, and tools for Claude Code over the door; for
    packaged applications, a door that their users can open, and Claude's server connecting to it (#441).
 2. A scripting prompt for the users of packaged applications, with the commands their author chose, in 0.19's sandbox
    (#443).
 
-## 0.23: smaller parts that programs now build themselves
+## 0.23: smaller parts that programs built themselves (released in 0.25)
 
 1. **The structure under them** (#466).
 2. A general picker, of which the command palette is one use (#416).
@@ -105,7 +101,7 @@ Footnotes, headers edited in their place, and sections with paper of their own a
 5. Copying the selected rows of a list or grid (#409).
 6. What a grid and an editor in a view described as data leave out (#434).
 
-## 0.24: one editing core and one row viewport
+## 0.24: one editing core and one row viewport (released in 0.25)
 
 Structure only: the part of the text and list rework that pages did not need.
 
@@ -113,7 +109,7 @@ Structure only: the part of the text and list rework that pages did not need.
 - **One row viewport** under list and grid (#470).
 - **A table index kept through changes** (#439).
 
-## 0.25: what the new text layout allows
+## 0.25: what the new text layout allows (released)
 
 - Numbered lists, and tables in a text read from the right (#435).
 - For one paragraph: line spacing, borders and tab stops, and indents that follow the zoom (#477).
