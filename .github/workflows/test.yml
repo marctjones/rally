@@ -71,8 +71,7 @@ jobs:
       - name: Test
         run: |
           part() { grep "$@" chosen.txt > part.txt; }
-          run() { xargs racket -l- raco test -j 4 --timeout 300 < part.txt; }
-          export -f run
+          echo 'xargs racket -l- raco test -j 4 --timeout 300 < part.txt' > run.sh   # a file, as xvfb-run's sh does not pass a function on
           tests='^(rally-tests|rally-text/tests|rally-racket-draw/tests)/'
           {
             failed=
@@ -82,21 +81,21 @@ jobs:
                   /usr/libexec/at-spi-bus-launcher --launch-immediately & sleep 1
                   gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
                     --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled "<true>"
-                  run' || failed=1
-              else run || failed=1; fi
+                  bash run.sh' || failed=1
+              else bash run.sh || failed=1; fi
             fi
             if part '^rally/platform/'; then
               case $RUNNER_OS in
-                Linux) dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets > /dev/null; run' || failed=1 ;;
+                Linux) dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets > /dev/null; bash run.sh' || failed=1 ;;
                 macOS) security create-keychain -p ci rally-ci.keychain
                        security default-keychain -s rally-ci.keychain
                        security unlock-keychain -p ci rally-ci.keychain
                        security set-keychain-settings rally-ci.keychain
-                       run || failed=1 ;;
-                *) run || failed=1 ;;
+                       bash run.sh || failed=1 ;;
+                *) bash run.sh || failed=1 ;;
               esac
             fi
-            if part -vE "$tests|^rally/platform/"; then RALLY_HOST=headless run || failed=1; fi
+            if part -vE "$tests|^rally/platform/"; then RALLY_HOST=headless bash run.sh || failed=1; fi
             [ -z "$failed" ]
           } 2>&1 | tee logs/quick.txt
       - uses: actions/upload-artifact@v7
