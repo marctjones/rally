@@ -824,7 +824,8 @@
   (define el (text-view (text-document (string-append (make-string 300 #\w) "\nshort")) #:wrap? #f))
   (define hl (show el))
   (define (run-rect) (text-run-bounds (car (text-content-runs ((semantics-text-runs (element-semantics el)))))))
-  (define-values (at0 at1) (values (run-rect) (begin (key! hl 'end) (run-rect))))
+  (define (line-end!) (if (eq? (shortcut-mod) 'meta) (key! hl 'right 'meta) (key! hl 'end)))   ; on a Mac, End is the text's end
+  (define-values (at0 at1) (values (run-rect) (begin (line-end!) (run-rect))))
   (define moved (- (rect-x at0) (rect-x at1)))
   (check-true (> moved 100))
   (check-= moved (text-view-state-scroll-x (text-view-state-of el)) 0.01))
