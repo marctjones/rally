@@ -1,0 +1,32 @@
+#lang racket/base
+;; For a while only (#528): what NSSpellChecker says of a text whose language nobody names
+(require ffi/unsafe ffi/unsafe/objc ffi/unsafe/nsstring)
+(when (eq? (system-type 'os) 'macosx)
+  (define appkit (ffi-lib "/System/Library/Frameworks/AppKit.framework/AppKit"))
+  (import-class NSSpellChecker NSAutoreleasePool)
+  (define-cstruct _NSRange ([location _ulong] [length _ulong]))
+  (define pool (tell (tell NSAutoreleasePool alloc) init))
+  (define sc (tell NSSpellChecker sharedSpellChecker))
+  (define (strings a) (for/list ([i (tell #:type _ulong a count)]) (tell #:type _NSString a objectAtIndex: #:type _ulong i)))
+  (printf "automatic ~a, language ~a\npreferred ~a\navailable ~a\n" (tell #:type _BOOL sc automaticallyIdentifiesLanguages) (tell #:type _NSString sc language)
+          (strings (tell sc userPreferredLanguages)) (strings (tell sc availableLanguages)))
+  (define (word s r) (define from (NSRange-location r)) (if (> from 100000) 'none (substring s from (+ from (NSRange-length r)))))
+  (define (old s lang)
+    (let loop ([at 0] [n 0])
+      (define r (tell #:type _NSRange sc checkSpellingOfString: #:type _NSString s startingAt: #:type _long at language: #:type _id (and lang (cast lang _NSString _id))
+                      wrap: #:type _BOOL #f inSpellDocumentWithTag: #:type _long 0 wordCount: #:type _pointer #f))
+      (if (or (> n 20) (> (NSRange-location r) 100000) (= 0 (NSRange-length r))) '() (cons (word s r) (loop (+ (NSRange-location r) (NSRange-length r)) (add1 n))))))
+  (define (new s types)
+    (define a (tell sc checkString: #:type _NSString s range: #:type _NSRange (make-NSRange 0 (string-length s)) types: #:type _uint64 types options: #:type _id #f
+                    inSpellDocumentWithTag: #:type _long 0 orthography: #:type _pointer #f wordCount: #:type _pointer #f))
+    (for/list ([i (tell #:type _ulong a count)])
+      (define r (tell a objectAtIndex: #:type _ulong i))
+      (define type (tell #:type _uint64 r resultType))
+      (cons (word s (tell #:type _NSRange r range))
+            (if (= type 1) (list (tell #:type _NSString (tell r orthography) dominantLanguage)) '()))))
+  (for ([s '("teh tea" "it is servd now" "gardn servd wrng" "The gardn opens at nine, and the tea is servd until four." "teh" "servd" "The cat" "tea"
+             "Das ist ein schöner Tag und wir gehn in den Garten." "Der Garten" "Ceci est une phrase simple avec une fautte." "bonjour"
+             "The cat sat on the mat. Das Wetter ist heute sehr schön und wir gehn hinaus. The dog servd tea." "Zxqv" "Marc Rackmac" "I saw teh cat" "hello wrld" "Привет мир" "")])
+    (printf "~s\n  nil ~s\n  en ~s\n  orthography ~s\n  spelling ~s\n  both ~s\n" s (old s #f) (old s "en") (new s 1) (new s 2) (new s 3)))
+  (flush-output)
+  (tell pool drain))
