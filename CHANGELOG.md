@@ -50,6 +50,20 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.16"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.12.
 
+What was run on a commit before the tagged one. What came after it sets the version, makes the invoker take less memory, saves the figures of what each control
+costs again, and adds these lines:
+
+- **macOS** (Apple silicon), **Linux** and **Windows** (x86_64), on GitHub: the test suite, the tests inside the sources, `rally/platform`'s, the native
+  libraries' own, and pictures of the demos; the checks in real windows; on macOS and Windows also a bundled
+  application, with its disk image or installer. One of 2,031 tests failed on macOS, a control's budget of memory that was passed by 0.2 percent.
+- On the tagged commit: the test suite on **macOS** and **Linux**.
+- **Installing** into an empty folder and updating from 0.15, on Linux, with the version set.
+
+The saved figures show more memory for each change of a control than before: 26 KB of it is the turn of the window's loop, which the measurement includes since 0.15.
+A list, a grid and a data grid take 9 to 14 KB more than that, about 4 percent of theirs, and why is not known.
+
+Not tried: installing and updating on Windows and macOS, Windows after the last changes, and all that 0.12 lists as not tried.
+
 ## 0.15, beta (24 December 2026)
 
 Code moved inside Rally, so that it can be changed more safely. A program written for 0.14 has to change nothing, and
