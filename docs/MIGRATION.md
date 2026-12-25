@@ -33,7 +33,8 @@ Also:
   those was taken away.
 - Folders of a checkout: `tests/` is `rally-tests/`, `demo/` is `rally-demo/`, `tools/` is `rally-tools/`, `scribblings/` is `rally/scribblings/`, and
   `rally-platform/rally/platform/` is `rally/platform/`. `rally-text/`, `rally-kit/`, `rally-racket-draw/`, `rally-bundle/`, `native/` and `docs/` are where they were.
-- A checkout is compiled with `raco make rally/main.rkt rally/private/drawing/skia/backend.rkt`.
+- A checkout is compiled with `raco make rally/main.rkt rally/private/drawing/skia/backend.rkt rally/private/tree/live-loader.rkt`: the last two are loaded when they are
+  needed, so the first does not compile them. An install compiles all of it.
 - An install no longer compiles Rally's tests, demos and tools. The gallery runs from a checkout, as before.
 
 The public modules, from the root of a checkout:

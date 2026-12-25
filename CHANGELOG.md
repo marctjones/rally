@@ -32,7 +32,8 @@ tests, and these lines:
 
 - **macOS** (Apple silicon), **Linux** and **Windows** (x86_64), on GitHub: the test suite, the tests inside the sources, `rally/platform`'s, the
   checks in real windows, and pictures of the demos; on macOS and Windows also a bundled application, with its disk image or installer.
-- **Installing** into an empty folder, and updating from 0.11 with `rally-platform` beside it, on a Mac and on Linux; updating from 0.13, with the manual, on a Mac.
+- **Installing** into an empty folder, on a Mac, on Linux and, with the manual, the gallery and the demos, on Windows; updating from 0.11 with `rally-platform`
+  beside it, on a Mac and on Linux; updating from 0.13, with the manual, on a Mac.
 - **The tool that changes a program's paths**, on copies of twelve files of a large program.
 
 Not tried: updating on Windows, and all that 0.12 lists as not tried.
@@ -51,6 +52,19 @@ Faster and lighter, where the measurements found the cost ([the figures](docs/BE
 
 **Known limits.** The goal for a window at rest was 200 MB for the small one and 230 for the form, and for the small one's start 400 ms. None of the three was reached. About 190 MB
 is what Racket, its libraries and Rally's modules have in use, with no one large thing among it.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.13"`. To go to it from 0.12:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.13"`. The native libraries are those of 0.12.
+
+What was run before the tag. The tagged commit adds only these lines and the roadmap's to the one tested on Windows; macOS and Linux were tested on the one before that, which
+differs in one test:
+
+- **macOS** (Apple silicon), **Linux** and **Windows** (x86_64), on GitHub: the test suite, the tests inside the sources, `rally-platform`'s, and the
+  checks in real windows; on macOS and Windows also a bundled application, with its disk image or installer.
+- **Installing** into an empty folder, with the manual, and updating from 0.12, on a Mac. On Linux both were run a little earlier, before the fixes that the first round on GitHub led to.
+- **The figures** are from one Mac. On Linux and Windows neither the start nor the memory was measured.
+
+Not tried: a program of somebody else's that sets Racket's collector itself, and what 0.12 did not try either.
 
 ## 0.12, beta (24 December 2026)
 

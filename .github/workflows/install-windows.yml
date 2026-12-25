@@ -73,7 +73,7 @@ jobs:
       - name: Without AccessKit a program runs as usual
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
-          raco pkg remove --force "$(raco pkg show -a -u -l | grep -o "rally-accesskit-win32-x86_64-[0-9]*")" 2>&1 | tee logs/without.txt
+          raco pkg remove --force "$(raco pkg show -a -u -l | grep -o "rally-accesskit-win32-x86_64-[0-9]*" | head -1)" 2>&1 | tee logs/without.txt
           racket -W warning state.rkt 2>&1 | tee -a logs/without.txt
           grep -q "AccessKit: librally_accesskit is neither installed nor built" logs/without.txt
       - name: Removing it leaves nothing behind
