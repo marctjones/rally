@@ -22,7 +22,8 @@
 ;;   (viewport-move! v move)         moves it, now or at the next layout, and lets go of what a wheel had still to go
 ;;   (viewport-wheel! v e)           a wheel event: a trackpad's step at once, a notch over a while, where the element's style has a
 ;;                                   transition of 'scroll
-;;   (viewport-glide-on! v)          for the element's layout: goes on with that. -> whether the rows moved, by-layout? ones not yet
+;;   (viewport-glide-on! el now)     for the element's layout: goes on with that. -> whether the rows moved, by-layout? ones not yet.
+;;                                   (now) gives the viewport, and is not asked where nothing is on its way, as in nearly every layout
 ;;   (viewport-lay-out! v height)    for the layout of by-layout? rows: carries out what waited, by the heights that height finds, and
 ;;                                   keeps the place. -> the rows in view
 ;;   (viewport-place v)              -> top and shift, kept to what there is to scroll now
@@ -44,6 +45,7 @@
    glide)     ; (cons to gone), while a notch of a wheel is on its way: the pixels asked for since the rows last stood still, and gone
   #:mutable #:authentic)
 (define (way-of v) (hash-ref! (element-data (row-viewport-el v)) 'row-viewport (lambda () (on-the-way '() #f))))
+(define (glide-of el) (let ([way (hash-ref (element-data el) 'row-viewport #f)]) (and way (on-the-way-glide way))))
 
 (define (viewport-place v)
   (define-values (top shift) (values (row-viewport-top v) (row-viewport-shift v)))
@@ -100,15 +102,15 @@
   (when (zero? left*) (motion-value! el 'scroll gone))
   (set-on-the-way-glide! way (cons (+ gone left* by) gone))
   (invalidate! el '(arrange)))
-(define (viewport-glide-on! v)
-  (define way (way-of v)) (define el (row-viewport-el v))
-  (define now (on-the-way-glide way))
+(define (viewport-glide-on! el now)
+  (define glide (glide-of el))
   (cond
-    [(and now (element-frame-time el))
-     (define to (car now))
+    [(and glide (element-frame-time el))
+     (define v (now))
+     (define to (car glide))
      (define at (motion-value el 'scroll to #:affects '(arrange)))
-     (define by (- at (cdr now)))
-     (set-on-the-way-glide! way (if (= at to) #f (cons to at)))
+     (define by (- at (cdr glide)))
+     (set-on-the-way-glide! (way-of v) (if (= at to) #f (cons to at)))
      (cond
        [(zero? by) #f]
        [else

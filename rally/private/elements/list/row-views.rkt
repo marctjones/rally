@@ -37,7 +37,7 @@
   (when (and (eq? (property el 'selection) 'many) (measured? el))
     (raise-arguments-error 'list-view "#:selection 'many is for a list or a tree (no menu, tab strip or list box)"
                            "role" (list-view-role el)))
-  (when (and (not (measured? el)) (viewport-glide-on! (viewport-of el))) (light-again! el))
+  (when (and (not (measured? el)) (viewport-glide-on! el (lambda () (viewport-of el)))) (light-again! el))
   (define make (property el 'row))
   (cond
     [make

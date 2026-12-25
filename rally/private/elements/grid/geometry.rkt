@@ -85,7 +85,7 @@
 ;; Where the columns that scroll begin, how much room they have, and how far they scroll: scroll-x is 0 where the first of them stands there.
 (define (body-left el) (+ (gutter-w el) (columns-before el (frozen-columns el))))
 (define (columns-room el) (max 0 (- (view-w el) (body-left el))))
-(define (most-x el) (max 0 (- (+ (gutter-w el) (columns-before el (ncols el))) (body-left el) (columns-room el))))
+(define (most-x el) (max 0 (- (columns-before el (ncols el)) (columns-before el (frozen-columns el)) (columns-room el))))
 ;; Tells the application which cells are in view, when they are others than it was last told. Before the first layout there
 ;; are none to speak of.
 (define (report-scroll! el)
@@ -147,11 +147,11 @@
 (define (row-bottom p) (+ (placed-row-y p) (placed-row-height p)))
 ;; The columns drawn and their x: the frozen ones, then from left, each while they start inside the view.
 (define (shown-columns el)
-  (define w (view-w el)) (define fc (frozen-columns el))
+  (define w (view-w el)) (define fc (frozen-columns el)) (define gw (gutter-w el))
   (define-values (left out) (first-column el))
   (define (from c x end)
     (if (or (>= c end) (>= x w)) '() (cons (cons c x) (from (add1 c) (+ x (col-w el c)) end))))
-  (append (from 0 (gutter-w el) fc) (from left (- (body-left el) out) (ncols el))))
+  (append (from 0 gw fc) (from left (- (+ gw (columns-before el fc)) out) (ncols el))))
 
 (define (column-x el c)
   (for/first ([p (in-list (shown-columns el))] #:when (= (car p) c)) (cdr p)))
