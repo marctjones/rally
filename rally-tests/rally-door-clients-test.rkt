@@ -80,6 +80,21 @@
                      (lambda (c) (send-long c) (check-pred eof-object? (with-handlers ([exn:fail? (lambda (_) eof)]) (hear c))))))
   (outside (call-raw (lambda (c) (check-true (hash-ref (ask c (hasheq 'op "windows")) 'ok))))))
 
+(test-case "a client that has the token comes in however many others are connected, and one that has not said it keeps no place"
+  (define others (outside (for/list ([_ 100]) (define-values (in out) (tcp-connect "127.0.0.1" (door-port door))) (raw in out))))
+  (outside (call-raw (lambda (c) (check-true (hash-ref (ask c (hasheq 'op "windows")) 'ok)))))
+  ;; the first of them went for the last
+  (check-pred eof-object? (outside (with-handlers ([exn:fail? (lambda (_) eof)]) (hear (first others)))))
+  (for ([c (in-list others)]) (close-input-port (raw-in c)) (close-output-port (raw-out c))))
+
+(test-case "the places are for clients that have the token, and one more is told that there is none"
+  (define in (outside (for/list ([_ 16]) (door-connect "Many" #:directory dir))))
+  (define (code) (with-handlers ([exn:fail:door? exn:fail:door-code]) (door-disconnect! (door-connect "Many" #:directory dir)) 'in))
+  (check-equal? (outside (code)) "refused")
+  (door-disconnect! (first in))
+  (check-equal? (outside (let loop ([n 0]) (define c (code)) (if (or (eq? c 'in) (> n 200)) c (begin (sleep 0.02) (loop (add1 n)))))) 'in)
+  (for-each door-disconnect! (rest in)))
+
 (test-case "two clients at once each get their own answers"
   (define (client n)
     (call-raw
