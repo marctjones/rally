@@ -19,6 +19,12 @@
 (define (applied d change) (if change (let-values ([(d* _back) (change-apply change d)]) (values d* #f)) (values d #f)))
 (define (put-property d from to key value)
   (rich-text (rich-text-rope d) (if value (property-set-put (rich-text-properties d) from to key value) (property-set-remove (rich-text-properties d) from to key))))
+;; What a break may say of its paragraph, wrong values too: a name, and what is drawn from
+(define paragraph-says
+  '((space-before #f 7 30 1) (indent-start #f 7 30 1) (list-level #f 1 1 2 3 7) (align #f 7 center end)
+    (list-marker #f decimal decimal lower-letter upper-roman none) (list-format #f "%1.%2" "a long format of %3") (list-start #f 4 998 continue)
+    (line-spacing #f 1.5 3) (tab-stops #f ((60 start #f)) ((40 center dots) (150 decimal #f)))
+    (border-top #f 1 (3 "red")) (border-start #f 5) (border-bottom #f 1) (background #f "yellow" "yellow")))
 (define (first-of proc . args) (call-with-values (lambda () (apply proc args)) (lambda l (car l))))
 ;; -> the document after some edit, and the change set that says so, or #f where the next flow has to find it out
 (define (random-edit d)
@@ -35,8 +41,8 @@
     [(4) (plain-edit at (min n (+ at (random 60))) "")]
     [(5) (define end (rope-line-end t (rope-offset->line t at)))      ; what a line break says, of a paragraph
          (if (< end n)
-             (values (put-property d end (add1 end) (list-ref '(space-before indent-start list-level align) (random 4))
-                                   (list-ref '(#f 7 30 1) (random 4))) #f)
+             (let ([said (list-ref paragraph-says (random (length paragraph-says)))])
+               (values (put-property d end (add1 end) (car said) (list-ref (cdr said) (random (length (cdr said))))) #f))
              (values d #f))]
     [(6) (define to (min n (+ at (random 80)))) (values (if (< at to) (put-property d at to (list-ref '(bold heading link italic) (random 4)) (list-ref '(1 #f 2) (random 3))) d) #f)]
     [(7) (if table (by insert-table-row d at (list-ref '(above below) (random 2)))

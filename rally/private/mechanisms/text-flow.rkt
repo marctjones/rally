@@ -275,7 +275,7 @@
 ;; left, right: its sides, from where rows without an indent start; right is #f when there is no width. lines: (list top right bottom left), each #f or
 ;; (cons width ink). ground: a colour or #f. above?, below?: the paragraph before, or after, is in the same box
 (struct frame (left right lines ground above? below?))
-(define frame-pad 4)      ; between a border, or the edge of a background, and the letters
+(define (frame-pad f) (* 4 (text-flow-zoom f)))      ; between a border, or the edge of a background, and the letters
 ;; content shown that is not in the text, for [from, to] of it: its characters [at, end) in the shown string, and for an
 ;; image or an element (box?) its size, from its baseline up and down
 (struct spot (content from to at end box? width ascent height) #:transparent)
@@ -485,7 +485,7 @@
 (define (box-ground f said) (fill-color f (second said)))
 (define (box-inset f said side)
   (define b (box-border said side))
-  (if (or b (box-ground f said)) (+ frame-pad (border-width b)) 0))
+  (if (or b (box-ground f said)) (+ (frame-pad f) (border-width b)) 0))
 (define (box-lines f said from-right?)
   (for/list ([side (in-list (if from-right? '(top start bottom end) '(top end bottom start)))])
     (define b (box-border said side))
@@ -1305,7 +1305,7 @@
     (define bottom (+ y (- (flow-row-height r) (if last? (- (flow-row-space-after r) (text-row-pad-below r)) 0))))
     (define-values (over right under left) (apply values (frame-lines b)))
     (define from (+ x (frame-left b)))
-    (define to (+ x (or (frame-right b) (+ (flow-row-width r) (if (or right (frame-ground b)) (+ frame-pad (if right (car right) 0)) 0)))))
+    (define to (+ x (or (frame-right b) (+ (flow-row-width r) (if (or right (frame-ground b)) (+ (frame-pad f) (if right (car right) 0)) 0)))))
     (define-values (w h) (values (max 0 (- to from)) (max 0 (- bottom top))))
     (when (frame-ground b) (fill-rect! g (frame-ground b) from top w h))
     (when left (fill-rect! g (cdr left) from top (car left) h))

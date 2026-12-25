@@ -56,7 +56,7 @@
              (and (or (> (string-length (caddr m)) 1) (member (caddr m) '("i" "I"))) (or (read 'lower-roman) (read 'upper-roman)))
              (read 'lower-letter) (read 'upper-letter))))
   (cond
-    [(and found (not (and (string=? label "o") (not before))))      ; Word's bullet of the second level is an "o"
+    [(and found (not (and (string=? label "o") (not (equal? before '(lower-letter . 14))))))      ; Word's bullet of the second level is an "o"
      ;; the numbers before the last one are those of the levels around it, one each
      (define outer (regexp-match-positions* #px"[0-9]+" (cadr m)))
      (define first-level (- level (length outer)))

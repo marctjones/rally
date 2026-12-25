@@ -475,16 +475,16 @@
 ;; ---- reading: lists ---------------------------------------------------------------------------------------------------
 
 ;; What the tables say so far. levels: of the list that is read, (cons marker (cons format first-number)), the last one first. lists: listid -> a vector
-;; of its levels. overrides: ls -> (cons listid (hash level -> first-number)). id: of the list that an entry of the second table is for.
-(struct list-table (levels lists overrides id) #:mutable)
-(define (new-list-table) (list-table '() (hash) (hash) #f))
+;; of its levels. override?: an entry of the second table is read, not a list. overrides: ls -> (cons listid (hash level -> first-number)). id: of the list that an entry of the second table is for.
+(struct list-table (levels lists overrides id override?) #:mutable)
+(define (new-list-table) (list-table '() (hash) (hash) #f #f))
 (define most-lists 5000)
-;; Whether it is a word of the tables. override?: of the second one.
+;; A word of the tables.
 (define (list-word! t word num)
   (define (level! proc)
     (when (pair? (list-table-levels t)) (set-list-table-levels! t (cons (proc (car (list-table-levels t))) (cdr (list-table-levels t))))))
   (case word
-    [("list" "listoverride") (set-list-table-levels! t '())]
+    [("list" "listoverride") (set-list-table-levels! t '()) (set-list-table-id! t #f) (set-list-table-override?! t (string=? word "listoverride"))]
     [("listlevel" "lfolevel") (when (< (length (list-table-levels t)) most-levels) (set-list-table-levels! t (cons (list 'decimal #f #f) (list-table-levels t))))]
     [("levelnfc" "levelnfcn")
      (define marker (for/or ([kind (in-list list-kinds)]) (and (eqv? (cdr kind) num) (car kind))))
@@ -500,7 +500,7 @@
 ;; At the end of a group in the first table: a list that has its id is done.
 (define (list-done! t)
   (define id (list-table-id t))
-  (when (and id (pair? (list-table-levels t)) (< (hash-count (list-table-lists t)) most-lists))
+  (when (and id (not (list-table-override? t)) (pair? (list-table-levels t)) (< (hash-count (list-table-lists t)) most-lists))
     (set-list-table-lists! t (hash-set (list-table-lists t) id (list->vector (reverse (list-table-levels t)))))
     (set-list-table-levels! t '())
     (set-list-table-id! t #f)))
