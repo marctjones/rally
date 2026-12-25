@@ -184,3 +184,20 @@
     (check-equal? (map car (test-files-calls ctl))
                   '(trash! reveal! open-url cloud-only? watch unwatch))
     (delete-directory/files dir)))
+
+(test-case "on the headless host nothing reaches the person's desktop unless a backend was picked (#487)"
+  (define dir (temp-dir))
+  (define f (build-path dir "a.txt"))
+  (display-to-file "a" f)
+  (define env (make-environment-variables #"RALLY_HOST" #"headless"))
+  (parameterize ([current-environment-variables env])
+    (for ([ask (list (lambda () (open-file f)) (lambda () (open-url "rally-test-no-such-scheme:x")) (lambda () (reveal! (build-path dir "none"))) (lambda () (trash! f)))])
+      (check-exn #rx"RALLY_HOST is headless.*current-files-backend.*make-test-files-backend" ask))
+    (check-true (file-exists? f))
+    ;; what shows nothing goes on
+    (check-false (cloud-only? f))
+    (stop-watch! (watch-folder dir void))
+    (define-values (b ctl) (make-test-files-backend))
+    (parameterize ([current-files-backend b]) (open-file f))
+    (check-equal? (test-files-calls ctl) (list (list 'open-file f))))
+  (delete-directory/files dir))

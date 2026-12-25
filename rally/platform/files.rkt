@@ -4,7 +4,8 @@
 ;;
 ;; One interface, a backend per OS (private/files-macos.rkt, -windows.rkt, -unix.rkt) chosen once
 ;; on first use, and a test backend that records calls and lets a test deliver changes. A backend is
-;; a `files-backend`: plain procedures. `current-files-backend` picks the one in use.
+;; a `files-backend`: plain procedures. `current-files-backend` picks the one in use. With RALLY_HOST=headless nothing reaches the
+;; person's desktop: trash!, reveal!, open-file and open-url raise unless a backend was picked (#487).
 ;;
 ;; Watching. `watch-folder` watches a folder and everything below it. The backend reports raw
 ;; changes as the OS gives them (FSEvents on macOS, inotify on Linux, ReadDirectoryChangesW on
@@ -96,6 +97,11 @@
 ;; #f means the system's backend, loaded on first use, so loading this module loads no OS backend
 (define current-files-backend (make-parameter #f))
 (define (backend) (or (current-files-backend) (system-files-backend)))
+;; For what a person would see. A test may lose its stand-in without knowing: a thread that was made before has the parameter's old value
+(define (desktop-backend who)
+  (when (and (not (current-files-backend)) (equal? (getenv "RALLY_HOST") "headless"))
+    (error who "RALLY_HOST is headless, and this would reach the person's desktop; set current-files-backend, to make-test-files-backend's for a test, in the thread that calls it"))
+  (backend))
 
 ;; ---- the services ---------------------------------------------------------------------------
 
@@ -106,10 +112,10 @@
   (unless (or (file-exists? f) (directory-exists? f) (link-exists? f))
     (raise (exn:fail:filesystem:errno (format "trash!: no such file or directory\n  path: ~a" f)
                                       (current-continuation-marks) '(2 . posix))))
-  ((files-backend-trash! (backend)) f)
+  ((files-backend-trash! (desktop-backend 'trash!)) f)
   (void))
 
-(define (reveal! p) ((files-backend-reveal! (backend)) (full p)) (void))
+(define (reveal! p) ((files-backend-reveal! (desktop-backend 'reveal!)) (full p)) (void))
 
 ;; The system would run a program or a script as gladly as show a document, mostly without a word, so neither goes
 ;; to a backend, a test's included.
@@ -118,7 +124,7 @@
   (define f (full p))
   (when (runs-when-opened? f)
     (raise-arguments-error 'open-file "opening this file would run it" "path" f))
-  ((files-backend-open-file (backend)) f)
+  ((files-backend-open-file (desktop-backend 'open-file)) f)
   (void))
 ;; A url with no scheme is a path to `open` and to ShellExecute, and a file: one is a file.
 (define (open-url u)
@@ -126,7 +132,7 @@
     (raise-argument-error 'open-url "a url with its scheme" u))
   (if (regexp-match? #rx"^(?i:file):" u)
       (open-file (file-of u))
-      ((files-backend-open-url (backend)) u))
+      ((files-backend-open-url (desktop-backend 'open-url)) u))
   (void))
 (define (file-of u)
   (define parsed (with-handlers ([exn:fail? (lambda (_) #f)]) (string->url u)))
