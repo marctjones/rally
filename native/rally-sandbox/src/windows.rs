@@ -16,7 +16,7 @@ use windows_sys::Win32::Security::*;
 use windows_sys::Win32::Storage::FileSystem::*;
 use windows_sys::Win32::System::Console::*;
 use windows_sys::Win32::System::JobObjects::*;
-use windows_sys::Win32::System::SystemServices::JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT;
+use windows_sys::Win32::System::SystemServices::{JOB_OBJECT_MSG_JOB_MEMORY_LIMIT, JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT};
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::System::IO::*;
 
@@ -101,6 +101,8 @@ fn open_to_packages(list: *const ACL) -> bool {
 fn change_access(path: &OsStr, sid: &Sid, rights: Option<u32>) -> Result<(), String> {
     let name = wide(path);
     let (old, _whole) = access_list(&name).map_err(|e| failed_with(&format!("the access list of {path:?}"), e))?;
+    // it is open to all, and with an entry it would be open to the container alone
+    if old.is_null() { return Err(format!("{path:?} has no access list to add to")) }
     if rights == Some(READ) && open_to_packages(old) { return Ok(()) }
     let entry = EXPLICIT_ACCESS_W {
         grfAccessPermissions: rights.unwrap_or(0),
@@ -146,7 +148,7 @@ fn environment(keep: &[OsString]) -> Vec<u16> {
     let mut entries: Vec<OsString> = keep.iter().filter_map(|name| {
         let mut e = name.to_ascii_uppercase();
         e.push("=");
-        e.push(std::env::var_os(name)?);
+        e.push(super::kept(name)?);
         Some(e)
     }).collect();
     entries.sort();
@@ -169,8 +171,10 @@ fn make_job(memory: Option<usize>) -> Result<(Handle, Handle), String> {
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
         limits.BasicLimitInformation.ActiveProcessLimit = 1;
         if let Some(bytes) = memory {
-            limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+            // the job's counts what the process shares with itself, too
+            limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_JOB_MEMORY;
             limits.ProcessMemoryLimit = bytes;
+            limits.JobMemoryLimit = bytes;
         }
         set(JobObjectExtendedLimitInformation, &limits as *const _ as _, mem::size_of_val(&limits), "the job's limits")?;
         let screen: JOB_OBJECT_UILIMIT = JOB_OBJECT_UILIMIT_HANDLES | JOB_OBJECT_UILIMIT_READCLIPBOARD | JOB_OBJECT_UILIMIT_WRITECLIPBOARD | JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS
@@ -188,7 +192,7 @@ fn make_job(memory: Option<usize>) -> Result<(Handle, Handle), String> {
 fn met_its_limit(port: &Handle) -> bool {
     let (mut message, mut key, mut about) = (0u32, 0usize, ptr::null_mut());
     while unsafe { GetQueuedCompletionStatus(port.0, &mut message, &mut key, &mut about, 0) } != 0 {
-        if message == JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT { return true }
+        if message == JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT || message == JOB_OBJECT_MSG_JOB_MEMORY_LIMIT { return true }
     }
     false
 }
@@ -243,6 +247,7 @@ fn run(r: &Request, sid: &Sid) -> Result<i32, String> {
     attributes.set(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &identity)?;
     attributes.set(PROC_THREAD_ATTRIBUTE_JOB_LIST, &jobs)?;
     attributes.set(PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, &no_children)?;
+    let inherits = !given.is_empty() as i32;      // with no list it would get all that this process could give
     if !given.is_empty() { attributes.set(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, given.as_slice())? }
     let mut about: STARTUPINFOEXW = unsafe { mem::zeroed() };
     about.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
@@ -253,7 +258,7 @@ fn run(r: &Request, sid: &Sid) -> Result<i32, String> {
     // no console: that would be another process
     let flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | DETACHED_PROCESS;
     let mut made: PROCESS_INFORMATION = unsafe { mem::zeroed() };
-    let ok = unsafe { CreateProcessW(name.as_ptr(), line.as_mut_ptr(), ptr::null(), ptr::null(), 1, flags, variables.as_ptr() as _, ptr::null(),
+    let ok = unsafe { CreateProcessW(name.as_ptr(), line.as_mut_ptr(), ptr::null(), ptr::null(), inherits, flags, variables.as_ptr() as _, ptr::null(),
                                      &about.StartupInfo, &mut made) };
     if ok == 0 { return Err(failed(&format!("{program:?}"))) }
     let (process, _thread) = (Handle(made.hProcess), Handle(made.hThread));
@@ -261,7 +266,12 @@ fn run(r: &Request, sid: &Sid) -> Result<i32, String> {
     for h in given { unsafe { CloseHandle(h) }; }
     let mut code = 0;
     if unsafe { WaitForSingleObject(process.0, INFINITE) } == WAIT_FAILED || unsafe { GetExitCodeProcess(process.0, &mut code) } == 0 { return Err(failed("the program's end")) }
-    Ok(if code != 0 && met_its_limit(&port) { OUT_OF_MEMORY } else { code as i32 })
+    Ok(match (code as i32, met_its_limit(&port)) {
+        (0, _) => 0,
+        (_, true) => OUT_OF_MEMORY,
+        (OUT_OF_MEMORY, false) => 1,      // the program says so, and it is not true
+        (code, false) => code,
+    })
 }
 
 pub fn start(r: &Request) -> Result<i32, String> {

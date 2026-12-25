@@ -2,7 +2,8 @@
 //!
 //! Landlock from its third version (Linux 6.2) is needed: before it, a program could cut off any file it may write to by its
 //! permissions. seccomp refuses what reaches around the files: sockets of every kind (so no network, no door, no desktop
-//! bus, no X server), io_uring, other processes, keys, shared memory, and changing the permissions and times of files.
+//! bus, no X server), io_uring, other processes, keys, shared memory, memory that is a file, and changing the permissions, times and
+//! attributes of files. The program may become another one that it can run (exec), held as it was; there is never a second process.
 use super::Request;
 use std::ffi::{CString, OsStr, OsString};
 use std::io::Error;
@@ -21,7 +22,7 @@ const MAKE_REG: u64 = 1 << 8;
 const REFER: u64 = 1 << 13;
 const TRUNCATE: u64 = 1 << 14;
 const READ: u64 = EXECUTE | READ_FILE | READ_DIR;
-/// Not to run what it wrote, and to make no links, sockets or devices: a link would lead whoever reads the folder afterwards elsewhere.
+/// Not to start what it wrote as a program (it can still load it as a library), and to make no links, sockets or devices: a link would lead whoever reads the folder afterwards elsewhere.
 const WRITE: u64 = READ_FILE | READ_DIR | WRITE_FILE | REMOVE_DIR | REMOVE_FILE | MAKE_DIR | MAKE_REG | REFER | TRUNCATE;
 /// Those of a file; the others are a folder's only.
 const OF_A_FILE: u64 = EXECUTE | READ_FILE | WRITE_FILE | TRUNCATE;
@@ -108,6 +109,8 @@ fn refused() -> Vec<i64> {
         libc::SYS_fchmod, libc::SYS_fchmodat, libc::SYS_fchmodat2, libc::SYS_fchown, libc::SYS_fchownat, libc::SYS_utimensat,
         libc::SYS_setxattr, libc::SYS_lsetxattr, libc::SYS_fsetxattr, libc::SYS_removexattr, libc::SYS_lremovexattr, libc::SYS_fremovexattr,
         SETXATTRAT, REMOVEXATTRAT, FILE_SETATTR, libc::SYS_inotify_init1, libc::SYS_inotify_add_watch, libc::SYS_fanotify_init,
+        // those that programs keep with files that were not given, such as where one was loaded from
+        libc::SYS_getxattr, libc::SYS_lgetxattr, libc::SYS_listxattr, libc::SYS_llistxattr, GETXATTRAT, LISTXATTRAT,
         libc::SYS_name_to_handle_at, libc::SYS_open_by_handle_at,
         // namespaces and mounts
         libc::SYS_unshare, libc::SYS_setns, libc::SYS_mount, libc::SYS_umount2, libc::SYS_pivot_root, libc::SYS_chroot, libc::SYS_move_mount,
@@ -122,9 +125,12 @@ fn refused() -> Vec<i64> {
     calls
 }
 /// Said not to be there, so that a program takes the older way: clone3's flags are in memory, where a filter cannot see them, and
-/// io_uring does its work past the filter.
-const ABSENT: &[i64] = &[libc::SYS_clone3, libc::SYS_io_uring_setup, libc::SYS_io_uring_enter, libc::SYS_io_uring_register];
+/// io_uring does its work past the filter. openat2 has a new file's permissions in memory. A memory file is not counted by a limit on
+/// the address space. pidfd_open leads to what the kernel says of other processes.
+const ABSENT: &[i64] = &[libc::SYS_openat2, libc::SYS_memfd_create, libc::SYS_memfd_secret, libc::SYS_pidfd_open, libc::SYS_clone3, libc::SYS_io_uring_setup, libc::SYS_io_uring_enter, libc::SYS_io_uring_register];
 const SETXATTRAT: i64 = 463;
+const GETXATTRAT: i64 = 464;
+const LISTXATTRAT: i64 = 465;
 const REMOVEXATTRAT: i64 = 466;
 const OPEN_TREE_ATTR: i64 = 467;
 const FILE_SETATTR: i64 = 469;
@@ -171,23 +177,46 @@ fn filter(pid: u32) -> Vec<libc::sock_filter> {
     // to have the kernel signal another process
     let own = [libc::F_SETOWN as u32, F_SETSIG, F_SETOWN_EX];
     f.extend([when(equal, libc::SYS_fcntl as u32, 6), load(low(1)), unless(equal, own[0], 2), unless(equal, own[1], 1), when(equal, own[2], 1), no, yes]);
-    // to type into the terminal it was started from, or take it
-    f.extend([when(equal, libc::SYS_ioctl as u32, 8), load(low(1)), unless(equal, libc::TIOCSTI as u32, 4), unless(equal, TIOCLINUX, 3), unless(equal, libc::TIOCSPGRP as u32, 2),
-              unless(equal, FIOSETOWN, 1),
-              when(equal, SIOCSPGRP, 1), no, yes]);
+    // what a device or a file system does beside reading and writing: only what every program asks of a pipe or a terminal. The rest would type
+    // into the terminal, take it, or change the attributes of a file that may only be read
+    let known = IOCTLS.len() as u8;
+    f.extend([when(equal, libc::SYS_ioctl as u32, known + 3), load(low(1))]);
+    f.extend(IOCTLS.iter().zip(0..).map(|(k, i)| unless(equal, *k, known - i)));
+    f.extend([answer(libc::SECCOMP_RET_ERRNO | libc::ENOTTY as u32), yes]);
+    // a new file that runs as its owner, for whoever starts it
+    #[cfg(target_arch = "x86_64")]
+    for (call, mode) in [(libc::SYS_creat, 1), (libc::SYS_mknod, 1)] { f.extend([when(equal, call as u32, 4), load(low(mode)), when(any_bit, SET_ID, 1), no, yes]) }
+    f.extend([when(equal, libc::SYS_mknodat as u32, 4), load(low(2)), when(any_bit, SET_ID, 1), no, yes]);
+    let mut opens = vec![(libc::SYS_openat, 2)];
+    #[cfg(target_arch = "x86_64")]
+    opens.push((libc::SYS_open, 1));
+    for (call, flags) in opens {
+        // without these flags the mode is not given, and is whatever was there
+        f.extend([when(equal, call as u32, 6), load(low(flags)), when(any_bit, MAKES, 3), load(low(flags + 1)), when(any_bit, SET_ID, 1), no, yes]);
+    }
     f.push(yes);
     f
 }
 const F_SETSIG: u32 = 10;
 const F_SETOWN_EX: u32 = 15;
-const TIOCLINUX: u32 = 0x541C;
-const FIOSETOWN: u32 = 0x8901;
-const SIOCSPGRP: u32 = 0x8902;
+/// TCGETS, TCSETS, TCSETSW, TCSETSF, TCGETS2, TIOCGPGRP, TIOCGWINSZ, FIONREAD, FIONBIO, FIONCLEX and FIOCLEX
+const IOCTLS: &[u32] = &[0x5401, 0x5402, 0x5403, 0x5404, 0x802C_542A, 0x540F, 0x5413, 0x541B, 0x5421, 0x5450, 0x5451];
+const SET_ID: u32 = 0o6000;
+/// O_CREAT, and what is O_TMPFILE's own
+const MAKES: u32 = 0o100 | 0o20_000_000;
 
 fn hold_calls() -> Result<(), String> {
     let mut f = filter(std::process::id());
     let program = libc::sock_fprog { len: f.len() as u16, filter: f.as_mut_ptr() };
     if unsafe { libc::syscall(libc::SYS_seccomp, libc::SECCOMP_SET_MODE_FILTER, 0u32, &program as *const libc::sock_fprog) } != 0 { return Err(failed("seccomp")) }
+    Ok(())
+}
+
+/// Root's rights, for a program that runs as root. With no new privileges, exec does not bring them back.
+fn drop_rights() -> Result<(), String> {
+    const VERSION_3: u32 = 0x2008_0522;
+    let (header, none) = ([VERSION_3, 0], [0u32; 6]);
+    if unsafe { libc::syscall(libc::SYS_capset, header.as_ptr(), none.as_ptr()) } != 0 { return Err(failed("root's rights")) }
     Ok(())
 }
 
@@ -200,6 +229,7 @@ fn hold(r: &Request) -> Result<(), String> {
         if libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 { return Err(failed("no-new-privileges")) }
     }
     hold_files(r)?;
+    drop_rights()?;
     hold_calls()?;
     let root = unsafe { libc::open(c"/".as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC) };
     if root >= 0 || Error::last_os_error().raw_os_error() != Some(libc::EACCES) { return Err("the files are not held".into()) }
@@ -217,7 +247,7 @@ pub fn start(r: &Request) -> Result<i32, String> {
     let kept: Vec<OsString> = r.keep.iter().filter_map(|name| {
         let mut entry = name.clone();
         entry.push("=");
-        entry.push(std::env::var_os(name)?);
+        entry.push(super::kept(name)?);
         Some(entry)
     }).collect();
     let kept = c_strings(&kept)?;
@@ -254,6 +284,7 @@ mod tests {
     }
     const NO: u32 = libc::SECCOMP_RET_ERRNO | libc::EPERM as u32;
     const GONE: u32 = libc::SECCOMP_RET_ERRNO | libc::ENOSYS as u32;
+    const NOT_A_TERMINAL: u32 = libc::SECCOMP_RET_ERRNO | libc::ENOTTY as u32;
     const YES: u32 = libc::SECCOMP_RET_ALLOW;
     fn say(call: i64, arguments: &[u64]) -> u32 {
         let mut all = [0; 6];
@@ -279,8 +310,10 @@ mod tests {
             (libc::SYS_prlimit64, &[0], YES), (libc::SYS_prlimit64, &[42], YES), (libc::SYS_prlimit64, &[41], NO),
             (libc::SYS_fcntl, &[1, 3], YES), (libc::SYS_fcntl, &[1, 8], NO), (libc::SYS_fcntl, &[1, 10], NO), (libc::SYS_fcntl, &[1, 15], NO),
             // the kernel looks at the low half of the word only
-            (libc::SYS_ioctl, &[0, 0x5401], YES), (libc::SYS_ioctl, &[0, 0x5412], NO), (libc::SYS_ioctl, &[0, 0x1_0000_5412], NO), (libc::SYS_ioctl, &[0, 0x541C], NO),
-            (libc::SYS_ioctl, &[0, 0x5410], NO), (libc::SYS_ioctl, &[0, 0x8901], NO), (libc::SYS_ioctl, &[0, 0x8902], NO),
+            (libc::SYS_ioctl, &[0, 0x5401], YES), (libc::SYS_ioctl, &[0, 0x5451], YES), (libc::SYS_ioctl, &[0, 0x5412], NOT_A_TERMINAL), (libc::SYS_ioctl, &[0, 0x1_0000_5412], NOT_A_TERMINAL),
+            (libc::SYS_ioctl, &[0, 0x541C], NOT_A_TERMINAL), (libc::SYS_ioctl, &[0, 0x4008_6602], NOT_A_TERMINAL), (libc::SYS_ioctl, &[0, 0], NOT_A_TERMINAL),
+            (libc::SYS_openat, &[0, 0, 0o101, 0o644], YES), (libc::SYS_openat, &[0, 0, 0o101, 0o4755], NO), (libc::SYS_openat, &[0, 0, 0o20_200_000, 0o2755], NO),
+            (libc::SYS_openat, &[0, 0, 0, 0o4755], YES), (libc::SYS_mknodat, &[0, 0, 0o104_755], NO), (libc::SYS_mknodat, &[0, 0, 0o100_755], YES),
         ] {
             assert_eq!(say(call, arguments), answer, "{call} {arguments:?}");
         }

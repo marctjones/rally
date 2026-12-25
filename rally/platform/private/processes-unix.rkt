@@ -90,11 +90,8 @@
 
 (define (launch-sandboxed exe args read write environment limit out in err)
   ;; systemd-run finds systemd by variables that the worker does not get
-  (define all (environment-variables-copy (current-environment-variables)))
-  (for ([name (in-list (environment-variables-names environment))])
-    (environment-variables-set! all name (environment-variables-ref environment name)))
   (define-values (helper words) (helper-command exe args read write environment))
-  (parameterize ([current-environment-variables all]) (launch helper words limit out in err)))
+  (parameterize ([current-environment-variables (helper-environment environment)]) (launch helper words limit out in err)))
 
 (define (unix-processes-backend)
   (make-processes-backend #:name 'unix #:alive? posix-alive? #:memory statm-memory #:launch launch

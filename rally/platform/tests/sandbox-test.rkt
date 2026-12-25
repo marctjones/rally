@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A sandboxed worker (rally #414) on the system's own sandbox, the same checks on every OS, with Racket itself as the worker. Each check that
 ;; something is refused has beside it one that the same is possible without the sandbox, or for a file that was given.
-(require "temp.rkt" rackunit racket/file racket/list racket/port racket/string racket/tcp rally/platform/processes setup/dirs)
+(require "temp.rkt" rackunit racket/file racket/list racket/port racket/string racket/tcp ffi/unsafe rally/platform/processes setup/dirs)
 
 (define racket-exe
   (let ([p (find-system-path 'exec-file)])
@@ -105,6 +105,31 @@
 (test-case "it gets the environment it was given and none of this program's own"
   (putenv "RALLY_TEST_KEY" "a secret")
   (check-equal? (say #:environment '(("RALLY_TEST_GIVEN" . "for you")) '(list (getenv "RALLY_TEST_KEY") (getenv "RALLY_TEST_GIVEN"))) '(#f "for you")))
+
+(when (eq? (system-type 'os*) 'linux)
+  (test-case "what the environment says to the loader is for the worker, and not for the program that holds it"
+    (define-values (code out err)
+      (finish (launch-sandboxed-worker racket-exe (racket-args "(write (getenv \"LD_PRELOAD\"))") #:read racket-files #:environment '(("LD_PRELOAD" . "/nowhere.so")) #:memory-limit 2000)))
+    (check-equal? out "\"/nowhere.so\"" err)
+    (check-equal? (length (regexp-match* #rx"/nowhere.so" err)) 1 err))
+  (test-case "it makes no file that runs as its owner, and none in memory"
+    (define made (path->string (build-path writable "made")))
+    (define (c name . arguments) `((get-ffi-obj ,name #f (_fun #:varargs-after 2 ,@(map (lambda (a) (if (string? a) '_path '_int)) arguments) -> _int)) ,@arguments))
+    (check-equal? (say #:write (list writable)
+                       `(let () (local-require ffi/unsafe) (list ,(c "open" made #o101 #o4755) (negative? ,(c "memfd_create" "m" 0)) (<= 0 ,(c "open" made #o101 #o644)))))
+                  '(-1 #t #t))))
+
+(when (eq? (system-type) 'macosx)
+  (test-case "it does not see the arguments and the environment of the person's other programs"
+    (define expr
+      `(let ()
+         (local-require ffi/unsafe)
+         (define names (list->cblock (list 1 49 ,((get-ffi-obj 'getpid #f (_fun -> _int)))) _int))      ; kern.procargs2.PID
+         (define size (malloc _size 'atomic-interior))
+         (ptr-set! size _size 100000)
+         ((get-ffi-obj 'sysctl #f (_fun _pointer _uint _pointer _pointer _pointer _size -> _int)) names 3 (malloc 100000 'atomic-interior) size #f 0)))
+    (check-equal? (say-unheld expr) 0)
+    (check-equal? (say expr) -1)))
 
 (test-case "it speaks over its pipes, and can be ended"
   (define w (launch-sandboxed-worker racket-exe (racket-args "(let loop () (define l (read-line)) (unless (eof-object? l) (displayln (string-upcase l)) (flush-output) (loop)))")

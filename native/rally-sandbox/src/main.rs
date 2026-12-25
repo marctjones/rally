@@ -6,8 +6,9 @@
 //!   rally_sandbox --release [option ...]               Windows: takes back what a start with the same options gave
 //!
 //!   --read PATH     a file, or a folder with all in it, that the program may read, and run
-//!   --write PATH    the same, that it may read and change, and not run
-//!   --keep NAME     an environment variable that it gets; it gets no other
+//!   --write PATH    the same, that it may read and change, and not start
+//!   --keep NAME     an environment variable that it gets; it gets no other. Its value is that of RALLY_KEEP_NAME here, since some, such as
+//!                   LD_PRELOAD, would act on this program, which nothing holds yet
 //!   --container ID  Windows: the name of its AppContainer, new for each start
 //!   --memory BYTES  Windows: the most memory it may hold. Elsewhere whoever starts this has set a limit, which the program inherits
 //!
@@ -38,6 +39,12 @@ pub struct Request {
     container: OsString,
     memory: Option<usize>,
     program: Vec<OsString>,
+}
+
+fn kept(name: &OsString) -> Option<OsString> {
+    let mut ours = OsString::from("RALLY_KEEP_");
+    ours.push(name);
+    std::env::var_os(ours)
 }
 
 #[derive(Debug, PartialEq)]

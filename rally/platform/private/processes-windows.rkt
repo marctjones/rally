@@ -135,10 +135,7 @@
   (define-values (helper words)
     (helper-command exe args read write environment
                     #:extra (append (list "--container" container) (if limit (list "--memory" (number->string limit)) '()))))
-  (define all (environment-variables-copy (current-environment-variables)))
-  (for ([name (in-list (environment-variables-names environment))])
-    (environment-variables-set! all name (environment-variables-ref environment name)))
-  (define-values (sp o i e) (parameterize ([current-environment-variables all]) (apply subprocess out in err helper words)))
+  (define-values (sp o i e) (parameterize ([current-environment-variables (helper-environment environment)]) (apply subprocess out in err helper words)))
   ;; however the worker ended, by worker-kill! too
   (thread (lambda () (sync sp) (helper-release! read write container)))
   (values sp o i e (lambda () (eqv? (subprocess-status sp) out-of-memory))))

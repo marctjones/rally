@@ -14,6 +14,7 @@
   ;; the program and its arguments that start exe with args, held: extra are options for that system only
   [helper-command (->* (path? (listof string?) (listof path?) (listof path?) environment-variables?) (#:extra (listof string?))
                        (values path? (listof string?)))]
+  [helper-environment (-> environment-variables? environment-variables?)]
   [helper-release! (-> (listof path?) (listof path?) string? void?)]
   [mac-problem (-> (or/c #f string?))]
   [mac-command (-> path? (listof string?) (listof path?) (listof path?) (values path? (listof string?)))]))
@@ -62,6 +63,14 @@
   (append (option-list "--read" read) (option-list "--write" write)))
 (define (option-list option paths) (for*/list ([p (in-list paths)] [word (in-list (list option (path->string p)))]) word))
 
+;; This program's environment, for the helper, with the worker's in it under names that mean nothing to the system: LD_PRELOAD, say, would
+;; act on the helper, which nothing holds yet.
+(define (helper-environment environment)
+  (define all (environment-variables-copy (current-environment-variables)))
+  (for ([name (in-list (environment-variables-names environment))])
+    (environment-variables-set! all (bytes-append #"RALLY_KEEP_" name) (environment-variables-ref environment name)))
+  all)
+
 (define (helper-command exe args read write environment #:extra [extra '()])
   (values (helper)
           (append extra
@@ -104,13 +113,14 @@
   (and (cat "/dev/null") (not (cat "/etc/shells"))))
 
 ;; The paths are parameters, so no name of a file can be read as a rule. The last rule that fits is the one that counts.
+;; kern.proc... tells of the person's other programs, with their arguments and environment. trustd looks up certificates, on the network too.
 ;; system.sb is what Apple's own services start from: the system's libraries and the few services that every program calls.
 (define (mac-profile reads writes)
   (define (each count form) (string-append* (for/list ([i (in-range count)]) (string-append (string-replace form "_N" (format "_~a" i)) "\n"))))
   (string-append
    "(version 1)\n(deny default)\n(import \"system.sb\")\n"
    "(deny network*)\n(deny process-fork)\n(deny process-exec*)\n"
-   "(allow signal (target self))\n(allow process-info* (target self))\n(allow sysctl-read)\n(allow file-read-metadata)\n"
+   "(allow signal (target self))\n(allow process-info* (target self))\n(allow sysctl-read)\n(deny sysctl-read (sysctl-name-prefix \"kern.proc\"))\n(deny mach-lookup (global-name-prefix \"com.apple.trustd\"))\n(allow file-read-metadata)\n"
    "(allow file-read* (subpath \"/usr/lib\") (subpath \"/usr/share\") (subpath \"/System/Library\") (subpath \"/Library/Fonts\") (literal \"/\"))\n"
    "(allow process-exec* file-read* file-map-executable (literal (param \"PROGRAM\")))\n"
    (each reads "(allow file-read* file-map-executable (subpath (param \"READ_N\")))")
