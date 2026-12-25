@@ -89,8 +89,8 @@ Footnotes, headers edited in their place, and sections with paper of their own a
 
 1. A prompt inside a running program for its developer, under live reload, and tools for Claude Code over the door; for
    packaged applications, a door that their users can open, and Claude's server connecting to it (#441).
-2. A scripting prompt for the users of packaged applications, with the commands their author chose, in 0.19's sandbox
-   (#443).
+2. A scripting prompt for the users of packaged applications, with the commands their author chose, in a small language of
+   its own (#443).
 
 ## 0.23: smaller parts that programs built themselves (released in 0.25)
 

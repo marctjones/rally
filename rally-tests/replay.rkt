@@ -20,6 +20,9 @@
     "rally-boundary-test.rkt"       ; counts painter runs
     "rally-layering-test.rkt"       ; reads sources, draws nothing
     "rally-packaging-test.rkt"      ; packages a program, draws nothing here
+    "rally-bundle-prompts-test.rkt" "rally-door-mcp-program-test.rkt"   ; the same
+    "rally-door-mcp-test.rkt"       ; the programs that draw are processes of their own
+    "rally-prompt-test.rkt"         ; has the host's loop on a thread of its own, for the whole process
     "rally-skip-test.rkt"))         ; runs raco test itself
 
 (define (file-name p) (path->string (file-name-from-path p)))

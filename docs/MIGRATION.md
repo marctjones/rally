@@ -11,6 +11,11 @@ There are no versions 0.22 to 0.24. No public name went or got another meaning. 
 - `text-input-key` and `text-input-edit` of `rally/element` answer `#t` for a key or a command that was theirs and changed nothing; they gave back the same state (#469). A caller that tells the two apart needs no change if it asks for `field-state?`.
 - The private module `rally/private/base/field-model.rkt` is `rally/private/mechanisms/line-editing.rkt`, without `field-set-text`, `field-word-left` and `field-word-right`: use `field-move` with `'word-left` or `'word-right` (#469).
 
+And for doors and packaged applications:
+
+- New public names, in case yours clash with them: `door-clients` and `door-read-only` in `rally/door` (#441). `rally/door-mcp`, `rally-kit/door-control` and `rally-kit/scripting` are new modules, and change nothing until a program uses them.
+- `raco rally-bundle` refuses a program that requires `rally-kit/scripting` until its description says `(scripting #t)` (#443).
+
 And in lists and grids, the accessibility tree and views described as data:
 
 - A list and a grid take Copy themselves while something in them is selected (#409). A program that copies from one by itself, with an `edit-menu`'s `#:run`, an `#:on-key` or a key of its own above the view,

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "app": {
+      "command": "racket",
+      "args": ["-l-", "rally/door-mcp", "--directory", "${CLAUDE_PROJECT_DIR}", "--app", "${user_config.app}"]
+    }
+  }
+}

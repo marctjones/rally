@@ -11,6 +11,19 @@ Nothing yet.
 
 What was planned as 0.22 to 0.25, which were ready together, so there are no versions 0.22, 0.23 and 0.24. No public name went; [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
 
+- **A prompt inside the running program** (#441): `racket -l- rally/live --prompt app.rkt` evaluates what you type in the terminal in the program's own module. `,tree`, `,find`, `,pick`, `,props` and `,source` show what the
+  windows hold and number it, so that `$1` is an element in the next expression. Control-C ends an evaluation and not the program.
+- **Tools for Claude Code and other assistants** (#441): `rally/door-mcp` starts a program that you are writing, reads its windows, takes pictures of them, uses them and finds the code of what they show. There is a plugin for Claude Code. The windows
+  stay off your screen unless you ask to see them, and there is no tool that evaluates code in the program.
+- **A door that people open** (#441): `rally-kit/door-control` has a switch, a question about each program that comes, and a sign that shows while the door is open. `open-door` has `#:ask`, and
+  `door-clients` and `door-read-only` are new; `door-connect` has `#:as`. `rally-tools/door-mcp-program.rkt` makes the assistant's side a program for people who have no Racket.
+- **A scripting prompt for an application's users** (#443): `rally-kit/scripting` is a console in which a person calls the commands that the application lists, in a small language with loops and procedures. It is off until the person says yes, a script can be
+  stopped and has a limit for its memory, and it needs neither Racket nor its compiler in the packaged application.
+- `raco rally-bundle` packs a scripting prompt only when the description says `(scripting #t)`, and refuses a program that would carry the developer's prompt (#443).
+- `rally/live` no longer misses a file that was saved in the second in which the program started (#441).
+- A callback in a tight loop, in a program run with `rally/live`, is always ended when it is told to, by the watchdog too; sometimes it went on (#441).
+- Two threads that open the first windows at the same time no longer load the system's part twice, which raised (#441).
+- The gallery has a page for the kit's two, "Kit: scripts and programs".
 - **Lists that count** (#435): a paragraph's attributes `'list-marker`, `'list-format` and `'list-start`, beside `'list-level`, make numbered, lettered and Roman items on any level, such as "2.", "(b)" or "1.2". The numbers are
   not in the text: they follow every edit. A list can start at any number or go on after other text, `text-list-marker` says what an item shows, and a screen reader is told it.
 - **Paragraphs** (#477) can have a line spacing, borders on each side, a background, and tab stops at the start, center, end or decimal sign of what stands there, with dots or a line before it. All of it works in
@@ -49,6 +62,8 @@ What was planned as 0.22 to 0.25, which were ready together, so there are no ver
 - The headings of a list's columns are told to screen readers in a list that isn't sorted by them too, and a row is read with all its cells (#446).
 - A property says in one place, beside itself, what it is in a view described as data: `#:event` and `#:undescribed` in `properties` (#466). An element that shows some of its rows gives the texts of all
   with `#:row-texts` (#466).
+
+Not in it: a tool with which a model evaluates code in the program; the developer's prompt in a window of its own (#474); a door that is reached from outside a Flatpak, whose files and network are its own.
 
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.25"`. To go to it from 0.14 or later:
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.25"`. From 0.13 or earlier with `rally-platform` installed, use the command in

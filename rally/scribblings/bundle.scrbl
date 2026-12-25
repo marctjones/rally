@@ -19,6 +19,7 @@ The file is data, read and never run. Paths in it are relative to its folder.
  (icon       "tasks.icns" "tasks.ico" "tasks.svg")  ; optional: macOS, Windows, Linux
  (file-type  "Task list" "tasks")   ; optional, once for each type: a title, then extensions without the dot
  (file-type  "Plain text" "text/plain" "txt" "text")  ; with a MIME type first, for a type that others have too
+ (scripting  #t)                    ; only for a program with a scripting prompt: see below
  (flatpak    "--share=network"))     ; optional: what more the Flatpak may do
  (deb        "Depends: libsecret-1-0"))  ; optional: fields for the .deb}|
 
@@ -29,7 +30,11 @@ most 512 pixels. GNOME Software shows the icon of a Flatpak that is not installe
 pixels. One that is not there leaves the application with Racket's icon, or on Linux with none. macOS makes an
 @tt{.icns} file from a folder of PNG files named as Apple asks, with @tt{iconutil -c icns Tasks.iconset}.}
 @item{@bold{File types.} The system offers the application for files of these types, and hands it the ones a person opens.
-@racket[run-application] gives them to the program. On Linux a type without a MIME type gets one of the application's own.}]
+@racket[run-application] gives them to the program. On Linux a type without a MIME type gets one of the application's own.}
+@item{@bold{Scripting.} A program that has a scripting prompt for its users (@racketidfont{rally-kit/scripting}) is made only when its description says @tt{(scripting #t)}, so that no
+application has one unnoticed. The prompt of @exec{rally/live} and the door for developing are never packed: a program that requires them is refused.}
+@item{@bold{Doors.} A door (@secref["door"]) that the application opens for other programs works in the application, the @tt{.deb} and the installers, and not in the Flatpak, whose files and network a program outside does not
+reach.}]
 
 @section{Making it}
 

@@ -4,7 +4,7 @@
                      (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer)
                      ;; the public modules, in this order: a name that several give is linked by the last, which
                      ;; is the one its entry declares first
-                     rally rally/dev rally/editor rally/text rally/draw rally/pictures rally/element rally/test rally/description rally/door rally/door-client
+                     rally rally/dev rally/editor rally/text rally/draw rally/pictures rally/element rally/test rally/description rally/door rally/door-client rally/door-mcp
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! register-font-file! inter-files)
@@ -80,12 +80,13 @@
 Rally draws a retained tree of elements, in windows of its own on macOS, Linux and Windows. An application builds its interface once, from functions; the
 interface changes because the @tech{signals} it reads change. Rally requires nothing of Rackmac.
 
-A program requires one or more of twelve modules, and never a file of Rally's by path: @racketmodname[rally] for an application,
+A program requires one or more of thirteen modules, and never a file of Rally's by path: @racketmodname[rally] for an application,
 @racketmodname[rally/editor] for one that edits text, @racketmodname[rally/text] for one that works on texts without a window, @racketmodname[rally/draw] for what a canvas paints,
 @racketmodname[rally/pictures] for one that shows pictures made by strangers,
 @racketmodname[rally/dev] while a program is being written, @racketmodname[rally/element] to make a new kind of element, @racketmodname[rally/test] for tests,
 @racketmodname[rally/description] for an interface sent as data, @racketmodname[rally/describe] for a place that only makes one, and @racketmodname[rally/door] with
-@racketmodname[rally/door-client] for a script or a model that reads the windows and acts in them. The reference has a section
+@racketmodname[rally/door-client] for a script or a model that reads the windows and acts in them; @racketmodname[rally/door-mcp]
+gives a model tools for that. The reference has a section
 for each, and a name's entry is in the section of the module that provides it. A name marked as one that may still change is
 new, and may be different in the first stable release; the others are settled.
 
@@ -2763,6 +2764,36 @@ submodule is not run again, so your windows stay. Definitions run again and get 
 start the application again.}]
 
 An application that is started as usual has none of this, and pays nothing for it.
+
+@subsection[#:tag "prompt"]{A prompt in the running program}
+@declare-exporting[rally/dev]
+
+@commandline{racket -l- rally/live --prompt app.rkt}
+
+opens your program and a prompt in the terminal. What you type there is evaluated in the program as it runs, inside the module @filepath{app.rkt}: its private
+names are there, a signal that you set shows in the window at once, and a definition replaces the program's own until the file is loaded again.
+It is for you while you write the program: @exec{raco rally-bundle} refuses to pack it.
+
+@verbatim|{> (signal-set! count 41)
+41
+> ,find button Add
+$1 button “Add”
+> (property $1 'enabled?)
+#t}|
+
+@itemlist[
+@item{@litchar{,windows}, @litchar{,tree} and @litchar{,find} show what the windows hold, and number each element: @litchar{$1} is that element from then on, in any expression. A
+result that is an element gets a number too. @litchar{,pick} waits until you click one in the window.}
+@item{@litchar{,props} and @litchar{,source} say where an element's properties came from and which lines made it.}
+@item{@litchar{,errors} shows what went wrong in callbacks, and @litchar{,reload} loads changed files now.}
+@item{@litchar{,in} @italic{file} moves the prompt into another module of the program.}
+@item{Expressions run on the interface thread, so they may touch elements, and the windows wait for them. @litchar{,bg} @italic{expression} runs on a thread of its own.
+Control-C ends an evaluation, never the program; @litchar{,stop} ends a callback of the program that does not come back.}
+@item{@litchar{,help} lists them all, and @litchar{,quit} ends the program.}]
+
+@exec{rally/live} has these options for tools as well: @DFlag{door} @italic{name} opens a door (@secref["door"]) under that name, which also tells where an element was made and sends pictures of
+the windows; @DFlag{door-directory} @italic{folder} says where its file goes; @DFlag{hidden} keeps the windows off the screen; and @DFlag{ends-with-input} ends the program when its standard input does.
+@secref["door-mcp"] has the tools that use them.
 
 @subsection{Views and state that can be reloaded}
 @declare-exporting[rally/dev]

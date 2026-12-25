@@ -173,7 +173,7 @@ Each layer is a folder of `rally/private/`. A module requires only modules of it
 | `description/` | interfaces as data, and the views that show them |
 | `theme/` | the default theme and its imported tokens |
 | `windows/` | the host facade, what a program does with files and printers, a tree as pages of paper, and the door for scripts |
-| `entry/` | the test kit, the inspector, and what `rally` gives of drawing and looks |
+| `entry/` | the test kit, the inspector, the prompt of a program that is being written, and what `rally` gives of drawing and looks |
 
 Above them are the public modules, `rally/*.rkt`, which nothing in `rally/private/` requires.
 
@@ -1932,9 +1932,9 @@ They are in section 3's table.
 
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
-  A program requires one or more of twelve modules, never a file by path: `rally` (an application), `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
+  A program requires one or more of thirteen modules, never a file by path: `rally` (an application), `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
   and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
-  of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door` and `rally/door-client`. They are written by a tool, as re-exports,
+  of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door`, `rally/door-client` and `rally/door-mcp` (a door as a model's tools). They are written by a tool, as re-exports (but `rally/door-mcp`, a program),
   from a table; Rally's own modules go on requiring each other by path.
   The table is `rally-tools/surface.rktd` (#29): every public name, under the module of Rally's own that exports it, with the public modules
   it goes to and whether it is settled, and the renames. What it does not list is internal, so a new name is public only when somebody
@@ -1942,8 +1942,8 @@ They are in section 3's table.
   `rally-tests/rally-surface-test.rkt` fails when a listed name is gone or a public name means two things. `list` prints the names,
   `unlisted` what is internal, `facades` writes the public modules as re-exports, and `rewrite FILE ...` puts a program's requires on
   them, also from the paths of before 0.14 (`docs/moved-modules.rktd`).
-- **What a program requires.** `rally` for ordinary applications, and eleven modules more: pictures from strangers, a program being written, text editors, texts without a window, drawing, making new
-  controls, testing, views as data, and the two sides of the door. Everything else is internal.
+- **What a program requires.** `rally` for ordinary applications, and twelve modules more: pictures from strangers, a program being written, text editors, texts without a window, drawing, making new
+  controls, testing, views as data, the two sides of the door, and a model's tools over it. Everything else is internal.
 - **Names** stay short, without a prefix for each area. Where a short name meets another library's, the program renames
   one of them where it requires it.
 - **The text package** is called `rally-text`.
@@ -2022,7 +2022,7 @@ Change first what is expensive to change later.
 | 0.19 | Code and files that a program does not trust, with a security review: hardening before it (#465), a child process in the system's sandbox (#414), a review of the foreign calls and the Rust libraries, and size limits for text and files (#440) | Little: contracts on the text model, a limit for text from other programs |
 | 0.20, released in 0.21 | Text layout that remembers, structure only, and only what pages need: a persistent index of blocks and heights (#467), the text view split so that painting works on placed lines (#468) | None: no public name changed |
 | 0.21 | Documents in pages: a text view shows, edits and prints its document on sheets of paper, with page breaks, headers and footers (#436). Not in it: footnotes (#520), sections and headers edited in place (#521) | Additions |
-| 0.22, released in 0.25 | A prompt inside a running program for its developer, under live reload, and tools for Claude Code over the door; for packaged applications, a door that their users can open, and Claude's server connecting to it (#441); a scripting prompt for the users of packaged applications, in 0.19's sandbox (#443) | To be seen in the design |
+| 0.22, released in 0.25 | A prompt inside a running program for its developer, under live reload, and tools for Claude Code over the door; for packaged applications, a door that their users can open, and Claude's server connecting to it (#441); a scripting prompt for the users of packaged applications, whose scripts a small interpreter inside the application runs (#443) | Nothing; an application with a scripting prompt says so in its bundle description |
 | 0.23, released in 0.25 | Smaller parts that programs now build themselves, on the structure they need (#466): a general picker, of which the command palette is one use (#416), a whole window read as one ordered text (#446), pictures from outside decoded in a process of their own, in 0.19's sandbox (#445), copying the selected rows of a list or grid (#409), what a described grid and editor leave out (#434) | Little |
 | 0.24, released in 0.25 | Structure only, what pages did not need: one editing core for the field and the view (#469), one row viewport under list and grid (#470), a table index kept through changes (#439) | Nothing meant |
 | 0.25 | What the layout of 0.20 allows: numbered lists and tables read from the right (#435), a paragraph's own line spacing, borders and tab stops (#477), frozen columns in a grid (#478) | Additions |
@@ -2178,5 +2178,34 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
 - **Events** (#463). A client that asked (`watch`) is told that a window changed or closed, and reads the tree again. One of a kind waits for each window at most. A change of a protected node that the
   door would not show is not told, or a client could count the keys.
 
-Not built: saying in an event what changed, keys and the pointer (only actions), and
-an adapter that offers a door to a model as tools. The last is planned for 0.22 (#441).
+- **The person is asked** (#441). With `#:ask` the program decides about each client by the name that it gives, for as long as the door is open. The name proves nothing, since any program of the
+  person's can read the token and say any name; the question is there so that nothing comes in unnoticed. What a client may do is the visitor's, so one reads while another acts. After three refusals nobody
+  is asked again. `door-read-only` marks what a client may read and not use, in the element's semantics, so the tree offers no action there; an action looks at the elements themselves.
+- **Tools for a model** (#441). `rally/door-mcp` is a server of the Model Context Protocol over standard input and output (`base/mcp.rkt`, written here since Racket has none, in both ways of beginning that
+  hosts use; `base/door-tools.rkt` has the tools). It is a client like any other and loads nothing that draws. For a program that is being written it starts `rally/live` with a door in a
+  folder of its own, off the screen unless the person wants to see it (Marc, 2026-12-25), and the door has two operations more, `inspect` and `picture` (`windows/door-development.rkt`), which `raco rally-bundle` never packs.
+  Whether a model may evaluate code in the running program is not decided, so there is no tool for it. Every result says that what a window shows is data.
+  `rally-tools/door-mcp-program.rkt` makes a program of it for people without Racket, and `rally-tools/claude-plugin/` is a plugin for Claude Code.
+- **A Flatpak's door** cannot be reached from outside: its files and its network are its own. Left out, and the manual says so.
+
+Not built: saying in an event what changed, and keys and the pointer (only actions).
+
+### 13.7 Prompts (#441, #443; built)
+
+Two prompts, for two people, which share nothing but the console's look.
+
+**The developer's** (`entry/prompt.rkt`, `rally/live --prompt`) is Racket: expressions are evaluated in the program's own module, on the interface thread, at one of its turns. It is in the terminal; a window of its own is #474.
+
+- The program runs on a thread of its own and the main thread hears Control-C, which ends the evaluation (the invoker's `end-call!`) and never the program.
+- The namespace is asked for at each expression, so a reload is seen. Elements that are shown get numbers, held for the last 200.
+- `raco rally-bundle` refuses a program that would carry it.
+
+**The user's** (`rally-kit/scripting.rkt`) is not Racket. `rally-kit/private/script.rkt` reads and interprets a small language that looks like it.
+
+- **Why its own language.** Racket's `eval` in a packaged application needs the expander, the compiler and the modules' declarations, and a namespace is no wall: whatever is reachable from a value or a macro is reachable. Racket's sandbox
+  holds an evaluator back by a security guard, and the application's windows run in the same process outside of it. An interpreter has what its table has. It adds 0.6 MB to an application, and no compiler.
+- **The commands are the security of it.** A script reaches the application by the listed commands alone, which run on the interface thread. What a command gives that is no plain data is opaque.
+- **What a script may cost.** It runs on a thread under a custodian with a limit for memory, and what one step makes is bounded, so that it can be stopped between steps. While it runs, its thread alone holds the names that scripts have defined:
+  Racket counts memory for the custodian that alone reaches it, and does not count for a thread what a parameter holds.
+- **The person turns it on**, by an alert that says what it means, since "paste this here" is a known way to misuse people. A paste of several lines is asked about. A door's client can type nothing there.
+- `raco rally-bundle` packs it only when the description says `(scripting #t)`, so that it is never there unnoticed.

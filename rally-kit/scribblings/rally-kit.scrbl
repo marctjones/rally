@@ -258,6 +258,7 @@ which closes the notice and calls it. @racket[time] is how long it stays, in mil
 between them.}
 
 @include-section["console.scrbl"]
+@include-section["programs.scrbl"]
 
 @section{Pages}
 @declare-exporting[rally-kit/main]
