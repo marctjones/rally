@@ -93,7 +93,10 @@
   (check-equal? (outside (code)) "refused")
   (door-disconnect! (first in))
   (check-equal? (outside (let loop ([n 0]) (define c (code)) (if (or (eq? c 'in) (> n 200)) c (begin (sleep 0.02) (loop (add1 n)))))) 'in)
-  (for-each door-disconnect! (rest in)))
+  (for-each door-disconnect! (rest in))
+  ;; the next test's clients need their places
+  (outside (let loop ([n 0]) (unless (or (null? (signal-peek (door-clients door))) (> n 1500)) (sleep 0.02) (loop (add1 n)))))
+  (check-equal? (signal-peek (door-clients door)) '()))
 
 (test-case "two clients at once each get their own answers"
   (define (client n)
