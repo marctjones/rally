@@ -41,6 +41,7 @@ jobs:
         run: |
           mkdir logs pictures
           cargo build --release --manifest-path native/rally-accesskit/Cargo.toml
+          cargo build --release --manifest-path native/rally-sandbox/Cargo.toml
           cargo build --release --manifest-path native/rally-skia/Cargo.toml
           racket rally/platform/tools/build-sqlite.rkt
       - name: Packages
@@ -73,6 +74,7 @@ jobs:
         run: |
           {
             cargo test --release --manifest-path native/rally-accesskit/Cargo.toml
+            cargo test --release --manifest-path native/rally-sandbox/Cargo.toml
             cargo test --release --manifest-path native/rally-skia/Cargo.toml
           } 2>&1 | tee logs/native.txt
       - name: rally/platform

@@ -1,0 +1,25 @@
+[package]
+name = "rally-sandbox"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Starts one program held to the files it is given, for Rally (Racket): Landlock and seccomp on Linux, an AppContainer in a job on Windows"
+publish = false
+
+[[bin]]
+name = "rally_sandbox"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Isolation", "Win32_Storage_FileSystem",
+  "Win32_System_Console", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_SystemServices", "Win32_System_Threading"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true

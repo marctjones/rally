@@ -1,0 +1,157 @@
+#lang racket/base
+;; A sandboxed worker (rally #414) on the system's own sandbox, the same checks on every OS, with Racket itself as the worker. Each check that
+;; something is refused has beside it one that the same is possible without the sandbox, or for a file that was given.
+(require "temp.rkt" rackunit racket/file racket/list racket/port racket/string racket/tcp rally/platform/processes setup/dirs)
+
+(define racket-exe
+  (let ([p (find-system-path 'exec-file)])
+    (if (complete-path? p) p (or (find-executable-path p) (path->complete-path p)))))
+;; what Racket itself reads to start
+(define racket-files
+  (filter (lambda (p) (and p (or (directory-exists? p) (file-exists? p))))
+          (list (find-system-path 'collects-dir) (find-system-path 'config-dir) (find-lib-dir) (find-dll-dir)
+                (let-values ([(folder name dir?) (split-path racket-exe)]) folder))))
+(define prelude "(define-syntax-rule (try e) (with-handlers ([void (lambda (x) 'refused)]) e 'done))")
+(define (racket-args expr) (list "-n" "-l" "racket/base" "-l" "racket/tcp" "-l" "racket/udp" "-l" "racket/file" "-e" prelude "-e" expr))
+
+(define (finish w)
+  (close-output-port (worker-stdin w))
+  (define err #f)
+  (define reader (thread (lambda () (set! err (port->string (worker-stderr w))))))
+  (define out (port->string (worker-stdout w)))
+  (define code (worker-wait w))
+  (thread-wait reader)
+  (close-input-port (worker-stdout w))
+  (close-input-port (worker-stderr w))
+  (values code out err))
+;; What the worker prints, read
+(define (say expr #:read [read '()] #:write [write '()] #:environment [environment '()])
+  (define-values (code out err)
+    (finish (launch-sandboxed-worker racket-exe (racket-args (format "(write ~s)" expr)) #:read (append racket-files read) #:write write #:environment environment)))
+  (check-equal? code 0 err)
+  (with-input-from-string out read*))
+(define (read*) (read))
+(define (say-unheld expr)
+  (define-values (code out err) (finish (launch-worker racket-exe (racket-args (format "(write ~s)" expr)))))
+  (with-input-from-string out read*))
+
+(define folder (make-temporary-directory "rally-sandbox-~a"))
+(define-values (given secret writable) (apply values (for/list ([n '("given" "secret" "writable")]) (build-path folder n))))
+(for-each make-directory (list given secret writable))
+(define (put f) (display-to-file "words" f #:exists 'truncate) (path->string f))
+(define given-file (put (build-path given "a.txt")))
+(define secret-file (put (build-path secret "b.txt")))
+(define written-file (path->string (build-path writable "c.txt")))
+
+(test-case "this system can hold a worker"
+  (check-false (sandbox-problem)))
+
+(test-case "it reads what it was given and nothing else"
+  (define expr `(list (try (file->string ,given-file)) (try (file->string ,secret-file)) (try (directory-list ,(path->string secret)))
+                      (try (directory-list (find-system-path 'home-dir)))))
+  (check-equal? (say-unheld expr) '(done done done done))
+  (check-equal? (say #:read (list given) expr) '(done refused refused refused)))
+
+(test-case "a single file can be given, and a link is what it leads to"
+  (check-equal? (say #:read (list secret-file) `(list (try (file->string ,secret-file)) (try (file->string ,given-file)))) '(done refused))
+  (unless (eq? (system-type) 'windows)
+    (define link (build-path folder "link"))
+    (make-file-or-directory-link given link)
+    (check-equal? (say #:read (list link) `(try (file->string ,given-file))) 'done)))
+
+(test-case "it changes what it may write to and nothing else"
+  (define new (path->string (build-path given "new.txt")))
+  (check-equal? (say #:read (list given) #:write (list writable)
+                     `(list (try (display-to-file "kept" ,written-file)) (try (file->string ,written-file)) (try (display-to-file "x" ,new))
+                            (try (display-to-file "x" ,given-file #:exists 'truncate)) (try (delete-file ,given-file)) (try (display-to-file "x" ,secret-file #:exists 'append))))
+                '(done done refused refused refused refused))
+  (check-equal? (file->string written-file) "kept")
+  (check-equal? (file->string given-file) "words")
+  (check-equal? (file->string secret-file) "words")
+  (check-false (file-exists? new)))
+
+(test-case "it leaves no link in what it may write to"
+  (define link (path->string (build-path writable "link")))
+  (check-equal? (say #:write (list writable) `(try (make-file-or-directory-link ,secret-file ,link))) 'refused)
+  (check-false (link-exists? link)))
+
+(unless (eq? (system-type) 'windows)
+  (test-case "it changes no permissions of what it only reads"
+    (define before (file-or-directory-permissions given-file 'bits))
+    (check-equal? (say #:read (list given) `(try (file-or-directory-permissions ,given-file #o777))) 'refused)
+    (check-equal? (file-or-directory-permissions given-file 'bits) before)))
+
+(test-case "it has no network, this computer's own included"
+  (define listener (tcp-listen 0 4 #t "127.0.0.1"))
+  (define-values (a port b c) (tcp-addresses listener #t))
+  (define heard #f)
+  (define ears (thread (lambda () (let loop () (define-values (in out) (tcp-accept listener)) (set! heard #t) (close-input-port in) (close-output-port out) (loop)))))
+  (define expr `(try (tcp-connect "127.0.0.1" ,port)))
+  (check-equal? (say-unheld expr) 'done)
+  (check-true heard)
+  (set! heard #f)
+  (check-equal? (say expr) 'refused)
+  (check-false heard)
+  (kill-thread ears)
+  (tcp-close listener)
+  (check-equal? (say '(try (let ([s (udp-open-socket)]) (udp-send-to s "127.0.0.1" 9 #"x")))) 'refused))
+
+(test-case "it starts no other program"
+  (define program (path->string racket-exe))
+  (define expr `(try (let-values ([(sp out in err) (subprocess #f #f #f ,program "-n" "-e" "")]) (subprocess-wait sp) (unless (zero? (subprocess-status sp)) (error "it failed")))))
+  (check-equal? (say-unheld expr) 'done)
+  (check-equal? (say expr) 'refused))
+
+(test-case "it gets the environment it was given and none of this program's own"
+  (putenv "RALLY_TEST_KEY" "a secret")
+  (check-equal? (say #:environment '(("RALLY_TEST_GIVEN" . "for you")) '(list (getenv "RALLY_TEST_KEY") (getenv "RALLY_TEST_GIVEN"))) '(#f "for you")))
+
+(test-case "it speaks over its pipes, and can be ended"
+  (define w (launch-sandboxed-worker racket-exe (racket-args "(let loop () (define l (read-line)) (unless (eof-object? l) (displayln (string-upcase l)) (flush-output) (loop)))")
+                                     #:read racket-files))
+  (displayln "hello" (worker-stdin w))
+  (flush-output (worker-stdin w))
+  (check-equal? (sync/timeout 60 (read-line-evt (worker-stdout w) 'any)) "HELLO")
+  (worker-kill! w)
+  (check-not-false (sync/timeout 10 (worker-subprocess w)))
+  ;; the pipe ends when the last process that has it does
+  (check-pred eof-object? (sync/timeout 10 (read-line-evt (worker-stdout w))))
+  (close-output-port (worker-stdin w)) (close-input-port (worker-stdout w)) (close-input-port (worker-stderr w)))
+
+(test-case "its memory limit holds"
+  (define w (launch-sandboxed-worker racket-exe (racket-args "(define v (make-bytes (* 1024 1024 1024) 1)) (sleep 30) (display \"done\")") #:read racket-files #:memory-limit 300))
+  (check-not-false (sync/timeout 60 (worker-subprocess w)))
+  (define-values (code out err) (finish w))
+  (check-not-equal? code 0)
+  (check-equal? out "")
+  (check-not-false (memq (worker-memory-limited? w) (if (eq? (system-type) 'unix) '(#t unknown) '(#t)))))
+
+(test-case "its exit code is the program's"
+  (define-values (code out err) (finish (launch-sandboxed-worker racket-exe (racket-args "(exit 7)") #:read racket-files)))
+  (check-equal? code 7 err))
+
+(test-case "nothing is started where the system cannot hold it"
+  (define-values (test ctl) (make-test-processes-backend))
+  (define started? #f)
+  (define (launch . _) (set! started? #t) (error "started"))
+  (define none (make-processes-backend #:name 'none #:alive? void #:memory (lambda (_) #f) #:launch launch))
+  (define weak (make-processes-backend #:name 'weak #:alive? void #:memory (lambda (_) #f) #:launch launch #:launch-sandboxed launch #:sandbox-problem (lambda () "no Landlock")))
+  (for ([b (list none weak)] [why (list #rx"has no sandbox" #rx"no Landlock")])
+    (parameterize ([current-processes-backend b])
+      (check-exn (lambda (e) (and (exn:fail:unsupported? e) (regexp-match? why (exn-message e)))) (lambda () (launch-sandboxed-worker racket-exe '())))))
+  (check-false started?))
+
+(test-case "what cannot be given is said, and nothing is started"
+  (for ([bad (list (build-path folder "not there") (car (filesystem-root-list)))])
+    (check-exn exn:fail:contract? (lambda () (launch-sandboxed-worker racket-exe '() #:read (list bad)))))
+  (check-exn exn:fail:contract? (lambda () (launch-sandboxed-worker given '()))))
+
+(when (eq? (system-type) 'windows)
+  (test-case "what the files' access lists said of the worker is gone after it"
+    (define (icacls)
+      (define-values (sp out in err) (subprocess #f #f #f (find-executable-path "icacls.exe") given-file))
+      (close-output-port in)
+      (begin0 (port->string out) (close-input-port out) (close-input-port err) (subprocess-wait sp)))
+    (define (named?) (regexp-match? #rx"S-1-15-2-" (icacls)))
+    (let wait ([left 100]) (when (and (named?) (positive? left)) (sleep 0.1) (wait (sub1 left))))
+    (check-false (named?) (icacls))))

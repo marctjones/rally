@@ -123,10 +123,11 @@ jobs:
             xvfb weston sway xdotool xclip x11-utils imagemagick at-spi2-core python3-gi gir1.2-atspi-2.0 dbus-x11 \
             libenchant-2-2 hunspell-en-us gnome-keyring libsecret-1-0 locales poppler-utils
           sudo locale-gen en_US.UTF-8 de_DE.UTF-8
-      - name: Libraries (AccessKit, Skia, SQLite)
+      - name: Libraries (AccessKit, Skia, SQLite) and the sandbox
         run: |
           mkdir logs pictures
           cargo build --release --manifest-path native/rally-accesskit/Cargo.toml
+          cargo build --release --manifest-path native/rally-sandbox/Cargo.toml
           cargo build --release --manifest-path native/rally-skia/Cargo.toml
           racket rally/platform/tools/build-sqlite.rkt
       - name: Packages
@@ -161,6 +162,7 @@ jobs:
         run: |
           {
             cargo test --release --manifest-path native/rally-accesskit/Cargo.toml
+            cargo test --release --manifest-path native/rally-sandbox/Cargo.toml
             cargo test --release --manifest-path native/rally-skia/Cargo.toml
           } 2>&1 | tee logs/native.txt
       # credentials need a session bus and an unlocked Secret Service

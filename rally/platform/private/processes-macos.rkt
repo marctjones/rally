@@ -8,8 +8,9 @@
 ;;   a watchdog thread reads the worker's physical footprint (ri_phys_footprint, what Activity Monitor
 ;;   calls Memory) every `watchdog-interval` seconds and kills it with SIGKILL once past the limit.
 ;;   It polls, and a burst between two reads can overshoot: tech-debt, filed against rally #47.
+;; - launch in the sandbox: the same, of sandbox-exec, which becomes the worker (sandbox.rkt).
 (require (rename-in racket/contract/base [-> c->]) ffi/unsafe
-         "../processes.rkt" "processes-unix.rkt")
+         "../processes.rkt" "processes-unix.rkt" "sandbox.rkt")
 (provide (contract-out [macos-processes-backend (c-> processes-backend?)]
                        [watchdog-interval (parameter/c (and/c real? positive?))]))
 
@@ -45,8 +46,13 @@
   (values sp o i e
           (lambda () (when watchdog (thread-wait watchdog)) killed?)))
 
+(define (launch-sandboxed exe args read write environment limit out in err)
+  (define-values (sandbox words) (mac-command exe args read write))
+  (parameterize ([current-environment-variables environment]) (launch sandbox words limit out in err)))
+
 (define (macos-processes-backend)
   (make-processes-backend #:name 'macos
                           #:alive? posix-alive?
                           #:memory (lambda (pid) (and (posix-alive? pid) (rusage pid resident-offset)))
-                          #:launch launch))
+                          #:launch launch
+                          #:sandbox-problem mac-problem #:launch-sandboxed launch-sandboxed))

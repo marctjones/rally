@@ -7,7 +7,8 @@
 ;;   in the worker, and the job's completion port posts JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT, which
 ;;   is how worker-memory-limited? knows. Racket's `subprocess` cannot start a process suspended, so
 ;;   the process runs for a moment before it joins the job (tech-debt, filed against rally #47).
-(require (rename-in racket/contract/base [-> c->]) ffi/unsafe "../processes.rkt")
+;; - launch in the sandbox: rally_sandbox starts the worker in an AppContainer and a job of its own, waits for it and gives on its exit code.
+(require (rename-in racket/contract/base [-> c->]) ffi/unsafe file/sha1 racket/random "../processes.rkt" "sandbox.rkt")
 (provide (contract-out [windows-processes-backend (c-> processes-backend?)]))
 
 (define windows? (eq? (system-type) 'windows))
@@ -126,6 +127,23 @@
                  (CloseHandle job))))
      (values sp o i e (lambda () (thread-wait reaper) hit?))]))
 
+;; What native/rally-sandbox/src/windows.rs answers when the worker met its memory limit
+(define out-of-memory #x52614D4D)
+(define (launch-sandboxed exe args read write environment limit out in err)
+  ;; new for each start, so that no worker has what another was given
+  (define container (string-append "rally.sandbox." (bytes->hex-string (crypto-random-bytes 16))))
+  (define-values (helper words)
+    (helper-command exe args read write environment
+                    #:extra (append (list "--container" container) (if limit (list "--memory" (number->string limit)) '()))))
+  (define all (environment-variables-copy (current-environment-variables)))
+  (for ([name (in-list (environment-variables-names environment))])
+    (environment-variables-set! all name (environment-variables-ref environment name)))
+  (define-values (sp o i e) (parameterize ([current-environment-variables all]) (apply subprocess out in err helper words)))
+  ;; however the worker ended, by worker-kill! too
+  (thread (lambda () (sync sp) (helper-release! read write container)))
+  (values sp o i e (lambda () (eqv? (subprocess-status sp) out-of-memory))))
+
 (define (windows-processes-backend)
   (make-processes-backend #:name 'windows #:alive? (lambda (pid) (and (alive? pid) #t))
-                          #:memory memory #:launch launch))
+                          #:memory memory #:launch launch
+                          #:sandbox-problem helper-problem #:launch-sandboxed launch-sandboxed))

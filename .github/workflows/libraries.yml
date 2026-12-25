@@ -40,7 +40,7 @@ jobs:
           - name: linux-windows
             os: ubuntu-24.04
             platforms: x86_64-linux aarch64-linux win32-x86_64 win32-arm64
-            libraries: accesskit sqlite
+            libraries: accesskit sandbox sqlite
           - name: macos
             os: macos-latest
             platforms: aarch64-macosx x86_64-macosx
@@ -164,7 +164,7 @@ jobs:
         run: sed -nE 's/.*[(]set "([^"]+)"[)].*/SET=\1/p' rally/platform/private/native-set.rktd >> "$GITHUB_ENV"
       - name: Install this system's packages
         run: |
-          for library in rally-platform-sqlite rally-accesskit rally-skia; do
+          for library in rally-platform-sqlite rally-accesskit rally-sandbox rally-skia; do
             zip="packages/$library-${{ matrix.platform }}-$SET.zip"
             if [ -f "$zip" ]; then raco pkg install --batch "$zip"; fi
           done
@@ -172,7 +172,7 @@ jobs:
       - name: Load them
         run: |
           racket rally-tools/native-load-check.rkt
-          raco test rally/platform/tests/search-test.rkt
+          raco test rally/platform/tests/search-test.rkt rally/platform/tests/sandbox-test.rkt
 
   publish:
     needs: load
@@ -195,8 +195,8 @@ jobs:
         run: |
           gh release view "$RELEASE" >/dev/null 2>&1 ||
             gh release create "$RELEASE" --verify-tag --prerelease \
-              --title "Rally native binaries ${RELEASE#rally-native-} (Skia, AccessKit, SQLite)" \
-              --notes "What Rally loads and Racket does not bring, built, as Racket packages: Skia (drawing), AccessKit (screen readers, Linux and Windows) and SQLite with FTS5 (rally/platform/search). The manual says how to install them."
+              --title "Rally native binaries ${RELEASE#rally-native-} (Skia, AccessKit, sandbox, SQLite)" \
+              --notes "What Rally loads and Racket does not bring, built, as Racket packages: Skia (drawing), AccessKit (screen readers, Linux and Windows), the program that holds a sandboxed worker (Linux and Windows) and SQLite with FTS5 (rally/platform/search). The manual says how to install them."
           have=$(gh release view "$RELEASE" --json assets -q '.assets[].name')
           for zip in packages/*.zip; do
             if ! grep -qxF "$(basename "$zip")" <<< "$have"; then
@@ -212,9 +212,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: x86_64-linux, os: ubuntu-24.04, arch: x64, libraries: rally-platform-sqlite rally-accesskit rally-skia }
-          - { platform: aarch64-linux, os: ubuntu-24.04-arm, arch: arm64, libraries: rally-platform-sqlite rally-accesskit rally-skia }
-          - { platform: win32-x86_64, os: windows-latest, arch: x64, libraries: rally-platform-sqlite rally-accesskit rally-skia }
+          - { platform: x86_64-linux, os: ubuntu-24.04, arch: x64, libraries: rally-platform-sqlite rally-accesskit rally-sandbox rally-skia }
+          - { platform: aarch64-linux, os: ubuntu-24.04-arm, arch: arm64, libraries: rally-platform-sqlite rally-accesskit rally-sandbox rally-skia }
+          - { platform: win32-x86_64, os: windows-latest, arch: x64, libraries: rally-platform-sqlite rally-accesskit rally-sandbox rally-skia }
           - { platform: aarch64-macosx, os: macos-latest, arch: arm64, libraries: rally-platform-sqlite rally-skia }
     name: public install (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
@@ -239,4 +239,4 @@ jobs:
       - name: Load them
         run: |
           racket rally-tools/native-load-check.rkt
-          raco test rally/platform/tests/search-test.rkt
+          raco test rally/platform/tests/search-test.rkt rally/platform/tests/sandbox-test.rkt

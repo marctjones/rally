@@ -28,10 +28,10 @@
 (test-case "Rally's package depends on the published set, for every platform"
   (define info (get-info/full root))
   (define native (for/list ([d (in-list (info 'deps))] #:when (and (pair? d) (regexp-match? #rx"^https:" (car d)))) d))
-  (define libraries (hasheq 'skia "rally-skia" 'accesskit "rally-accesskit" 'sqlite "rally-platform-sqlite"))
+  (define libraries (hasheq 'skia "rally-skia" 'accesskit "rally-accesskit" 'sandbox "rally-sandbox" 'sqlite "rally-platform-sqlite"))
   (define wanted
-    (for*/list ([library (in-list '(skia accesskit sqlite))] [p (in-list platforms)]
-                #:unless (and (eq? library 'accesskit) (regexp-match? #rx"macosx" (platform-name p))))   ; a Mac has none
+    (for*/list ([library (in-list '(skia accesskit sandbox sqlite))] [p (in-list platforms)]
+                #:unless (and (memq library '(accesskit sandbox)) (regexp-match? #rx"macosx" (platform-name p))))   ; a Mac has none
       (list (format "https://github.com/marctjones/rally/releases/download/~a/~a-~a-~a.zip"
                     (native-set release) (hash-ref libraries library) (platform-name p) (native-set set))
             '#:platform (regexp-replace #rx"^win32-" (platform-name p) "win32\\\\"))))

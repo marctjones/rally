@@ -3,6 +3,8 @@
 ;;
 ;;   rally-accesskit-<platform>-<set>          screen readers on Linux and Windows (native/rally-accesskit)
 ;;   rally-platform-sqlite-<platform>-<set>    rally/platform/search
+;;   rally-sandbox-<platform>-<set>            the program that holds a sandboxed worker on Linux and Windows (native/rally-sandbox; rally #414), under the
+;;                                             name of a library, since raco pkg and raco exe have a place for those and none for a program
 ;;   rally-skia-<platform>-<set>               drawing with Skia, on macOS with Metal (native/rally-skia; rally #373, #382)
 ;;
 ;; <set> is a number that the library file has in its name too, as librally_skia-10.so. Libraries that differ from published ones
@@ -11,17 +13,17 @@
 ;; rally/platform/private/native-set.rktd, which the loaders and the workflows read; once the set is published, the addresses in info.rkt
 ;; follow it.
 ;;
-;;   racket rally-tools/native-packages.rkt --dest DIR [--sqlite-source DIR] [--only accesskit|sqlite|skia] [platform ...]
+;;   racket rally-tools/native-packages.rkt --dest DIR [--sqlite-source DIR] [--only accesskit|sandbox|sqlite|skia] [platform ...]
 ;;
 ;; Without a platform it makes every one that this machine can, and --only leaves the other libraries out. Each package becomes a folder in DIR and a zip beside it with
 ;; its checksum, which is what a catalog takes. It holds the library, an info.rkt that has raco pkg install put the library
 ;; among Racket's own, and the notices of what is linked into it.
 ;;
-;; AccessKit and SQLite for Linux and Windows are built with zig as the C compiler and linker, from any system: a build for Linux then runs with an
+;; AccessKit, the sandbox and SQLite for Linux and Windows are built with zig as the C compiler and linker, from any system: a build for Linux then runs with an
 ;; older glibc (2.28, of 2018) and needs none of the building machine's libraries. That takes
-;;   pip install ziglang cargo-zigbuild      and, for AccessKit, rustup target add <the Rust targets below>
+;;   pip install ziglang cargo-zigbuild      and, for the first two, rustup target add <the Rust targets below>
 ;; A Mac's libraries are built on a Mac, SQLite by its own cc and Skia by cargo, which fetches a Skia built for it; the other kind
-;; of Mac needs rustup target add <its target below>. AccessKit is not used there.
+;; of Mac needs rustup target add <its target below>. AccessKit and the sandbox are not used there.
 ;;
 ;; Skia is linked by the system's own compiler, since the Skia that cargo fetches is made with the system's C++ library: on Linux for
 ;; the machine's own kind of processor, where it needs the glibc of the building machine or later, and the desktop's libstdc++,
@@ -38,11 +40,12 @@
   [package-info (-> string? platform? string? string? (or/c symbol? list?) list?)]))
 
 (define-runtime-path accesskit "../native/rally-accesskit")
+(define-runtime-path sandbox "../native/rally-sandbox")
 (define-runtime-path skia "../native/rally-skia")
 (define version (native-set version))
 (define set (native-set set))
 
-;; spec: as Racket names it, for #:platform and install-platform. rust: cargo's target, or #f for no AccessKit; glibc: the
+;; spec: as Racket names it, for #:platform and install-platform. rust: cargo's target, or #f for no AccessKit and no sandbox; glibc: the
 ;; oldest that will do, or #f; cc: zig's target or the arguments of a Mac's cc; skia: cargo's target.
 (struct platform (name spec os rust glibc cc skia))
 (define platforms
@@ -65,13 +68,22 @@
 
 ;; ---- the libraries -------------------------------------------------------------------------------------
 
-(define (build-accesskit p work)
+;; The folder that has what cargo makes, with zig, of the crate in folder
+(define (build-with-zig p work folder)
   (define target (platform-rust p))
   (define out (build-path work "cargo"))
-  (parameterize ([current-directory accesskit])
+  (parameterize ([current-directory folder])
     (run! (program "cargo") "zigbuild" "--release" "--locked" "--target-dir" out
           "--target" (if (platform-glibc p) (string-append target "." (platform-glibc p)) target)))
-  (build-path out target "release" (if (eq? (platform-os p) 'windows) "rally_accesskit.dll" "librally_accesskit.so")))
+  (build-path out target "release"))
+(define (build-accesskit p work)
+  (build-path (build-with-zig p work accesskit) (if (eq? (platform-os p) 'windows) "rally_accesskit.dll" "librally_accesskit.so")))
+(define (build-sandbox p work)
+  (define windows? (eq? (platform-os p) 'windows))
+  (define made (build-with-zig p work sandbox))
+  (define named (build-path made (if windows? "rally_sandbox.dll" "librally_sandbox.so")))
+  (copy-file (build-path made (if windows? "rally_sandbox.exe" "rally_sandbox")) named #t)
+  named)
 
 (define (build-skia p work)
   (define out (build-path work "skia"))
@@ -181,7 +193,7 @@
     (pkg-create 'zip folder #:dest dest #:quiet? #t))
   (printf "~a  ~a\n" (call-with-input-file (build-path dest (string-append name ".zip")) sha1) name))
 
-;; libraries: which of accesskit, sqlite and skia to make, as symbols
+;; libraries: which of accesskit, sandbox, sqlite and skia to make, as symbols
 (define (make-for! p dest work sqlite-source libraries)
   (when (and (memq 'accesskit libraries) (platform-rust p))
     (define crates (dependencies accesskit (platform-rust p)))
@@ -190,6 +202,12 @@
                    ;; Rally's, AccessKit's (whose parts from Chromium are BSD's), and what the crates below it add: licenses/README.txt
                    '(MIT AND ((Apache-2.0 OR MIT) AND (BSD-3-Clause AND (Unicode-3.0 AND Zlib))))
                    (lambda (folder) (write-notices! folder accesskit "librally_accesskit" "accesskit" accesskit-crate? crates))))
+  (when (and (memq 'sandbox libraries) (platform-rust p))
+    (define crates (dependencies sandbox (platform-rust p)))
+    (make-package! dest "rally-sandbox" p (build-sandbox p work)
+                   (format "Rally's program that holds a sandboxed worker, for ~a" (platform-name p))
+                   '(MIT AND (Apache-2.0 OR MIT))
+                   (lambda (folder) (write-notices! folder sandbox "rally_sandbox" "rally" (lambda (_) #f) crates))))
   (when (and (memq 'skia libraries) (skia-here? p))
     (define crates (dependencies skia (platform-skia p)))
     (make-package! dest "rally-skia" p (build-skia p work)
@@ -208,7 +226,7 @@
                        (lambda () (printf "SQLite ~a is in the public domain: https://www.sqlite.org/copyright.html\n" (sqlite-version))))))))
 
 (module+ main
-  (define dest #f) (define sqlite-source #f) (define given-work #f) (define libraries '(accesskit sqlite skia))
+  (define dest #f) (define sqlite-source #f) (define given-work #f) (define libraries '(accesskit sandbox sqlite skia))
   (define names
     (command-line
      #:program "native-packages"
@@ -216,8 +234,8 @@
      [("--dest") dir "Where the packages go" (set! dest (path->complete-path dir))]
      [("--sqlite-source") dir "The folder of SQLite's sqlite3.c, of the version that build-sqlite pins; without it no SQLite is built"
                           (set! sqlite-source (path->complete-path dir))]
-     [("--only") library "Make accesskit, sqlite or skia and not the others"
-                 (unless (member library '("accesskit" "sqlite" "skia")) (fail "no library ~a" library))
+     [("--only") library "Make accesskit, sandbox, sqlite or skia and not the others"
+                 (unless (member library '("accesskit" "sandbox" "sqlite" "skia")) (fail "no library ~a" library))
                  (set! libraries (list (string->symbol library)))]
      [("--work") dir "A new folder to compile in, removed at the end (default: a temporary one). Skia needs a short path on Windows"
                  (set! given-work (path->complete-path dir))]

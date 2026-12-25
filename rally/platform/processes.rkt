@@ -1,6 +1,6 @@
 #lang racket/base
-;; Processes (rally #47): is a process alive, how much memory does it hold, and start a worker
-;; under a memory limit the OS enforces.
+;; Processes (rally #47, #414): is a process alive, how much memory does it hold, start a worker
+;; under a memory limit the OS enforces, and start one that the OS holds to the files it is given.
 ;;
 ;; One interface, a backend per OS (private/processes-unix.rkt, -macos.rkt, -windows.rkt) chosen once
 ;; on first use, and a test backend that records calls and answers as told. A backend is a
@@ -16,9 +16,13 @@
 ;; - macOS enforces no per-process memory limit that a program may set on its child (RLIMIT_AS
 ;;   and RLIMIT_DATA are accepted and ignored; jetsam limits are private API): a watchdog thread
 ;;   reads the worker's physical footprint and kills it past the limit (tech-debt, see the backend).
-(require racket/contract/base racket/lazy-require "private/os.rkt")
+;;
+;; A sandboxed worker (private/sandbox.rkt has the way of each OS) opens no file but those it is given and what every program
+;; needs to start, has no network and starts no other program. Where the system cannot do all of that, none is started.
+(require racket/contract/base racket/lazy-require racket/path racket/string "private/os.rkt")
 
 (define stdio/c (or/c #f (and/c port? file-stream-port?)))
+(define (variable-name? v) (and (string? v) (regexp-match? #px"^[^=\u0000]+$" v)))
 
 (provide
  (contract-out
@@ -30,6 +34,16 @@
                        #:stdin (and/c stdio/c (or/c #f input-port?))
                        #:stderr (and/c stdio/c (or/c #f output-port?)))
                       worker?)]
+  [launch-sandboxed-worker (->* (path-string? (listof string?))
+                                (#:read (listof path-string?)
+                                 #:write (listof path-string?)
+                                 #:environment (listof (cons/c variable-name? string?))
+                                 #:memory-limit (or/c #f exact-positive-integer?)
+                                 #:stdout (and/c stdio/c (or/c #f output-port?))
+                                 #:stdin (and/c stdio/c (or/c #f input-port?))
+                                 #:stderr (and/c stdio/c (or/c #f output-port?)))
+                                worker?)]
+  [sandbox-problem (-> (or/c #f string?))]
   [worker? (-> any/c boolean?)]
   [worker-subprocess (-> worker? subprocess?)]
   [worker-stdout (-> worker? (or/c #f input-port?))]
@@ -49,6 +63,11 @@
                       stdio/c stdio/c stdio/c
                       (values subprocess? (or/c #f input-port?) (or/c #f output-port?) (or/c #f input-port?)
                               (-> (or/c #t #f 'unknown)))))
+        (#:sandbox-problem (-> (or/c #f string?))
+         #:launch-sandboxed (-> path? (listof string?) (listof path?) (listof path?) environment-variables?
+                                (or/c #f exact-positive-integer?) stdio/c stdio/c stdio/c
+                                (values subprocess? (or/c #f input-port?) (or/c #f output-port?) (or/c #f input-port?)
+                                        (-> (or/c #t #f 'unknown)))))
         processes-backend?)]
   [processes-backend-name (-> processes-backend? symbol?)]
   [current-processes-backend (parameter/c (or/c #f processes-backend?))]
@@ -66,10 +85,13 @@
 
 ;; ---- backends -------------------------------------------------------------------------------
 
-(struct processes-backend (name alive? memory launch))
+;; sandbox-problem: why it starts no sandboxed worker, or #f. launch-sandboxed gets the environment that the worker is to have, whole
+(struct processes-backend (name alive? memory launch sandbox-problem launch-sandboxed))
 
-(define (make-processes-backend #:name name #:alive? alive #:memory memory #:launch launch)
-  (processes-backend name alive memory launch))
+(define (make-processes-backend #:name name #:alive? alive #:memory memory #:launch launch
+                                #:sandbox-problem [problem (lambda () "this processes backend has no sandbox")]
+                                #:launch-sandboxed [launch-sandboxed (lambda _ (error 'launch-sandboxed-worker "no sandbox"))])
+  (processes-backend name alive memory launch problem launch-sandboxed))
 
 (define system-backend #f)
 (define (system-processes-backend)
@@ -101,6 +123,43 @@
     ((processes-backend-launch (backend)) exe args (and mb (* mb 1024 1024)) out in err))
   (worker sp o i e mb limited))
 
+;; #f, or what the system lacks to hold a sandboxed worker
+(define (sandbox-problem) ((processes-backend-sandbox-problem (backend))))
+
+(define (launch-sandboxed-worker command args #:read [read '()] #:write [write '()] #:environment [environment '()] #:memory-limit [mb #f]
+                                 #:stdout [out #f] #:stdin [in #f] #:stderr [err #f])
+  (define (real what p)      ; with no link in it, since a system may hold by the name that the links lead to
+    (define r (normalize-path p))
+    (unless (or (file-exists? r) (directory-exists? r)) (raise-arguments-error 'launch-sandboxed-worker "there is no such file or folder" what p))
+    (when (and (directory-exists? r) (let-values ([(base name dir?) (split-path r)]) (not base)))
+      (raise-arguments-error 'launch-sandboxed-worker "a whole disk cannot be given" what p))
+    r)
+  (define exe (real "command" command))
+  (unless (file-exists? exe) (raise-arguments-error 'launch-sandboxed-worker "the command is not a file" "command" command))
+  (define-values (readable writable) (values (for/list ([p (in-list read)]) (real "read" p)) (for/list ([p (in-list write)]) (real "write" p))))
+  (define problem (sandbox-problem))
+  (when problem
+    (raise (exn:fail:unsupported (string-append "launch-sandboxed-worker: not started, since it would run unprotected: " problem) (current-continuation-marks))))
+  (define-values (sp o i e limited)
+    (parameterize ([current-directory (car (filesystem-root-list))])      ; not to tell it where this program runs
+      ((processes-backend-launch-sandboxed (backend)) exe args readable writable (worker-environment environment) (and mb (* mb 1024 1024)) out in err)))
+  (worker sp o i e mb limited))
+
+;; What a program needs to know of the system and the person's language, and `given`. The rest of this program's environment stays here: it can hold
+;; keys and the addresses of services.
+(define kept-variables
+  '("PATH" "HOME" "USER" "LANG" "LANGUAGE" "TZ" "SystemRoot" "SystemDrive" "windir" "ProgramData" "ProgramFiles" "NUMBER_OF_PROCESSORS" "PROCESSOR_ARCHITECTURE"
+    "USERPROFILE" "HOMEDRIVE" "HOMEPATH" "APPDATA" "LOCALAPPDATA"))
+(define (worker-environment given)
+  (define ours (current-environment-variables))
+  (define theirs (make-environment-variables))
+  (for ([name (in-list (environment-variables-names ours))])
+    (define n (bytes->string/locale name #\?))
+    (when (or (string-prefix? n "LC_") (for/or ([k (in-list kept-variables)]) (string-ci=? k n)))
+      (environment-variables-set! theirs name (environment-variables-ref ours name))))
+  (for ([v (in-list given)]) (environment-variables-set! theirs (string->bytes/locale (car v)) (string->bytes/locale (cdr v))))
+  theirs)
+
 (define (worker-pid w) (subprocess-pid (worker-subprocess w)))
 (define (worker-wait w)
   (subprocess-wait (worker-subprocess w))
@@ -118,12 +177,15 @@
 
 (struct test-processes-control ([calls #:mutable] [alive #:mutable] [memory #:mutable]))
 
-;; Answers alive? and memory as told; launch records the call and starts the program for real,
-;; without a limit, so a test still gets a working subprocess.
+;; Answers alive? and memory as told; a launch records the call and starts the program for real,
+;; without a limit and unprotected, so a test still gets a working subprocess.
 (define (make-test-processes-backend)
   (define ctl (test-processes-control '() (lambda (pid) #f) (lambda (pid) #f)))
   (define (record! name . args)
     (set-test-processes-control-calls! ctl (cons (cons name args) (test-processes-control-calls ctl))))
+  (define (start exe args out in err)
+    (define-values (sp o i e) (apply subprocess out in err exe args))
+    (values sp o i e (lambda () #f)))
   (values
    (make-processes-backend
     #:name 'test
@@ -131,8 +193,11 @@
     #:memory (lambda (pid) (record! 'memory pid) ((test-processes-control-memory ctl) pid))
     #:launch (lambda (exe args limit out in err)
                (record! 'launch exe args limit)
-               (define-values (sp o i e) (apply subprocess out in err exe args))
-               (values sp o i e (lambda () #f))))
+               (start exe args out in err))
+    #:sandbox-problem (lambda () #f)
+    #:launch-sandboxed (lambda (exe args read write environment limit out in err)
+                         (record! 'launch-sandboxed exe args read write limit)
+                         (parameterize ([current-environment-variables environment]) (start exe args out in err))))
    ctl))
 
 (define (test-processes-calls ctl) (reverse (test-processes-control-calls ctl)))

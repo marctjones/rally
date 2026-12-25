@@ -9,8 +9,9 @@
 ;;   process, so the limit holds from the command's first instruction (no window in which a limit set
 ;;   after start, as prlimit would, has not yet applied). An allocation past it fails in the worker;
 ;;   the OS does not report that as the reason, so a failed limited worker answers 'unknown.
+;; - launch in the sandbox: the same, of rally_sandbox, which becomes the worker in its turn (sandbox.rkt).
 (require (rename-in racket/contract/base [-> c->]) racket/file racket/string racket/port ffi/unsafe
-         "../processes.rkt" "spawn.rkt")
+         "../processes.rkt" "sandbox.rkt" "spawn.rkt")
 (provide (contract-out [unix-processes-backend (c-> processes-backend?)]
                        [posix-alive? (c-> exact-nonnegative-integer? boolean?)]))
 
@@ -87,5 +88,14 @@
       [(eqv? code SIGKILLED) 'unknown]
       [else #f])))
 
+(define (launch-sandboxed exe args read write environment limit out in err)
+  ;; systemd-run finds systemd by variables that the worker does not get
+  (define all (environment-variables-copy (current-environment-variables)))
+  (for ([name (in-list (environment-variables-names environment))])
+    (environment-variables-set! all name (environment-variables-ref environment name)))
+  (define-values (helper words) (helper-command exe args read write environment))
+  (parameterize ([current-environment-variables all]) (launch helper words limit out in err)))
+
 (define (unix-processes-backend)
-  (make-processes-backend #:name 'unix #:alive? posix-alive? #:memory statm-memory #:launch launch))
+  (make-processes-backend #:name 'unix #:alive? posix-alive? #:memory statm-memory #:launch launch
+                          #:sandbox-problem helper-problem #:launch-sandboxed launch-sandboxed))
