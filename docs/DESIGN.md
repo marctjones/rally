@@ -1979,7 +1979,8 @@ Change first what is expensive to change later.
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
 change and is small, tests come before moves of code, and moves before the features that need them. On 2026-12-25 he put four
-fixes, the sandbox and pages ahead of the prompt and Claude's tools, which gives 0.18 to 0.26. Their numbers only go on with the count. The
+fixes, the sandbox and pages ahead of the prompt and Claude's tools, which gives 0.18 to 0.26. Later that day he chose
+to build 0.19 to 0.25 without publishing each: 0.25 is the next published release and holds them all. Their numbers only go on with the count. The
 [roadmap](../ROADMAP.md) has the order of work. Each is a milestone of that name.
 Rally is a beta in active development, and breaking changes are allowed. No 1.0 is planned: Marc says when. What is in no
 release is in the milestone "Rally: later" or in none, without an order: the rest of accessibility, freezing the public names (#388), the package

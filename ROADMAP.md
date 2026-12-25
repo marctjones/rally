@@ -1,12 +1,14 @@
 # Roadmap
 
-What comes after 0.21, in order; 0.22 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
-fixes, the sandbox, then pages. It rests on a review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
+What comes after 0.18, in order. Marc Jones chooses what each release holds; this order is of 25 December 2026:
+fixes, the sandbox, then pages. **The next release to be published is 0.25.** The work planned as 0.19 to 0.24 is built in
+that order and ships in it; none of them is published on its own (Marc, 2026-12-25). 0.26 follows as a release of its own.
+The order rests on a review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
 
-Each release is a [milestone](https://github.com/marctjones/rally/milestones) of the same name, which holds its issues.
-The numbers only go on with the count.
+Each number is a [milestone](https://github.com/marctjones/rally/milestones) of the same name, which holds its issues.
+The numbers only go on with the count; 0.19 to 0.24 name the parts of 0.25.
 
 ## The rules behind the order
 
@@ -19,10 +21,13 @@ The numbers only go on with the count.
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.22](https://github.com/marctjones/rally/milestone/45) | A prompt inside a running program, Claude's tools, and scripting in packaged applications | To be seen in the design |
-| [0.23](https://github.com/marctjones/rally/milestone/37) | Smaller parts that programs now build themselves | Little |
-| [0.24](https://github.com/marctjones/rally/milestone/48) | One editing core and one row viewport | Nothing meant |
-| [0.25](https://github.com/marctjones/rally/milestone/46) | What the new text layout allows: lists, paragraphs, frozen columns | Additions |
+| [0.19](https://github.com/marctjones/rally/milestone/36) | A sandbox, with a security review. Built; ships in 0.25 | A child process's own rules |
+| [0.20](https://github.com/marctjones/rally/milestone/41) | Text layout that remembers. Built; ships in 0.25 | `text-view-state`, with facades |
+| [0.21](https://github.com/marctjones/rally/milestone/38) | Documents in pages. Built; ships in 0.25 | Additions |
+| [0.22](https://github.com/marctjones/rally/milestone/45) | A prompt inside a running program, Claude's tools, and scripting in packaged applications. Ships in 0.25 | To be seen in the design |
+| [0.23](https://github.com/marctjones/rally/milestone/37) | Smaller parts that programs now build themselves. Ships in 0.25 | Little |
+| [0.24](https://github.com/marctjones/rally/milestone/48) | One editing core and one row viewport. Ships in 0.25 | Nothing meant |
+| [0.25](https://github.com/marctjones/rally/milestone/46) | **Published, with all of the above:** and what the new text layout allows: lists, paragraphs, frozen columns | Additions |
 | [0.26](https://github.com/marctjones/rally/milestone/39) | The look and accessibility on each system | Some controls look different |
 
 ## 0.12: dependable (released)
@@ -67,7 +72,7 @@ Against mistakes in such code, not against attackers; those are 0.19's.
 - `raco make` of a program compiles Rally's drawing code too, so it is not compiled again at every start (#506).
 - `set-property!` refuses a value that the property's contract does not accept (#507).
 
-## 0.19: a sandbox (released)
+## 0.19: a sandbox (built; ships in 0.25)
 
 1. **Before the review** (#465): the AccessKit library's safety shell, contracts on the text modules, an inventory of
    foreign calls, one event queue for the three hosts.
@@ -76,7 +81,7 @@ Against mistakes in such code, not against attackers; those are 0.19's.
 3. A review of the foreign calls and the Rust libraries, and size limits for text and files (#440), and a security review
    of the sandbox.
 
-## 0.20: text layout that remembers (released)
+## 0.20: text layout that remembers (built; ships in 0.25)
 
 Structure only, and only what pages need. The rest of the rework is 0.24.
 
@@ -84,19 +89,19 @@ Structure only, and only what pages need. The rest of the rework is 0.24.
 2. **A persistent index of blocks and their heights** (#467).
 3. **The text view split,** so that painting and hit testing work on placed lines (#468).
 
-## 0.21: documents in pages (released)
+## 0.21: documents in pages (built; ships in 0.25)
 
 A text view shows its document on sheets of paper, edited there, with page breaks, headers and footers, and prints the same pages (#436).
 Footnotes, headers edited in their place, and sections with paper of their own are not in it; they are in no release yet.
 
-## 0.22: a prompt, Claude's tools, and scripting in packaged applications
+## 0.22: a prompt, Claude's tools, and scripting in packaged applications (ships in 0.25)
 
 1. A prompt inside a running program for its developer, under live reload, and tools for Claude Code over the door; for
    packaged applications, a door that their users can open, and Claude's server connecting to it (#441).
 2. A scripting prompt for the users of packaged applications, with the commands their author chose, in 0.19's sandbox
    (#443).
 
-## 0.23: smaller parts that programs now build themselves
+## 0.23: smaller parts that programs now build themselves (ships in 0.25)
 
 1. **The structure under them** (#466).
 2. A general picker, of which the command palette is one use (#416).
@@ -105,7 +110,7 @@ Footnotes, headers edited in their place, and sections with paper of their own a
 5. Copying the selected rows of a list or grid (#409).
 6. What a grid and an editor in a view described as data leave out (#434).
 
-## 0.24: one editing core and one row viewport
+## 0.24: one editing core and one row viewport (ships in 0.25)
 
 Structure only: the part of the text and list rework that pages did not need.
 
@@ -113,7 +118,9 @@ Structure only: the part of the text and list rework that pages did not need.
 - **One row viewport** under list and grid (#470).
 - **A table index kept through changes** (#439).
 
-## 0.25: what the new text layout allows
+## 0.25: what the new text layout allows, and the release of 0.19 to 0.25
+
+The one published release. It holds everything above from 0.19 on, and:
 
 - Numbered lists, and tables in a text read from the right (#435).
 - For one paragraph: line spacing, borders and tab stops, and indents that follow the zoom (#477).
@@ -131,7 +138,7 @@ Structure only: the part of the text and list rework that pages did not need.
 - **Measured, and left out for now:** the graphics memory of windows nobody can see (#430), opening a branch of a tree
   with 100,000 rows (#449), not waiting for the GPU after each frame (#432).
 - **Not planned:** live reloading as a library for code with no view (#417), freezing the public names (#388) and what
-  comes before it (#472), the prompt in a window (#474).
+  comes before it (#472), the prompt in a window (#474), a listing in Racket's package catalog (#389; Marc, 2026-12-25).
 - **Needs a person or a real machine:** 0.11's new parts seen in a window, on Windows 11 and with a word processor (#433).
 - **One at a time, when work is nearby:** small gaps and ideas (#343).
 - Everything else that is open is in the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26),
