@@ -4,7 +4,7 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.18, beta.** The API is not stable: names and behaviour may change from one version to the next.
+**Version 0.19, beta.** The API is not stable: names and behaviour may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 
@@ -19,6 +19,7 @@ to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 - **Applications**: documents with recovery after a crash, settings, printing and PDF, the clipboard, drags, notifications and a tray icon.
   `raco rally-bundle` makes a disk image, a Windows installer, a Flatpak or a `.deb`.
 - **Extensions**: views from code that the program's author did not write, where a mistake costs that view and not the window.
+- **Work on strangers' files**: a worker that the system holds to the files it is given, with no network, on macOS, Linux and Windows.
 - **Accessibility**: an accessibility tree for the system's screen readers, and composing text with input methods.
 - **Development**: changes shown as you save, an inspector, and tests that need no window.
 

@@ -5,7 +5,11 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-On `develop`, for the next version.
+On `develop`, for the next version. Nothing yet.
+
+## 0.19, beta (25 December 2026)
+
+A sandbox for work on files from strangers, and a security review of what Rally calls outside Racket. [docs/MIGRATION.md](docs/MIGRATION.md) has the little that a program may have to change.
 
 - **A worker that the system holds to the files it is given** (#414): `launch-sandboxed-worker` of `rally/platform/processes` starts a program that reads and writes only what it was given, has no
   network, has no second process and gets none of this one's environment. Linux holds it with Landlock and seccomp, macOS with `sandbox-exec`, Windows with an AppContainer in a job. `sandbox-problem`
@@ -22,6 +26,18 @@ On `develop`, for the next version.
 - On macOS a closed window gives its memory back (#440).
 - Stopping `watch-folder` on Windows no longer waits for ever when a change comes at that moment, and a name that Racket cannot read no longer ends the watching (#440).
 - Pictures that are no longer used are given back sooner: the collector is told how much memory each takes (#465).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.19"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.19"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are new:
+[rally-native-0.19](https://github.com/marctjones/rally/releases/tag/rally-native-0.19). A working copy that has built its own builds them again, and `native/rally-sandbox` too.
+
+What was run on the tagged commit:
+
+RUN-NOTES
+
+Not tried: a worker taken over by a real attack; the sandbox on a Linux with a kernel other than the test machines', on Windows on ARM beyond the libraries' own check, and in
+a bundled application on macOS and Windows; and all that 0.12 lists as not tried. The security review was made by Claude, not by a person or an outside firm.
 
 ## 0.18, beta (25 December 2026)
 

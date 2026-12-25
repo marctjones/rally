@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes after 0.18, in order; 0.19 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
+What comes after 0.19, in order; 0.20 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
 fixes, the sandbox, then pages. It rests on a review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -19,7 +19,6 @@ The numbers only go on with the count.
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.19](https://github.com/marctjones/rally/milestone/36) | A sandbox, with a security review | To be seen in the design |
 | [0.20](https://github.com/marctjones/rally/milestone/41) | Text layout that remembers: what pages need | `text-view-state`, with facades for one release |
 | [0.21](https://github.com/marctjones/rally/milestone/38) | Documents in pages | Additions |
 | [0.22](https://github.com/marctjones/rally/milestone/45) | A prompt inside a running program, Claude's tools, and scripting in packaged applications | To be seen in the design |
@@ -70,7 +69,7 @@ Against mistakes in such code, not against attackers; those are 0.19's.
 - `raco make` of a program compiles Rally's drawing code too, so it is not compiled again at every start (#506).
 - `set-property!` refuses a value that the property's contract does not accept (#507).
 
-## 0.19: a sandbox
+## 0.19: a sandbox (released)
 
 1. **Before the review** (#465): the AccessKit library's safety shell, contracts on the text modules, an inventory of
    foreign calls, one event queue for the three hosts.
