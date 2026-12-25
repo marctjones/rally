@@ -1440,6 +1440,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 | `block-index.rkt` | the blocks of a text with their heights, as a balanced tree; a value, so an edit gives another and shares what it left alone (#467) |
 | `flow-heights.rkt` | that index for a flow, and what of it holds for the next flow |
 | `placed-text.rkt` | rows of a flow at places on a surface, and the questions about points there (#468) |
+| `page-layout.rkt` | a page's paper and margins, and where the pages of a flow start (#436) |
 | `text-view-state.rkt` | one view's state (scroll, selection, preedit), the commands as pure functions, and the keymap value |
 | `elements/text-view.rkt`, `elements/text/` | the element, a module for each part: it paints placed rows, applies what a command returns, and tells the application |
 
@@ -1611,6 +1612,43 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   number of them; the hosts' own ways to tell several selections are not used. Alt-click, Alt-drag, Alt-Shift-drag and
   Alt-Mod-Up and -Down are bound by default; the two commands that select matches are not, since applications
   use Mod-D and Mod-Shift-L for other things.
+
+### C2. Documents in pages (#436, 0.21)
+
+`#:pages` of a text view, a `page-setup`, shows its document on sheets of paper, edited there as anywhere else. `paginate-text` prints the same
+sheets. What a program needs of this first came from Rackmac (#363, "Room for pages").
+
+- **One view, not a second one.** Pages are a property of the text view. The document, the commands, the selection, undo, input methods, dragging and what a
+  screen reader is told are those there are; only where rows stand differs, which `placed-text.rkt` was made for. So switching pages on and off
+  keeps the caret and the undo history.
+- **Pages are never in the text.** What is in the text is what a person sets, on a paragraph's break as its other attributes are: `'page-break-before`,
+  `'keep-with-next` and `'keep-together`. A view without pages keeps them and shows nothing. A page break is said of the paragraph it comes before,
+  so there is no character for it that a search or a copy would meet. It belongs to where the paragraph starts: Enter leaves it with the first of the
+  two, and joining two paragraphs keeps the first one's (`rally-text/table-changes.rkt`).
+- **A page is a mark** (`mechanisms/page-layout.rkt`): a row and how far down it the page starts. A page shows from its mark to the next one's. That says it all:
+  the space above a paragraph is left out at the top of a page by a mark below that space, and a table's row that is cut is a mark inside it.
+- **Where a page ends** depends on its mark and the text after it, and on nothing before. It is the last place that the room allows, moved up for: a break
+  that the person set; a single line of a paragraph left alone at the bottom or the top; a paragraph kept together; one kept with the next, as every heading
+  is; and a line of a merged cell that two rows share. Rules that would leave a page empty give way. A table's row goes to the next page whole, and is cut
+  between lines only when it is higher than a page.
+- **What an edit costs.** Each page is kept with the stretch of text that was looked at to end it. After an edit, `flow-heights.rkt` already knows which
+  blocks may be another height; a page whose stretch has none of them still holds, and pages are chained by their marks, so once one mark falls
+  where it was, all the rest are found again. A key works out the pages up to those in view. The others are worked out in the slices in which heights are
+  measured, and until then the number of pages is reckoned from the height. The place where a page ends is looked up in the index of heights, so a page costs
+  a few rows laid out and not all of its own.
+- **Scrolling** still keeps a position and a distance from its row, so an edit further up moves nothing on the screen. The distance may be below 0: above the
+  first row of a page there is its margin. A view with pages goes to its place by the height of the sheets, which is known, and the bar too. A jump
+  to a page that is not worked out yet works out those before it at once.
+- **The size.** A unit is a point of paper, as in `paginate`, and one pixel on the screen; a sheet wider than the view scrolls sideways. The text's width is the
+  paper's, so resizing the window lays nothing out again. `#:wrap?` and `#:measure` have no say then.
+- **Headers and footers** are the setup's, a function of the page's number and the count that gives a string, centred, or a rich text. They are shown and printed, and not
+  edited in the page: a program edits them in a view of their own. Another function with the same paper and margins moves no page.
+- **Printing** (`paginate-text`) is the same view on a surface of one sheet, page by page, in a light theme and without a caret or a selection. The rows are whole
+  pixels high on every surface, so a page ends at the same line on the screen and on paper.
+
+Not in 0.21, each a piece of its own: footnotes, editing a header in its place, sections with paper, margins or numbering of their own, a table's heading row
+again on each page, two pages side by side, and showing a sheet larger or smaller (`#:on-zoom` changes the text's size, and so the pages).
+Breaking lines and pages exactly where another word processor does is not promised.
 
 ### C2. Undo by source (#203)
 
