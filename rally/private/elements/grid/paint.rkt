@@ -18,22 +18,26 @@
           (parameterize ([settled-merges (merges-shown el)])
             (call-with-translation g (view-x el) 0 (lambda () (paint-grid el g (view-w el) h)))))))
     (paint-bars el g w h)))
+;; What the parts of a painting all need, reckoned once for each, as each of them takes some work: the view's width and height, the
+;; gutter's width, where the headings end and where the rows that scroll start, and the columns in view.
+(struct plan (w h gutter heading top columns) #:authentic)
 ;; The cells and the headings, in the view's coordinates; w is its width.
 (define (paint-grid el g w h)
   (define looks (looks-of el))
+  (define pl (plan w h (gutter-w el) (heading-h el) (body-top el) (shown-columns el)))
   (define sel (grid-view-selection el))
   (define range (and sel (selected-range el sel)))
   (define e (edit el))
-  (paint-cells el g w h looks range e)
-  (when (and sel (not e)) (paint-active-cell el g w h looks sel))
+  (paint-cells el g pl looks range e)
+  (when (and sel (not e)) (paint-active-cell el g pl looks sel))
   (when e
     (define cr (editor-rect el e))
-    (when cr (call-in-cells el g w h (draft-row e) (lambda () (paint-editor! el g cr e (hash-ref looks 'editor))))))
-  (when (headings? el) (paint-headings el g w h looks range))
+    (when cr (call-in-cells el g pl (draft-row e) (lambda () (paint-editor! el g cr e (hash-ref looks 'editor))))))
+  (when (headings? el) (paint-headings el g pl looks range))
   (paint-cells-drop el g w h)
   (when (and (zero? (nrows el)) (property el 'empty))
-    (define gw (gutter-w el))
-    (paint-text g (property el 'empty) gw (heading-h el) (- w gw) (row-h el) (font-of looks) (heading-ink looks) 'start)))
+    (define gw (plan-gutter pl))
+    (paint-text g (property el 'empty) gw (plan-heading pl) (- w gw) (row-h el) (font-of looks) (heading-ink looks) 'start)))
 
 ;; The looks of the grid's parts, by name, 'look its own; and what follows from them.
 (define (looks-of el)
@@ -54,16 +58,15 @@
                [else (+ x pad)]))
   (draw-label! g shown (floor tx) (+ y (floor (/ (- h th) 2))) font ink))
 ;; What scrolls is cut where it goes under what does not: the headings, and the frozen rows. draw draws a part of row r.
-(define (call-in-cells el g w h r draw)
-  (define gw (gutter-w el))
+(define (call-in-cells el g pl r draw)
+  (define gw (plan-gutter pl))
   (define frozen? (< r (frozen el)))
-  (define y (if frozen? (heading-h el) (body-top el)))
-  (call-with-clip g gw y (max 0 (- w gw)) (max 0 (- (if frozen? (body-top el) h) y)) draw))
+  (define y (if frozen? (plan-heading pl) (plan-top pl)))
+  (call-with-clip g gw y (max 0 (- (plan-w pl) gw)) (max 0 (- (if frozen? (plan-top pl) (plan-h pl)) y)) draw))
 (define (frozen-and-body el) (partition (lambda (p) (< (placed-row-index p) (frozen el))) (rows-shown el)))
 
 ;; The cells in view, and the line under the frozen rows.
-(define (paint-cells el g w h looks range e)
-  (define cols (shown-columns el))
+(define (paint-cells el g pl looks range e)
   (define-values (frozen-rows body-rows) (frozen-and-body el))
   (define merges (merges-shown el))
   (define any? (positive? (hash-count merges)))
@@ -71,9 +74,9 @@
   (for ([rs (in-list (list body-rows frozen-rows))] #:when (pair? rs))
     (define first-row (placed-row-index (car rs)))
     (define drawn (make-hasheq))               ; the merged cells, each of which is drawn where the first of its cells is
-    (call-in-cells el g w h first-row
+    (call-in-cells el g pl first-row
       (lambda ()
-        (for* ([placed (in-list rs)] [p (in-list cols)])
+        (for* ([placed (in-list rs)] [p (in-list (plan-columns pl))])
           (define r (placed-row-index placed)) (define c (car p))
           (define m (and any? (merge-of (hash-ref merges r '()) r c)))
           (cond
@@ -85,8 +88,8 @@
              (cell! (grid-range-top m) (grid-range-left m) (rect-x b) (rect-y b) (rect-w b) (rect-h b))])))))
   (define line (line-of-cells looks))
   (when (and line (positive? (frozen el)))
-    (define gw (gutter-w el))
-    (fill-rect! g (look-ref (hash-ref looks 'heading) 'border line) gw (- (body-top el) 1) (- w gw) 1)))
+    (define gw (plan-gutter pl))
+    (fill-rect! g (look-ref (hash-ref looks 'heading) 'border line) gw (- (plan-top pl) 1) (- (plan-w pl) gw) 1)))
 ;; (r, c) in its box, which for a merged one is all of it
 (define (paint-cell el g looks range e r c x y cw rh)
   (define look (hash-ref looks 'look)) (define selected (hash-ref looks 'selected)) (define lines (hash-ref looks 'gridline))
@@ -122,7 +125,7 @@
   (line! x (+ y rh -1) cw 1))
 
 ;; The active cell's ring.
-(define (paint-active-cell el g w h looks sel)
+(define (paint-active-cell el g pl looks sel)
   (define look (hash-ref looks 'look)) (define active (hash-ref looks 'active))
   (define r (grid-selection-row sel)) (define c (grid-selection-column sel))
   (define m (merged el r c))
@@ -133,21 +136,21 @@
   (for ([part (in-list parts)])
     (define cr (cell-rect el part c))
     (when cr
-      (call-in-cells el g w h part
+      (call-in-cells el g pl part
         (lambda () (draw-look! g (rect-x cr) (rect-y cr) (rect-w cr) (rect-h cr) active draw-active!))))))
 
 ;; The headings: letters across the top, numbers down the side, the corner.
-(define (paint-headings el g w h looks range)
+(define (paint-headings el g pl looks range)
   (define heading (hash-ref looks 'heading)) (define heading-sel (hash-ref looks 'heading-selected))
   (define font (font-of looks))
-  (define gw (gutter-w el)) (define hh (heading-h el)) (define top (body-top el))
+  (define-values (w h gw hh top) (values (plan-w pl) (plan-h pl) (plan-gutter pl) (plan-heading pl) (plan-top pl)))
   (define ink (heading-ink looks))
   (define line (look-ref heading 'border (line-of-cells looks)))
   (define (ink-if on?) (if on? (look-ref heading-sel 'foreground ink) ink))
   (draw-look! g 0 0 w hh heading (fill-ground #f))
   (draw-look! g 0 0 gw h heading (fill-ground #f))
   (define (paint-letters)
-    (for ([p (in-list (shown-columns el))])
+    (for ([p (in-list (plan-columns pl))])
       (define c (car p)) (define x (cdr p)) (define cw (col-w el c))
       (define on? (and range (<= (grid-range-left range) c (grid-range-right range))))
       (when on? (draw-look! g x 0 cw hh heading-sel (fill-ground #f)))
