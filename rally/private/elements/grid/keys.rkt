@@ -1,0 +1,103 @@
+#lang racket/base
+;; What the keys do, the editing commands of a menu, and typed text.
+(require "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "../../mechanisms/grid-source.rkt" "../../base/field-model.rkt"
+         (only-in "../text-field.rkt" text-input-edit text-input-key text-input-arrow) "state.rkt" "table.rkt" "styled.rkt" "geometry.rkt"
+         "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt")
+(provide on-edit-key on-edit-command on-grid-key on-text)
+
+(define (plain-char? e k)
+  (and (char? k) (not (char-iso-control? k))
+       (not (mod? e 'control)) (not (mod? e 'meta))))
+
+(define (on-edit-key el e)
+  (define k (key-event-key e))
+  (define shift? (mod? e 'shift))
+  (cond
+    [(eq? k 'escape) (grid-view-cancel-edit! el) #t]
+    [(and (eq? k 'enter) (shortcut? e)) (grid-view-commit! el #:all? #t) #t]
+    [(and (eq? k 'enter) (mod? e 'alt))
+     (update-draft! el (field-insert (draft-field (edit el)) "\n" #:line-breaks 'keep #:time (event-time e))) #t]
+    [(eq? k 'enter) (grid-view-commit! el) (move! el (if shift? -1 1) 0) #t]
+    [(eq? k 'tab) (grid-view-commit! el) (move! el 0 (if shift? -1 1)) #t]
+    [else
+     (define st (draft-field (edit el)))
+     (define-values (moved side)
+       (text-input-arrow st e (display-text (field-text st)) (editor-font el) (grid-state-affinity (state el))))
+     (set-grid-state-affinity! (state el) (if moved side 'after))
+     (define r (or moved (text-input-key st e)))
+     (cond [(eq? r 'paste) (paste-draft! el) #t]
+           [(eq? r #t) #t]
+           [r (update-draft! el r) #t]
+           ;; a shortcut the editor does not use: commit, then let the application have it
+           [else (when (or (shortcut? e) (mod? e 'control) (mod? e 'meta)) (grid-view-commit! el)) #f])]))
+
+;; An editing command from a menu: all of it for the cell being edited; else Select All, and the rest is the
+;; application's, whose data it is.
+(define (on-edit-command el e)
+  (define edit* (event-type e))
+  (cond
+    [(grid-view-editing? el)
+     (define r (text-input-edit (draft-field (edit el)) edit*))
+     (cond [(eq? r 'paste) (paste-draft! el)]
+           [(not (eq? r #t)) (update-draft! el r)])
+     #t]
+    [(eq? edit* 'select-all) (and (current el) (select-all! el))]
+    [else #f]))
+
+(define (on-grid-key el e)
+  (define k (key-event-key e))
+  (define shift? (mod? e 'shift)) (define cmd? (shortcut? e))
+  (define s (current el))
+  (define (go! dr dc) (move! el dr dc #:extend? shift? #:edge? cmd?) #t)
+  (cond
+    [(not s) #f]
+    [(and cmd? (eqv? k #\a)) (select-all! el)]
+    [(eq? k 'up) (go! -1 0)]
+    [(eq? k 'down) (go! 1 0)]
+    [(eq? k 'left) (go! 0 -1)]
+    [(eq? k 'right) (go! 0 1)]
+    [(eq? k 'home)
+     (if cmd? (go-to! el 0 0 #:extend? shift?) (go-to! el (grid-selection-end-row s) 0 #:extend? shift?)) #t]
+    [(eq? k 'end)
+     (if cmd?
+         (go-to! el (last-row el) (sub1 (ncols el)) #:extend? shift?)
+         (go-to! el (grid-selection-end-row s) (sub1 (ncols el)) #:extend? shift?))
+     #t]
+    [(eq? k 'page-down)
+     (define n (grid-view-visible-rows el))
+     (scroll-rows! el n)
+     (move! el n 0 #:extend? shift?) #t]
+    [(eq? k 'page-up)
+     (define n (let-values ([(i _shift) (place el)]) (page-rows el i -1)))
+     (scroll-rows! el (- n))
+     (move! el (- n) 0 #:extend? shift?) #t]
+    [(eq? k 'tab) (move! el 0 (if shift? -1 1)) #t]
+    [(and (eq? k 'enter) (not cmd?) (not (mod? e 'control)) (not (mod? e 'meta))) (grid-view-begin-edit! el) #t]
+    [(and (memq k '(delete backspace)) (not cmd?))
+     (define f (property el 'on-clear))
+     (when (and f (property el 'on-edit) (element-enabled? el) (not (new-row? el (grid-selection-row s)))) (perform f (selected-range el s)))
+     (and f #t)]
+    [(plain-char? e k)
+     (and (grid-view-begin-edit! el (string k)) #t)]
+    [else #f]))
+
+;; Input methods: a composition starts an edit (replacing the cell's text, as typing does) and is
+;; drawn in the editor; a commit is typed text.
+(define (on-text el e)
+  (define t (text-event-text e))
+  (case (text-event-type e)
+    [(compose)
+     (cond
+       [(string=? t "") (set-grid-state-composition! (state el) #f) (invalidate! el '(paint)) #t]
+       [(or (grid-view-editing? el) (grid-view-begin-edit! el ""))
+        (set-grid-state-composition! (state el) (vector t (text-event-start e) (text-event-length e)))
+        (invalidate! el '(paint)) #t]
+       [else #f])]
+    [(commit)
+     (set-grid-state-composition! (state el) #f)
+     (cond
+       [(string=? t "") (invalidate! el '(paint)) #t]
+       [(grid-view-editing? el)
+        (update-draft! el (field-insert (draft-field (edit el)) t #:line-breaks 'keep #:time (event-time e))) #t]
+       [else (and (grid-view-begin-edit! el t) #t)])]
+    [else #f]))

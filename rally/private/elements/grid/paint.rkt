@@ -1,0 +1,192 @@
+#lang racket/base
+;; How a grid looks.
+(require racket/list "../../base/geom.rkt" "../../drawing/gfx.rkt" "../../tree/element.rkt" "../../mechanisms/grid-source.rkt"
+         "../../base/row-scroll.rkt" "../../paint-kit/scroll-bar.rkt" (only-in "../../base/words.rkt" word)
+         (only-in "../../drawing/color.rkt" color-with-alpha rgba?) "../../drawing/text-style.rkt"
+         (only-in "../../drawing/look.rkt" text-size fit-text draw-label!) "../../paint-kit/base.rkt" "state.rkt" "table.rkt" "merges.rkt"
+         "styled.rkt" "heights.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt" "drag.rkt")
+(provide paint-view)
+
+(define (paint-view el g w h)
+  (follow! el)
+  (parameterize ([settled-bars (bars el)])
+    (define bg (look-ref (element-look el) 'background))
+    (when bg (fill-rect! g bg 0 0 w h))
+    (call-with-clip g (view-x el) 0 (view-w el) h
+      (lambda ()
+        (parameterize ([settled-rows (rows-shown el)])
+          (parameterize ([settled-merges (merges-shown el)])
+            (call-with-translation g (view-x el) 0 (lambda () (paint-grid el g (view-w el) h)))))))
+    (paint-bars el g w h)))
+;; The cells and the headings, in the view's coordinates; w is its width.
+(define (paint-grid el g w h)
+  (define looks (looks-of el))
+  (define sel (grid-view-selection el))
+  (define range (and sel (selected-range el sel)))
+  (define e (edit el))
+  (paint-cells el g w h looks range e)
+  (when (and sel (not e)) (paint-active-cell el g w h looks sel))
+  (when e
+    (define cr (editor-rect el e))
+    (when cr (call-in-cells el g w h (draft-row e) (lambda () (paint-editor! el g cr e (hash-ref looks 'editor))))))
+  (when (headings? el) (paint-headings el g w h looks range))
+  (paint-cells-drop el g w h)
+  (when (and (zero? (nrows el)) (property el 'empty))
+    (define gw (gutter-w el))
+    (paint-text g (property el 'empty) gw (heading-h el) (- w gw) (row-h el) (font-of looks) (heading-ink looks) 'start)))
+
+;; The looks of the grid's parts, by name, 'look its own; and what follows from them.
+(define (looks-of el)
+  (for/hasheq ([part (in-list '(look gridline heading heading-selected header row-header section selected active editor))])
+    (values part (if (eq? part 'look) (element-look el) (element-look el part)))))
+(define (font-of looks) (look-ref (hash-ref looks 'look) 'font))
+(define (ink-of looks) (look-ref (hash-ref looks 'look) 'foreground))
+(define (line-of-cells looks) (look-ref (hash-ref looks 'gridline) 'border (look-ref (hash-ref looks 'look) 'border)))
+(define (heading-ink looks) (look-ref (hash-ref looks 'heading) 'foreground (ink-of looks)))
+
+;; t on one line in a box, as much of it as there is room for
+(define (paint-text g t x y w h font ink align)
+  (define shown (fit-text (display-text t) (max 0 (- w (* 2 pad))) font))
+  (define-values (tw th) (text-size shown font))
+  (define tx (case align
+               [(end) (- (+ x w) pad tw)]
+               [(center) (+ x (floor (/ (- w tw) 2)))]
+               [else (+ x pad)]))
+  (draw-label! g shown (floor tx) (+ y (floor (/ (- h th) 2))) font ink))
+;; What scrolls is cut where it goes under what does not: the headings, and the frozen rows. draw draws a part of row r.
+(define (call-in-cells el g w h r draw)
+  (define gw (gutter-w el))
+  (define frozen? (< r (frozen el)))
+  (define y (if frozen? (heading-h el) (body-top el)))
+  (call-with-clip g gw y (max 0 (- w gw)) (max 0 (- (if frozen? (body-top el) h) y)) draw))
+(define (frozen-and-body el) (partition (lambda (p) (< (placed-row-index p) (frozen el))) (rows-shown el)))
+
+;; The cells in view, and the line under the frozen rows.
+(define (paint-cells el g w h looks range e)
+  (define cols (shown-columns el))
+  (define-values (frozen-rows body-rows) (frozen-and-body el))
+  (define merges (merges-shown el))
+  (define any? (positive? (hash-count merges)))
+  (define (cell! r c x y cw rh) (paint-cell el g looks range e r c x y cw rh))
+  (for ([rs (in-list (list body-rows frozen-rows))] #:when (pair? rs))
+    (define first-row (placed-row-index (car rs)))
+    (define drawn (make-hasheq))               ; the merged cells, each of which is drawn where the first of its cells is
+    (call-in-cells el g w h first-row
+      (lambda ()
+        (for* ([placed (in-list rs)] [p (in-list cols)])
+          (define r (placed-row-index placed)) (define c (car p))
+          (define m (and any? (merge-of (hash-ref merges r '()) r c)))
+          (cond
+            [(not m) (cell! r c (cdr p) (placed-row-y placed) (col-w el c) (placed-row-height placed))]
+            [(hash-ref drawn m #f) (void)]
+            [else
+             (hash-set! drawn m #t)
+             (define b (merge-rect el m (< first-row (frozen el))))
+             (cell! (grid-range-top m) (grid-range-left m) (rect-x b) (rect-y b) (rect-w b) (rect-h b))])))))
+  (define line (line-of-cells looks))
+  (when (and line (positive? (frozen el)))
+    (define gw (gutter-w el))
+    (fill-rect! g (look-ref (hash-ref looks 'heading) 'border line) gw (- (body-top el) 1) (- w gw) 1)))
+;; (r, c) in its box, which for a merged one is all of it
+(define (paint-cell el g looks range e r c x y cw rh)
+  (define look (hash-ref looks 'look)) (define selected (hash-ref looks 'selected)) (define lines (hash-ref looks 'gridline))
+  (define ink (ink-of looks))
+  (define kind (kind-at el r c))
+  (define kl (case kind [(header row-header section) (hash-ref looks kind)] [else #f]))
+  (define in? (and range (grid-range-contains? range r c)))
+  (define st (style-at el r c))
+  (define fill (and st (cell-style-fill st)))
+  (cond
+    ;; a selected cell keeps its fill, under a tint of the selection
+    [fill
+     (fill-rect! g (cell-color el fill) x y cw rh)
+     (define tint (and in? (look-ref selected 'background)))
+     (cond [(or (string? tint) (rgba? tint)) (draw-look! g x y cw rh (hash-set selected 'background (color-with-alpha tint 0.5)) (fill-ground #f))]
+           [tint (draw-look! g x y cw rh selected (fill-ground #f))])]          ; a gradient or a material
+    [(or in? kl) (draw-look! g x y cw rh (if in? selected kl) (fill-ground #f))])
+  (unless (and e (= r (draft-row e)) (= c (draft-column e)))
+    (define plain-ink
+      (cond [(and in? (not fill)) (look-ref selected 'foreground ink)] [kl (look-ref kl 'foreground ink)] [else ink]))
+    (define font (font-of looks))
+    (cond
+      [st
+       (define own (and (or fill (not in?)) (text-style-color (cell-style-text st))))
+       (draw-styled! el g (grid-view-text-at el r c) x y cw rh (cell-font el r c st) (if own (cell-color el own) plain-ink) (align-at el r c) st)]
+      [else (paint-text g (grid-view-text-at el r c) x y cw rh (look-ref (or kl look) 'font font) plain-ink (align-at el r c))])
+    ;; the line for a new row says what it is, until it is typed in
+    (when (and (zero? c) (new-row? el r) (not in?))
+      (paint-text g (word 'new-row) x y cw rh font (heading-ink looks) 'start)))
+  (define line (line-of-cells looks))
+  (define (line! x y w h) (draw-look! g x y w h lines (lambda (g x y w h look) (when line (fill-rect! g line x y w h)))))
+  (line! (+ x cw -1) y 1 rh)
+  (line! x (+ y rh -1) cw 1))
+
+;; The active cell's ring.
+(define (paint-active-cell el g w h looks sel)
+  (define look (hash-ref looks 'look)) (define active (hash-ref looks 'active))
+  (define r (grid-selection-row sel)) (define c (grid-selection-column sel))
+  (define m (merged el r c))
+  ;; a cell that goes over the edge of the frozen rows has a part in each
+  (define parts (if (and m (< r (frozen el)) (>= (grid-range-bottom m) (frozen el))) (list r (frozen el)) (list r)))
+  (define ring (if (active? el) (look-ref look 'focus) (look-ref active 'border (look-ref look 'focus))))
+  (define (draw-active! g x y w h look) (stroke-rect! g ring 2 (+ x 1) (+ y 1) (- w 2) (- h 2)))
+  (for ([part (in-list parts)])
+    (define cr (cell-rect el part c))
+    (when cr
+      (call-in-cells el g w h part
+        (lambda () (draw-look! g (rect-x cr) (rect-y cr) (rect-w cr) (rect-h cr) active draw-active!))))))
+
+;; The headings: letters across the top, numbers down the side, the corner.
+(define (paint-headings el g w h looks range)
+  (define heading (hash-ref looks 'heading)) (define heading-sel (hash-ref looks 'heading-selected))
+  (define font (font-of looks))
+  (define gw (gutter-w el)) (define hh (heading-h el)) (define top (body-top el))
+  (define ink (heading-ink looks))
+  (define line (look-ref heading 'border (line-of-cells looks)))
+  (define (ink-if on?) (if on? (look-ref heading-sel 'foreground ink) ink))
+  (draw-look! g 0 0 w hh heading (fill-ground #f))
+  (draw-look! g 0 0 gw h heading (fill-ground #f))
+  (define (paint-letters)
+    (for ([p (in-list (shown-columns el))])
+      (define c (car p)) (define x (cdr p)) (define cw (col-w el c))
+      (define on? (and range (<= (grid-range-left range) c (grid-range-right range))))
+      (when on? (draw-look! g x 0 cw hh heading-sel (fill-ground #f)))
+      (paint-text g (grid-source-column-label (src el) c) x 0 cw hh font (ink-if on?) 'center)
+      (when line (fill-rect! g line (+ x cw -1) 0 1 hh))))
+  (define (paint-number placed)
+    (define r (placed-row-index placed)) (define y (placed-row-y placed)) (define rh (placed-row-height placed))
+    (define on? (and range (<= (grid-range-top range) r (grid-range-bottom range))))
+    (when on? (draw-look! g 0 y gw rh heading-sel (fill-ground #f)))
+    (paint-text g (grid-view-row-label el r) 0 y gw rh font (ink-if on?) 'end)
+    (when line (fill-rect! g line 0 (+ y rh -1) gw 1)))
+  (define-values (frozen-rows body-rows) (frozen-and-body el))
+  (call-with-clip g gw 0 (max 0 (- w gw)) hh paint-letters)
+  (call-with-clip g 0 top gw (max 0 (- h top)) (lambda () (for-each paint-number body-rows)))
+  (for-each paint-number frozen-rows)
+  (when line
+    (fill-rect! g line 0 (- hh 1) w 1)
+    (fill-rect! g line (- gw 1) 0 1 h)))
+;; The bars, over the grid: a strip each in the headings' look, and the thumb; and the border around it all.
+(define (paint-bars el g w h)
+  (define look (element-look el))
+  (define line (look-ref (element-look el 'gridline) 'border (look-ref look 'border)))
+  (define strip (or (look-ref (element-look el 'heading) 'background) (look-ref look 'background)))
+  (define thumb (or (look-ref look 'border) (look-ref look 'foreground)))
+  (define vh (view-h el))
+  ;; the strip down the side, and its edge towards the cells
+  (define left (view-x el))
+  (define side (if (> left 0) 0 (view-w el)))
+  (when (bar-down? el)
+    (when strip (fill-rect! g strip side 0 bar-size h))
+    (when line (fill-rect! g line (if (> left 0) (sub1 left) side) 0 1 h))
+    (define place ((scroll-bar-place (down-bar el))))
+    (when place
+      (draw-scroll-thumb! g el (+ side 3) (+ (body-top el) (car place) 2) 4 (max 0 (- (cdr place) 4)) thumb)))
+  (when (bar-across? el)
+    (when strip (fill-rect! g strip 0 vh w bar-size))
+    (when line (fill-rect! g line 0 vh w 1))
+    (define place ((scroll-bar-place (across-bar el))))
+    (when place
+      (draw-scroll-thumb! g el (+ left (gutter-w el) (car place) 2) (+ vh 3) (max 0 (- (cdr place) 4)) 4 thumb)))
+  (when (look-ref look 'border)
+    (stroke-rect! g (look-ref look 'border) 1 0.5 0.5 (- w 1) (- h 1))))
