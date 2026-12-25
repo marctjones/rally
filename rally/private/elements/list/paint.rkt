@@ -162,7 +162,7 @@
   (define s (src el)) (define it (source-row-item r))
   (define direction (property el 'direction))
   (define x-of (from-the-start (eq? direction 'rtl) w))
-  (define inset (inset-of el))
+  (define inset (look-ref (hash-ref looks 'look) 'padding-x))   ; inset-of's, whose look is reckoned already: this is for each row
   (define tree? (eq? (list-view-role el) 'tree))
   (define x0 (+ inset (* indent (source-row-depth r))))
   (when (and tree? (not (eq? (source-row-kind r) 'leaf)))
