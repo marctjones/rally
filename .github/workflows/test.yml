@@ -1,14 +1,28 @@
 # Rally on macOS and Linux: compiles it there, runs the test suite, opens real windows and sends them input, and takes a picture of
-# each demo. windows.yml does the same on Windows. Starts only from a tag, when Marc asks for tests; never on a push to a branch:
-#   try-macos-N, try-linux-N   that system
-#   try-all-N                  both, and windows.yml
+# each demo. windows.yml does the same on Windows. Never starts on a push to a branch, only
+#   from a tag    try-macos-N, try-linux-N: that system; try-all-N: both, and windows.yml
+#   by hand       a quick run: chosen test files, on the systems asked for, in a few minutes. For a change that is being made:
+#                   gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=BRANCH \
+#                     -f 'inputs[system]=all' -f 'inputs[tests]=rally-tests/rally-sandbox-test.rkt rally-tests/*key*-test.rkt'
+#                 A newer quick run of the branch on that system stops the one before it.
 #
 # Three machines share a system's work, each set up by itself: `suite` and `slow` have the test suite between them, `rest` all else.
 # Once Rally is set up, every step runs whatever the one before found. The whole output is in the artifacts `logs-macos-PART` and
 # `logs-linux-PART`, the pictures in `pictures-macos` and `pictures-linux`.
 name: test
+run-name: "${{ inputs.tests && format('quick, {0}: {1}', inputs.system, inputs.tests) || '' }}"
 
 on:
+  workflow_dispatch:
+    inputs:
+      system:
+        description: Where to run them
+        type: choice
+        options: [all, macos, linux, windows]
+        default: all
+      tests:
+        description: The test files, by path or with *, with spaces between them
+        required: true
   push:
     tags: ['try-macos-*', 'try-linux-*', 'try-all-*']
 
@@ -20,8 +34,79 @@ defaults:
     shell: bash
 
 jobs:
+  quick:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    name: quick (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ${{ fromJSON(inputs.system == 'all' && '["macos", "linux", "windows"]' || format('["{0}"]', inputs.system)) }}
+    runs-on: ${{ fromJSON('{"macos":"macos-latest","linux":"ubuntu-24.04","windows":"windows-latest"}')[matrix.system] }}
+    timeout-minutes: 40
+    concurrency:
+      group: quick-${{ matrix.system }}-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      RALLY_ALL_INSTALLED: '1'
+      RALLY_ON_SCREEN: ${{ matrix.system != 'linux' && '1' || '' }}
+      RALLY_NO_ACTIVATE: ${{ matrix.system == 'windows' && '1' || '' }}
+      TESTS: ${{ inputs.tests }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      # before the minutes that setting up takes. A name that matches nothing is an error, not a test that passes
+      - name: The files
+        run: |
+          set -f
+          git ls-files --error-unmatch -- $TESTS > chosen.txt
+          if grep -v '\.rkt$' chosen.txt; then echo "::error::these are not Racket files"; exit 1; fi
+          cat chosen.txt
+      - uses: ./.github/actions/setup
+        with:
+          compile: none
+      # by racket itself, for the length of a command line on Windows
+      - name: Compile
+        run: xargs racket -l- raco make -v -j 4 < chosen.txt 2>&1 | tee logs/compile.txt
+      # the files under the folders of tests run as the suite does, rally/platform's with its services, and other sources without a window
+      - name: Test
+        run: |
+          part() { grep "$@" chosen.txt > part.txt; }
+          run() { xargs racket -l- raco test -j 4 --timeout 300 < part.txt; }
+          export -f run
+          tests='^(rally-tests|rally-text/tests|rally-racket-draw/tests)/'
+          {
+            failed=
+            if part -E "$tests"; then
+              if [ "$RUNNER_OS" = Linux ]; then
+                dbus-run-session -- xvfb-run -a bash -c '
+                  /usr/libexec/at-spi-bus-launcher --launch-immediately & sleep 1
+                  gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
+                    --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled "<true>"
+                  run' || failed=1
+              else run || failed=1; fi
+            fi
+            if part '^rally/platform/'; then
+              case $RUNNER_OS in
+                Linux) dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets > /dev/null; run' || failed=1 ;;
+                macOS) security create-keychain -p ci rally-ci.keychain
+                       security default-keychain -s rally-ci.keychain
+                       security unlock-keychain -p ci rally-ci.keychain
+                       security set-keychain-settings rally-ci.keychain
+                       run || failed=1 ;;
+                *) run || failed=1 ;;
+              esac
+            fi
+            if part -vE "$tests|^rally/platform/"; then RALLY_HOST=headless run || failed=1; fi
+            [ -z "$failed" ]
+          } 2>&1 | tee logs/quick.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: logs-quick-${{ matrix.system }}
+          path: logs
+
   macos:
-    if: ${{ !startsWith(github.ref_name, 'try-linux-') }}
+    if: ${{ github.event_name == 'push' && !startsWith(github.ref_name, 'try-linux-') }}
     name: macos (${{ matrix.part }})
     strategy:
       fail-fast: false
@@ -115,7 +200,7 @@ jobs:
           path: pictures
 
   linux:
-    if: ${{ !startsWith(github.ref_name, 'try-macos-') }}
+    if: ${{ github.event_name == 'push' && !startsWith(github.ref_name, 'try-macos-') }}
     name: linux (${{ matrix.part }})
     strategy:
       fail-fast: false
