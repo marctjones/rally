@@ -62,6 +62,16 @@
   (define far (grid-view #:source source #:selection (grid-selection 990 0 991 3) #:grow 1))
   (check-equal? (copied (shown far) far) "990.0\t990.1\t990.2\t990.3\n991.0\t991.1\t991.2\t991.3"))
 
+(test-case "a grid that is scrolled, with frozen rows and columns, copies the cells selected and not those in view"
+  (define source (grid-source #:rows (lambda () 1000) #:columns (lambda () 40) #:cell (lambda (r c) (format "~a.~a" r c))))
+  (define el (grid-view #:source source #:selection (grid-selection 0 0 1 3) #:frozen-rows 1 #:frozen-columns 1 #:grow 1))
+  (define hl (shown el))
+  (grid-view-scroll-to! el 600 30)
+  (headless-frame! hl)
+  (check-equal? (copied hl el) "0.0\t0.1\t0.2\t0.3\n1.0\t1.1\t1.2\t1.3")
+  (grid-view-select! el '(cell 600 30))
+  (check-equal? (copied hl el) "600.30"))
+
 (test-case "a grid with no selection copies nothing; while a cell is edited Copy is of its text"
   (define el (grid-view #:source (vector-grid-source '(("abc" "d"))) #:on-edit void #:grow 1))
   (define hl (shown el))
