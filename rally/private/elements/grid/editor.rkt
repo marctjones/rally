@@ -23,7 +23,7 @@
   (define e (edit el))
   (define cr (and e (editor-rect el e)))
   (and cr (rect-contains? (struct-copy rect cr [w (editor-width el (display-text (field-text (draft-field e))) (editor-font el) cr)]) x y)
-       (>= x (gutter-w el)) (>= y (if (< (draft-row e) (frozen el)) (heading-h el) (body-top el)))))
+       (>= x (if (< (draft-column e) (frozen-columns el)) (gutter-w el) (body-left el))) (>= y (if (< (draft-row e) (frozen el)) (heading-h el) (body-top el)))))
 ;; proc: a procedure of text-input-press's arguments from the text as it is drawn to x
 (define (in-editor el x proc)
   (define e (edit el))
@@ -59,10 +59,11 @@
   (define-values (new side) (text-input-drag st press s font scroll w x))
   (update-draft! el new side))
 
-;; As wide as its text needs, up to the view's edge.
+;; As wide as its text needs, up to the view's edge, or in a frozen column to where those end.
 (define (editor-width el s font cr)
   (define-values (tw th) (text-size s font))
-  (max 0 (min (max (rect-w cr) (+ (exact-ceiling tw) (* 2 box-pad-x) 2)) (- (view-w el) (rect-x cr)))))
+  (define e (edit el))
+  (max 0 (min (max (rect-w cr) (+ (exact-ceiling tw) (* 2 box-pad-x) 2)) (- (if (and e (< (draft-column e) (frozen-columns el))) (min (view-w el) (body-left el)) (view-w el)) (rect-x cr)))))
 ;; The editor: a text box over the cell, in the editor part's look over the grid's, its box as tall as the cell.
 (define (paint-editor! el g cr e editor-part)
   (define editor (for/fold ([m (element-look el)]) ([(k v) (in-hash editor-part)] #:when v) (hash-set m k v)))

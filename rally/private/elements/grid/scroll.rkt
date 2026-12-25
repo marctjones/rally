@@ -30,10 +30,10 @@
   (define i (- (min r (sub1 (nrows el))) (frozen el)))
   (when (>= i 0)
     (viewport-move! (viewport-of el) (list 'show (lambda () i))))
-  (define x (least (scroll-x el) (columns-room el) (columns-before el c) (col-w el c)))
+  (define x (and (>= c (frozen-columns el)) (least (scroll-x el) (columns-room el) (- (columns-before el c) (columns-before el (frozen-columns el))) (col-w el c))))
   (when x (scroll-to-x! el x)))
 
-;; The bars. A page is what fits less a little of what was in view: a row down the side, a column's width along the bottom.
+;; The bars, each beside what scrolls. A page is what fits less a little of what was in view: a row down the side, a column's width along the bottom.
 (define (part-of n of) (if (zero? of) 0 (/ n of)))
 (define (down-bar el)
   (viewport-bar el (lambda () (viewport-of el)) #:shown? (lambda () (bar-down? el))
@@ -41,12 +41,12 @@
                   (define-values (i _shift) (viewport-place v))
                   (list 'rows (* way (max 1 (sub1 (page-rows el i way))))))))
 (define (across-bar el)
-  (define (track) (- (view-w el) (gutter-w el)))
+  (define (track) (columns-room el))
   (define (page) (max (/ (columns-room el) 2) (- (columns-room el) (property el 'column-width))))
   (scroll-bar 'horizontal track
               (lambda ()
                 (and (bar-across? el)
-                     (scroll-thumb (track) (columns-room el) (columns-before el (ncols el))
+                     (scroll-thumb (track) (columns-room el) (- (columns-before el (ncols el)) (columns-before el (frozen-columns el)))
                                    (or (scroll-bar-dragged el 'horizontal) (part-of (exact-round (scroll-x el)) (most-x el))))))
               (lambda (f) (scroll-to-x! el (* f (most-x el))))
               (lambda (way) (scroll-to-x! el (+ (scroll-x el) (* way (page)))))))
@@ -56,5 +56,5 @@
   (define on-across? (and (bar-across? el) (>= y (view-h el))))
   (cond [(and on-down? on-across?) #t]
         [on-down? (when (>= y (body-top el)) (scroll-bar-press! el (down-bar el) (- y (body-top el)))) #t]
-        [on-across? (when (>= x (gutter-w el)) (scroll-bar-press! el (across-bar el) (- x (gutter-w el)))) #t]
+        [on-across? (when (>= x (body-left el)) (scroll-bar-press! el (across-bar el) (- x (body-left el)))) #t]
         [else #f]))

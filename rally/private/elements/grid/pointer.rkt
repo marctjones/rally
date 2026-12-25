@@ -56,7 +56,7 @@
   (cond
     [(and (has-state? el 'pressed)
           (or (scroll-bar-move! el (down-bar el) (- (event-y e) (body-top el)))
-              (scroll-bar-move! el (across-bar el) (- (view-x-of el e) (gutter-w el)))))
+              (scroll-bar-move! el (across-bar el) (- (view-x-of el e) (body-left el)))))
      #t]
     [(and d (has-state? el 'pressed))
      (define x (view-x-of el e)) (define y (event-y e))

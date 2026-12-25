@@ -11,8 +11,8 @@
 ;;              #:on-column-resize (lambda (col width) ...)
 ;;              (grid-view-selected-range gv)    the cells selected, grown so that they cut no merged cell
 ;;              #:row-height 24, 'content or (lambda (row) ...)   #:on-row-resize (lambda (row height) ...)
-;;              #:on-scroll (lambda (range) ...)          after other cells came into view: the grid-range of those that show below
-;;                                                        the frozen rows, in part too; #f when there are none
+;;              #:on-scroll (lambda (range) ...)          after other cells came into view: the grid-range of those that show beside
+;;                                                        the frozen rows and columns, in part too; #f when there are none
 ;;              #:on-draft (lambda (text-or-#f) ...)      the cell editor's text as it changes
 ;;              #:on-key (lambda (key-event) ...)         a key the grid does not use; #t if it was used
 ;;              #:drag-cells (lambda (what range) ...)    what the selection drags; #:drop-cells a grid-drop (below)
@@ -23,10 +23,10 @@
 ;;
 ;; It shows the source's cells with column letters across the top and row numbers down the side
 ;; (#:headings? #f hides both), header rows in a medium weight, row headers shaded and section rows
-;; as a band. #:frozen-rows rows stay at the top while the rest scroll. Columns are #:column-width
+;; as a band. #:frozen-rows rows stay at the top while the rest scroll, and #:frozen-columns columns at the left. Columns are #:column-width
 ;; wide unless #:column-widths says otherwise; dragging a heading's right edge resizes a column and a
 ;; double click there fits it to the text in view. It scrolls by pixels, so the first row and column in view
-;; may show in part, under the headings and the frozen rows; the keys bring the active cell fully into view.
+;; may show in part, under the headings and the frozen rows and columns; the keys bring the active cell fully into view.
 ;;
 ;; The selection is a rectangle with an active cell (grid-source.rkt's grid-selection). The keys
 ;; (the Tables design §5.2, modern conventions):
@@ -115,6 +115,7 @@
                   (properties [source (vector-grid-source '()) measure paint accessibility #:contract grid-source?]
                               [selection #f paint accessibility #:contract (or/c #f grid-selection?)]
                               [frozen-rows 0 paint accessibility #:contract exact-nonnegative-integer?]
+                              [frozen-columns 0 paint accessibility #:contract exact-nonnegative-integer?]
                               [headings? #t measure paint accessibility #:contract boolean?]
                               [row-height #f measure paint accessibility #:contract (or/c #f (>/c 0) 'content (procedure-arity-includes/c 1))]
                               [on-row-resize #f #:contract (or/c #f (takes/c (-> index/c (>/c 0) any)))]
