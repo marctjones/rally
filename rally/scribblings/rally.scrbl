@@ -5912,6 +5912,7 @@ flow was made with.}
 the text, in its order: the range it stands for, empty for virtual content, and its place from the row's top and the
 text's left edge. @racket[draw-flow-row!] draws the strings and the images.}
 @deftogether[(@defproc[(flow-caret-x [flow text-flow?] [row flow-row?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]) real?]
+              @defproc[(flow-x-at [flow text-flow?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]) real?]
               @defproc[(flow-hit [flow text-flow?] [row flow-row?] [x real?]) (values exact-nonnegative-integer? affinity/c)]
               @defproc[(flow-spans [flow text-flow?] [row flow-row?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])
                        (listof (cons/c real? (>=/c 0)))])]{Where the caret goes in a row, the position nearest an x, and

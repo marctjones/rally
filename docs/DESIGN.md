@@ -1442,9 +1442,16 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 | `flow-heights.rkt` | that index for a flow, and what of it holds for the next flow |
 | `placed-text.rkt` | rows of a flow at places on a surface, and the questions about points there (#468) |
 | `page-layout.rkt` | a page's paper and margins, and where the pages of a flow start (#436) |
-| `text-view-state.rkt` | one view's state (scroll, selection, preedit), the commands as pure functions, and the keymap value |
+| `text-editing.rkt` | the editing core (#469): one view's state (selection, preedit), the commands as pure functions, the keymap value and what is composed. The text view, the text field and a grid's cell editor all edit by it |
+| `text-geometry.rkt` | what the core asks of a text that is laid out: a struct property, which a `text-flow` has, and `line-geometry` for one line |
+| `text-view-state.rkt` | the same for the text view, with where it is scrolled to, and completions |
+| `line-editing.rkt` | the same for one line: a field's state and its commands, over the core |
 | `elements/text-view.rkt`, `elements/text/` | the element, a module for each part: it paints placed rows, applies what a command returns, and tells the application |
 
+- **One editing core** (#469). A command is a function of a document, a view's state and a geometry. The geometry answers what turns on the
+  layout: one step as drawn or in reading order, the place some rows away at an x, the ends of a row, what is hidden, a table's cells. A `text-flow`
+  answers for a wrapped text; one line answers with itself, so `Up` there goes nowhere. So a field and a cell have the undo, words, bidirectional
+  caret and composition of the text view, and a password's dots are a line whose places are the letters behind them. What a word is, `base/text-words.rkt` says for all.
 - **Rows.** A line is laid out in pieces of about 1,000 characters, each starting where a row starts, so typing in a
   long paragraph lays out one piece again. A line over 10,000 characters is cut there as if it ended, so nothing walks a
   line of megabytes. Layouts are kept by content from one state to the next.

@@ -5,7 +5,15 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-Nothing yet.
+No public name changed. [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
+
+- **One editing core** (#469): a text field, a text view and the cell being edited in a grid take their keys, commands, undo and composed text from the same code, so they do the same. What was different and no longer is:
+  - A word is the same everywhere: letters, digits, marks, `_` and the apostrophe. In a field `don't` and `snake_case` were several words for the keys that go or delete by a word.
+  - Taking out a word is a step of its own to undo in a field and in a grid's cell, as it was in a text view.
+  - In a cell with text in both directions the caret stands on the side where the last letter was typed.
+  - On a Mac, Control-B and Control-F in a field go left and right as drawn, as the arrows do.
+- An arrow in a password no longer stops inside an emoji made of several characters (#469).
+- In a text view with text in both directions an arrow leaves a selection at the end that is drawn on that side (#469).
 
 ## 0.21, beta (25 December 2026)
 
