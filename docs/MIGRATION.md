@@ -1,3 +1,11 @@
+# From 0.25 to 0.26
+
+No public name changed. Three things to look at:
+
+- A canvas's `#:on-pointer` takes `'context-menu` only when it answers `#t` (#486). One that opens a menu of its own answers that, or the `#:context-menu` of what it is in opens too.
+- In a script, `text` of a value that a command gave says no more than its struct's name (#525). A command whose values scripts should read gives texts, numbers or lists, or a struct with `prop:custom-write`.
+- A test on the headless host that lets `open-file`, `open-url`, `reveal!` or `trash!` run needs a backend in `current-files-backend`, set in the thread that calls them (#487).
+
 # From 0.21 to 0.25
 
 There are no versions 0.22 to 0.24. No public name went or got another meaning. Things to look at in lists, paragraphs, tables and text fields:

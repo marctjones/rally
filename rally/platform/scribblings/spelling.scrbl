@@ -16,7 +16,8 @@ taught it in other applications count here too.
               "Enchant 2 over Hunspell dictionaries"))]
 
 Languages are BCP 47 tags with a hyphen, such as @racket["en-US"]; @racket[#f] means the user's
-own. Positions are string positions in the text checked, whatever units the system counts in.
+own. On macOS @racket[#f] finds out the language of each text, and takes the user's own where it cannot tell, as for a word or two.
+Positions are string positions in the text checked, whatever units the system counts in.
 
 @deftogether[(@defproc[(misspelling [start exact-nonnegative-integer?] [end exact-nonnegative-integer?]
                                     [suggestions (listof string?)] [#:kind kind (or/c 'misspelled 'repeated) 'misspelled])

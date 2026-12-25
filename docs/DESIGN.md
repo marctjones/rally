@@ -2032,16 +2032,16 @@ Change first what is expensive to change later.
 | 0.23, released in 0.25 | Smaller parts that programs now build themselves, on the structure they need (#466): a general picker, of which the command palette is one use (#416), a whole window read as one ordered text (#446), pictures from outside decoded in a process of their own, in 0.19's sandbox (#445), copying the selected rows of a list or grid (#409), what a described grid and editor leave out (#434) | Little |
 | 0.24, released in 0.25 | Structure only, what pages did not need: one editing core for the field and the view (#469), one row viewport under list and grid (#470), a table index kept through changes (#439) | Nothing meant |
 | 0.25 | What the layout of 0.20 allows: numbered lists and tables read from the right (#435), a paragraph's own line spacing, borders and tab stops (#477), frozen columns in a grid (#478) | Additions |
-| 0.26 | The look and accessibility on each system, on sizes from the theme, host capabilities and one role table (#471): the Mac's focus ring and control sizes (#437), the rest of the design review (#438), and what screen readers are not told: selection (#299), sorting (#287), tables (#108), closing tabs (#158) | Some controls look different |
-| 0.27 | Known faults: a refused paste that the scripting prompt's history runs without a question (#525), a canvas with `#:on-pointer` that never opens its context menu (#486), spelling on macOS checked without a language (#528), a context menu over a part marked `door-read-only` (#526), a scroll area smaller than its scroll bar (#499), the headless host's file services without a stand-in (#487), limits on connections to a program's door | Nothing |
+| 0.26 | Known faults: a refused paste that the scripting prompt's history runs without a question (#525), a canvas with `#:on-pointer` that never opens its context menu (#486), spelling on macOS checked without a language (#528), a context menu over a part marked `door-read-only` (#526), a scroll area smaller than its scroll bar (#499), the headless host's file services without a stand-in (#487), limits on connections to a program's door | Little |
+| 0.27 | The look and accessibility on each system, on sizes from the theme, host capabilities and one role table (#471): the Mac's focus ring and control sizes (#437), the rest of the design review (#438), and what screen readers are not told: selection (#299), sorting (#287), tables (#108), closing tabs (#158) | Some controls look different |
 | 0.28 | Grid cells: text that does not wrap runs over empty neighbours (#485), a cell's style has borders (#484) | Additions |
 | 0.29 | Speed and memory: reading a property first (#483); the rest after 0.25 has been measured | Nothing |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
 change and is small, tests come before moves of code, and moves before the features that need them. On 2026-12-25 he put four
-fixes, the sandbox and pages ahead of the prompt and Claude's tools, which gives 0.18 to 0.26, and chose what follows:
-known faults (0.27), grid cells (0.28), speed and memory (0.29). Their numbers only go on with the count. The
+fixes, the sandbox and pages ahead of the prompt and Claude's tools, which gives 0.18 to 0.25, and chose what follows:
+known faults (0.26), the look and accessibility (0.27), grid cells (0.28), speed and memory (0.29). Their numbers only go on with the count. The
 [roadmap](../ROADMAP.md) has the order of work. Each is a milestone of that name.
 Rally is a beta in active development, and breaking changes are allowed. No 1.0 is planned: Marc says when. What is in no
 release is in the milestone "Rally: later" or in none, without an order: the rest of accessibility, freezing the public names (#388), the package
@@ -2178,7 +2178,8 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
 - **The same person, the same machine.** The door listens on `127.0.0.1` only, and the first line must carry a token of
   256 random bits, kept in a file that is its owner's alone from the moment it exists. This is one way for macOS,
   Linux and Windows; a Unix socket would not exist on Windows and is not in Racket's base. The format is lines of JSON
-  and not HTTP, so a page in a browser cannot speak it.
+  and not HTTP, so a page in a browser cannot speak it. The places for clients are given once the token is shown; what has not shown it is limited apart, in number, time and
+  the length of its line.
 - **Passwords.** For a node with the state `protected` the door sends no value, text, selection or length, and leaves
   it out of the text of what is above it. The door enforces this itself and does not rely on the field's dots, which
   say how many characters there are. Such a field can be set. What a node presents is never sent.
@@ -2191,6 +2192,7 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
 - **The person is asked** (#441). With `#:ask` the program decides about each client by the name that it gives, for as long as the door is open. The name proves nothing, since any program of the
   person's can read the token and say any name; the question is there so that nothing comes in unnoticed. What a client may do is the visitor's, so one reads while another acts. After three refusals nobody
   is asked again. `door-read-only` marks what a client may read and not use, in the element's semantics, so the tree offers no action there; an action looks at the elements themselves.
+  An overlay counts as in what it was opened for, and an editing command that a client runs from elsewhere is held back at `root-perform!` (#526).
 - **Tools for a model** (#441). `rally/door-mcp` is a server of the Model Context Protocol over standard input and output (`base/mcp.rkt`, written here since Racket has none, in both ways of beginning that
   hosts use; `base/door-tools.rkt` has the tools). It is a client like any other and loads nothing that draws. For a program that is being written it starts `rally/live` with a door in a
   folder of its own, off the screen unless the person wants to see it (Marc, 2026-12-25), and the door has two operations more, `inspect` and `picture` (`windows/door-development.rkt`), which `raco rally-bundle` never packs.
@@ -2214,7 +2216,7 @@ Two prompts, for two people, which share nothing but the console's look.
 
 - **Why its own language.** Racket's `eval` in a packaged application needs the expander, the compiler and the modules' declarations, and a namespace is no wall: whatever is reachable from a value or a macro is reachable. Racket's sandbox
   holds an evaluator back by a security guard, and the application's windows run in the same process outside of it. An interpreter has what its table has. It adds 0.6 MB to an application, and no compiler.
-- **The commands are the security of it.** A script reaches the application by the listed commands alone, which run on the interface thread. What a command gives that is no plain data is opaque.
+- **The commands are the security of it.** A script reaches the application by the listed commands alone, which run on the interface thread. What a command gives that is no plain data is opaque, its text too (#525).
 - **What a script may cost.** It runs on a thread under a custodian with a limit for memory, and what one step makes is bounded, so that it can be stopped between steps. While it runs, its thread alone holds the names that scripts have defined:
   Racket counts memory for the custodian that alone reaches it, and does not count for a thread what a parameter holds.
 - **The person turns it on**, by an alert that says what it means, since "paste this here" is a known way to misuse people. A paste of several lines is asked about. A door's client can type nothing there.

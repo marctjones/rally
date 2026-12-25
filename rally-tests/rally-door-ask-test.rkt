@@ -3,13 +3,14 @@
 ;; and what a client may only read (door-read-only). The host turns on this thread.
 (void (putenv "RALLY_HOST" "headless"))
 (require "temp.rkt" rackunit racket/file racket/list racket/string
-         "../rally/main.rkt" "../rally/door.rkt" "../rally/door-client.rkt" (only-in "../rally/private/windows/window.rkt" run-host-step!))
+         "../rally/main.rkt" "../rally/test.rkt" "../rally/door.rkt" "../rally/door-client.rkt" (only-in "../rally/private/windows/window.rkt" run-host-step!))
 
 (define dir (make-temporary-file "rally-doors-~a" 'directory))
 (define presses 0)
-(define (press!) (set! presses (add1 presses)))
-(define window (open-window (column (button "Go" #:action press!)
-                                    (door-read-only (column (button "Inside" #:action press!) (text-field "typed" #:name "Line"))))
+(define (pressed!) (set! presses (add1 presses)))
+(define window (open-window (column (button "Go" #:action pressed!)
+                                    (door-read-only (column (button "Inside" #:action pressed!) (text-field "typed" #:name "Line")))
+                                    (text-field "free" #:name "Open") (button "Paste" #:action (findf (lambda (a) (and (action? a) (eq? (action-id a) 'paste))) (edit-menu))))
                             #:title "Asks" #:width 300 #:height 200))
 (for ([_ 5]) (run-host-step!))
 
@@ -98,5 +99,33 @@
   (check-equal? (refused? (lambda () (outside (door-act! c 1 (door-find c 1 #:name "Line") 'set-value "x")))) "not-allowed")
   (check-equal? presses before)
   (check-not-false (member "press" (hash-ref (outside (door-find c 1 #:name "Go")) 'actions)))
+  (door-disconnect! c)
+  (door-close! d))
+
+(test-case "a menu over what is marked is read only too, and so is a command that would edit there (#526)"
+  (define d (open-door (list window) #:name "Menus" #:directory dir))
+  (define c (outside (door-connect "Menus" #:directory dir)))
+  (define line (find window #:name "Line"))
+  (define (settle) (for ([_ 5]) (run-host-step!)))
+  (define (line-text) (outside (door-text c 1 (door-find c 1 #:name "Line"))))
+  (set-clipboard-text! "pasted")
+  (click! line #:button 'right) (settle)
+  (define item (outside (door-find c 1 #:name "Paste" #:role 'menu-item)))
+  (check-equal? (hash-ref item 'actions) '())
+  (check-equal? (refused? (lambda () (outside (door-act! c 1 item 'press)))) "not-allowed")
+  (press! window 'escape) (settle)
+  ;; the focus is in the marked field: a button of the window's own that pastes there
+  (check-equal? (refused? (lambda () (outside (door-act! c 1 (door-find c 1 #:name "Paste") 'press)))) "not-allowed")
+  (settle)
+  (check-equal? (line-text) "typed")
+  ;; the person still can, and a client can where nothing is marked
+  (press! window '(meta #\v)) (settle)
+  (check-regexp-match #rx"pasted" (line-text))
+  (click! (find window #:name "Open")) (settle)
+  (outside (door-act! c 1 (door-find c 1 #:name "Paste") 'press)) (settle)
+  (check-regexp-match #rx"pasted" (outside (door-text c 1 (door-find c 1 #:name "Open"))))
+  (click! (find window #:name "Open") #:button 'right) (settle)
+  (check-not-false (member "press" (hash-ref (outside (door-find c 1 #:name "Paste" #:role 'menu-item)) 'actions)))
+  (press! window 'escape) (settle)
   (door-disconnect! c)
   (door-close! d))

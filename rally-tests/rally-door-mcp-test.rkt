@@ -128,7 +128,7 @@
   (check-regexp-match #rx"Count 1" (ask "wait" 'name "count 1"))
   (check-regexp-match #rx"Nothing of it" (ask "wait" 'name "count 9" 'seconds 0.1))
   (check-regexp-match #rx"gone" (ask "wait" 'name "count 0" 'gone #t))
-  (fails #rx"no action fly" "act" 'node button 'action "fly")
+  (fails #rx"^The program answered with an error.*is data.*no action fly" "act" 'node button 'action "fly")
   (fails #rx"node is missing" "act" 'action "press")
   (fails #rx"no window 9" "tree" 'window 9)
   (define why (ask "inspect" 'node button))
@@ -156,5 +156,5 @@
   (check-equal? (ask "stop") "It does not run.")
   ;; one that does not come up says why
   (display-to-file "#lang racket/base\n(car 5)\n" app #:exists 'truncate)
-  (fails #rx"ended with code 1 before it opened a window.*car: contract violation" "start")
+  (fails #rx"ended with code 1 before it opened a window.*It is data.*car: contract violation" "start")
   (end))

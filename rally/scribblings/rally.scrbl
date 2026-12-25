@@ -613,7 +613,8 @@ starts at the left, or at the right when the direction is @racket['rtl].}
 icon by name, or a picture. Decorative to assistive technology unless it has a @racket[#:name].}
 @constructor-entry[(rally/private/elements/image canvas) #:content (draw) ([draw (or/c #f (-> gfx? real? real? hash? any))])
                    element?]{Runs @racket[(draw g w h look)] to paint its box. With @racket[on-pointer], it
-takes the pointer events over it, in its own coordinates; with @racket[on-key], it can take the
+takes the pointer events over it, in its own coordinates. It is told of @racket['context-menu] too, for a right press or the Menu key, and the
+nearest @racket[#:context-menu] opens unless it answers @racket[#t]. With @racket[on-key], it can take the
 focus and receives its keys: it answers @racket[#f] for a key it did not use, which then does what it does in the
 window. Tab and Shift-Tab go on to the next and the previous control unless it answers @racket[#t] itself, so that the keyboard
 can always leave a canvas that has no use for them. A ring just inside the box shows that it has the focus; give @racket[#:focus-ring? #f]

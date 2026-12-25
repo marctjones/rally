@@ -57,35 +57,69 @@
 
 (define (check text lang)
   (for/list ([m (in-list (check-words text (lambda (words) (check-text words lang))))]) (apply misspelling m)))
+;; text: the words alone. With no language named the checker finds out which one each part of the text is in, and where it cannot tell,
+;; as for a word or two, the user's current one is taken. checkSpellingOfString: with nil would take every installed language at once, and
+;; let "teh" pass because one of them has it (#528).
 (define (check-text text lang)
   (with-pool
    (lambda ()
-     (define sc (checker))
-     (define language (mac-language lang))
-     ;; nil asks for the user's current language
-     (define ns-language (and language (cast language _NSString _id)))
      (define index (utf16-index text))
-     (define units (sub1 (vector-length index)))
-     (let loop ([start 0] [acc '()])
-       (define r (if (>= start units)
-                     (make-NSRange NSNotFound 0)
-                     (tell #:type _NSRange sc checkSpellingOfString: #:type _NSString text
-                           startingAt: #:type _long start
-                           language: #:type _id ns-language
-                           wrap: #:type _BOOL #f
-                           inSpellDocumentWithTag: #:type _long 0
-                           wordCount: #:type _pointer #f)))
-       (define loc (NSRange-location r))
-       (define len (NSRange-length r))
-       (cond
-         [(or (>= loc NSNotFound) (zero? len) (> (+ loc len) units)) (void/reference-sink language) (reverse acc)]
-         [else
-          (define guesses
-            (let ([a (tell sc guessesForWordRange: #:type _NSRange r
-                           inString: #:type _NSString text
-                           language: #:type _id ns-language
-                           inSpellDocumentWithTag: #:type _long 0)])
-              (if a (strings-of a) '())))
-          (void/reference-sink language)          ; keeps ns-language's string alive
-          (loop (+ loc len)
-                (cons (list (vector-ref index loc) (vector-ref index (+ loc len)) guesses) acc))])))))
+     (define found
+       (cond [lang (misspelled text index (mac-language lang))]
+             [(by-its-own-language text index)]
+             [else (misspelled text index (tell #:type _NSString (checker) language))]))
+     (for/list ([f (in-list found)])
+       (define r (car f))
+       (list (vector-ref index (NSRange-location r)) (vector-ref index (+ (NSRange-location r) (NSRange-length r))) (cdr f))))))
+(define (units-of index) (sub1 (vector-length index)))
+
+;; -> a list of (cons range suggestions)
+(define (misspelled text index language)
+  (define ns-language (cast language _NSString _id))
+  (define units (units-of index))
+  (let loop ([start 0])
+    (define r (if (>= start units)
+                  (make-NSRange NSNotFound 0)
+                  (tell #:type _NSRange (checker) checkSpellingOfString: #:type _NSString text
+                        startingAt: #:type _long start
+                        language: #:type _id ns-language
+                        wrap: #:type _BOOL #f
+                        inSpellDocumentWithTag: #:type _long 0
+                        wordCount: #:type _pointer #f)))
+    (define end (+ (NSRange-location r) (NSRange-length r)))
+    (cond
+      [(or (>= (NSRange-location r) NSNotFound) (zero? (NSRange-length r)) (> end units)) (void/reference-sink language) '()]
+      [else (define found (cons r (guesses text r ns-language)))
+            (void/reference-sink language)          ; keeps ns-language's string alive
+            (cons found (loop end))])))
+
+(define orthography-type 1) (define spelling-type 2)      ; NSTextCheckingType
+;; The same, or #f when the checker cannot tell the language
+(define (by-its-own-language text index)
+  (define units (units-of index))
+  (define results
+    (let ([a (tell (checker) checkString: #:type _NSString text
+                   range: #:type _NSRange (make-NSRange 0 units)
+                   types: #:type _uint64 (bitwise-ior orthography-type spelling-type)
+                   options: #:type _id #f
+                   inSpellDocumentWithTag: #:type _long 0
+                   orthography: #:type _pointer #f
+                   wordCount: #:type _pointer #f)])
+      (for/list ([i (in-range (tell #:type _ulong a count))]) (tell a objectAtIndex: #:type _ulong i))))
+  (define (of-type type) (filter (lambda (r) (= (tell #:type _uint64 r resultType) type)) results))
+  (define orthography
+    (for/first ([r (in-list (of-type orthography-type))]
+                #:unless (member (tell #:type _NSString (tell r orthography) dominantLanguage) '(#f "und")))
+      (tell r orthography)))
+  (and orthography
+       (for*/list ([result (in-list (of-type spelling-type))]
+                   [r (in-value (tell #:type _NSRange result range))]
+                   #:when (<= (+ (NSRange-location r) (NSRange-length r)) units))
+         (cons r (guesses text r (tell (checker) languageForWordRange: #:type _NSRange r inString: #:type _NSString text orthography: orthography))))))
+
+(define (guesses text r ns-language)
+  (define a (tell (checker) guessesForWordRange: #:type _NSRange r
+                  inString: #:type _NSString text
+                  language: #:type _id ns-language
+                  inSpellDocumentWithTag: #:type _long 0))
+  (if a (strings-of a) '()))

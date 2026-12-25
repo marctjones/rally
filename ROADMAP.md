@@ -1,7 +1,7 @@
 # Roadmap
 
-What comes after 0.25; 0.26 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
-fixes, the sandbox, then pages; and after 0.26, known faults, grid cells, then speed and memory. It rests on a review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
+What comes after 0.26; 0.27 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
+fixes, the sandbox, then pages; then known faults, the look and accessibility, grid cells, and speed and memory. It rests on a review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -19,8 +19,7 @@ The numbers only go on with the count. Releases that are ready at the same time 
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.26](https://github.com/marctjones/rally/milestone/39) | The look and accessibility on each system | Some controls look different |
-| [0.27](https://github.com/marctjones/rally/milestone/49) | Known faults | Nothing |
+| [0.27](https://github.com/marctjones/rally/milestone/39) | The look and accessibility on each system | Some controls look different |
 | [0.28](https://github.com/marctjones/rally/milestone/50) | Grid cells: long text over empty neighbours, borders | Additions |
 | [0.29](https://github.com/marctjones/rally/milestone/51) | Speed and memory | Nothing |
 
@@ -118,16 +117,9 @@ Structure only: the part of the text and list rework that pages did not need.
 - For one paragraph: line spacing, borders and tab stops, and indents that follow the zoom (#477).
 - Frozen columns in a grid (#478).
 
-## 0.26: the look and accessibility on each system
+## 0.26: known faults (released)
 
-1. **The structure under it** (#471): sizes from the theme, what a host can do, one role table.
-2. The Mac's focus ring and control sizes (#437), and what is left of the design review of 0.10 (#438).
-3. What screen readers are not told: that several rows can be chosen (#299), a column's sort direction (#287), a table's
-   attributes on macOS (#108), closing a tab (#158).
-
-## 0.27: known faults
-
-Nothing a program has to change, and nothing visibly new.
+Little that a program has to change, and nothing visibly new.
 
 - A pasted script that the person refused no longer runs without a question when the history brings it back, with two
   smaller gaps of the scripting prompt (#525).
@@ -138,6 +130,13 @@ Nothing a program has to change, and nothing visibly new.
 - On the headless host, opening a file or a link, revealing and moving to the trash raise when no stand-in is set,
   and never reach the real system (#487).
 - Limits on connections to a program's door.
+
+## 0.27: the look and accessibility on each system
+
+1. **The structure under it** (#471): sizes from the theme, what a host can do, one role table.
+2. The Mac's focus ring and control sizes (#437), and what is left of the design review of 0.10 (#438).
+3. What screen readers are not told: that several rows can be chosen (#299), a column's sort direction (#287), a table's
+   attributes on macOS (#108), closing a tab (#158).
 
 ## 0.28: grid cells
 

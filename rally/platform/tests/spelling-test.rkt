@@ -29,6 +29,25 @@
   (check-equal? (found "日本語 the ไทย") '())
   (check-equal? (found "don’t can't") '()))
 
+(test-case "without a language a word of another one does not pass (#528)"
+  (define (found text) (for/list ([m (in-list (check-spelling text))]) (substring text (misspelling-start m) (misspelling-end m))))
+  ;; more than once: macOS has every dictionary at hand only after the first
+  (for ([_ 3])
+    (check-equal? (found "teh tea") '("teh"))
+    (check-equal? (found "it is servd now") '("servd"))
+    (check-equal? (found "gardn servd wrng") '("gardn" "servd" "wrng"))
+    (check-equal? (found "The gardn opens at nine, and the tea is servd until four.") '("gardn" "servd"))
+    (check-equal? (found "The quick brown fox jumps over the lazy dog.") '()))
+  (check-not-false (member "the" (misspelling-suggestions (first (check-spelling "I saw teh cat")))))
+  (check-equal? (spans (filter (lambda (m) (eq? (misspelling-kind m) 'misspelled)) (check-spelling (string-append (string (integer->char #x1F600)) " I saw teh cat")))) '((8 . 11))))
+
+(when (eq? (system-type 'os) 'macosx)
+  (test-case "macOS finds out the language of a text by itself, sentence by sentence"
+    (define (found text) (for/list ([m (in-list (check-spelling text))]) (substring text (misspelling-start m) (misspelling-end m))))
+    (for ([_ 2])
+      (check-equal? (found "Das ist ein schöner Tag und wir gehn in den Garten.") '("gehn"))
+      (check-equal? (found "The cat sat on the mat. Das Wetter ist heute sehr schön und wir gehn hinaus. The dog servd tea.") '("gehn" "servd")))))
+
 (test-case "a repeated word is told on every system, as a kind of its own (#98)"
   (define found (check-spelling "I saw the the cat" #:language "en-US"))
   (check-equal? (spans found) '((10 . 13)))

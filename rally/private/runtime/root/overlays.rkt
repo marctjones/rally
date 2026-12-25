@@ -63,7 +63,7 @@
                             #:on-dismiss [on-dismiss void] #:focus [focus #f] #:from [from #f]
                             #:pass-through [pass-through #f])
   (check-free! 'root-open-overlay! el)
-  (when from (take-context! el from))
+  (when from (take-context! el from) (hash-set! (element-data el) 'opened-for from))
   (set-element-host! el (root-host r))
   (set-root-overlays! r (cons (overlay el anchor placement kind on-dismiss (root-focus r) from pass-through (current-owner))
                               (root-overlays r)))
@@ -82,6 +82,7 @@
     (mark-opener! r (overlay-from o))
     (note-damage! r el)
     (hash-remove! (element-data el) 'effect)      ; opened again, it arrives again
+    (hash-remove! (element-data el) 'opened-for)
     ;; a press inside the popup ends with it; one elsewhere (a thumb held while a tooltip goes) goes on
     (release-captures! r (lambda (cap) (within? cap el)))
     (set-hover! r #f)
