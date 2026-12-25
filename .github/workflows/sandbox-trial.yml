@@ -1,0 +1,28 @@
+# Temporary, for one question about 0.19 (#414): what a held worker can start on Windows. Starts only from a tag, try-sandbox-N.
+name: sandbox-trial
+on:
+  push:
+    tags: ['try-sandbox-*']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          variant: CS
+          distribution: full
+      - run: cargo build --release --manifest-path native/rally-sandbox/Cargo.toml
+      - run: raco link --user --name rally rally
+      - run: raco make sandbox-probe.rkt rally/platform/tests/sandbox-test.rkt
+      - run: racket sandbox-probe.rkt
+      - if: ${{ !cancelled() }}
+        run: raco test rally/platform/tests/sandbox-test.rkt
