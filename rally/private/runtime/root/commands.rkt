@@ -1,14 +1,15 @@
 #lang racket/base
 ;; What a menu, a shortcut or a right press does at an element: editing commands, and context menus.
-(require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "../menu-service.rkt" "state.rkt" "route.rkt" "overlays.rkt")
+(require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" (only-in "../../mechanisms/accessibility.rkt" held-from-door?) "../menu-service.rkt" "state.rkt" "route.rkt" "overlays.rkt")
 (provide root-perform! root-edits root-menus* context-menu!)
 
 ;; Runs what a menu item holds. An action that is a standard editing command goes first to the element with the
 ;; focus and up from it, or to from and up (what a context menu opened at); the action itself runs when none takes it.
+;; For a door's client nothing is edited where it may only read, whatever menu or button the command came from.
 (define (root-perform! r f #:from [from #f])
   (define edit (and (action? f) (action-edit f)))
   (define el (or (still-in r from) (root-focused r)))
-  (unless (and edit el (route! r el (make-edit-event edit)))
+  (unless (and edit el (or (held-from-door? el) (route! r el (make-edit-event edit))))
     (perform f)))
 
 ;; The editing commands that elements take now, as root-perform! offers them, each with whether there is anything

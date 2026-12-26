@@ -3,8 +3,7 @@
 ;; back, and suggestions close when it goes elsewhere.
 (require "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "state.rkt" "damage.rkt" "route.rkt" "contacts.rkt"
          "popups.rkt"
-         (only-in "../../tree/owner.rkt" current-owner)
-         (only-in "../../mechanisms/accessibility.rkt" within-door-read-only? set-element-door-read-only!))
+         (only-in "../../tree/owner.rkt" current-owner))
 (provide root-focused root-focus! note-input! root-open-overlay! root-close-overlay! dismiss! root-dismiss-overlay! dismiss-suggestions!
   root-dismiss-overlays! hide-tooltip!)
 
@@ -64,10 +63,8 @@
                             #:on-dismiss [on-dismiss void] #:focus [focus #f] #:from [from #f]
                             #:pass-through [pass-through #f])
   (check-free! 'root-open-overlay! el)
-  (when from (take-context! el from))
-  ;; an overlay is a tree of its own, so a context menu over a part marked door-read-only takes that mark (rally #526)
-  (cond [(and from (within-door-read-only? from)) (set-element-door-read-only! el)]
-        [else (hash-remove! (element-data el) 'door-read-only)])
+  ;; an overlay is a tree of its own; what may be done in it by a door's client goes by the element it was opened for (rally #526)
+  (when from (take-context! el from) (hash-set! (element-data el) 'opened-for from))
   (set-element-host! el (root-host r))
   (set-root-overlays! r (cons (overlay el anchor placement kind on-dismiss (root-focus r) from pass-through (current-owner))
                               (root-overlays r)))
@@ -86,6 +83,7 @@
     (mark-opener! r (overlay-from o))
     (note-damage! r el)
     (hash-remove! (element-data el) 'effect)      ; opened again, it arrives again
+    (hash-remove! (element-data el) 'opened-for)
     ;; a press inside the popup ends with it; one elsewhere (a thumb held while a tooltip goes) goes on
     (release-captures! r (lambda (cap) (within? cap el)))
     (set-hover! r #f)

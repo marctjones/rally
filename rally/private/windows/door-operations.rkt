@@ -27,11 +27,8 @@
          (only-in "../base/geom.rkt" rect-x rect-y rect-w rect-h)
          (only-in "../tree/semantics.rkt" read-text text-content-anchor text-content-caret text-content-length)
          "../mechanisms/accessibility.rkt" "../runtime/kept-tree.rkt" (only-in "../tree/element.rkt" element?)
-         (only-in "../runtime/root.rkt" root? root-element root-overlays root-focus! root-focused root-needs-frame?)
-         (only-in "../runtime/root/state.rkt" root-element-overlay overlay-return-focus overlay-from)
+         (only-in "../runtime/root.rkt" root? root-element root-overlays root-focus! root-needs-frame?)
          (only-in "../runtime/element-services.rkt" root-add-frame-hook! root-remove-frame-hook!)
-         (only-in "../tree/action.rkt" action? action-edit)
-         (only-in "../controls/menu.rkt" menu? menu-entries menu-separator menu-item? menu-item-action)
          (only-in "window.rkt" window? window-closed? window-root window-run-frame! window-active? window-width
                   window-height root-window-title call-now call-soon))
 (define table/c (hash/c string? (lambda (v) (operation? v)) #:immutable #t #:flat? #t))
@@ -103,7 +100,7 @@
   (define k (tree-of v w))
   (define top (if (hash-has-key? m 'node) (node-of k m) (kept-top k)))
   (define said (hasheq 'version door-version 'window (window-id s w) 'focus (or (kept-focus k) (json-null))))
-  (define act? (visitor-act? v))
+  (define act? (and (visitor-act? v) (not (and (hash-has-key? m 'node) (read-only? w (accessibility-node-id top))))))
   ;; nodes do not change, so the rest needs no turn
   (lambda () (hash-set said 'root (node->json top act?))))
 
@@ -121,9 +118,9 @@
   (define w (window-of (visitor-served v) m))
   (define n (node-of (tree-of v w) m))
   (define wanted (field m 'action string? "the name of an action"))
+  (define (only-read) (refuse "not-allowed" "the program lets a client read this, and do nothing in it"))
   (define el (or (element-of w (accessibility-node-id n)) (refuse "no-such-node" "the node is no longer there")))
-  (when (or (within-door-read-only? el) (edit-on-read-only? w n el))
-    (refuse "not-allowed" "the program lets a client read this, and do nothing in it"))
+  (when (within-door-read-only? el) (only-read))
   (define actions (accessibility-node-actions n))
   ;; found among the node's own, so a client's words never become symbols
   (define action (for/first ([name (in-hash-keys actions)] #:when (string=? (symbol->string name) wanted)) name))
@@ -132,7 +129,7 @@
             (string-join (map symbol->string (accessibility-node-action-names n)) ", ")))
   (define run (hash-ref actions action))
   (define arg (argument (hash-ref m 'arg (json-null))))
-  (if run (run arg) (focus-node! w n))
+  (when (call-for-door (lambda () (if run (run arg) (focus-node! w n)))) (only-read))
   (hasheq))
 
 ;; {"on":false} ends it. An event says that the window changed and not how: a client that wants to know reads the tree.
@@ -222,35 +219,9 @@
 ;; The mark is in the element's semantics (accessibility.rkt's extras), so that the tree says it without a look at the element; an action
 ;; looks at the elements themselves, as they are when it is asked for.
 (define (read-only-to-doors! el) (set-element-door-read-only! el) (void))
-;; A menu's row is a virtual node: its element is the menu. An editing command of the window's Edit menu acts on the
-;; focus, or on the element a menu returns the focus to, so a part marked door-read-only stays unread for writing
-;; when that menu is open over it (rally #526).
-(define (edit-on-read-only? w n el)
-  (and (menu? el)
-       (memq (accessibility-node-role n) '(menu-item menu-item-checkbox))
-       (let ([e (menu-entry-at el n)])
-         (and (menu-item? e)
-              (let ([a (menu-item-action e)])
-                (and (action? a) (action-edit a)
-                     (let ([to (menu-edit-target w el)])
-                       (and to (within-door-read-only? to)))))))))
-(define (menu-entry-at el n)
-  (define pos (cond [(assq 'position (accessibility-node-extras n)) => cdr] [else #f]))
-  (and pos
-       (let loop ([es (menu-entries el)] [k 1])
-         (cond [(null? es) #f]
-               [(eq? (car es) menu-separator) (loop (cdr es) k)]
-               [(= k pos) (car es)]
-               [else (loop (cdr es) (add1 k))]))))
-(define (menu-edit-target w el)
-  (define r (window-root w))
-  (let up ([el el])
-    (define o (root-element-overlay r el))
-    (cond
-      [(not o) (root-focused r)]
-      [(overlay-return-focus o)
-       => (lambda (f) (if (root-element-overlay r f) (up f) f))]
-      [else (overlay-from o)])))
+(define (read-only? w id)
+  (define el (element-of w id))
+  (or (not el) (within-door-read-only? el)))      ; one that is not found could be anything
 
 ;; ---- watching -------------------------------------------------------------------------------------
 
@@ -299,7 +270,9 @@
   (define all (accessibility-node-extras n))
   (if (protected? n) (filter (lambda (p) (eq? (car p) 'description)) all) all))
 
-(define (node->json n act?)
+(define (node->json n may?)
+  ;; what is in it too, such as a list's rows, which are no elements of their own
+  (define act? (and may? (not (assq 'door-read-only (accessibility-node-extras n)))))
   (define b (accessibility-node-bounds n))
   (hasheq 'id (accessibility-node-id n)
           'role (symbol->string (accessibility-node-role n))
@@ -308,7 +281,7 @@
           'value (let ([v (accessibility-node-value n)])
                    (cond [(protected? n) (json-null)] [(string? v) v] [(real? v) (number v)] [else (json-null)]))
           'states (map symbol->string (accessibility-node-states n))
-          'actions (if (and act? (not (assq 'door-read-only (accessibility-node-extras n)))) (map symbol->string (accessibility-node-action-names n)) '())
+          'actions (if act? (map symbol->string (accessibility-node-action-names n)) '())
           'bounds (list (number (rect-x b)) (number (rect-y b)) (number (rect-w b)) (number (rect-h b)))
           'extras (for*/hasheq ([p (in-list (told-extras n))]
                                 [v (in-value (plain (cdr p)))]

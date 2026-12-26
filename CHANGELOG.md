@@ -15,6 +15,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - A canvas can stroke a path, clip to a path, and turn or scale what it draws (#491).
 - A suite measures start allocation and rest memory, each control's time, allocation and held memory, and each gallery page's time and allocation, the same way every time, writes those figures with the date, commit, machine and Racket version, and fails a check only against a saved budget.
 - Drawing a grid with merged cells asks the source once for the rows in view. A later question about a cell in those rows uses that answer (#105).
+- Limits on connections to a program's door (#545).
+- A door's client can run no editing command on a part marked `door-read-only` from a button or a tool bar either, and is offered no action on the rows of a list or menu there. A mark that a program sets on its own overlay stays (#526).
+- In the scripting prompt, a paste that waits while the program enters something is still asked about, tabs and wide spaces count as spaces do, and the spaces that begin a new line do not (#525).
+- On macOS, `check-spelling` without a language finds out the language of each text, and uses the user's first preferred language where it cannot tell (#528).
 - A scroll area places its content when it scrolls, and lays the content out again only when the view or the content changes.
 
 ## 0.28, beta (26 December 2026)
