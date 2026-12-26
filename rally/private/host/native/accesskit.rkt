@@ -145,7 +145,12 @@
                           (cons 'orientation (cond [(not (real? v)) #f] [(memq 'vertical states) "vertical"] [(memq 'horizontal states) "horizontal"] [else #f]))
                           (cons 'toggled (cond [(memq 'checked states) "true"]
                                                [(memq 'checkbox-role states) "false"] [else #f]))
-                          (cons 'selected (and (memq 'selected states) #t))
+                          ;; a row or a tab that can be chosen and is not says so, or no adapter offers to choose it (#299)
+                          (cons 'selected (cond [(memq 'selected states) #t]
+                                                [(and (memq (accessibility-node-role n) '(list-item list-box-option tree-item tab))
+                                                      (memq 'select (accessibility-node-actions n)))
+                                                 'false]
+                                                [else #f]))
                           (cons 'expanded (cond [(memq 'expanded states) #t] [(memq 'collapsed states) 'false] [else #f]))
                           (cons 'invalid (and (memq 'invalid states) "true"))
                           (cons 'description (extra 'description))
@@ -177,6 +182,9 @@
     (cond [window? "window"]
           [(and (eq? (accessibility-node-role n) 'text-input) (memq 'multiline states)) "multilineTextInput"]
           [(and (eq? (accessibility-node-role n) 'text-input) (memq 'protected states)) "passwordInput"]
+          ;; a list whose rows can be chosen: AccessKit has a selection for a list box and none for a list, which is for reading (#299)
+          [(and (memq (accessibility-node-role n) '(list list-item)) (memq 'select (accessibility-node-actions n)))
+           (if (eq? (accessibility-node-role n) 'list) "listBox" "listBoxOption")]
           [else (role->accesskit (accessibility-node-role n))]))
   ;; a check box with no 'checked state is unchecked, not "no toggle"
   ;; so is a switch and a radio button; and a button that says so is what AccessKit tells as a toggle button

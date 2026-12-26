@@ -534,7 +534,7 @@
         (check-false (regexp-match? #rx"hunter" tree) "the password is nowhere in the tree")
         (run 300)
         (check-equal? (slider-value volume) 55 "set through AT-SPI")
-        (check-regexp-match #rx"node list 'Files' [^\n]*'multiselectable'" tree "several rows can be chosen (#299)")
+        (check-regexp-match #rx"node list box 'Files' [^\n]*'multiselectable'" tree "several rows can be chosen (#299)")
         (check-equal? (property files 'selected-keys) (set "two" "three") "rows added and one taken away through AT-SPI's selection")
         (check-equal? closed (dock-close-edit 'notes) "a tab closed through its button (#158)")
         (when xdotool?

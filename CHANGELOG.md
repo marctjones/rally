@@ -5,6 +5,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- On Linux and Windows a screen reader can choose a list's rows, and add to them where several can be chosen. 0.28 told that they could be, and AccessKit offered no way (#299).
 - On macOS the keyboard focus ring is 3 points wide and touches the control, as AppKit's does. It is the accent at the strength that shows at 3 to 1 or better on the window, also for a light accent such as yellow. The theme's metrics `'focus-width` and `'focus-gap` say how wide a ring is and how far outside its box it starts (#437).
 - A tree takes `#:columns` and `#:cells`, so a file or outline view can show columns beside each name (#587).
 - A styled text view's menu and `text-view-run!` set underline, strikethrough, code, a link and a heading, as they already did bold and italic (#551).
