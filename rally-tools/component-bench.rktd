@@ -235,7 +235,7 @@
    (elements . 1)
    (new . 307.08)
    (held . 9.71)
-   (alloc . 387.88)
+   (alloc . 1.0)
    (make . 1.05)
    (first . 156.81)
    (change . 0.22)
