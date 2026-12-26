@@ -5,6 +5,12 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.28, beta (25 December 2026)
+
+What was planned as 0.26 to 0.28, which were ready together, so there are no versions 0.26 and 0.27. No public name went; [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
+
 - A grid cell whose style has `#:overflow?` and does not wrap lets long text run over empty neighbours, up to the next cell with content (#485).
 - A grid cell's style can give it borders: `#:border` is a `cell-border` of `cell-line`s, whose width and colour come from the theme when they name none (#484).
 - On macOS a compact control is 28 high, Apple's default, and the focus ring is the accent's (#437).
@@ -26,6 +32,12 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - A new Windows window that names no place is brought into its monitor's work area (#509).
 - A packaged program on the windowless host writes a failed start to the error port and does not wait for a box (#539).
 - A door takes 16 connections. A further client is told `refused` and runs no action (#545).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.28"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.28"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.19.
+
+What was run on the tagged commit is written here after the release round.
 
 ## 0.25, beta (25 December 2026)
 

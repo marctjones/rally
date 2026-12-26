@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-25, the 0.25 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-25, the 0.28 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -2060,8 +2060,8 @@ Change first what is expensive to change later.
 | 0.23, released in 0.25 | Smaller parts that programs now build themselves, on the structure they need (#466): a general picker, of which the command palette is one use (#416), a whole window read as one ordered text (#446), pictures from outside decoded in a process of their own, in 0.19's sandbox (#445), copying the selected rows of a list or grid (#409), what a described grid and editor leave out (#434) | Little |
 | 0.24, released in 0.25 | Structure only, what pages did not need: one editing core for the field and the view (#469), one row viewport under list and grid (#470), a table index kept through changes (#439) | Nothing meant |
 | 0.25 | What the layout of 0.20 allows: numbered lists and tables read from the right (#435), a paragraph's own line spacing, borders and tab stops (#477), frozen columns in a grid (#478) | Additions |
-| 0.26 | Known faults: the scripting prompt (#525), a canvas context menu (#486), Mac spelling (#528), `door-read-only` (#526), a scroll area smaller than its bar (#499), headless file services that raise when no stand-in is set (#487), `bytes->rope` (#538), a Windows window below the screen (#509), a packaged headless start that hangs (#539), and limits on connections to a program's door (#545) | Nothing |
-| 0.27 | The look and accessibility on each system: structure first, remaining theme metrics, host capabilities, one mapping policy and one composition state (#471, #44); then the Mac's focus ring and control sizes (#437), the rest of the design review (#438), and what screen readers are not told: selection (#299), sorting (#287), tables (#108), closing tabs (#158) | Some controls look different |
+| 0.26, released in 0.28 | Known faults: the scripting prompt (#525), a canvas context menu (#486), Mac spelling (#528), `door-read-only` (#526), a scroll area smaller than its bar (#499), headless file services that raise when no stand-in is set (#487), `bytes->rope` (#538), a Windows window below the screen (#509), a packaged headless start that hangs (#539), and limits on connections to a program's door (#545) | Nothing |
+| 0.27, released in 0.28 | The look and accessibility on each system: structure first, remaining theme metrics, host capabilities, one mapping policy and one composition state (#471, #44); then the Mac's focus ring and control sizes (#437), the rest of the design review (#438), and what screen readers are not told: selection (#299), sorting (#287), tables (#108), closing tabs (#158) | Some controls look different |
 | 0.28 | Grid cells: text that does not wrap runs over empty neighbours (#485), and a cell's style can give it borders (#484) | Additions |
 | 0.29 | Speed and memory: reading a property, the largest single cost of a frame, first (#483); what else goes in is chosen after 0.25 has been measured | Nothing |
 
