@@ -1,6 +1,5 @@
 #lang racket/base
 ;; A grid cell's text that runs over the empty cells beside it (rally #485), and what a very long text costs (#512). Read from the display list.
-;; Overflow is a cell style's #:overflow? on current develop, not a grid-source keyword.
 (require rackunit racket/list racket/match racket/string
          "../rally/private/base/geom.rkt" "../rally/private/tree/signal.rkt" "../rally/private/runtime/root.rkt" "../rally/private/runtime/display-list.rkt"
          "../rally/private/mechanisms/grid-source.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/drawing/look.rkt" "../rally/private/drawing/theme.rkt"
@@ -180,6 +179,6 @@
   (check-equal? cut (fit-text (substring huge 0 200) 100 font))
   (define some (substring huge 0 2000))
   (check-equal? (fit-text some (wide some) font) some "one that fits is whole")
-  (check-equal? (wide some) (wide some))
-  (check-true (> (wide some) 100))
+  (check-equal? (text-width some 100000 font) (wide some))
+  (check-true (> (text-width some 100 font) 100))
   (check-equal? (fit-text huge 0 font) ""))

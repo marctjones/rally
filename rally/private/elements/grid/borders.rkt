@@ -1,91 +1,66 @@
 #lang racket/base
-;; A cell's own borders (rally #484). A style's #:border names a line for each edge. Width #f is the theme's
-;; border-width; colour #f is the theme's stroke. Two neighbours that name their shared edge: the wider line, and if
-;; they are as wide the one above or to the left. A merged cell takes the border of its range, from the style of its
-;; first cell, on the range's outer edges. Frozen rows and columns clip a border as they clip the cell.
-(require "../../drawing/gfx.rkt" "../../drawing/theme.rkt" "../../mechanisms/grid-source.rkt"
-         "../../runtime/element-services.rkt" "../../paint-kit/base.rkt" "table.rkt" "merges.rkt" "styled.rkt")
-(provide paint-cell-border!)
+;; The borders of cells (rally #484): the lines that a cell-style asks for along a cell's edges, over the grid's own. Loaded for the first cell that has one.
+;;
+;; A grid line is the last pixel of the cell before it, and a border of one pixel is in its place; a wider one goes over the edge to both sides.
+;; At the table's own left and top edge there is no cell before, and a border is inside.
+;; Two neighbours may each ask for a line at the edge between them. The wider one shows, and of two as wide that of the cell on the left or
+;; above; it is drawn once. They are found by where they are drawn, so this is so as well where a frozen row or column meets one that scrolls,
+;; and not when what met there has scrolled away.
+(require racket/list "../../drawing/gfx.rkt" "../../drawing/path.rkt" "../../mechanisms/grid-source.rkt"
+         (only-in "styled.rkt" bordered-border bordered-part bordered-x bordered-y bordered-w bordered-h bordered-xs bordered-ys bordered-first-row?
+                  bordered-first-column?))
+(provide paint-borders!)
 
-(define (theme-width el)
-  (hash-ref (theme-metrics (element-theme el)) 'border-width
-            (lambda () (look-ref (element-look el) 'border-width 1))))
-(define (line-width el ln) (or (cell-line-width ln) (theme-width el)))
-(define (line-color el ln) (cell-color el (or (cell-line-color ln) 'stroke)))
+;; One line to draw, `wide` across: from `from` on, `long`, along the edge at `at`.
+(struct edge (line wide part down? at from long inside?) #:authentic)
 
-;; The wider line; when they are as wide, `keep` is the one above or to the left.
-(define (choice el a b keep)
-  (cond [(not a) b] [(not b) a]
-        [(> (line-width el a) (line-width el b)) a]
-        [(< (line-width el a) (line-width el b)) b]
-        [else keep]))
+;; draw-in: (draw-in part draw) draws in a part's clip. width-of and color-of: a line's, the theme's where it names none.
+(define (paint-borders! g cells draw-in width-of color-of)
+  (define found (make-hash))
+  ;; `first?`: asked for by the cell to the left or above
+  (define (ask! line part down? at from long inside? first?)
+    (when line
+      (define wide (width-of line))
+      (define key (list down? (exact->inexact at) (exact->inexact from)))
+      (define other (hash-ref found key #f))
+      (when (or (not other) (> wide (edge-wide other)) (and (= wide (edge-wide other)) first?))
+        (hash-set! found key (edge line wide part down? at from long inside?)))))
+  (for ([b (in-list cells)])
+    (define-values (border part) (values (bordered-border b) (bordered-part b)))
+    (define-values (x y) (values (bordered-x b) (bordered-y b)))
+    (for ([s (in-list (bordered-xs b))])
+      (ask! (cell-border-top border) part #f y (car s) (cdr s) (bordered-first-row? b) #f)
+      (ask! (cell-border-bottom border) part #f (+ y (bordered-h b)) (car s) (cdr s) #f #t))
+    (for ([s (in-list (bordered-ys b))])
+      (ask! (cell-border-left border) part #t x (car s) (cdr s) (bordered-first-column? b) #f)
+      (ask! (cell-border-right border) part #t (+ x (bordered-w b)) (car s) (cdr s) #f #t)))
+  ;; the wider ones last, over the others where they meet; and in one order, whatever the hash's is
+  (define edges (sort (hash-values found) edge<?))
+  (for ([group (in-list (group-by edge-part edges))])
+    (draw-in (edge-part (car group)) (lambda () (for ([e (in-list group)]) (draw-edge! g e (color-of (edge-line e))))))))
 
-(define (origin el r c)
-  (define m (merged el r c))
-  (if m (values (grid-range-top m) (grid-range-left m) m) (values r c #f)))
+(define (edge<? a b)
+  (define (order e) (list (edge-wide e) (if (edge-down? e) 1 0) (edge-at e) (edge-from e)))
+  (let loop ([a (order a)] [b (order b)])
+    (and (pair? a) (or (< (car a) (car b)) (and (= (car a) (car b)) (loop (cdr a) (cdr b)))))))
 
-(define (border-at el r c)
-  (define-values (r0 c0 _) (origin el r c))
-  (define st (style-at el r0 c0))
-  (and st (cell-style-border st)))
-(define (edge-at el r c which)
-  (define b (border-at el r c))
-  (and b (case which
-           [(top) (cell-border-top b)] [(right) (cell-border-right b)]
-           [(bottom) (cell-border-bottom b)] [(left) (cell-border-left b)])))
-
-;; The line this cell draws on an edge: its own, or the neighbour's facing it, whichever is wider. When they are as
-;; wide, the line of the cell above or to the left is kept. A merged range is one cell, so its neighbours are those
-;; past the range's outer edges.
-(define (shown-edge el r c which)
-  (define-values (r0 c0 m) (origin el r c))
-  (define r1 (if m (grid-range-bottom m) r0))
-  (define c1 (if m (grid-range-right m) c0))
-  (define own (edge-at el r0 c0 which))
-  (define other
-    (case which
-      [(top) (and (positive? r0) (edge-at el (sub1 r0) c0 'bottom))]
-      [(bottom) (and (< r1 (sub1 (nrows el))) (edge-at el (add1 r1) c0 'top))]
-      [(left) (and (positive? c0) (edge-at el r0 (sub1 c0) 'right))]
-      [(right) (and (< c1 (sub1 (ncols el))) (edge-at el r0 (add1 c1) 'left))]))
-  (choice el own other (case which [(top left) other] [else own])))
-
-(define (draw-line! g color width kind x0 y0 x1 y1)
-  (case kind
-    [(dashed dotted)
-     (define dx (- x1 x0)) (define dy (- y1 y0))
-     (define len (sqrt (+ (* dx dx) (* dy dy))))
-     (when (positive? len)
-       (define on (if (eq? kind 'dotted) width (max 3 (* 3 width))))
-       (define off (if (eq? kind 'dotted) (max 2 (* 2 width)) on))
-       (let loop ([t 0])
-         (when (< t len)
-           (define t1 (min len (+ t on)))
-           (define (at u) (values (+ x0 (* dx (/ u len))) (+ y0 (* dy (/ u len)))))
-           (define-values (xa ya) (at t))
-           (define-values (xb yb) (at t1))
-           (stroke-line! g color width xa ya xb yb)
-           (loop (+ t1 off)))))]
-    [else
-     (cond
-       [(= y0 y1) (fill-rect! g color (min x0 x1) (- y0 (/ width 2)) (abs (- x1 x0)) width)]
-       [(= x0 x1) (fill-rect! g color (- x0 (/ width 2)) (min y0 y1) width (abs (- y1 y0)))]
-       [else (stroke-line! g color width x0 y0 x1 y1)])]))
-
-(define (paint-cell-border! el g r c x y cw rh)
-  (unless (or (covered? el r c) (new-row? el r))
-    (define m (merged el r c))
-    (define r0 (if m (grid-range-top m) r))
-    (define c0 (if m (grid-range-left m) c))
-    (define (edge! which)
-      (define ln (shown-edge el r0 c0 which))
-      (when ln
-        (define w (line-width el ln))
-        (define color (line-color el ln))
-        (define kind (cell-line-kind ln))
-        (case which
-          [(top) (draw-line! g color w kind x y (+ x cw) y)]
-          [(bottom) (draw-line! g color w kind x (+ y rh) (+ x cw) (+ y rh))]
-          [(left) (draw-line! g color w kind x y x (+ y rh))]
-          [(right) (draw-line! g color w kind (+ x cw) y (+ x cw) (+ y rh))])))
-    (edge! 'top) (edge! 'right) (edge! 'bottom) (edge! 'left)))
+(define (box x y w h) `((move ,x ,y) (line ,(+ x w) ,y) (line ,(+ x w) ,(+ y h)) (line ,x ,(+ y h)) (close)))
+(define (draw-edge! g e color)
+  (define w (edge-wide e))
+  (define before (if (edge-inside? e) 0 (max 1 (floor (/ (+ w 1) 2)))))
+  (define at (- (edge-at e) before))
+  (define-values (from long) (values (edge-from e) (edge-long e)))
+  (define (dashes! dash gap)
+    (define n (max 1 (round (/ long (+ dash gap)))))      ; whole ones for each cell, so that they stay in place as the grid scrolls
+    (define step (/ long n))
+    (fill-path! g color
+                (path (append* (for/list ([i (in-range n)])
+                                 (define a (+ from -1 (round (* i step))))
+                                 (if (edge-down? e) (box at a w dash) (box a at dash w)))))
+                0 0))
+  (case (cell-line-kind (edge-line e))
+    ;; from the corner's grid line to the next one's
+    [(solid) (define-values (start whole) (values (- from (max 1 before)) (+ long (max w 1))))
+             (if (edge-down? e) (fill-rect! g color at start w whole) (fill-rect! g color start at whole w))]
+    [(dashed) (dashes! (* 3 (max 1 w)) (* 2 (max 1 w)))]
+    [(dotted) (dashes! w (max 2 w))]))
