@@ -6,6 +6,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 ## Unreleased
 
 - Drawing a grid with merged cells asks the source once for the rows in view. A later question about a cell in those rows uses that answer (#105).
+- A scroll area places its content when it scrolls, and lays the content out again only when the view or the content changes.
 
 ## 0.28, beta (26 December 2026)
 

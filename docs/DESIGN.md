@@ -783,7 +783,8 @@ spreading:
   display lists replay them (#134, built: a keystroke in a field inside a fixed-size pane runs no painter outside
   the pane). An element that clips may show its children through a part of its bounds only (`element-clip-rect`,
   set by its layout; #177): a scroll area's view is what its bars leave. Children are drawn, damaged and found by the
-  pointer only inside it, so content scrolled under a bar is not there.
+  pointer only inside it, so content scrolled under a bar is not there. A scroll area that scrolls places its
+  child again and does not lay the child out again, while the view and the content stay as they were.
 - A boundary whose own size stays may ask to be laid out again alone: `(invalidate! el '(arrange))`, or a property
   that affects `arrange`. A text view does when it scrolls or its text changes, since elements in the text move
   (#174). In an element that is no boundary it is the same as `measure`.

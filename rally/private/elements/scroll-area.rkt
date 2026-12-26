@@ -1,6 +1,7 @@
 #lang racket/base
 ;; A scroll view as a Rally element (layer 4; design §6's scroll panel): one child, shown through a view
-;; that clips it. The child is laid out at the view's width and its own height, and scrolls up and down;
+;; that clips it. The child is laid out at the view's width and its own height, and scrolls up and down
+;; by being placed again, without a layout, while the view and the content stay as they are;
 ;; with #:scroll 'both it is laid out at its own width where that is more, and scrolls sideways too. The
 ;; wheel scrolls, Page Up, Page Down, Home and End do when nothing inside takes them, and the focus moving
 ;; to an element out of sight scrolls it into view.
@@ -49,7 +50,29 @@
   (if (rtl? el) (- (rect-right view) x) (- x (rect-x view))))
 (define (onward el dx) (if (rtl? el) (- dx) dx))
 
+;; Places the content at the offsets now held, with the overscroll the last layout showed.
+;; The view and the content size stay what that layout made them.
+(define (place-content! el)
+  (define kid (content el))
+  (when kid
+    (define s (element-size kid))
+    (define vw (view-w el))
+    (define vh (view-h el))
+    (define down (hash-ref (data el) 'bar? #f))
+    (define across (hash-ref (data el) 'bar-x? #f))
+    (define over (hash-ref (data el) 'over 0))
+    (define over-x (hash-ref (data el) 'over-x 0))
+    (define off (offset el))
+    (define off-x (offset-x el))
+    (define left (if (and down (rtl? el)) gutter 0))
+    (define x (+ off-x over-x))
+    (place-child! kid (if (rtl? el) (+ left (round (- vw (size-w s))) x) (- x)) (- (+ off over)))
+    (hash-set! (data el) 'bars
+               (list (and down (list vh (size-h s) off over))
+                     (and across (list vw (size-w s) off-x over-x))))))
+
 ;; Scrolls to y, and to x where one is given; -> whether anything moved.
+;; A scroll that leaves the view and the content as they are places the content and does not lay it out again.
 (define (scroll-area-scroll-to! el y [x #f])
   (define y* (max 0 (min (exact-round y) (max-offset el))))
   (define x* (if x (max 0 (min (exact-round x) (max-offset-x el))) (offset-x el)))
@@ -58,7 +81,11 @@
     [else
      (hash-set! (data el) 'offset y*)
      (hash-set! (data el) 'offset-x x*)
-     (invalidate! el '(measure paint accessibility))
+     (cond
+       [(and (content el) (not (flag? el 'measure)) (pair? (hash-ref (data el) 'bars #f)))
+        (place-content! el)
+        (invalidate! el '(paint accessibility))]
+       [else (invalidate! el '(measure paint accessibility))])
      #t]))
 
 (define (scroll-layout el c)
