@@ -5,8 +5,9 @@
          (only-in "../../drawing/theme.rkt" theme-color) "../../drawing/text-style.rkt" "../../drawing/text-layout.rkt"
          (only-in "../../drawing/look.rkt" fit-text) "../../paint-kit/base.rkt" (only-in "../line-input.rkt" line-break-symbols) "state.rkt"
          "table.rkt")
-(provide style-at cell-color cell-font styled-height draw-styled! display-text)
+(provide styles? style-at cell-color cell-font styled-height draw-styled! display-text)
 
+(define (styles? el) (grid-source-styles? (src el)))
 (define (style-at el r c) (and (not (new-row? el r)) (grid-source-cell-style (src el) r c)))
 (define (cell-color el v) (if (symbol? v) (theme-color (element-theme el) v) v))
 (define (kind-look el kind) (case kind [(header row-header section) (element-look el kind)] [else #f]))

@@ -75,6 +75,7 @@
   (define-values (frozen-rows body-rows) (frozen-and-body el))
   (define merges (merges-shown el))
   (define any? (positive? (hash-count merges)))
+  (define styled? (styles? el))
   (define (each-cell rs cs first-row first-column f)
     (define drawn (make-hasheq))               ; the merged cells, each of which is drawn where the first of its cells is
     (for* ([placed (in-list rs)] [p (in-list cs)])
@@ -91,10 +92,14 @@
     (define-values (first-row first-column) (values (placed-row-index (car rs)) (caar cs)))
     (call-in-cells el g pl first-row first-column
       (lambda ()
-        ;; fills and lines, then texts, so that text which runs over empty neighbours covers their grid lines
-        (each-cell rs cs first-row first-column (lambda (r c x y cw rh) (paint-cell-ground el g looks range r c x y cw rh)))
-        (each-cell rs cs first-row first-column (lambda (r c x y cw rh) (paint-cell-lines el g looks r c x y cw rh)))
-        (each-cell rs cs first-row first-column (lambda (r c x y cw rh) (paint-cell-text el g looks range e r c x y cw rh))))))
+        (if styled?
+            (begin
+              ;; fills and lines, then texts, so that text which runs over empty neighbours covers their grid lines
+              (each-cell rs cs first-row first-column (lambda (r c x y cw rh) (paint-cell-ground el g looks range r c x y cw rh)))
+              (each-cell rs cs first-row first-column (lambda (r c x y cw rh) (paint-cell-lines el g looks r c x y cw rh)))
+              (each-cell rs cs first-row first-column (lambda (r c x y cw rh) (paint-cell-text el g looks range e r c x y cw rh))))
+            ;; no cell can run over its neighbours or draw a border of its own
+            (each-cell rs cs first-row first-column (lambda (r c x y cw rh) (paint-cell el g looks range e r c x y cw rh)))))))
   (define line (line-of-cells looks))
   (define edge (and line (look-ref (hash-ref looks 'heading) 'border line)))
   (define gw (plan-gutter pl))
@@ -130,7 +135,7 @@
     (define plain-ink
       (cond [(and in? (not fill)) (look-ref selected 'foreground ink)] [kl (look-ref kl 'foreground ink)] [else ink]))
     (define font (font-of looks))
-    (define-values (tx tw) (overflow-box el r c x y cw rh))
+    (define-values (tx tw) (if (styles? el) (overflow-box el r c x y cw rh) (values x cw)))
     (cond
       [st
        (define own (and (or fill (not in?)) (text-style-color (cell-style-text st))))
@@ -146,6 +151,15 @@
   (line! (+ x cw -1) y 1 rh)
   (line! x (+ y rh -1) cw 1)
   (paint-cell-border! el g r c x y cw rh))
+;; A cell of a source that gives no styles: its ground, its text and its grid lines, in one visit.
+(define (paint-cell el g looks range e r c x y cw rh)
+  (paint-cell-ground el g looks range r c x y cw rh)
+  (paint-cell-text el g looks range e r c x y cw rh)
+  (define lines (hash-ref looks 'gridline))
+  (define line (line-of-cells looks))
+  (define (line! x y w h) (draw-look! g x y w h lines (lambda (g x y w h look) (when line (fill-rect! g line x y w h)))))
+  (line! (+ x cw -1) y 1 rh)
+  (line! x (+ y rh -1) cw 1))
 
 ;; The active cell's ring.
 (define (paint-active-cell el g pl looks sel)

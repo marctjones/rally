@@ -142,7 +142,8 @@
   [grid-range-contains? (-> grid-range? index/c index/c boolean?)]
   [grid-range-count (-> grid-range? exact-positive-integer?)]
   [grid-range-cells (-> grid-range? (listof (cons/c index/c index/c)))]
-  [grid-selection-clamp (-> grid-selection? index/c index/c (or/c #f grid-selection?))]))
+  [grid-selection-clamp (-> grid-selection? index/c index/c (or/c #f grid-selection?))])
+ grid-source-styles?)
 
 ;; ---- sources --------------------------------------------------------------------------------------
 
@@ -189,6 +190,8 @@
 (define (grid-source-presents s r c) ((grid-source-presents* s) r c))
 ;; Neither costs a source that does not have it more than the question whether it has.
 (define (grid-source-cell-style s r c) (let ([f (grid-source-style* s)]) (and f (f r c))))
+;; For the painter: a source with no styles has no overflow and no cell borders, so it need not be asked for either.
+(define (grid-source-styles? s) (and (grid-source-style* s) #t))
 (define (grid-source-loading? s r c) (let ([f (grid-source-loading* s)]) (and f (f r c) #t)))
 (define (grid-source-merges? s) (and (grid-source-merges* s) #t))
 (define (grid-source-merges s range) (let ([f (grid-source-merges* s)]) (if f (f range) '())))
