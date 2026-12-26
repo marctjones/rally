@@ -26,6 +26,7 @@
    seen-revision    ; and its revision, as last read
    measures         ; (cons key heights): the rows measured by their content, a hasheqv from row to height
    laid             ; styled cells' text laid out, by what it is made of
+   beside           ; (cons key rows): beside which cells a row has empty ones, as overflow.rkt found it
    bars             ; (cons key (cons down? across?)): which scroll bars are there
    grown            ; (cons key range): the selection grown so that it cuts no merged cell
    reported         ; the range that #:on-scroll was last told
@@ -41,7 +42,7 @@
    cells-out        ; a range-out: the range on its way
    cells-drop)      ; the place marked for a drop
   #:mutable #:authentic)
-(define (new-grid-state) (grid-state #f #f #f (make-hash) #f #f #f #f #f #f 'after #f #f #f #f #f))
+(define (new-grid-state) (grid-state #f #f #f (make-hash) #f #f #f #f #f #f #f 'after #f #f #f #f #f))
 (define (state el)
   (define data (element-data el))
   (or (hash-ref data 'grid #f)

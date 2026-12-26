@@ -290,3 +290,25 @@
     (check-= (rect-x b) (- 300 (rect-x a) (rect-w a)) 0.01)
     (check-= (rect-w b) (rect-w a) 0.01)
     (check-equal? (list-view-row-at rtl (+ (rect-x b) (/ (rect-w b) 2)) 15) i)))
+
+(test-case "a list's row tells its position in the list, a separator not counted; a tree's its position among its siblings and its place among all rows (#108)"
+  (define (told el)
+    (define hl (make-headless (column el) #:width 200 #:height 300))
+    (headless-frame! hl)
+    (define (extra n k) (let ([x (assq k (accessibility-node-extras n))]) (and x (cdr x))))
+    (define l (accessibility-root el))
+    (cons (extra l 'row-count) (map (lambda (r) (list (accessibility-node-name r) (extra r 'position) (extra r 'set-size) (extra r 'row-index))) (accessibility-node-children l))))
+  (check-equal? (told (tree-view #:role 'tree #:name "Files" #:expanded (hash '("src") #t) #:width 200 #:height 300))
+                '(6 ("src" 1 3 0) ("main.rkt" 1 3 1) ("lib" 2 3 2) ("util.rkt" 3 3 3) ("docs" 2 3 4) ("README.md" 3 3 5)))
+  (check-equal? (told (list-view #:name "L" #:source (list-source '("a" - "b") #:label (lambda (x) (format "~a" x)) #:separator? (lambda (x) (eq? x '-))) #:width 200 #:height 200))
+                '(#f ("a" 1 2 #f) ("b" 2 2 #f))))
+
+(test-case "the mark of a chosen row is clear of the row's focus ring (#438)"
+  (define el (list-view #:name "L" #:source (list-source '("a" "b")) #:selected "a" #:width 160 #:height 80))
+  (define hl (make-headless el #:width 160 #:height 80 #:theme (fluent-theme #:scheme 'light #:os 'linux)))
+  (root-focus! (headless-root hl) el)
+  (headless-frame! hl)
+  (define y (let ([r (list-view-row-rect el 0)]) (exact-floor (+ (rect-y r) (/ (rect-h r) 2)))))
+  (define (pixel x) (let ([px (make-bytes 4)]) (get-argb-pixels (headless-picture hl) x y 1 1 px) px))
+  (check-equal? (pixel 5) (pixel 120) "the row's ground between the ring and the mark")
+  (check-not-equal? (pixel 8) (pixel 120) "the mark"))

@@ -109,6 +109,15 @@
   (check-equal? (bitwise-and 1 (hash-ref l 'actions)) 0)
   (check-equal? (bitwise-and 1 (hash-ref (node nodes (first (prop l 'children))) 'actions)) 1))
 
+(test-case "a list whose rows can be chosen is a list box, and each row says whether it is chosen (#299)"
+  (define el (list-view #:source (list-source '("one" "two")) #:selected "two" #:width 100 #:height 80))
+  (define nodes (json-of (column el)))
+  (check-equal? (hash-ref (node nodes (element-id el)) 'role) "listBox")
+  (define rows (for/list ([id (in-list (prop (node nodes (element-id el)) 'children))]) (node nodes id)))
+  (check-equal? (map (lambda (r) (hash-ref r 'role)) rows) '("listBoxOption" "listBoxOption"))
+  (check-equal? (map (lambda (r) (prop r 'selected)) rows) '(#f #t))
+  (check-true (hash-has-key? (hash-ref (first rows) 'properties) 'selected) "no adapter offers to choose a row that does not say"))
+
 (test-case "what a live node now says is spoken by a node of the window, by another one each time (#168)"
   (define status (text-field "one" #:name "Status" #:live 'polite))
   (define hl (make-headless (column status) #:theme light-theme))

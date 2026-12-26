@@ -9,16 +9,15 @@
 ;; sizes like 15 px the ink runs a few pixels below the font's extent, so every box leaves at least
 ;; `text-pad-y` below its text.
 (require racket/contract/base "font.rkt" "gfx.rkt" "theme.rkt"
-         "color.rkt" "text-layout.rkt" (only-in "../base/geom.rkt" rect-x rect-w))
+         "color.rkt" "text-layout.rkt" (only-in "../base/text-lib.rkt" grapheme-floor) (only-in "../base/geom.rkt" rect-x rect-w))
 (define dim/c (and/c real? (not/c negative?)))
 (provide
  (contract-out
-  [focus-width dim/c]
-  [focus-margin dim/c]
   [text-pad-y dim/c]
   [box-pad-x dim/c]
   [box-top (-> real? real? real?)]
   [text-size (->* (string?) (font?) (values real? real?))]
+  [text-width (->* (string? real?) (font?) real?)]
   [fit-text (->* (string? real?) (font?) string?)]
   [label-layout (-> string? font? color/c text-layout?)]
   [draw-label! (-> gfx? string? real? real? font? color/c void?)]
@@ -26,11 +25,6 @@
   [label-layouts-made (-> exact-nonnegative-integer?)]
   [ink (-> symbol? any/c)]))
 
-(define focus-width 2)              ; the keyboard focus ring, lists and segments alike
-
-;; How far a control's focus ring reaches outside its box: the ring is `focus-width` (2 px) wide, one pixel outside it.
-;; A control's size is its box's, and it says this as its #:overflow while the ring shows (paint-kit/base.rkt, #272).
-(define focus-margin (+ focus-width 1))
 (define text-pad-y 3)               ; the least space below text inside a box (the ink runs below the extent)
 (define box-pad-x 8)                ; text's inset inside a field or a pop-up
 ;; Where a box as high as `inner` starts in a height of h, in its middle. An element's edges are on whole pixels, so at a scale
@@ -89,6 +83,17 @@
 (define (text-size s [font (theme-font (current-theme))])
   (values (label-width s font) (layout-line-height (plain-line font))))
 
+;; s, or where it is long a beginning of it that is wider than w: what is asked of a text in so much room costs what the room
+;; does, and not what the whole of a long text would (#512).
+(define short 256)
+(define (enough-of s w font)
+  (let loop ([n short])
+    (cond [(>= n (string-length s)) s]
+          [else (define beginning (substring s 0 (grapheme-floor s n)))
+                (if (>= (- (label-width beginning font) w) 1) beginning (loop (* 2 n)))])))
+;; s's width where that is at most w, and else some width that is more than w.
+(define (text-width s w [font (theme-font (current-theme))]) (label-width (enough-of s w font) font))
+
 ;; s with its top left at (x, y), where the top is that of a plain line of `font` (text-size's height).
 (define (draw-label! g s x y font color)
   (define l (label-layout s font color))
@@ -107,10 +112,12 @@
 ;; accent), and at the end of the text as it is read, which in right-to-left text is drawn on the left.
 ;; Nothing is kept by width: the places s may be cut at are kept, and the width of each beginning once
 ;; it was asked for, so a column dragged a pixel wider lays nothing out.
-(define (fit-text s w [font (theme-font (current-theme))])
+(define (fit-text whole w [font (theme-font (current-theme))])
+  (define s (if (<= w 0) whole (enough-of whole w font)))
   (cond
     ;; a box is placed on whole device pixels, which at a scale of 1.5 can take a third of a pixel
     ;; from the width its text asked for: text is whole when it is over by less than a pixel
+    [(and (<= w 0) (> (string-length s) short)) ""]
     [(< (- (label-width s font) w) 1) s]
     [(<= w 0) ""]
     [else

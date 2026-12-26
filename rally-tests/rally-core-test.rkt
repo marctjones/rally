@@ -354,17 +354,18 @@
   (headless-frame! hl)
   (define popup (car (root-overlays (headless-root hl))))
   (define m (element-absolute-bounds popup))
-  ;; how many of the 8 pixels from y on, in the menu's middle, are the ring's: it is 2 wide, and there are 2 pixels to 1
+  ;; how many of the 8 pixels from y on, in the menu's middle, are the ring's: there are 2 pixels to 1
   (define (ring-pixels y)
     (define px (make-bytes (* 4 8)))
     (get-argb-pixels (headless-picture hl) (exact-round (* 2 (+ (rect-x m) (/ (rect-w m) 2)))) (exact-round (* 2 y)) 1 8 px #:unscaled? #t)
     (for/sum ([i 8]) (if (equal? (subbytes px (add1 (* 4 i)) (* 4 (add1 i))) (bytes (rgba-red ring) (rgba-green ring) (rgba-blue ring))) 1 0)))
   (define (row-top i) (+ (rect-y m) (rect-y (list-view-row-rect popup i))))
-  (check-equal? (ring-pixels (row-top 0)) 4 "the first row's, at the top")
+  (define whole (* 2 (theme-metric theme 'focus-width)))
+  (check-equal? (ring-pixels (row-top 0)) whole "the first row's, at the top")
   (headless-key! hl 'end)
   (headless-frame! hl)
   (define last (list-view-row-rect popup 2))
-  (check-equal? (ring-pixels (- (+ (rect-y m) (rect-y last) (rect-h last)) 4)) 4 "the last row's, at the bottom"))
+  (check-equal? (ring-pixels (- (+ (rect-y m) (rect-y last) (rect-h last)) 4)) whole "the last row's, at the bottom"))
 
 (test-case "scroll view: clips, scrolls by the wheel, reveals the focused element"
   (define rows (for/list ([i 30]) (checkbox (format "Option ~a" i))))

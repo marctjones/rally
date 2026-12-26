@@ -68,4 +68,5 @@
            #:element (row-view-of el (source-row-key r))
            #:presents (source-presents s it) #:text (lambda () (row-line el it))
            #:shortcut (source-detail s it)
-           #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size))))
+           #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size
+           #:row-index (and tree? i)))))   ; among all rows, where its position is among its siblings

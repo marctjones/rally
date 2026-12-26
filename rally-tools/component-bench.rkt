@@ -70,6 +70,7 @@
 ;; The constructors of the manual that have no figures here, and why.
 (define left-out
   (hasheq 'dock-tab "it is measured in the dock"
+          'page-break "it draws one line and has nothing that changes, so there is no change to measure"
           'task-view "it is a signal-view, and what it takes besides is the work it is given"
           'owned-view "what it shows is made by other code, and what it adds is one element that clips"
           'place-view "what it shows comes from another place, whose time is not the control's"))

@@ -110,6 +110,7 @@
           'divider-reach 3     ; on each side of a split pane's line
           'control-height 22   ; a button's, a field's and a pop-up's box (density sets it in a Fluent theme)
           'border-width 1      ; a line around a control, and a cell's border when its style names none
+          'focus-width 2 'focus-gap 1 ; the keyboard focus ring, and how far outside its box it starts
           'dock-strip-pad 4    ; a dock strip's height over a control's
           ;; a drawn menu bar: how high it and a title in it are, a title's text from its sides, its highlight's corners
           'menu-bar-height 28 'menu-title-height 22 'menu-title-padding 10 'menu-title-radius 3
@@ -141,7 +142,7 @@
   ;; a theme that says nothing of the focus ring has it in its accent, with no line inside it
   (define given (for/hasheq ([(k v) (in-hash colors)]) (values k (parse-color v))))
   (define roles
-    (for/fold ([m given]) ([(role c) (in-hash (hasheq 'focus-ring (role-color given 'accent) 'focus-ring-inner no-color))])
+    (for/fold ([m given]) ([(role c) (in-hash (hasheq 'focus-ring (role-color given 'accent) 'focus-ring-inner no-color 'typing-ring (role-color given 'accent)))])
       (if (hash-has-key? m role) m (hash-set m role c))))
   (for ([(name v) (in-hash effects)] #:unless (color/c v))
     (define fallback (and (material? v) (material-fallback v)))

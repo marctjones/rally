@@ -163,6 +163,21 @@
   (choose! hl "Bold")
   (check-equal? (text-view-styles v) '()))
 
+(test-case "underline, strikethrough, code, a link and headings are in the menu, with a key where there is one (#551)"
+  (define v (text-view (text-document "some text") #:styled? #t #:width 300 #:height 600))
+  (define hl (show v))
+  (text-view-select! v 0 9)
+  (right-press! hl v 20)
+  (define items (filter menu-item? (menu-entries (opened hl))))
+  (define (item label) (findf (lambda (i) (equal? (menu-item-label i) label)) items))
+  (define names (map word '(underline strike code link heading-1 heading-6)))
+  (check-equal? (map menu-item-label (filter values (map item names))) names)
+  (choose! hl (word 'strike))
+  (check-equal? (text-view-styles v) '(strike))
+  (right-press! hl v 20)
+  (choose! hl (word 'heading-2))
+  (check-equal? (hash-ref (property-set-at (editor-state-properties (text-view-document v)) 0) 'heading #f) 2))
+
 (test-case "one that is only read offers no styles, and a keymap only those it has (#497)"
   (define (labels . args)
     (define v (keyword-apply text-view '(#:keymap #:read-only? #:styled?) (append args '(#t)) (list (text-document "some text"))))

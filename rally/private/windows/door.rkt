@@ -23,8 +23,9 @@
 ;; Who can come in. The door listens on the loopback address only, so nothing reaches it from another machine. Its
 ;; first line must carry the door's token, 256 random bits kept in a file only the person who runs the program can
 ;; read (base/door-wire.rkt). So a client is a program of the same person on the same machine. A connection that
-;; has not said the token within `hello-seconds` is closed. At most `most-connections` clients are in at once; a further
-;; connection is told `refused` and closed, and runs no action (rally #545).
+;; has not said the token within `hello-seconds` is closed. Until it has, it takes no client's place: there are `most-connections`
+;; places for clients, and of the others the one that has waited longest goes when there are more than `most-waiting`. A client
+;; with the token and no place is told `refused` and closed, and runs no action (rally #545).
 ;;
 ;; What a client gets. For each window: its title and size, and the tree of its nodes with role, name, value, states,
 ;; bounds, the names of the actions and the plain extras. On request a node's text and its selection. It can run an
@@ -77,6 +78,8 @@
 
 (define hello-seconds 5)
 (define most-connections 16)
+(define most-waiting 64)
+(define most-hello-bytes 65536)
 (define most-refusals 3)
 (define stalled-seconds (make-parameter 30))    ; as it is when a connection comes in; for tests
 
@@ -104,7 +107,7 @@
 (define (open-door/table table windows #:name [name "rally"] #:act? [act? #t] #:directory [directory (door-directory)] #:ask [ask #f])
   (check-program 'open-door)
   (define cust (make-custodian))
-  (define listener (parameterize ([current-custodian cust]) (tcp-listen 0 8 #f "127.0.0.1")))
+  (define listener (parameterize ([current-custodian cust]) (tcp-listen 0 32 #f "127.0.0.1")))
   (define port (let-values ([(_here port _there _port) (tcp-addresses listener #t)]) port))
   (define token (fresh-token))
   (set! doors-opened (add1 doors-opened))
@@ -183,39 +186,60 @@
 
 ;; ---- connections ----------------------------------------------------------------------------------
 
+;; The connections that have not shown the token yet, by their custodians, the newest first
+(struct entrance (lock [waiting #:mutable]))
+(define (make-entrance) (entrance (make-semaphore 1) '()))
+(define (wait-at! e cust)
+  (define longest
+    (call-with-semaphore (entrance-lock e)
+      (lambda ()
+        (define all (cons cust (entrance-waiting e)))
+        (define-values (stay go) (split-at all (min most-waiting (length all))))
+        (set-entrance-waiting! e stay)
+        go)))
+  (for-each custodian-shutdown-all longest))
+;; -> whether it was still waiting: one that was let go is not
+(define (leave-entrance! e cust)
+  (call-with-semaphore (entrance-lock e)
+    (lambda ()
+      (define all (entrance-waiting e))
+      (set-entrance-waiting! e (remq cust all))
+      (and (memq cust all) #t))))
+
 ;; Each connection's ports are in a custodian of their own, so closing them is one call; its thread is in the door's,
 ;; so it ends by itself when a read fails and gives its place back.
 (define (accept-loop d listener)
   (define places (make-semaphore most-connections))
+  (define e (make-entrance))
   (let loop ()
     (define cust (make-custodian (door-custodian d)))
     (define-values (in out)
       (with-handlers ([exn:fail:network? (lambda (_) (sleep 0.1) (values #f #f))])
         (parameterize ([current-custodian cust]) (tcp-accept listener))))
     (cond
-      [(and in (semaphore-try-wait? places))
+      [in
+       (wait-at! e cust)
+       (define placed? #f)
+       (define (take-place!)
+         (set! placed? (and (leave-entrance! e cust) (semaphore-try-wait? places)))
+         placed?)
+       (define serving
+         (thread (lambda ()
+                   (dynamic-wind void
+                                 (lambda () (serve d in out cust take-place!))
+                                 (lambda ()
+                                   (leave-entrance! e cust)
+                                   (when placed? (semaphore-post places))
+                                   (custodian-shutdown-all cust))))))
        (thread (lambda ()
-                 (dynamic-wind void
-                               (lambda () (serve d in out cust))
-                               (lambda () (semaphore-post places) (custodian-shutdown-all cust)))))]
-      [in (thread (lambda () (refuse-full in out cust)))]
+                 (sync/timeout hello-seconds serving)
+                 (when (leave-entrance! e cust) (custodian-shutdown-all cust))))]
       [else (custodian-shutdown-all cust)])
     (loop)))
 
-;; A connection past most-connections: the first line is read so that the reply can give its id, the client is told,
-;; and the connection is closed. serve is never called, so nothing of the window is read or acted on.
-(define (refuse-full in out cust)
-  (thread (lambda () (sleep hello-seconds) (custodian-shutdown-all cust)))
-  (with-handlers ([exn:fail? void])
-    (define m (read-message in))
-    (unless (eof-object? m)
-      (write-message out (failure (hash-ref m 'id (json-null)) "refused"
-                                  (format "this door takes ~a connections, and has them already" most-connections)))))
-  (custodian-shutdown-all cust))
-
-(define (serve d in out cust)
-  (define greeted? (box #f))
-  (thread (lambda () (sleep hello-seconds) (unless (unbox greeted?) (custodian-shutdown-all cust))))
+;; take-place!: called once the client has shown the token; -> whether there was a place for it
+(define (serve d in out cust take-place!)
+  (define in? #f)
   (define mouth (make-mouth out))
   (define (say h) (unless (mouth-say mouth h) (custodian-shutdown-all cust)))
   (define v #f)
@@ -223,12 +247,12 @@
   ;; answered, where there is still someone to answer, and ends it too
   (with-handlers ([exn:fail? (lambda (e)
                                (with-handlers ([exn:fail? void])
-                                 (when (unbox greeted?)
+                                 (when in?
                                    (say (failure (json-null) "bad-request" (exn-message e))))))])
-    (define hello (read-message in))
+    (define hello (read-message in most-hello-bytes))
     (unless (eof-object? hello)
       (define-values (reply may)
-        (greet d hello (lambda () (set-box! greeted? #t))))      ; the person may take longer than hello-seconds
+        (greet d hello (lambda () (set! in? (take-place!)) in?)))      ; the person may take longer than hello-seconds
       (when may
         (set! v (visit (door-served d) (lambda (key event) (mouth-note mouth key event)) (eq? may 'act)))
         (hash-set! (door-visitors d) v (client-name (hash-ref hello 'client #f)))
@@ -245,8 +269,8 @@
     (tell-clients! d)
     (visitor-leave! v)))
 
-;; -> the reply, and 'act or 'read for a client that is let in. known!: called once it has shown the token
-(define (greet d m known!)
+;; -> the reply, and 'act or 'read for a client that is let in. take-place!: called once it has shown the token
+(define (greet d m take-place!)
   (define id (hash-ref m 'id (json-null)))
   (define token (hash-ref m 'token #f))
   (cond
@@ -254,8 +278,8 @@
      (values (failure id "refused" "the first line is a hello with this door's token") #f)]
     [(not (eqv? (hash-ref m 'version #f) door-version))
      (values (hash-set (failure id "version" (format "this door speaks version ~a" door-version)) 'versions (list door-version)) #f)]
+    [(not (take-place!)) (values (failure id "refused" (format "this door takes ~a connections, and has them already" most-connections)) #f)]
     [else
-     (known!)
      (define may (if (door-asker d) (may-come-in (door-asker d) (client-name (hash-ref m 'client #f))) 'act))
      (cond
        [(eq? may 'refuse) (values (failure id "refused" "the person at the program did not let this client in") #f)]

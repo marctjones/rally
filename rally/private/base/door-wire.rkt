@@ -12,8 +12,8 @@
 ;;   (write-door-file! file fields)   the file a client finds a door by, readable by its owner only from the moment
 ;;                              it exists. fields: a hash for JSON with the port and the token
 ;;   (read-door-file file)      its fields, or #f for a file that is not one
-;;   (read-message in)          the next line as a hash, or eof; raises exn:fail for a line that is too long or is not
-;;                              one JSON object
+;;   (read-message in [most])   the next line as a hash, or eof; raises exn:fail for a line that is too long (most bytes) or is
+;;                              not one JSON object
 ;;   (write-message out hash)   one line, flushed    (message->bytes hash)   that line
 ;;   (same-token? a b)          compares all of both, however early they differ
 ;;   (fresh-token)              64 hexadecimal digits from the system's random source
@@ -58,11 +58,11 @@
          (exact-positive-integer? (hash-ref v 'port #f)) (string? (hash-ref v 'token #f))
          v)))
 
-(define (read-message in)
-  (define line (read-bytes-line (make-limited-input-port in most-line-bytes #f) 'linefeed))
+(define (read-message in [most most-line-bytes])
+  (define line (read-bytes-line (make-limited-input-port in most #f) 'linefeed))
   (cond
     [(eof-object? line) eof]
-    [(>= (bytes-length line) most-line-bytes) (error 'door "a line is longer than ~a bytes" most-line-bytes)]
+    [(>= (bytes-length line) most) (error 'door "a line is longer than ~a bytes" most)]
     [else
      (define v (with-handlers ([exn:fail? (lambda (_) (error 'door "a line is not JSON"))])
                  (bytes->jsexpr line)))

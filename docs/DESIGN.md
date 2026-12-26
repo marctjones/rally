@@ -414,8 +414,9 @@ the paler `selection` elsewhere; in any other list it is `selection` everywhere.
 Windows has two more (Marc, 2026-12-24): what is above the window (menus, lists in popups, dialogs) has corners of 8 (`radius-overlay`), twice a
 control's, and the focus ring is near black with a white line inside it, or the other way round in a dark scheme (`focus-ring`,
 `focus-ring-inner`), so that it shows on any ground. macOS has two of its own (#437): a compact control is 28 high, Apple's default, and the
-focus ring is the accent's, as AppKit's keyboard focus is. Elsewhere, in high contrast and in a theme that names neither, the ring is the accent's, in one
-line. The ring of a text and of a grid's active cell is the accent's on Windows too: it says where typing goes.
+focus ring is 3 wide and touches the control (`focus-width`, `focus-gap`), as AppKit's does, which was measured on macOS 26. AppKit's is the accent at
+half its strength, about 2.3 to 1 on a light window; Rally's is the accent at the strength that shows at 3 to 1 or better, with any accent (Marc, 2026-12-25). Elsewhere, in high contrast and in a theme that names neither, the ring is the accent's, in one
+line. The ring of a text and of a grid's active cell is the accent's on Windows too: it says where typing goes (`typing-ring`).
 A list or a tree has a ground (`surface`) and a thin border (`stroke`), and a line under its column headings. A row under the pointer is `row-hover`, told from that ground; `subtle-hover` is flattened onto the window, and in a dark scheme it is nearly the list's ground. A disabled accent button
 keeps a disabled accent ground (`accent-disabled`). A check box, a switch and a radio button have rounded corners on their focus ring,
 a little padding between the ring and the text (#438).
@@ -964,7 +965,8 @@ Rows of different heights, styles and merged cells (#105). The grid's place is a
 and a row that changes its height above the view moves nothing. A `'content` row is measured when it is in view and kept until the data's revision or a
 column's width is another. The grid keeps no height that was dragged: `#:on-row-resize` tells the application.
 A `cell-style` is the source's. A grid in a view described as data (#407) carries it as a hash (`mechanisms/cell-look.rkt`); to the left, the middle or the right stays
-`#:align`, so there is one place for it. A style with `#:overflow?` lets text that does not wrap run over empty neighbours, in the direction of `#:align`, up to the next cell with content (#485); the painter knows, for a row, which empty cells that covers, and the cell stays one cell for selection and editing. Overflow stops at the frozen columns. A style with `#:border` gives a `cell-border` of `cell-line`s (#484): width and colour come from the theme when the line names none (`border-width` and `stroke`). Two neighbours that name their shared edge: the wider line, and if they are as wide the one above or to the left. A merged cell takes the border of its range. A merged range is its top left cell. `merged` finds the range a cell is in and `merges-shown` those in view, once a paint; while that paint runs, `merged` answers from the rows in view, so a cell's borders and overflow do not ask the source again;
+`#:align`, so there is one place for it. A style with `#:overflow?` lets text that does not wrap run over empty neighbours, in the direction of `#:align`, up to the next cell with content (#485); the cell stays one cell for selection and editing. `overflow.rkt` finds a row's such texts from its cells in view, and from the next one out of view on each side, 100 columns away at most.
+What it found is kept until the data's revision is another. They are drawn after the row's cells, in each frozen part, and the grid lines they cross are left out. Merged, wrapped, loading and edited cells take no part. A style with `#:border` gives a `cell-border` of `cell-line`s (#484): width and colour come from the theme when the line names none (`border-width` and `text`). Two neighbours that name their shared edge: the wider line, and if they are as wide the one above or to the left. `borders.rkt` draws each edge once, after all the cells, in the grid line's place. Both modules load for the first grid that needs them. A merged cell takes the border of its range. A merged range is its top left cell. `merged` finds the range a cell is in and `merges-shown` those in view, once a paint; while that paint runs, `merged` answers from the rows in view;
 what works on a selection takes `selected-range`, which has grown until it cuts none, because a `grid-selection` is an active cell and the opposite corner, and with
 merged cells the active one may be at no corner. An edit stays one range and one text, for one step of an application's undo, and `grid-source-edit-cells` says which
 cells take the text, so that no value is left under a merged cell. Where a row far out of view begins, which only a merged range or a drop's mark asks, is
@@ -2212,8 +2214,9 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
 - **The same person, the same machine.** The door listens on `127.0.0.1` only, and the first line must carry a token of
   256 random bits, kept in a file that is its owner's alone from the moment it exists. This is one way for macOS,
   Linux and Windows; a Unix socket would not exist on Windows and is not in Racket's base. The format is lines of JSON
-  and not HTTP, so a page in a browser cannot speak it. At most 16 connections are in at once; a further client is told
-  `refused` and runs no action (#545).
+  and not HTTP, so a page in a browser cannot speak it. At most 16 clients are in at once; a further one is told
+  `refused` and runs no action. A connection has a client's place once it has shown the token; one that has not is limited apart, in
+  number, time and the length of its line (#545).
 - **Passwords.** For a node with the state `protected` the door sends no value, text, selection or length, and leaves
   it out of the text of what is above it. The door enforces this itself and does not rely on the field's dots, which
   say how many characters there are. Such a field can be set. What a node presents is never sent.
@@ -2225,7 +2228,7 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
 
 - **The person is asked** (#441). With `#:ask` the program decides about each client by the name that it gives, for as long as the door is open. The name proves nothing, since any program of the
   person's can read the token and say any name; the question is there so that nothing comes in unnoticed. What a client may do is the visitor's, so one reads while another acts. After three refusals nobody
-  is asked again. `door-read-only` marks what a client may read and not use, in the element's semantics, so the tree offers no action there; an action looks at the elements themselves. An overlay takes the mark from the element it was opened for, and an editing command is refused when it would act on a marked part (#526).
+  is asked again. `door-read-only` marks what a client may read and not use, in the element's semantics, so the tree offers no action there; an action looks at the elements themselves. An overlay counts as in the element it was opened for, and an editing command that a client runs, from whatever menu or button, is held back at `root-perform!` when it would act on a marked part (#526).
 - **Tools for a model** (#441). `rally/door-mcp` is a server of the Model Context Protocol over standard input and output (`base/mcp.rkt`, written here since Racket has none, in both ways of beginning that
   hosts use; `base/door-tools.rkt` has the tools). It is a client like any other and loads nothing that draws. For a program that is being written it starts `rally/live` with a door in a
   folder of its own, off the screen unless the person wants to see it (Marc, 2026-12-25), and the door has two operations more, `inspect` and `picture` (`windows/door-development.rkt`), which `raco rally-bundle` never packs.

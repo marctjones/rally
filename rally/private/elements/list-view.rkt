@@ -117,7 +117,8 @@
                 (semantics #:role (list-view-role el)
                            #:states (append (if (many? el) '(multiselectable) '())
                                             (if (rows-arriving? (list-view-rows el)) '(busy) '()))
-                           #:actions (hasheq 'select (lambda (key) (list-view-select! el key)))))
+                           #:actions (hasheq 'select (lambda (key) (list-view-select! el key)))
+                           #:extras (if (eq? (list-view-role el) 'tree) (list (cons 'row-count (n-rows el))) '())))
   ;; what it takes from a menu, as it takes the shortcuts: Copy, and Select All where several can be chosen
   #:edits (lambda (el)
             (define copying (if (and (property el 'copy) (not (measured? el))) (hasheq 'copy (can-copy? el)) (hasheq)))

@@ -5,6 +5,15 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- On Linux and Windows a screen reader can choose a list's rows, and add to them where several can be chosen. 0.28 told that they could be, and AccessKit offered no way (#299).
+- VoiceOver is told which row of a list or a table each is, and the row and column of a cell: 0.28 counted a list's rows from 1, a tree's among their siblings and a grid's headings as a row, gave 0 for every cell, and a long list had only the rows in view (#108, #299).
+- The mark of a chosen row is clear of the row's focus ring, which ran into it on Linux and Windows (#438).
+- On macOS the keyboard focus ring is 3 points wide and touches the control, as AppKit's does. It is the accent at the strength that shows at 3 to 1 or better on the window, also for a light accent such as yellow. The theme's metrics `'focus-width` and `'focus-gap` say how wide a ring is and how far outside its box it starts (#437).
+- Long text over empty cells: the grid lines no longer go through it, it goes on past the frozen columns' edge and from cells that have scrolled out of view, a centered one stays over its cell,
+  and it stops at a merged cell and at the one being edited. A merged cell's text stays in it. A grid of many columns looks 100 columns away at most, where it read the whole row at each paint (#485).
+- A cell's border is drawn once and on whole pixels, in the grid line's place, where it was drawn twice and half a pixel off; beside a merged cell all its neighbours' lines count (#484).
+- A `cell-line` that names no colour has the theme's text colour. It had that of the grid's own lines, so it could not be told from them (#484).
+- A cell's or label's long text is laid out only as far as it takes to find where to cut it: 60 cells of 30,000 letters open in 44 ms, where it was 933 (#512).
 - A tree takes `#:columns` and `#:cells`, so a file or outline view can show columns beside each name (#587).
 - A styled text view's menu and `text-view-run!` set underline, strikethrough, code, a link and a heading, as they already did bold and italic (#551).
 - `rally/draw` has `register-font-file!` and `font-names`, and `rally-kit` has a `font-picker` (#522, #588).
@@ -15,6 +24,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - A canvas can stroke a path, clip to a path, and turn or scale what it draws (#491).
 - A suite measures start allocation and rest memory, each control's time, allocation and held memory, and each gallery page's time and allocation, the same way every time, writes those figures with the date, commit, machine and Racket version, and fails a check only against a saved budget.
 - Drawing a grid with merged cells asks the source once for the rows in view. A later question about a cell in those rows uses that answer (#105).
+- Limits on connections to a program's door (#545).
+- A door's client can run no editing command on a part marked `door-read-only` from a button or a tool bar either, and is offered no action on the rows of a list or menu there. A mark that a program sets on its own overlay stays (#526).
+- In the scripting prompt, a paste that waits while the program enters something is still asked about, tabs and wide spaces count as spaces do, and the spaces that begin a new line do not (#525).
+- On macOS, `check-spelling` without a language finds out the language of each text, and uses the user's first preferred language where it cannot tell (#528).
 - A scroll area places its content when it scrolls, and lays the content out again only when the view or the content changes.
 - A key in a large text whose decorations only colour no longer compares all of them: of 300,000, 68 are looked at instead of 899,998 (#530).
 - A long table is read once while a text view works out how high its text is or where its pages start, no longer again for each stretch of that work (#529).

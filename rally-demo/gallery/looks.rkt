@@ -49,7 +49,7 @@
 (define (contrast t) (contrast-ratio (theme-color t 'text) (theme-color t 'window)))
 
 (define themes
-  (page 'themes "Themes" #:icon 'eye #:about "Each panel has a theme of its own. The window's theme is chosen above. The macOS panel is compact at 28, with the accent as its focus ring."
+  (page 'themes "Themes" #:icon 'eye #:about "Each panel has a theme of its own. The window's theme is chosen above. The macOS panel is compact at 28, with a wide focus ring that touches the control."
         #:view themes-view
         #:exercise (exercise "Change the room given to controls, in three panels"
                              (lambda (el r)
@@ -71,6 +71,10 @@
                   (for ([s (in-list schemes)])
                     (define t (element-theme (part el (car s))))
                     (expect (cdr s) (> (contrast-ratio (theme-color t 'text-disabled) (theme-color t 'control-disabled)) 1.8) #t))))
+         (check "the macOS panel has the Mac's focus ring"
+                (lambda (hl el)
+                  (define t (element-theme (part el 'macos)))
+                  (expect "width and gap" (map (lambda (m) (theme-metric t m)) '(focus-width focus-gap)) '(3 0))))
          (check "touch gives controls more height than compact"
                 (lambda (hl el)
                   (define c (part el 'density))

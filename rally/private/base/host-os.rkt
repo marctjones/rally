@@ -8,7 +8,11 @@
 ;;   (current-host-os)                 the system the look is for; a parameter
 ;;   (host-os->key-os os)              'macosx, 'windows or 'unix, as tree/keys.rkt counts them
 (require racket/contract/base)
-(provide host-os/c machine-host-os current-host-os host-os->key-os)
+(provide host-os/c
+         (contract-out
+          [machine-host-os (-> host-os/c)]
+          [current-host-os (parameter/c host-os/c)]
+          [host-os->key-os (-> host-os/c (or/c 'macosx 'windows 'unix))]))
 
 (define host-os/c (or/c 'macos 'windows 'linux))
 (define (machine-host-os)
