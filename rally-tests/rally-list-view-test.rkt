@@ -290,3 +290,13 @@
     (check-= (rect-x b) (- 300 (rect-x a) (rect-w a)) 0.01)
     (check-= (rect-w b) (rect-w a) 0.01)
     (check-equal? (list-view-row-at rtl (+ (rect-x b) (/ (rect-w b) 2)) 15) i)))
+
+(test-case "the mark of a chosen row is clear of the row's focus ring (#438)"
+  (define el (list-view #:name "L" #:source (list-source '("a" "b")) #:selected "a" #:width 160 #:height 80))
+  (define hl (make-headless el #:width 160 #:height 80 #:theme (fluent-theme #:scheme 'light #:os 'linux)))
+  (root-focus! (headless-root hl) el)
+  (headless-frame! hl)
+  (define y (let ([r (list-view-row-rect el 0)]) (exact-floor (+ (rect-y r) (/ (rect-h r) 2)))))
+  (define (pixel x) (let ([px (make-bytes 4)]) (get-argb-pixels (headless-picture hl) x y 1 1 px) px))
+  (check-equal? (pixel 5) (pixel 120) "the row's ground between the ring and the mark")
+  (check-not-equal? (pixel 8) (pixel 120) "the mark"))
