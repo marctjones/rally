@@ -5,6 +5,8 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- A grid cell whose style has `#:overflow?` and does not wrap lets long text run over empty neighbours, up to the next cell with content (#485).
+- A grid cell's style can give it borders: `#:border` is a `cell-border` of `cell-line`s, whose width and colour come from the theme when they name none (#484).
 - On macOS a compact control is 28 high, Apple's default, and the focus ring is the accent's (#437).
 - A list or a tree has a ground and a thin border, and a line under its column headings. A disabled accent button keeps a disabled accent ground. A check box's focus ring has rounded corners, a little away from its text. The gallery's Motion page follows the window's scheme, and the Themes page shows the macOS sizes (#438).
 - Cocoa tells that several rows can be chosen, reports the chosen rows, and lets assistive technology add a row or take it away (#299).

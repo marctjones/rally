@@ -16,20 +16,30 @@
                '(1 . 0) "What" '(1 . 1) "Who" '(1 . 2) "Notes" '(1 . 3) "Cost" '(1 . 4) "Done"
                '(2 . 0) "Upstairs" '(2 . 1) "Ada" '(2 . 2) "Pack the books first: they are heavy, and nobody will miss them for a week." '(2 . 3) "120"
                '(3 . 1) "Grace" '(3 . 2) "The lamps go in the car." '(3 . 3) "0" '(3 . 4) "yes"
-               '(4 . 0) "Downstairs" '(4 . 1) "Alan" '(4 . 2) "Ask whether the piano can stay until March, when the new floor is in." '(4 . 3) "480")
+               '(4 . 0) "Downstairs" '(4 . 1) "Alan" '(4 . 2) "Ask whether the piano can stay until March, when the new floor is in." '(4 . 3) "480"
+               '(5 . 1) "A title that does not fit its column runs over the empty cells beside it" '(5 . 3) "600")
          (hash '(4 . 3) 'match)
          (set '(4 . 3))
          (hash)
          (list title-range (grid-range 2 0 3 0))))
 (define (text-of s r c) (hash-ref (sheet-texts s) (cons r c) (lambda () (if (and (> r 4) (= c 0)) (format "Box ~a" (- r 4)) ""))))
 
-(define title-style (cell-style #:text (text-style #:weight 'bold #:size 1.4) #:fill 'subtle-pressed))
-(define heading-style (cell-style #:text (text-style #:weight 'bold) #:fill 'subtle-hover))
+(define heading-line (cell-line #:width 2 #:color 'stroke))
+(define box-line (cell-line #:color 'accent))
+(define title-style (cell-style #:text (text-style #:weight 'bold #:size 1.4) #:fill 'subtle-pressed
+                               #:border (cell-border #:bottom heading-line)))
+(define heading-style (cell-style #:text (text-style #:weight 'bold) #:fill 'subtle-hover
+                                 #:border (cell-border #:bottom heading-line)))
+(define overflow-style (cell-style #:overflow? #t))
+(define total-style (cell-style #:text (text-style #:weight 'bold) #:fill 'match
+                               #:border (cell-border #:top box-line #:right box-line #:bottom box-line #:left box-line)))
 ;; The notes wrap, and stand at the top as what is beside them does.
 (define (style-of s r c)
   (cond
     [(= r 0) (and (<= c 4) title-style)]
     [(= r 1) heading-style]
+    [(and (= r 5) (= c 1)) overflow-style]
+    [(and (= r 5) (= c 3)) total-style]
     [else
      (define at (cons r c))
      (cell-style #:text (text-style #:weight (and (set-member? (sheet-bold s) at) 'bold)) #:fill (hash-ref (sheet-fills s) at #f)
@@ -58,7 +68,7 @@
                  #:merges (lambda (range) (filter (lambda (m) (touches? m range)) (sheet-merges (signal-peek now))))
                  #:revision now))
   (define grid
-    (data-grid #:key 'grid #:grow 1 #:name "Plan" #:source source #:frozen-rows 2 #:frozen-columns 1 #:column-widths (hash 0 110 2 210)
+    (data-grid #:key 'grid #:grow 1 #:name "Plan" #:source source #:frozen-rows 2 #:frozen-columns 1 #:column-widths (hash 0 110 1 240 2 220)
                ;; a height that was dragged, or as high as what is in the row
                #:row-height (lambda (r) (hash-ref (sheet-heights (signal-peek now)) r 'content))
                #:on-row-resize (lambda (r h) (change! (lambda (s) (struct-copy sheet s [heights (hash-set (sheet-heights s) r h)]))))
@@ -102,7 +112,7 @@
 
 (define cells-page
   (page 'cells "Spreadsheet cells" #:icon 'document
-        #:about "A plan with cells in colours and weights, rows as high as their text, and cells merged into one, over 100,000 rows. The headings and what is to be done stay in place while the rest scrolls."
+        #:about "A plan with cells in colours and weights, rows as high as their text, and cells merged into one, over 100,000 rows. The headings and what is to be done stay in place while the rest scrolls. A heading's style draws a line under it; a total has a box; a long title that does not wrap runs over the empty cells beside it."
         #:view cells-view
         #:exercise (exercise "scroll" (lambda (el root) (lambda (i) (wheel! root (the-grid el) (if (< (modulo i 60) 30) 1 -1)))))
         #:checks

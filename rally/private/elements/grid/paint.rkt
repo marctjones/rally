@@ -4,7 +4,8 @@
          "../../base/row-scroll.rkt" "../../paint-kit/scroll-bar.rkt" (only-in "../../base/words.rkt" word)
          (only-in "../../drawing/color.rkt" color-with-alpha rgba?) "../../drawing/text-style.rkt"
          (only-in "../../drawing/look.rkt" text-size fit-text draw-label!) "../../paint-kit/base.rkt" "state.rkt" "table.rkt" "merges.rkt"
-         "styled.rkt" "heights.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt" "drag.rkt")
+         "styled.rkt" "heights.rkt" "geometry.rkt" "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt" "drag.rkt"
+         "overflow.rkt" "borders.rkt")
 (provide paint-view)
 
 (define (paint-view el g w h)
@@ -74,22 +75,26 @@
   (define-values (frozen-rows body-rows) (frozen-and-body el))
   (define merges (merges-shown el))
   (define any? (positive? (hash-count merges)))
-  (define (cell! r c x y cw rh) (paint-cell el g looks range e r c x y cw rh))
+  (define (each-cell rs cs first-row first-column f)
+    (define drawn (make-hasheq))               ; the merged cells, each of which is drawn where the first of its cells is
+    (for* ([placed (in-list rs)] [p (in-list cs)])
+      (define r (placed-row-index placed)) (define c (car p))
+      (define m (and any? (merge-of (hash-ref merges r '()) r c)))
+      (cond
+        [(not m) (f r c (cdr p) (placed-row-y placed) (col-w el c) (placed-row-height placed))]
+        [(hash-ref drawn m #f) (void)]
+        [else
+         (hash-set! drawn m #t)
+         (define b (merge-rect el m first-row first-column))
+         (f (grid-range-top m) (grid-range-left m) (rect-x b) (rect-y b) (rect-w b) (rect-h b))])))
   (for* ([rs (in-list (list body-rows frozen-rows))] #:when (pair? rs) [cs (in-list (list (plan-columns pl) (plan-frozen-columns pl)))] #:when (pair? cs))
     (define-values (first-row first-column) (values (placed-row-index (car rs)) (caar cs)))
-    (define drawn (make-hasheq))               ; the merged cells, each of which is drawn where the first of its cells is
     (call-in-cells el g pl first-row first-column
       (lambda ()
-        (for* ([placed (in-list rs)] [p (in-list cs)])
-          (define r (placed-row-index placed)) (define c (car p))
-          (define m (and any? (merge-of (hash-ref merges r '()) r c)))
-          (cond
-            [(not m) (cell! r c (cdr p) (placed-row-y placed) (col-w el c) (placed-row-height placed))]
-            [(hash-ref drawn m #f) (void)]
-            [else
-             (hash-set! drawn m #t)
-             (define b (merge-rect el m first-row first-column))
-             (cell! (grid-range-top m) (grid-range-left m) (rect-x b) (rect-y b) (rect-w b) (rect-h b))])))))
+        ;; fills and lines, then texts, so that text which runs over empty neighbours covers their grid lines
+        (each-cell rs cs first-row first-column (lambda (r c x y cw rh) (paint-cell-ground el g looks range r c x y cw rh)))
+        (each-cell rs cs first-row first-column (lambda (r c x y cw rh) (paint-cell-lines el g looks r c x y cw rh)))
+        (each-cell rs cs first-row first-column (lambda (r c x y cw rh) (paint-cell-text el g looks range e r c x y cw rh))))))
   (define line (line-of-cells looks))
   (define edge (and line (look-ref (hash-ref looks 'heading) 'border line)))
   (define gw (plan-gutter pl))
@@ -98,9 +103,8 @@
   (when (and edge (positive? (frozen-columns el)))
     (fill-rect! g edge (- (plan-left pl) 1) (plan-heading pl) 1 (- (plan-h pl) (plan-heading pl)))))
 ;; (r, c) in its box, which for a merged one is all of it
-(define (paint-cell el g looks range e r c x y cw rh)
-  (define look (hash-ref looks 'look)) (define selected (hash-ref looks 'selected)) (define lines (hash-ref looks 'gridline))
-  (define ink (ink-of looks))
+(define (paint-cell-ground el g looks range r c x y cw rh)
+  (define selected (hash-ref looks 'selected))
   (define kind (kind-at el r c))
   (define kl (case kind [(header row-header section) (hash-ref looks kind)] [else #f]))
   (define in? (and range (grid-range-contains? range r c)))
@@ -113,23 +117,35 @@
      (define tint (and in? (look-ref selected 'background)))
      (cond [(or (string? tint) (rgba? tint)) (draw-look! g x y cw rh (hash-set selected 'background (color-with-alpha tint 0.5)) (fill-ground #f))]
            [tint (draw-look! g x y cw rh selected (fill-ground #f))])]          ; a gradient or a material
-    [(or in? kl) (draw-look! g x y cw rh (if in? selected kl) (fill-ground #f))])
+    [(or in? kl) (draw-look! g x y cw rh (if in? selected kl) (fill-ground #f))]))
+(define (paint-cell-text el g looks range e r c x y cw rh)
   (unless (and e (= r (draft-row e)) (= c (draft-column e)))
+    (define look (hash-ref looks 'look)) (define selected (hash-ref looks 'selected))
+    (define ink (ink-of looks))
+    (define kind (kind-at el r c))
+    (define kl (case kind [(header row-header section) (hash-ref looks kind)] [else #f]))
+    (define in? (and range (grid-range-contains? range r c)))
+    (define st (style-at el r c))
+    (define fill (and st (cell-style-fill st)))
     (define plain-ink
       (cond [(and in? (not fill)) (look-ref selected 'foreground ink)] [kl (look-ref kl 'foreground ink)] [else ink]))
     (define font (font-of looks))
+    (define-values (tx tw) (overflow-box el r c x y cw rh))
     (cond
       [st
        (define own (and (or fill (not in?)) (text-style-color (cell-style-text st))))
-       (draw-styled! el g (grid-view-text-at el r c) x y cw rh (cell-font el r c st) (if own (cell-color el own) plain-ink) (align-at el r c) st)]
-      [else (paint-text g (grid-view-text-at el r c) x y cw rh (look-ref (or kl look) 'font font) plain-ink (align-at el r c))])
+       (draw-styled! el g (grid-view-text-at el r c) tx y tw rh (cell-font el r c st) (if own (cell-color el own) plain-ink) (align-at el r c) st)]
+      [else (paint-text g (grid-view-text-at el r c) tx y tw rh (look-ref (or kl look) 'font font) plain-ink (align-at el r c))])
     ;; the line for a new row says what it is, until it is typed in
     (when (and (zero? c) (new-row? el r) (not in?))
-      (paint-text g (word 'new-row) x y cw rh font (heading-ink looks) 'start)))
+      (paint-text g (word 'new-row) x y cw rh font (heading-ink looks) 'start))))
+(define (paint-cell-lines el g looks r c x y cw rh)
+  (define lines (hash-ref looks 'gridline))
   (define line (line-of-cells looks))
   (define (line! x y w h) (draw-look! g x y w h lines (lambda (g x y w h look) (when line (fill-rect! g line x y w h)))))
   (line! (+ x cw -1) y 1 rh)
-  (line! x (+ y rh -1) cw 1))
+  (line! x (+ y rh -1) cw 1)
+  (paint-cell-border! el g r c x y cw rh))
 
 ;; The active cell's ring.
 (define (paint-active-cell el g pl looks sel)

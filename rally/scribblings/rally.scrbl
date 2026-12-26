@@ -1581,7 +1581,12 @@ three is given by itself, and a grid that uses none is drawn as before.
 
 @bold{Styles.} A source's @racket[#:cell-style] gives a cell's @racket[cell-style], or @racket[#f]. It adds to the look of the
 cell's kind. Left, middle and right are the source's @racket[#:align]. A selected cell with a fill keeps it under a tint of the
-selection.
+selection. With @racket[#:overflow?] and without @racket[#:wrap?], text that does not fit runs over empty neighbours in the
+direction of the alignment, up to the next cell with content; the cell stays one cell. With @racket[#:border] a
+@racket[cell-border] gives each edge a @racket[cell-line], or none. A line's width, when it is @racket[#f], is the theme's
+@racket['border-width]; its colour, when it is @racket[#f], is the theme's @racket['stroke]. Two neighbours that name their
+shared edge: the wider line shows, and if they are as wide the one above or to the left. A merged cell takes the border of
+its range.
 
 @bold{Heights.} A grid's @racket[#:row-height] is a number for every row, @racket['content], or a procedure that is given a row
 and gives a number, @racket['content] or @racket[#f] for a usual row. A @racket['content] row is as high as the highest text of
@@ -1624,10 +1629,12 @@ To assistive technology a merged cell is one cell, at its first row and column. 
 accessibility tree (@racket[vnode]) and in the cell's description, which a screen reader says after its text: "Merged cell, 2 × 3", rows first.
 
 @defproc[(cell-style [#:text text text-style? plain-text-style] [#:fill fill (or/c #f symbol? color/c) #f]
-                     [#:wrap? wrap? boolean? #f] [#:vertical-align vertical-align (or/c 'top 'center 'bottom) 'center])
+                     [#:wrap? wrap? boolean? #f] [#:vertical-align vertical-align (or/c 'top 'center 'bottom) 'center]
+                     [#:overflow? overflow? boolean? #f] [#:border border (or/c #f cell-border?) #f])
          cell-style?]{How a cell looks. @racket[text] has the weight, slant, colour, size and lines of its text. A colour is a role
 of the theme's, such as @racket['match], or a colour, which is the same in every theme: give the text a colour too where the fill has one.
-@racket[wrap?] breaks the text into lines in the column's width. All that is in a style is symbols, numbers, strings,
+@racket[wrap?] breaks the text into lines in the column's width. @racket[overflow?] lets text that does not wrap run over
+empty neighbours. @racket[border] is the lines of its edges. All that is in a style is symbols, numbers, strings,
 booleans and colours, so an application can store it, and two that say the same are @racket[equal?].
 @examples[#:eval ev
 (equal? (cell-style #:fill "#ffeeaa" #:wrap? #t) (cell-style #:wrap? #t #:fill "#ffeeaa"))]}
@@ -1635,7 +1642,26 @@ booleans and colours, so an application can store it, and two that say the same 
 @deftogether[(@defproc[(cell-style-text [s cell-style?]) text-style?]
               @defproc[(cell-style-fill [s cell-style?]) (or/c #f symbol? color/c)]
               @defproc[(cell-style-wrap? [s cell-style?]) boolean?]
-              @defproc[(cell-style-vertical-align [s cell-style?]) (or/c 'top 'center 'bottom)])]{What it was made of.}
+              @defproc[(cell-style-vertical-align [s cell-style?]) (or/c 'top 'center 'bottom)]
+              @defproc[(cell-style-overflow? [s cell-style?]) boolean?]
+              @defproc[(cell-style-border [s cell-style?]) (or/c #f cell-border?)])]{What it was made of.}
+@defproc[(cell-line [#:width width (or/c #f (and/c real? positive?)) #f]
+                    [#:color color (or/c #f symbol? color/c) #f]
+                    [#:kind kind (or/c 'solid 'dashed 'dotted) 'solid])
+         cell-line?]{One edge of a cell. @racket[width] of @racket[#f] is the theme's @racket['border-width]; @racket[color]
+of @racket[#f] is the theme's @racket['stroke].}
+@defproc[(cell-line? [v any/c]) boolean?]{}
+@deftogether[(@defproc[(cell-line-width [ln cell-line?]) (or/c #f (and/c real? positive?))]
+              @defproc[(cell-line-color [ln cell-line?]) (or/c #f symbol? color/c)]
+              @defproc[(cell-line-kind [ln cell-line?]) (or/c 'solid 'dashed 'dotted)])]{What it was made of.}
+@defproc[(cell-border [#:top top (or/c #f cell-line?) #f] [#:right right (or/c #f cell-line?) #f]
+                      [#:bottom bottom (or/c #f cell-line?) #f] [#:left left (or/c #f cell-line?) #f])
+         cell-border?]{The four edges of a cell, each a line or none.}
+@defproc[(cell-border? [v any/c]) boolean?]{}
+@deftogether[(@defproc[(cell-border-top [b cell-border?]) (or/c #f cell-line?)]
+              @defproc[(cell-border-right [b cell-border?]) (or/c #f cell-line?)]
+              @defproc[(cell-border-bottom [b cell-border?]) (or/c #f cell-line?)]
+              @defproc[(cell-border-left [b cell-border?]) (or/c #f cell-line?)])]{What it was made of.}
 @defproc[(grid-source-cell-style [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) (or/c #f cell-style?)]{}
 @defproc[(grid-source-loading? [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) boolean?]{Whether the cell's text is still to come.}
 @defproc[(grid-source-merges? [s grid-source?]) boolean?]{Whether it has a @racket[#:merges].}
@@ -5636,7 +5662,7 @@ Copy takes the selected cells when all of them have come. Otherwise it leaves th
                     [#:style style (or/c #f cell-style? hash?) #f] [#:editable? editable? boolean? #t])
          cell-data?]{A cell that is more than its text. @racket[style] is a @racket[cell-style], or what it becomes: an immutable hash with any of the
 keys @racket['color], @racket['background], @racket['weight], @racket['slant], @racket['underline], @racket['strike], @racket['family], @racket['size],
-@racket['fill], @racket['wrap?] and @racket['vertical-align]. A place that writes the hash itself loads no more than @racketidfont{rally/private/description/describe}.}
+@racket['fill], @racket['wrap?], @racket['vertical-align], @racket['overflow?] and @racket['border]. A place that writes the hash itself loads no more than @racketidfont{rally/private/description/describe}.}
 @deftogether[(@defproc[(cell-data? [v any/c]) boolean?]
               @defproc[(cell-data-text [c cell-data?]) any/c]
               @defproc[(cell-data-kind [c cell-data?]) any/c]

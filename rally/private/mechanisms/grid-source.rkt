@@ -24,10 +24,16 @@
 ;;                #:loading? (row col -> boolean)      a cell whose text is still to come: assistive technology is told so.
 ;;                                                     Its text is what #:cell gives meanwhile, as ""
 ;;                #:revision signal)                   changes when the data did; none for data that never changes
-;;   (cell-style #:text (text-style ...) #:fill 'accent-soft #:wrap? #t #:vertical-align 'top)
+;;   (cell-style #:text (text-style ...) #:fill 'accent-soft #:wrap? #t #:vertical-align 'top
+;;               #:overflow? #t #:border (cell-border #:bottom (cell-line)))
 ;;       text: weight, slant, colour, size, lines under and through. A colour is a theme's role or a colour. All that is in
 ;;       one is symbols, numbers, strings, booleans and colours, so that it can be sent as data (rally #407).
 ;;       To the left, the middle or the right is #:align's.
+;;       #:overflow? lets text that does not wrap run over empty neighbours, in the direction of #:align, up to the next
+;;       cell with content (rally #485). The cell stays one cell for selection and editing.
+;;       #:border is a cell-border: for each edge a cell-line, or none (rally #484). A line's width, when it is #f, is
+;;       the theme's border-width; its colour, when it is #f, is the theme's stroke. Two neighbours that name their
+;;       shared edge: the wider line shows, and if they are as wide the one above or to the left.
 ;;   A merged range is one cell (rally #105): its top left one, whose text, kind and style it has. What the source says of
 ;;   the others it covers is not shown.
 ;;   (grid-source-merged-at s row col)          the merged range that a cell is in, or #f
@@ -102,13 +108,32 @@
   [grid-source-edit-cells (-> grid-source? cell-edit? (listof (cons/c index/c index/c)))]
   [grid-source-whole-range (-> grid-source? grid-range? grid-range?)]
   [rename make-cell-style cell-style
-          (->* () (#:text text-style? #:fill (or/c #f symbol? color/c) #:wrap? boolean? #:vertical-align (or/c 'top 'center 'bottom))
+          (->* () (#:text text-style? #:fill (or/c #f symbol? color/c) #:wrap? boolean? #:vertical-align (or/c 'top 'center 'bottom)
+                   #:overflow? boolean? #:border (or/c #f cell-border?))
                cell-style?)]
   [cell-style? (-> any/c boolean?)]
   [cell-style-text (-> cell-style? text-style?)]
   [cell-style-fill (-> cell-style? (or/c #f symbol? color/c))]
   [cell-style-wrap? (-> cell-style? boolean?)]
   [cell-style-vertical-align (-> cell-style? (or/c 'top 'center 'bottom))]
+  [cell-style-overflow? (-> cell-style? boolean?)]
+  [cell-style-border (-> cell-style? (or/c #f cell-border?))]
+  [rename make-cell-line cell-line
+          (->* () (#:width (or/c #f (and/c real? positive?)) #:color (or/c #f symbol? color/c)
+                   #:kind (or/c 'solid 'dashed 'dotted))
+               cell-line?)]
+  [cell-line? (-> any/c boolean?)]
+  [cell-line-width (-> cell-line? (or/c #f (and/c real? positive?)))]
+  [cell-line-color (-> cell-line? (or/c #f symbol? color/c))]
+  [cell-line-kind (-> cell-line? (or/c 'solid 'dashed 'dotted))]
+  [rename make-cell-border cell-border
+          (->* () (#:top (or/c #f cell-line?) #:right (or/c #f cell-line?) #:bottom (or/c #f cell-line?) #:left (or/c #f cell-line?))
+               cell-border?)]
+  [cell-border? (-> any/c boolean?)]
+  [cell-border-top (-> cell-border? (or/c #f cell-line?))]
+  [cell-border-right (-> cell-border? (or/c #f cell-line?))]
+  [cell-border-bottom (-> cell-border? (or/c #f cell-line?))]
+  [cell-border-left (-> cell-border? (or/c #f cell-line?))]
   [column-letters (-> index/c string?)]
   [cell-selection (-> index/c index/c grid-selection?)]
   [grid-selection-range (-> grid-selection? grid-range?)]
@@ -191,9 +216,32 @@
   (and (<= (grid-range-top a) (grid-range-bottom b)) (<= (grid-range-top b) (grid-range-bottom a))
        (<= (grid-range-left a) (grid-range-right b)) (<= (grid-range-left b) (grid-range-right a))))
 
-(struct cell-style (text fill wrap? vertical-align) #:transparent)
-(define (make-cell-style #:text [text plain-text-style] #:fill [fill #f] #:wrap? [wrap? #f] #:vertical-align [vertical-align 'center])
-  (cell-style text fill wrap? vertical-align))
+(define line-kind/c (or/c 'solid 'dashed 'dotted))
+(define line-width/c (or/c #f (and/c real? positive?)))
+(define line-color/c (or/c #f symbol? color/c))
+(struct cell-line (width color kind) #:transparent
+  #:guard (lambda (width color kind name)
+            (unless (line-width/c width) (raise-argument-error name "(or/c #f (and/c real? positive?))" width))
+            (unless (line-color/c color) (raise-argument-error name "(or/c #f symbol? color/c)" color))
+            (unless (line-kind/c kind) (raise-argument-error name "(or/c 'solid 'dashed 'dotted)" kind))
+            (values width color kind)))
+(define (make-cell-line #:width [width #f] #:color [color #f] #:kind [kind 'solid])
+  (cell-line width color kind))
+(struct cell-border (top right bottom left) #:transparent
+  #:guard (lambda (top right bottom left name)
+            (for ([edge (in-list (list top right bottom left))] [what (in-list '("top" "right" "bottom" "left"))])
+              (unless (or (not edge) (cell-line? edge))
+                (raise-argument-error name (format "(or/c #f cell-line?) for ~a" what) edge)))
+            (values top right bottom left)))
+(define (make-cell-border #:top [top #f] #:right [right #f] #:bottom [bottom #f] #:left [left #f])
+  (cell-border top right bottom left))
+
+(struct cell-style (text fill wrap? vertical-align overflow? border) #:transparent)
+(define (make-cell-style #:text [text plain-text-style] #:fill [fill #f] #:wrap? [wrap? #f] #:vertical-align [vertical-align 'center]
+                         #:overflow? [overflow? #f] #:border [border #f])
+  (unless (or (not border) (cell-border? border))
+    (raise-argument-error 'cell-style "(or/c #f cell-border?)" border))
+  (cell-style text fill wrap? vertical-align overflow? border))
 
 ;; Rows of strings; a short row reads as empty cells, so ragged tables need no padding.
 (define (vector-grid-source rows #:header-rows [header-rows 0])

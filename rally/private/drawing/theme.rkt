@@ -109,6 +109,7 @@
           'stepper-reach 4     ; beside a stepper's chevrons
           'divider-reach 3     ; on each side of a split pane's line
           'control-height 22   ; a button's, a field's and a pop-up's box (density sets it in a Fluent theme)
+          'border-width 1      ; a line around a control, and a cell's border when its style names none
           'dock-strip-pad 4    ; a dock strip's height over a control's
           ;; a drawn menu bar: how high it and a title in it are, a title's text from its sides, its highlight's corners
           'menu-bar-height 28 'menu-title-height 22 'menu-title-padding 10 'menu-title-radius 3

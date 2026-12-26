@@ -416,7 +416,10 @@
     grid-source-align grid-source-cell grid-source-cell-edit-text grid-source-cell-kind grid-source-cell-style grid-source-column-label
     grid-source-columns grid-source-edit-cells grid-source-editable? grid-source-loading? grid-source-merged-at grid-source-merges grid-source-merges?
     grid-source-presents grid-source-revision grid-source-row-label grid-source-rows grid-source-whole-range grid-source? items-grid-source
-    vector-grid-source))
+    vector-grid-source)
+   ((rally may-change)
+    cell-border cell-border-bottom cell-border-left cell-border-right cell-border-top cell-border? cell-line cell-line-color
+    cell-line-kind cell-line-width cell-line? cell-style-border cell-style-overflow?))
   ("rally/private/mechanisms/input.rkt"
    ((rally/element rally/test settled)
     edit-event edit-event-time edit-event-type edit-event? event-at event-mods event-time event-type event-x event-y event? focus-event
