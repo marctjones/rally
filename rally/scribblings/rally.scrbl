@@ -14,7 +14,7 @@
                      (only-in rally/private/runtime/view keyed-children!)
                      (only-in rally/private/elements/menu-strip menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-strip menu-bar-frame-content menu-bar-frame? menu-strip? menu-strip-open-index menu-strip-active-index menu-strip-open-menu menu-strip-title-rect menu-bar-frame-type menu-strip-type)
                      (only-in rally/private/drawing/drawing-backend frame frame?)
-                     (only-in rally/private/host/native/backend backend-service host-key-unshifted host-call host-call? host-call-thunk backend backend? backend-services backend-name backend-start! backend-event-evt backend-pump! backend-open-window backend-window-present! backend-window-size backend-window-scale backend-window-set-title! backend-window-close! backend-window-request-frame! backend-window-set-input-rect! backend-window-set-input-enabled! backend-window-set-menu-bar! backend-window-attach-accessibility! backend-appearance backend-choose-file! backend-ask-choice! backend-screens backend-window-set-fullscreen! backend-window-set-cursor! backend-window-placement backend-window-to-front! backend-window-begin-drag! backend-window-answer-drag! backend-popups backend-window-set-edited! backend-window-set-file! backend-window-resize! popup-surfaces popup-surfaces? popup-surfaces-room popup-surfaces-open! popup-surfaces-place! popup-surfaces-position popup-surfaces-present! popup-surfaces-close! make-window-options window-options window-options? window-options-title window-options-width window-options-height window-options-x window-options-y window-options-screen window-options-maximized? window-options-min-width window-options-min-height window-options-resizable? window-options-owner window-options-modal? window-options-icon window-options-place? host-event? host-pointer host-pointer? host-pointer-window host-pointer-type host-pointer-x host-pointer-y host-pointer-button host-pointer-clicks host-pointer-mods host-wheel host-wheel? host-wheel-window host-wheel-x host-wheel-y host-wheel-dx host-wheel-dy host-wheel-mods host-key host-key? host-key-window host-key-type host-key-key host-key-mods host-text host-text? host-text-window host-text-type host-text-text host-text-start host-text-length host-resize host-resize? host-resize-window host-resize-w host-resize-h host-resize-scale host-frame host-frame? host-frame-window host-close host-close? host-close-window host-focus host-focus? host-focus-window host-focus-in? host-appearance host-appearance? host-appearance-look host-menu host-menu? host-menu-window host-menu-id host-accessibility-action host-accessibility-action? host-accessibility-action-window host-accessibility-action-id host-accessibility-action-action host-accessibility-action-arg host-file-chosen host-file-chosen? host-file-chosen-window host-file-chosen-token host-file-chosen-paths host-choice-made host-choice-made? host-choice-made-window host-choice-made-token host-choice-made-index host-drag-over host-drag-over? host-drag-over-window host-drag-over-x host-drag-over-y host-drag-over-data host-drag-over-actions host-drag-over-mods host-drag-leave host-drag-leave? host-drag-leave-window host-drop host-drop? host-drop-window host-drop-x host-drop-y host-drop-data host-drop-actions host-drop-mods host-drag-ended host-drag-ended? host-drag-ended-window host-drag-ended-action host-popup-moved host-popup-moved? host-popup-moved-window host-popups-dismissed host-popups-dismissed? host-popups-dismissed-window)
+                     (only-in rally/private/host/native/backend backend-service host-key-unshifted host-call host-call? host-call-thunk backend backend? backend-services backend-name backend-start! backend-event-evt backend-pump! backend-open-window backend-window-present! backend-window-size backend-window-scale backend-window-set-title! backend-window-close! backend-window-request-frame! backend-window-set-input-rect! backend-window-set-input-enabled! backend-window-set-menu-bar! backend-window-attach-accessibility! backend-appearance backend-choose-file! backend-ask-choice! backend-screens backend-window-set-fullscreen! backend-window-set-cursor! backend-window-placement backend-window-to-front! backend-window-begin-drag! backend-window-answer-drag! backend-popups backend-window-set-edited! backend-window-set-file! backend-window-resize! popup-surfaces popup-surfaces? popup-surfaces-room popup-surfaces-open! popup-surfaces-place! popup-surfaces-position popup-surfaces-present! popup-surfaces-close! make-window-options window-options window-options? window-options-title window-options-width window-options-height window-options-x window-options-y window-options-screen window-options-maximized? window-options-min-width window-options-min-height window-options-resizable? window-options-owner window-options-modal? window-options-icon window-options-place? host-event? host-pointer host-pointer? host-pointer-window host-pointer-type host-pointer-x host-pointer-y host-pointer-button host-pointer-clicks host-pointer-mods host-wheel host-wheel? host-wheel-window host-wheel-x host-wheel-y host-wheel-dx host-wheel-dy host-wheel-mods host-key host-key? host-key-window host-key-type host-key-key host-key-mods host-text host-text? host-text-window host-text-type host-text-text host-text-start host-text-length host-resize host-resize? host-resize-window host-resize-w host-resize-h host-resize-scale host-frame host-frame? host-frame-window host-close host-close? host-close-window host-focus host-focus? host-focus-window host-focus-in? host-appearance host-appearance? host-appearance-look host-menu host-menu? host-menu-window host-menu-id host-accessibility-action host-accessibility-action? host-accessibility-action-window host-accessibility-action-id host-accessibility-action-action host-accessibility-action-arg host-file-chosen host-file-chosen? host-file-chosen-window host-file-chosen-token host-file-chosen-paths host-choice-made host-choice-made? host-choice-made-window host-choice-made-token host-choice-made-index host-drag-over host-drag-over? host-drag-over-window host-drag-over-x host-drag-over-y host-drag-over-data host-drag-over-actions host-drag-over-mods host-drag-leave host-drag-leave? host-drag-leave-window host-drop host-drop? host-drop-window host-drop-x host-drop-y host-drop-data host-drop-actions host-drop-mods host-drag-ended host-drag-ended? host-drag-ended-window host-drag-ended-action host-popup-moved host-popup-moved? host-popup-moved-window host-popups-dismissed host-popups-dismissed? host-popups-dismissed-window backend-capabilities backend-window-set-secure-input! host-capabilities host-capabilities? host-capabilities-os host-capabilities-key-os host-capabilities-native-menu-bar? make-host-capabilities make-backend)
                      (only-in rally/private/host/native/placement fit-window placement-screen-index centred-in)
                      (only-in rally/private/host/native/driver native-clipboard native-host-callback native-host-services open-native-window native-window? native-window-root native-window-handle open-windows can-close/c native-window-request-close! native-window-resize! native-window-close! native-window-title native-window-set-title! native-window-render! native-window-placement native-window-to-front! native-window-frame-times native-window-backend native-window-frame native-window-frames native-window-damage native-window-request-frame! native-window-hear! native-host-run! native-host-own-loop! native-host-call native-host-step! native-host-wait native-host-queue! native-host-after! native-window-choose-file! native-window-ask-choice! native-set-clipboard-text! native-screens native-system-look native-request-clipboard-text)
                      (only-in rally/private/host/native/test-backend make-test-backend new-test-backend test-backend-control)
@@ -1575,6 +1575,7 @@ that @racket[over] and @racket[on-drop] hear is where its first cell would go.
 
 @subsection[#:tag "grid-cells"]{Styles, heights and merged cells}
 @declare-exporting[rally]
+@margin-note{May still change before the first stable release: @racket[cell-line], @racket[cell-line?], @racket[cell-line-width], @racket[cell-line-color], @racket[cell-line-kind], @racket[cell-border], @racket[cell-border?], @racket[cell-border-top], @racket[cell-border-right], @racket[cell-border-bottom], @racket[cell-border-left], @racket[cell-style-overflow?], @racket[cell-style-border].}
 
 A spreadsheet's cells may differ in how they look, its rows in height, and several cells may be one (rally #105). Each of the
 three is given by itself, and a grid that uses none is drawn as before.
@@ -6300,7 +6301,8 @@ positions are in points, which are logical pixels. A @racket[_window] is whateve
                      [window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
                      [window-resize! (-> any/c (and/c rational? positive?) (and/c rational? positive?) any)]
                      [window-set-secure-input! (or/c #f (-> any/c boolean? any))]
-                     [services list?])]{
+                     [services list?]
+                     [capabilities host-capabilities?])]{
 The fields, in order:
 @itemlist[
 @item{@racket[frame-kinds] names what the backend can show besides a frame of pixels in memory, the best first. It may be
@@ -6340,7 +6342,59 @@ driver then puts a dot before the title. @racket[window-set-file!] shows the ico
 @item{@racket[window-resize!] gives the content of a window that is neither maximized nor full screen another size.}
 @item{@racket[window-set-secure-input!] says whether a password field has the focus. While it has, and the window has the
 keyboard, no other program should see the keys and no input method learn them, as far as the system allows. The backend stops that by itself as soon as the window or the application
-loses the keyboard. It is @racket[#f] where a system has no such thing.}]}
+loses the keyboard. It is @racket[#f] where a system has no such thing.}
+@item{@racket[capabilities] says which system this backend is, which keyboard rules that system uses, and whether it has a
+native menu bar.}]}
+
+@defstruct*[host-capabilities ([os (or/c 'macos 'windows 'linux)]
+                               [key-os (or/c 'macosx 'windows 'unix)]
+                               [native-menu-bar? boolean?])]{
+What a backend is, apart from the procedures it answers. @racket[os] is the system. @racket[key-os] is the keyboard those
+rules follow. @racket[native-menu-bar?] is whether the system shows the menu bar itself.}
+@defproc[(make-host-capabilities [#:os os (or/c 'macos 'windows 'linux)]
+                                 [#:native-menu-bar? native-menu-bar? boolean? (eq? os 'macos)])
+         host-capabilities?]{Capabilities for @racket[os]. @racket[key-os] follows from @racket[os]. A native menu bar is the
+default only on macOS.}
+@defproc[(make-backend [#:name name symbol?]
+                       [#:frame-kinds frame-kinds (listof symbol?)]
+                       [#:start! start! (-> any)]
+                       [#:event-evt event-evt (-> evt?)]
+                       [#:pump! pump! (-> (listof host-event?))]
+                       [#:open-window open-window (-> window-options? any/c)]
+                       [#:window-present! window-present! (-> any/c frame? (listof rect?) any)]
+                       [#:window-size window-size (-> any/c (values real? real?))]
+                       [#:window-scale window-scale (-> any/c (and/c real? positive?))]
+                       [#:window-set-title! window-set-title! (-> any/c string? any)]
+                       [#:window-close! window-close! (-> any/c any)]
+                       [#:window-request-frame! window-request-frame! (-> any/c any)]
+                       [#:window-set-input-rect! window-set-input-rect! (-> any/c (or/c #f rect?) any)]
+                       [#:window-set-input-enabled! window-set-input-enabled! (-> any/c boolean? any)]
+                       [#:window-set-menu-bar! window-set-menu-bar! (-> any/c (or/c #f list?) any)]
+                       [#:window-attach-accessibility! window-attach-accessibility!
+                        (-> any/c (-> accessibility-update?) (or/c #f (-> accessibility-update? any)))]
+                       [#:appearance appearance (-> system-look?)]
+                       [#:choose-file! choose-file!
+                        (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
+                            (listof (list/c string? (listof string?))) boolean? any/c any)]
+                       [#:ask-choice! ask-choice!
+                        (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)
+                            (or/c #f string?) any/c any)]
+                       [#:screens screens (-> (listof host-screen?))]
+                       [#:window-set-fullscreen! window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)]
+                       [#:window-set-cursor! window-set-cursor! (-> any/c cursor/c any)]
+                       [#:window-placement window-placement (-> any/c placement?)]
+                       [#:window-to-front! window-to-front! (-> any/c any)]
+                       [#:window-begin-drag! window-begin-drag!
+                        (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f picture?) boolean?)]
+                       [#:window-answer-drag! window-answer-drag! (-> any/c (or/c #f drop-action/c) any)]
+                       [#:popups popups (or/c #f popup-surfaces?)]
+                       [#:window-set-edited! window-set-edited! (or/c #f (-> any/c boolean? any))]
+                       [#:window-set-file! window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
+                       [#:window-resize! window-resize! (-> any/c (and/c rational? positive?) (and/c rational? positive?) any)]
+                       [#:window-set-secure-input! window-set-secure-input! (or/c #f (-> any/c boolean? any))]
+                       [#:services services list?]
+                       [#:capabilities capabilities host-capabilities?])
+         backend?]{A backend from its fields, each given by the keyword of the same name.}
 
 @defstruct*[popup-surfaces ([room (-> any/c (values real? real?))]
                             [open! (-> any/c rect? real? real? (or/c 'below 'right 'pointer) (or/c 'ltr 'rtl)
@@ -6611,8 +6665,12 @@ gets it by @racket[dynamic-require] does not load what expands them.}
                             [#:popups? popups? boolean? #f]
                             [#:edited-mark? edited-mark? boolean? #f]
                             [#:secure-input! secure-input! (or/c #f (-> any/c boolean? any)) #f]
-                            [#:services services list? _in-memory])
-         (values backend? procedure?)]{A backend, and a procedure @racket[_control] for the test, which takes one of these, with a
+                            [#:services services list? _in-memory]
+                            [#:os os (or/c 'macos 'windows 'linux)]
+                            [#:native-menu-bar? native-menu-bar? boolean? #f])
+         (values backend? procedure?)]{A backend, and a procedure @racket[_control] for the test. @racket[os] is the system it
+stands in for, this machine's by default. @racket[native-menu-bar?] is whether it has a native menu bar; by default it has none,
+so a drawn bar is used. The control takes one of these, with a
 @racket[_window] as the backend knows it:
 @itemlist[
 @item{@racket['post!] and an event: queues it.}
