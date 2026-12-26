@@ -7,7 +7,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 Nothing yet.
 
-## 0.28, beta (25 December 2026)
+## 0.28, beta (26 December 2026)
 
 What was planned as 0.26 to 0.28, which were ready together, so there are no versions 0.26 and 0.27. No public name went; [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
 
@@ -44,7 +44,14 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.28"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.19.
 
-What was run on the tagged commit is written here after the release round.
+What was run on the commit before the tagged one, which differs only in this section:
+
+- On a cloud machine, Linux: the test suite, the tests inside the sources, `rally/platform`'s, the manual's, and the checks in real windows.
+- On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s, the native libraries' own, and pictures of
+  the demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
+- **Installing** into an empty folder and updating from 0.25, on Linux.
+
+Not tried: installing and updating on a Mac or on Windows; typing speed; what is new here by a person, with a screen reader or with another word processor or spreadsheet; and all that 0.12 lists as not tried.
 
 ## 0.25, beta (25 December 2026)
 
