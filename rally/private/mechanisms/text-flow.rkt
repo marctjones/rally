@@ -157,9 +157,9 @@
 (define (high-of f) (if (text-flow-range f) (cdr (text-flow-range f)) (rope-length (text-flow-text f))))
 ;; Layouts by what was laid out, kept from one flow to the next: an edit makes a new flow, and nearly every piece of
 ;; it is laid out already. Two generations, so what was not used lately goes.
-;; reading: the rich text whose tables were read last, and those tables (read-again).
-(struct flow-cache ([young #:mutable] [old #:mutable] [reading #:mutable]))
-(define (make-flow-cache) (flow-cache (make-hash) (make-hash) #f))
+;; reading: a box with the rich text whose tables were read last, and those tables (read-again), or #f.
+(struct flow-cache ([young #:mutable] [old #:mutable] reading))
+(define (make-flow-cache [reading (box #f)]) (flow-cache (make-hash) (make-hash) reading))
 (define cache-size 400)
 (define (cache-ref! c key make)
   (define young (flow-cache-young c))
@@ -926,9 +926,9 @@
 (define most-followed 16)
 (define (read-table f pos)
   (define cache (text-flow-cache f))
-  (define last (flow-cache-reading cache))
+  (define last (unbox (flow-cache-reading cache)))
   (define-values (tables t) (read-again last (rich-text (text-flow-text f) (text-flow-properties f)) pos))
-  (set-flow-cache-reading! cache tables)
+  (set-box! (flow-cache-reading cache) tables)
   t)
 (define (read-again last d pos)
   (define same
@@ -1285,8 +1285,7 @@
                   (flow-shape (table-layout-edges l) last? (and (> i 0) (goes-on-below? l (sub1 i))) (goes-on-below? l i))))
 
 (define (flow-afresh f)
-  (define own (make-flow-cache))
-  (set-flow-cache-reading! own (flow-cache-reading (text-flow-cache f)))   ; a table is not read again
+  (define own (make-flow-cache (flow-cache-reading (text-flow-cache f))))   ; one reading for all of them: what one reads, no other reads again (rally #529)
   (struct-copy text-flow f [cache own] [pieces (make-hasheqv)] [ranges (make-hash)] [line (box #f)] [tables (box '())]))
 (define (flow-measures-as? f g)
   (and (eq? (text-flow-theme f) (text-flow-theme g)) (equal? (text-flow-font f) (text-flow-font g))

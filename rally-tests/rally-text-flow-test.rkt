@@ -385,6 +385,13 @@
   (for ([a (in-list cells)] [b (in-list (cdr cells))])
     (check-= (+ (rect-x (flow-cell-bounds a)) (rect-w (flow-cell-bounds a))) (rect-x (flow-cell-bounds b)) 0.01 "side by side")))
 
+(test-case "a table that one flow of a text read is read by no other, whichever of them was made first (#529)"
+  (define f (table-flow (with-table nine)))
+  (define-values (one other) (values (flow-afresh f) (flow-afresh f)))
+  (define t (flow-table-at one 6))
+  (check-equal? (text-table-row-count t) 3)
+  (for ([g (list other f (flow-afresh f))]) (check-eq? (flow-table-at g 6) t)))
+
 (test-case "a justified paragraph in a cell fills the cell's width (#405)"
   (define d (with-table (list (list latin "b") (list "c" "d"))))
   (define at (text-table-cell-from (cell-in d 0 0)))
