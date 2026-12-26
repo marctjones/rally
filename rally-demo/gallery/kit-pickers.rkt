@@ -1,8 +1,9 @@
 #lang racket/base
-;; The gallery's page of rally-kit's pickers: a colour (rally #240), a date (rally #239), an accent and a page of settings (rally #362).
-(require racket/contract/base racket/list
+;; The gallery's page of rally-kit's pickers: a colour (rally #240), a date (rally #239), a time (rally #589), a font (rally #588), an accent and a page of settings (rally #362).
+(require racket/contract/base racket/list racket/string
          "example.rkt" "example-tabs.rkt" "page.rkt" "../../rally/main.rkt" "../../rally/element.rkt" "../../rally-kit/main.rkt" (only-in "../../rally/editor.rkt" text-style)
-         (only-in "../../rally/test.rkt" element-theme headless-frame! headless-key! headless-root root-overlays shortcut-mod))
+         (only-in "../../rally/test.rkt" element-theme headless-click! headless-frame! headless-key! headless-root root-overlays shortcut-mod)
+         (only-in "../../rally/draw.rkt" font-names))
 (provide (contract-out [kit-picker-pages (listof page?)]))
 
 (define color
@@ -65,15 +66,31 @@
            (calendar #:key 'month #:value due #:on-change choose!)
            (text (signal-map (lambda (d) (format "Day ~a" (date-day d))) due) #:key 'day))))
 
+(define fonts
+  (example
+   (define family (signal "Inter"))
+   (column #:gap 10 #:align 'start
+           (font-picker #:key 'fonts #:value family #:width 260 #:on-change (lambda (name) (signal-set! family name)))
+           (text (signal-map (lambda (name) (string-append "Font " name)) family) #:key 'font))))
+
+(define times
+  (example
+   (define at (signal (date 0 30 14 26 12 2026 0 0 #f 0)))
+   (column #:gap 10 #:align 'start
+           (time-picker #:key 'when #:name "Starts" #:value at #:on-change (lambda (d) (signal-set! at d)))
+           (text (signal-map (lambda (d) (format "Hour ~a, minute ~a" (date-hour d) (date-minute d))) at) #:key 'at))))
+
 (define entries
   (list (list 'color "Color picker" "Swatches, sliders and the hexadecimal value show one colour." color)
         (list 'dates "Date picker" "The arrows go by day and week, and Page Up and Page Down by month." dates)
+        (list 'times "Time picker" "The hour and the minute, written as the person's locale writes a time." times)
+        (list 'fonts "Font picker" "The families this program can draw, found by typing, with a sample of the one chosen." fonts)
         (list 'files "Picker" "A file among 100,000, found by typing while they arrive, and then how to open it. Backspace in the empty field goes back." files)
         (list 'accents "Accent picker" "The colour of a program's main buttons, with a preview in a theme of its own." accents)
         (list 'kept "Settings" "Signals that are kept on disk, on a page of their own." kept)))
 
 (define pickers-page
-  (page 'kit-pickers "Kit: pickers" #:icon 'edit #:about "A colour picker, a date picker, a picker of files, an accent picker and a page of settings, from rally-kit, with their code."
+  (page 'kit-pickers "Kit: pickers" #:icon 'edit #:about "A colour picker, a date picker, a time picker, a font picker, a picker of files, an accent picker and a page of settings, from rally-kit, with their code."
         #:view (lambda () (example-tabs entries))
         #:exercise example-exercise
         #:checks
@@ -116,6 +133,27 @@
                   (click! hl (numbered "10")) (headless-frame! hl) (expect "by the pointer" (said x 'day) "Day 10")
                   (focus-on! hl (numbered "10")) (headless-key! hl 'down) (headless-frame! hl) (headless-key! hl 'enter) (headless-frame! hl)
                   (expect "a week on" (said x 'day) "Day 17")))
+         (check "an hour and a minute are chosen, and the time is shown"
+                (lambda (hl el)
+                  (define x (show-example! hl el entries 'times))
+                  (define fields (filter number-field? (element-descendants (part x 'when))))
+                  (define hour (car fields))
+                  (focus-on! hl (number-field-text-field hour)) (headless-key! hl #\a #:mods (list (shortcut-mod))) (type! hl "9")
+                  (headless-key! hl 'enter) (headless-frame! hl)
+                  (expect "the hour" (said x 'at) "Hour 9, minute 30")))
+         (check "a font is found by typing and chosen"
+                (lambda (hl el)
+                  (define x (show-example! hl el entries 'fonts))
+                  (define field (findf text-field? (element-descendants (part x 'fonts))))
+                  (define piece "a")
+                  (define name (findf (lambda (n) (string-contains? (string-downcase n) piece)) (font-names)))
+                  (focus-on! hl field) (type! hl piece) (headless-frame! hl)
+                  (define list (findf list-view? (element-descendants (part x 'fonts))))
+                  (define r (list-view-row-rect list 0))
+                  (define b (element-absolute-bounds list))
+                  (headless-click! hl (+ (rect-x b) (rect-x r) 10) (+ (rect-y b) (rect-y r) 5))
+                  (headless-frame! hl)
+                  (expect "chosen" (said x 'font) (string-append "Font " name))))
          (example-code-check entries))))
 
 (define kit-picker-pages (list pickers-page))

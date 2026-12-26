@@ -14,7 +14,7 @@
 ;;       others        the same two for the other carets, a hash from a caret's position to (cons affinity goal-x). One
 ;;                     that is not there is drawn as the main one is, and has no x to keep to
 ;;       preedit       an input method's composition, or #f; it is at the main caret
-;;       switched      the styles, 'bold or 'italic, that a command switched at the caret with nothing selected: what is typed
+;;       switched      the styles, 'bold, 'italic, 'underline, 'strike or 'code, that a command switched at the caret with nothing selected: what is typed
 ;;                     next has them if the text it follows has not, and the other way round, until the caret moves
 ;;       corners       where the selection is whole cells of a table (rally #363), a range for each: (cons anchor head), the places
 ;;                     it goes from and to, which Shift and a drag go on from; else #f. view-settle makes such a selection
@@ -27,8 +27,8 @@
 ;;              'page-break (start a new page here, where the view has pages),
 ;;              #t (done, with nothing to change), or #f (not for this command: the key goes on)
 ;;   (view-context document state flow page extend? time styled? typed)   styled?: the person may style the text. What is typed or
-;;                          pasted as plain text then goes on in the style of the text it follows, and the commands 'bold and
-;;                          'italic have something to do (#343). typed: the names of a program's own properties that what is
+;;                          pasted as plain text then goes on in the style of the text it follows, and the style commands
+;;                          have something to do (#343, #551). typed: the names of a program's own properties that what is
 ;;                          typed or pasted as plain text goes on with too, styled? or not (rally #363)
 ;;   (view-context-styles c)        the names of styled-text.rkt that all of what is selected has, or that what is typed next will have
 ;;   (view-settle s flow)   s with each end of its selection where a caret can stand, and one from a cell into another as

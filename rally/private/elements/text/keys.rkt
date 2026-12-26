@@ -11,16 +11,33 @@
   (define has (hash-values keymap))
   (define (bound commands) (filter (lambda (c) (memq c has)) commands))
   (append (edit-menu #:keymap keymap #:commands (bound (if (property el 'read-only?) '(copy select-all) edit-commands)))
-          (if (and (property el 'styled?) (not (property el 'read-only?))) (style-menu el keymap (bound '(paste-plain bold italic))) '())))
+          (if (and (property el 'styled?) (not (property el 'read-only?)))
+              (style-menu el keymap
+                          (append (bound '(paste-plain bold italic))
+                                  '(underline strike code link heading-1 heading-2 heading-3 heading-4 heading-5 heading-6)))
+              '())))
 ;; What a text that the person may style has besides, after a line.
 (define (style-menu el keymap commands)
   (define on (text-view-styles el))
+  (define heading (selection-heading el))
   (define items
     (for/list ([c (in-list commands)])
       (action c (word c) #:keys (for/first ([(k v) (in-hash keymap)] #:when (eq? v c)) (list k))
-              #:checked? (if (eq? c 'paste-plain) 'none (and (memq c on) #t))
+              #:checked? (cond [(eq? c 'paste-plain) 'none]
+                               [(heading-level c) (eqv? heading (heading-level c))]
+                               [(eq? c 'link) (and (memq 'link on) #t)]
+                               [else (and (memq c on) #t)])
               #:run (lambda () (text-view-run! el c)))))
   (if (null? items) '() (cons menu-separator items)))
+(define (heading-level c)
+  (case c
+    [(heading-1) 1] [(heading-2) 2] [(heading-3) 3] [(heading-4) 4] [(heading-5) 5] [(heading-6) 6]
+    [else #f]))
+;; The heading of the first character of the selection, or of the caret's line, or #f.
+(define (selection-heading el)
+  (define d (text-view-document el))
+  (define-values (from _to) (text-view-selection el))
+  (hash-ref (property-set-at (editor-state-properties d) (min from (editor-state-length d))) 'heading #f))
 (define (keymap-of el) (or (property el 'keymap) (default-text-keymap)))
 (define (on-key el e)
   (define key (key-event-key e)) (define mods (key-event-mods e))

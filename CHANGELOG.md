@@ -5,6 +5,14 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- A tree takes `#:columns` and `#:cells`, so a file or outline view can show columns beside each name (#587).
+- A styled text view's menu and `text-view-run!` set underline, strikethrough, code, a link and a heading, as they already did bold and italic (#551).
+- `rally/draw` has `register-font-file!` and `font-names`, and `rally-kit` has a `font-picker` (#522, #588).
+- `page-setup-dialog` chooses the paper and the margins, and `page-break` in a tree starts a new page in `paginate` (#561).
+- A time is written with `format-time` in the person's locale, and `rally-kit` has a `time-picker` (#589).
+- A tab dragged to a side of a dock that has no panel makes that side (#160).
+- A text view with `#:overview?` shows every line beside the scroll bar, and `#:scroll-marks` marks positions on the bar (#549).
+- A canvas can stroke a path, clip to a path, and turn or scale what it draws (#491).
 - A suite measures start allocation and rest memory, each control's time, allocation and held memory, and each gallery page's time and allocation, the same way every time, writes those figures with the date, commit, machine and Racket version, and fails a check only against a saved budget.
 - Drawing a grid with merged cells asks the source once for the rows in view. A later question about a cell in those rows uses that answer (#105).
 - A scroll area places its content when it scrolls, and lays the content out again only when the view or the content changes.

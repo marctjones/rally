@@ -151,7 +151,7 @@
         ;; a text view alone has more carets than one (rally #355); a field leaves these keys to what it is in
         '(alt meta up) 'caret-above '(alt meta down) 'caret-below 'escape 'one-selection
         ;; and one whose text may be styled (#343)
-        '(meta #\b) 'bold '(meta #\i) 'italic
+        '(meta #\b) 'bold '(meta #\i) 'italic '(meta #\u) 'underline
         ;; and one with a table (#363): in a cell alone, so anywhere else Tab leaves the text
         'tab 'next-cell '(shift tab) 'previous-cell))
 (define (with-keys table . more) (apply hash-set* table more))

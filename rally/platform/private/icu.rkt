@@ -21,6 +21,8 @@
                                            exact-positive-integer? exact-positive-integer?))]
           [icu-format-date (c-> string? flonum? (or/c 'short 'medium 'long 'full) (or/c #f string?)
                                 string?)]
+          [icu-format-time (c-> string? flonum? (or/c 'short 'medium 'long 'full) (or/c #f string?)
+                                string?)]
           [icu-plural-category (c-> string? flonum? (or/c 'zero 'one 'two 'few 'many 'other))]
           [icu-first-day-of-week (c-> string? (integer-in 0 6))]))
 
@@ -192,6 +194,20 @@
   (define bs (and pattern (utf16 pattern)))
   (define-values (format status)
     ((udat-open) (if bs UDAT_PATTERN UDAT_NONE) (if bs UDAT_PATTERN (udat-style style))
+                 (icu-id locale) utc (units utc) bs (if bs (units bs) 0)))
+  (check 'udat_open status)
+  (dynamic-wind
+   void
+   (lambda ()
+     (read-text 'udat_format
+                (lambda (buffer size) ((udat-format) format milliseconds buffer size #f))))
+   (lambda () ((udat-close) format))))
+
+;; The time of milliseconds, without the day: the date style is none, the time style is style.
+(define (icu-format-time locale milliseconds style pattern)
+  (define bs (and pattern (utf16 pattern)))
+  (define-values (format status)
+    ((udat-open) (if bs UDAT_PATTERN (udat-style style)) (if bs UDAT_PATTERN UDAT_NONE)
                  (icu-id locale) utc (units utc) bs (if bs (units bs) 0)))
   (check 'udat_open status)
   (dynamic-wind

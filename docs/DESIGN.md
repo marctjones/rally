@@ -583,7 +583,7 @@ value that stays in the process. A target knows the forms at once (`drag-data-fo
 asks for the rest as of the clipboard (`request-drag-data`), since the data may come later: files that Mail or Photos only
 promised are written once they are dropped (#293). Over a window of the same process the drag is the original one, value and all. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
 
-**Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, translation, text). They draw
+**Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, a clip of a path, translation, a turn and a scale, text). They draw
 nothing: each is kept as an operation of a display list, plain data. One value, a `drawing-backend`
 (`drawing/drawing-backend.rkt`), does everything a rasteriser does: it shapes text, lays a list on a frame, reads and writes
 pictures, and writes a PDF. `drawing/current-backend.rkt` has the one in use, Skia's (`drawing/skia/`), which turns a list into numbers for a library of
@@ -875,7 +875,7 @@ the list, the tree, the grid and the text view all pass.
 | `text` | `elements/text.rkt` | measuring and drawing a run of text |
 | `image`, `canvas` | `elements/image.rkt` | a bitmap or icon; a draw procedure |
 | `text-field` | `elements/text-field.rkt` | caret, selection, clipboard, composition, over `mechanisms/line-editing.rkt`, drawn by `line-input.rkt` |
-| `text-view` | `elements/text-view.rkt` | a text of any size: rows in view, caret, selection, clipboard, undo, composition, decorations, gutter (section 11, C2) |
+| `text-view` | `elements/text-view.rkt` | a text of any size: rows in view, caret, selection, clipboard, undo, composition, decorations, gutter, an overview and marks on the scroll bar (#549; section 11, C2) |
 | `row`, `column` (`stack`), `grid` | `layout.rkt` | panels |
 | `scroll-area` | `elements/scroll-area.rkt` | a viewport, up and down or both ways, with paging keys and scroll bars that are dragged and page (`paint-kit/scroll-bar.rkt`) |
 | `split-pane` | `elements/split-pane.rkt` | two panes and a divider |
@@ -895,7 +895,7 @@ Not built, each with an issue: a dialog inside the window (#215), a wrapping pan
 choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
 Controls: checkbox, switch and radio group
 (`controls/simple.rkt`), number field, combo box, text area, record form, icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
-(`description/description-view.rkt`, `description/place-view.rkt`; section 11, C3).
+(`description/description-view.rkt`, `description/place-view.rkt`; section 11, C3). A tree with `#:columns` is still that tree: the first column is the item's label after the chevron, and `#:cells` gives the later columns (#587).
 
 Data views read protocols that hold no view state. The data is `items.rkt`'s `gen:items` (#137), a `racket/generic`
 interface of two methods, a count and a read by position, which a vector, a treelist and a list follow as they are.
@@ -1138,7 +1138,7 @@ when it was read or written, and when a copy was last kept. Unsaved is a compari
 **Printing** (#283). A page is a value, `print-page`: its size in points and a procedure that draws on a `gfx`. `paginate` (`pages.rkt`) makes pages of
 a tree: a root of its own lays the tree out as wide as the paper leaves and as high as it gets, and the display list it draws is cut into pages. So
 no element knows of paper. A page ends where nothing small is cut: a paragraph's lines, pictures, and shapes up to a quarter of a page keep whole, and only
-what is higher than a page is cut through. What is outside a page is left out of its list, so the text of a PDF is in it once.
+what is higher than a page is cut through. What is outside a page is left out of its list, so the text of a PDF is in it once. A `page-break` in the tree starts a new page there (#561). `page-setup-dialog` is where a person chooses the paper and the margins.
 
 - `print-pages!` (`windows/print.rkt`) shows the system's dialog over a window, through the host service of `tree/print-service.rkt`. macOS and GTK get the pages as
   a PDF (PDFKit's print operation, `GtkPrintDialog` from GTK 4.14) and draw the preview and the paper themselves. Windows prints no PDF, so after `PrintDlgW` each
@@ -1823,7 +1823,8 @@ As built (`dock-layout.rkt`, `mechanisms/dock-geometry.rkt`, `elements/dock.rkt`
 
 - Edits name a node by its path in the layout, such as `'(center 1 0)`. `dock-apply` ignores an edit that names
   what the layout does not have, and tidies after a move, a split or a close: no empty group in a split, no split
-  with one child, no split directly inside another of its axis.
+  with one child, no split directly inside another of its axis. A move to a side the layout has not got, `'(end)`,
+  makes that side with the pane (#160).
 - Splits share their room by weight; side panels have a size in pixels, changed by a sixth edit, `dock-resize-side-edit`.
   `#:tab` makes a pane's tab (title, icon, closable).
 - Every strip, pane and divider is the dock's own child, placed by the pure `dock-arrange`. A pane therefore keeps
@@ -2155,7 +2156,7 @@ On Linux, GTK still loads Cairo and Pango for itself, and the GTK host puts a fi
 
 Four font families are always installed: Inter, Source Serif 4, JetBrains Mono and Noto Sans Symbols. They ship
 unmodified, with their licences. Larger collections (office-compatible widths, world scripts, CJK, emoji) are optional
-packages.
+packages. A program can register another file with `register-font-file!` and list the families with `font-names` (#522).
 
 Code from the earlier Skia and mobile repositories may be reused once each carries its Apache-2.0 or MIT licence files.
 Rally takes the knowledge and not the dependency: its backend does not go through a patched `racket/draw` or

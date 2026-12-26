@@ -13,6 +13,7 @@
 (provide
  (contract-out
   [register-font-file! (--> path-string? string? boolean?)]
+  [font-names (--> (listof string?))]
   [ensure-inter! (--> (or/c #f string?))]
   [inter-files (listof path?)]))
 
@@ -21,6 +22,11 @@
 
 (define (register-font-file! path family)
   (add-font-file! (path->complete-path path) family))
+
+;; The family names text can be drawn in, in the order the drawing backend gives them, without an empty one.
+(define (font-names)
+  (filter (lambda (n) (not (string=? n "")))
+          ((drawing-backend-families (current-drawing-backend)))))
 
 ;; by backend: the name, or #f
 (define inter (make-weak-hasheq))

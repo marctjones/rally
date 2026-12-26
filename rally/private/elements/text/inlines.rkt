@@ -2,7 +2,7 @@
 ;; The elements in the text, and the view's layout, which is theirs and the text's.
 (require racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt" "../../mechanisms/input.rkt"
          "../../drawing/text-layout.rkt" "../../tree/text-decoration.rkt" "../../paint-kit/base.rkt" "../../paint-kit/scroll-bar.rkt"
-         "../../mechanisms/accessibility.rkt" "../../drawing/look.rkt" "state.rkt" "geometry.rkt" "bar.rkt" "change.rkt" "scroll.rkt")
+         "../../mechanisms/accessibility.rkt" "../../drawing/look.rkt" "state.rkt" "geometry.rkt" "bar.rkt" "change.rkt" "scroll.rkt" "column.rkt")
 (provide natural-size lay-out)
 
 (define inlines-kept 500)
@@ -55,7 +55,7 @@
          [else
           (define left (- tx 2))
           ;; no further than where a press is on the scroll bar
-          (layout-child! layer (constraints 0 (max 0 (min (+ tw 4 (pad-x el)) (- (view-width el) (if (bar-left? el) 0 scroll-bar-reach) left))) 0 (full-height el)))
+          (layout-child! layer (constraints 0 (max 0 (min (+ tw 4 (pad-x el)) (- (view-width el) (if (bar-left? el) 0 (+ scroll-bar-reach (overview-room el))) left))) 0 (full-height el)))
           (place-child! layer left 0)
           (for ([s (in-list now)] [e (in-list kids)])
             (define at (flow-shown-bounds s))

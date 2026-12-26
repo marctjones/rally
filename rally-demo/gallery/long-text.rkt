@@ -3,7 +3,7 @@
 ;; many lines or characters it has.
 (require racket/contract/base racket/list racket/string
          "page.rkt" "../../rally/main.rkt" "../../rally/editor.rkt" "../../rally/draw.rkt" "../../rally/element.rkt"
-         (only-in "../../rally/test.rkt" headless-frame! headless-root root-pointer!))
+         (only-in "../../rally/test.rkt" headless-click! headless-frame! headless-root root-pointer!))
 (provide (contract-out [long-text-pages (listof page?)]))
 
 ;; The second half has the parts of the first in the other order, so that the line between them is in the middle of the height at any width.
@@ -30,9 +30,13 @@
     (style-range (vector-ref line 1) (vector-ref line 2) 'heading)))
 
 (define (long-text-view)
-  (define document (signal (long-text) #:equal? eq?))
+  (define shown (long-text))
+  (define document (signal shown #:equal? eq?))
+  (define marks (map car (regexp-match-positions* #rx"Part [0-9]+" (editor-state-string shown))))
   (define view
-    (text-view document #:key 'view #:name "Long text" #:grow 1 #:decorations headings #:on-change (lambda (d _tr) (signal-set! document d))))
+    (text-view document #:key 'view #:name "Long text" #:grow 1 #:decorations headings #:overview? #t
+               #:scroll-marks marks
+               #:on-change (lambda (d _tr) (signal-set! document d))))
   (define (go-to! position) (text-view-select! view position position) (text-view-scroll-to! view position))
   (column #:gap 8 #:grow 1
           (row #:gap 8 #:align 'center
@@ -55,7 +59,7 @@
 
 (define long-text-page
   (page 'long-text "Long text" #:icon 'document
-        #:about "Headings, paragraphs of one row and of many, and two tables. The scroll bar goes by the height of all this: drag it to the middle, and the line that is halfway shows. It stays right while you type and when the window gets wider."
+        #:about "Headings, paragraphs of one row and of many, and two tables. The scroll bar goes by the height of all this: drag it to the middle, and the line that is halfway shows. An overview beside the bar shows every line, and a press there goes to that place. Marks on the bar are the parts. It stays right while you type and when the window gets wider."
         #:view long-text-view
         #:checks
         (list
@@ -76,6 +80,14 @@
                 (lambda (hl el)
                   (define v (part el 'view))
                   (define (seen) (map (lambda (p) (in-sight? v p)) (list 0 (halfway-in v) (rope-length (editor-state-text (text-view-document v))))))
-                  (expect "seen" (for/list ([key '(halfway end start)]) (click! hl (part el key)) (seen)) '((#f #t #f) (#f #f #t) (#t #f #f))))))))
+                  (expect "seen" (for/list ([key '(halfway end start)]) (click! hl (part el key)) (seen)) '((#f #t #f) (#f #f #t) (#t #f #f)))))
+         (check "a press on the overview goes to that place in the text"
+                (lambda (hl el)
+                  (define v (part el 'view))
+                  (define b (element-absolute-bounds v))
+                  (expect "in sight at first" (in-sight? v (halfway-in v)) #f)
+                  (headless-click! hl (+ (rect-x b) (rect-w b) -48) (+ (rect-y b) (/ (rect-h b) 2)))
+                  (headless-frame! hl)
+                  (expect "halfway" (in-sight? v (halfway-in v)) #t))))))
 
 (define long-text-pages (list long-text-page))

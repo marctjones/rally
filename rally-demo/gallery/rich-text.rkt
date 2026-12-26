@@ -61,6 +61,11 @@
                          #:on-change (lambda (on?) (signal-set! document (new-letter on?))))
                (text (signal-map (lambda (why) (or why "")) refusal) #:key 'why #:style-class 'secondary))
           (row #:gap 8 #:align 'center
+               (button "Underline" #:key 'underline #:action (lambda () (text-view-run! view 'underline)))
+               (button "Strike" #:key 'strike #:action (lambda () (text-view-run! view 'strike)))
+               (button "Code" #:key 'code #:action (lambda () (text-view-run! view 'code)))
+               (button "Link" #:key 'link #:action (lambda () (text-view-run! view 'link)))
+               (button "Heading" #:key 'heading #:action (lambda () (text-view-run! view 'heading-2)))
                (button "Paragraph above" #:key 'above #:action (lambda () (text-view-run! view 'paragraph-above-table)))
                (button "Undo" #:key 'undo #:enabled? (signal-map (lambda (d) (history-can-undo? (state-history d))) document)
                        #:action (lambda () (text-view-run! view 'undo)))
@@ -88,7 +93,7 @@
 
 (define rich-text-page
   (page 'rich-text "Rich text" #:icon 'document
-        #:about "A letter with a table in it. A word in the accent color was written in review, and so is what is typed after it. Type in the cells, add and take out rows and columns, merge cells and split them again."
+        #:about "A letter with a table in it. A word in the accent color was written in review, and so is what is typed after it. Type in the cells, add and take out rows and columns, merge cells and split them again. Select words and set underline, strike, code, a link or a heading."
         #:view rich-text-view
         #:checks
         (list
@@ -146,6 +151,17 @@
                   (select-cells! hl el '(1 0) '(2 0)) (click! hl (part el 'merge))
                   (expect "not merged" (text-table-cell-row-span (cell-of el 1 0)) 1)
                   (expect "why" (state-merged-cells (text-view-document (part el 'view))) reason)))
+         (check "underline, a heading and a link are set on what is selected"
+                (lambda (hl el)
+                  (define v (part el 'view))
+                  (define at (caar (regexp-match-positions #rx"An offer" (string-of el))))
+                  (focus-on! hl v) (text-view-select! v at (+ at 8)) (headless-frame! hl)
+                  (click! hl (part el 'underline))
+                  (expect "underlined" (hash-ref (property-set-at (editor-state-properties (text-view-document v)) at) 'underline #f) #t)
+                  (click! hl (part el 'heading))
+                  (expect "a heading" (hash-ref (property-set-at (editor-state-properties (text-view-document v)) at) 'heading #f) 2)
+                  (click! hl (part el 'link))
+                  (expect "a link" (hash-ref (property-set-at (editor-state-properties (text-view-document v)) at) 'link #f) "An offer")))
          (check "a paragraph goes above the table"
                 (lambda (hl el)
                   (select-cells! hl el '(0 0) '(0 0))

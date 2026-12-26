@@ -172,16 +172,21 @@
 (define (leaf? n) (or (>= (length n) depth) (string-prefix? (car n) "File")))
 (define (path-text n) (string-join (reverse n) " / "))
 
+(define (node-kind n) (if (leaf? n) "File" "Folder"))
+(define (node-depth n) (number->string (length n)))
+
 (define (trees-view)
   (define chosen (signal "Nothing chosen"))
   (column #:gap 8 #:grow 1
           (text chosen #:key 'chosen)
           (tree '(("Documents") ("Pictures") ("Projects")) node-children #:key 'tree #:grow 1 #:name "Files"
                 #:label car #:leaf? leaf? #:icon (lambda (n) (if (leaf? n) 'document 'folder))
+                #:cells (lambda (n) (list (node-kind n) (node-depth n)))
+                #:columns '(("Name" #f) ("Kind" 80) ("Depth" 60 end))
                 #:on-select (lambda (n) (signal-set! chosen (path-text n))))))
 
 (define trees
-  (page 'trees "Trees" #:icon 'folder #:about "Folders within folders, each read only when it is opened. Right opens, Left closes."
+  (page 'trees "Trees" #:icon 'folder #:about "Folders within folders, with a kind and a depth beside each name. Each folder is read only when it is opened. Right opens, Left closes."
         #:view trees-view
         #:exercise (exercise "Open or close a folder"
                              (lambda (el r)
@@ -208,7 +213,13 @@
                   (define t (part el 'tree))
                   (define b (element-absolute-bounds t)) (define r0 (list-view-row-rect t 1))
                   (headless-click! hl (+ (rect-x b) 13) (+ (rect-y b) (rect-y r0) (/ (rect-h r0) 2)))
-                  (expect "open" (rows-count (list-view-rows t)) 23))))))
+                  (expect "open" (rows-count (list-view-rows t)) 23)))
+         (check "a tree with columns shows each item's kind and depth"
+                (lambda (hl el)
+                  (define t (part el 'tree))
+                  (define src (property t 'source))
+                  (expect "kind" (source-cells src '("Documents")) '("Folder" "1"))
+                  (expect "heading" (map car (property t 'columns)) '("Name" "Kind" "Depth")))))))
 
 ;; ---- the data grid ----------------------------------------------------------------------------------
 
