@@ -36,7 +36,8 @@
 ;;
 ;; Two chords are the same key when they are equal?. A chord is the key alone when there are no modifiers,
 ;; else the modifiers, in a fixed order, then the key.
-(require racket/contract/base racket/contract/combinator racket/list racket/match (only-in racket/string string-join) "../base/this-system.rkt")
+(require racket/contract/base racket/contract/combinator racket/list racket/match (only-in racket/string string-join)
+         (only-in "../base/host-os.rkt" current-host-os host-os->key-os))
 (define os/c (or/c 'macosx 'windows 'unix))
 ;; 'alt is Alt pressed alone, which Windows and Linux send for a drawn menu bar. The names a person reads when a key is
 ;; refused have F1 to F24 as one.
@@ -84,9 +85,7 @@
   [keymap-lookup (->* (key-table/c key/c (listof symbol?)) (#:os os/c) (values any/c boolean?))]))
 
 (define current-key-os
-  (make-derived-parameter current-system
-                          (lambda (os) (case os [(macosx) 'macos] [(unix) 'linux] [else os]))
-                          (lambda (system) (case system [(macos) 'macosx] [(linux) 'unix] [else system]))))
+  (make-parameter (host-os->key-os (current-host-os))))
 
 ;; The modifiers as they count on os, each once, in a fixed order: Mod and Control are one key outside macOS.
 (define (key-mods-on mods os)
@@ -152,7 +151,7 @@
         ;; a text view alone has more carets than one (rally #355); a field leaves these keys to what it is in
         '(alt meta up) 'caret-above '(alt meta down) 'caret-below 'escape 'one-selection
         ;; and one whose text may be styled (#343)
-        '(meta #\b) 'bold '(meta #\i) 'italic
+        '(meta #\b) 'bold '(meta #\i) 'italic '(meta #\u) 'underline
         ;; and one with a table (#363): in a cell alone, so anywhere else Tab leaves the text
         'tab 'next-cell '(shift tab) 'previous-cell))
 (define (with-keys table . more) (apply hash-set* table more))

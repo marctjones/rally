@@ -233,7 +233,7 @@
    (cpu . 0.26))
   (grid-view
    (elements . 1)
-   (new . 307.08)
+   (new . 426.45)
    (held . 9.71)
    (alloc . 387.88)
    (make . 1.05)

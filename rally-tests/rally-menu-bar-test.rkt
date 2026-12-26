@@ -185,9 +185,13 @@
 (test-case "a menu opened from the keyboard underlines the letters that run its items (#84)"
   (define-values (hl r frame s field) (setup))
   (define (lines) ; the thin lines as wide as a letter in the open menu, by their left end
-    (for/list ([op (in-list (element-display-list (menu-strip-open-menu s)))]
-               #:when (and (eq? (car op) 'fill-rect) (= (list-ref op 5) 1) (< (list-ref op 4) 20)))
-      (list-ref op 2)))
+    (let walk ([ops (element-display-list (menu-strip-open-menu s))])
+      (append-map (lambda (op)
+                    (cond [(and (eq? (car op) 'fill-rect) (= (list-ref op 5) 1) (< (list-ref op 4) 20))
+                           (list (list-ref op 2))]
+                          [(eq? (car op) 'clip) (walk (list-ref op 5))]
+                          [else '()]))
+                  ops)))
   (define-values (x y) (title-center s 0))
   (headless-click! hl x y)
   (check-equal? (lines) '() "opened with the pointer: none")

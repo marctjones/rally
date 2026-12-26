@@ -31,7 +31,7 @@
    reported         ; the range that #:on-scroll was last told
    lane             ; (row . column) that the move into a merged cell was to
    ;; the editor
-   composition      ; a preedit, what an input method is composing
+   view             ; the cell editor's text-view-state, whose preedit is the composition, or #f
    edit-scroll      ; how far its text is scrolled
    affinity         ; 'before or 'after: the side of a line's turn that the caret is on
    selection-drawn? ; whether its selection was drawn, which a press can then drag

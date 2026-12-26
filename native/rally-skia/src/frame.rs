@@ -4,6 +4,9 @@
 //!   3 line       paint width x0 y0 x1 y1   4 outline        paint width x y w h
 //!   5 rounded outline  paint width x y w h radius
 //!   6 path       paint dx dy, the count of words that follow, then 0 x y | 1 x y | 2 x1 y1 x2 y2 x y | 3
+//!  18 stroke     paint width dx dy, then the count and the same steps as 6
+//!  19 clip path  dx dy, the count and the steps; what follows until 12 is cut at the path
+//!  20 transform  x y degrees sx sy; what follows until 12 is turned and scaled about (x, y)
 //!   7 text       id line x y colour        line -1: all of it, its top left at x y; else that line, the left end of its baseline there
 //!   8 shadow     colour dx dy blur spread x y w h radius
 //!   9 clip x y w h     10 move the origin dx dy     11 as one picture  alpha x y w h     12 ends the last 9, 10 or 11
@@ -53,6 +56,22 @@ pub fn paint(c: &Canvas, s: &mut State, scale: f64, ops: &[f64], rects: &[f64], 
 }
 
 fn rect(o: &[f64]) -> Rect { Rect::from_xywh(o[0] as f32, o[1] as f32, o[2].max(0.0) as f32, o[3].max(0.0) as f32) }
+fn read_path(r: &mut Reader) -> Option<skia_safe::Path> {
+    let (dx, dy) = (r.n()?, r.n()?);
+    let n = r.n()? as usize;
+    let mut w = Reader { ops: r.take(n)?, at: 0 };
+    let mut b = PathBuilder::new_with_fill_type(PathFillType::Winding);
+    while w.at < n {
+        match w.n()? as i32 {
+            0 => { let o = w.take(2)?; b.move_to(point(o[0] + dx, o[1] + dy)); }
+            1 => { let o = w.take(2)?; b.line_to(point(o[0] + dx, o[1] + dy)); }
+            2 => { let o = w.take(6)?; b.cubic_to(point(o[0] + dx, o[1] + dy), point(o[2] + dx, o[3] + dy), point(o[4] + dx, o[5] + dy)); }
+            3 => { b.close(); }
+            _ => return None,
+        }
+    }
+    Some(b.detach())
+}
 fn color(v: f64) -> Color { Color::new(v as u32) }
 fn point(x: f64, y: f64) -> Point { Point::new(x as f32, y as f32) }
 fn linear() -> SamplingOptions { SamplingOptions::from(FilterMode::Linear) }
@@ -205,22 +224,35 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRec
                 within(clip, b.with_outset((p.stroke_width(), p.stroke_width())), true, &|| { if q > 0.0 { c.draw_round_rect(b, q, q, &p); } else { c.draw_rect(b, &p); } });
             }
             6 => {
-                let mut p = r.paint()?; let (dx, dy) = (r.n()?, r.n()?);
+                let mut p = r.paint()?;
                 p.set_anti_alias(edges != Edges::Hard);
-                let n = r.n()? as usize;
-                let mut w = Reader { ops: r.take(n)?, at: 0 };
-                let mut b = PathBuilder::new_with_fill_type(PathFillType::Winding);
-                while w.at < n {
-                    match w.n()? as i32 {
-                        0 => { let o = w.take(2)?; b.move_to(point(o[0] + dx, o[1] + dy)); }
-                        1 => { let o = w.take(2)?; b.line_to(point(o[0] + dx, o[1] + dy)); }
-                        2 => { let o = w.take(6)?; b.cubic_to(point(o[0] + dx, o[1] + dy), point(o[2] + dx, o[3] + dy), point(o[4] + dx, o[5] + dy)); }
-                        3 => { b.close(); }
-                        _ => return None,
-                    }
-                }
-                let path = b.detach();
+                let path = read_path(r)?;
                 within(clip, *path.bounds(), true, &|| { c.draw_path(&path, &p); });
+            }
+            18 => {
+                let mut p = r.paint()?;
+                p.set_style(PaintStyle::Stroke);
+                p.set_stroke_width(r.f()?);
+                p.set_anti_alias(edges != Edges::Hard);
+                let path = read_path(r)?;
+                let extra = p.stroke_width();
+                within(clip, path.bounds().with_outset((extra, extra)), true, &|| { c.draw_path(&path, &p); });
+            }
+            19 => {
+                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), corners: Vec::new() }, picture: false });
+                c.save();
+                let path = read_path(r)?;
+                c.clip_path(&path, ClipOp::Intersect, true);
+                if let Some(all) = clip { clip = Some(narrowed(c, all, Some(*path.bounds()))); }
+            }
+            20 => {
+                open.push(Open { edges, clip, cut: Cut { saves: c.save_count(), corners: Vec::new() }, picture: false });
+                c.save();
+                let o = r.take(5)?;
+                c.translate(point(o[0], o[1]));
+                c.rotate(o[2] as f32, None);
+                c.scale((o[3] as f32, o[4] as f32));
+                c.translate(point(-o[0], -o[1]));
             }
             7 => {
                 let o = r.take(5)?;

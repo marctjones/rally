@@ -49,13 +49,9 @@
 ;; document: a signal. out-port, error-port, in-port, to-in: its ports, and the other end of in-port. waiting: a box of what was
 ;; written and is not in the text yet. news: a signal posted to when there is some. watchers: see transcript-watch!.
 ;; pasted?: whether part of what is being typed came at once and was more than a person sees at a glance (transcript-pasted?).
-;; by-hand: the entries of the history that the person typed here; the strings themselves, held weakly. One that was pasted, or came
-;; with the history, and is more than one sees at a glance counts as pasted when Up brings it back.
-;; browsing: while Up and Down go through the history, a draft, else #f.
+;; browsing: while Up and Down go through the history, (cons which-entry what-was-typed), else #f.
 (struct transcript (document prompt on-enter complete? history limit show waiting news in-port to-in
-                    by-hand [out-port #:mutable] [error-port #:mutable] [watchers #:mutable] [browsing #:mutable] [pasted? #:mutable]))
-;; What was typed when Up was first pressed, and whether it counted as pasted. at: the entry that shows, 0 the newest
-(struct draft (at typed pasted?))
+                    [out-port #:mutable] [error-port #:mutable] [watchers #:mutable] [browsing #:mutable] [pasted? #:mutable]))
 
 (define prompt-style (text-style #:color 'text-2))
 (define error-style (text-style #:color 'error))
@@ -70,7 +66,7 @@
   (define t
     (transcript (signal (first-document prompt) #:equal? eq?) prompt on-enter complete?
                 (signal (if (> (length history) history-kept) (take history history-kept) history))
-                limit show (box nothing-waiting) news in to-in (make-weak-hasheq) #f #f '() #f #f))
+                limit show (box nothing-waiting) news in to-in #f #f '() #f #f))
   (set-transcript-out-port! t (writing-to t #f))
   (set-transcript-error-port! t (writing-to t error-style))
   (signal-observe! news (lambda (_) (take-waiting! t)))
@@ -179,38 +175,39 @@
   (own-transaction d (list (list at at (string-append (if typed? "" s) "\n" prompt))) (place out next) (prompt-looks prompt out)
                    #:entered s #:caret (and typed? next)))
 
-;; A view changed the text. An entry that the history brought says itself what it counts as (browse!).
+;; A view changed the text.
 (define (transcript-edited! t d tr)
   (define s (effect-value-of tr entered))
-  (unless (or (own? tr) (eq? (transaction-annotation tr user-event-annotation) 'history))
-    (cond [(string=? (typed-in d) "") (set-transcript-pasted?! t #f)]
-          [(ormap (lambda (r) (much? (third r))) (changes-replacements (transaction-changes tr))) (set-transcript-pasted?! t #t)]))
+  (cond
+    [(eq? (transaction-annotation tr user-event-annotation) 'history)
+     ;; an entry of several lines, brought back by Up, is asked about as a paste is (rally #525)
+     (set-transcript-pasted?! t (much? (typed-in d)))]
+    [(not (own? tr))
+     (cond [(string=? (typed-in d) "") (set-transcript-pasted?! t #f)]
+           [(ormap (lambda (r) (much? (third r))) (changes-replacements (transaction-changes tr))) (set-transcript-pasted?! t #t)])])
   (signal-set! (transcript-document t) (if s (forget-undo d (transcript-prompt t)) d))
   (when s (deliver! t s)))
 
-;; More than a glance shows: long, on several lines, or with a gap that may push the rest out of sight. A new line and the spaces that
-;; begin it are typed with one key.
+;; A new line and the spaces that begin it are typed with one key. Any other vertical space, and a long run of
+;; spaces, is more than a person types at a glance (rally #525).
 (define (much? inserted)
   (or (> (string-length inserted) 200)
-      (regexp-match? #px"[\n\v\f\r\u85\u2028\u2029]\\s*\\S|\\S.*[\n\v\f\r\u85\u2028\u2029]" inserted)
-      (regexp-match? #px"(?:\\p{Zs}|\t){16,}\\S|\\S(?:\\p{Zs}|\t){16,}" inserted)))
+      (regexp-match? #px"[\r\u0085\u2028\u2029\v\f]" inserted)
+      (regexp-match? #px"\n\\s*\\S|\\S.*\n" inserted)
+      (regexp-match? #px" {16,}" inserted)))
 
 (define (transcript-enter! t given)
   (unless (transcript-prompt t) (raise-arguments-error 'transcript-enter! "a transcript with no prompt takes no input" "transcript" t))
   (define s (line-breaks given))
   (define d (signal-peek (transcript-document t)))
   (change! t (forget-undo (apply-transaction d (entering t d s #f)) (transcript-prompt t)))
-  ;; what is being typed stays, and goes on counting as what it did
-  (define pasted? (transcript-pasted? t))
-  (set-transcript-pasted?! t #f)
-  (dynamic-wind void (lambda () (deliver! t s #:typed? #f)) (lambda () (set-transcript-pasted?! t pasted?))))
+  (deliver! t s))
 
-(define (deliver! t s #:typed? [typed? #t])
+(define (deliver! t s)
   (define history (transcript-history t))
   (define before (signal-peek history))
   (set-transcript-browsing! t #f)
   (unless (or (regexp-match? #px"^\\s*$" s) (and (pair? before) (string=? s (car before))))
-    (when (and typed? (not (transcript-pasted? t))) (hash-set! (transcript-by-hand t) s #t))
     (signal-set! history (cons s (if (< (length before) history-kept) before (take before (sub1 history-kept))))))
   (define on-enter (transcript-on-enter t))
   (cond [on-enter (on-enter s)]
@@ -254,18 +251,16 @@
            (= (rope-offset->line text (caret-of c)) (rope-line-count text)))
       (browse! t c -1)
       (usual 'down c)))
-;; The entry `by` further back in place of what is typed; what was typed first is the one before the newest, at -1.
+;; The entry `by` further back in place of what is typed; what was typed first is the one before the newest.
 (define (browse! t c by)
   (define d (view-context-document c))
   (define entries (signal-peek (transcript-history t)))
-  (define now (or (transcript-browsing t) (draft -1 (typed-in d) (transcript-pasted? t))))
-  (define next (+ (draft-at now) by))
+  (define now (or (transcript-browsing t) (cons -1 (typed-in d))))
+  (define next (+ (car now) by))
   (cond
     [(< -2 next (length entries))
-     (define entry (and (>= next 0) (list-ref entries next)))
-     (set-transcript-browsing! t (and entry (struct-copy draft now [at next])))
-     (set-transcript-pasted?! t (if entry (and (much? entry) (not (hash-ref (transcript-by-hand t) entry #f))) (draft-pasted? now)))
-     (view-replace c (or entry (draft-typed now)) #:from (input-of d) #:to (editor-state-length d) #:event 'history)]
+     (set-transcript-browsing! t (and (>= next 0) (cons next (cdr now))))
+     (view-replace c (if (< next 0) (cdr now) (list-ref entries next)) #:from (input-of d) #:to (editor-state-length d) #:event 'history)]
     [else #t]))
 ;; The start of a row that begins with the prompt is after the prompt.
 (define row-start-command

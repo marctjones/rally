@@ -1,19 +1,16 @@
 #lang racket/base
 ;; The gallery's page of motion: the same controls twice, on the same signals, as designed and with reduced motion.
 (require racket/contract/base racket/list
-         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" (only-in "../../rally/test.rkt" element-theme fluent-theme headless-frame! headless-root light-theme make-headless root-close! root-focus!) "../../rally/draw.rkt")
+         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" (only-in "../../rally/test.rkt" fluent-theme headless-frame! headless-root light-theme make-headless root-close! root-focus!) "../../rally/draw.rkt")
 (provide (contract-out [motion-pages (listof page?)]))
 
 ;; Rally's buttons change at once. An application whose buttons fade says so in a rule.
 (define-element-style fading-style
   [#:class fading transition (transition 'motion-normal #:of '(background border foreground) #:easing 'linear)])
 (define (with-fading t) (theme-refine t 'button fading-style))
-;; The page's theme is light or dark, and so are these two: around is what the two panels are in, and has no theme of its own. Each is made once for
-;; a scheme, since a theme that is another one every time it is asked for would have the page laid out again for each frame.
-(define made (make-hash))
-(define ((in-scheme around calm?))
-  (define scheme (theme-axis (element-theme (unbox around)) 'scheme))
-  (hash-ref! made (cons scheme calm?) (lambda () (with-fading (fluent-theme #:scheme scheme #:reduced-motion? calm?)))))
+(define (scheme-now)
+  (define s (theme-axis (current-theme) 'scheme))
+  (if (memq s '(light dark high-contrast high-contrast-light)) s 'light))
 
 (struct state (on? open? done))
 
@@ -21,7 +18,7 @@
   (define ((keep! to) v) (signal-set! to v))
   (define (name what) (string-append what ", " title))
   (column #:key key #:theme theme #:grow 1 #:gap 14 #:padding 14 #:align 'start
-          #:backdrop (lambda (el g w h) (fill-rect! g (theme-color (element-theme el) 'window) 0 0 w h))
+          #:backdrop (lambda (el g w h) (fill-rect! g (theme-color (property el 'theme) 'window) 0 0 w h))
           (text title #:style-class 'subtitle)
           (switch "A knob that slides" #:key (list key 'switch) #:checked? (state-on? s) #:on-change (keep! (state-on? s)))
           (slider #:key (list key 'slider) #:name (name "Done") #:width 220 #:value (state-done s) #:on-change (keep! (state-done s)))
@@ -40,11 +37,11 @@
 
 (define (motion-view)
   (define s (state (signal #f) (signal #f) (signal 40)))
-  (define around (box #f))
-  (set-box! around (scroll-area #:grow 1
-                     (row #:gap 12 #:align 'stretch
-                          (panel 'usual "As designed" (in-scheme around #f) s) (panel 'calm "Reduced motion" (in-scheme around #t) s))))
-  (unbox around))
+  (define scheme (scheme-now))
+  (define usual (with-fading (fluent-theme #:scheme scheme)))
+  (define calm (with-fading (fluent-theme #:scheme scheme #:reduced-motion? #t)))
+  (scroll-area #:grow 1
+    (row #:gap 12 #:align 'stretch (panel 'usual "As designed" usual s) (panel 'calm "Reduced motion" calm s))))
 
 ;; The page in a window whose time a check sets.
 (define (timed)

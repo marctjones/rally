@@ -7,7 +7,7 @@
          (only-in "../tree/clipboard.rkt" set-clipboard! clip as-html as-rtf as-text))
 (provide (struct-out preedit) (struct-out text-view-state) (struct-out view-context) initial-text-view-state no-others
          text-view-state-anchor text-view-state-caret view-selection-from view-selection-to view-move view-map view-ranges view-singles at-each-caret view-settle
-         (struct-out composed) view-composition composed-changes composed-end document->shown shown->document view-composed units-selected
+         (struct-out composed) view-composition view-compose composed-changes composed-end document->shown shown->document view-composed units-selected
          view-replace view-paste view-drop view-page-break view-context-styles document-slice command-refusal styled-text->clip text-commands key->command)
 
 (struct preedit (text start length) #:transparent)
@@ -38,6 +38,10 @@
                                             (lambda (r _i) (sel-range (to (sel-range-anchor r) 'before) (to (sel-range-head r) 'before))))]))
 
 ;; ---- an input method's composition ------------------------------------------------------------------
+
+;; The view's state with the composition so far: text, and the selected part of it. "" ends it.
+(define (view-compose s text start length)
+  (struct-copy text-view-state s [preedit (and (not (string=? text "")) (preedit text start length))]))
 
 ;; It is drawn in place of the main range, and is not in the text: what is laid out is another text, whose positions differ after it. Everything
 ;; about the two goes by this. from, to: the range; text: what stands there; caret: the place in the text laid out of its selected part.
@@ -519,6 +523,43 @@
                                        (effect remove-property-effect (list (car span) (cdr span) key))
                                        (effect set-property-effect (list (car span) (cdr span) key #t))))
                        #:annotations (signed c 'style))]))
+;; A heading of one level, or none: the lines of what is selected, or the caret's line. The same level again takes it off.
+(define ((set-heading level) c)
+  (define s (view-context-state c))
+  (cond
+    [(not (view-context-styled? c)) #f]
+    [else
+     (define t (text-of c))
+     (define spans (selected-spans c))
+     (define from0 (if (null? spans) (text-view-state-caret s) (apply min (map car spans))))
+     (define to0 (if (null? spans) from0 (apply max (map cdr spans))))
+     (define-values (from to)
+       (values (rope-line->offset t (rope-offset->line t from0))
+               (let ([end (rope-line-end t (rope-offset->line t (if (> to0 from0) (sub1 to0) to0)))])
+                 (min (rope-length t) (if (< end (rope-length t)) (add1 end) end)))))
+     (define now (hash-ref (property-set-at (editor-state-properties (view-context-document c)) from) 'heading #f))
+     (define on? (eqv? now level))
+     (make-transaction (with-view-selection c) #:selection (text-view-state-selection s)
+                       #:effects (list (if on?
+                                           (effect remove-property-effect (list from to 'heading))
+                                           (effect set-property-effect (list from to 'heading level))))
+                       #:annotations (signed c 'style))]))
+;; A link on what is selected: its text is where it goes. Already a link, it is taken off. Nothing selected does nothing.
+(define (set-link c)
+  (define s (view-context-state c))
+  (define spans (selected-spans c))
+  (cond
+    [(or (not (view-context-styled? c)) (null? spans)) #f]
+    [else
+     (define on? (memq 'link (view-context-styles c)))
+     (make-transaction (with-view-selection c) #:selection (text-view-state-selection s)
+                       #:effects (for/list ([span (in-list spans)])
+                                   (if on?
+                                       (effect remove-property-effect (list (car span) (cdr span) 'link))
+                                       (effect set-property-effect
+                                               (list (car span) (cdr span) 'link
+                                                     (rope-ref-string (text-of c) (car span) (cdr span))))))
+                       #:annotations (signed c 'style))]))
 
 (define ((of-one-range command) c) (command (with-state c (uncornered (view-context-state c)))))
 (define text-commands
@@ -543,7 +584,11 @@
    'next-cell (cell-beside 'next) 'previous-cell (cell-beside 'previous) 'paragraph-above-table paragraph-above-table
    'merge-cells merge-cells 'split-cell split-cell 'page-break (lambda (c) 'page-break)
    'copy copy 'cut cut 'paste paste 'paste-plain paste-plain 'complete complete
-   'bold (switch-style 'bold) 'italic (switch-style 'italic)))
+   'bold (switch-style 'bold) 'italic (switch-style 'italic)
+   'underline (switch-style 'underline) 'strike (switch-style 'strike) 'code (switch-style 'code)
+   'link set-link
+   'heading-1 (set-heading 1) 'heading-2 (set-heading 2) 'heading-3 (set-heading 3)
+   'heading-4 (set-heading 4) 'heading-5 (set-heading 5) 'heading-6 (set-heading 6)))
 ;; ---- keys -----------------------------------------------------------------------------------------
 
 (define (key->command keymap key mods)

@@ -216,6 +216,7 @@ are not needed.}
 @defproc[(parse-number [text string?]) (or/c #f (and/c rational? exact?))]{The number that @racket[text] writes in the locale, or
 @racket[#f]. A group separator may be left out, but not be in the wrong place, so @racket["2.5"] is no number in Germany.}
 @defproc[(format-date [d date?] [style date-style? 'medium]) string?]{The day of @racket[d], without its time.}
+@defproc[(format-time [d date?] [style date-style? 'short]) string?]{The hour, the minute and the second of @racket[d], as the person's locale writes a time, without the day.}
 @defproc[(date-style? [v any/c]) boolean?]{One of @racket['short], @racket['medium], @racket['long] and @racket['full].}
 @defproc[(first-day-of-week) (integer-in 0 6)]{The day a calendar's week begins on; 0 is Sunday, as in @racket[date-week-day].}
 @defproc[(plural [n rational?] [one string?] [other string?] [#:zero zero (or/c #f string?) #f] [#:two two (or/c #f string?) #f]

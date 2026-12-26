@@ -36,7 +36,19 @@ in points too, the same on every side. @racket[header] and @racket[footer] are g
 there are, and what they answer goes in the middle of the upper and the lower margin.
 
 @racket[view] may be in no window, now; afterwards it may go in one. Pages are immutable values, so
-@racket[(append (paginate a) (paginate b))] starts @racket[b] on a new page.}
+@racket[(append (paginate a) (paginate b))] starts @racket[b] on a new page.
+
+A @racket[page-break] in the tree starts a new page at that place (rally #561).}
+
+@defproc[(page-break) element?]{A mark that @racket[paginate] starts a new page at. It draws a thin rule across its width.}
+@defproc[(page-break? [v any/c]) boolean?]{Whether @racket[v] is one.}
+
+@defproc[(page-setup-dialog [#:open? open? (or/c boolean? signal?) #f]
+                            [#:on-dismiss on-dismiss (or/c #f (-> any)) #f]
+                            [#:paper paper (or/c 'default 'a4 'a3 'a5 'letter 'legal (cons/c (and/c rational? positive?) (and/c rational? positive?))) 'default]
+                            [#:margins margins (and/c rational? (>=/c 0)) 54]
+                            [#:on-choose on-choose (or/c #f (-> (or/c 'default 'a4 'a3 'a5 'letter 'legal (cons/c (and/c rational? positive?) (and/c rational? positive?))) (and/c rational? (>=/c 0)) any)) #f])
+         element?]{A dialog in which a person chooses the paper and the margins, in points. Choosing calls @racket[on-choose] with those two, then @racket[on-dismiss].}
 
 @defproc[(print-pages! [window window?] [pages (and/c (listof print-page?) pair?)]
                        [#:title title string? ""] [#:then then (-> boolean? any) void]) boolean?]{Shows the system's print dialog over

@@ -11,8 +11,7 @@
 (define edge-grab 4)    ; how near a heading's right edge the pointer resizes the column
 (define (full-w el) (rect-w (element-bounds el)))
 (define (full-h el) (rect-h (element-bounds el)))
-;; Those in view: a hash from a row in view to the ones that it has a part of.
-(define settled-merges (make-parameter #f))
+;; Those in view: a hash from each row in view to the ranges that it has a part of, empty when it has none.
 (define (merges-shown el)
   (or (settled-merges)
       (let ([rows (if (merges? el) (shown-rows el) '())] [cols (if (merges? el) (shown-columns el) '())])
@@ -21,8 +20,9 @@
         (define found
           (append* (for*/list ([rs (in-list (list frozen-rows body-rows))] #:when (pair? rs) [cs (in-list (list frozen-cols body-cols))] #:when (pair? cs))
                      (merges-in el (car rs) (car (first cs)) (last rs) (car (last cs))))))
-        (for*/fold ([h (hasheqv)]) ([m (in-list (remove-duplicates found))] [r (in-list rows)]
-                                    #:when (<= (grid-range-top m) r (grid-range-bottom m)))
+        (for*/fold ([h (for/hasheqv ([r (in-list rows)]) (values r '()))])
+                   ([m (in-list (remove-duplicates found))] [r (in-list rows)]
+                    #:when (<= (grid-range-top m) r (grid-range-bottom m)))
           (hash-update h r (lambda (ms) (cons m ms)) '())))))
 (define (merge-shown-at el r c) (merge-of (hash-ref (merges-shown el) r '()) r c))
 ;; The whole of m in the view's coordinates. One that goes over the edge of the frozen rows or columns is drawn in parts, each cut at

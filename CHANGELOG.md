@@ -5,59 +5,63 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-Nothing yet.
+- A tree takes `#:columns` and `#:cells`, so a file or outline view can show columns beside each name (#587).
+- A styled text view's menu and `text-view-run!` set underline, strikethrough, code, a link and a heading, as they already did bold and italic (#551).
+- `rally/draw` has `register-font-file!` and `font-names`, and `rally-kit` has a `font-picker` (#522, #588).
+- `page-setup-dialog` chooses the paper and the margins, and `page-break` in a tree starts a new page in `paginate` (#561).
+- A time is written with `format-time` in the person's locale, and `rally-kit` has a `time-picker` (#589).
+- A tab dragged to a side of a dock that has no panel makes that side (#160).
+- A text view with `#:overview?` shows every line beside the scroll bar, and `#:scroll-marks` marks positions on the bar (#549).
+- A canvas can stroke a path, clip to a path, and turn or scale what it draws (#491).
+- A suite measures start allocation and rest memory, each control's time, allocation and held memory, and each gallery page's time and allocation, the same way every time, writes those figures with the date, commit, machine and Racket version, and fails a check only against a saved budget.
+- Drawing a grid with merged cells asks the source once for the rows in view. A later question about a cell in those rows uses that answer (#105).
+- A scroll area places its content when it scrolls, and lays the content out again only when the view or the content changes.
 
-## 0.27, beta (25 December 2026)
+## 0.28, beta (26 December 2026)
 
-The look and accessibility on each system. Some controls look different; [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
+What was planned as 0.26 to 0.28, which were ready together, so there are no versions 0.26 and 0.27. No public name went; [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
 
-- **The Mac's keyboard focus ring** (#437): on macOS the ring is 3 points wide and touches the control, as AppKit's does, in the accent at the strength that shows on the window (3 to 1 or better). In the density
-  `'normal` a button, a field and a row there are 28 points high and a check box 16, near a Mac's own large controls; compact stays at 24.
-- **Lists and trees have a ground and a thin edge**, and column headings a line under them (#438). The style class `'plain` is without, for a list that fills a panel with an edge of its own, such as a side bar.
-- A disabled button in the accent can be told from any other disabled one (#438).
-- In a dark scheme the row under the pointer in a menu or in a list in a popup shows; it was nearly the color of its ground (#438).
-- The focus ring round a check box, a radio button and a switch has round corners, and round a row it keeps clear of the selected row's mark (#438).
-- **Sizes come from the theme** (#471). Rows have a height of their own, `'row-height`, and 19 more metrics give what was fixed in the drawing of lists, grids, docks, tabs, menus, dialogs, sliders and the focus ring.
-- **Screen readers can choose several rows** (#299): lists say that more than one can be chosen, and a row can be added to what is chosen and taken away, on Linux, macOS and Windows. A screen reader's click on a row
-  now chooses it; it opened it.
-- On a Mac, a screen reader is told grids and lists with columns as tables, with their rows, columns, headings and cells (#108).
-- A dock's tab that can be closed has a "Close Tab" button for a screen reader (#158).
-- The gallery's page "Motion" is dark in a dark window, and its page "Themes" shows the look of each system.
-- A packaged program that a test starts (`RALLY_HOST=headless` or `RALLY_NO_ACTIVATE=1`) shows no box when its start fails (#539). It tells its error port and ends.
-- Inside, each host says by keyword what it can do, and a test can have the look and the keys of another system (#471).
+- A grid cell whose style has `#:overflow?` and does not wrap lets long text run over empty neighbours, up to the next cell with content (#485).
+- A grid cell's style can give it borders: `#:border` is a `cell-border` of `cell-line`s, whose width and colour come from the theme when they name none (#484).
+- On macOS a compact control is 28 high, Apple's default, and the focus ring is the accent's (#437).
+- A list or a tree has a ground and a thin border, and a line under its column headings. A disabled accent button keeps a disabled accent ground. A check box's focus ring has rounded corners, a little away from its text. The gallery's Motion page follows the window's scheme, and the Themes page shows the macOS sizes (#438).
+- Cocoa tells that several rows can be chosen, reports the chosen rows, and lets assistive technology add a row or take it away (#299).
+- A column heading's sort direction is told to Cocoa and to AccessKit (#287).
+- Cocoa answers a table's rows, columns, those in view, their index ranges and the chosen cells (#108).
+- A closable tab shows its close button to assistive technology, and Cocoa and AccessKit can ask to close it (#158).
+- A list's rows take their pad from the theme's `list-row-pad`, and the list its `list-pad` (#471).
+- A text field, a text view and a grid cell keep one composition on the editing core (#44, #471).
+- The README names the public modules that 0.25 has, including `rally/live` (#542).
+- A canvas with `#:on-pointer` opens its context menu, unless the action answers `#t` for that event (#486).
+- On the headless host, `open-file`, `open-url`, `reveal!` and `trash!` raise when no stand-in is set (#487).
+- A scroll area smaller than its scroll bar no longer raises in layout (#499).
+- In the scripting prompt, an entry of several lines brought back from the history is asked about as a paste is; any vertical space, and a long run of spaces, counts as more than a person types at a glance; `text` shows a thing as `#<thing>` (#525).
+- A context menu over a part marked `door-read-only` is read only, an action is refused when its element is gone, an Edit-menu command is refused when it would act on such a part, and a failed `rally/door-mcp` tool marks its message as data (#526).
+- On macOS, `check-spelling` without a language uses the user's first preferred language (#528).
+- `bytes->rope` accepts bytes whose first byte continues a character, replacing them unless `#:invalid 'error` is given (#538).
+- A new Windows window that names no place is brought into its monitor's work area (#509).
+- A packaged program on the windowless host writes a failed start to the error port and does not wait for a box (#539).
+- A door takes 16 connections. A further client is told `refused` and runs no action (#545).
+- The manual names a backend's capabilities, the test backend's `#:os` and `#:native-menu-bar?`, and marks the new grid-cell names as ones that may still change.
+- A drawn menu bar takes its sizes from the theme when the theme has no rules for it, so a window whose look is not set still opens.
+- A row under the pointer is told from a list's ground in a dark scheme.
+- AccessKit asking for the tree no longer stops the window: that message names no node.
+- An icon button is square on macOS, where a compact control is 28 high.
+- A press held beside a scroll bar's thumb goes on until the thumb as drawn is under the pointer.
+- A label in a button takes the button's look again after the button is let go, even when the button has moved out of sight.
 
-Not told yet: a column's sort direction on Linux (#287), which AccessKit does not pass on. Nobody has tried this version with a screen reader; the tests ask as one does.
-
-To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.27"`. To go to it from 0.14 or later:
-`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.27"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.28"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.28"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.19.
 
-## 0.26, beta (25 December 2026)
+What was run on the commit before the tagged one, which differs only in this section:
 
-Known faults, and nothing visibly new. No public name changed; [docs/MIGRATION.md](docs/MIGRATION.md) has three things to look at.
-
-- **The scripting prompt asks again** (#525) about a pasted script that Up brings back from the history, also after "Cancel"; it ran without a question. It also asks about text that is parted by another
-  sign than a line break, or by a long gap. A script no longer reads what is inside a value that a command gave: `text` and the prompt show `#<account>`, not the fields.
-- A canvas with `#:on-pointer` opens its context menu, or that of what it is in (#486). An `#:on-pointer` that shows a menu of its own answers `#t` to `'context-menu`.
-- What a door's client may only read (`door-read-only`) covers menus that are opened over it, the rows of a list in it, and buttons and menus elsewhere that would edit in it (#526).
-  `rally/door-mcp` says of errors too that what the program printed or answered is data.
-- Limits on connections to a program's door.
-- On a Mac, `check-spelling` without a language finds words such as "teh" again (#528): they passed because one of the other installed languages has them. The language is found out for each text, and is
-  the person's own where a text is too short to tell.
-- A scroll area that is smaller than its scroll bar no longer raises an error in layout (#499).
-- With `RALLY_HOST=headless`, `open-file`, `open-url`, `reveal!` and `trash!` raise an error when no stand-in is set, and no longer reach the person's desktop (#487).
-
-To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.26"`. To go to it from 0.14 or later:
-`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.26"`. From 0.13 or earlier with `rally-platform` installed, use the command in
-[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.19.
-
-What was run, on the commit before the tagged one, which differs only in this text:
-
-- On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s, the native libraries' own, and pictures of the
-  demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
+- On a cloud machine, Linux: the test suite, the tests inside the sources, `rally/platform`'s, the manual's, and the checks in real windows.
+- On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the test suite, the tests inside the sources, `rally/platform`'s, the native libraries' own, and pictures of
+  the demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
 - **Installing** into an empty folder and updating from 0.25, on Linux.
 
-Not tried: typing speed on a Mac or on Windows; what is new here by a person or with a screen reader; and all that 0.12 lists as not tried.
+Not tried: installing and updating on a Mac or on Windows; typing speed; what is new here by a person, with a screen reader or with another word processor or spreadsheet; and all that 0.12 lists as not tried.
 
 ## 0.25, beta (25 December 2026)
 

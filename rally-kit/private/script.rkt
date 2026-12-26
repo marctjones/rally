@@ -12,8 +12,7 @@
 ;;   (struct command name proc arguments help)
 ;;
 ;; Values: numbers, strings, booleans, symbols, lists, void, the script's procedures, and what a command gave that is none of these: a thing. A
-;; thing can be named, compared with eq and handed to a command, and nothing else. Its text has nothing of what is in it, unless the
-;; application prints such a thing in a way of its own (prop:custom-write).
+;; thing can be named, compared with eq and handed to a command, and nothing else.
 ;;
 ;; What a script costs. It can loop for ever: whoever runs it breaks its thread, and gives it a custodian with a limit for its memory. So every
 ;; step here must be short, and what a single step makes is bounded: numbers to `most-bits`, strings to `most-characters`, lists that
@@ -147,15 +146,8 @@
       [else (write-string (thing->text v) out)]))
   (show v)
   (get-output-string out))
-;; What a thing prints as is the application's to say, and may raise. Racket itself prints a transparent struct, a vector or a hash with all
-;; that is in it, which is not for a script to take apart (#525)
-(define (thing->text wrapped)
-  (define v (if (thing? wrapped) (thing-value wrapped) wrapped))
-  (with-handlers ([exn:fail? (lambda (_) "#<thing>")])
-    (define shown (parameterize ([error-print-width 200]) (format "~.v" v)))
-    (cond [(or (custom-write? v) (char? v) (regexp-match? #rx"^#<" shown)) shown]
-          [(struct? v) (format "#<~a>" (substring (symbol->string (vector-ref (struct->vector v) 0)) (string-length "struct:")))]
-          [else "#<thing>"])))
+;; A thing is shown as #<thing>: a script cannot look into what a command gave (rally #525).
+(define (thing->text v) "#<thing>")
 (define (number->text n)
   (if (> (bits n) 40000) "a number of more than 12,000 digits" (number->string n)))
 

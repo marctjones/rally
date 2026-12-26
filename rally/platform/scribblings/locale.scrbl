@@ -68,6 +68,14 @@ and the time zone of @racket[d] are not used. Today is @racket[(seconds->date (c
   (parameterize ([current-format-locale "en-US"])
     (list (format-date day) (format-date day 'full)))]}
 
+@defproc[(format-time [d date?] [style date-style? 'short]) string?]{
+The hour, the minute and the second of @racket[d], as long as @racket[style] says. The day is used only so that the
+clock is that of @racket[d]; the time zone of @racket[d] is not used.
+@examples[#:eval ev
+  (define at (date 0 30 14 26 12 2026 0 0 #f 0))
+  (parameterize ([current-format-locale "de-DE"]) (format-time at))
+  (parameterize ([current-format-locale "en-US"]) (format-time at 'medium))]}
+
 @defproc[(date-style? [v any/c]) boolean?]{
 One of @racket['short], @racket['medium], @racket['long] and @racket['full].}
 

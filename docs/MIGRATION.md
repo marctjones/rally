@@ -1,24 +1,15 @@
-# From 0.26 to 0.27
+# From 0.25 to 0.28
 
-No public name went. What looks or measures differently, and what to look at:
+No public name went. Things to look at:
 
-- A list and a tree have the ground `surface` and a thin border (#438). One in a panel that has an edge or a ground of its own, such as a side bar, takes `#:style-class 'plain`. A theme that gives `list-view` rules of its own
-  with `background` and `border` changes nothing.
-- On macOS, in the density `'normal`, `'control-height` and `'row-height` are 28 and `'mark-size` 16; they were 32 and 20 (#437). Compact and touch are as they were.
-- The metric `'list-row-pad` is gone: nothing read it. `'list-marker` is 3, which is how thick the mark was drawn all along; it said 2 (#471).
-- The height of rows in lists, grids, menus, tabs and docks is the metric `'row-height` and no longer `'control-height` (#471). A theme that sets `'control-height` to make its rows higher too sets both.
-- A painter of your own that drew a ring with the numbers 2 and 1 reads the metrics `'focus-width` and `'focus-gap`, or gives the look that it has to `draw-focus-ring!`, which has them.
-- A theme from `make-theme` with rules that name the color role `'surface-hover` or `'typing-ring` need not have them: they are its `'subtle-hover` and its accent (#437, #438).
-- The accessibility action `'toggle-selected` is new (#299). In a list where many rows can be chosen, each row offers it, so a test that counts a row's actions has to know.
-- `make-backend`, for a host of your own, takes what the system has by keyword, and what it has not is left out (#471).
+- On macOS a compact control is 28 high; elsewhere it stays 24 (#437).
+- A list or a tree has a ground and a thin border (#438).
+- `rally` has new names for grid cells (#484, #485): `cell-line` and `cell-border` and their accessors, `cell-style-overflow?` and `cell-style-border`. A program that defines one of its own is not affected.
 
-# From 0.25 to 0.26
-
-No public name changed. Three things to look at:
-
-- A canvas's `#:on-pointer` takes `'context-menu` only when it answers `#t` (#486). One that opens a menu of its own answers that, or the `#:context-menu` of what it is in opens too.
-- In a script, `text` of a value that a command gave says no more than its struct's name (#525). A command whose values scripts should read gives texts, numbers or lists, or a struct with `prop:custom-write`.
-- A test on the headless host that lets `open-file`, `open-url`, `reveal!` or `trash!` run needs a backend in `current-files-backend`, set in the thread that calls them (#487).
+- On the headless host (`RALLY_HOST=headless`), `open-file`, `open-url`, `reveal!` and `trash!` raise unless `current-files-backend` is set. A test of a real backend asks for it: `(parameterize ([current-files-backend (system-files-backend)]) ...)` (#487).
+- A canvas with `#:on-pointer` takes a `'context-menu` event only when the action answers `#t`. Otherwise a context menu of the canvas, or of what it is in, opens (#486).
+- In the scripting prompt, `text` of a thing is `#<thing>`. An entry of several lines from the history is asked about as a paste is (#525).
+- A door takes 16 connections. A further client is told `refused` (#545).
 
 # From 0.21 to 0.25
 

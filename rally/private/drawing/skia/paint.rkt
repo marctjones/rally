@@ -49,6 +49,13 @@
        (put-outline-paint! ws op)
        (put! ws (at 2) (at 3) (at 4) (at 5) (at 6) (corner (at 7) (at 5) (at 6)))]
       [(fill-path) (put-path! ws (at 1) (outline-of (at 2)) (at 3) (at 4))]
+      [(stroke-path) (put-stroke-path! ws (at 1) (at 2) (outline-of (at 3)) (at 4) (at 5))]
+      [(clip-path)
+       (define o (outline-of (at 1)))
+       (put! ws 19 (at 2) (at 3) (length (outline-words o)))
+       (for ([v (in-list (outline-words o))]) (put-word! ws v))
+       (put-group! ws (at 4))]
+      [(transform) (put! ws 20 (at 1) (at 2) (at 3) (at 4) (at 5)) (put-group! ws (at 6))]
       [(text)
        (define text (at 1))
        (unless (eq? (shaped-text-engine text) engine)
@@ -151,6 +158,12 @@
   (put! ws 6)
   (put-paint! ws paint (+ dx (outline-x o)) (+ dy (outline-y o)) (outline-w o) (outline-h o))
   (put! ws dx dy (length (outline-words o)))
+  (for ([v (in-list (outline-words o))]) (put-word! ws v)))
+(define (put-stroke-path! ws paint width o dx dy)
+  (define half (/ width 2))
+  (put! ws 18)
+  (put-paint! ws paint (+ dx (outline-x o) (- half)) (+ dy (outline-y o) (- half)) (+ (outline-w o) width) (+ (outline-h o) width))
+  (put! ws width dx dy (length (outline-words o)))
   (for ([v (in-list (outline-words o))]) (put-word! ws v)))
 
 ;; The library's copy of a picture. Kept while the picture is.

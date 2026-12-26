@@ -174,8 +174,13 @@
                   (expect "one crowded strip" (length (dock-more-buttons d)) 1)
                   (click! hl (car (dock-more-buttons d))) (headless-frame! hl)
                   (headless-key! hl 'home) (headless-key! hl 'enter) (headless-frame! hl)
-                  (expect "said" (said el 'status) "Showed Letter"))))
-        #:gaps (list (gap 160 "Dragging a tab to a side that has no panel yet")
-                     (gap 158 "A tab cannot be closed by a screen reader"))))
+                  (expect "said" (said el 'status) "Showed Letter")))
+         (check "a tab dragged to a side that has no panel makes that side"
+                (lambda (hl el)
+                  (define d (part el 'dock))
+                  (define b (element-absolute-bounds d))
+                  (drag! hl (dock-tab-element d 'letter) (+ (rect-x b) (rect-w b) -4) (+ (rect-y b) (/ (rect-h b) 2)))
+                  (expect "said" (said el 'status) "Moved Letter")
+                  (expect "on the end" (and (dock-pane-element d 'letter) #t) #t))))))
 
 (define panel-pages (list layout docking))

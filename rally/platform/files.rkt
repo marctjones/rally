@@ -4,8 +4,7 @@
 ;;
 ;; One interface, a backend per OS (private/files-macos.rkt, -windows.rkt, -unix.rkt) chosen once
 ;; on first use, and a test backend that records calls and lets a test deliver changes. A backend is
-;; a `files-backend`: plain procedures. `current-files-backend` picks the one in use. With RALLY_HOST=headless nothing reaches the
-;; person's desktop: trash!, reveal!, open-file and open-url raise unless a backend was picked (#487).
+;; a `files-backend`: plain procedures. `current-files-backend` picks the one in use.
 ;;
 ;; Watching. `watch-folder` watches a folder and everything below it. The backend reports raw
 ;; changes as the OS gives them (FSEvents on macOS, inotify on Linux, ReadDirectoryChangesW on
@@ -97,11 +96,18 @@
 ;; #f means the system's backend, loaded on first use, so loading this module loads no OS backend
 (define current-files-backend (make-parameter #f))
 (define (backend) (or (current-files-backend) (system-files-backend)))
-;; For what a person would see. A test may lose its stand-in without knowing: a thread that was made before has the parameter's old value
+;; The four that act on the person's desktop. On the headless host they raise unless a stand-in is set,
+;; so a test that forgot one fails instead of opening a file, a page, a folder or the trash.
+;; Watching a folder and cloud-only? show nothing, and still use the system's backend.
+;; A test of a real backend asks for it on purpose: (parameterize ([current-files-backend (system-files-backend)]) ...).
+;; The check is on each call: the backend is kept after its first use.
 (define (desktop-backend who)
-  (when (and (not (current-files-backend)) (equal? (getenv "RALLY_HOST") "headless"))
-    (error who "RALLY_HOST is headless, and this would reach the person's desktop; set current-files-backend, to make-test-files-backend's for a test, in the thread that calls it"))
-  (backend))
+  (or (current-files-backend)
+      (begin
+        (when (equal? (getenv "RALLY_HOST") "headless")
+          (raise-arguments-error who
+                                 "the headless host opens nothing of its own; set current-files-backend, for a test with make-test-files-backend"))
+        (system-files-backend))))
 
 ;; ---- the services ---------------------------------------------------------------------------
 

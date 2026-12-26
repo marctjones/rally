@@ -15,14 +15,12 @@
   (define chosen (look-ref (element-look el 'selected) 'font font))
   (define (label-w s) (let-values ([(w h) (text-size s font)] [(cw ch) (text-size s chosen)]) (max w cw)))
   (define h? (horizontal? el))
-  (define inset (metric el 'tab-inset))
-  (define icon-room (+ (icon-of-size el) (gap-of el)))
-  (for/fold ([at (if (or h? (menu? el)) (pad-of el) 0)] [acc '()] #:result (list->vector (reverse acc)))
+  (for/fold ([at (if h? (list-pad-of el) (rows-top el))] [acc '()] #:result (list->vector (reverse acc)))
             ([i (in-range (rows-count rs))])
     (define it (source-row-item (rows-ref rs i)))
     (define e
-      (cond [(source-separator? (src el) it) (sep-h el)]
-            [h? (+ (* 2 inset) (exact-ceiling (label-w (source-label (src el) it))) (if (source-icon (src el) it) icon-room 0))]
+      (cond [(source-separator? (src el) it) sep-h]
+            [h? (+ (* 2 tab-pad) (exact-ceiling (label-w (source-label (src el) it))) (if (source-icon (src el) it) (+ icon-size gap) 0))]
             [else (row-h el)]))
     (values (+ at e) (cons (cons at e) acc))))
 
@@ -39,8 +37,9 @@
   (define ex (extents el))
   (cond
     [(horizontal? el)
-     (size (+ (* 2 (pad-of el)) (if (zero? (vector-length ex)) 0 (let ([e (vector-ref ex (sub1 (vector-length ex)))]) (+ (car e) (cdr e)))))
-           (+ (row-h el) (metric el 'tab-strip-room)))]
+     (define pad (list-pad-of el))
+     (size (+ (* 2 pad) (if (zero? (vector-length ex)) 0 (let ([e (vector-ref ex (sub1 (vector-length ex)))]) (+ (car e) (cdr e)))))
+           (+ (row-h el) (* 2 pad)))]
     [ex
      (define font (look-ref (element-look el) 'font))
      (define s (src el)) (define rs (list-view-rows el))
@@ -50,8 +49,9 @@
          (define-values (lw lh) (text-size (source-label s it) font))
          (define d (source-detail s it))
          (max m (+ lw (if d (let-values ([(dw dh) (text-size d font)]) (+ dw 24)) 0)))))
-     (define icons (if (icon-column? el 0 (rows-count rs)) (+ (icon-of-size el) (gap-of el)) 0))
+     (define icons (if (icon-column? el 0 (rows-count rs)) (+ icon-size gap) 0))
      (size (max 120 (exact-ceiling (+ widest icons (* 2 (inset-of el)))))
-           (+ (if (menu? el) (pad-of el) 0)
-              (if (zero? (vector-length ex)) 0 (let ([e (vector-ref ex (sub1 (vector-length ex)))]) (+ (car e) (cdr e))))))]
-    [else (size 200 (* 8 (row-h el)))]))
+           (+ (list-pad-of el)
+              (if (zero? (vector-length ex)) 0 (let ([e (vector-ref ex (sub1 (vector-length ex)))]) (+ (car e) (cdr e))))
+              (list-pad-of el)))]
+    [else (size 200 (+ (* 8 (row-h el)) (* 2 (list-pad-of el))))]))

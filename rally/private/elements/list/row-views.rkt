@@ -108,9 +108,7 @@
                  (hash-set! rows-of key i)
                  (entry-of i))))
   (define (view-of i) (vector-ref (entry! i) 2))
-  (define indent (indent-of el))
-  (define before (if tree? (+ (chevron-of el) (gap-of el)) 0))      ; the chevron and its gap
-  (define (x-of i) (+ inset (* indent (source-row-depth (rows-ref rs i))) before))
+  (define (x-of i) (+ inset (* indent (source-row-depth (rows-ref rs i))) (if tree? (+ chevron gap) 0)))
   (define (width-of i) (max 0 (- w (x-of i) inset)))
   ;; what a row's element comes to at its row's width, in whole pixels, as rows are placed. It has its look
   ;; from the list, so it is a child first.
@@ -134,13 +132,13 @@
   (for ([p (in-list shown)])
     (define i (placed-row-index p)) (define width (width-of i)) (define x (x-of i))
     (unless (content-height? el) (layout-child! (view-of i) (tight width (placed-row-height p))))
-    (place-child! (view-of i) (if rtl? (- w x width) x) (+ (header-h el) (placed-row-y p)))))
+    (place-child! (view-of i) (if rtl? (- w x width) x) (+ (rows-top el) (placed-row-y p)))))
 
 ;; Has the view carry out what it waited for, with rows as high as measure says, and keeps the rows in view then. -> those rows
 (define (settle-content! el h measure)
   (define st (state el))
   (define seps? (source-has-separators? (src el)))
-  (define placed (viewport-lay-out! (viewport-of el h) (lambda (i) (if (and seps? (sep? el i)) (sep-h el) (measure i)))))
+  (define placed (viewport-lay-out! (viewport-of el h) (lambda (i) (if (and seps? (sep? el i)) sep-h (measure i)))))
   (set-list-state-placed! st placed)
   (light-again! el)
   placed)

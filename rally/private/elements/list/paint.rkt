@@ -47,7 +47,8 @@
   (define (rows!) (paint-rows el g w h looks shown sel))
   ;; a first row that shows in part is cut at the headings (the list's own bounds cut the last)
   (define hh (header-h el))
-  (if (positive? hh) (call-with-clip g 0 hh w (max 0 (- h hh)) rows!) (rows!))
+  (define top (rows-top el))
+  (if (positive? top) (call-with-clip g 0 top w (max 0 (- h top (list-pad-of el))) rows!) (rows!))
   (paint-bar el g w)
   (note-in-view! el shown sel)
   (when (positive? hh) (paint-headings el g w hh looks))
@@ -85,18 +86,13 @@
   (define focused (and (focused? el) (not (menu? el))))
   (define icons? (and (pair? shown) (icon-column? el (car (first shown)) (add1 (car (last shown))))))
   (define mark (mark-place el sel))
-  (define thick (metric el 'list-marker))
-  (define gap (gap-of el))
-  (define pad (pad-of el))
-  ;; ringed?: beside the ring of its row, clear of it (#438)
-  (define (paint-mark rx ry rw rh [ringed? #f])
-    (define start (if ringed? (+ 4 (ring-reach el)) 4))
-    (define (bar! x y w h) (draw-look! g x y w h (hash-ref looks 'indicator) (fill-ground (/ thick 2))))
+  (define (paint-mark rx ry rw rh)
+    (define (bar! x y w h) (draw-look! g x y w h (hash-ref looks 'indicator) (fill-ground 1.5)))
     (define bw (max 0 (- rw (* 2 gap))))
     (define end (floor (/ rh 4)))
     (if h?
-        (bar! (+ rx (floor (/ (- rw bw) 2))) (- rh thick 1) bw thick)
-        (bar! (if rtl? (- w start thick) start) (+ ry end) thick (- rh (* 2 end)))))
+        (bar! (+ rx (floor (/ (- rw bw) 2))) (- rh 4) bw 3)
+        (bar! (if rtl? (- w 7) 4) (+ ry end) 3 (- rh (* 2 end)))))
   ;; how much the ring of a row at y, h high, gives way at its top and its bottom to the line that is drawn round the list last (rally #423)
   (define edge (if (and (not h?) (look-ref look 'border)) 1 0))
   (define (edges-at y row-h) (values (if (<= 0 y edge) edge 0) (if (<= (- h edge) (+ y row-h) h) edge 0)))
@@ -111,7 +107,7 @@
        (define line (look-ref look 'border))
        (when line
          (if h? (fill-rect! g line (+ rx (quotient rw 2)) (+ ry 6) 1 (- rh 12))
-             (fill-rect! g line pad (+ ry (quotient rh 2)) (- w (* 2 pad)) 1)))]
+             (fill-rect! g line (list-pad-of el) (+ ry (quotient rh 2)) (- w (* 2 (list-pad-of el))) 1)))]
       [else
        (define on? (source-enabled? s it))
        (define sel? (selected-row? el i (source-row-key r) sel)) (define current? (eqv? i sel))
@@ -123,7 +119,7 @@
          (define ringed (if (and sel? (not h?) (ringed? i)) 1 0))
          (draw-look! g (+ rx (if h? 0 4) ringed) (+ ry (if h? 4 2) ringed) (- rw (if h? 0 8) (* 2 ringed)) (- rh (if h? 8 4) (* 2 ringed))
                      rl (fill-ground (look-ref rl 'radius radius))))
-       (when (and sel? (or (not current?) (eqv? mark sel))) (paint-mark rx ry rw rh (ringed? i)))
+       (when (and sel? (or (not current?) (eqv? mark sel))) (paint-mark rx ry rw rh))
        (define row-ink (look-ref rl 'foreground (look-ref look 'foreground)))
        (define dim? (and on? (source-dimmed? s it)))
        (define ink (if dim? (look-ref (hash-ref looks 'disabled) 'foreground row-ink) row-ink))
@@ -150,8 +146,6 @@
 (define (paint-tab el g it rx rw rh font ink)
   (define s (src el))
   (define direction (property el 'direction))
-  (define icon-size (icon-of-size el))
-  (define gap (gap-of el))
   (define label (source-label s it))
   (define ic (icon-of s it))
   (define-values (lw lh) (text-size label font))
@@ -171,8 +165,7 @@
   (define x-of (from-the-start (eq? direction 'rtl) w))
   (define inset (look-ref (hash-ref looks 'look) 'padding-x))   ; inset-of's, whose look is reckoned already: this is for each row
   (define tree? (eq? (list-view-role el) 'tree))
-  (define-values (chevron icon-size gap) (values (chevron-of el) (icon-of-size el) (gap-of el)))
-  (define x0 (+ inset (* (indent-of el) (source-row-depth r))))
+  (define x0 (+ inset (* indent (source-row-depth r))))
   (when (and tree? (not (eq? (source-row-kind r) 'leaf)))
     (draw-icon! g (if (eq? (source-row-kind r) 'expanded) 'chevron-down 'chevron-right)
                 (x-of x0 chevron) (+ ry (quotient (- rh chevron) 2)) chevron
@@ -213,7 +206,6 @@
   (define font (look-ref look 'font))
   (define x-of (from-the-start (eq? (property el 'direction) 'rtl) w))
   (define now (property el 'sorted))
-  (define-values (chevron gap) (values (chevron-of el) (gap-of el)))
   (define ink (look-ref (hash-ref looks 'detail) 'foreground (look-ref look 'foreground)))
   (for ([c (in-list (columns el))] [span (in-list (column-spans el w))] [i (in-naturals)])
     ;; the sorted column's heading has a mark after it: up for ascending
@@ -238,5 +230,5 @@
     (define font (look-ref look 'font)) (define inset (inset-of el))
     (define t (fit-text nothing (max 0 (- w (* 2 inset))) font))
     (define-values (ew eh) (text-size t font))
-    (draw-label! g t ((from-the-start (eq? (property el 'direction) 'rtl) w) inset ew) (+ (header-h el) (floor (/ (- (row-h el) eh) 2))) font
+    (draw-label! g t ((from-the-start (eq? (property el 'direction) 'rtl) w) inset ew) (+ (rows-top el) (floor (/ (- (row-h el) eh) 2))) font
                 (look-ref (hash-ref looks 'detail) 'foreground (look-ref look 'foreground)))))

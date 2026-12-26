@@ -4,7 +4,8 @@
 (require rackunit "pixels.rkt" racket/list (only-in racket/math exact-round)
          "../rally/private/drawing/color.rkt" "../rally/private/base/geom.rkt" "../rally/private/tree/element.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/mechanisms/style.rkt"
          "../rally/private/drawing/theme.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/input.rkt" (only-in "../rally/private/tree/clipboard.rkt" request-clipboard)
-         "../rally/private/paint-kit/base.rkt" "../rally/private/controls/simple.rkt" (only-in "../rally/private/elements/text-field.rkt" text-field) "../rally/private/theme/default.rkt"
+         "../rally/private/paint-kit/base.rkt" "../rally/private/controls/simple.rkt" (only-in "../rally/private/elements/text-field.rkt" text-field)
+         (only-in "../rally/private/elements/list-view.rkt" list-view-row-rect) "../rally/private/theme/default.rkt"
          "../rally/private/host/headless.rkt")
 
 ;; A fixed-size leaf for layout tests.
@@ -112,7 +113,7 @@
   (define-values (s2 th2) (resolve-look light-theme 'button #f '(hover) 'accent))
   (check-equal? (hash-ref th2 'background) 'accent-hover)
   (define-values (s3 th3) (resolve-look light-theme 'button #f '(hover disabled) 'accent))
-  (check-equal? (hash-ref th3 'background) 'text-disabled "disabled comes last")
+  (check-equal? (hash-ref th3 'background) 'accent-disabled "a disabled accent button keeps its accent ground")
   (define-values (s4 th4) (resolve-look light-theme 'checkbox 'box '(checked) #f))
   (check-equal? (hash-ref th4 'background) 'accent)
   ;; memoised: the same state gives the same map
@@ -351,17 +352,19 @@
   (headless-key! hl 'tab)
   (headless-key! hl #\space)
   (headless-frame! hl)
-  (define m (element-absolute-bounds (car (root-overlays (headless-root hl)))))
-  ;; how many of the 10 pixels from the menu's edge at y on, in its middle, are the ring's: there are 2 pixels to 1
+  (define popup (car (root-overlays (headless-root hl))))
+  (define m (element-absolute-bounds popup))
+  ;; how many of the 8 pixels from y on, in the menu's middle, are the ring's: it is 2 wide, and there are 2 pixels to 1
   (define (ring-pixels y)
-    (define px (make-bytes (* 4 10)))
-    (get-argb-pixels (headless-picture hl) (exact-round (* 2 (+ (rect-x m) (/ (rect-w m) 2)))) (exact-round (* 2 y)) 1 10 px #:unscaled? #t)
-    (for/sum ([i 10]) (if (equal? (subbytes px (add1 (* 4 i)) (* 4 (add1 i))) (bytes (rgba-red ring) (rgba-green ring) (rgba-blue ring))) 1 0)))
-  (define whole (* 2 (theme-metric theme 'focus-width)))
-  (check-equal? (ring-pixels (rect-y m)) whole "the first row's, at the top")
+    (define px (make-bytes (* 4 8)))
+    (get-argb-pixels (headless-picture hl) (exact-round (* 2 (+ (rect-x m) (/ (rect-w m) 2)))) (exact-round (* 2 y)) 1 8 px #:unscaled? #t)
+    (for/sum ([i 8]) (if (equal? (subbytes px (add1 (* 4 i)) (* 4 (add1 i))) (bytes (rgba-red ring) (rgba-green ring) (rgba-blue ring))) 1 0)))
+  (define (row-top i) (+ (rect-y m) (rect-y (list-view-row-rect popup i))))
+  (check-equal? (ring-pixels (row-top 0)) 4 "the first row's, at the top")
   (headless-key! hl 'end)
   (headless-frame! hl)
-  (check-equal? (ring-pixels (- (+ (rect-y m) (rect-h m)) 5)) whole "the last row's, at the bottom"))
+  (define last (list-view-row-rect popup 2))
+  (check-equal? (ring-pixels (- (+ (rect-y m) (rect-y last) (rect-h last)) 4)) 4 "the last row's, at the bottom"))
 
 (test-case "scroll view: clips, scrolls by the wheel, reveals the focused element"
   (define rows (for/list ([i 30]) (checkbox (format "Option ~a" i))))
@@ -636,7 +639,7 @@
 
 (test-case "marks are as big as the theme says, and a list's text stands clear of its mark (#270, #271)"
   (define (sizes density)
-    (define th (fluent-theme #:density density #:os 'linux))   ; macOS has sizes of its own (rally-sizes-test.rkt)
+    (define th (fluent-theme #:density density))
     (define kids (list (checkbox "On") (switch "On") (radio-group '("One"))))
     (define hl (make-headless (apply column kids) #:width 300 #:height 300 #:theme th))
     (headless-frame! hl)

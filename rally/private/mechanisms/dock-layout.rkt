@@ -18,7 +18,8 @@
 ;; its second child.
 ;;
 ;; Edits, each a dock-edit:
-;;   (dock-move-tab-edit pane path index)   the pane into the tab group at path, before its index-th other tab
+;;   (dock-move-tab-edit pane path index)   the pane into the tab group at path, before its index-th other tab.
+;;                                          A path of a side the layout has not got, '(end), makes that side with the pane (#160)
 ;;   (dock-split-edit pane path edge)       the pane into a new tab group at an edge of the node at path
 ;;   (dock-resize-edit path weights)        new weights for the split at path
 ;;   (dock-resize-side-edit side size)      a new size for a side panel
@@ -229,8 +230,15 @@
 (define (dock-apply l e)
   (match e
     [(dock-move-tab-edit pane path index)
-     #:when (and (dock-find l pane) (dock-tabs? (dock-node-at l path)))
-     (tidy (put (remove-pane l pane) pane path index))]
+     #:when (and (dock-find l pane)
+                 (or (dock-tabs? (dock-node-at l path))
+                     (and (= (length path) 1) (memq (car path) '(start end bottom)) (not (dock-side-of l (car path))))))
+     (if (dock-tabs? (dock-node-at l path))
+         (tidy (put (remove-pane l pane) pane path index))
+         (let ([left (remove-pane l pane)])
+           (tidy (layout-of (dock-layout-center left)
+                            (append (dock-layout-sides left)
+                                    (list (side-of (car path) (tabs-of (list pane) pane) 240 #t)))))))]
     [(dock-split-edit pane path edge)
      #:when (and (dock-find l pane) (dock-node-at l path))
      (define new (tabs-of (list pane) pane))

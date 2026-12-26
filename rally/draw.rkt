@@ -7,7 +7,8 @@
  (only-in "private/drawing/color.rkt" color->hex color-over color-shade color-with-alpha color/c contrast-ratio parse-color relative-luminance rgba rgba-alpha rgba-blue rgba-green rgba-red rgba?)
  (only-in "private/drawing/effect.rkt" blur-filter blur-filter-sigma blur-filter? fade-filter fade-filter-opacity fade-filter? filter-value? rotate-filter rotate-filter-degrees rotate-filter-origin rotate-filter? saturate-filter saturate-filter-amount saturate-filter? scale-filter scale-filter-origin scale-filter-x scale-filter-y scale-filter? shift-filter shift-filter-x shift-filter-y shift-filter? tint-filter tint-filter-amount tint-filter-color tint-filter?)
  (only-in "private/drawing/font.rkt" font font-families font-features font-size font-slant font-weight font-with font?)
- (only-in "private/drawing/gfx.rkt" call-with-clip call-with-opacity call-with-translation current-picture-limit draw-image! draw-image-scaled! draw-shadow! fill-path! fill-rect! fill-rounded-rect! gfx-backing-scale gfx-set-smoothing! gfx-size gfx? read-picture render-picture stroke-line! stroke-rect! stroke-rounded-rect! write-pdf write-picture)
+ (only-in "private/drawing/fonts.rkt" font-names register-font-file!)
+ (only-in "private/drawing/gfx.rkt" call-with-clip call-with-clip-path call-with-opacity call-with-transform call-with-translation current-picture-limit draw-image! draw-image-scaled! draw-shadow! fill-path! fill-rect! fill-rounded-rect! gfx-backing-scale gfx-set-smoothing! gfx-size gfx? read-picture render-picture stroke-line! stroke-path! stroke-rect! stroke-rounded-rect! write-pdf write-picture)
  (only-in "private/drawing/icon.rkt" draw-icon! icon-mirrors? icon-name? icon-names)
  (only-in "private/drawing/look.rkt" draw-label! fit-text ink text-size)
  (only-in "private/drawing/material.rkt" material material-fallback material-source material? system-materials)
@@ -26,7 +27,9 @@
  box-run-width
  box-run?
  call-with-clip
+ call-with-clip-path
  call-with-opacity
+ call-with-transform
  call-with-translation
  cluster
  cluster-from
@@ -74,6 +77,7 @@
  font
  font-families
  font-features
+ font-names
  font-size
  font-slant
  font-weight
@@ -141,6 +145,7 @@
  rect-x
  rect-y
  rect?
+ register-font-file!
  relative-luminance
  render-picture
  rgba
@@ -181,6 +186,7 @@
  size?
  stops/c
  stroke-line!
+ stroke-path!
  stroke-rect!
  stroke-rounded-rect!
  styled-run

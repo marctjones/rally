@@ -11,11 +11,11 @@
 (define (on-chevron? el i x)
   (define inset (inset-of el))
   (define r (rows-ref (list-view-rows el) i))
-  (define x0 (+ inset (* (indent-of el) (source-row-depth r))))
+  (define x0 (+ inset (* indent (source-row-depth r))))
   (define w (rect-w (element-bounds el)))
   (define sx (if (eq? (property el 'direction) 'rtl) (- w x) x))
   (and (eq? (list-view-role el) 'tree) (not (eq? (source-row-kind r) 'leaf))
-       (<= (- x0 4) sx (+ x0 (chevron-of el) 4))))
+       (<= (- x0 4) sx (+ x0 chevron 4))))
 
 ;;
 ;;   #:drag-row (item -> drag or #f)    what the row a press began on drags, once the press moves (drag.rkt)
@@ -58,14 +58,14 @@
       [else
        (define w (rect-w (element-bounds el)))
        (define sx (if (eq? (property el 'direction) 'rtl) (- w x) x))
-       (define asked (max 0 (quotient (exact-floor (max 0 (- sx (inset-of el)))) (indent-of el))))
+       (define asked (max 0 (quotient (exact-floor (max 0 (- sx (inset-of el)))) indent)))
        (define level (max (or below 0) (min (depth j) asked)))
        (define row (for/fold ([r j]) ([_ (in-range (- (depth j) level))]) (or (rows-parent-index rs r) r)))
        (list row 'after j)]))
   (define (place j kind) (if (eq? kind 'after) (after j) (list j kind j)))
   (cond
     [(zero? n) (list (list #f 'on #f))]
-    [(not i) (if (< y (header-h el)) (list (place 0 'before) (place 0 'on)) (list (place (sub1 n) 'after) (place (sub1 n) 'on)))]
+    [(not i) (if (< y (rows-top el)) (list (place 0 'before) (place 0 'on)) (list (place (sub1 n) 'after) (place (sub1 n) 'on)))]
     [else
      (define rr (row-rect el i))
      (define part (/ (- y (rect-y rr)) (max 1 (rect-h rr))))
@@ -128,7 +128,7 @@
   (define at (list-state-drop-at (state el)))
   (when at
     (define color (look-ref (element-look el 'indicator) 'background (look-ref (element-look el) 'foreground)))
-    (define top (header-h el))
+    (define top (rows-top el))
     (if (car at)
         (call-with-clip g 0 top w (max 0 (- h top)) (lambda () (mark-row el g w at color)))
         (stroke-rounded-rect! g color 2 3 3 (- w 6) (- h 6) 4))))
@@ -137,11 +137,11 @@
   (cond
     [(and (< (car at) (rows-count rs)) (< (caddr at) (rows-count rs)))
      (define rr (row-rect el (caddr at)))
-     (define x0 (+ 4 (* (indent-of el) (source-row-depth (rows-ref rs (car at))))))
+     (define x0 (+ 4 (* indent (source-row-depth (rows-ref rs (car at))))))
      (define line-w (max 0 (- w x0 4)))
      (define x (if (eq? (property el 'direction) 'rtl) 4 x0))
      (case (cadr at)
        [(on) (stroke-rounded-rect! g color 2 x (+ (rect-y rr) 1) line-w (- (rect-h rr) 2) 4)]
-       [(before) (fill-rect! g color x (max (header-h el) (- (rect-y rr) 1)) line-w 2)]
+       [(before) (fill-rect! g color x (max (rows-top el) (- (rect-y rr) 1)) line-w 2)]
        [else (fill-rect! g color x (- (+ (rect-y rr) (rect-h rr)) 1) line-w 2)])]
     [else (void)]))

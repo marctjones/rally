@@ -44,7 +44,7 @@
   (define tnode (findf (lambda (n) (eq? (accessibility-node-role n) 'tree)) nodes))
   (check-equal? (accessibility-node-bounds tnode) (element-absolute-bounds tree))
   (define row-a (first (accessibility-node-children tnode)))
-  (check-equal? (rect-y (accessibility-node-bounds row-a)) (rect-y (element-absolute-bounds tree)))
+  (check-equal? (rect-y (accessibility-node-bounds row-a)) (+ (rect-y (element-absolute-bounds tree)) (rect-y (list-view-row-rect tree 0))))
   (check-equal? (rect-w (accessibility-node-bounds row-a)) (rect-w (element-absolute-bounds tree))))
 
 (test-case "a session: the whole tree first, then only changes, removals and the focus"

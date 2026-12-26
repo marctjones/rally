@@ -111,12 +111,6 @@
   (for/fold ([b 0]) ([s (in-list states)])
     (bitwise-ior b (case s [(disabled) 512] [(busy) 16] [(read-only) 256] [(multiselectable) 2] [else 0]))))
 
-;; What a click asks for. AccessKit's adapters send one to select a child and one to take it out of the selection (AT-SPI's Selection,
-;; UI Automation's selection item), each when the row's state is the other one; so where several can be chosen it is that (#299). A grid's cell can
-;; only be selected, and a row of a list or a tree is chosen, as a click of the pointer does, and not opened.
-(define (action-of-click n)
-  (or (for/first ([a (in-list (if (memq (accessibility-node-role n) '(list-item tree-item)) '(toggle-selected select press) '(press toggle select)))] #:when (memq a (accessibility-node-actions n))) a) 'press))
-
 (define keyed-views '(list list-box tree grid menu))   ; their 'select takes a row's key
 
 (define (rect->json b)
@@ -151,10 +145,7 @@
                           (cons 'orientation (cond [(not (real? v)) #f] [(memq 'vertical states) "vertical"] [(memq 'horizontal states) "horizontal"] [else #f]))
                           (cons 'toggled (cond [(memq 'checked states) "true"]
                                                [(memq 'checkbox-role states) "false"] [else #f]))
-                          ;; a row or a tab that can be chosen and is not says so, or no adapter offers to choose it (#299)
-                          (cons 'selected (cond [(memq 'selected states) #t]
-                                                [(and (memq (accessibility-node-role n) '(list-item list-box-option tree-item tab)) (memq 'select (accessibility-node-actions n))) 'false]
-                                                [else #f]))
+                          (cons 'selected (and (memq 'selected states) #t))
                           (cons 'expanded (cond [(memq 'expanded states) #t] [(memq 'collapsed states) 'false] [else #f]))
                           (cons 'invalid (and (memq 'invalid states) "true"))
                           (cons 'description (extra 'description))
@@ -172,6 +163,8 @@
                           (cons 'sortDirection (cond [(memq 'sorted-ascending states) "ascending"]
                                                      [(memq 'sorted-descending states) "descending"]
                                                      [else #f]))
+                          (cons 'customActions (and (memq 'close (accessibility-node-actions n))
+                                                    (list (hasheq 'id 0 'description "Close"))))
                           (cons 'textSelection
                                 (and (pair? pieces)
                                      (let ([c (accessibility-node-content n)])
@@ -184,9 +177,6 @@
     (cond [window? "window"]
           [(and (eq? (accessibility-node-role n) 'text-input) (memq 'multiline states)) "multilineTextInput"]
           [(and (eq? (accessibility-node-role n) 'text-input) (memq 'protected states)) "passwordInput"]
-          ;; a list whose rows can be chosen: AccessKit has a selection for a list box and none for a list, which is for reading (#299)
-          [(and (memq (accessibility-node-role n) '(list list-item)) (memq 'select (accessibility-node-actions n)))
-           (if (eq? (accessibility-node-role n) 'list) "listBox" "listBoxOption")]
           [else (role->accesskit (accessibility-node-role n))]))
   ;; a check box with no 'checked state is unchecked, not "no toggle"
   ;; so is a switch and a radio button; and a button that says so is what AccessKit tells as a toggle button
@@ -251,24 +241,23 @@
 
 (define (make-accesskit-adapter post-action! #:on-asked [on-asked void] #:toolkit [toolkit "Rally"] #:window-name [window-name (lambda () #f)]
                                 #:hwnd [hwnd #f] #:wake-message [wake-message 0])
-  (define p (if hwnd (ak-new-window toolkit "0.27" hwnd wake-message) (ak-new toolkit "0.27")))
+  (define p (if hwnd (ak-new-window toolkit "0.25" hwnd wake-message) (ak-new toolkit "0.25")))
   (unless p (error 'make-accesskit-adapter "AccessKit made no adapter"))
   (define a (ak p))
   (define first? #t)
   (define texts (make-texts))
   (define last-update #f)
-  (define clicks (make-hasheqv))       ; id -> what a click asks of the node, where that is no press
+  (define told (make-hasheqv))     ; id -> the node as last sent, so that an action finds what it can do
   (define text-nodes (make-hasheqv))   ; id -> the node, as it came last, of each that has a text
   (define slot 0)                  ; the announcer node that speaks next
   (define (adapter u)
     (when (ak-ptr a) (adapter* u)))
   (define (adapter* u)
     (set! last-update u)
-    (for ([id (in-list (accessibility-update-removed u))]) (forget-text! texts id) (hash-remove! text-nodes id) (hash-remove! clicks id))
+    (for ([id (in-list (accessibility-update-removed u))]) (forget-text! texts id) (hash-remove! text-nodes id) (hash-remove! told id))
     (for ([n (in-list (accessibility-update-nodes u))])
-      (define asked (action-of-click n))
-      (if (eq? asked 'press) (hash-remove! clicks (accessibility-node-id n)) (hash-set! clicks (accessibility-node-id n) asked)))
-    (for ([n (in-list (accessibility-update-nodes u))] #:when (accessibility-node-content n)) (hash-set! text-nodes (accessibility-node-id n) n))
+      (hash-set! told (accessibility-node-id n) n)
+      (when (accessibility-node-content n) (hash-set! text-nodes (accessibility-node-id n) n)))
     (define js (update->json u first? #:window-name (window-name) #:announcer slot #:texts texts #:whole? (not (zero? (ak-active p)))))
     (when (pair? (accessibility-update-announcements u)) (set! slot (- 1 slot)))
     (set! first? #f)
@@ -288,13 +277,29 @@
         (define js (string->jsexpr (cast s _pointer _string/utf-8)))
         (ak-free-string s)
         (define action (string->symbol (hash-ref js 'action)))
-        (when (eq? action 'activated) (asked!))
-        (define rally (case action
-                        [(click) (hash-ref clicks (hash-ref js 'targetNode) 'press)] [(focus) 'focus] [(expand) 'expand] [(collapse) 'collapse]
-                        [(setValue) 'set-value] [(showContextMenu) 'show-menu]
-                        [(increment) 'increment] [(decrement) 'decrement]
-                        [(setTextSelection) 'set-selection] [(replaceSelectedText) 'replace-selection] [else #f]))
-        (when rally (post-action! (hash-ref js 'targetNode) rally (action-argument js texts)))
+        (cond
+          ;; Assistive technology coming asks for the tree. That message names no node.
+          [(eq? action 'activated) (asked!)]
+          [else
+           (define target (hash-ref js 'targetNode #f))
+           (when target
+             (define n (or (hash-ref told target #f) (and last-update ((accessibility-update-live last-update) target))))
+             (define acts (if n (accessibility-node-actions n) '()))
+             (define rally (case action
+                             [(click)
+                              (cond [(and n (memq (accessibility-node-role n) '(list-item tree-item row cell list-box-option menu-item))
+                                          (memq 'select acts))
+                                     'select]
+                                    [(memq 'press acts) 'press]
+                                    [(memq 'toggle acts) 'toggle]
+                                    [(memq 'select acts) 'select]
+                                    [else 'press])]
+                             [(customAction) (and (memq 'close acts) 'close)]
+                             [(focus) 'focus] [(expand) 'expand] [(collapse) 'collapse]
+                             [(setValue) 'set-value] [(showContextMenu) 'show-menu]
+                             [(increment) 'increment] [(decrement) 'decrement]
+                             [(setTextSelection) 'set-selection] [(replaceSelectedText) 'replace-selection] [else #f]))
+             (when rally (post-action! target rally (action-argument js texts))))])
         (loop))))
   (values adapter evt pump! a))
 

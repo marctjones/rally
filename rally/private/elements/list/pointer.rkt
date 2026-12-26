@@ -34,7 +34,7 @@
     [(pointer-down)
      (define i (row-at el (event-x e) (event-y e)))
      (define bar? (and (eq? (pointer-event-button e) 'left) (on-bar? el (event-x e) (event-y e))))
-     (when bar? (scroll-bar-press! el (bar-of el) (- (event-y e) (header-h el))))
+     (when bar? (scroll-bar-press! el (bar-of el) (- (event-y e) (rows-top el))))
      (when (and i (not bar?) (not (menu? el)))
        (cond
          [(on-chevron? el i (event-x e)) (toggle! el i)]
@@ -75,7 +75,7 @@
        ;; list, and a description (description-view.rkt) has nothing to say about it.
        [(menu? el) (unless (let ([hold (list-state-select-hold (state el))]) (and hold (hold i (event-x e) (event-y e))))
                      (when (enabled-row? el i) (select-index! el i)))]
-       [(and (not (measured? el)) (scroll-bar-move! el (bar-of el) (- (event-y e) (header-h el)))) (void)]
+       [(and (not (measured? el)) (scroll-bar-move! el (bar-of el) (- (event-y e) (rows-top el)))) (void)]
        [else (hover-at! el (event-x e) (event-y e))])
      #f]
     [(pointer-up) (when (scroll-bar-release! el) (invalidate! el '(paint))) #f]

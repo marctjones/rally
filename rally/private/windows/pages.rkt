@@ -16,9 +16,12 @@
 ;; view is in no window, and may go in one afterwards. It is drawn once, as it is now, with nothing moving.
 (require racket/contract/base racket/list racket/match racket/math
          "../drawing/print-page.rkt" "../base/platform-lib.rkt" "../runtime/root.rkt" (submod "../runtime/root.rkt" printing) "../drawing/theme.rkt" "../drawing/path.rkt" "../drawing/picture.rkt"
-         "../drawing/gfx.rkt" (submod "../drawing/gfx.rkt" recording) "../tree/element-author.rkt" "../drawing/current-backend.rkt"
+         "../drawing/gfx.rkt" (submod "../drawing/gfx.rkt" recording) "../tree/element-author.rkt" "../base/geom.rkt" "../drawing/current-backend.rkt"
          "../drawing/drawing-backend.rkt" "../drawing/shaped-text.rkt" "../theme/default.rkt"
-         "../base/text-lib.rkt" "../drawing/font.rkt" "../mechanisms/page-layout.rkt" "../tree/text-decoration.rkt" "../elements/text-view.rkt")
+         "../base/text-lib.rkt" "../drawing/font.rkt" "../mechanisms/page-layout.rkt" "../tree/text-decoration.rkt" "../elements/text-view.rkt"
+         "../elements/page-break.rkt" "../elements/dialog.rkt" "../controls/choice.rkt" "../controls/number-field.rkt" "../controls/simple.rkt"
+         "../tree/action.rkt" "../tree/signal.rkt" "../mechanisms/layout.rkt" "../base/words.rkt" racket/list)
+
 (define points/c (and/c rational? positive?))
 (define paper/c (or/c 'default 'a4 'a3 'a5 'letter 'legal (cons/c points/c points/c)))
 (define edge/c (or/c #f (-> exact-positive-integer? exact-positive-integer? (or/c #f element?))))
@@ -28,17 +31,21 @@
                  (listof print-page?))]
   [paginate-text (->* (editor-state? page-setup?)
                       (#:font (or/c #f font?) #:line-spacing (>=/c 1) #:decorations (or/c decoration-source/c (listof decoration-source/c)) #:theme theme?)
-                      (listof print-page?))]))
+                      (listof print-page?))]
+  [page-setup-dialog (->* () (#:open? (or/c boolean? signal?) #:on-dismiss (or/c #f (-> any))
+                              #:paper paper/c #:margins (and/c rational? (>=/c 0))
+                              #:on-choose (or/c #f (-> paper/c (and/c rational? (>=/c 0)) any)))
+                          element?)]))
 
 (define (paginate view #:paper [paper 'default] #:margins [margin 54] #:theme [theme light-theme] #:header [header #f] #:footer [footer #f])
   (define-values (w h) (paper-points paper))
   (define-values (room-w room-h) (values (exact-floor (- w (* 2 margin))) (- h (* 2 margin))))
   (unless (and (positive? room-w) (positive? room-h))
     (raise-arguments-error 'paginate "the margins leave no room on the paper" "margins" margin "width" w "height" h))
-  (define-values (ops high) (tree-drawing view room-w theme))
+  (define-values (ops high breaks) (tree-drawing view room-w theme))
   (define lines (by-line ops))
   (define slices
-    (let ([all (for/list ([s (in-list (page-spans (unbroken lines 0 room-h) high room-h))])
+    (let ([all (for/list ([s (in-list (page-spans (unbroken lines 0 room-h) high room-h breaks))])
                  (cons (car s) (slice lines (car s) (cdr s))))])
       ;; room under the last thing drawn takes no page, but a tree that draws nothing is one page
       (or (let ([shown (dropf-right all (lambda (s) (null? (cdr s))))]) (and (pair? shown) shown)) (list (car all)))))
@@ -46,7 +53,7 @@
   ;; what a header or a footer draws, and where: in the middle of the margin that starts at top
   (define (edge make n top)
     (define el (and make (make n count)))
-    (cond [el (define-values (ops high) (tree-drawing el room-w theme))
+    (cond [el (define-values (ops high _breaks) (tree-drawing el room-w theme))
               (list ops (+ top (/ (- margin high) 2)))]
           [else #f]))
   (for/list ([s (in-list slices)] [n (in-naturals 1)])
@@ -85,7 +92,7 @@
 
 ;; Places go by quarters of a point, finer than a screen's.
 (define print-scale 4)
-;; What el draws at this width, and how high it is then.
+;; What el draws at this width, how high it is then, and where a page-break starts a page.
 (define (tree-drawing el width theme)
   (define r (make-root el #:width width #:height 1 #:scale print-scale #:theme theme #:clock #f))
   (dynamic-wind
@@ -96,7 +103,11 @@
      (void (root-frame! r))
      (define g (make-gfx width (root-height r) print-scale))
      (root-draw-tree! r g)
-     (values (recorded g) (root-height r)))
+     (define tree (root-element r))
+     (define breaks
+       (for/list ([e (in-list (cons tree (element-descendants tree)))] #:when (page-break? e))
+         (rect-y (element-absolute-bounds e))))
+     (values (recorded g) (root-height r) (sort breaks <)))
    (lambda () (root-close! r))))
 
 ;; ---- what a drawing covers, from top to bottom --------------------------------------------------------
@@ -124,6 +135,8 @@
           (vector 'line top (+ top (layout-line-height ln)) (vector 'text shaped i left baseline ink)))]
        [(vector 'translate dx dy inner) (list (vector 'translate dx dy (by-line inner)))]
        [(vector 'clip x y w h inner) (list (vector 'clip x y w h (by-line inner)))]
+       [(vector 'clip-path path dx dy inner) (list (vector 'clip-path path dx dy (by-line inner)))]
+       [(vector 'transform x y degrees sx sy inner) (list (vector 'transform x y degrees sx sy (by-line inner)))]
        [(vector 'opacity alpha x y w h inner) (list (vector 'opacity alpha x y w h (by-line inner)))]
        [_ (list op)]))
    ops))
@@ -137,6 +150,12 @@
     [(vector (or 'stroke-rect 'stroke-rounded-rect) _ width _ y _ h _ ...) (cons (- y (/ width 2)) (+ y h (/ width 2)))]
     [(vector 'stroke-line _ width _ y0 _ y1) (cons (- (min y0 y1) (/ width 2)) (+ (max y0 y1) (/ width 2)))]
     [(vector 'fill-path _ outline _ dy)
+     (define ys (append-map (match-lambda [(list 'close) '()] [(list _ xys ...) (every-other (cdr xys))]) (path-steps outline)))
+     (and (pair? ys) (cons (+ dy (apply min ys)) (+ dy (apply max ys))))]
+    [(vector 'stroke-path _ width outline _ dy)
+     (define ys (append-map (match-lambda [(list 'close) '()] [(list _ xys ...) (every-other (cdr xys))]) (path-steps outline)))
+     (and (pair? ys) (cons (+ dy (apply min ys) (- (/ width 2))) (+ dy (apply max ys) (/ width 2))))]
+    [(vector 'clip-path outline _ dy inner)
      (define ys (append-map (match-lambda [(list 'close) '()] [(list _ xys ...) (every-other (cdr xys))]) (path-steps outline)))
      (and (pair? ys) (cons (+ dy (apply min ys)) (+ dy (apply max ys))))]
     [(vector 'image img _ y part size)
@@ -163,6 +182,8 @@
      (match op
        [(vector 'translate _ by inner) (unbroken inner (+ dy by) page)]
        [(vector 'opacity _ _ _ _ _ inner) (unbroken inner dy page)]
+       [(vector 'clip-path _ _ dy0 inner) (unbroken inner (+ dy dy0) page)]
+       [(vector 'transform _ _ _ _ _ inner) (unbroken inner dy page)]
        [(vector 'clip _ y _ h inner)
         (for*/list ([s (in-list (unbroken inner dy page))]
                     [top (in-value (max (car s) (+ y dy)))] [bottom (in-value (min (cdr s) (+ y dy h)))] #:when (< top bottom))
@@ -173,12 +194,14 @@
    ops))
 
 ;; Where each page starts and ends, for a drawing `high` high.
-(define (page-spans kept high page)
+(define (page-spans kept high page [breaks '()])
   (let loop ([from 0] [kept kept])
     (define full (+ from page))
-    (cond [(<= high (+ full slack)) (list (cons from full))]
-          [else (define to (page-end kept from full))
-                (cons (cons from to) (loop to (filter (lambda (s) (> (cdr s) to)) kept)))])))
+    (define to0 (if (<= high (+ full slack)) high (page-end kept from full)))
+    (define to (for/fold ([at to0]) ([y (in-list breaks)] #:when (and (> y (+ from slack)) (< y (- to0 slack))))
+                 (min at y)))
+    (cond [(<= high (+ to slack)) (list (cons from (if (< to high) to full)))]
+          [else (cons (cons from to) (loop to (filter (lambda (s) (> (cdr s) to)) kept)))])))
 ;; The lowest place down to full that cuts none of the kept spans. Moving up out of one may be into another.
 (define (page-end kept from full)
   (let up ([at full])
@@ -204,6 +227,8 @@
        (match op
          [(vector 'smoothing _) op]
          [(vector 'translate dx dy inner) (group inner (- from dy) (- to dy) (lambda (l) (vector 'translate dx dy l)))]
+         [(vector 'transform x y degrees sx sy inner) (group inner from to (lambda (l) (vector 'transform x y degrees sx sy l)))]
+         [(vector 'clip-path path dx dy inner) (group inner (- from dy) (- to dy) (lambda (l) (vector 'clip-path path dx dy l)))]
          [_ #:when (not (shows? (span op))) #f]
          [(vector 'clip x y w h inner) (group inner from to (lambda (l) (vector 'clip x y w h l)))]
          [(vector 'opacity alpha x y w h inner) (group inner from to (lambda (l) (vector 'opacity alpha x y w h l)))]
@@ -211,3 +236,30 @@
          [_ op]))
      ops))
   (if (andmap (lambda (op) (eq? (vector-ref op 0) 'smoothing)) shown) '() shown))
+
+;; A dialog in which a person chooses the paper and the margins, in points. on-choose is given the paper and the margin.
+(define papers '(default a5 a4 a3 letter legal))
+(define paper-titles '("Default" "A5" "A4" "A3" "Letter" "Legal"))
+(define (page-setup-dialog #:open? [open? #f] #:on-dismiss [on-dismiss #f]
+                           #:paper [paper 'default] #:margins [margin 54]
+                           #:on-choose [on-choose #f])
+  (define start (or (index-of papers paper) 0))
+  (define chosen (if (signal? paper) paper (signal start)))
+  (define margins (if (signal? margin) margin (signal (if (number? margin) margin 54))))
+  (define (dismiss!) (when on-dismiss (on-dismiss)))
+  (dialog #:title (word 'page-setup) #:open? open? #:on-dismiss dismiss!
+          #:default (action 'choose (word 'ok)
+                            #:run (lambda ()
+                                    (when on-choose
+                                      (on-choose (list-ref papers (if (signal? paper) start (signal-ref chosen)))
+                                                 (signal-ref margins)))
+                                    (dismiss!)))
+          (column #:gap 12
+                  (row #:gap 8 #:align 'center
+                       (text (word 'paper))
+                       (choice paper-titles #:name (word 'paper) #:selection (if (signal? paper) start chosen)
+                               #:on-change (lambda (i) (unless (signal? paper) (signal-set! chosen i)))))
+                  (row #:gap 8 #:align 'center
+                       (text (word 'margins))
+                       (number-field margins #:name (word 'margins) #:min 0 #:max 200 #:on-change (lambda (n) (unless (signal? margin) (signal-set! margins n))))))))
+

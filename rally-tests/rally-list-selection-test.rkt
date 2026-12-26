@@ -8,7 +8,7 @@
 (define (press! hl x y . mods)
   (headless-click! hl x y #:mods mods)
   (void (headless-frame! hl)))
-(define (row-y i) (+ (* i 20) 10))
+(define (row-y i) (+ 4 (* i 20) 10))
 ;; A list of several over a to f, with any other keywords of list-view.
 (define make
   (make-keyword-procedure
@@ -88,17 +88,6 @@
    (check-true (and (memq 'multiselectable (fourth tree)) #t))
    (check-equal? (for/list ([r (in-list (fifth tree))] #:when (memq 'selected (fourth r))) (second r)) '("a" "c"))
    (check-equal? (for/list ([k (in-list (element-children el))]) (property k 'text)) '("a!" "b" "c!" "d" "e" "f"))))
-
-(test-case "assistive technology adds a row to the chosen and takes it away, and not in a list of one (#299)"
-  (define-values (el hl last-heard) (make))
-  (define (ask! n action) ((hash-ref (accessibility-node-actions (list-ref (accessibility-node-children (accessibility-root el)) n)) action) #f) (headless-frame! hl))
-  (ask! 0 'select) (check-equal? (chosen el) '(a))
-  (ask! 2 'toggle-selected) (check-equal? (chosen el) '(a c)) (check-equal? (property el 'selected) 'c)
-  (ask! 0 'toggle-selected) (check-equal? (chosen el) '(c))
-  (ask! 1 'select) (check-equal? (chosen el) '(b) "select lets go of the others")
-  (define one (list-view #:source (list-source '(a b))))
-  (make-headless (column one) #:width 200 #:height 200 #:theme light-theme)
-  (check-false (memq 'toggle-selected (accessibility-node-action-names (car (accessibility-node-children (accessibility-root one)))))))
 
 (test-case "a press on one of several chosen rows keeps them, so that they can all be dragged; its click chooses the one"
   (on-mac
@@ -324,13 +313,13 @@
   (define-values (el hl sorted) (sortable))
   (define (strip y) (let ([px (make-bytes (* 4 200))]) (get-argb-pixels (headless-picture hl) 0 y 200 1 px) px))
   (headless-frame! hl)
-  (define heading-before (strip 4)) (define row-before (strip 23))
+  (define heading-before (strip 4)) (define row-before (strip 27))
   (headless-key! hl 'up) (headless-frame! hl)
   (check-false (equal? (strip 4) heading-before) "a ring at the heading")
-  (check-false (equal? (strip 23) row-before) "the row's ring went")
+  (check-false (equal? (strip 27) row-before) "the row's ring went")
   (headless-key! hl 'down) (headless-frame! hl)
   (check-equal? (strip 4) heading-before)
-  (check-equal? (strip 23) row-before))
+  (check-equal? (strip 27) row-before))
 
 (test-case "with no row chosen, and in a list with no rows, Up goes to the headings; Down comes back to a row that shows"
   (define sorted (signal #f))

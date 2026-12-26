@@ -1,7 +1,8 @@
 # Roadmap
 
-What comes after 0.27; 0.28 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
-fixes, the sandbox, then pages; then known faults, the look and accessibility, grid cells, and speed and memory. It rests on a review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
+What comes after 0.28; 0.29 is next. Marc Jones chooses what each release holds; this order is of 26 December 2026:
+known faults, then the look and accessibility, then grid cells, then speed and memory, then code moved inside.
+No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -19,8 +20,8 @@ The numbers only go on with the count. Releases that are ready at the same time 
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.28](https://github.com/marctjones/rally/milestone/50) | Grid cells: long text over empty neighbours, borders | Additions |
 | [0.29](https://github.com/marctjones/rally/milestone/51) | Speed and memory | Nothing |
+| [0.30](https://github.com/marctjones/rally/milestone/52) | Code moved inside | Nothing |
 
 ## 0.12: dependable (released)
 
@@ -116,39 +117,58 @@ Structure only: the part of the text and list rework that pages did not need.
 - For one paragraph: line spacing, borders and tab stops, and indents that follow the zoom (#477).
 - Frozen columns in a grid (#478).
 
-## 0.26: known faults (released)
+## 0.26: known faults (released in 0.28)
 
-Little that a program has to change, and nothing visibly new.
+Faults only, nothing visibly new:
 
-- A pasted script that the person refused no longer runs without a question when the history brings it back, with two
-  smaller gaps of the scripting prompt (#525).
-- A canvas with `#:on-pointer` opens its context menu (#486).
-- On macOS, spelling checked without a language finds plain mistakes (#528).
-- A context menu over a part marked `door-read-only` is read only too, with two smaller gaps of the door (#526).
-- A scroll area smaller than its scroll bar no longer raises in layout (#499).
-- On the headless host, opening a file or a link, revealing and moving to the trash raise when no stand-in is set,
-  and never reach the real system (#487).
-- Limits on connections to a program's door.
+- A pasted script that was refused runs without a question when the history brings it back, and two smaller gaps of the
+  scripting prompt (#525).
+- A canvas with `#:on-pointer` never opens its context menu (#486).
+- On macOS, spelling checked without a language misses plain mistakes (#528).
+- A context menu over a part marked `door-read-only` is not read only, with two smaller gaps (#526).
+- A scroll area smaller than its scroll bar raises in layout (#499).
+- On the headless host, `open-file`, `open-url`, `reveal!` and `trash!` raise when no stand-in is set (#487).
+- `bytes->rope` fails with an internal error when the first byte continues a character (#538).
+- A new Windows window can reach below the screen (#509).
+- A packaged program on the windowless host shows a box when its start fails, and waits (#539).
+- Limits on connections to a program's door (#545).
 
-## 0.27: the look and accessibility on each system (released)
+## 0.27: the look and accessibility on each system (released in 0.28)
 
-Some controls look different.
+1. **The structure under it** (#471, #44): remaining theme metrics, what a host can do stated as capabilities, one
+   accessibility mapping policy for the Mac's bridge and AccessKit, and one composition state in the editing core.
+2. The Mac's focus ring and control sizes (#437), and what is left of the design review of 0.10 (#438).
+3. What screen readers are not told: that several rows can be chosen (#299), a column's sort direction (#287), a table's
+   attributes on macOS (#108), closing a tab (#158).
 
-- The structure under it (#471): sizes from the theme, what a host can do, one role table.
-- The Mac's focus ring and control sizes (#437), and what was left of the design review of 0.10 (#438).
-- Screen readers are told that several rows can be chosen, and can choose them (#299), a table's attributes on macOS (#108),
-  and closing a tab (#158). A column's sort direction (#287) is told on macOS and Windows; on Linux AccessKit does not pass it on.
-- A packaged program that a test starts shows no box when its start fails (#539).
+## 0.28: grid cells (released)
 
-## 0.28: grid cells
-
-- Text in a cell that does not wrap runs over the empty cells beside it (#485).
-- A cell's style can give it borders (#484).
+Two additions to what a grid's cell can show: text that does not wrap runs over empty neighbours (#485), and a cell's
+style can give it borders (#484).
 
 ## 0.29: speed and memory
 
-Reading a property is the largest single cost of a frame, and comes first (#483). What else goes in is chosen after 0.25
-has been measured.
+Reading a property, the largest single cost of a frame, first (#483). What else goes in is chosen after 0.25 has been
+measured.
+
+## 0.30: code moved inside
+
+After 0.29, and before new feature work. Structure only: modules and functions split, no public name changed, behaviour
+the same, shown by a comparison of old and new code (#454). These issues are on the milestone
+[Rally 0.30: code moved inside](https://github.com/marctjones/rally/milestone/52).
+
+- Split `tree/element.rkt` into modules behind the same require (#599).
+- Split `mechanisms/text-flow.rkt`: layout, tables, caret, and drawing (#600).
+- Split `tree-rows` in `mechanisms/item-source.rkt` (#601).
+- Split `host/gtk/backend.rkt` the way the other GTK host files are already split (#602).
+- Split `rally-text/html.rkt` into a writer and a reader (#603).
+- Split `rally-text/rtf.rkt` into a writer and a reader (#604).
+- Split `arguments-of` in `description/description-view.rkt` by kind of view (#605).
+- Split `default-control-themes` in `theme/default.rkt` (#606).
+- Split `hear-pointer!` in `host/gtk/pointer.rkt` (#607).
+- Split `root->text` in `runtime/root-text.rkt` (#608).
+- Split what remains in `host/cocoa/backend.rkt` (#609).
+- Move the foreign calls of `rally/platform/search.rkt` and `rally/platform/disk.rkt` into `rally/platform/private/` (#543).
 
 ## In no release
 

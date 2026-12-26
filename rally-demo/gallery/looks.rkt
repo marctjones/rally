@@ -12,14 +12,10 @@
 
 ;; made once each: a theme is a value
 (define made (make-hash))
-;; each system's own touches: its focus ring, corners and selected rows, and its sizes in "Normal"
-(define systems '((#f . "This system") (macos . "macOS") (windows . "Windows") (linux . "Linux")))
-(define (theme-of scheme density accent [os #f])
+(define (theme-of scheme density accent #:os [os #f])
   (hash-ref! made (list scheme density accent os)
-             (lambda ()
-               (if os
-                   (fluent-theme #:scheme scheme #:density density #:accent accent #:os os)
-                   (fluent-theme #:scheme scheme #:density density #:accent accent)))))
+             (lambda () (if os (fluent-theme #:scheme scheme #:density density #:accent accent #:os os)
+                            (fluent-theme #:scheme scheme #:density density #:accent accent)))))
 
 ;; One of each control in a theme of its own, whatever the window's.
 (define (sample scheme title theme)
@@ -28,29 +24,32 @@
           (text title #:style-class 'subtitle)
           (text "Quieter text" #:style-class 'secondary)
           (row #:gap 4 (button "Button") (button "Main" #:style-class 'accent))
-          (row #:gap 4 (button "Off" #:enabled? #f) (button "Main, off" #:enabled? #f #:style-class 'accent) (icon-button 'save #:name "Save"))
+          (row #:gap 4 (button "Disabled" #:enabled? #f) (button "Disabled main" #:style-class 'accent #:enabled? #f)
+               (icon-button 'save #:name "Save"))
           (checkbox "Checked" #:checked? #t)
           (choice '("Choice" "Another") #:name (string-append "Choice, " title))
           (text-field "Some text" #:name (string-append "Field, " title))
-          (list-view #:grow 1 #:name (string-append "List, " title) #:source (list-source '("One" "Two, chosen" "Three")) #:selected "Two, chosen")))
+          (list-view #:grow 1 #:name (string-append "List, " title) #:columns '(("Name" #f))
+                     #:source (list-source '("One" "Two, chosen" "Three")) #:selected "Two, chosen")))
 
 (define (themes-view)
-  (define density (signal 0)) (define accent (signal 0)) (define system (signal 0))
+  (define density (signal 0)) (define accent (signal 0))
   (define (theme scheme)
-    (signal-map (lambda (d a s) (theme-of scheme (list-ref densities d) (car (list-ref accents a)) (car (list-ref systems s)))) density accent system #:equal? eq?))
+    (signal-map (lambda (d a) (theme-of scheme (list-ref densities d) (car (list-ref accents a)))) density accent #:equal? eq?))
   (column #:gap 8 #:grow 1
           (row #:gap 8 #:align 'center
                (text "Room") (choice '("Compact" "Normal" "Touch") #:key 'density #:name "Room" #:selection density #:on-change (lambda (i) (signal-set! density i)))
-               (text "Accent") (choice (map cdr accents) #:key 'accent #:name "Accent" #:selection accent #:on-change (lambda (i) (signal-set! accent i)))
-               (text "System") (choice (map cdr systems) #:key 'system #:name "System" #:selection system #:on-change (lambda (i) (signal-set! system i))))
+               (text "Accent") (choice (map cdr accents) #:key 'accent #:name "Accent" #:selection accent #:on-change (lambda (i) (signal-set! accent i))))
           (apply row #:gap 0 #:grow 1
-                 (for/list ([s (in-list schemes)]) (sample (car s) (cdr s) (theme (car s)))))))
+                 (for/list ([s (in-list schemes)]) (sample (car s) (cdr s) (theme (car s)))))
+          (sample 'macos "macOS" (signal-map (lambda (d a) (theme-of 'light (list-ref densities d) (car (list-ref accents a)) #:os 'macos))
+                                             density accent #:equal? eq?))))
 
 ;; text on ground, by WCAG's measure
 (define (contrast t) (contrast-ratio (theme-color t 'text) (theme-color t 'window)))
 
 (define themes
-  (page 'themes "Themes" #:icon 'eye #:about "Each panel has a theme of its own. The window's theme is chosen above."
+  (page 'themes "Themes" #:icon 'eye #:about "Each panel has a theme of its own. The window's theme is chosen above. The macOS panel is compact at 28, with the accent as its focus ring."
         #:view themes-view
         #:exercise (exercise "Change the room given to controls, in three panels"
                              (lambda (el r)
@@ -78,15 +77,7 @@
                   (define b (findf text-field? (element-descendants (part el 'light))))
                   (define before (rect-h (element-bounds b)))
                   (focus-on! hl c) (headless-key! hl 'down) (headless-key! hl 'down)
-                  (expect "taller" (> (rect-h (element-bounds b)) before) #t)))
-         (check "macOS has its own focus ring, and smaller controls in the normal size"
-                (lambda (hl el)
-                  (define (shown) (define t (element-theme (part el 'light))) (list (theme-metric t 'focus-width) (theme-metric t 'focus-gap) (theme-metric t 'control-height)))
-                  (define (choose! key n) (focus-on! hl (part el key)) (for ([_ n]) (headless-key! hl 'down)))
-                  (choose! 'density 1) (choose! 'system 1)
-                  (expect "macOS" (shown) '(3 0 28))
-                  (choose! 'system 1)
-                  (expect "Windows" (shown) '(2 1 32)))))
+                  (expect "taller" (> (rect-h (element-bounds b)) before) #t))))
         #:gaps (list (gap 24 "A side by side comparison with Avalonia"))))
 
 ;; ---- effects ----------------------------------------------------------------------------------------
@@ -126,7 +117,20 @@
                                   (fill-rounded-rect! g (hash-ref look 'foreground) 0 0 60 40 6)
                                   (fill-rounded-rect! g (hash-ref look 'foreground) 30 15 60 40 6))
                                 #:key 'group #:width 90 #:height 55 #:opacity part)
-                        (button "A button" #:key 'faint #:opacity part)))))
+                        (button "A button" #:key 'faint #:opacity part)))
+          (section "A path stroked, a clip of that path, and a turn"
+                   (canvas (lambda (g w h look)
+                             (define ink (hash-ref look 'foreground))
+                             (define diamond (path '((move 22 4) (line 40 22) (line 22 40) (line 4 22) (close))))
+                             (gfx-set-smoothing! g 'smoothed)
+                             (call-with-transform g 22 22
+                               (lambda ()
+                                 (fill-rect! g ink 10 10 24 24)
+                                 (stroke-path! g ink 2 diamond 0 0)
+                                 (call-with-clip-path g diamond 0 0
+                                   (lambda () (fill-rect! g ink 0 18 44 8))))
+                               #:rotate 20))
+                           #:key 'turned #:width 50 #:height 50))))
 
 ;; The colour at a place of an element, as the window shows it.
 (define (colour-at hl el x y)
@@ -138,7 +142,7 @@
   (bytes->list (subbytes pixels at (+ at 3))))
 
 (define effects
-  (page 'effects "Effects" #:icon 'copy #:about "Shadows, gradients and opacity, by name from the theme or written where they are used."
+  (page 'effects "Effects" #:icon 'copy #:about "Shadows, gradients, opacity, a stroked path, a clip of a path, and a turn, by name from the theme or written where they are used."
         #:view effects-view
         #:exercise (exercise "Change the opacity of a group and a button"
                              (lambda (el r)
@@ -166,7 +170,11 @@
                   (focus-on! hl (part el 'strength)) (headless-key! hl 'home)
                   (expect "one colour, the ground's" (length (remove-duplicates (row-of))) 1)
                   (headless-key! hl 'end)
-                  (expect "the label" (> (length (remove-duplicates (row-of))) 1) #t))))))
+                  (expect "the label" (> (length (remove-duplicates (row-of))) 1) #t)))
+         (check "a turned path is drawn, and the canvas corner stays the ground"
+                (lambda (hl el)
+                  (define c (part el 'turned))
+                  (expect "drawn" (not (equal? (colour-at hl c 22 22) (colour-at hl c 2 2))) #t))))))
 
 ;; ---- right to left ----------------------------------------------------------------------------------
 

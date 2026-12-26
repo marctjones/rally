@@ -2,27 +2,34 @@
 ;; What kind of list it is, and what that and its properties say of its shape: the role, the height of a usual row, the columns.
 ;; A menu, a tab strip and a list box are the measured kinds: they show every row, each measured (measured.rkt); a list and a tree show
 ;; those in view (rows.rkt, geometry.rkt).
-(require racket/contract/base "../../tree/element.rkt" "../../mechanisms/item-source.rkt" "../../paint-kit/base.rkt")
-(provide indent-of chevron-of icon-of-size gap-of pad-of sep-h src list-view-role horizontal? menu? row-h column/c columns aligned header-h inset-of
-  column-spans measured? content-height? shown-changed many?)
+(require racket/contract/base racket/math "../../tree/element.rkt" "../../mechanisms/item-source.rkt" "../../paint-kit/base.rkt"
+         (only-in "../../drawing/look.rkt" text-size) (only-in "../../drawing/theme.rkt" theme-metric)
+         (only-in "../../runtime/element-services.rkt" element-theme))
+(provide indent chevron icon-size gap sep-h tab-pad src list-view-role horizontal? menu? row-h column/c columns aligned header-h inset-of
+  column-spans measured? content-height? shown-changed many? list-pad-of rows-top)
 
-;; Its measures, the theme's: a tree's step to the right for a level, a chevron, an icon and the gap after either, what is above a menu's rows and
-;; beside a strip's tabs, and a separator's height.
-(define (indent-of el) (metric el 'list-indent))
-(define (chevron-of el) (metric el 'chevron-size))
-(define (icon-of-size el) (metric el 'icon-size))
-(define (gap-of el) (metric el 'icon-gap))
-(define (pad-of el) (metric el 'list-pad))
-(define (sep-h el) (metric el 'separator-height))
+(define indent 16)
+(define chevron 12)
+(define icon-size 16)
+(define gap 6)
+(define sep-h 9)
+(define tab-pad 12)
 (define (src el) (property el 'source))
 (define (list-view-role el)
   (or (property el 'role) (if (source-tree? (src el)) 'tree 'list)))
 (define (horizontal? el) (eq? (list-view-role el) 'tab-list))
 (define (menu? el) (eq? (list-view-role el) 'menu))
+(define (theme-n el k) (theme-metric (element-theme el) k))
+(define (list-pad-of el) (theme-n el 'list-pad))
 (define (row-h el)
   (define asked (property el 'row-height))
   (or (and (real? asked) asked)
-      (+ (look-ref (element-look el) 'control-height 24) (if (menu? el) (metric el 'menu-row-room) 0))))
+      (let ([h (look-ref (element-look el) 'control-height)]
+            [pad (theme-n el 'list-row-pad)])
+        (if (menu? el)
+            (+ h (* 2 pad))
+            (let-values ([(_w line) (text-size "Mg" (look-ref (element-look el) 'font))])
+              (max h (+ (exact-ceiling line) (* 2 pad))))))))
 
 ;; Columns: #f, or a list of (list heading width) or (list heading width align), the first the label's, the rest the
 ;; source's cells; a width of #f takes what the fixed ones leave. align is 'start, 'center or 'end, for a heading and
@@ -38,6 +45,11 @@
 (define (header-h el)
   (define cs (columns el))
   (if (and cs (for/or ([c (in-list cs)]) (positive? (string-length (car c))))) (row-h el) 0))
+;; Where the rows start: below the headings, and the list's own pad.
+(define (rows-top el)
+  (cond [(horizontal? el) 0]
+        [(measured? el) (list-pad-of el)]
+        [else (+ (header-h el) (list-pad-of el))]))
 (define (inset-of el) (look-ref (element-look el) 'padding-x))   ; a row's text from the list's sides
 (define (column-spans el w)
   (define inset (inset-of el))
@@ -57,7 +69,7 @@
 ;;   #:row-height   a number: every row's; #f: the style's control-height
 ;;                  (lambda (item) ...): each row's own
 ;;                  'content: each row's element (#:row) says, laid out at the width the row has
-;; and a separator is as high as the theme's metric separator-height. Where the list is scrolled to is kept by row: the first row in view, and
+;; and a separator is sep-h high. Where the list is scrolled to is kept by row: the first row in view, and
 ;; how much of it is above the view, in pixels and parts of one (a trackpad moves by less than a pixel at a
 ;; time). So a height that changes elsewhere, or rows put in above, leave the same row at the top; and every place is
 ;; found by walking from there (base/row-scroll.rkt), so only rows in view or passed on the way are asked how high

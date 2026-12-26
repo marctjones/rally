@@ -2,7 +2,7 @@
 ;; What the pointer does, and the text view's other events.
 (require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/input.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
          "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" units-selected) "../../runtime/element-services.rkt" "../../paint-kit/scroll-bar.rkt"
-         "state.rkt" "document.rkt" "geometry.rkt" "bar.rkt" "completions.rkt" "change.rkt" "scroll.rkt" "drag.rkt" "keys.rkt")
+         "state.rkt" "document.rkt" "geometry.rkt" "bar.rkt" "column.rkt" "completions.rkt" "change.rkt" "scroll.rkt" "drag.rkt" "keys.rkt")
 (provide on-event cursor)
 
 (define hold-step scroll-hold-step)   ; ms between the steps of a selection held past the edge, as a held bar's
@@ -24,7 +24,13 @@
   (cond [drags? (void)]
         [(and (eq? (pointer-event-button e) 'left) (on-bar? el (event-x e)))
          (scroll-bar-press! el (bar-of el) (event-y e))]
+        [(and (eq? (pointer-event-button e) 'left) (on-overview? el (event-x e)))
+         (set-view! el #:reveal? #f (scroll-to-fraction el (/ (event-y e) (max 1 (full-height el)))))]
         [else (text-down! el e)]))
+(define (on-overview? el x)
+  (and (overview-shown? el)
+       (<= (overview-left el) x)
+       (< x (+ (overview-left el) overview-width))))
 (define (text-down! el e)
   (define x (event-x e)) (define y (event-y e))
   (define-values (p side) (position-at el x y))

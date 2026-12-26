@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the keys do, the editing commands of a menu, and typed text.
 (require "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "../../mechanisms/grid-source.rkt" "../../mechanisms/line-editing.rkt" (only-in "../../base/text-lib.rkt" editor-state?)
-         (only-in "../../mechanisms/text-editing.rkt" preedit) (only-in "../line-input.rkt" lay) "state.rkt" "table.rkt" "styled.rkt" "geometry.rkt"
+         (only-in "../../mechanisms/text-editing.rkt" view-compose initial-text-view-state) (only-in "../line-input.rkt" lay) "state.rkt" "table.rkt" "styled.rkt" "geometry.rkt"
          "scroll.rkt" "selection.rkt" "editing.rkt" "editor.rkt" "copy.rkt")
 (provide on-edit-key on-edit-command on-grid-key on-text)
 
@@ -88,13 +88,14 @@
   (case (text-event-type e)
     [(compose)
      (cond
-       [(string=? t "") (set-grid-state-composition! (state el) #f) (invalidate! el '(paint)) #t]
+       [(string=? t "") (set-grid-state-view! (state el) #f) (invalidate! el '(paint)) #t]
        [(or (grid-view-editing? el) (grid-view-begin-edit! el ""))
-        (set-grid-state-composition! (state el) (preedit t (text-event-start e) (text-event-length e)))
+        (set-grid-state-view! (state el) (view-compose (or (grid-state-view (state el)) initial-text-view-state)
+                                                      t (text-event-start e) (text-event-length e)))
         (invalidate! el '(paint)) #t]
        [else #f])]
     [(commit)
-     (set-grid-state-composition! (state el) #f)
+     (set-grid-state-view! (state el) #f)
      (cond
        [(string=? t "") (invalidate! el '(paint)) #t]
        [(grid-view-editing? el)

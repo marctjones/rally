@@ -243,7 +243,7 @@
   (define hl (shown el 300 100))
   (check-equal? (texts-under el) '("0" "1" "2!" "3" "4") "the five rows that show")
   (check-equal? (length made) 5 "no row out of view is made")
-  (check-equal? (rect-y (element-bounds (third (element-children el)))) 40)
+  (check-equal? (rect-y (element-bounds (third (element-children el)))) 44)
   (check-equal? (rect-h (element-bounds (third (element-children el)))) 20)
   ;; nothing changes: nothing is made
   (set! made '())
@@ -469,7 +469,7 @@
      (define again (list-view #:row-height 20 #:grow 1 #:source (list-source (items->list data)) #:selected (el-property el 'selected)))
      (define hl2 (shown again 200 100))
      (when (positive? n)
-       (list-view-scroll-to! again (source-row-key (rows-ref scratch (min (sub1 n) (+ (list-view-top el) (sub1 (list-view-visible-rows el))))))))
+       (list-view-scroll-to! again (source-row-key (rows-ref scratch (min (sub1 n) (+ (list-view-top el) (sub1 (length (fifth (accessibility-tree el))))))))))
      (headless-frame! hl2)
      (check-equal? (list-view-top again) (list-view-top el))
      (check-equal? (accessibility-tree el) (accessibility-tree again)))))
@@ -488,8 +488,11 @@
        (when (and (positive? n) (< i (length scrolls))) (list-view-scroll-to! el (items-ref data (modulo (list-ref scrolls i) n))))
        (headless-frame! hl)
        (define top (list-view-top el))
+       (define shown (length (fifth (accessibility-tree el))))
+       (check-equal? (length (element-children el)) shown)
        (check-equal? (texts-under el)
-                     (for/list ([j (in-range top (min n (+ top (list-view-visible-rows el))))]) (format "~a" (items-ref data j))))))))
+                     (for/list ([j (in-range top (min n (+ top shown)))])
+                       (format "~a" (items-ref data j))))))))
 
 (test-case "property: a tree's rows after any run of changes are the rows made from scratch"
   (check-property

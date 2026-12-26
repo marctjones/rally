@@ -4,15 +4,15 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.27, beta.** The API is not stable: names and behaviour may change from one version to the next.
+**Version 0.28, beta.** The API is not stable: names and behaviour may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 
 ## What it has
 
 - **Interfaces**: a tree of elements with rows, columns, grids and docks, signals that keep views up to date, and element styles.
-- **Controls**: text fields, choices, tabs, trees, menus, dialogs, lists of 100,000 rows, and grids with frozen, merged and styled cells.
-  `rally-kit` adds larger ones, such as a command palette, calendar, charts and wizard.
+- **Controls**: text fields, choices, tabs, trees, menus, dialogs, lists of 100,000 rows, and grids with frozen, merged and styled cells, cell borders, and text that runs over empty neighbours.
+  `rally-kit` adds larger ones, such as a command palette, calendar, font picker, time picker, charts and wizard.
 - **Text**: an editor with several selections, completions, folding and undo by author; rich text with tables, which are copied and pasted
   as HTML and RTF, and which can be edited and printed on pages of paper; and the same text model for a program with no window.
 - **Looks**: a theme after Fluent, light, dark and high contrast, that follows some of each system's ways; effects, transitions and glass.
@@ -49,7 +49,8 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 (wait-for-windows)
 ```
 
-`rally` is for an application. There are twelve more modules for particular work: `rally/dev` (changing a program while it runs, and the inspector),
+`rally` is for an application. There are thirteen more modules for particular work: `rally/dev` (changing a program while it runs, and the inspector),
+`rally/live` (runs that program and shows each change as it is saved),
 `rally/editor` (editing text),
 `rally/text` (texts, changes and undo in a program with no window),
 `rally/draw` (what a canvas paints), `rally/pictures` (pictures from strangers, decoded in the system's sandbox), `rally/element` (a new kind of element), `rally/test` (tests without a window),
@@ -86,6 +87,9 @@ git clone https://github.com/marctjones/rally.git
 cd rally
 raco test rally-tests rally-text/tests
 ```
+
+Speed and memory, measured the same way every time, headless: `racket rally-tools/speed-suite.rkt`. The figures are written to
+`rally-tools/speed-suite.rktd`. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) says how to run it and what each metric is.
 
 [rally-demo/editor.rkt](rally-demo/editor.rkt) is a small text editor built on Rally alone: tabs that split, folding, find and a
 menu bar. [rally-tools/editor-bench.rkt](rally-tools/editor-bench.rkt) times a keystroke in it.

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The text view's scroll bar, and the measuring of what was not laid out yet, which it speaks of (rally #467).
-(require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../drawing/look.rkt" "../../runtime/element-services.rkt"
+(require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../drawing/look.rkt" "../../drawing/gfx.rkt" "../../runtime/element-services.rkt"
          "../../mechanisms/text-flow.rkt" "../../mechanisms/flow-heights.rkt" "../../mechanisms/placed-text.rkt" "../../mechanisms/page-layout.rkt" "../../mechanisms/text-view-state.rkt"
          "../../paint-kit/base.rkt" "../../paint-kit/scroll-bar.rkt" "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt")
 (provide more-text? scroll-to-fraction on-bar? bar-place paint-bar measure-later!)
@@ -82,6 +82,8 @@
      (state-at-desk el (text-view-state-of el) (* fraction (max 0 (- (desk-height el p) h))))]
     [else
      (define hs (heights-of el f))
+     ;; a jump to a fraction is of the height of all the text, so what was guessed is measured first
+     (unless (heights-known? hs) (heights-measure! hs (lambda () #f)))
      (define-values (r off)
        (if (>= fraction 1)
            (values (flow-row-at f (rope-length (text-flow-text f))) 0)
@@ -93,5 +95,19 @@
 (define (paint-bar el g p w)
   (define place (bar-place el p))
   (when place
-    (draw-scroll-thumb! g el (if (bar-left? el) 2 (- w bar-width -2)) (+ (car place) 2) 4 (- (cdr place) 4)
-                        (look-ref (element-look el) 'foreground))))
+    (draw-scroll-thumb! g el (if (bar-left? el) 2 (- w bar-width -2)) (+ (car place) scroll-thumb-inset) 4 (- (cdr place) (* 2 scroll-thumb-inset))
+                        (look-ref (element-look el) 'foreground))
+    (paint-scroll-marks el g w)))
+;; Marks on the bar for #:scroll-marks, by the line of each position.
+(define (paint-scroll-marks el g w)
+  (define marks (property el 'scroll-marks))
+  (when (pair? marks)
+    (define t (editor-state-text (text-view-document el)))
+    (define n (max 1 (rope-line-count t)))
+    (define h (full-height el))
+    (define ink (look-ref (element-look el 'selection) 'background (look-ref (element-look el) 'foreground)))
+    (define x (if (bar-left? el) 1 (- w bar-width -1)))
+    (when ink
+      (for ([pos (in-list marks)])
+        (define y (* h (/ (sub1 (rope-offset->line t (min pos (editor-state-length (text-view-document el))))) n)))
+        (fill-rect! g ink x y 4 2)))))

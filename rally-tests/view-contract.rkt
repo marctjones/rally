@@ -70,7 +70,8 @@
     (check-true (still? hl))
     ;; far enough on that the thumb is clear of the track's start
     (define tops (for/list ([_ 30]) (press! hl end-edge 190) (top el)))
-    (press! hl end-edge 2)
+    ;; a list's bar starts below the list's pad, so the press is on the bar and not in that pad
+    (press! hl end-edge 8)
     (check-true (<= (abs (- (top el) (list-ref tops 28))) 1) "and a page back")
     (pointer! hl 'pointer-down end-edge 190)
     (define one (top el))

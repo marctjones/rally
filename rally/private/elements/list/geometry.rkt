@@ -23,7 +23,7 @@
     [(measured? el) (n-rows el)]
     [else
      (define-values (top _shift) (place el))
-     (whole-rows top (n-rows el) (height-of el) (max 0 (- (rect-h (element-bounds el)) (header-h el))))]))
+     (whole-rows top (n-rows el) (height-of el) (max 0 (- (rect-h (element-bounds el)) (rows-top el) (list-pad-of el))))]))
 (define (list-view-visible-rows el) (rows-in-view el))
 
 ;; Row i's rectangle in the element's coordinates (start-relative along a horizontal strip).
@@ -35,7 +35,7 @@
     [ex (let ([e (vector-ref ex i)]) (rect 0 (car e) (rect-w b) (cdr e)))]
     ;; a row that a layout placed is where it was placed: the heights of others are a guess
     [(and (content-height? el) (findf (lambda (p) (= (placed-row-index p) i)) (rows-shown el)))
-     => (lambda (p) (rect 0 (+ (header-h el) (placed-row-y p)) (rect-w b) (placed-row-height p)))]
+     => (lambda (p) (rect 0 (+ (rows-top el) (placed-row-y p)) (rect-w b) (placed-row-height p)))]
     [else
      (define-values (top shift) (place el))
      (define height (height-of el))
@@ -43,13 +43,13 @@
        (if (< i top)
            (- (for/sum ([j (in-range i top)]) (height j)))
            (for/sum ([j (in-range top i)]) (height j))))
-     (rect 0 (+ (header-h el) (- from-top (exact-round shift))) (rect-w b) (height i))]))
+     (rect 0 (+ (rows-top el) (- from-top (exact-round shift))) (rect-w b) (height i))]))
 ;; The rows that show, each (cons index rectangle).
 (define (shown-rects el)
   (cond
     [(measured? el) (for/list ([i (in-range (n-rows el))]) (cons i (row-rect el i)))]
     [else
-     (define w (rect-w (element-bounds el))) (define y0 (header-h el))
+     (define w (rect-w (element-bounds el))) (define y0 (rows-top el))
      (for/list ([p (in-list (rows-shown el))])
        (cons (placed-row-index p) (rect 0 (+ y0 (placed-row-y p)) w (placed-row-height p))))]))
 
@@ -63,7 +63,7 @@
      (define x* (if (eq? (property el 'direction) 'rtl) (- w x) x))
      (for/first ([e (in-vector ex)] [i (in-naturals)] #:when (<= (car e) x* (+ (car e) (cdr e)))) i)]
     [ex (for/first ([e (in-vector ex)] [i (in-naturals)] #:when (and (<= (car e) y) (< y (+ (car e) (cdr e))))) i)]
-    [(< y (header-h el)) #f]
+    [(< y (rows-top el)) #f]
     [else (for/first ([s (in-list (shown-rects el))] #:when (< -1 (- y (rect-y (cdr s))) (rect-h (cdr s)))) (car s))]))
 
 (define (list-view-row-at el x y) (row-at el x y))

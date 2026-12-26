@@ -101,7 +101,7 @@
     [(<= len mx) (list (make-leaf bs))]
     [else
      (define n (ceiling (/ len (- mx 4))))
-     (define (boundary i) (let back ([i i]) (if (or (= i len) (start-byte? (bytes-ref bs i))) i (back (sub1 i)))))
+     (define (boundary i) (let back ([i i]) (if (or (= i 0) (= i len) (start-byte? (bytes-ref bs i))) i (back (sub1 i)))))
      (define cuts (append (for/list ([k (in-range n)]) (boundary (round (* k (/ len n))))) (list len)))
      (for/list ([a (in-list cuts)] [b (in-list (cdr cuts))] #:unless (= a b))
        (make-leaf (subbytes bs a b)))]))
@@ -126,7 +126,7 @@
   (define n (max 1 (ceiling (/ len (- (rope-chunk-max) 4)))))
   (define (boundary target)
     (let back ([i target])
-      (cond [(or (= i len) (start-byte? (bytes-ref bs i))) i]
+      (cond [(or (= i 0) (= i len) (start-byte? (bytes-ref bs i))) i]
             [(> (- target i) 3) target]
             [else (back (sub1 i))])))
   (define cuts (append (for/list ([k (in-range n)]) (boundary (round (* k (/ len n))))) (list len)))

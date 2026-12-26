@@ -20,7 +20,7 @@
 (define (set-edit! el v)
   (define before (grid-view-draft el))
   (keep-edit! el v)
-  (unless v (set-grid-state-composition! (state el) #f) (set-grid-state-edit-scroll! (state el) #f) (forget-drags! el))
+  (unless v (set-grid-state-view! (state el) #f) (set-grid-state-edit-scroll! (state el) #f) (forget-drags! el))
   (invalidate! el '(paint accessibility))
   (define after (grid-view-draft el))
   (unless (equal? before after)

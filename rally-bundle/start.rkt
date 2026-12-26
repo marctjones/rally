@@ -3,9 +3,7 @@
 ;; written where nobody looks, since an application has no terminal, and the person who opened it would see nothing happen.
 ;;
 ;;   (start-program name thunk)   runs thunk. What it raises is told in a box, with name, and then raised again. Started from
-;;                                a terminal, the terminal alone tells it; and started by a test, on the host without windows
-;;                                (RALLY_HOST=headless) or with RALLY_NO_ACTIVATE=1, the error port alone, since nobody is there to
-;;                                close a box, and it would stay on the screen of whoever runs the test (#539)
+;;                                a terminal, the terminal alone tells it
 ;;
 ;; It asks the system itself and nothing of Rally, whose own start may be what fails.
 ;;
@@ -22,20 +20,23 @@
 (define (run-program name thunk)
   (with-handlers ([(lambda (e) (not (exn:break? e)))
                    (lambda (e)
-                     (unless (or (terminal-port? (current-error-port)) (started-by-a-test?)) (tell name e))
+                     (unless (terminal-port? (current-error-port)) (tell name e))
                      (raise e))])
     (thunk)))
-
-(define (started-by-a-test?) (or (equal? (getenv "RALLY_HOST") "headless") (equal? (getenv "RALLY_NO_ACTIVATE") "1")))
 
 (define longest 1500)   ; letters of a message: a box has no scroll bar
 (define (tell name e)
   (define message (if (exn? e) (exn-message e) (format "~s" e)))
   (define details (if (> (string-length message) longest) (string-append (substring message 0 longest) "…") message))
-  ;; a box that cannot be shown must not take the place of what it was to tell
-  (with-handlers ([exn:fail? (lambda (problem) (log-error "rally-bundle: no box could be shown: ~a" (exn-message problem)))])
-    ((case (system-type 'os) [(windows) tell-on-windows] [(macosx) tell-on-macos] [else tell-on-linux])
-     (format "Something went wrong in ~a" name) details)))
+  ;; on the windowless host nothing comes on a person's screen, and nothing waits for a box (rally #539)
+  (cond
+    [(equal? (getenv "RALLY_HOST") "headless")
+     (fprintf (current-error-port) "Something went wrong in ~a\n~a\n" name details)]
+    [else
+     ;; a box that cannot be shown must not take the place of what it was to tell
+     (with-handlers ([exn:fail? (lambda (problem) (log-error "rally-bundle: no box could be shown: ~a" (exn-message problem)))])
+       ((case (system-type 'os) [(windows) tell-on-windows] [(macosx) tell-on-macos] [else tell-on-linux])
+        (format "Something went wrong in ~a" name) details))]))
 
 (define (tell-on-windows title details)
   (define MB_ICONERROR #x10) (define MB_SETFOREGROUND #x10000)

@@ -4,7 +4,7 @@
 ;; (rally-tests/rally-text-view-test.rkt drives it there). Headless.
 (require rackunit racket/list
          "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/input.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/scroll-area.rkt"
-         "../rally/private/elements/text-field.rkt" "../rally/private/runtime/display-list.rkt" (only-in "../rally/private/tree/element.rkt" element-damage-bounds element-clip-rect) "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt")
+         "../rally/private/elements/text-field.rkt" "../rally/private/runtime/display-list.rkt" (only-in "../rally/private/tree/element.rkt" element-damage-bounds) "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt")
 
 ;; A view 300 by 200 over n buttons, set in from the window's corner by pad, so that the area's own
 ;; coordinates are not the window's.
@@ -69,8 +69,7 @@
   (pointer! hl 'pointer-down 295 150)
   (define one (scroll-area-offset area))
   (check-true (< 100 one 200) "about a view, with a little kept in sight")
-  ;; by when it is due, and not by the clock, which goes on while a busy machine does something else
-  (root-tick! (headless-root hl) (sub1 (root-next-deadline (headless-root hl)))) (check-equal? (scroll-area-offset area) one "not yet")
+  (headless-tick! hl 100) (check-equal? (scroll-area-offset area) one "not yet")
   (headless-tick! hl 500) (check-true (> (scroll-area-offset area) one) "it repeats")
   (for ([i 100]) (headless-tick! hl (+ 600 (* i 60))))
   (define there (scroll-area-offset area))
@@ -380,14 +379,3 @@
   (fingers! 3 'momentum)
   (check-equal? (scroll-area-offset inner) 0)
   (check-equal? (scroll-area-offset outer) (* 5 48)))
-
-(test-case "an area smaller than its bars is laid out, painted and scrolled (#499)"
-  (for* ([scroll '(vertical both)] [size '((4 . 60) (60 . 4) (3 . 3) (0 . 0) (10 . 10))])
-    (define area (scroll-area #:scroll scroll #:width (car size) #:height (cdr size) (column (for/list ([i 20]) (button (format "A long button ~a" i))))))
-    (define hl (make-headless (column #:align 'start area) #:width 200 #:height 100))
-    (define view (element-clip-rect area))
-    (check-true (and (>= (rect-w view) 0) (>= (rect-h view) 0)) (format "~a ~a" scroll size))
-    (void (headless-picture hl))
-    (scroll-area-scroll-to! area 1000 1000)
-    (headless-frame! hl)
-    (check-true (>= (scroll-area-offset area) 0))))

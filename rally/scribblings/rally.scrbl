@@ -8,13 +8,13 @@
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! register-font-file! inter-files)
-                     (only-in rally/private/drawing/look label-layout label-layouts-made box-pad-x text-pad-y)
+                     (only-in rally/private/drawing/look label-layout label-layouts-made box-pad-x text-pad-y focus-width focus-margin)
                      (only-in rally/private/mechanisms/line-editing make-field-state field-text field-caret field-anchor field-range field-selected-text field-insert field-drop field-delete field-move field-place field-select-all field-undo field-redo field-edits field-command field-key field-composed)
                      (only-in rally/private/mechanisms/text-flow make-text-flow text-flow? text-flow-text make-flow-cache flow-cache? flow-row-at flow-top-row flow-row-after flow-row-before flow-row? flow-row-start flow-row-end flow-row-left flow-row-width flow-row-height flow-row-space-before flow-row-space-after flow-row-line-height flow-row-baseline flow-row-first? flow-row-last? flow-row-rtl? flow-row-look row-look row-look? row-look-style row-look-gutter flow-row-shown flow-shown flow-shown? flow-shown-content flow-shown-from flow-shown-to flow-shown-bounds flow-caret-x flow-hit flow-spans flow-move flow-step flow-hidden-range flow-style-font flow-style-ink flow-color draw-flow-row! draw-flow-text!)
                      (only-in rally/private/runtime/view keyed-children!)
                      (only-in rally/private/elements/menu-strip menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-strip menu-bar-frame-content menu-bar-frame? menu-strip? menu-strip-open-index menu-strip-active-index menu-strip-open-menu menu-strip-title-rect menu-bar-frame-type menu-strip-type)
                      (only-in rally/private/drawing/drawing-backend frame frame?)
-                     (only-in rally/private/host/native/backend backend-service host-key-unshifted host-call host-call? host-call-thunk make-backend backend? backend-services backend-name backend-start! backend-event-evt backend-pump! backend-open-window backend-window-present! backend-window-size backend-window-scale backend-window-set-title! backend-window-close! backend-window-request-frame! backend-window-set-input-rect! backend-window-set-input-enabled! backend-window-set-menu-bar! backend-window-attach-accessibility! backend-appearance backend-choose-file! backend-ask-choice! backend-screens backend-window-set-fullscreen! backend-window-set-cursor! backend-window-placement backend-window-to-front! backend-window-begin-drag! backend-window-answer-drag! backend-popups backend-window-set-edited! backend-window-set-file! backend-window-resize! popup-surfaces popup-surfaces? popup-surfaces-room popup-surfaces-open! popup-surfaces-place! popup-surfaces-position popup-surfaces-present! popup-surfaces-close! make-window-options window-options window-options? window-options-title window-options-width window-options-height window-options-x window-options-y window-options-screen window-options-maximized? window-options-min-width window-options-min-height window-options-resizable? window-options-owner window-options-modal? window-options-icon window-options-place? host-event? host-pointer host-pointer? host-pointer-window host-pointer-type host-pointer-x host-pointer-y host-pointer-button host-pointer-clicks host-pointer-mods host-wheel host-wheel? host-wheel-window host-wheel-x host-wheel-y host-wheel-dx host-wheel-dy host-wheel-mods host-key host-key? host-key-window host-key-type host-key-key host-key-mods host-text host-text? host-text-window host-text-type host-text-text host-text-start host-text-length host-resize host-resize? host-resize-window host-resize-w host-resize-h host-resize-scale host-frame host-frame? host-frame-window host-close host-close? host-close-window host-focus host-focus? host-focus-window host-focus-in? host-appearance host-appearance? host-appearance-look host-menu host-menu? host-menu-window host-menu-id host-accessibility-action host-accessibility-action? host-accessibility-action-window host-accessibility-action-id host-accessibility-action-action host-accessibility-action-arg host-file-chosen host-file-chosen? host-file-chosen-window host-file-chosen-token host-file-chosen-paths host-choice-made host-choice-made? host-choice-made-window host-choice-made-token host-choice-made-index host-drag-over host-drag-over? host-drag-over-window host-drag-over-x host-drag-over-y host-drag-over-data host-drag-over-actions host-drag-over-mods host-drag-leave host-drag-leave? host-drag-leave-window host-drop host-drop? host-drop-window host-drop-x host-drop-y host-drop-data host-drop-actions host-drop-mods host-drag-ended host-drag-ended? host-drag-ended-window host-drag-ended-action host-popup-moved host-popup-moved? host-popup-moved-window host-popups-dismissed host-popups-dismissed? host-popups-dismissed-window)
+                     (only-in rally/private/host/native/backend backend-service host-key-unshifted host-call host-call? host-call-thunk backend backend? backend-services backend-name backend-start! backend-event-evt backend-pump! backend-open-window backend-window-present! backend-window-size backend-window-scale backend-window-set-title! backend-window-close! backend-window-request-frame! backend-window-set-input-rect! backend-window-set-input-enabled! backend-window-set-menu-bar! backend-window-attach-accessibility! backend-appearance backend-choose-file! backend-ask-choice! backend-screens backend-window-set-fullscreen! backend-window-set-cursor! backend-window-placement backend-window-to-front! backend-window-begin-drag! backend-window-answer-drag! backend-popups backend-window-set-edited! backend-window-set-file! backend-window-resize! popup-surfaces popup-surfaces? popup-surfaces-room popup-surfaces-open! popup-surfaces-place! popup-surfaces-position popup-surfaces-present! popup-surfaces-close! make-window-options window-options window-options? window-options-title window-options-width window-options-height window-options-x window-options-y window-options-screen window-options-maximized? window-options-min-width window-options-min-height window-options-resizable? window-options-owner window-options-modal? window-options-icon window-options-place? host-event? host-pointer host-pointer? host-pointer-window host-pointer-type host-pointer-x host-pointer-y host-pointer-button host-pointer-clicks host-pointer-mods host-wheel host-wheel? host-wheel-window host-wheel-x host-wheel-y host-wheel-dx host-wheel-dy host-wheel-mods host-key host-key? host-key-window host-key-type host-key-key host-key-mods host-text host-text? host-text-window host-text-type host-text-text host-text-start host-text-length host-resize host-resize? host-resize-window host-resize-w host-resize-h host-resize-scale host-frame host-frame? host-frame-window host-close host-close? host-close-window host-focus host-focus? host-focus-window host-focus-in? host-appearance host-appearance? host-appearance-look host-menu host-menu? host-menu-window host-menu-id host-accessibility-action host-accessibility-action? host-accessibility-action-window host-accessibility-action-id host-accessibility-action-action host-accessibility-action-arg host-file-chosen host-file-chosen? host-file-chosen-window host-file-chosen-token host-file-chosen-paths host-choice-made host-choice-made? host-choice-made-window host-choice-made-token host-choice-made-index host-drag-over host-drag-over? host-drag-over-window host-drag-over-x host-drag-over-y host-drag-over-data host-drag-over-actions host-drag-over-mods host-drag-leave host-drag-leave? host-drag-leave-window host-drop host-drop? host-drop-window host-drop-x host-drop-y host-drop-data host-drop-actions host-drop-mods host-drag-ended host-drag-ended? host-drag-ended-window host-drag-ended-action host-popup-moved host-popup-moved? host-popup-moved-window host-popups-dismissed host-popups-dismissed? host-popups-dismissed-window backend-capabilities backend-window-set-secure-input! host-capabilities host-capabilities? host-capabilities-os host-capabilities-key-os host-capabilities-native-menu-bar? make-host-capabilities make-backend)
                      (only-in rally/private/host/native/placement fit-window placement-screen-index centred-in)
                      (only-in rally/private/host/native/driver native-clipboard native-host-callback native-host-services open-native-window native-window? native-window-root native-window-handle open-windows can-close/c native-window-request-close! native-window-resize! native-window-close! native-window-title native-window-set-title! native-window-render! native-window-placement native-window-to-front! native-window-frame-times native-window-backend native-window-frame native-window-frames native-window-damage native-window-request-frame! native-window-hear! native-host-run! native-host-own-loop! native-host-call native-host-step! native-host-wait native-host-queue! native-host-after! native-window-choose-file! native-window-ask-choice! native-set-clipboard-text! native-screens native-system-look native-request-clipboard-text)
                      (only-in rally/private/host/native/test-backend make-test-backend new-test-backend test-backend-control)
@@ -419,24 +419,12 @@ With no theme given it is the one from @racket[set-theme-source!], or else @rack
               @defthing[default-text-styles hash?])]{What
 @racket[make-theme] starts from. The axes are what a theme was made
 for, such as @racket['scheme], @racket['density] and @racket['springy-scrolling?], whether what fingers scroll gives way past its
-end. Among the metrics are @racket['control-height], a button's or a field's;
+end. Among the metrics are @racket['control-height], a button's or a field's (compact is 24, or 28 on macOS);
 @racket['radius-overlay], the corners of menus, lists in popups and dialogs; @racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; and @racket['list-inset], how far a
 list's or a menu's text is from its sides. @racket['thumb-reach], @racket['stepper-reach] and @racket['divider-reach] are how
-far beside its mark a slider, a stepper and a split pane's divider are still hit, which is more for fingers.
-
-@racket['row-height] is a row's height in a list, a tree, a grid, a menu, a strip of tabs and a dock; @racket['menu-row-room], @racket['tab-strip-room] and
-@racket['dock-tab-room] are how much higher than that a menu's row, a strip and a dock's strip are. @racket['list-pad] is above a menu's rows and beside a
-strip's tabs, @racket['list-indent] a tree's step for each level, @racket['list-marker] how thick the selected row's mark is, and
-@racket['separator-height] how high a separator with the room around it. @racket['icon-size], @racket['icon-gap] and @racket['chevron-size] are an icon's
-in a row or a tab, the gap beside it and between the parts of a button, and a chevron's. @racket['tab-inset] and @racket['dock-tab-inset] are how far a
-tab's text is from its sides, @racket['dock-tab-least] how narrow a dock's tab gets, and @racket['close-size] the square of its ×. @racket['cell-inset]
-and @racket['cell-pad] are how far a grid cell's text is from its sides, and a styled one's from its top and bottom. A dialog has
-@racket['dialog-inset] around its content and leaves at least @racket['dialog-margin] of the window around it. A slider's track is
-@racket['slider-line] thick, and it is @racket['slider-length] long where nothing makes it longer. The keyboard focus ring is @racket['focus-width]
-wide and @racket['focus-gap] outside its box. The window's edge cuts it, so give a container that much @racket[#:padding] when controls are at that
-edge.
-
-A drawn menu bar has @racket['menu-bar-height], @racket['menu-title-height],
+far beside its mark a slider, a stepper and a split pane's divider are still hit, which is more for fingers. A list's rows take
+@racket['list-row-pad] above and below their text, and the list @racket['list-pad] above its first row and below its last.
+A dock strip is a control's height and @racket['dock-strip-pad]. A drawn menu bar has @racket['menu-bar-height], @racket['menu-title-height],
 @racket['menu-title-padding] and @racket['menu-title-radius].}
 @defproc[(set-theme-source! [source (or/c #f (-> theme?))]) void?]{Sets the theme of every window and drawing that is
 given none. @racket[source] is asked each time the theme is read; @racket[#f] takes it away.}
@@ -613,11 +601,11 @@ starts at the left, or at the right when the direction is @racket['rtl].}
 icon by name, or a picture. Decorative to assistive technology unless it has a @racket[#:name].}
 @constructor-entry[(rally/private/elements/image canvas) #:content (draw) ([draw (or/c #f (-> gfx? real? real? hash? any))])
                    element?]{Runs @racket[(draw g w h look)] to paint its box. With @racket[on-pointer], it
-takes the pointer events over it, in its own coordinates. It is told of @racket['context-menu] too, for a right press or the Menu key, and the
-nearest @racket[#:context-menu] opens unless it answers @racket[#t]. With @racket[on-key], it can take the
+takes the pointer events over it, in its own coordinates; with @racket[on-key], it can take the
 focus and receives its keys: it answers @racket[#f] for a key it did not use, which then does what it does in the
 window. Tab and Shift-Tab go on to the next and the previous control unless it answers @racket[#t] itself, so that the keyboard
-can always leave a canvas that has no use for them. A ring just inside the box shows that it has the focus; give @racket[#:focus-ring? #f]
+can always leave a canvas that has no use for them. A @racket['context-menu] event is taken only when
+@racket[on-pointer] answers @racket[#t]; otherwise a context menu of the canvas, or of what it is in, opens. A ring just inside the box shows that it has the focus; give @racket[#:focus-ring? #f]
 when the drawing shows that itself. Without a @racket[#:width] and @racket[#:height] it is 16 by 16 or, with
 @racket[#:aspect], as high as its element style's @racket[control-height] and that many times as wide, so that a theme sizes it.}
 @constructor-entry[(rally/private/elements/image icon) #:content (picture) ([name (or/c icon-name? signal?)])
@@ -829,8 +817,8 @@ slider's is at the bottom. A value that is not on a step shows as the nearest th
 @declare-exporting[rally/element]
 
 @defproc[(draw-slider! [g gfx?] [box rect?] [along (real-in 0 1)] [track (and/c hash? immutable?)] [fill (and/c hash? immutable?)] [thumb (and/c hash? immutable?)]
-                       [#:horizontal? horizontal? any/c #t] [#:from-end? from-end? any/c #f] [#:line line (>/c 0) 4]) any]{The painter, with the looks of its
-three parts; the least is at the right or the bottom with @racket[from-end?], and the track is @racket[line] thick.}
+                       [#:horizontal? horizontal? any/c #t] [#:from-end? from-end? any/c #f]) any]{The painter, with the looks of its
+three parts; the least is at the right or the bottom with @racket[from-end?].}
 
 @subsection{Progress bars}
 @declare-exporting[rally]
@@ -1587,13 +1575,19 @@ that @racket[over] and @racket[on-drop] hear is where its first cell would go.
 
 @subsection[#:tag "grid-cells"]{Styles, heights and merged cells}
 @declare-exporting[rally]
+@margin-note{May still change before the first stable release: @racket[cell-line], @racket[cell-line?], @racket[cell-line-width], @racket[cell-line-color], @racket[cell-line-kind], @racket[cell-border], @racket[cell-border?], @racket[cell-border-top], @racket[cell-border-right], @racket[cell-border-bottom], @racket[cell-border-left], @racket[cell-style-overflow?], @racket[cell-style-border].}
 
 A spreadsheet's cells may differ in how they look, its rows in height, and several cells may be one (rally #105). Each of the
 three is given by itself, and a grid that uses none is drawn as before.
 
 @bold{Styles.} A source's @racket[#:cell-style] gives a cell's @racket[cell-style], or @racket[#f]. It adds to the look of the
 cell's kind. Left, middle and right are the source's @racket[#:align]. A selected cell with a fill keeps it under a tint of the
-selection.
+selection. With @racket[#:overflow?] and without @racket[#:wrap?], text that does not fit runs over empty neighbours in the
+direction of the alignment, up to the next cell with content; the cell stays one cell. With @racket[#:border] a
+@racket[cell-border] gives each edge a @racket[cell-line], or none. A line's width, when it is @racket[#f], is the theme's
+@racket['border-width]; its colour, when it is @racket[#f], is the theme's @racket['stroke]. Two neighbours that name their
+shared edge: the wider line shows, and if they are as wide the one above or to the left. A merged cell takes the border of
+its range.
 
 @bold{Heights.} A grid's @racket[#:row-height] is a number for every row, @racket['content], or a procedure that is given a row
 and gives a number, @racket['content] or @racket[#f] for a usual row. A @racket['content] row is as high as the highest text of
@@ -1636,10 +1630,12 @@ To assistive technology a merged cell is one cell, at its first row and column. 
 accessibility tree (@racket[vnode]) and in the cell's description, which a screen reader says after its text: "Merged cell, 2 × 3", rows first.
 
 @defproc[(cell-style [#:text text text-style? plain-text-style] [#:fill fill (or/c #f symbol? color/c) #f]
-                     [#:wrap? wrap? boolean? #f] [#:vertical-align vertical-align (or/c 'top 'center 'bottom) 'center])
+                     [#:wrap? wrap? boolean? #f] [#:vertical-align vertical-align (or/c 'top 'center 'bottom) 'center]
+                     [#:overflow? overflow? boolean? #f] [#:border border (or/c #f cell-border?) #f])
          cell-style?]{How a cell looks. @racket[text] has the weight, slant, colour, size and lines of its text. A colour is a role
 of the theme's, such as @racket['match], or a colour, which is the same in every theme: give the text a colour too where the fill has one.
-@racket[wrap?] breaks the text into lines in the column's width. All that is in a style is symbols, numbers, strings,
+@racket[wrap?] breaks the text into lines in the column's width. @racket[overflow?] lets text that does not wrap run over
+empty neighbours. @racket[border] is the lines of its edges. All that is in a style is symbols, numbers, strings,
 booleans and colours, so an application can store it, and two that say the same are @racket[equal?].
 @examples[#:eval ev
 (equal? (cell-style #:fill "#ffeeaa" #:wrap? #t) (cell-style #:wrap? #t #:fill "#ffeeaa"))]}
@@ -1647,7 +1643,26 @@ booleans and colours, so an application can store it, and two that say the same 
 @deftogether[(@defproc[(cell-style-text [s cell-style?]) text-style?]
               @defproc[(cell-style-fill [s cell-style?]) (or/c #f symbol? color/c)]
               @defproc[(cell-style-wrap? [s cell-style?]) boolean?]
-              @defproc[(cell-style-vertical-align [s cell-style?]) (or/c 'top 'center 'bottom)])]{What it was made of.}
+              @defproc[(cell-style-vertical-align [s cell-style?]) (or/c 'top 'center 'bottom)]
+              @defproc[(cell-style-overflow? [s cell-style?]) boolean?]
+              @defproc[(cell-style-border [s cell-style?]) (or/c #f cell-border?)])]{What it was made of.}
+@defproc[(cell-line [#:width width (or/c #f (and/c real? positive?)) #f]
+                    [#:color color (or/c #f symbol? color/c) #f]
+                    [#:kind kind (or/c 'solid 'dashed 'dotted) 'solid])
+         cell-line?]{One edge of a cell. @racket[width] of @racket[#f] is the theme's @racket['border-width]; @racket[color]
+of @racket[#f] is the theme's @racket['stroke].}
+@defproc[(cell-line? [v any/c]) boolean?]{}
+@deftogether[(@defproc[(cell-line-width [ln cell-line?]) (or/c #f (and/c real? positive?))]
+              @defproc[(cell-line-color [ln cell-line?]) (or/c #f symbol? color/c)]
+              @defproc[(cell-line-kind [ln cell-line?]) (or/c 'solid 'dashed 'dotted)])]{What it was made of.}
+@defproc[(cell-border [#:top top (or/c #f cell-line?) #f] [#:right right (or/c #f cell-line?) #f]
+                      [#:bottom bottom (or/c #f cell-line?) #f] [#:left left (or/c #f cell-line?) #f])
+         cell-border?]{The four edges of a cell, each a line or none.}
+@defproc[(cell-border? [v any/c]) boolean?]{}
+@deftogether[(@defproc[(cell-border-top [b cell-border?]) (or/c #f cell-line?)]
+              @defproc[(cell-border-right [b cell-border?]) (or/c #f cell-line?)]
+              @defproc[(cell-border-bottom [b cell-border?]) (or/c #f cell-line?)]
+              @defproc[(cell-border-left [b cell-border?]) (or/c #f cell-line?)])]{What it was made of.}
 @defproc[(grid-source-cell-style [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) (or/c #f cell-style?)]{}
 @defproc[(grid-source-loading? [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) boolean?]{Whether the cell's text is still to come.}
 @defproc[(grid-source-merges? [s grid-source?]) boolean?]{Whether it has a @racket[#:merges].}
@@ -1954,8 +1969,10 @@ which is what takes the focus.}
 
 @constructor-entry[(rally/private/controls/tree tree) ([roots (or/c list? signal?)] [children (-> any/c list?)])
                    element?]{A @racket[list-view] with the @racket['tree] role over a
-@racket[tree-source], given every keyword of @racket[list-view] too, such as @racket[#:on-activate]. Right opens a branch
-and then enters it; Left closes it and then climbs.}
+@racket[tree-source], given every keyword of @racket[list-view] too, such as @racket[#:on-activate] and
+@racket[#:columns]. Right opens a branch and then enters it; Left closes it and then climbs.
+With @racket[#:columns] the first column is the item's label, after the chevron, and @racket[#:cells]
+gives the later columns, as a list with columns does (rally #587).}
 
 @defproc[(tree? [v any/c]) boolean?]{}
 
@@ -3016,7 +3033,9 @@ one may stay. It may start at any document with that text.
 @racket[decorations] are this view's own (see @secref["text-decorations"]); what the document's extensions provide is
 shown in every view of it. Decorations that the application has not made anew after an edit move with the text
 meanwhile. @racket[gutter] lists the columns at the left, each a name and a width in digits, and @racket[on-gutter]
-is called with the column and the line, counted from 1, when one is clicked. @racket[measure] is the widest a row may be,
+is called with the column and the line, counted from 1, when one is clicked. With @racket[overview?] a column beside the
+scroll bar shows every line of the text, and a press there scrolls to that place. @racket[scroll-marks] lists positions whose
+lines are marked on the bar (rally #549). @racket[measure] is the widest a row may be,
 in digits; the text is centred then. @racket[lines] is the height it asks for, in lines of its font. Without @racket[wrap?] the view scrolls sideways. With
 @racket[pages] the text is on sheets of paper, and @racket[on-pages] is told how many (@secref["text-pages"]). A finger that moves over text scrolls it where there is more than the view
 shows that way, and selects where there is not. In a @racket[read-only?] view the
@@ -3031,11 +3050,13 @@ on, are shown in every view, and what is copied or dragged goes to other program
 With @racket[styled?] a paste or a drop also takes them from HTML or RTF; without it, the default, pasted text takes the
 style of the text around it.
 
-With @racket[styled?] the person can style the text as well. Command-B and Command-I (Ctrl on Windows and Linux) make what is
-selected bold or italic, or no longer so when all of it is. With nothing selected they switch the style of what is typed next.
+With @racket[styled?] the person can style the text as well. Command-B, Command-I and Command-U (Ctrl on Windows and Linux) make what is
+selected bold, italic or underlined, or no longer so when all of it is. With nothing selected they switch the style of what is typed next.
 Text typed after a bold word is bold. Option-Shift-Command-V, or Ctrl-Shift-V, pastes the text alone, in the style of the text
-there. The view's own menu has all three. They are the commands @racket['bold], @racket['italic] and @racket['paste-plain]:
-run them from a toolbar with @racket[text-view-run!].
+there. The view's own menu has those, and underline, strikethrough, code, a link, and a heading of each level
+(@racket['underline], @racket['strike], @racket['code], @racket['link], @racket['heading-1] to @racket['heading-6]).
+A link goes where the selected text says; a heading is of the lines selected, or of the caret's line.
+Run them from a toolbar with @racket[text-view-run!] (rally #551).
 
 A program's own text properties cover the text they were put on. What is typed inside such a range is in it, and what is typed after
 it is not, but for those named in @racket[typed-properties]: typed text, and text pasted without a style, goes on with these as it does
@@ -3317,13 +3338,14 @@ its own.
 @racket['row-start], @racket['row-end], @racket['text-start], @racket['text-end], @racket['select-all],
 @racket['delete-back], @racket['delete-forward], @racket['delete-word-back], @racket['delete-word-forward],
 @racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut],
-@racket['paste], @racket['paste-plain], @racket['complete], @racket['bold], @racket['italic], and those of @secref["text-selections"]: @racket['caret-above],
+@racket['paste], @racket['paste-plain], @racket['complete], @racket['bold], @racket['italic], @racket['underline], @racket['strike],
+@racket['code], @racket['link], @racket['heading-1] to @racket['heading-6], and those of @secref["text-selections"]: @racket['caret-above],
 @racket['caret-below], @racket['select-next-match], @racket['select-all-matches] and @racket['one-selection]. In a table there are @racket['next-cell], @racket['previous-cell] and
 @racket['paragraph-above-table], which puts an empty paragraph above the table the caret is in, @racket['merge-cells], for cells that are
 selected whole, and @racket['split-cell]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
 when the clipboard gives it. The @racket['complete] command returns @racket['complete]: the view then asks
 its @racket[#:completions] (@secref["text-completion"]). No key is bound to it. The @racket['page-break] command, on Command-Return or Control-Enter,
-returns @racket['page-break]: a view with pages then starts a new one at the caret (@secref["text-pages"]), and in any other the key goes on. The @racket['bold] and @racket['italic] commands
+returns @racket['page-break]: a view with pages then starts a new one at the caret (@secref["text-pages"]), and in any other the key goes on. The style commands
 give @racket[#f] in a view that is not @racket[styled?], so their keys are free for the program there.}
 @defstruct*[view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
                           [extend? boolean?] [time real?] [styled? boolean?] [typed list?])
@@ -3509,9 +3531,13 @@ whole picture in a box of that size, smoothed as it is scaled.}
 shape's edge.}
 @defproc[(fill-path! [g gfx?] [paint paint/c] [p drawing-path?] [dx real?] [dy real?]) void?]{Any other shape: a
 @tech{path}, filled moved by @racket[dx] and @racket[dy].}
+@defproc[(stroke-path! [g gfx?] [paint paint/c] [width (>=/c 0)] [p drawing-path?] [dx real?] [dy real?]) void?]{The outline of
+@racket[p], stroked @racket[width] wide, moved by @racket[dx] and @racket[dy] (rally #491).}
 @deftogether[(@defproc[(call-with-clip [g gfx?] [x real?] [y real?] [w real?] [h real?] [draw (-> any)]) any]
-              @defproc[(call-with-translation [g gfx?] [dx real?] [dy real?] [draw (-> any)]) any])]{What @racket[draw] draws
-is cut at a rectangle, inside any that is in force, or moved.}
+              @defproc[(call-with-clip-path [g gfx?] [p drawing-path?] [dx real?] [dy real?] [draw (-> any)]) any]
+              @defproc[(call-with-translation [g gfx?] [dx real?] [dy real?] [draw (-> any)]) any]
+              @defproc[(call-with-transform [g gfx?] [x real?] [y real?] [draw (-> any)] [#:rotate degrees real? 0] [#:scale scale (or/c real? (cons/c real? real?)) 1]) any])]{What @racket[draw] draws
+is cut at a rectangle or at a path, moved, or turned by @racket[degrees] and scaled about @racket[x], @racket[y]. A pair for @racket[scale] scales x and y apart (rally #491).}
 @defproc[(draw-shadow! [g gfx?] [shadows shadows/c] [x real?] [y real?] [w real?] [h real?] [radius (>=/c 0)]) void?]{What a
 box with corners of @racket[radius] throws, for the box to be drawn over. An element has a @racket[#:shadow] instead, which is
 repainted where it shows.}
@@ -3634,6 +3660,9 @@ system has is taken, and a character it lacks is looked for in the others or in 
 A weight is a number or @racket['thin], @racket['ultralight], @racket['light], @racket['semilight], @racket['book],
 @racket['normal], @racket['medium], @racket['semibold], @racket['bold], @racket['ultrabold], @racket['heavy] or
 @racket['ultraheavy]. @racket[features] are OpenType's, by their tags.}
+@defproc[(font-names) (listof string?)]{The family names text can be drawn in, in the order the drawing backend gives them (rally #522).}
+@defproc[(register-font-file! [path path-string?] [family string?]) boolean?]{Makes the font in a file usable in this program by the name
+@racket[family], and says whether it could. Do it before any text is laid out in them.}
 @defproc[(font-with [f font?] [#:family family (or/c string? symbol? (listof (or/c string? symbol?))) (font-families f)]
                     [#:size size (>/c 0) (font-size f)] [#:weight weight (or/c (integer-in 100 1000) symbol?) (font-weight f)]
                     [#:slant slant (or/c 'normal 'slant 'italic) (font-slant f)]
@@ -4372,8 +4401,7 @@ States: @racket['focused], @racket['pressed], @racket['disabled], @racket['busy]
 @racket['has-popup], @racket['read-only], @racket['multiline], @racket['protected], @racket['horizontal],
 @racket['vertical], @racket['sorted-ascending], @racket['sorted-descending].
 
-Actions: @racket['press], @racket['toggle], @racket['focus], @racket['select],
-@racket['toggle-selected], of a row where several can be chosen, which joins them or leaves them, @racket['expand], @racket['collapse],
+Actions: @racket['press], @racket['toggle], @racket['focus], @racket['select], @racket['expand], @racket['collapse],
 @racket['show-menu], @racket['close], @racket['submit], @racket['increment], @racket['decrement], @racket['set-value],
 @racket['set-selection], @racket['replace-selection].}
 @defproc[(normalize-actions [actions semantic-actions/c]) hash?]{As a hash from name to procedure.}
@@ -4540,8 +4568,7 @@ a screen reader is told. Every part that is a shape can be drawn so. The others,
 (@racket[placeholder], @racket[detail], @racket[expander]), have no use for it. @racket[#f] is the control's own drawing.
 
 A drawer is told nothing else, so what depends on the control's state is said by the rules, one for each state.
-The rectangle of @racket[focus-ring] is that of what has the focus, and there is room outside it for what the theme's metrics
-@racket['focus-width] and @racket['focus-gap] come to. The drawer finds them in its look, under the same names.
+The rectangle of @racket[focus-ring] is that of what has the focus, and there is room outside it for @racket[focus-margin] pixels.
 
 @examples[#:eval ev
 (define (draw-diamond! g x y w h look)
@@ -4881,7 +4908,7 @@ person last used the keyboard and not the pointer, and it is enabled. A press gi
 key shows it. What marks where typing goes, such as a caret or a field's edge, goes by the state @racket['focused] instead, which
 an element with the focus has either way.}
 @defproc[(ring-overflow [el element?]) real?]{The @racket[#:overflow] of a @racket[define-element] whose painter draws the ring
-round the element's whole box: the theme's metrics @racket['focus-width] and @racket['focus-gap] together while @racket[focused?], and else @racket[0]. A control's size is its box's,
+round the element's whole box: @racket[focus-margin] while @racket[focused?], and else @racket[0]. A control's size is its box's,
 without room for the ring, so that boxes, labels and headings in a column share an edge.}
 
 @examples[#:eval ev
@@ -5497,6 +5524,39 @@ after the last input runs, such as a tooltip, and then a frame.}
 (void (headless-click! h 20 16))
 (signal-ref on)]
 
+@section[#:tag "speed-suite"]{Speed and resources}
+
+Those who work on Rally measure speed and memory with one suite, so a later run can be set beside an earlier one.
+It opens no window. @envvar{RALLY_HOST} is @tt{headless}, and @envvar{RALLY_ON_SCREEN} and @envvar{RALLY_HIDDEN} stay unset.
+
+@verbatim|{
+racket rally-tools/speed-suite.rkt
+racket rally-tools/speed-suite.rkt --compare rally-tools/speed-suite.rktd
+}|
+
+The suite uses @filepath{rally-tools/start-bench.rkt} for the start and @filepath{rally-tools/component-bench.rkt} for each
+control and each gallery page. It writes @filepath{rally-tools/speed-suite.rktd}, with the date, the commit, the machine and
+the Racket version. A later run reads that file, or the one @tt{--compare} names, and prints how each figure moved.
+Times change with the machine and with what else it does: compare those of one quiet machine only.
+
+@itemlist[
+@item{@bold{Start allocation}: megabytes allocated from the launch until the first frame, in a process of its own.}
+@item{@bold{Rest memory}: megabytes that Racket holds once that window is at rest, after collections.}
+@item{@bold{A control's time}: milliseconds for one change and the frame after it, the median of the runs.}
+@item{@bold{A control's allocation}: kilobytes allocated by that change and its frame.}
+@item{@bold{A control's held memory}: kilobytes that Racket holds for one copy once it has been shown. What Skia holds is not in it.}
+@item{@bold{A gallery page's time}: milliseconds for one step of the page's exercise, the median.}
+@item{@bold{A gallery page's allocation}: kilobytes that one such step allocates.}]
+
+The suite fails a check only against a saved budget, not against a noisy one-off number. The start's budgets are those of
+@filepath{rally-tests/rally-start-budget-test.rkt}: allocated megabytes, modules loaded, and rest memory. A control is held to
+the figures in @filepath{rally-tools/component-bench.rktd} and a quarter more, in what is counted and not in time, on the kind
+of machine those figures are of; on another machine only the elements are counted, as
+@filepath{rally-tests/rally-component-budget-test.rkt} does. A time is written and compared, and does not fail the suite.
+Pages have no saved budget yet: their figures are written for the next run to compare.
+
+@filepath{docs/BENCHMARKS.md} has what was measured, and how the benches themselves are run.
+
 @section[#:tag "module-rally-description"]{Interfaces as data: @racketidfont{rally/description}}
 @defmodule[rally/description]
 
@@ -5650,7 +5710,7 @@ Copy takes the selected cells when all of them have come. Otherwise it leaves th
                     [#:style style (or/c #f cell-style? hash?) #f] [#:editable? editable? boolean? #t])
          cell-data?]{A cell that is more than its text. @racket[style] is a @racket[cell-style], or what it becomes: an immutable hash with any of the
 keys @racket['color], @racket['background], @racket['weight], @racket['slant], @racket['underline], @racket['strike], @racket['family], @racket['size],
-@racket['fill], @racket['wrap?] and @racket['vertical-align]. A place that writes the hash itself loads no more than @racketidfont{rally/private/description/describe}.}
+@racket['fill], @racket['wrap?], @racket['vertical-align], @racket['overflow?] and @racket['border]. A place that writes the hash itself loads no more than @racketidfont{rally/private/description/describe}.}
 @deftogether[(@defproc[(cell-data? [v any/c]) boolean?]
               @defproc[(cell-data-text [c cell-data?]) any/c]
               @defproc[(cell-data-kind [c cell-data?]) any/c]
@@ -5964,8 +6024,10 @@ draws, which is kept and used again, and how many have been made, for a benchmar
          void?]{Draws the line under the letter at place @racket[i] of @racket[s], where @racket[draw-label!] drew @racket[s] with the
 same @racket[x], @racket[y], @racket[font] and @racket[color]: the letter that chooses a row of a menu.}
 
-@deftogether[(@defthing[box-pad-x real?] @defthing[text-pad-y real?])]{Measures that no theme changes: the room beside a control's
-text and the least room below it.}
+@deftogether[(@defthing[box-pad-x real?] @defthing[text-pad-y real?] @defthing[focus-width real?]
+              @defthing[focus-margin real?])]{Measures that no theme changes: the room beside a control's
+text and the least room below it, the width of the focus ring, and how far
+outside a box that ring reaches. The window's edge cuts it, so give a container that much @racket[#:padding] when controls are at that edge.}
 
 @defproc[(box-top [h real?] [inner real?]) real?]{Where a box @racket[inner] high starts in a height of @racket[h] to be in its
 middle: a whole number, and @racket[0] when the box is up to half a unit higher than @racket[h], as an element made for it can be
@@ -6252,43 +6314,8 @@ event and queues it. The driver waits for @racket[event-evt], and then takes the
 positions are in points, which are logical pixels. A @racket[_window] is whatever @racket[open-window] gave. The checks in
 @filepath{rally-tests/host-contract.rkt} run against any backend.
 
-@defproc[(make-backend [#:name name symbol?]
-                       [#:start! start! procedure?]
-                       [#:event-evt event-evt procedure?]
-                       [#:pump! pump! procedure?]
-                       [#:open-window open-window procedure?]
-                       [#:window-present! window-present! procedure?]
-                       [#:window-size window-size procedure?]
-                       [#:window-scale window-scale procedure?]
-                       [#:window-set-title! window-set-title! procedure?]
-                       [#:window-close! window-close! procedure?]
-                       [#:window-request-frame! window-request-frame! procedure?]
-                       [#:window-set-input-rect! window-set-input-rect! procedure?]
-                       [#:window-set-input-enabled! window-set-input-enabled! procedure?]
-                       [#:window-attach-accessibility! window-attach-accessibility! procedure?]
-                       [#:appearance appearance procedure?]
-                       [#:choose-file! choose-file! procedure?]
-                       [#:ask-choice! ask-choice! procedure?]
-                       [#:screens screens procedure?]
-                       [#:window-set-fullscreen! window-set-fullscreen! procedure?]
-                       [#:window-set-cursor! window-set-cursor! procedure?]
-                       [#:window-placement window-placement procedure?]
-                       [#:window-to-front! window-to-front! procedure?]
-                       [#:window-begin-drag! window-begin-drag! procedure?]
-                       [#:window-answer-drag! window-answer-drag! procedure?]
-                       [#:window-resize! window-resize! procedure?]
-                       [#:frame-kinds frame-kinds (listof symbol?) '()]
-                       [#:window-set-menu-bar! window-set-menu-bar! (or/c #f procedure?) #f]
-                       [#:popups popups (or/c #f popup-surfaces?) #f]
-                       [#:window-set-edited! window-set-edited! (or/c #f procedure?) #f]
-                       [#:window-set-file! window-set-file! (or/c #f procedure?) #f]
-                       [#:window-set-secure-input! window-set-secure-input! (or/c #f procedure?) #f]
-                       [#:services services list? '()])
-         backend?]{Makes a backend. Each keyword gives the field of its name, whose contract is below. What a system does not have is left
-out, and its field is @racket[#f]: that is the one way for a backend to say what it cannot do, and the driver asks nothing else, such as its
-name.}
-
 @defstruct*[backend ([name symbol?]
+                     [frame-kinds (listof symbol?)]
                      [start! (-> any)]
                      [event-evt (-> evt?)]
                      [pump! (-> (listof host-event?))]
@@ -6301,6 +6328,7 @@ name.}
                      [window-request-frame! (-> any/c any)]
                      [window-set-input-rect! (-> any/c (or/c #f rect?) any)]
                      [window-set-input-enabled! (-> any/c boolean? any)]
+                     [window-set-menu-bar! (-> any/c (or/c #f list?) any)]
                      [window-attach-accessibility! (-> any/c (-> accessibility-update?)
                                                        (or/c #f (-> accessibility-update? any)))]
                      [appearance (-> system-look?)]
@@ -6315,15 +6343,14 @@ name.}
                      [window-to-front! (-> any/c any)]
                      [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f picture?) boolean?)]
                      [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)]
-                     [window-resize! (-> any/c (and/c rational? positive?) (and/c rational? positive?) any)]
-                     [frame-kinds (listof symbol?)]
-                     [window-set-menu-bar! (or/c #f (-> any/c (or/c #f list?) any))]
                      [popups (or/c #f popup-surfaces?)]
                      [window-set-edited! (or/c #f (-> any/c boolean? any))]
                      [window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
+                     [window-resize! (-> any/c (and/c rational? positive?) (and/c rational? positive?) any)]
                      [window-set-secure-input! (or/c #f (-> any/c boolean? any))]
-                     [services list?]) #:omit-constructor]{
-What the fields are for:
+                     [services list?]
+                     [capabilities host-capabilities?])]{
+The fields, in order:
 @itemlist[
 @item{@racket[frame-kinds] names what the backend can show besides a frame of pixels in memory, the best first. It may be
 empty.}
@@ -6335,8 +6362,7 @@ before it returns, since the driver draws on the same frame again.}
 @item{@racket[window-request-frame!] is answered by one @racket[host-frame] event at the display's next refresh.}
 @item{@racket[window-set-input-enabled!] says whether an element that takes text has the focus, so that keys go through the
 input method, and @racket[window-set-input-rect!] where its caret is.}
-@item{@racket[window-set-menu-bar!] is given the data of @racketmodname[rally], or @racket[#f] for none. The field is @racket[#f] where
-the system has no menu bar of its own, and Rally then draws one in the window.}
+@item{@racket[window-set-menu-bar!] is given the data of @racketmodname[rally], or @racket[#f] for none.}
 @item{@racket[window-attach-accessibility!] is given a procedure that makes an update of the whole tree. It returns the procedure
 that takes each later update, or @racket[#f] when the system has no bridge.}
 @item{@racket[choose-file!] and @racket[ask-choice!] open a dialog over a window, or over none for @racket[#f], and return at
@@ -6363,7 +6389,59 @@ driver then puts a dot before the title. @racket[window-set-file!] shows the ico
 @item{@racket[window-resize!] gives the content of a window that is neither maximized nor full screen another size.}
 @item{@racket[window-set-secure-input!] says whether a password field has the focus. While it has, and the window has the
 keyboard, no other program should see the keys and no input method learn them, as far as the system allows. The backend stops that by itself as soon as the window or the application
-loses the keyboard. It is @racket[#f] where a system has no such thing.}]}
+loses the keyboard. It is @racket[#f] where a system has no such thing.}
+@item{@racket[capabilities] says which system this backend is, which keyboard rules that system uses, and whether it has a
+native menu bar.}]}
+
+@defstruct*[host-capabilities ([os (or/c 'macos 'windows 'linux)]
+                               [key-os (or/c 'macosx 'windows 'unix)]
+                               [native-menu-bar? boolean?])]{
+What a backend is, apart from the procedures it answers. @racket[os] is the system. @racket[key-os] is the keyboard those
+rules follow. @racket[native-menu-bar?] is whether the system shows the menu bar itself.}
+@defproc[(make-host-capabilities [#:os os (or/c 'macos 'windows 'linux)]
+                                 [#:native-menu-bar? native-menu-bar? boolean? (eq? os 'macos)])
+         host-capabilities?]{Capabilities for @racket[os]. @racket[key-os] follows from @racket[os]. A native menu bar is the
+default only on macOS.}
+@defproc[(make-backend [#:name name symbol?]
+                       [#:frame-kinds frame-kinds (listof symbol?)]
+                       [#:start! start! (-> any)]
+                       [#:event-evt event-evt (-> evt?)]
+                       [#:pump! pump! (-> (listof host-event?))]
+                       [#:open-window open-window (-> window-options? any/c)]
+                       [#:window-present! window-present! (-> any/c frame? (listof rect?) any)]
+                       [#:window-size window-size (-> any/c (values real? real?))]
+                       [#:window-scale window-scale (-> any/c (and/c real? positive?))]
+                       [#:window-set-title! window-set-title! (-> any/c string? any)]
+                       [#:window-close! window-close! (-> any/c any)]
+                       [#:window-request-frame! window-request-frame! (-> any/c any)]
+                       [#:window-set-input-rect! window-set-input-rect! (-> any/c (or/c #f rect?) any)]
+                       [#:window-set-input-enabled! window-set-input-enabled! (-> any/c boolean? any)]
+                       [#:window-set-menu-bar! window-set-menu-bar! (-> any/c (or/c #f list?) any)]
+                       [#:window-attach-accessibility! window-attach-accessibility!
+                        (-> any/c (-> accessibility-update?) (or/c #f (-> accessibility-update? any)))]
+                       [#:appearance appearance (-> system-look?)]
+                       [#:choose-file! choose-file!
+                        (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
+                            (listof (list/c string? (listof string?))) boolean? any/c any)]
+                       [#:ask-choice! ask-choice!
+                        (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)
+                            (or/c #f string?) any/c any)]
+                       [#:screens screens (-> (listof host-screen?))]
+                       [#:window-set-fullscreen! window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)]
+                       [#:window-set-cursor! window-set-cursor! (-> any/c cursor/c any)]
+                       [#:window-placement window-placement (-> any/c placement?)]
+                       [#:window-to-front! window-to-front! (-> any/c any)]
+                       [#:window-begin-drag! window-begin-drag!
+                        (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f picture?) boolean?)]
+                       [#:window-answer-drag! window-answer-drag! (-> any/c (or/c #f drop-action/c) any)]
+                       [#:popups popups (or/c #f popup-surfaces?)]
+                       [#:window-set-edited! window-set-edited! (or/c #f (-> any/c boolean? any))]
+                       [#:window-set-file! window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
+                       [#:window-resize! window-resize! (-> any/c (and/c rational? positive?) (and/c rational? positive?) any)]
+                       [#:window-set-secure-input! window-set-secure-input! (or/c #f (-> any/c boolean? any))]
+                       [#:services services list?]
+                       [#:capabilities capabilities host-capabilities?])
+         backend?]{A backend from its fields, each given by the keyword of the same name.}
 
 @defstruct*[popup-surfaces ([room (-> any/c (values real? real?))]
                             [open! (-> any/c rect? real? real? (or/c 'below 'right 'pointer) (or/c 'ltr 'rtl)
@@ -6633,10 +6711,13 @@ gets it by @racket[dynamic-require] does not load what expands them.}
                             [#:screens screens (listof host-screen?) (list (host-screen 0 0 1440 900 scale (rect 0 0 1440 900)))]
                             [#:popups? popups? boolean? #f]
                             [#:edited-mark? edited-mark? boolean? #f]
-                            [#:menu-bar? menu-bar? boolean? #f]
                             [#:secure-input! secure-input! (or/c #f (-> any/c boolean? any)) #f]
-                            [#:services services list? _in-memory])
-         (values backend? procedure?)]{A backend, and a procedure @racket[_control] for the test, which takes one of these, with a
+                            [#:services services list? _in-memory]
+                            [#:os os (or/c 'macos 'windows 'linux)]
+                            [#:native-menu-bar? native-menu-bar? boolean? #f])
+         (values backend? procedure?)]{A backend, and a procedure @racket[_control] for the test. @racket[os] is the system it
+stands in for, this machine's by default. @racket[native-menu-bar?] is whether it has a native menu bar; by default it has none,
+so a drawn bar is used. The control takes one of these, with a
 @racket[_window] as the backend knows it:
 @itemlist[
 @item{@racket['post!] and an event: queues it.}
@@ -6649,7 +6730,7 @@ person does so.}
 @item{@racket['front]: the window opened or brought to the front last.}
 @item{@racket['options] and a window: the @racket[window-options] it was opened with.}
 @item{@racket['edited?] or @racket['file], and a window: whether it shows that it has unsaved changes, when
-@racket[edited-mark?] is true; and its file. @racket['menu-bar] and a window: the menus it was given, when @racket[menu-bar?] is true.}
+@racket[edited-mark?] is true; and its file.}
 @item{@racket['popups] and a window: its open popups, the oldest first, when @racket[popups?] is true. @racket['popup-place] and one
 of them: its x, y, width and height, in the window's points. @racket['presents] takes a popup too.}
 @item{@racket['title], @racket['cursor], @racket['presents], @racket['accessibility] or @racket['fullscreen], and a window: its

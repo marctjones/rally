@@ -5,8 +5,9 @@
          (only-in "../../drawing/theme.rkt" theme-color) "../../drawing/text-style.rkt" "../../drawing/text-layout.rkt"
          (only-in "../../drawing/look.rkt" fit-text) "../../paint-kit/base.rkt" (only-in "../line-input.rkt" line-break-symbols) "state.rkt"
          "table.rkt")
-(provide style-at cell-color cell-font styled-height draw-styled! display-text)
+(provide styles? style-at cell-color cell-font styled-height draw-styled! display-text)
 
+(define (styles? el) (grid-source-styles? (src el)))
 (define (style-at el r c) (and (not (new-row? el r)) (grid-source-cell-style (src el) r c)))
 (define (cell-color el v) (if (symbol? v) (theme-color (element-theme el) v) v))
 (define (kind-look el kind) (case kind [(header row-header section) (element-look el kind)] [else #f]))
@@ -26,7 +27,6 @@
 (define (styled-height el t font w st) (for/sum ([l (in-list (cell-layouts el t font w st))]) (text-layout-height l)))
 ;; t in the box of a cell, in ink.
 (define (draw-styled! el g t x y cw rh font ink align st)
-  (define-values (pad pad-y) (values (pad-of el) (pad-y-of el)))
   (define room (max 0 (- cw (* 2 pad))))
   (define layouts (cell-layouts el (if (cell-style-wrap? st) t (fit-text (display-text t) room font)) font room st))
   (define high (for/sum ([l (in-list layouts)]) (text-layout-height l)))

@@ -6,7 +6,7 @@
          "../rally/private/drawing/color.rkt" "../rally/private/drawing/font.rkt" "../rally/private/drawing/paint.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/drawing/text-style.rkt" "../rally/private/drawing/material.rkt" "../rally/private/mechanisms/style.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/tree/signal.rkt"
          "../rally/private/drawing/fonts.rkt" "../rally/private/drawing/system-look.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/icon.rkt"
          "../rally/private/paint-kit/base.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/text-field.rkt"
-         "../rally/private/tree/property.rkt" "../rally/private/base/this-system.rkt" "../rally/private/theme/default.rkt" "../rally/private/theme/fluent-tokens.rkt" "../rally/private/host/headless.rkt")
+         "../rally/private/tree/property.rkt" "../rally/private/theme/default.rkt" "../rally/private/theme/fluent-tokens.rkt" "../rally/private/host/headless.rkt")
 
 (define (exact-round* x) (inexact->exact (round x)))
 (define schemes (list (cons 'light light-theme) (cons 'dark dark-theme) (cons 'high-contrast high-contrast-theme)
@@ -173,7 +173,8 @@
   (define h0 (rect-h (element-bounds ok)))
   (root-set-theme! r (fluent-theme #:density 'touch))
   (headless-frame! hl)
-  (check-equal? (- (rect-h (element-bounds ok)) h0) 16 "touch controls are 40 px, compact 24"))
+  (check-equal? (- (rect-h (element-bounds ok)) h0) (- 40 (theme-metric light-theme 'control-height))
+                "touch controls are 40 px, compact this system's"))
 
 (test-case "a subtree carries its own theme: a dark sidebar in a light window"
   (define a (button "A")) (define b (button "B"))
@@ -185,8 +186,9 @@
 ;; ---- axes: density, the system, type, motion ------------------------------------------------------------
 
 (test-case "density sets control heights"
-  (for ([d '(compact normal touch)] [h '(24 32 40)])
-    (define t (fluent-theme #:density d #:os 'linux))   ; macOS has sizes of its own (rally-sizes-test.rkt)
+  (define compact (theme-metric (fluent-theme #:density 'compact) 'control-height))
+  (for ([d '(compact normal touch)] [h (list compact 32 40)])
+    (define t (fluent-theme #:density d))
     (check-equal? (theme-metric t 'control-height) h)
     (define b (button "OK"))
     (make-headless b #:theme t)
@@ -215,11 +217,7 @@
     (check-true (>= (apply contrast-ratio (ring t)) 7) "the two lines on each other")
     (for ([ground (in-list '(window surface control accent selection))])
       (check-true (>= (apply max (map (lambda (c) (contrast-ratio c (theme-color t ground))) (ring t))) 3) (format "~a on ~a" scheme ground)))
-    (for ([mac (in-list (list (fluent-theme #:os 'macos #:scheme scheme) (fluent-theme #:os 'macos #:scheme scheme #:accent "#FFC600")
-                              (fluent-theme #:os 'macos #:scheme scheme #:accent "#8C8C8C")))]
-          #:when #t
-          [ground (in-list '(window surface))])
-      (check-true (>= (contrast-ratio (first (ring mac)) (theme-color mac ground)) 3) (format "macOS's, ~a on ~a" scheme ground))))
+    (check-equal? (first (ring (fluent-theme #:os 'macos #:scheme scheme))) (theme-color (fluent-theme #:os 'macos #:scheme scheme) 'accent)))
   (define own (make-theme #:colors (hasheq 'text "#000000" 'accent "#336699")))
   (check-equal? (color->hex (first (ring own))) "#336699" "a theme that says nothing of it has its accent")
   (check-equal? (rgba-alpha (second (ring own))) 0.0 "and one line"))
@@ -273,9 +271,7 @@
   ;; an accent that can be read as it is stays the one Avalonia's ramp makes of it
   (check-equal? (hex (theme-color (system-theme (make-system-look #:accent "#0078D4")) 'accent))
                 (hex (theme-color (fluent-theme #:accent "#0078D4") 'accent)))
-  (define large
-    (parameterize ([current-system 'linux])   ; whose sizes are those of the density
-      (system-theme (make-system-look #:font-face "Inter" #:text-scale 3/2 #:reduced-motion? #t) #:density 'normal)))
+  (define large (system-theme (make-system-look #:font-face "Inter" #:text-scale 3/2 #:reduced-motion? #t) #:density 'normal))
   (check-equal? (car (font-families (theme-font large))) "Inter")
   (check-= (font-size (theme-font large)) 21 0)
   (check-= (font-size (theme-type large 'title)) 42 0)

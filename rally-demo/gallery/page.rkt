@@ -6,7 +6,7 @@
 ;;         #:exercise (exercise "scroll" start)    what is timed; (start el root) gives a procedure of a step's number,
 ;;                                                 which does one thing a person does, by input
 ;;         #:checks (list (check "a click selects a row" (lambda (hl el) ...)) ...)
-;;         #:gaps (list (gap 138 "Rows of different heights") ...))      what is missing, by Rally issue
+;;         #:gaps (list (gap 108 "VoiceOver's own table commands") ...))      what is missing, by Rally issue
 ;;
 ;; A check runs on a new copy of the page in an off-screen window, so the app can run them while the page is in use.
 ;; It fails by raising, as expect does. An error in one of the page's own callbacks fails it too.

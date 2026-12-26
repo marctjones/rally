@@ -43,7 +43,7 @@
 ;; is placed beside the caret.
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule 
-         "../native/backend.rkt" "../native/composition.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/event-queue.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" (only-in "../../tree/keys.rkt" sign?) (only-in "../../tree/clipboard.rkt" clipboard) "../native/clip-parts.rkt" "clip.rkt"
+         "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/event-queue.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" (only-in "../../tree/keys.rkt" sign?) (only-in "../../tree/clipboard.rkt" clipboard) "../native/clip-parts.rkt" "clip.rkt"
          "ffi.rkt" (only-in "look.rkt" read-look) "displays.rkt" "surface.rkt" "pointer.rkt" "popups.rkt" "drag.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "global-keys.rkt" win32-global-keys) (only-in "notifications.rkt" win32-notifications) (only-in "tray.rkt" win32-tray) (only-in "app-progress.rkt" win32-app-progress) (only-in "../../base/interface-thread.rkt" host-custodian))
 (provide (contract-out [win32-backend backend?]
                        [win32-available? (c:-> (or/c #t string?))]
@@ -155,7 +155,7 @@
               [pointer #:mutable] [popups #:mutable]
               [target #:mutable]             ; what hears of drags over it (drag.rkt)
               [shown? #:mutable] [closed? #:mutable] [sizing? #:mutable]
-              [input? #:mutable] [input-rect #:mutable] composition   ; native/composition.rkt's
+              [input? #:mutable] [input-rect #:mutable] [composition #:mutable]
               [high-surrogate #:mutable]
               [plain #:mutable]              ; what the key that types now types without Shift, or #f
               [ak #:mutable] [ak-pump #:mutable]
@@ -166,7 +166,7 @@
   #:authentic)
 (define (win32-window-hwnd w) (wwin-hwnd w))
 (define (win32-window-popups w) (popups-open (wwin-popups w)))
-(define (win32-window-composition w) (let ([c (wwin-composition w)]) (and (composing? c) (composition-text c))))
+(define (win32-window-composition w) (wwin-composition w))
 ;; Whether keys go through the input method: a text field has the focus, and it is not for a password.
 (define (win32-window-input-enabled? w) (and (wwin-input? w) (not (wwin-secure? w))))
 
@@ -218,6 +218,24 @@
   ;; twice: moved to a display of another scale, Windows has the window resize itself on the way (WM_DPICHANGED)
   (set-frame! ww o px py w h dpi 0)
   (set-frame! ww o px py w h dpi 0))
+;; Windows chose a place with CW_USEDEFAULT before it knew the size. After the size is set, the window is brought
+;; into that display's work area: moved up and to the left as far as needed, then made smaller, not below its least
+;; (rally #509).
+(define (keep-inside! ww o)
+  (define r (call-as-atomic (lambda () (normal-rect ww))))
+  (define m (monitor-of r))
+  (define dpi (monitor-dpi m))
+  (define k (/ dpi 96))
+  (define-values (left top _fw _fh) (frame-extents o dpi))
+  (define p (window-place ww))
+  (define-values (x y w h)
+    (fit-window (placement-x p) (placement-y p) (window-options-width o) (window-options-height o)
+                (host-screen-work (monitor->screen m)) #:frame-height (/ top k)
+                #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)))
+  (define-values (px py) (values (- (+ (RECT-left (monitor-area m)) (points->pixels x dpi)) left)
+                                 (+ (RECT-top (monitor-area m)) (points->pixels y dpi))))
+  (set-frame! ww o px py w h dpi 0)
+  (set-frame! ww o px py w h dpi 0))
 ;; Its corner stays, unless the window would leave the display's work area.
 (define (resize! ww w h)
   (unless (wwin-closed? ww)
@@ -242,7 +260,7 @@
                         CW_USEDEFAULT CW_USEDEFAULT CW_USEDEFAULT CW_USEDEFAULT
                         (if the-owner (hwnd-key (wwin-hwnd the-owner)) 0) #f hinstance #f))))
   (unless hwnd (error 'win32-backend "CreateWindowExW failed: ~a" (GetLastError)))
-  (define ww (wwin hwnd title #f #f #f #f #f #f #f #f #f (make-composition) #f #f #f #f
+  (define ww (wwin hwnd title #f #f #f #f #f #f #f #f #f #f #f #f #f #f
                    o (and (window-options-icon o) (picture->icon (window-options-icon o))) 0))
   (define (scale) (scale-of ww))
   (set-wwin-pointer! ww (make-pointer ww hwnd scale post! (lambda (h) (popups-own? (wwin-popups ww) h))))
@@ -253,7 +271,9 @@
    (lambda ()
      (if (window-options-place? o)
          (place! ww o)
-         (set-frame! ww o 0 0 (window-options-width o) (window-options-height o) (dpi-of ww) SWP_NOMOVE))
+         (begin
+           (set-frame! ww o 0 0 (window-options-width o) (window-options-height o) (dpi-of ww) SWP_NOMOVE)
+           (keep-inside! ww o)))
      (when (wwin-icon ww)
        (for ([size (in-list (list ICON_SMALL ICON_BIG))]) (SendMessageW hwnd WM_SETICON size (cast (wwin-icon ww) _pointer _intptr))))
      (when (window-options-modal? o)
@@ -429,7 +449,7 @@
     [(= m WM_IME_STARTCOMPOSITION) (place-input-method! w) 0]
     [(= m WM_IME_COMPOSITION) (composition! w hwnd lp) 0]
     [(= m WM_IME_ENDCOMPOSITION)
-     (end-composition! (wwin-composition w) w post!)
+     (when (wwin-composition w) (set-wwin-composition! w #f) (post! (host-text w 'compose "" 0 0)))
      0]
     [else #f]))
 
@@ -527,12 +547,14 @@
   (when himc
     (when (positive? (bitwise-and lp GCS_RESULTSTR))
       (define s (ime-string himc GCS_RESULTSTR))
-      (commit! (wwin-composition w) w post! s))
+      (set-wwin-composition! w #f)
+      (post! (host-text w 'commit s 0 0)))
     (when (positive? (bitwise-and lp GCS_COMPSTR))
       (define s (ime-string himc GCS_COMPSTR))
       (define cursor (if (positive? (bitwise-and lp GCS_CURSORPOS)) (ImmGetCompositionStringW himc GCS_CURSORPOS #f 0) -1))
       (define-values (start len) (composition-selection s cursor (and (positive? (bitwise-and lp GCS_COMPATTR)) (ime-attrs himc))))
-      (compose! (wwin-composition w) w post! s start len))
+      (set-wwin-composition! w (and (positive? (string-length s)) s))
+      (post! (host-text w 'compose s start len)))
     (ImmReleaseContext hwnd himc)))
 
 ;; the composition at the caret, the candidate window under it (device pixels)
@@ -570,7 +592,7 @@
      (lambda ()
        (cond [on? (ImmAssociateContextEx (wwin-hwnd w) #f IACE_DEFAULT) (place-input-method! w)]
              [else (ImmAssociateContext (wwin-hwnd w) #f)
-                   (end-composition! (wwin-composition w) w post!)]))))
+                   (when (wwin-composition w) (set-wwin-composition! w #f) (post! (host-text w 'compose "" 0 0)))]))))
   (void))
 
 ;; ---- the clipboard ------------------------------------------------------------------------------------
@@ -747,21 +769,25 @@
 ;; ---- the backend ------------------------------------------------------------------------------------
 (define win32-backend
   (make-backend
-   #:name 'win32
-   #:start! start! #:event-evt (lambda () (event-queue-evt queue)) #:pump! (lambda () (event-take! queue))
-   #:open-window open-window #:window-close! close! #:window-present! present! #:window-request-frame! request-frame!
-   #:window-size window-size #:window-scale scale-of #:window-resize! resize!
-   #:window-placement window-place #:window-to-front! to-front!
-   #:screens screens #:window-set-fullscreen! set-fullscreen!
+   #:name 'win32 #:frame-kinds '() #:start! start!
+   #:event-evt (lambda () (event-queue-evt queue))
+   #:pump! (lambda () (event-take! queue))
+   #:open-window open-window #:window-present! present! #:window-size window-size #:window-scale scale-of
    #:window-set-title! set-title!
-   #:window-set-input-rect! set-input-rect! #:window-set-input-enabled! set-input-enabled! #:window-set-secure-input! set-secure-input!
-   #:window-set-cursor! set-cursor!
+   #:window-close! close! #:window-request-frame! request-frame!
+   #:window-set-input-rect! set-input-rect! #:window-set-input-enabled! set-input-enabled!
+   #:window-set-menu-bar! void   ; Rally draws the menu bar here (rally #37), put in place by windows/window.rkt
    #:window-attach-accessibility! attach-accessibility
+   #:appearance (lambda () (start!) look)
+   #:choose-file! choose-file! #:ask-choice! ask-choice!
+   #:screens screens #:window-set-fullscreen! set-fullscreen! #:window-set-cursor! set-cursor!
+   #:window-placement window-place #:window-to-front! to-front!
    #:window-begin-drag! hand-over-drag! #:window-answer-drag! (lambda (w action) (answer-drag! (wwin-target w) action))
    #:popups (popup-surfaces (lambda (w) (popups-room (wwin-popups w)))
                             (lambda (w . asked) (apply popup-open! (wwin-popups w) asked))
                             popup-place! popup-position-of popup-present! popup-close!)
-   #:appearance (lambda () (start!) look) #:choose-file! choose-file! #:ask-choice! ask-choice!
+   #:window-set-edited! #f #:window-set-file! #f #:window-resize! resize! #:window-set-secure-input! set-secure-input!
    #:services (list system-clipboard
                     (win32-global-keys post!) (win32-notifications post!) (win32-tray post!) (win32-app-progress (lambda () (map wwin-hwnd (hash-values windows))))
-                    (win32-print-service show-dialog! owner))))
+                    (win32-print-service show-dialog! owner))
+   #:capabilities (make-host-capabilities #:os 'windows #:native-menu-bar? #f)))
