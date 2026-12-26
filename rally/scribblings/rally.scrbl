@@ -990,7 +990,7 @@ click, by Tab, or because the application or the dock put it there. Moving about
 nothing. The focus on a tab is not in a pane; choosing another tab reports a @racket[dock-select-edit].
 
 Dragging a tab moves its pane: onto a strip, into the middle of a pane, near a pane's edge for a new group
-there, or to the dock's edge for a closed or empty side panel the layout has. Escape drops nothing. The
+there, or to the dock's edge for a side panel that is closed or empty, or that the layout has not yet. Escape drops nothing. The
 middle button or the × closes a tab. With the keyboard, Tab stops at each group's selected tab; the
 arrows, Home and End show another pane; Control+Shift with an arrow moves the tab; Return or Down enters
 the pane; Delete closes it. A divider moves with the arrows, by one pixel with Shift.

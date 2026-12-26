@@ -68,9 +68,16 @@
 
 (test-case "a stale edit changes nothing"
   (for ([e (list (dock-close-edit 'x) (dock-select-edit 'x) (dock-move-tab-edit 'x '(center 0) 0) (dock-move-tab-edit 'a '(center) 0)
-                 (dock-move-tab-edit 'a '(end) 0) (dock-split-edit 'a '(center 5) 'top) (dock-resize-edit '(center) '(1 1 1))
+                 (dock-move-tab-edit 'x '(end) 0) (dock-move-tab-edit 'a '(end 0) 0) (dock-split-edit 'a '(center 5) 'top) (dock-resize-edit '(center) '(1 1 1))
                  (dock-resize-edit '(center 0) '(1 1)) (dock-resize-side-edit 'end 10))])
     (check-equal? (dock-apply two e) two (format "~a" e))))
+
+(test-case "a move to a side that the layout has not makes that side (#160)"
+  (define made (dock-apply two (dock-move-tab-edit 'a '(end) 0)))
+  (check-equal? (dock-node-at made '(end)) (dock-tabs '(a) 'a))
+  (check-true (dock-side-open? (dock-side-of made 'end)))
+  (check-equal? (center made) (dock-split 'horizontal (list (dock-tabs '(b) 'b) (dock-tabs '(c) 'c)) '(2 1)) "and leaves its old place")
+  (check-equal? (sort (dock-panes made) symbol<?) (sort (dock-panes two) symbol<?)))
 
 (test-case "insert and show: an application's own changes"
   (check-equal? (center (dock-insert (dock-layout (dock-tabs '())) 'a)) (dock-tabs '(a)))
@@ -221,7 +228,9 @@
   (check-false (at 500 400) "its own group's middle")
   (check-equal? (at 60 400) (dock-split-edit 'b '(center) 'start))
   (check-equal? (at 60 400 'rtl) (dock-split-edit 'b '(center) 'end))
-  (check-equal? (at 500 780) (dock-split-edit 'b '(center) 'bottom))
+  (check-equal? (at 500 770) (dock-split-edit 'b '(center) 'bottom))
+  (check-equal? (at 500 780) (dock-move-tab-edit 'b '(bottom) 0) "nearer the dock's edge, a side the layout has not (#160)")
+  (check-equal? (at 10 400) (dock-move-tab-edit 'b '(start) 0))
   (check-equal? (at 990 400) (dock-move-tab-edit 'b '(end) 0))
   (check-equal? (at 10 400 'rtl) (dock-move-tab-edit 'b '(end) 0))
   (check-equal? (at 10 10) (dock-move-tab-edit 'b '(center) 0) "a strip wins over the dock's edge"))
