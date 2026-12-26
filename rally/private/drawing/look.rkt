@@ -50,20 +50,30 @@
 ;; The layouts kept, by text and font, and the places a text may be cut at.
 ;; Two generations: when the young one is full it becomes the old one, and what was not asked for
 ;; since the last turn goes. A cache at the edge: it changes no answer, only when the work is done.
+;; A font is the outer key, so a lookup hashes the font and the text, and does not make a pair.
 (define keep-limit 4096)
+(struct kept-font (layouts cuts))
 (define young (make-hash))
 (define old (make-hash))
+(define young-count 0)
 (define made 0)
 ;; How many layouts were made since the program began: what a benchmark counts.
 (define (label-layouts-made) made)
-(define (kept key make)
-  (cond [(hash-ref young key #f)]
+(define (kept-table box cuts?) (if cuts? (kept-font-cuts box) (kept-font-layouts box)))
+(define (kept-ref gen font key cuts?)
+  (define box (hash-ref gen font #f))
+  (and box (hash-ref (kept-table box cuts?) key #f)))
+(define (kept font key make #:cuts? [cuts? #f])
+  (cond [(kept-ref young font key cuts?)]
         [else
-         (define v (or (hash-ref old key #f) (make)))
-         (when (>= (hash-count young) keep-limit)
+         (define v (or (kept-ref old font key cuts?) (make)))
+         (when (>= young-count keep-limit)
            (set! old young)
-           (set! young (make-hash)))
-         (hash-set! young key v)
+           (set! young (make-hash))
+           (set! young-count 0))
+         (define box (hash-ref! young font (lambda () (kept-font (make-hash) (make-hash)))))
+         (hash-set! (kept-table box cuts?) key v)
+         (set! young-count (add1 young-count))
          v]))
 
 ;; s as one line in font and ink (a colour or a colour's name), laid out and kept.
@@ -72,7 +82,7 @@
 ;; The same before its colour is known, which is all a measurement asks. One layout serves every colour, so a label
 ;; is laid out once, and not again in a new theme.
 (define (measured s font)
-  (kept (cons s font)
+  (kept font s
         (lambda ()
           (set! made (add1 made))
           (lay-out-text (list (styled-run (one-line s) font "black"))))))
@@ -81,7 +91,7 @@
 ;; The line every label in a font is placed by: a label whose script needs a taller font keeps the
 ;; baseline of the plain text beside it, and a row of labels has one height.
 (define (plain-line font)
-  (kept (cons 'line font)
+  (kept font 'line
         (lambda () (car (text-layout-lines (measured "Xg" font))))))
 
 ;; s's width, and the height of a line of `font`, as two values. No surface is asked: a layout
@@ -126,14 +136,15 @@
 ;; with the width of the text up to there in the whole layout. That width is a first guess: the
 ;; letters before a cut may be shaped otherwise once the rest is gone.
 (define (cuts s font)
-  (kept (vector 'cuts s font)
+  (kept font s
         (lambda ()
           (define l (measured s font))
           (for/fold ([so-far 0] [out '()] #:result out)
                     ([c (in-list (sort (for*/list ([ln (in-list (text-layout-lines l))] [c (in-vector (layout-line-clusters ln))]) c)
                                        < #:key cluster-from))])
             (define upto (+ so-far (cluster-w c)))
-            (values upto (cons (cons (cluster-to c) upto) out))))))
+            (values upto (cons (cons (cluster-to c) upto) out))))
+        #:cuts? #t))
 
 ;; A role's color now (light or dark, as the app is).
 (define (ink role) (theme-color (current-theme) role))

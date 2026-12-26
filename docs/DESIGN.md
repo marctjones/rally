@@ -672,7 +672,7 @@ keys are pure functions over that data, so they are right in any script and agre
 - A layout cost about 15 µs for a short label with Pango (#173); Skia's was not measured. A
   line has its width from the backend, and its clusters are read when a caret, a click or a cut first asks for them, which a
   label seldom does. A layout does not hold the ink its runs share: it is given when it is drawn, so one layout
-  serves a label in every colour. `look.rkt` keeps layouts by text and font, and the places a text may be cut at, in a
+  serves a label in every colour. `look.rkt` keeps layouts by font and then by text, and the places a text may be cut at, in a
   bounded store. A label is laid out once, when it is measured; a list drawn again, a theme switch and a column
   dragged wider lay nothing out again but what changed. The first frame of 2,000 new labels takes 73 ms (128 before #173,
   26 with the text calls before #164), and painting a window of controls 100 times 300 ms (939 before #164).

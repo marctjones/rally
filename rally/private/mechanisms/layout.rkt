@@ -198,9 +198,10 @@
 (define (shown el)
   (for ([k (in-list (element-children el))] #:unless (element-in-flow? k))
     (layout-child! k (tight 0 0)) (place-child! k 0 0))
-  (filter element-in-flow? (element-children el)))
+  (in-flow-children el))
 
-(define (in-flow-children el) (filter element-in-flow? (element-children el)))
+(define (in-flow-children el)
+  (for/list ([k (in-list (element-children el))] #:when (element-in-flow? k)) k))
 (define (stack-intrinsic el)
   (define-values (o gap pad align) (stack-properties el))
   (define kids (in-flow-children el))
@@ -324,13 +325,24 @@
 
 ;; Items in lines, each no wider than avail unless one item alone is: a list of lists, in order.
 (define (break-lines items width-of gap avail)
-  (define-values (lines line used)
-    (for/fold ([lines '()] [line '()] [used 0]) ([item (in-list items)])
-      (define w (width-of item))
-      (cond [(null? line) (values lines (list item) w)]
-            [(<= (+ used gap w) avail) (values lines (cons item line) (+ used gap w))]
-            [else (values (cons (reverse line) lines) (list item) w)])))
-  (reverse (if (null? line) lines (cons (reverse line) lines))))
+  (cond
+    [(null? items) '()]
+    [else
+     (define-values (line rest) (one-line items width-of gap avail))
+     (cons line (break-lines rest width-of gap avail))]))
+;; The first line of items, and the items after it. The first item is always on the line.
+(define (one-line items width-of gap avail)
+  (define-values (more leftover)
+    (let grow ([rest (cdr items)] [used (width-of (car items))])
+      (cond
+        [(null? rest) (values '() '())]
+        [else
+         (define w (width-of (car rest)))
+         (if (<= (+ used gap w) avail)
+             (let-values ([(more leftover) (grow (cdr rest) (+ used gap w))])
+               (values (cons (car rest) more) leftover))
+             (values '() rest))])))
+  (values (cons (car items) more) leftover))
 
 (define (wrap-layout el c0)
   (define gap (property el 'gap)) (define pad (property el 'padding))
