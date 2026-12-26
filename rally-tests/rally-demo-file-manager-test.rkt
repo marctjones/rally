@@ -65,9 +65,10 @@
 (test-case "other orders, hidden files, and what is said of the file chosen"
   (with-files (w top)
     (until w "the first folder" (lambda () (says? w "4 items")))
-    (click! (find w #:role 'column-header #:name "Size"))
+    (define (by-size) (find (find w #:role 'list #:name "Files") #:role 'column-header #:name "Size"))   ; the folders have a size too
+    (click! (by-size))
     (check-true (starts? (files w) "letters" "pictures" "a.txt" "big.bin"))
-    (click! (find w #:role 'column-header #:name "Size"))
+    (click! (by-size))
     (check-true (starts? (files w) "letters" "pictures" "big.bin" "a.txt"))
     (click! (file w "big.bin"))
     (check-true (says? w "big.bin, 1.5 KB"))
