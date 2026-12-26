@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; The Win32 calls the Windows backend makes (layer 3), through Racket's FFI: user32 (windows,
 ;; messages, menus, the clipboard), gdi32 (the window's pixels), imm32 (input methods), comdlg32
 ;; (file dialogs), comctl32's task dialog (alerts), ole32 and shell32 (the folder dialog), dwmapi (the

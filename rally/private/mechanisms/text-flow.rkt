@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; A long text laid out in rows, as much of it as is asked for (layer 2; docs/DESIGN.md section 11, C2, #123 and
 ;; #148). Pure: a text-flow is an immutable value made of a text, its decorations and how to show them, and every
 ;; question about places on the screen is a function of it. A text view asks; nothing here knows an element.

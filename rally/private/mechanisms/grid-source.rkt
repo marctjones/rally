@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; Grid sources and selections (layer 2; design §11 and §12 M7, "the data grid"): the data protocol a
 ;; grid view reads, and the values it reports. Like an item source (item-source.rkt), a grid source
 ;; says what the cells are and holds no view state: the view keeps the scroll, the selection and the

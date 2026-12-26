@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; The native host driver (layer 3; design §5): everything a window needs that is the same on every
 ;; OS, over a backend (backend.rkt) that has only the OS calls. Per window it owns the root, the
 ;; frame it is drawn on, at the window's scale, frame pacing and the accessibility session; for the process

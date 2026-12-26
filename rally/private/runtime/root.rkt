@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; The root (layer 3; design §5, "The frame"): owns one element tree in one surface, runs the
 ;; frame, paints damage, and routes input. Handlers only mark things dirty; a frame then runs its
 ;; phases in order, each skipped when nothing asked for it: style resolution, layout, damage. No

@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; Item sources (layer 2; design §11, "one list view"): the data protocol that a list, a tree and,
 ;; later, a grid share. A source says what the items are and how they nest; it holds no view state.
 ;; The view keeps which items are open (`expanded`, keys) and asks for the rows that are showing,

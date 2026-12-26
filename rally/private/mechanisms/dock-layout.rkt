@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; Dock layouts and their edits (layer 2; docs/DESIGN.md §11, rally #124): how a window's panes are
 ;; arranged, as one immutable value, and each change a person can make to it, as another. Pure: no
 ;; element, no drawing. elements/dock.rkt draws a layout and reports edits; the application keeps the

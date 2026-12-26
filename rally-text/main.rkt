@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; rally-text for a program: the names of model.rkt, which says what is where, with their contracts. rally/editor and rally/text give these.
 ;; Rally's own modules take model.rkt, whose functions are called for each key and each line drawn, and check nothing (rally #465).
 ;;

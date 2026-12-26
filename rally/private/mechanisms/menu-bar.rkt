@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; A menu bar as plain data (layer 2): menus of commands and separators, each command with a label,
 ;; an optional shortcut, whether it is enabled and checked, and its action. A host shows it natively
 ;; (the Cocoa host's application menu bar, racket/gui's menu-bar%) and, given a new value, updates

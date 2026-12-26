@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; Items (layer 2; docs/DESIGN.md §8; rally #137): the data protocol under a list, a tree and a grid. Items
 ;; are counted and read by position; what they look like is somebody else's business (item-source.rkt).
 ;;

@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; Views as data (layer 4; docs/DESIGN.md §11, C3; rally #127, #128): a view described by a tree of
 ;; immutable values, which description/description-view.rkt draws. Code that must not hold elements or
 ;; procedures of the application (a confined extension, one in its own place) shows a view this way.

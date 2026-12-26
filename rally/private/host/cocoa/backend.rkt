@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; The Cocoa backend (layer 3, macOS only): host/native/backend.rkt's interface on AppKit, with no
 ;; racket/gui. Each window is an NSWindow whose content view, RallyView, is Rally's own. The view
 ;; shows the driver's frame (present.rkt), turns AppKit's mouse, wheel and key events into

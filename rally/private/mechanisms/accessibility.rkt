@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; The accessibility tree (layer 2; docs/DESIGN.md §7 and §11): every element's semantics read in one
 ;; place, as a tree of nodes. An accessibility bridge is handed it (accessibility-bridge.rkt, layer 3,
 ;; diffs it frame to frame and runs the actions a bridge asks for), Copy and Find read its text, and

@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; What a decoration of a text may say (layer 1; design section 11, C2, #148). A decoration is the text package's
 ;; (rally-text's decoration: a range, or a position, that moves with every edit); this module gives the values one
 ;; carries, under contract, and a constructor for each kind. A text view reads them; nothing here draws.

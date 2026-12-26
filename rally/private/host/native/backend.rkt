@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; The native host interface (layer 3; design §5): what one operating system's window system gives
 ;; Rally, as a value. A backend is a struct of procedures: one per OS (host/gtk/ on Linux, host/cocoa/
 ;; on macOS, host/win32/ on Windows), plus the driver (driver.rkt) that does everything else once for all of

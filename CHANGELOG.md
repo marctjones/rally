@@ -5,6 +5,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- Modules that Racket treats as large compile fully, so a frame is not held back by Racket's compile limit (#590).
 - A tree takes `#:columns` and `#:cells`, so a file or outline view can show columns beside each name (#587).
 - A styled text view's menu and `text-view-run!` set underline, strikethrough, code, a link and a heading, as they already did bold and italic (#551).
 - `rally/draw` has `register-font-file!` and `font-names`, and `rally-kit` has a `font-picker` (#522, #588).

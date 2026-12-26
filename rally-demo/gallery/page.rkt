@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; What a page of the gallery (rally-demo/gallery.rkt) is, and what is done with one: shown, checked and timed.
 ;;
 ;;   (page 'lists "Lists" #:icon 'document #:about "one line"

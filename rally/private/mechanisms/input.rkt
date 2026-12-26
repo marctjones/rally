@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; Input events (layer 2; design §8): host-neutral structs. A host turns its platform's events
 ;; into these once (wheel units, click counts and key names normalised here, above the host), and
 ;; the root routes them: to the element under the pointer or with the focus, then up through its

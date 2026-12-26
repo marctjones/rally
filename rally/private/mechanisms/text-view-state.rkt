@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; What one view of a text holds, and what its keys do (layer 2; docs/DESIGN.md section 11, C2, #123). Pure: the state
 ;; is an immutable value, a command is a function from where the view is to what comes next, and a keymap is a hash
 ;; from keys to commands. An element draws the state and applies what a command returns; tests need no element.

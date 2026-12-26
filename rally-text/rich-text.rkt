@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; Rich text (rally #363): paragraphs with attributes, and tables, in one text with its properties. This is the module a
 ;; program requires; what it gives is made in paragraphs.rkt, tables.rkt and table-changes.rkt, where the choices are.
 ;;

@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; Editing one line of text (layer 2; rally #469): text-editing.rkt's commands on a text that is one line, for the text field (elements/text-field.rkt) and a
 ;; grid's cell editor. What is edited is an editor state of the text package, whose own selection is the one there is, with undo. Every function takes a state
 ;; and gives the next one.

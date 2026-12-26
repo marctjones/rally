@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; Rally's windows, on the host chosen when one is first used (layer 8): the same operations whichever host runs
 ;; them. Every host is native; racket/gui is never loaded. RALLY_HOST names one:
 ;;   cocoa     macOS: AppKit directly, through the native driver (host/native/driver.rkt) and the

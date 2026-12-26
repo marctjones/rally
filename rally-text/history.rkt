@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; Undo: a tree of steps, and queues over it (docs/DESIGN.md section 11, "Undo by source"). Undo applies the inverse
 ;; of the last change; an edit made after an undo starts a new branch instead of discarding the undone one.
 ;;

@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; The GTK 4 backend (layer 3; host/native/backend.rkt): GNOME and other Linux desktops, on Wayland
 ;; or X11. GTK provides the window and its input only: each window is a GtkWindow holding one
 ;; GtkDrawingArea, and the area's draw function paints the frame the driver presented, which this

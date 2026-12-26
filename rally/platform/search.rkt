@@ -1,4 +1,5 @@
 #lang racket/base
+(#%declare #:unlimited-compile)
 ;; Search (rally #49): one SQLite with FTS5 on every OS, so ranking, prefixes and diacritics behave
 ;; the same everywhere and an application keeps one schema and one query path (rackmac #707). The
 ;; library is the one rally/platform builds from the SQLite amalgamation (tools/build-sqlite.rkt) and
