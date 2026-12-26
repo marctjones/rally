@@ -117,7 +117,20 @@
                                   (fill-rounded-rect! g (hash-ref look 'foreground) 0 0 60 40 6)
                                   (fill-rounded-rect! g (hash-ref look 'foreground) 30 15 60 40 6))
                                 #:key 'group #:width 90 #:height 55 #:opacity part)
-                        (button "A button" #:key 'faint #:opacity part)))))
+                        (button "A button" #:key 'faint #:opacity part)))
+          (section "A path stroked, a clip of that path, and a turn"
+                   (canvas (lambda (g w h look)
+                             (define ink (hash-ref look 'foreground))
+                             (define diamond (path '((move 22 4) (line 40 22) (line 22 40) (line 4 22) (close))))
+                             (gfx-set-smoothing! g 'smoothed)
+                             (call-with-transform g 22 22
+                               (lambda ()
+                                 (fill-rect! g ink 10 10 24 24)
+                                 (stroke-path! g ink 2 diamond 0 0)
+                                 (call-with-clip-path g diamond 0 0
+                                   (lambda () (fill-rect! g ink 0 18 44 8))))
+                               #:rotate 20))
+                           #:key 'turned #:width 50 #:height 50))))
 
 ;; The colour at a place of an element, as the window shows it.
 (define (colour-at hl el x y)
@@ -129,7 +142,7 @@
   (bytes->list (subbytes pixels at (+ at 3))))
 
 (define effects
-  (page 'effects "Effects" #:icon 'copy #:about "Shadows, gradients and opacity, by name from the theme or written where they are used."
+  (page 'effects "Effects" #:icon 'copy #:about "Shadows, gradients, opacity, a stroked path, a clip of a path, and a turn, by name from the theme or written where they are used."
         #:view effects-view
         #:exercise (exercise "Change the opacity of a group and a button"
                              (lambda (el r)
@@ -157,7 +170,11 @@
                   (focus-on! hl (part el 'strength)) (headless-key! hl 'home)
                   (expect "one colour, the ground's" (length (remove-duplicates (row-of))) 1)
                   (headless-key! hl 'end)
-                  (expect "the label" (> (length (remove-duplicates (row-of))) 1) #t))))))
+                  (expect "the label" (> (length (remove-duplicates (row-of))) 1) #t)))
+         (check "a turned path is drawn, and the canvas corner stays the ground"
+                (lambda (hl el)
+                  (define c (part el 'turned))
+                  (expect "drawn" (not (equal? (colour-at hl c 22 22) (colour-at hl c 2 2))) #t))))))
 
 ;; ---- right to left ----------------------------------------------------------------------------------
 

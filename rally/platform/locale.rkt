@@ -23,6 +23,7 @@
                       string?)]
   [parse-number (-> string? (or/c #f (and/c rational? exact?)))]
   [format-date (->* (date?) (date-style?) string?)]
+  [format-time (->* (date?) (date-style?) string?)]
   [date-style? (-> any/c boolean?)]
   [plural-category (-> rational? plural-category?)]
   [plural-category? (-> any/c boolean?)]
@@ -49,7 +50,7 @@
 (lazy-require ["private/locale-macos.rkt" (macos-locale-backend)]
               ["private/locale-windows.rkt" (windows-locale-backend)]
               ["private/locale-unix.rkt" (unix-locale-backend)]
-              ["private/icu.rkt" (icu-format-number icu-number-symbols icu-format-date
+              ["private/icu.rkt" (icu-format-number icu-number-symbols icu-format-date icu-format-time
                                   icu-plural-category icu-first-day-of-week)])
 
 ;; ---- what the person chose ------------------------------------------------------------------
@@ -211,6 +212,15 @@
     (* 1000 (+ (* 86400 (days-from-epoch (date-year d) (date-month d) (date-day d))) 43200)))
   (icu-format-date (locale-preferences-dates p) (exact->inexact milliseconds) style
                    (hash-ref (locale-preferences-date-patterns p) style #f)))
+
+;; The hour, minute and second of d, whatever its time zone, as format-date takes the day: noon UTC for the date is
+;; not used; the clock is that of the date, formatted in UTC.
+(define (format-time d [style 'short])
+  (define p (preferences))
+  (define milliseconds
+    (* 1000 (+ (* 86400 (days-from-epoch (date-year d) (date-month d) (date-day d)))
+               (* 3600 (date-hour d)) (* 60 (date-minute d)) (date-second d))))
+  (icu-format-time (locale-preferences-dates p) (exact->inexact milliseconds) style #f))
 
 (define (first-day-of-week)
   (define p (preferences))

@@ -59,7 +59,7 @@
     size-h size-w size? tight unbounded))
   ("rally/private/base/platform-lib.rkt"   ; rally-platform's services, for Rally's own modules
    ((rally may-change)
-    current-format-locale date-style? first-day-of-week format-date format-number locale-tag? parse-number plural)
+    current-format-locale date-style? first-day-of-week format-date format-time format-number locale-tag? parse-number plural)
    ((rally/test may-change)
     current-locale-backend current-paths-backend make-test-locale-backend make-test-paths-backend))
   ("rally-text/main.rkt"
@@ -182,10 +182,14 @@
   ("rally/private/drawing/font.rkt"
    ((rally/draw settled)
     font font-families font-features font-size font-slant font-weight font-with font?))
+  ("rally/private/drawing/fonts.rkt"   ; registering a font file, and the families text can use (#522): new
+   ((rally/draw may-change)
+    font-names register-font-file!))
   ("rally/private/drawing/gfx.rkt"
    ((rally/draw settled)
-    call-with-clip call-with-opacity call-with-translation draw-image! draw-image-scaled! draw-shadow! fill-path! fill-rect! fill-rounded-rect!
-    gfx-backing-scale gfx-set-smoothing! gfx-size gfx? read-picture render-picture stroke-line! stroke-rect! stroke-rounded-rect! write-picture)
+    call-with-clip call-with-clip-path call-with-opacity call-with-transform call-with-translation draw-image! draw-image-scaled! draw-shadow!
+    fill-path! fill-rect! fill-rounded-rect! gfx-backing-scale gfx-set-smoothing! gfx-size gfx? read-picture render-picture
+    stroke-line! stroke-path! stroke-rect! stroke-rounded-rect! write-picture)
    ((rally/draw may-change)
     current-picture-limit write-pdf))
   ("rally/private/drawing/icon.rkt"
@@ -292,6 +296,9 @@
     popup popup-content popup-shown? popup?)
    ((rally rally/element may-change)
     popup-type))
+  ("rally/private/elements/page-break.rkt"   ; a page break in a tree that paginate keeps (#561): new
+   ((rally may-change)
+    page-break page-break?))
   ("rally/private/elements/progress.rkt"
    ((rally settled)
     progress progress-style-names progress?)
@@ -635,7 +642,7 @@
     page-setup page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width page-setup?))
   ("rally/private/windows/pages.rkt"
    ((rally may-change)
-    paginate)
+    page-setup-dialog paginate)
    ((rally/editor may-change)
     paginate-text))
   ("rally/private/windows/print.rkt"   ; the print dialog, and pages (#283): new

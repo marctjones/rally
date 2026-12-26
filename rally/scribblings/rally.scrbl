@@ -1969,8 +1969,10 @@ which is what takes the focus.}
 
 @constructor-entry[(rally/private/controls/tree tree) ([roots (or/c list? signal?)] [children (-> any/c list?)])
                    element?]{A @racket[list-view] with the @racket['tree] role over a
-@racket[tree-source], given every keyword of @racket[list-view] too, such as @racket[#:on-activate]. Right opens a branch
-and then enters it; Left closes it and then climbs.}
+@racket[tree-source], given every keyword of @racket[list-view] too, such as @racket[#:on-activate] and
+@racket[#:columns]. Right opens a branch and then enters it; Left closes it and then climbs.
+With @racket[#:columns] the first column is the item's label, after the chevron, and @racket[#:cells]
+gives the later columns, as a list with columns does (rally #587).}
 
 @defproc[(tree? [v any/c]) boolean?]{}
 
@@ -3031,7 +3033,9 @@ one may stay. It may start at any document with that text.
 @racket[decorations] are this view's own (see @secref["text-decorations"]); what the document's extensions provide is
 shown in every view of it. Decorations that the application has not made anew after an edit move with the text
 meanwhile. @racket[gutter] lists the columns at the left, each a name and a width in digits, and @racket[on-gutter]
-is called with the column and the line, counted from 1, when one is clicked. @racket[measure] is the widest a row may be,
+is called with the column and the line, counted from 1, when one is clicked. With @racket[overview?] a column beside the
+scroll bar shows every line of the text, and a press there scrolls to that place. @racket[scroll-marks] lists positions whose
+lines are marked on the bar (rally #549). @racket[measure] is the widest a row may be,
 in digits; the text is centred then. @racket[lines] is the height it asks for, in lines of its font. Without @racket[wrap?] the view scrolls sideways. With
 @racket[pages] the text is on sheets of paper, and @racket[on-pages] is told how many (@secref["text-pages"]). A finger that moves over text scrolls it where there is more than the view
 shows that way, and selects where there is not. In a @racket[read-only?] view the
@@ -3046,11 +3050,13 @@ on, are shown in every view, and what is copied or dragged goes to other program
 With @racket[styled?] a paste or a drop also takes them from HTML or RTF; without it, the default, pasted text takes the
 style of the text around it.
 
-With @racket[styled?] the person can style the text as well. Command-B and Command-I (Ctrl on Windows and Linux) make what is
-selected bold or italic, or no longer so when all of it is. With nothing selected they switch the style of what is typed next.
+With @racket[styled?] the person can style the text as well. Command-B, Command-I and Command-U (Ctrl on Windows and Linux) make what is
+selected bold, italic or underlined, or no longer so when all of it is. With nothing selected they switch the style of what is typed next.
 Text typed after a bold word is bold. Option-Shift-Command-V, or Ctrl-Shift-V, pastes the text alone, in the style of the text
-there. The view's own menu has all three. They are the commands @racket['bold], @racket['italic] and @racket['paste-plain]:
-run them from a toolbar with @racket[text-view-run!].
+there. The view's own menu has those, and underline, strikethrough, code, a link, and a heading of each level
+(@racket['underline], @racket['strike], @racket['code], @racket['link], @racket['heading-1] to @racket['heading-6]).
+A link goes where the selected text says; a heading is of the lines selected, or of the caret's line.
+Run them from a toolbar with @racket[text-view-run!] (rally #551).
 
 A program's own text properties cover the text they were put on. What is typed inside such a range is in it, and what is typed after
 it is not, but for those named in @racket[typed-properties]: typed text, and text pasted without a style, goes on with these as it does
@@ -3332,13 +3338,14 @@ its own.
 @racket['row-start], @racket['row-end], @racket['text-start], @racket['text-end], @racket['select-all],
 @racket['delete-back], @racket['delete-forward], @racket['delete-word-back], @racket['delete-word-forward],
 @racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut],
-@racket['paste], @racket['paste-plain], @racket['complete], @racket['bold], @racket['italic], and those of @secref["text-selections"]: @racket['caret-above],
+@racket['paste], @racket['paste-plain], @racket['complete], @racket['bold], @racket['italic], @racket['underline], @racket['strike],
+@racket['code], @racket['link], @racket['heading-1] to @racket['heading-6], and those of @secref["text-selections"]: @racket['caret-above],
 @racket['caret-below], @racket['select-next-match], @racket['select-all-matches] and @racket['one-selection]. In a table there are @racket['next-cell], @racket['previous-cell] and
 @racket['paragraph-above-table], which puts an empty paragraph above the table the caret is in, @racket['merge-cells], for cells that are
 selected whole, and @racket['split-cell]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
 when the clipboard gives it. The @racket['complete] command returns @racket['complete]: the view then asks
 its @racket[#:completions] (@secref["text-completion"]). No key is bound to it. The @racket['page-break] command, on Command-Return or Control-Enter,
-returns @racket['page-break]: a view with pages then starts a new one at the caret (@secref["text-pages"]), and in any other the key goes on. The @racket['bold] and @racket['italic] commands
+returns @racket['page-break]: a view with pages then starts a new one at the caret (@secref["text-pages"]), and in any other the key goes on. The style commands
 give @racket[#f] in a view that is not @racket[styled?], so their keys are free for the program there.}
 @defstruct*[view-context ([document editor-state?] [state text-view-state?] [flow text-flow?] [page exact-positive-integer?]
                           [extend? boolean?] [time real?] [styled? boolean?] [typed list?])
@@ -3524,9 +3531,13 @@ whole picture in a box of that size, smoothed as it is scaled.}
 shape's edge.}
 @defproc[(fill-path! [g gfx?] [paint paint/c] [p drawing-path?] [dx real?] [dy real?]) void?]{Any other shape: a
 @tech{path}, filled moved by @racket[dx] and @racket[dy].}
+@defproc[(stroke-path! [g gfx?] [paint paint/c] [width (>=/c 0)] [p drawing-path?] [dx real?] [dy real?]) void?]{The outline of
+@racket[p], stroked @racket[width] wide, moved by @racket[dx] and @racket[dy] (rally #491).}
 @deftogether[(@defproc[(call-with-clip [g gfx?] [x real?] [y real?] [w real?] [h real?] [draw (-> any)]) any]
-              @defproc[(call-with-translation [g gfx?] [dx real?] [dy real?] [draw (-> any)]) any])]{What @racket[draw] draws
-is cut at a rectangle, inside any that is in force, or moved.}
+              @defproc[(call-with-clip-path [g gfx?] [p drawing-path?] [dx real?] [dy real?] [draw (-> any)]) any]
+              @defproc[(call-with-translation [g gfx?] [dx real?] [dy real?] [draw (-> any)]) any]
+              @defproc[(call-with-transform [g gfx?] [x real?] [y real?] [draw (-> any)] [#:rotate degrees real? 0] [#:scale scale (or/c real? (cons/c real? real?)) 1]) any])]{What @racket[draw] draws
+is cut at a rectangle or at a path, moved, or turned by @racket[degrees] and scaled about @racket[x], @racket[y]. A pair for @racket[scale] scales x and y apart (rally #491).}
 @defproc[(draw-shadow! [g gfx?] [shadows shadows/c] [x real?] [y real?] [w real?] [h real?] [radius (>=/c 0)]) void?]{What a
 box with corners of @racket[radius] throws, for the box to be drawn over. An element has a @racket[#:shadow] instead, which is
 repainted where it shows.}
@@ -3649,6 +3660,9 @@ system has is taken, and a character it lacks is looked for in the others or in 
 A weight is a number or @racket['thin], @racket['ultralight], @racket['light], @racket['semilight], @racket['book],
 @racket['normal], @racket['medium], @racket['semibold], @racket['bold], @racket['ultrabold], @racket['heavy] or
 @racket['ultraheavy]. @racket[features] are OpenType's, by their tags.}
+@defproc[(font-names) (listof string?)]{The family names text can be drawn in, in the order the drawing backend gives them (rally #522).}
+@defproc[(register-font-file! [path path-string?] [family string?]) boolean?]{Makes the font in a file usable in this program by the name
+@racket[family], and says whether it could. Do it before any text is laid out in them.}
 @defproc[(font-with [f font?] [#:family family (or/c string? symbol? (listof (or/c string? symbol?))) (font-families f)]
                     [#:size size (>/c 0) (font-size f)] [#:weight weight (or/c (integer-in 100 1000) symbol?) (font-weight f)]
                     [#:slant slant (or/c 'normal 'slant 'italic) (font-slant f)]

@@ -26,13 +26,16 @@
    ;; the editing commands
    'undo "Undo" 'redo "Redo" 'cut "Cut" 'copy "Copy" 'paste "Paste" 'select-all "Select All"
    'paste-plain "Paste as Plain Text" 'bold "Bold" 'italic "Italic"
+   'underline "Underline" 'strike "Strikethrough" 'code "Code" 'link "Link"
+   'heading-1 "Heading 1" 'heading-2 "Heading 2" 'heading-3 "Heading 3"
+   'heading-4 "Heading 4" 'heading-5 "Heading 5" 'heading-6 "Heading 6"
    'open-recent "Open Recent" 'help "Help"
    ;; the application menu on macOS, of an application's name
    'hide "Hide ~a" 'quit "Quit ~a"
    ;; what only a screen reader says
    'menu-bar "Menu bar" 'cell-contents "Cell contents" 'show-choices "Show the choices" 'selections "~a selections" 'table "Table" 'merged-cell "Merged cell, ~a \u00D7 ~a" 'percent "~a%"
    ;; a dialog's
-   'cancel "Cancel" 'ok "OK"
+   'cancel "Cancel" 'ok "OK" 'page-setup "Page Setup" 'paper "Paper" 'margins "Margins"
    ;; a document's (windows/documents.rkt): its actions, and what is asked and told of it
    'untitled "Untitled" 'new "New" 'open "Open\u2026" 'save "Save" 'save-as "Save As\u2026" 'close "Close" 'close-tab "Close Tab"
    'save-changes "Save the changes to \u201C~a\u201D?" 'changes-lost "They are lost if you don\u2019t save them." 'dont-save "Don\u2019t Save"

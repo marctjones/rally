@@ -7,10 +7,10 @@
 ;;   surfaces   gfx?  gfx-backing-scale  gfx-size
 ;;   mode       gfx-set-smoothing!   'aligned (snap to device pixels), 'smoothed, 'unsmoothed
 ;;   fills      fill-rect!  fill-rounded-rect!  fill-path!
-;;   strokes    stroke-line!  stroke-rect!  stroke-rounded-rect!
+;;   strokes    stroke-line!  stroke-rect!  stroke-rounded-rect!  stroke-path!
 ;;   pictures   draw-image!  draw-image-scaled!
 ;;   shadows    draw-shadow!
-;;   clipping   call-with-clip  call-with-translation
+;;   clipping   call-with-clip  call-with-clip-path  call-with-translation  call-with-transform
 ;;   groups     call-with-opacity
 ;;   text       text-layout.rkt draws it
 ;;   results    render-picture  read-picture  write-picture  write-pdf
@@ -31,6 +31,9 @@
 ;;   #(stroke-line color width x0 y0 x1 y1)  #(stroke-rect paint width x y w h)
 ;;   #(stroke-rounded-rect paint width x y w h radius)
 ;;   #(fill-path paint path dx dy)           with the nonzero winding rule
+;;   #(stroke-path paint width path dx dy)   the same outline, stroked
+;;   #(clip-path path dx dy list)            what list draws, cut at the path
+;;   #(transform x y degrees sx sy list)     what list draws, turned and scaled about (x, y)
 ;;   #(text shaped line x y ink)             see draw-shaped-text!
 ;;   #(image picture x y part size)          #(image-scaled picture x y w h)
 ;;   #(smoothing mode)                       #(shadow shadows x y w h radius)
@@ -53,6 +56,7 @@
   [fill-rect! (-> gfx? paint/c real? real? real? real? void?)]
   [fill-rounded-rect! (-> gfx? paint/c real? real? real? real? real? void?)]
   [fill-path! (-> gfx? paint/c drawing-path? real? real? void?)]
+  [stroke-path! (-> gfx? paint/c dim/c drawing-path? real? real? void?)]
   [stroke-line! (-> gfx? color/c dim/c real? real? real? real? void?)]
   [stroke-rect! (-> gfx? paint/c dim/c real? real? real? real? void?)]
   [stroke-rounded-rect! (-> gfx? paint/c dim/c real? real? real? real? real? void?)]
@@ -68,7 +72,9 @@
   [draw-shadow! (-> gfx? shadows/c real? real? real? real? dim/c void?)]
   [call-with-opacity (-> gfx? (real-in 0 1) real? real? real? real? (-> any) any)]
   [call-with-clip (-> gfx? real? real? real? real? (-> any) any)]
-  [call-with-translation (-> gfx? real? real? (-> any) any)]))
+  [call-with-clip-path (-> gfx? drawing-path? real? real? (-> any) any)]
+  [call-with-translation (-> gfx? real? real? (-> any) any)]
+  [call-with-transform (->* (gfx? real? real? (-> any)) (#:rotate real? #:scale (or/c real? (cons/c real? real?))) any)]))
 
 ;; width, height: in units, and scale: device pixels to one, what the measuring calls answer. ops: what was drawn, newest first.
 (struct gfx (width height scale [ops #:mutable]))
@@ -90,6 +96,8 @@
 (define (fill-rounded-rect! g paint x y w h radius) (record! g (vector 'fill-rounded-rect paint x y w h radius)))
 ;; Fills `path` offset by (dx, dy), with the nonzero winding rule.
 (define (fill-path! g paint path dx dy) (record! g (vector 'fill-path paint path dx dy)))
+;; Strokes `path` offset by (dx, dy), `width` wide, centered on the outline.
+(define (stroke-path! g paint width path dx dy) (record! g (vector 'stroke-path paint width path dx dy)))
 (define (stroke-line! g color width x0 y0 x1 y1) (record! g (vector 'stroke-line color width x0 y0 x1 y1)))
 ;; An outline of `width`, centered on the rectangle's edge (as a pen draws it).
 (define (stroke-rect! g paint width x y w h) (record! g (vector 'stroke-rect paint width x y w h)))
@@ -109,9 +117,16 @@
 ;; Runs thunk with drawing clipped to the rectangle, inside any clip already in force.
 (define (call-with-clip g x y w h thunk)
   (record-group! g (lambda (inner) (vector 'clip x y w h inner)) thunk))
+;; Runs thunk with drawing clipped to `path` moved by (dx, dy), inside any clip already in force.
+(define (call-with-clip-path g path dx dy thunk)
+  (record-group! g (lambda (inner) (vector 'clip-path path dx dy inner)) thunk))
 ;; Runs thunk with the origin moved by (dx, dy).
 (define (call-with-translation g dx dy thunk)
   (record-group! g (lambda (inner) (vector 'translate dx dy inner)) thunk))
+;; Runs thunk with drawing turned by #:rotate degrees and scaled by #:scale, about (x, y). A pair scales x and y apart.
+(define (call-with-transform g x y thunk #:rotate [degrees 0] #:scale [scale 1])
+  (define-values (sx sy) (if (pair? scale) (values (car scale) (cdr scale)) (values scale scale)))
+  (record-group! g (lambda (inner) (vector 'transform x y degrees sx sy inner)) thunk))
 ;; What thunk draws, as one picture laid on the surface at `alpha` (0 to 1). The rectangle x y w h must hold all of it.
 (define (call-with-opacity g alpha x y w h thunk)
   (record-group! g (lambda (inner) (vector 'opacity alpha x y w h inner)) thunk))

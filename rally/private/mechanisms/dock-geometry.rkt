@@ -158,7 +158,10 @@
             (values (dock-move-tab-edit pane (group-spot-path s) index)
                     (rect (max (rect-x strip) (min at (- (rect-right strip) 2))) (rect-y strip) 2 (rect-h strip))))]
       [(side-under l spots w h x y direction)
-       => (lambda (side) (values (join l pane (dock-first-group l side)) (side-hint l side w h direction)))]
+       => (lambda (side)
+            (define path (dock-first-group l side))
+            (values (if path (join l pane path) (dock-move-tab-edit pane (list side) 0))
+                    (side-hint l side w h direction)))]
       [(spot-under spots group-spot-body x y)
        => (lambda (s)
             (match-define (group-spot path _ body) s)
@@ -182,7 +185,7 @@
 ;; The closed or empty side panel whose edge of the dock (x, y) is at, if any.
 (define (side-under l spots w h x y direction)
   (define at (if (eq? direction 'rtl) (- w x) x))
-  (for/first ([s (in-list (map dock-side-side (dock-layout-sides l)))]
+  (for/first ([s (in-list '(start end bottom))]
               #:unless (for/or ([p (in-list spots)]) (and (group-spot? p) (eq? (car (group-spot-path p)) s)))
               #:when (and (rect-contains? (rect 0 0 w h) x y)
                           (case s
@@ -191,7 +194,7 @@
                             [else (> y (- h side-reach))])))
     s))
 (define (side-hint l side w h direction)
-  (define size (dock-side-size (dock-side-of l side)))
+  (define size (let ([s (dock-side-of l side)]) (if s (dock-side-size s) 240)))
   (define across (min size (/ w 2))) (define down (min size (/ h 2)))
   (define left? (eq? side (if (eq? direction 'rtl) 'end 'start)))
   (cond [(eq? side 'bottom) (rect 0 (- h down) w down)]

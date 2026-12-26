@@ -172,6 +172,14 @@ gets @racket["#RRGGBB"]. @racket[#:colors] gives other swatches, each a name and
 @constructor-entry[(rally-kit/calendar calendar) () element?]{A month of days, with buttons for the month before and the one
 after. The arrows go by day and by week, Page Up and Page Down by month, Home and End to the ends of the week, and Return or a
 click chooses. The week starts where the person's settings say, and a screen reader says each day as a whole date.}
+
+@constructor-entry[(rally-kit/font-picker font-picker) () element?]{The families this program can draw, found by typing, and a
+sample of the one chosen. @racket[#:value] is a family name or a signal of one, and @racket[#:on-change] gets the name
+(rally #588).}
+
+@constructor-entry[(rally-kit/time-picker time-picker) () element?]{The hour and the minute, shown as the person's locale writes
+a time. @racket[#:value] is a @racket[date], @racket[#f] for none yet, or a signal of either, and @racket[#:on-change] gets the
+date with that hour and minute (rally #589).}
 @defproc[(day [year exact-integer?] [month (integer-in 1 12)] [day (integer-in 1 31)]) date?]{A date, as the two take and give
 them. Of a @racket[date] made in another way only the year, the month and the day count.}
 

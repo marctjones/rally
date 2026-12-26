@@ -2,7 +2,7 @@
 ;; The gallery's page of a document in pages (rally #436): a report of a few pages, to type in, with a table that goes over a page's end.
 (require racket/contract/base racket/list racket/string
          "page.rkt" "../../rally/main.rkt" "../../rally/editor.rkt" "../../rally/element.rkt"
-         (only-in "../../rally/test.rkt" headless-frame! headless-key! shortcut-mod))
+         (only-in "../../rally/test.rkt" headless-frame! headless-key! headless-root root-overlays shortcut-mod))
 (provide (contract-out [paper-pages (listof page?)]))
 
 (define sentences
@@ -39,6 +39,8 @@
   (define in-pages? (signal #t))
   (define paper (signal 0))
   (define count (signal #f))
+  (define setup? (signal #f))
+  (define margin (signal 54))
   (define view
     (text-view document #:key 'view #:name "Report" #:grow 1 #:styled? #t #:on-change (lambda (d _tr) (signal-set! document d))
                #:pages (signal-map (lambda (on? p) (and on? (setup-of (list-ref papers p)))) in-pages? paper)
@@ -48,14 +50,22 @@
     (define page (text-view-page-at view (text-view-state-top (text-view-state-of view))))
     (when page (text-view-scroll-to-page! view (max 1 (+ page way)))))
   (column #:gap 8 #:grow 1
-          (row #:gap 8 #:align 'center
+          (wrap-row #:gap 8 #:align 'center
                (checkbox "Pages" #:key 'pages #:checked? in-pages? #:on-change (lambda (on?) (signal-set! in-pages? on?)))
                (choice '("A5" "A4" "Letter") #:key 'paper #:name "Paper" #:selection paper #:on-change (lambda (p) (signal-set! paper p)))
                (button "Page break" #:key 'break #:enabled? in-pages? #:action (lambda () (text-view-run! view 'page-break)))
                (button "Previous page" #:key 'previous #:enabled? in-pages? #:action (lambda () (go! -1)))
                (button "Next page" #:key 'next #:enabled? in-pages? #:action (lambda () (go! 1)))
+               (button "Page Setup" #:key 'setup #:action (lambda () (signal-set! setup? #t)))
                (text (signal-map (lambda (on? n) (if (and on? n) (format "~a pages" n) "")) in-pages? count) #:key 'count #:style-class 'secondary))
-          view))
+          view
+          (page-setup-dialog #:open? setup? #:on-dismiss (lambda () (signal-set! setup? #f))
+                             #:paper 'a5 #:margins 54
+                             #:on-choose (lambda (chosen m)
+                                           (define i (index-of papers chosen))
+                                           (when i (signal-set! paper i))
+                                           (signal-set! margin m)
+                                           (signal-set! in-pages? #t)))))
 
 (define (go-to! hl el words)
   (define v (part el 'view))
@@ -64,7 +74,7 @@
   at)
 (define pages-page
   (page 'pages "Pages" #:icon 'document
-        #:about "A report on sheets of paper, edited there. Command-Return or Control-Enter starts a new page at the caret, and at the start of a page takes that out again."
+        #:about "A report on sheets of paper, edited there. Command-Return or Control-Enter starts a new page at the caret, and at the start of a page takes that out again. Page Setup chooses the paper and the margins. A page break in a tree starts a new page when that tree is paginated."
         #:view pages-view
         #:checks
         (list
@@ -96,6 +106,20 @@
                 (lambda (hl el)
                   (define v (part el 'view))
                   (define d (text-view-document v))
-                  (expect "pages" (length (paginate-text d (setup-of 'a5))) (text-view-page-at v (editor-state-length d))))))))
+                  (expect "pages" (length (paginate-text d (setup-of 'a5))) (text-view-page-at v (editor-state-length d)))))
+         (check "Page Setup opens, and a tree with a page break is two pages"
+                (lambda (hl el)
+                  (click! hl (part el 'setup)) (headless-frame! hl)
+                  (define box (findf dialog? (cons el (element-descendants el))))
+                  (expect "open" (and box (dialog-shown? box)) #t)
+                  (define ok (for*/first ([o (in-list (root-overlays (headless-root hl)))]
+                                          [e (in-list (cons o (element-descendants o)))]
+                                          #:when (and (button? e) (equal? (button-text e) "OK")))
+                               e))
+                  (click! hl ok)
+                  (headless-frame! hl)
+                  (expect "two pages" (length (paginate (column (text "Above the break") (page-break) (text "Below the break"))
+                                                       #:paper 'a5 #:margins 40))
+                          2))))))
 
 (define paper-pages (list pages-page))

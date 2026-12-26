@@ -173,8 +173,8 @@ after the dialog goes into the function they are given.}
 @section{What has no equivalent yet}
 
 @itemlist[
-@item{Printing: @tt{printer-dc%} and @tt{get-page-setup-from-user}. @racket[write-pdf] makes a PDF, which another program can print.}
-@item{The dialogs @tt{get-color-from-user} and @tt{get-font-from-user}. @tt{get-text-from-user} and @tt{get-choices-from-user} are a
+@item{Printing: @tt{printer-dc%} is @racket[paginate] of a tree, or @racket[paginate-text] of a document. @racket[page-setup-dialog] chooses the paper and the margins. @racket[print-pages!] shows the system's print dialog, and @racket[write-pdf] makes a PDF.}
+@item{The dialogs @tt{get-color-from-user} and @tt{get-font-from-user}. @racket[color-picker] and @tt{font-picker} of @tt{rally-kit} choose a colour or a family. @tt{get-text-from-user} and @tt{get-choices-from-user} are a
 @racket[dialog] with a field or a list in it.}
 @item{@tt{pasteboard%}, and @tt{snip%}s that a person moves about. A picture or a view inside text is a decoration.}
 @item{@tt{gl-context<%>}: OpenGL in a canvas.}

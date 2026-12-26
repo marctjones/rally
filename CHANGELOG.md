@@ -5,7 +5,14 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-Nothing yet.
+- A tree takes `#:columns` and `#:cells`, so a file or outline view can show columns beside each name (#587).
+- A styled text view's menu and `text-view-run!` set underline, strikethrough, code, a link and a heading, as they already did bold and italic (#551).
+- `rally/draw` has `register-font-file!` and `font-names`, and `rally-kit` has a `font-picker` (#522, #588).
+- `page-setup-dialog` chooses the paper and the margins, and `page-break` in a tree starts a new page in `paginate` (#561).
+- A time is written with `format-time` in the person's locale, and `rally-kit` has a `time-picker` (#589).
+- A tab dragged to a side of a dock that has no panel makes that side (#160).
+- A text view with `#:overview?` shows every line beside the scroll bar, and `#:scroll-marks` marks positions on the bar (#549).
+- A canvas can stroke a path, clip to a path, and turn or scale what it draws (#491).
 
 ## 0.28, beta (26 December 2026)
 
