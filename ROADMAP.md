@@ -21,7 +21,7 @@ The numbers only go on with the count. Releases that are ready at the same time 
 | Release | What it brings | Breaks programs |
 |---|---|---|
 | [0.29](https://github.com/marctjones/rally/milestone/51) | Speed and memory | Nothing |
-| 0.30 | Code moved inside | Nothing |
+| [0.30](https://github.com/marctjones/rally/milestone/52) | Code moved inside | Nothing |
 
 ## 0.12: dependable (released)
 
@@ -154,8 +154,8 @@ measured.
 ## 0.30: code moved inside
 
 After 0.29, and before new feature work. Structure only: modules and functions split, no public name changed, behaviour
-the same, shown by a comparison of old and new code (#454). The GitHub milestone of this name is still to be made;
-these issues are not on a milestone yet.
+the same, shown by a comparison of old and new code (#454). These issues are on the milestone
+[Rally 0.30: code moved inside](https://github.com/marctjones/rally/milestone/52).
 
 - Split `tree/element.rkt` into modules behind the same require (#599).
 - Split `mechanisms/text-flow.rkt`: layout, tables, caret, and drawing (#600).
