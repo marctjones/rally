@@ -1588,7 +1588,7 @@ A centered text stays over the middle of its cell where there is room on both si
 the one being edited count as cells with content, and a merged cell's own text stays in it. The text goes on past the edge of the frozen columns, and into
 view from a cell that has scrolled out of it, up to 100 columns away. With @racket[#:border] a
 @racket[cell-border] gives each edge a @racket[cell-line], or none. A line's width, when it is @racket[#f], is the theme's
-@racket['border-width]; its colour, when it is @racket[#f], is the theme's @racket['stroke]. Two neighbours that name their
+@racket['border-width]; its colour, when it is @racket[#f], is the theme's @racket['text], which tells it from the grid's own lines. Two neighbours that name their
 shared edge: the wider line shows, and if they are as wide the one above or to the left. A line one pixel wide takes the place of
 the grid line, a wider one goes over the edge to both sides, and at the table's own top and left it is inside. A merged cell takes the border of
 its range.
@@ -1654,7 +1654,7 @@ booleans and colours, so an application can store it, and two that say the same 
                     [#:color color (or/c #f symbol? color/c) #f]
                     [#:kind kind (or/c 'solid 'dashed 'dotted) 'solid])
          cell-line?]{One edge of a cell. @racket[width] of @racket[#f] is the theme's @racket['border-width]; @racket[color]
-of @racket[#f] is the theme's @racket['stroke].}
+of @racket[#f] is the theme's @racket['text].}
 @defproc[(cell-line? [v any/c]) boolean?]{}
 @deftogether[(@defproc[(cell-line-width [ln cell-line?]) (or/c #f (and/c real? positive?))]
               @defproc[(cell-line-color [ln cell-line?]) (or/c #f symbol? color/c)]

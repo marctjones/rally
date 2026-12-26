@@ -1,3 +1,8 @@
+# From 0.28 to the next version
+
+- A `cell-line` that names no colour is drawn in the theme's `text`, where it was `stroke`. To keep the old colour, give `#:color 'stroke` (#484).
+- A cell's long text (`#:overflow?`) goes on past the edge of the frozen columns, stops at a merged cell, and stays in its cell where that is merged (#485).
+
 # From 0.25 to 0.28
 
 No public name went. Things to look at:
