@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-22; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-25, the 0.25 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -70,9 +70,19 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    `contract-out` with real contracts, has a Scribble entry with an example that runs on the headless host, and
    has rackunit tests (approved 2026-12-20). Code moved into Rally from Rackmac keeps all three, and gains what it
    lacks.
-7. **Classes and the foreign interface stay in `host/`.** `racket/class` appears only inside the hosts. `ffi/unsafe` appears
-   only under `host/`, in the drawing backend (`drawing/skia/`) and what it shares with a host (and in `rally/platform`, with the same rule for its `private/`
-   backends).
+7. **Classes and the foreign interface stay in named places.** `racket/class` appears only inside the hosts. The one use
+   outside a test is `rally-racket-draw/private/drawn.rkt`, which draws a pict or a plot with `racket/draw`; that package is
+   outside Rally's host rule. `ffi/unsafe` appears under `host/`, in the drawing backend (`drawing/skia/`), and in these
+   other modules, each for the reason named:
+   - `drawing/metal.rkt`: the Mac GPU backend that the drawing layer and the Cocoa host share
+   - `drawing/drawing-backend.rkt`: a frame's pointer, and copying its pixels
+   - `tree/invoker.rkt`: atomic mode, so a call can be ended from another thread
+   - `base/interface-thread.rkt`: a custodian at the root, for the threads a host keeps
+   - `base/memory.rkt`: a VM hook, so Racket's collector can wait until the first window
+   - `base/parallel-work.rkt`: a custodian at the root, so stopped work does not freeze Racket
+   - `rally/platform`'s `private/` backends, which make the foreign calls for the services
+   - `rally/platform/search.rkt` and `rally/platform/disk.rkt`: the public modules that still make those calls themselves;
+     the other services already call `private/` for them
    **Planned** (13.3): `racket/class` and the foreign interface are allowed only in hosts and drawing backends, and the
    exception for `gfx.rkt` goes. A module outside `host/` that needs the foreign interface is a named backend module.
 8. **Parameters, not globals,** for ambient context: the current theme, the callback invoker, test answers for
@@ -156,8 +166,10 @@ Packages of their own for the collections, with a catalog entry each, come with 
 ### Layers
 
 Each layer is a folder of `rally/private/`. A module requires only modules of its own layer or a lower one;
-`rally-tests/rally-layering-test.rkt` reads that from the folders, so a new module is placed by where it is. In this document a module of
-`rally/private/` is named from there: `runtime/root.rkt`, or `root.rkt` where there is only one.
+`rally-tests/rally-layering-test.rkt` reads that from the folders, so a new module is placed by where it is. A module of a
+layer lives at `rally/private/<folder>/<file>`, as `rally/private/runtime/root.rkt`, with the root's parts in
+`rally/private/runtime/root/`. In this document a module of `rally/private/` is named from there: `runtime/root.rkt`, or
+`root.rkt` where there is only one, and `tree/subscribe.rkt` for what section 5 calls `subscribe!`.
 
 | Folder, the lowest first | What |
 | --- | --- |
@@ -333,7 +345,7 @@ An element is attached while a root holds its tree, as the window's tree or as a
 - An element is in one container, and an error names both when a second is to take it (#63). In a view's new inputs an
   element may stand elsewhere than before, and moves.
 
-- **`subscribe!`** (`subscribe.rkt`, layer 1; #140) hears any Racket event for as long as its element is in a root. A
+- **`subscribe!`** (`tree/subscribe.rkt`, layer 1; #140) hears any Racket event for as long as its element is in a root. A
   thread waits for the event and the callback runs on the interface thread. Each value taken is heard, in order; at
   most 100 wait for the interface thread, and beyond that the source is not asked for more.
 - **`task-view`** (`controls/task-view.rkt`; #140) shows the result of work on a parallel thread, with a view for the
@@ -1938,9 +1950,9 @@ They are in section 3's table.
 
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
-  A program requires one or more of thirteen modules, never a file by path: `rally` (an application), `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
+  A program requires one or more of fourteen modules, never a file by path: `rally` (an application), `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
   and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
-  of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door`, `rally/door-client` and `rally/door-mcp` (a door as a model's tools). They are written by a tool, as re-exports (but `rally/door-mcp`, a program),
+  of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door`, `rally/door-client` and `rally/door-mcp` (a door as a model's tools). They are written by a tool, as re-exports (but `rally/live` and `rally/door-mcp`, programs),
   from a table; Rally's own modules go on requiring each other by path.
   The table is `rally-tools/surface.rktd` (#29): every public name, under the module of Rally's own that exports it, with the public modules
   it goes to and whether it is settled, and the renames. What it does not list is internal, so a new name is public only when somebody
@@ -1948,7 +1960,7 @@ They are in section 3's table.
   `rally-tests/rally-surface-test.rkt` fails when a listed name is gone or a public name means two things. `list` prints the names,
   `unlisted` what is internal, `facades` writes the public modules as re-exports, and `rewrite FILE ...` puts a program's requires on
   them, also from the paths of before 0.14 (`docs/moved-modules.rktd`).
-- **What a program requires.** `rally` for ordinary applications, and twelve modules more: pictures from strangers, a program being written, text editors, texts without a window, drawing, making new
+- **What a program requires.** `rally` for ordinary applications, and thirteen modules more: pictures from strangers, a program being written and running it as it is saved, text editors, texts without a window, drawing, making new
   controls, testing, views as data, the two sides of the door, and a model's tools over it. Everything else is internal.
 - **Names** stay short, without a prefix for each area. Where a short name meets another library's, the program renames
   one of them where it requires it.
@@ -2032,12 +2044,15 @@ Change first what is expensive to change later.
 | 0.23, released in 0.25 | Smaller parts that programs now build themselves, on the structure they need (#466): a general picker, of which the command palette is one use (#416), a whole window read as one ordered text (#446), pictures from outside decoded in a process of their own, in 0.19's sandbox (#445), copying the selected rows of a list or grid (#409), what a described grid and editor leave out (#434) | Little |
 | 0.24, released in 0.25 | Structure only, what pages did not need: one editing core for the field and the view (#469), one row viewport under list and grid (#470), a table index kept through changes (#439) | Nothing meant |
 | 0.25 | What the layout of 0.20 allows: numbered lists and tables read from the right (#435), a paragraph's own line spacing, borders and tab stops (#477), frozen columns in a grid (#478) | Additions |
-| 0.26 | The look and accessibility on each system, on sizes from the theme, host capabilities and one role table (#471): the Mac's focus ring and control sizes (#437), the rest of the design review (#438), and what screen readers are not told: selection (#299), sorting (#287), tables (#108), closing tabs (#158) | Some controls look different |
+| 0.26 | Known faults: the scripting prompt (#525), a canvas context menu (#486), Mac spelling (#528), `door-read-only` (#526), a scroll area smaller than its bar (#499), headless file services that raise when no stand-in is set (#487), `bytes->rope` (#538), a Windows window below the screen (#509), a packaged headless start that hangs (#539), and limits on connections to a program's door (#545) | Nothing |
+| 0.27 | The look and accessibility on each system: structure first, remaining theme metrics, host capabilities, one mapping policy and one composition state (#471, #44); then the Mac's focus ring and control sizes (#437), the rest of the design review (#438), and what screen readers are not told: selection (#299), sorting (#287), tables (#108), closing tabs (#158) | Some controls look different |
+| 0.28 | Grid cells: text that does not wrap runs over empty neighbours (#485), and a cell's style can give it borders (#484) | Additions |
+| 0.29 | Speed and memory: reading a property, the largest single cost of a frame, first (#483); what else goes in is chosen after 0.25 has been measured | Nothing |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
 change and is small, tests come before moves of code, and moves before the features that need them. On 2026-12-25 he put four
-fixes, the sandbox and pages ahead of the prompt and Claude's tools, which gives 0.18 to 0.26. Their numbers only go on with the count. The
+fixes, the sandbox and pages ahead of the prompt and Claude's tools, which gives 0.18 to 0.25. On 2026-12-25 he chose the order after 0.25: known faults, then the look and accessibility, grid cells, and speed and memory, which gives 0.26 to 0.29. Their numbers only go on with the count. The
 [roadmap](../ROADMAP.md) has the order of work. Each is a milestone of that name.
 Rally is a beta in active development, and breaking changes are allowed. No 1.0 is planned: Marc says when. What is in no
 release is in the milestone "Rally: later" or in none, without an order: the rest of accessibility, freezing the public names (#388), the package
@@ -2110,7 +2125,7 @@ package, `rally-racket-draw` (#353, built; section 3). Icons stay names that Ral
 | 2 | Rally's own values replace `racket/draw` objects (done) | 0.2 |
 | 3 | Text as data (done) | 0.2 |
 | 4 | The backend interface; Cairo moves behind it (done) | 0.2 |
-| 5 | The Skia backend, through `rally-skia`, a small Rust library with a C interface Rally defines, built for each system so users build nothing (the backend is done; the libraries for all three systems are packaged but not published) | 0.3 |
+| 5 | The Skia backend, through `rally-skia`, a small Rust library with a C interface Rally defines, built for each system so users build nothing (the backend is done; the libraries for all three systems are published with a release, and `info.rkt` depends on `rally-native-0.19`) | 0.3 |
 | 6 | Skia becomes the default (done); Cairo stays selectable for one release (done), and is removed (done, #386) | 0.3 to 0.8 |
 | 7 | Glass, then the GPU only where a measurement shows a need | 0.3 |
 
@@ -2132,7 +2147,7 @@ and described in section 9. What is left:
 - A window's menu bar is its own option, with the application's as the default, and a dialog given no window stands
   alone.
 
-The Win32 host has still to run on Windows (#54).
+The Win32 host exists (`host/win32/`), and 0.25 ran on Windows. What remains of Windows is in other issues, such as a new window that can reach below the screen (#509).
 
 ### 13.5 Four extension points, and what they need
 

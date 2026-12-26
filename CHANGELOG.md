@@ -5,7 +5,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-Nothing yet.
+- The README names the public modules that 0.25 has, including `rally/live` (#542).
 
 ## 0.25, beta (25 December 2026)
 
