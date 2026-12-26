@@ -173,7 +173,7 @@ layer lives at `rally/private/<folder>/<file>`, as `rally/private/runtime/root.r
 
 | Folder, the lowest first | What |
 | --- | --- |
-| `base/` | values and helpers that draw nothing: geometry, words, the accessibility tree's roles, states and actions, structs that may get more fields, work on other threads, what a word is, the door's format and its client, and the ways to the text model and the services |
+| `base/` | values and helpers that draw nothing: geometry, words, the accessibility tree's roles, states and actions, the mapping policy for those words, which system the look and the keys are for, structs that may get more fields, work on other threads, what a word is, the door's format and its client, and the ways to the text model and the services |
 | `drawing/` | the drawing layer, colours, fonts, icons, pictures, effects, transitions (section 6, "Motion"), themes and the shared look, text styles (section 11, C2), the layout of a paragraph (section 6), and the backend, `skia/` |
 | `tree/` | elements, properties, the invoker, signals, actions, keys, semantics, what is dragged and dropped, the clipboard, what a text's decorations say (section 11, C2), what a host service is, and settings |
 | `mechanisms/` | layout, element styles, input events, the accessibility tree, the tooltip, item and grid sources, menu bar data, dock layouts, a long text in rows, their heights and places, a text view's state, and what a program shows outside its windows |
@@ -404,7 +404,11 @@ and `grow`; start and end, so `'rtl` reverses a row), `wrap-row` and `grid` (pix
 
 **One look, with touches of each system** (decided by Marc 2026-12-23). Rally has one look, its own, on macOS, Windows and Linux, and
 takes from each system what a person there would miss. A touch is a role or a metric that `fluent-theme` sets from `#:os`, so no control
-asks which system it is on. The first is the selected row: in the list with the focus it is `row-selection`, the solid accent on macOS and
+asks which system it is on. The system itself is a host capability (`host/native/backend.rkt`): when the host starts it sets
+`current-host-os` and `current-key-os`, and a test backend may stand in for another system. `drawing/theme.rkt`, `tree/keys.rkt`,
+`theme/default.rkt` and `elements/menu-strip.rkt` read those, and do not call `system-type`. A painter reads every size from the look
+or the theme, with no private fallback: a list's row takes `list-row-pad`, the list `list-pad`, and a dock strip `dock-strip-pad`.
+The first is the selected row: in the list with the focus it is `row-selection`, the solid accent on macOS and
 the paler `selection` elsewhere; in any other list it is `selection` everywhere. The menu bar's measures were such a touch already.
 Windows has two more (Marc, 2026-12-24): what is above the window (menus, lists in popups, dialogs) has corners of 8 (`radius-overlay`), twice a
 control's, and the focus ring is near black with a white line inside it, or the other way round in a dark scheme (`focus-ring`,
@@ -803,8 +807,10 @@ read each time. So a small change in a window of thousands costs little, but scr
 the window, and it goes with its last reader. A type whose semantics follow something that is neither its own, below it nor a relation invalidates its element with
 `accessibility`. `rally-tests/rally-kept-tree-test.rkt` compares the kept tree with one made anew after each kind of change.
 
-**The words** (`base/accessibility-words.rkt`, #462). Roles, states and actions are three closed lists, and semantics are held to them. Each host has a table of what it makes of every
-word or why it passes it over (`host/cocoa/ax-words.rkt`, `host/native/accesskit-words.rkt`), and a test fails for a word that is in neither. Beside its role a node says
+**The words** (`base/accessibility-words.rkt`, #462). Roles, states and actions are three closed lists, and semantics are held to them. One policy
+(`base/accessibility-policy.rkt`) says, for each state and action, whether a bridge tells it and why it is passed over. Cocoa and AccessKit stay two
+bridges: each spells that policy in its OS (`host/cocoa/ax-words.rkt`, `host/native/accesskit-words.rkt`), with its own role names. A test fails for a
+word that is in neither the told list nor the passed-over list. What is not told yet on one bridge stays as it is until that gap is closed. Beside its role a node says
 which control the program made (`control`): `define-control` stamps what it builds, so `tabs?` and the door ask that and not the style.
 
 The first reading walks every element of the window, so nothing is read for nobody (#399): a session that is attached with
@@ -1056,9 +1062,10 @@ the default is the native host of the OS. Only the chosen host's modules are ins
 
 Underneath, `host/native/driver.rkt` does everything that is the same on every OS (the root, the frame at
 the window's scale, frame pacing, input routing, the accessibility session), over a backend from
-`host/native/backend.rkt`: a struct of procedures, one per OS, that only translates and queues. The OS calls a
-backend from its own loop, often in atomic mode; the driver's thread syncs on the backend's event and pumps it. Its
-fields are windows and the loop, and no more are added (#38). The driver is in `host/native/driver/`, a module for each part (#458), from what
+`host/native/backend.rkt`: a struct of procedures, one per OS, that only translates and queues, made with keywords
+(`make-backend`). Beside the procedures it has `capabilities`: the system, the key conventions, and whether the host has a
+native menu bar. The OS calls a backend from its own loop, often in atomic mode; the driver's thread syncs on the backend's event and pumps it. Its
+fields are windows and the loop, and no more procedures are added (#38). The driver is in `host/native/driver/`, a module for each part (#458), from what
 waits for the interface thread (`work.rkt`) and the windows (`window.rkt`) up to the events (`dispatch.rkt`) and the loop
 (`loop.rkt`); `driver.rkt` lists them. What it keeps is kept for each backend and goes with it, as a test makes many.
 
@@ -1498,6 +1505,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   layout: one step as drawn or in reading order, the place some rows away at an x, the ends of a row, what is hidden, a table's cells. A `text-flow`
   answers for a wrapped text; one line answers with itself, so `Up` there goes nowhere. So a field and a cell have the undo, words, bidirectional
   caret and composition of the text view, and a password's dots are a line whose places are the letters behind them. What a word is, `base/text-words.rkt` says for all.
+  The composition itself is a preedit on `text-view-state` (`view-compose` in `text-editing.rkt`) for the text view, the text field and a grid's cell.
 - **Rows.** A line is laid out in pieces of about 1,000 characters, each starting where a row starts, so typing in a
   long paragraph lays out one piece again. A line over 10,000 characters is cut there as if it ended, so nothing walks a
   line of megabytes. Layouts are kept by content from one state to the next.

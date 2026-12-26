@@ -16,6 +16,7 @@
          "../../rally/private/mechanisms/accessibility.rkt" "../../rally/private/tree/semantics.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/mechanisms/input.rkt" "../../rally/private/tree/element-author.rkt" "../../rally/private/base/geom.rkt" "../../rally/private/mechanisms/layout.rkt"
          "../host-contract.rkt" "../missing.rkt" "../../rally/private/controls/simple.rkt" "../../rally/private/controls/menu.rkt" "../../rally/private/elements/scroll-area.rkt" "../../rally/private/elements/text-field.rkt" "../../rally/private/theme/default.rkt" "../../rally/private/drawing/system-look.rkt"
          "../../rally/private/elements/text-view.rkt" (only-in "../../rally-text/state.rkt" editor-state-string)
+         (only-in "../../rally/private/mechanisms/text-editing.rkt" text-view-state-preedit)
          "../../rally/private/elements/slider.rkt" "../../rally/private/elements/progress.rkt")
 (define-runtime-path atspi-check "atspi-check.py")
 (define-runtime-path atspi-text-check "atspi-text-check.py")
@@ -201,7 +202,8 @@
         (root-add-key-hook! r heard)
         (sh "xdotool key --window ~a ctrl+shift+u" wid) (run 300)
         (sh "xdotool type --window ~a --delay 20 'e9'" wid) (run 300)
-        (check-not-false (hash-ref (element-data field) 'composition #f) "the composition reached the field")
+        (check-not-false (let ([v (hash-ref (element-data field) 'view #f)]) (and v (text-view-state-preedit v)))
+                         "the composition reached the field")
         (check-equal? (text-field-value field) "" "nothing is committed yet")
         (sh "xdotool key --window ~a space" wid) (run 300)
         (check-equal? (text-field-value field) "é")

@@ -30,8 +30,8 @@
 (define gap 6)
 
 (define (in-row el) (filter element-in-flow? (element-children el)))
-(define (box-h el) (look-ref (element-look el) 'control-height 24))
-(define (pad-x el) (look-ref (element-look el) 'padding-x 0))
+(define (box-h el) (look-ref (element-look el) 'control-height))
+(define (pad-x el) (look-ref (element-look el) 'padding-x))
 
 (define (row-size el)
   (define ss (map intrinsic-size (in-row el)))

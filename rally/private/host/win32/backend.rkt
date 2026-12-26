@@ -768,22 +768,26 @@
 
 ;; ---- the backend ------------------------------------------------------------------------------------
 (define win32-backend
-  (backend 'win32 '() start!
-           (lambda () (event-queue-evt queue))
-           (lambda () (event-take! queue))
-           open-window present! window-size scale-of set-title!
-           close! request-frame! set-input-rect! set-input-enabled!
-           void   ; Rally draws the menu bar here (rally #37), put in place by windows/window.rkt
-           attach-accessibility
-           (lambda () (start!) look)
-           choose-file! ask-choice!
-           screens set-fullscreen! set-cursor!
-           window-place to-front!
-           hand-over-drag! (lambda (w action) (answer-drag! (wwin-target w) action))
-           (popup-surfaces (lambda (w) (popups-room (wwin-popups w)))
-                           (lambda (w . asked) (apply popup-open! (wwin-popups w) asked))
-                           popup-place! popup-position-of popup-present! popup-close!)
-           #f #f resize! set-secure-input!
-           (list system-clipboard
-                 (win32-global-keys post!) (win32-notifications post!) (win32-tray post!) (win32-app-progress (lambda () (map wwin-hwnd (hash-values windows))))
-                 (win32-print-service show-dialog! owner))))
+  (make-backend
+   #:name 'win32 #:frame-kinds '() #:start! start!
+   #:event-evt (lambda () (event-queue-evt queue))
+   #:pump! (lambda () (event-take! queue))
+   #:open-window open-window #:window-present! present! #:window-size window-size #:window-scale scale-of
+   #:window-set-title! set-title!
+   #:window-close! close! #:window-request-frame! request-frame!
+   #:window-set-input-rect! set-input-rect! #:window-set-input-enabled! set-input-enabled!
+   #:window-set-menu-bar! void   ; Rally draws the menu bar here (rally #37), put in place by windows/window.rkt
+   #:window-attach-accessibility! attach-accessibility
+   #:appearance (lambda () (start!) look)
+   #:choose-file! choose-file! #:ask-choice! ask-choice!
+   #:screens screens #:window-set-fullscreen! set-fullscreen! #:window-set-cursor! set-cursor!
+   #:window-placement window-place #:window-to-front! to-front!
+   #:window-begin-drag! hand-over-drag! #:window-answer-drag! (lambda (w action) (answer-drag! (wwin-target w) action))
+   #:popups (popup-surfaces (lambda (w) (popups-room (wwin-popups w)))
+                            (lambda (w . asked) (apply popup-open! (wwin-popups w) asked))
+                            popup-place! popup-position-of popup-present! popup-close!)
+   #:window-set-edited! #f #:window-set-file! #f #:window-resize! resize! #:window-set-secure-input! set-secure-input!
+   #:services (list system-clipboard
+                    (win32-global-keys post!) (win32-notifications post!) (win32-tray post!) (win32-app-progress (lambda () (map wwin-hwnd (hash-values windows))))
+                    (win32-print-service show-dialog! owner))
+   #:capabilities (make-host-capabilities #:os 'windows #:native-menu-bar? #f)))

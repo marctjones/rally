@@ -2,7 +2,7 @@
 ;; What the keyboard, an input method and the menus do in a text view.
 (require "../../base/text-lib.rkt" "../../base/words.rkt" "../../tree/element.rkt" (only-in "../../tree/action.rkt" action) (only-in "../../tree/keys.rkt" default-text-keymap)
          "../../mechanisms/input.rkt" (only-in "../../mechanisms/edit-menu.rkt" edit-menu edit-commands) (only-in "../../mechanisms/menu-bar.rkt" menu-separator)
-         "../../mechanisms/text-view-state.rkt" "state.rkt" "document.rkt" "completions.rkt" "change.rkt")
+         "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-compose) "state.rkt" "document.rkt" "completions.rkt" "change.rkt")
 (provide own-menu on-key on-edit on-text edits-of)
 
 ;; Its own menu: the editing commands of its keymap, and of a text that is only read those that leave it as it is.
@@ -55,8 +55,8 @@
   (case (text-event-type e)
     [(compose)
      (unless (property el 'read-only?)
-       (set-view! el (struct-copy text-view-state s [preedit (and (not (string=? t "")) (preedit t (text-event-start e) (text-event-length e)))])))]
+       (set-view! el (view-compose s t (text-event-start e) (text-event-length e))))]
     [else
-     (keep-view! el (struct-copy text-view-state s [preedit #f]))
+     (keep-view! el (view-compose s "" 0 0))
      (if (string=? t "") (invalidate! el '(arrange paint)) (dispatch! el (view-replace (context el #:time (event-time e)) t)))])
   #t)

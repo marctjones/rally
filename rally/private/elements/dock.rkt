@@ -36,6 +36,7 @@
 (require racket/contract/base racket/list racket/match racket/math racket/string "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt"
          "../tree/semantics.rkt" "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../runtime/behavior.rkt" (only-in "../tree/drag.rkt" drag drag-data drag-data-value drop-event-data drop-event-x drop-event-y [drop-target make-drop-target]) "../drawing/icon.rkt" "../mechanisms/dock-layout.rkt"
          "../mechanisms/dock-geometry.rkt" (only-in "../drawing/look.rkt" text-size) "../paint-kit/base.rkt"
+         (only-in "../drawing/theme.rkt" theme-metric)
          (only-in "split-pane.rkt" draw-split-pane!)
          (only-in "../mechanisms/menu-item.rkt" menu-item) "menu-button.rkt" (only-in "button.rkt" button) (only-in "image.rkt" image) (only-in "../base/words.rkt" word))
 (provide dock dock-type dock-tab dock-tab-type dock-tab-style-names
@@ -90,7 +91,7 @@
   ;; measured in the selected font, the wider, so selecting a tab moves no other
   (define-values (w h) (text-size (shown-title t) (look-ref (part-look t 'selected) 'font)))
   (size (+ (* 2 pad) (exact-ceiling w) (if (property t 'icon) (+ icon-size gap) 0) (if (property t 'closable?) (+ close-size gap) 0))
-        (+ (look-ref (element-look t) 'control-height 24) 4)))
+        (+ (look-ref (element-look t) 'control-height) (theme-metric (element-theme t) 'dock-strip-pad))))
 
 ;; The title as it shows: with a dot after it while there is something to save.
 (define (shown-title t) (if (property t 'edited?) (string-append (property t 'title) " \u2022") (property t 'title)))
@@ -473,7 +474,7 @@
   v)
 
 ;; The strip's height, in the theme's metrics: a control and the room around a tab's ground.
-(define (strip-height d) (+ (look-ref (element-look d) 'control-height 24) 4))
+(define (strip-height d) (+ (look-ref (element-look d) 'control-height) (theme-metric (element-theme d) 'dock-strip-pad)))
 
 (define (dock-layout! d c)
   (define w (if (infinite? (constraints-max-w c)) 600 (constraints-max-w c)))

@@ -47,7 +47,8 @@
   (define (rows!) (paint-rows el g w h looks shown sel))
   ;; a first row that shows in part is cut at the headings (the list's own bounds cut the last)
   (define hh (header-h el))
-  (if (positive? hh) (call-with-clip g 0 hh w (max 0 (- h hh)) rows!) (rows!))
+  (define top (rows-top el))
+  (if (positive? top) (call-with-clip g 0 top w (max 0 (- h top (list-pad-of el))) rows!) (rows!))
   (paint-bar el g w)
   (note-in-view! el shown sel)
   (when (positive? hh) (paint-headings el g w hh looks))
@@ -106,7 +107,7 @@
        (define line (look-ref look 'border))
        (when line
          (if h? (fill-rect! g line (+ rx (quotient rw 2)) (+ ry 6) 1 (- rh 12))
-             (fill-rect! g line menu-pad (+ ry (quotient rh 2)) (- w (* 2 menu-pad)) 1)))]
+             (fill-rect! g line (list-pad-of el) (+ ry (quotient rh 2)) (- w (* 2 (list-pad-of el))) 1)))]
       [else
        (define on? (source-enabled? s it))
        (define sel? (selected-row? el i (source-row-key r) sel)) (define current? (eqv? i sel))
@@ -229,5 +230,5 @@
     (define font (look-ref look 'font)) (define inset (inset-of el))
     (define t (fit-text nothing (max 0 (- w (* 2 inset))) font))
     (define-values (ew eh) (text-size t font))
-    (draw-label! g t ((from-the-start (eq? (property el 'direction) 'rtl) w) inset ew) (+ (header-h el) (floor (/ (- (row-h el) eh) 2))) font
+    (draw-label! g t ((from-the-start (eq? (property el 'direction) 'rtl) w) inset ew) (+ (rows-top el) (floor (/ (- (row-h el) eh) 2))) font
                 (look-ref (hash-ref looks 'detail) 'foreground (look-ref look 'foreground)))))

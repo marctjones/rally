@@ -36,7 +36,8 @@
 ;; stroke (outlines and rules), line-highlight (a sunk fill), selection, accent (focus, the chosen
 ;; item), match (behind what a search found), success, error, shadow (what a shadow is made of). An app's theme may hold
 ;; more; a role missing falls back to `text`, and a theme with no shadow role draws no shadow.
-(require racket/contract/base "color.rkt" "effect.rkt" "font.rkt" "material.rkt" "paint.rkt" "text-style.rkt" "style-rule.rkt")
+(require racket/contract/base "color.rkt" "effect.rkt" "font.rkt" "material.rkt" "paint.rkt" "text-style.rkt" "style-rule.rkt"
+         (only-in "../base/host-os.rkt" current-host-os))
 ;;
 ;; The names that a theme's element styles give as values, and the roles in its effects, are checked when a theme is
 ;; made, also by theme-refine and theme-set-control: a rule that names what the theme lacks raises, with the names it has.
@@ -108,15 +109,17 @@
           'stepper-reach 4     ; beside a stepper's chevrons
           'divider-reach 3     ; on each side of a split pane's line
           'control-height 22   ; a button's, a field's and a pop-up's box (density sets it in a Fluent theme)
+          'dock-strip-pad 4    ; a dock strip's height over a control's
           ;; a drawn menu bar: how high it and a title in it are, a title's text from its sides, its highlight's corners
           'menu-bar-height 28 'menu-title-height 22 'menu-title-padding 10 'menu-title-radius 3
           'motion-fast 150 'motion-normal 250 'motion-loop 2000)) ; how long a change takes, and once round, in ms
 
-(define default-axes
-  (hasheq 'scheme 'light 'density 'compact 'os (case (system-type 'os) [(macosx) 'macos] [(windows) 'windows] [else 'linux]) 'desktop #f
-          'reduced-motion? #f 'reduced-transparency? #f 'primary-modifier (if (eq? (system-type 'os) 'macosx) 'cmd 'ctrl)
-          'dialog-buttons (if (eq? (system-type 'os) 'windows) '(ok cancel) '(cancel ok))
-          'overlay-scrollbars? (eq? (system-type 'os) 'macosx) 'springy-scrolling? (eq? (system-type 'os) 'macosx)))
+(define (axes-of os)
+  (hasheq 'scheme 'light 'density 'compact 'os os 'desktop #f
+          'reduced-motion? #f 'reduced-transparency? #f 'primary-modifier (if (eq? os 'macos) 'cmd 'ctrl)
+          'dialog-buttons (if (eq? os 'windows) '(ok cancel) '(cancel ok))
+          'overlay-scrollbars? (eq? os 'macos) 'springy-scrolling? (eq? os 'macos)))
+(define default-axes (axes-of (current-host-os)))
 
 ;; The named text styles (text-style.rkt) every theme has; #:text-styles replaces some or adds more.
 (define default-text-styles
@@ -149,7 +152,7 @@
     (theme roles font (or bold (bold-of font))
            (for/fold ([m default-metrics]) ([(k v) (in-hash metrics)]) (hash-set m k v))
            controls (hasheq) type
-           (for/fold ([a default-axes]) ([(k v) (in-hash axes)]) (hash-set a k v))
+           (for/fold ([a (axes-of (current-host-os))]) ([(k v) (in-hash axes)]) (hash-set a k v))
            (for/fold ([m default-text-styles]) ([(k v) (in-hash text-styles)]) (hash-set m k v))
            (for/hasheq ([(k v) (in-hash effects)])
              (values k (cond [(symbol? v) (role-color roles v)] [(color/c v) (parse-color v)]
@@ -241,7 +244,7 @@
 (define (theme-type t role) (hash-ref (theme-type-ramp t) role (lambda () (if (eq? role 'body-strong) (theme-bold-font t) (theme-font t)))))
 ;; A name no theme knows is plain, so an extension's text is readable under a theme that has never heard of it.
 (define (theme-text-style t name) (hash-ref (theme-text-styles t) name plain-text-style))
-(define (theme-axis t key) (hash-ref (theme-axes t) key (lambda () (hash-ref default-axes key #f))))
+(define (theme-axis t key) (hash-ref (theme-axes t) key (lambda () (hash-ref (axes-of (current-host-os)) key #f))))
 
 ;; rally's own: a light, quiet palette.
 (define default-theme

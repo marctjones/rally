@@ -73,7 +73,7 @@
 (define (draw-text-input! g w h s scroll from to caret look sel-look ph-look
                           #:placeholder [placeholder ""] #:focused? [focused? #f] #:marked [marked #f] #:affinity [affinity 'after]
                           #:drop-at [drop-at #f] #:ring [ring (hash-remove look 'draw)])
-  (define box-height (look-ref look 'control-height 22))
+  (define box-height (look-ref look 'control-height))
   (define font (look-ref look 'font)) (define ink (look-ref look 'foreground))
   (define by (box-top h box-height))
   (draw-look! g 0 by w box-height look)

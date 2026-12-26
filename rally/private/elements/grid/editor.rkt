@@ -3,8 +3,13 @@
 (require racket/math "../../base/geom.rkt" "../../drawing/gfx.rkt" "../../tree/element.rkt" "../text-drag.rkt" "../../mechanisms/line-editing.rkt"
          (only-in "../../drawing/look.rkt" text-size box-pad-x) "../../paint-kit/base.rkt"
          (only-in "../line-input.rkt" draw-text-input! text-input-scroll text-input-hit text-input-on-selection? text-input-press text-input-drag)
+         (only-in "../../mechanisms/text-editing.rkt" text-view-state-preedit)
          "state.rkt" "table.rkt" "styled.rkt" "heights.rkt" "geometry.rkt" "editing.rkt")
-(provide editor-font active? editor-rect on-editor? on-draft-selection? line-of press-editor! drag-editor! paint-editor!)
+(provide editor-font active? editor-rect on-editor? on-draft-selection? line-of press-editor! drag-editor! paint-editor! grid-composition)
+
+(define (grid-composition el)
+  (define v (grid-state-view (state el)))
+  (and v (text-view-state-preedit v)))
 
 ;; the font the cell editor draws in: the 'editor part's, or the grid's
 (define (editor-font el) (or (look-ref (element-look el 'editor) 'font) (look-ref (element-look el) 'font)))
@@ -41,7 +46,7 @@
   (text-line (lambda () (let ([e (edit el)]) (and e (draft-field e))))
              (lambda (x) (in-editor el (- x (view-x el)) (lambda (st s font scroll w x) (text-input-hit s font scroll w x))))
              (lambda (st) (update-draft! el st 'before))
-             (lambda () (grid-state-composition (state el)))
+             (lambda () (grid-composition el))
              'keep
              (lambda () (grid-view-commit! el))))
 (define (press-editor! el x clicks extend?)
@@ -70,7 +75,7 @@
   (define box (hash-set editor 'control-height (rect-h cr)))
   (define st (draft-field e))
   (define font (look-ref editor 'font))
-  (define comp (grid-state-composition (state el)))
+  (define comp (grid-composition el))
   (define-values (from to) (field-range st))
   (define text (field-text st))
   (define-values (shown caret a b marked)

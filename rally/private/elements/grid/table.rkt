@@ -48,7 +48,7 @@
 (define (grid-view-takes-text? el r c)
   (or (new-row? el r) (and (property el 'on-edit) (grid-source-editable? (src el) r c))))
 (define (ncols el) (grid-source-columns (src el)))
-(define (row-h el) (let ([h (property el 'row-height)]) (if (real? h) h (look-ref (element-look el) 'control-height 24))))   ; a row's, where nothing says another
+(define (row-h el) (let ([h (property el 'row-height)]) (if (real? h) h (look-ref (element-look el) 'control-height))))   ; a row's, where nothing says another
 (define (headings? el) (property el 'headings?))
 (define (heading-h el) (if (headings? el) (row-h el) 0))
 (define (frozen el) (min (property el 'frozen-rows) (data-rows el)))

@@ -36,7 +36,8 @@
          (only-in "../elements/list-view.rkt" list-view-style-names popup-list-style-names tab-list-style-names)
          (only-in "../controls/simple.rkt" checkbox-style-names switch-style-names radio-button-style-names)
          (only-in "../controls/menu.rkt" menu-style-names) (only-in "../controls/icon-button.rkt" icon-button-style-names)
-         (only-in "../controls/toolbar.rkt" toolbar-style-names))
+         (only-in "../controls/toolbar.rkt" toolbar-style-names)
+         (only-in "../base/host-os.rkt" current-host-os))
 (provide fluent-theme system-theme light-theme dark-theme high-contrast-theme default-control-themes
          semantic-roles effect-names motion-durations type-sizes)
 
@@ -493,12 +494,11 @@
   (for/hasheq ([(role px) (in-hash type-sizes)])
     (values role (font #:family (or face 'system) #:size (* px scale) #:weight (if (memq role '(body-strong subtitle title display)) 'semibold 'normal)))))
 
-(define this-os (case (system-type 'os) [(macosx) 'macos] [(windows) 'windows] [else 'linux]))
 ;; Which of Linux's desktops: XDG_CURRENT_DESKTOP is a list, as "ubuntu:GNOME". One that is neither is taken for GNOME.
 (define this-desktop (if (member "KDE" (string-split (or (getenv "XDG_CURRENT_DESKTOP") "") ":")) 'kde 'gnome))
 
 (define (fluent-theme #:scheme [scheme 'light] #:accent [accent #f] #:density [density 'compact]
-                      #:os [os this-os] #:desktop [desktop this-desktop] #:reduced-motion? [reduced-motion? #f] #:reduced-transparency? [reduced-transparency? #f] #:font-face [face #f] #:text-scale [text-scale 1])
+                      #:os [os (current-host-os)] #:desktop [desktop this-desktop] #:reduced-motion? [reduced-motion? #f] #:reduced-transparency? [reduced-transparency? #f] #:font-face [face #f] #:text-scale [text-scale 1])
   (unless (memq scheme '(light dark high-contrast high-contrast-light))
     (raise-argument-error 'fluent-theme "(or/c 'light 'dark 'high-contrast 'high-contrast-light)" scheme))
   (unless (hash-ref density-metrics density #f)

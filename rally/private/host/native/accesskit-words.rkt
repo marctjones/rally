@@ -1,11 +1,12 @@
 #lang racket/base
 ;; What AccessKit is told for each word of an accessibility tree (base/accessibility-words.rkt, rally #462), beside what
-;; accesskit.rkt makes of the states.
+;; accesskit.rkt makes of the states. Which words are told is base/accessibility-policy.rkt's; this module spells them.
 ;;
 ;;   (role->accesskit role)          AccessKit's Role
 ;;   accesskit-states                the states that are told, as flags or properties
 ;;   accesskit-actions               an action -> AccessKit's Action
 ;;   accesskit-passed-over           the states and actions that it is not told of, each with why
+(require racket/list "../../base/accessibility-policy.rkt")
 (provide accesskit-roles role->accesskit accesskit-states accesskit-actions accesskit-passed-over)
 
 (define accesskit-roles
@@ -20,17 +21,13 @@
           'grid "grid" 'cell "cell" 'column-header "columnHeader" 'row-header "rowHeader"))
 (define (role->accesskit r) (hash-ref accesskit-roles r "unknown"))
 
-(define accesskit-states
-  '(disabled busy invalid checked checkbox-role selected multiselectable expanded collapsed read-only multiline protected
-    horizontal vertical sorted-ascending sorted-descending))
-(define accesskit-actions
+(define accesskit-action-spelling
   (hasheq 'press 'click 'toggle 'click 'select 'click 'focus 'focus 'expand 'expand 'collapse 'collapse
           'set-value 'setValue 'show-menu 'showContextMenu 'increment 'increment 'decrement 'decrement
           'set-selection 'setTextSelection 'replace-selection 'replaceSelectedText))
 
-(define accesskit-passed-over
-  (hasheq 'focused "the update names the node with the focus"
-          'pressed "how it looks while the pointer is down"
-          'has-popup "AccessKit's adapters pass none on; expanded and collapsed are told"
-          'close "AccessKit has no such action (#158)"
-          'submit "AccessKit has no such action; Return does it"))
+(define accesskit-states (policy-told-states 'accesskit))
+(define accesskit-actions
+  (for/hasheq ([a (in-list (policy-told-actions 'accesskit))])
+    (values a (hash-ref accesskit-action-spelling a))))
+(define accesskit-passed-over (policy-passed-over 'accesskit))

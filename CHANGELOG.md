@@ -5,6 +5,8 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- A list's rows take their pad from the theme's `list-row-pad`, and the list its `list-pad` (#471).
+- A text field, a text view and a grid cell keep one composition on the editing core (#44, #471).
 - The README names the public modules that 0.25 has, including `rally/live` (#542).
 - A canvas with `#:on-pointer` opens its context menu, unless the action answers `#t` for that event (#486).
 - On the headless host, `open-file`, `open-url`, `reveal!` and `trash!` raise when no stand-in is set (#487).

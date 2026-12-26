@@ -175,7 +175,7 @@
 (define (viewport-of el [h (rect-h (element-bounds el))])
   (define n (n-rows el))        ; first: changes that the rows have to tell move the place with them
   (define k (kept-of el))
-  (define view (- h (header-h el)))
+  (define view (- h (rows-top el) (list-pad-of el)))
   (row-viewport el n (height-of el) (max 0 view) (max (row-h el) view) (kept-top k) (kept-shift k)
                 (lambda (top shift) (keep-place! el top shift))
                 (lambda () (invalidate! el (shown-changed el)))

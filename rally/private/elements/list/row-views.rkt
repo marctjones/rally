@@ -132,7 +132,7 @@
   (for ([p (in-list shown)])
     (define i (placed-row-index p)) (define width (width-of i)) (define x (x-of i))
     (unless (content-height? el) (layout-child! (view-of i) (tight width (placed-row-height p))))
-    (place-child! (view-of i) (if rtl? (- w x width) x) (+ (header-h el) (placed-row-y p)))))
+    (place-child! (view-of i) (if rtl? (- w x width) x) (+ (rows-top el) (placed-row-y p)))))
 
 ;; Has the view carry out what it waited for, with rows as high as measure says, and keeps the rows in view then. -> those rows
 (define (settle-content! el h measure)

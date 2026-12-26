@@ -1,11 +1,13 @@
 #lang racket/base
 ;; The native host interface (layer 3; design §5): what one operating system's window system gives
 ;; Rally, as a value. A backend is a struct of procedures: one per OS (host/gtk/ on Linux, host/cocoa/
-;; on macOS, Win32 later), plus the driver (driver.rkt) that does everything else once for all of
+;; on macOS, host/win32/ on Windows), plus the driver (driver.rkt) that does everything else once for all of
 ;; them: the root, the frame it draws on, frame pacing, input routing, the accessibility session. So a
-;; backend never sees an element, and the driver never sees an OS call. No racket/class, no
-;; racket/gui: a process that uses a native backend need not load racket/gui at all (GTK 4 cannot
-;; share a process with racket/gui's GTK 3).
+;; backend never sees an element, and the driver never sees an OS call. It is made with keywords
+;; (`make-backend`). What the host can do that the look and the keys ask is `capabilities`: the system
+;; (`os`, as `macos` `windows` `linux`), the key conventions (`key-os`), and whether it has a native menu bar.
+;; No racket/class, no racket/gui: a process that uses a native backend need not load racket/gui at all
+;; (GTK 4 cannot share a process with racket/gui's GTK 3).
 ;;
 ;; Threads: the OS calls a backend from its own event loop, often in atomic mode. A backend only
 ;; translates and queues; the driver's thread syncs on (backend-event-evt b), then calls
@@ -144,7 +146,8 @@
          "placement.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" "../../base/cursor.rkt" "../../tree/drag.rkt" (only-in "../../mechanisms/menu-bar.rkt" menu-bar*?) (only-in "../../tree/keys.rkt" key/c)
          (only-in "../../mechanisms/input.rkt" device/c pressure/c wheel-phase/c gesture-type/c gesture-phase/c swipe-direction/c) "../../base/event-struct.rkt"
          (only-in "../../runtime/accessibility-bridge.rkt" accessibility-update?)
-         (only-in "../../tree/service.rkt" host-service? find-host-service))
+         (only-in "../../tree/service.rkt" host-service? find-host-service)
+         (only-in "../../base/host-os.rkt" host-os/c host-os->key-os))
 
 (define point/c real?)
 (define extent/c (and/c rational? positive?))
@@ -213,12 +216,15 @@
 (struct popup-surfaces (room open! place! position present! close!))
 (define margins/c (list/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?))
 
+(struct host-capabilities (os key-os native-menu-bar?) #:transparent)
+(define (make-host-capabilities #:os os #:native-menu-bar? [bar? (eq? os 'macos)])
+  (host-capabilities os (host-os->key-os os) bar?))
+
 (struct backend (name frame-kinds start! event-evt pump!
                  open-window window-present! window-size window-scale window-set-title! window-close!
                  window-request-frame! window-set-input-rect! window-set-input-enabled!
                  window-set-menu-bar! window-attach-accessibility!
                  appearance choose-file! ask-choice!
-                 ;; appended (positional): full screen and displays
                  screens window-set-fullscreen!
                  window-set-cursor!
                  window-placement window-to-front!
@@ -226,8 +232,32 @@
                  popups   ; a popup-surfaces, or #f
                  window-set-edited! window-set-file! window-resize!
                  window-set-secure-input!
-                 ;; the last field: what else the host offers is an element of this list, not a field
-                 services))
+                 services
+                 capabilities))
+(define (make-backend #:name name #:frame-kinds frame-kinds #:start! start! #:event-evt event-evt #:pump! pump!
+                      #:open-window open-window #:window-present! window-present! #:window-size window-size
+                      #:window-scale window-scale #:window-set-title! window-set-title! #:window-close! window-close!
+                      #:window-request-frame! window-request-frame! #:window-set-input-rect! window-set-input-rect!
+                      #:window-set-input-enabled! window-set-input-enabled! #:window-set-menu-bar! window-set-menu-bar!
+                      #:window-attach-accessibility! window-attach-accessibility! #:appearance appearance
+                      #:choose-file! choose-file! #:ask-choice! ask-choice! #:screens screens
+                      #:window-set-fullscreen! window-set-fullscreen! #:window-set-cursor! window-set-cursor!
+                      #:window-placement window-placement #:window-to-front! window-to-front!
+                      #:window-begin-drag! window-begin-drag! #:window-answer-drag! window-answer-drag!
+                      #:popups popups #:window-set-edited! window-set-edited! #:window-set-file! window-set-file!
+                      #:window-resize! window-resize! #:window-set-secure-input! window-set-secure-input!
+                      #:services services #:capabilities capabilities)
+  (backend name frame-kinds start! event-evt pump!
+           open-window window-present! window-size window-scale window-set-title! window-close!
+           window-request-frame! window-set-input-rect! window-set-input-enabled!
+           window-set-menu-bar! window-attach-accessibility!
+           appearance choose-file! ask-choice!
+           screens window-set-fullscreen!
+           window-set-cursor!
+           window-placement window-to-front!
+           window-begin-drag! window-answer-drag!
+           popups window-set-edited! window-set-file! window-resize!
+           window-set-secure-input! services capabilities))
 (define (backend-service b pred) (find-host-service (backend-services b) pred))
 
 (provide
@@ -285,6 +315,9 @@
      [position (-> any/c (values point/c point/c))]
      [present! (-> any/c frame? (listof rect?) any)]
      [close! (-> any/c any)])]
+  [struct host-capabilities
+    ([os host-os/c] [key-os (or/c 'macosx 'windows 'unix)] [native-menu-bar? boolean?])]
+  [make-host-capabilities (->* (#:os host-os/c) (#:native-menu-bar? boolean?) host-capabilities?)]
   [struct backend
     ([name symbol?]
      [frame-kinds (listof symbol?)]
@@ -319,4 +352,35 @@
      [window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
      [window-resize! (-> any/c extent/c extent/c any)]
      [window-set-secure-input! (or/c #f (-> any/c boolean? any))]
-     [services (listof host-service?)])]))
+     [services (listof host-service?)]
+     [capabilities host-capabilities?])]
+  [make-backend
+   (->* (#:name symbol? #:frame-kinds (listof symbol?) #:start! (-> any) #:event-evt (-> evt?)
+         #:pump! (-> (listof host-event?)) #:open-window (-> window-options? any/c)
+         #:window-present! (-> any/c frame? (listof rect?) any)
+         #:window-size (-> any/c (values point/c point/c)) #:window-scale (-> any/c scale/c)
+         #:window-set-title! (-> any/c string? any) #:window-close! (-> any/c any)
+         #:window-request-frame! (-> any/c any) #:window-set-input-rect! (-> any/c (or/c #f rect?) any)
+         #:window-set-input-enabled! (-> any/c boolean? any)
+         #:window-set-menu-bar! (-> any/c (or/c #f menu-bar*?) any)
+         #:window-attach-accessibility! (-> any/c (-> any) (or/c #f (-> accessibility-update? any)))
+         #:appearance (-> system-look?)
+         #:choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
+                            (listof (list/c string? (listof string?))) boolean? any/c any)
+         #:ask-choice! (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)
+                           (or/c #f string?) any/c any)
+         #:screens (-> (listof host-screen?))
+         #:window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)
+         #:window-set-cursor! (-> any/c cursor/c any)
+         #:window-placement (-> any/c placement?)
+         #:window-to-front! (-> any/c any)
+         #:window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f picture?) boolean?)
+         #:window-answer-drag! (-> any/c (or/c #f drop-action/c) any)
+         #:popups (or/c #f popup-surfaces?)
+         #:window-set-edited! (or/c #f (-> any/c boolean? any))
+         #:window-set-file! (or/c #f (-> any/c (or/c #f string?) any))
+         #:window-resize! (-> any/c extent/c extent/c any)
+         #:window-set-secure-input! (or/c #f (-> any/c boolean? any))
+         #:services (listof host-service?)
+         #:capabilities host-capabilities?)
+        backend?)]))

@@ -422,7 +422,9 @@ for, such as @racket['scheme], @racket['density] and @racket['springy-scrolling?
 end. Among the metrics are @racket['control-height], a button's or a field's;
 @racket['radius-overlay], the corners of menus, lists in popups and dialogs; @racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; and @racket['list-inset], how far a
 list's or a menu's text is from its sides. @racket['thumb-reach], @racket['stepper-reach] and @racket['divider-reach] are how
-far beside its mark a slider, a stepper and a split pane's divider are still hit, which is more for fingers. A drawn menu bar has @racket['menu-bar-height], @racket['menu-title-height],
+far beside its mark a slider, a stepper and a split pane's divider are still hit, which is more for fingers. A list's rows take
+@racket['list-row-pad] above and below their text, and the list @racket['list-pad] above its first row and below its last.
+A dock strip is a control's height and @racket['dock-strip-pad]. A drawn menu bar has @racket['menu-bar-height], @racket['menu-title-height],
 @racket['menu-title-padding] and @racket['menu-title-radius].}
 @defproc[(set-theme-source! [source (or/c #f (-> theme?))]) void?]{Sets the theme of every window and drawing that is
 given none. @racket[source] is asked each time the theme is read; @racket[#f] takes it away.}

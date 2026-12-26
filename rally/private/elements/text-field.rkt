@@ -41,7 +41,9 @@
 ;; as one edit) or emptied. The painter keeps the caret's rectangle under 'caret-rect in the
 ;; element's data, where the host finds it for the candidate window (root.rkt's root-caret-rect).
 (require racket/contract/base racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/signal.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "paste.rkt" "text-drag.rkt" "../tree/drag.rkt"
-         "../mechanisms/line-editing.rkt" (only-in "../mechanisms/text-editing.rkt" preedit) "line-input.rkt" "../drawing/text-layout.rkt"
+         "../mechanisms/line-editing.rkt"
+         (only-in "../mechanisms/text-editing.rkt" view-compose initial-text-view-state text-view-state-preedit)
+         "line-input.rkt" "../drawing/text-layout.rkt"
          (only-in "../mechanisms/edit-menu.rkt" edit-menu edit-commands) (only-in "../drawing/look.rkt" focus-margin box-pad-x box-top)
          "../paint-kit/base.rkt")
 (provide (rename-out [make-text-field text-field]) text-field-type text-field-style-names text-field?
@@ -285,20 +287,26 @@
         [r (update! el r side) #t]
         [else #f]))
 
-;; The composition in progress, a preedit, or #f.
-(define (composition el) (hash-ref (element-data el) 'composition #f))
+;; The composition in progress, a preedit on the editing core's view, or #f.
+(define (field-view el)
+  (or (hash-ref (element-data el) 'view #f) initial-text-view-state))
+(define (composition el)
+  (define v (hash-ref (element-data el) 'view #f))
+  (and v (text-view-state-preedit v)))
+(define (set-composition! el text start length)
+  (hash-set! (element-data el) 'view (view-compose (field-view el) text start length)))
+(define (clear-composition! el)
+  (hash-remove! (element-data el) 'view))
 
 (define (on-text el e)
   (define t (text-event-text e))
   (case (text-event-type e)
     [(compose)
-     (if (string=? t "")
-         (hash-remove! (element-data el) 'composition)
-         (hash-set! (element-data el) 'composition (preedit t (text-event-start e) (text-event-length e))))
+     (if (string=? t "") (clear-composition! el) (set-composition! el t (text-event-start e) (text-event-length e)))
      (invalidate! el '(paint))
      #t]
     [(commit)
-     (hash-remove! (element-data el) 'composition)
+     (clear-composition! el)
      (if (string=? t "") (invalidate! el '(paint)) (update! el (field-insert (state el) t #:time (event-time e) #:line-breaks (property el 'line-breaks))))
      #t]
     [else #f]))
@@ -330,7 +338,7 @@
     ;; the menu about the field takes the keys for a while: the field is not left
     ;; nor is one whose text is on its way elsewhere, which the text it was dragged from has to wait for
     [(blur) (unless (or (has-state? el 'menu) (dragged-out? el)) (settle! el) (hash-remove! (element-data el) 'scroll))
-            (hash-remove! (element-data el) 'composition)
+            (clear-composition! el)
             (invalidate! el '(paint)) #f]
     [else #f]))
 
@@ -404,7 +412,7 @@
   #:content 'value
   #:intrinsic (lambda (el) (size (+ min-box-width (* 2 box-pad-x)) (hash-ref (element-look el) 'control-height)))
   #:outline (lambda (el w h)
-              (define box-height (look-ref (element-look el) 'control-height 22))
+              (define box-height (look-ref (element-look el) 'control-height))
               (rect 0 (box-top h box-height) w box-height))
   #:overflow (lambda (el) (if (active? el) focus-margin 0))
   #:paint (lambda (el g w h)

@@ -17,14 +17,14 @@
   (list 'by (* way (max usual (- (row-viewport-view v) usual)))))
 (define (bar-of el) (viewport-bar el (lambda () (viewport-of el)) page))
 (define (on-bar? el x y)
-  (and (>= y (header-h el))
+  (and (>= y (rows-top el))
        (if (eq? (property el 'direction) 'rtl) (< x scroll-bar-reach) (>= x (- (rect-w (element-bounds el)) scroll-bar-reach)))
        (seen el)
        #t))
 (define (paint-bar el g w)
   (define at ((scroll-bar-place (bar-of el))))
   (when at
-    (draw-scroll-thumb! g el (if (eq? (property el 'direction) 'rtl) 2 (- w bar-width -2)) (+ (header-h el) (car at) 2) 4 (- (cdr at) 4)
+    (draw-scroll-thumb! g el (if (eq? (property el 'direction) 'rtl) 2 (- w bar-width -2)) (+ (rows-top el) (car at) 2) 4 (- (cdr at) 4)
                         (look-ref (element-look el) 'foreground))))
 ;; The row that is i now, wherever it is by the time that the list moves
 (define (scroll-to-index! el i)

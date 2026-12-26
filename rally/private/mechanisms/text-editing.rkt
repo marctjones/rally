@@ -7,7 +7,7 @@
          (only-in "../tree/clipboard.rkt" set-clipboard! clip as-html as-rtf as-text))
 (provide (struct-out preedit) (struct-out text-view-state) (struct-out view-context) initial-text-view-state no-others
          text-view-state-anchor text-view-state-caret view-selection-from view-selection-to view-move view-map view-ranges view-singles at-each-caret view-settle
-         (struct-out composed) view-composition composed-changes composed-end document->shown shown->document view-composed units-selected
+         (struct-out composed) view-composition view-compose composed-changes composed-end document->shown shown->document view-composed units-selected
          view-replace view-paste view-drop view-page-break view-context-styles document-slice command-refusal styled-text->clip text-commands key->command)
 
 (struct preedit (text start length) #:transparent)
@@ -38,6 +38,10 @@
                                             (lambda (r _i) (sel-range (to (sel-range-anchor r) 'before) (to (sel-range-head r) 'before))))]))
 
 ;; ---- an input method's composition ------------------------------------------------------------------
+
+;; The view's state with the composition so far: text, and the selected part of it. "" ends it.
+(define (view-compose s text start length)
+  (struct-copy text-view-state s [preedit (and (not (string=? text "")) (preedit text start length))]))
 
 ;; It is drawn in place of the main range, and is not in the text: what is laid out is another text, whose positions differ after it. Everything
 ;; about the two goes by this. from, to: the range; text: what stands there; caret: the place in the text laid out of its selected part.

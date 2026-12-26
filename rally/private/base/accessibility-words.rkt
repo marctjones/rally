@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What an accessibility tree may say (layer 0; docs/DESIGN.md §7, rally #462): the roles, the states and the actions there are,
 ;; one list of each. Semantics are held to them (tree/semantics.rkt), the hosts say of each what they make of it
-;; (host/cocoa/ax-words.rkt, host/native/accesskit-words.rkt), and the door sends them. So a word that is added here fails
+;; through base/accessibility-policy.rkt and the two bridges (host/cocoa/ax-words.rkt, host/native/accesskit-words.rkt), and the door sends them. So a word that is added here fails
 ;; rally-tests/rally-accessibility-words-test.rkt until every host maps it or says that it passes it over.
 ;;
 ;;   roles  states  action-names        lists of symbols

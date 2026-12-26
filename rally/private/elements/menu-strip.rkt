@@ -31,7 +31,7 @@
          "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../mechanisms/accessibility.rkt" "../mechanisms/menu-bar.rkt" (only-in "../base/words.rkt" word)
          (only-in "../drawing/look.rkt" text-size draw-label! draw-label-mark!) "../paint-kit/base.rkt"
          "../mechanisms/menu-item.rkt" "../runtime/menu-service.rkt"
-         "popup.rkt")
+         "popup.rkt" (only-in "../tree/keys.rkt" current-key-os))
 (define os/c (or/c 'macosx 'windows 'unix))
 (provide menu-strip-type menu-strip-style-names menu-bar-frame-type
          (contract-out
@@ -46,7 +46,7 @@
           [menu-strip-open-menu (-> menu-strip? (or/c #f element?))]
           [menu-strip-title-rect (-> menu-strip? exact-nonnegative-integer? rect?)]))
 
-(define (this-os) (let ([o (system-type 'os)]) (if (memq o '(macosx windows)) o 'unix)))
+(define (this-os) (current-key-os))
 
 ;; ---- the data ---------------------------------------------------------------------------------------
 
@@ -85,10 +85,10 @@
 
 (define (font-of el) (look-ref (element-look el) 'font))
 (define (bar-height el)
-  (if (null? (menus el)) 0 (look-ref (element-look el) 'control-height 30)))
+  (if (null? (menus el)) 0 (look-ref (element-look el) 'control-height)))
 (define (title-look el) (element-look el 'title))
-(define (title-pad el) (look-ref (title-look el) 'padding-x 10))
-(define (title-height el) (min (bar-height el) (look-ref (title-look el) 'control-height 24)))
+(define (title-pad el) (look-ref (title-look el) 'padding-x))
+(define (title-height el) (min (bar-height el) (look-ref (title-look el) 'control-height)))
 (define (title-margin el) (floor (/ (- (bar-height el) (title-height el)) 2)))
 
 ;; Each title's (x . width), left to right; right to left, mirrored at draw and hit time.

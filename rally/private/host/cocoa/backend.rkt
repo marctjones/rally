@@ -870,24 +870,28 @@
              (and on? (tell NSArray arrayWithObject: NSAllRomanInputSourcesLocaleIdentifier))))))
 
 (define cocoa-backend
-  (backend 'cocoa presentable-kinds (lambda () (start!) (observe-appearance!)) event-evt pump!
-           open-window present! size-of scale-of
-           (lambda (w s) (with-autorelease (tellv (window-ns-window w) setTitle: #:type _NSString s)))
-           window-close! request-frame!
-           (lambda (w r) (set-window-caret! w r))
-           set-input-enabled!
-           set-menu-bar-for! attach-accessibility!
-           appearance choose-file! ask-choice!
-           screens set-fullscreen! set-cursor!
-           window-place to-front! begin-drag! set-window-answer!
-           (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (popup-x p) (popup-y p)))
-                           popup-present! popup-close!)
-           ;; the dot in the close box, and the file's icon beside the title
-           (lambda (w on?) (with-autorelease (tellv (window-ns-window w) setDocumentEdited: #:type _BOOL on?)))
-           (lambda (w path)
-             (with-autorelease
-               (tellv (window-ns-window w) setRepresentedURL: (and path (tell NSURL fileURLWithPath: #:type _NSString path)))))
-           resize! set-secure-input!
-           (list cocoa-clipboard cocoa-global-keys cocoa-notifications cocoa-tray cocoa-app-progress
-                 (make-cocoa-backdrops place-of-backdrop)
-                 (cocoa-print-service queue-event! (lambda (w) (and (not (window-closed? w)) (window-ns-window w)))))))
+  (make-backend
+   #:name 'cocoa #:frame-kinds presentable-kinds #:start! (lambda () (start!) (observe-appearance!))
+   #:event-evt event-evt #:pump! pump!
+   #:open-window open-window #:window-present! present! #:window-size size-of #:window-scale scale-of
+   #:window-set-title! (lambda (w s) (with-autorelease (tellv (window-ns-window w) setTitle: #:type _NSString s)))
+   #:window-close! window-close! #:window-request-frame! request-frame!
+   #:window-set-input-rect! (lambda (w r) (set-window-caret! w r))
+   #:window-set-input-enabled! set-input-enabled!
+   #:window-set-menu-bar! set-menu-bar-for! #:window-attach-accessibility! attach-accessibility!
+   #:appearance appearance #:choose-file! choose-file! #:ask-choice! ask-choice!
+   #:screens screens #:window-set-fullscreen! set-fullscreen! #:window-set-cursor! set-cursor!
+   #:window-placement window-place #:window-to-front! to-front! #:window-begin-drag! begin-drag!
+   #:window-answer-drag! set-window-answer!
+   #:popups (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (popup-x p) (popup-y p)))
+                            popup-present! popup-close!)
+   ;; the dot in the close box, and the file's icon beside the title
+   #:window-set-edited! (lambda (w on?) (with-autorelease (tellv (window-ns-window w) setDocumentEdited: #:type _BOOL on?)))
+   #:window-set-file! (lambda (w path)
+                        (with-autorelease
+                          (tellv (window-ns-window w) setRepresentedURL: (and path (tell NSURL fileURLWithPath: #:type _NSString path)))))
+   #:window-resize! resize! #:window-set-secure-input! set-secure-input!
+   #:services (list cocoa-clipboard cocoa-global-keys cocoa-notifications cocoa-tray cocoa-app-progress
+                    (make-cocoa-backdrops place-of-backdrop)
+                    (cocoa-print-service queue-event! (lambda (w) (and (not (window-closed? w)) (window-ns-window w)))))
+   #:capabilities (make-host-capabilities #:os 'macos)))

@@ -1101,37 +1101,40 @@
 ;; ---- the backend ------------------------------------------------------------------------------------
 
 (define gtk-backend
-  (backend 'gtk '() start!
-           (lambda () (apply choice-evt the-glib-evt (event-queue-evt queue) (semaphore-peek-evt answers-sema)
-                               (map cadr bridges)))
-           (lambda ()
+  (make-backend
+   #:name 'gtk #:frame-kinds '() #:start! start!
+   #:event-evt (lambda () (apply choice-evt the-glib-evt (event-queue-evt queue) (semaphore-peek-evt answers-sema)
+                                  (map cadr bridges)))
+   #:pump! (lambda ()
              (define closed retired)
              (run-ready!)
              (set! retired (remq* closed retired))
              (deliver-answers!)
              (for ([b (in-list bridges)]) ((caddr b)))
              (without-crossings (event-take! queue)))
-           open-window present! window-size scale-of
-           (lambda (gw s) (call-as-atomic (lambda () (gtk_window_set_title (gwin-window gw) s))))
-           close! request-frame! set-input-rect! set-input-enabled!
-           (lambda (gw menus) (void))
-           attach-accessibility
-           (lambda () look)
-           choose-file!
-           ask-choice!
-           screens set-fullscreen!
-           ;; cursor.rkt's names are CSS's, which are GTK's
-           (lambda (gw shape)
-             (unless (gwin-closed? gw)
-               (call-as-atomic (lambda ()
-                                 (for ([area (in-list (cons (gwin-area gw) (map gpop-area (gwin-popups gw))))])
-                                   (gtk_widget_set_cursor_from_name area (symbol->string shape)))))))
-           window-place to-front! begin-drag! answer-drag!
-           (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (car (gpop-at p)) (cdr (gpop-at p))))
-                           popup-present! popup-close!)
-           #f #f resize! set-secure-input!
-           (list system-clipboard
-                 (gtk-global-keys post!) (gtk-notifications post!) gtk-app-progress
-                 ;; GNOME's panel is dark whatever the scheme
-                 (gtk-tray post! (lambda () (or (eq? (system-look-scheme look) 'dark) (regexp-match? #rx"GNOME" (or (getenv "XDG_CURRENT_DESKTOP") "")))))
-                 (gtk-print-service post! (lambda (gw) (and (not (gwin-closed? gw)) (gwin-window gw)))))))
+   #:open-window open-window #:window-present! present! #:window-size window-size #:window-scale scale-of
+   #:window-set-title! (lambda (gw s) (call-as-atomic (lambda () (gtk_window_set_title (gwin-window gw) s))))
+   #:window-close! close! #:window-request-frame! request-frame!
+   #:window-set-input-rect! set-input-rect! #:window-set-input-enabled! set-input-enabled!
+   #:window-set-menu-bar! (lambda (gw menus) (void))
+   #:window-attach-accessibility! attach-accessibility
+   #:appearance (lambda () look)
+   #:choose-file! choose-file! #:ask-choice! ask-choice!
+   #:screens screens #:window-set-fullscreen! set-fullscreen!
+   ;; cursor.rkt's names are CSS's, which are GTK's
+   #:window-set-cursor! (lambda (gw shape)
+                          (unless (gwin-closed? gw)
+                            (call-as-atomic (lambda ()
+                                              (for ([area (in-list (cons (gwin-area gw) (map gpop-area (gwin-popups gw))))])
+                                                (gtk_widget_set_cursor_from_name area (symbol->string shape)))))))
+   #:window-placement window-place #:window-to-front! to-front! #:window-begin-drag! begin-drag!
+   #:window-answer-drag! answer-drag!
+   #:popups (popup-surfaces popup-room popup-open! popup-place! (lambda (p) (values (car (gpop-at p)) (cdr (gpop-at p))))
+                            popup-present! popup-close!)
+   #:window-set-edited! #f #:window-set-file! #f #:window-resize! resize! #:window-set-secure-input! set-secure-input!
+   #:services (list system-clipboard
+                    (gtk-global-keys post!) (gtk-notifications post!) gtk-app-progress
+                    ;; GNOME's panel is dark whatever the scheme
+                    (gtk-tray post! (lambda () (or (eq? (system-look-scheme look) 'dark) (regexp-match? #rx"GNOME" (or (getenv "XDG_CURRENT_DESKTOP") "")))))
+                    (gtk-print-service post! (lambda (gw) (and (not (gwin-closed? gw)) (gwin-window gw)))))
+   #:capabilities (make-host-capabilities #:os 'linux #:native-menu-bar? #f)))

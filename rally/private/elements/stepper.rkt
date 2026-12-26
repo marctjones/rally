@@ -49,7 +49,7 @@
                        (properties [padding-x 'stepper-reach measure paint]
                                    [on-step #f #:contract (or/c #f (takes/c (-> (or/c 1 -1) any)))]
                                    [up? #t paint #:contract boolean?] [down? #t paint #:contract boolean?]))
-  #:intrinsic (lambda (el) (size (width el) (look-ref (element-look el) 'control-height 24)))
+  #:intrinsic (lambda (el) (size (width el) (look-ref (element-look el) 'control-height)))
   #:paint paint
   #:on-event on-event
   #:cursor (lambda (el x y) 'default)

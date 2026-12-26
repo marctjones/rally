@@ -119,9 +119,11 @@
          (only-in "../tree/backdrop.rkt" backdrop-service? backdrop-service-names backdrop-service-show!)
          (only-in "../drawing/theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../drawing/system-look.rkt" system-look?) (only-in "../runtime/root.rkt" root? root-set-backdrops! root-set-menus! root-focus! element-root-of root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "../host/native/driver.rkt" "../host/native/test-answers.rkt"
          (only-in "../host/native/backend.rkt" backend-window-set-menu-bar! backend-screens
-                  backend-window-set-fullscreen! host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
+                  backend-window-set-fullscreen! backend-capabilities host-capabilities-os host-capabilities-key-os
+                  host-capabilities-native-menu-bar? host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale host-screen-work) (only-in "../drawing/picture.rkt" picture?)
-         "../host/native/placement.rkt" "../base/renamed.rkt" (only-in "../tree/keys.rkt" key/c)
+         "../host/native/placement.rkt" "../base/renamed.rkt" (only-in "../tree/keys.rkt" key/c current-key-os)
+         (only-in "../base/host-os.rkt" current-host-os)
          (only-in "../controls/menu.rkt" menus)
          (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-content
                   menu-bar-frame-strip)
@@ -290,6 +292,9 @@
               (set! the-control control)
               b)]))
   (when (eq? loop 'own) (native-host-own-loop! made))
+  (define caps (backend-capabilities made))
+  (current-host-os (host-capabilities-os caps))
+  (current-key-os (host-capabilities-key-os caps))
   (set! the-backend made)
   made)
 
@@ -345,7 +350,7 @@
 (define stop-following void)
 
 ;; Whether Rally draws the menu bar: on every host that has no native one it keeps
-(define (draws-menu-bar?) (not (eq? host 'cocoa)))
+(define (draws-menu-bar?) (not (host-capabilities-native-menu-bar? (backend-capabilities (backend)))))
 
 ;; window -> its menu-bar frame, on the hosts that draw the bar
 (define frames (make-weak-hasheq))
