@@ -45,7 +45,7 @@ unsafe fn many_mut<'a, T>(p: *mut T, n: usize) -> &'a mut [T] { if n == 0 || p.i
 /// The number of this interface. It goes up when a function here takes or answers something else, so that a caller made for
 /// another one can tell.
 #[no_mangle]
-pub extern "C" fn rs_interface() -> c_int { 4 }
+pub extern "C" fn rs_interface() -> c_int { 5 }
 /// Why this thread's last call that could not do its work could not: the bytes are kept until the next such call. -> their count
 #[no_mangle]
 pub unsafe extern "C" fn rs_error(out: *mut *const u8) -> usize { ERROR.with(|e| { let e = e.borrow(); *out = e.as_ptr(); e.len() }) }
