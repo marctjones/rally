@@ -7,7 +7,7 @@
                      rally rally/dev rally/editor rally/text rally/draw rally/pictures rally/element rally/test rally/description rally/door rally/door-client rally/door-mcp
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
-                     (only-in rally/private/drawing/fonts ensure-inter! register-font-file! inter-files)
+                     (only-in rally/private/drawing/fonts ensure-inter! inter-files)
                      (only-in rally/private/drawing/look label-layout label-layouts-made box-pad-x text-pad-y)
                      (only-in rally/private/mechanisms/line-editing make-field-state field-text field-caret field-anchor field-range field-selected-text field-insert field-drop field-delete field-move field-place field-select-all field-undo field-redo field-edits field-command field-key field-composed)
                      (only-in rally/private/mechanisms/text-flow make-text-flow text-flow? text-flow-text make-flow-cache flow-cache? flow-row-at flow-top-row flow-row-after flow-row-before flow-row? flow-row-start flow-row-end flow-row-left flow-row-width flow-row-height flow-row-space-before flow-row-space-after flow-row-line-height flow-row-baseline flow-row-first? flow-row-last? flow-row-rtl? flow-row-look row-look row-look? row-look-style row-look-gutter flow-row-shown flow-shown flow-shown? flow-shown-content flow-shown-from flow-shown-to flow-shown-bounds flow-caret-x flow-hit flow-spans flow-move flow-step flow-hidden-range flow-style-font flow-style-ink flow-color draw-flow-row! draw-flow-text!)
@@ -3653,6 +3653,7 @@ does that with @racket[collect-garbage] when it has the time.
 
 @subsection[#:tag "font-values"]{Fonts as values}
 @declare-exporting[rally/draw]
+@margin-note{May still change before the first stable release: @racket[font-names], @racket[register-font-file!].}
 
 @defproc[(font [#:family family (or/c string? symbol? (listof (or/c string? symbol?))) 'system] [#:size size (>/c 0) 14]
                [#:weight weight (or/c (integer-in 100 1000) symbol?) 'normal] [#:slant slant (or/c 'normal 'slant 'italic) 'normal]
@@ -6010,8 +6011,6 @@ Rally's themes use Inter where they can. Its files come with Rally, and are regi
 nothing is installed.
 @defproc[(ensure-inter!) (or/c #f string?)]{Registers Inter the first time. The result is the name to make a font with, or
 @racket[#f] when the system does not take the files and has no Inter of its own.}
-@defproc[(register-font-file! [path path-string?] [family string?]) boolean?]{Makes the font in a file usable in this program by the name
-@racket[family], and says whether it could. Do it before any text is laid out in them.}
 @defthing[inter-files (listof path?)]{The files.}
 
 @subsection{The shared look}
