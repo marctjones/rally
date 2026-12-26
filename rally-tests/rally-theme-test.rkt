@@ -173,7 +173,8 @@
   (define h0 (rect-h (element-bounds ok)))
   (root-set-theme! r (fluent-theme #:density 'touch))
   (headless-frame! hl)
-  (check-equal? (- (rect-h (element-bounds ok)) h0) 16 "touch controls are 40 px, compact 24"))
+  (check-equal? (- (rect-h (element-bounds ok)) h0) (- 40 (theme-metric light-theme 'control-height))
+                "touch controls are 40 px, compact this system's"))
 
 (test-case "a subtree carries its own theme: a dark sidebar in a light window"
   (define a (button "A")) (define b (button "B"))
@@ -185,7 +186,8 @@
 ;; ---- axes: density, the system, type, motion ------------------------------------------------------------
 
 (test-case "density sets control heights"
-  (for ([d '(compact normal touch)] [h '(24 32 40)])
+  (define compact (theme-metric (fluent-theme #:density 'compact) 'control-height))
+  (for ([d '(compact normal touch)] [h (list compact 32 40)])
     (define t (fluent-theme #:density d))
     (check-equal? (theme-metric t 'control-height) h)
     (define b (button "OK"))

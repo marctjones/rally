@@ -8,8 +8,9 @@
 (define-element-style fading-style
   [#:class fading transition (transition 'motion-normal #:of '(background border foreground) #:easing 'linear)])
 (define (with-fading t) (theme-refine t 'button fading-style))
-(define usual (with-fading light-theme))
-(define calm (with-fading (fluent-theme #:scheme 'light #:reduced-motion? #t)))
+(define (scheme-now)
+  (define s (theme-axis (current-theme) 'scheme))
+  (if (memq s '(light dark high-contrast high-contrast-light)) s 'light))
 
 (struct state (on? open? done))
 
@@ -36,6 +37,9 @@
 
 (define (motion-view)
   (define s (state (signal #f) (signal #f) (signal 40)))
+  (define scheme (scheme-now))
+  (define usual (with-fading (fluent-theme #:scheme scheme)))
+  (define calm (with-fading (fluent-theme #:scheme scheme #:reduced-motion? #t)))
   (scroll-area #:grow 1
     (row #:gap 12 #:align 'stretch (panel 'usual "As designed" usual s) (panel 'calm "Reduced motion" calm s))))
 

@@ -58,7 +58,7 @@
                        [else
                         (define key (source-row-key r))
                         (define (idx) (rows-index (list-view-rows el) key))
-                        (define a (hasheq 'select (lambda (arg) (let ([j (idx)]) (when j (select-index! el j))))
+                        (define a (hasheq 'select (lambda (arg) (let ([j (idx)]) (when j (select-index! el j #:choose (if (many? el) 'toggle 'only)))))
                                           'press (lambda (arg) (activate! el (idx)))))
                         (case (source-row-kind r)
                           [(collapsed) (hash-set a 'expand (lambda (arg) (list-view-expand! el key #t)))]

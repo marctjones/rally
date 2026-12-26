@@ -175,7 +175,6 @@
                   (click! hl (car (dock-more-buttons d))) (headless-frame! hl)
                   (headless-key! hl 'home) (headless-key! hl 'enter) (headless-frame! hl)
                   (expect "said" (said el 'status) "Showed Letter"))))
-        #:gaps (list (gap 160 "Dragging a tab to a side that has no panel yet")
-                     (gap 158 "A tab cannot be closed by a screen reader"))))
+        #:gaps (list (gap 160 "Dragging a tab to a side that has no panel yet"))))
 
 (define panel-pages (list layout docking))

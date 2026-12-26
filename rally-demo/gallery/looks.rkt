@@ -12,8 +12,10 @@
 
 ;; made once each: a theme is a value
 (define made (make-hash))
-(define (theme-of scheme density accent)
-  (hash-ref! made (list scheme density accent) (lambda () (fluent-theme #:scheme scheme #:density density #:accent accent))))
+(define (theme-of scheme density accent #:os [os #f])
+  (hash-ref! made (list scheme density accent os)
+             (lambda () (if os (fluent-theme #:scheme scheme #:density density #:accent accent #:os os)
+                            (fluent-theme #:scheme scheme #:density density #:accent accent)))))
 
 ;; One of each control in a theme of its own, whatever the window's.
 (define (sample scheme title theme)
@@ -22,11 +24,13 @@
           (text title #:style-class 'subtitle)
           (text "Quieter text" #:style-class 'secondary)
           (row #:gap 4 (button "Button") (button "Main" #:style-class 'accent))
-          (row #:gap 4 (button "Disabled" #:enabled? #f) (icon-button 'save #:name "Save"))
+          (row #:gap 4 (button "Disabled" #:enabled? #f) (button "Disabled main" #:style-class 'accent #:enabled? #f)
+               (icon-button 'save #:name "Save"))
           (checkbox "Checked" #:checked? #t)
           (choice '("Choice" "Another") #:name (string-append "Choice, " title))
           (text-field "Some text" #:name (string-append "Field, " title))
-          (list-view #:grow 1 #:name (string-append "List, " title) #:source (list-source '("One" "Two, chosen" "Three")) #:selected "Two, chosen")))
+          (list-view #:grow 1 #:name (string-append "List, " title) #:columns '(("Name" #f))
+                     #:source (list-source '("One" "Two, chosen" "Three")) #:selected "Two, chosen")))
 
 (define (themes-view)
   (define density (signal 0)) (define accent (signal 0))
@@ -37,13 +41,15 @@
                (text "Room") (choice '("Compact" "Normal" "Touch") #:key 'density #:name "Room" #:selection density #:on-change (lambda (i) (signal-set! density i)))
                (text "Accent") (choice (map cdr accents) #:key 'accent #:name "Accent" #:selection accent #:on-change (lambda (i) (signal-set! accent i))))
           (apply row #:gap 0 #:grow 1
-                 (for/list ([s (in-list schemes)]) (sample (car s) (cdr s) (theme (car s)))))))
+                 (for/list ([s (in-list schemes)]) (sample (car s) (cdr s) (theme (car s)))))
+          (sample 'macos "macOS" (signal-map (lambda (d a) (theme-of 'light (list-ref densities d) (car (list-ref accents a)) #:os 'macos))
+                                             density accent #:equal? eq?))))
 
 ;; text on ground, by WCAG's measure
 (define (contrast t) (contrast-ratio (theme-color t 'text) (theme-color t 'window)))
 
 (define themes
-  (page 'themes "Themes" #:icon 'eye #:about "Each panel has a theme of its own. The window's theme is chosen above."
+  (page 'themes "Themes" #:icon 'eye #:about "Each panel has a theme of its own. The window's theme is chosen above. The macOS panel is compact at 28, with the accent as its focus ring."
         #:view themes-view
         #:exercise (exercise "Change the room given to controls, in three panels"
                              (lambda (el r)

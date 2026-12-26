@@ -24,7 +24,8 @@
 (define accesskit-action-spelling
   (hasheq 'press 'click 'toggle 'click 'select 'click 'focus 'focus 'expand 'expand 'collapse 'collapse
           'set-value 'setValue 'show-menu 'showContextMenu 'increment 'increment 'decrement 'decrement
-          'set-selection 'setTextSelection 'replace-selection 'replaceSelectedText))
+          'set-selection 'setTextSelection 'replace-selection 'replaceSelectedText
+          'close 'customAction))
 
 (define accesskit-states (policy-told-states 'accesskit))
 (define accesskit-actions

@@ -419,7 +419,7 @@ With no theme given it is the one from @racket[set-theme-source!], or else @rack
               @defthing[default-text-styles hash?])]{What
 @racket[make-theme] starts from. The axes are what a theme was made
 for, such as @racket['scheme], @racket['density] and @racket['springy-scrolling?], whether what fingers scroll gives way past its
-end. Among the metrics are @racket['control-height], a button's or a field's;
+end. Among the metrics are @racket['control-height], a button's or a field's (compact is 24, or 28 on macOS);
 @racket['radius-overlay], the corners of menus, lists in popups and dialogs; @racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; and @racket['list-inset], how far a
 list's or a menu's text is from its sides. @racket['thumb-reach], @racket['stepper-reach] and @racket['divider-reach] are how
 far beside its mark a slider, a stepper and a split pane's divider are still hit, which is more for fingers. A list's rows take

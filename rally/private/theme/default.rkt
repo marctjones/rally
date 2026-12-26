@@ -6,7 +6,7 @@
 ;;   (fluent-theme #:scheme 'light #:accent #f #:density 'compact #:os <this system>
 ;;                 #:reduced-motion? #f #:reduced-transparency? #f #:font-face #f #:text-scale 1)
 ;;       scheme: light, dark, high-contrast or high-contrast-light; accent: the system's accent colour, or #f for the
-;;       default; density: compact (24 px controls), normal (32) or touch (40); font-face: #f for
+;;       default; density: compact (24 px controls, 28 on macOS), normal (32) or touch (40); font-face: #f for
 ;;       Inter (bundled, fonts.rkt) or the system font where Inter cannot be registered;
 ;;       text-scale: all text, and the controls that hold it, so many times as large
 ;;   (system-theme look #:density 'compact)           that theme as the desktop asks for it (system-look.rkt)
@@ -70,10 +70,11 @@
                   [#:class subtle #:states (hover) background 'subtle-hover border #f]
                   [#:class subtle #:states (pressed) background 'subtle-pressed border #f foreground 'accent]
                   [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled]
-                  [#:class subtle #:states (disabled) background #f border #f])
+                  [#:class subtle #:states (disabled) background #f border #f]
+                  [#:class accent #:states (disabled) background 'accent-disabled border 'accent-disabled foreground 'on-accent-disabled])
    'checkbox
    (element-style #:for checkbox
-                  [foreground 'text]
+                  [foreground 'text radius 'radius-sm padding-x 4]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part box background 'control border 'stroke-strong foreground 'on-accent
                    radius 'radius-sm control-height 'mark-size]
@@ -86,7 +87,7 @@
                   [#:part box #:states (checked disabled) background 'text-disabled border 'text-disabled])
    'switch
    (element-style #:for switch
-                  [foreground 'text]
+                  [foreground 'text radius 'radius-sm padding-x 4]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part box background 'control border 'stroke-strong foreground 'stroke-strong control-height 'mark-size transition (transition 'motion-fast)]
                   [#:part box #:states (hover) background 'control-hover]
@@ -98,7 +99,7 @@
                   [#:part box #:states (checked disabled) background 'text-disabled border 'text-disabled foreground 'on-accent])
    'radio-button
    (element-style #:for radio-button
-                  [foreground 'text]
+                  [foreground 'text radius 'radius-sm padding-x 4]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part box background 'control border 'stroke-strong foreground 'on-accent control-height 'mark-size]
                   [#:part box #:states (hover) background 'control-hover]
@@ -222,7 +223,7 @@
    (element-style [border 'accent])
    'list-view
    (element-style #:for list-view
-                  [background #f border #f foreground 'text radius 'radius-sm padding-x 'list-inset
+                  [background 'surface border 'stroke foreground 'text radius 'radius-sm padding-x 'list-inset
                    transition (transition 'motion-fast #:of '(scroll))]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part hover background 'subtle-hover foreground 'text]
@@ -311,8 +312,10 @@
     (accent          accent-fill-color-default)
     (accent-hover    accent-fill-color-secondary)
     (accent-pressed  accent-fill-color-tertiary)
+    (accent-disabled accent-fill-color-disabled)
     (accent-text     accent-text-fill-color-primary)
     (on-accent       text-on-accent-fill-color-primary)
+    (on-accent-disabled text-on-accent-fill-color-disabled)
     (focus-outer     focus-stroke-color-outer)
     (focus-inner     focus-stroke-color-inner)
     (success         system-fill-color-success)
@@ -376,10 +379,12 @@
              'selection-ground (shade-until (hash-ref h 'selection) (if (eq? scheme 'light) 0.02 -0.02)
                                             (lambda (c) (readable? (hash-ref h 'text-2) c)))))
 
-;; colours with the focus ring of Windows, near black with white inside it, and the other way round in a dark scheme. That of
-;; the other systems is the accent's, as make-theme has it, and so is high contrast's.
+;; colours with the focus ring of Windows, near black with white inside it, and the other way round in a dark scheme.
+;; macOS's is the accent, as AppKit's keyboard focus is. Elsewhere, and in high contrast, the ring is the accent's too.
 (define (with-focus-ring h os)
-  (if (eq? os 'windows) (hash-set* h 'focus-ring (hash-ref h 'focus-outer) 'focus-ring-inner (hash-ref h 'focus-inner)) h))
+  (cond [(eq? os 'windows) (hash-set* h 'focus-ring (hash-ref h 'focus-outer) 'focus-ring-inner (hash-ref h 'focus-inner))]
+        [(eq? os 'macos) (hash-set h 'focus-ring (hash-ref h 'accent))]
+        [else h]))
 
 ;; c, made lighter or darker by dl at a time until ok? is true of it; c as it is when it never is.
 (define (shade-until c dl ok?)
@@ -417,6 +422,8 @@
             (cond
               ;; the ground of a disabled control, on which its text is the gray one
               [(has? #rx"^control-(alt-)?fill-color-disabled") 'button-face]
+              [(has? #rx"accent-fill-color-disabled") 'button-face]
+              [(has? #rx"text-on-accent-fill-color-disabled") 'gray-text]
               [(has? #rx"disabled") 'gray-text]
               [(has? #rx"^text-on-accent|on-accent-fill") 'highlight-text]
               [(has? #rx"^accent-text") 'hotlight]
@@ -505,7 +512,9 @@
     (raise-argument-error 'fluent-theme "(or/c 'compact 'normal 'touch)" density))
   (unless (memq desktop '(gnome kde)) (raise-argument-error 'fluent-theme "(or/c 'gnome 'kde)" desktop))
   (define ramp (type-ramp (or face (ensure-inter!)) text-scale))
-  (define density-set (hash-update (hash-ref density-metrics density) 'control-height (lambda (h) (round (* h text-scale)))))
+  ;; Apple's default control is 28 points; compact elsewhere is 24, which is still in Apple's range (#437)
+  (define compact-height (if (and (eq? os 'macos) (eq? density 'compact)) 28 (hash-ref (hash-ref density-metrics density) 'control-height)))
+  (define density-set (hash-set (hash-ref density-metrics density) 'control-height (round (* compact-height text-scale))))
   (make-theme
    #:font (hash-ref ramp 'body)
    #:bold-font (hash-ref ramp 'body-strong)

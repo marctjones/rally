@@ -287,7 +287,7 @@
                   (define g (the-grid el))
                   (grid-view-scroll-to! g (sub1 grid-rows) 0) (headless-frame! hl)
                   (expect "at the end" (> (grid-view-top g) (- grid-rows 60)) #t))))
-        #:gaps (list (gap 108 "VoiceOver's own table commands"))))
+        #:gaps '()))
 
 ;; ---- a table whose columns move and whose rows are added --------------------------------------------------
 

@@ -187,7 +187,6 @@
                   (expect "chosen" (said el 'actions) "Can be asked to: focus, press")
                   (click! hl (part el 'press))
                   (expect "pressed" (said el 'saved) "Saved 1 times"))))
-        #:gaps (list (gap 108 "VoiceOver's own table commands")
-                     (gap 158 "A tab cannot be closed by a screen reader"))))
+        #:gaps '()))
 
 (define text-pages (list text-pg accessible))

@@ -163,6 +163,8 @@
                           (cons 'sortDirection (cond [(memq 'sorted-ascending states) "ascending"]
                                                      [(memq 'sorted-descending states) "descending"]
                                                      [else #f]))
+                          (cons 'customActions (and (memq 'close (accessibility-node-actions n))
+                                                    (list (hasheq 'id 0 'description "Close"))))
                           (cons 'textSelection
                                 (and (pair? pieces)
                                      (let ([c (accessibility-node-content n)])
@@ -245,14 +247,17 @@
   (define first? #t)
   (define texts (make-texts))
   (define last-update #f)
+  (define told (make-hasheqv))     ; id -> the node as last sent, so that an action finds what it can do
   (define text-nodes (make-hasheqv))   ; id -> the node, as it came last, of each that has a text
   (define slot 0)                  ; the announcer node that speaks next
   (define (adapter u)
     (when (ak-ptr a) (adapter* u)))
   (define (adapter* u)
     (set! last-update u)
-    (for ([id (in-list (accessibility-update-removed u))]) (forget-text! texts id) (hash-remove! text-nodes id))
-    (for ([n (in-list (accessibility-update-nodes u))] #:when (accessibility-node-content n)) (hash-set! text-nodes (accessibility-node-id n) n))
+    (for ([id (in-list (accessibility-update-removed u))]) (forget-text! texts id) (hash-remove! text-nodes id) (hash-remove! told id))
+    (for ([n (in-list (accessibility-update-nodes u))])
+      (hash-set! told (accessibility-node-id n) n)
+      (when (accessibility-node-content n) (hash-set! text-nodes (accessibility-node-id n) n)))
     (define js (update->json u first? #:window-name (window-name) #:announcer slot #:texts texts #:whole? (not (zero? (ak-active p)))))
     (when (pair? (accessibility-update-announcements u)) (set! slot (- 1 slot)))
     (set! first? #f)
@@ -273,12 +278,24 @@
         (ak-free-string s)
         (define action (string->symbol (hash-ref js 'action)))
         (when (eq? action 'activated) (asked!))
+        (define target (hash-ref js 'targetNode))
+        (define n (or (hash-ref told target #f) (and last-update ((accessibility-update-live last-update) target))))
+        (define acts (if n (accessibility-node-actions n) '()))
         (define rally (case action
-                        [(click) 'press] [(focus) 'focus] [(expand) 'expand] [(collapse) 'collapse]
+                        [(click)
+                         (cond [(and n (memq (accessibility-node-role n) '(list-item tree-item row cell list-box-option menu-item))
+                                     (memq 'select acts))
+                                'select]
+                               [(memq 'press acts) 'press]
+                               [(memq 'toggle acts) 'toggle]
+                               [(memq 'select acts) 'select]
+                               [else 'press])]
+                        [(customAction) (and (memq 'close acts) 'close)]
+                        [(focus) 'focus] [(expand) 'expand] [(collapse) 'collapse]
                         [(setValue) 'set-value] [(showContextMenu) 'show-menu]
                         [(increment) 'increment] [(decrement) 'decrement]
                         [(setTextSelection) 'set-selection] [(replaceSelectedText) 'replace-selection] [else #f]))
-        (when rally (post-action! (hash-ref js 'targetNode) rally (action-argument js texts)))
+        (when rally (post-action! target rally (action-argument js texts)))
         (loop))))
   (values adapter evt pump! a))
 

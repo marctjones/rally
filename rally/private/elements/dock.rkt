@@ -38,7 +38,8 @@
          "../mechanisms/dock-geometry.rkt" (only-in "../drawing/look.rkt" text-size) "../paint-kit/base.rkt"
          (only-in "../drawing/theme.rkt" theme-metric)
          (only-in "split-pane.rkt" draw-split-pane!)
-         (only-in "../mechanisms/menu-item.rkt" menu-item) "menu-button.rkt" (only-in "button.rkt" button) (only-in "image.rkt" image) (only-in "../base/words.rkt" word))
+         (only-in "../mechanisms/menu-item.rkt" menu-item) "menu-button.rkt" (only-in "button.rkt" button) (only-in "image.rkt" image) (only-in "../base/words.rkt" word)
+         (only-in "../mechanisms/accessibility.rkt" vnode))
 (provide dock dock-type dock-tab dock-tab-type dock-tab-style-names
          (contract-out
           [dock? (-> any/c boolean?)]
@@ -245,7 +246,12 @@
                            #:actions (if (property t 'closable?) (hash-set own 'close (lambda (arg) (close! t))) own)
                            #:extras (let ([tabs (strip-tabs t)])
                                       `(,@(if (property t 'edited?) (list (cons 'description (word 'unsaved))) '())
-                                        (position . ,(add1 (index-of tabs t eq?))) (set-size . ,(length tabs)))))))
+                                        (position . ,(add1 (index-of tabs t eq?))) (set-size . ,(length tabs))))))
+  #:rows (lambda (t)
+           (if (property t 'closable?)
+               (list (vnode '(close) 'button (word 'close-tab) #:bounds (close-rect t)
+                            #:actions (hasheq 'press (lambda (arg) (close! t)))))
+               '())))
 
 ;; A tab group's strip: its tabs at their natural widths, narrower when they do not all fit, and
 ;; scrolled by the wheel, or to show the selected tab, when even the narrowest do not. Then it is crowded: its tabs leave

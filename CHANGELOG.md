@@ -5,6 +5,12 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- On macOS a compact control is 28 high, Apple's default, and the focus ring is the accent's (#437).
+- A list or a tree has a ground and a thin border, and a line under its column headings. A disabled accent button keeps a disabled accent ground. A check box's focus ring has rounded corners, a little away from its text. The gallery's Motion page follows the window's scheme, and the Themes page shows the macOS sizes (#438).
+- Cocoa tells that several rows can be chosen, reports the chosen rows, and lets assistive technology add a row or take it away (#299).
+- A column heading's sort direction is told to Cocoa and to AccessKit (#287).
+- Cocoa answers a table's rows, columns, those in view, their index ranges and the chosen cells (#108).
+- A closable tab shows its close button to assistive technology, and Cocoa and AccessKit can ask to close it (#158).
 - A list's rows take their pad from the theme's `list-row-pad`, and the list its `list-pad` (#471).
 - A text field, a text view and a grid cell keep one composition on the editing core (#44, #471).
 - The README names the public modules that 0.25 has, including `rally/live` (#542).

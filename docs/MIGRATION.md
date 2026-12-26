@@ -2,6 +2,9 @@
 
 No public name went. Things to look at:
 
+- On macOS a compact control is 28 high; elsewhere it stays 24 (#437).
+- A list or a tree has a ground and a thin border (#438).
+
 - On the headless host (`RALLY_HOST=headless`), `open-file`, `open-url`, `reveal!` and `trash!` raise unless `current-files-backend` is set. A test of a real backend asks for it: `(parameterize ([current-files-backend (system-files-backend)]) ...)` (#487).
 - A canvas with `#:on-pointer` takes a `'context-menu` event only when the action answers `#t`. Otherwise a context menu of the canvas, or of what it is in, opens (#486).
 - In the scripting prompt, `text` of a thing is `#<thing>`. An entry of several lines from the history is asked about as a paste is (#525).

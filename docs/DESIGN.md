@@ -412,8 +412,12 @@ The first is the selected row: in the list with the focus it is `row-selection`,
 the paler `selection` elsewhere; in any other list it is `selection` everywhere. The menu bar's measures were such a touch already.
 Windows has two more (Marc, 2026-12-24): what is above the window (menus, lists in popups, dialogs) has corners of 8 (`radius-overlay`), twice a
 control's, and the focus ring is near black with a white line inside it, or the other way round in a dark scheme (`focus-ring`,
-`focus-ring-inner`), so that it shows on any ground. Elsewhere, in high contrast and in a theme that names neither, the ring is the accent's, in one
+`focus-ring-inner`), so that it shows on any ground. macOS has two of its own (#437): a compact control is 28 high, Apple's default, and the
+focus ring is the accent's, as AppKit's keyboard focus is. Elsewhere, in high contrast and in a theme that names neither, the ring is the accent's, in one
 line. The ring of a text and of a grid's active cell is the accent's on Windows too: it says where typing goes.
+A list or a tree has a ground (`surface`) and a thin border (`stroke`), and a line under its column headings. A disabled accent button
+keeps a disabled accent ground (`accent-disabled`). A check box, a switch and a radio button have rounded corners on their focus ring,
+a little padding between the ring and the text (#438).
 
 **What tells one thing from another** (#420). What is selected has a ground of its own, never the one that is under the pointer. A standard
 button has an outline that shows on the window; a quiet one has no box, and is in the accent, so that it is not taken for a label. A
@@ -810,7 +814,10 @@ the window, and it goes with its last reader. A type whose semantics follow some
 **The words** (`base/accessibility-words.rkt`, #462). Roles, states and actions are three closed lists, and semantics are held to them. One policy
 (`base/accessibility-policy.rkt`) says, for each state and action, whether a bridge tells it and why it is passed over. Cocoa and AccessKit stay two
 bridges: each spells that policy in its OS (`host/cocoa/ax-words.rkt`, `host/native/accesskit-words.rkt`), with its own role names. A test fails for a
-word that is in neither the told list nor the passed-over list. What is not told yet on one bridge stays as it is until that gap is closed. Beside its role a node says
+word that is in neither the told list nor the passed-over list. Cocoa tells `multiselectable`, reports the chosen rows, and lets a
+client add a row or take it away (#299); both bridges tell a heading's sort direction (#287); Cocoa answers a table's rows, columns,
+those in view, their ranges and the chosen cells (#108); a closable tab shows its close button as a child, and both bridges can ask to
+close it (#158). Beside its role a node says
 which control the program made (`control`): `define-control` stamps what it builds, so `tabs?` and the door ask that and not the style.
 
 The first reading walks every element of the window, so nothing is read for nobody (#399): a session that is attached with
