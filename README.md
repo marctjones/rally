@@ -49,7 +49,8 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 (wait-for-windows)
 ```
 
-`rally` is for an application. There are twelve more modules for particular work: `rally/dev` (changing a program while it runs, and the inspector),
+`rally` is for an application. There are thirteen more modules for particular work: `rally/dev` (changing a program while it runs, and the inspector),
+`rally/live` (runs that program and shows each change as it is saved),
 `rally/editor` (editing text),
 `rally/text` (texts, changes and undo in a program with no window),
 `rally/draw` (what a canvas paints), `rally/pictures` (pictures from strangers, decoded in the system's sandbox), `rally/element` (a new kind of element), `rally/test` (tests without a window),

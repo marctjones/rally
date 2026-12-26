@@ -1,7 +1,7 @@
 # Roadmap
 
 What comes after 0.25; 0.26 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
-fixes, the sandbox, then pages. It rests on a review of 0.11's architecture and tests. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
+known faults, then the look and accessibility, then grid cells, then speed and memory. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -19,7 +19,10 @@ The numbers only go on with the count. Releases that are ready at the same time 
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.26](https://github.com/marctjones/rally/milestone/39) | The look and accessibility on each system | Some controls look different |
+| [0.26](https://github.com/marctjones/rally/milestone/49) | Known faults | Nothing |
+| [0.27](https://github.com/marctjones/rally/milestone/39) | The look and accessibility on each system | Some controls look different |
+| [0.28](https://github.com/marctjones/rally/milestone/50) | Grid cells | Additions |
+| [0.29](https://github.com/marctjones/rally/milestone/51) | Speed and memory | Nothing |
 
 ## 0.12: dependable (released)
 
@@ -115,12 +118,39 @@ Structure only: the part of the text and list rework that pages did not need.
 - For one paragraph: line spacing, borders and tab stops, and indents that follow the zoom (#477).
 - Frozen columns in a grid (#478).
 
-## 0.26: the look and accessibility on each system
+## 0.26: known faults
 
-1. **The structure under it** (#471): sizes from the theme, what a host can do, one role table.
+Faults only, nothing visibly new:
+
+- A pasted script that was refused runs without a question when the history brings it back, and two smaller gaps of the
+  scripting prompt (#525).
+- A canvas with `#:on-pointer` never opens its context menu (#486).
+- On macOS, spelling checked without a language misses plain mistakes (#528).
+- A context menu over a part marked `door-read-only` is not read only, with two smaller gaps (#526).
+- A scroll area smaller than its scroll bar raises in layout (#499).
+- On the headless host, `open-file`, `open-url`, `reveal!` and `trash!` raise when no stand-in is set (#487).
+- `bytes->rope` fails with an internal error when the first byte continues a character (#538).
+- A new Windows window can reach below the screen (#509).
+- A packaged program on the windowless host shows a box when its start fails, and waits (#539).
+- Limits on connections to a program's door (#545).
+
+## 0.27: the look and accessibility on each system
+
+1. **The structure under it** (#471, #44): remaining theme metrics, what a host can do stated as capabilities, one
+   accessibility mapping policy for the Mac's bridge and AccessKit, and one composition state in the editing core.
 2. The Mac's focus ring and control sizes (#437), and what is left of the design review of 0.10 (#438).
 3. What screen readers are not told: that several rows can be chosen (#299), a column's sort direction (#287), a table's
    attributes on macOS (#108), closing a tab (#158).
+
+## 0.28: grid cells
+
+Two additions to what a grid's cell can show: text that does not wrap runs over empty neighbours (#485), and a cell's
+style can give it borders (#484).
+
+## 0.29: speed and memory
+
+Reading a property, the largest single cost of a frame, first (#483). What else goes in is chosen after 0.25 has been
+measured.
 
 ## In no release
 
