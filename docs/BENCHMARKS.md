@@ -75,6 +75,46 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## Where the time and the memory go, 26 December 2026 (rally #483, #490)
+
+`develop` at a57bbe66 on a cloud machine (Linux x86_64, 4 processors, shared), headless, Racket 9.3. Compare the columns, and not with a Mac's figures. The trial is the same
+code with contracts only where the public modules take a name: inside Rally the modules call each other without them.
+
+| | develop | trial | no contracts at all |
+|---|---|---|---|
+| MB allocated until the first frame | 411.9 | 331.1 | 267.3 |
+| MB held at rest | 157.0 | 130.4 | 110.4 |
+| ms from launch to the first frame, median | 984 | 762 | 634 |
+
+The gallery's pages, processor time and KB allocated by a step, median of three runs in turn (`component-bench.rkt --pages`):
+
+| page | develop, ms | trial, ms | develop, KB | trial, KB |
+|---|---|---|---|---|
+| cells | 3.19 | 1.95 | 1,802 | 796 |
+| controls | 0.46 | 0.25 | 240 | 136 |
+| forms | 1.12 | 0.68 | 298 | 202 |
+| grid | 4.59 | 2.83 | 2,048 | 934 |
+| kit-numbers | 2.59 | 1.87 | 1,014 | 746 |
+| layout | 3.36 | 2.47 | 1,548 | 925 |
+| lists | 1.89 | 1.17 | 590 | 210 |
+| text | 4.91 | 2.98 | 2,110 | 1,247 |
+| themes | 6.31 | 4.46 | 3,383 | 2,224 |
+| trees | 1.53 | 1.03 | 537 | 245 |
+
+Whose machine code runs, sampled by the system's clock on `develop`, in percent:
+
+| | ms a step | Racket's libraries and core | Rally | Skia | collecting | system |
+|---|---|---|---|---|---|---|
+| typing in a field | 0.98 | 43 | 26 | 20 | 5 | 6 |
+| typing in 20,000 lines | 3.47 | 56 | 13 | 16 | 11 | 5 |
+| scrolling them | 3.02 | 45 | 19 | 30 | 4 | 1 |
+| scrolling a grid of 100,000 rows | 26.63 | 38 | 10 | 32 | 10 | 9 |
+| switching the theme | 10.25 | 55 | 17 | 19 | 5 | 4 |
+
+**Reading a property is not the largest cost of a frame.** One read takes 58 to 69 ns, and a step of six pages makes 114 (forms) to 7,227 (themes) of them: 3 to 10% of the trial's
+time. `--profile` gives it 24 to 40%, since Racket's profiler sees a thread only where it can be switched. Two faster reads, one by a place in a vector, changed no page by more
+than the runs differ.
+
 ## macOS, 0.13 beside 0.11, 2026-12-24 (rally #431, #448, #450)
 
 The same MacBook, load 2.5 to 3.1, nothing building; macOS's own analysis of photos ran on one core. 0.13 before its release, fe119e6 for 0.11. Windows were

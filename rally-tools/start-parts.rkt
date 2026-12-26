@@ -82,9 +82,16 @@
   (define (as-path name) (if (pair? name) (cons 'submod name) name))
   (define (name-of name) (if (pair? name) (format "~a ~a" (car name) (cdr name)) (path->string name)))
   (require racket/os racket/system racket/port)
+  ;; macOS says what the process holds by its own count, and Linux what of it is in memory
   (define (footprint)
-    (define said (with-output-to-string (lambda () (system* "/usr/bin/footprint" "-f" "bytes" "-p" (number->string (getpid))))))
-    (/ (string->number (cadr (regexp-match #px"phys_footprint: (\\d+)" said))) 1e6)))
+    (case (system-type 'os)
+      [(macosx)
+       (define said (with-output-to-string (lambda () (system* "/usr/bin/footprint" "-f" "bytes" "-p" (number->string (getpid))))))
+       (/ (string->number (cadr (regexp-match #px"phys_footprint: (\\d+)" said))) 1e6)]
+      [(unix)
+       (define said (call-with-input-file "/proc/self/status" port->string))
+       (/ (* 1024 (string->number (cadr (regexp-match #px"VmRSS:\\s+(\\d+)" said)))) 1e6)]
+      [else 0])))
 
 (module+ main
   (define runs (let ([a (current-command-line-arguments)]) (if (positive? (vector-length a)) (string->number (vector-ref a 0)) 5)))
