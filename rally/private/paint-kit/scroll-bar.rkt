@@ -81,7 +81,7 @@
   (define place ((scroll-bar-place bar)))
   (when place
     (define top (car place)) (define len (cdr place))
-    (cond [(and (>= y (thumb-drawn-start place)) (< y (thumb-drawn-end place)))
+    (cond [(and (>= y top) (< y (+ top len)))
            (hold! el (on-thumb axis (- y top) (/ top (max 1 (- ((scroll-bar-track bar)) len)))))]
           [else
            (define h (on-track axis y))
