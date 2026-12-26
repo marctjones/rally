@@ -13,8 +13,6 @@
 (define dim/c (and/c real? (not/c negative?)))
 (provide
  (contract-out
-  [focus-width dim/c]
-  [focus-margin dim/c]
   [text-pad-y dim/c]
   [box-pad-x dim/c]
   [box-top (-> real? real? real?)]
@@ -26,11 +24,6 @@
   [label-layouts-made (-> exact-nonnegative-integer?)]
   [ink (-> symbol? any/c)]))
 
-(define focus-width 2)              ; the keyboard focus ring, lists and segments alike
-
-;; How far a control's focus ring reaches outside its box: the ring is `focus-width` (2 px) wide, one pixel outside it.
-;; A control's size is its box's, and it says this as its #:overflow while the ring shows (paint-kit/base.rkt, #272).
-(define focus-margin (+ focus-width 1))
 (define text-pad-y 3)               ; the least space below text inside a box (the ink runs below the extent)
 (define box-pad-x 8)                ; text's inset inside a field or a pop-up
 ;; Where a box as high as `inner` starts in a height of h, in its middle. An element's edges are on whole pixels, so at a scale

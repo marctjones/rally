@@ -414,8 +414,9 @@ the paler `selection` elsewhere; in any other list it is `selection` everywhere.
 Windows has two more (Marc, 2026-12-24): what is above the window (menus, lists in popups, dialogs) has corners of 8 (`radius-overlay`), twice a
 control's, and the focus ring is near black with a white line inside it, or the other way round in a dark scheme (`focus-ring`,
 `focus-ring-inner`), so that it shows on any ground. macOS has two of its own (#437): a compact control is 28 high, Apple's default, and the
-focus ring is the accent's, as AppKit's keyboard focus is. Elsewhere, in high contrast and in a theme that names neither, the ring is the accent's, in one
-line. The ring of a text and of a grid's active cell is the accent's on Windows too: it says where typing goes.
+focus ring is 3 wide and touches the control (`focus-width`, `focus-gap`), as AppKit's does, which was measured on macOS 26. AppKit's is the accent at
+half its strength, about 2.3 to 1 on a light window; Rally's is the accent at the strength that shows at 3 to 1 or better, with any accent (Marc, 2026-12-25). Elsewhere, in high contrast and in a theme that names neither, the ring is the accent's, in one
+line. The ring of a text and of a grid's active cell is the accent's on Windows too: it says where typing goes (`typing-ring`).
 A list or a tree has a ground (`surface`) and a thin border (`stroke`), and a line under its column headings. A row under the pointer is `row-hover`, told from that ground; `subtle-hover` is flattened onto the window, and in a dark scheme it is nearly the list's ground. A disabled accent button
 keeps a disabled accent ground (`accent-disabled`). A check box, a switch and a radio button have rounded corners on their focus ring,
 a little padding between the ring and the text (#438).

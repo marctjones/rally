@@ -8,7 +8,7 @@
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! register-font-file! inter-files)
-                     (only-in rally/private/drawing/look label-layout label-layouts-made box-pad-x text-pad-y focus-width focus-margin)
+                     (only-in rally/private/drawing/look label-layout label-layouts-made box-pad-x text-pad-y)
                      (only-in rally/private/mechanisms/line-editing make-field-state field-text field-caret field-anchor field-range field-selected-text field-insert field-drop field-delete field-move field-place field-select-all field-undo field-redo field-edits field-command field-key field-composed)
                      (only-in rally/private/mechanisms/text-flow make-text-flow text-flow? text-flow-text make-flow-cache flow-cache? flow-row-at flow-top-row flow-row-after flow-row-before flow-row? flow-row-start flow-row-end flow-row-left flow-row-width flow-row-height flow-row-space-before flow-row-space-after flow-row-line-height flow-row-baseline flow-row-first? flow-row-last? flow-row-rtl? flow-row-look row-look row-look? row-look-style row-look-gutter flow-row-shown flow-shown flow-shown? flow-shown-content flow-shown-from flow-shown-to flow-shown-bounds flow-caret-x flow-hit flow-spans flow-move flow-step flow-hidden-range flow-style-font flow-style-ink flow-color draw-flow-row! draw-flow-text!)
                      (only-in rally/private/runtime/view keyed-children!)
@@ -424,7 +424,9 @@ end. Among the metrics are @racket['control-height], a button's or a field's (co
 list's or a menu's text is from its sides. @racket['thumb-reach], @racket['stepper-reach] and @racket['divider-reach] are how
 far beside its mark a slider, a stepper and a split pane's divider are still hit, which is more for fingers. A list's rows take
 @racket['list-row-pad] above and below their text, and the list @racket['list-pad] above its first row and below its last.
-A dock strip is a control's height and @racket['dock-strip-pad]. A drawn menu bar has @racket['menu-bar-height], @racket['menu-title-height],
+The keyboard focus ring is @racket['focus-width] wide and starts
+@racket['focus-gap] outside its box: 2 and 1, or 3 and 0 on macOS. The window's edge cuts it, so give a container as much @racket[#:padding] as
+the two together when controls are at that edge. A dock strip is a control's height and @racket['dock-strip-pad]. A drawn menu bar has @racket['menu-bar-height], @racket['menu-title-height],
 @racket['menu-title-padding] and @racket['menu-title-radius].}
 @defproc[(set-theme-source! [source (or/c #f (-> theme?))]) void?]{Sets the theme of every window and drawing that is
 given none. @racket[source] is asked each time the theme is read; @racket[#f] takes it away.}
@@ -459,7 +461,8 @@ default accent, compact, for this system.}
 @defthing[semantic-roles (listof symbol?)]{The colours that each of these themes has. A selected row is on @racket['row-selection], with
 its text in @racket['on-row-selection], in the list with the focus, and on @racket['selection] in any other. On macOS
 the first is the accent; elsewhere the two are alike. @racket['focus-ring] is the focus ring's colour, and @racket['focus-ring-inner] that of
-the line inside it, which only Windows shows. A theme from @racket[make-theme] that names neither has its accent and no line.}
+the line inside it, which only Windows shows. @racket['typing-ring] is that of a text and of a grid's active cell: the accent, and on macOS the focus ring's.
+A theme from @racket[make-theme] that names none of them has its accent and no line.}
 @defthing[effect-names (listof symbol?)]{The effects that each has: @racket['control-line], the outline of a button;
 @racket['shadow-card], for what lies on the window; and @racket['shadow-flyout], for what is above it, which menus and lists in
 popups throw. In high contrast the outline is plain and there are no shadows. To turn a menu's off in another theme:
@@ -4568,7 +4571,8 @@ a screen reader is told. Every part that is a shape can be drawn so. The others,
 (@racket[placeholder], @racket[detail], @racket[expander]), have no use for it. @racket[#f] is the control's own drawing.
 
 A drawer is told nothing else, so what depends on the control's state is said by the rules, one for each state.
-The rectangle of @racket[focus-ring] is that of what has the focus, and there is room outside it for @racket[focus-margin] pixels.
+The rectangle of @racket[focus-ring] is that of what has the focus, and there is room outside it for what the metrics
+@racket['focus-width] and @racket['focus-gap] come to. The drawer finds them in its look, under the same names.
 
 @examples[#:eval ev
 (define (draw-diamond! g x y w h look)
@@ -4908,7 +4912,7 @@ person last used the keyboard and not the pointer, and it is enabled. A press gi
 key shows it. What marks where typing goes, such as a caret or a field's edge, goes by the state @racket['focused] instead, which
 an element with the focus has either way.}
 @defproc[(ring-overflow [el element?]) real?]{The @racket[#:overflow] of a @racket[define-element] whose painter draws the ring
-round the element's whole box: @racket[focus-margin] while @racket[focused?], and else @racket[0]. A control's size is its box's,
+round the element's whole box: the theme's metrics @racket['focus-width] and @racket['focus-gap] together while @racket[focused?], and else @racket[0]. A control's size is its box's,
 without room for the ring, so that boxes, labels and headings in a column share an edge.}
 
 @examples[#:eval ev
@@ -6024,10 +6028,8 @@ draws, which is kept and used again, and how many have been made, for a benchmar
          void?]{Draws the line under the letter at place @racket[i] of @racket[s], where @racket[draw-label!] drew @racket[s] with the
 same @racket[x], @racket[y], @racket[font] and @racket[color]: the letter that chooses a row of a menu.}
 
-@deftogether[(@defthing[box-pad-x real?] @defthing[text-pad-y real?] @defthing[focus-width real?]
-              @defthing[focus-margin real?])]{Measures that no theme changes: the room beside a control's
-text and the least room below it, the width of the focus ring, and how far
-outside a box that ring reaches. The window's edge cuts it, so give a container that much @racket[#:padding] when controls are at that edge.}
+@deftogether[(@defthing[box-pad-x real?] @defthing[text-pad-y real?])]{Measures that no theme changes: the room beside a control's
+text and the least room below it.}
 
 @defproc[(box-top [h real?] [inner real?]) real?]{Where a box @racket[inner] high starts in a height of @racket[h] to be in its
 middle: a whole number, and @racket[0] when the box is up to half a unit higher than @racket[h], as an element made for it can be

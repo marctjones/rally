@@ -1,3 +1,8 @@
+# After 0.28
+
+- A painter of your own that drew a ring with the numbers 2 and 1 reads the theme's metrics `'focus-width` and `'focus-gap`, or gives the look that it has to `draw-focus-ring!`, which has them (#437).
+- A theme from `make-theme` with rules that name the colour `'typing-ring` need not have it: it is the accent (#437).
+
 # From 0.25 to 0.28
 
 No public name went. Things to look at:

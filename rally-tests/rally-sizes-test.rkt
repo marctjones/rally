@@ -30,7 +30,7 @@
   (check-equal? (button-height plain) (theme-metric plain 'control-height))
   (check-equal? (button-height taller) 40))
 
-(test-case "a slider has a length, and the ring's reach is the look's"
+(test-case "a slider has a length, and the ring's reach is the theme's"
   (define (slider-width t) (rect-w (element-bounds (shown (slider #:name "S") t))))
   (check-true (>= (slider-width plain) 160))
   (define (reach t)
@@ -38,8 +38,9 @@
     (define hl (make-headless (column #:padding 20 b) #:width 200 #:height 100 #:theme t))
     (headless-key! hl 'tab)
     (ring-overflow b))
-  (check-equal? (reach plain) focus-margin)
-  (check-equal? (reach (fluent-theme #:os 'macos)) focus-margin))
+  (check-equal? (reach plain) 3)
+  (check-equal? (reach (fluent-theme #:os 'macos)) 3 "the Mac's ring is wider and has no gap")
+  (check-equal? (reach (with-metrics 'focus-width 4 'focus-gap 2)) 6))
 
 (test-case "the Mac's compact controls are 28, and the other densities match the other systems"
   (define (height os density) (theme-metric (fluent-theme #:os os #:density density) 'control-height))

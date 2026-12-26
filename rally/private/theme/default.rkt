@@ -130,7 +130,7 @@
    'text-field
    ;; the ring of a text and of a grid's cell says where typing goes, however the focus came: in the accent on every system
    (element-style #:for text-field
-                  [background 'surface border 'stroke-strong foreground 'text radius 'radius-sm focus 'accent focus-inner #f]
+                  [background 'surface border 'stroke-strong foreground 'text radius 'radius-sm focus 'typing-ring focus-inner #f]
                   [#:states (hover) border 'text-2]
                   [#:states (focused) border 'stroke-strong]
                   [#:states (invalid) border 'error]
@@ -146,7 +146,7 @@
                   [#:part disabled background #f foreground 'text-disabled])
    'text-view
    (element-style #:for text-view
-                  [background 'surface foreground 'text focus 'accent focus-inner #f]
+                  [background 'surface foreground 'text focus 'typing-ring focus-inner #f]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:class field border 'stroke-strong radius 'radius-sm]
                   [#:class field #:states (hover) border 'text-2]
@@ -241,7 +241,7 @@
    ;; the data grid: cells on the surface, lines between them, letters and numbers in a band
    'grid-view
    (element-style #:for grid-view
-                  [background 'surface border 'stroke foreground 'text focus 'accent focus-inner #f
+                  [background 'surface border 'stroke foreground 'text focus 'typing-ring focus-inner #f
                    transition (transition 'motion-fast #:of '(scroll))]
                   [#:states (disabled) foreground 'text-disabled]
                   [#:part gridline border 'divider]
@@ -324,7 +324,7 @@
     (strip-line      control-strong-stroke-color-disabled)
     (match           system-fill-color-caution-background)
     (smoke           smoke-fill-color-default)))
-(define semantic-roles (append (map car semantic) '(selection on-selection row-selection on-row-selection selection-ground row-hover focus-ring focus-ring-inner shadow)))
+(define semantic-roles (append (map car semantic) '(selection on-selection row-selection on-row-selection selection-ground row-hover focus-ring focus-ring-inner typing-ring shadow)))
 
 ;; The accent's seven shades: base, dark1..3, light1..3.
 (define (accent-shades accent)
@@ -387,10 +387,23 @@
                                          (lambda (c) (>= (color-distance c surface) 4))))))
 
 ;; colours with the focus ring of Windows, near black with white inside it, and the other way round in a dark scheme.
-;; macOS's is the accent, as AppKit's keyboard focus is. Elsewhere, and in high contrast, the ring is the accent's too.
+;; macOS's own is the accent at half its strength: here as much of it as shows on what a control stands on (3 to 1), and so
+;; still another colour than an accent button's, which it touches. A text's ring there is the same. Elsewhere, and in high
+;; contrast, the ring is the accent's, as make-theme has it.
 (define (with-focus-ring h os)
   (cond [(eq? os 'windows) (hash-set* h 'focus-ring (hash-ref h 'focus-outer) 'focus-ring-inner (hash-ref h 'focus-inner))]
-        [(eq? os 'macos) (hash-set h 'focus-ring (hash-ref h 'accent))]
+        [(eq? os 'macos)
+         (define accent (hash-ref h 'accent))
+         (define grounds (list (hash-ref h 'window) (hash-ref h 'surface)))
+         (define (shows? c) (for/and ([g (in-list grounds)]) (>= (contrast-ratio c g) 3.2)))
+         (define ring
+           (or (for/first ([strength (in-range 50 100 5)]
+                           #:do [(define c (color-over (color-with-alpha accent (/ strength 100.0)) (car grounds)))]
+                           #:when (shows? c))
+                 c)
+               ;; an accent that shows too little itself, as a light yellow
+               (shade-until accent (if (> (relative-luminance (car grounds)) 0.5) -0.02 0.02) shows?)))
+         (hash-set* h 'focus-ring ring 'typing-ring ring)]
         [else h]))
 
 ;; c, made lighter or darker by dl at a time until ok? is true of it; c as it is when it never is.
@@ -511,6 +524,9 @@
 ;; Which of Linux's desktops: XDG_CURRENT_DESKTOP is a list, as "ubuntu:GNOME". One that is neither is taken for GNOME.
 (define this-desktop (if (member "KDE" (string-split (or (getenv "XDG_CURRENT_DESKTOP") "") ":")) 'kde 'gnome))
 
+;; How wide the keyboard focus ring is and how far from its box: AppKit's touches the control. High contrast keeps the gap.
+(define (ring-metrics os scheme) (if (and (eq? os 'macos) (memq scheme '(light dark))) (hasheq 'focus-width 3 'focus-gap 0) (hasheq)))
+
 (define (fluent-theme #:scheme [scheme 'light] #:accent [accent #f] #:density [density 'compact]
                       #:os [os (current-host-os)] #:desktop [desktop this-desktop] #:reduced-motion? [reduced-motion? #f] #:reduced-transparency? [reduced-transparency? #f] #:font-face [face #f] #:text-scale [text-scale 1])
   (unless (memq scheme '(light dark high-contrast high-contrast-light))
@@ -528,7 +544,7 @@
    #:type ramp
    #:controls default-control-themes
    #:effects (effects-of scheme)
-   #:metrics (hash-union (hash-union density-set (radii os)) (menu-bar-metrics os desktop (hash-ref density-set 'control-height) text-scale)
+   #:metrics (hash-union (hash-union density-set (radii os) (ring-metrics os scheme)) (menu-bar-metrics os desktop (hash-ref density-set 'control-height) text-scale)
                          (for/hasheq ([(k v) (in-hash motion-durations)])
                            (values (string->symbol (format "motion-~a" k)) (if reduced-motion? 0 v))))
    #:axes (hasheq 'scheme scheme 'density density 'os os 'desktop (and (eq? os 'linux) desktop) 'reduced-motion? reduced-motion? 'reduced-transparency? reduced-transparency?

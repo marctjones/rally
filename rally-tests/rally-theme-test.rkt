@@ -217,10 +217,20 @@
     (check-true (>= (apply contrast-ratio (ring t)) 7) "the two lines on each other")
     (for ([ground (in-list '(window surface control accent selection))])
       (check-true (>= (apply max (map (lambda (c) (contrast-ratio c (theme-color t ground))) (ring t))) 3) (format "~a on ~a" scheme ground)))
-    (check-equal? (first (ring (fluent-theme #:os 'macos #:scheme scheme))) (theme-color (fluent-theme #:os 'macos #:scheme scheme) 'accent)))
+    (check-equal? (first (ring (fluent-theme #:os 'linux #:scheme scheme))) (theme-color (fluent-theme #:os 'linux #:scheme scheme) 'accent)))
   (define own (make-theme #:colors (hasheq 'text "#000000" 'accent "#336699")))
   (check-equal? (color->hex (first (ring own))) "#336699" "a theme that says nothing of it has its accent")
   (check-equal? (rgba-alpha (second (ring own))) 0.0 "and one line"))
+
+(test-case "the Mac's focus ring is wide and touches the control, and shows on the window with any accent (#437)"
+  (define (measures . args) (define t (keyword-apply fluent-theme '(#:os #:scheme) args '())) (map (lambda (m) (theme-metric t m)) '(focus-width focus-gap)))
+  (check-equal? (measures 'macos 'light) '(3 0))
+  (check-equal? (measures 'macos 'high-contrast) '(2 1) "which keeps the ring apart from the control")
+  (check-equal? (measures 'linux 'light) '(2 1))
+  (for* ([scheme (in-list '(light dark))] [accent (in-list '(#f "#007aff" "#ffcc00" "#8e8e93" "#ff9500" "#34c759" "#000000" "#ffffff"))]
+         [role (in-list '(focus-ring typing-ring))] [ground (in-list '(window surface))])
+    (define t (fluent-theme #:os 'macos #:scheme scheme #:accent accent))
+    (check-true (>= (contrast-ratio (theme-color t role) (theme-color t ground)) 3) (format "~a, accent ~a, ~a on ~a" scheme accent role ground))))
 
 (test-case "a drawn menu bar has each desktop's measures (#87)"
   (define (measures . args)
