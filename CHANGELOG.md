@@ -7,6 +7,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 - On Linux and Windows a screen reader can choose a list's rows, and add to them where several can be chosen. 0.28 told that they could be, and AccessKit offered no way (#299).
 - On macOS the keyboard focus ring is 3 points wide and touches the control, as AppKit's does. It is the accent at the strength that shows at 3 to 1 or better on the window, also for a light accent such as yellow. The theme's metrics `'focus-width` and `'focus-gap` say how wide a ring is and how far outside its box it starts (#437).
+- Long text over empty cells: the grid lines no longer go through it, it goes on past the frozen columns' edge and from cells that have scrolled out of view, a centered one stays over its cell,
+  and it stops at a merged cell and at the one being edited. A merged cell's text stays in it. A grid of many columns looks 100 columns away at most, where it read the whole row at each paint (#485).
+- A cell's border is drawn once and on whole pixels, in the grid line's place, where it was drawn twice and half a pixel off; beside a merged cell all its neighbours' lines count (#484).
+- A cell's or label's long text is laid out only as far as it takes to find where to cut it: 60 cells of 30,000 letters open in 44 ms, where it was 933 (#512).
 - A tree takes `#:columns` and `#:cells`, so a file or outline view can show columns beside each name (#587).
 - A styled text view's menu and `text-view-run!` set underline, strikethrough, code, a link and a heading, as they already did bold and italic (#551).
 - `rally/draw` has `register-font-file!` and `font-names`, and `rally-kit` has a `font-picker` (#522, #588).

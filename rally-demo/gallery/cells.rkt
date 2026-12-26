@@ -8,8 +8,9 @@
 
 (define rows 100000) (define columns 16)
 
-;; What the page is about: texts and fills by cell, (row . column); the cells in bold; heights by row; the merged ranges.
-(struct sheet (texts fills bold heights merges))
+;; What the page is about: texts and fills by cell, (row . column); the cells in bold; heights by row; the merged ranges;
+;; borders by cell, of those that were given one.
+(struct sheet (texts fills bold heights merges borders))
 (define title-range (grid-range 0 0 0 4))
 (define first-sheet
   (sheet (hash '(0 . 0) "Moving house: what, who and when"
@@ -21,7 +22,8 @@
          (hash '(4 . 3) 'match)
          (set '(4 . 3))
          (hash)
-         (list title-range (grid-range 2 0 3 0))))
+         (list title-range (grid-range 2 0 3 0))
+         (hash)))
 (define (text-of s r c) (hash-ref (sheet-texts s) (cons r c) (lambda () (if (and (> r 4) (= c 0)) (format "Box ~a" (- r 4)) ""))))
 
 (define heading-line (cell-line #:width 2 #:color 'stroke))
@@ -30,8 +32,8 @@
                                #:border (cell-border #:bottom heading-line)))
 (define heading-style (cell-style #:text (text-style #:weight 'bold) #:fill 'subtle-hover
                                  #:border (cell-border #:bottom heading-line)))
-(define total-style (cell-style #:text (text-style #:weight 'bold) #:fill 'match
-                               #:border (cell-border #:top box-line #:right box-line #:bottom box-line #:left box-line)))
+(define total-box (cell-border #:top box-line #:right box-line #:bottom box-line #:left box-line))
+(define (total-style border) (cell-style #:text (text-style #:weight 'bold) #:fill 'match #:border border))
 (define plain-text (text-style))
 (define bold-text (text-style #:weight 'bold))
 ;; One style for each column of an ordinary cell: the notes wrap, and the first column stands at the center.
@@ -44,15 +46,16 @@
   (cond
     [(= r 0) (and (<= c 4) title-style)]
     [(= r 1) heading-style]
-    [(and (= r 5) (= c 3)) total-style]
+    [(and (= r 5) (= c 3)) (total-style (hash-ref (sheet-borders s) (cons r c) total-box))]
     [else
      (define at (cons r c))
+     (define border (hash-ref (sheet-borders s) at #f))
      (define bold? (set-member? (sheet-bold s) at))
      (define fill (hash-ref (sheet-fills s) at #f))
      (cond
-       [(and (not bold?) (not fill) (not (and (= r 5) (= c 1)))) (vector-ref plain-by-column c)]
-       [(and (not bold?) (not fill)) overflow-style]
-       [else (cell-style #:text (if bold? bold-text plain-text) #:fill fill
+       [(and (not bold?) (not fill) (not border) (not (and (= r 5) (= c 1)))) (vector-ref plain-by-column c)]
+       [(and (not bold?) (not fill) (not border)) overflow-style]
+       [else (cell-style #:text (if bold? bold-text plain-text) #:fill fill #:border border
                          #:wrap? (= c 2) #:vertical-align (if (= c 0) 'center 'top)
                          #:overflow? (and (= r 5) (= c 1)))])]))
 
@@ -67,6 +70,20 @@
       s
       (let ([one (with-texts (split s range) (rest (grid-range-cells range)) "")])
         (struct-copy sheet one [merges (cons range (sheet-merges one))]))))
+
+;; A line round range, over what its cells have inside it.
+(define (box s range)
+  (define line (cell-line #:width 2 #:color 'accent))
+  (for/fold ([s s]) ([at (in-list (grid-range-cells range))])
+    (define old (hash-ref (sheet-borders s) at (lambda () (cell-border))))
+    (define new
+      (cell-border #:top (if (= (car at) (grid-range-top range)) line (cell-border-top old))
+                   #:right (if (= (cdr at) (grid-range-right range)) line (cell-border-right old))
+                   #:bottom (if (= (car at) (grid-range-bottom range)) line (cell-border-bottom old))
+                   #:left (if (= (cdr at) (grid-range-left range)) line (cell-border-left old))))
+    (struct-copy sheet s [borders (hash-set (sheet-borders s) at new)])))
+(define (no-box s range)
+  (struct-copy sheet s [borders (for/fold ([h (sheet-borders s)]) ([at (in-list (grid-range-cells range))]) (hash-remove h at))]))
 
 (define (cells-view)
   (define now (signal first-sheet #:equal? eq?))
@@ -100,7 +117,8 @@
   (column #:gap 8 #:grow 1
           (row #:gap 8 #:align 'center
                (tool 'merge "Merge cells" merge) (tool 'split "Split cells" split)
-               (tool 'bold "Bold" bold) (tool 'fill "Fill" (fill 'match)) (tool 'no-fill "No fill" (fill #f)))
+               (tool 'bold "Bold" bold) (tool 'fill "Fill" (fill 'match)) (tool 'no-fill "No fill" (fill #f))
+               (tool 'box "Border" box) (tool 'no-box "No border" no-box))
           (text "Drag the lower edge of a row's number to make the row higher; a double click there fits it to its text."
                 #:style-class 'secondary)
           grid))
@@ -167,7 +185,25 @@
                   (click! hl (part el 'bold))
                   (expect "bold" (weight) 'bold)
                   (click! hl (part el 'bold))
-                  (expect "and not" (weight) #f))))
+                  (expect "and not" (weight) #f)))
+         (check "a border goes round the cells selected, and off again"
+                (lambda (hl el)
+                  (define (border r c) (cell-style-border (grid-source-cell-style (grid-view-source el) r c)))
+                  (select-cells! hl el '(5 1) 1 1)
+                  (click! hl (part el 'box))
+                  (define (sides b) (map (lambda (side) (and (side b) #t)) (list cell-border-top cell-border-right cell-border-bottom cell-border-left)))
+                  (expect "its first cell" (sides (border 5 1)) '(#t #f #f #t))
+                  (expect "its last" (sides (border 6 2)) '(#f #t #t #f))
+                  (click! hl (part el 'no-box))
+                  (expect "none" (border 5 1) #f)))
+         (check "a long text goes on over empty cells, and they stay cells"
+                (lambda (hl el)
+                  (expect "may it" (cell-style-overflow? (grid-source-cell-style (grid-view-source el) 5 1)) #t)
+                  (select-cells! hl el '(5 1) 0 0)
+                  (headless-key! hl 'right)
+                  (expect "the cell beside it" (active el) '(5 . 2))
+                  (type! hl "x") (headless-key! hl 'enter)
+                  (expect "takes a text of its own" (at el 5 2) "x"))))
         #:gaps '()))
 
 (define cell-pages (list cells-page))

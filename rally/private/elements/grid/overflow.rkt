@@ -1,74 +1,90 @@
 #lang racket/base
-;; Text that does not wrap may run over empty neighbours (rally #485), when the cell's style says so. The cell stays one
-;; cell: selection and editing still use its own box. Overflow stops at a cell with content, at the edge of the frozen
-;; columns, and at the table's edge. A neighbour is empty when its text is "" and it is not still loading.
-(require "../../mechanisms/grid-source.rkt" "table.rkt" "merges.rkt" "styled.rkt")
-(provide overflow? overflow-box)
+;; Text that is wider than its cell and runs over the empty ones beside it (rally #485). Loaded for the first grid that has any.
+;; A cell's style says whether its text may: #:overflow?. It goes on in the direction it is aligned to, up to the next cell that is not
+;; empty or the table's edge, and is shortened there. The cells it covers stay cells: only their grid lines go where the text is.
+;; A merged cell takes no part, a cell whose text is still to come and the one being edited count as not empty, and wrapped text stays in its cell.
+;;
+;; A row's text may come from a cell that is out of view, so the row is read on from the view's edge to the next cell that is not empty,
+;; `reach` columns at most. What was found is kept until the data is another.
+(require "../../mechanisms/grid-source.rkt" (only-in "../../drawing/look.rkt" text-width) "../../paint-kit/base.rkt"
+         "state.rkt" "table.rkt" "merges.rkt" "styled.rkt")
+(provide row-runs)
 
-(define (overflow? el r c)
+(define reach 100)
+
+;; What is known of a row: its merged ranges, and for a cell the next one after it, and before it, that is not empty.
+(struct beside (merges after before) #:authentic)
+(define (beside-of el r)
+  (define key (cons (data-now el) (ncols el)))
+  (define kept (grid-state-beside (state el)))
+  (define rows
+    (cond [(and kept (equal? (car kept) key)) (cdr kept)]
+          [else (define rows (make-hasheqv)) (set-grid-state-beside! (state el) (cons key rows)) rows]))
+  (when (> (hash-count rows) 2000) (hash-clear! rows))
+  (hash-ref! rows r (lambda () (beside (row-merges el r) (make-hasheqv) (make-hasheqv)))))
+(define (free? el r c b)
+  (and (string=? (grid-view-text-at el r c) "") (not (merge-of (beside-merges b) r c)) (not (grid-source-loading? (src el) r c))))
+;; The column of the next cell from c that is not empty, way 1 to the right or -1 to the left; or the one where the search ended,
+;; which is -1 or the number of columns at the table's edge.
+(define (next-full el r c way b)
+  (define stop (if (= way 1) (min (ncols el) (+ c reach)) (max -1 (- c reach))))
+  (hash-ref! (if (= way 1) (beside-after b) (beside-before b)) c
+             (lambda ()
+               (let loop ([k (+ c way)]) (if (or (= k stop) (not (free? el r k b))) k (loop (+ k way)))))))
+
+;; The runs that show in row r among columns, a part of those in view: a list of (column . x). editing: the column being edited in the row, or #f.
+(define (row-runs el r columns editing)
+  (cond
+    [(new-row? el r) '()]
+    [else
+     (define b (beside-of el r))
+     (define n (ncols el))
+     ;; the cell out of view whose text may come into it, from the first or the last column in view when that is empty
+     (define (from-outside p way)
+       (define c (car p))
+       (define k (and (free? el r c b) (next-full el r c way b)))
+       (if (and k (< -1 k n) (not (assv k columns)))
+           (list (cons k (+ (cdr p) (- (columns-before el k) (columns-before el c)))))
+           '()))
+     (for*/list ([ps (in-list (list columns (from-outside (car columns) -1) (from-outside (last-of columns) 1)))]
+                 [p (in-list ps)]
+                 [found (in-value (run-of el r (car p) (cdr p) b editing))]
+                 #:when found)
+       found)]))
+(define (last-of l) (if (null? (cdr l)) (car l) (last-of (cdr l))))
+
+;; The run of the cell at x, or #f when its text stays in it.
+(define (run-of el r c x b editing)
   (define st (style-at el r c))
-  (and st (cell-style-overflow? st) (not (cell-style-wrap? st))
-       (not (string=? (grid-view-text-at el r c) ""))))
-
-(define (origin el r c)
-  (define m (merged el r c))
-  (if m (values (grid-range-top m) (grid-range-left m) m) (values r c #f)))
-
-(define (empty-at? el r c)
-  (define-values (r0 c0 m) (origin el r c))
-  (and (string=? (grid-view-text-at el r0 c0) "")
-       (not (grid-source-loading? (src el) r0 c0))
-       (not (new-row? el r0))))
-
-(define (same-columns-part? el c0 c1)
-  (define n (frozen-columns el))
-  (or (and (< c0 n) (< c1 n)) (and (>= c0 n) (>= c1 n))))
-
-(define (span-left el r c)
-  (define-values (_ c0 m) (origin el r c))
-  (if m (grid-range-left m) c0))
-(define (span-right el r c)
-  (define-values (_ c0 m) (origin el r c))
-  (if m (grid-range-right m) c0))
-
-(define (next-left el r c)
-  (define left (span-left el r c))
-  (and (positive? left) (sub1 left)))
-(define (next-right el r c)
-  (define right (span-right el r c))
-  (and (< right (sub1 (ncols el))) (add1 right)))
-
-;; How far the empty run goes from c, in the given direction: the last empty column, or c when none.
-(define (run-end el r c next)
-  (let loop ([at c] [far c])
-    (define n (next el r at))
-    (cond
-      [(not n) far]
-      [(not (same-columns-part? el c n)) far]
-      [(empty-at? el r n) (loop n n)]
-      [else far])))
-
-(define (overflow-columns el r c)
+  (define text (if (and st (cell-style-overflow? st) (not (cell-style-wrap? st)) (not (eqv? c editing)) (not (merge-of (beside-merges b) r c)))
+                   (display-text (grid-view-text-at el r c))
+                   ""))
   (cond
-    [(not (overflow? el r c)) (values (span-left el r c) (span-right el r c))]
+    [(string=? text "") #f]
     [else
+     (define cw (col-w el c))
+     (define font (cell-font el r c st))
      (define align (align-at el r c))
-     (define left0 (span-left el r c))
-     (define right0 (span-right el r c))
-     (case align
-       [(end) (values (run-end el r left0 next-left) right0)]
-       [(center)
-        (values (run-end el r left0 next-left) (run-end el r right0 next-right))]
-       [else (values left0 (run-end el r right0 next-right))])]))
-
-;; The box the text is drawn in: the cell's own, grown over empty neighbours.
-(define (overflow-box el r c x y cw rh)
-  (define-values (left right) (overflow-columns el r c))
-  (define left0 (span-left el r c))
-  (define right0 (span-right el r c))
-  (cond
-    [(and (= left left0) (= right right0)) (values x cw)]
-    [else
-     (define extra-left (for/sum ([i (in-range left left0)]) (col-w el i)))
-     (define extra-right (for/sum ([i (in-range (add1 right0) (add1 right))]) (col-w el i)))
-     (values (- x extra-left) (+ cw extra-left extra-right))]))
+     (define (fits? room) (< (- (text-width text room font) room) 1))
+     (cond
+       [(fits? (- cw (* 2 pad))) #f]
+       [else
+        ;; where the text may go, from left to right
+        (define left
+          (if (eq? align 'start)
+              x
+              (let* ([k (next-full el r c -1 b)] [k (if (and editing (< k editing c)) editing k)])
+                (- x (- (columns-before el c) (columns-before el (add1 k)))))))
+        (define right
+          (if (eq? align 'end)
+              (+ x cw)
+              (let* ([k (next-full el r c 1 b)] [k (if (and editing (< c editing k)) editing k)])
+                (+ x (- (columns-before el k) (columns-before el c))))))
+        (define room (- right left (* 2 pad)))
+        (define w (+ (min room (text-width text room font)) (* 2 pad)))
+        (cond
+          [(= (- right left) cw) #f]
+          [else
+           ;; in the middle of its cell, as far as that leaves it between what is on either side
+           (define at (case align [(start) x] [(end) (- right w)] [else (max left (min (- right w) (+ x (/ (- cw w) 2))))]))
+           (run c at w (if (eq? align 'end) 'end 'start))])])]))
