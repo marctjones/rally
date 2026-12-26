@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-25, the 0.28 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-26, the 0.28 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -23,8 +23,9 @@ The items in section 12 stayed open at the sign-off.
 
 Sections 1 to 10 describe what is built. Section 11 is what the redesign changes, milestone by milestone.
 Section 12 lists what is still open.
-Section 13 is the next expansion: designs Marc approved on 2026-12-22, none of them built. A paragraph in an
-earlier section that begins **Planned** says what section 13 will change there; the text around it stays true until then.
+Section 13 is the next expansion: designs Marc approved on 2026-12-22. Much of it is built, and each part says so.
+A paragraph in an earlier section that begins **Planned** says what section 13 will change there; the text around it stays true until then.
+Section 14 says what Rally should offer because it is a Racket toolkit. None of that section is a release: 0.29 is speed and memory, and later feature work waits until that is done.
 
 ## 1. What Rally is
 
@@ -345,7 +346,7 @@ An element is attached while a root holds its tree, as the window's tree or as a
 - An element is in one container, and an error names both when a second is to take it (#63). In a view's new inputs an
   element may stand elsewhere than before, and moves.
 
-- **`subscribe!`** (`tree/subscribe.rkt`, layer 1; #140) hears any Racket event for as long as its element is in a root. A
+- **`subscribe!`** (`tree/subscribe.rkt`; #140) hears any Racket event for as long as its element is in a root. A
   thread waits for the event and the callback runs on the interface thread. Each value taken is heard, in order; at
   most 100 wait for the interface thread, and beyond that the source is not asked for more.
 - **`task-view`** (`controls/task-view.rkt`; #140) shows the result of work on a parallel thread, with a view for the
@@ -875,13 +876,14 @@ the list, the tree, the grid and the text view all pass.
 | `image`, `canvas` | `elements/image.rkt` | a bitmap or icon; a draw procedure |
 | `text-field` | `elements/text-field.rkt` | caret, selection, clipboard, composition, over `mechanisms/line-editing.rkt`, drawn by `line-input.rkt` |
 | `text-view` | `elements/text-view.rkt` | a text of any size: rows in view, caret, selection, clipboard, undo, composition, decorations, gutter (section 11, C2) |
-| `row`, `column` (`stack`), `grid` | `layout.rkt` | panels |
+| `row`, `column` (`stack`), `grid`, `wrap-row` | `layout.rkt` | panels; `wrap-row` goes on in a new line when a child does not fit (#216) |
 | `scroll-area` | `elements/scroll-area.rkt` | a viewport, up and down or both ways, with paging keys and scroll bars that are dragged and page (`paint-kit/scroll-bar.rkt`) |
 | `split-pane` | `elements/split-pane.rkt` | two panes and a divider |
 | `slider` | `elements/slider.rkt` | a value along a track, by steps (`base/range.rkt`); drag, press and keys |
 | `progress` | `elements/progress.rkt` | how far work has come, or that it goes on |
 | `reveal` | `elements/reveal.rkt` | content that opens and closes, and slides (section 6, "Motion") |
 | `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
+| `dialog` | `elements/dialog.rkt` | a dialog inside the window: centred, over a dimmed window, Tab kept inside (#215) |
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
 | `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`elements/row-viewport.rkt`): selection, keys, type-ahead |
 | `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`elements/row-viewport.rkt`), styled and merged cells, scroll bars |
@@ -890,8 +892,8 @@ the list, the tree, the grid and the text view all pass.
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
 | `tooltip` | `tooltip.rkt` | the root's tooltip box (layer 2, so the root can make one) |
 
-Not built, each with an issue: a dialog inside the window (#215), a wrapping panel (#216),
-choosing several rows and sorting by a heading in a list (#218, #219), and a link (#220).
+Built, each with its issue: a dialog inside the window (#215), a wrapping panel (#216),
+choosing several rows and sorting by a heading in a list (#218, #219), and a link in a `text` (#220).
 Controls: checkbox, switch and radio group
 (`controls/simple.rkt`), number field, combo box, text area, record form, icon button, choice, menu and context menu, toolbar, tabs, tree, data grid, and the views of a description
 (`description/description-view.rkt`, `description/place-view.rkt`; section 11, C3).
@@ -991,8 +993,8 @@ node stays the virtual one. Its id comes from the row's key, so it is the same n
 back or its element is made again, which an element's id would not be; its name, position and selection come from the
 source and the list, the same for a row the list draws and one an element shows, so type-ahead, Find and a screen
 reader agree. The element's plain texts are left out, since the name already says them; a button or a field in the
-row is a real node under the row, focused and pressed as anywhere. Planned: choosing several rows
-(#218); rows that arrive over time (#153).
+row is a real node under the row, focused and pressed as anywhere. Choosing several rows (#218) is built.
+Rows that arrive over time (#153) stay as section 8 describes them: the methods have fallbacks, and a count not yet known can be added.
 
 ### Forms without two-way binding (#139)
 
@@ -2021,9 +2023,9 @@ It signs nothing and takes no identity; the manual says how to. A program that w
 Open from section 13: the shape of the picture value (13.3); whether to
 ask Racket's maintainers if a callback may end its atomic mode (13.4, section 9).
 
-## 13. Planned: the next expansion (approved 2026-12-22; not built)
+## 13. The next expansion (approved 2026-12-22)
 
-Nothing in this section exists yet, except where it says so. Each design is a document of its own, with the reasons and
+Much of this section is built, and each part says so. Each design is a document of its own, with the reasons and
 the alternatives; this section is what they decide.
 
 - [Implementation plan](https://claude.ai/artifact/XW4SvifbNvXMGbEx2UsF7Q): the releases, the promises, the tracker.
@@ -2164,7 +2166,7 @@ and described in section 9. What is left:
 - A window's menu bar is its own option, with the application's as the default, and a dialog given no window stands
   alone.
 
-The Win32 host exists (`host/win32/`), and 0.25 ran on Windows. What remains of Windows is in other issues, such as a new window that can reach below the screen (#509).
+The Win32 host exists (`host/win32/`), and 0.28 ran on Windows. A new window that names no place is brought into its monitor's work area (#509). What a person still has to try on a real Windows machine is #54.
 
 ### 13.5 Four extension points, and what they need
 
@@ -2248,3 +2250,65 @@ Two prompts, for two people, which share nothing but the console's look.
   Racket counts memory for the custodian that alone reaches it, and does not count for a thread what a parameter holds.
 - **The person turns it on**, by an alert that says what it means, since "paste this here" is a known way to misuse people. A paste of several lines is asked about. A door's client can type nothing there.
 - `raco rally-bundle` packs it only when the description says `(scripting #t)`, so that it is never there unnoticed.
+
+## 14. What Rally offers because it is a Racket toolkit
+
+Rally is a widget toolkit for Racket. The shape in sections 1 to 10 already uses that: a retained tree, signals, one interface thread, Rally's own windows, Skia, and no `racket/gui`. What follows is what a Racket program should be able to take as a standard part of the toolkit, because Racket gives it macros and languages, contracts, the module system, custodians, places, syntax objects, DrRacket's tools, picts, Scribble, the reader, and live inspection. Units are Racket's older composition form; Rally uses modules, and a unit is not a widget.
+
+Nothing in this section is scheduled. `ROADMAP.md` has 0.29 as speed and memory. Later feature work waits until that is done. A feature here is done only when the gallery shows it.
+
+Each item is marked **already present**, **partly present**, or **new**. An issue is named when one exists.
+
+### Already present, and to keep
+
+**Macros for the interface.** `define-element`, `properties`, `define-control` and element styles are syntax. An unknown constructor keyword is a compile-time error that names the one that was meant (#346). A style that names a part is checked against the type (#357). The constructor stays an ordinary procedure, so `dynamic-require` and live redefinition still work. Another toolkit can offer a builder. A Racket toolkit can make a wrong keyword fail when the program is compiled.
+
+**Contracts on the public edge.** Every public binding is provided through `contract-out`, or, for a constructor, carries its contract itself (section 2). A property's value is checked when it is set and when a bound signal changes. Contracts on every property read had doubled a full repaint, so geometry and a theme's palette are checked when they are made (section 2). A program that passes a wrong value is blamed at the call.
+
+**Modules and layers.** Internals live in `rally/private/`, a folder for each layer. A module requires its own layer or a lower one. Public modules are written from `rally-tools/surface.rktd`. `rally-text` requires only `racket/base` libraries. A collection that needs Racket's own libraries, `rally-racket-draw`, stays beside Rally, so an ordinary install of Rally does not load `pict`, `plot` or `syntax-color`.
+
+**Custodians for lifetimes.** A window belongs to the `current-custodian` it was opened under, and shutting that down closes it (section 9). `while-attached!` ties application work to an element under a custodian that is shut down when the element leaves a root. `task-view` shuts a run's custodian down when the input changes or the view leaves (#140). An owner of code the program did not write has a custodian of its own (#411). The scripting prompt runs under a custodian with a limit for memory (section 13.7).
+
+**Picts, plots, and coloured `#lang` code.** `rally-racket-draw` shows a pict, a plot, and a module coloured by the lexer its `#lang` line names, as DrRacket does (#353). A pict may stand in a text view. None of this loads `racket/gui`.
+
+**A console, and a Racket console as a program.** `rally-kit`'s console shows typed input, printed output and a result that may be a picture (#350). `rally-demo/apps/racket-console.rkt` evaluates Racket in a process of its own. What runs the program is the program's business; the console is the view.
+
+**Live redefinition, an inspector, a prompt, and a door.** A program run with `rally/live` takes a changed file while it runs and keeps what the person typed, chose and scrolled (#151). The inspector shows the tree, where each property came from, and the line of code that made an element (#15, #152). The developer's prompt evaluates in the running program, in the terminal (#441). The door lets a script or a model read the windows and run their actions. These are the tools a Racket program expects while it is being written, in Rally's own windows.
+
+**Views as data, including from another place.** A description is a tree of immutable structs. `place-view` shows what another place puts on a channel (section 11, C3). A guest place that requires `rally/describe` loads no element and no drawing library.
+
+**Racket events while a view is shown.** `subscribe!` hears any Racket event for as long as its element is in a root, and runs the callback on the interface thread (#140).
+
+### What Rally should add, in order
+
+1. **Check Syntax for a module, as decorations and an overlay.** Partly present. Colouring by the `#lang` lexer is built (#353). A text view can say where a position is on the screen and draw over the text, and the gallery draws arrows from a name to its uses (#351). What is missing is the work DrRacket's Check Syntax does: expand the module, keep the syntax objects, draw an arrow from a binding to each use, mark a name that is unused, and go to the definition. The reader and the expander already exist in Racket. Rally would show their answer in the retained text view, on the interface thread for the drawing and on another thread for the expand. No issue asks for this yet.
+
+2. **Editing that follows the reader.** New. Completions today are the words of the text (`word-completions` in the demo editor). A Racket editor should match delimiters by the language's reader, indent a form, show a read error as a decoration, and offer the names the module can see. The same `#lang` line that chooses the lexer should choose this. It stays in the text view: decorations, completions, and the overlay. No issue.
+
+3. **A Racket value as a tree.** New. The inspector shows elements. A Lisp program also wants to open a struct, a list, a hash, a vector, a syntax object, and see a contract when one is known. The tree control already shows a hierarchy of any items. A value view is that tree, with the value as the item, opened on demand so a cyclic value does not walk forever. It belongs in the kit, or in a small collection beside `rally-racket-draw`, so Rally itself stays a widget toolkit. No issue.
+
+4. **A form from a contract, or from a struct.** Partly present. `record-form` builds a form from labels, getters and setters. Contracts and struct type properties are data a program already has. A form made from them would take a value, show a field for each part the contract describes, and report a new immutable value. That is the same one-way flow as section 8, "Forms without two-way binding". No issue.
+
+5. **The developer's prompt in a window.** Partly present. The prompt evaluates in the running program and lives in the terminal (section 13.7). Issue [#474](https://github.com/marctjones/rally/issues/474) is the same prompt in a window, using the kit's console, with a picture shown in the text. `ROADMAP.md` marks #474 as not planned. The design still wants it: a Racket program being written should have its interactions in a Rally window. The schedule is Marc's.
+
+6. **Scribble shown in a Rally window.** New. Rally's own manuals are Scribble. A program that shows help, a lesson, or a literate note should show a Scribble document in the retained tree: headings and paragraphs as text, a pict through `pict-view`, a link as a link. That uses Scribble's decode and pict, and needs no web view and no `racket/gui`. No issue.
+
+7. **Places, finished as the way to show a view from isolated code.** Partly present. `place-view` is built. Issue [#422](https://github.com/marctjones/rally/issues/422) is a view that may be lost when the author lets go of the channel. A place shares the process, so it is isolation of the heap, and the sandbox in another process remains the hold on files from strangers (section 9). The coming-from page already says a place cannot keep `racket/gui` apart from Rally: both would still be one process. For Rally's own views, a place is the Racket way to run an author apart from the interface heap.
+
+8. **The inspector shows custodians and owners.** Partly present. Lifetimes already follow custodians and owners. The inspector shows elements, properties and source lines. A further pane that lists the custodians of the window, and the owner of each view from other code, would make live inspection match the module and custodian model. Issue [#503](https://github.com/marctjones/rally/issues/503) is which services an owner's code may use, still undecided (section 12). Showing the owners does not decide that.
+
+9. **`#lang rally`, if a shorter start is wanted.** New, and optional. A language whose module body is a view would open a window from the body, with signals and elements as ordinary Racket. The macros of item "Already present" already give a short program. A language is worth adding only if it makes the first program simpler than `(require rally)` and `open-window`. No issue.
+
+10. **Live reload as a library for code with no view.** Partly present. `rally/live` reloads a program that has views. Issue [#417](https://github.com/marctjones/rally/issues/417) would make the loader a library a program with no window can use. `ROADMAP.md` marks #417 as not planned. The design keeps live reload for Rally programs; the library waits on Marc.
+
+### What this does not ask for
+
+A DrRacket plugin that draws in DrRacket's frames: DrRacket is a `racket/gui` program, and Rally cannot open a window in that process. A Rally program is run with `racket`. A tool in another process can use the door.
+
+Units as the way to compose an interface. Rally composes with modules, functions and the element tree.
+
+A second interface thread for a REPL or a Check Syntax expand. Evaluation and expansion run on another thread, a place, or another process. Layout, paint and input stay on the one interface thread. `signal-post!` and `call-soon` bring an answer back.
+
+A fallback to `racket/gui`, native widgets, or McCLIM presentations. Those are other designs.
+
+`gui-easy`'s operators in a later `rally/compat` stay as section 12 has them: open, and not a widget.
