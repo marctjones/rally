@@ -64,6 +64,7 @@
           'tree (lambda (f) (f '(1 2 3) (lambda (v) (if (< v 100) (for/list ([i 6]) (+ (* v 10) i)) '()))))
           'owned-view (lambda (f) (f notes (lambda () (column (text-field "a") (button "b")))))
           'icon (lambda (f) (f 'folder))
+          'page-break (lambda (f) (f))
           'switch (lambda (f) (f "a"))
           'toolbar (lambda (f) (f (button "a") 'separator (checkbox "b")))
           'toolbar-panel (lambda (f) (f (button "a") (checkbox "b")))

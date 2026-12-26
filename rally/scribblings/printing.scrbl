@@ -1,6 +1,6 @@
 #lang scribble/manual
 @; Pages, PDF and the print dialog (rally #283). Included by rally.scrbl.
-@(require (for-label racket/base racket/contract/base rally rally/editor rally/draw rally/element rally/test))
+@(require "constructor-entry.rkt" (for-label racket/base racket/contract/base rally rally/editor rally/draw rally/element rally/test))
 
 @title[#:tag "printing"]{Printing}
 @declare-exporting[rally]
@@ -40,7 +40,7 @@ there are, and what they answer goes in the middle of the upper and the lower ma
 
 A @racket[page-break] in the tree starts a new page at that place (rally #561).}
 
-@defproc[(page-break) element?]{A mark that @racket[paginate] starts a new page at. It draws a thin rule across its width.}
+@constructor-entry[(rally/private/elements/page-break page-break) () element?]{A mark that @racket[paginate] starts a new page at. It draws a thin rule across its width.}
 @defproc[(page-break? [v any/c]) boolean?]{Whether @racket[v] is one.}
 
 @defproc[(page-setup-dialog [#:open? open? (or/c boolean? signal?) #f]
