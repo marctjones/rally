@@ -50,9 +50,6 @@
   (if (rtl? el) (- (rect-right view) x) (- x (rect-x view))))
 (define (onward el dx) (if (rtl? el) (- dx) dx))
 
-;; An offset is a whole number of pixels, between the start and the end.
-(define (held-to at most) (exact-round (max 0 (min at most))))
-
 ;; Places the content at the offsets now held, with the overscroll the last layout showed.
 ;; The view and the content size stay what that layout made them.
 (define (place-content! el)
@@ -77,8 +74,8 @@
 ;; Scrolls to y, and to x where one is given; -> whether anything moved.
 ;; A scroll that leaves the view and the content as they are places the content and does not lay it out again.
 (define (scroll-area-scroll-to! el y [x #f])
-  (define y* (held-to y (max-offset el)))
-  (define x* (if x (held-to x (max-offset-x el)) (offset-x el)))
+  (define y* (max 0 (min (exact-round y) (max-offset el))))
+  (define x* (if x (max 0 (min (exact-round x) (max-offset-x el))) (offset-x el)))
   (cond
     [(and (= y* (offset el)) (= x* (offset-x el))) #f]
     [else
@@ -120,6 +117,7 @@
      (define vw (max 0 (- (size-w outer) (if down gutter 0)))) (define vh (max 0 (- (size-h outer) (if across gutter 0))))
      (define left (if (and down (rtl? el)) gutter 0))
      (set-element-clip-rect! el (rect left 0 vw vh))
+     (define (held-to at most) (exact-round (max 0 (min at most))))
      (define off (held-to (offset el) (- (size-h s) vh)))
      (define off-x (held-to (offset-x el) (- (size-w s) vw)))
      (hash-set! (data el) 'offset off)
