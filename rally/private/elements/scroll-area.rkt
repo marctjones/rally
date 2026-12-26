@@ -74,8 +74,10 @@
 ;; Scrolls to y, and to x where one is given; -> whether anything moved.
 ;; A scroll that leaves the view and the content as they are places the content and does not lay it out again.
 (define (scroll-area-scroll-to! el y [x #f])
-  (define y* (max 0 (min (exact-round y) (max-offset el))))
-  (define x* (if x (max 0 (min (exact-round x) (max-offset-x el))) (offset-x el)))
+  ;; whole, as a layout has them: what is most need not be
+  (define (held-to at most) (exact-round (max 0 (min at most))))
+  (define y* (held-to y (max-offset el)))
+  (define x* (if x (held-to x (max-offset-x el)) (offset-x el)))
   (cond
     [(and (= y* (offset el)) (= x* (offset-x el))) #f]
     [else

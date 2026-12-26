@@ -188,20 +188,23 @@
   (signal-set! (transcript-document t) (if s (forget-undo d (transcript-prompt t)) d))
   (when s (deliver! t s)))
 
-;; A new line and the spaces that begin it are typed with one key. Any other vertical space, and a long run of
-;; spaces, is more than a person types at a glance (rally #525).
+;; A new line and the spaces that begin it are typed with one key. Any other vertical space, and any other long run
+;; of spaces of whatever kind, is more than a person types at a glance (rally #525).
 (define (much? inserted)
   (or (> (string-length inserted) 200)
       (regexp-match? #px"[\r\u0085\u2028\u2029\v\f]" inserted)
       (regexp-match? #px"\n\\s*\\S|\\S.*\n" inserted)
-      (regexp-match? #px" {16,}" inserted)))
+      (regexp-match? #px"(?:\\p{Zs}|\t){16,}" (regexp-replace #px"^\n(?:\\p{Zs}|\t)*" inserted ""))))
 
 (define (transcript-enter! t given)
   (unless (transcript-prompt t) (raise-arguments-error 'transcript-enter! "a transcript with no prompt takes no input" "transcript" t))
   (define s (line-breaks given))
   (define d (signal-peek (transcript-document t)))
   (change! t (forget-undo (apply-transaction d (entering t d s #f)) (transcript-prompt t)))
-  (deliver! t s))
+  ;; what is being typed stays, and goes on counting as what it did
+  (define pasted? (transcript-pasted? t))
+  (set-transcript-pasted?! t #f)
+  (dynamic-wind void (lambda () (deliver! t s)) (lambda () (set-transcript-pasted?! t pasted?))))
 
 (define (deliver! t s)
   (define history (transcript-history t))
