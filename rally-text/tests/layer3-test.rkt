@@ -246,4 +246,11 @@
   (define-values (without _one) (rangeset-remove-starting (moved c) 44999 45002))
   (check-equal? (length (rangeset-differences (moved c) without key)) 1)
   (check-true (< asked 400) (format "~a of 20,000 read" asked))
+  ;; also where nothing counts, as with decorations that only colour (#530), or only some of it does
+  (for ([counts? (list (lambda (v) #f) odd? (lambda (v) (= v 14999)))])
+    (set! asked 0)
+    (define (key v) (set! asked (add1 asked)) (and (counts? v) v))
+    (check-equal? (rangeset-differences (moved c) (moved c) key) '())
+    (check-equal? (length (rangeset-differences (moved c) without key)) (if (counts? 14999) 1 0))
+    (check-true (< asked 400) (format "~a of 20,000 read" asked)))
   (check-equal? (rangeset-differences (list->rangeset (list (ent 5 90 'x))) (list->rangeset (list (ent 5 91 'x))) values) '((90 . 91)) "one that got longer"))

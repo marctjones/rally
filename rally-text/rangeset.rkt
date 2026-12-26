@@ -223,9 +223,14 @@
              [else (loop (if (>= hx hy) (opened as) as) (if (>= hy hx) (opened bs) bs) out)])]
       [(pair? x) (loop (opened as) bs out)]
       [(pair? y) (loop as (opened bs) out)]
-      [(and x (not kx)) (loop (cdr as) bs out)]
-      [(and y (not ky)) (loop as (cdr bs) out)]
       [(not (or x y)) (reverse out)]
+      ;; What does not count is passed over in step on both sides too, and what counts does not wait for its like beyond its own end: a walk that
+      ;; runs ahead finds nothing shared any more (rally #530)
+      [(and x y (not kx) (not ky))
+       (define d (- (ent-from x) (ent-from y)))
+       (loop (if (<= d 0) (cdr as) as) (if (>= d 0) (cdr bs) bs) out)]
+      [(and x (not kx) (not (and y (> (ent-from x) (ent-to y))))) (loop (cdr as) bs out)]
+      [(and y (not ky) (not (and x (> (ent-from y) (ent-to x))))) (loop as (cdr bs) out)]
       [(and x y (equal? kx ky) (<= (ent-from x) (ent-to y)) (<= (ent-from y) (ent-to x)))
        (loop (cdr as) (cdr bs) (append (between (ent-to x) (ent-to y)) (between (ent-from x) (ent-from y)) out))]
       [(or (not y) (and x (<= (ent-from x) (ent-from y)))) (loop (cdr as) bs (cons (place x) out))]
