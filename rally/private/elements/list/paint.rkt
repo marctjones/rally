@@ -85,6 +85,9 @@
   (define hover (list-state-hover (state el)))
   (define focused (and (focused? el) (not (menu? el))))
   (define icons? (and (pair? shown) (icon-column? el (car (first shown)) (add1 (car (last shown))))))
+  ;; the columns, once for the paint: each row used to ask for them, and for the look's inset, again
+  (define cs (and (not h?) (columns el)))
+  (define spans (and cs (column-spans el w (look-ref look 'padding-x))))
   (define mark (mark-place el sel))
   (define (paint-mark rx ry rw rh)
     (define (bar! x y w h) (draw-look! g x y w h (hash-ref looks 'indicator) (fill-ground 1.5)))
@@ -126,7 +129,7 @@
        (define font (look-ref rl 'font (look-ref look 'font)))
        (if h?
            (paint-tab el g it rx rw rh font ink)
-           (paint-line el g w r ry rh looks font ink icons? #:selected? sel? #:plain? (and on? (not dim?)) #:enabled? on?))
+           (paint-line el g w r ry rh looks font ink icons? cs spans #:selected? sel? #:plain? (and on? (not dim?)) #:enabled? on?))
        (when (ringed? i)
          (if h?
              (draw-ring! g el (+ rx 1) 5 (- rw 2) (- rh 10) look)
@@ -159,7 +162,7 @@
 
 ;; A line of a list, a tree, a menu or a list box: a tree's chevron, an icon, the label, and at the end the cells of the columns or the detail.
 ;; Where the row has an element of its own (#:row), that shows the item, from the chevron to the end.
-(define (paint-line el g w r ry rh looks font ink icons? #:selected? sel? #:plain? plain? #:enabled? on?)
+(define (paint-line el g w r ry rh looks font ink icons? cs spans #:selected? sel? #:plain? plain? #:enabled? on?)
   (define s (src el)) (define it (source-row-item r))
   (define direction (property el 'direction))
   (define x-of (from-the-start (eq? direction 'rtl) w))
@@ -177,13 +180,12 @@
       (draw-icon! g ic (x-of x1 icon-size) (+ ry (quotient (- rh icon-size) 2)) icon-size ink #:direction direction))
     (define x2 (if icons? (+ x1 icon-size gap) x1))
     (define label (source-label s it))
-    (define spans (and (columns el) (column-spans el w)))
     (define detail (and (not spans) (source-detail s it)))
     (define dw (if detail (let-values ([(dw dh) (text-size detail font)]) (+ (exact-ceiling dw) 24)) 0))
     (define label-end (if spans (+ (car (car spans)) (cdr (car spans)) (- gap)) (- w inset dw)))
     (define shown (fit-text label (max 0 (- label-end x2)) font))
     (define-values (tw th) (text-size shown font))
-    (define in (if spans (aligned (car (columns el)) (- label-end x2) tw) 0))
+    (define in (if spans (aligned (car cs) (- label-end x2) tw) 0))
     (define lx (x-of (+ x2 in) tw)) (define ly (+ ry (floor (/ (- rh th) 2))))
     (draw-label! g shown lx ly font ink)
     (define mark (and (property el 'show-mnemonics) (source-mnemonic s it)))
@@ -191,10 +193,10 @@
     (define quiet-ink (look-ref (hash-ref looks 'detail) 'foreground ink))
     (when spans
       (define cell-ink (if (and plain? (not sel?)) quiet-ink ink))
-      (for ([c (in-list (source-cells s it))] [span (in-list (cdr spans))] [column (in-list (cdr (columns el)))])
-        (define cs (fit-text c (max 0 (- (cdr span) gap)) font))
-        (define-values (cw ch) (text-size cs font))
-        (draw-label! g cs (x-of (+ (car span) (aligned column (- (cdr span) gap) cw)) cw) (+ ry (floor (/ (- rh ch) 2))) font cell-ink)))
+      (for ([c (in-list (source-cells s it))] [span (in-list (cdr spans))] [column (in-list (cdr cs))])
+        (define fitted (fit-text c (max 0 (- (cdr span) gap)) font))
+        (define-values (cw ch) (text-size fitted font))
+        (draw-label! g fitted (x-of (+ (car span) (aligned column (- (cdr span) gap) cw)) cw) (+ ry (floor (/ (- rh ch) 2))) font cell-ink)))
     (when detail
       (define-values (sw sh) (text-size detail font))
       (draw-label! g detail (x-of (- w inset sw) sw) (+ ry (floor (/ (- rh sh) 2))) font (if (and on? (not sel?)) quiet-ink ink)))))
@@ -207,7 +209,7 @@
   (define x-of (from-the-start (eq? (property el 'direction) 'rtl) w))
   (define now (property el 'sorted))
   (define ink (look-ref (hash-ref looks 'detail) 'foreground (look-ref look 'foreground)))
-  (for ([c (in-list (columns el))] [span (in-list (column-spans el w))] [i (in-naturals)])
+  (for ([c (in-list (columns el))] [span (in-list (column-spans el w (look-ref look 'padding-x)))] [i (in-naturals)])
     ;; the sorted column's heading has a mark after it: up for ascending
     (define mark (and now (eqv? (car now) i) (if (eq? (cdr now) 'ascending) 'chevron-up 'chevron-down)))
     (define mark-w (if mark (+ chevron 4) 0))

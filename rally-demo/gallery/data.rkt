@@ -172,8 +172,11 @@
 (define (leaf? n) (or (>= (length n) depth) (string-prefix? (car n) "File")))
 (define (path-text n) (string-join (reverse n) " / "))
 
-(define (node-kind n) (if (leaf? n) "File" "Folder"))
-(define (node-depth n) (number->string (length n)))
+(define kind-file "File")
+(define kind-folder "Folder")
+(define depth-text (vector "0" "1" "2" "3" "4" "5"))
+(define (node-kind n) (if (leaf? n) kind-file kind-folder))
+(define (node-depth n) (vector-ref depth-text (length n)))
 
 (define (trees-view)
   (define chosen (signal "Nothing chosen"))

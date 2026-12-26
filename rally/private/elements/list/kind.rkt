@@ -51,8 +51,8 @@
         [(measured? el) (list-pad-of el)]
         [else (+ (header-h el) (list-pad-of el))]))
 (define (inset-of el) (look-ref (element-look el) 'padding-x))   ; a row's text from the list's sides
-(define (column-spans el w)
-  (define inset (inset-of el))
+;; inset: a row's text from the list's sides. A painter that already has the look gives it, so each row does not ask again.
+(define (column-spans el w [inset (inset-of el)])
   (define cs (columns el))
   (define fixed (for/sum ([c (in-list cs)]) (or (cadr c) 0)))
   (define flex (max 1 (for/sum ([c (in-list cs)]) (if (cadr c) 0 1))))

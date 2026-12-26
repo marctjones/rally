@@ -6,6 +6,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 ## Unreleased
 
 - A tree takes `#:columns` and `#:cells`, so a file or outline view can show columns beside each name (#587).
+- A list or a tree with columns reckons those columns once when it paints, not once for each row (#591).
 - A styled text view's menu and `text-view-run!` set underline, strikethrough, code, a link and a heading, as they already did bold and italic (#551).
 - `rally/draw` has `register-font-file!` and `font-names`, and `rally-kit` has a `font-picker` (#522, #588).
 - `page-setup-dialog` chooses the paper and the margins, and `page-break` in a tree starts a new page in `paginate` (#561).
