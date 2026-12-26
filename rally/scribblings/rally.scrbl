@@ -3058,7 +3058,8 @@ selected bold, italic or underlined, or no longer so when all of it is. With not
 Text typed after a bold word is bold. Option-Shift-Command-V, or Ctrl-Shift-V, pastes the text alone, in the style of the text
 there. The view's own menu has those, and underline, strikethrough, code, a link, and a heading of each level
 (@racket['underline], @racket['strike], @racket['code], @racket['link], @racket['heading-1] to @racket['heading-6]).
-A link goes where the selected text says; a heading is of the lines selected, or of the caret's line.
+A link goes where the selected text says; a heading is of the lines selected, or of the caret's line. A view with a
+@racket[keymap] of its own offers those that the keymap has.
 Run them from a toolbar with @racket[text-view-run!] (rally #551).
 
 A program's own text properties cover the text they were put on. What is typed inside such a range is in it, and what is typed after

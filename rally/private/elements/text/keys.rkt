@@ -12,17 +12,18 @@
   (define (bound commands) (filter (lambda (c) (memq c has)) commands))
   (append (edit-menu #:keymap keymap #:commands (bound (if (property el 'read-only?) '(copy select-all) edit-commands)))
           (if (and (property el 'styled?) (not (property el 'read-only?)))
-              (style-menu el keymap
-                          (append (bound '(paste-plain bold italic))
-                                  '(underline strike code link heading-1 heading-2 heading-3 heading-4 heading-5 heading-6)))
+              (style-menu el keymap (if (property el 'keymap) (bound style-commands) style-commands))
               '())))
-;; What a text that the person may style has besides, after a line.
+;; What a text that the person may style has besides, after a line. Rally's own keymap has no key for some of them, and they are
+;; offered all the same; a keymap of the program's says which it wants (#497, #551).
+(define style-commands
+  '(paste-plain bold italic underline strike code link heading-1 heading-2 heading-3 heading-4 heading-5 heading-6))
 (define (style-menu el keymap commands)
   (define on (text-view-styles el))
   (define heading (selection-heading el))
   (define items
     (for/list ([c (in-list commands)])
-      (action c (word c) #:keys (for/first ([(k v) (in-hash keymap)] #:when (eq? v c)) (list k))
+      (action c (word c) #:keys (or (for/first ([(k v) (in-hash keymap)] #:when (eq? v c)) (list k)) '())
               #:checked? (cond [(eq? c 'paste-plain) 'none]
                                [(heading-level c) (eqv? heading (heading-level c))]
                                [(eq? c 'link) (and (memq 'link on) #t)]
