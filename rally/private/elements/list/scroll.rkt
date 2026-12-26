@@ -24,7 +24,7 @@
 (define (paint-bar el g w)
   (define at ((scroll-bar-place (bar-of el))))
   (when at
-    (draw-scroll-thumb! g el (if (eq? (property el 'direction) 'rtl) 2 (- w bar-width -2)) (+ (rows-top el) (car at) 2) 4 (- (cdr at) 4)
+    (draw-scroll-thumb! g el (if (eq? (property el 'direction) 'rtl) 2 (- w bar-width -2)) (+ (rows-top el) (car at) scroll-thumb-inset) 4 (- (cdr at) (* 2 scroll-thumb-inset))
                         (look-ref (element-look el) 'foreground))))
 ;; The row that is i now, wherever it is by the time that the list moves
 (define (scroll-to-index! el i)

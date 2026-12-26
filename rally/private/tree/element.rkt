@@ -1134,6 +1134,11 @@
     ((tree-host-layout (element-host (element-root el))) el))
   (for ([k (in-list kinds)])
     (unless (flag? el k) (set-element-flags! el (cons k (element-flags el)))))
+  ;; a child that draws with this element's look changes when this one does, and is marked even when
+  ;; this one is clipped away before it can paint and pass the change on by its stamp
+  (when (memq 'paint kinds)
+    (for ([c (in-list (element-children el))] #:when (property c 'look-from))
+      (invalidate! c '(paint))))
   (define host (element-host (element-root el)))
   (when (or (memq 'measure kinds) (memq 'arrange kinds))
     (set-element-intrinsic! el #f)

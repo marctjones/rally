@@ -209,12 +209,12 @@
     (when line (fill-rect! g line (if (> left 0) (sub1 left) side) 0 1 h))
     (define place ((scroll-bar-place (down-bar el))))
     (when place
-      (draw-scroll-thumb! g el (+ side 3) (+ (body-top el) (car place) 2) 4 (max 0 (- (cdr place) 4)) thumb)))
+      (draw-scroll-thumb! g el (+ side 3) (+ (body-top el) (car place) scroll-thumb-inset) 4 (max 0 (- (cdr place) (* 2 scroll-thumb-inset))) thumb)))
   (when (bar-across? el)
     (when strip (fill-rect! g strip 0 vh w bar-size))
     (when line (fill-rect! g line 0 vh w 1))
     (define place ((scroll-bar-place (across-bar el))))
     (when place
-      (draw-scroll-thumb! g el (+ left (body-left el) (car place) 2) (+ vh 3) (max 0 (- (cdr place) 4)) 4 thumb)))
+      (draw-scroll-thumb! g el (+ left (body-left el) (car place) scroll-thumb-inset) (+ vh 3) (max 0 (- (cdr place) (* 2 scroll-thumb-inset))) 4 thumb)))
   (when (look-ref look 'border)
     (stroke-rect! g (look-ref look 'border) 1 0.5 0.5 (- w 1) (- h 1))))

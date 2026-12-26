@@ -37,13 +37,17 @@
   [scroll-bar-dragged (->* (element?) ((or/c 'vertical 'horizontal)) (or/c #f real?))]
   [scroll-bar-held? (-> element? boolean?)]
   [scroll-bar-reach (and/c real? positive?)]
+  [scroll-thumb-inset (and/c real? positive?)]
   [scroll-hold-delay (and/c real? positive?)]
   [scroll-hold-step (and/c real? positive?)]))
 
 (define scroll-bar-reach 12)    ; how near the view's edge a press is on the bar
+(define scroll-thumb-inset 2)   ; the thumb is drawn this far in from its place, at each end
 (define scroll-hold-delay 400)  ; ms before a press held beside the thumb repeats
 (define scroll-hold-step 50)    ; ms between repeats
 (define least-thumb 24)
+(define (thumb-drawn-start place) (+ (car place) scroll-thumb-inset))
+(define (thumb-drawn-end place) (- (+ (car place) (cdr place)) scroll-thumb-inset))
 
 (struct scroll-bar (axis track place to-fraction! page!))
 
@@ -77,7 +81,7 @@
   (define place ((scroll-bar-place bar)))
   (when place
     (define top (car place)) (define len (cdr place))
-    (cond [(and (>= y top) (< y (+ top len)))
+    (cond [(and (>= y (thumb-drawn-start place)) (< y (thumb-drawn-end place)))
            (hold! el (on-thumb axis (- y top) (/ top (max 1 (- ((scroll-bar-track bar)) len)))))]
           [else
            (define h (on-track axis y))
@@ -112,7 +116,8 @@
   (define place ((scroll-bar-place bar)))
   (when (and (on-track? h) (of? h bar) place (element-enabled? el))
     (define y (on-track-at h))
-    (define way (cond [(< y (car place)) -1] [(>= y (+ (car place) (cdr place))) 1] [else 0]))
+    ;; until the thumb as drawn is under the pointer, not only the place it is drawn from
+    (define way (cond [(< y (thumb-drawn-start place)) -1] [(>= y (thumb-drawn-end place)) 1] [else 0]))
     (unless (= way 0)
       (define went ((scroll-bar-page! bar) way))
       ;; at the end a page moves nothing, and there is nothing to go on with

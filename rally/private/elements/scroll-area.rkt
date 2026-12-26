@@ -133,12 +133,12 @@
   (define look (element-look el))
   (define ink (or (look-ref look 'border) (look-ref look 'foreground)))
   (define down ((scroll-bar-place (bar-down el))))
-  (when down (draw-scroll-thumb! g el (if (rtl? el) 3 (- w gutter -3)) (+ (car down) 2) 4 (- (cdr down) 4) ink))
+  (when down (draw-scroll-thumb! g el (if (rtl? el) 3 (- w gutter -3)) (+ (car down) scroll-thumb-inset) 4 (- (cdr down) (* 2 scroll-thumb-inset)) ink))
   (define across ((scroll-bar-place (bar-across el))))
   (define view (element-clip-rect el))
   (when across
     (define x (if (rtl? el) (- (rect-right view) (car across) (cdr across)) (+ (rect-x view) (car across))))
-    (draw-scroll-thumb! g el (+ x 2) (- h gutter -3) (- (cdr across) 4) 4 ink)))
+    (draw-scroll-thumb! g el (+ x scroll-thumb-inset) (- h gutter -3) (- (cdr across) (* 2 scroll-thumb-inset)) 4 ink)))
 
 ;; Page Up, Page Down, Home and End, when nothing inside took the key: -> whether the content moved, so
 ;; that at its end the key goes on to an area outside this one.

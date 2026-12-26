@@ -40,7 +40,11 @@
 
 (define (intrinsic el)
   (define-values (w h) (row-size el))
-  (size (+ w (* 2 (pad-x el))) (max h (box-h el))))
+  (define bh (box-h el))
+  (define wide (+ w (* 2 (pad-x el))))
+  ;; an icon alone is as wide as the button is high
+  (size (if (for/or ([k (in-list (in-row el))]) (text? k)) wide (max wide bh))
+        (max h bh)))
 
 ;; The row of children, centred in the box when the box is wider than they are; right to left, the
 ;; first child is at the right.

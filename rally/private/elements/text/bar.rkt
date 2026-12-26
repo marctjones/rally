@@ -93,5 +93,5 @@
 (define (paint-bar el g p w)
   (define place (bar-place el p))
   (when place
-    (draw-scroll-thumb! g el (if (bar-left? el) 2 (- w bar-width -2)) (+ (car place) 2) 4 (- (cdr place) 4)
+    (draw-scroll-thumb! g el (if (bar-left? el) 2 (- w bar-width -2)) (+ (car place) scroll-thumb-inset) 4 (- (cdr place) (* 2 scroll-thumb-inset))
                         (look-ref (element-look el) 'foreground))))

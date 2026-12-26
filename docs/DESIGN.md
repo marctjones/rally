@@ -593,7 +593,7 @@ library nothing can be drawn, and requiring Rally raises an error that says so. 
 `gfx`, keeps what it drew on the element, and replays it for as long as the element is clean, so damage
 that passes over an unchanged element runs none of its code. A painter runs again when its element was marked for
 paint, when its layout ran, or when an ancestor's painter ran after its own, since an element may draw by what is
-above it (a label takes its button's look). So a painter may read its element's properties, states, data and
+above it (a label takes its button's look). An element that draws with its parent's look is marked for paint when the parent is, so its list is not kept after the parent has changed and then been clipped away before it painted. So a painter may read its element's properties, states, data and
 style, and its ancestors' properties, states and style; when anything else it reads changes (an ancestor's data,
 a model, a box), the element must be marked for paint. A layout
 that ran re-records its own element without making the elements inside it draw again. A text layout's drawing

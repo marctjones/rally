@@ -36,6 +36,9 @@ What was planned as 0.26 to 0.28, which were ready together, so there are no ver
 - A drawn menu bar takes its sizes from the theme when the theme has no rules for it, so a window whose look is not set still opens.
 - A row under the pointer is told from a list's ground in a dark scheme.
 - AccessKit asking for the tree no longer stops the window: that message names no node.
+- An icon button is square on macOS, where a compact control is 28 high.
+- A press held beside a scroll bar's thumb goes on until the thumb as drawn is under the pointer.
+- A label in a button takes the button's look again after the button is let go, even when the button has moved out of sight.
 
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.28"`. To go to it from 0.14 or later:
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.28"`. From 0.13 or earlier with `rally-platform` installed, use the command in
