@@ -50,7 +50,7 @@
          (only-in "list/scroll.rkt" seen list-view-scroll-to!) (only-in "../mechanisms/row-selection.rkt" keys/c) (only-in "list/selection.rkt" list-view-select! list-view-expand! texts-of can-copy?) (only-in "copy-rows.rkt" copy/c)
          (only-in "list/headings.rkt" heading-key heading-on) (only-in "list/paint.rkt" paint-list) (only-in "list/row-views.rkt" layout)
          (only-in "list/drag.rkt" place/c row-drop row-drop? make-row-drop drag-at drop-of paint-drop-mark) (only-in "list/pointer.rkt" on-event)
-         (only-in "list/semantics.rkt" a11y-rows rows-told))
+         (only-in "list/semantics.rkt" a11y-rows))
 
 (provide list-view list-view-type list-view-style-names popup-list-style-names tab-list-style-names list-view?
          column/c
@@ -118,7 +118,7 @@
                            #:states (append (if (many? el) '(multiselectable) '())
                                             (if (rows-arriving? (list-view-rows el)) '(busy) '()))
                            #:actions (hasheq 'select (lambda (key) (list-view-select! el key)))
-                           #:extras (list (cons 'row-count (rows-told el)))))
+                           #:extras (if (eq? (list-view-role el) 'tree) (list (cons 'row-count (n-rows el))) '())))
   ;; what it takes from a menu, as it takes the shortcuts: Copy, and Select All where several can be chosen
   #:edits (lambda (el)
             (define copying (if (and (property el 'copy) (not (measured? el))) (hasheq 'copy (can-copy? el)) (hasheq)))

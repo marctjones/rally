@@ -297,10 +297,13 @@
 (define (proxies-of b ns) (proxies b (map accessibility-node-id ns)))
 (define (ns-items a)
   (if a (for/list ([i (in-range (tell #:type _NSUInteger a count))]) (tell a objectAtIndex: #:type _NSUInteger i)) '()))
-(define (index-range n start-key count-key fallback)
+;; Of a table, the rows or the columns in view; of a cell or a row, those it covers.
+(define (index-range n start-key count-key own-key span-key fallback)
   (define start (extra-of n start-key))
   (define count (extra-of n count-key))
+  (define own (extra-of n own-key))
   (cond [(and start count) (make-NSRange start count)]
+        [own (make-NSRange own (or (extra-of n span-key) 1))]
         [else fallback]))
 (define (choose-id! b id on?)
   (define n (and b (ax-node b id)))
@@ -366,7 +369,8 @@
   [-a _NSInteger (accessibilityRowCount)
       (guarded 0 (let ([n (node-of self)] [b (get-ivar self bridge)])
                    (or (extra-of n 'row-count)
-                       (and b n (length (rows-under b n)))
+                       (let ([rows (if (and b n) (rows-under b n) '())])   ; a list's rows say how many they all are
+                         (and (pair? rows) (or (extra-of (car rows) 'set-size) (length rows))))
                        0)))]
   [-a _NSInteger (accessibilityColumnCount)
       (guarded 0 (let ([n (node-of self)] [b (get-ivar self bridge)])
@@ -389,7 +393,7 @@
   [-a _NSRange (accessibilityRowIndexRange)
       (guarded (make-NSRange 0 0)
         (define n (node-of self)) (define b (get-ivar self bridge))
-        (index-range n 'visible-row-index 'visible-row-count
+        (index-range n 'visible-row-index 'visible-row-count 'row-index 'row-span
                      (let ([rows (and b n (rows-under b n))])
                        (if (pair? rows)
                            (let ([ix (filter values (map (lambda (r) (extra-of r 'row-index)) rows))])
@@ -398,7 +402,7 @@
   [-a _NSRange (accessibilityColumnIndexRange)
       (guarded (make-NSRange 0 0)
         (define n (node-of self)) (define b (get-ivar self bridge))
-        (index-range n 'visible-column-index 'visible-column-count
+        (index-range n 'visible-column-index 'visible-column-count 'column-index 'column-span
                      (let ([cols (and b n (of-roles (nodes-under b n) column-roles))])
                        (if (pair? cols)
                            (let ([ix (filter values (map (lambda (c) (extra-of c 'column-index)) cols))])

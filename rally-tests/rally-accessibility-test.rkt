@@ -31,9 +31,9 @@
             (checkbox "Wrap lines" #f () (focus toggle) () ())
             (text-input "Name" "Ada" () (focus replace-selection set-selection set-value) () ())
             (combo-box "Theme" "System" (collapsed) (collapse expand focus press set-value) () ())
-            (tree "Files" #f () (focus select) ()
-                  ((tree-item "a" #f (collapsed) (expand press select) ((level . 1) (position . 1) (set-size . 2)) ())
-                   (tree-item "b" #f () (press select) ((level . 1) (position . 2) (set-size . 2)) ())))
+            (tree "Files" #f () (focus select) ((row-count . 2))
+                  ((tree-item "a" #f (collapsed) (expand press select) ((level . 1) (position . 1) (set-size . 2) (row-index . 0)) ())
+                   (tree-item "b" #f () (press select) ((level . 1) (position . 2) (set-size . 2) (row-index . 1)) ())))
             (button "OK" #f () (focus press) () ())))))
 
 (test-case "bounds: surface coordinates, virtual rows inside their view"

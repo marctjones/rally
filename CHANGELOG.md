@@ -6,7 +6,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 ## Unreleased
 
 - On Linux and Windows a screen reader can choose a list's rows, and add to them where several can be chosen. 0.28 told that they could be, and AccessKit offered no way (#299).
-- VoiceOver is told which row of a list or a table each is: 0.28 counted a list's rows from 1, a tree's among their siblings and a grid's headings as a row, and a long list had only the rows in view (#108, #299).
+- VoiceOver is told which row of a list or a table each is, and the row and column of a cell: 0.28 counted a list's rows from 1, a tree's among their siblings and a grid's headings as a row, gave 0 for every cell, and a long list had only the rows in view (#108, #299).
 - The mark of a chosen row is clear of the row's focus ring, which ran into it on Linux and Windows (#438).
 - On macOS the keyboard focus ring is 3 points wide and touches the control, as AppKit's does. It is the accent at the strength that shows at 3 to 1 or better on the window, also for a light accent such as yellow. The theme's metrics `'focus-width` and `'focus-gap` say how wide a ring is and how far outside its box it starts (#437).
 - Long text over empty cells: the grid lines no longer go through it, it goes on past the frozen columns' edge and from cells that have scrolled out of view, a centered one stays over its cell,
