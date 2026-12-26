@@ -260,6 +260,10 @@ separate mechanism: set on a subtree and read by descendants. Layout hints (`#:g
 `#:grid-row` and the rest) are properties every element has and its parent reads. Applications never set a
 property after construction; they change the signal they passed.
 
+Each property name has a place, the same on every type. A type keeps its property specs in a vector by that
+place, and still in a hash by name. A read whose name is known finds the spec in the vector; a name known only
+when the program runs still looks the hash up. The three sources, context and the default stay the same (#483).
+
 A property given a signal follows it: `bind-property!` observes the signal and sets the local value on each
 change. Later values are checked against the property's contract too: one that fails is reported through the
 invoker and the last good value stays (`check-bound-values?` turns this off). An element in no root follows nothing (section 5, "Lifetimes").

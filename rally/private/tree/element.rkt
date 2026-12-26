@@ -97,7 +97,7 @@
          element-owner element-guarded? call-hook hook-failed hook-failed? element-within-reach? element-edge? mark-edge!
          while-attached! settle-life! link!
          type-property type-properties element-is?
-         property set-property! clear-property! property-source watch-properties!
+         property property/name property-place property-at set-property! clear-property! property-source watch-properties!
          append-child! insert-child! remove-child! set-children! replace-children! element-ancestors element-root
          element-absolute-bounds element-descendants entries-within
          add-state! remove-state! has-state? set-state! claim-press!
@@ -117,6 +117,7 @@
                       role semantics merge-children? exclude-children? rows row-texts active-row out-of-flow?
                       relayout-boundary? repaint-boundary? child-boundaries? damage-differences? edits cursor drag drop min-content paint-over outline overflow pans keeps
                       outside?   ; whether a program defines it, and not Rally: its hooks then go through the invoker (call-hook)
+                      specs      ; property-spec by place, or #f where this type has none (rally #483)
                       [next #:auto #:mutable])   ; the type that replaced this one, or #f
   #:auto-value #f
   #:name element-type-struct #:constructor-name element-type*)
@@ -130,6 +131,26 @@
 
 (define (type-property c name) (hash-ref (element-type-props c) name #f))
 (define (type-properties c) (hash-values (element-type-props c)))
+
+;; Each property name has a place, the same on every type. A type keeps its specs in a vector by that
+;; place, so a read whose name is known finds the spec with vector-ref. The hash stays, for a name known
+;; only when the program runs, and for tools that list a type's properties.
+(define property-indices (make-hasheq))
+(define property-index-count 0)
+(define (intern-property-name! name)
+  (unless (hash-has-key? property-indices name)
+    (hash-set! property-indices name property-index-count)
+    (set! property-index-count (add1 property-index-count))))
+(define (property-place name) (hash-ref property-indices name #f))
+(define (props->specs props)
+  (for ([name (in-hash-keys props)]) (intern-property-name! name))
+  (define specs (make-vector property-index-count #f))
+  (for ([(name p) (in-hash props)])
+    (vector-set! specs (hash-ref property-indices name) p))
+  specs)
+(define (type-property-at c place)
+  (define specs (element-type-specs c))
+  (and (< place (vector-length specs)) (vector-ref specs place)))
 
 ;; The types defined in this process: (cons source name) -> element type, the latest definition of each.
 (define registry (make-hash))
@@ -280,11 +301,13 @@
 (define (default-layout el c)
   ;; a leaf: its natural size pulled inside the constraints
   (constraints-clamp c ((element-type-intrinsic (type-of el)) el)))
+(define base-props (for/hasheq ([p (in-list base-properties)]) (values (property-spec-name p) p)))
 (define base-type
-  (element-type* 'element #f (for/hasheq ([p (in-list base-properties)]) (values (property-spec-name p) p)) #f
+  (element-type* 'element #f base-props #f
           default-intrinsic default-layout (lambda (el g w h) (void)) (lambda (el x y) #t)
           (lambda (el ev) #f) #f (lambda (el) '()) 'generic-container #f #f #f #f #f #f #f #f #f #f #f (lambda (el) (hasheq)) (lambda (el x y) #f)
-          (lambda (el x y) #f) (lambda (el) #f) (lambda (el) #f) #f (lambda (el w h) (rect 0 0 w h)) (lambda (el) 0) (lambda (el) '()) '() #f))
+          (lambda (el x y) #f) (lambda (el) #f) (lambda (el) #f) #f (lambda (el w h) (rect 0 0 w h)) (lambda (el) 0) (lambda (el) '()) '() #f
+          (props->specs base-props)))
 
 ;; An element type: its own properties over the base properties every element has, and its hooks,
 ;; each defaulting to the base's. Element types do not inherit from one another: behaviour two types
@@ -309,8 +332,9 @@
   (when (procedure? focusable?) (hook '#:focusable? focusable? 1))
   (unless (or (not role) (role/c role)) (raise-argument-error name (format "one of ~a for #:role" roles) role))
   (define base base-type)
+  (define props (for/fold ([h (element-type-props base)]) ([p (in-list ps)]) (hash-set h (property-spec-name p) p)))
   (element-type* name source
-                 (for/fold ([h (element-type-props base)]) ([p (in-list ps)]) (hash-set h (property-spec-name p) p))
+                 props
                  content
                  (or intrinsic (element-type-intrinsic base)) (or layout (element-type-layout base))
                  (or paint (element-type-paint base)) (or hit (element-type-hit base))
@@ -320,7 +344,8 @@
                  (and relayout-boundary? #t) (and repaint-boundary? #t) (and child-boundaries? #t) (and damage-differences? #t)
                  (or edits (element-type-edits base)) (or cursor (element-type-cursor base))
                  (or drag (element-type-drag base)) (or drop (element-type-drop base))
-                 (or min-content (element-type-min-content base)) paint-over (or outline (element-type-outline base)) (or overflow (element-type-overflow base)) (or pans (element-type-pans base)) keeps (and outside? #t)))
+                 (or min-content (element-type-min-content base)) paint-over (or outline (element-type-outline base)) (or overflow (element-type-overflow base)) (or pans (element-type-pans base)) keeps (and outside? #t)
+                 (props->specs props)))
 
 (begin-for-syntax
   ;; define-element's options -> what follows #:style-names, or #f, and the other options
@@ -595,14 +620,16 @@
 (define (the-property el name)
   (or (type-property (type-of el) name)
       (raise-arguments-error 'property (format "~a has no property ~a" (element-type-name (type-of el)) name))))
+(define (the-property-at el place name)
+  (or (type-property-at (type-of el) place)
+      (raise-arguments-error 'property (format "~a has no property ~a" (element-type-name (type-of el)) name))))
 
 (define none (string->uninterned-symbol "none"))
 ;; A property's value comes from the first of three sources: the argument (a constant, a signal's
 ;; value, or an element's own change to a property nobody bound), the element style (the theme's
 ;; rules for the element's type, states and style class), the default. Theme, direction and scale
 ;; are context instead: set on a subtree, read by its descendants.
-(define (property-source el name)
-  (define p (the-property el name))
+(define (property-from-spec el name p)
   (define v (hash-ref (element-locals el) name none))
   (cond
     [(not (eq? v none)) (values v 'argument)]
@@ -616,7 +643,35 @@
         => (lambda (v) (values v 'context))]
        [else (values (property-spec-default p) 'default)])]
     [else (values (property-spec-default p) 'default)]))
-(define (property el name) (let-values ([(v src) (property-source el name)]) v))
+(define (property-source el name)
+  (property-from-spec el name (the-property el name)))
+(define (property-source-at el place name)
+  (property-from-spec el name (the-property-at el place name)))
+(define (property/name el name) (let-values ([(v src) (property-source el name)]) v))
+(define (property-at el place name) (let-values ([(v src) (property-source-at el place name)]) v))
+;; A quoted name keeps its place in a box of that call. The first read of the name finds the place;
+;; later reads take the spec from the type's vector. A name that is not quoted still looks the hash up.
+(define (property/quoted el name cell)
+  (define place (unbox cell))
+  (cond
+    [place (property-at el place name)]
+    [else
+     (define found (property-place name))
+     (cond
+       [found (set-box! cell found) (property-at el found name)]
+       [else (property/name el name)])]))
+(begin-for-syntax
+  (define (quoted-property-name stx)
+    (syntax-case stx (quote)
+      [(quote n) (identifier? #'n) #t]
+      [_ #f])))
+(define-syntax (property stx)
+  (syntax-case stx ()
+    [(property el name)
+     (if (quoted-property-name #'name)
+         (with-syntax ([cell (datum->syntax stx (box #f))])
+           #'(property/quoted el name cell))
+         #'(property/name el name))]))
 
 ;; ---- context: what a subtree is under (rally #132) -------------------------------------------------
 ;;

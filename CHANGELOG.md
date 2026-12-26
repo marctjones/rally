@@ -5,6 +5,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- Reading a property whose name is known finds the type's property by its place in a vector (#483).
 - A tree takes `#:columns` and `#:cells`, so a file or outline view can show columns beside each name (#587).
 - A styled text view's menu and `text-view-run!` set underline, strikethrough, code, a link and a heading, as they already did bold and italic (#551).
 - `rally/draw` has `register-font-file!` and `font-names`, and `rally-kit` has a `font-picker` (#522, #588).

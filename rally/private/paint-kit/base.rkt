@@ -37,6 +37,18 @@
   [control-procedure (->* (symbol? element-type? (listof property-spec?) procedure?) (#:wraps? boolean? #:without (listof symbol?)) constructor?)]))
 
 (define look-names (map property-spec-name look-properties))
+;; Places of the look names, once every type that has them has been defined.
+(define look-places #f)
+(define (places-for-look)
+  (or look-places
+      (let ([places (for/vector ([n (in-list look-names)]) (property-place n))])
+        (cond
+          [(for/and ([p (in-vector places)]) (exact-integer? p))
+           (set! look-places places)
+           places]
+          [else places]))))
+(define (look-property el n [place #f])
+  (if (exact-integer? place) (property-at el place n) (property el n)))
 
 ;; An element with 'look-from draws with its parent's look (or one part of it). What the style's 'transition covers is
 ;; on its way there (moving.rkt); reader (#:draws) is the element that asked, which is the one to draw again.
@@ -61,12 +73,14 @@
                      (element-style-states el) (property el 'style-class)))
      (define (make)
        (define m (for/fold ([m (for/fold ([m th]) ([(k v) (in-hash s)]) (hash-set m k v))]) ([k (in-list '(font control-height))])
-                   (if (or (hash-has-key? m k) (not (type-property (element-type el) k))) m (hash-set m k (property el k)))))
+                   (if (or (hash-has-key? m k) (not (type-property (element-type el) k))) m (hash-set m k (look-property el k (property-place k))))))
        (for/hasheq ([(k v) (in-hash m)]) (values k (resolve-font t k (theme-value t v)))))
      (moving el part (kept-look el part t s th make) reader)]
     [else
      (define (make)
-       (define look (for/hasheq ([n (in-list look-names)]) (values n (resolve-font t n (theme-value t (property el n))))))
+       (define places (places-for-look))
+       (define look (for/hasheq ([n (in-list look-names)] [i (in-vector places)])
+                      (values n (resolve-font t n (theme-value t (look-property el n i))))))
        (define spec (hash-ref (element-style-map el) 'transition #f))   ; the style's to say: no property of an element
        (if spec (hash-set look 'transition spec) look))
      (define shown (moving el #f (kept-look el #f t #f #f make) reader))
