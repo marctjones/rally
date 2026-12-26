@@ -1,7 +1,8 @@
 # Roadmap
 
-What comes after 0.28; 0.29 is next. Marc Jones chooses what each release holds; this order is of 25 December 2026:
-known faults, then the look and accessibility, then grid cells, then speed and memory. No release has a date. Rally is a beta and no 1.0 is planned, so a release can
+What comes after 0.28; 0.29 is next. Marc Jones chooses what each release holds; this order is of 26 December 2026:
+known faults, then the look and accessibility, then grid cells, then speed and memory, then code moved inside.
+No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -20,6 +21,7 @@ The numbers only go on with the count. Releases that are ready at the same time 
 | Release | What it brings | Breaks programs |
 |---|---|---|
 | [0.29](https://github.com/marctjones/rally/milestone/51) | Speed and memory | Nothing |
+| 0.30 | Code moved inside | Nothing |
 
 ## 0.12: dependable (released)
 
@@ -148,6 +150,25 @@ style can give it borders (#484).
 
 Reading a property, the largest single cost of a frame, first (#483). What else goes in is chosen after 0.25 has been
 measured.
+
+## 0.30: code moved inside
+
+After 0.29, and before new feature work. Structure only: modules and functions split, no public name changed, behaviour
+the same, shown by a comparison of old and new code (#454). The GitHub milestone of this name is still to be made;
+these issues are not on a milestone yet.
+
+- Split `tree/element.rkt` into modules behind the same require (#599).
+- Split `mechanisms/text-flow.rkt`: layout, tables, caret, and drawing (#600).
+- Split `tree-rows` in `mechanisms/item-source.rkt` (#601).
+- Split `host/gtk/backend.rkt` the way the other GTK host files are already split (#602).
+- Split `rally-text/html.rkt` into a writer and a reader (#603).
+- Split `rally-text/rtf.rkt` into a writer and a reader (#604).
+- Split `arguments-of` in `description/description-view.rkt` by kind of view (#605).
+- Split `default-control-themes` in `theme/default.rkt` (#606).
+- Split `hear-pointer!` in `host/gtk/pointer.rkt` (#607).
+- Split `root->text` in `runtime/root-text.rkt` (#608).
+- Split what remains in `host/cocoa/backend.rkt` (#609).
+- Move the foreign calls of `rally/platform/search.rkt` and `rally/platform/disk.rkt` into `rally/platform/private/` (#543).
 
 ## In no release
 
