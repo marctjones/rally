@@ -352,15 +352,16 @@
   (headless-key! hl #\space)
   (headless-frame! hl)
   (define m (element-absolute-bounds (car (root-overlays (headless-root hl)))))
-  ;; how many of the 8 pixels from the menu's edge at y on, in its middle, are the ring's: it is 2 wide, and there are 2 pixels to 1
+  ;; how many of the 10 pixels from the menu's edge at y on, in its middle, are the ring's: there are 2 pixels to 1
   (define (ring-pixels y)
-    (define px (make-bytes (* 4 8)))
-    (get-argb-pixels (headless-picture hl) (exact-round (* 2 (+ (rect-x m) (/ (rect-w m) 2)))) (exact-round (* 2 y)) 1 8 px #:unscaled? #t)
-    (for/sum ([i 8]) (if (equal? (subbytes px (add1 (* 4 i)) (* 4 (add1 i))) (bytes (rgba-red ring) (rgba-green ring) (rgba-blue ring))) 1 0)))
-  (check-equal? (ring-pixels (rect-y m)) 4 "the first row's, at the top")
+    (define px (make-bytes (* 4 10)))
+    (get-argb-pixels (headless-picture hl) (exact-round (* 2 (+ (rect-x m) (/ (rect-w m) 2)))) (exact-round (* 2 y)) 1 10 px #:unscaled? #t)
+    (for/sum ([i 10]) (if (equal? (subbytes px (add1 (* 4 i)) (* 4 (add1 i))) (bytes (rgba-red ring) (rgba-green ring) (rgba-blue ring))) 1 0)))
+  (define whole (* 2 (theme-metric theme 'focus-width)))
+  (check-equal? (ring-pixels (rect-y m)) whole "the first row's, at the top")
   (headless-key! hl 'end)
   (headless-frame! hl)
-  (check-equal? (ring-pixels (- (+ (rect-y m) (rect-h m)) 4)) 4 "the last row's, at the bottom"))
+  (check-equal? (ring-pixels (- (+ (rect-y m) (rect-h m)) 5)) whole "the last row's, at the bottom"))
 
 (test-case "scroll view: clips, scrolls by the wheel, reveals the focused element"
   (define rows (for/list ([i 30]) (checkbox (format "Option ~a" i))))
@@ -635,7 +636,7 @@
 
 (test-case "marks are as big as the theme says, and a list's text stands clear of its mark (#270, #271)"
   (define (sizes density)
-    (define th (fluent-theme #:density density))
+    (define th (fluent-theme #:density density #:os 'linux))   ; macOS has sizes of its own (rally-sizes-test.rkt)
     (define kids (list (checkbox "On") (switch "On") (radio-group '("One"))))
     (define hl (make-headless (apply column kids) #:width 300 #:height 300 #:theme th))
     (headless-frame! hl)

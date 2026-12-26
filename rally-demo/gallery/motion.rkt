@@ -8,14 +8,12 @@
 (define-element-style fading-style
   [#:class fading transition (transition 'motion-normal #:of '(background border foreground) #:easing 'linear)])
 (define (with-fading t) (theme-refine t 'button fading-style))
-;; The window's theme is light or dark, and so are these two; each is made once for a scheme, since a theme that is another one every time it is
-;; asked for would have the page laid out again for each frame.
+;; The page's theme is light or dark, and so are these two: around is what the two panels are in, and has no theme of its own. Each is made once for
+;; a scheme, since a theme that is another one every time it is asked for would have the page laid out again for each frame.
 (define made (make-hash))
-(define ((in-scheme calm?))
-  (define scheme (theme-axis (current-theme) 'scheme))
+(define ((in-scheme around calm?))
+  (define scheme (theme-axis (element-theme (unbox around)) 'scheme))
   (hash-ref! made (cons scheme calm?) (lambda () (with-fading (fluent-theme #:scheme scheme #:reduced-motion? calm?)))))
-(define usual (in-scheme #f))
-(define calm (in-scheme #t))
 
 (struct state (on? open? done))
 
@@ -42,8 +40,11 @@
 
 (define (motion-view)
   (define s (state (signal #f) (signal #f) (signal 40)))
-  (scroll-area #:grow 1
-    (row #:gap 12 #:align 'stretch (panel 'usual "As designed" usual s) (panel 'calm "Reduced motion" calm s))))
+  (define around (box #f))
+  (set-box! around (scroll-area #:grow 1
+                     (row #:gap 12 #:align 'stretch
+                          (panel 'usual "As designed" (in-scheme around #f) s) (panel 'calm "Reduced motion" (in-scheme around #t) s))))
+  (unbox around))
 
 ;; The page in a window whose time a check sets.
 (define (timed)
