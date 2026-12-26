@@ -1,6 +1,6 @@
 # Reads what AT-SPI says of the window named "Rally GTK control checks": each node's role, name, states,
 # value and text. Arguments: the application's process id.
-import sys, gi
+import sys, time, gi
 gi.require_version('Atspi', '2.0')
 from gi.repository import Atspi
 pid = int(sys.argv[1])
@@ -16,7 +16,7 @@ def walk(a):
 frame = next(a for a in walk(app) if a.get_name() == 'Rally GTK control checks')
 for a in walk(frame):
     st = a.get_state_set()
-    flags = [n for n in ('checked', 'pressed', 'busy', 'horizontal', 'vertical', 'read_only') if st.contains(getattr(Atspi.StateType, n.upper()))]
+    flags = [n for n in ('checked', 'pressed', 'busy', 'horizontal', 'vertical', 'read_only', 'multiselectable') if st.contains(getattr(Atspi.StateType, n.upper()))]
     line = f"node {a.get_role_name()} {a.get_name()!r} {flags}"
     v = a.get_value_iface()
     if v:
@@ -30,3 +30,18 @@ for a in walk(frame):
 # set the first slider, as a screen reader would
 volume = next(a for a in walk(frame) if a.get_name() == 'Volume')
 Atspi.Value.set_current_value(volume.get_value_iface(), 55)
+# choose three rows and let go of the first
+files = next(a for a in walk(frame) if a.get_name() == 'Files')
+def settled(n):
+    for _ in range(100):
+        if files.get_selection_iface().get_n_selected_children() == n:
+            return
+        time.sleep(0.05)
+    print('selected', files.get_selection_iface().get_n_selected_children(), 'and not', n)
+for i in range(3):
+    files.get_selection_iface().select_child(i)
+    settled(i + 1)
+files.get_selection_iface().deselect_selected_child(0)
+settled(2)
+# close the tab
+next(a for a in walk(frame) if a.get_name() == 'Close Tab').get_action_iface().do_action(0)

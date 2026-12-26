@@ -17,7 +17,9 @@
          "../host-contract.rkt" "../missing.rkt" "../../rally/private/controls/simple.rkt" "../../rally/private/controls/menu.rkt" "../../rally/private/elements/scroll-area.rkt" "../../rally/private/elements/text-field.rkt" "../../rally/private/theme/default.rkt" "../../rally/private/drawing/system-look.rkt"
          "../../rally/private/elements/text-view.rkt" (only-in "../../rally-text/state.rkt" editor-state-string)
          (only-in "../../rally/private/mechanisms/text-editing.rkt" text-view-state-preedit)
-         "../../rally/private/elements/slider.rkt" "../../rally/private/elements/progress.rkt")
+         "../../rally/private/elements/slider.rkt" "../../rally/private/elements/progress.rkt"
+         racket/set "../../rally/private/elements/list-view.rkt" "../../rally/private/mechanisms/item-source.rkt" "../../rally/private/elements/dock.rkt"
+         "../../rally/private/mechanisms/dock-layout.rkt" "../../rally/private/elements/text.rkt")
 (define-runtime-path atspi-check "atspi-check.py")
 (define-runtime-path atspi-text-check "atspi-text-check.py")
 (define-runtime-path atspi-controls-check "atspi-controls-check.py")
@@ -492,6 +494,9 @@
         (define port (text-field "80" #:name "Port" #:validate (lambda (s) (and (not (string->number s)) "Enter a number"))))
         (define why (text "Not a code we know" #:key 'why))
         (define code (complaining #:name "Code"))
+        (define files (list-view #:name "Files" #:height 80 #:source (list-source '("one" "two" "three")) #:selection 'many))
+        (define panes (dock-layout (dock-tabs '(notes))))
+        (define closed #f)
         (define w (open-native-window gtk-backend
                                       (column #:padding 8 #:gap 8
                                               volume
@@ -501,8 +506,10 @@
                                               (radio-group '("Small" "Large") #:name "Size" #:selection 1)
                                               (switch "Wifi" #:checked? #t)
                                               (switch "Bluetooth")
-                                              hint secret port why code)
-                                      #:title "Rally GTK control checks" #:width 320 #:height 620 #:theme light-theme))
+                                              hint secret port why code files
+                                              (dock #:height 60 #:layout panes #:tab (lambda (id) (dock-tab "Notes")) #:pane (lambda (id) (text "a pane"))
+                                                    #:on-edit (lambda (e) (set! closed e))))
+                                      #:title "Rally GTK control checks" #:width 320 #:height 800 #:theme light-theme))
         (define wr (native-window-root w))
         (run 800)
         (text-field-enter-value! port "eighty")
@@ -527,6 +534,9 @@
         (check-false (regexp-match? #rx"hunter" tree) "the password is nowhere in the tree")
         (run 300)
         (check-equal? (slider-value volume) 55 "set through AT-SPI")
+        (check-regexp-match #rx"node list 'Files' [^\n]*'multiselectable'" tree "several rows can be chosen (#299)")
+        (check-equal? (property files 'selected-keys) (set "two" "three") "rows added and one taken away through AT-SPI's selection")
+        (check-equal? closed (dock-close-edit 'notes) "a tab closed through its button (#158)")
         (when xdotool?
           (native-set-clipboard-text! gtk-backend "before") (run 100)
           (define wid3 (sh "xdotool search --name 'Rally GTK control checks' | head -1"))
