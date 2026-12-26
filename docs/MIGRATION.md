@@ -1,5 +1,7 @@
-# After 0.28
+# From 0.28 to the next version
 
+- A `cell-line` that names no colour is drawn in the theme's `text`, where it was `stroke`. To keep the old colour, give `#:color 'stroke` (#484).
+- A cell's long text (`#:overflow?`) goes on past the edge of the frozen columns, stops at a merged cell, and stays in its cell where that is merged (#485).
 - A painter of your own that drew a ring with the numbers 2 and 1 reads the theme's metrics `'focus-width` and `'focus-gap`, or gives the look that it has to `draw-focus-ring!`, which has them (#437).
 - A theme from `make-theme` with rules that name the colour `'typing-ring` need not have it: it is the accent (#437).
 

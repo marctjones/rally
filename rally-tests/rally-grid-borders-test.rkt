@@ -97,8 +97,10 @@
 (test-case "a line that names no width and no color has the theme's"
   (define-values (el hl) (grid (hash '(2 . 2) (cell-border #:bottom (cell-line)))))
   (match-define (list x y w h) (cell el 2 2))
-  (define found (filter (lambda (b) (equal? (cadr b) (+ y h -1))) (map numbers (boxes el (theme-color light-theme 'stroke)))))
-  (check-true (and (member (list (- x 1) (+ y h -1) (+ w 1) 1) found) #t)))
+  (define found (filter (lambda (b) (equal? (cadr b) (+ y h -1))) (map numbers (boxes el (theme-color light-theme 'text)))))
+  (check-equal? found (list (list (- x 1) (+ y h -1) (+ w 1) 1)))
+  (for ([theme (list light-theme dark-theme)])
+    (check-not-equal? (theme-color theme 'text) (theme-color theme 'stroke) "told from the grid's own lines")))
 
 (test-case "a merged cell's border and that of each cell beside it meet along the whole side"
   (define-values (el hl) (grid (hash '(1 . 1) (all (line red)) '(2 . 3) (cell-border #:left (line blue 3))) #:merges (list (grid-range 1 1 2 2))))

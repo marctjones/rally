@@ -26,7 +26,7 @@
          (hash)))
 (define (text-of s r c) (hash-ref (sheet-texts s) (cons r c) (lambda () (if (and (> r 4) (= c 0)) (format "Box ~a" (- r 4)) ""))))
 
-(define heading-line (cell-line #:width 2 #:color 'stroke))
+(define heading-line (cell-line #:width 2))
 (define box-line (cell-line #:color 'accent))
 (define title-style (cell-style #:text (text-style #:weight 'bold #:size 1.4) #:fill 'subtle-pressed
                                #:border (cell-border #:bottom heading-line)))

@@ -127,7 +127,7 @@
                     ;; one pixel further, as that is where the line at the part's own edge is
                     (lambda (part draw) (call-in-cells el g pl (car part) (cdr part) draw #:out 1))
                     (lambda (line) (or (cell-line-width line) (hash-ref (theme-metrics (element-theme el)) 'border-width 1)))
-                    (lambda (line) (cell-color el (or (cell-line-color line) 'stroke))))))
+                    (lambda (line) (cell-color el (or (cell-line-color line) 'text))))))
 ;; (r, c) in its box, which for a merged one is all of it. runs: the texts of its row that go over their cell's edge, which are drawn
 ;; after the cells. -> the cell's border, or #f
 (define (paint-cell el g looks range e runs r c x y cw rh)

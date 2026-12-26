@@ -32,7 +32,7 @@
 ;;       #:overflow? lets text that does not wrap run over empty neighbours, in the direction of #:align, up to the next
 ;;       cell with content (rally #485). The cell stays one cell for selection and editing.
 ;;       #:border is a cell-border: for each edge a cell-line, or none (rally #484). A line's width, when it is #f, is
-;;       the theme's border-width; its colour, when it is #f, is the theme's stroke. Two neighbours that name their
+;;       the theme's border-width; its colour, when it is #f, is the theme's text. Two neighbours that name their
 ;;       shared edge: the wider line shows, and if they are as wide the one above or to the left.
 ;;   A merged range is one cell (rally #105): its top left one, whose text, kind and style it has. What the source says of
 ;;   the others it covers is not shown.
