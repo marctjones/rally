@@ -289,6 +289,9 @@
   (filter values (map (lambda (id) (ax-node b id)) (accessibility-node-children n))))
 (define (nodes-under b n)
   (append-map (lambda (c) (cons c (nodes-under b c))) (child-nodes b n)))
+;; What a table or a list has as its rows: a grid's row of headings is none.
+(define (rows-under b n)
+  (filter (lambda (r) (or (not (eq? (accessibility-node-role r) 'row)) (extra-of r 'row-index))) (of-roles (child-nodes b n) row-roles)))
 (define (of-roles ns roles) (filter (lambda (c) (memq (accessibility-node-role c) roles)) ns))
 (define (selected-of ns) (filter (lambda (c) (has? c 'selected)) ns))
 (define (proxies-of b ns) (proxies b (map accessibility-node-id ns)))
@@ -307,7 +310,7 @@
   (define b (get-ivar self bridge))
   (define n (node-of self))
   (when (and b n)
-    (define rows (of-roles (child-nodes b n) row-roles))
+    (define rows (rows-under b n))
     (define want (for/list ([p (in-list wanted)]) (get-ivar p node-id)))
     (for ([r (in-list rows)])
       (choose-id! b (accessibility-node-id r) (and (member (accessibility-node-id r) want) #t)))))
@@ -357,13 +360,13 @@
   [-a _id (accessibilitySelectedRows)
       (guarded (tell NSArray array)
         (define b (get-ivar self bridge)) (define n (node-of self))
-        (if (and b n) (proxies-of b (selected-of (of-roles (child-nodes b n) row-roles))) (tell NSArray array)))]
+        (if (and b n) (proxies-of b (selected-of (rows-under b n))) (tell NSArray array)))]
   [-a _void (setAccessibilitySelectedRows: [_id rows])
       (guarded (void) (set-chosen! self (ns-items rows)))]
   [-a _NSInteger (accessibilityRowCount)
       (guarded 0 (let ([n (node-of self)] [b (get-ivar self bridge)])
                    (or (extra-of n 'row-count)
-                       (and b n (length (of-roles (child-nodes b n) row-roles)))
+                       (and b n (length (rows-under b n)))
                        0)))]
   [-a _NSInteger (accessibilityColumnCount)
       (guarded 0 (let ([n (node-of self)] [b (get-ivar self bridge)])
@@ -373,7 +376,7 @@
   [-a _id (accessibilityRows)
       (guarded (tell NSArray array)
         (define b (get-ivar self bridge)) (define n (node-of self))
-        (if (and b n) (proxies-of b (of-roles (child-nodes b n) row-roles)) (tell NSArray array)))]
+        (if (and b n) (proxies-of b (rows-under b n)) (tell NSArray array)))]
   [-a _id (accessibilityVisibleRows) (guarded (tell NSArray array) (tell self accessibilityRows))]
   [-a _id (accessibilityColumns)
       (guarded (tell NSArray array)
@@ -387,7 +390,7 @@
       (guarded (make-NSRange 0 0)
         (define n (node-of self)) (define b (get-ivar self bridge))
         (index-range n 'visible-row-index 'visible-row-count
-                     (let ([rows (and b n (of-roles (child-nodes b n) row-roles))])
+                     (let ([rows (and b n (rows-under b n))])
                        (if (pair? rows)
                            (let ([ix (filter values (map (lambda (r) (extra-of r 'row-index)) rows))])
                              (if (pair? ix) (make-NSRange (apply min ix) (length ix)) (make-NSRange 0 (length rows))))
@@ -402,7 +405,7 @@
                              (if (pair? ix) (make-NSRange (apply min ix) (length ix)) (make-NSRange 0 (length cols))))
                            (make-NSRange 0 0)))))]
   [-a _NSInteger (accessibilityIndex)
-      (guarded 0 (or (extra-of (node-of self) 'row-index) (extra-of (node-of self) 'position) 0))]
+      (guarded 0 (let ([n (node-of self)]) (or (extra-of n 'row-index) (sub1 (or (extra-of n 'position) 1)))))]
   ;; a tree's row, and what opens a menu: whether it is open
   [-a _BOOL (isAccessibilityExpanded) (guarded #f (has? (node-of self) 'expanded))]
   [-a _NSRect (accessibilityFrame)

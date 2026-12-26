@@ -3,7 +3,7 @@
 (require racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/item-source.rkt"
          (only-in "../../mechanisms/accessibility.rkt" vnode) "state.rkt" "kind.rkt" "rows.rkt" "geometry.rkt" "selection.rkt" "headings.rkt"
          "row-views.rkt")
-(provide a11y-rows)
+(provide a11y-rows rows-told)
 
 (define child-role (hasheq 'list 'list-item 'tree 'tree-item 'menu 'menu-item 'tab-list 'tab
                            'list-box 'list-box-option))
@@ -18,6 +18,9 @@
   (define v (list-state-ordinals st))
   (lambda (i) (vector-ref v i)))
 
+(define (separated? el) (and (source-has-separators? (src el)) (not (eq? (list-view-role el) 'tree))))
+;; How many rows there are, in view or not; a separator is none.
+(define (rows-told el) (let ([n (rows-count (list-view-rows el))]) (if (separated? el) ((ordinals el) n) n)))
 (define (a11y-rows el)
   (define rs (list-view-rows el)) (define s (src el)) (define role (list-view-role el))
   (define tree? (eq? role 'tree))
@@ -25,8 +28,8 @@
   (define w (rect-w (element-bounds el)))
   (define shown (filter-not (lambda (s) (sep? el (car s))) (shown-rects el)))
   ;; which one of the rows that are no separators each is, and how many those are
-  (define ordinal (if (and (source-has-separators? s) (not tree?)) (ordinals el) add1))
-  (define count (cond [tree? #f] [(source-has-separators? s) (ordinal (rows-count rs))] [else (rows-count rs)]))
+  (define ordinal (if (separated? el) (ordinals el) add1))
+  (define count (and (not tree?) (rows-told el)))
   (append
    (heading-nodes el)
    (for/list ([p (in-list shown)])
@@ -68,4 +71,5 @@
            #:element (row-view-of el (source-row-key r))
            #:presents (source-presents s it) #:text (lambda () (row-line el it))
            #:shortcut (source-detail s it)
-           #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size))))
+           #:level (and tree? (add1 (source-row-depth r))) #:position pos #:set-size size
+           #:row-index (if tree? i (sub1 pos))))))   ; among all rows, where a tree's position is among its siblings

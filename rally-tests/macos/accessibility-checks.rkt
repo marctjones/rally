@@ -112,7 +112,19 @@
   (tellv q setAccessibilitySelectedRows: (nsarray (second (array->list (tell q accessibilityRows))))) (settle)
   (check-equal? (property plain 'selected) "five")
   (check-equal? (array->list (tell (named "Files") accessibilityColumns)) '() "a list has no columns")
-  (window-close! w2) (settle))
+  (window-close! w2) (settle)
+  ;; a list that has been scrolled, and a tree
+  (define long (list-view #:name "Long" #:source (list-source (build-vector 500 values) #:label number->string) #:width 100 #:height 100))
+  (define kinds (list-view #:name "Kinds" #:role 'tree #:expanded (hash "a" #t) #:height 100
+                           #:source (tree-source '("a" "b") (lambda (x) (if (equal? x "a") '("c" "d") '())) #:label values)))
+  (define w3 (open-window (column long kinds) #:title "Rally rows scrolled" #:width 240 #:height 260 #:theme light-theme))
+  (settle) (list-view-scroll-to! long 300) (settle)
+  (define (rows-of n) (for/first ([c (children (view-of (native-window-handle w3)))] #:when (equal? (ax-label c) n)) c))
+  (define (place r) (list (ax-label r) (tell #:type _NSInteger r accessibilityIndex)))
+  (check-equal? (tell #:type _NSInteger (rows-of "Long") accessibilityRowCount) 500)
+  (check-not-false (member '("300" 300) (map place (array->list (tell (rows-of "Long") accessibilityRows)))))
+  (check-equal? (map place (array->list (tell (rows-of "Kinds") accessibilityRows))) '(("a" 0) ("c" 1) ("d" 2) ("b" 3)))
+  (window-close! w3) (settle))
 
 (test-case "VoiceOver reads a grid as a table: rows and columns, how many, where a cell is, and the cells chosen"
   (define goods (data-grid #:name "Goods" #:grow 1 #:selection (grid-selection 1 1 1 0)

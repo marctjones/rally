@@ -291,6 +291,18 @@
     (check-= (rect-w b) (rect-w a) 0.01)
     (check-equal? (list-view-row-at rtl (+ (rect-x b) (/ (rect-w b) 2)) 15) i)))
 
+(test-case "a row tells its place among all rows, also a tree's, whose position is among its siblings; a separator is none (#108)"
+  (define (told el)
+    (define hl (make-headless (column el) #:width 200 #:height 300))
+    (headless-frame! hl)
+    (define (extra n k) (let ([x (assq k (accessibility-node-extras n))]) (and x (cdr x))))
+    (define l (accessibility-root el))
+    (cons (extra l 'row-count) (map (lambda (r) (list (accessibility-node-name r) (extra r 'position) (extra r 'row-index))) (accessibility-node-children l))))
+  (check-equal? (told (tree-view #:role 'tree #:name "Files" #:expanded (hash '("src") #t) #:width 200 #:height 300))
+                '(6 ("src" 1 0) ("main.rkt" 1 1) ("lib" 2 2) ("util.rkt" 3 3) ("docs" 2 4) ("README.md" 3 5)))
+  (check-equal? (told (list-view #:name "L" #:source (list-source '("a" - "b") #:label (lambda (x) (format "~a" x)) #:separator? (lambda (x) (eq? x '-))) #:width 200 #:height 200))
+                '(2 ("a" 1 0) ("b" 2 1))))
+
 (test-case "the mark of a chosen row is clear of the row's focus ring (#438)"
   (define el (list-view #:name "L" #:source (list-source '("a" "b")) #:selected "a" #:width 160 #:height 80))
   (define hl (make-headless el #:width 160 #:height 80 #:theme (fluent-theme #:scheme 'light #:os 'linux)))
