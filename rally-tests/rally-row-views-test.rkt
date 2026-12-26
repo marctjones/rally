@@ -1,7 +1,9 @@
 #lang racket/base
 ;; A list and a grid over the same rows, scrolled by the same things, show the same rows at the same places (rally #470): both go by one
-;; row viewport (elements/row-viewport.rkt). A page alone is each one's own: a list keeps a usual row's height of what was in view, a
-;; grid a whole row. Headless.
+;; row viewport (elements/row-viewport.rkt). A list's rows start below the list's pad, and the pad is below the last as well, so the
+;; list here is as tall as the grid plus that pad above and below: the rows then have the same height to show in, and the places are
+;; compared from where the rows start. A thumb is moved from each bar's own start. A page alone is each one's own: a list keeps a
+;; usual row's height of what was in view, a grid a whole row. Headless.
 (require rackunit racket/list
          "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt"
          "../rally/private/mechanisms/input.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/grid-source.rkt"
@@ -13,13 +15,13 @@
 (define (cells n) (grid-source #:rows (lambda () n) #:columns (lambda () 2) #:cell (lambda (r c) (format "~a:~a" r c))))
 
 ;; A way to show n rows: made, given other rows, asked to show one, and where its rows are.
-(struct view (name make rows! show! rect top))
+(struct view (name make rows! show! rect top start))
 (define (a-list name . more)
   (view name
         (lambda (n) (keyword-apply list-view '(#:row-height #:source) (list tall (items n)) '()))
         (lambda (el n) (set-property! el 'source (items n)))
         (lambda (el i) (list-view-scroll-to! el i))
-        list-view-row-rect list-view-top))
+        list-view-row-rect list-view-top 4))
 (define told (a-list "a list with told heights"))
 (define by-content
   (struct-copy view (a-list "a list as high as its elements")
@@ -29,20 +31,23 @@
   (view "a grid" (lambda (n) (grid-view #:source (cells n) #:row-height tall #:headings? #f))
         (lambda (el n) (set-property! el 'source (cells n)))
         (lambda (el i) (grid-view-scroll-to! el i 0))
-        (lambda (el i) (grid-view-cell-rect el i 0)) grid-view-top))
+        (lambda (el i) (grid-view-cell-rect el i 0)) grid-view-top 0))
 (define views (list told by-content grid))
 
 ;; Where the first rows in view are: (index y height) ...
 (define (places v el n)
   (define top ((view-top v) el))
   (for*/list ([i (in-range top (min n (+ top 3)))] [r (in-value ((view-rect v) el i))] #:when (and r (< (rect-y r) (rect-h (element-bounds el)))))
-    (list i (rect-y r) (rect-h r))))
+    (list i (- (rect-y r) (view-start v)) (rect-h r))))
 
-(define (shown v n #:clock [clock #f])
+(define pad 4)   ; light-theme's list-pad, above a list's first row and below its last
+(define (shown v n #:clock [clock #f] #:height [h 200])
   (define el ((view-make v) n))
-  (define hl (make-headless el #:width 300 #:height 200 #:theme light-theme #:clock clock))
+  (define hl (make-headless el #:width 300 #:height h #:theme light-theme #:clock clock))
   (headless-frame! hl)
   (values el hl))
+;; The list as tall as the grid's rows' view, with the pad above and below.
+(define (shown-alike v n) (shown v n #:height (if (eq? v grid) 200 (+ 200 (* 2 pad)))))
 (define (settle! hl) (headless-frame! hl) (headless-frame! hl))
 (define (pointer! hl type x y) (root-pointer! (headless-root hl) type x y) (settle! hl))
 
@@ -63,18 +68,19 @@
           [(4) (list 'thumb (random 230))]
           [(5 6) (list 'show (random 30))]
           [else (list 'rows (list-ref '(3 30 31 60 300) (random 5)))]))))
-  (define-values (els hls) (for/lists (es hs) ([v (in-list views)]) (shown v 60)))
+  (define-values (els hls) (for/lists (es hs) ([v (in-list views)]) (shown-alike v 60)))
   (for/fold ([n 60]) ([step (in-list steps)] [at (in-naturals)])
     (define n* (if (eq? (car step) 'rows) (cadr step) n))
     (for ([v (in-list views)] [el (in-list els)] [hl (in-list hls)])
       (case (car step)
         [(wheel) (root-pointer! (headless-root hl) 'wheel 50 50 #:dy (/ (cadr step) wheel-step)) (settle! hl)]
-        ;; pressed where the thumb is, if there is one, and let go there
+        ;; pressed where the thumb is, if there is one, and let go there, the same way down each bar
         [(thumb) (define t (thumb el))
                  (when t
+                   (define y (+ (cadr step) (view-start v)))
                    (pointer! hl 'pointer-down 295 (+ (car t) 3))
-                   (pointer! hl 'pointer-move 295 (cadr step))
-                   (pointer! hl 'pointer-up 295 (cadr step)))]
+                   (pointer! hl 'pointer-move 295 y)
+                   (pointer! hl 'pointer-up 295 y))]
         [(show) (when (< (cadr step) n) ((view-show! v) el (cadr step)) (settle! hl))]
         ;; A place past the end of fewer rows is kept as it was until something moves the rows, where their heights are told, and not
         ;; where a layout measures them: a little of a wheel makes them alike.
@@ -90,7 +96,8 @@
     (define r (headless-root hl))
     (define (at t) (set! now t) (headless-frame! hl))
     ;; how far the rows went, by the heights of those before the first in view
-    (define (y) (- (for/sum ([i (in-range ((view-top v) el))]) (tall i)) (rect-y ((view-rect v) el ((view-top v) el)))))
+    (define (y) (- (for/sum ([i (in-range ((view-top v) el))]) (tall i))
+                   (- (rect-y ((view-rect v) el ((view-top v) el))) (view-start v))))
     (define (wheel! dy [phase #f]) (root-pointer! r 'wheel 50 50 #:dy dy #:phase phase))
     (wheel! 3) (check-equal? (y) 0) (at 0)
     (at 50) (define part (y)) (check-true (< 0 part 48))

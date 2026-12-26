@@ -408,6 +408,7 @@ asks which system it is on. The system itself is a host capability (`host/native
 `current-host-os` and `current-key-os`, and a test backend may stand in for another system. `drawing/theme.rkt`, `tree/keys.rkt`,
 `theme/default.rkt` and `elements/menu-strip.rkt` read those, and do not call `system-type`. A painter reads every size from the look
 or the theme, with no private fallback: a list's row takes `list-row-pad`, the list `list-pad`, and a dock strip `dock-strip-pad`.
+A drawn menu bar whose look has no size takes the theme's menu-bar height, title height and title padding, so a theme with no rules still opens a window.
 The first is the selected row: in the list with the focus it is `row-selection`, the solid accent on macOS and
 the paler `selection` elsewhere; in any other list it is `selection` everywhere. The menu bar's measures were such a touch already.
 Windows has two more (Marc, 2026-12-24): what is above the window (menus, lists in popups, dialogs) has corners of 8 (`radius-overlay`), twice a
@@ -415,7 +416,7 @@ control's, and the focus ring is near black with a white line inside it, or the 
 `focus-ring-inner`), so that it shows on any ground. macOS has two of its own (#437): a compact control is 28 high, Apple's default, and the
 focus ring is the accent's, as AppKit's keyboard focus is. Elsewhere, in high contrast and in a theme that names neither, the ring is the accent's, in one
 line. The ring of a text and of a grid's active cell is the accent's on Windows too: it says where typing goes.
-A list or a tree has a ground (`surface`) and a thin border (`stroke`), and a line under its column headings. A disabled accent button
+A list or a tree has a ground (`surface`) and a thin border (`stroke`), and a line under its column headings. A row under the pointer is `row-hover`, told from that ground; `subtle-hover` is flattened onto the window, and in a dark scheme it is nearly the list's ground. A disabled accent button
 keeps a disabled accent ground (`accent-disabled`). A check box, a switch and a radio button have rounded corners on their focus ring,
 a little padding between the ring and the text (#438).
 
@@ -822,8 +823,8 @@ which control the program made (`control`): `define-control` stamps what it buil
 
 The first reading walks every element of the window, so nothing is read for nobody (#399): a session that is attached with
 `#:start? #f` waits until the backend calls `start!`. Cocoa does when a client first asks the view for its children, its focus or
-what is at a point, and the answer waits for the tree. On GTK and Win32 AccessKit says when it is first asked (#403): the library has no tree
-then and answers with none, so AccessKit gives an empty window and takes the first update, which is the whole tree, as soon as it comes. On
+what is at a point, and the answer waits for the tree. On GTK and Win32 AccessKit says when it is first asked (#403): that activation names no node.
+The library has no tree then and answers with none, so AccessKit gives an empty window and takes the first update, which is the whole tree, as soon as it comes. On
 Win32 that is after the window procedure, in a `host-call`. A window that was asked once keeps its tree up to date from then on, also when the screen reader has ended.
 
 A text's runs are the rows in view, so an update stays small. macOS's clients also ask about the rest: how long the text

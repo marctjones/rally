@@ -247,7 +247,7 @@
   (values l hl at))
 (test-case "a wheel's notch takes its time, a trackpad's step does not, and a notch back turns at once"
   (define-values (l hl at) (list-window))
-  (define (y) (- (rect-y (list-view-row-rect l 0))))
+  (define (y) (- 4 (rect-y (list-view-row-rect l 0))))
   (define (wheel! dy [phase #f]) (root-pointer! (headless-root hl) 'wheel 50 50 #:dy dy #:phase phase))
   (wheel! 3) (check-equal? (y) 0) (at 0)
   (at 50) (define part (y)) (check-true (< 0 part 48))

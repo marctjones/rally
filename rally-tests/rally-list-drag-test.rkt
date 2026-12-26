@@ -10,7 +10,7 @@
 (define (drag! hl x y tx ty #:hold? [hold? #f])
   (headless-down! hl x y) (headless-move! hl (+ x 9) y) (headless-move! hl tx ty)
   (unless hold? (headless-up! hl tx ty)))
-(define (mid-row i) (+ (* i 20) 10))
+(define (mid-row i) (+ 4 (* i 20) 10))
 
 (test-case "a list is reordered by dragging: the drop is told the row and whether it goes before or after"
   (define data (mutable-items '(a b c d)))
@@ -26,10 +26,10 @@
                                                 (items-remove! data (where moved))
                                                 (items-insert! data (+ (where item) (if (eq? place 'after) 1 0)) moved)))))
   (define hl (show el))
-  (drag! hl 40 (mid-row 0) 40 (+ (* 2 20) 17))          ; a, to the lower part of c's row
+  (drag! hl 40 (mid-row 0) 40 (+ 4 (* 2 20) 17))        ; a, to the lower part of c's row
   (check-equal? heard '((move c after)))
   (check-equal? (items->list data) '(b c a d))
-  (drag! hl 40 (mid-row 3) 40 (+ (* 0 20) 2))           ; d, to the top of the first row
+  (drag! hl 40 (mid-row 3) 40 (+ 4 2))                  ; d, to the top of the first row
   (check-equal? (car heard) '(move b before))
   (check-equal? (items->list data) '(d b c a))
   (drag! hl 40 (mid-row 0) 40 (mid-row 2))              ; the middle of a row: 'on is refused, so the nearer edge
@@ -62,15 +62,15 @@
   (define hl (show el))
   (define (at y) (define px (make-bytes 4)) (get-argb-pixels (headless-picture hl) 200 y 1 1 px) (cdr (bytes->list px)))
   (define white '(255 255 255))
-  (check-equal? (map at '(39 40 41)) (list white white white))
-  (drag! hl 40 (mid-row 0) 40 42 #:hold? #t)            ; to the top of c's row: between b and c
-  (check-false (equal? (at 39) white))
-  (check-equal? (at 39) (at 40) "a line 2 px high")
-  (check-equal? (at 42) white)
-  (headless-move! hl 40 22)                             ; and between a and b
-  (check-equal? (map at '(39 40)) (list white white) "it moved")
-  (check-false (equal? (at 20) white))
-  (void (headless-up! hl 40 22)))
+  (check-equal? (map at '(43 44 45)) (list white white white))
+  (drag! hl 40 (mid-row 0) 40 46 #:hold? #t)            ; to the top of c's row: between b and c
+  (check-false (equal? (at 43) white))
+  (check-equal? (at 43) (at 44) "a line 2 px high")
+  (check-equal? (at 46) white)
+  (headless-move! hl 40 26)                             ; and between a and b
+  (check-equal? (map at '(43 44)) (list white white) "it moved")
+  (check-false (equal? (at 24) white))
+  (void (headless-up! hl 40 26)))
 
 (test-case "a tree takes a drop on a folder, and a closed folder a drag rests on opens"
   (define kids (hasheq 'docs '(a.txt) 'src '(main.rkt)))
@@ -85,14 +85,14 @@
   (headless-down! hl 60 (mid-row 0)) (headless-move! hl 75 (mid-row 0))
   (check-false (root-dragged (headless-root hl)) "a folder here drags nothing")
   (headless-up! hl 75 (mid-row 0))
-  (drag! hl 60 (mid-row 2) 60 (+ 20 3) #:hold? #t)       ; loose.txt to the top edge of src: 'before is refused, 'on taken
+  (drag! hl 60 (mid-row 2) 60 (+ 4 20 3) #:hold? #t)     ; loose.txt to the top edge of src: 'before is refused, 'on taken
   (check-true (has-state? el 'drop-target))
   (check-equal? (rows-count (list-view-rows el)) 3)
   (headless-tick! hl 300)
   (check-equal? (rows-count (list-view-rows el)) 3 "not yet")
   (headless-tick! hl 700)
   (check-equal? (rows-count (list-view-rows el)) 4 "the folder opened under the drag")
-  (headless-up! hl 60 (+ 20 3))
+  (headless-up! hl 60 (+ 4 20 3))
   (check-equal? dropped '((src on))))
 
 (test-case "a press on a tree's chevron, or on a control in a row, drags nothing; a row that gives no drag neither"
@@ -146,17 +146,17 @@
   (define hl (show el))
   ;; rows: a, a1, a2, b, b1, deep
   (check-equal? (rows-count (list-view-rows el)) 6)
-  (drag! hl 80 (mid-row 5) 80 (+ 0 18))                 ; the lower edge of a, which is open
+  (drag! hl 80 (mid-row 5) 80 (+ 4 0 18))               ; the lower edge of a, which is open
   (check-equal? (car heard) '(a1 before))
-  (drag! hl 80 (mid-row 5) 80 (+ 20 18))                ; the lower edge of a1: among a's children
+  (drag! hl 80 (mid-row 5) 80 (+ 4 20 18))              ; the lower edge of a1: among a's children
   (check-equal? (car heard) '(a1 after))
-  (drag! hl 80 (mid-row 5) 80 (+ 40 18))                ; the lower edge of a2, the last of a, well to the right
+  (drag! hl 80 (mid-row 5) 80 (+ 4 40 18))              ; the lower edge of a2, the last of a, well to the right
   (check-equal? (car heard) '(a2 after))
-  (drag! hl 80 (mid-row 5) 10 (+ 40 18))                ; and at the left: b is below, a top-level row, so after a
+  (drag! hl 80 (mid-row 5) 10 (+ 4 40 18))              ; and at the left: b is below, a top-level row, so after a
   (check-equal? (car heard) '(a after))
-  (drag! hl 80 (mid-row 0) 80 (+ 100 18))               ; the lower edge of deep, the last row of all, to the right
+  (drag! hl 80 (mid-row 0) 80 (+ 4 100 18))             ; the lower edge of deep, the last row of all, to the right
   (check-equal? (car heard) '(deep after))
-  (drag! hl 80 (mid-row 0) 30 (+ 100 18))               ; a step to the left: after b1
+  (drag! hl 80 (mid-row 0) 30 (+ 4 100 18))             ; a step to the left: after b1
   (check-equal? (car heard) '(b1 after))
   (drag! hl 80 (mid-row 0) 10 150)                      ; below every row, at the left: after b, the open last branch
   (check-equal? (car heard) '(b after)))
@@ -172,15 +172,15 @@
                #:drag-row (lambda (item) (drag (drag-data #:value item) #:within-window? #t))
                #:drop-row (row-drop #:over (lambda (e item place) 'move) #:on-drop void)))
   (define hl (show el))
-  (define before-line (pixel hl 150 40)) (define before-frame (pixel hl 150 61))
-  (drag! hl 40 (mid-row 0) 40 (+ 20 18) #:hold? #t)     ; the lower edge of b: a line between b and c
-  (check-not-equal? (pixel hl 150 40) before-line)
+  (define before-line (pixel hl 150 44)) (define before-frame (pixel hl 150 65))
+  (drag! hl 40 (mid-row 0) 40 (+ 4 20 18) #:hold? #t)   ; the lower edge of b: a line between b and c
+  (check-not-equal? (pixel hl 150 44) before-line)
   (headless-move! hl 40 (mid-row 3))                     ; the middle of d: a frame round it
-  (check-equal? (pixel hl 150 40) before-line "the line is gone")
-  (check-not-equal? (pixel hl 150 61) before-frame)
+  (check-equal? (pixel hl 150 44) before-line "the line is gone")
+  (check-not-equal? (pixel hl 150 65) before-frame)
   (headless-up! hl 40 (mid-row 3))
   (headless-frame! hl)
-  (check-equal? (pixel hl 150 61) before-frame))
+  (check-equal? (pixel hl 150 65) before-frame))
 
 (test-case "a list that is scrolled tells the row under the pointer, and a drag held at its edge scrolls it"
   (define heard #f)
@@ -194,7 +194,7 @@
   (headless-frame! hl)
   (define top (list-view-top el))
   (check-true (> top 20))
-  (drag! hl 40 (mid-row 1) 40 (+ (* 3 20) 2))
+  (drag! hl 40 (mid-row 1) 40 (+ (rect-y (list-view-row-rect el (+ top 3))) 2))
   (check-equal? heard (list (+ top 3) 'before))
   (drag! hl 40 (mid-row 1) 40 195 #:hold? #t)            ; held at the lower edge
   (headless-tick! hl 100) (headless-tick! hl 200) (headless-tick! hl 300)

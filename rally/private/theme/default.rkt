@@ -226,7 +226,7 @@
                   [background 'surface border 'stroke foreground 'text radius 'radius-sm padding-x 'list-inset
                    transition (transition 'motion-fast #:of '(scroll))]
                   [#:states (disabled) foreground 'text-disabled]
-                  [#:part hover background 'subtle-hover foreground 'text]
+                  [#:part hover background 'row-hover foreground 'text]
                   [#:part selected background 'selection foreground 'on-selection]
                   [#:part selected #:states (focused) background 'row-selection foreground 'on-row-selection]
                   [#:part selected-hover background 'selection foreground 'on-selection]
@@ -272,7 +272,7 @@
    'popup-list
    (element-style #:for popup-list
                   [background 'surface border 'stroke foreground 'text radius 'radius-overlay padding-x 'list-inset shadow 'shadow-flyout]
-                  [#:part hover background 'subtle-hover foreground 'text radius 'radius-md]
+                  [#:part hover background 'row-hover foreground 'text radius 'radius-md]
                   [#:part selected background 'selection foreground 'on-selection radius 'radius-md]
                   [#:part selected #:states (focused) background 'row-selection foreground 'on-row-selection radius 'radius-md]
                   [#:part selected-hover background 'selection foreground 'on-selection radius 'radius-md]
@@ -324,7 +324,7 @@
     (strip-line      control-strong-stroke-color-disabled)
     (match           system-fill-color-caution-background)
     (smoke           smoke-fill-color-default)))
-(define semantic-roles (append (map car semantic) '(selection on-selection row-selection on-row-selection selection-ground focus-ring focus-ring-inner shadow)))
+(define semantic-roles (append (map car semantic) '(selection on-selection row-selection on-row-selection selection-ground row-hover focus-ring focus-ring-inner shadow)))
 
 ;; The accent's seven shades: base, dark1..3, light1..3.
 (define (accent-shades accent)
@@ -375,9 +375,16 @@
 ;; the ground that a row's elements are on.
 (define (with-row-selection h scheme os)
   (define-values (ground ink) (if (eq? os 'macos) (values 'accent 'on-accent) (values 'selection 'on-selection)))
+  ;; subtle-hover is flattened onto the window. A list's ground is surface, and in a dark scheme the two are nearly the same.
+  (define surface (hash-ref h 'surface))
+  (define hover (hash-ref h 'subtle-hover))
   (hash-set* h 'row-selection (hash-ref h ground) 'on-row-selection (hash-ref h ink)
              'selection-ground (shade-until (hash-ref h 'selection) (if (eq? scheme 'light) 0.02 -0.02)
-                                            (lambda (c) (readable? (hash-ref h 'text-2) c)))))
+                                            (lambda (c) (readable? (hash-ref h 'text-2) c)))
+             'row-hover (if (>= (color-distance hover surface) 4)
+                            hover
+                            (shade-until hover (if (eq? scheme 'light) -0.02 0.02)
+                                         (lambda (c) (>= (color-distance c surface) 4))))))
 
 ;; colours with the focus ring of Windows, near black with white inside it, and the other way round in a dark scheme.
 ;; macOS's is the accent, as AppKit's keyboard focus is. Elsewhere, and in high contrast, the ring is the accent's too.
@@ -445,7 +452,7 @@
               (hasheq 'selection (of 'highlight) 'on-selection (of 'highlight-text)
                       'row-selection (of 'highlight) 'on-row-selection (of 'highlight-text) 'selection-ground (of 'pressed)
                       'control-hover (of 'hover) 'control-pressed (of 'pressed)
-                      'subtle-hover (of 'hover) 'subtle-pressed (of 'pressed)
+                      'subtle-hover (of 'hover) 'subtle-pressed (of 'pressed) 'row-hover (of 'hover)
                       'line-highlight (of 'hover) 'match (of 'pressed) 'strip-line (of 'button-text)
                       'accent-hover (of 'hotlight) 'accent-pressed (of 'window-text)
                       'shadow (rgba 0 0 0 0.0))))

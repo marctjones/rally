@@ -33,6 +33,9 @@ What was planned as 0.26 to 0.28, which were ready together, so there are no ver
 - A packaged program on the windowless host writes a failed start to the error port and does not wait for a box (#539).
 - A door takes 16 connections. A further client is told `refused` and runs no action (#545).
 - The manual names a backend's capabilities, the test backend's `#:os` and `#:native-menu-bar?`, and marks the new grid-cell names as ones that may still change.
+- A drawn menu bar takes its sizes from the theme when the theme has no rules for it, so a window whose look is not set still opens.
+- A row under the pointer is told from a list's ground in a dark scheme.
+- AccessKit asking for the tree no longer stops the window: that message names no node.
 
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.28"`. To go to it from 0.14 or later:
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.28"`. From 0.13 or earlier with `rally-platform` installed, use the command in

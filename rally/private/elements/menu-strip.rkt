@@ -29,7 +29,8 @@
 ;; and, as its padding-x, how far its text is from its sides. What is left of the bar goes around each title.
 (require racket/contract/base racket/list racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/action.rkt"
          "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../mechanisms/accessibility.rkt" "../mechanisms/menu-bar.rkt" (only-in "../base/words.rkt" word)
-         (only-in "../drawing/look.rkt" text-size draw-label! draw-label-mark!) "../paint-kit/base.rkt"
+         (only-in "../drawing/look.rkt" text-size draw-label! draw-label-mark!)
+         (only-in "../drawing/theme.rkt" current-theme theme-metric) "../paint-kit/base.rkt"
          "../mechanisms/menu-item.rkt" "../runtime/menu-service.rkt"
          "popup.rkt" (only-in "../tree/keys.rkt" current-key-os))
 (define os/c (or/c 'macosx 'windows 'unix))
@@ -84,11 +85,15 @@
 ;; ---- geometry ---------------------------------------------------------------------------------------
 
 (define (font-of el) (look-ref (element-look el) 'font))
+;; A theme with no rules still has the menu bar's metrics (theme.rkt). The look has the size when a rule named it.
+(define (look-size look key metric)
+  (define v (look-ref look key))
+  (if (real? v) v (theme-metric (current-theme) metric)))
 (define (bar-height el)
-  (if (null? (menus el)) 0 (look-ref (element-look el) 'control-height)))
+  (if (null? (menus el)) 0 (look-size (element-look el) 'control-height 'menu-bar-height)))
 (define (title-look el) (element-look el 'title))
-(define (title-pad el) (look-ref (title-look el) 'padding-x))
-(define (title-height el) (min (bar-height el) (look-ref (title-look el) 'control-height)))
+(define (title-pad el) (look-size (title-look el) 'padding-x 'menu-title-padding))
+(define (title-height el) (min (bar-height el) (look-size (title-look el) 'control-height 'menu-title-height)))
 (define (title-margin el) (floor (/ (- (bar-height el) (title-height el)) 2)))
 
 ;; Each title's (x . width), left to right; right to left, mirrored at draw and hit time.

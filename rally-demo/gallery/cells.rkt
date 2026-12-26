@@ -30,7 +30,6 @@
                                #:border (cell-border #:bottom heading-line)))
 (define heading-style (cell-style #:text (text-style #:weight 'bold) #:fill 'subtle-hover
                                  #:border (cell-border #:bottom heading-line)))
-(define overflow-style (cell-style #:overflow? #t))
 (define total-style (cell-style #:text (text-style #:weight 'bold) #:fill 'match
                                #:border (cell-border #:top box-line #:right box-line #:bottom box-line #:left box-line)))
 ;; The notes wrap, and stand at the top as what is beside them does.
@@ -38,12 +37,12 @@
   (cond
     [(= r 0) (and (<= c 4) title-style)]
     [(= r 1) heading-style]
-    [(and (= r 5) (= c 1)) overflow-style]
     [(and (= r 5) (= c 3)) total-style]
     [else
      (define at (cons r c))
      (cell-style #:text (text-style #:weight (and (set-member? (sheet-bold s) at) 'bold)) #:fill (hash-ref (sheet-fills s) at #f)
-                 #:wrap? (= c 2) #:vertical-align (if (= c 0) 'center 'top))]))
+                 #:wrap? (= c 2) #:vertical-align (if (= c 0) 'center 'top)
+                 #:overflow? (and (= r 5) (= c 1)))]))
 
 (define (touches? a b)
   (and (<= (grid-range-top a) (grid-range-bottom b)) (<= (grid-range-top b) (grid-range-bottom a))

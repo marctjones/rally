@@ -8,7 +8,7 @@
 (define (press! hl x y . mods)
   (headless-click! hl x y #:mods mods)
   (void (headless-frame! hl)))
-(define (row-y i) (+ (* i 20) 10))
+(define (row-y i) (+ 4 (* i 20) 10))
 ;; A list of several over a to f, with any other keywords of list-view.
 (define make
   (make-keyword-procedure
@@ -313,13 +313,13 @@
   (define-values (el hl sorted) (sortable))
   (define (strip y) (let ([px (make-bytes (* 4 200))]) (get-argb-pixels (headless-picture hl) 0 y 200 1 px) px))
   (headless-frame! hl)
-  (define heading-before (strip 4)) (define row-before (strip 23))
+  (define heading-before (strip 4)) (define row-before (strip 27))
   (headless-key! hl 'up) (headless-frame! hl)
   (check-false (equal? (strip 4) heading-before) "a ring at the heading")
-  (check-false (equal? (strip 23) row-before) "the row's ring went")
+  (check-false (equal? (strip 27) row-before) "the row's ring went")
   (headless-key! hl 'down) (headless-frame! hl)
   (check-equal? (strip 4) heading-before)
-  (check-equal? (strip 23) row-before))
+  (check-equal? (strip 27) row-before))
 
 (test-case "with no row chosen, and in a list with no rows, Up goes to the headings; Down comes back to a row that shows"
   (define sorted (signal #f))

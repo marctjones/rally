@@ -85,7 +85,7 @@
                   (define x (- (rect-right b) 4))
                   (headless-down! hl x (+ (rect-y b) (rect-y (list-view-row-rect l 0)) 6))
                   (headless-move! hl x (+ (rect-bottom b) 20)) (headless-up! hl x (+ (rect-bottom b) 20))
-                  (expect "at the end" (rect-bottom (list-view-row-rect l (sub1 person-count))) (rect-h b))))
+                  (expect "at the end" (rect-bottom (list-view-row-rect l (sub1 person-count))) (- (rect-h b) 4))))
          (check "a click chooses a row, and Down the next"
                 (lambda (hl el)
                   (define l (part el 'list))

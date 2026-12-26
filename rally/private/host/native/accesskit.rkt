@@ -277,25 +277,29 @@
         (define js (string->jsexpr (cast s _pointer _string/utf-8)))
         (ak-free-string s)
         (define action (string->symbol (hash-ref js 'action)))
-        (when (eq? action 'activated) (asked!))
-        (define target (hash-ref js 'targetNode))
-        (define n (or (hash-ref told target #f) (and last-update ((accessibility-update-live last-update) target))))
-        (define acts (if n (accessibility-node-actions n) '()))
-        (define rally (case action
-                        [(click)
-                         (cond [(and n (memq (accessibility-node-role n) '(list-item tree-item row cell list-box-option menu-item))
-                                     (memq 'select acts))
-                                'select]
-                               [(memq 'press acts) 'press]
-                               [(memq 'toggle acts) 'toggle]
-                               [(memq 'select acts) 'select]
-                               [else 'press])]
-                        [(customAction) (and (memq 'close acts) 'close)]
-                        [(focus) 'focus] [(expand) 'expand] [(collapse) 'collapse]
-                        [(setValue) 'set-value] [(showContextMenu) 'show-menu]
-                        [(increment) 'increment] [(decrement) 'decrement]
-                        [(setTextSelection) 'set-selection] [(replaceSelectedText) 'replace-selection] [else #f]))
-        (when rally (post-action! target rally (action-argument js texts)))
+        (cond
+          ;; Assistive technology coming asks for the tree. That message names no node.
+          [(eq? action 'activated) (asked!)]
+          [else
+           (define target (hash-ref js 'targetNode #f))
+           (when target
+             (define n (or (hash-ref told target #f) (and last-update ((accessibility-update-live last-update) target))))
+             (define acts (if n (accessibility-node-actions n) '()))
+             (define rally (case action
+                             [(click)
+                              (cond [(and n (memq (accessibility-node-role n) '(list-item tree-item row cell list-box-option menu-item))
+                                          (memq 'select acts))
+                                     'select]
+                                    [(memq 'press acts) 'press]
+                                    [(memq 'toggle acts) 'toggle]
+                                    [(memq 'select acts) 'select]
+                                    [else 'press])]
+                             [(customAction) (and (memq 'close acts) 'close)]
+                             [(focus) 'focus] [(expand) 'expand] [(collapse) 'collapse]
+                             [(setValue) 'set-value] [(showContextMenu) 'show-menu]
+                             [(increment) 'increment] [(decrement) 'decrement]
+                             [(setTextSelection) 'set-selection] [(replaceSelectedText) 'replace-selection] [else #f]))
+             (when rally (post-action! target rally (action-argument js texts))))])
         (loop))))
   (values adapter evt pump! a))
 
