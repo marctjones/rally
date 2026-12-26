@@ -88,6 +88,9 @@ cd rally
 raco test rally-tests rally-text/tests
 ```
 
+Speed and memory, measured the same way every time, headless: `racket rally-tools/speed-suite.rkt`. The figures are written to
+`rally-tools/speed-suite.rktd`. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) says how to run it and what each metric is.
+
 [rally-demo/editor.rkt](rally-demo/editor.rkt) is a small text editor built on Rally alone: tabs that split, folding, find and a
 menu bar. [rally-tools/editor-bench.rkt](rally-tools/editor-bench.rkt) times a keystroke in it.
 

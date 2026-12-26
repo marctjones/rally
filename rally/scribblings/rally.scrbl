@@ -5510,6 +5510,39 @@ after the last input runs, such as a tooltip, and then a frame.}
 (void (headless-click! h 20 16))
 (signal-ref on)]
 
+@section[#:tag "speed-suite"]{Speed and resources}
+
+Those who work on Rally measure speed and memory with one suite, so a later run can be set beside an earlier one.
+It opens no window. @envvar{RALLY_HOST} is @tt{headless}, and @envvar{RALLY_ON_SCREEN} and @envvar{RALLY_HIDDEN} stay unset.
+
+@verbatim|{
+racket rally-tools/speed-suite.rkt
+racket rally-tools/speed-suite.rkt --compare rally-tools/speed-suite.rktd
+}|
+
+The suite uses @filepath{rally-tools/start-bench.rkt} for the start and @filepath{rally-tools/component-bench.rkt} for each
+control and each gallery page. It writes @filepath{rally-tools/speed-suite.rktd}, with the date, the commit, the machine and
+the Racket version. A later run reads that file, or the one @tt{--compare} names, and prints how each figure moved.
+Times change with the machine and with what else it does: compare those of one quiet machine only.
+
+@itemlist[
+@item{@bold{Start allocation}: megabytes allocated from the launch until the first frame, in a process of its own.}
+@item{@bold{Rest memory}: megabytes that Racket holds once that window is at rest, after collections.}
+@item{@bold{A control's time}: milliseconds for one change and the frame after it, the median of the runs.}
+@item{@bold{A control's allocation}: kilobytes allocated by that change and its frame.}
+@item{@bold{A control's held memory}: kilobytes that Racket holds for one copy once it has been shown. What Skia holds is not in it.}
+@item{@bold{A gallery page's time}: milliseconds for one step of the page's exercise, the median.}
+@item{@bold{A gallery page's allocation}: kilobytes that one such step allocates.}]
+
+The suite fails a check only against a saved budget, not against a noisy one-off number. The start's budgets are those of
+@filepath{rally-tests/rally-start-budget-test.rkt}: allocated megabytes, modules loaded, and rest memory. A control is held to
+the figures in @filepath{rally-tools/component-bench.rktd} and a quarter more, in what is counted and not in time, on the kind
+of machine those figures are of; on another machine only the elements are counted, as
+@filepath{rally-tests/rally-component-budget-test.rkt} does. A time is written and compared, and does not fail the suite.
+Pages have no saved budget yet: their figures are written for the next run to compare.
+
+@filepath{docs/BENCHMARKS.md} has what was measured, and how the benches themselves are run.
+
 @section[#:tag "module-rally-description"]{Interfaces as data: @racketidfont{rally/description}}
 @defmodule[rally/description]
 

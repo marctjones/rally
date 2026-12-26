@@ -5,6 +5,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- A suite measures start allocation and rest memory, each control's time, allocation and held memory, and each gallery page's time and allocation, the same way every time, writes those figures with the date, commit, machine and Racket version, and fails a check only against a saved budget.
 - Drawing a grid with merged cells asks the source once for the rows in view. A later question about a cell in those rows uses that answer (#105).
 - A scroll area places its content when it scrolls, and lays the content out again only when the view or the content changes.
 
