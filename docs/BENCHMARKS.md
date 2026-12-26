@@ -2,6 +2,19 @@
 
 What was measured, on what, and how to do it again. Add a section for another system or a later date; do not mix machines in one table.
 
+## The suite
+
+To measure speed and resources the same way every time, on the headless host, with no window:
+
+    racket rally-tools/speed-suite.rkt
+    racket rally-tools/speed-suite.rkt --compare rally-tools/speed-suite.rktd
+
+It uses the start bench and the control bench below, and writes `rally-tools/speed-suite.rktd`: the date, the commit, the machine,
+the Racket version, start allocation and rest memory, each control's time, allocation and held memory, and each gallery page's
+time and allocation. A later run reads that file and prints how each figure moved. A check fails only against a saved budget
+(`rally-tests/rally-start-budget-test.rkt` and `rally-tools/component-bench.rktd`), not against a time. The manual's section
+"Speed and resources" says what each metric is.
+
 ## What each control costs
 
 Every control in the manual has figures of its own (rally #429), on the headless host, so no window opens:

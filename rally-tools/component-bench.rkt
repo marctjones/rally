@@ -29,7 +29,8 @@
 (require racket/list racket/format racket/string racket/runtime-path racket/pretty
          "../rally/main.rkt" "../rally/element.rkt" "../rally/editor.rkt" "../rally/draw.rkt" (only-in "../rally/description.rkt" column/data description-view text/data)
          "../rally/private/host/headless.rkt" (only-in "../rally/private/runtime/view.rkt" keyed-children!) (only-in "../rally/private/elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar!))
-(provide control-names left-out measure-control control-elements saved-figures saved-machine this-machine counted)
+(provide control-names left-out measure-control control-elements saved-figures saved-machine this-machine counted
+         page-names measure-page)
 (define-runtime-path page.rkt "../rally-demo/gallery/page.rkt")
 (define-runtime-path gallery.rkt "../rally-demo/gallery.rkt")
 (define-runtime-path editor.rkt "../rally-demo/editor.rkt")
@@ -268,14 +269,28 @@
           (lambda ()
             (define-values (hl el) ((from 'open-offscreen) p))
             (values ((exercise-start ((from 'page-exercise) p)) el (headless-root hl)) (lambda () (headless-frame! hl)))))))
+;; The ids of the gallery's pages that have an exercise.
+(define (page-names) (map first (page-steps)))
+
+;; -> a hash of a figure's name to its number, of one page's exercise
+(define (measure-page id)
+  (define p (or (assq id (page-steps)) (raise-arguments-error 'measure-page "no such page, or it has no exercise" "id" id)))
+  (define-values (step! frame!) ((third p)))
+  (define-values (times bytes cpu) (stepped step! frame!))
+  (define sorted (sort times <))
+  (hasheq 'change (median times)
+          'p95 (list-ref sorted (quotient (* 95 (length sorted)) 100))
+          'slowest (last sorted)
+          'cpu cpu
+          'alloc (exact->inexact (/ bytes 1000))
+          'what (second p)))
+
 (define (measure-pages wanted?)
   (printf "~a~a  the exercise\n" (~a "page" #:width 16) (string-append* (for/list ([h '("median ms" "p95" "slowest" "cpu ms" "alloc KB")]) (~a h #:min-width 10 #:align 'right))))
-  (for ([p (in-list (page-steps))] #:when (wanted? (first p)))
-    (define-values (step! frame!) ((third p)))
-    (define-values (times bytes cpu) (stepped step! frame!))
-    (define sorted (sort times <))
-    (printf "~a~a~a~a~a~a  ~a\n" (~a (first p) #:width 16) (number (median times) 2) (number (list-ref sorted (quotient (* 95 (length sorted)) 100)) 2)
-            (number (last sorted) 2) (number cpu 2) (number (/ bytes 1000)) (second p))
+  (for ([id (in-list (page-names))] #:when (wanted? id))
+    (define f (measure-page id))
+    (printf "~a~a~a~a~a~a  ~a\n" (~a id #:width 16) (number (hash-ref f 'change) 2) (number (hash-ref f 'p95) 2)
+            (number (hash-ref f 'slowest) 2) (number (hash-ref f 'cpu) 2) (number (hash-ref f 'alloc)) (hash-ref f 'what))
     (flush-output)))
 
 ;; ---- by function ------------------------------------------------------------------------------------

@@ -1344,6 +1344,9 @@ network and one process. The interface has no switches to loosen that, and no st
   window in Avalonia, `docs/BENCHMARKS.md` has what was measured, and `rally-tools/engine-bench.rkt`
   counts the engine's work headless (layout hooks run, elements painted) and times it. Each performance change in
   #131 to #134 lands with a benchmark before and after.
+  `rally-tools/start-bench.rkt` measures start allocation and rest memory; `rally-tools/component-bench.rkt` measures each control
+  and each gallery page. `rally-tools/speed-suite.rkt` runs those the same way every time, writes the figures with the date,
+  commit, machine and Racket version to `rally-tools/speed-suite.rktd`, and fails a check only against a saved budget.
 - Tests by role and name over semantics, so a test, a screen reader and a recording name the same thing (#141):
   `rally/test` (`test.rkt`), for Rally's tests and an application's. It reads the tree the accessibility bridge sends, and
   clicks through the pointer's own hit test, so a test cannot press what is scrolled away or covered. It acts alike on the
