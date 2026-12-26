@@ -135,8 +135,10 @@
       (fprintf out ";; KB are 1,000 bytes. Times are of the machine named here.\n")
       (pretty-write (metrics->datum m) out))))
 
+;; A saved line is either (key value) or a dotted pair (key . value).
 (define (alist-ref data key [default #f])
-  (cond [(assq key data) => cadr] [else default]))
+  (cond [(assq key data) => (lambda (p) (if (list? p) (cadr p) (cdr p)))]
+        [else default]))
 
 (define (figures-of entry keys)
   (for/fold ([h (hasheq)]) ([k (in-list keys)])
@@ -148,8 +150,8 @@
   (and saved
        (hash 'when (alist-ref saved 'when "")
              'commit (alist-ref saved 'commit "")
-             'machine (car (alist-ref saved 'machine '("")))
-             'start (figures-of (cons 'start (cdr (assq 'start saved))) '(allocated modules memory wall cpu))
+             'machine (let ([m (alist-ref saved 'machine "")]) (if (pair? m) (car m) m))
+             'start (figures-of (assq 'start saved) '(allocated modules memory wall cpu))
              'controls (for/hasheq ([e (in-list (cdr (assq 'controls saved)))])
                          (values (car e) (figures-of e '(elements new held alloc make first change slowest cpu))))
              'pages (for/hasheq ([e (in-list (cdr (assq 'pages saved)))])
