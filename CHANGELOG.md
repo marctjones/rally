@@ -6,6 +6,16 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 ## Unreleased
 
 - The README names the public modules that 0.25 has, including `rally/live` (#542).
+- A canvas with `#:on-pointer` opens its context menu, unless the action answers `#t` for that event (#486).
+- On the headless host, `open-file`, `open-url`, `reveal!` and `trash!` raise when no stand-in is set (#487).
+- A scroll area smaller than its scroll bar no longer raises in layout (#499).
+- In the scripting prompt, an entry of several lines brought back from the history is asked about as a paste is; any vertical space, and a long run of spaces, counts as more than a person types at a glance; `text` shows a thing as `#<thing>` (#525).
+- A context menu over a part marked `door-read-only` is read only, an action is refused when its element is gone, an Edit-menu command is refused when it would act on such a part, and a failed `rally/door-mcp` tool marks its message as data (#526).
+- On macOS, `check-spelling` without a language uses the user's first preferred language (#528).
+- `bytes->rope` accepts bytes whose first byte continues a character, replacing them unless `#:invalid 'error` is given (#538).
+- A new Windows window that names no place is brought into its monitor's work area (#509).
+- A packaged program on the windowless host writes a failed start to the error port and does not wait for a box (#539).
+- A door takes 16 connections. A further client is told `refused` and runs no action (#545).
 
 ## 0.25, beta (25 December 2026)
 

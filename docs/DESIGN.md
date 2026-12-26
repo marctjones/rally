@@ -1213,7 +1213,8 @@ Two threads therefore make AppKit calls, though never at the same moment. What m
 **Where windows are, and whose** (#252). `open-window` gives a backend one immutable `window-options`. A window's place is
 a `placement` (`host/native/placement.rkt`): its corner in its display, in that display's points, since displays of different
 scales share no desktop measured in points; its content's size; and its state. A window given a place is brought wholly
-into the display's work area by one pure function, `fit-window`, to which a backend tells what its frame adds. Wayland
+into the display's work area by one pure function, `fit-window`, to which a backend tells what its frame adds. On Windows a
+window that names no place is brought in the same way after the system has chosen one (#509). Wayland
 tells no position, so x and y are `#f` on GTK. An owned window closes with its owner. A modal one is a rule in the driver
 (`blocker`): the owner's input is dropped, and a press, a key or the close box there brings the modal window forward. The
 OS is told too (`EnableWindow`, GTK's `modal` in a window group of the two), but no host runs a loop for it, so nothing
@@ -2189,7 +2190,8 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
 - **The same person, the same machine.** The door listens on `127.0.0.1` only, and the first line must carry a token of
   256 random bits, kept in a file that is its owner's alone from the moment it exists. This is one way for macOS,
   Linux and Windows; a Unix socket would not exist on Windows and is not in Racket's base. The format is lines of JSON
-  and not HTTP, so a page in a browser cannot speak it.
+  and not HTTP, so a page in a browser cannot speak it. At most 16 connections are in at once; a further client is told
+  `refused` and runs no action (#545).
 - **Passwords.** For a node with the state `protected` the door sends no value, text, selection or length, and leaves
   it out of the text of what is above it. The door enforces this itself and does not rely on the field's dots, which
   say how many characters there are. Such a field can be set. What a node presents is never sent.
@@ -2201,7 +2203,7 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
 
 - **The person is asked** (#441). With `#:ask` the program decides about each client by the name that it gives, for as long as the door is open. The name proves nothing, since any program of the
   person's can read the token and say any name; the question is there so that nothing comes in unnoticed. What a client may do is the visitor's, so one reads while another acts. After three refusals nobody
-  is asked again. `door-read-only` marks what a client may read and not use, in the element's semantics, so the tree offers no action there; an action looks at the elements themselves.
+  is asked again. `door-read-only` marks what a client may read and not use, in the element's semantics, so the tree offers no action there; an action looks at the elements themselves. An overlay takes the mark from the element it was opened for, and an editing command is refused when it would act on a marked part (#526).
 - **Tools for a model** (#441). `rally/door-mcp` is a server of the Model Context Protocol over standard input and output (`base/mcp.rkt`, written here since Racket has none, in both ways of beginning that
   hosts use; `base/door-tools.rkt` has the tools). It is a client like any other and loads nothing that draws. For a program that is being written it starts `rally/live` with a door in a
   folder of its own, off the screen unless the person wants to see it (Marc, 2026-12-25), and the door has two operations more, `inspect` and `picture` (`windows/door-development.rkt`), which `raco rally-bundle` never packs.

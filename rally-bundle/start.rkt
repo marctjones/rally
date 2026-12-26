@@ -28,10 +28,15 @@
 (define (tell name e)
   (define message (if (exn? e) (exn-message e) (format "~s" e)))
   (define details (if (> (string-length message) longest) (string-append (substring message 0 longest) "…") message))
-  ;; a box that cannot be shown must not take the place of what it was to tell
-  (with-handlers ([exn:fail? (lambda (problem) (log-error "rally-bundle: no box could be shown: ~a" (exn-message problem)))])
-    ((case (system-type 'os) [(windows) tell-on-windows] [(macosx) tell-on-macos] [else tell-on-linux])
-     (format "Something went wrong in ~a" name) details)))
+  ;; on the windowless host nothing comes on a person's screen, and nothing waits for a box (rally #539)
+  (cond
+    [(equal? (getenv "RALLY_HOST") "headless")
+     (fprintf (current-error-port) "Something went wrong in ~a\n~a\n" name details)]
+    [else
+     ;; a box that cannot be shown must not take the place of what it was to tell
+     (with-handlers ([exn:fail? (lambda (problem) (log-error "rally-bundle: no box could be shown: ~a" (exn-message problem)))])
+       ((case (system-type 'os) [(windows) tell-on-windows] [(macosx) tell-on-macos] [else tell-on-linux])
+        (format "Something went wrong in ~a" name) details))]))
 
 (define (tell-on-windows title details)
   (define MB_ICONERROR #x10) (define MB_SETFOREGROUND #x10000)

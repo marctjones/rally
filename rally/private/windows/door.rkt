@@ -23,7 +23,8 @@
 ;; Who can come in. The door listens on the loopback address only, so nothing reaches it from another machine. Its
 ;; first line must carry the door's token, 256 random bits kept in a file only the person who runs the program can
 ;; read (base/door-wire.rkt). So a client is a program of the same person on the same machine. A connection that
-;; has not said the token within `hello-seconds` is closed.
+;; has not said the token within `hello-seconds` is closed. At most `most-connections` clients are in at once; a further
+;; connection is told `refused` and closed, and runs no action (rally #545).
 ;;
 ;; What a client gets. For each window: its title and size, and the tree of its nodes with role, name, value, states,
 ;; bounds, the names of the actions and the plain extras. On request a node's text and its selection. It can run an
@@ -197,8 +198,20 @@
                  (dynamic-wind void
                                (lambda () (serve d in out cust))
                                (lambda () (semaphore-post places) (custodian-shutdown-all cust)))))]
+      [in (thread (lambda () (refuse-full in out cust)))]
       [else (custodian-shutdown-all cust)])
     (loop)))
+
+;; A connection past most-connections: the first line is read so that the reply can give its id, the client is told,
+;; and the connection is closed. serve is never called, so nothing of the window is read or acted on.
+(define (refuse-full in out cust)
+  (thread (lambda () (sleep hello-seconds) (custodian-shutdown-all cust)))
+  (with-handlers ([exn:fail? void])
+    (define m (read-message in))
+    (unless (eof-object? m)
+      (write-message out (failure (hash-ref m 'id (json-null)) "refused"
+                                  (format "this door takes ~a connections, and has them already" most-connections)))))
+  (custodian-shutdown-all cust))
 
 (define (serve d in out cust)
   (define greeted? (box #f))

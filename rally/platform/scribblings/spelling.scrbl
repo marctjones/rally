@@ -39,7 +39,7 @@ Words are split in the same way on every system, at the word boundaries of Unico
 apostrophe inside a word, @litchar{'} or @litchar{’}, belongs to it, and a hyphen parts two words.
 A word with a digit, a full stop or an underscore in it, such as @litchar{example.com}, is not
 checked, and neither are scripts that put no spaces between words, such as Chinese and Thai. Raises @racket[exn:fail:unsupported] when the system has no dictionary for
-@racket[language].
+@racket[language]. With @racket[#f], macOS uses the user's first preferred language.
 @examples[#:eval ev
   (parameterize ([current-spelling-backend
                   (make-test-spelling-backend '("I" "saw" "the" "cat"))])

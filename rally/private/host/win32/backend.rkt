@@ -218,6 +218,24 @@
   ;; twice: moved to a display of another scale, Windows has the window resize itself on the way (WM_DPICHANGED)
   (set-frame! ww o px py w h dpi 0)
   (set-frame! ww o px py w h dpi 0))
+;; Windows chose a place with CW_USEDEFAULT before it knew the size. After the size is set, the window is brought
+;; into that display's work area: moved up and to the left as far as needed, then made smaller, not below its least
+;; (rally #509).
+(define (keep-inside! ww o)
+  (define r (call-as-atomic (lambda () (normal-rect ww))))
+  (define m (monitor-of r))
+  (define dpi (monitor-dpi m))
+  (define k (/ dpi 96))
+  (define-values (left top _fw _fh) (frame-extents o dpi))
+  (define p (window-place ww))
+  (define-values (x y w h)
+    (fit-window (placement-x p) (placement-y p) (window-options-width o) (window-options-height o)
+                (host-screen-work (monitor->screen m)) #:frame-height (/ top k)
+                #:min-width (window-options-min-width o) #:min-height (window-options-min-height o)))
+  (define-values (px py) (values (- (+ (RECT-left (monitor-area m)) (points->pixels x dpi)) left)
+                                 (+ (RECT-top (monitor-area m)) (points->pixels y dpi))))
+  (set-frame! ww o px py w h dpi 0)
+  (set-frame! ww o px py w h dpi 0))
 ;; Its corner stays, unless the window would leave the display's work area.
 (define (resize! ww w h)
   (unless (wwin-closed? ww)
@@ -253,7 +271,9 @@
    (lambda ()
      (if (window-options-place? o)
          (place! ww o)
-         (set-frame! ww o 0 0 (window-options-width o) (window-options-height o) (dpi-of ww) SWP_NOMOVE))
+         (begin
+           (set-frame! ww o 0 0 (window-options-width o) (window-options-height o) (dpi-of ww) SWP_NOMOVE)
+           (keep-inside! ww o)))
      (when (wwin-icon ww)
        (for ([size (in-list (list ICON_SMALL ICON_BIG))]) (SendMessageW hwnd WM_SETICON size (cast (wwin-icon ww) _pointer _intptr))))
      (when (window-options-modal? o)

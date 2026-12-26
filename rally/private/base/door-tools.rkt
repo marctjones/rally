@@ -239,7 +239,15 @@
                     (lambda (c a)
                       (inspection-text (door-request c "inspect" (hasheq 'window (window-in c a) 'node (node-in a))) (given a 'defaults boolean? "true or false")))))
         '()))
-  (append for-developing shared))
+  ;; a failed tool's message can hold what the program printed, so it too is marked as data (rally #526)
+  (map as-data (append for-developing shared)))
+(define (as-data t)
+  (struct-copy tool t
+               [run (lambda (arguments client)
+                      (with-handlers ([exn:fail? (lambda (e)
+                                                   (define m (exn-message e))
+                                                   (error (if (string-prefix? m data-note) m (string-append data-note m))))])
+                        ((tool-run t) arguments client)))]))
 
 ;; What was printed as it started, if anything
 (define (printed s)

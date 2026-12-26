@@ -10,7 +10,7 @@
 (provide (contract-out [macos-spelling-backend (c-> spelling-backend?)]))
 
 (define appkit (ffi-lib "/System/Library/Frameworks/AppKit.framework/AppKit" #:fail (lambda () #f)))
-(import-class NSSpellChecker NSAutoreleasePool)
+(import-class NSSpellChecker NSAutoreleasePool NSLocale)
 
 (define-cstruct _NSRange ([location _ulong] [length _ulong]))
 (define NSNotFound #x7FFFFFFFFFFFFFFF)
@@ -37,6 +37,9 @@
 (define (available) (strings-of (tell (checker) availableLanguages)))
 
 ;; macOS names English "en" and lists regions only where they differ: "en-US" -> "en" if need be.
+;; #f used to give checkSpellingOfString: a nil language, for "the user's current language". With "Automatic by
+;; Language" that is no one language, and a word passes when any of them has it (rally #528). The first of
+;; NSLocale's preferredLanguages is a language of its own.
 (define (mac-language lang)
   (and lang
        (let ([tag (language->underscore lang)] [have (available)])
@@ -45,6 +48,25 @@
            [(member (car (regexp-split #rx"_" tag)) have) (car (regexp-split #rx"_" tag))]
            [else (raise (exn:fail:unsupported (format "spelling: no dictionary for ~a" lang)
                                               (current-continuation-marks)))]))))
+(define (preferred-language)
+  (define languages (tell NSLocale preferredLanguages))
+  (and (positive? (tell #:type _ulong languages count))
+       (tell #:type _NSString languages objectAtIndex: #:type _ulong 0)))
+;; The language a check uses: the one named, or for #f the user's first preferred, as a dictionary the Mac has.
+(define (language-for-check lang)
+  (cond
+    [lang (mac-language lang)]
+    [else
+     (define pref (preferred-language))
+     (define have (available))
+     (cond
+       [(not pref) (and (pair? have) (car have))]
+       [else
+        (define tag (language->underscore pref))
+        (cond [(member tag have) tag]
+              [(member (car (regexp-split #rx"_" tag)) have) (car (regexp-split #rx"_" tag))]
+              [(pair? have) (car have)]
+              [else #f])])]))
 
 ;; utf16->char: a vector from each UTF-16 index (and the end) to its string position
 (define (utf16-index text)
@@ -61,8 +83,7 @@
   (with-pool
    (lambda ()
      (define sc (checker))
-     (define language (mac-language lang))
-     ;; nil asks for the user's current language
+     (define language (language-for-check lang))
      (define ns-language (and language (cast language _NSString _id)))
      (define index (utf16-index text))
      (define units (sub1 (vector-length index)))

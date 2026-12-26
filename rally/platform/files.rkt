@@ -96,6 +96,18 @@
 ;; #f means the system's backend, loaded on first use, so loading this module loads no OS backend
 (define current-files-backend (make-parameter #f))
 (define (backend) (or (current-files-backend) (system-files-backend)))
+;; The four that act on the person's desktop. On the headless host they raise unless a stand-in is set,
+;; so a test that forgot one fails instead of opening a file, a page, a folder or the trash.
+;; Watching a folder and cloud-only? show nothing, and still use the system's backend.
+;; A test of a real backend asks for it on purpose: (parameterize ([current-files-backend (system-files-backend)]) ...).
+;; The check is on each call: the backend is kept after its first use.
+(define (desktop-backend who)
+  (or (current-files-backend)
+      (begin
+        (when (equal? (getenv "RALLY_HOST") "headless")
+          (raise-arguments-error who
+                                 "the headless host opens nothing of its own; set current-files-backend, for a test with make-test-files-backend"))
+        (system-files-backend))))
 
 ;; ---- the services ---------------------------------------------------------------------------
 
@@ -106,10 +118,10 @@
   (unless (or (file-exists? f) (directory-exists? f) (link-exists? f))
     (raise (exn:fail:filesystem:errno (format "trash!: no such file or directory\n  path: ~a" f)
                                       (current-continuation-marks) '(2 . posix))))
-  ((files-backend-trash! (backend)) f)
+  ((files-backend-trash! (desktop-backend 'trash!)) f)
   (void))
 
-(define (reveal! p) ((files-backend-reveal! (backend)) (full p)) (void))
+(define (reveal! p) ((files-backend-reveal! (desktop-backend 'reveal!)) (full p)) (void))
 
 ;; The system would run a program or a script as gladly as show a document, mostly without a word, so neither goes
 ;; to a backend, a test's included.
@@ -118,7 +130,7 @@
   (define f (full p))
   (when (runs-when-opened? f)
     (raise-arguments-error 'open-file "opening this file would run it" "path" f))
-  ((files-backend-open-file (backend)) f)
+  ((files-backend-open-file (desktop-backend 'open-file)) f)
   (void))
 ;; A url with no scheme is a path to `open` and to ShellExecute, and a file: one is a file.
 (define (open-url u)
@@ -126,7 +138,7 @@
     (raise-argument-error 'open-url "a url with its scheme" u))
   (if (regexp-match? #rx"^(?i:file):" u)
       (open-file (file-of u))
-      ((files-backend-open-url (backend)) u))
+      ((files-backend-open-url (desktop-backend 'open-url)) u))
   (void))
 (define (file-of u)
   (define parsed (with-handlers ([exn:fail? (lambda (_) #f)]) (string->url u)))

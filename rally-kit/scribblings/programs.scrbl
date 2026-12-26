@@ -55,7 +55,7 @@ A console in which a person calls commands of the application, and combines them
 2}|
 
 The language is not Racket, and a script is not evaluated by Racket. It has numbers, texts, lists, procedures and loops, and the commands that you list; @tt{(help)} shows them all. It has no files, no
-network, no other programs and no modules. What a command gives that is not a number, a text, true or false, a symbol or a list of these is a @italic{thing}: a script can name it and give it to another command, and not look into it.
+network, no other programs and no modules. What a command gives that is not a number, a text, true or false, a symbol or a list of these is a @italic{thing}: a script can name it and give it to another command, and not look into it. @racket[text] of a thing is @litchar{#<thing>}.
 So @bold{what a script can do is what your commands do}. A command that writes to any file it is given, starts a program or evaluates text hands all of that to whoever gets the person to paste a script.
 
 @defproc[(script-command [name symbol?] [proc procedure?] [#:arguments arguments (listof string?) '()] [#:help help string? ""]) script-command?]{A

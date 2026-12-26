@@ -602,7 +602,8 @@ icon by name, or a picture. Decorative to assistive technology unless it has a @
 takes the pointer events over it, in its own coordinates; with @racket[on-key], it can take the
 focus and receives its keys: it answers @racket[#f] for a key it did not use, which then does what it does in the
 window. Tab and Shift-Tab go on to the next and the previous control unless it answers @racket[#t] itself, so that the keyboard
-can always leave a canvas that has no use for them. A ring just inside the box shows that it has the focus; give @racket[#:focus-ring? #f]
+can always leave a canvas that has no use for them. A @racket['context-menu] event is taken only when
+@racket[on-pointer] answers @racket[#t]; otherwise a context menu of the canvas, or of what it is in, opens. A ring just inside the box shows that it has the focus; give @racket[#:focus-ring? #f]
 when the drawing shows that itself. Without a @racket[#:width] and @racket[#:height] it is 16 by 16 or, with
 @racket[#:aspect], as high as its element style's @racket[control-height] and that many times as wide, so that a theme sizes it.}
 @constructor-entry[(rally/private/elements/image icon) #:content (picture) ([name (or/c icon-name? signal?)])

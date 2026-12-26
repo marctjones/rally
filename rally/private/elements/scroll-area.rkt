@@ -71,7 +71,7 @@
      ;; The content is laid out in the whole area first, and again in what a bar leaves where it turns out
      ;; to need one; a bar along the bottom may in turn call for the one down the side.
      (define (lay! down?)
-       (define vw (- w (if down? gutter 0)))
+       (define vw (max 0 (- w (if down? gutter 0))))
        ;; the view's width; where the area scrolls sideways, the content's own width if that is more.
        ;; Always a width, never "as wide as you like": content that stretches would have no end.
        (define cw (if wide? (max vw (or (min-content-width kid) (size-w (intrinsic-size kid)))) vw))
@@ -87,7 +87,7 @@
      (define outer (constraints-clamp c (size w (if (< h +inf.0) h (+ (size-h s) (if across gutter 0))))))
      (hash-set! (data el) 'bar? down)
      (hash-set! (data el) 'bar-x? across)
-     (define vw (- (size-w outer) (if down gutter 0))) (define vh (- (size-h outer) (if across gutter 0)))
+     (define vw (max 0 (- (size-w outer) (if down gutter 0)))) (define vh (max 0 (- (size-h outer) (if across gutter 0))))
      (define left (if (and down (rtl? el)) gutter 0))
      (set-element-clip-rect! el (rect left 0 vw vh))
      (define (held-to at most) (exact-round (max 0 (min at most))))

@@ -53,7 +53,7 @@
   (define doors (make-temporary-file "doors-~a" 'directory dir))
   (define env (make-environment-variables))
   (for ([(name value) (in-hash (hash #"RALLY_HOST" #"headless" #"PATH" #"" #"HOME" (path->bytes dir)))]) (environment-variables-set! env name value))
-  (for ([name '(#"SystemRoot" #"LOCALAPPDATA" #"TEMP" #"USERPROFILE")])
+  (for ([name '(#"SystemRoot" #"LOCALAPPDATA" #"TEMP" #"USERPROFILE" #"RALLY_SKIA_LIB")])
     (define v (environment-variables-ref (current-environment-variables) name)) (when v (environment-variables-set! env name v)))
   (define-values (process out in _err)
     (parameterize ([current-environment-variables env] [current-directory dir]) (subprocess #f #f 'stdout program (path->string doors))))

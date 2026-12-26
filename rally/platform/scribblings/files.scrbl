@@ -126,7 +126,10 @@ procedure that stops the watch.}
 @racket['macos], @racket['windows], @racket['unix] or @racket['test].}
 
 @defparam[current-files-backend backend (or/c #f files-backend?)]{
-The backend the services use; @racket[#f] means @racket[(system-files-backend)].}
+The backend the services use; @racket[#f] means @racket[(system-files-backend)]. On the headless host
+(@tt{RALLY_HOST=headless}), @racket[open-file], @racket[open-url], @racket[reveal!] and @racket[trash!] raise
+when this is @racket[#f]. A test sets a stand-in, such as @racket[make-test-files-backend]. A test of a real
+backend asks for it: @racket[(parameterize ([current-files-backend (system-files-backend)]) ...)].}
 
 @defproc[(system-files-backend) files-backend?]{The backend for the running system, made once.}
 

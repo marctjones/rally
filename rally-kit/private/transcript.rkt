@@ -178,14 +178,23 @@
 ;; A view changed the text.
 (define (transcript-edited! t d tr)
   (define s (effect-value-of tr entered))
-  (unless (or (own? tr) (eq? (transaction-annotation tr user-event-annotation) 'history))
-    (cond [(string=? (typed-in d) "") (set-transcript-pasted?! t #f)]
-          [(ormap (lambda (r) (much? (third r))) (changes-replacements (transaction-changes tr))) (set-transcript-pasted?! t #t)]))
+  (cond
+    [(eq? (transaction-annotation tr user-event-annotation) 'history)
+     ;; an entry of several lines, brought back by Up, is asked about as a paste is (rally #525)
+     (set-transcript-pasted?! t (much? (typed-in d)))]
+    [(not (own? tr))
+     (cond [(string=? (typed-in d) "") (set-transcript-pasted?! t #f)]
+           [(ormap (lambda (r) (much? (third r))) (changes-replacements (transaction-changes tr))) (set-transcript-pasted?! t #t)])])
   (signal-set! (transcript-document t) (if s (forget-undo d (transcript-prompt t)) d))
   (when s (deliver! t s)))
 
-;; A new line and the spaces that begin it are typed with one key.
-(define (much? inserted) (or (> (string-length inserted) 200) (regexp-match? #px"\n\\s*\\S|\\S.*\n" inserted)))
+;; A new line and the spaces that begin it are typed with one key. Any other vertical space, and a long run of
+;; spaces, is more than a person types at a glance (rally #525).
+(define (much? inserted)
+  (or (> (string-length inserted) 200)
+      (regexp-match? #px"[\r\u0085\u2028\u2029\v\f]" inserted)
+      (regexp-match? #px"\n\\s*\\S|\\S.*\n" inserted)
+      (regexp-match? #px" {16,}" inserted)))
 
 (define (transcript-enter! t given)
   (unless (transcript-prompt t) (raise-arguments-error 'transcript-enter! "a transcript with no prompt takes no input" "transcript" t))

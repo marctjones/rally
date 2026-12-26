@@ -146,10 +146,8 @@
       [else (write-string (thing->text v) out)]))
   (show v)
   (get-output-string out))
-;; What a thing prints as is the application's to say, and may raise
-(define (thing->text v)
-  (with-handlers ([exn:fail? (lambda (_) "#<thing>")])
-    (parameterize ([error-print-width 200]) (format "~.v" (if (thing? v) (thing-value v) v)))))
+;; A thing is shown as #<thing>: a script cannot look into what a command gave (rally #525).
+(define (thing->text v) "#<thing>")
 (define (number->text n)
   (if (> (bits n) 40000) "a number of more than 12,000 digits" (number->string n)))
 

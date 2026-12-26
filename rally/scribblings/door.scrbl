@@ -20,7 +20,8 @@ environment variable or setting opens a door: the program calls @racket[open-doo
 @bold{Who can connect.} A program of the same person, on the same machine.
 
 @itemlist[
- @item{The door listens on the loopback address, @litchar{127.0.0.1}, only. Nothing on another machine reaches it.}
+ @item{The door listens on the loopback address, @litchar{127.0.0.1}, only. Nothing on another machine reaches it.
+       At most 16 connections are in at once. A further client is told @litchar{refused} and closed, and runs no action.}
  @item{A connection's first line must carry the door's token: 256 random bits, made anew for each door. The token is
        in the door's file, which only the person who runs the program can read, from the moment the file exists. A
        connection that has not said the token within five seconds is closed.}
@@ -114,7 +115,8 @@ with its token.}
 a closed door does nothing.}
 @defproc[(door-clients [door door?]) signal?]{A signal of the names of the clients that are in now, each once, sorted: to show the person.}
 @defproc[(door-read-only [el element?]) element?]{Gives @racket[el] back. From then on a client can read it and all that is in it, and is
-offered no action there: for a control that only the person may use.}
+offered no action there: for a control that only the person may use. A context menu opened over it takes the same
+mark. An editing command of the window's Edit menu is refused while it would act on such a part.}
 @defproc[(door-file [door door?]) path?]{The door's file, which holds its port and its token.}
 @defproc[(door-port [door door?]) exact-positive-integer?]{The port it listens on, on @litchar{127.0.0.1}.}
 @defthing[door-version exact-positive-integer?]{The number of the format this Rally speaks: @racket[1]. It goes up
