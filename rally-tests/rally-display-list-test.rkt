@@ -118,6 +118,48 @@
   (check-not-equal? (element-display-list label) before)
   (check-true (element-replayed? label) "painted again in that frame, so the next paint replays it"))
 
+;; Marking costs what it tells the root, so a mark that is there already is not told again.
+(test-case "a button changed several times before it is painted marks its label once"
+  (define b (button "Save"))
+  (define label (car (element-children b)))
+  (define told '())
+  (define nothing (lambda _ (void)))
+  (define hl (make-headless b #:theme light-theme))   ; painted, so nothing is marked
+  (set-element-host! b (tree-host (lambda (el kinds) (set! told (cons el told))) nothing nothing nothing nothing nothing (lambda () (hasheq))
+                                  nothing nothing nothing nothing nothing))
+  (for ([_ 3]) (invalidate! b '(paint)))
+  (check-equal? (count (lambda (el) (eq? el b)) told) 3)
+  (check-equal? (count (lambda (el) (eq? el label)) told) 1))
+
+(test-case "a label marked before it was out of sight has its button's look when it comes back, in another theme too"
+  (define b (button "Save"))
+  (define label (car (element-children b)))
+  (define area (scroll-area #:grow 1 (column b (swatch #:h 1000))))
+  (define hl (make-headless (column #:align 'stretch area) #:width 120 #:height 120 #:theme light-theme))
+  ;; what the label of such a button draws that was never anything else
+  (define (afresh enabled? theme)
+    (define other (button "Save" #:enabled? enabled?))
+    (make-headless (column other) #:width 120 #:height 120 #:theme theme)
+    (element-kept-display-list (car (element-children other))))
+  (define-values (stale compared)
+    (call-with-replay-check
+     (lambda ()
+       (define (look! enabled? theme)
+         (set-property! b 'enabled? enabled?)
+         (root-set-theme! (headless-root hl) theme))
+       (define (scrolled! y) (scroll-area-scroll-to! area y) (headless-frame! hl))
+       ;; twice in one frame, and then with frames while it is out of sight
+       (look! #f light-theme) (set-property! b 'enabled? #t) (set-property! b 'enabled? #f) (headless-frame! hl)
+       (check-equal? (element-kept-display-list label) (afresh #f light-theme))
+       (for ([enabled? '(#t #f #t)] [theme (list light-theme dark-theme dark-theme)])
+         (scrolled! 500)
+         (look! (not enabled?) light-theme) (headless-frame! hl)
+         (look! enabled? theme) (headless-frame! hl)
+         (scrolled! 0)
+         (check-equal? (element-kept-display-list label) (afresh enabled? theme) (format "enabled ~a" enabled?))))))
+  (check-equal? stale '())
+  (check-true (> compared 0)))
+
 (test-case "an element whose layout ran is painted again when it is next painted: a scroll area's thumb"
   (define rows (for/list ([i 3]) (swatch #:name 'row #:w 60 #:h 20)))
   (define content (apply panel #:name 'content rows))

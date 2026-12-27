@@ -31,6 +31,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - A scroll area places its content when it scrolls, and lays the content out again only when the view or the content changes.
 - A key in a large text whose decorations only colour no longer compares all of them: of 300,000, 68 are looked at instead of 899,998 (#530).
 - A long table is read once while a text view works out how high its text is or where its pages start, no longer again for each stretch of that work (#529).
+- Buttons, check boxes, switches, radio groups, dialogs and lists take as little memory to make as in 0.25 again: a label is marked for painting once, and a list keeps the height of its rows until the font or the theme changes.
 
 ## 0.28, beta (26 December 2026)
 
