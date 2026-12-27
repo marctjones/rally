@@ -4,6 +4,7 @@
 (require rackunit racket/list racket/set racket/string
          "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/tree/signal.rkt" "../rally/private/mechanisms/input.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/items.rkt" "../rally/private/mechanisms/accessibility.rkt"
          (only-in "../rally/private/runtime/display-list.rkt" call-with-replay-check)
+         (only-in "../rally/private/elements/list/kind.rkt" row-h) (only-in "../rally/private/drawing/font.rkt" font)
          "../rally/private/controls/simple.rkt" "../rally/private/elements/list-view.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt")
 
 (define (shown el #:width [w 300] #:height [h 200])
@@ -176,3 +177,25 @@
   (check-false (eq? (go 1) before) "made again")
   (check-eq? (root-focused (headless-root hl)) (go 1))
   (check-equal? (map (lambda (i) (y-of el i)) '(1 2)) '(34 104)))
+
+(test-case "a usual row is as high as its font and its theme say, also after either changes, and is measured once for them"
+  (define (a-list) (list-view #:grow 1 #:source (list-source '("a" "b" "c"))))
+  (define el (a-list))
+  (define hl (shown el))
+  (define heights
+    (for/list ([size '(#f 40 40 #f 24)] [theme (list light-theme light-theme (fluent-theme #:text-scale 3) (fluent-theme #:text-scale 3) (fluent-theme #:density 'touch))])
+      (define (set-up! el hl)
+        (if size (set-property! el 'font (font #:size size #:family 'sans-serif)) (clear-property! el 'font))
+        (root-set-theme! (headless-root hl) theme)
+        (settle! hl)
+        (rect-h (list-view-row-rect el 1)))
+      (define other (a-list))
+      (define height (set-up! el hl))
+      (check-equal? height (set-up! other (shown other)) (format "~a" size))
+      height))
+  (check-true (> (length (remove-duplicates heights)) 3) (format "~a" heights))
+  ;; measuring a line took some 3,800 bytes each time
+  (define before (current-memory-use 'cumulative))
+  (for ([_ 1000]) (row-h el))
+  (define each (/ (- (current-memory-use 'cumulative) before) 1000.0))
+  (check-true (< each 2500) (format "~a bytes each time it is asked" each)))

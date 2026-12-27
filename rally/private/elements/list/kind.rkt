@@ -4,7 +4,7 @@
 ;; those in view (rows.rkt, geometry.rkt).
 (require racket/contract/base racket/math "../../tree/element.rkt" "../../mechanisms/item-source.rkt" "../../paint-kit/base.rkt"
          (only-in "../../drawing/look.rkt" text-size) (only-in "../../drawing/theme.rkt" theme-metric)
-         (only-in "../../runtime/element-services.rkt" element-theme))
+         (only-in "../../runtime/element-services.rkt" element-theme) (only-in "state.rkt" state list-state-usual-height set-list-state-usual-height!))
 (provide indent chevron icon-size gap sep-h tab-pad src list-view-role horizontal? menu? row-h column/c columns aligned header-h inset-of
   column-spans measured? content-height? shown-changed many? list-pad-of rows-top)
 
@@ -23,13 +23,25 @@
 (define (list-pad-of el) (theme-n el 'list-pad))
 (define (row-h el)
   (define asked (property el 'row-height))
-  (or (and (real? asked) asked)
-      (let ([h (look-ref (element-look el) 'control-height)]
-            [pad (theme-n el 'list-row-pad)])
-        (if (menu? el)
-            (+ h (* 2 pad))
-            (let-values ([(_w line) (text-size "Mg" (look-ref (element-look el) 'font))])
-              (max h (+ (exact-ceiling line) (* 2 pad))))))))
+  (if (real? asked) asked (usual-height el)))
+;; By the theme and the font. It is asked for many times a frame and measures a line, so it is kept for as long as the look and the theme are
+;; the same objects (element-look and element-theme give those until something in them changes).
+(define (usual-height el)
+  (define look (element-look el))
+  (define theme (element-theme el))
+  (define in-menu? (menu? el))
+  (define known (list-state-usual-height (state el)))
+  (cond
+    [(and known (eq? look (vector-ref known 0)) (eq? theme (vector-ref known 1)) (eq? in-menu? (vector-ref known 2))) (vector-ref known 3)]
+    [else
+     (define h (look-ref look 'control-height))
+     (define pad (theme-metric theme 'list-row-pad))
+     (define height
+       (if in-menu?
+           (+ h (* 2 pad))
+           (let-values ([(_w line) (text-size "Mg" (look-ref look 'font))]) (max h (+ (exact-ceiling line) (* 2 pad))))))
+     (set-list-state-usual-height! (state el) (vector look theme in-menu? height))
+     height]))
 
 ;; Columns: #f, or a list of (list heading width) or (list heading width align), the first the label's, the rest the
 ;; source's cells; a width of #f takes what the fixed ones leave. align is 'start, 'center or 'end, for a heading and
