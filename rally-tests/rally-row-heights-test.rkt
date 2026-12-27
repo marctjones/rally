@@ -193,7 +193,7 @@
       (define height (set-up! el hl))
       (check-equal? height (set-up! other (shown other)) (format "~a" size))
       height))
-  (check-true (> (length (remove-duplicates heights)) 3) (format "~a" heights))
+  (check-true (< (first heights) (second heights) (third heights)) (format "the font counts, and then the theme: ~a" heights))
   ;; measuring a line took some 3,800 bytes each time
   (define before (current-memory-use 'cumulative))
   (for ([_ 1000]) (row-h el))
