@@ -14,7 +14,7 @@
 (define used (parameterize ([current-environment-variables env]) (measure-start)))
 (define-check (check-budget what most)
   (define v (hash-ref used what))
-  (when (getenv "RALLY_BUDGETS") (printf "~a: ~a of ~a\n" what v most))
+  (printf "~a: ~a of ~a\n" what v most)   ; always, so that the log of each release's round has them
   (unless (<= v most) (fail-check (format "~a: ~a, and the budget is ~a" what v most))))
 (test-case "until the first frame" (check-budget 'allocated 415) (check-budget 'modules 495))   ; 377 MB, 469
 (test-case "a window at rest" (check-budget 'memory 167))                                       ; 152 MB
