@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes next is faults: 0.37. The new features after them are proposals, and Marc Jones chooses among them.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.37. What comes next is not chosen: the new features below are proposals, and Marc Jones chooses among them.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -17,20 +17,7 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-| Release | What it brings | Breaks programs |
-|---|---|---|
-| [0.37](https://github.com/marctjones/rally/milestone/59) | Smaller faults in controls | Nothing |
-
-## 0.37: smaller faults in controls
-
-- Dragging in a grid's cell editor does not reach text past its edge (#548, medium).
-- A screen reader is given only the main one of several selections (#563, medium). On Windows and Linux that waits for AccessKit, which takes one.
-- A context menu opened from the keyboard underlines no letters (#555, small), some targets are too small for a finger (#554, small), and the box of a split pane's focus ring can have no width (#576, small).
-- A text view that is only a table has a blank line below it (#583, small).
-- What one window counts and keeps is mixed with other windows' (#490, medium).
-- Tests for the parts that a theme may draw and that have none (#556, small).
-
-## Proposed after that
+## Proposed
 
 Features, none of them chosen, and without a number:
 
@@ -249,6 +236,17 @@ The second half is on the milestone [Rally 0.36](https://github.com/marctjones/r
 - **macOS:** a file opened with a second copy of an application (#580), the print dialog under `RALLY_HIDDEN` (#560), and a keychain of the test's own (#114).
 - **Linux:** a tray icon that follows the desktop's look (#568), and the locale of the process left alone (#95).
 - **All three:** an ending for a saved file (#620), a title bar that follows the window's theme (#575), and pages laid out again for other paper (#558).
+
+## 0.37: smaller faults in controls (released)
+
+The issues are on the milestone [Rally 0.37](https://github.com/marctjones/rally/milestone/59). The native libraries stayed the same.
+
+- A drag held at the edge of a grid's cell editor scrolls its text (#548).
+- macOS is told every selection of a text view (#563). On Windows and Linux that waits for AccessKit, which takes one.
+- A context menu that a key opened underlines letters (#555), targets are large enough for a finger under `'touch` (#554), and the box of a divider's focus ring has a width (#576).
+- A text that ends with a table can be shown without the blank line below it (#583).
+- What the inspector counts is one window's own (#490).
+- Tests for the parts that a theme may draw and that had none (#556).
 
 ## In no release
 

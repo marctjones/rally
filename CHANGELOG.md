@@ -5,7 +5,9 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-Smaller faults in controls.
+## 0.37, beta (28 December 2026)
+
+Smaller faults in controls. No public name went or changed; [docs/MIGRATION.md](docs/MIGRATION.md) says what to look at.
 
 - A drag of text held at the edge of a grid's cell editor scrolls the editor's text there, as it does in a text field, and so does a sideways wheel. Only what was in sight could be reached before (#548).
 - With several selections in a text view, macOS tells assistive technology each of them (`AXSelectedTextRanges`), and not only the main one. On Windows and Linux AccessKit takes one, so there it is still the main one, with
@@ -16,6 +18,10 @@ Smaller faults in controls.
 - The divider of a split pane and of a dock is one pixel wider, 7 and no longer 6: its line, and three on each side. So the box of its focus ring has a width, and a theme that draws the ring by filling its box shows it (#576).
 - `text-view` takes `#:line-after-table? #f`: where the text ends with a table, the empty line below it does not show, and the caret stays in the table (#583).
 - The inspector counts what a window's own frame laid out and painted, and no longer what another window did between the two (#490).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.37"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.37"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.36, set 14.
 
 ## 0.36, beta (28 December 2026)
 
