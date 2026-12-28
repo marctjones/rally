@@ -124,3 +124,19 @@
   (displayln "more" (transcript-output t))
   (await-text hl t (lambda (s) (string-suffix? s "more\n")))
   (check-equal? (text-view-state-top (text-view-state-of el)) top))
+
+;; #565
+(test-case "a console that is made smaller goes on showing the end, and one that was scrolled back does not"
+  (define t (make-transcript #:prompt #f))
+  (define-values (el hl) (show t))
+  (for ([i 100]) (displayln i (transcript-output t)))
+  (await-text hl t (lambda (s) (string-suffix? s "99\n")))
+  (root-resize! (headless-root hl) 400 80) (headless-frame! hl) (headless-frame! hl)
+  (check-true (end-shows? el))
+  (displayln "more" (transcript-output t))
+  (await-text hl t (lambda (s) (string-suffix? s "more\n")))
+  (check-true (end-shows? el))
+  (text-view-scroll-to! el 20) (headless-frame! hl)
+  (define top (text-view-state-top (text-view-state-of el)))
+  (root-resize! (headless-root hl) 400 60) (headless-frame! hl) (headless-frame! hl)
+  (check-equal? (text-view-state-top (text-view-state-of el)) top))

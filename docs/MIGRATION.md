@@ -1,3 +1,11 @@
+# From 0.32 to 0.33
+
+No public name went, and none changed. Things to look at:
+
+- `selection-map`, and so a text view's selection after an edit, keeps selected what an edit put in place of the selected text. A program that put the selection back itself can stop doing so (#516).
+- Alt with an arrow key in a grid no longer moves the selection. It goes to `#:on-key` and the program's shortcuts (#502).
+- A program that reads the message of an error to tell what was called finds `column` or `row` where it said `stack`, and `font` where it said `new-font` (#404).
+
 # From 0.31 to 0.32
 
 No public name went, and none changed. Things to look at:

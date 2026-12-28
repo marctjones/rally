@@ -23,7 +23,8 @@
 
 (define door-version 1)
 
-;; A request is small; a reply may hold a document's text. The limit is on what is read from the other side.
+;; A request is small; a reply may hold a document's text. The limit is on what is read from the other side, and the door says
+;; so in place of a reply that is longer (windows/door.rkt).
 (define most-line-bytes (* 4 1024 1024))
 
 ;; Per person, and private to them where the system has such a place: the run-time folder on a desktop that names one

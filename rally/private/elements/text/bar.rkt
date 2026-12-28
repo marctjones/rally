@@ -66,8 +66,8 @@
                  (or (flow-row-after (placement-flow p) row) (> (+ (placed-row-y r) (flow-row-height row)) (add1 (full-height el)))))
                #t)))))
 (define (more-text? el [p (placed-in-band el)]) (let-values ([(above? below?) (above-and-below el p)]) (or above? below?)))
-;; Whether there is a bar: not when all of the text is in view.
-(define (bar-shown? el p) (and (> (bar-track el) 30) (more-text? el p)))
+;; Whether there is a bar: not when all of the text is in view, and not on paper.
+(define (bar-shown? el p) (and (not (printed? el)) (> (bar-track el) 30) (more-text? el p)))
 ;; The bar is as large at every zoom of the sheets: its places are the element's own.
 (define (bar-track el) (* (sheet-zoom el) (full-height el)))
 ;; The thumb's top and height, or #f when there is no bar. In half pixels, so that not every row that is measured moves it.

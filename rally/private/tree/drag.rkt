@@ -73,8 +73,10 @@
 (define (clip-of text files)
   (apply clip (append (if text (list (as-text text)) '())
                       (if (pair? files) (list (as-files (map path->complete-path files))) '()))))
-(define (make-drag-data #:text [text #f] #:files [files '()] #:clip [c #f] #:value [value #f])
-  (drag-data (or c (clip-of text files)) value #f))
+;; Named as it is called, for what an error says (rally #404).
+(define make-drag-data
+  (procedure-rename (lambda (#:text [text #f] #:files [files '()] #:clip [c #f] #:value [value #f]) (drag-data (or c (clip-of text files)) value #f))
+                    'drag-data))
 ;; For a host: text and files are what it has read already, forms all the drag has, and (read wanted folder on-answer) gets
 ;; the first of wanted that can be had, as request-drag-data says, at once or later.
 (define (arriving-drag-data #:text text #:files files #:forms forms #:read read)

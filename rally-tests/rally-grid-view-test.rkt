@@ -756,3 +756,16 @@
   (check-equal? asked '(2))
   (check-equal? (length (root-overlays (headless-root hl))) 1)
   (check-true (menu? (car (root-overlays (headless-root hl))))))
+
+;; #502
+(test-case "Alt with an arrow is the application's"
+  (define heard '())
+  (define t (people))
+  (define el (grid-view #:source (source-of t) #:on-key (lambda (e) (set! heard (cons (key-event-key e) heard)))))
+  (define hl (make-headless el #:width 420 #:height 200 #:theme light-theme))
+  (root-focus! (headless-root hl) el) (headless-frame! hl)
+  (headless-key! hl 'down)
+  (define was (grid-view-selection el))
+  (for ([k '(up down left right)]) (headless-key! hl k #:mods '(alt)))
+  (check-equal? (reverse heard) '(up down left right))
+  (check-equal? (grid-view-selection el) was))

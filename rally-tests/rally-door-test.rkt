@@ -125,3 +125,20 @@
   (check-exn exn:fail:network? (lambda () (tcp-connect "127.0.0.1" (door-port door)))))
 
 (window-close! window)
+
+;; #562
+(test-case "a reply that no line holds is a failure that says so, and the next request is answered"
+  (define shown (signal "short"))
+  (define w (open-window (text-field shown #:name "Long") #:title "Long" #:width 300 #:height 200))
+  (define d (open-door (list w) #:name "Long" #:directory dir))
+  (for ([_ 5]) (run-host-step!))
+  (define c (door-connect "Long" #:directory dir))
+  (define there (first (outside (door-windows c))))
+  (define asked (hasheq 'window (hash-ref there 'window) 'node (hash-ref (outside (door-find c there #:name "Long")) 'id)))
+  (check-equal? (hash-ref (outside (door-request c "text" asked)) 'text) "short")
+  (signal-set! shown (make-string 4500000 #\x))
+  (check-exn (lambda (e) (and (exn:fail:door? e) (equal? (exn:fail:door-code e) "too-large") (regexp-match? #rx"ask for a part" (exn-message e))))
+             (lambda () (outside (door-request c "text" asked))))
+  (check-equal? (length (outside (door-windows c))) 1)
+  (door-disconnect! c)
+  (door-close! d) (window-close! w))

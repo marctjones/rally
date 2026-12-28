@@ -1,7 +1,8 @@
 #lang racket/base
 ;; A misspelt option of a constructor is an error while the module compiles (base/option-names.rkt, #346), for elements and controls,
 ;; Rally's and a program's own; and a constructor is a procedure wherever it is not applied.
-(require rackunit syntax/macro-testing racket/contract/base "../rally/main.rkt" (except-in "../rally/element.rkt" focused?) (only-in "../rally-kit/badge.rkt" badge))
+(require rackunit syntax/macro-testing racket/contract/base "../rally/main.rkt" (except-in "../rally/element.rkt" focused?) (only-in "../rally-kit/badge.rkt" badge)
+         (prefix-in draw: (only-in "../rally/draw.rkt" font)) (prefix-in editor: (only-in "../rally/editor.rkt" completion completions)))
 
 (define-element dial #:properties (properties [value 0 paint #:contract real?]))
 (define-control meter dial-type #:without '(value) (properties [unit "kg" #:contract string?])
@@ -34,3 +35,10 @@
   (check-true (constructor? meter))
   (check-equal? (property (apply dial #:value 3 '()) 'value) 3)
   (check-exn #rx"does not expect an argument with given keyword" (lambda () (loose #:dpeth 1))))
+
+;; #404
+(test-case "an error names what the program called"
+  (define-syntax-rule (says rx e) (check-exn (lambda (x) (regexp-match? rx (exn-message x))) (lambda () e)))
+  (says #rx"^column: " (column 5)) (says #rx"^row: " (row 5)) (says #rx"^column: " (column #:gap 'wide))
+  (says #rx"^font: " (draw:font 'x)) (says #rx"^drag-data: " (drag-data 1))
+  (says #rx"^completion: " (editor:completion 1)) (says #rx"^completions: " (editor:completions 1)))

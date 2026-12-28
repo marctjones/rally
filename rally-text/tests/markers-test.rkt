@@ -73,8 +73,10 @@
            (cond
              [(sel-range-empty? r) (caret h)]
              [else
-              (define from (oracle (sel-range-from r) 'after))
-              (define to (oracle (sel-range-to r) 'before))
+              ;; an end of the range that is an end of what a change took away goes to the same end of what came for it
+              (define (taken? which pos) (for/or ([x (in-list (changes-replacements c))]) (and (< (car x) (cadr x)) (= pos (which x)))))
+              (define from (oracle (sel-range-from r) (if (taken? car (sel-range-from r)) 'before 'after)))
+              (define to (oracle (sel-range-to r) (if (taken? cadr (sel-range-to r)) 'after 'before)))
               (cond [(>= from to) (caret h)]
                     [(< (sel-range-head r) (sel-range-anchor r)) (sel-range to from)]
                     [else (sel-range from to)])]))
@@ -204,3 +206,19 @@
 (test-case "make-selection checks the index of the main range (#161)"
   (for ([main '(1 -1 #f)])
     (check-exn #rx"make-selection: contract violation" (lambda () (make-selection (list (caret 0)) main)))))
+
+;; #516
+(test-case "a selection whose text is replaced has what stands there now; what is typed at its ends stays outside"
+  (define (moved from to n . specs) (define r (selection-main (selection-map (selection-single from to) (changes n specs)))) (list (sel-range-anchor r) (sel-range-head r)))
+  (check-equal? (moved 4 7 13 '(4 7 "TWO")) '(4 7))
+  (check-equal? (moved 7 4 13 '(4 7 "longer")) '(10 4) "a selection made backwards stays so")
+  (check-equal? (moved 0 13 13 '(0 13 "all")) '(0 3) "all of the text")
+  (check-equal? (moved 4 7 13 '(4 5 "xy")) '(4 8) "only its start is replaced")
+  (check-equal? (moved 4 7 13 '(6 7 "xy")) '(4 8) "only its end")
+  (check-equal? (moved 4 9 13 '(4 5 "ab") '(8 9 "cd")) '(4 11) "both apart")
+  (check-equal? (moved 4 7 13 '(4 4 "xy")) '(6 9)) (check-equal? (moved 4 7 13 '(7 7 "xy")) '(4 7))
+  (check-equal? (moved 4 7 13 '(2 4 "xyz")) '(5 8) "what ends where it starts is not it")
+  (check-equal? (moved 4 7 13 '(7 9 "xyz")) '(4 7) "nor what starts where it ends")
+  (check-equal? (moved 4 7 13 '(4 7 "")) '(4 4))
+  (check-equal? (apply = (moved 4 7 13 '(2 9 "xyz"))) #t "it is inside of what was replaced")
+  (check-equal? (selection-main (selection-map (selection-cursor 7) (changes 13 '((4 7 "TWO!"))))) (caret 8)))

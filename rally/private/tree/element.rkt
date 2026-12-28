@@ -115,6 +115,6 @@
          mark-control! element-control control?
          element-focusable? element-visible? element-enabled? element-style-states (struct-out focus-in)
          make-element bind-property! check-bound-values? element-binding set-uncontrolled! fresh-element-id
-         size/c takes/c element-constructor-of element-in-flow?
+         size/c takes/c element-constructor-of element-maker element-in-flow?
          (rename-out [make-inputs inputs]) checked-inputs inputs? (rename-out [inputs-type-now inputs-type]) inputs-key inputs-arguments inputs-children
          inputs-with-key same-inputs? inputs->element update-element! update-arguments! element-inputs)

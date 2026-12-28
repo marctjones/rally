@@ -90,8 +90,11 @@
   (cond
     [(sel-range-empty? r) (caret (changes-map-pos c (sel-range-head r) #:side 'after))]
     [else
-     (define from (changes-map-pos c (sel-range-from r) #:side 'after))
-     (define to (changes-map-pos c (sel-range-to r) #:side 'before))
+     ;; What is typed at either end stays outside. Where a change takes away text that starts or ends with the range, that end
+     ;; goes to the same end of what stands there now, so a selection that is replaced is still selected (rally #516).
+     (define-values (a b) (values (sel-range-from r) (sel-range-to r)))
+     (define from (changes-map-pos c a #:side (if (changes-replaced-from? c a) 'before 'after)))
+     (define to (changes-map-pos c b #:side (if (changes-replaced-to? c b) 'after 'before)))
      (cond
        [(>= from to) (caret (changes-map-pos c (sel-range-head r) #:side 'after))]
        [(< (sel-range-head r) (sel-range-anchor r)) (sel-range to from)]

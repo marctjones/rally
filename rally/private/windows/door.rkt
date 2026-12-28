@@ -299,7 +299,7 @@
   (define pending (make-hash))
   (define progress (box 0))
   (define (write! h)
-    (define line (message->bytes h))
+    (define line (within-limit h (message->bytes h)))
     (for ([from (in-range 0 (bytes-length line) piece)])
       (write-bytes line out from (min (bytes-length line) (+ from piece)))
       (flush-output out)
@@ -313,6 +313,14 @@
     (loop))
   ;; once a write fails the client is gone, and the reader hears it too
   (mouth (thread (lambda () (with-handlers ([exn:fail? void]) (loop)))) pending progress))
+
+;; The line of h, or of a failure in its place when the client would not read one so long (rally #562).
+(define (within-limit h line)
+  (if (<= (bytes-length line) most-line-bytes)
+      line
+      (message->bytes (failure (hash-ref h 'id (json-null)) "too-large"
+                               (format "the reply is ~a bytes long, and a line holds ~a; ask for a part of it, such as one node"
+                                       (bytes-length line) most-line-bytes)))))
 
 ;; Has h written and waits until it is: -> whether it was. Not when the client is gone or took nothing for too long
 (define (mouth-say m h)

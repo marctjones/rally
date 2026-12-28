@@ -50,6 +50,7 @@
   (define (go! dr dc) (move! el dr dc #:extend? shift? #:edge? cmd?) #t)
   (cond
     [(not s) #f]
+    [(and (mod? e 'alt) (memq k '(up down left right))) #f]     ; the application's: a list opened in a cell (#502)
     [(and cmd? (eqv? k #\a)) (select-all! el)]
     [(and cmd? (not shift?) (eqv? k #\c) (copy! el)) #t]
     [(eq? k 'up) (go! -1 0)]

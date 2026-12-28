@@ -31,7 +31,7 @@
 (provide changes? changes changes-single changes-empty
          changes-between changes-alike? changes-length changes-new-length changes-empty?
          changes-apply changes-invert changes-compose changes-compose* changes-compose-undo changes-rebase changes/any changes-invert/slice
-         changes-map-pos changes-touches? changes-depend? changes-replacements changes-sections
+         changes-map-pos changes-replaced-from? changes-replaced-to? changes-touches? changes-depend? changes-replacements changes-sections
          changes-plain changes-ranges changes-same-shape? text-string-max     ; for this package
          prop:mapped (struct-out rep))
 
@@ -487,6 +487,21 @@
         [(not (rep? s)) (+ (start (cdr ends)) (- pos (start (car ends))))]
         [before? (start (cdr ends))]
         [else (vector-ref (cdr ends) i)]))
+;; Whether text of the old document that the changes take away starts at pos; whether some ends there.
+(define (changes-replaced-from? c pos) (taken-away? c pos (lambda (old end) (> end old)) (lambda (start _end) (= start pos))))
+(define (changes-replaced-to? c pos) (taken-away? c pos (lambda (old end) (>= end old)) (lambda (_start end) (= end pos))))
+;; past?: whether a section that ends at end may be the one; the first such is asked by at?, with where it starts and ends.
+(define (taken-away? c pos past? at?)
+  (define olds (car (section-ends c)))
+  (define i
+    (let loop ([low 0] [high (vector-length olds)])
+      (cond [(= low high) low]
+            [else (define mid (quotient (+ low high) 2))
+                  (if (past? pos (vector-ref olds mid)) (loop low mid) (loop (add1 mid) high))])))
+  (and (< i (vector-length olds))
+       (let ([s (vector-ref (changes-secs c) i)])
+         (and (rep? s) (positive? (rep-del s))
+              (at? (if (zero? i) 0 (vector-ref olds (sub1 i))) (vector-ref olds i))))))
 (define (section-ends c)
   (or (changes-ends c)
       (let* ([secs (changes-secs c)] [olds (make-vector (vector-length secs))] [news (make-vector (vector-length secs))])

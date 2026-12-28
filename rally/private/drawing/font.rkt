@@ -36,9 +36,13 @@
 
 ;; The size is inexact and the weight a number, so two fonts that say the same are equal.
 (struct font (families size weight slant features) #:transparent)
-(define (new-font #:family [family 'system] #:size [size 14] #:weight [weight 'normal] #:slant [slant 'normal] #:features [features (hash)])
-  (font (if (pair? family) (remove-duplicates family) (list family)) (exact->inexact size)
-        (if (symbol? weight) (hash-ref weights weight) weight) slant features))
+;; Named as it is called, for what an error says (rally #404).
+(define new-font
+  (procedure-rename
+   (lambda (#:family [family 'system] #:size [size 14] #:weight [weight 'normal] #:slant [slant 'normal] #:features [features (hash)])
+     (font (if (pair? family) (remove-duplicates family) (list family)) (exact->inexact size)
+           (if (symbol? weight) (hash-ref weights weight) weight) slant features))
+   'font))
 (define (font-with f #:family [family (font-families f)] #:size [size (font-size f)] #:weight [weight (font-weight f)]
                    #:slant [slant (font-slant f)] #:features [features (font-features f)])
   (new-font #:family family #:size size #:weight weight #:slant slant #:features features))

@@ -352,7 +352,9 @@ A selection of one range.}
 @defproc[(selection-add [s selection?] [r sel-range?]) selection?]{@racket[s] with another range, which
 becomes the main one.}
 @defproc[(selection-map [s selection?] [c changes?]) selection?]{@racket[s] after the edit @racket[c],
-as described above, merged again.}
+as described above, merged again. What is inserted at an end
+of a range stays outside it. Where the edit replaces text that starts or ends with the range, that end goes to the same end of the new
+text, so a selection that is replaced is still selected.}
 @defproc[(selection-length-ok? [s selection?] [len exact-nonnegative-integer?]) boolean?]{Whether every
 range of @racket[s] is inside a document of @racket[len] characters.}
 

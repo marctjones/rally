@@ -2,7 +2,7 @@
 ;; define-element and define-constructor: a type with its constructor, which takes the type's properties by keyword and its children.
 (require racket/contract/base racket/list (for-syntax racket/base racket/list racket/syntax "../../drawing/style-declaration.rkt" "../../base/option-names.rkt") "../property.rkt" "../signal.rkt" "../constructor.rkt"
          "type.rkt" "node.rkt" "base.rkt" "writing.rkt" "children.rkt")
-(provide define-element define-constructor element-constructor-of)
+(provide define-element define-constructor element-constructor-of element-maker)
 
 (begin-for-syntax
   ;; define-element's options -> what follows #:style-names, or #f, and the other options
@@ -59,32 +59,33 @@
 ;; at the call; each value, or a signal's current value, is checked against its property's
 ;; contract, blaming the caller.
 (define (element-constructor c)
-  (define (check! name v) (check-argument (element-type-name c) (type-property c name) v))
-  (define proc
-    (make-keyword-procedure
-     (lambda (kws vals . args)
-       (define el (make-element c))
-       (for ([k (in-list kws)] [v (in-list vals)])
-         (define name (string->symbol (keyword->string k)))
-         (cond
-           [(eq? name 'key) (set-element-key! el v)]
-           [(and (type-property c name) (signal? v)) (check! name v) (bind-property! el name v)]
-           [(type-property c name) (check! name v) (set-local! el name v)]
-           [else (raise-arguments-error (element-type-name c) (format "no property ~a" name))]))
-       (define rest
-         (cond
-           [(and (pair? args) (not (element? (car args))) (car args) (element-type-content c))
-            (check! (element-type-content c) (car args))
-            (if (signal? (car args))
-                (bind-property! el (element-type-content c) (car args))
-                (set-local! el (element-type-content c) (car args)))
-            (cdr args)]
-           [else args]))
-       (for ([ch (in-list (flatten rest))] #:when ch)
-         (unless (element? ch) (raise-argument-error (element-type-name c) "element?" ch))
-         (add-child! (element-type-name c) el ch))
-       el)))
-  (element-constructor-of (element-type-name c) proc c))
+  (element-constructor-of (element-type-name c) (element-maker (element-type-name c) c) c))
+;; Makes the elements. who: what the program called, for what an error says: `column` is not `stack` (rally #404).
+(define (element-maker who c)
+  (define (check! name v) (check-argument who (type-property c name) v))
+  (make-keyword-procedure
+   (lambda (kws vals . args)
+     (define el (make-element c))
+     (for ([k (in-list kws)] [v (in-list vals)])
+       (define name (string->symbol (keyword->string k)))
+       (cond
+         [(eq? name 'key) (set-element-key! el v)]
+         [(and (type-property c name) (signal? v)) (check! name v) (bind-property! el name v)]
+         [(type-property c name) (check! name v) (set-local! el name v)]
+         [else (raise-arguments-error who (format "no property ~a" name))]))
+     (define rest
+       (cond
+         [(and (pair? args) (not (element? (car args))) (car args) (element-type-content c))
+          (check! (element-type-content c) (car args))
+          (if (signal? (car args))
+              (bind-property! el (element-type-content c) (car args))
+              (set-local! el (element-type-content c) (car args)))
+          (cdr args)]
+         [else args]))
+     (for ([ch (in-list (flatten rest))] #:when ch)
+       (unless (element? ch) (raise-argument-error who "element?" ch))
+       (add-child! who el ch))
+     el)))
 ;; What may stand among an element's children: #f is none, and a list is the children in it (rally #289).
 (define child/c (flat-rec-contract child/c #f element? (listof child/c)))
 ;; A constructor of elements of type c, or of what a control makes of one: without the properties named in `without`,

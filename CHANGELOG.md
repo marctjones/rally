@@ -5,6 +5,22 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.33, beta (28 December 2026)
+
+Seven faults, of which the first lost what a person had chosen. No public name went or changed; [docs/MIGRATION.md](docs/MIGRATION.md) says what to look at.
+
+- A settings file that cannot be read, because it was cut off or edited by hand, is kept as `settings-unread.rktd` beside the new one. Before, the next change wrote over it, and every other setting in it was lost (#489).
+- `paginate-text` no longer draws the text view's scroll bar at the right edge of each page (#610).
+- A selection whose text is replaced has the new text selected, as after changing the case of what is selected. Before, only a caret was left (#516).
+- A grid leaves Alt with an arrow key to `#:on-key` and the program's shortcuts, as for opening a cell's list. It moved the selection (#502).
+- A console that showed the end of its output goes on showing it when it is made smaller (#565).
+- A door answers with the failure `too-large` when a reply would be longer than the 4 MB that a client reads of a line. Before, the client got a line that it could not read (#562).
+- An error about a wrong argument of `column`, `row`, `font`, `drag-data`, `completion` or `completions` names what was called, and no longer `stack`, `new-font` or `make-completion` (#404).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.33"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.33"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.32, set 13.
+
 ## 0.32, beta (28 December 2026)
 
 Faults that Rackmac found, and what it needs of pages for word processing. No public name went; [docs/MIGRATION.md](docs/MIGRATION.md) says what else to look at.

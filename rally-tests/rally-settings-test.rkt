@@ -25,6 +25,13 @@
   (define (read-now) (with-handlers ([exn:fail:read? (lambda (_) #f)]) (file->value kept)))
   (check-true (for/or ([_ 400]) (sync/timeout 0.01 never-evt) (let ([v (read-now)]) (and (hash? v) (equal? (hash-ref v 'size #f) 21))))
               "the change was written")
-  (check-equal? flushed (list (file->value kept)) "the disk had all of it before it took the file's place (#442)"))
+  (check-equal? flushed (list (file->value kept)) "the disk had all of it before it took the file's place (#442)")
+  (check-equal? (file->string (build-path folder "settings-unread.rktd")) (substring whole 0 (- (string-length whole) 4)) "what could not be read is kept (#489)")
+  ;; and again, beside the first
+  (call-with-output-file kept #:exists 'truncate (lambda (out) (write-string "#hasheq((name . " out)))
+  (signal-set! size 22)
+  (check-true (for/or ([_ 400]) (sync/timeout 0.01 never-evt) (let ([v (read-now)]) (and (hash? v) (equal? (hash-ref v 'size #f) 22)))))
+  (check-equal? (file->string (build-path folder "settings-unread-2.rktd")) "#hasheq((name . ")
+  (check-equal? (length (directory-list folder)) 3))
 
 (delete-directory/files dir)

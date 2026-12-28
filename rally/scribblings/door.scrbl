@@ -322,8 +322,8 @@ may be 4 MiB at most.
        list of two whole numbers, which the action gets as a pair.}
  @item{A failure is @litchar|{{"ok":false,"error":{"code":S,"message":S}}}|. The codes: @litchar{refused},
        @litchar{version}, @litchar{bad-request}, @litchar{unknown-op}, @litchar{no-such-window},
-       @litchar{no-such-node}, @litchar{no-such-action}, @litchar{not-allowed}, and @litchar{failed}, when the
-       action itself raised. After a line that is not a JSON object the door answers @litchar{bad-request} and
+       @litchar{no-such-node}, @litchar{no-such-action}, @litchar{not-allowed}, @litchar{too-large}, when the reply would be
+       longer than the 4 MB that a line may have, and @litchar{failed}, when the action itself raised. After a line that is not a JSON object the door answers @litchar{bad-request} and
        closes.}
  @item{After a @litchar{watch} request the door sends events too, between replies: @litchar|{{"event":"changed","window":N}}| and
        @litchar|{{"event":"closed","window":N}}|. An event has no @litchar{"id"} and no @litchar{"ok"}. At most one of a kind waits for each window.

@@ -4,7 +4,7 @@
 (require rackunit racket/list racket/match racket/string "random-text.rkt" (only-in "pixels.rkt" get-argb-pixels) "../rally/private/base/text-lib.rkt" "../rally/private/base/rich-text.rkt" "../rally/private/base/geom.rkt"
          "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/print-page.rkt" "../rally/private/drawing/shaped-text.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/elements/text-view.rkt" "../rally/private/host/headless.rkt" "../rally/private/mechanisms/page-layout.rkt"
          "../rally/private/mechanisms/accessibility.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/runtime/root.rkt" "../rally/private/theme/default.rkt" "../rally/private/tree/element-author.rkt"
-         "../rally/private/windows/pages.rkt" (only-in "../rally/private/drawing/picture.rkt" picture-pixels) "../rally/private/tree/text-decoration.rkt" (only-in "../rally/private/elements/text/geometry.rkt" placed) "../rally/private/mechanisms/placed-text.rkt" (only-in "../rally/private/mechanisms/text-flow.rkt" flow-row-start))
+         "../rally/private/windows/pages.rkt" (only-in "../rally/private/drawing/picture.rkt" picture-pixels) "../rally/private/tree/text-decoration.rkt" (only-in "../rally/private/elements/text/geometry.rkt" placed) (only-in "../rally/private/elements/text/bar.rkt" bar-place) "../rally/private/mechanisms/placed-text.rkt" (only-in "../rally/private/mechanisms/text-flow.rkt" flow-row-start))
 
 (define-values (width height) (values 360 300))
 (define gap 16)
@@ -387,3 +387,13 @@
   (set-property! el 'pages #f) (headless-frame! hl)
   (define plain (text-view d)) (define phl (show plain #:height 400))
   (check-true (> (rect-y (text-view-position-rect plain 8)) (rect-y (text-view-position-rect plain 7)))))
+
+;; #610
+(test-case "a page that is printed has no scroll bar, and a view that shows the same has one"
+  (define d (rich many-words))
+  (define (beside bits wide from) (define-values (w h px) (picture-pixels bits)) (for*/sum ([y h] [x (in-range from w)]) (define i (* 4 (+ x (* w y)))) (if (and (> (bytes-ref px (+ i 3)) 0) (< (bytes-ref px i) 250)) 1 0)))
+  (define pages (paginate-text d paper))
+  (check-true (> (length pages) 1))
+  (for ([p pages]) (check-equal? (beside (render-picture 300 400 (print-page-draw p)) 300 270) 0))
+  (define el (text-view d #:pages paper)) (define hl (show el)) (rest! hl)
+  (check-not-false (bar-place el)))

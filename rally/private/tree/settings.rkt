@@ -13,7 +13,8 @@
 ;;                             so a module that defines settings has no effect on a test that requires it
 ;;
 ;; What is in the file and not right, because the contract says so or it cannot be read, is left out: the setting keeps
-;; its default. Two running copies of a program share the file: each writes only the settings that it changed.
+;; its default. A file that cannot be read is kept under another name, settings-unread.rktd, before one is written in its
+;; place, so that what else it held is not lost (rally #489). Two running copies of a program share the file: each writes only the settings that it changed.
 (require racket/contract/base racket/file "signal.rkt" "../base/platform-lib.rkt")
 (provide
  (contract-out
@@ -71,10 +72,22 @@
                                     (semaphore-post changes)]
                                    [else (log-rally-settings-error "~a is not written: ~s is not a value of it" key v)])))))
 
-(define (read-file)
-  (with-handlers ([exn:fail? (lambda (e) (log-rally-settings-warning "~a cannot be read: ~a" file (exn-message e)) (hasheq))])
+;; unread: called when there is a file and it cannot be read
+(define (read-file [unread void])
+  (with-handlers ([exn:fail? (lambda (e) (log-rally-settings-warning "~a cannot be read: ~a" file (exn-message e)) (unread) (hasheq))])
     (define v (if (file-exists? file) (read-kept-value file 16000000) (hasheq)))
     (if (and (hash? v) (immutable? v)) v (error "it is not a table"))))
+
+;; The file that cannot be read goes to a name that is free. When that fails nothing is written over it.
+(define (set-aside!)
+  (define-values (dir _name _dir?) (split-path file))
+  (define to
+    (for/first ([n (in-naturals 1)]
+                #:do [(define p (build-path dir (if (= n 1) "settings-unread.rktd" (format "settings-unread-~a.rktd" n))))]
+                #:unless (or (file-exists? p) (link-exists? p) (directory-exists? p)))
+      p))
+  (rename-file-or-directory file to)
+  (log-rally-settings-warning "what could not be read is kept in ~a" to))
 
 ;; One thread writes the file, so that no two do at once. A slider that is dragged changes its setting many times: they are
 ;; written together. A message to it is a semaphore, posted when what had changed by then is written.
@@ -94,7 +107,7 @@
   (define now (unbox changed))
   (unless (hash-empty? now)
     (with-handlers ([exn:fail? (lambda (e) (log-rally-settings-error "~a is not written: ~a" file (exn-message e)))])
-      (define all (for/fold ([all (read-file)]) ([(key v) (in-hash now)]) (hash-set all key v)))
+      (define all (for/fold ([all (read-file set-aside!)]) ([(key v) (in-hash now)]) (hash-set all key v)))
       (void (ensure-directory! (let-values ([(dir _name _dir?) (split-path file)]) dir)))
       (write-whole-file! file (lambda (out) (write all out) (newline out)))
       ;; what changed again meanwhile is still to be written

@@ -210,8 +210,9 @@
 ;; What a program calls is a procedure, so that a choice can say more one day (a kind, a detail) by a keyword.
 (struct completions (from choices) #:transparent)
 (struct completion (label text) #:transparent)
-(define (make-completions from choices) (completions from choices))
-(define (make-completion label text) (completion label text))
+;; Each is named as it is called, for what an error says (rally #404).
+(define make-completions (procedure-rename (lambda (from choices) (completions from choices)) 'completions))
+(define make-completion (procedure-rename (lambda (label text) (completion label text)) 'completion))
 
 ;; The words of d's text that go on from the word that ends at pos, in order, at most `most` of them; #f when that word
 ;; has fewer than `least` characters, goes on after pos, or nothing in the text goes on from it.

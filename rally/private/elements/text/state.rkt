@@ -3,7 +3,7 @@
 ;; in its place (#:keeps), and the rest. What is asked of those alone is here too.
 (require "../../tree/element.rkt" "../../runtime/element-services.rkt" "../../base/geom.rkt" "../../base/text-lib.rkt" "../../mechanisms/text-view-state.rkt")
 (provide (struct-out text-state) state (struct-out heights) heights-moved! kept-document keep-document! view keep-view!
-         ranges-of one-range? selected-spans lone-caret same-selection? selection-within view-selecting
+         printed? make-printed! ranges-of one-range? selected-spans lone-caret same-selection? selection-within view-selecting
          laid-out? active? typing? focus-inside? holds-focus?)
 
 ;; Everything that is the element's own. Each is #f while there is nothing to say.
@@ -50,6 +50,10 @@
       (let ([st (text-state #f #f #f #f #f #f 0 #f #f #f #f #f #f #f #f #f #f 0 #f #f #f #f #f #f #f #f #f #f)])
         (hash-set! data 'text st)
         st)))
+
+;; A view that is drawn on paper and not shown: it has no scroll bar.
+(define (printed? el) (element-datum el 'printed #f))
+(define (make-printed! el) (hash-set! (element-data el) 'printed #t))
 
 (define (kept-document el) (element-datum el 'document #f))
 (define (keep-document! el d) (hash-set! (element-data el) 'document d))

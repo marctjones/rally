@@ -299,9 +299,10 @@
 ;; Rows and columns: the stack element type laid out along one axis. They take a stack's keywords
 ;; but #:orientation; `stack` itself is for controls whose axis is a parameter (a toolbar).
 (define (axis-procedure name orientation)
+  (define make (element-maker name stack-type))
   (element-constructor-of name
                           (make-keyword-procedure
-                           (lambda (kws vals . kids) (keyword-apply stack kws vals kids #:orientation orientation)))
+                           (lambda (kws vals . kids) (keyword-apply make kws vals kids #:orientation orientation)))
                           stack-type #:without '(orientation)))
 (define-constructor row stack-type '() '(orientation) (axis-procedure 'row 'horizontal))
 (define-constructor column stack-type '() '(orientation) (axis-procedure 'column 'vertical))
