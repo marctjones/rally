@@ -1,0 +1,86 @@
+#lang racket/base
+;; A window as the GTK host has it (layer 3, Linux only): its widgets and what is known of it, and the picture that it shows, which is what
+;; was presented last, in a Cairo surface of our own at the window's device pixels.
+(require ffi/unsafe/atomic racket/list "ffi.rkt" "../../base/geom.rkt"
+         (only-in "../../drawing/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride))
+(provide (struct-out store) new-store (struct-out gwin) (struct-out visit) gtk-window-widget gtk-window-input-method gtk-window-draw-scale
+         gtk-window-draw-times scale-of window-size present! draw-store free-store! keep-frame! request-frame!)
+
+;; What was presented last, in a Cairo surface of our own: pw x ph device pixels at scale s; surface #f before the first.
+(struct store (format [surface #:mutable] [pw #:mutable] [ph #:mutable] [s #:mutable]) #:authentic)
+(define (new-store format) (store format #f 0 0 1))
+(struct gwin (window area im key store
+              [w #:mutable] [h #:mutable] [input? #:mutable] [closed? #:mutable] [native-surface #:mutable]
+              [draw-scale #:mutable] [tick #:mutable] [tick-id #:mutable] [callbacks #:mutable] [draw-times #:mutable]
+              [popups #:mutable]   ; the open ones, newest first
+              bar    ; the height GTK's own title bar adds to the content's
+              click  ; the gesture that sees the buttons over the content: a drag begins from it
+              [visit #:mutable]     ; the drag that is over the window, or was dropped and is not finished, or #f
+              [asked #:mutable]     ; what the driver has yet to answer, oldest first: (cons visit 'over or 'drop)
+              [composing? #:mutable]   ; the input method has a composition
+              [muted? #:mutable])      ; what the input method says is for a field that has lost the focus
+  #:authentic)
+;; A drag from anywhere, over a window. data: a drag-data, 'own, 'reading, or #f for one with nothing we take.
+;; reads: how many more of its forms are being read; done: #f until it is over the window no more, then a box of what was done
+(struct visit (drop [data #:mutable] [x #:mutable] [y #:mutable] [dropped? #:mutable] [answer #:mutable]
+                    [reads #:mutable] [done #:mutable]) #:authentic)
+(define (gtk-window-widget gw) (gwin-window gw))
+(define (gtk-window-input-method gw) (gwin-im gw))
+;; The device scale of the Cairo target GTK last gave the draw function: equal to the frame's scale
+;; when the frame reaches the screen without resampling.
+(define (gtk-window-draw-scale gw) (gwin-draw-scale gw))
+;; Milliseconds GTK's draw function took, newest first (the last 240): the present's other half.
+(define (gtk-window-draw-times gw) (gwin-draw-times gw))
+
+(define (scale-of gw)
+  (define ns (gwin-native-surface gw))
+  (cond [(and ns (>= (gtk_get_minor_version) 12)) (gdk_surface_get_scale ns)]
+        [else (gtk_widget_get_scale_factor (gwin-area gw))]))
+
+(define (window-size gw)
+  (define w (gtk_widget_get_width (gwin-area gw))) (define h (gtk_widget_get_height (gwin-area gw)))
+  (if (and (positive? w) (positive? h)) (values w h) (values (gwin-w gw) (gwin-h gw))))
+
+(define (present! gw bm damage)
+  (unless (gwin-closed? gw) (keep-frame! (gwin-store gw) (gwin-area gw) bm damage)))
+(define (draw-store st cr)
+  (cairo_save cr)
+  (cairo_scale cr (/ 1.0 (store-s st)) (/ 1.0 (store-s st)))
+  (cairo_set_source_surface cr (store-surface st) 0.0 0.0)
+  (cairo_paint cr)
+  (cairo_restore cr))
+(define (free-store! st)
+  (when (store-surface st) (cairo_surface_destroy (store-surface st)) (set-store-surface! st #f)))
+;; Copies the damaged part of a frame of pixels into st, and has area drawn again.
+(define (keep-frame! st area f damage)
+  (define s (frame-scale f))
+  (define dw (frame-wide f)) (define dh (frame-high f))
+  (start-atomic)
+  (define whole?
+    (cond [(and (store-surface st) (= dw (store-pw st)) (= dh (store-ph st)) (= s (store-s st))) #f]
+          [else
+           (free-store! st)
+           (set-store-surface! st (cairo_image_surface_create (store-format st) dw dh))
+           (set-store-pw! st dw) (set-store-ph! st dh) (set-store-s! st s)
+           #t]))
+  (define src (cairo_image_surface_create_for_data (frame-pointer f) CAIRO_FORMAT_ARGB32 dw dh (frame-stride f)))
+  (define cr (cairo_create (store-surface st)))      ; whose units are pixels, as the source's are
+  (cairo_set_operator cr CAIRO_OPERATOR_SOURCE)
+  (cairo_set_source_surface cr src 0.0 0.0)
+  (cairo_pattern_set_filter (cairo_get_source cr) CAIRO_FILTER_NEAREST)
+  (for ([d (in-list (if whole? (list (rect 0 0 (/ dw s) (/ dh s))) damage))])
+    (define x0 (floor (* (rect-x d) s))) (define y0 (floor (* (rect-y d) s)))
+    (define x1 (ceiling (* (+ (rect-x d) (rect-w d)) s))) (define y1 (ceiling (* (+ (rect-y d) (rect-h d)) s)))
+    (cairo_rectangle cr (exact->inexact x0) (exact->inexact y0) (exact->inexact (- x1 x0)) (exact->inexact (- y1 y0))))
+  (cairo_fill cr)
+  (cairo_destroy cr)
+  (cairo_surface_destroy src)
+  (gtk_widget_queue_draw area)
+  (end-atomic))
+
+(define (request-frame! gw)
+  (unless (gwin-closed? gw)
+    (call-as-atomic
+     (lambda ()
+       (unless (gwin-tick-id gw)   ; one already waits for the frame clock
+         (set-gwin-tick-id! gw (gtk_widget_add_tick_callback (gwin-area gw) (gwin-tick gw) #f #f)))))))
