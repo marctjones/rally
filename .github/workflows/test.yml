@@ -13,10 +13,15 @@
 #   Once Rally is set up, every step runs whatever the one before found. The whole output is in the artifacts `logs-SYSTEM-PART`, the
 #   pictures in `pictures-SYSTEM`.
 #
+# An install trial: installs the commit as the README says, into an empty folder, and updates to it from an earlier release, on macOS and
+# Linux; the programs start, and removing Rally leaves nothing behind. For the commit of a release.
+#   gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=BRANCH -f 'inputs[install]=v0.28'
+#   Before the native libraries it names are published: with -f 'inputs[libraries]=RUN', the run of libraries.yml that built them
+#
 # A newer run for the same branch and system stops the one before it, quick runs and rounds each among themselves. A tag's run is
 # stopped by none, and no run stops another branch's.
 name: test
-run-name: "${{ inputs.tests && format('quick, {0}: {1}', inputs.system, inputs.tests) || format('round, {0}', inputs.system || github.ref_name) }}"
+run-name: "${{ inputs.install && format('install, and update from {0}', inputs.install) || inputs.tests && format('quick, {0}: {1}', inputs.system, inputs.tests) || format('round, {0}', inputs.system || github.ref_name) }}"
 
 on:
   workflow_dispatch:
@@ -28,6 +33,10 @@ on:
         default: all
       tests:
         description: The test files of a quick run, by path or with *, with spaces between them. Empty is a full round
+      install:
+        description: For an install trial, and nothing else, the release to update from, as v0.28
+      libraries:
+        description: For an install trial before the native libraries are published, the run of libraries.yml that has them
   push:
     tags: ['try-macos-*', 'try-linux-*', 'try-windows-*', 'try-all-*']
 
@@ -40,7 +49,7 @@ defaults:
 
 jobs:
   quick:
-    if: ${{ inputs.tests }}
+    if: ${{ inputs.tests && !inputs.install }}
     name: quick (${{ matrix.system }})
     strategy:
       fail-fast: false
@@ -109,8 +118,112 @@ jobs:
           name: logs-quick-${{ matrix.system }}
           path: logs
 
+  # Nothing is checked out or built before, and no cache is used: what is there is what the commands of the README bring.
+  install:
+    if: ${{ inputs.install }}
+    name: ${{ matrix.way }} (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos, linux]
+        way: [install, update]
+    runs-on: ${{ fromJSON('{"macos":"macos-latest","linux":"ubuntu-24.04"}')[matrix.system] }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: install-${{ matrix.system }}-${{ matrix.way }}-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      WAY: ${{ matrix.way }}
+      FROM: ${{ inputs.install }}
+      SOURCE: ${{ github.server_url }}/${{ github.repository }}.git
+      RALLY_ON_SCREEN: '1'   # nobody is at this screen
+    steps:
+      - uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
+        with:
+          version: '9.3'
+          architecture: ${{ matrix.system == 'macos' && 'arm64' || 'x64' }}
+          variant: CS
+          distribution: full
+      - name: GTK, and a display to open windows on
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-1 xvfb dbus-x11
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ inputs.libraries }}
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+          run-id: ${{ inputs.libraries }}
+          github-token: ${{ github.token }}
+      - name: Install, with the manual
+        id: install
+        run: |
+          mkdir logs "$RUNNER_TEMP/addon"
+          echo "PLTADDONDIR=$RUNNER_TEMP/addon" >> "$GITHUB_ENV"
+          export PLTADDONDIR=$RUNNER_TEMP/addon
+          {
+            if [ "$WAY" = update ]; then raco pkg install --auto --batch "$SOURCE#$FROM"; fi
+            # under the names that Rally asks for, so that it does not fetch them
+            if [ -d packages ]; then
+              raco pkg install --batch packages/*-"$(racket -e '(display (system-library-subpath #f))')"-*.zip
+            fi
+            raco pkg "$WAY" --auto --batch "$SOURCE#$GITHUB_SHA"
+            raco pkg show -a -u -l
+          } 2>&1 | tee logs/install.txt
+          rally=$(racket -l racket/base -l pkg/lib -e '(display (pkg-directory "rally"))')
+          echo "RALLY=$rally" >> "$GITHUB_ENV"
+          ls "$rally/rally/doc/rally/index.html"
+      - name: It is this commit's, with the libraries it names
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          raco pkg show -u -l rally | tee logs/version.txt
+          grep -q "$GITHUB_SHA" logs/version.txt
+          grep 'define version' "$RALLY/info.rkt" | tee -a logs/version.txt
+          set=$(sed -nE 's/.*[(]set "([^"]+)"[)].*/\1/p' "$RALLY/rally/platform/private/native-set.rktd")
+          raco pkg show -a -u -l | grep -E "^ *rally-skia-.*-$set\*? " | tee -a logs/version.txt
+      # a program that is still there after ten seconds has started; what it says goes to the log
+      - name: The README's program, the gallery and the applications start
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          cat > hello.rkt <<'END'
+          #lang racket/base
+          (require rally)
+          (void (open-window (column #:padding 12 (text "Hello")) #:title "Hello" #:width 300 #:height 200))
+          (wait-for-windows)
+          END
+          cat > start.sh <<'END'
+          racket -W warning "$1" & program=$!
+          sleep 10
+          kill $program || { echo "$1 had ended by itself"; exit 1; }
+          END
+          { ended=; for file in hello.rkt "$RALLY/rally-demo/gallery.rkt" "$RALLY"/rally-demo/apps/{calculator,cardfile,file-manager,minesweeper,notepad,racket-console,timer}.rkt; do
+            echo "$file"
+            raco make "$file"   # an install leaves the demos out
+            if [ "$RUNNER_OS" = Linux ]; then dbus-run-session -- xvfb-run -a bash start.sh "$file" || ended=1
+            else bash start.sh "$file" || ended=1; fi
+          done; [ -z "$ended" ]; } 2>&1 | tee logs/programs.txt
+      - name: Removing it leaves nothing behind
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          raco pkg remove --auto rally 2>&1 | tee logs/remove.txt
+          # those that this trial put there itself
+          if [ -d packages ]; then raco pkg show -a -u -l | grep -oE '^ *rally-[a-z0-9_-]+' | xargs raco pkg remove 2>&1 | tee -a logs/remove.txt; fi
+          raco pkg show -a -u | tee -a logs/remove.txt
+          find "$PLTADDONDIR" -not -path '*/.trash*' \( -iname '*rally*' -o -iname '*skia*' \) | tee logs/left.txt
+          [ ! -s logs/left.txt ]
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: logs-${{ matrix.way }}-${{ matrix.system }}
+          path: logs
+
   macos:
-    if: ${{ !inputs.tests && (startsWith(github.ref_name, 'try-all-') || startsWith(github.ref_name, 'try-macos-') || inputs.system == 'all' || inputs.system == 'macos') }}
+    if: ${{ !inputs.tests && !inputs.install && (startsWith(github.ref_name, 'try-all-') || startsWith(github.ref_name, 'try-macos-') || inputs.system == 'all' || inputs.system == 'macos') }}
     name: macos (${{ matrix.part }})
     strategy:
       fail-fast: false
@@ -193,7 +306,7 @@ jobs:
           path: pictures
 
   linux:
-    if: ${{ !inputs.tests && (startsWith(github.ref_name, 'try-all-') || startsWith(github.ref_name, 'try-linux-') || inputs.system == 'all' || inputs.system == 'linux') }}
+    if: ${{ !inputs.tests && !inputs.install && (startsWith(github.ref_name, 'try-all-') || startsWith(github.ref_name, 'try-linux-') || inputs.system == 'all' || inputs.system == 'linux') }}
     name: linux (${{ matrix.part }})
     strategy:
       fail-fast: false
@@ -280,7 +393,7 @@ jobs:
           path: pictures
 
   windows:
-    if: ${{ !inputs.tests && (startsWith(github.ref_name, 'try-all-') || startsWith(github.ref_name, 'try-windows-') || inputs.system == 'all' || inputs.system == 'windows') }}
+    if: ${{ !inputs.tests && !inputs.install && (startsWith(github.ref_name, 'try-all-') || startsWith(github.ref_name, 'try-windows-') || inputs.system == 'all' || inputs.system == 'windows') }}
     name: windows (${{ matrix.part }})
     strategy:
       fail-fast: false
