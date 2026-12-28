@@ -10,6 +10,7 @@
 #   the same without inputs[tests], and with one system if only that one is to run again
 #   a tag try-all-N, or try-macos-N, try-linux-N, try-windows-N for one system
 #   Three machines share a system's work, each set up by itself: `suite` and `slow` have the test suite between them, `rest` all else.
+#   A fourth for Linux, `checked`, runs the suite on Rally compiled with contracts between its own modules.
 #   Once Rally is set up, every step runs whatever the one before found. The whole output is in the artifacts `logs-SYSTEM-PART`, the
 #   pictures in `pictures-SYSTEM`.
 #
@@ -312,20 +313,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [suite, slow, rest]
+        part: [suite, slow, rest, checked]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     concurrency:
       group: round-linux-${{ matrix.part }}-${{ github.ref }}
       cancel-in-progress: true
     env:
+      # `checked` compiles Rally with contracts between its own modules too (rally/private/base/contract.rkt), and runs the whole suite on that
+      RALLY_CHECKS: ${{ matrix.part == 'checked' && 'on' || '' }}
       RALLY_ALL_INSTALLED: '1'   # a check that is skipped for want of something fails (rally-tests/missing.rkt)
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         id: setup
         with:
-          from-scratch: ${{ matrix.part == 'rest' }}
+          from-scratch: ${{ matrix.part == 'rest' || matrix.part == 'checked' }}
       # AccessKit gives nothing to AT-SPI until the desktop says that somebody asks for it
       - name: Test suite
         if: ${{ !cancelled() && matrix.part != 'rest' && steps.setup.outcome == 'success' }}
@@ -335,7 +338,11 @@ jobs:
         run: |
           files=$(git ls-files ':(glob)rally-tests/*.rkt' ':(glob)rally-text/tests/*.rkt' ':(glob)rally-racket-draw/tests/*.rkt')
           slow='replay-check|rally-racket-draw/'
-          if [ "$PART" = slow ]; then files=$(grep -E "$slow" <<< "$files"); else files=$(grep -vE "$slow" <<< "$files"); fi
+          case $PART in
+            slow) files=$(grep -E "$slow" <<< "$files") ;;
+            checked) files=$(grep -vE 'budget|late-names' <<< "$files") ;;   # what these hold is what ships
+            *) files=$(grep -vE "$slow" <<< "$files") ;;
+          esac
           dbus-run-session -- xvfb-run -a bash -c '
             /usr/libexec/at-spi-bus-launcher --launch-immediately & sleep 1
             gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
