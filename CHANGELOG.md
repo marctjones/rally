@@ -5,6 +5,9 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- A window at rest takes less memory, and the first one opens sooner: what Rally loads late no longer brings the compile-time part of all of Rally with it. On Linux a small window takes 83 MB less and opens
+  about a quarter of a second sooner (#612).
+- On Linux GTK shows Rally's windows with Cairo and no longer with OpenGL, which takes another 59 MB less where there is no graphics card. `GSK_RENDERER` in the environment still chooses (#612).
 - A key in a large text whose decorations only colour no longer compares all of them: of 300,000, 68 are looked at instead of 899,998 (#530).
 - A long table is read once while a text view works out how high its text is or where its pages start, no longer again for each stretch of that work (#529).
 - Buttons, check boxes, switches, radio groups, dialogs and lists take as little memory to make as in 0.25 again: a label is marked for painting once, and a list keeps the height of its rows until the font or the theme changes.

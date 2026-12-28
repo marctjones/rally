@@ -1224,6 +1224,8 @@ does not keep two threads from instantiating one module at the same moment, and 
 it for the one that has it. So everything here loads through `racket/lazy-require` or `load-late` (`base/late.rkt`), which hold it, and
 `rally-tests/rally-layering-test.rkt` looks for what doesn't. `rally/live`, whose door may be asked while the program is still loading, holds it for
 all but the bodies of the application's own modules, which may wait for a window to close.
+What is loaded late has a plain name, with no contract and no keywords: either is a macro, and to look one up Racket loads the compile-time part of
+every module there is, 31 MB that stay (#612; `rally-tests/rally-late-names-test.rkt`).
 
 Two threads therefore make AppKit calls, though never at the same moment. What must be seen whole by the other
 (an autorelease pool, a present, an accessibility update) is atomic: `with-autorelease`.
@@ -1314,8 +1316,10 @@ network and one process. The interface has no switches to loosen that, and no st
   program starts nearly all it allocates stays in use, and the thirty-odd collections until the first window took a third of the
   processor time, so the first one now waits for 256 MB. A second after the first window opened, once nobody has typed or used the pointer for a second, the driver
   collects everything and has Racket keep a quarter of what is in use as empty memory, where it kept as much again. What is left at rest is live: of
-  about 190 MB in Racket, 59 are Racket itself, 22 the libraries that Rally uses, and the rest is spread over some 180 modules of Rally's with no large one. A program that
+  about 150 MB in Racket (Linux, 2026-12-28), 55 are Racket itself, 23 the libraries that Rally uses, and the rest is spread over some 180 modules of Rally's with no large one. A program that
   turns the loop itself gets no such collection. For a moment, while it is made, the process holds about 100 MB more than before.
+- On Linux GTK shows the finished picture of a window with Cairo (`GSK_RENDERER=cairo`, unless the variable is set). OpenGL does no more here, takes 59 MB when it draws in
+  software, and is no faster (#612).
 - `rally-tests/rally-manual-test.rkt` resolves both manuals together and fails when one names a binding of Rally's that
   neither documents, so a new public name used in the prose gets its entry in the same commit.
 - The manual's tutorial (`rally/scribblings/tutorial.scrbl`, #256) shows the programs in `rally-demo/tutorial/` from their files

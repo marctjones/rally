@@ -107,6 +107,8 @@
     (unless (eq? ok #t) (error 'gtk-backend "cannot start GTK 4: ~a" ok))
     ;; Rally's accessibility tree is the one AT-SPI should see, not GTK's empty drawing area
     (unless (getenv "GTK_A11Y") (putenv "GTK_A11Y" "none"))
+    ;; GTK only shows the picture that Rally drew, and Cairo does that as well as OpenGL, whose driver takes 59 MB when it draws in software
+    (unless (getenv "GSK_RENDERER") (putenv "GSK_RENDERER" "cairo"))
     ;; A C program's GTK takes its program name from argv; Racket's passes none, and without one GTK
     ;; writes a truncated entry into the desktop's shared recently-used.xbel after a file dialog
     (unless (g_get_prgname)
