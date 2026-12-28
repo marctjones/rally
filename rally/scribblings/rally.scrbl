@@ -6706,6 +6706,15 @@ timers and threads running inside it, by a way that Racket does not document. Wi
 not: they stand still until the person lets go, and the content keeps its last frame. Set it when a program fails in such a moment,
 and report that.
 
+On Linux GTK puts Rally's drawn picture into the window with Cairo, since its other ways load OpenGL or Vulkan for that and take more memory. The environment
+variable @envvar{GSK_RENDERER}, set before the program starts, chooses another.
+
+@subsection{The checks between Rally's own modules}
+
+Every name of a public module is under contract, so a program's call is checked. Rally's own modules call each other without, but where a value goes on to native code or
+comes from outside the program. To look for a mistake inside Rally, or to test a change to it, compile Rally with the environment variable @envvar{RALLY_CHECKS} set to @tt{on}, in a copy of
+its own: then its modules check each other too. What is compiled does not say which way it was, so a copy is compiled and run the same way each time. Rally's tests run so once for each release.
+
 @subsection{The test backend}
 @defmodule[rally/private/host/native/test-backend]
 

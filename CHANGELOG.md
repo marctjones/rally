@@ -5,6 +5,11 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.30, beta (28 December 2026)
+
+Speed and memory. No public name went or changed; [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at. On Linux a small window at rest takes 202 MB of its own, where 0.29 took 346 and `racket/gui` takes 182, and
+opens in 0.86 s, where it was 1.36 ([docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
+
 - A window at rest takes less memory, and the first one opens sooner: what Rally loads late no longer brings the compile-time part of all of Rally with it. On Linux a small window takes 83 MB less and opens
   about a quarter of a second sooner (#612).
 - Contracts check what a program gives Rally, and no longer what one part of Rally gives another, but for calls to native code, to windows and with what comes from outside the program. Every public name keeps
@@ -14,6 +19,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - A key in a large text whose decorations only colour no longer compares all of them: of 300,000, 68 are looked at instead of 899,998 (#530).
 - A long table is read once while a text view works out how high its text is or where its pages start, no longer again for each stretch of that work (#529).
 - Buttons, check boxes, switches, radio groups, dialogs and lists take as little memory to make as in 0.25 again: a label is marked for painting once, and a list keeps the height of its rows until the font or the theme changes.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.30"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.30"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.29, set 12.
 
 ## 0.29, beta (28 December 2026)
 

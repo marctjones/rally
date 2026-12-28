@@ -1,3 +1,12 @@
+# From 0.29 to 0.30
+
+No public name went, and each keeps its contract. Things to look at:
+
+- A program that requires modules of `rally/private/`, which are internal, gets their names without contracts there now, so a wrong value is found later and with another message. The public
+  modules have the same names under contract. A file that requires both a public module and a private one can be told `identifier already required`: take the name from the public one alone (#490).
+- An item source's `#:label` and `#:detail` that give no string raise an error of their own, `#:label did not give a string`, where it was a contract's. So does a keyed view's `#:make` (#490).
+- On Linux Rally sets `GSK_RENDERER` to `cairo` when it is not set, for its own process and those that it starts. To have GTK's own choice, set it yourself, as `GSK_RENDERER=ngl` (#612).
+
 # From 0.28 to 0.29
 
 No public name went. Things to look at:

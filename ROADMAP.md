@@ -1,7 +1,7 @@
 # Roadmap
 
-What comes after 0.29; 0.30 is next. Marc Jones chooses what each release holds; this order is of 28 December 2026:
-the corrections to 0.28, then speed and memory, then code moved inside.
+What comes after 0.30; 0.31 is next. Marc Jones chooses what each release holds; this order is of 28 December 2026:
+code moved inside.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -20,7 +20,6 @@ The numbers only go on with the count. Releases that are ready at the same time 
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.30](https://github.com/marctjones/rally/milestone/51) | Speed and memory | Nothing |
 | [0.31](https://github.com/marctjones/rally/milestone/52) | Code moved inside | Nothing |
 
 ## 0.12: dependable (released)
@@ -154,10 +153,13 @@ style can give it borders (#484).
   files and a font picker (#522, #588), page setup and page breaks (#561), a time picker (#589), a dock side made by a drop
   (#160), an overview beside a text (#549), and paths and turning in a canvas (#491).
 
-## 0.30: speed and memory
+## 0.30: speed and memory (released)
 
-Reading a property, the largest single cost of a frame, first (#483). What else goes in is chosen after 0.25 has been
-measured.
+- A small window on Linux takes 202 MB, where it was 346: what loads late no longer brings Rally's compile-time part, GTK
+  draws without OpenGL (#612), and contracts check a program's calls but not Rally's own (#490). Drawing takes 29% less
+  processor time.
+- A key in a text with very many decorations (#530), and long tables (#529).
+- Reading a property (#483) was measured: 3 to 10% of a frame, and two faster ways changed no page, so it stays as it is.
 
 ## 0.31: code moved inside
 

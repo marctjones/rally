@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-28, the 0.29 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-28, the 0.30 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -2092,7 +2092,7 @@ Change first what is expensive to change later.
 | 0.27, released in 0.28 | The look and accessibility on each system: structure first, remaining theme metrics, host capabilities, one mapping policy and one composition state (#471, #44); then the Mac's focus ring and control sizes (#437), the rest of the design review (#438), and what screen readers are not told: selection (#299), sorting (#287), tables (#108), closing tabs (#158) | Some controls look different |
 | 0.28 | Grid cells: text that does not wrap runs over empty neighbours (#485), and a cell's style can give it borders (#484) | Additions |
 | 0.29 | Corrections to 0.28: what its known faults (#525, #526, #528, #545), its look and accessibility (#437, #438, #299, #108) and its grid cells (#484, #485, #512) left wrong; and the additions that were on `develop` by then, among them columns in a tree (#587), printed page setup (#561), fonts (#522) and an overview beside a text (#549) | Little: a grid's border without a colour |
-| 0.30 | Speed and memory: reading a property, the largest single cost of a frame, first (#483); what else goes in is chosen after 0.25 has been measured | Nothing |
+| 0.30 | Speed and memory: late loading without compile-time data and GTK without OpenGL (#612), contracts for a program's calls and not for Rally's own (#490), a key in a text with many decorations (#530), long tables read once (#529). Reading a property (#483) was measured as 3 to 10% of a frame, and two faster ways changed no page | Nothing public |
 | 0.31 | Code moved inside, after 0.30 and before new feature work: `tree/element.rkt` (#599), `text-flow.rkt` (#600), `tree-rows` (#601), the GTK and Cocoa backends (#602, #609), HTML and RTF (#603, #604), described views (#605), the default theme (#606), GTK pointer events (#607), a window read as text (#608), and the foreign calls of `search.rkt` and `disk.rkt` (#543) | Nothing |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
