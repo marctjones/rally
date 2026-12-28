@@ -21,6 +21,15 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.33"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.32, set 13.
 
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
+- **Installing** into an empty folder and **updating** from 0.32, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind.
+- **Speed and memory** beside 0.32 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): the same, within what runs differ by.
+
+Not tried: installing and updating on Windows; typing speed in real windows; and all that 0.12 lists as not tried.
+
 ## 0.32, beta (28 December 2026)
 
 Faults that Rackmac found, and what it needs of pages for word processing. No public name went; [docs/MIGRATION.md](docs/MIGRATION.md) says what else to look at.

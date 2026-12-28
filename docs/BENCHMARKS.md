@@ -75,6 +75,21 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## After seven faults were corrected, 28 December 2026
+
+0.32 (2c6a9c73) and 0.33 (6ca1fe36) in turn on one cloud machine with 4 processors, Linux x86_64, Racket 9.3, headless. Two runs of five starts each.
+
+| | 0.32 | 0.33 |
+|---|---|---|
+| allocated until the first frame | 352.7 MB | 352.7 MB |
+| held by Racket at rest | 136.0 MB | 136.0 MB |
+| module files | 489 | 489 |
+| a change in a grid, best of three runs | 0.59 ms | 0.61 ms |
+| a change in a row, best of three runs | 0.57 ms | 0.58 ms |
+| a change in a text view, one run | 0.51 ms | 0.50 ms |
+
+What a grid, a row, a column and a text view allocate is the same. Single runs were up to twice as slow on both, so the times differ by less than runs do.
+
 ## Long tables and long lines, 28 December 2026 (rally #615, #618)
 
 0.31 (8a28f5e7) and 0.32 in turn on one shared cloud machine with 4 processors, Linux x86_64, Racket 9.3, headless.
