@@ -11,6 +11,7 @@ Corrections to 0.28, and what was added since. No public name went; [docs/MIGRAT
 
 What was wrong:
 
+- Installing or updating on a Mac ends without an error and brings the manual. Since 0.25 an example in the manual asked for the Mac's own window system, which building it cannot have (#613).
 - On Linux and Windows a screen reader can choose a list's rows, and add to them where several can be chosen. 0.28 told that they could be, and AccessKit offered no way (#299).
 - VoiceOver is told which row of a list or a table each is, and the row and column of a cell: 0.28 counted a list's rows from 1, a tree's among their siblings and a grid's headings as a row, gave 0 for every cell, and a long list had only the rows in view (#108, #299).
 - The mark of a chosen row is clear of the row's focus ring, which ran into it on Linux and Windows (#438).
@@ -97,7 +98,8 @@ What was run on the commit before the tagged one, which differs only in this sec
   the demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
 - **Installing** into an empty folder and updating from 0.25, on Linux.
 
-Tried after the release: installing and updating from 0.25 on a Mac (Apple silicon), and the budgets for start, memory and controls there.
+Tried after the release: installing and updating from 0.25 on a Mac (Apple silicon), and the budgets for start, memory and controls there. Rally works after an install there, but unless `RALLY_HOST=headless` is set the install reports an error
+and leaves the manual out (#613).
 
 Not tried: installing and updating on Windows; typing speed; what is new here by a person, with a screen reader or with another word processor or spreadsheet; and all that 0.12 lists as not tried.
 

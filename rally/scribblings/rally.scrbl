@@ -1150,7 +1150,7 @@ menu (an action with @racket[#:edit 'select-all]) reaches a list of several that
 every row's key (a third of a second for 100,000). A menu and a tab strip choose one, and
 refuse @racket['many].
 
-@(ev '(require racket/set rally/private/tree/clipboard rally/private/tree/row-texts rally/private/runtime/root-text (only-in rally request-clipboard-text)))
+@(ev '(require racket/set rally/private/tree/clipboard rally/private/tree/row-texts rally/private/runtime/root-text))
 @examples[#:eval ev
 (define picked (signal (set "b")))
 (define several
@@ -1174,7 +1174,7 @@ application, which then handles the command or the key itself. Menus, tab strips
 (parameterize ([current-clipboard (memory-clipboard "")])
   (root-focus! (headless-root several-window) several)
   (root-perform! (headless-root several-window) (action 'copy "Copy" #:edit 'copy #:run void))
-  (request-clipboard-text displayln))]
+  (request-clipboard '(text) (lambda (form copied) (displayln copied))))]
 
 Each of a list's @racket[#:columns] is a @racket[column/c]: a heading and a width, @racket[#f] for what the others leave, and
 where wanted @racket['start], @racket['center] or @racket['end] for its heading and what is under it. The first shows the

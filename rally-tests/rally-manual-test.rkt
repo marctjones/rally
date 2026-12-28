@@ -5,6 +5,9 @@
 ;; Loading a manual runs its examples; one that fails without eval:error fails here as well.
 (require rackunit racket/list racket/class racket/file racket/runtime-path scribble/base-render scribble/html-render
          (only-in "../rally/private/tree/element-author.rkt" constructor?) (except-in "../rally-tools/surface.rkt" public) (only-in "../rally-tools/plain-manual.rkt" page-names))
+;; An install builds the manuals in places, where AppKit has no main thread. So an example that needs a window asks for the headless
+;; host itself, and here one that asks for the system's fails, on every system.
+(void (putenv "RALLY_HOST" "none, since no example may ask for the system's"))
 (define-runtime-path rally-manual "../rally/scribblings/rally.scrbl")
 (define-runtime-path rally-text-manual "../rally-text/scribblings/rally-text.scrbl")
 
