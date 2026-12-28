@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes after 0.32 is not chosen yet. Marc Jones chooses what each release holds.
+What comes next is faults: 0.33 to 0.37, the serious ones first. The new features after them are proposals, and Marc Jones chooses among them.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -19,7 +19,67 @@ The numbers only go on with the count. Releases that are ready at the same time 
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.32](https://github.com/marctjones/rally/milestone/54) | Corrections and pages for word processing | Nothing; additions |
+| [0.33](https://github.com/marctjones/rally/milestone/55) | Lost settings, and results that are wrong | Nothing |
+| [0.34](https://github.com/marctjones/rally/milestone/56) | What a packaged program ships with, and what the documents say | A packaged program with a door says so |
+| [0.35](https://github.com/marctjones/rally/milestone/57) | Text and drawing in the native library, one new set | Nothing; some signs look different |
+| [0.36](https://github.com/marctjones/rally/milestone/58) | Faults of one system: Windows, macOS or Linux | Nothing |
+| [0.37](https://github.com/marctjones/rally/milestone/59) | Smaller faults in controls | Nothing |
+
+## 0.33: lost settings and wrong results
+
+Faults that lose something a person made, or show or print something wrong. None needs new native libraries.
+
+- A settings file that cannot be read is replaced at the next change, and every other setting in it is lost (#489, small).
+- `paginate-text` prints the view's scroll bar on each page (#610, small).
+- A selection whose text is replaced becomes a caret (#516, small).
+- A grid takes Alt with an arrow key, so a program never gets it (#502, small).
+- A console that is made smaller stops following its output (#565, small).
+- A reply of a door has no limit of size (#562, small).
+- A wrong argument is reported under another function's name (#404, small).
+
+## 0.34: what a program ships with
+
+- A packaged program carries the notices of everything linked into its native libraries. Today it carries none (#508, medium).
+- A packaged program has a door only when its description says so, as for a scripting prompt (#527, small; breaks a packaged program that has one).
+- `surface.rkt rewrite` keeps the names of an `only-in`, and drops no require (#501, small).
+- The manuals show Rally's version (#578), the migration guide names the rope names (#579), and what else the documents say wrong (#542); all small.
+
+## 0.35: text and drawing in the native library
+
+Everything here changes `native/rally-skia`, so it shares one new set, 14.
+
+- A rectangle clip inside a turned drawing cuts at the upright box round it (#624, small).
+- A line that begins with a tab runs past the layout's width (#533, medium).
+- Signs such as ♦ and ☎ are drawn as colour emoji, and U+FE0E is ignored (#534, medium).
+- A line of many trailing spaces takes quadratic time (#510, small), and Skia's font manager is made again for each font (#488, small).
+- The notices of Skia are those of the Skia that each system ships (#574, small).
+
+## 0.36: faults of one system
+
+- **Windows:** a name typed without its ending is saved without one (#620, medium), a question without a title shows the program's file name (#585, small), a window opened while
+  progress shows does not show it (#569, small), and printing holds the window still (#559, medium).
+- **macOS:** a file opened with a second copy of an application is not opened (#580, medium), the print dialog shows under `RALLY_HIDDEN` (#560, small), and the credentials test needs the default keychain (#114, small).
+- **Linux:** the tray icon does not follow the panel's look (#568, small), and reading the paper size switches the locale of the whole process (#95, small).
+- **All three:** the title bar does not follow a theme that differs from the system (#575, medium), and pages are scaled to other paper instead of laid out for it (#558, medium).
+
+## 0.37: smaller faults in controls
+
+- Dragging in a grid's cell editor does not reach text past its edge (#548, medium).
+- A screen reader is given only the main one of several selections (#563, medium).
+- A context menu opened from the keyboard underlines no letters (#555, small), some targets are too small for a finger (#554, small), and the box of a split pane's focus ring can have no width (#576, small).
+- A text view that is only a table has a blank line below it (#583, small).
+- What one window counts and keeps is mixed with other windows' (#490, medium).
+- Tests for the parts that a theme may draw and that have none (#556, small).
+
+## Proposed after that
+
+Features, none of them chosen, and without a number:
+
+- **Pages:** sections with paper of their own (#621), and headers and footers edited in their place (#622): each a release of its own. Footnotes (#520) come after sections.
+- **Grid cells:** an indent, and a mark in place of a number that does not fit (#515), a mark for a comment (#500), a double line (#623), and copying with styles, borders and merged cells (#540): one release.
+- **Drawing and text:** line ends, joins and dashes (#491), struck, raised and lowered text (#492), and an underline with a colour of its own (#519): one release, with a native set.
+- **Full screen:** no pointer (#493), a display kept awake (#494), and several displays in tests (#495): one release.
+- **Smaller:** the size, weight and slant in the font picker (#588).
 
 ## 0.12: dependable (released)
 
@@ -198,6 +258,6 @@ What [Rackmac](https://github.com/marctjones/rackmac) found and asked for, in on
 - **Not planned:** live reloading as a library for code with no view (#417), freezing the public names (#388) and what
   comes before it (#472), the prompt in a window (#474), a listing in Racket's package catalog (#389).
 - **Needs a person or a real machine:** 0.11's new parts seen in a window, on Windows 11 and with a word processor (#433).
-- **One at a time, when work is nearby:** small gaps and ideas (#343).
+- **Left as they are for now:** a view lost when its author lets go of a place channel, which nobody has reproduced (#422), and slow work on threads that wait for a correction in Racket (#396).
 - Everything else that is open is in the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26),
   without an order.
