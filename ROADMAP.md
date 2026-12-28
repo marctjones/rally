@@ -1,7 +1,7 @@
 # Roadmap
 
-What comes after 0.28; 0.29 is next. Marc Jones chooses what each release holds; this order is of 26 December 2026:
-known faults, then the look and accessibility, then grid cells, then speed and memory, then code moved inside.
+What comes after 0.29; 0.30 is next. Marc Jones chooses what each release holds; this order is of 28 December 2026:
+the corrections to 0.28, then speed and memory, then code moved inside.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -20,8 +20,8 @@ The numbers only go on with the count. Releases that are ready at the same time 
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.29](https://github.com/marctjones/rally/milestone/51) | Speed and memory | Nothing |
-| [0.30](https://github.com/marctjones/rally/milestone/52) | Code moved inside | Nothing |
+| [0.30](https://github.com/marctjones/rally/milestone/51) | Speed and memory | Nothing |
+| [0.31](https://github.com/marctjones/rally/milestone/52) | Code moved inside | Nothing |
 
 ## 0.12: dependable (released)
 
@@ -146,16 +146,24 @@ Faults only, nothing visibly new:
 Two additions to what a grid's cell can show: text that does not wrap runs over empty neighbours (#485), and a cell's
 style can give it borders (#484).
 
-## 0.29: speed and memory
+## 0.29: corrections to 0.28 (released)
+
+- What 0.28 left wrong in the known faults (#525, #526, #528, #545), the look and accessibility (#437, #438, #299, #108) and
+  grid cells (#484, #485, #512).
+- Additions that were on `develop` by then: columns in a tree (#587), more styles from a text view's menu (#551), fonts from
+  files and a font picker (#522, #588), page setup and page breaks (#561), a time picker (#589), a dock side made by a drop
+  (#160), an overview beside a text (#549), and paths and turning in a canvas (#491).
+
+## 0.30: speed and memory
 
 Reading a property, the largest single cost of a frame, first (#483). What else goes in is chosen after 0.25 has been
 measured.
 
-## 0.30: code moved inside
+## 0.31: code moved inside
 
-After 0.29, and before new feature work. Structure only: modules and functions split, no public name changed, behaviour
+After 0.30, and before new feature work. Structure only: modules and functions split, no public name changed, behaviour
 the same, shown by a comparison of old and new code (#454). These issues are on the milestone
-[Rally 0.30: code moved inside](https://github.com/marctjones/rally/milestone/52).
+[Rally 0.31: code moved inside](https://github.com/marctjones/rally/milestone/52).
 
 - Split `tree/element.rkt` into modules behind the same require (#599).
 - Split `mechanisms/text-flow.rkt`: layout, tables, caret, and drawing (#600).

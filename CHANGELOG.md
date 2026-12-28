@@ -5,6 +5,16 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- A key in a large text whose decorations only colour no longer compares all of them: of 300,000, 68 are looked at instead of 899,998 (#530).
+- A long table is read once while a text view works out how high its text is or where its pages start, no longer again for each stretch of that work (#529).
+- Buttons, check boxes, switches, radio groups, dialogs and lists take as little memory to make as in 0.25 again: a label is marked for painting once, and a list keeps the height of its rows until the font or the theme changes.
+
+## 0.29, beta (28 December 2026)
+
+Corrections to 0.28, and what was added since. No public name went; [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.
+
+What was wrong:
+
 - On Linux and Windows a screen reader can choose a list's rows, and add to them where several can be chosen. 0.28 told that they could be, and AccessKit offered no way (#299).
 - VoiceOver is told which row of a list or a table each is, and the row and column of a cell: 0.28 counted a list's rows from 1, a tree's among their siblings and a grid's headings as a row, gave 0 for every cell, and a long list had only the rows in view (#108, #299).
 - The mark of a chosen row is clear of the row's focus ring, which ran into it on Linux and Windows (#438).
@@ -14,6 +24,15 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - A cell's border is drawn once and on whole pixels, in the grid line's place, where it was drawn twice and half a pixel off; beside a merged cell all its neighbours' lines count (#484).
 - A `cell-line` that names no colour has the theme's text colour. It had that of the grid's own lines, so it could not be told from them (#484).
 - A cell's or label's long text is laid out only as far as it takes to find where to cut it: 60 cells of 30,000 letters open in 44 ms, where it was 933 (#512).
+- Drawing a grid with merged cells asks the source once for the rows in view. A later question about a cell in those rows uses that answer (#105).
+- Limits on connections to a program's door (#545).
+- A door's client can run no editing command on a part marked `door-read-only` from a button or a tool bar either, and is offered no action on the rows of a list or menu there. A mark that a program sets on its own overlay stays (#526).
+- In the scripting prompt, a paste that waits while the program enters something is still asked about, tabs and wide spaces count as spaces do, and the spaces that begin a new line do not (#525).
+- On macOS, `check-spelling` without a language finds out the language of each text, and uses the user's first preferred language where it cannot tell (#528).
+- A scroll area places its content when it scrolls, and lays the content out again only when the view or the content changes.
+
+New:
+
 - A tree takes `#:columns` and `#:cells`, so a file or outline view can show columns beside each name (#587).
 - A styled text view's menu and `text-view-run!` set underline, strikethrough, code, a link and a heading, as they already did bold and italic (#551).
 - `rally/draw` has `register-font-file!` and `font-names`, and `rally-kit` has a `font-picker` (#522, #588).
@@ -23,15 +42,20 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - A text view with `#:overview?` shows every line beside the scroll bar, and `#:scroll-marks` marks positions on the bar (#549).
 - A canvas can stroke a path, clip to a path, and turn or scale what it draws (#491).
 - A suite measures start allocation and rest memory, each control's time, allocation and held memory, and each gallery page's time and allocation, the same way every time, writes those figures with the date, commit, machine and Racket version, and fails a check only against a saved budget.
-- Drawing a grid with merged cells asks the source once for the rows in view. A later question about a cell in those rows uses that answer (#105).
-- Limits on connections to a program's door (#545).
-- A door's client can run no editing command on a part marked `door-read-only` from a button or a tool bar either, and is offered no action on the rows of a list or menu there. A mark that a program sets on its own overlay stays (#526).
-- In the scripting prompt, a paste that waits while the program enters something is still asked about, tabs and wide spaces count as spaces do, and the spaces that begin a new line do not (#525).
-- On macOS, `check-spelling` without a language finds out the language of each text, and uses the user's first preferred language where it cannot tell (#528).
-- A scroll area places its content when it scrolls, and lays the content out again only when the view or the content changes.
-- A key in a large text whose decorations only colour no longer compares all of them: of 300,000, 68 are looked at instead of 899,998 (#530).
-- A long table is read once while a text view works out how high its text is or where its pages start, no longer again for each stretch of that work (#529).
-- Buttons, check boxes, switches, radio groups, dialogs and lists take as little memory to make as in 0.25 again: a label is marked for painting once, and a list keeps the height of its rows until the font or the theme changes.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.29"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.29"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are new, set 12.
+
+What was run on this version's code; the commits after it changed only text:
+
+- On a cloud machine, Linux: the test suite, the tests inside the sources, `rally/platform`'s and the manual's, and the checks in real windows.
+- On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the same, the native libraries' own tests, and pictures of the demos; the checks in real windows; a bundled application, on
+  macOS with its disk image and on Windows with its installer.
+- **Speed and memory** beside 0.28, on one cloud machine without a window: 412.6 MB allocated until the first frame (411.4), 157.2 MB at rest (156.8), and the same start time. A scroll area's step allocates 459 KB, where it
+  was 1,572, and takes about a third of the time; a grid with long texts and borders 1,417 KB, where it was 4,097, and about half the time. The controls that were measured again take the same time within 5%.
+
+Not tried: installing and updating on Windows; typing speed; what is new here by a person or with a screen reader; and all that 0.12 lists as not tried.
 
 ## 0.28, beta (26 December 2026)
 
@@ -77,7 +101,9 @@ What was run on the commit before the tagged one, which differs only in this sec
   the demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
 - **Installing** into an empty folder and updating from 0.25, on Linux.
 
-Not tried: installing and updating on a Mac or on Windows; typing speed; what is new here by a person, with a screen reader or with another word processor or spreadsheet; and all that 0.12 lists as not tried.
+Tried after the release: installing and updating from 0.25 on a Mac (Apple silicon), and the budgets for start, memory and controls there.
+
+Not tried: installing and updating on Windows; typing speed; what is new here by a person, with a screen reader or with another word processor or spreadsheet; and all that 0.12 lists as not tried.
 
 ## 0.25, beta (25 December 2026)
 
