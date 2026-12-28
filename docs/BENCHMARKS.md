@@ -75,6 +75,23 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## Memory after late names, Cairo and contracts for programs only, 28 December 2026 (rally #490, #612)
+
+0.29 (32d8b560) and the version after it (87838c36) in turn on one shared cloud machine with 4 processors, Linux x86_64, Racket 9.3. A window of its own process on X11 (Xvfb, no
+graphics card), looked at four seconds after its first frame; the median of two runs after one that is not counted. Private memory is what the process alone holds.
+
+| | Private, small window | Private, a form and a list | At most, small | First frame, small |
+|---|---|---|---|---|
+| 0.29 | 346 MB | 372 MB | 517 MB | 1,361 ms |
+| After it | 202 MB | 210 MB | 373 MB | 860 ms |
+| racket/gui | 182 MB | 184 MB | 206 MB | 706 ms |
+
+`RALLY_HOST=headless racket rally-tools/start-bench.rkt`, three runs of each in turn: 412.0 MB allocated until the first frame, now 347.2; 157.1 MB held by Racket at rest, now 135.6;
+485 modules, now 463 module files (a submodule no longer counts beside its file). The contracts that stay for native code, windows and what comes from outside cost about 8 of the 347 MB.
+
+`component-bench.rkt --pages`, the better of two runs of each in turn: a change on each of the gallery's 33 pages takes 38.3 ms of processor time together, from 53.7, and allocates 16.6 MB, from 28.5.
+No page got slower.
+
 ## Where the time and the memory go, 26 December 2026 (rally #483, #490)
 
 `develop` at a57bbe66 on a cloud machine (Linux x86_64, 4 processors, shared), headless, Racket 9.3. Compare the columns, and not with a Mac's figures. The trial is the same
