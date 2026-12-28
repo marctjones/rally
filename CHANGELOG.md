@@ -44,12 +44,13 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.29"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are new, set 12.
 
-What was run on this version's code; the commits after it changed only text:
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
 
-- On a cloud machine, Linux: the test suite, the tests inside the sources, `rally/platform`'s and the manual's, and the checks in real windows.
-- On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the same, the native libraries' own tests, and pictures of the demos; the checks in real windows; a bundled application, on
-  macOS with its disk image and on Windows with its installer.
-- **Speed and memory** beside 0.28, on one cloud machine without a window: 412.6 MB allocated until the first frame (411.4), 157.2 MB at rest (156.8), and the same start time. A scroll area's step allocates 459 KB, where it
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
+- **Installing** into an empty folder and **updating** from 0.28, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind. The native libraries were
+  the files that are published with this version, taken before they were.
+- **Speed and memory** beside 0.28, on one Linux machine without a window: 412.6 MB allocated until the first frame (411.4), 157.2 MB at rest (156.8), and the same start time. A scroll area's step allocates 459 KB, where it
   was 1,572, and takes about a third of the time; a grid with long texts and borders 1,417 KB, where it was 4,097, and about half the time. The controls that were measured again take the same time within 5%.
 
 Not tried: installing and updating on Windows; typing speed; what is new here by a person or with a screen reader; and all that 0.12 lists as not tried.
