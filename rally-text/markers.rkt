@@ -1,5 +1,5 @@
 #lang racket/base
-;; Markers and selections (docs/TEXT-ENGINE-DESIGN.md §4.2): positions and ranges that move with the
+;; Markers and selections: positions and ranges that move with the
 ;; text, by mapping through each change set in turn.
 ;;
 ;; A marker is a position with a side: 'before stays before text inserted

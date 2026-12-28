@@ -1,5 +1,5 @@
 #lang scribble/manual
-@(require scribble/example "constructor-entry.rkt" "include-subsection.rkt"
+@(require scribble/example "constructor-entry.rkt" "include-subsection.rkt" "version.rkt"
           (for-label racket/base racket/contract/base (only-in racket/list first) racket/draw racket/treelist racket/generic racket/set racket/place json
                      (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer)
                      ;; the public modules, in this order: a name that several give is linked by the last, which
@@ -75,7 +75,7 @@
                     rally/private/mechanisms/accessibility rally/private/runtime/accessibility-bridge rally/private/host/native/backend rally/private/host/native/placement rally/private/host/native/driver
                     rally/private/host/native/test-backend rally/private/host/native/accesskit rally/private/host/native/callback ffi/unsafe))
 
-@title{Rally: a GUI framework for Racket}
+@title[#:version rally-version]{Rally: a GUI framework for Racket}
 @author{Marc Jones}
 
 Rally draws a retained tree of elements, in windows of its own on macOS, Linux and Windows. An application builds its interface once, from functions; the

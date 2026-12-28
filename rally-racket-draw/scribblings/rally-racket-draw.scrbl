@@ -1,5 +1,5 @@
 #lang scribble/manual
-@(require "../../rally/scribblings/constructor-entry.rkt"
+@(require "../../rally/scribblings/constructor-entry.rkt" "../../rally/scribblings/version.rkt"
           (for-label racket/base racket/contract/base (only-in pict standard-fish disk) (only-in pict/convert pict-convertible?)
                      (only-in plot/no-gui function surface3d plot3d-pict plot-legend-anchor plot-x-label plot-y-label renderer2d? nonrenderer?)
                      (only-in plot/utils treeof) rally rally/draw rally/editor rally/element rally/test
@@ -10,7 +10,7 @@
                (only-in plot/no-gui function surface3d plot3d-pict plot-x-label plot-y-label)
                rally-racket-draw/pict rally-racket-draw/plot rally-racket-draw/lang))
 
-@title{rally-racket-draw: picts, plots and coloured code}
+@title[#:version rally-version]{rally-racket-draw: picts, plots and coloured code}
 @author{Marc Jones}
 
 Racket's own libraries make pictures (@racketmodname[pict]), graphs (@racketmodname[plot/no-gui]) and tokens for the code of

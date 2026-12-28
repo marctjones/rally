@@ -1,5 +1,5 @@
 #lang racket/base
-;; Layer 4 of the text engine (docs/TEXT-ENGINE-DESIGN.md §4.4): an editor state is an immutable
+;; Layer 4 of the text engine: an editor state is an immutable
 ;; value (the text, its properties, the selection and the extensions' fields), and a transaction
 ;; (a change set, an optional new selection, effects and annotations) gives the next one.
 ;; Extensions take part in exactly four typed ways:

@@ -240,6 +240,9 @@
                        (if to (format "~s" (as-require-string dir (build-path rally-root to))) all))))
   (regexp-replace* #px"(?<![\\w/.-])rally/[a-z0-9/-]+(?![\\w/.-])" by-path (lambda (name) (hash-ref names name name))))
 
+;; A binding that the program takes: its public names, the program's own name for it or #f, and whether the program listed it (only-in)
+(struct need (publics own-name listed?))
+
 ;; Rewrites the file's requires of Rally's modules to the public modules that hold the names it uses, and the
 ;; names the public modules give another name. Textual in what it writes, by export lists in what it decides; the
 ;; compiler is the check. -> notes for a person (what it left alone)
@@ -270,72 +273,109 @@
     (and p (file-exists? p) (string-prefix? (path->string p) (path->string rally-root))
          (not (regexp-match? #rx"^(rally-tests|rally-demo|rally-tools|rally/platform|rally/scribblings)/" (rel p)))
          p))
-  ;; (stx module-path only except), for the specs this rewrites
-  (define specs
+  ;; the specs of the program's requires, as syntax
+  (define all-specs
     (let ([body (syntax->list forms)])
       (for*/list ([form (in-list (let ([mb (and body (>= (length body) 4) (syntax->list (cadddr body)))]) (or (and mb (cdr mb)) '())))]
                   [l (in-value (syntax->list form))]
                   #:when (and l (pair? l) (eq? (syntax-e (car l)) 'require))
-                  [spec (in-list (cdr l))]
-                  [d (in-value (syntax->datum spec))]
-                  [found (in-value (match d
-                                     [(or (? string?) (? symbol?)) (and (spec-module d) (list (spec-module d) #f '()))]
-                                     [(list 'only-in m ids ...) (and (spec-module m) (list (spec-module m) (map (lambda (i) (if (pair? i) (car i) i)) ids) '()))]
-                                     [(list 'except-in m ids ...) (and (spec-module m) (list (spec-module m) #f ids))]
-                                     [_ #f]))]
-                  #:when found
-                  #:unless (hash-has-key? facade-paths (car found)))
-        (cons spec found))))
+                  [spec (in-list (cdr l))])
+        spec)))
+  ;; (stx module-path only except), for the specs this rewrites. only: #f for the whole module, or the names taken, each a name or (name own-name)
+  (define specs
+    (for*/list ([spec (in-list all-specs)]
+                [d (in-value (syntax->datum spec))]
+                [found (in-value (match d
+                                   [(or (? string?) (? symbol?)) (and (spec-module d) (list (spec-module d) #f '()))]
+                                   [(list 'only-in m ids ...) (and (spec-module m) (list (spec-module m) ids '()))]
+                                   [(list 'except-in m ids ...) (and (spec-module m) (list (spec-module m) #f ids))]
+                                   [_ #f]))]
+                #:when found
+                #:unless (hash-has-key? facade-paths (car found)))
+      (cons spec found)))
   (define by-origin   ; a binding -> the public names for it, whichever module the program took it from
     (for/fold ([h (hash)]) ([p (in-list publics)])
       (hash-update h (export-origin (public-export p)) (lambda (l) (cons p l)) '())))
-  (define needed '())      ; lists of publics: one of each list's facades must be required
+  (define needed '())      ; of each: one of the facades of its publics must be required
   (define renames (make-hasheq))
   (define replaced '())    ; spec syntaxes to take out
+  (define excepted '())    ; bindings that a replaced except-in leaves out
   (for ([s (in-list specs)])
     (match-define (list stx module only except) s)
     (define m (rel module))
-    (define used (for/list ([e (in-list (module-exports m))]
-                            #:when (set-member? tokens (export-name e))
-                            #:when (or (not only) (memq (export-name e) only))
+    (define taken (and only (for/hasheq ([i (in-list only)]) (if (pair? i) (values (car i) (cadr i)) (values i #f)))))
+    (define exports (module-exports m))
+    (define used (for/list ([e (in-list exports)]
+                            #:when (if taken (hash-has-key? taken (export-name e)) (set-member? tokens (export-name e)))
                             #:unless (memq (export-name e) except))
                    e))
+    (when taken
+      (for ([name (in-hash-keys taken)] #:unless (memq name (map export-name exports))) (note! "~a no longer has ~a" m name)))
     (define internal (filter (lambda (e) (not (hash-has-key? by-origin (export-origin e)))) used))
     (cond
+      [(null? used) (note! "kept ~a: the program uses none of its names" m)]
       [(pair? internal)
        (note! "kept ~a: it uses names that are not public (~a)" m (string-join (map (lambda (e) (symbol->string (export-name e))) internal) " "))]
       [else
        (set! replaced (cons stx replaced))
+       (set! excepted (append (for/list ([e (in-list exports)] #:when (memq (export-name e) except)) (export-origin e)) excepted))
        (for ([e (in-list used)])
          (define ps (hash-ref by-origin (export-origin e)))
-         (set! needed (cons ps needed))
-         (unless (eq? (public-name (car ps)) (export-name e)) (hash-set! renames (export-name e) (public-name (car ps)))))]))
+         (define own-name (and taken (hash-ref taken (export-name e))))
+         (set! needed (cons (need ps own-name (and taken #t)) needed))
+         (unless (or own-name (eq? (public-name (car ps)) (export-name e))) (hash-set! renames (export-name e) (public-name (car ps)))))]))
+  ;; Of two public modules that would do, the one with fewer names is meant for less and loads less: rally/describe, not rally/description
+  (define smallest-first
+    (sort (facade-names t) < #:key (lambda (f) (count (lambda (p) (eq? (public-facade p) f)) publics)) #:cache-keys? #t))
+  ;; A module inside prefix-in or rename-in: only its path changes, to a public module that has all of its names that the program uses, as they are.
+  ;; (path-stx . facade)
+  (define wrapped
+    (for*/list ([spec (in-list all-specs)]
+                [parts (in-value (let ([l (syntax->list spec)])
+                                   (match (map syntax->datum (or l '()))
+                                     [(list 'prefix-in prefix _) (list (caddr l) (lambda (name) (string->symbol (format "~a~a" prefix name))))]
+                                     [(list 'rename-in _ (list from to) ...) (list (cadr l) (lambda (name) (if (memq name from) (cadr (assq name (map list from to))) name)))]
+                                     [_ #f])))]
+                #:when parts
+                [inner (in-value (car parts))]
+                [d (in-value (syntax->datum inner))]
+                [module-stx (in-value (if (pair? d) (cadr (syntax->list inner)) inner))]
+                [module (in-value (and (or (not (pair? d)) (memq (car d) '(only-in except-in))) (spec-module (syntax->datum module-stx))))]
+                #:when (and module (not (hash-has-key? facade-paths module)))
+                [m (in-value (rel module))]
+                [taken? (in-value (match d
+                                    [(list 'only-in _ ids ...) (let ([names (map (lambda (i) (if (pair? i) (car i) i)) ids)]) (lambda (n) (memq n names)))]
+                                    [(list 'except-in _ ids ...) (lambda (n) (and (not (memq n ids)) (set-member? tokens ((cadr parts) n))))]
+                                    [_ (lambda (n) (set-member? tokens ((cadr parts) n)))]))]
+                [used (in-value (filter (lambda (e) (taken? (export-name e))) (module-exports m)))]
+                [facade (in-value (and (pair? used)
+                                       (for/first ([f (in-list smallest-first)]
+                                                   #:when (for/and ([e (in-list used)])
+                                                            (for/or ([p (in-list (hash-ref by-origin (export-origin e) '()))])
+                                                              (and (eq? (public-facade p) f) (eq? (public-name p) (export-name e))))))
+                                         f)))]
+                #:when (or facade (begin (note! "kept ~a in ~a: no public module has all that the program takes of it" m (syntax->datum (car (syntax->list spec)))) #f)))
+      (cons module-stx facade)))
   ;; the fewest public modules that hold every name: the application's first, then whichever holds the most
   (define chosen
-    (let loop ([left needed] [chosen '()])
+    (let loop ([left (map need-publics needed)] [chosen '()])
       (define open (filter (lambda (ps) (not (ormap (lambda (p) (memq (public-facade p) chosen)) ps))) left))
       (cond [(null? open) (reverse chosen)]
             [else
              (define best (argmax (lambda (f) (+ (count (lambda (ps) (ormap (lambda (p) (eq? (public-facade p) f)) ps)) open)
                                                  (if (eq? f (car (facade-names t))) 0.5 0)))
-                                  (facade-names t)))
+                                  smallest-first))
              (loop open (cons best chosen))])))
   (cond
-    [(null? replaced)
+    [(and (null? replaced) (null? wrapped))
      (display-to-file text path #:exists 'truncate)   ; what moved is followed all the same
      (reverse notes)]
     [else
-     ;; take the old specs out, last first, and put the public modules where the first one was
-     (define spans (sort (for/list ([stx (in-list replaced)]) (cons (sub1 (syntax-position stx)) (+ (sub1 (syntax-position stx)) (syntax-span stx)))) > #:key car))
-     (define first-at (apply min (map car spans)))
      ;; A public module gives more names than the modules it stands for did. Where one of them is also a name of
      ;; another module the program requires (its own helper, say), only the names the program uses are taken.
      (define replaced-modules (for/list ([s (in-list specs)] #:when (memq (car s) replaced)) (cadr s)))
      (define others
-       (for*/seteq ([form (in-list (let* ([body (syntax->list forms)] [mb (and body (>= (length body) 4) (syntax->list (cadddr body)))]) (or (and mb (cdr mb)) '())))]
-                    [l (in-value (syntax->list form))]
-                    #:when (and l (pair? l) (eq? (syntax-e (car l)) 'require))
-                    [spec (in-list (cdr l))]
+       (for*/seteq ([spec (in-list all-specs)]
                     [d (in-value (syntax->datum spec))]
                     #:when (string? d)
                     [there (in-value (simplify-path (build-path dir d)))]
@@ -346,39 +386,62 @@
      (define (facade-spec f)
        (define path (format "~s" (as-require-string dir (build-path rally-root (facade-file t f)))))
        (define all (for/list ([p (in-list publics)] #:when (eq? (public-facade p) f)) (public-name p)))
-       (cond [(ormap (lambda (n) (set-member? others n)) all)
-              (define used
-                (sort (remove-duplicates
-                       (for*/list ([ps (in-list needed)] [p (in-list ps)] #:when (eq? (public-facade p) f)) (public-name p)))
-                      symbol<?))
+       (define mine   ; the needs that it answers, each with its name there
+         (for*/list ([n (in-list needed)] [p (in-list (need-publics n))] #:when (eq? (public-facade p) f)) (cons (public-name p) n)))
+       (define (only-in-spec mine)
+         (define ids
+           (sort (remove-duplicates
+                  (for/list ([m (in-list mine)])
+                    (define own-name (need-own-name (cdr m)))
+                    (if own-name (format "[~a ~a]" (car m) own-name) (symbol->string (car m)))))
+                 string<?))
+         (format "(only-in ~a ~a)" path (string-join ids " ")))
+       (define left-out
+         (for/list ([p (in-list publics)]
+                    #:when (and (eq? (public-facade p) f) (member (export-origin (public-export p)) excepted) (not (assq (public-name p) mine))))
+           (public-name p)))
+       (define (whole spec)     ; and beside it what the program calls by names of its own
+         (define renamed (filter (lambda (m) (need-own-name (cdr m))) mine))
+         (if (null? renamed) spec (string-append spec " " (only-in-spec renamed))))
+       (cond [(andmap (lambda (m) (need-listed? (cdr m))) mine) (only-in-spec mine)]
+             [(ormap (lambda (n) (set-member? others n)) all)
               (note! "~a: only the names used, since another module this requires has one of its names" f)
-              (format "(only-in ~a ~a)" path (string-join (map symbol->string used) " "))]
-             [else path]))
+              (only-in-spec mine)]
+             [(pair? left-out) (whole (format "(except-in ~a ~a)" path (string-join (map symbol->string left-out) " ")))]
+             [else (whole path)]))
      ;; a public module the program already requires whole is not written again
      (define already
-       (for*/list ([form (in-list (let* ([body (syntax->list forms)] [mb (and body (>= (length body) 4) (syntax->list (cadddr body)))]) (or (and mb (cdr mb)) '())))]
-                   [l (in-value (syntax->list form))]
-                   #:when (and l (pair? l) (eq? (syntax-e (car l)) 'require))
-                   [spec (in-list (cdr l))]
+       (for*/list ([spec (in-list all-specs)]
                    [d (in-value (syntax->datum spec))]
                    #:when (and (string? d) (hash-has-key? facade-paths (simplify-path (build-path dir d)))))
          (hash-ref facade-paths (simplify-path (build-path dir d)))))
      (define new-specs (string-join (map facade-spec (filter (lambda (f) (not (memq f already))) chosen)) " "))
+     ;; What changes in the text, last first: the public modules where the first old spec was, no other old spec, and the paths that are wrapped
+     (define (start-of stx) (sub1 (syntax-position stx)))
+     (define first-at (and (pair? replaced) (apply min (map start-of replaced))))
+     (define edits   ; (start end new)
+       (sort (append
+              (for/list ([stx (in-list replaced)])
+                (define start (start-of stx))
+                (define end (+ start (syntax-span stx)))
+                (if (= start first-at)
+                    (list start end new-specs)
+                    ;; with the blank space before it, so that no empty line is left
+                    (list (let back ([i start]) (if (and (positive? i) (char-whitespace? (string-ref text (sub1 i)))) (back (sub1 i)) i)) end "")))
+              (for/list ([w (in-list wrapped)])
+                (define start (start-of (car w)))
+                (list start (+ start (syntax-span (car w))) (format "~s" (as-require-string dir (build-path rally-root (facade-file t (cdr w))))))))
+             > #:key car))
      (define without
-       (for/fold ([text text]) ([span (in-list spans)])
-         (define start (car span)) (define end (cdr span))
-         (if (= start first-at)
-             (string-append (substring text 0 start) new-specs (substring text end))
-             ;; with the blank space before it, so that no empty line is left
-             (let ([start* (let back ([i start]) (if (and (positive? i) (char-whitespace? (string-ref text (sub1 i)))) (back (sub1 i)) i))])
-               (string-append (substring text 0 start*) (substring text end))))))
+       (for/fold ([text text]) ([e (in-list edits)])
+         (string-append (substring text 0 (car e)) (caddr e) (substring text (cadr e)))))
      (define renamed
        (for/fold ([text without]) ([(old new) (in-hash renames)])
          (regexp-replace* (regexp (string-append "(?<![^][(){}\"',`; \t\n])" (regexp-quote (symbol->string old)) "(?![^][(){}\"',`; \t\n])"))
                           text (symbol->string new))))
      (display-to-file renamed path #:exists 'truncate)
      (for ([(old new) (in-hash renames)]) (note! "~a is now ~a" old new))
-     (cons (format "requires ~a" (string-join (map symbol->string chosen) ", ")) (reverse notes))]))
+     (cons (format "requires ~a" (string-join (map symbol->string (remove-duplicates (append chosen (map cdr wrapped)))) ", ")) (reverse notes))]))
 
 ;; ---- commands --------------------------------------------------------------------------------------------------
 

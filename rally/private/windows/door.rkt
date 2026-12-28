@@ -13,7 +13,6 @@
 ;;       lets it in or not, once, from any thread; the client waits for it. The answer holds for that name until the door closes. After
 ;;       `most-refusals` refusals the door asks no more, and refuses. With #f any client with the token comes in
 ;;   (door-clients d)   a signal: the names of the clients that are in now, each once, sorted
-;;   (door-read-only el)   el, which a client then may read, with all that is in it, and do nothing in
 ;;   (open-door/table table windows ...)   for door-development.rkt: a door with other operations
 ;;   (door-close! d)   (door? v)   (door-file d)   (door-port d)   door-version
 ;;
@@ -70,7 +69,6 @@
   [open-door (->* (windows/c) (#:name string? #:act? boolean? #:directory path-string? #:ask ask/c) door?)]
   [open-door/table (->* (hash? windows/c) (#:name string? #:act? boolean? #:directory path-string? #:ask ask/c) door?)]
   [door-clients (-> door? signal?)]
-  [door-read-only (-> element? element?)]
   [door? (-> any/c boolean?)]
   [door-close! (-> door? void?)]
   [door-file (-> door? path?)]
@@ -100,7 +98,6 @@
 
 (define doors-opened 0)
 
-(define (door-read-only el) (read-only-to-doors! el) el)
 
 (define (open-door windows #:name [name "rally"] #:act? [act? #t] #:directory [directory (door-directory)] #:ask [ask #f])
   (open-door/table door-operations windows #:name name #:act? act? #:directory directory #:ask ask))

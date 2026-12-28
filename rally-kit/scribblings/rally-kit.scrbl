@@ -1,8 +1,8 @@
 #lang scribble/manual
-@(require "../../rally/scribblings/constructor-entry.rkt"
+@(require "../../rally/scribblings/constructor-entry.rkt" "../../rally/scribblings/version.rkt"
           (for-label racket/base racket/contract/base rally rally/draw rally/editor rally/element rally/test rally-kit/main))
 
-@title{rally-kit: controls made of Rally's parts}
+@title[#:version rally-version]{rally-kit: controls made of Rally's parts}
 @author{Marc Jones}
 
 @defmodule[rally-kit/main]

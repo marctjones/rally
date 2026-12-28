@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes next is faults: 0.34 to 0.37, the serious ones first. The new features after them are proposals, and Marc Jones chooses among them.
+What comes next is faults: 0.35 to 0.37, the serious ones first. The new features after them are proposals, and Marc Jones chooses among them.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -19,17 +19,9 @@ The numbers only go on with the count. Releases that are ready at the same time 
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.34](https://github.com/marctjones/rally/milestone/56) | What a packaged program ships with, and what the documents say | A packaged program with a door says so |
 | [0.35](https://github.com/marctjones/rally/milestone/57) | Text and drawing in the native library, one new set | Nothing; some signs look different |
 | [0.36](https://github.com/marctjones/rally/milestone/58) | Faults of one system: Windows, macOS or Linux | Nothing |
 | [0.37](https://github.com/marctjones/rally/milestone/59) | Smaller faults in controls | Nothing |
-
-## 0.34: what a program ships with
-
-- A packaged program carries the notices of everything linked into its native libraries. Today it carries none (#508, medium).
-- A packaged program has a door only when its description says so, as for a scripting prompt (#527, small; breaks a packaged program that has one).
-- `surface.rkt rewrite` keeps the names of an `only-in`, and drops no require (#501, small).
-- The manuals show Rally's version (#578), the migration guide names the rope names (#579), and what else the documents say wrong (#542); all small.
 
 ## 0.35: text and drawing in the native library
 
@@ -249,6 +241,16 @@ Faults that lose something a person made, or show or print something wrong. The 
 - A console that is made smaller stops following its output (#565).
 - A reply of a door has no limit of size (#562).
 - A wrong argument is reported under another function's name (#404).
+
+## 0.34: what a program ships with (released)
+
+Things that a program made with Rally carries, or that its author reads, and that were missing or wrong. The issues are on the milestone
+[Rally 0.34](https://github.com/marctjones/rally/milestone/56). The native libraries stayed the same.
+
+- A packaged program carries the licence texts of Rally, Racket and everything linked into the native libraries (#508).
+- A packaged program has a door only when its description says so, as for a scripting prompt (#527).
+- `surface.rkt rewrite` keeps the names of an `only-in`, and drops no require (#501).
+- The manuals show Rally's version (#578), the migration guide names the rope names (#579), and documents point only to what is there (#542).
 
 ## In no release
 

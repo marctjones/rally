@@ -20,6 +20,7 @@ The file is data, read and never run. Paths in it are relative to its folder.
  (file-type  "Task list" "tasks")   ; optional, once for each type: a title, then extensions without the dot
  (file-type  "Plain text" "text/plain" "txt" "text")  ; with a MIME type first, for a type that others have too
  (scripting  #t)                    ; only for a program with a scripting prompt: see below
+ (door       #t)                    ; only for a program that can open a door: see below
  (flatpak    "--share=network"))     ; optional: what more the Flatpak may do
  (deb        "Depends: libsecret-1-0"))  ; optional: fields for the .deb}|
 
@@ -33,7 +34,7 @@ pixels. One that is not there leaves the application with Racket's icon, or on L
 @racket[run-application] gives them to the program. On Linux a type without a MIME type gets one of the application's own.}
 @item{@bold{Scripting.} A program that has a scripting prompt for its users (@racketidfont{rally-kit/scripting}) is made only when its description says @tt{(scripting #t)}, so that no
 application has one unnoticed. The prompt of @exec{rally/live} and the door for developing are never packed: a program that requires them is refused.}
-@item{@bold{Doors.} A door (@secref["door"]) that the application opens for other programs works in the application, the @tt{.deb} and the installers, and not in the Flatpak, whose files and network a program outside does not
+@item{@bold{Doors.} A program that can open a door (@secref["door"]), itself or by a library that it requires, is made only when its description says @tt{(door #t)}. A door that the application opens for other programs works in the application, the @tt{.deb} and the installers, and not in the Flatpak, whose files and network a program outside does not
 reach.}]
 
 @section{Making it}
@@ -50,6 +51,11 @@ raco rally-bundle --no-installer tasks.rktd  # the application alone}|
 
 @filepath{rally-demo/apps/notepad-bundle.rktd} is an example. The libraries Rally uses are copied in when they are built or installed
 at that moment (Skia, AccessKit).
+
+@bold{Licences.} The application carries the licence texts of what Rally put into it: Rally's own with its icons and font, Racket's, and those of everything linked into the
+native libraries. They are in @filepath{share/doc/<identifier>/licenses} on Linux, which the @tt{.deb} puts under @filepath{/usr}, in @filepath{licenses} beside the program on Windows, and in
+@filepath{Contents/Resources/licenses} on macOS, with a @filepath{README.txt} that says which is which. For a library that you built yourself the command asks @tt{cargo} and @tt{rustc} what is in it. The
+licences of what else your program brings, such as other packages, their libraries and your pictures, are yours to add.
 
 On Linux the command makes the package whose tool is there, and both when both are. It says which one it could not make.
 

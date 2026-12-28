@@ -117,7 +117,8 @@ a closed door does nothing.}
 @defproc[(door-clients [door door?]) signal?]{A signal of the names of the clients that are in now, each once, sorted: to show the person.}
 @defproc[(door-read-only [el element?]) element?]{Gives @racket[el] back. From then on a client can read it and all that is in it, and is
 offered no action there: for a control that only the person may use. So it is in a context menu opened over it.
-An editing command is refused while it would act on such a part, whatever menu or button it is in.}
+An editing command is refused while it would act on such a part, whatever menu or button it is in.
+@racketmodname[rally/element] gives it as well, for a part that is made for programs with a door and without.}
 @defproc[(door-file [door door?]) path?]{The door's file, which holds its port and its token.}
 @defproc[(door-port [door door?]) exact-positive-integer?]{The port it listens on, on @litchar{127.0.0.1}.}
 @defthing[door-version exact-positive-integer?]{The number of the format this Rally speaks: @racket[1]. It goes up

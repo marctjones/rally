@@ -1,5 +1,5 @@
 #lang racket/base
-;; Layer 3 of the text engine (docs/TEXT-ENGINE-DESIGN.md §4.3): decorations belong to a view of the
+;; Layer 3 of the text engine: decorations belong to a view of the
 ;; text. An extension supplies them; they are never saved, never copied, never in undo. A decoration
 ;; set is a sorted range set (rangeset.rkt) mapped through each change. Four kinds:
 ;;

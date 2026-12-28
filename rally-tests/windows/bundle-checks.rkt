@@ -53,7 +53,8 @@
     (dynamic-require `(submod ,command run) #f))
   (define bs (file->bytes (build-path dist "Notepad" "Notepad.exe")))
   (check-equal? (length (regexp-match* #rx#"PerMonitorV2" bs)) 1)
-  (check-equal? (length (regexp-match* #rx#"<assembly " bs)) 1 "and no other beside it"))
+  (check-equal? (length (regexp-match* #rx#"<assembly " bs)) 1 "and no other beside it")
+  (check-true (file-exists? (build-path dist "Notepad" "licenses" "skia" "skia" "LICENSE.skia")) "with its licence texts (#508)"))
 
 ;; it opens a file, is per-monitor DPI aware, and takes the file of a second start
 (define (check-program exe)

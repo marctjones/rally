@@ -5,6 +5,18 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.34, beta (28 December 2026)
+
+What a packaged program ships with, and what the documents said wrong. A packaged program that has a door needs one more line in its description; [docs/MIGRATION.md](docs/MIGRATION.md) says which.
+
+- An application made by `raco rally-bundle` carries the licence texts of Rally, Racket and everything that is linked into Rally's native libraries, with a list of them: in `share/doc` on Linux, in the
+  application's `licenses` folder on Windows and in its `Resources` on macOS. Before, it had none. `rally-bundle/notices` writes them for a program that is packaged in another way (#508).
+- `raco rally-bundle` packs a program that can open a door only when its description says `(door #t)`, as it already did for a scripting prompt. So no application has a door that its author does not know of (#527).
+- `door-read-only` is in `rally/element` as well as `rally/door`, and a program with a scripting prompt no longer loads the door (#527).
+- `rally-tools/surface.rkt rewrite` keeps the form of a program's requires: what took some names of a module still takes those alone, under the names it gave them, and no require is lost (#501).
+- The manuals show Rally's version and no longer Racket's (#578).
+- [docs/MIGRATION.md](docs/MIGRATION.md) names the text model's old names, from before 0.1, and the new ones (#579). Comments and the design no longer point to a document that is not there (#542).
+
 ## 0.33, beta (28 December 2026)
 
 Seven faults, of which the first lost what a person had chosen. No public name went or changed; [docs/MIGRATION.md](docs/MIGRATION.md) says what to look at.

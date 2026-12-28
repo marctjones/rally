@@ -18,11 +18,11 @@
 ;;
 ;; A script runs on a thread of its own, so the windows stay in use; each command runs on the interface thread, as an action does. A script
 ;; ends when it is stopped, when it takes more memory than #:memory, or prints without end. Text of several lines that was pasted is
-;; run only when the person says so. A door's client can read the console and type nothing there (rally/door's door-read-only).
+;; run only when the person says so. A door's client can read the console and type nothing there (door-read-only).
 ;;
 ;; A module of its own, not in rally-kit: `raco rally-bundle` packs it only when the description says (scripting #t), so an application
 ;; cannot have a prompt without its author knowing.
-(require racket/contract/base "../rally/main.rkt" "../rally/element.rkt" "../rally/door.rkt" "console.rkt" "words.rkt"
+(require racket/contract/base "../rally/main.rkt" "../rally/element.rkt" "console.rkt" "words.rkt"
          "private/asked-switch.rkt" "private/script.rkt" (only-in "private/transcript.rkt" transcript-pasted?))
 (provide
  script-command?

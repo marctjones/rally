@@ -1,12 +1,12 @@
 #lang scribble/manual
-@(require scribble/example
+@(require scribble/example "../../rally/scribblings/version.rkt"
           (for-label racket/base racket/contract/base
                      rally-text/main rally-text/edits rally-text/rich-text))
 
 @(define ev (make-base-eval))
 @(ev '(require rally-text/main rally-text/edits))
 
-@title{rally-text: a text model for editors}
+@title[#:version rally-version]{rally-text: a text model for editors}
 @author{Marc Jones}
 
 @racketmodname[rally-text/main] is a text model for editors, written in plain Racket. It has no

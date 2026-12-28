@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-28, the 0.32 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-28, the 0.34 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -360,7 +360,7 @@ An element is attached while a root holds its tree, as the window's tree or as a
 - An element is in one container, and an error names both when a second is to take it (#63). In a view's new inputs an
   element may stand elsewhere than before, and moves.
 
-- **`subscribe!`** (`tree/subscribe.rkt`, layer 1; #140) hears any Racket event for as long as its element is in a root. A
+- **`subscribe!`** (`tree/subscribe.rkt`; #140) hears any Racket event for as long as its element is in a root. A
   thread waits for the event and the callback runs on the interface thread. Each value taken is heard, in order; at
   most 100 wait for the interface thread, and beyond that the source is not asked for more.
 - **`task-view`** (`controls/task-view.rkt`; #140) shows the result of work on a parallel thread, with a view for the
@@ -2053,6 +2053,9 @@ that system's application, as `raco exe` and `raco distribute` do, and then a fi
 - **Windows:** a folder with the `.exe`, which gets a manifest of its own in place of racket.exe's (`exe-manifest.rkt`, #103), and an installer by Inno Setup, for one person and without an administrator. Its script is left
   beside the folder, so that who signs the `.exe` makes the installer again.
 
+Each carries a folder of licence texts (`notices.rkt`, #508): Rally's, Racket's, and for each of Rally's native libraries that it finds in the finished application those of what is
+linked into it. They come from the package that brought the library, or from cargo when it was built in the source folder. `rally-tools/native-packages.rkt` fills the packages with the same code.
+
 It signs nothing and takes no identity; the manual says how to. A program that wants to tell of a new version asks
 `rally/platform/updates`, which reads a small file on the publisher's site; nothing installs a version by itself.
 
@@ -2302,4 +2305,5 @@ Two prompts, for two people, which share nothing but the console's look.
 - **What a script may cost.** It runs on a thread under a custodian with a limit for memory, and what one step makes is bounded, so that it can be stopped between steps. While it runs, its thread alone holds the names that scripts have defined:
   Racket counts memory for the custodian that alone reaches it, and does not count for a thread what a parameter holds.
 - **The person turns it on**, by an alert that says what it means, since "paste this here" is a known way to misuse people. A paste of several lines is asked about. A door's client can type nothing there.
-- `raco rally-bundle` packs it only when the description says `(scripting #t)`, so that it is never there unnoticed.
+- `raco rally-bundle` packs it only when the description says `(scripting #t)`, so that it is never there unnoticed. A door has the same rule, `(door #t)` (#527), and `door-read-only` is a name of `rally/element` too, so that
+  a part that marks itself with it brings no door.

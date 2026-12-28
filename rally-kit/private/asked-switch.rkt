@@ -5,7 +5,7 @@
 ;;   (asked-switch label on? #:windows ws #:message m #:detail d #:yes "Turn On" #:turn proc)   on?: the signal it shows; (turn #t) when the person
 ;;                                                                                said yes, (turn #f) at once
 ;;   (ask windows message detail buttons default answered)   over the window of these in use; answered gets the button's index, or #f
-(require racket/contract/base "../../rally/main.rkt" "../../rally/element.rkt" "../../rally/door.rkt" "../words.rkt")
+(require racket/contract/base "../../rally/main.rkt" "../../rally/element.rkt" "../words.rkt")
 (provide
  (contract-out
   [asked-switch (-> string? signal? #:windows (-> (listof window?)) #:message string? #:detail string? #:yes string? #:turn (-> boolean? any) element?)]

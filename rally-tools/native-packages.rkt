@@ -31,7 +31,7 @@
 ;; has Microsoft's C++ runtime linked in, since a PC may be without it (rally #398). No Skia is published that way, so cargo compiles
 ;; Skia itself, which takes Visual Studio 2022 with its ARM64 compiler, LLVM, ninja, Python and git, and a short path for TMP.
 (require racket/contract/base racket/cmdline racket/file racket/list racket/path racket/port racket/pretty racket/runtime-path
-         racket/string racket/system file/sha1 json pkg/lib
+         racket/string racket/system file/sha1 pkg/lib "../rally-bundle/notices.rkt"
          "../rally/platform/private/native-set.rkt" "../rally/platform/tools/build-sqlite.rkt" (only-in "../rally/platform/private/sqlite-ffi.rkt" sqlite-library-file-name))
 (provide
  (contract-out
@@ -107,62 +107,6 @@
     (apply run! (compile-command (check-source! source) out compiler #:os os)))
   out)
 
-;; ---- what is linked into a library of Rust's, from cargo --------------------------------------------------
-
-(struct dependency (name version license authors folder))
-;; The crates that go into the library in the folder crate for target: what runs, and not what builds.
-(define (dependencies crate target)
-  (define (cargo . args)
-    (define out (open-output-string))
-    (parameterize ([current-output-port out] [current-directory crate]) (apply run! (program "cargo") args))
-    (get-output-string out))
-  (define used   ; name and version
-    (for/hash ([line (in-list (string-split (cargo "tree" "--locked" "--target" target "-e" "normal,no-proc-macro" "--prefix" "none" "-f" "{p}") "\n"))]
-               #:when (non-empty-string? line))
-      (define words (string-split line))
-      (values (cons (car words) (substring (cadr words) 1)) #t)))
-  (define found (hash-ref (string->jsexpr (cargo "metadata" "--locked" "--format-version" "1" "--filter-platform" target)) 'packages))
-  (sort (for/list ([c (in-list found)]
-                   #:when (hash-ref used (cons (hash-ref c 'name) (hash-ref c 'version)) #f)
-                   #:unless (equal? (hash-ref c 'name) (path->string (file-name-from-path crate))))
-          (dependency (hash-ref c 'name) (hash-ref c 'version) (hash-ref c 'license)
-                      (hash-ref c 'authors) (path-only (hash-ref c 'manifest_path))))
-        string<? #:key dependency-name))
-
-(define (notice-files folder)
-  (for/list ([f (in-list (directory-list folder #:build? #t))]
-             #:when (and (file-exists? f) (regexp-match? #rx"(?i:^(licen[cs]e|copying|copyright|notice|unlicense))" (path->string (file-name-from-path f)))))
-    f))
-;; A folder of the notices, one of its own for each crate that has any. Some come without theirs, so the texts of the project
-;; `shared` are kept in crate/licenses, for the dependencies that `theirs?` says. Raises for any other crate that has none.
-;; microsoft?: whether Microsoft's runtime is linked in (build-skia)
-(define (write-notices! folder crate library shared theirs? crates #:microsoft? [microsoft? #f])
-  (define (keep! files name)
-    (make-directory* (build-path folder name))
-    (for ([f (in-list files)]) (copy-file f (build-path folder name (file-name-from-path f)))))
-  (keep! (notice-files (build-path crate "licenses")) shared)
-  (for ([d (in-list crates)] #:unless (theirs? d))
-    (define files (notice-files (dependency-folder d)))
-    (when (null? files) (fail "~a ~a has no licence text; add it" (dependency-name d) (dependency-version d)))
-    (keep! files (format "~a-~a" (dependency-name d) (dependency-version d))))
-  ;; Rust's standard library is linked in as well
-  (define sysroot (string-trim (with-output-to-string (lambda () (run! (program "rustc") "--print" "sysroot")))))
-  (define rust (build-path sysroot "share" "doc" "rust" "COPYRIGHT-library.html"))
-  (unless (file-exists? rust) (fail "no ~a: rustup's toolchain has it" rust))
-  (keep! (list rust) "rust-standard-library")
-  (with-output-to-file (build-path folder "README.txt")
-    (lambda ()
-      (printf "~a is Rally's, under the MIT licence, and has these linked into it.\nEach one's own texts are in the folder of its name; those not there are in ~a.\n\n" library shared)
-      (for ([d (in-list crates)])
-        (printf "~a ~a\n    ~a\n~a" (dependency-name d) (dependency-version d) (dependency-license d)
-                (if (null? (dependency-authors d)) "" (format "    ~a\n" (string-join (dependency-authors d) ", ")))))
-      (printf "Rust's standard library\n    MIT OR Apache-2.0, and others for parts of it\n")
-      (when microsoft?
-        (printf "Microsoft's C and C++ runtime libraries, from Visual Studio 2022\n    Microsoft's licence terms for Visual Studio, as redistributable code\n    Microsoft Corporation\n")))))
-(define (accesskit-crate? d) (string-prefix? (dependency-name d) "accesskit"))
-;; rust-skia's crates, and in them Skia itself with the C libraries it is built with
-(define (skia-crate? d) (string-prefix? (dependency-name d) "skia-"))
-
 ;; ---- a package -------------------------------------------------------------------------------------------
 
 ;; The info.rkt's definitions for the package name with the library file, whose licence is license, an SPDX expression as
@@ -196,26 +140,22 @@
 ;; libraries: which of accesskit, sandbox, sqlite and skia to make, as symbols
 (define (make-for! p dest work sqlite-source libraries)
   (when (and (memq 'accesskit libraries) (platform-rust p))
-    (define crates (dependencies accesskit (platform-rust p)))
     (make-package! dest "rally-accesskit" p (build-accesskit p work)
                    (format "Rally's screen reader library (AccessKit) for ~a" (platform-name p))
                    ;; Rally's, AccessKit's (whose parts from Chromium are BSD's), and what the crates below it add: licenses/README.txt
                    '(MIT AND ((Apache-2.0 OR MIT) AND (BSD-3-Clause AND (Unicode-3.0 AND Zlib))))
-                   (lambda (folder) (write-notices! folder accesskit "librally_accesskit" "accesskit" accesskit-crate? crates))))
+                   (lambda (folder) (write-library-notices! 'accesskit folder #:target (platform-rust p)))))
   (when (and (memq 'sandbox libraries) (platform-rust p))
-    (define crates (dependencies sandbox (platform-rust p)))
     (make-package! dest "rally-sandbox" p (build-sandbox p work)
                    (format "Rally's program that holds a sandboxed worker, for ~a" (platform-name p))
                    '(MIT AND (Apache-2.0 OR MIT))
-                   (lambda (folder) (write-notices! folder sandbox "rally_sandbox" "rally" (lambda (_) #f) crates))))
+                   (lambda (folder) (write-library-notices! 'sandbox folder #:target (platform-rust p)))))
   (when (and (memq 'skia libraries) (skia-here? p))
-    (define crates (dependencies skia (platform-skia p)))
     (make-package! dest "rally-skia" p (build-skia p work)
                    (format "Rally's drawing library (Skia) for ~a" (platform-name p))
                    ;; Rally's and rust-skia's; Skia's; and Expat's, HarfBuzz's, ICU's, libjpeg-turbo's, libpng's, Wuffs' and zlib's
                    '(MIT AND (BSD-3-Clause AND (MIT-Modern-Variant AND (Unicode-3.0 AND (IJG AND (libpng-2.0 AND (Apache-2.0 AND Zlib)))))))
-                   (lambda (folder) (write-notices! folder skia "librally_skia" "skia" skia-crate? crates
-                                                    #:microsoft? (eq? (platform-os p) 'windows)))))
+                   (lambda (folder) (write-library-notices! 'skia folder #:target (platform-skia p) #:microsoft? (eq? (platform-os p) 'windows)))))
   (when (and (memq 'sqlite libraries) sqlite-source)
     (make-package! dest "rally-platform-sqlite" p (build-sqlite-for p sqlite-source work)
                    (format "SQLite ~a with FTS5, for rally/platform/search, for ~a" (sqlite-version) (platform-name p))

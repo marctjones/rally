@@ -1,5 +1,5 @@
 #lang racket/base
-;; Benchmarks of rally-text for TEXT-ENGINE-DESIGN §6's files: a 100 MB file of short lines, one 5 MB
+;; Benchmarks of rally-text on large files: a 100 MB file of short lines, one 5 MB
 ;; line, typing at the end of the large file. Run by hand; not built or tested with the package
 ;; (info.rkt omits bench/). The old editor's baseline arm went with it (wave 3); rally-text stays
 ;; free of racket/gui.

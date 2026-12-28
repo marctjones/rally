@@ -123,7 +123,7 @@
             (check-true (<= (changes-map-pos ab pos #:side 'before) seq (changes-map-pos ab pos #:side 'after)) where)
             (check-equal? (changes-map-pos ab pos #:side side) seq where))))))
 
-(test-case "at a shared edge no one change set can agree with both orders (TEXT-ENGINE-DESIGN §4.2)"
+(test-case "at a shared edge no one change set can agree with both orders"
   ;; "abcd" -> "aQcd" two ways: delete b then insert Q where it was; insert Q after b then delete b.
   (define x (changes-compose (changes 4 '((1 2 ""))) (changes 3 '((1 1 "Q")))))
   (define y (changes-compose (changes 4 '((2 2 "Q"))) (changes 5 '((1 2 "")))))
