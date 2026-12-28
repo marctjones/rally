@@ -1,0 +1,156 @@
+Notices that stand in single files of Chez Scheme 10.5.0, the part of Racket 9.3 that its program is built on.
+Each is as that file has it. NOTICE and the files named LICENSE beside this one have the rest.
+
+s/syntax.ss: syntax-case
+------------------------
+
+Portions of this code have been made available as psyntax.ss, with
+the following notice.
+
+Portable implementation of syntax-case
+Extracted from Chez Scheme Version 7.3 (Feb 26, 2007)
+Authors: R. Kent Dybvig, Oscar Waddell, Bob Hieb, Carl Bruggeman
+
+Copyright (c) 1992-2002 Cadence Research Systems
+Permission to copy this software, in whole or in part, to use this
+software for any lawful purpose, and to redistribute this software
+is granted subject to the restriction that all copies made of this
+software must include this copyright notice in full.  This software
+is provided AS IS, with NO WARRANTY, EITHER EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO IMPLIED WARRANTIES OF MERCHANTABILITY
+OR FITNESS FOR ANY PARTICULAR PURPOSE.  IN NO EVENT SHALL THE
+AUTHORS BE LIABLE FOR CONSEQUENTIAL OR INCIDENTAL DAMAGES OF ANY
+NATURE WHATSOEVER.
+
+s/expeditor.ss and c/expeditor.c: the expression editor
+-------------------------------------------------------
+
+This code is based on David Boyer's command-line editor, which has the
+following copyright:
+
+  Copyright (c) 1989, 1993, 1994 C. David Boyer
+
+  Permission to copy this software, in whole or in part, to use this
+  software for any lawful purpose, and to redistribute this software is
+  granted subject to the restriction that all copies made of this software
+  must include this copyright notice in full.
+
+s/5_4.ss: Unicode
+-----------------
+
+Copyright (C) 2008  Abdulaziz Ghuloum, R. Kent Dybvig
+Copyright (C) 2006,2007  Abdulaziz Ghuloum
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+s/pdhtml.ss: HTML
+-----------------
+
+Copyright (c) 2005 R. Kent Dybvig
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+s/5_6.ss: sorting
+-----------------
+
+This code is
+    Copyright (c) 1998 by Olin Shivers.
+The terms are: You may do as you please with this code, as long as
+you do not delete this notice or hold me responsible for any outcome
+related to its use.
+
+Blah blah blah. Don't you think source files should contain more lines
+of code than copyright notice?
+
+s/5_3.ss: division of large integers
+------------------------------------
+
+Burnikel-Ziegler division by Peter Bex from a series about CHICKEN's
+numeric tower:
+  https://www.more-magic.net/posts/numeric-tower-part-3.html
+  Licensed under the Creative Commons Attribution 3.0 License.
+  (https://creativecommons.org/licenses/by/3.0/)
+The Scheme code here appears to be directly based on the C
+code in CHICKEN's BSD-licensed "runtime.c":
+  Copyright (c) 2008-2020, The CHICKEN Team
+  Copyright (c) 2000-2007, Felix L. Winkelmann
+  All rights reserved.
+
+The licence of CHICKEN that this names:
+
+Copyright (c) 2007-2021, The CHICKEN Team
+Copyright (c) 2000-2007, Felix L. Winkelmann
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. The name of the authors may not be used to endorse or promote products
+   derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHORS ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+s/5_3.ss: arithmetic with fractions
+-----------------------------------
+
+Adapted from Gambit, lib/_num.scm. Copyright (c) 1994-2018 by Marc Feeley, All Rights Reserved.
+Copyright (c) 2004-2017 by Brad Lucier, All Rights Reserved. Under the Apache License, version 2.0,
+whose text is in ../LICENSE-APACHE.txt.
+
+s/5_3.ss: multiplication of large integers
+------------------------------------------
+
+"Both of the following functions were adapted from https://github.com/casevh/DecInt/blob/master/DecInt.py#L451
+under the BSD license." DecInt is by Case Van Horsen; its licence is in LICENSE.decint.
+
+unicode/UNIDATA: the tables of characters
+-----------------------------------------
+
+Made from the Unicode Character Database. Copyright (c) Unicode, Inc. Under the Unicode License V3, whose text is
+in LICENSE.unicode.

@@ -116,7 +116,7 @@
    #:services (list system-clipboard
                     (gtk-global-keys post!) (gtk-notifications post!) gtk-app-progress
                     ;; GNOME's panel is dark whatever the scheme
-                    (gtk-tray post! (lambda () (or (eq? (system-look-scheme (current-look)) 'dark) (regexp-match? #rx"GNOME" (or (getenv "XDG_CURRENT_DESKTOP") "")))
-                              on-look-change!))
+                    (gtk-tray post! (lambda () (or (eq? (system-look-scheme (current-look)) 'dark) (regexp-match? #rx"GNOME" (or (getenv "XDG_CURRENT_DESKTOP") ""))))
+                              on-look-change!)
                     (gtk-print-service post! (lambda (gw) (and (not (gwin-closed? gw)) (gwin-window gw)))))
    #:capabilities (make-host-capabilities #:os 'linux #:native-menu-bar? #f)))

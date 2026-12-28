@@ -17,6 +17,7 @@
 
 (define-runtime-path rally-folder "..")
 (define-runtime-path native-folder "../native")
+(define-runtime-path chez-folder "licenses/chez-scheme")     ; what Racket 9.3's own licence files leave out of what is in its program
 
 (define (fail fmt . args) (raise-user-error 'notices "~a" (apply format fmt args)))
 (define (output-of program . args)
@@ -73,7 +74,12 @@
     (make-directory* (build-path folder name))
     (for ([f (in-list files)]) (copy-file f (build-path folder name (file-name-from-path f)))))
   ;; Expat is built with every Skia, but only in Windows' library is any of it left (looked for in the six libraries of set 13; #574)
-  (define (in-it? file) (or (regexp-match? #rx"windows" target) (not (regexp-match? #rx"expat$" (path->string file)))))
+  ;; Spider Symbol is a font of a few hundred bytes in what Skia has for macOS alone (src/utils/mac/SkCTFont.cpp)
+  (define (in-it? file)
+    (define name (path->string (file-name-from-path file)))
+    (cond [(regexp-match? #rx"expat$" name) (regexp-match? #rx"windows" target)]
+          [(regexp-match? #rx"spider-symbol$" name) (regexp-match? #rx"apple" target)]
+          [else #t]))
   (define shared (filter in-it? (notice-files (build-path native-folder (library-folder l) "licenses"))))
   (keep! shared (library-shared l))
   (for ([d (in-list crates)] #:unless ((library-theirs? l) (dependency-name d)))
@@ -135,6 +141,8 @@
   (define share (find-share-dir))
   (for ([f (in-list (if share (directory-list share) '()))] #:when (regexp-match? #rx"^LICENSE" (path->string f)))
     (put! (build-path share f) "racket" f))
+  (when (eq? (system-type 'vm) 'chez-scheme)
+    (for ([f (in-list (directory-list chez-folder))]) (put! (build-path chez-folder f) "racket" "chez-scheme" f)))
   (for ([l (in-list found)])
     (define which (car l))
     (define to (build-path folder (symbol->string which)))
@@ -147,7 +155,7 @@
   (display-to-file
    (string-append
     "The licences of what this program is made with.\n\n"
-    "racket      Racket, which runs the program\n"
+    "racket      Racket, which runs the program, with Chez Scheme, which it is built on\n"
     "rally       Rally, which shows its windows, with the icons and the font it draws with\n"
     (string-append* (for/list ([which (in-list (remove-duplicates (map car found)))])
                       (format "~a~a\n" (substring (format "~a            " which) 0 12)

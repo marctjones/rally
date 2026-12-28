@@ -38,7 +38,7 @@
       (lambda ()
         (security "create-keychain" "-p" "test" keychain)
         (security "unlock-keychain" "-p" "test" keychain)
-        (parameterize ([current-credentials-backend (macos-credentials-backend #:keychain keychain)])
+        (parameterize ([current-credentials-backend (macos-credentials-backend keychain)])
           (round-trip)
           (credential-set! service "carol" "here")
           (check-true (system* "/usr/bin/security" "find-generic-password" "-s" service "-a" "carol" keychain) "it is in that keychain"))

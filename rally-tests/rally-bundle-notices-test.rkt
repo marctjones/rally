@@ -22,7 +22,17 @@
         (check-true (string-contains? told (format "~a ~a\n" name version)) (format "~a is not told of" name))
         (check-true (or (string-prefix? name shared) (pair? (member (format "~a-~a" name version) there))) (format "~a has no text" name)))
       (check-not-false (member "rust-standard-library" there))
-      (check-true (> (length (names (build-path folder shared))) 0)))))
+      (check-true (> (length (names (build-path folder shared))) 0))))
+  (test-case "Skia's texts are those of what is in the library of that system"
+    (define (skia-texts target)
+      (define folder (build-path dir target))
+      (write-library-notices! 'skia folder #:target target)
+      (names (build-path folder "skia")))
+    (define mac (skia-texts "aarch64-apple-darwin"))
+    (define linux (skia-texts "aarch64-unknown-linux-gnu"))
+    (define windows (skia-texts "x86_64-pc-windows-msvc"))
+    (check-equal? (remove* linux mac) '("LICENSE.spider-symbol"))
+    (check-equal? (remove* linux windows) '("LICENSE.expat"))))
 
 (test-case "a packaged program has the texts of what went into it"
   (display-lines-to-file (list "#lang racket/base" (format "~s" `(require (file ,(path->string (simplify-path main)))))) (build-path dir "tried.rkt"))
@@ -39,6 +49,14 @@
   (check-equal? (sort (names folder) string<?) (sort (list* "README.txt" "racket" "rally" carried) string<?))
   (check-equal? (sort (names (build-path folder "rally")) string<?) '("Inter-OFL.txt" "LICENSE" "THIRD-PARTY-NOTICES.md"))
   (check-true (> (length (names (build-path folder "racket"))) 0))
+  ;; what is in Racket's program and not in its own licence files, whose LICENSE.txt this looks at too: once Racket has them, ours can go
+  (when (eq? (system-type 'vm) 'chez-scheme)
+    (define of-racket (apply string-append (for/list ([f (in-list (directory-list (build-path folder "racket") #:build? #t))] #:when (file-exists? f)) (file->string f))))
+    (for ([(file said) (in-hash (hash "LICENSE.lz4" "Yann Collet" "LICENSE.nanopass" "Dipanwita Sarkar" "LICENSE.zlib" "Jean-loup Gailly"
+                                      "NOTICE" "Cisco Systems" "LICENSE.decint" "Case Van Horsen" "LICENSE.unicode" "UNICODE LICENSE V3"
+                                      "NOTICES-IN-FILES.txt" "Olin Shivers"))])
+      (check-true (string-contains? (file->string (build-path folder "racket" "chez-scheme" file)) said) file))
+    (check-false (string-contains? of-racket "Yann Collet") "Racket's own files have the notice of LZ4 now"))
   (for ([library (in-list carried)])
     (check-true (file-exists? (build-path folder library "README.txt")))
     (check-true (> (length (names (build-path folder library))) 2) library))

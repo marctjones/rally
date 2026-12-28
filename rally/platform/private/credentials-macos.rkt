@@ -95,7 +95,7 @@
 
 ;; keychain: the file of the one to use, or #f for the default one; for a test, which is to leave the person's alone (#114). It is
 ;; opened with the first credential, and stays so.
-(define (macos-credentials-backend #:keychain [keychain #f])
+(define (macos-credentials-backend [keychain #f])
   (define opened #f)
   (define (the-keychain)
     (unless opened

@@ -17,6 +17,7 @@ No public name went or changed; [docs/MIGRATION.md](docs/MIGRATION.md) says what
 - A line that ends in tens of thousands of spaces is laid out in time that grows with their number and no longer with its square: on one cloud machine 16,000 take 6 ms, where they took 256 (#510).
 - Registering a font no longer makes a new font manager each time (#488).
 - The licence texts of Skia are those of what each system's library holds, with a list of it (#574).
+- A packaged program also carries the notices that Racket 9.3's own licence files leave out of what is in its program: Chez Scheme's, LZ4's, Nanopass's, zlib's, DecInt's and Unicode's, and those that stand in single files. On macOS it has the licence of the small font in Skia too (#627).
 - A file to save gets the ending of the name that was offered, or of the filter, when the person types a name without one, on every system. If a file of that name is there already, the person is asked first (#620).
 - Printed pages can be laid out again for other paper that the person chose in the print dialog, on Windows and Linux: `print-pages!` takes `#:for-paper`. Without it they are made smaller, as before (#558).
 - A window's title bar is dark with a dark theme and light with a light one, also where the system's look is the other (#575).
