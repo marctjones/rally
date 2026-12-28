@@ -8,7 +8,7 @@
 ;; page's upper edge, with the desk above it.
 (require racket/list racket/math "../../base/text-lib.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/flow-heights.rkt"
          "../../mechanisms/placed-text.rkt" "../../mechanisms/page-layout.rkt" "../../mechanisms/text-view-state.rkt" "state.rkt" "document.rkt" "column.rkt")
-(provide heights-of pages-of desk-top desk-height state-at-desk state-at-page page-of sheets-in-view rows-on-sheets sheet-near line-on-desk revealed-on-sheet)
+(provide heights-of pages-of desk-top desk-height state-at-desk state-at-page page-of sheets-in-view rows-on-sheets rows-again-on-sheets sheet-near line-on-desk revealed-on-sheet)
 
 ;; How high all of the text of f is (flow-heights.rkt). They go from flow to flow with what an edit left alone, so they are known soon
 ;; after a text opens, and stay so.
@@ -64,7 +64,10 @@
 (define (below-top f r)
   (let loop ([q (flow-top-row f (flow-row-start r))]) (if (or (not q) (eq? q r)) 0 (+ (flow-row-height q) (loop (flow-row-after f q))))))
 (define (lead r) (if (flow-line? r) (flow-row-room-above r) 0))
-(define (starts-page? row rows) (and (eq? row (car rows)) (>= (+ (placed-row-y row) (lead (placed-row-row row))) -0.01)))
+;; The rows of page n that are the text's own there, and where they begin: below those of a table's head that stand there again
+(define (own-rows p f n) (filter-not repeated-row? (paged-rows p f n)))
+(define (own-top p f n) (for/fold ([y 0]) ([r (in-list (paged-rows p f n))] #:when (repeated-row? r)) (placed-row-bottom r)))
+(define (starts-page? row rows top) (and (eq? row (car rows)) (>= (+ (placed-row-y row) (lead (placed-row-row row))) (- top 0.01))))
 (define (row-base f row) (- (placed-row-y row) (below-top f (placed-row-row row))))
 
 ;; Where on the desk the view starts in state s. What state-at-desk was asked for is kept, for the few places that a position and an offset
@@ -79,9 +82,9 @@
      (define r (flow-top-row f (min top (rope-length (text-flow-text f)))))
      (define start (flow-row-start r))
      (define n (page-with p f start (max off (lead r))))
-     (define rows (paged-rows p f n))
+     (define rows (own-rows p f n))
      (define row (or (findf (lambda (q) (= (flow-row-start (placed-row-row q)) start)) rows) (car rows)))
-     (if (and (= off 0) (starts-page? row rows)) (page-start el n) (max 0 (+ (room-top el n) (row-base f row) off)))]))
+     (if (and (= off 0) (starts-page? row rows (own-top p f n))) (page-start el n) (max 0 (+ (room-top el n) (row-base f row) off)))]))
 (define (page-start el n) (- (sheet-top el n) (sheet-gap el)))
 
 ;; s with the view starting at Y, or as near that as there are sheets.
@@ -94,7 +97,7 @@
   (define (bottom row) (min (placed-row-bottom row) (+ (placed-row-y row) (flow-row-height (placed-row-row row)))))
   ;; below the last row of a page the next page's first row is the one that is kept in place
   (define n (if (and (>= (- Y (room-top el at)) (bottom (last (paged-rows p f at)))) (page-there? p f (add1 at))) (add1 at) at))
-  (define rows (paged-rows p f n))
+  (define rows (own-rows p f n))
   (define y (- Y (room-top el n)))
   (define row
     (if (< y 0)
@@ -102,7 +105,7 @@
         (or (for/last ([r (in-list rows)] #:when (<= (placed-row-y r) y)) r) (car rows))))
   (define off (- y (row-base f row)))
   (define kept
-    (cond [(not (starts-page? row rows)) off]
+    (cond [(not (starts-page? row rows (own-top p f n))) off]
           [(< (abs (- Y (page-start el n))) 1e-6) 0]
           [(= off 0) 1/8]
           [else off]))
@@ -134,7 +137,9 @@
   (for/list ([r (in-list (paged-rows (pages-of el f) f n))])
     (placed-row-moved r tx top y (+ y (sheet-height (paper el))))))
 (define (row-end r) (min (placed-row-bottom r) (+ (placed-row-y r) (flow-row-height (placed-row-row r)))))
-(define (rows-on-sheets el from to)
+(define (rows-on-sheets el from to) (filter-not repeated-row? (all-on-sheets el from to)))
+(define (rows-again-on-sheets el) (filter repeated-row? (all-on-sheets el 0 (full-height el))))
+(define (all-on-sheets el from to)
   (for*/list ([sheet (in-list (sheets-in-view el from to))] [r (in-list (rows-of-sheet el (car sheet) (cdr sheet)))]
               #:when (and (> (row-end r) from) (< (max (placed-row-y r) (placed-row-top r)) to)))
     r))
@@ -144,7 +149,7 @@
   (define Y (desk-top el))
   (define asked (sheet-at el (+ Y y)))
   (define n (if (page-there? p f asked) asked (sub1 (paged-count p))))
-  (define rows (rows-of-sheet el n (exact-round (- (sheet-top el n) Y))))
+  (define rows (filter-not repeated-row? (rows-of-sheet el n (exact-round (- (sheet-top el n) Y)))))
   (values (placement f rows) (max (max (placed-row-y (first rows)) (placed-row-top (first rows))) (min y (- (row-end (last rows)) 1/2)))))
 
 ;; -> the page of a place of the flow's, and where on the desk its line's letters start
@@ -156,10 +161,10 @@
   (define-values (page found)
     ;; where a table's row is cut, a line that was not whole is on the next one
     (for*/fold ([page n] [found #f]) ([m (in-list (list n (add1 n) (sub1 n)))] #:unless found #:when (and (>= m 0) (page-there? p f m)))
-      (define l (placement-line-of (placement f (paged-rows p f m)) place))
+      (define l (placement-line-of (placement f (own-rows p f m)) place))
       (if (and l (placed-line-in-sight? l)) (values m (placed-line-top l)) (values page #f))))
   (define (guess)
-    (define row (findf (lambda (q) (= (flow-row-start (placed-row-row q)) (flow-row-start r))) (paged-rows p f n)))
+    (define row (findf (lambda (q) (= (flow-row-start (placed-row-row q)) (flow-row-start r))) (own-rows p f n)))
     (if row (+ (row-base f row) down) 0))
   (values page (+ (room-top el page) (or found (guess)))))
 

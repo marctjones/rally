@@ -22,6 +22,9 @@
 ;;   (paged-page-of! p f pos off)    the page that shows what is off below the top of the row that starts at pos
 ;;   (paged-rows p f n)         what page n shows, from the top down, as placed rows (placed-text.rkt) from the left upper corner of the room
 ;;
+;; A page that starts inside a table, below the rows that head it, shows those rows again at its top (repeated-row, placed-text.rkt), and has so much
+;; less room. That goes by where it starts alone, and so does not stand in its mark.
+;;
 ;; A page is its mark and the next one's: it shows the rows from the one to the other. A mark below a paragraph's space leaves that space out, and one
 ;; inside a table's row cuts the row. The lines of two cells do not end at one height: so the page before may have gone on for a stretch below the mark (skip),
 ;; of which the one shows the lines that end in it and the other those that go on. Where a page ends goes by its mark and by the text from there on to a place that is kept with it (seen);
@@ -181,7 +184,19 @@
   (define start (paragraph-start t pos))
   (or (said f pos 'keep-with-next)
       (and (< start (rope-line-end t (rope-offset->line t pos))) (hash-ref (property-set-at (text-flow-properties f) start) 'heading #f) #t)))
-;; The first paragraph after from, and starting no later than to, that a person wants on a new page: where it starts, or #f.
+;; The rows that head a table and stand again on a page that starts with row r, and how high they are. None when they take half a page: hardly any
+;; of the table would get on.
+(define (rows-again f room r)
+  (define t (flow-row-table r))
+  (define n (if t (text-table-heading-rows t) 0))
+  (define rows
+    (if (and (> n 0) (>= (flow-row-index r) n) (< n (text-table-row-count t)))
+        (let loop ([q (flow-top-row f (text-table-from t))] [i 0]) (if (and q (< i n)) (cons q (loop (flow-row-after f q) (add1 i))) '()))
+        '()))
+  (define high (for/sum ([q (in-list rows)]) (flow-row-height q)))
+  (if (< high (/ room 2)) (values rows high) (values '() 0)))
+;; The first paragraph after from, and starting no later than to, that a person wants on a new page: where it starts, or #f. One in a table starts a page
+;; with its row, when it is the first in it.
 (define (set-break f from to)
   (define t (text-flow-text f))
   (define end (or (paragraph-break t to) (rope-length t)))
@@ -193,17 +208,18 @@
                 [start (in-value (rope-line->offset t line))]
                 [at (in-value (paragraph-break t start))]
                 #:when (and at (<= (first r) at) (< at (second r)) (< from start) (<= start to)
-                            (not (memq (hash-ref (property-set-at (text-flow-properties f) at) 'ends #f) '(cell-paragraph cell row table))))
-                ;; a fold may have hidden the line break before it: then it starts no row, and no page
+                            (not (memq (hash-ref (property-set-at (text-flow-properties f) at) 'ends #f) '(row table))))
+                ;; a fold may have hidden the line break before it, and another cell than a row's first starts none: then it starts no page
                 #:when (= start (flow-row-start (flow-row-at f start))))
       start))
   (and (pair? starts) (apply min starts)))
 
 ;; The page that starts at a mark.
-(define (page-from h f room from)
+(define (page-from h f whole-room from)
   (define-values (pos off skip) (apply values from))
   (define t (text-flow-text f))
   (define first-row (flow-top-row f pos))
+  (define room (let-values ([(_rows high) (rows-again f whole-room first-row)]) (- whole-room high)))
   (define-values (block y) (flow-row-in-block f first-row))
   (define (line-top p) (+ (flow-place-y p) (flow-row-space-before (flow-place-line p))))
   (define (line-bottom p) (+ (line-top p) (flow-row-line-height (flow-place-line p)) (flow-row-box-below (flow-place-line p))))
@@ -266,21 +282,35 @@
              (lambda ()
                (define pg (page-ref p n))
                (define-values (pos off skip) (apply values (page-mark pg)))
+               (define first-row (flow-top-row f pos))
+               (define-values (again high) (rows-again f (paged-room p) first-row))
                (define-values (next-pos next-off next-skip) (if (page-next pg) (apply values (page-next pg)) (values +inf.0 0 0)))
                ;; below: how far r is below the first row that starts where it does. end: how far down the page ends, once the next one's mark was passed
-               (let loop ([r (flow-top-row f pos)] [y (- off)] [below 0] [end #f])
-                 (define (marked? at) (and r (= (flow-row-start r) next-pos) (<= next-off at)))
-                 (cond
-                   [(or (not r) (if end (>= y end) (or (> (flow-row-start r) next-pos) (and (eqv? next-skip 0) (marked? (+ below (if (flow-line? r) (flow-row-room-above r) 0)))))))
-                    '()]
-                   [else
-                    (define h (flow-row-height r))
-                    (define after (flow-row-after f r))
-                    (define ends (or end (and (marked? (+ below h)) (+ y (- next-off below) (or next-skip 0)))))
-                    (define rest (lambda () (loop after (+ y h) (if (and after (= (flow-row-start after) (flow-row-start r))) (+ below h) 0) ends)))
-                    (define bottom (if (and ends (< ends (+ y h))) ends +inf.0))
-                    (cond
-                      [(<= (+ y h) 0) (rest)]
-                      [(flow-line? r) (cons (placed-row r 0 y (if (< y 0) 0 -inf.0) bottom) (rest))]
-                      ;; a merged cell's lines on the page before are among those of the rows here too, so each row is cut at the page's top
-                      [else (cons (cut-row r 0 y 0 bottom (if (and skip (or (> skip 0) (< y 0))) (- skip y) -inf.0) (if (and ends next-skip) (- ends y) +inf.0)) (rest))])])))))
+               (define (rows)
+                 (let loop ([r first-row] [y (- off)] [below 0] [end #f])
+                   (define (marked? at) (and r (= (flow-row-start r) next-pos) (<= next-off at)))
+                   (cond
+                     [(or (not r) (if end (>= y end) (or (> (flow-row-start r) next-pos) (and (eqv? next-skip 0) (marked? (+ below (if (flow-line? r) (flow-row-room-above r) 0)))))))
+                      '()]
+                     [else
+                      (define h (flow-row-height r))
+                      (define after (flow-row-after f r))
+                      (define ends (or end (and (marked? (+ below h)) (+ y (- next-off below) (or next-skip 0)))))
+                      (define rest (lambda () (loop after (+ y h) (if (and after (= (flow-row-start after) (flow-row-start r))) (+ below h) 0) ends)))
+                      (define bottom (if (and ends (< ends (+ y h))) ends +inf.0))
+                      (cond
+                        [(<= (+ y h) 0) (rest)]
+                        [(flow-line? r) (cons (placed-row r 0 y (if (< y 0) 0 -inf.0) bottom) (rest))]
+                        ;; a merged cell's lines on the page before are among those of the rows here too, so each row is cut at the page's top
+                        [else
+                         (define below (rest))
+                         (cons (cut-row r 0 y 0 bottom (if (and skip (or (> skip 0) (< y 0))) (- skip y) -inf.0) (if (and ends next-skip) (- ends y) +inf.0)
+                                        (and (<= y 0) (or (< y 0) (> (flow-row-index r) 0)))
+                                        (and (null? below) (or (< bottom +inf.0) (< (add1 (flow-row-index r)) (text-table-row-count (flow-row-table r))))))
+                               below)])])))
+               (if (null? again)
+                   (rows)
+                   (append (for/fold ([out '()] [y 0] #:result (reverse out)) ([r (in-list again)])
+                             (define end (+ y (flow-row-height r)))
+                             (values (cons (repeated-row r 0 y y end) out) end))
+                           (for/list ([r (in-list (rows))]) (placed-row-moved r 0 high high +inf.0)))))))

@@ -46,7 +46,7 @@
              (values d #f))]
     [(6) (define to (min n (+ at (random 80)))) (values (if (< at to) (put-property d at to (list-ref '(bold heading link italic) (random 4)) (list-ref '(1 #f 2) (random 3))) d) #f)]
     [(7) (if table (by insert-table-row d at (list-ref '(above below) (random 2)))
-             (by insert-table d at (table-text (for/list ([_ (add1 (random 3))]) (for/list ([_ 2]) (some-words))) #:column-widths (and (zero? (random 2)) '(60 #f)))))]
+             (by insert-table d at (table-text (for/list ([_ (add1 (random 3))]) (for/list ([_ 2]) (some-words))) #:column-widths (and (zero? (random 2)) '(60 #f)) #:heading-rows (random 2))))]
     [(8) (if table (by delete-table-row d at) (plain-edit at at "\n"))]
     [(9) (if table (by (if (zero? (random 2)) insert-table-column delete-table-column) d at 'after) (plain-edit at at "x"))]
     [(10) (if table

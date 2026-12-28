@@ -3,8 +3,9 @@
 ;; them and over them.
 ;;   (draw-flow-row! g f row x y #:under)          a line's letters, with what its marks draw under and over them
 ;;   (draw-flow-box! g f row x y)                  what of its paragraph's box is behind a line
-;;   (draw-flow-cells! g f row x y #:line #:guide #:over)  a table's row: its cells' fills and the lines around them. line: the color of those that say
-;;       none; guide: of a faint line where the table has none, for who edits it, or #f
+;;   (draw-flow-cells! g f row x y #:line #:guide #:closed #:over)  a table's row: its cells' fills and the lines around them. line: the color of those that say
+;;       none; guide: of a faint line where the table has none, for who edits it, or #f. closed: how far below the row's top a page that it goes over starts and ends, each
+;;       #f where it does not: a line closes the table there
 ;;   (draw-flow-text! g f s style x baseline #:right?)   a short text of the view's own
 (require "../base/contract.rkt" racket/match racket/math racket/string "../base/geom.rkt" "../base/rich-text.rkt"
          (only-in "../base/text-lib.rkt" text-table-row-count text-table-line text-table-lines-said? text-table-row-lines-said?) "../drawing/color.rkt" "../drawing/gfx.rkt"
@@ -12,14 +13,14 @@
          "../mechanisms/text-flow/tables.rkt" "../mechanisms/text-flow/rows.rkt" "../mechanisms/text-flow/cells.rkt")
 (provide
  (contract-out
-  [draw-flow-cells! (->* (gfx? text-flow? flow-row? real? real? #:line (or/c #f color/c)) (#:guide (or/c #f color/c) #:over (-> text-table-cell? rect? any)) void?)]
+  [draw-flow-cells! (->* (gfx? text-flow? flow-row? real? real? #:line (or/c #f color/c)) (#:guide (or/c #f color/c) #:closed (cons/c (or/c #f real?) (or/c #f real?)) #:over (-> text-table-cell? rect? any)) void?)]
   [draw-flow-box! (-> gfx? text-flow? flow-line? real? real? void?)]
   [draw-flow-row! (->* (gfx? text-flow? flow-line? real? real?) (#:under (-> any)) void?)]
   [draw-flow-text! (-> gfx? text-flow? string? (or/c #f symbol? text-style?) real? real? #:right? boolean? void?)]))
 
 ;; A table's row at x, y: each cell's fill, then what over draws in the cell's part of the row, then the lines around them.
 ;; Its text is drawn a line at a time, by draw-flow-row!.
-(define (draw-flow-cells! g f r x y #:line line #:guide [guide #f] #:over [over void])
+(define (draw-flow-cells! g f r x y #:line line #:guide [guide #f] #:closed [closed '(#f . #f)] #:over [over void])
   (when (table-row? r)
     (define cells (flow-row-cells r))
     (define h (flow-row-height r)) (define i (flow-row-index r))
@@ -31,17 +32,20 @@
       (over (flow-cell-cell c) b))
     (define t (flow-row-table r))
     (cond
-      [(or (text-table-lines-said? t) (text-table-row-lines-said? t i)) (draw-lines! g f r x y line guide)]
+      [(or (text-table-lines-said? t) (text-table-row-lines-said? t i)) (draw-lines! g f r x y line guide closed)]
       [line
        (for ([c (in-list cells)])
          (define b (rect-translate (flow-cell-bounds c) x y))
          (fill-rect! g line (rect-x b) (rect-y b) 1 (rect-h b))
          (when (= (text-table-cell-row (flow-cell-cell c)) i) (fill-rect! g line (rect-x b) (rect-y b) (rect-w b) 1))
          (when last? (fill-rect! g line (rect-x b) (+ y (- h 1)) (rect-w b) 1)))
-       (fill-rect! g line (+ x (- (flow-row-right r) 1)) y 1 h)])))
+       (fill-rect! g line (+ x (- (flow-row-right r) 1)) y 1 h)
+       (define left (for/fold ([left (flow-row-right r)]) ([c (in-list cells)]) (min left (rect-x (flow-cell-bounds c)))))
+       (define (close! at) (when at (fill-rect! g line (+ x left) (+ y at) (- (flow-row-right r) left) 1)))
+       (close! (car closed)) (close! (and (cdr closed) (- (cdr closed) 1)))])))
 ;; The lines of a table that says which: each place of the grid has its own. One is drawn into its cell from the cell's edge on, as wide as it
-;; is, so what is wider than the room that the table keeps for lines takes of the margins; at the table's right and bottom from there inwards.
-(define (draw-lines! g f r x y line guide)
+;; is, the wide ones last, so what is wider than the room that the table keeps for lines takes of the margins; at the table's right and bottom from there inwards.
+(define (draw-lines! g f r x y line guide closed)
   (define l (table-row-layout r))
   (define-values (t i h) (values (table-layout-table l) (flow-row-index r) (flow-row-height r)))
   (define n (text-table-column-count t))
@@ -49,19 +53,28 @@
   (define (place k) (+ x (if mirror (- mirror (vector-ref edges k)) (vector-ref edges k))))
   (define right (+ x (flow-row-right r)))
   (define last-place (if mirror 0 n))      ; the place at the right end
+  (define lines '())     ; what is to be drawn, each (list width color x y w h)
   (define (draw! at rectangle)    ; rectangle: of a width -> x y w h
     (define-values (width color)
       (cond [(pair? at) (values (max 1 (round (* (text-flow-zoom f) (car at)))) (if (cdr at) (fill-color f (cdr at)) line))] [(eq? at 'none) (values 1 guide)] [else (values 1 #f)]))
-    (when color (call-with-values (lambda () (rectangle width)) (lambda (x y w h) (fill-rect! g color x y w h)))))
+    (when color (set! lines (cons (list* width color (call-with-values (lambda () (rectangle width)) list)) lines))))
   (for ([c (in-range n)])
     (define-values (from to) (let ([a (place c)] [b (place (add1 c))]) (values (min a b) (max a b))))
     (define end (if (= last-place (if mirror c (add1 c))) right to))
     (draw! (text-table-line t i c 'top) (lambda (w) (values from y (- end from) w)))
+    ;; the line of the whole cell, where a page ends in one that goes over several rows
+    (define (closing side)
+      (or (text-table-line t i c side)
+          (let* ([cell (text-table-cell-ref t i c)] [top (text-table-cell-row cell)])
+            (text-table-line t (if (eq? side 'top) top (+ top (text-table-cell-row-span cell) -1)) c side))))
+    (when (car closed) (draw! (closing 'top) (lambda (w) (values from (+ y (car closed)) (- end from) w))))
+    (when (cdr closed) (draw! (closing 'bottom) (lambda (w) (values from (+ y (- (cdr closed) w)) (- end from) w))))
     (when (= (add1 i) (text-table-row-count t))
       (draw! (text-table-line t i c 'bottom) (lambda (w) (values from (+ y (- h w)) (- end from) w)))))
   (for ([k (in-range (add1 n))])
     (define at (if (= k 0) (text-table-line t i 0 'start) (text-table-line t i (sub1 k) 'end)))
-    (draw! at (lambda (w) (values (if (= k last-place) (- right w) (place k)) y w h)))))
+    (draw! at (lambda (w) (values (if (= k last-place) (- right w) (place k)) y w h))))
+  (for ([l (in-list (sort (reverse lines) < #:key car))]) (apply fill-rect! g (cdr l))))
 (define (draw-flow-box! g f r x y)
   (define b (piece-box (flow-row-piece r)))
   (when b

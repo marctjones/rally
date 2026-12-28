@@ -37,6 +37,7 @@
     (for ([sheet (in-list (sheets-in-view el))]) (draw-part! g el 'page left (cdr sheet) (sheet-width on) (sheet-height on))))
   (call-with-clip g (max 0 left) 0 (max 0 (- (min w (+ left (sheet-width on))) (max 0 left))) h
     (lambda ()
+      (paint-placement! el g (placement (placement-flow p) (rows-again-on-sheets el)) #f tx tw tx tw)
       (paint-placement! el g p s tx tw tx tw)
       (for ([e (in-list (edges-in-view el))]) (paint-placement! el g (edge-placement e) #f tx tw tx tw)))))
 
@@ -110,6 +111,10 @@
       (lambda ()
         (draw-flow-cells! g f (placed-row-row at) (placed-row-x at) (placed-row-y at) #:line (look-ref (element-look el 'table-line) 'border #f)
           #:guide (table-guide el)
+          #:closed (if (cut-row? at)
+                       (cons (and (cut-row-after? at) (max 0 (- (placed-row-top at) (placed-row-y at))))
+                             (and (cut-row-before? at) (- (min (placed-row-bottom at) (+ (placed-row-y at) (flow-row-height (placed-row-row at)))) (placed-row-y at))))
+                       '(#f . #f))
           #:over (lambda (cell b)
                    (when (and whole-cells (hash-ref whole-cells (text-table-cell-from cell) #f))
                      (draw-look! g (rect-x b) (rect-y b) (rect-w b) (rect-h b) sel-look (fill-ground #f)))))

@@ -6,9 +6,12 @@
 ;;
 ;;   (placement flow rows)              rows: placed rows, from the top down
 ;;   (placed-row row x y top bottom)    a flow's row with its top left corner at x, y. It shows between top and bottom, no more
-;;   (cut-row row x y top bottom over under)   a table's row that a page ends in, of which only the lines are there whose bottom is below over and not
+;;   (cut-row row x y top bottom over under after? before?)   a table's row on a page. When the page starts or ends in it, only the lines are there whose bottom is below over and not
 ;;                                      below under, both from the row's top. The lines of two cells do not end at one height, so where a row is cut the
-;;                                      clip alone would leave parts of some
+;;                                      clip alone would leave parts of some. after?, before?: the page starts with it, or ends with it, and the table has more
+;;                                      on the other side, so a line closes it there
+;;   (repeated-row row x y top bottom)   a row of a table's head once more, on a page that the table goes on to. The text has it on a page before, so
+;;                                      it is painted, and no caret, selection or press goes into it
 ;;   (placed-row-moved r x y from to)   the same row x further right and y further down, showing no more than from..to there
 ;;   (placed-row-lines f row)           the lines of a placed row
 ;;   (placed-line place row)            a line of one: a place (text-flow.rkt), and the placed row that it is in
@@ -35,7 +38,8 @@
  (contract-out
   [struct placement ([flow text-flow?] [rows (listof placed-row?)])]
   [struct placed-row ([row flow-row?] [x real?] [y real?] [top real?] [bottom real?])]
-  [struct (cut-row placed-row) ([row flow-row?] [x real?] [y real?] [top real?] [bottom real?] [over real?] [under real?])]
+  [struct (cut-row placed-row) ([row flow-row?] [x real?] [y real?] [top real?] [bottom real?] [over real?] [under real?] [after? boolean?] [before? boolean?])]
+  [struct (repeated-row placed-row) ([row flow-row?] [x real?] [y real?] [top real?] [bottom real?])]
   [placed-row-moved (-> placed-row? real? real? real? real? placed-row?)]
   [placed-row-lines (-> text-flow? placed-row? (listof placed-line?))]
   [struct placed-line ([place flow-place?] [row placed-row?])]
@@ -58,15 +62,16 @@
 
 (struct placement (flow rows))
 (struct placed-row (row x y top bottom))
-(struct cut-row placed-row (over under))
+(struct cut-row placed-row (over under after? before?))
+(struct repeated-row placed-row ())
 (struct placed-line (place row))
 
 (define (placed-row-moved r x y from to)
   (define-values (left top) (values (+ (placed-row-x r) x) (+ (placed-row-y r) y)))
   (define-values (high low) (values (max from (+ (placed-row-top r) y)) (min to (+ (placed-row-bottom r) y))))
-  (if (cut-row? r)
-      (cut-row (placed-row-row r) left top high low (cut-row-over r) (cut-row-under r))
-      (placed-row (placed-row-row r) left top high low)))
+  (cond [(cut-row? r) (cut-row (placed-row-row r) left top high low (cut-row-over r) (cut-row-under r) (cut-row-after? r) (cut-row-before? r))]
+        [(repeated-row? r) (repeated-row (placed-row-row r) left top high low)]
+        [else (placed-row (placed-row-row r) left top high low)]))
 
 (define (row-height r) (flow-row-height (placed-row-row r)))
 (define (row-bottom r) (+ (placed-row-y r) (row-height r)))

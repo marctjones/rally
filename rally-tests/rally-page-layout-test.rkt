@@ -101,6 +101,48 @@
     (check-equal? (map car shown) (remove-duplicates (map car shown)) (format "~a high" high))
     (for ([l shown]) (check-true (<= 0 (cadr l) (caddr l) high) (format "~a high: ~a" high l)))))
 
+;; what a page shows of a table's head once more, each row as its cells' texts and where it is
+(define (again-on p f n)
+  (for/list ([r (paged-rows p f n)] #:when (repeated-row? r))
+    (cons (placed-row-y r) (for/list ([place (flow-row-places f (placed-row-row r))]) (rope-ref-string (text-flow-text f) (flow-row-start (flow-place-line place)) (flow-row-end (flow-place-line place)))))))
+(define (own-texts p f)
+  (for/list ([n (paged-count p)])
+    (for/list ([l (placement-lines (placement f (filter-not repeated-row? (paged-rows p f n))))] #:when (placed-line-in-sight? l))
+      (rope-ref-string (text-flow-text f) (flow-row-start (placed-line-line l)) (flow-row-end (placed-line-line l))))))
+(define (headed n . cells) (for/fold ([d (table-doc "a\n" cells)]) ([i n]) (define at (text-table-row-break (list-ref (text-table-rows (text-table-at d 2)) i))) (put-property d at (add1 at) 'heading-row #t)))
+(test-case "the rows that head a table stand again on each page that it goes on to, and take their room there (#521)"
+  (define f (flow-of (apply headed 1 (cons '("head" "h") (for/list ([i 7]) (list (format "~a" i) "x")))) '()))
+  (define p (afresh f (* 5 row-high)))
+  (check-equal? (own-texts p f) '(("a" "head" "h" "0" "x" "1" "x") ("2" "x" "3" "x") ("4" "x" "5" "x") ("6" "x" "")))
+  (check-equal? (for/list ([n 4]) (again-on p f n)) '(() ((0 "head" "h")) ((0 "head" "h")) ((0 "head" "h"))))
+  (define high (flow-row-height (second (rows f))))
+  (define second-page (paged-rows p f 1))
+  (check-= (placed-row-y (second second-page)) high 0.01) (check-true (<= (+ high (placed-row-y (last second-page))) (* 5 row-high)))
+  ;; two rows, and more than half a page of them
+  (define two (flow-of (apply headed 2 (cons '("one" "h") (cons '("two" "h") (for/list ([i 9]) (list (format "~a" i) "x"))))) '()))
+  (check-equal? (map cdr (again-on (afresh two (* 7 row-high)) two 1)) '(("one" "h") ("two" "h")))
+  (check-equal? (again-on (afresh two (* 4 row-high)) two 1) '() "they would leave no room for the others"))
+(test-case "a row that is cut goes on below the head, each of its lines on one page"
+  (define f (flow-of (headed 1 '("head" "h") (list "1" words-in-a-cell) '("2" "z")) '()))
+  (for ([room (in-range (* 5 row-high) (* 9 row-high) 9)])
+    (define p (afresh f room))
+    (check-true (> (paged-count p) 1))
+    (check-equal? (append* (own-texts p f)) (append* (own-texts (afresh f 100000) f)) (format "~a high" room))
+    (for* ([n (in-range 1 (paged-count p))] [r (in-value (again-on p f n))] #:unless (null? r))
+      (define head (flow-row-height (second (rows f))))
+      (for ([l (placement-lines (placement f (filter-not repeated-row? (paged-rows p f n))))])
+        (check-true (<= (- head 0.01) (placed-line-top l) (+ (placed-line-top l) (placed-line-height l)) (+ room 0.01)))))))
+(test-case "a table, or a row in it, starts a page where a person said so, in its first cell alone (#521)"
+  (define d (table-doc "a\n" '(("1" "x") ("2" "y") ("3" "z"))))
+  (define (broken-at . places)
+    (define said (for/fold ([d d]) ([place places])
+                   (define end (text-table-cell-to (text-table-cell-ref (text-table-at d 2) (car place) (cadr place))))
+                   (put-property d end (add1 end) 'page-break-before #t)))
+    (define f (flow-of said '())) (texts (afresh f (* 9 row-high)) f))
+  (check-equal? (broken-at '(0 0)) '(("a") ("1" "x" "2" "y" "3" "z" "")))
+  (check-equal? (broken-at '(1 0) '(2 0)) '(("a" "1" "x") ("2" "y") ("3" "z" "")))
+  (check-equal? (broken-at '(1 1)) '(("a" "1" "x" "2" "y" "3" "z" ""))))
+
 ;; ---- pages in general ---------------------------------------------------------------------------------
 
 ;; Every line is on one page, in order, and inside the room but for one higher than that.
@@ -116,9 +158,13 @@
 (define (random-page-edit d)
   (define t (rich-text-rope d)) (define n (rope-length t))
   (define end (rope-line-end t (rope-offset->line t (random (add1 n)))))
-  (if (and (< end n) (= 0 (random 3)))
-      (values (put-property d end (add1 end) (list-ref '(page-break-before keep-with-next keep-together) (random 3)) (list-ref '(#t #t #f) (random 3))) #f)
-      (random-edit d)))
+  (define table (text-table-at d end))
+  (define row (and table (= 0 (random 3)) (text-table-row-break (first (text-table-rows table)))))
+  (cond
+    [row (values (put-property d row (add1 row) 'heading-row (= 0 (random 2))) #f)]
+    [(and (< end n) (= 0 (random 3)))
+      (values (put-property d end (add1 end) (list-ref '(page-break-before keep-with-next keep-together) (random 3)) (list-ref '(#t #t #f) (random 3))) #f)]
+    [else (random-edit d)]))
 
 (test-case "after any edits the pages are those of the text laid out afresh, whatever of them was known"
   (random-seed 436)

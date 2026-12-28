@@ -49,7 +49,10 @@ count is an estimate, or what it was before the last edit.}
 @bold{Where a page ends.} A page holds as many rows as fit. It ends earlier for a paragraph that has @racket['page-break-before], so that a first or a last line
 of a paragraph is not alone on a page, for one with @racket['keep-together], and for one that stays with the next: with
 @racket['keep-with-next], or as a heading. These are paragraph attributes, set with @racket[set-paragraph-attributes]; a view without pages keeps
-them. A row of a table goes to the next page whole, and only one higher than a page is divided. Lines and pages do not break exactly where another word
+them. A row of a table goes to the next page whole, and only one higher than a page is divided. When the first paragraph of a row's first cell has
+@racket['page-break-before] the row starts a page, so a whole table does by its first row. The rows that head a table, with @racket['heading-row] on their
+breaks (see @racket[table-text]), stand again at the top of each page that the table goes on to, unless they take half a page or more. Those are painted
+only: the caret, a selection and a screen reader are in the first ones, and an element in them is shown there alone. Lines and pages do not break exactly where another word
 processor breaks them.
 
 Command-Return, or Control-Enter, starts a new page at the caret, in a document that has a @racket[rich-text-extension]. At the start of a paragraph
