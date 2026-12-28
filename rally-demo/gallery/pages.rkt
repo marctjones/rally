@@ -1,7 +1,8 @@
 #lang racket/base
-;; The gallery's page of a document in pages (rally #436): a report of a few pages, to type in, with a table that goes over a page's end.
+;; The gallery's page of a document in pages (rally #436): a report of a few pages, to type in, with a table that goes over a page's end, under its
+;; heading row again and with lines of its own (#521, #532), a header in parts with a picture, and sheets drawn larger or smaller.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../rally/main.rkt" "../../rally/editor.rkt" "../../rally/element.rkt"
+         "page.rkt" "../../rally/main.rkt" "../../rally/draw.rkt" "../../rally/editor.rkt" "../../rally/element.rkt"
          (only-in "../../rally/test.rkt" headless-frame! headless-key! headless-root root-overlays shortcut-mod))
 (provide (contract-out [paper-pages (listof page?)]))
 
@@ -25,26 +26,42 @@
     (if tr (apply-transaction d tr) d))
   (define d1 (written d0 (rich-text-change (changes-empty (string-length text)) (for/list ([h headings]) (property-step (car h) (cdr h) 'heading 2)))))
   (define d2 (written d1 (set-paragraph-attributes (state-rich-text d1) 0 (string-length text) (hash 'space-after 8))))
-  (define-values (change _selection) (insert-table (state-rich-text d2) (car (second headings)) (table-text rows #:column-widths '(70 60 #f))))
+  (define-values (change _selection) (insert-table (state-rich-text d2) (car (second headings)) (table-text rows #:column-widths '(70 72 #f) #:heading-rows 1 #:lines '((3/2 "#2f6f6a") (1 "#8fb5b1")) #:margins '(4 8 4 8))))
   (written d2 change))
 
+;; The library's name with its sign before it, for the header: one state for all pages, so that it is laid out once.
+(define sign (render-picture 12 12 (lambda (g) (for ([x '(0 4 8)] [y '(3 0 2)]) (fill-rect! g "#2f6f6a" x y 3 (- 12 y))))))
+(define name-with-sign
+  (make-editor-state "\uFFFC The library"
+                     #:extensions (list (decoration-provider 'name (lambda (_state) (decoration-set (list (replace-range 0 1 (inline-image sign #:description "")) (style-range 2 13 (text-style #:weight 'bold)))))))))
+
 (define papers '(a5 a4 letter))
+(define zooms '(1/2 1 3/2 2))
 (define (setup-of paper)
   (page-setup #:paper paper #:margins (if (eq? paper 'a5) 54 72)
-              #:header (lambda (page count) (and (> page 1) "Report of the library"))
+              #:header (lambda (page _count) (and (> page 1) (page-line #:left name-with-sign #:right "Report of the year")))
               #:footer (lambda (page count) (format "~a of ~a" page count))))
 
 (define (pages-view)
   (define document (signal (new-report) #:equal? eq?))
   (define in-pages? (signal #t))
   (define paper (signal 0))
+  (define zoom (signal 1))
   (define count (signal #f))
   (define setup? (signal #f))
   (define margin (signal 54))
   (define view
     (text-view document #:key 'view #:name "Report" #:grow 1 #:styled? #t #:on-change (lambda (d _tr) (signal-set! document d))
                #:pages (signal-map (lambda (on? p) (and on? (setup-of (list-ref papers p)))) in-pages? paper)
+               #:paragraph-space 'larger #:zoom (signal-map (lambda (i) (list-ref zooms i)) zoom)
                #:on-pages (lambda (n) (signal-set! count n))))
+  ;; the text behind the caret goes on at the top of the next page, in the same paragraph
+  (define (break-here!)
+    (define-values (from to) (text-view-selection view))
+    (define d (text-view-document view))
+    (define tr (rich-text-transaction d (rich-text-change (changes (editor-state-length d) (list (list from to "\f"))) (list (property-step from (add1 from) 'page-break #t)))
+                                      (selection-cursor (add1 from))))
+    (when tr (text-view-dispatch! view tr)))
   ;; from the page that the first row in view is on
   (define (go! way)
     (define page (text-view-page-at view (text-view-state-top (text-view-state-of view))))
@@ -53,7 +70,9 @@
           (wrap-row #:gap 8 #:align 'center
                (checkbox "Pages" #:key 'pages #:checked? in-pages? #:on-change (lambda (on?) (signal-set! in-pages? on?)))
                (choice '("A5" "A4" "Letter") #:key 'paper #:name "Paper" #:selection paper #:on-change (lambda (p) (signal-set! paper p)))
+               (choice '("50%" "100%" "150%" "200%") #:key 'zoom #:name "Zoom" #:selection zoom #:on-change (lambda (z) (signal-set! zoom z)))
                (button "Page break" #:key 'break #:enabled? in-pages? #:action (lambda () (text-view-run! view 'page-break)))
+               (button "Break here" #:key 'break-here #:enabled? in-pages? #:action break-here!)
                (button "Previous page" #:key 'previous #:enabled? in-pages? #:action (lambda () (go! -1)))
                (button "Next page" #:key 'next #:enabled? in-pages? #:action (lambda () (go! 1)))
                (button "Page Setup" #:key 'setup #:action (lambda () (signal-set! setup? #t)))
@@ -74,7 +93,7 @@
   at)
 (define pages-page
   (page 'pages "Pages" #:icon 'document
-        #:about "A report on sheets of paper, edited there. Command-Return or Control-Enter starts a new page at the caret, and at the start of a page takes that out again. Page Setup chooses the paper and the margins. A page break in a tree starts a new page when that tree is paginated."
+        #:about "A report on sheets of paper, edited there. Command-Return or Control-Enter starts a new page at the caret, and at the start of a page takes that out again. Break here goes on with the same paragraph on the next page. The table's heading stands again on each page it goes on to. Zoom draws the sheets larger or smaller, with the same lines on them. Page Setup chooses the paper and the margins. A page break in a tree starts a new page when that tree is paginated."
         #:view pages-view
         #:checks
         (list
@@ -93,6 +112,25 @@
                   (define page (text-view-page-at v at))
                   (type! hl "All of ")
                   (expect "the page" (text-view-page-at v (+ at 3)) page)))
+         (check "a page breaks inside a paragraph, which stays one, and Undo takes that back"
+                (lambda (hl el)
+                  (define v (part el 'view))
+                  (define at (+ 40 (go-to! hl el "The books")))
+                  (text-view-select! v at at) (headless-frame! hl)
+                  (define page (text-view-page-at v at))
+                  (click! hl (part el 'break-here)) (headless-frame! hl)
+                  (expect "goes on there" (text-view-page-at v (+ at 2)) (add1 page))
+                  (expect "the text" (string-length (editor-state-string (text-view-document v))) (add1 (string-length (editor-state-string (new-report)))))
+                  (focus-on! hl v)
+                  (headless-key! hl #\z #:mods (list (shortcut-mod)))
+                  (expect "back" (text-view-page-at v (+ at 2)) page)))
+         (check "zoom moves no line to another page"
+                (lambda (hl el)
+                  (define v (part el 'view))
+                  (define at (go-to! hl el "The visitors"))
+                  (define (seen) (list (text-view-page-at v at) (text-view-page-count v)))
+                  (define before (seen))
+                  (for ([z '(1/2 2)]) (set-property! v 'zoom z) (headless-frame! hl) (expect "the pages" (seen) before))))
          (check "other paper, and none"
                 (lambda (hl el)
                   (define v (part el 'view))

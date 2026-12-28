@@ -2,10 +2,12 @@
 ;; A long text drawn (layer 3; rally #600): the rows of a flow (mechanisms/text-flow.rkt) at a place. A text view says which, and what is under
 ;; them and over them.
 ;;   (draw-flow-row! g f row x y #:under)          a line's letters, with what its marks draw under and over them
-;;   (draw-flow-box! g f row x y)                  what of its paragraph's box is behind a line
-;;   (draw-flow-cells! g f row x y #:line #:guide #:closed #:over)  a table's row: its cells' fills and the lines around them. line: the color of those that say
+;;   (draw-flow-box! g f row x y #:zoom)           what of its paragraph's box is behind a line
+;;   (draw-flow-cells! g f row x y #:line #:guide #:closed #:over #:zoom)  a table's row: its cells' fills and the lines around them. line: the color of those that say
 ;;       none; guide: of a faint line where the table has none, for who edits it, or #f. closed: how far below the row's top a page that it goes over starts and ends, each
 ;;       #f where it does not: a line closes the table there
+;;   zoom: how much larger than it says the surface is drawn, 1 when not said. A line is then a whole number of units wide, one at least, as it is seen;
+;;       otherwise the same line would be wide in one place and thin in another, or lost
 ;;   (draw-flow-text! g f s style x baseline #:right?)   a short text of the view's own
 (require "../base/contract.rkt" racket/match racket/math racket/string "../base/geom.rkt" "../base/rich-text.rkt"
          (only-in "../base/text-lib.rkt" text-table-row-count text-table-line text-table-lines-said? text-table-row-lines-said?) "../drawing/color.rkt" "../drawing/gfx.rkt"
@@ -13,14 +15,15 @@
          "../mechanisms/text-flow/tables.rkt" "../mechanisms/text-flow/rows.rkt" "../mechanisms/text-flow/cells.rkt")
 (provide
  (contract-out
-  [draw-flow-cells! (->* (gfx? text-flow? flow-row? real? real? #:line (or/c #f color/c)) (#:guide (or/c #f color/c) #:closed (cons/c (or/c #f real?) (or/c #f real?)) #:over (-> text-table-cell? rect? any)) void?)]
-  [draw-flow-box! (-> gfx? text-flow? flow-line? real? real? void?)]
+  [draw-flow-cells! (->* (gfx? text-flow? flow-row? real? real? #:line (or/c #f color/c)) (#:guide (or/c #f color/c) #:closed (cons/c (or/c #f real?) (or/c #f real?)) #:over (-> text-table-cell? rect? any) #:zoom (and/c rational? positive?)) void?)]
+  [draw-flow-box! (->* (gfx? text-flow? flow-line? real? real?) (#:zoom (and/c rational? positive?)) void?)]
   [draw-flow-row! (->* (gfx? text-flow? flow-line? real? real?) (#:under (-> any)) void?)]
   [draw-flow-text! (-> gfx? text-flow? string? (or/c #f symbol? text-style?) real? real? #:right? boolean? void?)]))
 
 ;; A table's row at x, y: each cell's fill, then what over draws in the cell's part of the row, then the lines around them.
 ;; Its text is drawn a line at a time, by draw-flow-row!.
-(define (draw-flow-cells! g f r x y #:line line #:guide [guide #f] #:closed [closed '(#f . #f)] #:over [over void])
+(define (draw-flow-cells! g f r x y #:line line #:guide [guide #f] #:closed [closed '(#f . #f)] #:over [over void] #:zoom [zoom 1])
+  (define thin (seen-width 1 zoom))
   (when (table-row? r)
     (define cells (flow-row-cells r))
     (define h (flow-row-height r)) (define i (flow-row-index r))
@@ -32,20 +35,21 @@
       (over (flow-cell-cell c) b))
     (define t (flow-row-table r))
     (cond
-      [(or (text-table-lines-said? t) (text-table-row-lines-said? t i)) (draw-lines! g f r x y line guide closed)]
+      [(or (text-table-lines-said? t) (text-table-row-lines-said? t i)) (draw-lines! g f r x y line guide closed zoom)]
       [line
        (for ([c (in-list cells)])
          (define b (rect-translate (flow-cell-bounds c) x y))
-         (fill-rect! g line (rect-x b) (rect-y b) 1 (rect-h b))
-         (when (= (text-table-cell-row (flow-cell-cell c)) i) (fill-rect! g line (rect-x b) (rect-y b) (rect-w b) 1))
-         (when last? (fill-rect! g line (rect-x b) (+ y (- h 1)) (rect-w b) 1)))
-       (fill-rect! g line (+ x (- (flow-row-right r) 1)) y 1 h)
+         (fill-rect! g line (rect-x b) (rect-y b) thin (rect-h b))
+         (when (= (text-table-cell-row (flow-cell-cell c)) i) (fill-rect! g line (rect-x b) (rect-y b) (rect-w b) thin))
+         (when last? (fill-rect! g line (rect-x b) (+ y (- h thin)) (rect-w b) thin)))
+       (fill-rect! g line (+ x (- (flow-row-right r) thin)) y thin h)
        (define left (for/fold ([left (flow-row-right r)]) ([c (in-list cells)]) (min left (rect-x (flow-cell-bounds c)))))
-       (define (close! at) (when at (fill-rect! g line (+ x left) (+ y at) (- (flow-row-right r) left) 1)))
-       (close! (car closed)) (close! (and (cdr closed) (- (cdr closed) 1)))])))
+       (define (close! at) (when at (fill-rect! g line (+ x left) (+ y at) (- (flow-row-right r) left) thin)))
+       (close! (car closed)) (close! (and (cdr closed) (- (cdr closed) thin)))])))
 ;; The lines of a table that says which: each place of the grid has its own. One is drawn into its cell from the cell's edge on, as wide as it
 ;; is, the wide ones last, so what is wider than the room that the table keeps for lines takes of the margins; at the table's right and bottom from there inwards.
-(define (draw-lines! g f r x y line guide closed)
+(define (draw-lines! g f r x y line guide closed zoom)
+  (define thin (seen-width 1 zoom))
   (define l (table-row-layout r))
   (define-values (t i h) (values (table-layout-table l) (flow-row-index r) (flow-row-height r)))
   (define n (text-table-column-count t))
@@ -56,7 +60,7 @@
   (define lines '())     ; what is to be drawn, each (list width color x y w h)
   (define (draw! at rectangle)    ; rectangle: of a width -> x y w h
     (define-values (width color)
-      (cond [(pair? at) (values (max 1 (round (* (text-flow-zoom f) (car at)))) (if (cdr at) (fill-color f (cdr at)) line))] [(eq? at 'none) (values 1 guide)] [else (values 1 #f)]))
+      (cond [(pair? at) (values (seen-width (round (* (text-flow-zoom f) (car at))) zoom) (if (cdr at) (fill-color f (cdr at)) line))] [(eq? at 'none) (values thin guide)] [else (values thin #f)]))
     (when color (set! lines (cons (list* width color (call-with-values (lambda () (rectangle width)) list)) lines))))
   (for ([c (in-range n)])
     (define-values (from to) (let ([a (place c)] [b (place (add1 c))]) (values (min a b) (max a b))))
@@ -75,13 +79,14 @@
     (define at (if (= k 0) (text-table-line t i 0 'start) (text-table-line t i (sub1 k) 'end)))
     (draw! at (lambda (w) (values (if (= k last-place) (- right w) (place k)) y w h))))
   (for ([l (in-list (sort (reverse lines) < #:key car))]) (apply fill-rect! g (cdr l))))
-(define (draw-flow-box! g f r x y)
+(define (seen-width w zoom) (/ (max 1 (round (* zoom w))) zoom))
+(define (draw-flow-box! g f r x y #:zoom [zoom 1])
   (define b (piece-box (flow-row-piece r)))
   (when b
     (define-values (first? last?) (values (and (flow-row-first? r) (not (frame-above? b))) (and (flow-row-last? r) (not (frame-below? b)))))
     (define top (+ y (if first? (- (flow-row-space-before r) (text-row-pad-above r)) 0)))
     (define bottom (+ y (- (flow-row-height r) (if last? (- (flow-row-space-after r) (text-row-pad-below r)) 0))))
-    (define-values (over right under left) (apply values (frame-lines b)))
+    (define-values (over right under left) (apply values (for/list ([l (in-list (frame-lines b))]) (and l (cons (if (and (> (car l) 0) (not (= zoom 1))) (seen-width (car l) zoom) (car l)) (cdr l))))))
     (define from (+ x (frame-left b)))
     (define to (+ x (or (frame-right b) (+ (flow-row-width r) (if (or right (frame-ground b)) (+ (frame-pad f) (if right (car right) 0)) 0)))))
     (define-values (w h) (values (max 0 (- to from)) (max 0 (- bottom top))))

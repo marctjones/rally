@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A text view on sheets of paper (rally #436): where its text is, what scrolls it, what a key and a press do there, its headers and footers, and the
 ;; same pages printed. What a page may hold is rally-page-layout-test.rkt's.
-(require rackunit racket/list racket/match racket/string "random-text.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/base/rich-text.rkt" "../rally/private/base/geom.rkt"
+(require rackunit racket/list racket/match racket/string "random-text.rkt" (only-in "pixels.rkt" get-argb-pixels) "../rally/private/base/text-lib.rkt" "../rally/private/base/rich-text.rkt" "../rally/private/base/geom.rkt"
          "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/print-page.rkt" "../rally/private/drawing/shaped-text.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/elements/text-view.rkt" "../rally/private/host/headless.rkt" "../rally/private/mechanisms/page-layout.rkt"
          "../rally/private/mechanisms/accessibility.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/runtime/root.rkt" "../rally/private/theme/default.rkt" "../rally/private/tree/element-author.rkt"
          "../rally/private/windows/pages.rkt" (only-in "../rally/private/drawing/picture.rkt" picture-pixels) "../rally/private/tree/text-decoration.rkt" (only-in "../rally/private/elements/text/geometry.rkt" placed) "../rally/private/mechanisms/placed-text.rkt" (only-in "../rally/private/mechanisms/text-flow.rkt" flow-row-start))
@@ -224,6 +224,24 @@
   (for ([r runs])
     (define told (text-run-bounds r)) (define seen (text-view-position-rect large (text-run-start r)))
     (check-= (rect-y told) (rect-y seen) 0.01) (check-= (rect-h told) (rect-h seen) 0.01)))
+
+(test-case "at every zoom a table has all of its lines, each as wide wherever it is"
+  (define d0 (rich "above\nbelow"))
+  (define-values (c _s) (insert-table (state-rich-text d0) 6 (table-text (for/list ([r 7]) (for/list ([c 3]) (if (and (= c 1) (odd? r)) "two lines of words" "x"))) #:lines '((3 "#ff0000") (1 "#ff0000")))))
+  (define d (apply-transaction d0 (rich-text-transaction d0 c)))
+  (for ([z (in-list '(1/2 2/3 3/4 1 5/4 3/2 2))])
+    (define hl (show (text-view d #:pages (page-setup #:paper '(300 . 400) #:margins 20) #:zoom z) #:width 700 #:height 900))
+    (define-values (w h) (values 700 900))
+    (define bs (make-bytes (* 4 w h))) (get-argb-pixels (headless-picture hl) 0 0 w h bs)
+    (define (red? x y) (define i (* 4 (+ x (* y w)))) (and (> (bytes-ref bs (+ i 1)) 200) (< (bytes-ref bs (+ i 2)) 60)))
+    ;; how thick each line is that a way through the picture crosses
+    (define (crossed at n) (filter (lambda (k) (> k 0)) (for/fold ([out '(0)] #:result (reverse out)) ([i (in-range n)]) (if (at i) (cons (add1 (car out)) (cdr out)) (if (zero? (car out)) out (cons 0 out))))))
+    ;; a column with letters in it has other pixels, and none that are red
+    (define x (for/first ([x (in-range w)] #:when (let ([n (length (crossed (lambda (y) (red? x y)) h))]) (> n 1))) x))
+    (define across (crossed (lambda (y) (red? (+ x (ceiling (* 8 z))) y)) h))
+    (check-equal? (length across) 8 (format "at ~a: ~a" z across))
+    (check-equal? (length (remove-duplicates (cdr (reverse (cdr across))))) 1 (format "at ~a: ~a" z across))
+    (check-equal? (first across) (last across) (format "at ~a: ~a" z across))))
 
 (test-case "a change of the zoom keeps the text's place, and what a pinch is over (#521)"
   (define el (text-view (rich many-words) #:pages paper #:on-zoom (lambda (by) (set-property! el 'zoom (* by (property el 'zoom))))))

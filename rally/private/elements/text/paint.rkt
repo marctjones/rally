@@ -47,6 +47,8 @@
   (define look (element-look el))
   (define f (placement-flow placement))
   (define focused? (typing? el))
+  (define thin (max 1 (unzoomed el 1)))   ; a caret is no less than this on sheets that are drawn smaller
+  (define zoom (sheet-zoom el))
   (define sel-look (element-look el 'selection))
   (define sel (look-ref sel-look 'background))
   ;; of a selection of many ranges, those that show: a state for each, with the place its caret is in
@@ -99,18 +101,18 @@
             (when (for/or ([sp (in-list covered)]) (<= (car sp) (+ (rect-x at) 0.5) (+ (car sp) (cdr sp))))
               (fill-rect! g tint (+ x (rect-x at)) (+ row-y (rect-y at)) (rect-w at) (rect-h at)))))
         (when (at-place? drop-place r p)
-          (fill-rect! g (look-ref look 'foreground) (floor (+ x (flow-caret-x f r (car drop-at) (cdr drop-at)))) (+ y 1) 1 (- rh 2)))
+          (fill-rect! g (look-ref look 'foreground) (floor (+ x (flow-caret-x f r (car drop-at) (cdr drop-at)))) (+ y 1) thin (- rh 2)))
         (for ([q+place (in-list ranges)] #:when (at-place? (cdr q+place) r p))
           (define q (car q+place)) (define caret (text-view-state-caret q))
           (define cx (floor (+ x (flow-caret-x f r caret (text-view-state-affinity q)))))
           ;; the main one is where the input method's window goes
           (when (= caret (text-view-state-caret s)) (hash-set! (element-data el) 'caret-rect (zoomed-rect el (rect cx y 1 rh))))
-          (when (and focused? (not whole-cells) (= caret (text-view-state-anchor q))) (fill-rect! g (look-ref look 'foreground) cx (+ y 1) (max 1 (unzoomed el 1)) (- rh 2)))))))
+          (when (and focused? (not whole-cells) (= caret (text-view-state-anchor q))) (fill-rect! g (look-ref look 'foreground) cx (+ y 1) thin (- rh 2)))))))
   (define (paint-table-row at)
     (in-column at
       (lambda ()
         (draw-flow-cells! g f (placed-row-row at) (placed-row-x at) (placed-row-y at) #:line (look-ref (element-look el 'table-line) 'border #f)
-          #:guide (table-guide el)
+          #:guide (table-guide el) #:zoom zoom
           #:closed (if (cut-row? at)
                        (cons (and (cut-row-after? at) (max 0 (- (placed-row-top at) (placed-row-y at))))
                              (and (cut-row-before? at) (- (min (placed-row-bottom at) (+ (placed-row-y at) (flow-row-height (placed-row-row at)))) (placed-row-y at))))
@@ -118,14 +120,14 @@
           #:over (lambda (cell b)
                    (when (and whole-cells (hash-ref whole-cells (text-table-cell-from cell) #f))
                      (draw-look! g (rect-x b) (rect-y b) (rect-w b) (rect-h b) sel-look (fill-ground #f)))))
-        (for ([l (in-list (placed-row-lines f at))]) (draw-flow-box! g f (placed-line-line l) (placed-line-x l) (placed-line-y l)))))
+        (for ([l (in-list (placed-row-lines f at))]) (draw-flow-box! g f (placed-line-line l) (placed-line-x l) (placed-line-y l) #:zoom zoom))))
     (paint-lines at))
   (define (paint-lines at) (for ([l (in-list (placed-row-lines f at))] #:when (placed-line-in-sight? l)) (paint-line l)))
   ;; what is behind the paragraphs, under all of their letters, which may reach out of their row
   (for ([at (in-list (placement-rows placement))] #:when (flow-line? (placed-row-row at)))
     (define-values (from to) (values (max (placed-row-y at) (placed-row-top at)) (min (+ (placed-row-y at) (flow-row-height (placed-row-row at))) (placed-row-bottom at))))
     (when (flow-row-boxed? (placed-row-row at))
-      (call-with-clip g (- tx 2) from (+ tw 4) (max 0 (- to from)) (lambda () (draw-flow-box! g f (placed-row-row at) (placed-row-x at) (placed-row-y at))))))
+      (call-with-clip g (- tx 2) from (+ tw 4) (max 0 (- to from)) (lambda () (draw-flow-box! g f (placed-row-row at) (placed-row-x at) (placed-row-y at) #:zoom zoom)))))
   ;; each row in a clip of its own, so that a key repaints the rows it changed (#:damage-differences?)
   (for ([at (in-list (placement-rows placement))])
     (define r (placed-row-row at)) (define row-y (placed-row-y at))
