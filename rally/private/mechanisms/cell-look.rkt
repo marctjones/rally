@@ -2,8 +2,10 @@
 ;; A cell's style (grid-source.rkt, rally #105) as plain data, and back (layer 2; rally #407). The data is an immutable hash with
 ;; what the style says: the parts of its text-style by their names, 'fill, 'wrap?, 'vertical-align, 'overflow? and 'border.
 ;; Colours are strings, or the theme's names. A border is a hash of 'top, 'right, 'bottom and 'left, each a hash of
-;; 'width, 'color and 'kind, or #f. The way back goes through the constructors, so that they say what a style is, whoever made the hash.
-(require "../base/contract.rkt" "../drawing/color.rkt" "../drawing/text-style.rkt" "grid-source.rkt")
+;; 'width, 'color and 'kind, or #f. The way back goes through the constructors under contract, so that they say what a style is, whoever made
+;; the hash: a description's may come from another program.
+(require "../base/contract.rkt" "../drawing/color.rkt" (except-in "../drawing/text-style.rkt" text-style) (only-in (submod "../drawing/text-style.rkt" checked) text-style)
+         (except-in "grid-source.rkt" cell-style cell-line cell-border) (only-in (submod "grid-source.rkt" checked) cell-style cell-line cell-border))
 (provide (contract-out [cell-style->data (-> cell-style? (and/c hash? immutable?))]
                        [data->cell-style (-> any/c (or/c #f cell-style?))]))   ; #f for what is no style
 

@@ -80,7 +80,8 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
      (`drawing/`), and the services (`tree/clipboard.rkt`, `drag.rkt`, `print-service.rkt`, `service.rkt`, `settings.rkt`, `app-progress.rkt`,
      `global-keys.rkt`, `backdrop.rkt`);
    - those that read what comes from outside the program: the door (`base/door-*.rkt`, `base/mcp.rkt`, `base/one-copy.rkt`, `windows/door*.rkt`),
-     the picture worker, and `description/`.
+     the picture worker, and `description/`. `mechanisms/cell-look.rkt` makes a described cell's style with the constructors of `checked`,
+     since their contracts say what a style is.
 
    What a program's own procedure gives is checked by its contract, or by hand where it comes in when its contract says `any/c`
    (`item-source.rkt`, `view.rkt`). Compiled with `RALLY_CHECKS=on`, every module gives its names under contract to the rest of Rally too: a full
