@@ -75,6 +75,22 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## After Rally's large modules were split, 28 December 2026 (rally #599 to #609)
+
+0.30 (5f259709) and 0.31 (5686aa55) in turn on one shared cloud machine with 4 processors, Linux x86_64, Racket 9.3, headless.
+
+| | 0.30 | 0.31 |
+|---|---|---|
+| allocated until the first frame | 347.9 MB | 351.3 MB |
+| held by Racket at rest | 135.7 MB | 135.6 MB |
+| module files | 463 | 487 |
+| first frame, median of three times three runs | 778 ms | 789 ms |
+| a change on each of the gallery's pages, processor time together | 52.4 ms | 49.4 ms |
+| the same, allocated | 15.4 MB | 15.3 MB |
+
+The 24 files are the parts of the split modules and nothing else. The pages are the best of three runs of each, without `described`, whose worker answers when it can: in eight more runs of each it took 2.5 to 5.0 ms and 2.4 to 4.8.
+A single run of a page varies by up to a fifth on such a machine.
+
 ## Memory after late names, Cairo and contracts for programs only, 28 December 2026 (rally #490, #612)
 
 0.29 (32d8b560) and the version after it (87838c36) in turn on one shared cloud machine with 4 processors, Linux x86_64, Racket 9.3. A window of its own process on X11 (Xvfb, no

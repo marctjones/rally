@@ -18,6 +18,19 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.31"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.29, set 12.
 
+What was run on this version's code; the commits after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **Old code beside new**, on Linux (#454): the gallery's 47 pages, driven by keys, pointer and wheel, drew the same and told a screen reader the same. Three pages vary from run to run in 0.30's code too, where a worker's answer
+  or the order of animations decides, and vary in the same way now. On "Spreadsheet cells" the paste of a whole grid into one cell was left out, which takes a quarter of an hour in both (#618). 3,000 random texts with tables gave the
+  same rows, places and drawing, 182,700 pieces of HTML and RTF the same text, and the usual theme is the same in all its 576 variants.
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
+- **Installing** into an empty folder and **updating** from 0.30, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind.
+- **Speed and memory** beside 0.30 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): a change on a page takes no longer, and a window at rest holds the same. 24 more files are loaded at the start, the
+  parts of what was split, which allocates 1% more until the first frame.
+
+Not tried: the speed of real windows on a Mac; installing and updating on Windows; typing speed; and all that 0.12 lists as not tried.
+
 ## 0.30, beta (28 December 2026)
 
 Speed and memory. No public name went or changed; [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at. On Linux a small window at rest takes 202 MB of its own, where 0.29 took 346 and `racket/gui` takes 182, and
