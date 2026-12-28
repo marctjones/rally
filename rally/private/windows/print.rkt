@@ -7,7 +7,7 @@
 ;;       Where the system has no such dialog (GTK before 4.14) nothing happens, then is never called, and the answer is #f: the
 ;;       program can offer to save (pages->pdf pages).
 ;;   current-print-answer        for tests: what the headless host's dialog answers, title pages -> boolean; it cancels by default
-(require racket/contract/base "../tree/service.rkt" "../tree/print-service.rkt" "window.rkt" "../drawing/print-page.rkt"
+(require "../base/contract.rkt" "../tree/service.rkt" "../tree/print-service.rkt" "window.rkt" "../drawing/print-page.rkt"
          (only-in "../host/native/driver.rkt" native-window-handle))
 (provide
  current-print-answer

@@ -10,7 +10,7 @@
 ;; longer. Two clips, or two translations, that are alike are compared by what is in them. An operation that does not
 ;; say where it draws (a text layout, a path) counts as all of the clip it is in, so a painter that gives each part its
 ;; own clip gets damage no larger than the parts that changed.
-(require racket/contract/base racket/list racket/match "../base/geom.rkt" (only-in "paint.rkt" shadow-reach))
+(require "../base/contract.rkt" racket/list racket/match "../base/geom.rkt" (only-in "paint.rkt" shadow-reach))
 (provide (contract-out [display-difference (-> list? list? rect? (listof rect?))]
                        [same-drawing? (-> list? list? boolean?)]))
 

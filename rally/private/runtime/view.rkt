@@ -13,7 +13,7 @@
 ;;
 ;; An element's properties bind to signals by being given one (element.rkt), so components are
 ;; ordinary closures: (define (name-row name-sig) (row (text name-sig) ...)).
-(require racket/contract/base racket/list "../tree/element.rkt" "../tree/signal.rkt" "../tree/invoker.rkt" "../mechanisms/layout.rkt")
+(require "../base/contract.rkt" racket/list "../tree/element.rkt" "../tree/signal.rkt" "../tree/invoker.rkt" "../mechanisms/layout.rkt")
 (provide (contract-out
           [keyed-children! (->* (element? signal? #:make (-> any/c (or/c element? inputs?))) (#:key (-> any/c any/c)) any)]))
 
@@ -30,6 +30,8 @@
       [(and was (or (not (element-inputs was)) (equal? item (hash-ref item-of k)))) was]
       [else
        (define v (make item))
+       (unless (or (element? v) (inputs? v))
+         (raise-arguments-error 'keyed-view "#:make did not give an element or inputs" "item" item "it gave" v))
        (cond [(element? v) (set-element-key! v k) v]
              [was (update-element! was (inputs-with-key v k))]
              [else (inputs->element (inputs-with-key v k))])]))

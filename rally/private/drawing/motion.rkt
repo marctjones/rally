@@ -18,7 +18,7 @@
 ;;       colour and no shadow, so either comes out of nothing. What cannot be mixed (a font, two gradients that run
 ;;       different ways) is b at once. A struct of a package's own mixes when it has prop:interpolate, (a b t) -> what is between
 ;;   A transition covers 'place, 'arrive and 'leave (root.rkt: where an element is, its coming and its going) only by name
-(require racket/list racket/math racket/contract/base "color.rkt" "effect.rkt" "paint.rkt")
+(require racket/list racket/math "../base/contract.rkt" "color.rkt" "effect.rkt" "paint.rkt")
 (define fraction/c (real-in 0 1))
 (provide
  (contract-out

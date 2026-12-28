@@ -33,7 +33,7 @@
 ;; Semantics: a 'tab-list of 'tabs, a 'tab-panel named by its tab, and 'splitters whose value is a size
 ;; in pixels, named by the tab of the pane they size. Why primitives and not a composition of split-pane and tabs: those own their position
 ;; and choice and nest their panes, so moving a pane would rebuild or reparent it.
-(require racket/contract/base racket/list racket/match racket/math racket/string "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt"
+(require "../base/contract.rkt" racket/list racket/match racket/math racket/string "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt"
          "../tree/semantics.rkt" "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../runtime/behavior.rkt" (only-in "../tree/drag.rkt" drag drag-data drag-data-value drop-event-data drop-event-x drop-event-y [drop-target make-drop-target]) "../drawing/icon.rkt" "../mechanisms/dock-layout.rkt"
          "../mechanisms/dock-geometry.rkt" (only-in "../drawing/look.rkt" text-size) "../paint-kit/base.rkt"
          (only-in "../drawing/theme.rkt" theme-metric)

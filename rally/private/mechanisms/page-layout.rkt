@@ -24,7 +24,7 @@
 ;; inside a table's row cuts the row. The lines of two cells do not end at one height: so the page before may have gone on for a stretch below the mark (skip),
 ;; of which the one shows the lines that end in it and the other those that go on. Where a page ends goes by its mark and by the text from there on to a place that is kept with it (seen);
 ;; so after an edit a page holds that starts where one did and has nothing of what changed up to that place.
-(require racket/contract/base racket/list "text-flow.rkt" "flow-heights.rkt" "placed-text.rkt" "../base/text-lib.rkt" "../base/rich-text.rkt"
+(require "../base/contract.rkt" racket/list "text-flow.rkt" "flow-heights.rkt" "placed-text.rkt" "../base/text-lib.rkt" "../base/rich-text.rkt"
          (only-in "../base/platform-lib.rkt" default-paper-size paper-size-by-name paper-size-width paper-size-height))
 (define points/c (and/c rational? positive?))
 (define margin/c (and/c rational? (>=/c 0)))

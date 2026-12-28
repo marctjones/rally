@@ -10,7 +10,7 @@
 ;;   (give-back-memory!)   collects everything, and gives the system the memory that is then empty. From then on Racket keeps a
 ;;       quarter of what is in use as empty memory for later, where it keeps as much again: over 100 MB in a small program. It takes
 ;;       some 50 ms, so the driver calls it once its first window has been left alone for a moment
-(require racket/contract/base ffi/unsafe/vm)
+(require "contract.rkt" ffi/unsafe/vm)
 (provide (contract-out [give-back-memory! (-> void?)]))
 
 (define chez? (eq? (system-type 'vm) 'chez-scheme))

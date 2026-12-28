@@ -3,7 +3,7 @@
 ;; what the style says: the parts of its text-style by their names, 'fill, 'wrap?, 'vertical-align, 'overflow? and 'border.
 ;; Colours are strings, or the theme's names. A border is a hash of 'top, 'right, 'bottom and 'left, each a hash of
 ;; 'width, 'color and 'kind, or #f. The way back goes through the constructors, so that they say what a style is, whoever made the hash.
-(require racket/contract/base "../drawing/color.rkt" "../drawing/text-style.rkt" "grid-source.rkt")
+(require "../base/contract.rkt" "../drawing/color.rkt" "../drawing/text-style.rkt" "grid-source.rkt")
 (provide (contract-out [cell-style->data (-> cell-style? (and/c hash? immutable?))]
                        [data->cell-style (-> any/c (or/c #f cell-style?))]))   ; #f for what is no style
 

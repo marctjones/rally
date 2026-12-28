@@ -5,7 +5,7 @@
 ;;
 ;;   s is always the text as it is drawn, a character for each of the state's: line-break-symbols, or a password's dots; font is what it is drawn in.
 ;;   scroll is how much of a line too long for its room is hidden at its left, or #f; affinity the caret's side (text-layout.rkt).
-(require racket/contract/base "../base/geom.rkt" "../drawing/gfx.rkt" "../drawing/text-layout.rkt" "../mechanisms/input.rkt" "../mechanisms/line-editing.rkt"
+(require "../base/contract.rkt" "../base/geom.rkt" "../drawing/gfx.rkt" "../drawing/text-layout.rkt" "../mechanisms/input.rkt" "../mechanisms/line-editing.rkt"
          (only-in "../mechanisms/text-editing.rkt" units-selected) (only-in "../base/text-lib.rkt" editor-state-text editor-state-length) (only-in "../base/text-words.rkt" word-range)
          (only-in "../tree/action.rkt" edit/c) (only-in "../drawing/look.rkt" box-pad-x box-top text-pad-y) "../paint-kit/base.rkt")
 (provide lay origin

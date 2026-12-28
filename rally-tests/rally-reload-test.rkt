@@ -15,7 +15,7 @@
   (define text (regexp-replace* #rx"RALLY/([a-z/-]+)" (string-join lines "\n") (lambda (_ m) (format "(file ~s)" (string-append rally m ".rkt")))))
   (display-to-file (string-append "#lang racket/base\n(require RALLY)\n" text "\n") at #:exists 'truncate)
   (display-to-file (string-replace (file->string at) "RALLY"
-                                   (string-join (for/list ([m '("../element" "runtime/reload" "tree/signal" "mechanisms/layout" "base/geom" "drawing/gfx" "elements/text" "elements/text-field" "elements/button"
+                                   (string-join (for/list ([m '("tree/element-author" "runtime/reload" "tree/signal" "mechanisms/layout" "base/geom" "drawing/gfx" "elements/text" "elements/text-field" "elements/button"
                                                                 "elements/scroll-area" "elements/list-view" "controls/simple" "controls/tabs" "controls/choice" "mechanisms/item-source" "elements/signal-view")])
                                                   (format "(file ~s)" (string-append rally m ".rkt")))))
                    at #:exists 'truncate))

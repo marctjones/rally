@@ -11,7 +11,7 @@
 ;; value, its own. A value that is not on a step shows as the nearest that is. #:format says a value in words, for
 ;; assistive technology.
 ;; Element style 'slider: the part 'track is the line, 'fill the line up to the thumb, 'thumb the thumb and its dot.
-(require racket/contract/base racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../base/range.rkt"
+(require "../base/contract.rkt" racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../base/range.rkt"
          "../tree/semantics.rkt" "../mechanisms/input.rkt" "../paint-kit/base.rkt")
 (provide slider slider-type slider-style-names
          (contract-out

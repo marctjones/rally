@@ -20,7 +20,7 @@
 ;;   roving-step          where so many steps from an item lead, for a program that has its own keys
 ;;
 ;; Elements that are children of a panel need none for the arrow keys: give the panel the property #:roving.
-(require racket/contract/base racket/match racket/string "../tree/element.rkt" "../mechanisms/input.rkt" "root.rkt")
+(require "../base/contract.rkt" racket/match racket/string "../tree/element.rkt" "../mechanisms/input.rkt" "root.rkt")
 (define index/c exact-nonnegative-integer?)
 (provide
  (contract-out

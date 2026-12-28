@@ -16,7 +16,7 @@
 ;; Called in a painter or a layout. The time is the frame's (element-frame-time), one for all of a frame. While something is
 ;; not there yet, d, the element that draws by it (el unless given), is marked for the next frame; one that is not
 ;; painted asks for none. Outside a frame, in a root with no clock, and under a theme with 'reduced-motion?, the answer is where it goes.
-(require racket/contract/base "../drawing/motion.rkt" "../drawing/theme.rkt" "../mechanisms/style.rkt" "../tree/property.rkt" "../tree/element.rkt" "../drawing/on-the-way.rkt" "root.rkt")
+(require "../base/contract.rkt" "../drawing/motion.rkt" "../drawing/theme.rkt" "../mechanisms/style.rkt" "../tree/property.rkt" "../tree/element.rkt" "../drawing/on-the-way.rkt" "root.rkt")
 (define affects/c (listof (or/c 'measure 'arrange 'paint)))
 (provide
  (contract-out

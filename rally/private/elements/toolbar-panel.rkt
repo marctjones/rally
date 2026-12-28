@@ -6,7 +6,7 @@
 ;; of a button at its end, with the dividers that no longer divide anything. A control that is an element has no form in a
 ;; menu and stays. The dividers and the buttons that may leave are the toolbar's own, so whether one is visible is the
 ;; toolbar's to say: it says so once the layout that found out is done, and is laid out again.
-(require racket/contract/base racket/list "../base/geom.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt"
+(require "../base/contract.rkt" racket/list "../base/geom.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt"
          (only-in "../runtime/element-services.rkt" element-root-of element-after-layout! root-focus! root-focused))
 (provide toolbar-panel toolbar-panel-type
          (contract-out

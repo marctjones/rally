@@ -14,7 +14,7 @@
 ;; - Text that has no room before its stop goes on where it is, and a stop outside the row is at the row's end.
 ;; - What stands at a stop is all of the text up to the next tab. Its decimal sign is the last period or comma, but for a comma before three digits, which groups them.
 ;; - A row's spaces before a tab, and any that end at a stop, are not widened: such text is not justified.
-(require racket/contract/base racket/list racket/string "../drawing/text-layout.rkt")
+(require "../base/contract.rkt" racket/list racket/string "../drawing/text-layout.rkt")
 (define place/c exact-nonnegative-integer?)
 (define stop/c (list/c (>/c 0) (or/c 'start 'center 'end 'decimal) (or/c #f 'dots 'line)))
 (provide

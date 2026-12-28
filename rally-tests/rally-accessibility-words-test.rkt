@@ -5,7 +5,7 @@
          "../rally/private/base/accessibility-words.rkt" "../rally/private/base/geom.rkt" "../rally/private/host/cocoa/ax-words.rkt"
          "../rally/private/host/native/accesskit-words.rkt" (only-in "../rally/private/host/native/accesskit.rkt" update->json)
          (only-in "../rally/private/runtime/accessibility-bridge.rkt" accessibility-update)
-         "../rally/private/mechanisms/accessibility.rkt" "../rally/private/tree/element-author.rkt" (only-in "../rally/private/tree/semantics.rkt" semantics)
+         (except-in "../rally/private/mechanisms/accessibility.rkt" vnode) (only-in (submod "../rally/private/mechanisms/accessibility.rkt" checked) vnode) (except-in "../rally/private/tree/element-author.rkt" append-child! element-children element? inputs insert-child! invalidate! property remove-child! set-children! set-property! while-attached!) (only-in (submod "../rally/private/tree/semantics.rkt" checked) semantics)
          "../rally/main.rkt")
 
 ;; The words that a host was given no thought for, and those it has that are none.

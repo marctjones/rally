@@ -2,7 +2,7 @@
 ;; Actions (docs/DESIGN.md §11, rally #121): one list of actions makes a menu bar, a toolbar and a
 ;; context menu, and the three agree on titles, shortcuts and what is enabled. Headless.
 (require rackunit racket/list
-         "../rally/private/tree/element-author.rkt" "../rally/private/tree/action.rkt" "../rally/private/tree/signal.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/menu-bar.rkt"
+         "../rally/private/tree/element-author.rkt" (except-in "../rally/private/tree/action.rkt" action) (only-in (submod "../rally/private/tree/action.rkt" checked) action) "../rally/private/tree/signal.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/menu-bar.rkt"
          "../rally/private/mechanisms/accessibility.rkt" "../rally/private/base/geom.rkt" (only-in "../rally/private/tree/clipboard.rkt" current-clipboard memory-clipboard request-clipboard)
          "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/elements/grid-view.rkt" "../rally/private/mechanisms/grid-source.rkt"
          (only-in "../rally-text/state.rkt" editor-state-string) (only-in "../rally/private/tree/keys.rkt" default-text-keymap)

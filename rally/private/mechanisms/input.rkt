@@ -40,7 +40,7 @@
 ;; Which host says what: macOS and GTK the phase of a scroll and gestures, GTK and Windows the device and the pressure (#383).
 ;;
 ;; event-type, event-mods and event-time read any of them; event-at moves a positioned one.
-(require racket/contract/base (only-in "../tree/keys.rkt" current-key-os key-mods-on key/c)
+(require "../base/contract.rkt" (only-in "../tree/keys.rkt" current-key-os key-mods-on key/c)
          "../base/event-struct.rkt")
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 ;; What a pointer is, how hard it presses, and where in a scroll a wheel's event is.

@@ -4,7 +4,7 @@
 ;;   (keep id [bytes])   a value that stands for what the library gave the id. bytes: what that takes outside Racket's memory, which the
 ;;                       collector then counts: it sees a number and not the pixels behind it, and would let many pile up
 ;;   (kept-id k)   the id, good while k is held
-(require racket/contract/base "library.rkt")
+(require "../../base/contract.rkt" "library.rkt")
 (provide (contract-out [keep (->* (exact-positive-integer?) (exact-nonnegative-integer?) kept?)] [kept? (-> any/c boolean?)] [kept-id (-> kept? exact-positive-integer?)]))
 (struct kept (id weight))
 (define dropped (make-will-executor))

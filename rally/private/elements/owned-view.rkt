@@ -7,7 +7,7 @@
 ;; What owner's code makes is owner's, so the invoker is told whose callback it calls, and its timers and threads end with the owner. It
 ;; cannot walk past this element, whose bounds also clip what it paints (entry/reach.rkt says what else it cannot do). When make-view
 ;; raises, the invoker is told, and nothing shows; program code that wants something in its place asks owned-view-made?.
-(require racket/contract/base "../base/geom.rkt" "../tree/element.rkt" "../tree/owner.rkt" "../tree/invoker.rkt" "../mechanisms/layout.rkt")
+(require "../base/contract.rkt" "../base/geom.rkt" "../tree/element.rkt" "../tree/owner.rkt" "../tree/invoker.rkt" "../mechanisms/layout.rkt")
 (provide owned-view-type
          (rename-out [make-owned-view owned-view])
          (contract-out [owned-view? (-> any/c boolean?)]

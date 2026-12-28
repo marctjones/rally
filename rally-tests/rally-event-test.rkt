@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Input events can get more fields (rally #360): a program matches and makes them by name, and one that goes by
 ;; position is told so when it is compiled.
-(require rackunit racket/match "../rally/private/mechanisms/input.rkt" "../rally/private/base/geom.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/host/native/backend.rkt" "../rally/private/host/native/test-backend.rkt"
+(require rackunit racket/match (except-in "../rally/private/mechanisms/input.rkt" make-pointer-event) (only-in (submod "../rally/private/mechanisms/input.rkt" checked) make-pointer-event) "../rally/private/base/geom.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/host/native/backend.rkt" "../rally/private/host/native/test-backend.rkt"
          "../rally/private/host/native/driver.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/theme/default.rkt")
 
 (define-namespace-anchor here)

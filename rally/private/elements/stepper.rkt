@@ -7,7 +7,7 @@
 ;; It takes no focus and assistive technology is not told of it: what it steps has the keys and the actions for that.
 ;; #:up? and #:down? say whether there is anywhere to go. The element style 'stepper has the box, and the parts half,
 ;; over, held and disabled for how a half looks.
-(require racket/contract/base "../base/geom.rkt" "../drawing/gfx.rkt" "../drawing/icon.rkt" "../tree/element.rkt" "../mechanisms/input.rkt" "../runtime/behavior.rkt"
+(require "../base/contract.rkt" "../base/geom.rkt" "../drawing/gfx.rkt" "../drawing/icon.rkt" "../tree/element.rkt" "../mechanisms/input.rkt" "../runtime/behavior.rkt"
          "../tree/semantics.rkt" "../paint-kit/base.rkt")
 (provide stepper stepper-type stepper-style-names (contract-out [stepper? (-> any/c boolean?)]))
 

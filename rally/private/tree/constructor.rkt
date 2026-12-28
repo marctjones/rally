@@ -7,7 +7,7 @@
 ;; the code (rally #34). The contract is not wrapped around it: a constructor checks each value itself, against the same
 ;; property contracts and blaming its caller, and one that a program makes with define-element does so with no
 ;; contract-out.
-(require racket/contract/base racket/contract/combinator racket/list "property.rkt" "signal.rkt")
+(require "../base/contract.rkt" racket/contract/combinator racket/list "property.rkt" "signal.rkt")
 (provide
  (contract-out
   [make-constructor (->* (symbol? procedure? (listof property-spec?)) (#:own (listof property-spec?) #:result flat-contract? #:rest (or/c flat-contract? (listof flat-contract?)))

@@ -2,7 +2,7 @@
 ;; Rally's own drawing values (#364): colours, fonts, paths and pictures are immutable, equal when they say the same, and
 ;; owe nothing to racket/draw; and a name that racket/draw's objects had says what replaced it.
 (require rackunit (only-in "pixels.rkt" get-argb-pixels) file/convertible syntax/macro-testing
-         "../rally/draw.rkt" "../rally/editor.rkt" "../rally/private/drawing/fonts.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) (only-in "../rally/private/host/native/clip-parts.rkt" picture-from) "../rally-tools/surface.rkt")
+         "../rally/draw.rkt" "../rally/editor.rkt" (except-in "../rally/private/drawing/fonts.rkt" font-names register-font-file!) (submod "../rally/private/drawing/gfx.rkt" recording) (only-in "../rally/private/host/native/clip-parts.rkt" picture-from) "../rally-tools/surface.rkt")
 
 (test-case "colours: strings and numbers say the same, names in any case and with spaces"
   (check-equal? (parse-color "#1A73E8") (rgba 26 115 232))

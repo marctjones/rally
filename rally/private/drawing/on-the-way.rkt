@@ -10,7 +10,7 @@
 ;;   (run-toward was old new theme spec name now)   one value's: the run under way, or #f when it is there
 ;;   (run-now r now)      what it is now
 ;;   (duration-in theme t)   a transition's ms: 0 when the theme says 'reduced-motion?
-(require racket/contract/base "motion.rkt" "theme.rkt")
+(require "../base/contract.rkt" "motion.rkt" "theme.rkt")
 (define values/c (and/c hash? immutable?))
 (provide
  (contract-out

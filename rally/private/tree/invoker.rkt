@@ -29,7 +29,7 @@
 ;;   (innermost-call)     the call that the interface thread is in, or #f; call-outer: the one that it was made in
 ;;   (end-call! c)        breaks that thread in c, unless c is over: -> whether it did. c's invoker sees an exn:break, and
 ;;                        whatever it makes of that, the call answers its default
-(require racket/contract/base ffi/unsafe/atomic "owner.rkt" "../base/interface-thread.rkt")
+(require "../base/contract.rkt" ffi/unsafe/atomic "owner.rkt" "../base/interface-thread.rkt")
 (define invocation-kind/c (or/c 'callback 'observer 'timer 'layout 'paint 'semantics 'event))
 (define invoker/c (-> (-> any) any/c (lambda (v) (invocation? v)) any))
 (provide

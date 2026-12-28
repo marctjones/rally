@@ -7,7 +7,7 @@
 ;;       icon: #f or an icon's name, shown before the label; a check item shows its mark there instead.
 ;;       The label may mark a mnemonic with "&" (menu-bar.rkt's menu-label-text): the mark is not
 ;;       shown, and the letter alone runs the item.
-(require racket/contract/base (only-in "../drawing/icon.rkt" icon-name?))
+(require "../base/contract.rkt" (only-in "../drawing/icon.rkt" icon-name?))
 (provide (contract-out
           [rename make-menu-item menu-item
                   (->* (string? (-> any)) (#:enabled? boolean? #:shortcut (or/c #f string?)

@@ -18,7 +18,7 @@
 ;;       the window's points; radius of its corners; dark? for a dark theme, whatever the system's own look; popup?: behind the
 ;;       host's popup that is there, and not behind the window
 ;;   (map-material m of-colour of-fallback)   m with the tint's colour and the fallback as these make them
-(require racket/contract/base racket/list "color.rkt" "effect.rkt" "../base/geom.rkt" "paint.rkt")
+(require "../base/contract.rkt" racket/list "color.rkt" "effect.rkt" "../base/geom.rkt" "paint.rkt")
 (define system-materials '(window sidebar menu popover hud titlebar))
 (define system-material/c (apply or/c system-materials))
 (define glass-kinds (list blur-filter? saturate-filter? tint-filter?))

@@ -2,7 +2,7 @@
 ;; Paints, shadows and opacity (docs/DESIGN.md §6; rally #21, #260, #261): the values and what lies between two of them,
 ;; what the drawing surface makes of them, and that a window shows after each change what painting all of it would.
 (require rackunit "pixels.rkt" racket/list racket/math
-         "../rally/private/drawing/color.rkt" "../rally/private/drawing/paint.rkt" "../rally/private/drawing/effect.rkt" "../rally/private/drawing/motion.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/mechanisms/style.rkt" "../rally/private/drawing/gfx.rkt" (submod "../rally/private/drawing/gfx.rkt" recording)
+         "../rally/private/drawing/color.rkt" (except-in "../rally/private/drawing/paint.rkt" linear-gradient shadow) (only-in (submod "../rally/private/drawing/paint.rkt" checked) linear-gradient shadow) "../rally/private/drawing/effect.rkt" "../rally/private/drawing/motion.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/mechanisms/style.rkt" "../rally/private/drawing/gfx.rkt" (submod "../rally/private/drawing/gfx.rkt" recording)
          "../rally/private/drawing/display-difference.rkt" "../rally/private/tree/element.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt"
          "../rally/private/elements/button.rkt" "../rally/private/elements/scroll-area.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/popup.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/controls/text-area.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt"
          (only-in "../rally/private/mechanisms/input.rkt" event-type pointer-event-x pointer-event-y))

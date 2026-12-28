@@ -35,7 +35,7 @@
 ;;   'hidden    in the text, not shown
 ;;   'replaced  shown as something else, and passed by the caret in one step
 ;;   'virtual   shown, not in the text
-(require "../drawing/font.rkt" racket/contract/base racket/list racket/match racket/math racket/string
+(require "../drawing/font.rkt" "../base/contract.rkt" racket/list racket/match racket/math racket/string
          "../drawing/color.rkt" "../base/geom.rkt" "../drawing/gfx.rkt" "../base/text-lib.rkt" "../drawing/text-layout.rkt" "../drawing/text-style.rkt" "../tree/text-decoration.rkt" "../drawing/theme.rkt" "../base/rich-text.rkt" "text-geometry.rkt" racket/lazy-require)
 (lazy-require ["tab-stops.rkt" (tabs-set)])      ; few texts have any
 (module compiled-too racket/base (require (for-label (only-in "tab-stops.rkt"))))      ; by `raco make` (#506)

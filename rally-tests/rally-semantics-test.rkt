@@ -2,7 +2,7 @@
 ;; Semantics (docs/DESIGN.md §7 and §11; rally #120, #145, #150): what elements and rows mean is
 ;; declared once and read once. Headless.
 (require rackunit racket/list
-         "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/tree/signal.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/tree/action.rkt"
+         "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/tree/signal.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" (except-in "../rally/private/tree/semantics.rkt" semantics) (only-in (submod "../rally/private/tree/semantics.rkt" checked) semantics) "../rally/private/tree/action.rkt"
          "../rally/private/mechanisms/accessibility.rkt" "../rally/private/runtime/accessibility-bridge.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/grid-source.rkt"
          "../rally/private/elements/text.rkt" "../rally/private/elements/image.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/text-field.rkt"
          "../rally/private/elements/list-view.rkt" "../rally/private/elements/grid-view.rkt" "../rally/private/elements/popup.rkt" "../rally/private/elements/scroll-area.rkt"

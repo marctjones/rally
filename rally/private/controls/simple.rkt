@@ -11,7 +11,7 @@
 ;; the chosen one, where the arrows choose (root.rkt, for the role 'radio-group). It is a stack, and takes its keywords.
 ;; Each of the others accepts, besides its own keywords, every keyword of a button (#:name, #:enabled?,
 ;; #:tooltip, #:style-class, #:grow ...). The element styles 'checkbox, 'switch and 'radio-button style them.
-(require racket/contract/base "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/signal.rkt" "../mechanisms/layout.rkt" "../tree/element.rkt" "../elements/text.rkt"
+(require "../base/contract.rkt" "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/signal.rkt" "../mechanisms/layout.rkt" "../tree/element.rkt" "../elements/text.rkt"
          "../elements/button.rkt" "../elements/image.rkt" "../runtime/moving.rkt" "../mechanisms/style.rkt" "../paint-kit/base.rkt")
 (provide text text-type text? draw-text!
          button button? checkbox switch radio-group draw-focus-ring! draw-box!

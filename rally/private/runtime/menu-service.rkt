@@ -9,7 +9,7 @@
 ;;   set-entries!      (menu entries): new entries for an open menu, in place
 ;;   show-mnemonics!   (menu on?): underlines the letters that run its items, in an open submenu too
 ;;   close-submenu!    (menu): closes the submenu that is open, if one is
-(require racket/contract/base "../tree/element.rkt" (only-in "../tree/action.rkt" edits/c) (only-in "../tree/keys.rkt" key-spec/c))
+(require "../base/contract.rkt" "../tree/element.rkt" (only-in "../tree/action.rkt" edits/c) (only-in "../tree/keys.rkt" key-spec/c))
 (provide (contract-out
           [struct menu-service
             ([make (->* (list?) (#:on-close (or/c #f (-> any)) #:keys (hash/c key-spec/c (procedure-arity-includes/c 0) #:flat? #t)) element?)]

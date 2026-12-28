@@ -7,6 +7,8 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 - A window at rest takes less memory, and the first one opens sooner: what Rally loads late no longer brings the compile-time part of all of Rally with it. On Linux a small window takes 83 MB less and opens
   about a quarter of a second sooner (#612).
+- Contracts check what a program gives Rally, and no longer what one part of Rally gives another. Every public name keeps its contract. Until its first frame a program allocates about a tenth less, a window at rest
+  takes 19 MB less on Linux, and drawing is faster. A source's `#:label` or `#:detail` and a keyed view's `#:make` that give a wrong value are named in the error, with the item (#490, #612).
 - On Linux GTK shows Rally's windows with Cairo and no longer with OpenGL, which takes another 59 MB less where there is no graphics card. `GSK_RENDERER` in the environment still chooses (#612).
 - A key in a large text whose decorations only colour no longer compares all of them: of 300,000, 68 are looked at instead of 899,998 (#530).
 - A long table is read once while a text view works out how high its text is or where its pages start, no longer again for each stretch of that work (#529).

@@ -15,7 +15,7 @@
 ;;   (headless-resize! hl w h) (headless-root hl)
 ;;
 ;; Each input runs one frame after it. A headless host is a native-window of the driver's, whose functions take it too.
-(require racket/contract/base "../base/geom.rkt" "../drawing/picture.rkt" "../drawing/theme.rkt" "../tree/element.rkt" "../runtime/root.rkt"
+(require "../base/contract.rkt" "../base/geom.rkt" "../drawing/picture.rkt" "../drawing/theme.rkt" "../tree/element.rkt" "../runtime/root.rkt"
          "../drawing/drawing-backend.rkt" (only-in "../tree/signal.rkt" run-posted-signals!) (only-in "../tree/keys.rkt" key/c)
          "native/backend.rkt" "native/driver.rkt" "native/test-backend.rkt")
 (define size/c (and/c real? (not/c negative?)))

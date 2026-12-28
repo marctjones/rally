@@ -9,7 +9,7 @@
 ;;       font's name, or #f when it has none that the drawing backend can draw with (rally #305); text-scale: how much larger than usual the person wants
 ;;       text; reduced-motion?: whether they asked for less movement; reduced-transparency?: for plain grounds in place of glass
 ;; Two that say the same are equal?.
-(require racket/contract/base racket/math)
+(require "../base/contract.rkt" racket/math)
 (provide (contract-out
           [struct system-look ([scheme (or/c 'light 'dark)] [high-contrast? boolean?] [accent (or/c #f #px"^#[0-9A-F]{6}$")]
                                [font-face (or/c #f string?)] [text-scale (real-in 1/2 4)] [reduced-motion? boolean?]

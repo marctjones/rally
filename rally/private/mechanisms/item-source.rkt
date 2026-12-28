@@ -39,7 +39,7 @@
 ;;                                         cells?, its cells
 ;;
 ;; Keys are compared with equal?, so a key may be a path, a string, a number.
-(require (for-syntax racket/base racket/syntax) racket/contract/base racket/format racket/fixnum racket/treelist "items.rkt"
+(require (for-syntax racket/base racket/syntax) "../base/contract.rkt" racket/format racket/fixnum racket/treelist "items.rkt"
          (only-in "../tree/signal.rkt" signal? signal-peek))
 (define item-fn/c (-> any/c any/c))
 (define item-pred/c (-> any/c any/c))
@@ -93,12 +93,18 @@
                (item-source (as-items roots) children leaf? #t name ...))
              (define (reader s it) (answer s (get s) it)) ...)))]))
 (define (yes? s f it) (and f (f it) #t))
+;; What a program's own procedure gave, looked at where it comes in: a wrong one is named here, and not by whatever draws it.
+(define ((string-of what none?) s f it)
+  (define v (f it))
+  (unless (or (string? v) (and none? (not v)))
+    (raise-arguments-error 'item-source (format "~a did not give a string~a" what (if none? " or #f" "")) "item" it "it gave" v))
+  v)
 (define-item-parts item-source list-source tree-source
-  [label ~a item-fn/c source-label any/c]
+  [label ~a item-fn/c source-label string? #:by (string-of "#:label" #f)]
   [icon (always #f) item-fn/c source-icon any/c]
   [key values item-fn/c source-key any/c]
   [enabled? (always #t) item-pred/c source-enabled? boolean? #:by (lambda (s f it) (and (f it) (not (source-separator? s it))))]
-  [detail (always #f) item-fn/c source-detail (or/c #f string?)]
+  [detail (always #f) item-fn/c source-detail (or/c #f string?) #:by (string-of "#:detail" #t)]
   [separator? #f (or/c #f item-pred/c) source-separator? boolean? #:by yes?]
   [cells (always '()) (-> any/c (listof string?)) source-cells (listof string?)]
   [dimmed? (always #f) item-pred/c source-dimmed? boolean? #:by yes?]

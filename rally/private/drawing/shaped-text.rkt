@@ -7,7 +7,7 @@
 ;;   (make-box-run font ink width ascent descent) room for something else
 ;;   (make-layout-line from to x top width height baseline clusters), (cluster from to x w rtl?)
 ;;   (shaped-text runs width direction indent justify? engine handle)
-(require racket/contract/base racket/promise "color.rkt" "font.rkt")
+(require "../base/contract.rkt" racket/promise "color.rkt" "font.rkt")
 (define paragraph/c (flat-named-contract 'text-without-line-breaks
                                          (lambda (s) (and (string? s) (not (for/or ([c (in-string s)]) (memv c '(#\newline #\return #\u2028 #\u2029))))))))
 (provide

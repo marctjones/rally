@@ -9,7 +9,7 @@
 ;; shows, when nothing may move.
 ;; Element style 'progress: the part 'track is the whole bar, 'fill the part done. The fill's 'transition may cover 'value,
 ;; the way to a new value, and 'busy, one trip along the bar.
-(require racket/contract/base racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" (only-in "../base/words.rkt" word) "../runtime/moving.rkt" "../paint-kit/base.rkt")
+(require "../base/contract.rkt" racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" (only-in "../base/words.rkt" word) "../runtime/moving.rkt" "../paint-kit/base.rkt")
 (provide progress progress-type progress-style-names
          (contract-out
           [progress? (-> any/c boolean?)]

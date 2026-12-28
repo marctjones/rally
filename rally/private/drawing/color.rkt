@@ -11,7 +11,7 @@
 ;;   (color-with-alpha c a)   c, covering as much as a says
 ;;   (relative-luminance c)   WCAG 2.x relative luminance, 0..1
 ;;   (contrast-ratio a b)     WCAG 2.x contrast ratio, 1..21, of two opaque colours
-(require racket/math racket/string racket/contract/base)
+(require racket/math racket/string "../base/contract.rkt")
 (provide
  (contract-out
   [rgba (->* (byte? byte? byte?) ((real-in 0 1)) rgba?)]

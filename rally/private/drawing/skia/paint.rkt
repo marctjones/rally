@@ -6,7 +6,7 @@
 ;;   (words-count ws)          how many it holds; (words-data ws) the f64vector they are at the start of
 ;;   (put-clear! ws r)         makes a rectangle transparent
 ;;   (put-list! ws ops)        draws a list. The words name shaped text and pictures by ids that are good while ops is held
-(require racket/contract/base racket/flonum racket/list ffi/vector
+(require "../../base/contract.rkt" racket/flonum racket/list ffi/vector
          "../color.rkt" "../effect.rkt" "../../base/geom.rkt" "../paint.rkt" "../path.rkt" "../picture.rkt" (submod "../picture.rkt" stored)
          "../shaped-text.rkt" "library.rkt" "kept.rkt" "text.rkt")
 (provide (contract-out

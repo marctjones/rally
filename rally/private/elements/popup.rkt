@@ -20,7 +20,7 @@
 ;; (dialog.rkt), which may say where the focus goes, a procedure under 'first-focus in its element-data.
 ;; An element under 'pass-through in a popup's own element-data hears the pointer's moves over it while the popup is open
 ;; (menu-strip.rkt; element-services.rkt's root-open-overlay!).
-(require racket/contract/base racket/list "../base/geom.rkt" "../tree/element.rkt" "../runtime/element-services.rkt"
+(require "../base/contract.rkt" racket/list "../base/geom.rkt" "../tree/element.rkt" "../runtime/element-services.rkt"
          "../paint-kit/base.rkt")
 (provide popup popup-type
          (contract-out [popup? (-> any/c boolean?)]

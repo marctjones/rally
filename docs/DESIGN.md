@@ -70,6 +70,20 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    `contract-out` with real contracts, has a Scribble entry with an example that runs on the headless host, and
    has rackunit tests (approved 2026-12-20). Code moved into Rally from Rackmac keeps all three, and gains what it
    lacks.
+   **Contracts** (#490, #612, Marc's choice of 2026-12-28) are for a program's calls. A module of `rally/private/` requires
+   `base/contract.rkt` in place of `racket/contract/base`: its `contract-out` gives the rest of Rally the plain names, and the module's
+   submodule `checked` the same names under contract, which is where the public modules take them from (`rally-tools/surface.rkt`).
+   `rally-tests/rally-surface-test.rkt` holds how many public names have one. Two kinds of module keep `racket/contract/base` for Rally's own
+   calls too, since a wrong value there does harm that an error later doesn't undo:
+   - those that pass on to native code: the hosts (`host/`, but the headless one and the driver), the drawing backend, pictures and materials
+     (`drawing/`), and the services (`tree/clipboard.rkt`, `drag.rkt`, `print-service.rkt`, `service.rkt`, `settings.rkt`, `app-progress.rkt`,
+     `global-keys.rkt`, `backdrop.rkt`);
+   - those that read what comes from outside the program: the door (`base/door-*.rkt`, `base/mcp.rkt`, `base/one-copy.rkt`, `windows/door*.rkt`),
+     the picture worker, and `description/`.
+
+   What a program's own procedure gives is checked by its contract, or by hand where it comes in when its contract says `any/c`
+   (`item-source.rkt`, `view.rkt`). Compiled with `RALLY_CHECKS=on`, every module gives its names under contract to the rest of Rally too: a full
+   round runs the suite that way once, on Linux, beside the runs of what ships.
 7. **Classes and the foreign interface stay in named places.** `racket/class` appears only inside the hosts. The one use
    outside a test is `rally-racket-draw/private/drawn.rkt`, which draws a pict or a plot with `racket/draw`; that package is
    outside Rally's host rule. `ffi/unsafe` appears under `host/`, in the drawing backend (`drawing/skia/`), and in these

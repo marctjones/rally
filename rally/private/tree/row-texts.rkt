@@ -11,7 +11,7 @@
 ;;   (row-texts-line texts i)      row i on a line, a tab between its cells
 ;;   (element-row-texts el which)  what el's type gives, or #f for one that has no rows
 ;;   (row-texts->string texts)     all of them, a line each
-(require racket/contract/base racket/string "element.rkt")
+(require "../base/contract.rkt" racket/string "element.rkt")
 (provide (contract-out
           [struct row-texts ([count exact-nonnegative-integer?] [key (-> exact-nonnegative-integer? any/c)]
                              [cells (-> exact-nonnegative-integer? (listof string?))])]

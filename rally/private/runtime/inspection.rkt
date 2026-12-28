@@ -6,7 +6,7 @@
 ;;   (property-facts el)             a fact for each property, those that are not the default's first
 ;;   (layout-facts el)  (accessibility-facts el)
 ;;   (event-title e)                 "key-down s with meta"
-(require racket/contract/base racket/list racket/string (only-in racket/format ~a ~r)
+(require "../base/contract.rkt" racket/list racket/string (only-in racket/format ~a ~r)
          "../tree/element.rkt" "../tree/property.rkt" "../base/geom.rkt" "../mechanisms/input.rkt" "root.rkt" "../tree/semantics.rkt" "../mechanisms/accessibility.rkt" "../base/words.rkt")
 (provide
  (contract-out

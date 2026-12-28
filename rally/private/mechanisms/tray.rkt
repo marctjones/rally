@@ -18,7 +18,7 @@
 ;;   (hide!)
 ;;   (offered?)
 ;; For the hosts: (tray-icon-picture icon size color) -> the picture to show, a name's drawn size x size
-(require racket/contract/base "../tree/service.rkt" "../tree/action.rkt" "../tree/signal.rkt" "menu-bar.rkt" "../drawing/picture.rkt"
+(require "../base/contract.rkt" "../tree/service.rkt" "../tree/action.rkt" "../tree/signal.rkt" "menu-bar.rkt" "../drawing/picture.rkt"
          (only-in "../drawing/icon.rkt" icon-name? draw-icon!) (only-in "../drawing/gfx.rkt" render-picture) (only-in "../drawing/color.rkt" color/c)
          (only-in "../tree/owner.rkt" check-program))
 (define icon/c (or/c icon-name? picture?))

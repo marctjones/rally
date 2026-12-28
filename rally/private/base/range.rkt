@@ -5,7 +5,7 @@
 ;;   (range-snap 0 10 3 8)       9: the nearest value that is there; the last is 9, not 10
 ;;   (range-snap 0 1 0.1 0.31)   0.3: steps are counted as the decimals they are written as, so no 0.30000000000000004
 ;;   (range-step 0 100 5 20 1)   25, and with 'page in place of 1, a tenth of the range or a step, whichever is more
-(require racket/contract/base racket/math)
+(require "contract.rkt" racket/math)
 (define step/c (or/c #f (and/c rational? positive?)))
 (provide
  (contract-out

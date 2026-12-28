@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The Skia backend (drawing/skia/), with which Rally draws.
 (require "temp.rkt" "missing.rkt" rackunit racket/file racket/list racket/port racket/string racket/system
-         "../rally/draw.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/drawing/fonts.rkt" "../rally/private/drawing/current-backend.rkt" "../rally/private/drawing/drawing-backend.rkt")
+         "../rally/draw.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) (except-in "../rally/private/drawing/fonts.rkt" font-names register-font-file!) "../rally/private/drawing/current-backend.rkt" "../rally/private/drawing/drawing-backend.rkt")
 
 (void (ensure-inter!))      ; as a theme does when it is loaded
 

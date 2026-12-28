@@ -11,7 +11,7 @@
 ;; macOS itself tells an application of files, links and a click on its Dock icon (host/cocoa/app.rkt queues them), and keeps one
 ;; copy of a packaged one. Elsewhere, and for a program started by racket, a second start hands its files over
 ;; (base/one-copy.rkt). Both come to one handler, on the interface thread, after the program's start.
-(require racket/contract/base racket/runtime-path racket/list racket/string (for-syntax racket/base)
+(require "../base/contract.rkt" racket/runtime-path racket/list racket/string (for-syntax racket/base)
          "window.rkt" "../tree/action.rkt" "../tree/signal.rkt" "../tree/settings.rkt" "../mechanisms/menu-bar.rkt" "../base/words.rkt" "../base/late.rkt" "../base/one-copy.rkt"
          (only-in "../tree/service.rkt" set-program!) (only-in "../base/platform-lib.rkt" app-name?)
          (only-in "../tree/owner.rkt" check-program))

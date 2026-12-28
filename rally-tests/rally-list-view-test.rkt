@@ -312,3 +312,10 @@
   (define (pixel x) (let ([px (make-bytes 4)]) (get-argb-pixels (headless-picture hl) x y 1 1 px) px))
   (check-equal? (pixel 5) (pixel 120) "the row's ground between the ring and the mark")
   (check-not-equal? (pixel 8) (pixel 120) "the mark"))
+
+;; Rally's own modules don't check each other's calls (rally #490), so what a program's procedure gives is looked at where it comes in.
+(test-case "a source's procedure that gives a wrong value is named, with the item"
+  (define (shows-refused rx source)
+    (check-exn rx (lambda () (headless-frame! (make-headless (list-view #:source source) #:width 200 #:height 100)))))
+  (shows-refused #rx"#:label did not give a string\n  item: 1\n  it gave: 5" (list-source '(1 2) #:label (lambda (x) 5)))
+  (shows-refused #rx"#:detail did not give a string or #f\n  item: 1\n  it gave: 'a" (list-source '(1 2) #:detail (lambda (x) 'a))))

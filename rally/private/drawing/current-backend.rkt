@@ -6,7 +6,7 @@
 ;;
 ;;   current-drawing-backend         a parameter. What one backend shaped another cannot draw
 ;;   (add-font-file! path family)    as the backend's add-font!
-(require racket/contract/base racket/lazy-require "drawing-backend.rkt")
+(require "../base/contract.rkt" racket/lazy-require "drawing-backend.rkt")
 (lazy-require ["skia/backend.rkt" (open-skia)])
 ;; So that `raco make` of a program compiles these too (#506). A submodule, since it is not loaded with the module: what is required for-label is.
 (module compiled-too racket/base

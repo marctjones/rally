@@ -36,7 +36,7 @@
 ;; stroke (outlines and rules), line-highlight (a sunk fill), selection, accent (focus, the chosen
 ;; item), match (behind what a search found), success, error, shadow (what a shadow is made of). An app's theme may hold
 ;; more; a role missing falls back to `text`, and a theme with no shadow role draws no shadow.
-(require racket/contract/base "color.rkt" "effect.rkt" "font.rkt" "material.rkt" "paint.rkt" "text-style.rkt" "style-rule.rkt"
+(require "../base/contract.rkt" "color.rkt" "effect.rkt" "font.rkt" "material.rkt" "paint.rkt" "text-style.rkt" "style-rule.rkt"
          (only-in "../base/host-os.rkt" current-host-os))
 ;;
 ;; The names that a theme's element styles give as values, and the roles in its effects, are checked when a theme is

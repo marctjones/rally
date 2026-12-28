@@ -36,7 +36,7 @@
 ;;
 ;; Two chords are the same key when they are equal?. A chord is the key alone when there are no modifiers,
 ;; else the modifiers, in a fixed order, then the key.
-(require racket/contract/base racket/contract/combinator racket/list racket/match (only-in racket/string string-join)
+(require "../base/contract.rkt" racket/contract/combinator racket/list racket/match (only-in racket/string string-join)
          (only-in "../base/host-os.rkt" current-host-os host-os->key-os))
 (define os/c (or/c 'macosx 'windows 'unix))
 ;; 'alt is Alt pressed alone, which Windows and Linux send for a drawn menu bar. The names a person reads when a key is

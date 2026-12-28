@@ -42,7 +42,7 @@
 ;;   fingers.rkt    taps, scrolls, long presses                     pointer.rkt   what a host tells of the pointer
 ;;   keys.rkt       where a key goes; Tab and the arrows            time.rkt      what is due
 ;;   open.rkt       a root made and closed
-(require racket/contract/base "../base/geom.rkt" "../base/cursor.rkt" "../tree/element.rkt"
+(require "../base/contract.rkt" "../base/geom.rkt" "../base/cursor.rkt" "../tree/element.rkt"
          "../tree/drag.rkt" "../tree/keys.rkt" "../mechanisms/input.rkt" "../drawing/theme.rkt" (only-in "../drawing/gfx.rkt" gfx?) "../drawing/drawing-backend.rkt" (only-in "../drawing/material.rkt" backdrop?) "element-services.rkt" (only-in "menu-service.rkt" menu-service?)
          (only-in "root/state.rkt" set-root-surface! root-element root-width root-height root-scale root-accessibility-dirty? set-root-accessibility-dirty?!
                   set-root-drag-out! set-root-popups! set-root-menus! root-popup-damage set-root-theme-maker! set-root-watcher! window-watcher window-watcher?
@@ -143,3 +143,4 @@
 
 (module+ checking
   (provide record-element (contract-out [current-replay-check (parameter/c (or/c #f (-> element? list? list? any)))])))
+(module+ checked (require (submod "element-services.rkt" checked)) (provide (all-from-out (submod "element-services.rkt" checked))))

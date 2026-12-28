@@ -12,10 +12,10 @@
 ;;   set-theme-source!                                    is refused: it changes the look of every window
 ;;
 ;; The program's other settings refuse an owner's code where they are defined (check-program), as focus! does. Rally's own modules never require this one: a control that an owner uses opens its menu as it does for the program.
-(require racket/contract/base racket/contract/combinator (for-syntax racket/base racket/syntax)
-         "../tree/owner.rkt" (prefix-in raw: "../tree/element-author.rkt") (only-in "../tree/element.rkt" element-within-reach? element?)
-         (prefix-in raw: "../runtime/root.rkt") (only-in "../runtime/root/state.rkt" fire-within!) (only-in "../mechanisms/input.rkt" event?)
-         (prefix-in raw: (only-in "../drawing/theme.rkt" set-theme-source!)))
+(require "../base/contract.rkt" racket/contract/combinator (for-syntax racket/base racket/syntax)
+         "../tree/owner.rkt" (prefix-in raw: (submod "../tree/element-author.rkt" checked)) (only-in "../tree/element.rkt" element-within-reach? element?)
+         (prefix-in raw: (submod "../runtime/root.rkt" checked)) (only-in "../runtime/root/state.rkt" fire-within!) (only-in "../mechanisms/input.rkt" event?)
+         (prefix-in raw: (only-in (submod "../drawing/theme.rkt" checked) set-theme-source!)))
 
 ;; The contract that Rally's own module gives the function, so that it is written once.
 (define (contract-of f)

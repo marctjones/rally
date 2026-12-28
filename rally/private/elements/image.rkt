@@ -17,7 +17,7 @@
 ;; thought of Tab would keep the keyboard in the canvas.
 ;; on-pointer is given 'context-menu too; the canvas takes that event only when the action answers #t, so a canvas
 ;; with #:on-pointer still opens a context menu (rally #486).
-(require racket/contract/base racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../mechanisms/input.rkt"
+(require "../base/contract.rkt" racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../mechanisms/input.rkt"
          "../tree/element.rkt" "../tree/action.rkt" "../drawing/icon.rkt" "../drawing/picture.rkt"
          "../paint-kit/base.rkt")
 (define picture/c (or/c #f icon-name? picture?))

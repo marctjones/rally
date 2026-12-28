@@ -13,7 +13,7 @@
 ;;   (check-program who)       raises, in the name of who, where an owner's code runs: for what reaches past the owner's own view
 ;;
 ;; This is protection against mistakes and none against an attacker: all the code is in one process, and can require what it likes.
-(require racket/contract/base)
+(require "../base/contract.rkt")
 (provide prop:owned owned-owner owned-label shortest-limit
          (contract-out
           [owner? (-> any/c boolean?)]

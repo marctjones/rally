@@ -29,7 +29,7 @@
 ;; or a node the layout does not have changes nothing: a stale edit is harmless. After a move, a split
 ;; or a close the layout is tidied: a tab group left empty goes, a split left with one child becomes
 ;; that child, and a split directly inside another of its axis is spliced into it.
-(require racket/contract/base racket/list racket/match)
+(require "../base/contract.rkt" racket/list racket/match)
 
 (define pane-id/c (not/c #f))
 (define side/c (or/c 'start 'end 'bottom))

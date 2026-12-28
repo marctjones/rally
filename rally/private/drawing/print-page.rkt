@@ -4,7 +4,7 @@
 ;;
 ;;   (print-page width height draw)     in points, 72 to the inch; draw takes a gfx on which a unit is a point
 ;;   (pages->pdf pages #:title "")      the bytes of a PDF with these pages, whose text is text
-(require racket/contract/base "gfx.rkt" (submod "gfx.rkt" recording) "current-backend.rkt" "drawing-backend.rkt")
+(require "../base/contract.rkt" "gfx.rkt" (submod "gfx.rkt" recording) "current-backend.rkt" "drawing-backend.rkt")
 (define points/c (and/c rational? positive?))
 (provide
  (contract-out

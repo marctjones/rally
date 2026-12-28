@@ -28,7 +28,7 @@
 ;;
 ;; Resolution is a pure function of its arguments, memoised, so elements in the same state share
 ;; one immutable map and a state change is one lookup.
-(require racket/list racket/contract/base (only-in racket/string string-join) "../drawing/theme.rkt" "../tree/element.rkt" "../drawing/style-rule.rkt"
+(require racket/list "../base/contract.rkt" (only-in racket/string string-join) "../drawing/theme.rkt" "../tree/element.rkt" "../drawing/style-rule.rkt"
          "../tree/look-properties.rkt" (for-syntax racket/base syntax/parse "../drawing/style-declaration.rkt" "../base/option-names.rkt"))
 (provide
  element-style define-element-style define-style-names

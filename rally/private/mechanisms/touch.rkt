@@ -10,7 +10,7 @@
 ;;       places: (list time x y) of the last moves, newest first
 ;;   (pan-speed places now)    -> vx vy, over the last moments before now
 ;;   (run-on v ms)             -> how far it goes in ms at a speed of v at their start, and the speed after them
-(require racket/contract/base racket/list)
+(require "../base/contract.rkt" racket/list)
 (provide (struct-out contact) (struct-out pan)
          slop long-press moving-speed
          (contract-out [pan-speed (-> (listof (list/c real? real? real?)) real? (values real? real?))]

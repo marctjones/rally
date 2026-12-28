@@ -14,7 +14,7 @@
 ;; A field: its label, how to read its part of the record, and how to make the record with another; record-field writes
 ;; the two for a field of a struct. Its entry makes the control: text-entry, text-area-entry, number-entry, check-entry,
 ;; choice-entry, or one of an application's own.
-(require racket/contract/base racket/list (for-syntax racket/base racket/syntax syntax/parse)
+(require "../base/contract.rkt" racket/list (for-syntax racket/base racket/syntax syntax/parse)
          "../tree/element-author.rkt" (only-in "../tree/element.rkt" own-signal!) "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../tree/signal.rkt" "../elements/text.rkt" "../elements/text-field.rkt"
          "simple.rkt" "choice.rkt" "number-field.rkt" "text-area.rkt" "../paint-kit/base.rkt")
 (define report/c (-> any/c any))

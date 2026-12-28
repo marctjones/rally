@@ -14,7 +14,7 @@
 ;;
 ;; An element or a window that is a result gets a number, and $3 is it from then on. What a comma command shows of a window is what a door's
 ;; client is told (windows/door-operations.rkt), written by base/door-outline.rkt.
-(require racket/contract/base racket/list racket/string racket/port racket/file racket/pretty racket/logging
+(require "../base/contract.rkt" racket/list racket/string racket/port racket/file racket/pretty racket/logging
          "../base/door-outline.rkt" (only-in "../base/late.rkt" while-loading) (only-in "../mechanisms/accessibility.rkt" accessibility-element) "../drawing/picture.rkt" "../drawing/gfx.rkt"
          "../tree/element.rkt" "../tree/invoker.rkt" "../tree/signal.rkt" "../tree/live-loader.rkt"
          "../runtime/inspection.rkt" (except-in "../runtime/reload.rkt" current-live-redefinition?) "../runtime/root.rkt" (only-in "../runtime/root/state.rkt" root-watcher)

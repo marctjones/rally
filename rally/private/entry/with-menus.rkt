@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A root and a headless host as `rally/element` and `rally/test` give them: with Rally's menus, as a window's root has them
 ;; (runtime/menu-service.rkt). Arguments and defaults are runtime/root.rkt's and host/headless.rkt's.
-(require racket/contract/base (only-in "../tree/element.rkt" element?) (only-in "../drawing/theme.rkt" theme/c) (only-in "../controls/menu.rkt" menus)
+(require "../base/contract.rkt" (only-in "../tree/element.rkt" element?) (only-in "../drawing/theme.rkt" theme/c) (only-in "../controls/menu.rkt" menus)
          (prefix-in bare: (only-in "../runtime/root.rkt" make-root)) (only-in "../runtime/root.rkt" root? root-set-menus!)
          (prefix-in bare: (only-in "../host/headless.rkt" make-headless)) (only-in "../host/headless.rkt" headless? headless-root))
 (define size/c (and/c real? (not/c negative?)))

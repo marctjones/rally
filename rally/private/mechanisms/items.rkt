@@ -45,7 +45,7 @@
 ;;                                     for a view or a translator, which is told several changes at once
 ;; Each is one change. They belong to the interface thread, as signals do; another thread hands the change
 ;; over (the host's call-soon, or a task's result).
-(require racket/generic racket/treelist racket/list racket/vector racket/contract/base "../tree/signal.rkt")
+(require racket/generic racket/treelist racket/list racket/vector "../base/contract.rkt" "../tree/signal.rkt")
 (provide gen:items
          (contract-out
           [items? (-> any/c boolean?)]

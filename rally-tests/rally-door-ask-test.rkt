@@ -3,7 +3,7 @@
 ;; and what a client may only read (door-read-only). The host turns on this thread.
 (void (putenv "RALLY_HOST" "headless"))
 (require "temp.rkt" rackunit racket/file racket/list racket/string
-         "../rally/main.rkt" "../rally/test.rkt" "../rally/door.rkt" "../rally/door-client.rkt" (only-in "../rally/private/windows/window.rkt" run-host-step!))
+         "../rally/main.rkt" "../rally/test.rkt" "../rally/door.rkt" "../rally/door-client.rkt")
 
 (define dir (make-temporary-file "rally-doors-~a" 'directory))
 (define presses 0)

@@ -3,10 +3,10 @@
 ;; theme in every scheme, and a theme switch on a live tree; with the density, OS, type and motion
 ;; axes and the bundled font. Headless: no window.
 (require rackunit "pixels.rkt" syntax/macro-testing racket/list racket/set
-         "../rally/private/drawing/color.rkt" "../rally/private/drawing/font.rkt" "../rally/private/drawing/paint.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/drawing/text-style.rkt" "../rally/private/drawing/material.rkt" "../rally/private/mechanisms/style.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/tree/signal.rkt"
-         "../rally/private/drawing/fonts.rkt" "../rally/private/drawing/system-look.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/icon.rkt"
+         "../rally/private/drawing/color.rkt" "../rally/private/drawing/font.rkt" "../rally/private/drawing/paint.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/drawing/text-style.rkt" "../rally/private/drawing/material.rkt" "../rally/private/mechanisms/style.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" (except-in "../rally/private/runtime/root.rkt" make-root root-set-theme!) (only-in (submod "../rally/private/runtime/root.rkt" checked) make-root root-set-theme!) "../rally/private/tree/signal.rkt"
+         "../rally/private/drawing/fonts.rkt" (except-in "../rally/private/drawing/system-look.rkt" make-system-look) (only-in (submod "../rally/private/drawing/system-look.rkt" checked) make-system-look) "../rally/private/base/geom.rkt" "../rally/private/drawing/icon.rkt"
          "../rally/private/paint-kit/base.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/text-field.rkt"
-         "../rally/private/tree/property.rkt" "../rally/private/theme/default.rkt" "../rally/private/theme/fluent-tokens.rkt" "../rally/private/host/headless.rkt")
+         "../rally/private/tree/property.rkt" "../rally/private/theme/default.rkt" "../rally/private/theme/fluent-tokens.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in (submod "../rally/private/host/headless.rkt" checked) make-headless))
 
 (define (exact-round* x) (inexact->exact (round x)))
 (define schemes (list (cons 'light light-theme) (cons 'dark dark-theme) (cons 'high-contrast high-contrast-theme)

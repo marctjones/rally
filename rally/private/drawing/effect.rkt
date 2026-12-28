@@ -21,7 +21,7 @@
 ;;   (matrix-point m x y)  (matrix-inverse m) -> matrix or #f  (matrix-box m r) the box round r where m takes it
 ;;       A matrix is a vector a b c d e f: x goes to ax + cy + e, y to bx + dy + f
 ;;   (filter-alike? a b)      whether one can turn into the other by its numbers; (filter-at-rest f) the like of f that does nothing
-(require racket/contract/base racket/list racket/math "color.rkt" "../base/geom.rkt")
+(require "../base/contract.rkt" racket/list racket/math "color.rkt" "../base/geom.rkt")
 (define origin/c (cons/c rational? rational?))
 (define matrix/c (vectorof real? #:immutable #t #:flat? #t))
 (define filters/c (listof (lambda (v) (visual-filter? v))))

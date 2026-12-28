@@ -9,7 +9,7 @@
 ;;   (text-style-font base style)        the font that style makes of base
 ;;
 ;; A colour is a theme role (a symbol) or a colour value. A size is a factor of the text's own size.
-(require racket/contract/base "color.rkt" (rename-in "font.rkt" [weight/c font-weight/c] [slant/c font-slant/c]))
+(require "../base/contract.rkt" "color.rkt" (rename-in "font.rkt" [weight/c font-weight/c] [slant/c font-slant/c]))
 (define weight/c (or/c #f font-weight/c))
 (define slant/c (or/c #f font-slant/c))
 (define ink/c (or/c #f symbol? color/c))

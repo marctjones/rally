@@ -26,7 +26,7 @@
 ;;
 ;; It also says what the manual does (rally #34): required?, that a constructor must be given it, and default-source,
 ;; the expression its default was written as, a datum, or #f when that is not known.
-(require racket/contract/base (for-syntax racket/base))
+(require "../base/contract.rkt" (for-syntax racket/base))
 (struct event-form (value of) #:transparent)
 (define described/c (or/c 'data 'no event-form?))
 (define affect/c (or/c 'measure 'arrange 'paint 'accessibility 'style))

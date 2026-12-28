@@ -12,7 +12,7 @@
 ;; Each entry is an action with an #:edit, so the element with the focus does it, or the one a context menu opens at, and
 ;; it shows whether that element has something for it to do now. #:run is given a command that no element with the focus
 ;; takes, as when it is on a button that was clicked; without it the command is then not enabled.
-(require racket/contract/base racket/list "../tree/action.rkt" "../tree/keys.rkt" "../base/words.rkt" (only-in "menu-bar.rkt" menu-separator))
+(require "../base/contract.rkt" racket/list "../tree/action.rkt" "../tree/keys.rkt" "../base/words.rkt" (only-in "menu-bar.rkt" menu-separator))
 (provide (contract-out
           [edit-commands (listof edit/c)]
           [edit-menu (->* () (#:commands (listof edit/c) #:keymap (and/c hash? immutable?) #:run (or/c #f (-> edit/c any))) (listof (or/c action? 'separator)))]))

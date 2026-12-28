@@ -21,7 +21,7 @@
 ;; from it unless #:focus-on-press? is #f, as in a toolbar.
 ;; Semantics: the role given (default 'button), its content merged into it, so its text names it;
 ;; actions 'press, or 'toggle for a toggle.
-(require racket/contract/base racket/list racket/math "../base/geom.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/action.rkt" "../mechanisms/layout.rkt"
+(require "../base/contract.rkt" racket/list racket/math "../base/geom.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/action.rkt" "../mechanisms/layout.rkt"
          "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../runtime/behavior.rkt"
          "../paint-kit/base.rkt" "../tree/signal.rkt" (only-in "../mechanisms/menu-bar.rkt" menu-label-text) (only-in "../drawing/look.rkt" box-top) "text.rkt")
 (provide (rename-out [make-button button]) button-type button-style-names

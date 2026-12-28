@@ -54,7 +54,7 @@
 ;; on every system (elsewhere the same key as Mod).
 ;;   (shortcut->string s #:os os) -> "Ctrl+Shift+Z" (os 'windows or 'unix), "⇧⌘Z" (os 'macosx)
 ;;   (shortcut-matches? s key mods #:os os) -> whether a key-down of key with mods is shortcut s
-(require racket/contract/base racket/list racket/string
+(require "../base/contract.rkt" racket/list racket/string
          (only-in "../tree/action.rkt" action action? action-title action-keys action-offered? action-ready? action-edit edits/c action-check-now action-icon)
          (only-in "../tree/signal.rkt" signal? signal-ref)
          (only-in "../drawing/icon.rkt" icon-name?) (only-in "../base/words.rkt" word)

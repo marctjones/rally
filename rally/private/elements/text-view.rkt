@@ -95,7 +95,7 @@
 ;; This module has the element, its properties and its public names. The rest is in text/, a module for each part, each of which requires only
 ;; those before it: state, document, column, sheets, geometry, edges, bar, completions, change, scroll, inlines, drag, keys, pointer, paint, semantics. The rows in view
 ;; are a placement (mechanisms/placed-text.rkt), made by the scroll in geometry.rkt; whatever is drawn, hit or told of is asked of that.
-(require racket/contract/base "../base/geom.rkt" "../base/text-lib.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/text-decoration.rkt"
+(require "../base/contract.rkt" "../base/geom.rkt" "../base/text-lib.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/text-decoration.rkt"
          "../mechanisms/text-view-state.rkt" "../mechanisms/page-layout.rkt" "../drawing/look.rkt" "../drawing/text-layout.rkt" "../paint-kit/base.rkt"
          "text/state.rkt" (only-in "text/document.rkt" text-document) (prefix-in as: (only-in "text/document.rkt" text-view-document text-view-state-of text-view-selection))
          (only-in "text/geometry.rkt" boxed? text-view-position-rect text-view-range-rects text-view-position-at)

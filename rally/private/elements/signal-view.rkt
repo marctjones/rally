@@ -23,7 +23,7 @@
 ;;
 ;; Both take the keywords of the element they make, checked against its properties; the two positional arguments are
 ;; checked here.
-(require racket/contract/base "../base/geom.rkt" "../tree/signal.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt" "../runtime/view.rkt")
+(require "../base/contract.rkt" "../base/geom.rkt" "../tree/signal.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt" "../runtime/view.rkt")
 (provide signal-view-type
          (rename-out [make-signal-view signal-view]) keyed-view   ; constructors, which carry their contracts
          (contract-out [signal-view? (-> any/c boolean?)]

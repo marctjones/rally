@@ -22,7 +22,7 @@
 ;;   built, or #f: its whole text and its text-bounds can be read from it, for a platform that is asked
 ;;   for more than the update says; good until the next update, and the newest tree's even when no
 ;;   update was sent for it).
-(require racket/contract/base racket/list "../tree/element.rkt" "../mechanisms/accessibility.rkt" "kept-tree.rkt" "root.rkt")
+(require "../base/contract.rkt" racket/list "../tree/element.rkt" "../mechanisms/accessibility.rkt" "kept-tree.rkt" "root.rkt")
 (define id/c exact-positive-integer?)
 (provide
  (contract-out

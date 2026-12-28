@@ -29,7 +29,7 @@
 ;;
 ;;   A line's top is where its letters' line starts, below the space above it; it is flow-row-line-height high. A line is in sight when
 ;;   some of that is.
-(require racket/contract/base racket/list "text-flow.rkt" "../base/geom.rkt" "../base/text-lib.rkt" "../drawing/text-layout.rkt")
+(require "../base/contract.rkt" racket/list "text-flow.rkt" "../base/geom.rkt" "../base/text-lib.rkt" "../drawing/text-layout.rkt")
 (define position/c exact-nonnegative-integer?)
 (provide
  (contract-out

@@ -49,7 +49,7 @@
 ;;
 ;; A keymap's command is a name from text-commands or a procedure. Its keys, and each system's own keymap, are
 ;; keys.rkt's.
-(require racket/contract/base racket/list racket/string (only-in "../tree/keys.rkt" key/c key-spec/c) "../base/text-lib.rkt" "../base/text-words.rkt" "text-flow.rkt" "../drawing/text-layout.rkt" "../base/rich-text.rkt"
+(require "../base/contract.rkt" racket/list racket/string (only-in "../tree/keys.rkt" key/c key-spec/c) "../base/text-lib.rkt" "../base/text-words.rkt" "text-flow.rkt" "../drawing/text-layout.rkt" "../base/rich-text.rkt"
          "text-editing.rkt" (only-in "../tree/clipboard.rkt" clip?))
 (define position/c exact-nonnegative-integer?)
 (define text/c (or/c string? styled-text?))

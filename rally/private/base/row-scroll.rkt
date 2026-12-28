@@ -20,7 +20,7 @@
 ;; rows' heights, and it is found from the rows in view alone. (rally #312)
 ;;   (rows-seen top shift n height room)     (cons f how-many-rows-are-in-view, parts counted), or #f when all of them are
 ;;   (settle-at f n height room)             the place that f says
-(require racket/contract/base racket/math)
+(require "contract.rkt" racket/math)
 (define index/c exact-nonnegative-integer?)
 (define height/c (-> index/c (>/c 0)))
 (provide

@@ -32,7 +32,7 @@
 ;; Tooltips: when the pointer rests tooltip-delay ms on an element (or a descendant of one) whose
 ;; 'tooltip property is a string, the root shows it below the pointer as an overlay of the kind 'tooltip; a
 ;; press, a key, leaving or moving to another element hides it.
-(require racket/contract/base "../base/geom.rkt" "../tree/element.rkt" (only-in "../tree/action.rkt" edits/c) "../mechanisms/input.rkt"
+(require "../base/contract.rkt" "../base/geom.rkt" "../tree/element.rkt" (only-in "../tree/action.rkt" edits/c) "../mechanisms/input.rkt"
          (only-in "../tree/keys.rkt" key-spec/c) "menu-service.rkt" "root/state.rkt" "root/scene.rkt" "root/route.rkt" "root/overlays.rkt" "root/commands.rkt")
 (define real/c (and/c real? (not/c negative?)))
 (provide

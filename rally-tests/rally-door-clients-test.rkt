@@ -9,7 +9,7 @@
          (only-in "../rally/private/host/native/driver/window.rkt" native-window-session)
          (only-in "../rally/private/runtime/accessibility-bridge.rkt" detach-accessibility!)
          (only-in "../rally/private/runtime/root/state.rkt" root-accessibility-tree)
-         (only-in "../rally/private/windows/window.rkt" run-host-step! window-root))
+         (only-in "../rally/private/windows/window.rkt" run-host-step!))
 
 (define dir (make-temporary-file "rally-doors-~a" 'directory))
 (define presses 0)

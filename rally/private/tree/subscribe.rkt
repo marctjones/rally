@@ -9,7 +9,7 @@
 ;; through the invoker, so it may set signals and change elements. Values keep their order and each
 ;; one taken from evt reaches proc, those taken as el leaves included. When the interface thread falls
 ;; behind, evt is not asked for more: the values wait where they come from.
-(require racket/contract/base "element.rkt" "signal.rkt" "invoker.rkt")
+(require "../base/contract.rkt" "element.rkt" "signal.rkt" "invoker.rkt")
 (provide (contract-out [subscribe! (->* (element? evt? procedure?) (#:once? any/c) element?)]))
 
 (define (subscribe! el evt proc #:once? [once? #f])

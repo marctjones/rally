@@ -42,7 +42,7 @@
 ;;   #(clip x y w h list)                    #(translate dx dy list)
 ;;   #(opacity alpha x y w h list)
 ;;   #(layer keeper version filters matrix x y w h list)   see draw-layer!
-(require racket/contract/base racket/port (only-in "color.rkt" color/c rgba?) (only-in "effect.rkt" filter-value?) (only-in "../base/geom.rkt" rect?) "paint.rkt" "path.rkt" "picture.rkt"
+(require "../base/contract.rkt" racket/port (only-in "color.rkt" color/c rgba?) (only-in "effect.rkt" filter-value?) (only-in "../base/geom.rkt" rect?) "paint.rkt" "path.rkt" "picture.rkt"
          (only-in (submod "picture.rkt" stored) picture-at-scale) "current-backend.rkt" "drawing-backend.rkt" "shaped-text.rkt")
 (define dim/c (and/c real? (not/c negative?)))
 (define size/c (and/c real? positive?))

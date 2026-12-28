@@ -6,7 +6,7 @@
 ;;   (text-span "this" style)       a stretch of it in a style: a text-style, or the name of one in the theme
 ;;   (text-link "the manual" run)   one that is pressed: run is an action (action.rkt) or a procedure of no arguments
 ;;   (text-content-string content)  the words alone
-(require racket/contract/base racket/string "action.rkt" "../drawing/text-style.rkt" (only-in "property.rkt" takes/c))
+(require "../base/contract.rkt" racket/string "action.rkt" "../drawing/text-style.rkt" (only-in "property.rkt" takes/c))
 (define style/c (or/c symbol? text-style?))
 (define run/c (or/c action? (takes/c (-> any))))
 (provide

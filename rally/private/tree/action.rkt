@@ -27,7 +27,7 @@
 ;;
 ;; Two actions are equal? when their fields are, the procedure and an enabled? signal by identity:
 ;; giving an element the same action again is no change.
-(require racket/contract/base "owner.rkt" "invoker.rkt" "signal.rkt" (only-in "keys.rkt" key-spec/c) (only-in "../drawing/icon.rkt" icon-name?))
+(require "../base/contract.rkt" "owner.rkt" "invoker.rkt" "signal.rkt" (only-in "keys.rkt" key-spec/c) (only-in "../drawing/icon.rkt" icon-name?))
 (define shortcut/c key-spec/c)
 (define edit/c (or/c 'copy 'cut 'paste 'select-all 'undo 'redo))
 (define edits/c (hash/c edit/c boolean? #:immutable #t #:flat? #t))

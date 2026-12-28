@@ -9,7 +9,7 @@
 ;;   wall        ms from the launch of the process to its first frame. Noisy: give the machine's load with it
 ;;   cpu         ms of processor time until then
 ;;   allocated   MB allocated until then, which hardly changes from run to run, so the budget is on it
-;;   modules     how many modules were loaded
+;;   modules     how many module files were loaded
 ;;   memory      MB that Racket holds once the window is at rest, after collections
 ;; rally-tests/rally-start-budget-test.rkt holds the last three on the headless host.
 (require racket/contract/base racket/runtime-path racket/system racket/port racket/list racket/format compiler/find-exe)
@@ -27,11 +27,12 @@
   (define r (read (open-input-string (get-output-string out))))
   (hash-set (hash-remove r 'first-frame-at) 'wall (- (hash-ref r 'first-frame-at) launched)))
 
-;; What the process runs: it counts the module files loaded, and then shows the window.
+;; What the process runs: it counts the module files loaded, and then shows the window. A file counts once, however many
+;; of its submodules (the contracts of a private module are in one, base/contract.rkt) are loaded from it.
 (define (program file)
-  `(let ([loaded 0] [load (current-load/use-compiled)])
-     (current-load/use-compiled (lambda (path name) (set! loaded (add1 loaded)) (load path name)))
-     ((dynamic-require '(submod (file ,file) window) 'run) (lambda () loaded))))
+  `(let ([loaded (make-hash)] [load (current-load/use-compiled)])
+     (current-load/use-compiled (lambda (path name) (hash-set! loaded path #t) (load path name)))
+     ((dynamic-require '(submod (file ,file) window) 'run) (lambda () (hash-count loaded)))))
 
 (module window racket/base
   (provide run)

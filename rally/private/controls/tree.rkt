@@ -11,7 +11,7 @@
 ;; #:label, #:icon, #:item-key, #:enabled?, #:detail and #:cells are the source's; every other keyword is the
 ;; items element's (#:selected, #:expanded, #:on-select, #:on-expand, #:columns, #:name ...).
 ;; A tree with #:columns shows the label in the first column and #:cells in the rest (rally #587).
-(require racket/contract/base racket/function (only-in racket/format ~a) "../tree/element.rkt" "../mechanisms/item-source.rkt"
+(require "../base/contract.rkt" racket/function (only-in racket/format ~a) "../tree/element.rkt" "../mechanisms/item-source.rkt"
          "../tree/signal.rkt"
          "../elements/list-view.rkt" "../paint-kit/base.rkt")
 (provide tree (contract-out [tree? (-> any/c boolean?)]))

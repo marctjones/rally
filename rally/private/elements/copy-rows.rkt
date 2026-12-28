@@ -7,7 +7,7 @@
 ;;            #f        Copy is not the view's: the command goes on to the application, which has one of its own
 ;;
 ;;   (copy-chosen! el selected)   does it; selected: a thunk. #t when something was copied
-(require racket/contract/base "../tree/element.rkt" "../tree/row-texts.rkt" "../tree/clipboard.rkt" (only-in "../tree/invoker.rkt" invoke-callback))
+(require "../base/contract.rkt" "../tree/element.rkt" "../tree/row-texts.rkt" "../tree/clipboard.rkt" (only-in "../tree/invoker.rkt" invoke-callback))
 (provide copy/c (contract-out [copy-chosen! (-> element? (-> any/c) boolean?)]))
 
 (define copy/c (or/c boolean? (takes/c (-> any/c (or/c #f string? clip?)))))

@@ -11,7 +11,7 @@
 ;; quarter of a second. rally-tests/rally-late-names-test.rkt looks at each name.
 ;;
 ;; What loads is in the namespace of Rally's own modules, whatever the program's current-namespace is then.
-(require racket/contract/base)
+(require "contract.rkt")
 (provide
  (contract-out
   [load-late (-> module-path-index? symbol? any)]

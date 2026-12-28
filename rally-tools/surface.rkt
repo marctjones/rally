@@ -77,6 +77,30 @@
     (append (for/list ([n (in-list (names variables))]) (export module n (origin n) #f))
             (for/list ([n (in-list (names syntaxes))]) (export module n (origin n) #t)))))
 
+;; The names that a module gives with their contracts, in its submodule `checked`: what a program gets. The module itself gives them as they are, for
+;; Rally's own modules (rally #490).
+(define checked-names
+  (let ([known (make-hash)])
+    (lambda (module)
+      (hash-ref! known module
+                 (lambda ()
+                   (define path (build-path rally-root module))
+                   (define sub `(submod (file ,(path->string path)) checked))
+                   (parameterize ([current-namespace (make-base-empty-namespace)])
+                     (cond [(and (file-exists? path) (module-declared? sub #t))
+                            (namespace-require `(for-label ,sub))
+                            (define-values (variables syntaxes) (module->exports sub))
+                            (for*/seteq ([phase (in-list (append variables syntaxes))] #:when (eqv? (car phase) 0) [b (in-list (cdr phase))]) (car b))]
+                           [else (seteq)])))))))
+;; Where a public module takes an export from: -> the module, and whether from its submodule `checked`. A module that passes on another's name has
+;; no contract for it, so the one that defines it is asked too.
+(define (export-home e)
+  (define (has? m) (set-member? (checked-names m) (export-name e)))
+  (define from (car (export-origin e)))
+  (cond [(has? (export-module e)) (values (export-module e) #t)]
+        [(has? from) (values from #t)]
+        [else (values (export-module e) #f)]))
+
 ;; ---- the table -------------------------------------------------------------------------------------------------
 
 ;; names: (module ((facade ... status) name ...) ...)
@@ -161,7 +185,8 @@
 
 (define (facade-source t publics facade)
   (define mine (remove-duplicates (filter (lambda (p) (eq? (public-facade p) facade)) publics) #:key public-name))
-  (define by-module (group-by (lambda (p) (export-module (public-export p))) mine))
+  (define (home p) (call-with-values (lambda () (export-home (public-export p))) cons))
+  (define by-home (sort (group-by home mine) string<? #:key (lambda (ps) (format "~a" (home (car ps))))))
   (define file (facade-file t facade))
   (define dir (path-only (build-path rally-root file)))
   (define out (open-output-string))
@@ -171,8 +196,10 @@
     (printf "(require")
     ;; before all others, since its body is to run first: private/base/memory.rkt says why
     (when (eq? facade 'rally) (printf "\n (only-in ~s)" (as-require-string dir (build-path rally-root "rally" "private" "base" "memory.rkt"))))
-    (for ([ps (in-list (sort by-module string<? #:key (lambda (ps) (export-module (public-export (car ps))))))])
-      (printf "\n (only-in ~s" (as-require-string dir (build-path rally-root (export-module (public-export (car ps))))))
+    (for ([ps (in-list by-home)])
+      (define from (home (car ps)))
+      (define path (as-require-string dir (build-path rally-root (car from))))
+      (printf "\n (only-in ~s" (if (cdr from) `(submod ,path checked) path))
       (for ([p (in-list (sort ps symbol<? #:key public-name))])
         (define old (export-name (public-export p)))
         (if (eq? old (public-name p)) (printf " ~a" old) (printf " [~a ~a]" old (public-name p))))

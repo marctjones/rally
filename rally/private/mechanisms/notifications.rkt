@@ -21,7 +21,7 @@
 ;;           'gone     it was closed
 ;;   (withdraw! key)
 ;;   (offered?)        whether this program can show any now
-(require racket/contract/base "../tree/service.rkt" "../tree/action.rkt" (only-in "menu-bar.rkt" menu-label-text))
+(require "../base/contract.rkt" "../tree/service.rkt" "../tree/action.rkt" (only-in "menu-bar.rkt" menu-label-text))
 (define choice/c (or/c 'open 'only 'gone exact-nonnegative-integer?))
 (provide
  (contract-out

@@ -18,7 +18,7 @@
 ;; A view takes them in decoration sets, or as a source: a procedure (text from to) -> decorations, asked only about
 ;; the lines in view, for what follows from the text itself (line-number-source, and search-source, which marks what a
 ;; search finds).
-(require racket/contract/base "../drawing/color.rkt" "../drawing/picture.rkt" "element.rkt" "../base/text-lib.rkt" "../drawing/text-style.rkt"
+(require "../base/contract.rkt" "../drawing/color.rkt" "../drawing/picture.rkt" "element.rkt" "../base/text-lib.rkt" "../drawing/text-style.rkt"
          (only-in "../base/rich-text.rkt" rich-text text-paragraphs text-paragraph-from text-paragraph-break text-paragraph-ends text-paragraph-attributes
                   list-items list-item-label list-item-number))
 (define shown/c (flat-named-contract 'text-without-line-breaks

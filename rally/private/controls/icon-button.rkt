@@ -12,7 +12,7 @@
 ;; An icon-only button has no visible text, so it must have a name: assistive technology reads it,
 ;; and it is the tooltip unless #:tooltip says otherwise. The element style 'icon-button styles it;
 ;; a toggle shows 'checked to its rules and reads as a toggle button.
-(require racket/contract/base "../tree/element.rkt" "../tree/action.rkt" (only-in "../mechanisms/menu-bar.rkt" menu-label-text) "../elements/text.rkt" "../elements/image.rkt"
+(require "../base/contract.rkt" "../tree/element.rkt" "../tree/action.rkt" (only-in "../mechanisms/menu-bar.rkt" menu-label-text) "../elements/text.rkt" "../elements/image.rkt"
          "../elements/button.rkt" "../mechanisms/style.rkt" "../paint-kit/base.rkt")
 (provide icon icon-button icon-button-style-names (contract-out [icon-button? (-> any/c boolean?)]))
 

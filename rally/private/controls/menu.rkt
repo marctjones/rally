@@ -30,7 +30,7 @@
 ;; Keys and pointer are the items primitive's menu profile: Up and Down over the enabled items,
 ;; wrapping; Home, End; a letter jumps (or runs the item it marks); Return, Space or a click runs;
 ;; Escape closes (the root's).
-(require racket/contract/base "../tree/element.rkt" "../tree/action.rkt" "../runtime/element-services.rkt" "../runtime/menu-service.rkt" "../mechanisms/menu-item.rkt" "../mechanisms/item-source.rkt" (only-in "../tree/keys.rkt" key-spec/c)
+(require "../base/contract.rkt" "../tree/element.rkt" "../tree/action.rkt" "../runtime/element-services.rkt" "../runtime/menu-service.rkt" "../mechanisms/menu-item.rkt" "../mechanisms/item-source.rkt" (only-in "../tree/keys.rkt" key-spec/c)
          (only-in "../mechanisms/menu-bar.rkt" menu-entry? submenu menu-label-text menu-label-mnemonic menu-label-mnemonic-index menu-separator shortcut->string
                   submenu* submenu*? submenu*-label submenu*-items submenu*-enabled?
                   menu-command*? menu-command*-label menu-command*-action menu-command*-enabled?

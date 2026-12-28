@@ -6,7 +6,7 @@
 ;;   (shape runs width direction indent justify?)   the backend's shape (drawing/drawing-backend.rkt)
 ;;   (handle-id handle)                     the library's id of shaped text, good while the handle is held
 ;;   (color-word c)                         a colour as the library takes it
-(require racket/contract/base racket/list racket/promise racket/string ffi/vector
+(require "../../base/contract.rkt" racket/list racket/promise racket/string ffi/vector
          "../color.rkt" "../font.rkt" "../shaped-text.rkt" "library.rkt" "kept.rkt"
          (only-in "../../base/text-lib.rkt" grapheme-floor))
 (provide engine

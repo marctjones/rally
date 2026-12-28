@@ -6,7 +6,7 @@
 ;; an element style.
 ;;
 ;;   (make-tooltip text theme)   an element; theme: the hovered element's theme (a value or thunk)
-(require racket/contract/base racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../drawing/theme.rkt" (only-in "../drawing/look.rkt" text-size fit-text draw-label!))
+(require "../base/contract.rkt" racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../drawing/theme.rkt" (only-in "../drawing/look.rkt" text-size fit-text draw-label!))
 (provide tooltip-type
          (contract-out
           [make-tooltip (-> string? (or/c #f theme? (-> theme?)) tooltip?)]

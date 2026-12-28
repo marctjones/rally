@@ -17,7 +17,7 @@
 ;; Positions are characters in the paragraph's text, in logical order (the order it is read and stored in). Where a
 ;; left-to-right and a right-to-left run meet, and where a line wraps, one position has two places. Its affinity
 ;; says which: 'after is beside the character after the position, 'before beside the one before it.
-(require racket/contract/base racket/list racket/promise racket/string
+(require "../base/contract.rkt" racket/list racket/promise racket/string
          "color.rkt" "font.rkt" "../base/geom.rkt" "gfx.rkt" (only-in (submod "gfx.rkt" recording) draw-shaped-text!) (only-in "../base/text-lib.rkt" grapheme-floor grapheme-next grapheme-previous)
          "current-backend.rkt" "drawing-backend.rkt" "shaped-text.rkt")
 

@@ -50,7 +50,7 @@
 ;;                                        a line each, else its name: what Copy of a region gives
 ;;   (accessibility-node-read-content n)  its text-content now, or #f
 ;;   (accessibility-node-text-bounds n)   its semantics' text-bounds, in surface coordinates, or #f
-(require racket/contract/base racket/list racket/string "../tree/element.rkt" "../base/geom.rkt" "../tree/semantics.rkt" (only-in "../base/words.rkt" word))
+(require "../base/contract.rkt" racket/list racket/string "../tree/element.rkt" "../base/geom.rkt" "../tree/semantics.rkt" (only-in "../base/words.rkt" word))
 (define index/c (or/c #f exact-nonnegative-integer?))
 (define span/c (or/c #f exact-positive-integer?))
 (define text-range/c (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))

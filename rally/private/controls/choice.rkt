@@ -10,7 +10,7 @@
 ;; reports a choice through on-change; given a plain index, it keeps its own. It also accepts every
 ;; keyword of a button (#:name, #:enabled?, #:grow ...). The element style 'choice styles the
 ;; face and 'popup-list the list.
-(require racket/contract/base racket/list "../tree/element.rkt" "../tree/signal.rkt" "../mechanisms/input.rkt"
+(require "../base/contract.rkt" racket/list "../tree/element.rkt" "../tree/signal.rkt" "../mechanisms/input.rkt"
          "../mechanisms/item-source.rkt" "../elements/text.rkt" "../elements/image.rkt"
          "../elements/button.rkt" "../elements/popup.rkt" "../elements/list-view.rkt" "../paint-kit/base.rkt")
 (provide choice

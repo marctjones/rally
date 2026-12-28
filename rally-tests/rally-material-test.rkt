@@ -1,6 +1,6 @@
 #lang racket/base
 ;; material.rkt: when glass is shown and when its fallback is, as a table; and what a theme makes of a material.
-(require rackunit "../rally/private/drawing/material.rkt" "../rally/private/drawing/effect.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/drawing/color.rkt")
+(require rackunit (except-in "../rally/private/drawing/material.rkt" material) (only-in (submod "../rally/private/drawing/material.rkt" checked) material) "../rally/private/drawing/effect.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/drawing/color.rkt")
 
 (define own (material (list (tint-filter 'surface 0.7) (blur-filter 24)) #:fallback 'surface))
 (define of-system (material 'sidebar #:fallback 'surface))

@@ -13,7 +13,7 @@
 ;; offered at the next start when the program ended without asking. The window opens where it was closed last, and Find is a
 ;; small window that stays in front of it.
 (require racket/contract/base racket/file racket/lazy-require racket/list racket/string
-         (only-in "../rally/main.rkt" action action-id action? default-text-keymap dock-close-edit-pane dock-close-edit? column keep-settings! dock dock-apply dock-find dock-first-group dock-insert dock-layout dock-panes dock-tab dock-tabs edit-menu row dock-select-edit-pane dock-select-edit? setting signal signal-map signal-peek signal-set! signal-update! signal? dock-split-edit text text-field text? toolbar with-transaction) "../rally/editor.rkt" "../rally/element.rkt" "../rally/private/mechanisms/menu-bar.rkt" "../rally/private/windows/documents.rkt")
+         (only-in "../rally/main.rkt" action action-id action? default-text-keymap dock-close-edit-pane dock-close-edit? column keep-settings! dock dock-apply dock-find dock-first-group dock-insert dock-layout dock-panes dock-tab dock-tabs edit-menu row dock-select-edit-pane dock-select-edit? setting signal signal-map signal-peek signal-set! signal-update! signal? dock-split-edit text text-field text? toolbar with-transaction) "../rally/editor.rkt" "../rally/element.rkt" (except-in "../rally/private/mechanisms/menu-bar.rkt" menu-label-text shortcut-matches?) "../rally/private/windows/documents.rkt")
 (provide
  (contract-out
   [make-editor (->* () (#:show-find (-> any) #:choose-path (-> (-> (or/c #f path-string?) any) any) #:keep (or/c #f string?)) editor?)]

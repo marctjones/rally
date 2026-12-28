@@ -14,7 +14,7 @@
 ;;       a tooltip at a point: the anchor is that point, 0 x 0). It flips to the other side when
 ;;       its own side lacks room and the other has more, then shifts to stay inside. Right to left,
 ;;       'below aligns end edges and 'right opens to the left.
-(require racket/list racket/math racket/contract/base)
+(require racket/list racket/math "contract.rkt")
 ;; The three structs check their fields where they are made (#:guard) and their accessors check what
 ;; they are given, so they need no contract around them: layout makes and reads thousands a frame.
 (provide

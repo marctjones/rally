@@ -1,6 +1,6 @@
 #lang racket/base
 ;; An element's look, kept from the last time it was asked for (paint-kit/base.rkt's element-look).
-(require racket/contract/base "../tree/element.rkt" "../drawing/theme.rkt")
+(require "../base/contract.rkt" "../tree/element.rkt" "../drawing/theme.rkt")
 (provide (contract-out
           ;; make is only said to be a procedure: a contract for one would wrap it at each call, many times a frame
           [kept-look (-> element? (or/c #f symbol?) theme? (or/c #f hash?) (or/c #f hash?) procedure? any)]

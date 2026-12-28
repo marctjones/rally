@@ -9,7 +9,7 @@
 ;;
 ;; Registering must come before the first text is laid out in that face; a theme module calls
 ;; ensure-inter! when it is loaded.
-(require (rename-in racket/contract/base [-> -->]) racket/runtime-path "current-backend.rkt" "drawing-backend.rkt")
+(require (rename-in "../base/contract.rkt" [-> -->]) racket/runtime-path "current-backend.rkt" "drawing-backend.rkt")
 (provide
  (contract-out
   [register-font-file! (--> path-string? string? boolean?)]

@@ -30,7 +30,7 @@
 ;; Everything else that a node has, its states for one, is in its place.
 ;;
 ;; It reads past every owner's view (rally #411), so an owner's code may not call it.
-(require racket/contract/base racket/list racket/string "../tree/element.rkt" "../tree/semantics.rkt" "../tree/row-texts.rkt" "../mechanisms/accessibility.rkt"
+(require "../base/contract.rkt" racket/list racket/string "../tree/element.rkt" "../tree/semantics.rkt" "../tree/row-texts.rkt" "../mechanisms/accessibility.rkt"
          (only-in "../tree/owner.rkt" check-program) "kept-tree.rkt" "root.rkt")
 (define pos/c exact-nonnegative-integer?)
 (provide

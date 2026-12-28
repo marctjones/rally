@@ -9,7 +9,7 @@
 ;;       weight     100 (thin) to 1000, or a name: 'light is 300, 'normal 400, 'semibold 600, 'bold 700
 ;;       features   OpenType features by their tags, as (hash "tnum" 1) for figures of one width
 ;;   (font-with f #:weight 'bold)   f, but for what is given
-(require racket/contract/base racket/list)
+(require "../base/contract.rkt" racket/list)
 (define weights (hasheq 'thin 100 'ultralight 200 'light 300 'semilight 350 'book 380 'normal 400 'medium 500 'semibold 600
                         'bold 700 'ultrabold 800 'heavy 900 'ultraheavy 1000))
 (define kind/c (or/c 'system 'monospace 'serif 'sans-serif))

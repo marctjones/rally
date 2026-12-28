@@ -9,7 +9,7 @@
 ;;   (on-interface-thread?)                  whether the calling thread is it, or there is none
 ;;   (check-interface-thread who)            raises on another thread, in the name of who
 ;;   host-custodian                          for the threads a host keeps: no program's, so none of its custodians ends them
-(require racket/contract/base ffi/unsafe/custodian)
+(require "contract.rkt" ffi/unsafe/custodian)
 (provide (contract-out
           [claim-interface-thread! (-> boolean?)]
           [take-interface-thread! (-> void?)]

@@ -3,7 +3,7 @@
 ;; manual or DrRacket, whatever Rally draws with. gfx.rkt's write-picture is the faster one, for files.
 ;;
 ;;   (png-bytes w h pixels)   pixels: red, green, blue and alpha, a byte each, row by row
-(require racket/contract/base file/gzip)
+(require "../base/contract.rkt" file/gzip)
 (provide (contract-out [png-bytes (-> exact-positive-integer? exact-positive-integer? bytes? bytes?)]))
 
 (define crc-table

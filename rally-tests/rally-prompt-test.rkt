@@ -4,7 +4,7 @@
 (void (putenv "RALLY_HOST" "headless"))
 (require "temp.rkt" rackunit racket/file racket/port racket/string
          "../rally/main.rkt" "../rally/dev.rkt" "../rally/private/entry/prompt.rkt"
-         (only-in "../rally/private/windows/window.rkt" current-host-loop window-root) (only-in "../rally/private/runtime/root.rkt" root-pointer!))
+         (only-in "../rally/private/windows/window.rkt" current-host-loop) (only-in "../rally/private/runtime/root.rkt" root-pointer!))
 (current-host-loop 'own)
 
 (define dir (make-temporary-file "rally-prompt-~a" 'directory))

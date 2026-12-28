@@ -10,7 +10,7 @@
 ;;   english-words             all of them, in English
 ;;
 ;; Set the parameter before the first window opens: a window's own thread takes it over from there.
-(require racket/contract/base racket/string)
+(require "contract.rkt" racket/string)
 (provide (contract-out
           [english-words words/c]
           [words/c flat-contract?]

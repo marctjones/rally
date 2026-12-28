@@ -20,7 +20,7 @@
 ;; not fit), and grid (pixel, auto and fractional tracks; children name
 ;; their cell with the attached grid-row, grid-column, row-span and column-span). Start and end, not
 ;; left and right: a horizontal stack runs right to left under direction 'rtl.
-(require racket/contract/base racket/list racket/math "../base/geom.rkt" "../tree/property.rkt" "../tree/element.rkt" (only-in "../tree/invoker.rkt" unbroken))
+(require "../base/contract.rkt" racket/list racket/math "../base/geom.rkt" "../tree/property.rkt" "../tree/element.rkt" (only-in "../tree/invoker.rkt" unbroken))
 (provide row column stack stack-type wrap-row wrap-row-type grid grid-type auto
          (contract-out
           [layout-child! (-> element? constraints? size?)]

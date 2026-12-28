@@ -11,7 +11,7 @@
 ;;   (path-scale p sx sy)               p, each x and y so many times as large
 ;;
 ;; Its predicate is drawing-path?, for racket/base's path? is a file's.
-(require racket/contract/base racket/match)
+(require "../base/contract.rkt" racket/match)
 (define (step? v)
   (match v
     [(list (or 'move 'line) (? rational?) (? rational?)) #t]

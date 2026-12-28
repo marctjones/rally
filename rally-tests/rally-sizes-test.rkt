@@ -3,9 +3,9 @@
 ;; size, the Mac's compact controls are 28, and each system's look and keys can be had here on any. Headless.
 ;; Current develop keeps sizes on control-height, current-host-os and current-key-os.
 (require rackunit
-         "../rally/private/base/geom.rkt" "../rally/private/base/host-os.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/tree/keys.rkt"
+         "../rally/private/base/geom.rkt" (except-in "../rally/private/base/host-os.rkt" current-host-os) (only-in (submod "../rally/private/base/host-os.rkt" checked) current-host-os) "../rally/private/tree/element-author.rkt" "../rally/private/tree/keys.rkt"
          "../rally/private/drawing/theme.rkt" "../rally/private/drawing/look.rkt" "../rally/private/theme/default.rkt"
-         "../rally/private/host/headless.rkt" (except-in "../rally/main.rkt" set-theme-source!)
+         "../rally/private/host/headless.rkt" (only-in "../rally/main.rkt" slider button list-source list-view column)
          (only-in "../rally/private/paint-kit/base.rkt" ring-overflow)
          (only-in "../rally/private/elements/list-view.rkt" list-view-row-rect))
 

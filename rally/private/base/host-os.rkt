@@ -7,7 +7,7 @@
 ;;   (machine-host-os)                 this process's system, as host-os/c
 ;;   (current-host-os)                 the system the look is for; a parameter
 ;;   (host-os->key-os os)              'macosx, 'windows or 'unix, as tree/keys.rkt counts them
-(require racket/contract/base)
+(require "contract.rkt")
 (provide host-os/c
          (contract-out
           [machine-host-os (-> host-os/c)]

@@ -37,7 +37,7 @@
 ;;       and 'replace-selection, whose argument is a string.
 ;;   (text-run start text bounds)       a run: where it starts in the whole text, its characters, and
 ;;       its rectangle in the element's coordinates, or #f
-(require racket/contract/base "action.rkt" "../base/accessibility-words.rkt" "../base/geom.rkt")
+(require "../base/contract.rkt" "action.rkt" "../base/accessibility-words.rkt" "../base/geom.rkt")
 (define relation/c
   (or/c 'labelled-by 'described-by 'controls 'details 'flows-to 'member-of 'error-message))
 (define actions/c

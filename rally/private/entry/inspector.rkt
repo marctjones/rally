@@ -11,7 +11,7 @@
 ;; It watches the root (root.rkt's window-watcher), reads what it shows through runtime/inspection.rkt, and changes nothing in
 ;; the window: the outline of the chosen element is painted over it. It reads again after a frame, `refresh-ms` later
 ;; at the soonest, and holds the elements it lists until then; the chosen one it holds weakly.
-(require racket/contract/base racket/list racket/string (only-in racket/format ~r)
+(require "../base/contract.rkt" racket/list racket/string (only-in racket/format ~r)
          "../tree/element.rkt" "../runtime/inspection.rkt" "../base/geom.rkt" "../drawing/gfx.rkt" "../mechanisms/input.rkt" "../mechanisms/item-source.rkt" "../tree/keys.rkt" "../mechanisms/layout.rkt"
          (only-in "../runtime/reload.rkt" element-sources) "../runtime/root.rkt" "../tree/signal.rkt" "../base/words.rkt" "../controls/simple.rkt" "../controls/tabs.rkt" "../controls/tree.rkt"
          "../elements/button.rkt" "../elements/list-view.rkt" "../elements/split-pane.rkt" "../elements/text.rkt" "../windows/window.rkt"

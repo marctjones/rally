@@ -67,7 +67,7 @@
 ;;   drags.rkt     drags that the system has                                         opening.rkt    a window opened and closed
 ;;   dialogs.rkt   file choosers and alerts                                          dispatch.rkt   what each event does
 ;;   loop.rkt      the loop's turns, and calls from other threads
-(require racket/contract/base "../../tree/element.rkt" "../../tree/signal.rkt" "../../tree/clipboard.rkt" "../../drawing/system-look.rkt" "../../drawing/theme.rkt"
+(require "../../base/contract.rkt" "../../tree/element.rkt" "../../tree/signal.rkt" "../../tree/clipboard.rkt" "../../drawing/system-look.rkt" "../../drawing/theme.rkt"
          (only-in "../../drawing/picture.rkt" picture?) (only-in "../../runtime/root.rkt" root?)
          (only-in "../../tree/service.rkt" host-service?) "backend.rkt" "placement.rkt"
          (only-in "../../drawing/drawing-backend.rkt" frame?) (only-in "../../base/geom.rkt" rect?)

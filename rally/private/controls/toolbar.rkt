@@ -22,7 +22,7 @@
 ;; It accepts every keyword of a stack. Its controls are 4 apart, a status bar's 12, since texts have no
 ;; padding of their own. The element style 'toolbar styles its band (part 'band: the
 ;; background and the line on its edge) and 'toolbar-separator the divider between groups.
-(require racket/contract/base racket/list "../drawing/gfx.rkt" "../tree/element.rkt"
+(require "../base/contract.rkt" racket/list "../drawing/gfx.rkt" "../tree/element.rkt"
          "../tree/action.rkt" (only-in "../mechanisms/menu-bar.rkt" menu-separator? menu-label-text submenu*? submenu*-label submenu*-items
                                    submenu*-enabled?)
          (only-in "../runtime/element-services.rkt" element-root-of root-add-frame-hook! root-edits root-focused root-remove-frame-hook!) (only-in "../elements/menu-button.rkt" menu-button)

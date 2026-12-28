@@ -2,10 +2,10 @@
 ;; Text layout (text-layout.rkt, drawing/skia/text.rkt) and what the text field makes of it: the caret, a click and a
 ;; selection in right-to-left text, joined letters, emoji and accents (#149). The expected places are orders and
 ;; joins, never pixel numbers, which follow the machine's fonts.
-(require rackunit "pixels.rkt" file/gunzip racket/list racket/promise racket/string "../rally/private/drawing/color.rkt" "../rally/private/drawing/font.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/drawing/text-layout.rkt"
+(require rackunit "pixels.rkt" file/gunzip racket/list racket/promise racket/string "../rally/private/drawing/color.rkt" "../rally/private/drawing/font.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) (except-in "../rally/private/drawing/text-layout.rkt" lay-out-text styled-run) (only-in (submod "../rally/private/drawing/text-layout.rkt" checked) lay-out-text)
          "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/line-editing.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/tree/element.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/input.rkt"
          "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt" "../rally/private/drawing/fonts.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/drawing/current-backend.rkt" "../rally/private/drawing/drawing-backend.rkt"
-         (only-in "../rally/private/drawing/shaped-text.rkt" make-layout-line) (only-in "../rally/private/elements/text.rkt" text))
+         (only-in "../rally/private/drawing/shaped-text.rkt" make-layout-line) (only-in (submod "../rally/private/drawing/shaped-text.rkt" checked) styled-run) (only-in "../rally/private/elements/text.rkt" text))
 
 (define plain (font #:size 16 #:family 'sans-serif))
 (define (lay s #:width [w #f] #:direction [d 'auto]) (lay-out-text (list (styled-run s plain "black")) #:width w #:direction d))

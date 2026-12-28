@@ -23,7 +23,7 @@
 ;; can't be asked what it says now of text far away. While a program gives the same procedure, or one that Rally made of the same values, its
 ;; answers are taken to be the same for lines that did not change; and wherever rows are laid out, heights-note! puts right what is not
 ;; so. Another procedure makes every height a guess, to be measured again.
-(require racket/contract/base racket/list "text-flow.rkt" "block-index.rkt" "layout.rkt" "../base/text-lib.rkt" "../base/rich-text.rkt" "../tree/text-decoration.rkt"
+(require "../base/contract.rkt" racket/list "text-flow.rkt" "block-index.rkt" "layout.rkt" "../base/text-lib.rkt" "../base/rich-text.rkt" "../tree/text-decoration.rkt"
          "../drawing/text-style.rkt" "../drawing/theme.rkt")
 (provide
  (contract-out

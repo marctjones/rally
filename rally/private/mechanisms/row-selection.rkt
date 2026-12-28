@@ -17,7 +17,7 @@
 ;;   (selection-all s source rows)        every row that can be chosen; the current row stays
 ;;   (selection-indices s rows many?)     where the chosen rows are, in the rows' order: with many?, those of keys, else the
 ;;       current one. A chosen row that is in a closed branch is none of the rows, so it isn't among them
-(require racket/contract/base racket/set "item-source.rkt")
+(require "../base/contract.rkt" racket/set "item-source.rkt")
 (provide
  (contract-out
   [struct row-selection ([current any/c] [keys keys/c] [anchor any/c] [range any/c])]

@@ -17,7 +17,7 @@
 ;;
 ;; Rectangles are in the dock's coordinates. Neighbours' edges are rounded together, so panes and
 ;; dividers tile the dock exactly.
-(require racket/contract/base racket/list racket/match racket/math "../base/geom.rkt" "dock-layout.rkt")
+(require "../base/contract.rkt" racket/list racket/match racket/math "../base/geom.rkt" "dock-layout.rkt")
 (define dim/c (and/c real? (not/c negative?)))
 (define direction/c (or/c 'ltr 'rtl))
 (provide

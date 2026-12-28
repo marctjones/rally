@@ -3,8 +3,8 @@
 ;; submenu row shows its menu beside it; Right, Return, Space or a click goes in, Left comes out; a command
 ;; anywhere closes the chain, as does a press outside; Escape closes one level. Headless.
 (require rackunit racket/list
-         "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/tree/action.rkt" "../rally/private/mechanisms/menu-bar.rkt" "../rally/private/tree/signal.rkt"
-         "../rally/private/mechanisms/accessibility.rkt" "../rally/private/controls/simple.rkt" "../rally/private/controls/menu.rkt" "../rally/private/elements/list-view.rkt"
+         "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/tree/action.rkt" (except-in "../rally/private/mechanisms/menu-bar.rkt" bar-menu submenu) (only-in (submod "../rally/private/mechanisms/menu-bar.rkt" checked) bar-menu submenu) "../rally/private/tree/signal.rkt"
+         "../rally/private/mechanisms/accessibility.rkt" "../rally/private/controls/simple.rkt" (except-in "../rally/private/controls/menu.rkt" menu submenu) (only-in (submod "../rally/private/controls/menu.rkt" checked) menu) "../rally/private/elements/list-view.rkt"
          "../rally/private/elements/text-field.rkt" "../rally/private/elements/menu-strip.rkt" "../rally/private/elements/button.rkt" "../rally/private/controls/toolbar.rkt" "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless))
 
 (define ran '())

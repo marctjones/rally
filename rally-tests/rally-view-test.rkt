@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Rally's signal state, bound properties, keyed views and the accessibility tree (design §7, §9).
 (require rackunit racket/list
-         "../rally/private/tree/signal.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/tree/action.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt"
+         (except-in "../rally/private/tree/signal.rkt" signal-set! signal-update!) (only-in (submod "../rally/private/tree/signal.rkt" checked) signal-set! signal-update!) "../rally/private/tree/element-author.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/tree/action.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt"
          "../rally/private/runtime/view.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/base/geom.rkt"
          "../rally/private/controls/simple.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/signal-view.rkt" "../rally/private/theme/default.rkt"
          "../rally/private/host/headless.rkt")
@@ -218,3 +218,7 @@
   (define field (car (element-children (car (element-children view)))))
   (check-true (text-field? field))
   (check-equal? (text-field-value field) "b"))
+
+(test-case "what makes a keyed view's elements and gives something else is named, with the item"
+  (check-exn #rx"keyed-view: #:make did not give an element or inputs\n  item: 1\n  it gave: 5"
+             (lambda () (keyed-view (signal '(1 2)) (lambda (v) 5) #:key values))))

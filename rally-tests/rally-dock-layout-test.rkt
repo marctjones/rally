@@ -2,7 +2,7 @@
 ;; Dock layouts, edits and geometry (rally #124), pure: examples of each edit, and property tests
 ;; (rackcheck) over generated layouts and edits.
 (require rackunit rackcheck racket/list racket/match
-         "../rally/private/base/geom.rkt" "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/mechanisms/dock-geometry.rkt")
+         "../rally/private/base/geom.rkt" (except-in "../rally/private/mechanisms/dock-layout.rkt" dock-tabs dock-split) (only-in (submod "../rally/private/mechanisms/dock-layout.rkt" checked) dock-tabs dock-split) "../rally/private/mechanisms/dock-geometry.rkt")
 
 (define two (dock-layout (dock-split 'horizontal (list (dock-tabs '(a b)) (dock-tabs '(c))) '(2 1))
                          (dock-side 'start (dock-tabs '(files)) #:size 200)

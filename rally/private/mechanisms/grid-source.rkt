@@ -58,7 +58,7 @@
 ;;   (cell-edit range text)                    what an edit asks: put text in every cell of range
 ;;
 ;; Selections and edits are immutable data, so a view reports them and an application matches on them.
-(require racket/contract/base racket/function "../drawing/color.rkt" "items.rkt" "../drawing/text-style.rkt" (only-in "../tree/signal.rkt" signal?))
+(require "../base/contract.rkt" racket/function "../drawing/color.rkt" "items.rkt" "../drawing/text-style.rkt" (only-in "../tree/signal.rkt" signal?))
 
 (define kind/c (or/c 'plain 'header 'row-header 'section))
 (define align/c (or/c 'start 'center 'end))

@@ -17,7 +17,7 @@
 ;;                              more often under it, so a test that counts painter runs cannot.
 ;;   (comparable-display-list ops)   what a drawing backend is given to paint, as such text, each number inexact and each path as what
 ;;                              it holds: two that are equal draw the same (rally-tools/behaviour.rkt compares old and new code so)
-(require racket/contract/base
+(require "../base/contract.rkt"
          "../tree/element.rkt" "../drawing/color.rkt" "../drawing/font.rkt" "../base/geom.rkt" "../drawing/gfx.rkt" "../drawing/paint.rkt" "../drawing/path.rkt" "../drawing/picture.rkt" (submod "../drawing/gfx.rkt" recording) "../drawing/text-layout.rkt" "../drawing/theme.rkt" "root.rkt"
          "../drawing/shaped-text.rkt"
          (submod "root.rkt" checking))

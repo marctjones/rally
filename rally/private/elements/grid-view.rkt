@@ -71,7 +71,7 @@
 ;; Accessibility: role 'grid with its row and column counts; the rows in view are 'row nodes holding
 ;; 'cell nodes (and 'column-header and 'row-header ones), each with its row and column index, the
 ;; actions 'select and, when editable, 'set-value.
-(require racket/contract/base racket/list "../base/geom.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../mechanisms/input.rkt" "text-drag.rkt"
+(require "../base/contract.rkt" racket/list "../base/geom.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../mechanisms/input.rkt" "text-drag.rkt"
          "../tree/drag.rkt" "../mechanisms/grid-source.rkt" "../mechanisms/line-editing.rkt" "../paint-kit/scroll-bar.rkt" "../paint-kit/base.rkt"
          (only-in "grid/state.rkt" kept draft-field)
          (only-in "grid/table.rkt" index/c nrows grid-view-text-at grid-view-edit-text-at grid-view-row-label grid-view-takes-text? ncols headings? grid-view-column-width)

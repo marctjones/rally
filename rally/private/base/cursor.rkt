@@ -2,7 +2,7 @@
 ;; The shapes the pointer can have (layer 0; rally #64), by their CSS names. An element says which it wants with
 ;; its #:cursor (tree/element.rkt), the root finds the one under the pointer (root-cursor), and each host shows
 ;; its system's own picture for it.
-(require racket/contract/base)
+(require "contract.rkt")
 (provide (contract-out [cursor/c flat-contract?]))
 
 ;; default: the arrow; text: the I-beam; pointer: the hand over a link; col-resize and row-resize: what is

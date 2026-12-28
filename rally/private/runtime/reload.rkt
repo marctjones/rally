@@ -32,7 +32,7 @@
 ;; A changed module and all that require it are loaded again, but not their main submodules (tree/live-loader.rkt
 ;; says what stays as it was). Code that does not load is reported, and the old code stays. Values that are there already
 ;; keep the shape they have, so after a struct's fields change, start again.
-(require racket/contract/base racket/lazy-require racket/list "../base/geom.rkt" "../tree/element.rkt" "root.rkt" "../mechanisms/layout.rkt" "../tree/invoker.rkt"
+(require "../base/contract.rkt" racket/lazy-require racket/list "../base/geom.rkt" "../tree/element.rkt" "root.rkt" "../mechanisms/layout.rkt" "../tree/invoker.rkt"
          (for-syntax racket/base)
          (only-in "../tree/owner.rkt" check-program))
 ;; loaded for a program that is being developed, and not at every start (rally #431): it needs Racket's compiler tools

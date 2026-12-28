@@ -38,7 +38,7 @@
 ;; Threads: the signal graph belongs to the interface thread, once there is one: signal-set! raises on any
 ;; other (base/interface-thread.rkt). Another thread uses signal-post!; the
 ;; host runs what was posted (run-posted-signals!) as one transaction at its loop's next turn.
-(require racket/contract/base racket/list "owner.rkt" "invoker.rkt" "../base/interface-thread.rkt")
+(require "../base/contract.rkt" racket/list "owner.rkt" "invoker.rkt" "../base/interface-thread.rkt")
 (define same/c (-> any/c any/c any/c))
 (provide
  with-transaction

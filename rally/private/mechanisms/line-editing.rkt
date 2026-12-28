@@ -25,7 +25,7 @@
 ;; the cell editor draws them as symbols and keeps them, so an edit never changes text it did not touch). Positions are characters, and
 ;; the caret stops only between grapheme clusters (an accented letter, a family emoji): a step or a deletion takes a whole one. Typing and deleting within
 ;; 500 ms join one undo step, when the caller passes #:time.
-(require racket/contract/base "../base/text-lib.rkt" "../tree/keys.rkt" "../drawing/text-layout.rkt" "input.rkt" "text-geometry.rkt" "text-editing.rkt")
+(require "../base/contract.rkt" "../base/text-lib.rkt" "../tree/keys.rkt" "../drawing/text-layout.rkt" "input.rkt" "text-geometry.rkt" "text-editing.rkt")
 (define pos/c exact-nonnegative-integer?)
 (define breaks/c (or/c 'space 'keep))
 (define time/c (or/c #f real?))

@@ -15,7 +15,7 @@
 ;; Its content is a string, or a list of strings and spans in styles of their own (text-span.rkt, rally #345), which wrap as
 ;; one paragraph. The text draws all of it. A link in it is a child besides, over the link's own words: that is what Tab
 ;; stops at, what the pointer presses and what assistive technology finds, with the role 'link.
-(require racket/contract/base racket/list racket/math "../base/geom.rkt" (only-in "../drawing/gfx.rkt" gfx? fill-rect!) "../tree/element.rkt" "../tree/semantics.rkt"
+(require "../base/contract.rkt" racket/list racket/math "../base/geom.rkt" (only-in "../drawing/gfx.rkt" gfx? fill-rect!) "../tree/element.rkt" "../tree/semantics.rkt"
          (only-in "../drawing/look.rkt" text-size) "../drawing/text-layout.rkt"
          "../tree/text-span.rkt" "../drawing/text-style.rkt" "../drawing/theme.rkt" "../tree/action.rkt" "../runtime/behavior.rkt" "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" (only-in "../tree/property.rkt" takes/c)
          "../paint-kit/base.rkt")

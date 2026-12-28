@@ -13,7 +13,7 @@
 ;;
 ;; An id is a positive integer that is never used again in one run, so it can be the name of a dock's pane. Where the tabs are
 ;; is the program's; the set knows which documents there are. It begins and ends them, so nothing else calls document-close!.
-(require racket/contract/base racket/list racket/path
+(require "../base/contract.rkt" racket/list racket/path
          "window.rkt" "application.rkt" "documents.rkt" (submod "documents.rkt" for-set)
          "../tree/action.rkt" "../tree/signal.rkt" "../base/words.rkt" "../mechanisms/menu-bar.rkt" (only-in "../tree/element-author.rkt" element?))
 (define id/c exact-positive-integer?)

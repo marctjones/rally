@@ -42,7 +42,7 @@
 ;; Element style parts ('list-view by default; menus use 'menu, tab strips 'tab-list): 'selected,
 ;; 'scroll-bar (its background is the thumb), 'hover, 'selected-hover (row backgrounds and text), 'indicator (the selected row's accent mark),
 ;; 'expander (the chevron), 'detail (a shortcut), 'disabled (a disabled row's text).
-(require racket/contract/base racket/list racket/set "../base/geom.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt" "../tree/semantics.rkt"
+(require "../base/contract.rkt" racket/list racket/set "../base/geom.rkt" "../tree/element.rkt" "../mechanisms/layout.rkt" "../tree/semantics.rkt"
          "../mechanisms/item-source.rkt" "../tree/drag.rkt" "../paint-kit/scroll-bar.rkt" "../mechanisms/style.rkt" "../paint-kit/base.rkt"
          (only-in "list/state.rkt" kept list-view-hold-selection!) (only-in "list/kind.rkt" list-view-role column/c columns measured? many?)
          (only-in "list/rows.rkt" list-view-rows n-rows) (only-in "list/measured.rkt" intrinsic)
