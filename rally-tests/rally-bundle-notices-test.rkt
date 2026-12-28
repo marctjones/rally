@@ -34,8 +34,10 @@
     (remove-duplicates
      (for*/list ([f (in-directory made)] [m (in-value (regexp-match #rx"rally_(skia|accesskit|sandbox)(-[0-9]+)?[.](so|dll|dylib)$" (path->string f)))] #:when m) (cadr m))))
   (check-not-false (member "skia" carried) "the program carries the library that draws")
+  (for ([f (in-directory made)] #:when (regexp-match? #rx"(?i:licen|copying|copyright|notice|ofl)" (path->string f))) (printf "BEFORE ~a\n" f))
   (define folder (build-path dir "licenses"))
   (write-program-notices! made folder)
+  (for* ([d (names folder)] #:when (directory-exists? (build-path folder d))) (printf "AFTER ~a: ~a files\n" d (for/sum ([f (in-directory (build-path folder d))]) (if (file-exists? f) 1 0))))
   (check-equal? (sort (names folder) string<?) (sort (list* "README.txt" "racket" "rally" carried) string<?))
   (check-equal? (sort (names (build-path folder "rally")) string<?) '("Inter-OFL.txt" "LICENSE" "THIRD-PARTY-NOTICES.md"))
   (check-true (> (length (names (build-path folder "racket"))) 0))
