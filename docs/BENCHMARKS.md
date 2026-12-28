@@ -75,6 +75,13 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## A long document for the printer, 28 December 2026
+
+0.38 on the cloud machine that measured 0.37 below, headless. A text of 1,500 paragraphs, 359 pages of A4 with a footer: `paginate-text` holds the interface thread for 1.6 to 1.9 s, about two fifths of it to find
+where the pages end. With `paginate-text-soon` the longest time between two turns of the loop is 58 to 87 ms, nearly all of it one collection of garbage by Racket, and the pages take about as long in all.
+
+353.7 MB allocated until the first frame, 0.4 more than 0.37; 136.4 MB held by Racket at rest, 0.1 more; and 490 module files, as many. That is the new code.
+
 ## Smaller faults in controls, 28 December 2026
 
 0.37 on the cloud machine that measured 0.36 below, headless: 353.3 MB allocated until the first frame, 136.3 MB held by Racket at rest and 490 module files. That is 0.1 MB more each, for the code that came.
