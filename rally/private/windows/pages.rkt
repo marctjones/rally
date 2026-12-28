@@ -76,7 +76,7 @@
   (define-values (go! close!) (text-paging document setup font spacing space decorations theme))
   (dynamic-wind void (lambda () (let-values ([(pages _done) (go! (lambda () #f))]) pages)) close!))
 
-;; -> (go! enough?), which works until enough? says so, at least a page, and gives the pages or #f, and how much is done, from 0 to 1;
+;; -> (go! done?), which works until done? says so, at least a page, and gives the pages or #f, and how much is done, from 0 to 1;
 ;;    and (close!), for when nobody asks for more
 (define (text-paging document setup font spacing space decorations theme)
   (define-values (w h) (values (sheet-width setup) (sheet-height setup)))
@@ -98,7 +98,10 @@
     (print-page (page-setup-width setup) (page-setup-height setup)
                 (lambda (g)
                   (if (= small 1) (draw-list! g ops 0 0) (call-with-transform g 0 0 #:scale small (lambda () (draw-list! g ops 0 0)))))))
-  (define (go! enough?)
+  (define (go! done?)
+    ;; a page at least, also when the time was up before the work began, as after a garbage collection
+    (define asked? #f)
+    (define (enough?) (begin0 (and asked? (done?)) (set! asked? #t)))
     (unless begun? (set! begun? #t) (void (root-frame! r)))
     (when (< laid-out 1) (set! laid-out (text-view-measure-pages! view enough?)))
     (cond
@@ -107,7 +110,7 @@
        (define count (text-view-page-count view))
        (let loop ([n (add1 (length drawn))])
          (cond [(> n count) (values (reverse drawn) 1)]
-               [(and (enough?) (> n 1)) (values #f (+ laying (* (- 1 laying) (/ (sub1 n) count))))]
+               [(enough?) (values #f (+ laying (* (- 1 laying) (/ (sub1 n) count))))]
                [else (set! drawn (cons (draw-page n) drawn)) (loop (add1 n))]))]))
   (values go! (lambda () (root-close! r))))
 

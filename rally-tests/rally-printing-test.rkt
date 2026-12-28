@@ -4,7 +4,7 @@
 (require (only-in "../rally/private/tree/print-service.rkt" pages-on) rackunit racket/list racket/match "../rally/private/windows/pages.rkt" "../rally/private/drawing/print-page.rkt" "../rally/private/windows/print.rkt" "../rally/private/windows/window.rkt" "../rally/private/mechanisms/layout.rkt"
          "../rally/private/elements/text.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/drawing/shaped-text.rkt"
          "../rally/private/tree/element-author.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/path.rkt"
-         "../rally/private/drawing/picture.rkt" (only-in "../rally/private/base/text-lib.rkt" make-editor-state) "../rally/private/mechanisms/page-layout.rkt" racket/string)
+         "../rally/private/drawing/picture.rkt" (only-in "../rally/private/base/text-lib.rkt" make-editor-state) "../rally/private/mechanisms/page-layout.rkt" racket/string (only-in "../rally/private/theme/default.rkt" light-theme))
 
 (define (paper lines) (apply column (for/list ([i (in-range lines)]) (text (format "line ~a" i)))))
 ;; the texts a page draws, in order
@@ -63,6 +63,14 @@
   (check-true (> turns 5) (format "~a turns" turns))
   (check-true (and (pair? (cdr told)) (apply > told)) "what is told only rises")
   (check-true (and (<= 0 (last told)) (< (first told) 1))))
+
+(test-case "each piece gets on, also when its time is up before it starts"
+  (define-values (go! close!) (text-paging (long-document) numbered #f 1.25 'both '() light-theme))
+  (define-values (pages told)
+    (let loop ([told '()]) (define-values (pages done) (go! (lambda () #t))) (if pages (values pages told) (loop (cons done told)))))
+  (close!)
+  (check-true (apply > told))
+  (check-equal? (map texts-of pages) (map texts-of (paginate-text (long-document) numbered))))
 
 (test-case "pages that nobody wants any more are not made"
   (define given? #f)
