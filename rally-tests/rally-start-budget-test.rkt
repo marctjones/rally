@@ -7,6 +7,8 @@
 ;; #459), and nothing that was not loaded before is. 469 since the text view is 14 and a long text has an index of heights (#467, #468).
 ;; If one fails, look for what Rally has begun to load before the number is raised, and say in the commit why it is.
 (require rackunit "../rally-tools/start-bench.rkt")
+;; So that `raco make` of this file alone, as for a quick run, compiles the host that is loaded late: compiled in memory it brings the compiler's part along.
+(module compiled-too racket/base (require (for-label (only-in "../rally/private/host/native/test-backend.rkt"))))
 (define env (environment-variables-copy (current-environment-variables)))
 (environment-variables-set! env #"RALLY_HOST" #"headless")
 (define used (parameterize ([current-environment-variables env]) (measure-start)))

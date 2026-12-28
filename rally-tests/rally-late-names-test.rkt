@@ -6,6 +6,9 @@
 (define-runtime-path rally-text "../rally-text")
 (define-runtime-path this "rally-late-names-test.rkt")
 
+;; So that `raco make` of this file alone, as for a quick run, compiles the host that is loaded late: compiled in memory it brings the compiler's part along.
+(module compiled-too racket/base (require (for-label (only-in "../rally/private/host/native/test-backend.rkt"))))
+
 ;; Writes how many syntax objects there are once a window is open. A module, since to compile an expression loads the
 ;; compile-time part of what is there.
 (module window racket/base
