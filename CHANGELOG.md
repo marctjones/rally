@@ -5,6 +5,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.32, beta (28 December 2026)
+
+Faults that Rackmac found, and what it needs of pages for word processing. No public name went; [docs/MIGRATION.md](docs/MIGRATION.md) says what else to look at.
+
 - In a text on pages, a key or a paste no longer fails with "the position is not inside the document" after a change that took text away in two paragraphs side by side, such as striking words with changes tracked (#616).
 - In a table's cell that starts with a hint or an element as wide as the cell, its row is shown again, and a step up to it no longer fails with "cdr: contract violation" (#619).
 - A picture from the clipboard or a drag has the scale that its bytes say, so a screenshot of a Retina screen is pasted at the size it was seen. `read-picture` and `request-picture` read it with `#:scale 'file`, and
@@ -23,6 +27,20 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
   took 198 (#615).
 - A long line with signs that are not ASCII, as the line breaks that a grid's cell editor shows, no longer takes four times as long for twice the length: pasting 12,800 lines into a cell takes 0.4 s where it took 2.2. This is in the
   native libraries, of which there is a new set, 13 (#618).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.32"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.32"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are new, set 13.
+
+What was run on this version's code; the commit after it changed one line of a test, for which Linux ran again, and text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
+- **Installing** into an empty folder and **updating** from 0.31, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind. The native libraries were
+  the files that are published with this version, taken before they were.
+- **Speed and memory** beside 0.31 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): a window at rest holds 0.4 MB more, 1.5 MB more is allocated until the first frame, and a change on a page of the gallery takes as long as it did, within what runs differ by.
+
+Not tried: installing and updating on Windows; typing speed in real windows; tables, headers and page breaks taken to and from a word processor by a person; and all that 0.12 lists as not tried.
 
 ## 0.31, beta (28 December 2026)
 

@@ -461,7 +461,7 @@
   (define at (text-table-cell-from (cell-in d 0 0)))
   (define f (make-text-flow (rich-text-rope d) #:theme light-theme #:font plain #:ink "black" #:width 120 #:properties (rich-text-properties d)
                             #:view-size (lambda (v) (values 1000 20))
-                            #:sources (list (decoration-set (list (virtual-text at (inline-view (inputs text-type "wide"))))))))
+                            #:sources (list (decoration-set (list (virtual-text at (inline-view (inputs text-type #:key 'wide "wide"))))))))
   (define r (second (rows f)))
   (define places (filter (lambda (p) (equal? at (text-table-cell-from (flow-place-cell p)))) (flow-row-places f r)))
   (check-equal? (length places) 2 "the element's line and the letter's")
