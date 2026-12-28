@@ -51,9 +51,15 @@
   (gtk_widget_queue_resize area)
   (set-gpop-margins! p margins))
 
+;; A tenth of the display's height is for the desktop's panels, of which GTK 4 does not say how high they are: GTK closes a popup that they
+;; leave too little room for.
 (define (popup-room gw)
   (define r (placement-screen (window-place gw)))
-  (values (rect-w r) (rect-h r)))
+  (values (rect-w r) (* 9/10 (rect-h r))))
+;; Whether a popup so high may have room neither below its anchor nor above it. GTK does not slide one there: it cuts it, finds it too small
+;; and closes it. The larger side is almost half of the display, and the panels take of that.
+(define (needs-to-slide? gw h)
+  (> h (* 2/5 (rect-h (placement-screen (window-place gw))))))
 
 ;; The popup that has the anchor when the window's content does not: the newest, which is on top.
 (define (parent-of gw anchor)
@@ -154,9 +160,15 @@
         (values (- (rect-x anchor) (if rtl? 1 0)) (- (rect-y anchor) 1) 1 1)
         (values (rect-x anchor) (rect-y anchor) (rect-w anchor) (rect-h anchor))))
   (gtk_widget_set_size_request (gpop-area p) (exact-ceiling w) (exact-ceiling h))
-  (gtk_popover_set_pointing_to popover (make-GdkRectangle (exact-round (+ left x)) (exact-round (+ top y))
-                                                          (max 1 (exact-round aw)) (max 1 (exact-round ah))))
-  (gtk_popover_set_position popover (cond [(not (eq? placement 'right)) GTK_POS_BOTTOM] [rtl? GTK_POS_LEFT] [else GTK_POS_RIGHT]))
+  ;; beside what it points to GTK slides a popup up and down, so a high one goes beside the point before the corner that it would have below
+  (define slides? (and (not (eq? placement 'right)) (needs-to-slide? (gpop-window p) h)))
+  (define-values (px py pw ph)
+    (if slides?
+        (values (if rtl? (+ x aw) (- x 1)) (+ y ah) 1 1)
+        (values x y aw ah)))
+  (gtk_popover_set_pointing_to popover (make-GdkRectangle (exact-round (+ left px)) (exact-round (+ top py))
+                                                          (max 1 (exact-round pw)) (max 1 (exact-round ph))))
+  (gtk_popover_set_position popover (cond [(not (or slides? (eq? placement 'right))) GTK_POS_BOTTOM] [rtl? GTK_POS_LEFT] [else GTK_POS_RIGHT]))
   (gtk_widget_set_halign popover (if rtl? GTK_ALIGN_END GTK_ALIGN_START))
   (gtk_widget_set_valign popover GTK_ALIGN_START))
 ;; Where GDK put it, in the window's content. A surface's place is that of its margins' corner.
