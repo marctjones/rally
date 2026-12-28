@@ -75,6 +75,28 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## Long tables and long lines, 28 December 2026 (rally #615, #618)
+
+0.31 (8a28f5e7) and 0.32 in turn on one shared cloud machine with 4 processors, Linux x86_64, Racket 9.3, headless.
+
+| | 0.31 | 0.32 |
+|---|---|---|
+| a key in a table of 120 cells, in a text view as high as itself in a scroll area, median | 2.6 to 4.2 ms | 3.6 to 4.1 ms |
+| of 360 cells | 9.8 to 14.8 ms | 7.6 to 11.2 ms |
+| of 1,200 cells | 73 to 96 ms | 17 to 20 ms |
+| of 3,000 cells | 198 to 323 ms | 47 to 48 ms |
+| 12,800 lines pasted into a grid's cell, one frame | 2,187 ms | 349 to 499 ms |
+| a key in 200 pages, median of two runs | 5.6 and 5.8 ms | 5.0 and 5.0 ms |
+| allocated until the first frame | 351.1 MB | 352.6 MB |
+| held by Racket at rest | 135.6 MB | 136.0 MB |
+| module files | 487 | 489 |
+| a change on each of the gallery's pages, processor time together | 33.9 ms | 34.5 ms |
+| the same, allocated | 15.3 MB | 15.4 MB |
+
+The key is timed to the end of its frame, with the accessibility tree read. What remains of it in a long table is the layout: a table's height needs all its cells. The pages are the best of three runs of each,
+without `described`; no page allocates over 3% more. The two files are `rally-text/table-look.rkt`,
+which reads a table's lines (#532), and `rally/private/drawing/picture-density.rkt`, which reads a picture's scale (#614).
+
 ## After Rally's large modules were split, 28 December 2026 (rally #599 to #609)
 
 0.30 (5f259709) and 0.31 (5686aa55) in turn on one shared cloud machine with 4 processors, Linux x86_64, Racket 9.3, headless.
