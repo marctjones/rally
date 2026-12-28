@@ -1,3 +1,13 @@
+# From 0.31 to 0.32
+
+No public name went, and none changed. Things to look at:
+
+- `rally/editor` has new names: `page-setup-scale`, `page-line`, `page-line?`, `page-line-left`, `page-line-middle` and `page-line-right` (#521, #524).
+  A module that defines one of its own is not affected; one that takes the same name from another module is told so when it is compiled.
+- `#:zoom` of a text view with `#:pages` draws the sheets larger or smaller. It did nothing there before, so a program that gave one all the same now sees it (#521).
+- A picture that comes from the clipboard or a drag has the scale that its file says, so one of a Retina screen is half as large as it was. Its pixels are the same (#614).
+- A page starts behind a character that has the property `'page-break`, and a table that says `'table-lines` is drawn with those. Properties of these names that a program used for something else need others (#611, #532).
+
 # From 0.30 to 0.31
 
 No public name went, and none changed. A program that requires modules of `rally/private/`, which are internal, may have to look at one: `draw-flow-row!`, `draw-flow-text!`, `draw-flow-box!` and

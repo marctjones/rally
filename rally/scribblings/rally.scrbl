@@ -31,7 +31,7 @@
                      (only-in rally/private/tree/drag arriving-drag-data drag-data-clip)
                      (only-in rally/private/tree/clipboard clipboard clipboard-read clipboard-write clipboard-forms set-system-clipboard!)
                      (only-in rally/private/drawing/paint resolve-roles shadow-reach)
-                     (only-in rally/private/runtime/root element-may-move? element-shown-bounds root-set-backdrops! root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots root-set-menus! root-menus root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
+                     (only-in rally/private/runtime/root element-may-move? element-shown-bounds element-sight element-watch-sight! root-set-backdrops! root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots root-set-menus! root-menus root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
 @(define ev (make-base-eval))
 @(ev '(require racket/contract/base rally/private/tree/keys rally/private/base/words rally/private/mechanisms/edit-menu rally/private/drawing/text-layout rally/private/drawing/font rally/private/drawing/path rally/private/drawing/picture (only-in racket/list first) rally/private/tree/signal rally/private/tree/action rally/private/tree/invoker rally/private/drawing/color rally/private/drawing/look rally/private/drawing/fonts rally/private/drawing/icon rally/private/mechanisms/line-editing rally/private/tree/property rally/private/tree/text-span rally/private/elements/slider rally/private/elements/dialog rally/private/elements/progress rally/private/elements/reveal rally/private/drawing/motion rally/private/runtime/moving rally/private/paint-kit/base
@@ -6140,11 +6140,13 @@ its decorations and a width, and answers where things are. It lays out only the 
                          [#:sources sources (listof decoration-source/c) '()] [#:spacing spacing (>=/c 1) 1.25]
                          [#:cache cache flow-cache? (make-flow-cache)]
                          [#:view-size view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) (lambda (v) (values 16 16))]
-                         [#:properties properties property-set? empty-property-set] [#:zoom zoom (>/c 0) 1])
+                         [#:properties properties property-set? empty-property-set] [#:zoom zoom (>/c 0) 1]
+                         [#:larger-space? larger-space? any/c #f])
          text-flow?]{A text to be shown, wrapped to
 @racket[width] or not at all. The paragraph attributes and the tables in @racket[properties] are laid out. @racket[zoom] multiplies the widths
 of a table's columns and what a paragraph's box leaves free round its letters; the font, the spaces and the indents come larger in @racket[font] and from
-@racket[paragraph-source]. @racket[view-size] says how wide and high an element shown in it is. Flows made one after another with the same @racket[cache] lay out only what changed.}
+@racket[paragraph-source]. @racket[view-size] says how wide and high an element shown in it is. Flows made one after another with the same @racket[cache] lay out only what changed. With
+@racket[larger-space?] the larger of the spaces that two paragraphs ask for between them is there, and otherwise both.}
 @deftogether[(@defproc[(text-flow? [v any/c]) boolean?] @defproc[(text-flow-text [flow text-flow?]) rope?]
               @defproc[(make-flow-cache) flow-cache?] @defproc[(flow-cache? [v any/c]) boolean?])]{A flow's text, and
 the store it shares with the next ones.}
@@ -6264,12 +6266,17 @@ What draws the rows of a text flow.
 @defproc[(draw-flow-row! [g gfx?] [flow text-flow?] [row flow-row?] [x real?] [y real?] [#:under under (-> any) void]) void?]{
 Draws a row with its top left corner at @racket[x], @racket[y]. @racket[under] is called after the backgrounds and before
 the letters, to draw a selection.}
-@defproc[(draw-flow-box! [g gfx?] [flow text-flow?] [row flow-line?] [x real?] [y real?]) void?]{Draws what of the row's paragraph's borders and
-background is behind the row, with its top left corner at @racket[x], @racket[y]. That goes under everything that is drawn of any row.}
+@defproc[(draw-flow-box! [g gfx?] [flow text-flow?] [row flow-line?] [x real?] [y real?]
+                         [#:zoom zoom (and/c rational? positive?) 1]) void?]{Draws what of the row's paragraph's borders and
+background is behind the row, with its top left corner at @racket[x], @racket[y]. That goes under everything that is drawn of any row.
+@racket[zoom] is how much larger the surface is drawn, by a transform for one: a line is then a whole number of units wide as it is seen, one at least.}
 @defproc[(draw-flow-cells! [g gfx?] [flow text-flow?] [row flow-row?] [x real?] [y real?] [#:line line (or/c #f color/c)]
+                           [#:guide guide (or/c #f color/c) #f] [#:closed closed (cons/c (or/c #f real?) (or/c #f real?)) '(#f . #f)]
+                           [#:zoom zoom (and/c rational? positive?) 1]
                            [#:over over (-> text-table-cell? rect? any) void]) void?]{Draws the grounds of a table's row, with its top left corner at
 @racket[x], @racket[y], then what @racket[over] draws in each cell, such as a selection, and then the lines round the cells. The letters are drawn
-a line at a time, with @racket[draw-flow-row!].}
+a line at a time, with @racket[draw-flow-row!]. @racket[line] is the color of the lines that say none, and @racket[guide] that of a faint line where the table has none. @racket[closed] is
+how far below the row's top a page starts and ends that the table goes over: a line closes it there. @racket[zoom] is as for @racket[draw-flow-box!].}
 @defproc[(draw-flow-text! [g gfx?] [flow text-flow?] [text string?] [style (or/c #f symbol? text-style?)] [x real?]
                           [baseline real?] [#:right? right? boolean?]) void?]{Draws a short text of the view's own, such
 as a line number, on a baseline. With @racket[right?], @racket[x] is where it ends.}
@@ -7055,6 +7062,11 @@ opens a menu of its own. A window's root has it, and so have those of @racketmod
 
 @defproc[(element-shown-bounds [el element?]) rect?]{Where @racket[el] shows, in the window's coordinates: its bounds, through every
 effect that moves it.}
+@defproc[(element-sight [el element?]) rect?]{What the ancestors that clip their children, such as a scroll area, leave in sight of @racket[el], in its own coordinates and by the last layout. All of
+it while an effect draws @racket[el], or what it is in, elsewhere than there.}
+@defproc[(element-watch-sight! [el element?] [proc (or/c #f (-> any))]) void?]{Has @racket[proc] called in each frame that @racket[el] is shown in, after the layout and before the paint, or no longer with
+@racket[#f]. It is for a painter that draws only what is in sight: a scroll moves what an element drew without calling its painter, so @racket[proc] compares @racket[(element-sight el)] with what was
+drawn, and invalidates @racket[el] when more is needed.}
 
 @defproc[(root-set-backdrops! [r root?] [names (listof symbol?)] [show! (-> list? any)]) void?]{For a host whose system can lay glass
 behind a window: the materials it has, and the procedure that is told which show, and where.}

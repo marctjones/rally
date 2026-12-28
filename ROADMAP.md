@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes after 0.31 is not chosen yet. Marc Jones chooses what each release holds.
+What comes after 0.32 is not chosen yet. Marc Jones chooses what each release holds.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -19,7 +19,7 @@ The numbers only go on with the count. Releases that are ready at the same time 
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.31](https://github.com/marctjones/rally/milestone/52) | Code moved inside | Nothing |
+| [0.32](https://github.com/marctjones/rally/milestone/54) | Corrections and pages for word processing | Nothing; additions |
 
 ## 0.12: dependable (released)
 
@@ -178,6 +178,18 @@ the same, shown by a comparison of old and new code (#454). These issues are on 
 - Split `root->text` in `runtime/root-text.rkt` (#608).
 - Split what remains in `host/cocoa/backend.rkt` (#609).
 - Move the foreign calls of `rally/platform/search.rkt` and `rally/platform/disk.rkt` into `rally/platform/private/` (#543).
+
+## 0.32: corrections, and pages for word processing (released)
+
+What [Rackmac](https://github.com/marctjones/rackmac) found and asked for, in one release. The issues are on the milestone
+[Rally 0.32](https://github.com/marctjones/rally/milestone/54).
+
+- Faults: a key or a paste that failed after a change near the top of a text on pages (#616), the caret beside a table (#619), screenshots
+  pasted at twice their size (#614), and long pastes into a grid's cell (#618). A key in 200 pages (#617) was measured, and takes no longer than before 0.25.
+- Pages: a page break inside a paragraph (#611), a table's own lines and margins (#532), the larger of two spaces between paragraphs (#531),
+  sheets for a text made for 96 pixels to the inch (#524); and of #521 a table's heading rows again on each page, headers in parts, and a zoom.
+- Long tables inside another text are drawn only where they are in sight (#615).
+- Not in it: sections with paper of their own (#621), and headers edited in place (#622).
 
 ## In no release
 

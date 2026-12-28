@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-28, the 0.31 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-28, the 0.32 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -1757,17 +1757,28 @@ sheets. What a program needs of this first came from Rackmac (#363, "Room for pa
 - **Scrolling** still keeps a position and a distance from its row, so an edit further up moves nothing on the screen. The distance may be below 0: above the
   first row of a page there is its margin; and 0 at that row is the page's upper edge. `elements/text/sheets.rkt` turns a place on the desk into that and back. A view with pages goes to its place by the height of the sheets, which is known, and the bar too. A jump
   to a page that is not worked out yet works out those before it at once.
-- **The size.** A unit is a point of paper, as in `paginate`, and one pixel on the screen; a sheet wider than the view scrolls sideways. The text's width is the
+- **The size.** A unit is a point of paper, as in `paginate`, and one pixel on the screen, unless the setup's `#:scale` says how many pixels a point is: 4/3 for a text whose
+  sizes are 96 to the inch (#524). A sheet wider than the view scrolls sideways. The text's width is the
   paper's, so resizing the window lays nothing out again. `#:wrap?` and `#:measure` have no say then.
-- **Headers and footers** are the setup's, a function of the page's number and the count that gives a string, centred, or a rich text. They are shown and printed, and not
+- **Zoom** (#521) draws the sheets with all that is on them larger or smaller, and lays nothing out again, so each line and page ends where it does at 1. Everything in
+  `elements/text/` goes on in the text's own units: what comes from outside is divided by the zoom at the edge (`unzoomed`), and what goes out multiplied (`zoomed-rect`). The scroll
+  bar and elements in the text keep their size of letters; the elements get that much more room. A line of a table or a box is a whole number of pixels as it is seen.
+- **Headers and footers** are the setup's, a function of the page's number and the count that gives a string, centred, a rich text, an editor state, which is shown as its own extensions
+  decorate it, or a `page-line` of up to three of those, at the left, in the middle and at the right (#521). They are shown and printed, and not
   edited in the page: a program edits them in a view of their own. Another function with the same paper and margins moves no page.
 - **A page break** is Command-Return, or Control-Enter. The same key at the start of the page takes it out: there is no character to delete, and Backspace joins two
   paragraphs as it always does. In an empty paragraph it makes another page, since that is a blank page wanted.
+- **A break inside a paragraph** (#611) is the one that is in the text: a character with the property `'page-break`, since it belongs to a place between two letters. Its line is
+  laid out in pieces that end behind such a character, and the row that a piece starts goes to the next page. The character takes no room.
+- **A table's heading rows** (#521), those from the first with `'heading-row`, stand again at the top of each page that the table goes on to, unless they take half a page. The room for them is
+  taken before the page is filled. They are drawn there and nothing else: a place in the text is in one row, so the caret, a selection and a screen reader are in the first ones.
+- **A table's lines** (#532, `rally-text/table-look.rkt`) are properties on the breaks, as its widths are, and each place of the grid has its line: the wider of what the two cells beside it say, or
+  the table's. Where a page ends in a table, a line closes it.
+- **The space between two paragraphs** is what both ask for, or with `#:paragraph-space 'larger` the larger of the two (#531). That is the view's to say and not the text's.
 - **Printing** (`paginate-text`) is the same view on a surface of one sheet, page by page, in a light theme and without a caret or a selection. The rows are whole
   pixels high on every surface, so a page ends at the same line on the screen and on paper.
 
-Not in 0.21, each a piece of its own: footnotes, editing a header in its place, sections with paper, margins or numbering of their own, a table's heading row
-again on each page, two pages side by side, and showing a sheet larger or smaller (`#:on-zoom` changes the text's size, and so the pages).
+Not there, each a piece of its own: footnotes (#520), editing a header in its place (#622), sections with paper, margins or numbering of their own (#621), and two pages side by side.
 Breaking lines and pages exactly where another word processor does is not promised.
 
 ### C2. Undo by source (#203)
@@ -2102,11 +2113,12 @@ Change first what is expensive to change later.
 | 0.29 | Corrections to 0.28: what its known faults (#525, #526, #528, #545), its look and accessibility (#437, #438, #299, #108) and its grid cells (#484, #485, #512) left wrong; and the additions that were on `develop` by then, among them columns in a tree (#587), printed page setup (#561), fonts (#522) and an overview beside a text (#549) | Little: a grid's border without a colour |
 | 0.30 | Speed and memory: late loading without compile-time data and GTK without OpenGL (#612), contracts for a program's calls and not for Rally's own (#490), a key in a text with many decorations (#530), long tables read once (#529). Reading a property (#483) was measured as 3 to 10% of a frame, and two faster ways changed no page | Nothing public |
 | 0.31 | Code moved inside, with the same behaviour: `tree/element.rkt` (#599), `text-flow.rkt` (#600), `tree-rows` (#601), the GTK and Cocoa backends (#602, #609), HTML and RTF (#603, #604), described views (#605), the default theme (#606), GTK pointer events (#607), a window read as text (#608), and the foreign calls of `search.rkt` and `disk.rkt` (#543) | Nothing |
+| 0.32 | Corrections and pages that Rackmac asked for. Faults: a key after a change near the top of a text on pages (#616), a caret beside a table (#619), the size of a pasted screenshot (#614), long lines that are not ASCII (#618, native set 13). Pages: a break inside a paragraph (#611), a table's own lines and margins (#532), its heading rows again on each page, headers in parts and a zoom (#521 in part), the larger of two spaces (#531), 96 pixels to the inch (#524), and long tables of which only the part in sight is drawn (#615) | Additions |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
 change and is small, tests come before moves of code, and moves before the features that need them. On 2026-12-25 he put four
-fixes, the sandbox and pages ahead of the prompt and Claude's tools, which gives 0.18 to 0.25. On 2026-12-25 he chose the order after 0.25: known faults, then the look and accessibility, grid cells, and speed and memory, which gives 0.26 to 0.29. On 2026-12-26 a review of modules and functions that had grown large put a release of moved code after speed and memory. On 2026-12-28 Marc put the corrections to 0.28 before both, which gives 0.29 for them, 0.30 for speed and memory and 0.31 for moved code. Their numbers only go on with the count. The
+fixes, the sandbox and pages ahead of the prompt and Claude's tools, which gives 0.18 to 0.25. On 2026-12-25 he chose the order after 0.25: known faults, then the look and accessibility, grid cells, and speed and memory, which gives 0.26 to 0.29. On 2026-12-26 a review of modules and functions that had grown large put a release of moved code after speed and memory. On 2026-12-28 Marc put the corrections to 0.28 before both, which gives 0.29 for them, 0.30 for speed and memory and 0.31 for moved code. The same day he put Rackmac's faults and its requests for pages in one release, 0.32. Their numbers only go on with the count. The
 [roadmap](../ROADMAP.md) has the order of work. Each is a milestone of that name.
 Rally is a beta in active development, and breaking changes are allowed. No 1.0 is planned: Marc says when. What is in no
 release is in the milestone "Rally: later" or in none, without an order: the rest of accessibility, freezing the public names (#388), the package
