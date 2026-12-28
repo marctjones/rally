@@ -23,6 +23,16 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.37"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.36, set 14.
 
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application, with the licence texts it carries. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
+- **Installing** into an empty folder and **updating** from 0.34, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind.
+- The **gallery's pages** beside 0.36, 22,303 steps on 47 pages: only the pages with a divider and the one with the new checkbox differ, apart from three that differ from run to run.
+- **Speed and memory** beside 0.36 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.1 MB more at rest.
+
+Not tried: the larger targets with a finger, on a real touch screen; several selections with a screen reader, on macOS; installing and updating on Windows; typing speed in real windows; and all that 0.12 lists as not tried.
+
 ## 0.36, beta (28 December 2026)
 
 Faults in text and drawing, corrected in the native library, which is new: set 14. And faults of one system each: Windows, macOS or Linux. The first were to be 0.35; both were ready together, so there is no version 0.35.
