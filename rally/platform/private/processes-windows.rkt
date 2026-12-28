@@ -2,13 +2,15 @@
 ;; The processes backend for Windows.
 ;; - alive?: OpenProcess, then GetExitCodeProcess is STILL_ACTIVE.
 ;; - memory: the working set, from K32GetProcessMemoryInfo.
-;; - launch under a limit: a Job Object with JOB_OBJECT_LIMIT_PROCESS_MEMORY (committed memory) and
-;;   KILL_ON_JOB_CLOSE (the worker never outlives this process). An allocation past the limit fails
-;;   in the worker, and the job's completion port posts JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT, which
-;;   is how worker-memory-limited? knows. Racket's `subprocess` cannot start a process suspended, so
-;;   the process runs for a moment before it joins the job (tech-debt, filed against rally #47).
+;; - launch: every worker is in a Job Object of its own, with what it starts. Once the worker has ended, in whatever way, the
+;;   rest of the job is ended too (rally #626): Windows has no groups that a signal goes to, and ends only the process it is told.
+;;   Racket's `subprocess` cannot start a process suspended, so the process runs for a moment before it joins the job (rally #93).
+;; - under a limit: the job has JOB_OBJECT_LIMIT_PROCESS_MEMORY (committed memory). An allocation past the limit fails in the worker,
+;;   and the job's completion port posts JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT, which is how worker-memory-limited? knows.
+;; - KILL_ON_JOB_CLOSE, with which nothing in the job outlives this process, is for a limited worker, and for one whose custodian
+;;   is to end it (current-subprocess-custodian-mode). Any other goes on when this program exits, as a subprocess does.
 ;; - launch in the sandbox: rally_sandbox starts the worker in an AppContainer and a job of its own, waits for it and gives on its exit code.
-(require ffi/unsafe file/sha1 racket/random "../processes.rkt" "sandbox.rkt")
+(require ffi/unsafe file/sha1 racket/random "../processes.rkt" "sandbox.rkt" "spawn.rkt")
 (provide windows-processes-backend)
 
 (define windows? (eq? (system-type) 'windows))
@@ -27,6 +29,7 @@
 (define-win CreateJobObjectW (_fun _pointer _pointer -> _HANDLE))
 (define-win SetInformationJobObject (_fun _HANDLE _int _pointer _uint32 -> _int))
 (define-win AssignProcessToJobObject (_fun _HANDLE _HANDLE -> _int))
+(define-win TerminateJobObject (_fun _HANDLE _uint32 -> _int))
 (define-win CreateIoCompletionPort (_fun _HANDLE _HANDLE _uintptr _uint32 -> _HANDLE))
 (define-win GetQueuedCompletionStatus
   (_fun _HANDLE (msg : (_ptr o _uint32)) (key : (_ptr o _uintptr)) (ov : (_ptr o _pointer)) _uint32
@@ -75,14 +78,14 @@
   (raise (exn:fail (format "launch-worker: ~a failed (Windows error ~a)" what (GetLastError))
                    (current-continuation-marks))))
 
-(define (make-limited-job limit)
+(define (make-job limit kill-on-close?)
   (define job (CreateJobObjectW #f #f))
   (when (zero? job) (fail 'launch-worker "CreateJobObjectW"))
   (define info (malloc extended-limit-size 'atomic-interior))
   (memset info 0 extended-limit-size)
   (ptr-set! info _uint32 'abs limit-flags-offset
-            (bitwise-ior JOB_OBJECT_LIMIT_PROCESS_MEMORY JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE))
-  (ptr-set! info _uint64 'abs process-memory-limit-offset limit)
+            (bitwise-ior (if limit JOB_OBJECT_LIMIT_PROCESS_MEMORY 0) (if kill-on-close? JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE 0)))
+  (when limit (ptr-set! info _uint64 'abs process-memory-limit-offset limit))
   (when (zero? (SetInformationJobObject job JobObjectExtendedLimitInformation info extended-limit-size))
     (fail 'launch-worker "SetInformationJobObject (limits)"))
   (define port (CreateIoCompletionPort INVALID_HANDLE_VALUE 0 0 1))
@@ -102,30 +105,29 @@
     (if msg (loop (cons msg acc)) (reverse acc))))
 
 (define (launch exe args limit out in err)
-  (cond
-    [(not limit)
-     (define-values (sp o i e) (apply subprocess out in err exe args))
-     (values sp o i e (lambda () #f))]
-    [else
-     (define-values (job port) (make-limited-job limit))
-     (define-values (sp o i e) (apply subprocess out in err exe args))
-     (define assigned?
-       (call-with-process (subprocess-pid sp)
-                          (bitwise-ior PROCESS_SET_QUOTA PROCESS_TERMINATE PROCESS_QUERY_LIMITED_INFORMATION)
-                          (lambda (h) (not (zero? (AssignProcessToJobObject job h))))))
-     (unless assigned?
-       (subprocess-kill sp #t)
-       (CloseHandle port) (CloseHandle job)
-       (fail 'launch-worker "AssignProcessToJobObject"))
-     ;; after exit: read the job's messages, then close the job (which ends nothing by then)
-     (define hit? #f)
-     (define reaper
-       (thread (lambda ()
-                 (sync sp)
-                 (set! hit? (and (memv JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT (job-messages port)) #t))
-                 (CloseHandle port)
-                 (CloseHandle job))))
-     (values sp o i e (lambda () (thread-wait reaper) hit?))]))
+  (define-values (job port) (make-job limit (or limit (current-subprocess-custodian-mode))))
+  (define (close-job!) (CloseHandle port) (CloseHandle job))
+  (define-values (sp o i e)
+    (with-handlers ([void (lambda (x) (close-job!) (raise x))]) (apply subprocess out in err exe args)))
+  (define assigned?
+    (call-with-process (subprocess-pid sp)
+                       (bitwise-ior PROCESS_SET_QUOTA PROCESS_TERMINATE PROCESS_QUERY_LIMITED_INFORMATION)
+                       (lambda (h) (not (zero? (AssignProcessToJobObject job h))))))
+  ;; one that has ended by now joins no job, and needs none
+  (unless (or assigned? (not (eq? (subprocess-status sp) 'running)))
+    (define why (exn:fail (format "launch-worker: AssignProcessToJobObject failed (Windows error ~a)" (GetLastError)) (current-continuation-marks)))
+    (subprocess-kill sp #t)
+    (close-job!)
+    (raise why))
+  ;; once the worker has ended: read the job's messages, then end what it started
+  (define hit? #f)
+  (define reaper
+    (thread-apart (lambda ()
+                    (sync sp)
+                    (set! hit? (and (memv JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT (job-messages port)) #t))
+                    (TerminateJobObject job 1)
+                    (close-job!))))
+  (values sp o i e (lambda () (thread-wait reaper) hit?)))
 
 ;; What native/rally-sandbox/src/windows.rs answers when the worker met its memory limit
 (define out-of-memory #x52614D4D)
@@ -137,7 +139,7 @@
                     #:extra (append (list "--container" container) (if limit (list "--memory" (number->string limit)) '()))))
   (define-values (sp o i e) (parameterize ([current-environment-variables (helper-environment environment)]) (apply subprocess out in err helper words)))
   ;; however the worker ended, by worker-kill! too
-  (thread (lambda () (sync sp) (helper-release! read write container)))
+  (thread-apart (lambda () (sync sp) (helper-release! read write container)))
   (values sp o i e (lambda () (eqv? (subprocess-status sp) out-of-memory))))
 
 (define (windows-processes-backend)

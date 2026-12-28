@@ -1,11 +1,16 @@
 #lang racket/base
 ;; Running a system program for a service (open, xdg-open): never through a shell, with
 ;; output discarded, and either waited for (its exit code checked) or left to finish on its own.
-(require racket/contract/base racket/port)
+(require racket/contract/base racket/port (only-in ffi/unsafe/custodian make-custodian-at-root))
 (provide (contract-out
           [find-program (-> string? (listof path-string?) (or/c #f path?))]
           [run-program (->* (path-string? (listof string?)) (#:timeout (>/c 0)) exact-integer?)]
-          [start-program (-> path-string? (listof string?) void?)]))
+          [start-program (-> path-string? (listof string?) void?)]
+          [thread-apart (-> (-> any) thread?)]))
+
+;; A thread that goes on when the custodian that is current is shut down, for what a program that was started still needs then: it may run on, or
+;; have been ended by that very custodian (rally #626).
+(define (thread-apart thunk) (parameterize ([current-custodian (make-custodian-at-root)]) (thread thunk)))
 
 ;; The first of `candidates` that is an executable file, else the program on PATH, else #f.
 (define (find-program name candidates)

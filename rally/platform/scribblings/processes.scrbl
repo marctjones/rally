@@ -45,10 +45,14 @@ worker has a pipe instead. With @racket[mb], the system holds the worker to @rac
  @item{On other Linux and Unix systems, @tt{/bin/sh} sets @tt{RLIMIT_AS} (address space) and execs
        the program in the same process, so the limit holds from its first instruction. An allocation
        past the limit fails in the worker.}
- @item{On Windows, the worker joins a Job Object that limits its committed memory and ends it if
+ @item{On Windows, the worker's Job Object limits its committed memory and ends it if
        this program exits. An allocation past the limit fails in the worker.}
  @item{On macOS, which has no per-process memory limit a program may set on its child, a watchdog
-       thread reads the worker's physical footprint every 50 ms and kills it once past the limit.}]}
+       thread reads the worker's physical footprint every 50 ms and kills it once past the limit.}]
+
+On Windows what the worker started ends with it, however it ended, and by itself too. On other systems that goes on,
+unless @racket[subprocess-group-enabled] was @racket[#t] when the worker was launched: then @racket[worker-kill!], and a
+custodian that ends the worker, end it as well.}
 
 @defproc[(worker? [v any/c]) boolean?]{Recognizes the values @racket[launch-worker] returns.}
 @defproc[(worker-subprocess [w worker?]) subprocess?]{The worker's @racket[subprocess], a

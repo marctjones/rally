@@ -59,6 +59,16 @@
   ;; Windows and macOS say why; Linux does where systemd runs the session
   (check-not-false (memq (worker-memory-limited? w) (if (eq? (system-type) 'unix) '(#t unknown) '(#t)))))
 
+;; The limit is the worker's for as long as it runs, also when the custodian that was current at its start is gone
+(test-case "a worker keeps its memory limit after its custodian"
+  (define c (make-custodian))
+  (define w (parameterize ([current-custodian c])
+              (launch-worker racket-exe (racket-args "(sleep 1) (define v (make-bytes (* 1024 1024 1024) 1)) (sleep 30)") #:memory-limit limit-mb)))
+  (custodian-shutdown-all c)
+  (define stopped (sync/timeout 20 (worker-subprocess w)))
+  (check-not-false stopped "the worker was not stopped")
+  (unless stopped (worker-kill! w)))
+
 ;; A worker that starts one of its own and says who that is; `more`, what it does then
 (define (parent-args more)
   (racket-args (format "(define-values (p o i e) (subprocess #f #f #f ~s \"-n\" \"-l\" \"racket/base\" \"-e\" \"(sleep 60)\")) (writeln (subprocess-pid p)) (flush-output) ~a"

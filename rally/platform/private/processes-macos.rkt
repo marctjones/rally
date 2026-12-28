@@ -10,7 +10,7 @@
 ;;   It polls, and a burst between two reads can overshoot: tech-debt, filed against rally #47.
 ;; - launch in the sandbox: the same, of sandbox-exec, which becomes the worker (sandbox.rkt).
 (require (rename-in racket/contract/base [-> c->]) ffi/unsafe
-         "../processes.rkt" "processes-unix.rkt" "sandbox.rkt")
+         "../processes.rkt" "processes-unix.rkt" "sandbox.rkt" "spawn.rkt")
 (provide macos-processes-backend
          (contract-out [watchdog-interval (parameter/c (and/c real? positive?))]))
 
@@ -34,7 +34,7 @@
   (define killed? #f)
   (define watchdog
     (and limit
-         (thread (lambda ()
+         (thread-apart (lambda ()
                    (let loop ()
                      (unless (sync/timeout (watchdog-interval) sp)
                        (define used (rusage (subprocess-pid sp) footprint-offset))
