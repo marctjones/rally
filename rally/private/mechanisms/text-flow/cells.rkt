@@ -42,7 +42,7 @@
                (define own
                  (struct-copy text-flow f [width (max 20 (- (cell-right l cell) (cell-left l cell) rule (* 2 cell-pad-x)))]
                               [pieces (make-hasheqv)] [line (box #f)] [range range] [unlettered (if (table-layout-mirror l) 'rtl 'ltr)]))
-               (let loop ([r (flow-row-at own (car range))] [y 0] [lines '()])
+               (let loop ([r (flow-top-row own (car range))] [y 0] [lines '()])
                  (if r
                      (loop (flow-row-after own r) (+ y (flow-row-height r)) (cons (cons r y) lines))
                      (cell-layout cell own (reverse lines) y))))))

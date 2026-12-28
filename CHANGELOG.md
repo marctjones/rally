@@ -6,6 +6,9 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 ## Unreleased
 
 - In a text on pages, a key or a paste no longer fails with "the position is not inside the document" after a change that took text away in two paragraphs side by side, such as striking words with changes tracked (#616).
+- In a table's cell that starts with a hint or an element as wide as the cell, its row is shown again, and a step up to it no longer fails with "cdr: contract violation" (#619).
+- A picture from the clipboard or a drag has the scale that its bytes say, so a screenshot of a Retina screen is pasted at the size it was seen. `read-picture` and `request-picture` read it with `#:scale 'file`, and
+  `write-picture` writes it (#614).
 
 ## 0.31, beta (28 December 2026)
 

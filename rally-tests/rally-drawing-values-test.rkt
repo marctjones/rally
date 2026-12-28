@@ -50,6 +50,23 @@
   (check-true (picture? (read-picture (write-picture p 'jpeg))))
   (check-false (read-picture #"GIF?")))
 
+(test-case "a picture's file says its scale, and is read at it when asked (#614)"
+  (define (scale-of bs) (picture-scale (read-picture bs #:scale 'file)))
+  (define (drawn scale) (render-picture 4 3 #:scale scale (lambda (g) (fill-rect! g "red" 0 0 2 3))))
+  (for* ([scale '(1 2 3)] [format '(png jpeg)]) (check-equal? (scale-of (write-picture (drawn scale) format)) scale (symbol->string format)))
+  (check-equal? (read-picture (write-picture (drawn 2)) #:scale 'file) (drawn 2))
+  (check-equal? (picture-scale (read-picture (write-picture (drawn 2)))) 1 "not asked")
+  ;; a bitmap of one pixel, as Windows' clipboard has it: pixels to a metre
+  (define (bmp metre)
+    (define (u32 n) (integer->integer-bytes n 4 #t #f))
+    (bytes-append #"BM" (u32 58) (u32 0) (u32 54) (u32 40) (u32 1) (u32 1) #"\1\0\30\0" (u32 0) (u32 4) (u32 metre) (u32 metre) (u32 0) (u32 0) (bytes 0 0 255 0)))
+  (check-equal? (map (lambda (m) (scale-of (bmp m))) '(0 2835 3780 5669 7559 11811)) '(1 1 1 2 2 1) "nothing, 72, 96, 144, 192, and a scan of 300")
+  ;; a file that is cut off, or says a part longer than itself
+  (define file (write-picture (drawn 2)))
+  (for ([n (in-range (bytes-length file))]) (check-not-exn (lambda () (read-picture (subbytes file 0 n) #:scale 'file))))
+  (check-not-exn (lambda () (read-picture (bytes-append (subbytes file 0 33) #"\377\377\377\377pHYs" (make-bytes 20 1)) #:scale 'file)))
+  (check-equal? (picture-from file) (drawn 2) "as the clipboard's"))
+
 (test-case "a picture with more pixels than the limit is told apart from a file that holds none (#410)"
   (define file (write-picture (render-picture 6 4 void)))
   (define (read most [from file]) (parameterize ([current-picture-limit most]) (read-picture from #:too-large list)))

@@ -29,7 +29,7 @@
   [picture-worker-problem (-> picture-worker? (or/c #f string?))]
   [run-picture-worker (-> void?)]
   [current-picture-worker (parameter/c (or/c #f picture-worker?))]
-  [request-picture (->* ((or/c bytes? path-string? input-port?) (-> (or/c #f picture?) any)) (#:scale (and/c rational? (>/c 0)) #:worker (or/c #f picture-worker?)) void?)]))
+  [request-picture (->* ((or/c bytes? path-string? input-port?) (-> (or/c #f picture?) any)) (#:scale (or/c (and/c rational? (>/c 0)) 'file) #:worker (or/c #f picture-worker?)) void?)]))
 
 (define-runtime-module-path-index program-module "../drawing/picture-worker-program.rkt")
 ;; Rally's own folders, for a program run from its source. No runtime paths: a packaged program would get copies of the folders

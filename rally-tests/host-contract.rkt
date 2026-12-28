@@ -8,7 +8,8 @@
 ;;                                             clipboard, which on a person's machine is theirs. m?: whether
 ;;                                             a window can be maximized: not on X11 with no window manager
 (require rackunit "pixels.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/system-look.rkt" "../rally/private/host/native/backend.rkt" "../rally/private/host/native/placement.rkt" "../rally/private/runtime/accessibility-bridge.rkt"
-         (only-in "../rally/private/tree/clipboard.rkt" [clipboard? clipboard-service?] current-text-limit clipboard-read clipboard-write clip as-text as-html as-own))
+         (only-in "../rally/private/tree/clipboard.rkt" [clipboard? clipboard-service?] current-text-limit clipboard-read clipboard-write clip as-text as-html as-own as-picture)
+         (only-in "../rally/private/drawing/gfx.rkt" render-picture fill-rect!))
 (provide check-host-contract)
 
 (define (check-host-contract b #:clipboard? [clipboard? #f] #:in-memory? [in-memory? #f] #:maximizes? [maximizes? #t])
@@ -190,6 +191,9 @@
         got)
       ((clipboard-write c) (clip (as-text "naïve ✓\nline two")))
       (check-equal? (read 'text) '(text . "naïve ✓\nline two"))
+      (define sharp (render-picture 6 4 #:scale 2 (lambda (g) (fill-rect! g "red" 0 0 6 4))))
+      ((clipboard-write c) (clip (as-picture sharp)))
+      (check-equal? (read 'picture) (cons 'picture sharp) "with the picture's scale (#614)")
       ;; one in memory holds only what this program copied (#440)
       (unless in-memory?
         (define long (make-string 400000 #\é))       ; more than one piece of a stream

@@ -426,6 +426,17 @@
   (for ([p (in-list places)])
     (check-true (<= 0 (flow-place-y p) (+ (flow-place-y p) (flow-row-height (flow-place-line p))) (flow-row-height tall)))))
 
+(test-case "a cell that starts with something as wide as the cell has its row too, and one goes up to it (#619)"
+  (define d (with-table '(("word" "b"))))
+  (define at (text-table-cell-from (cell-in d 0 0)))
+  (define f (make-text-flow (rich-text-rope d) #:theme light-theme #:font plain #:ink "black" #:width 120 #:properties (rich-text-properties d)
+                            #:sources (list (decoration-set (list (virtual-text at "hinthint"))))))
+  (define r (second (rows f)))
+  (define places (filter (lambda (p) (equal? at (text-table-cell-from (flow-place-cell p)))) (flow-row-places f r)))
+  (check-equal? (length places) 2 "the hint's line and the word's")
+  (check-equal? (flow-place-y (flow-place-beside f (second places) 0 'up)) (flow-place-y (first places)))
+  (check-false (flow-line? (flow-place-row (flow-place-beside f (first places) 0 'down)))))
+
 (test-case "a merged cell is over the columns and the rows it covers, and its lines are in the rows they stand in"
   (define d (with-table nine #:merged '((0 0) (1 1))))
   (define f (table-flow d))

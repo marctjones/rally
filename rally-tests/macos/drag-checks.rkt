@@ -4,7 +4,22 @@
 (require rackunit ffi/unsafe ffi/unsafe/objc
          "../../rally/private/mechanisms/layout.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/tree/drag.rkt" "../../rally/private/elements/text.rkt" "../../rally/private/theme/default.rkt"
          "../../rally/private/windows/window.rkt" (only-in "../../rally/private/host/native/driver.rkt" native-window-handle)
+         (only-in "../../rally/private/drawing/gfx.rkt" render-picture write-picture fill-rect!) (only-in "../../rally/private/drawing/picture.rkt" picture-size)
          "cocoa.rkt")
+
+;; What a screenshot leaves is a TIFF that says how many pixels it has to the inch: here one made by the system from a PNG
+(test-case "a TIFF of 144 pixels to the inch comes at scale 2 (#614)"
+  (define pasteboard-ref (from "pasteboard.rkt" 'pasteboard-ref))
+  (define sharp (render-picture 6 4 #:scale 2 (lambda (g) (fill-rect! g "red" 0 0 6 4))))
+  (define file (write-picture sharp))
+  (define pb (tell (objc_lookUpClass "NSPasteboard") pasteboardWithUniqueName))
+  (define data (tell (objc_lookUpClass "NSData") dataWithBytes: #:type _bytes file length: #:type _NSUInteger (bytes-length file)))
+  (define rep (tell (objc_lookUpClass "NSBitmapImageRep") imageRepWithData: data))
+  (tellv pb clearContents)
+  (void (tell #:type _BOOL pb setData: (tell rep TIFFRepresentation) forType: #:type _NSString "public.tiff"))
+  (define p (pasteboard-ref (lambda () pb) 'picture))
+  (tellv pb releaseGlobally)
+  (check-equal? (and p (call-with-values (lambda () (picture-size p)) list)) '(6 4)))
 
 ;; ---- drag and drop (#16) -----------------------------------------------------------------------------------
 ;; What AppKit gives a view under a drag is an object with these methods, so one of our own stands for it, with a

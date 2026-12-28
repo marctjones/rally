@@ -3603,11 +3603,15 @@ same pixels are @racket[equal?]. An icon is not a picture: a program names it, a
               @defproc[(picture-size [p picture?]) (values (>/c 0) (>/c 0))]
               @defproc[(picture-scale [p picture?]) (>/c 0)])]{Its width and height in logical pixels, and how many of its
 own pixels go to one of those.}
-@defproc[(read-picture [from (or/c path-string? input-port? bytes?)] [#:scale scale (and/c real? positive?) 1]
+@defproc[(read-picture [from (or/c path-string? input-port? bytes?)] [#:scale scale (or/c (and/c real? positive?) 'file) 1]
                        [#:too-large too-large (-> exact-positive-integer? exact-positive-integer? any/c) (lambda (wide high) #f)])
          any/c]{The picture in a file, a port or bytes, in PNG, JPEG, GIF or BMP, or @racket[#f] when it is
 none of these. For a picture with more pixels than @racket[current-picture-limit] the result is what @racket[too-large] gives for its width and
 height in pixels, as a person sees it: a photograph that its file says to turn is turned. Of a moving picture this is the first.
+
+With @racket['file] as @racket[scale] the picture has the scale that its file says: 2 for one of 144 or 192 pixels to the inch, as a screenshot of a sharp
+screen is, 3 for one of 216 or 288, and else 1. Another number is a scanner's or a printer's and says nothing of a screen. A picture from the clipboard or a drag has the scale
+that its bytes say.
 
 @examples[#:eval ev #:label "Told apart from a file that holds no picture:"
 (define wide-one (write-picture (render-picture 300 200 void)))
@@ -3621,7 +3625,8 @@ has billions, and each takes four bytes; 100 million, which are about 400 megaby
 It holds for a picture from the clipboard or a drag as well. One that is too large is left out there as one that cannot be read
 is, and the log says so. Rally reads those later, on the interface thread, so call the parameter with the new limit before the first window opens:
 @racket[parameterize] around a request for the clipboard does not reach them on every system.}
-@defproc[(write-picture [p picture?] [format (or/c 'png 'jpeg) 'png]) bytes?]{What a file of the picture holds.}
+@defproc[(write-picture [p picture?] [format (or/c 'png 'jpeg) 'png]) bytes?]{What a file of the picture holds. The file says how
+many pixels it has to the inch when the picture's scale is not 1, so that other programs show it at the same size.}
 @defproc[(render-picture [w exact-positive-integer?] [h exact-positive-integer?] [draw (-> gfx? any)]
                          [#:scale scale (and/c real? positive?) 1]) picture?]{What @racket[draw] draws on a surface
 of that size, transparent to begin with.}
@@ -3891,7 +3896,7 @@ the folder it is in, or in its place what @racket[read] lists, which then has to
 this program. Set it before the first window opens. A pasted picture is then answered later, without holding up the window; a dropped one is waited for.
 
 @racket[read-picture] goes on to decode in this program, for its own pictures. On macOS a TIFF is turned into a PNG by the system in this program first, also with a worker.}
-@defproc[(request-picture [from (or/c path-string? input-port? bytes?)] [on-picture (-> (or/c #f picture?) any)] [#:scale scale (and/c rational? (>/c 0)) 1]
+@defproc[(request-picture [from (or/c path-string? input-port? bytes?)] [on-picture (-> (or/c #f picture?) any)] [#:scale scale (or/c (and/c rational? (>/c 0)) 'file) 1]
                           [#:worker worker (or/c #f picture-worker?) #f]) void?]{Decodes the picture in a file, a port or bytes in @racket[worker], otherwise in the current one, otherwise in one that all such
 requests share. It returns at once, and @racket[on-picture] gets the picture on the interface thread, once a window is open, or @racket[#f] when it cannot be read or has more pixels than
 @racket[current-picture-limit]. A file that is not there raises at once.}

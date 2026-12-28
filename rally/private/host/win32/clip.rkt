@@ -10,7 +10,8 @@
 ;;   (decoded form raw)       raw as a clip's value, or #f. Runs a decoder, so not while the clipboard is open
 ;;   (source formats ref)     (formats): their numbers; (ref format proc): (proc handle pointer size) of what is held in one, or #f
 ;;   (global-of bytes) (call-with-global handle proc)   Windows' memory with these bytes, or #f; and proc on what is in some
-(require ffi/unsafe racket/list racket/string "ffi.rkt" "../native/clip-parts.rkt" "../../tree/clipboard.rkt" (submod "../../drawing/picture.rkt" stored))
+(require ffi/unsafe racket/list racket/string "ffi.rkt" "../native/clip-parts.rkt" "../../tree/clipboard.rkt" (only-in "../../drawing/picture.rkt" picture-scale) (only-in "../../drawing/picture-density.rkt" picture-pixels-per-metre)
+         (submod "../../drawing/picture.rkt" stored))
 (provide clip->formats put-formats! held-forms raw-form decoded (struct-out source) global-of call-with-global)
 
 ;; ---- formats -------------------------------------------------------------------------------------------
@@ -81,7 +82,8 @@
   (bytes-append (header start (+ to (bytes-length tail)) from to) head middle tail (bytes 0)))
 
 ;; A device-independent bitmap: a BITMAPINFOHEADER and 32-bit pixels, the last row first. It has no transparency that programs
-;; agree on, so the picture is put on white. A picture's stored pixels are premultiplied BGRA.
+;; agree on, so the picture is put on white. A picture's stored pixels are premultiplied BGRA. One with another scale than 1 says how many
+;; pixels it has to a metre, as its PNG does.
 (define (picture->dib p)
   (define-values (w h) (values (picture-wide p) (picture-high p)))
   (define stored (picture-stored p))
@@ -94,7 +96,8 @@
       (define white (- 255 (bytes-ref stored (+ from i 3))))
       (for ([k (in-range 3)]) (bytes-set! pixels (+ to i k) (min 255 (+ white (bytes-ref stored (+ from i k))))))
       (bytes-set! pixels (+ to i 3) 255)))
-  (bytes-append (u32 40) (u32 w) (u32 h) (u16 1) (u16 32) (u32 0) (u32 (bytes-length pixels)) (make-bytes 16) pixels))
+  (define metre (if (= 1 (picture-scale p)) 0 (picture-pixels-per-metre (picture-scale p))))
+  (bytes-append (u32 40) (u32 w) (u32 h) (u16 1) (u16 32) (u32 0) (u32 (bytes-length pixels)) (u32 metre) (u32 metre) (make-bytes 8) pixels))
 
 (define (global-of bs)
   (define h (GlobalAlloc GMEM_MOVEABLE (max 1 (bytes-length bs))))

@@ -3,7 +3,7 @@
 ;;
 ;;   (made-parts clip)   (list (cons form value) ...): the forms with their values made, a picture as PNG bytes. It runs the
 ;;                       program's code, so a host calls it before anything atomic.
-;;   (picture-from bs)   the picture in the bytes of a file, or #f for one that cannot be read or has more pixels than
+;;   (picture-from bs)   the picture in the bytes of a file, at the scale that these say, or #f for one that cannot be read or has more pixels than
 ;;                       current-picture-limit. In place of the bytes, (cons wide high) of a picture that the host itself found too
 ;;                       large. Not in a callback either
 ;;   (call-with-decoded form decode k)     (k (decode)), where decode makes a clip's value of what the host copied out: now, or for a picture that
@@ -35,7 +35,7 @@
   #f)
 (define (picture-from bs)
   (with-handlers ([exn:fail? (lambda (e) (log-warning "rally: a picture could not be read: ~a" (exn-message e)) #f)])
-    (if (pair? bs) (too-large (car bs) (cdr bs)) (read-picture-apart bs #:too-large too-large))))
+    (if (pair? bs) (too-large (car bs) (cdr bs)) (read-picture-apart bs #:scale 'file #:too-large too-large))))
 
 (define (call-with-decoded form decode k)
   (if (and (eq? form 'picture) (current-picture-decoder)) (answer-later decode k) (k (decode))))

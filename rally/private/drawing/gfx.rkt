@@ -42,7 +42,7 @@
 ;;   #(clip x y w h list)                    #(translate dx dy list)
 ;;   #(opacity alpha x y w h list)
 ;;   #(layer keeper version filters matrix x y w h list)   see draw-layer!
-(require "../base/contract.rkt" racket/port (only-in "color.rkt" color/c rgba?) (only-in "effect.rkt" filter-value?) (only-in "../base/geom.rkt" rect?) "paint.rkt" "path.rkt" "picture.rkt"
+(require "../base/contract.rkt" racket/port (only-in "color.rkt" color/c rgba?) (only-in "effect.rkt" filter-value?) (only-in "../base/geom.rkt" rect?) "paint.rkt" "path.rkt" "picture.rkt" "picture-density.rkt"
          (only-in (submod "picture.rkt" stored) picture-at-scale) "current-backend.rkt" "drawing-backend.rkt" "shaped-text.rkt")
 (define dim/c (and/c real? (not/c negative?)))
 (define size/c (and/c real? positive?))
@@ -64,8 +64,8 @@
   [draw-image-scaled! (-> gfx? picture? real? real? dim/c dim/c void?)]
   [render-picture (->* (exact-positive-integer? exact-positive-integer? (-> gfx? any)) (#:scale size/c) picture?)]
   ;; any: what #:too-large answers is the caller's own
-  [read-picture-apart (->* ((or/c bytes? path-string? input-port?)) (#:scale size/c #:too-large (-> exact-positive-integer? exact-positive-integer? any/c)) any/c)]
-  [read-picture (->* ((or/c bytes? path-string? input-port?)) (#:scale size/c #:too-large (-> exact-positive-integer? exact-positive-integer? any/c)) any/c)]
+  [read-picture-apart (->* ((or/c bytes? path-string? input-port?)) (#:scale (or/c size/c 'file) #:too-large (-> exact-positive-integer? exact-positive-integer? any/c)) any/c)]
+  [read-picture (->* ((or/c bytes? path-string? input-port?)) (#:scale (or/c size/c 'file) #:too-large (-> exact-positive-integer? exact-positive-integer? any/c)) any/c)]
   [current-picture-limit (parameter/c (or/c #f exact-positive-integer?))]
   [write-picture (->* (picture?) ((or/c 'png 'jpeg)) bytes?)]
   [write-pdf (->* (size/c size/c) (#:title string?) #:rest (listof (-> gfx? any)) bytes?)]
@@ -151,7 +151,7 @@
 ;; four bytes are needed for each. It holds for the clipboard and a drag too (host/native/clip-parts.rkt).
 (define current-picture-limit (make-parameter 100000000 #f 'current-picture-limit))
 ;; The picture in a file, a port or bytes, in PNG, JPEG, GIF or BMP; #f when what is there is none of these. A file that is
-;; not there is an error, as for any other read. scale: how many of its pixels go to a logical one.
+;; not there is an error, as for any other read. scale: how many of its pixels go to a logical one, or 'file for what the file says of it.
 ;; too-large: gives the answer for one that is over the limit, from its width and height.
 (define (read-picture from #:scale [scale 1] #:too-large [too-large (lambda (wide high) #f)])
   (read-with (drawing-backend-read-picture (current-drawing-backend)) from scale too-large))
@@ -169,7 +169,7 @@
   (define bs (cond [(bytes? from) from] [(input-port? from) (bytes-up-to from most)] [else (call-with-input-file from (lambda (in) (bytes-up-to in most)))]))
   (define p (and bs (decode bs most)))
   (cond [(pair? p) (too-large (car p) (cdr p))]
-        [else (and p (picture-at-scale p scale))]))
+        [else (and p (picture-at-scale p (if (eq? scale 'file) (file-scale bs) scale)))]))
 ;; All that in has, or #f where that is more than a file of most pixels takes, with no packing and room for what else it says.
 (define (bytes-up-to in most)
   (cond
@@ -180,8 +180,8 @@
      (copy-port (make-limited-input-port in (add1 room) #f) out)
      (cond [(<= (file-position out) room) (get-output-bytes out #t)]
            [else (log-warning "rally: a picture's file of more than ~a bytes was not read: current-picture-limit sets the limit" room) #f])]))
-;; The bytes of a file that holds the picture.
-(define (write-picture p [format 'png]) ((drawing-backend-write-picture (current-drawing-backend)) p format))
+;; The bytes of a file that holds the picture, and says how many of its pixels go to a logical one.
+(define (write-picture p [format 'png]) (with-file-scale ((drawing-backend-write-picture (current-drawing-backend)) p format) (picture-scale p)))
 
 ;; The bytes of a PDF whose pages are w x h points, 72 to the inch, each drawn by one procedure; a unit is a point.
 (define (write-pdf w h #:title [title ""] . draws)
