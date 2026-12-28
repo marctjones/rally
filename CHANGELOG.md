@@ -20,6 +20,7 @@ Corrections to 0.28, and what was added since. No public name went; [docs/MIGRAT
 
 What was wrong:
 
+- Installing or updating on a Mac ends without an error and brings the manual. Since 0.25 an example in the manual asked for the Mac's own window system, which building it cannot have (#613).
 - On Linux and Windows a screen reader can choose a list's rows, and add to them where several can be chosen. 0.28 told that they could be, and AccessKit offered no way (#299).
 - VoiceOver is told which row of a list or a table each is, and the row and column of a cell: 0.28 counted a list's rows from 1, a tree's among their siblings and a grid's headings as a row, gave 0 for every cell, and a long list had only the rows in view (#108, #299).
 - The mark of a chosen row is clear of the row's focus ring, which ran into it on Linux and Windows (#438).
@@ -52,12 +53,13 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.29"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are new, set 12.
 
-What was run on this version's code; the commits after it changed only text:
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
 
-- On a cloud machine, Linux: the test suite, the tests inside the sources, `rally/platform`'s and the manual's, and the checks in real windows.
-- On GitHub, **macOS** (Apple silicon), **Linux** and **Windows** (x86_64): the same, the native libraries' own tests, and pictures of the demos; the checks in real windows; a bundled application, on
-  macOS with its disk image and on Windows with its installer.
-- **Speed and memory** beside 0.28, on one cloud machine without a window: 412.6 MB allocated until the first frame (411.4), 157.2 MB at rest (156.8), and the same start time. A scroll area's step allocates 459 KB, where it
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
+- **Installing** into an empty folder and **updating** from 0.28, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind. The native libraries were
+  the files that are published with this version, taken before they were.
+- **Speed and memory** beside 0.28, on one Linux machine without a window: 412.6 MB allocated until the first frame (411.4), 157.2 MB at rest (156.8), and the same start time. A scroll area's step allocates 459 KB, where it
   was 1,572, and takes about a third of the time; a grid with long texts and borders 1,417 KB, where it was 4,097, and about half the time. The controls that were measured again take the same time within 5%.
 
 Not tried: installing and updating on Windows; typing speed; what is new here by a person or with a screen reader; and all that 0.12 lists as not tried.
@@ -106,7 +108,8 @@ What was run on the commit before the tagged one, which differs only in this sec
   the demos; the checks in real windows; a bundled application, on macOS with its disk image and on Windows with its installer.
 - **Installing** into an empty folder and updating from 0.25, on Linux.
 
-Tried after the release: installing and updating from 0.25 on a Mac (Apple silicon), and the budgets for start, memory and controls there.
+Tried after the release: installing and updating from 0.25 on a Mac (Apple silicon), and the budgets for start, memory and controls there. Rally works after an install there, but unless `RALLY_HOST=headless` is set the install reports an error
+and leaves the manual out (#613).
 
 Not tried: installing and updating on Windows; typing speed; what is new here by a person, with a screen reader or with another word processor or spreadsheet; and all that 0.12 lists as not tried.
 

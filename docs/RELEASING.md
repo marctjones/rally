@@ -49,8 +49,12 @@ When something fails:
 
 1. New native libraries: push the tag `rally-native-VERSION` on the release's commit. It publishes the packages that the trial built and
    tested, if nothing they are made from has changed since, and builds them only if there is no such trial. This cannot be undone.
-2. Install the release's commit into an empty `PLTADDONDIR`, and update from the last release, on Linux and on the Mac. Only this shows an
+2. Install the release's commit into an empty folder, and update from the last release, on macOS and Linux. Only this shows an
    install that is broken.
+   ```
+   gh api -X POST repos/marctjones/rally/actions/workflows/test.yml/dispatches -f ref=BRANCH -f 'inputs[install]=vLAST'
+   ```
+   It can run before step 1 too, with `-f 'inputs[libraries]=RUN'`: the run of `libraries.yml` that built the packages.
 3. Push the tag `vVERSION` (annotated) on the commit that passed. It publishes the manual. Then `develop` and `main` go to that commit.
 4. Fill the caches that every new branch starts from, by a quick run on `main`:
    ```
