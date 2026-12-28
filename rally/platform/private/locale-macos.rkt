@@ -2,10 +2,10 @@
 ;; What the person chose on macOS (System Settings, Language & Region), from Foundation: NSLocale for
 ;; the region and the separators, NSDateFormatter for the date patterns, NSCalendar for the week.
 ;; Each of them answers with the person's changes in place.
-(require (rename-in racket/contract/base [-> c->]) racket/dict
+(require racket/dict
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/nsstring
          "../locale.rkt")
-(provide (contract-out [macos-locale-backend (c-> locale-backend?)]))
+(provide macos-locale-backend)
 
 (define foundation
   (ffi-lib "/System/Library/Frameworks/Foundation.framework/Foundation" #:fail (lambda () #f)))

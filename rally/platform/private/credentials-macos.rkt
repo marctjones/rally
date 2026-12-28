@@ -2,8 +2,8 @@
 ;; Credentials on macOS: generic-password items in the user's default keychain (the login keychain),
 ;; through the Security framework's SecItem calls. An item's service and account are the
 ;; credential's; its label is "service (account)", which Keychain Access shows.
-(require (rename-in racket/contract/base [-> c->]) ffi/unsafe "../credentials.rkt")
-(provide (contract-out [macos-credentials-backend (c-> credentials-backend?)]))
+(require ffi/unsafe "../credentials.rkt")
+(provide macos-credentials-backend)
 
 (define security (ffi-lib "/System/Library/Frameworks/Security.framework/Security" #:fail (lambda () #f)))
 (define cf (ffi-lib "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" #:fail (lambda () #f)))

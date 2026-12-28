@@ -124,17 +124,14 @@
 (define (format-number n #:decimals [decimals #f] #:grouping? [grouping? #t])
   (define p (preferences))
   (icu-format-number (locale-preferences-numbers p) (decimal-string n)
-                     #:decimals decimals #:grouping? grouping?
-                     #:decimal (locale-preferences-decimal p) #:group (locale-preferences-group p)))
+                     decimals grouping? (locale-preferences-decimal p) (locale-preferences-group p)))
 
 ;; The number a person typed, exact, or #f. Read here and not by ICU, whose parser takes a group
 ;; separator anywhere: "2.5" typed by a German would be twenty-five.
 (define (parse-number text)
   (define p (preferences))
   (define-values (decimal group minus zero primary secondary)
-    (icu-number-symbols (locale-preferences-numbers p)
-                        #:decimal (locale-preferences-decimal p)
-                        #:group (locale-preferences-group p)))
+    (icu-number-symbols (locale-preferences-numbers p) (locale-preferences-decimal p) (locale-preferences-group p)))
   (read-number text #:decimal decimal #:group group #:minus minus #:zero zero
                #:primary primary #:secondary secondary))
 

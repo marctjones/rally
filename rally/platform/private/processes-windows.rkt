@@ -8,8 +8,8 @@
 ;;   is how worker-memory-limited? knows. Racket's `subprocess` cannot start a process suspended, so
 ;;   the process runs for a moment before it joins the job (tech-debt, filed against rally #47).
 ;; - launch in the sandbox: rally_sandbox starts the worker in an AppContainer and a job of its own, waits for it and gives on its exit code.
-(require (rename-in racket/contract/base [-> c->]) ffi/unsafe file/sha1 racket/random "../processes.rkt" "sandbox.rkt")
-(provide (contract-out [windows-processes-backend (c-> processes-backend?)]))
+(require ffi/unsafe file/sha1 racket/random "../processes.rkt" "sandbox.rkt")
+(provide windows-processes-backend)
 
 (define windows? (eq? (system-type) 'windows))
 (define kernel32 (and windows? (ffi-lib "kernel32.dll")))

@@ -3,13 +3,13 @@
 ;; is on the Mac's GPU when the host shows such frames and there is one to use (gpu.rkt), and otherwise pixels in memory.
 ;;
 ;;   (open-skia)   -> the backend, or a string that says why there is none
-(require racket/contract/base racket/file racket/lazy-require racket/string (only-in ffi/unsafe malloc memset void/reference-sink) ffi/vector
+(require racket/file racket/lazy-require racket/string (only-in ffi/unsafe malloc memset void/reference-sink) ffi/vector
          "../picture.rkt" (submod "../picture.rkt" stored) "../drawing-backend.rkt" "library.rkt" "paint.rkt" "text.rkt")
 (lazy-require ["gpu.rkt" (make-gpu-frame paint-gpu-frame read-gpu-frame)])
 ;; So that `raco make` of a program compiles these too (#506). A submodule, since it is not loaded with the module: what is required for-label is.
 (module compiled-too racket/base
   (require (for-label (only-in "gpu.rkt"))))
-(provide (contract-out [open-skia (-> (or/c drawing-backend? string?))]))
+(provide open-skia)
 
 (define (families) (string-split (bytes->string/utf-8 (rs-families)) "\n"))
 (define (add-font! path family) (rs-font (file->bytes path) (string->bytes/utf-8 family)))

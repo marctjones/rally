@@ -3,8 +3,8 @@
 ;; PrintCore, which is what a print panel starts with; it is C and loads no AppKit. Without it, the current locale's region
 ;; (System Settings > General > Language & Region), through CoreFoundation. The region's country decides
 ;; by CLDR's list; a locale with no country falls back on its measurement system ("U.S." is Letter).
-(require (rename-in racket/contract/base [-> c->]) ffi/unsafe "../paper.rkt")
-(provide (contract-out [macos-paper-backend (c-> paper-backend?)]))
+(require ffi/unsafe "../paper.rkt")
+(provide macos-paper-backend)
 
 (define cf (ffi-lib "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" #:fail (lambda () #f)))
 (define-syntax-rule (define-cf name type)

@@ -7,10 +7,10 @@
 ;; - watching: ReadDirectoryChangesW over the whole tree (one handle, subtree on), overlapped. Its
 ;;   first read is queued before watch returns, so nothing made after it is missed. An OS thread
 ;;   waits for each result, copies the buffer and queues the next read; a Racket thread decodes.
-(require (rename-in racket/contract/base [-> c->]) racket/list
+(require racket/list
          ffi/unsafe ffi/unsafe/os-thread ffi/unsafe/os-async-channel
          "../files.rkt" "utf16.rkt")
-(provide (contract-out [windows-files-backend (c-> files-backend?)]))
+(provide windows-files-backend)
 
 (define (windows-files-backend)
   (make-files-backend #:name 'windows

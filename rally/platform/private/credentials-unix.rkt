@@ -3,8 +3,8 @@
 ;; secret service, KeePassXC), through libsecret's synchronous password calls. Items carry the
 ;; schema "org.racket-lang.rally.Credential" with two string attributes, service and account, and
 ;; go to the default collection (the login keyring), which the desktop unlocks at login.
-(require (rename-in racket/contract/base [-> c->]) ffi/unsafe "../credentials.rkt")
-(provide (contract-out [unix-credentials-backend (c-> credentials-backend?)]))
+(require ffi/unsafe "../credentials.rkt")
+(provide unix-credentials-backend)
 
 (define libsecret (ffi-lib "libsecret-1" '("0" #f) #:fail (lambda () #f)))
 (define glib (ffi-lib "libglib-2.0" '("0" #f) #:fail (lambda () #f)))

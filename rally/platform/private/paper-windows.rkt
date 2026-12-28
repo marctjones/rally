@@ -2,8 +2,8 @@
 ;; Paper size on Windows. First the default printer's own setting, from its DEVMODE; without a printer, the user's region setting LOCALE_IPAPERSIZE (Settings > Time & language >
 ;; Region), the same DMPAPER_ codes a printer's DEVMODE uses: 1 Letter, 5 Legal, 8 A3, 9 A4, 11 A5.
 (require (rename-in racket/contract/base [-> c->]) ffi/unsafe "../paper.rkt")
-(provide (contract-out [windows-paper-backend (c-> paper-backend?)]
-                       [dmpaper->paper-size (c-> exact-integer? paper-size?)]))
+(provide windows-paper-backend
+         (contract-out [dmpaper->paper-size (c-> exact-integer? paper-size?)]))
 
 (define kernel32 (and (eq? (system-type) 'windows) (ffi-lib "kernel32.dll")))
 (define GetLocaleInfoEx

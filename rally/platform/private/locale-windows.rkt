@@ -2,10 +2,9 @@
 ;; What the person chose on Windows (Settings, Time & language, Region), from GetLocaleInfoEx for the
 ;; user's default locale, which answers with their changes in place, and the display language for
 ;; plurals.
-(require (rename-in racket/contract/base [-> c->])
-         ffi/unsafe
+(require ffi/unsafe
          "../locale.rkt" "locale-names.rkt" "utf16.rkt")
-(provide (contract-out [windows-locale-backend (c-> locale-backend?)]))
+(provide windows-locale-backend)
 
 (define windows? (eq? (system-type) 'windows))
 (define kernel32 (and windows? (ffi-lib "kernel32.dll")))

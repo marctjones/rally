@@ -7,10 +7,10 @@
 ;;   no descriptor per directory. Its callback runs on a dispatch thread; it only copies the event
 ;;   out into an OS async channel, which a Racket thread reads. The stream is stopped from an OS
 ;;   thread, because stopping waits for a callback in flight, which needs Racket's thread free.
-(require (rename-in racket/contract/base [-> c->]) racket/list
+(require racket/list
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/nsstring ffi/unsafe/os-thread ffi/unsafe/os-async-channel
          "../files.rkt" "spawn.rkt")
-(provide (contract-out [macos-files-backend (c-> files-backend?)]))
+(provide macos-files-backend)
 
 (define (macos-files-backend)
   (make-files-backend #:name 'macos

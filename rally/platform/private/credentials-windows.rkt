@@ -5,8 +5,8 @@
 ;; also the credential's user name. The secret is stored as UTF-16, as cmdkey and Credential
 ;; Manager's own dialogs write it.
 (require (rename-in racket/contract/base [-> c->]) racket/string ffi/unsafe "../credentials.rkt" "utf16.rkt")
-(provide (contract-out [windows-credentials-backend (c-> credentials-backend?)]
-                       [credential-target (c-> string? string? string?)]))
+(provide windows-credentials-backend
+         (contract-out [credential-target (c-> string? string? string?)]))
 
 (define advapi32 (and (eq? (system-type) 'windows) (ffi-lib "advapi32.dll")))
 

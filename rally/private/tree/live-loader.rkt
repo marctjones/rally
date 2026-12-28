@@ -27,18 +27,9 @@
 ;;
 ;; A door or a prompt may load a part of Rally while the program is loaded, so what loads here holds the lock of base/late.rkt. The
 ;; bodies of the application's own modules run without it when they are first loaded: one may show a window and wait until it is closed.
-(require racket/contract/base racket/list racket/file file/sha1 syntax/modcode syntax/kerncase
+(require racket/list racket/file file/sha1 syntax/modcode syntax/kerncase
          "../base/late.rkt" "signal.rkt" (for-template '#%kernel "signal.rkt"))
-(provide
- (contract-out
-  [live-loader (-> (listof path-string?) procedure?)]
-  [load-program! (-> (or/c path? (list/c 'submod path? symbol?)) void?)]
-  [live-files (-> (listof path?))]
-  [reload-files! (-> (values (listof path?) (listof path?) any/c))]
-  [live-uses (-> (listof path?) (listof path?))]
-  [call-with-view-state (-> hash? (-> any) any)]
-  [view-state-table (-> (or/c #f hash?))]
-  [call-sites (-> (listof srcloc?))]))
+(provide live-loader load-program! live-files reload-files! live-uses call-with-view-state view-state-table call-sites)      ; loaded late, so plain names (base/late.rkt)
 
 ;; digest: of the source it was loaded from. imports: the path of each module it requires.
 (struct live (digest imports namespace load))

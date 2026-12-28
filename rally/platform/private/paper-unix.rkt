@@ -7,9 +7,8 @@
 ;; 3. the country of the locale named by LC_ALL, LC_PAPER or LANG;
 ;; 4. A4.
 (require (rename-in racket/contract/base [-> c->]) racket/file racket/string ffi/unsafe "../paper.rkt")
-(provide (contract-out
-          [unix-paper-backend (c-> paper-backend?)]
-          [unix-paper-size (->* () (#:printer-paper (c-> (or/c #f paper-size?))
+(provide unix-paper-backend
+         (contract-out [unix-paper-size (->* () (#:printer-paper (c-> (or/c #f paper-size?))
                                      #:locale-paper (c-> (or/c #f paper-size?))
                                      #:papersize-file path-string?
                                      #:getenv (c-> string? (or/c #f string?)))

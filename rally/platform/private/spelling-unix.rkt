@@ -3,10 +3,9 @@
 ;; share, which answers from Hunspell (or Nuspell, Aspell) dictionaries and the user's personal word
 ;; list (~/.config/enchant). Enchant checks one word at a time, so the text is split into words here
 ;; (spelling-words.rkt). Enchant is not thread-safe: every call holds one lock.
-(require (rename-in racket/contract/base [-> c->])
-         ffi/unsafe
+(require ffi/unsafe
          "../spelling.rkt" "spelling-words.rkt")
-(provide (contract-out [unix-spelling-backend (c-> spelling-backend?)]))
+(provide unix-spelling-backend)
 
 (define enchant (ffi-lib "libenchant-2" '("2" #f) #:fail (lambda () #f)))
 (define-syntax-rule (define-enchant name type)

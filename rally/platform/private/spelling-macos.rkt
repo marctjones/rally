@@ -4,10 +4,9 @@
 ;; UTF-16 units; ranges are converted to string positions here. Learning and forgetting words go to
 ;; the user's one dictionary, whatever the language. It is given the text's words alone, so that they are split as on
 ;; every system (check-words).
-(require (rename-in racket/contract/base [-> c->])
-         ffi/unsafe ffi/unsafe/objc ffi/unsafe/nsstring
+(require ffi/unsafe ffi/unsafe/objc ffi/unsafe/nsstring
          "../spelling.rkt" "spelling-words.rkt")
-(provide (contract-out [macos-spelling-backend (c-> spelling-backend?)]))
+(provide macos-spelling-backend)
 
 (define appkit (ffi-lib "/System/Library/Frameworks/AppKit.framework/AppKit" #:fail (lambda () #f)))
 (import-class NSSpellChecker NSAutoreleasePool NSLocale)

@@ -6,6 +6,10 @@
 ;;   (load-late module name)   what module, a runtime module path index, gives under name; loads it when it is first asked for
 ;;   (while-loading thunk)     thunk's results, with the lock held. It is no place for what waits for another thread, which may want to load
 ;;
+;; Give what is loaded late a plain name: no contract-out and no function with keywords. Either is a macro to Racket, and to look one up it
+;; loads the compile-time part of every module there is. That stayed in memory, 31 MB of it and the empty memory beside it, and took a
+;; quarter of a second. rally-tests/rally-late-names-test.rkt looks at each name.
+;;
 ;; What loads is in the namespace of Rally's own modules, whatever the program's current-namespace is then.
 (require racket/contract/base)
 (provide

@@ -5,10 +5,9 @@
 ;; collect, so nothing given to one may move (rally #113). It counts in UTF-16 units; ranges are converted to string positions
 ;; here. It is given the text's words alone, so that they are split as on every system (check-words). What it reports as a
 ;; word to delete, a repeated one, is left out: spelling.rkt finds those, the same on every system.
-(require (rename-in racket/contract/base [-> c->])
-         ffi/unsafe
+(require ffi/unsafe
          "../spelling.rkt" "spelling-words.rkt" "utf16.rkt")
-(provide (contract-out [windows-spelling-backend (c-> spelling-backend?)]))
+(provide windows-spelling-backend)
 
 (define windows? (eq? (system-type) 'windows))
 (define ole32 (and windows? (ffi-lib "ole32.dll")))

@@ -3,8 +3,8 @@
 ;; empty or relative is ignored, as the spec requires, and its default used. Logs are state data
 ;; (XDG_STATE_HOME), in a logs folder of the program's state directory.
 (require racket/contract/base "../paths.rkt")
-(provide (contract-out [unix-paths-backend (-> paths-backend?)]
-                       [xdg-directory (-> string? (listof path-string?) complete-path?)]))
+(provide unix-paths-backend
+         (contract-out [xdg-directory (-> string? (listof path-string?) complete-path?)]))
 
 (define (unix-paths-backend)
   (make-paths-backend

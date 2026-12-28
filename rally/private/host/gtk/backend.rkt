@@ -24,14 +24,12 @@
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/math (only-in "../../drawing/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride)
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/schedule
          "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/event-queue.rkt" "../native/accesskit.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" "../../tree/clipboard.rkt" "../../tree/drag.rkt" "../native/clip-parts.rkt" "ffi.rkt" "clip.rkt" "drag.rkt" "pointer.rkt" "print.rkt" (only-in "global-keys.rkt" gtk-global-keys) (only-in "notifications.rkt" gtk-notifications) (only-in "tray.rkt" gtk-tray) (only-in "app-progress.rkt" gtk-app-progress))
-(provide (contract-out [gtk-backend backend?]
-                       [gtk-available? (c:-> (or/c #t string?))]
+(provide gtk-backend gtk-set-app-name! gtk-set-activation-token!      ; loaded late, so plain names (base/late.rkt)
+         (contract-out [gtk-available? (c:-> (or/c #t string?))]
                        [gtk-window-widget (c:-> any/c any/c)]
                        [gtk-window-popup-widgets (c:-> any/c (listof any/c))]
                        [gtk-window-input-method (c:-> any/c any/c)]
                        [gtk-window-popup-frames (c:-> any/c (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? real?)))]
-                       [gtk-set-app-name! (c:-> string? void?)]
-                       [gtk-set-activation-token! (c:-> string? void?)]
                        [gtk-window-draw-scale (c:-> any/c (or/c #f real?))]
                        [gtk-window-draw-times (c:-> any/c (listof real?))]))
 

@@ -11,8 +11,8 @@
 ;; - launch in the sandbox: the same, of sandbox-exec, which becomes the worker (sandbox.rkt).
 (require (rename-in racket/contract/base [-> c->]) ffi/unsafe
          "../processes.rkt" "processes-unix.rkt" "sandbox.rkt")
-(provide (contract-out [macos-processes-backend (c-> processes-backend?)]
-                       [watchdog-interval (parameter/c (and/c real? positive?))]))
+(provide macos-processes-backend
+         (contract-out [watchdog-interval (parameter/c (and/c real? positive?))]))
 
 (define watchdog-interval (make-parameter 0.05))
 

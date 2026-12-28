@@ -8,23 +8,10 @@
 ;;
 ;; A locale is given as a BCP 47 tag ("de-DE") or an ICU id ("de_DE@calendar=gregorian"). Each call
 ;; opens what it needs and closes it, so calls from several threads share nothing.
-(require (rename-in racket/contract/base [-> c->])
-         ffi/unsafe racket/promise
+(require ffi/unsafe racket/promise
          "os.rkt" "utf16.rkt")
-(provide (contract-out
-          [icu-format-number (c-> string? string?
-                                  #:decimals (or/c #f exact-nonnegative-integer?) #:grouping? any/c
-                                  #:decimal (or/c #f string?) #:group (or/c #f string?)
-                                  string?)]
-          [icu-number-symbols (c-> string? #:decimal (or/c #f string?) #:group (or/c #f string?)
-                                   (values string? string? string? string?
-                                           exact-positive-integer? exact-positive-integer?))]
-          [icu-format-date (c-> string? flonum? (or/c 'short 'medium 'long 'full) (or/c #f string?)
-                                string?)]
-          [icu-format-time (c-> string? flonum? (or/c 'short 'medium 'long 'full) (or/c #f string?)
-                                string?)]
-          [icu-plural-category (c-> string? flonum? (or/c 'zero 'one 'two 'few 'many 'other))]
-          [icu-first-day-of-week (c-> string? (integer-in 0 6))]))
+;; Plain names, no keywords and no contracts: rally/platform/locale loads them late (rally-tests/rally-late-names-test.rkt).
+(provide icu-format-number icu-number-symbols icu-format-date icu-format-time icu-plural-category icu-first-day-of-week)
 
 ;; ---- the libraries --------------------------------------------------------------------------
 
@@ -144,8 +131,7 @@
      (proc format))
    (lambda () ((unum-close) format))))
 
-(define (icu-format-number locale number #:decimals decimals #:grouping? grouping?
-                           #:decimal decimal #:group group)
+(define (icu-format-number locale number decimals grouping? decimal group)
   (call-with-number-format
    locale decimal group
    (lambda (format)
@@ -160,7 +146,7 @@
                   ((unum-format-decimal) format bytes (bytes-length bytes) buffer size #f))))))
 
 ;; The separators, the minus sign, the zero and the two group sizes, as parse-number needs them.
-(define (icu-number-symbols locale #:decimal decimal #:group group)
+(define (icu-number-symbols locale decimal group)
   (call-with-number-format
    locale decimal group
    (lambda (format)

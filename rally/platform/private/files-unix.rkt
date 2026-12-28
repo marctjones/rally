@@ -11,8 +11,8 @@
 (require (rename-in racket/contract/base [-> c->]) racket/file racket/list racket/path
          ffi/unsafe ffi/unsafe/port
          "../files.rkt" "dbus.rkt" "spawn.rkt" "file-url.rkt")
-(provide (contract-out [unix-files-backend (c-> files-backend?)]
-                       [trash-directory-for (c-> complete-path? path?)]
+(provide unix-files-backend
+         (contract-out [trash-directory-for (c-> complete-path? path?)]
                        [inotify-watch (c-> complete-path? (c-> (listof file-change?) any) (c-> any))]))
 
 (define (unix-files-backend)

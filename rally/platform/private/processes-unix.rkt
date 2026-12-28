@@ -12,8 +12,8 @@
 ;; - launch in the sandbox: the same, of rally_sandbox, which becomes the worker in its turn (sandbox.rkt).
 (require (rename-in racket/contract/base [-> c->]) racket/file racket/string racket/port ffi/unsafe
          "../processes.rkt" "sandbox.rkt" "spawn.rkt")
-(provide (contract-out [unix-processes-backend (c-> processes-backend?)]
-                       [posix-alive? (c-> exact-nonnegative-integer? boolean?)]))
+(provide unix-processes-backend
+         (contract-out [posix-alive? (c-> exact-nonnegative-integer? boolean?)]))
 
 (define ESRCH 3)
 (define kill (get-ffi-obj "kill" #f (_fun #:save-errno 'posix _int _int -> _int) (lambda () #f)))

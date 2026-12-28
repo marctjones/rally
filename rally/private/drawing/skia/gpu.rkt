@@ -8,13 +8,13 @@
 ;;
 ;; The first frame decides whether this process draws on the GPU, and the log says so once: not with RALLY_GPU=off, without
 ;; a GPU, or with one that Skia cannot use. One that is lost later is not tried again, and every window goes on in memory.
-(require racket/contract/base racket/match
+(require racket/match
          "../../base/geom.rkt" "../picture.rkt" (submod "../picture.rkt" stored) "../drawing-backend.rkt" "../metal.rkt" "library.rkt" "paint.rkt")
-(define gpu-frame? (and/c frame? (lambda (f) (eq? (frame-kind f) 'metal))))
-(provide (contract-out
-          [make-gpu-frame (-> drawing-backend? exact-positive-integer? exact-positive-integer? (and/c rational? (>/c 0)) boolean? (or/c #f frame?))]
-          [paint-gpu-frame (-> gpu-frame? words? boolean?)]
-          [read-gpu-frame (-> gpu-frame? picture?)]))
+(provide make-gpu-frame paint-gpu-frame read-gpu-frame)      ; loaded late, so plain names (base/late.rkt)
+
+;; Skia takes the frame's pointer for a texture of Metal's: any other frame would end the program.
+(define (check-gpu-frame who f)
+  (unless (and (frame? f) (eq? (frame-kind f) 'metal)) (raise-argument-error who "a frame on the GPU" f)))
 
 (define (say level fmt . args) (log-message (current-logger) level 'rally (apply format fmt args) #f))
 
@@ -53,10 +53,12 @@
   (and f (paint-gpu-frame f ws) f))
 
 (define (paint-gpu-frame f ws)
+  (check-gpu-frame 'paint-gpu-frame f)
   (and (ready?)
        (or (rs-gpu-paint (frame-pointer f) (frame-wide f) (frame-high f) (real->double-flonum (frame-scale f)) (words-data ws) (words-count ws))
            (begin (lost! (rs-problem)) #f))))
 
 (define (read-gpu-frame f)
+  (check-gpu-frame 'read-gpu-frame f)
   (define wide (frame-wide f)) (define high (frame-high f))
   (stored->picture wide high (frame-scale f) (rs-gpu-read (frame-pointer f) wide high)))

@@ -1,8 +1,8 @@
 #lang racket/base
 ;; macOS paths: the folders of ~/Library that Apple's File System Programming Guide names. A
 ;; sandboxed app's home is its container, so the same rule lands inside it.
-(require racket/contract/base "../paths.rkt")
-(provide (contract-out [macos-paths-backend (-> paths-backend?)]))
+(require "../paths.rkt")
+(provide macos-paths-backend)
 
 (define (macos-paths-backend)
   (make-paths-backend

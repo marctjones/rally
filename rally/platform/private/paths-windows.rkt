@@ -4,8 +4,8 @@
 ;; variables APPDATA and LOCALAPPDATA are not read: a process can be started without them, and
 ;; the known-folder API answers for a redirected profile too.
 (require (rename-in racket/contract/base [-> c->]) ffi/unsafe "../paths.rkt" "utf16.rkt")
-(provide (contract-out [windows-paths-backend (c-> paths-backend?)]
-                       [guid->bytes (c-> string? bytes?)]))
+(provide windows-paths-backend
+         (contract-out [guid->bytes (c-> string? bytes?)]))
 
 (define (windows-paths-backend)
   (make-paths-backend
