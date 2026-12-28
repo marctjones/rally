@@ -1,0 +1,93 @@
+#lang racket/base
+;; What an element's properties are, by the three sources and the context, and what follows from them: whether it is visible, enabled, in the flow,
+;; can take the focus, and the states that its style goes by.
+(require "../property.rkt" "type.rkt" "node.rkt" "base.rkt")
+(provide the-property property-source property (struct-out context) context-changed! context-name? element-shown? element-visible?
+         element-in-flow? element-enabled? element-focusable? element-style-states)
+
+;; ---- values -----------------------------------------------------------------------------------------
+
+(define (the-property el name)
+  (or (type-property (type-of el) name)
+      (raise-arguments-error 'property (format "~a has no property ~a" (element-type-name (type-of el)) name))))
+;; A property's value comes from the first of three sources: the argument (a constant, a signal's
+;; value, or an element's own change to a property nobody bound), the element style (the theme's
+;; rules for the element's type, states and style class), the default. Theme, direction and scale
+;; are context instead: set on a subtree, read by its descendants.
+(define (property-source el name)
+  (define p (the-property el name))
+  (define v (hash-ref (element-locals el) name none))
+  (cond
+    [(not (eq? v none)) (values v 'argument)]
+    [(not (eq? (hash-ref (element-style-map el) name none) none)) (values (hash-ref (element-style-map el) name) 'style)]
+    [(property-spec-inherits? p)
+     (define c (element-context el))
+     (define from-above (hash-ref (context-inherited c) name none))
+     (cond
+       [(not (eq? from-above none)) (values from-above 'context)]
+       [(let ([host (element-host (context-top c))]) (and host (hash-ref ((tree-host-context host)) name #f)))
+        => (lambda (v) (values v 'context))]
+       [else (values (property-spec-default p) 'default)])]
+    [else (values (property-spec-default p) 'default)]))
+(define (property el name) (let-values ([(v src) (property-source el name)]) v))
+
+;; ---- context: what a subtree is under (rally #132) -------------------------------------------------
+;;
+;; The inherited properties (theme, direction, scale, live) and whether an element and all its
+;; ancestors are enabled and visible depend on the path to the top. Each element caches the answer for
+;; its path: what the elements from the top down to it set of the inherited properties, and the two
+;; conjunctions. A cache is good while `epoch` is the one it was made in; anything that can change an
+;; answer (an inherited property, enabled? or visible? set anywhere, by argument or by style; a
+;; subtree moved) moves the epoch on, and each element's answer is then made again from its parent's
+;; when it is next asked for. So a read is one comparison, and a frame after such a change does one
+;; step per element it reads, not one walk to the top.
+(struct context (epoch top enabled? visible? inherited))
+(define epoch 0)
+(define (context-changed!) (set! epoch (add1 epoch)))
+(define (context-name? name) (or (memq name inherited-names) (memq name '(enabled? visible?))))
+
+;; What el itself gives for name, by argument or by its style, or none.
+(define (own-value el name)
+  (define v (hash-ref (element-locals el) name none))
+  (if (eq? v none) (hash-ref (element-style-map el) name none) v))
+(define (own-flag el name)
+  (define v (own-value el name))
+  (and (if (eq? v none) (property-spec-default (hash-ref (element-type-props base-type) name)) v) #t))
+
+(define (element-context el)
+  (define c (element-context-cache el))
+  (cond
+    [(and c (eqv? (context-epoch c) epoch)) c]
+    [else
+     (define parent (element-parent el))
+     (define above (and parent (element-context parent)))
+     (define new
+       (context epoch
+                (if above (context-top above) el)
+                (and (own-flag el 'enabled?) (or (not above) (context-enabled? above)))
+                (and (own-flag el 'visible?) (or (not above) (context-visible? above)))
+                (for/fold ([h (if above (context-inherited above) (hasheq))]) ([name (in-list inherited-names)])
+                  (define v (own-value el name))
+                  (if (eq? v none) h (hash-set h name v)))))
+     (set-element-context-cache! el new)
+     new]))
+;; Visible, with every ancestor.
+(define (element-shown? el) (context-visible? (element-context el)))
+
+(define (element-visible? el) (and (property el 'visible?) #t))
+;; Whether a panel lays el out among its children: a popup (an #:out-of-flow? type) is
+;; laid out at no size and shown above the tree instead.
+(define (element-in-flow? el)
+  (and (element-visible? el) (not (element-type-out-of-flow? (type-of el)))))
+;; Enabled, and visible, with every ancestor: from the element's context, so neither walks.
+(define (element-enabled? el) (context-enabled? (element-context el)))
+(define (element-focusable? el)
+  (define f (element-type-focusable? (type-of el)))
+  (and (if (procedure? f) (call-hook el event focusable? element-type-focusable? #f) f)
+       (let ([c (element-context el)]) (and (context-enabled? c) (context-visible? c)))))
+
+;; The states a element style's rules see: the element's own (hover, pressed, focused, ...), the
+;; type's (a checkbox adds checked), and disabled when it or an ancestor is not enabled.
+(define (element-style-states el)
+  (append (element-states el) (call-hook el paint states element-type-states '())
+          (if (element-enabled? el) '() '(disabled))))
