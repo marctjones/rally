@@ -92,6 +92,8 @@ graphics card), looked at four seconds after its first frame; the median of two 
 `component-bench.rkt --pages`, the better of two runs of each in turn: a change on each of the gallery's 33 pages takes 38.3 ms of processor time together, from 53.7, and allocates 16.6 MB, from 28.5.
 No page got slower.
 
+On a Mac of GitHub's (Apple silicon), headless: 341.1 MB allocated until the first frame and 141.1 MB held at rest. 0.28 had 406.4 and 162.7 on another Mac; what is counted is the same on both.
+
 ## Where the time and the memory go, 26 December 2026 (rally #483, #490)
 
 `develop` at a57bbe66 on a cloud machine (Linux x86_64, 4 processors, shared), headless, Racket 9.3. Compare the columns, and not with a Mac's figures. The trial is the same

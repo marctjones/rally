@@ -24,6 +24,16 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.30"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.29, set 12.
 
+What was run on this version's code; the commits after it changed only text and the limits in one test. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
+- **Installing** into an empty folder and **updating** from 0.29, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind.
+- **Speed and memory** beside 0.29 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md). On a Mac, without a window: 341 MB allocated until the first frame, where 0.28 took 406, and 141 MB held at rest, where it was 163.
+- **Pictures** of the gallery's window on Linux, and of the usual controls in light and dark, are the same as 0.29's to the pixel.
+
+Not tried: the speed of real windows on a Mac; memory with a graphics card; installing and updating on Windows; typing speed; and all that 0.12 lists as not tried.
+
 ## 0.29, beta (28 December 2026)
 
 Corrections to 0.28, and what was added since. No public name went; [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at.

@@ -2,8 +2,9 @@
 ;; What a program costs before anybody uses it (rally #367): what is allocated and how many modules are loaded until its
 ;; first frame, and the memory of its window at rest. On the headless host, in a process of its own (rally-tools/start-bench.rkt,
 ;; which also gives the time). These figures hardly change from run to run, so a budget is a tenth more than what was
-;; measured (macOS arm64, Racket 9.3, 2026-12-22, in the comment). The time was 366 ms then, on a machine at load 7.
-;; Of the modules, 450 on 2026-12-25: the root, the driver, the list and the grid are 63 modules where they were four files (rally #456, #458,
+;; measured (macOS arm64, Racket 9.3, 2026-12-28, in the comment; 406 and 163 MB before what loads late got plain names and contracts were
+;; for programs only, #612). The time was 366 ms on 2026-12-22, on a machine at load 7.
+;; The modules are files, whatever is loaded of each. 450 on 2026-12-25: the root, the driver, the list and the grid are 63 modules where they were four files (rally #456, #458,
 ;; #459), and nothing that was not loaded before is. 469 since the text view is 14 and a long text has an index of heights (#467, #468).
 ;; If one fails, look for what Rally has begun to load before the number is raised, and say in the commit why it is.
 (require rackunit "../rally-tools/start-bench.rkt")
@@ -16,5 +17,5 @@
   (define v (hash-ref used what))
   (printf "~a: ~a of ~a\n" what v most)   ; always, so that the log of each release's round has them
   (unless (<= v most) (fail-check (format "~a: ~a, and the budget is ~a" what v most))))
-(test-case "until the first frame" (check-budget 'allocated 415) (check-budget 'modules 495))   ; 377 MB, 469
-(test-case "a window at rest" (check-budget 'memory 167))                                       ; 152 MB
+(test-case "until the first frame" (check-budget 'allocated 385) (check-budget 'modules 485))   ; 341 MB, 463
+(test-case "a window at rest" (check-budget 'memory 155))                                       ; 141 MB
