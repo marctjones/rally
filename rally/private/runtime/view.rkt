@@ -15,7 +15,7 @@
 ;; ordinary closures: (define (name-row name-sig) (row (text name-sig) ...)).
 (require "../base/contract.rkt" racket/list "../tree/element.rkt" "../tree/signal.rkt" "../tree/invoker.rkt" "../mechanisms/layout.rkt")
 (provide (contract-out
-          [keyed-children! (->* (element? signal? #:make (-> any/c (or/c element? inputs?))) (#:key (-> any/c any/c)) any)]))
+          [keyed-children! (->* (element? signal? #:make (-> any/c any/c)) (#:key (-> any/c any/c)) any)]))   ; what make gives is looked at below
 
 (define (keyed-children! parent items #:key [key values] #:make make)
   (define by-key (make-hash))                  ; key -> element
