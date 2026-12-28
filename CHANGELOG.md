@@ -10,12 +10,25 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 What a packaged program ships with, and what the documents said wrong. A packaged program that has a door needs one more line in its description; [docs/MIGRATION.md](docs/MIGRATION.md) says which.
 
 - An application made by `raco rally-bundle` carries the licence texts of Rally, Racket and everything that is linked into Rally's native libraries, with a list of them: in `share/doc` on Linux, in the
-  application's `licenses` folder on Windows and in its `Resources` on macOS. Before, it had none. `rally-bundle/notices` writes them for a program that is packaged in another way (#508).
+  application's `licenses` folder on Windows and in its `Resources` on macOS. Before, it had only the Inter font's. A program that was packaged with an earlier version and given to others should be packaged again. `rally-bundle/notices` writes them for a program that is packaged in another way (#508).
 - `raco rally-bundle` packs a program that can open a door only when its description says `(door #t)`, as it already did for a scripting prompt. So no application has a door that its author does not know of (#527).
 - `door-read-only` is in `rally/element` as well as `rally/door`, and a program with a scripting prompt no longer loads the door (#527).
 - `rally-tools/surface.rkt rewrite` keeps the form of a program's requires: what took some names of a module still takes those alone, under the names it gave them, and no require is lost (#501).
 - The manuals show Rally's version and no longer Racket's (#578).
 - [docs/MIGRATION.md](docs/MIGRATION.md) names the text model's old names, from before 0.1, and the new ones (#579). Comments and the design no longer point to a document that is not there (#542).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.34"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.34"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.32, set 13.
+
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application, with the licence texts it carries. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
+- **Installing** into an empty folder and **updating** from 0.33, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind.
+- **Speed and memory** beside 0.33 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): the same.
+
+Not tried: installing and updating on Windows; typing speed in real windows; and all that 0.12 lists as not tried.
 
 ## 0.33, beta (28 December 2026)
 
