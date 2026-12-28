@@ -7037,6 +7037,10 @@ needs around everything the host calls. As with any parameter, a window has the 
                              [#:read read (-> (listof clip-form/c) (or/c #f path-string?) (-> (or/c #f clip-form/c) any/c any) any)])
          drag-data?]{For a host: a drag of another application's. The text and the files have been read, @racket[forms] is all it
 has, and @racket[read] does what @racket[request-drag-data] says, given the forms wanted, the folder and what to call.}
+@defproc[(drop-target-within [t drop-target?] [area (-> real? real? (or/c #f rect?))]) drop-target?]{The same target, which scrolls: a drag
+held near the edge of the rectangle that @racket[area] gives for a place, in the element's own coordinates, scrolls the element there. Where
+that scrolls nothing, or @racket[area] gives @racket[#f], the element's own edges count, and then those of what is round it.}
+@defproc[(drop-target-area [t drop-target?]) procedure?]{The @racket[area] of @racket[drop-target-within].}
 
 @subsection{@racketidfont{rally/private/tree/clipboard}: what is not public}
 @defmodule[rally/private/tree/clipboard]
