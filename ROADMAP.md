@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes next is faults: 0.35 to 0.37, the serious ones first. The new features after them are proposals, and Marc Jones chooses among them.
+What comes next is faults: 0.36 and 0.37, the serious ones first. The new features after them are proposals, and Marc Jones chooses among them.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -19,19 +19,8 @@ The numbers only go on with the count. Releases that are ready at the same time 
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.35](https://github.com/marctjones/rally/milestone/57) | Text and drawing in the native library, one new set | Nothing; some signs look different |
 | [0.36](https://github.com/marctjones/rally/milestone/58) | Faults of one system: Windows, macOS or Linux | Nothing |
 | [0.37](https://github.com/marctjones/rally/milestone/59) | Smaller faults in controls | Nothing |
-
-## 0.35: text and drawing in the native library
-
-Everything here changes `native/rally-skia`, so it shares one new set, 14.
-
-- A rectangle clip inside a turned drawing cuts at the upright box round it (#624, small).
-- A line that begins with a tab runs past the layout's width (#533, medium).
-- Signs such as ♦ and ☎ are drawn as colour emoji, and U+FE0E is ignored (#534, medium).
-- A line of many trailing spaces takes quadratic time (#510, small), and Skia's font manager is made again for each font (#488, small).
-- The notices of Skia are those of the Skia that each system ships (#574, small).
 
 ## 0.36: faults of one system
 
@@ -251,6 +240,15 @@ Things that a program made with Rally carries, or that its author reads, and tha
 - A packaged program has a door only when its description says so, as for a scripting prompt (#527).
 - `surface.rkt rewrite` keeps the names of an `only-in`, and drops no require (#501).
 - The manuals show Rally's version (#578), the migration guide names the rope names (#579), and documents point only to what is there (#542).
+
+## 0.35: text and drawing in the native library (released)
+
+Everything here changes `native/rally-skia`, so it shares one new set, 14. The issues are on the milestone [Rally 0.35](https://github.com/marctjones/rally/milestone/57).
+
+- A rectangle clip inside a turned drawing is turned with it (#624), and a line that begins with a tab keeps to its width (#533).
+- Signs such as ♦ and ☎ are drawn as text, in the text's colour, unless U+FE0F follows (#534).
+- A line of many trailing spaces takes linear time (#510), and Skia's font manager is made once (#488).
+- The notices of Skia are those of the Skia that each system ships (#574).
 
 ## In no release
 

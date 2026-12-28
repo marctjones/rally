@@ -5,6 +5,18 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.35, beta (28 December 2026)
+
+Text and drawing, all in the native library, which is new: set 14. No public name went or changed; [docs/MIGRATION.md](docs/MIGRATION.md) says what to look at.
+
+- Signs that are both text and emoji, such as ♦ ☎ ✉ ✂ ▶ and ↔, are drawn as text in the text's own colour, unless U+FE0F follows. Before, they came out as coloured pictures when the text's font did not have them.
+  U+FE0E asks for the text form of any emoji for which the system has one (#534).
+- A line that begins with a tab ends inside the width it was laid out in, and `layout-line-x` says where it starts. Its text was drawn too far to the right by half of the tab (#533).
+- `call-with-clip` inside a turned drawing cuts at the turned rectangle and no longer at the upright box round it (#624).
+- A line that ends in tens of thousands of spaces is laid out in time that grows with their number and no longer with its square: on one cloud machine 16,000 take 6 ms, where they took 256 (#510).
+- Registering a font no longer makes a new font manager each time (#488).
+- The licence texts of Skia are those of what each system's library holds, with a list of it (#574).
+
 ## 0.34, beta (28 December 2026)
 
 What a packaged program ships with, and what the documents said wrong. A packaged program that has a door needs one more line in its description; [docs/MIGRATION.md](docs/MIGRATION.md) says which.

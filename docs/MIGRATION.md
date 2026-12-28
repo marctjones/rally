@@ -1,3 +1,11 @@
+# From 0.34 to 0.35
+
+No public name went, and none changed. Things to look at:
+
+- A program that names other fonts for signs such as ♦ and ☎, or draws them as shapes, so that they take the text's colour can stop doing so. One that wants such a sign in colours writes U+FE0F after it (#534).
+- A program that made up for the place of a line that begins with a tab, or used `call-with-clip-path` for a rectangle in a turned drawing, can stop doing so (#533, #624).
+- The native libraries are new, set 14. An update by `raco pkg update` brings them; a checkout that builds its own runs `cargo build --release --locked` in `native/rally-skia` again.
+
 # From 0.33 to 0.34
 
 One thing to change, for a program that is packaged and has a door:

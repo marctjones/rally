@@ -5,7 +5,8 @@
 (require rackunit "pixels.rkt" file/gunzip racket/list racket/promise racket/string "../rally/private/drawing/color.rkt" "../rally/private/drawing/font.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) (except-in "../rally/private/drawing/text-layout.rkt" lay-out-text styled-run) (only-in (submod "../rally/private/drawing/text-layout.rkt" checked) lay-out-text)
          "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/line-editing.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/tree/element.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/input.rkt"
          "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt" "../rally/private/drawing/fonts.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/drawing/current-backend.rkt" "../rally/private/drawing/drawing-backend.rkt"
-         (only-in "../rally/private/drawing/shaped-text.rkt" make-layout-line) (only-in (submod "../rally/private/drawing/shaped-text.rkt" checked) styled-run) (only-in "../rally/private/elements/text.rkt" text))
+         (only-in "../rally/private/drawing/shaped-text.rkt" make-layout-line) (only-in (submod "../rally/private/drawing/shaped-text.rkt" checked) styled-run) (only-in "../rally/private/elements/text.rkt" text)
+         (only-in "../rally/private/drawing/path.rkt" path))
 
 (define plain (font #:size 16 #:family 'sans-serif))
 (define (lay s #:width [w #f] #:direction [d 'auto]) (lay-out-text (list (styled-run s plain "black")) #:width w #:direction d))
@@ -385,3 +386,22 @@
     (check-= w1 w2 1 "the measure")
     (check-= ink1 ink2 1 "the ink")
     (check-= w2 ink2 3 "the two agree, but for the room beside the last letter")))
+
+(test-case "a wrapped line that begins with a tab starts at the left edge (rally #533)"
+  (define words "several words that go on for more than a line of them, and then a few more")
+  (define lines (text-layout-lines (lay-out-text (list (styled-run (string-append "\t" words) (font #:size 20) "#000000")) #:width 300)))
+  (check-true (> (length lines) 1))
+  (check-equal? (layout-line-x (car lines)) 0.0)
+  (check-true (<= (layout-line-width (car lines)) 300)))
+
+(test-case "call-with-clip turns with the drawing (rally #624)"
+  (define (drawn clip)
+    (define image (make-image 100 100))
+    (call-with-transform (image-gfx image) 50 50 #:rotate 45
+      (lambda () (clip (image-gfx image) (lambda () (fill-rect! (image-gfx image) "#000000" 0 0 100 100)))))
+    (define pixels (make-bytes (* 4 100 100)))
+    (get-argb-pixels image 0 0 100 100 pixels)
+    (for/sum ([alpha (in-bytes pixels 0 #f 4)]) (if (> alpha 127) 1 0)))
+  (define by-rectangle (drawn (lambda (g draw) (call-with-clip g 30 30 40 40 draw))))
+  (define by-path (drawn (lambda (g draw) (call-with-clip-path g (path '((move 30 30) (line 70 30) (line 70 70) (line 30 70) (close))) 0 0 draw))))
+  (check-= by-rectangle by-path 40))

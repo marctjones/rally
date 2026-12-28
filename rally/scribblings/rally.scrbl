@@ -3784,7 +3784,10 @@ line is set in by @racket[indent], or the others are when it is negative. With @
               @defproc[(styled-run? [v any/c]) boolean?] @defproc[(styled-run-text [r styled-run?]) string?]
               @defproc[(styled-run-font [r styled-run?]) font?] @defproc[(styled-run-ink [r styled-run?]) color/c]
               @defproc[(styled-run-underline? [r styled-run?]) boolean?])]{A piece of a paragraph. The text holds
-no line break. Runs that differ only in @racket[ink] are shaped as one, so a colour can change inside a joined word.}
+no line break. Runs that differ only in @racket[ink] are shaped as one, so a colour can change inside a joined word.
+
+A sign that is both text and emoji, such as ♦ or ☎, is drawn as text in @racket[ink]. U+FE0F after it asks for the emoji in its colours, and U+FE0E after an emoji for its text form, where the
+system has a font with one.}
 @deftogether[(@defproc[(make-box-run [font font?] [ink color/c] [width (>=/c 0)] [ascent real?] [descent real?]) box-run?]
               @defproc[(box-run? [v any/c]) boolean?] @defproc[(box-run-width [r box-run?]) (>=/c 0)]
               @defproc[(box-run-ascent [r box-run?]) real?] @defproc[(box-run-descent [r box-run?]) real?])]{A
