@@ -92,6 +92,14 @@ fn right_to_left_text_with_no_width_is_a_line_that_starts_at_0() {
 }
 
 #[test]
+fn clusters_count_characters_and_not_bytes() {
+    // characters of one to four bytes
+    let text = "a\u{e9}\u{23ce}\u{1f600}b\u{23ce}c";
+    let spans: Vec<(f64, f64)> = clusters(shape(&[plain(text)], -1.0, 0).0).iter().map(|c| (c[1], c[2])).collect();
+    assert_eq!(spans, (0..7).map(|i| (i as f64, i as f64 + 1.0)).collect::<Vec<_>>());
+}
+
+#[test]
 fn an_indent_moves_the_first_line_or_the_others() {
     let text = "😀 one two three four five six seven eight nine ten";
     let n = text.chars().count() as f64;

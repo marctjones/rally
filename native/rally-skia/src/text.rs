@@ -237,12 +237,18 @@ impl Shaped {
         };
         let mut starts: Vec<usize> = all.iter().map(|c| c.1).collect();
         starts.sort_unstable();
-        let char_at = |byte: usize| self.text[..byte].chars().count();
-        let ascii = self.text.is_ascii();
+        // The character that each byte is of or in, so that a place takes one step to look up and not a count from the text's start.
+        let chars: Option<Vec<u32>> = (!self.text.is_ascii()).then(|| {
+            let mut n = 0;
+            let mut at: Vec<u32> = self.text.bytes().map(|b| { if b & 0xC0 != 0x80 { n += 1 } n - 1 }).collect();
+            at.push(n);
+            at
+        });
+        let char_at = |byte: usize| chars.as_ref().map_or(byte, |at| at[byte] as usize);
         for (c, to) in all.iter().zip(out.chunks_exact_mut(6)) {
-            let from = if ascii { c.1 } else { char_at(c.1) };
+            let from = char_at(c.1);
             let next = starts.partition_point(|s| *s <= c.1);
-            let end = starts.get(next).map(|b| if ascii { *b } else { char_at(*b) }).unwrap_or(usize::MAX).min(self.lines[c.0].to).max(from);
+            let end = starts.get(next).map(|b| char_at(*b)).unwrap_or(usize::MAX).min(self.lines[c.0].to).max(from);
             to.copy_from_slice(&[c.0 as f64, from as f64, end as f64, c.2, c.3, c.4 as u8 as f64]);
         }
         6 * all.len()

@@ -21,6 +21,8 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - A character with the property `'page-break` is a page break inside a paragraph: the text behind it goes on at the top of the next page, in the same paragraph, in `text-view` and `paginate-text` (#611).
 - A text view as high as its text, in a scroll area or inside another text, paints and tells a screen reader of only the rows in sight, and more as it is scrolled. A key in a table of 3,000 cells shown that way takes 47 ms where it
   took 198 (#615).
+- A long line with signs that are not ASCII, as the line breaks that a grid's cell editor shows, no longer takes four times as long for twice the length: pasting 12,800 lines into a cell takes 0.4 s where it took 2.2. This is in the
+  native libraries, of which there is a new set, 13 (#618).
 
 ## 0.31, beta (28 December 2026)
 
