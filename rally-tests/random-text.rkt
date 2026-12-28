@@ -7,8 +7,8 @@
 (provide flow-of doc rows words some-text some-words put-property random-edit random-decorations)
 
 (define plain (font #:size 14 #:family 'sans-serif))
-(define (flow-of d sources #:width [w 200] #:view-size [view-size (lambda (v) (values 40 30))])
-  (make-text-flow (rich-text-rope d) #:theme light-theme #:font plain #:ink "black" #:width w #:properties (rich-text-properties d) #:view-size view-size
+(define (flow-of d sources #:width [w 200] #:view-size [view-size (lambda (v) (values 40 30))] #:larger-space? [larger-space? #f])
+  (make-text-flow (rich-text-rope d) #:theme light-theme #:font plain #:ink "black" #:width w #:properties (rich-text-properties d) #:view-size view-size #:larger-space? larger-space?
                   #:sources (append (list (styled-text-source (rich-text-properties d)) (paragraph-source (rich-text-properties d))) sources)))
 (define (doc s) (rich-text (string->rope s) empty-property-set))
 (define (rows f) (let loop ([r (flow-top-row f 0)]) (if r (cons r (loop (flow-row-after f r))) '())))
@@ -21,7 +21,7 @@
   (rich-text (rich-text-rope d) (if value (property-set-put (rich-text-properties d) from to key value) (property-set-remove (rich-text-properties d) from to key))))
 ;; What a break may say of its paragraph, wrong values too: a name, and what is drawn from
 (define paragraph-says
-  '((space-before #f 7 30 1) (indent-start #f 7 30 1) (list-level #f 1 1 2 3 7) (align #f 7 center end)
+  '((space-before #f 7 30 1) (space-after #f 7 30) (indent-start #f 7 30 1) (list-level #f 1 1 2 3 7) (align #f 7 center end)
     (list-marker #f decimal decimal lower-letter upper-roman none) (list-format #f "%1.%2" "a long format of %3") (list-start #f 4 998 continue)
     (line-spacing #f 1.5 3) (tab-stops #f ((60 start #f)) ((40 center dots) (150 decimal #f)))
     (border-top #f 1 (3 "red")) (border-start #f 5) (border-bottom #f 1) (background #f "yellow" "yellow")))

@@ -63,10 +63,11 @@ fewer.}
 @defproc[(paginate-text [document editor-state?] [setup page-setup?]
                         [#:font font (or/c #f font?) #f]
                         [#:line-spacing line-spacing (>=/c 1) 1.25]
+                        [#:paragraph-space paragraph-space (or/c 'both 'larger) 'both]
                         [#:decorations decorations (or/c decoration-source/c (listof decoration-source/c)) '()]
                         [#:theme theme theme? light-theme])
          (listof print-page?)]{The pages of a document, for @racket[print-pages!] and @racket[pages->pdf]. They are those that a text view shows with the same setup, font, line
-spacing and decorations.}
+spacing, paragraph space and decorations.}
 @examples[#:eval ev
 (length (paginate-text (text-view-document memo) setup))]
 

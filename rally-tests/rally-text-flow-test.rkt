@@ -4,6 +4,7 @@
 (require rackunit racket/list racket/string "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-flow.rkt" (only-in "../rally/private/paint-kit/text-flow.rkt" draw-flow-row!) "../rally/private/drawing/text-layout.rkt"
          "../rally/private/drawing/text-style.rkt" "../rally/private/drawing/font.rkt" "../rally/private/tree/text-decoration.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt"
          "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" (submod "../rally/private/drawing/gfx.rkt" recording)
+         "../rally/private/tree/element.rkt" (only-in "../rally/private/elements/text.rkt" text-type)
          (only-in "../rally/private/base/rich-text.rkt" rich-text rich-text-rope rich-text-properties insert-table merge-table-cells table-text
                   text-table-at text-table-from text-table-to text-table-cell-ref text-table-cell-from text-table-cell-to text-table-cell-row text-table-cell-column))
 
@@ -427,13 +428,14 @@
     (check-true (<= 0 (flow-place-y p) (+ (flow-place-y p) (flow-row-height (flow-place-line p))) (flow-row-height tall)))))
 
 (test-case "a cell that starts with something as wide as the cell has its row too, and one goes up to it (#619)"
-  (define d (with-table '(("word" "b"))))
+  (define d (with-table '(("a" "b"))))
   (define at (text-table-cell-from (cell-in d 0 0)))
   (define f (make-text-flow (rich-text-rope d) #:theme light-theme #:font plain #:ink "black" #:width 120 #:properties (rich-text-properties d)
-                            #:sources (list (decoration-set (list (virtual-text at "hinthint"))))))
+                            #:view-size (lambda (v) (values 1000 20))
+                            #:sources (list (decoration-set (list (virtual-text at (inline-view (inputs text-type "wide"))))))))
   (define r (second (rows f)))
   (define places (filter (lambda (p) (equal? at (text-table-cell-from (flow-place-cell p)))) (flow-row-places f r)))
-  (check-equal? (length places) 2 "the hint's line and the word's")
+  (check-equal? (length places) 2 "the element's line and the letter's")
   (check-equal? (flow-place-y (flow-place-beside f (second places) 0 'up)) (flow-place-y (first places)))
   (check-false (flow-line? (flow-place-row (flow-place-beside f (first places) 0 'down)))))
 
@@ -566,3 +568,30 @@
     (define (glyphs r) (vector-ref (first (texts-drawn f r)) 1))
     (check-false (equal? (glyphs (first rs)) (glyphs (second rs))) "two prefixes")
     (check-equal? (glyphs (second rs)) (glyphs (third rs)))))
+
+;; ---- the space that rows take (#531) -------------------------------------------------------------------
+
+(test-case "an empty line is as high as letters of its break's style would be, and a table's row as its cells (#531)"
+  (define (height text . marks) (flow-row-height (flow-row-at (apply flow text marks) 1)))
+  (define small (text-style #:size 1/3))
+  (define usual (height "a\n\nb"))
+  (define letters (flow-row-height (flow-row-at (flow "a\nx\nb" (style-range 2 4 small)) 2)))
+  (check-true (< letters usual))
+  (check-equal? (flow-row-height (flow-row-at (flow "a\n\nb" (style-range 2 3 small)) 2)) letters)
+  (check-true (> (flow-row-height (flow-row-at (flow "a\n\nb" (style-range 2 3 (text-style #:size 2))) 2)) usual))
+  (define d (with-table '(("" "b"))))
+  (define n (rope-length (rich-text-rope d)))
+  (define (row-of . sources)
+    (define f (make-text-flow (rich-text-rope d) #:theme light-theme #:font plain #:ink "black" #:width 400 #:properties (rich-text-properties d) #:sources sources))
+    (flow-row-height (second (rows f))))
+  (check-true (< (row-of (decoration-set (list (style-range 0 n small)))) (row-of))))
+
+(test-case "between two paragraphs is the sum of their spaces, or the larger one where that is asked for (#531)"
+  (define (heights larger? after before)
+    (define f (make-text-flow (string->rope "one\ntwo\nthree") #:theme light-theme #:font plain #:ink "black" #:larger-space? larger?
+                              #:sources (list (decoration-set (list (line-decoration 0 #:space-after after) (line-decoration 4 #:space-before before))))))
+    (map flow-row-height (rows f)))
+  (define line (third (heights #f 0 0)))
+  (check-equal? (heights #f 10 6) (list (+ line 10) (+ line 6) line))
+  (check-equal? (heights #t 10 6) (list (+ line 10) line line))
+  (check-equal? (heights #t 6 10) (list (+ line 6) (+ line 4) line)))

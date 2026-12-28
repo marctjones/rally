@@ -3045,7 +3045,9 @@ is called with the column and the line, counted from 1, when one is clicked. Wit
 scroll bar shows every line of the text, and a press there scrolls to that place. @racket[scroll-marks] lists positions whose
 lines are marked on the bar (rally #549). @racket[measure] is the widest a row may be,
 in digits; the text is centred then. @racket[lines] is the height it asks for, in lines of its font. Without @racket[wrap?] the view scrolls sideways. With
-@racket[pages] the text is on sheets of paper, and @racket[on-pages] is told how many (@secref["text-pages"]). A finger that moves over text scrolls it where there is more than the view
+@racket[pages] the text is on sheets of paper, and @racket[on-pages] is told how many (@secref["text-pages"]). Where a paragraph has
+@racket['space-after] and the next one @racket['space-before], both are left free; with @racket[paragraph-space] @racket['larger] the larger of them is, as in Word and on
+web pages. A finger that moves over text scrolls it where there is more than the view
 shows that way, and selects where there is not. In a @racket[read-only?] view the
 caret and the selection work, and edits do nothing.
 

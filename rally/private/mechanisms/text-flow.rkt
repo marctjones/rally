@@ -50,7 +50,7 @@
  (contract-out
   [make-text-flow (->* (rope? #:theme theme? #:font font? #:ink color/c)
                        (#:width (or/c #f (>=/c 0)) #:sources (listof decoration-source/c) #:spacing (>=/c 1) #:cache flow-cache?
-                        #:view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) #:properties property-set? #:zoom (>/c 0))
+                        #:view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) #:properties property-set? #:zoom (>/c 0) #:larger-space? boolean?)
                        text-flow?)]
   [text-flow? (-> any/c boolean?)]
   [text-flow-text (-> text-flow? rope?)]
@@ -148,8 +148,8 @@
 (define (make-text-flow text #:theme theme #:font font #:ink ink #:width [width #f] #:sources [sources '()]
                         #:spacing [spacing 1.25] #:cache [cache (make-flow-cache)]
                         #:view-size [view-size (lambda (v) (values 16 16))] #:properties [properties empty-property-set]
-                        #:zoom [zoom 1])
+                        #:zoom [zoom 1] #:larger-space? [larger-space? #f])
   (define plain (car (text-layout-lines (cache-ref! cache (list 'plain font)
                                                     (lambda () (lay-out-text (list (styled-run "Xg" font "black"))))))))
   (text-flow text theme font ink width sources spacing cache view-size (make-hasheqv) (make-hash) (box #f) plain
-             properties (box '()) #f zoom 'ltr flow-geometry))
+             properties (box '()) #f zoom 'ltr larger-space? flow-geometry))

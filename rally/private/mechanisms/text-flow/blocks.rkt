@@ -17,7 +17,8 @@
 ;; of all of it. joined?: the next block goes on from it, and may change with it. shape: of a table's row, what its height goes by besides
 ;; its text: where the columns are, whether it is the last, whether a merged cell comes from the row above it, and whether one goes on
 ;; below it. sized: the elements in it, each with the size it was laid out with.
-;; boxed?: whether it is in a paragraph's box, and so what is drawn and left free above and below it goes by the paragraphs beside it.
+;; boxed?: whether it is in a paragraph's box, or has a space above it that depends on the one before, and so what is drawn and left free above and
+;; below it goes by the paragraphs beside it.
 (struct flow-block (start end rows height joined? shape sized boxed?))
 (struct flow-table-row (start end shape))
 (struct flow-shape (columns last? above? below?) #:transparent)
@@ -42,7 +43,7 @@
                  #f)]
     [else
      (flow-block (block-start p) after (vector-length (block-rows p)) (for/sum ([q (in-vector (block-rows p))]) (flow-row-height q))
-                 (and (block-joined? p) #t) #f (sized-in f p) (and (piece-box p) #t))]))
+                 (and (block-joined? p) #t) #f (sized-in f p) (and (or (piece-box p) (piece-neighbour? p)) #t))]))
 (define (sized-in f p)
   (for/list ([s (in-list (piece-spots p))] #:when (inline-view? (spot-content s))) (cons (spot-content s) (flow-view-size f (spot-content s)))))
 (define (flow-view-size f v) (let-values ([(w h) ((text-flow-view-size f) v)]) (size w h)))
@@ -78,7 +79,7 @@
   (struct-copy text-flow f [cache own] [pieces (make-hasheqv)] [ranges (make-hash)] [line (box #f)] [tables (box '())]))
 (define (flow-measures-as? f g)
   (and (eq? (text-flow-theme f) (text-flow-theme g)) (equal? (text-flow-font f) (text-flow-font g))
-       (equal? (text-flow-width f) (text-flow-width g)) (= (text-flow-spacing f) (text-flow-spacing g)) (= (text-flow-zoom f) (text-flow-zoom g))))
+       (equal? (text-flow-width f) (text-flow-width g)) (= (text-flow-spacing f) (text-flow-spacing g)) (= (text-flow-zoom f) (text-flow-zoom g)) (eq? (text-flow-larger-space? f) (text-flow-larger-space? g))))
 (define (flow-guess f lines characters)
   (define line (layout-line-height (text-flow-base f)))
   (define across (and (text-flow-width f) (/ (text-flow-width f) (max 1 (text-layout-width (lay-plain f "0" #f))))))

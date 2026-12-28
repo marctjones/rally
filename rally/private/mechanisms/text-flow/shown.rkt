@@ -145,10 +145,15 @@
        (add-text! w p stop)
        (loop stop units extras)]))
   (values (reverse (showing-segs w))
-          (if (null? (showing-runs w)) (list (styled-run "" (font-of f line-style) (ink-of f line-style))) (reverse (showing-runs w)))
+          (if (null? (showing-runs w)) (let ([st (break-style f start end decorations line-style)]) (list (styled-run "" (font-of f st) (ink-of f st)))) (reverse (showing-runs w)))
           (reverse (showing-paints w))
           (reverse (showing-spots w))
           (reverse (showing-tabs w))))
+;; The style of a line that shows nothing: an empty one's is what its line break has, as if letters stood there (rally #531).
+(define (break-style f start end decorations line-style)
+  (if (and (= start end) (< end (rope-length (text-flow-text f))))
+      (vector-ref (car (style-runs f end (add1 end) decorations line-style)) 2)
+      line-style))
 (define (visible? spec) (and spec (not (equal? (shown-as-content spec) ""))))
 ;; -> width, how far it stands over the baseline, height. No wider than a row; an image keeps its proportions.
 (define (box-place f c width)

@@ -53,7 +53,9 @@
   (define last? (= (add1 i) (vector-length (table-rows l))))
   (define around (+ rule (* 2 cell-pad-y) (if last? rule 0)))
   (or (table-row-known-height r)
-      (let ([h (for/fold ([h (+ around (ceiling (layout-line-height (text-flow-base (table-layout-flow l)))))])
+      (let ([h (for/fold ([h (if (for/or ([c (in-range (text-table-column-count t))]) (= (cell-stop (text-table-cell-ref t i c)) (add1 i)))
+                                 around     ; as high as its cells, each of which has a line
+                                 (+ around (ceiling (layout-line-height (text-flow-base (table-layout-flow l))))))])
                          ([c (in-range (text-table-column-count t))])
                  (define cell (text-table-cell-ref t i c))
                  (if (= (cell-stop cell) (add1 i))

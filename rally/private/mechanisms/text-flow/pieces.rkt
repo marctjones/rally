@@ -141,7 +141,7 @@
   (define (text-at line) (let-values ([(at _side) (shown->text (piece-segs p) (block-start p) (layout-line-from line) 'after)]) at))
   (define base (text-flow-base f))
   (define box? (for/or ([s (in-list (piece-spots p))]) (and (spot-box? s) (<= (layout-line-from ln) (spot-at s)) (< (spot-at s) (layout-line-to ln)))))
-  (define h (max (layout-line-height ln) (if (or box? (= (layout-line-from ln) (layout-line-to ln))) (layout-line-height base) 0)))
+  (define h (max (layout-line-height ln) (if box? (layout-line-height base) 0)))
   (define spacing (or (for/or ([l (in-list looks)]) (line-look-line-spacing l)) (text-flow-spacing f)))
   ;; the spacing is of the text: a tall image is not given a share of its own height
   (define full (ceiling (+ h (* (sub1 spacing) (if box? (layout-line-height base) h)))))
@@ -151,7 +151,7 @@
   (define pad-below (pad 'bottom (and bottom? (not (and said (frame-below? (piece-box p)))))))
   ;; in whole pixels, as the rows' heights are
   (define (space get) (ceiling (first-said looks get)))
-  (define before (+ pad-above (if top? (space line-look-space-before) 0)))
+  (define before (+ pad-above (if top? (max 0 (- (space line-look-space-before) (if (piece-neighbour? p) (space-after-line f (sub1 (block-start p))) 0))) 0)))
   (define after (+ pad-below (if bottom? (space line-look-space-after) 0)))
   (text-row p i (if (= i 0) (block-start p) (text-at ln)) (if (= i (sub1 kept)) to (text-at (list-ref lines (add1 i))))
             ln (+ before full after) (+ before (floor (/ (- full h) 2))) (aligned-by align (text-layout-rtl? (piece-layout p)) ln width)
@@ -181,7 +181,8 @@
                    (for/list ([t (in-list tab-marks)] [leader (in-list leaders)] #:when leader) (vector (car t) leader (cdr t)))
                    (and said (frame-of f said looks m
                                        (and first? (> start (low-of f)) (in-box? f said (sub1 start)))
-                                       (and next (not joined?) (in-box? f said next))))))
+                                       (and next (not joined?) (in-box? f said next))))
+                   (above-counts? f start first? looks)))
   (for ([i (in-range kept)]) (vector-set! (block-rows p) i (make-row f p i lines (if complete? end next) looks said align width)))
   p)
 ;; ---- a paragraph's box ------------------------------------------------------------------------------
@@ -225,6 +226,12 @@
 (define (grapheme-end t p)
   (define from (max 0 (- p 32)))
   (+ from (grapheme-floor (rope-ref-string t from (min (rope-length t) (+ p 32))) (- p from))))
+;; Whether the space above a piece goes by the paragraph before it, and the space that this one asks for after itself.
+(define (above-counts? f start first? looks)
+  (and (text-flow-larger-space? f) first? (> start (low-of f)) (> (first-said looks line-look-space-before) 0) (not (table-at f (sub1 start)))))
+(define (space-after-line f pos)
+  (define line (line-of f pos))
+  (ceiling (first-said (looks-of (decorations-of f (car line) (cdr line)) (car line) (cdr line)) line-look-space-after)))
 (define (prefix-width f p style) (if (string? p) (if (string=? p "") 0 (text-layout-width (lay-plain f p style))) p))
 
 ;; A paragraph reads the way its first letter does, and every piece of it as the first one. One with no letters, such as a number, reads the way

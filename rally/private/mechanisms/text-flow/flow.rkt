@@ -12,8 +12,9 @@
 ;; properties: those of a rich text, whose tables are laid out as such; tables: a box of a table-layout for each that was
 ;; asked about. zoom: what the widths of a table's columns are multiplied by. range: in the flow of a table's cell, which is a flow over the same
 ;; text, the cell's text as (cons from to); unlettered: the way a paragraph with no letters reads. Both are of all of the text elsewhere: #f and 'ltr.
+;; larger-space?: whether between two paragraphs there is the larger of the space after the one and before the other, and not both (rally #531).
 ;; geometry: what the editing commands ask (text-geometry.rkt), which is worked out by modules above this one.
-(struct text-flow (text theme font ink width sources spacing cache view-size pieces ranges line base properties tables range zoom unlettered geometry)
+(struct text-flow (text theme font ink width sources spacing cache view-size pieces ranges line base properties tables range zoom unlettered larger-space? geometry)
   #:property prop:text-geometry (lambda (f) (text-flow-geometry f)))
 (define (low-of f) (if (text-flow-range f) (car (text-flow-range f)) 0))
 (define (high-of f) (if (text-flow-range f) (cdr (text-flow-range f)) (rope-length (text-flow-text f))))
@@ -53,8 +54,8 @@
 ;; prefix-x: where a prefix starts, or for a line that reads from the right (and wraps, so that it has a right edge) ends.
 ;; prefix-style: of a prefix that is a string. tabs: those that something fills the way of to their stop, each (vector at leader style), at a place
 ;; in the shown string.
-;; box: the paragraph's borders and background (frame), or #f
-(struct piece block (first? layout segs paints look shift prefix wrap-prefix prefix-x spots prefix-style tabs box))
+;; box: the paragraph's borders and background (frame), or #f. neighbour?: whether its space above goes by what the paragraph before it says
+(struct piece block (first? layout segs paints look shift prefix wrap-prefix prefix-x spots prefix-style tabs box neighbour?))
 ;; left, right: its sides, from where rows without an indent start; right is #f when there is no width. lines: (list top right bottom left), each #f or
 ;; (cons width ink). ground: a colour or #f. above?, below?: the paragraph before, or after, is in the same box
 (struct frame (left right lines ground above? below?))

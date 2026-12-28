@@ -9,8 +9,9 @@
 ;;                    in points, the wider first for a page on its side
 ;;       #:margins    in points, on every side; #:header and #:footer go in the middle of the upper and lower one:
 ;;                    (n count -> element or #f), for page n, from 1, of count
-;;   (paginate-text document (page-setup) #:font #f #:line-spacing 1.25 #:decorations '() #:theme light-theme) -> (listof print-page?)
-;;       a document of a text view on the pages that the view has with the same #:pages, #:font, #:line-spacing and #:decorations (rally #436).
+;;   (paginate-text document (page-setup) #:font #f #:line-spacing 1.25 #:paragraph-space 'both #:decorations '() #:theme light-theme)
+;;       -> (listof print-page?), a document of a text view on the pages that the view has with the same #:pages, #:font, #:line-spacing,
+;;       #:paragraph-space and #:decorations (rally #436).
 ;;   Pages are immutable values: (append (paginate a) (paginate b)) starts b on a page of its own.
 ;;
 ;; view is in no window, and may go in one afterwards. It is drawn once, as it is now, with nothing moving.
@@ -30,7 +31,8 @@
   [paginate (->* (element?) (#:paper paper/c #:margins (and/c rational? (>=/c 0)) #:theme theme? #:header edge/c #:footer edge/c)
                  (listof print-page?))]
   [paginate-text (->* (editor-state? page-setup?)
-                      (#:font (or/c #f font?) #:line-spacing (>=/c 1) #:decorations (or/c decoration-source/c (listof decoration-source/c)) #:theme theme?)
+                      (#:font (or/c #f font?) #:line-spacing (>=/c 1) #:paragraph-space (or/c 'both 'larger)
+                       #:decorations (or/c decoration-source/c (listof decoration-source/c)) #:theme theme?)
                       (listof print-page?))]
   [page-setup-dialog (->* () (#:open? (or/c boolean? signal?) #:on-dismiss (or/c #f (-> any))
                               #:paper paper/c #:margins (and/c rational? (>=/c 0))
@@ -66,9 +68,10 @@
                     (lambda () (draw-list! g (cdr s) margin (- margin (car s)))))))))
 
 ;; By a text view on a surface of one sheet, scrolled from page to page.
-(define (paginate-text document setup #:font [font #f] #:line-spacing [spacing 1.25] #:decorations [decorations '()] #:theme [theme light-theme])
+(define (paginate-text document setup #:font [font #f] #:line-spacing [spacing 1.25] #:paragraph-space [space 'both]
+                       #:decorations [decorations '()] #:theme [theme light-theme])
   (define-values (w h) (values (page-setup-width setup) (page-setup-height setup)))
-  (define view (text-view document #:pages (page-setup-as-sheet setup) #:line-spacing spacing #:decorations decorations #:read-only? #t))
+  (define view (text-view document #:pages (page-setup-as-sheet setup) #:line-spacing spacing #:paragraph-space space #:decorations decorations #:read-only? #t))
   (when font (set-property! view 'font font))
   (define r (make-root view #:width w #:height (exact-ceiling h) #:scale print-scale #:theme theme #:clock #f))
   (dynamic-wind

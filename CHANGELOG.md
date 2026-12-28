@@ -9,6 +9,8 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - In a table's cell that starts with a hint or an element as wide as the cell, its row is shown again, and a step up to it no longer fails with "cdr: contract violation" (#619).
 - A picture from the clipboard or a drag has the scale that its bytes say, so a screenshot of a Retina screen is pasted at the size it was seen. `read-picture` and `request-picture` read it with `#:scale 'file`, and
   `write-picture` writes it (#614).
+- `text-view` and `paginate-text` take `#:paragraph-space 'larger`: between two paragraphs is the larger of the space after the one and the space before the other, as Word has it, and no longer both. Two faults went with it:
+  an empty line is as high as the style of its break says, and a cell's first row is no lower than its text (#531).
 
 ## 0.31, beta (28 December 2026)
 
