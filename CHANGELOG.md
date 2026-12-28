@@ -15,7 +15,7 @@ Four faults: what a worker starts, long documents for the printer, tall menus on
 - `paginate-text-soon` makes the pages of a document while the program's windows go on, says how far it is, and can be stopped. `paginate-text` holds the window until all pages are made, 1.8 s for 359 pages (#630).
 - On Linux a menu that is higher than the room below its title and the room above it opens, and moves up as far as it has to. It closed at once
   before, or flickered. No popup there is higher than nine tenths of the display, for the desktop's panels (#631).
-- A column of a list or tree without a width keeps 120 points, or the list's whole width where that is less. Fixed columns wider than the list left it nothing, so that no names showed; now the last ones run past the list's end (#632).
+- A column of a list or tree without a width keeps 80 points, or the list's whole width where that is less. Fixed columns wider than the list left it nothing, so that no names showed; now the last ones run past the list's end (#632).
 - The file manager demo's folders have their names again, and no size and date, which the list beside them shows (#632).
 
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.38"`. To go to it from 0.14 or later:

@@ -29,11 +29,11 @@
 
 (test-case "columns too wide for a list leave its names room, and run past its end (#632)"
   (define (shown width)
-    (define l (list-view #:source (list-source '("Documents" "Pictures") #:cells (lambda (_) '("14 KB" "Today"))) #:grow 1
+    (define l (list-view #:source (list-source '("Papers" "Pictures") #:cells (lambda (_) '("14 KB" "Today"))) #:grow 1
                          #:columns '(("Name" #f) ("Size" 80 end) ("Changed" 140 end))))
     (make-headless (column #:padding 0 l) #:width width #:height 100 #:theme light-theme)
     (define drawn (drawn-strings l))
-    (for/list ([s '("Name" "Documents" "Pictures")]) (and (member s drawn) #t)))
+    (for/list ([s '("Name" "Papers" "Pictures")]) (and (member s drawn) #t)))
   (check-equal? (shown 400) '(#t #t #t))
   (check-equal? (shown 240) '(#t #t #t))
   (check-equal? (shown 200) '(#t #t #t)))

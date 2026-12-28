@@ -65,7 +65,7 @@
 (define (inset-of el) (look-ref (element-look el) 'padding-x))   ; a row's text from the list's sides
 ;; A column without a width has what the others leave, but not less than this: fixed columns wider than the list run past its end,
 ;; rather than leave no room for the names (rally #632).
-(define least-column 120)
+(define least-column 80)
 (define (column-spans el w)
   (define inset (inset-of el))
   (define cs (columns el))
