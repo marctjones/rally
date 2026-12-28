@@ -100,4 +100,7 @@ spacing, paragraph space and decorations.}
 @examples[#:eval ev
 (length (paginate-text (text-view-document memo) setup))]
 
+A long document takes a while: some hundred pages a second. Until then nothing else happens in the program's windows, unless the pages are made with
+@racket[paginate-text-soon].
+
 @(close-eval ev)

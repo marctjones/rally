@@ -50,6 +50,15 @@
   (define count (signal #f))
   (define setup? (signal #f))
   (define margin (signal 54))
+  ;; the pages for the printer, made while the window goes on: #f, how much is done, or how many there are
+  (define printed (signal #f))
+  (define stop! void)
+  (define (prepare!)
+    (stop!)
+    (signal-set! printed 0.0)
+    (set! stop! (paginate-text-soon (signal-peek document) (setup-of (list-ref papers (signal-peek paper))) #:paragraph-space 'larger
+                                    #:on-progress (lambda (done) (signal-set! printed (exact->inexact done)))
+                                    (lambda (pages) (signal-set! printed (length pages))))))
   (define view
     (text-view document #:key 'view #:name "Report" #:grow 1 #:styled? #t #:on-change (lambda (d _tr) (signal-set! document d))
                #:pages (signal-map (lambda (on? p) (and on? (setup-of (list-ref papers p)))) in-pages? paper)
@@ -75,6 +84,9 @@
                (button "Break here" #:key 'break-here #:enabled? in-pages? #:action break-here!)
                (button "Previous page" #:key 'previous #:enabled? in-pages? #:action (lambda () (go! -1)))
                (button "Next page" #:key 'next #:enabled? in-pages? #:action (lambda () (go! 1)))
+               (button "Prepare to print" #:key 'prepare #:action prepare!)
+               (text (signal-map (lambda (p) (cond [(not p) ""] [(exact? p) (format "~a pages to print" p)] [else (format "Preparing ~a%" (inexact->exact (round (* 100 p))))])) printed)
+                     #:key 'printed #:style-class 'secondary)
                (button "Page Setup" #:key 'setup #:action (lambda () (signal-set! setup? #t)))
                (text (signal-map (lambda (on? n) (if (and on? n) (format "~a pages" n) "")) in-pages? count) #:key 'count #:style-class 'secondary))
           view

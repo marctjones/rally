@@ -100,7 +100,7 @@
 ;; those before it: state, document, column, sheets, geometry, edges, bar, completions, change, scroll, inlines, drag, keys, pointer, paint, semantics. The rows in view
 ;; are a placement (mechanisms/placed-text.rkt), made by the scroll in geometry.rkt; whatever is drawn, hit or told of is asked of that.
 (require "../base/contract.rkt" "../base/geom.rkt" "../base/text-lib.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/text-decoration.rkt"
-         "../mechanisms/text-view-state.rkt" "../mechanisms/page-layout.rkt" "../drawing/look.rkt" "../drawing/text-layout.rkt" "../paint-kit/base.rkt"
+         "../mechanisms/text-view-state.rkt" "../mechanisms/page-layout.rkt" (only-in "../mechanisms/text-flow.rkt" flow-afresh) "../drawing/look.rkt" "../drawing/text-layout.rkt" "../paint-kit/base.rkt"
          "text/state.rkt" (only-in "text/document.rkt" text-document) (prefix-in as: (only-in "text/document.rkt" text-view-document text-view-state-of text-view-selection))
          (only-in "text/geometry.rkt" boxed? text-view-position-rect text-view-range-rects text-view-position-at)
          (only-in "text/completions.rkt" text-view-completions text-view-completion-list completion-chosen)
@@ -121,6 +121,7 @@
           [text-view-set-selection! (-> text-view? selection? any)]
           [text-view-scroll-to! (-> text-view? position/c any)]
           [text-view-page-count (-> text-view? (or/c #f exact-positive-integer?))]
+          [text-view-measure-pages! (-> text-view? (-> any/c) (real-in 0 1))]
           [text-view-page-at (-> text-view? position/c (or/c #f exact-positive-integer?))]
           [text-view-scroll-to-page! (-> text-view? exact-positive-integer? any)]
           [text-view-dispatch! (-> text-view? transaction? any)]
@@ -142,6 +143,14 @@
 (define (text-view-page-count el)
   (define p (and (in-pages? el) (pages-of el (flow-of el))))
   (and p (paged-known? p) (paged-count p)))
+;; Works out pages until enough? says so, and answers how much of the text they hold: 1 once all are known.
+(define (text-view-measure-pages! el enough?)
+  (define f (flow-of el))
+  (define p (pages-of el f))
+  (define all? (paged-measure! p (flow-afresh f) enough?))
+  (invalidate! el '(paint accessibility))
+  (define-values (_n at) (paged-reached p))
+  (if all? 1 (/ (or at 0) (add1 (editor-state-length (as:text-view-document el))))))
 (define (text-view-page-at el pos)
   (cond
     [(in-pages? el)

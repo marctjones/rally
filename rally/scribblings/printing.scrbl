@@ -18,7 +18,7 @@ A tree of elements becomes pages of paper with @racket[paginate], and the system
 
 What is printed is a tree of its own, made for paper, and not the one in the window: an element has one place, and a page has no
 scroll bars. A view of rows that makes only the ones in sight, such as @racket[list-view], prints only those. The document of a
-@racket[text-view] is printed with @racket[paginate-text] (@secref["text-pages"]).
+@racket[text-view] is printed with @racket[paginate-text], or with @racket[paginate-text-soon] while the window goes on (@secref["text-pages"]).
 
 @defproc[(paginate [view element?]
                    [#:paper paper (or/c 'default 'a4 'a3 'a5 'letter 'legal (cons/c (and/c rational? positive?) (and/c rational? positive?))) 'default]
@@ -49,6 +49,27 @@ A @racket[page-break] in the tree starts a new page at that place (rally #561).}
                             [#:margins margins (and/c rational? (>=/c 0)) 54]
                             [#:on-choose on-choose (or/c #f (-> (or/c 'default 'a4 'a3 'a5 'letter 'legal (cons/c (and/c rational? positive?) (and/c rational? positive?))) (and/c rational? (>=/c 0)) any)) #f])
          element?]{A dialog in which a person chooses the paper and the margins, in points. Choosing calls @racket[on-choose] with those two, then @racket[on-dismiss].}
+
+@defproc[(paginate-text-soon [document editor-state?] [setup page-setup?]
+                             [on-pages (-> (listof print-page?) any)]
+                             [#:on-progress on-progress (-> (real-in 0 1) any) void]
+                             [#:font font (or/c #f font?) #f]
+                             [#:line-spacing line-spacing (>=/c 1) 1.25]
+                             [#:paragraph-space paragraph-space (or/c 'both 'larger) 'both]
+                             [#:decorations decorations (or/c decoration-source/c (listof decoration-source/c)) '()]
+                             [#:theme theme theme? light-theme])
+         (-> void?)]{The pages of a document, as @racket[paginate-text] gives them, made a few milliseconds at a time at the turns of the host's loop, between which windows are drawn and hear the person.
+It returns at once. @racket[on-pages] is called with the pages once all are made, and before that @racket[on-progress] now and then with how much is done, from 0
+to 1. The answer is a procedure that ends the work when it is called before then; @racket[on-pages] is not called after it. Both are for the
+@tech{interface thread}. The pages are those of @racket[document] as it was given: what is typed meanwhile is not on them.}
+
+@racketblock[
+(define stop!
+  (paginate-text-soon (text-view-document view) setup
+                      #:on-progress (lambda (done) (signal-set! progress-done done))
+                      (lambda (pages) (print-pages! window pages #:title "Report"))))
+(code:comment "for a Cancel button")
+(button "Cancel" #:action stop!)]
 
 @defproc[(print-pages! [window window?] [pages (and/c (listof print-page?) pair?)]
                        [#:for-paper for-paper (or/c #f (-> real? real? (and/c (listof print-page?) pair?))) #f]

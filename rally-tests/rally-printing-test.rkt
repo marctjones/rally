@@ -4,7 +4,7 @@
 (require (only-in "../rally/private/tree/print-service.rkt" pages-on) rackunit racket/list racket/match "../rally/private/windows/pages.rkt" "../rally/private/drawing/print-page.rkt" "../rally/private/windows/print.rkt" "../rally/private/windows/window.rkt" "../rally/private/mechanisms/layout.rkt"
          "../rally/private/elements/text.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/drawing/shaped-text.rkt"
          "../rally/private/tree/element-author.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/path.rkt"
-         "../rally/private/drawing/picture.rkt")
+         "../rally/private/drawing/picture.rkt" (only-in "../rally/private/base/text-lib.rkt" make-editor-state) "../rally/private/mechanisms/page-layout.rkt" racket/string)
 
 (define (paper lines) (apply column (for/list ([i (in-range lines)]) (text (format "line ~a" i)))))
 ;; the texts a page draws, in order
@@ -42,6 +42,39 @@
 
 (test-case "pages of two sizes make one PDF"
   (check-regexp-match #rx#"^%PDF" (pages->pdf (append (paginate (paper 1) #:paper 'a4) (paginate (paper 1) #:paper '(300 . 200))))))
+
+(define (long-document) (make-editor-state (string-append* (for/list ([i 400]) (format "Paragraph ~a has a few words of its own, and enough of them for two lines.\n" i)))))
+(define numbered (page-setup #:paper '(300 . 400) #:margins 50 #:footer (lambda (n count) (format "~a/~a" n count))))
+(define (turn-until done?) (let loop ([n 0]) (unless (done?) (if (> n 20000) (error "it never came") (begin (run-host-step!) (loop (add1 n)))))))
+
+(test-case "pages made a piece at a time are those made at once, and the loop goes on meanwhile (#630)"
+  (define d (long-document))
+  (define pages #f)
+  (define told '())
+  (define turns 0)
+  (define (turn!) (unless pages (set! turns (add1 turns)) (call-soon turn!)))
+  (turn!)
+  (paginate-text-soon d numbered (lambda (l) (set! pages l)) #:on-progress (lambda (done) (set! told (cons done told))) #:line-spacing 1.5)
+  (check-false pages "it returns at once")
+  (turn-until (lambda () pages))
+  (define at-once (paginate-text d numbered #:line-spacing 1.5))
+  (check-true (> (length pages) 20))
+  (check-equal? (map texts-of pages) (map texts-of at-once))
+  (check-true (> turns 5) (format "~a turns" turns))
+  (check-true (and (pair? (cdr told)) (apply > told)) "what is told only rises")
+  (check-true (and (<= 0 (last told)) (< (first told) 1))))
+
+(test-case "pages that nobody wants any more are not made"
+  (define given? #f)
+  (define told 0)
+  (define stop! (paginate-text-soon (long-document) numbered (lambda (_) (set! given? #t)) #:on-progress (lambda (_) (set! told (add1 told)) (when (= told 2) (stop!)))))
+  (turn-until (lambda () (= told 2)))
+  (for ([_ 50]) (run-host-step!))
+  (check-equal? (list given? told) '(#f 2))
+  (define stop-first! (paginate-text-soon (long-document) numbered (lambda (_) (set! given? #t))))
+  (stop-first!) (stop-first!)
+  (for ([_ 50]) (run-host-step!))
+  (check-false given?))
 
 (test-case "the dialog's answer comes back"
   (define w (open-window (text "a window")))

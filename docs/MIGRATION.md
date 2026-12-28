@@ -1,3 +1,11 @@
+# From 0.37 to 0.38
+
+No public name went, and none changed. Things to look at:
+
+- On Windows the programs that a worker started end when the worker does, also when it ends by itself (#626). A program that is to go on after its worker is
+  started by Racket's `subprocess` from the program itself. Whoever gave a worker a very high memory limit only to have such programs ended can stop doing so.
+- A program that prints long documents can make their pages with `paginate-text-soon`, so that its windows go on meanwhile (#630).
+
 # From 0.36 to 0.37
 
 No public name went, and none changed. Things to look at:

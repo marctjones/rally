@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.37. What comes next is not chosen: the new features below are proposals, and Marc Jones chooses among them.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.38. What comes next is not chosen: the new features below are proposals, and Marc Jones chooses among them.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -247,6 +247,13 @@ The issues are on the milestone [Rally 0.37](https://github.com/marctjones/rally
 - A text that ends with a table can be shown without the blank line below it (#583).
 - What the inspector counts is one window's own (#490).
 - Tests for the parts that a theme may draw and that had none (#556).
+
+## 0.38: workers on Windows, and long documents to print (released)
+
+Two faults that Rackmac met. The issues are on the milestone [Rally 0.38](https://github.com/marctjones/rally/milestone/60). The native libraries stayed the same.
+
+- On Windows, what a worker started ends with the worker (#626).
+- The pages of a long document are made while the window goes on (#630).
 
 ## In no release
 

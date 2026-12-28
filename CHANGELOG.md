@@ -5,6 +5,19 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.38, beta (28 December 2026)
+
+Two faults that Rackmac met: what a worker starts, and long documents for the printer.
+
+- Windows: what a worker of `launch-worker` started ends with the worker, however it ended. It went on before, and a program had no way to end it (#626).
+- macOS: a worker keeps its memory limit when the custodian that was current at its start is shut down and the worker goes on (#626).
+- Windows: a worker with a memory limit that ends at once, before it could join its Job Object, no longer makes `launch-worker` raise (#626).
+- `paginate-text-soon` makes the pages of a document while the program's windows go on, says how far it is, and can be stopped. `paginate-text` holds the window until all pages are made, 1.8 s for 359 pages (#630).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.38"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.38"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.36, set 14.
+
 ## 0.37, beta (28 December 2026)
 
 Smaller faults in controls. No public name went or changed; [docs/MIGRATION.md](docs/MIGRATION.md) says what to look at.

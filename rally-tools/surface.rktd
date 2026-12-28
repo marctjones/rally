@@ -650,7 +650,7 @@
     paginate-text))
   ("rally/private/windows/print.rkt"   ; the print dialog, and pages (#283): new
    ((rally may-change)
-    print-pages!)
+    paginate-text-soon print-pages!)
    ((rally/test may-change)
     current-print-answer))
   ("rally/private/windows/window.rkt"

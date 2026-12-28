@@ -12,6 +12,7 @@
 ;;   (paginate-text document (page-setup) #:font #f #:line-spacing 1.25 #:paragraph-space 'both #:decorations '() #:theme light-theme)
 ;;       -> (listof print-page?), a document of a text view on the pages that the view has with the same #:pages, #:font, #:line-spacing,
 ;;       #:paragraph-space and #:decorations (rally #436).
+;;       print.rkt has the same without holding the interface thread, paginate-text-soon, by text-paging
 ;;   Pages are immutable values: (append (paginate a) (paginate b)) starts b on a page of its own.
 ;;
 ;; view is in no window, and may go in one afterwards. It is drawn once, as it is now, with nothing moving.
@@ -34,6 +35,8 @@
                       (#:font (or/c #f font?) #:line-spacing (>=/c 1) #:paragraph-space (or/c 'both 'larger)
                        #:decorations (or/c decoration-source/c (listof decoration-source/c)) #:theme theme?)
                       (listof print-page?))]
+  [text-paging (-> editor-state? page-setup? (or/c #f font?) (>=/c 1) (or/c 'both 'larger) (or/c decoration-source/c (listof decoration-source/c)) theme?
+                   (values (-> (-> any/c) (values (or/c #f (listof print-page?)) (real-in 0 1))) (-> any)))]
   [page-setup-dialog (->* () (#:open? (or/c boolean? signal?) #:on-dismiss (or/c #f (-> any))
                               #:paper paper/c #:margins (and/c rational? (>=/c 0))
                               #:on-choose (or/c #f (-> paper/c (and/c rational? (>=/c 0)) any)))
@@ -70,27 +73,43 @@
 ;; By a text view on a surface of one sheet, scrolled from page to page.
 (define (paginate-text document setup #:font [font #f] #:line-spacing [spacing 1.25] #:paragraph-space [space 'both]
                        #:decorations [decorations '()] #:theme [theme light-theme])
+  (define-values (go! close!) (text-paging document setup font spacing space decorations theme))
+  (dynamic-wind void (lambda () (let-values ([(pages _done) (go! (lambda () #f))]) pages)) close!))
+
+;; -> (go! enough?), which works until enough? says so, at least a page, and gives the pages or #f, and how much is done, from 0 to 1;
+;;    and (close!), for when nobody asks for more
+(define (text-paging document setup font spacing space decorations theme)
   (define-values (w h) (values (sheet-width setup) (sheet-height setup)))
   (define small (/ 1 (page-setup-scale setup)))   ; the sheets are laid out in the view's pixels, and drawn as large as the paper is
   (define view (text-view document #:pages (page-setup-as-sheet setup) #:line-spacing spacing #:paragraph-space space #:decorations decorations #:read-only? #t))
   (make-printed! view)
   (when font (set-property! view 'font font))
   (define r (make-root view #:width w #:height (exact-ceiling h) #:scale print-scale #:theme theme #:clock #f))
-  (dynamic-wind
-   void
-   (lambda ()
-     (void (root-frame! r))
-     (text-view-page-at view (editor-state-length document))   ; all of them, so that a footer can say how many there are
-     (for/list ([n (in-range 1 (add1 (text-view-page-count view)))])
-       (text-view-scroll-to-page! view n)
-       (void (root-frame! r))
-       (define g (make-gfx (root-width r) (root-height r) print-scale))
-       (root-draw-tree! r g)
-       (define ops (recorded g))
-       (print-page (page-setup-width setup) (page-setup-height setup)
-                   (lambda (g)
-                     (if (= small 1) (draw-list! g ops 0 0) (call-with-transform g 0 0 #:scale small (lambda () (draw-list! g ops 0 0))))))))
-   (lambda () (root-close! r))))
+  (define begun? #f)
+  (define laid-out 0)    ; how much of the text is on pages: all of it before the first is drawn, so that a footer can say how many there are
+  (define drawn '())     ; the last page first
+  (define laying 2/5)    ; of the whole time, about
+  (define (draw-page n)
+    (text-view-scroll-to-page! view n)
+    (void (root-frame! r))
+    (define g (make-gfx (root-width r) (root-height r) print-scale))
+    (root-draw-tree! r g)
+    (define ops (recorded g))
+    (print-page (page-setup-width setup) (page-setup-height setup)
+                (lambda (g)
+                  (if (= small 1) (draw-list! g ops 0 0) (call-with-transform g 0 0 #:scale small (lambda () (draw-list! g ops 0 0)))))))
+  (define (go! enough?)
+    (unless begun? (set! begun? #t) (void (root-frame! r)))
+    (when (< laid-out 1) (set! laid-out (text-view-measure-pages! view enough?)))
+    (cond
+      [(< laid-out 1) (values #f (* laying laid-out))]
+      [else
+       (define count (text-view-page-count view))
+       (let loop ([n (add1 (length drawn))])
+         (cond [(> n count) (values (reverse drawn) 1)]
+               [(and (enough?) (> n 1)) (values #f (+ laying (* (- 1 laying) (/ (sub1 n) count))))]
+               [else (set! drawn (cons (draw-page n) drawn)) (loop (add1 n))]))]))
+  (values go! (lambda () (root-close! r))))
 
 (define (paper-points paper)
   (cond [(pair? paper) (values (car paper) (cdr paper))]

@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-28, the 0.37 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-28, the 0.38 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -1735,7 +1735,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 ### C2. Documents in pages (#436, 0.21)
 
 `#:pages` of a text view, a `page-setup`, shows its document on sheets of paper, edited there as anywhere else. `paginate-text` prints the same
-sheets. What a program needs of this first came from Rackmac (#363, "Room for pages").
+sheets, and `paginate-text-soon` a few milliseconds at a time while the host's loop goes on (#630). What a program needs of this first came from Rackmac (#363, "Room for pages").
 
 - **One view, not a second one.** Pages are a property of the text view. The document, the commands, the selection, undo, input methods, dragging and what a
   screen reader is told are those there are; only where rows stand differs, which `placed-text.rkt` was made for. So switching pages on and off
@@ -2126,6 +2126,7 @@ Change first what is expensive to change later.
 | 0.35 | Text and drawing in the native library, with one new set: a clip in a turned drawing (#624), a tab at a line's start (#533), signs drawn as emoji (#534), trailing spaces (#510), one font manager (#488), notices for each system's Skia (#574) | Nothing; some signs look different |
 | 0.36 | Faults of one system: file endings (#620), titles (#585), taskbar progress (#569) and printing (#559) on Windows; a second copy (#580), hidden dialogs (#560) and the keychain (#114) on macOS; the tray icon (#568) and the locale (#95) on Linux; title bars (#575) and chosen paper (#558) on all | Nothing |
 | 0.37 | Smaller faults in controls: a cell editor's drag (#548), several selections told (#563), underlined letters (#555), targets for a finger (#554), a focus ring's box (#576), the line under a table (#583), state for each window (#490), tests of theme parts (#556) | Nothing |
+| 0.38 | Two faults that Rackmac met: what a worker started goes on without it on Windows (#626), and a long document's pages hold the window (#630) | Nothing; on Windows a worker's programs end with it |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
