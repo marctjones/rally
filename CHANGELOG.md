@@ -5,9 +5,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-## 0.35, beta (28 December 2026)
+## 0.36, beta (28 December 2026)
 
-Text and drawing, all in the native library, which is new: set 14. No public name went or changed; [docs/MIGRATION.md](docs/MIGRATION.md) says what to look at.
+Faults in text and drawing, corrected in the native library, which is new: set 14. And faults of one system each: Windows, macOS or Linux. The first were to be 0.35; both were ready together, so there is no version 0.35.
+No public name went or changed; [docs/MIGRATION.md](docs/MIGRATION.md) says what to look at.
 
 - Signs that are both text and emoji, such as ♦ ☎ ✉ ✂ ▶ and ↔, are drawn as text in the text's own colour, unless U+FE0F follows. Before, they came out as coloured pictures when the text's font did not have them.
   U+FE0E asks for the text form of any emoji for which the system has one (#534).
@@ -16,6 +17,17 @@ Text and drawing, all in the native library, which is new: set 14. No public nam
 - A line that ends in tens of thousands of spaces is laid out in time that grows with their number and no longer with its square: on one cloud machine 16,000 take 6 ms, where they took 256 (#510).
 - Registering a font no longer makes a new font manager each time (#488).
 - The licence texts of Skia are those of what each system's library holds, with a list of it (#574).
+- A file to save gets the ending of the name that was offered, or of the filter, when the person types a name without one, on every system. If a file of that name is there already, the person is asked first (#620).
+- Printed pages can be laid out again for other paper that the person chose in the print dialog, on Windows and Linux: `print-pages!` takes `#:for-paper`. Without it they are made smaller, as before (#558).
+- A window's title bar is dark with a dark theme and light with a light one, also where the system's look is the other (#575).
+- Windows: a window goes on while pages are sent to the printer. A program that ends meanwhile sends the rest first (#559).
+- Windows: `ask-choice` without a title shows the application's name, and no longer the name of the program's file (#585).
+- Windows: a window that is opened while progress shows on the taskbar shows it too (#569).
+- macOS: a file that is opened with a second copy of an application, such as the one on its disk image, is opened in the copy that runs. It was lost (#580).
+- macOS: `RALLY_HIDDEN=1` keeps the print dialog off the screen too. `print-pages!` then answers as when the person cancels (#560).
+- Linux: a tray icon given by name is drawn again when the desktop turns dark or light (#568).
+- Linux: asking for the paper's size leaves the locale of the process alone (#95).
+- The test of saved passwords uses a keychain of its own on macOS, and no longer the person's default one (#114).
 
 ## 0.34, beta (28 December 2026)
 

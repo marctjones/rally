@@ -17,7 +17,8 @@
          (only-in "../../rally/private/host/native/driver.rkt" native-window-handle native-window-frame-times open-windows))
 
 (define here (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d))
-(require (only-in "../../rally/private/tree/semantics.rkt" semantics))
+(require (only-in "../../rally/private/tree/semantics.rkt" semantics) (only-in "../../rally/private/tree/service.rkt" program-id program-name set-program!)
+         (only-in "../../rally/private/host/native/driver.rkt" native-window-root) (only-in "../../rally/private/drawing/print-page.rkt" print-page) (only-in "../../rally/private/drawing/gfx.rkt" fill-rect!))
 (define win32 (build-path here 'up 'up "rally" "private" "host" "win32"))
 (define (from file name) (dynamic-require (build-path win32 file) name))
 
@@ -60,6 +61,14 @@
   (define b (make-bytes 512 0))
   (define n (GetClassNameW h b 256))
   (list->string (for/list ([i (in-range n)]) (integer->char (integer-bytes->integer b #f #f (* 2 i) (* 2 (add1 i)))))))
+;; Asked from another OS thread than the window's, so not with GetWindowTextW, which would send the dialog a message
+(defu InternalGetWindowText (_wfun _pointer _bytes _int -> _int))
+(define (title-of h)
+  (define b (make-bytes 1024 0))
+  (define n (InternalGetWindowText h b 512))
+  (list->string (for/list ([i (in-range n)]) (integer->char (integer-bytes->integer b #f #f (* 2 i) (* 2 (add1 i)))))))
+(define DwmGetWindowAttribute (get-ffi-obj "DwmGetWindowAttribute" (ffi-lib "dwmapi") (_wfun _pointer _uint32 (on? : (_ptr o _int)) (_uint32 = 4) -> (hr : _int32) -> (and (zero? hr) on?))))
+(define (title-bar-dark? h) (eqv? 1 (DwmGetWindowAttribute h 20)))   ; DWMWA_USE_IMMERSIVE_DARK_MODE
 (defu SetWindowPos (_wfun _pointer _pointer _int _int _int _int _uint32 -> _int))
 (defu GetDpiForWindow (_wfun _pointer -> _uint32))
 (define WM_MOUSEMOVE #x200) (define WM_KEYDOWN #x100) (define WM_CHAR #x102) (define WM_LBUTTONDOWN #x201) (define WM_LBUTTONUP #x202)
@@ -514,6 +523,19 @@
   (check-equal? answer 1 "the second button")
   (thread-wait person))
 
+(check-case "a question without a title of its own has the application's name (#585)"
+  (define-values (id name) (values (program-id) (program-name)))
+  (set-program! "com.example.checks" "Rally Checks")
+  (define titles '())
+  (define person (answer-dialog-with! (lambda (dlg) (set! titles (cons (title-of dlg) titles)) (PostMessageW dlg WM_COMMAND IDCANCEL 0))))
+  (wait-for-answer (lambda (done) (ask-choice w "Really?" '("OK") done)))
+  (thread-wait person)
+  (define person2 (answer-dialog-with! (lambda (dlg) (set! titles (cons (title-of dlg) titles)) (PostMessageW dlg WM_COMMAND IDCANCEL 0))))
+  (wait-for-answer (lambda (done) (ask-choice w "Really?" '("OK") done #:title "Notes")))
+  (thread-wait person2)
+  (set-program! id name)
+  (check-equal? titles '("Notes" "Rally Checks")))
+
 (check-case "Escape (IDCANCEL) dismisses an alert: #f"
   (define person (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDCANCEL 0))))
   (check-false (wait-for-answer (lambda (done) (ask-choice w "Really?" '("OK") done))))
@@ -535,6 +557,47 @@
     (check-equal? (file-or-directory-identity folder) (file-or-directory-identity dir)))
   (delete-directory/files dir)
   (for-each thread-wait (list person person2)))
+
+(check-case "a save dialog adds the ending that the filter has when the name has none, however long it is (#620)"
+  (define dir (make-temporary-directory))
+  (define person (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDOK 0))))
+  (define saved (wait-for-answer (lambda (done) (choose-file w 'save done #:directory dir #:name "report" #:filters '(("Markdown" ("*.markdown")))))))
+  (thread-wait person)
+  (check-equal? (and saved (let-values ([(_folder file _d?) (split-path (car saved))]) (path->string file))) "report.markdown")
+  (delete-directory/files dir))
+
+(check-case "pages go to the printer while the window goes on, and the document ends with the last (#559)"
+  (define gdi32 (ffi-lib "gdi32"))
+  (define (wide s) (let* ([b (bytes-append (string->bytes/utf-16 s) (bytes 0 0))] [p (malloc (bytes-length b) 'raw)]) (memcpy p b (bytes-length b)) p))
+  (define dc ((get-ffi-obj "CreateDCW" gdi32 (_fun _pointer _pointer _pointer _pointer -> _pointer)) (wide "WINSPOOL") (wide "Microsoft Print to PDF") #f #f))
+  (define file (build-path test-temp-dir "printed.pdf"))
+  (define-cstruct _DOCINFO ([cbSize _int] [name _pointer] [output _pointer] [type _pointer] [fwType _uint32]) #:malloc-mode 'raw)
+  (cond
+    [(not dc) (missing! "printing: this Windows has no printer that makes a PDF")]
+    [else
+     (check-true (positive? ((get-ffi-obj "StartDocW" gdi32 (_fun #:blocking? #t _pointer _DOCINFO-pointer -> _int))
+                             dc (make-DOCINFO (ctype-sizeof _DOCINFO) (wide "Rally checks") (wide (path->string file)) #f 0))))
+     (define said 'none)
+     (define drawn '())
+     (define steps 0)
+     (define pages (for/list ([n 3]) (print-page 595 842 (lambda (g) (set! drawn (cons steps drawn)) (fill-rect! g "navy" 100 100 200 (* 100 (add1 n)))))))
+     ((from "print.rkt" 'print-to!) dc pages (from "backend.rkt" 'win32-show-dialog!) (lambda (printed?) (set! said printed?)))
+     (check-eq? said 'none "it is not over when print-to! is")
+     (for ([_ 1500] #:break (not (eq? said 'none))) (set! steps (add1 steps)) (run-host-step! #:timeout 0.02))
+     (check-true said)
+     (check-equal? (length (remove-duplicates drawn)) 3 "each page in a turn of its own")
+     (check-true (for/or ([_ 100]) (or (and (file-exists? file) (positive? (file-size file))) (begin (sleep 0.1) #f))))
+     (check-regexp-match #rx#"^%PDF" (file->bytes file))]))
+
+(check-case "the title bar is dark with a dark theme, and light again with a light one (#575)"
+  (define w2 (open-window (column (button "Dark")) #:title "Dark" #:width 200 #:height 100 #:theme dark-theme))
+  (settle)
+  (define (dark?) (title-bar-dark? (hwnd-of (native-window-handle w2))))
+  (check-true (dark?))
+  (root-set-theme! (native-window-root w2) light-theme)
+  (settle)
+  (check-false (dark?))
+  (window-close! w2))
 
 (check-case "choosing a folder shows a dialog for folders: it answers the one it opened in; cancelled, #f (rally #250)"
   (define dir (make-temporary-directory))

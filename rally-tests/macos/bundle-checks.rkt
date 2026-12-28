@@ -81,7 +81,15 @@
      (check-true (open-with-application (file "two.txt")))
      (check-true (wait-for 30 (lambda () (opened? "two.txt"))) "and one that comes while it runs")
      (check-equal? (processes) running "in the same copy")
-     (check-true (wait-for 10 (lambda () (= 2 (window-count (car running))))) "in a window of its own"))
+     (check-true (wait-for 10 (lambda () (= 2 (window-count (car running))))) "in a window of its own")
+     ;; a second copy of the application, as the one on the disk image is
+     (define second-copy (build-path test-temp-dir "Second" "Notepad.app"))
+     (make-directory* (build-path test-temp-dir "Second"))
+     (check-true (tool "/usr/bin/ditto" (path->string installed) (path->string second-copy)))
+     (check-true (tool "/usr/bin/open" "-n" "--env" (format "HOME=~a" home) "-a" (path->string second-copy) (path->string (file "three.txt"))))
+     (check-true (wait-for 30 (lambda () (opened? "three.txt"))) "a file opened with another copy comes to the one that runs (#580)")
+     (check-true (wait-for 10 (lambda () (= 3 (window-count (car running))))))
+     (check-equal? (processes) running))
    (lambda () (for ([pid (in-list (processes))]) (tool "/bin/kill" (number->string pid))))))
 
 (test-case "news of a newer version comes from a real address"

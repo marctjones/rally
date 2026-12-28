@@ -23,6 +23,7 @@
                        [frames #:mutable] [damage #:mutable]   ; how many frames it has had, and what the last one drew
                        place extent active     ; signals: its placement, its content's size (a pair), whether it has the keyboard
                        [kept #:auto #:mutable]      ; what its custodian knows it by
+                       [toned #:auto #:mutable]     ; the theme that the title bar was last made light or dark for, or #f
                        [typed #:auto #:mutable]     ; the text input the input method was last on for, or #f
                        [secure #:auto #:mutable])   ; (cons focused secure?) as the backend was last told, or #f: not secure
   #:auto-value #f

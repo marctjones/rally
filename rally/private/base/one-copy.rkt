@@ -6,13 +6,14 @@
 ;; What is handed over is a file in the folder Inbox, which the running copy watches, reads and deletes. That it is gone says that
 ;; it arrived. So there is no port to listen on, and who may write there is the file system's affair.
 ;;
-;;   (claim-copy! id message) -> a claim, or #f once message, data that `write` writes, was handed to the running copy
+;;   (claim-copy! id message) -> a claim, or #f once what the thunk message gives, data that `write` writes, was handed to the
+;;       running copy; it is called only where one runs
 ;;   (receive-messages! c proc)    from now on (proc message) on a thread of its own, also for those that wait already
 ;;   (release-copy! c)
 (require racket/contract/base racket/file racket/path "platform-lib.rkt")
 (provide
  (contract-out
-  [claim-copy! (-> app-name? any/c (or/c #f claim?))]
+  [claim-copy! (-> app-name? (-> any/c) (or/c #f claim?))]
   [claim? (-> any/c boolean?)]
   [receive-messages! (-> claim? (-> any/c any) void?)]
   [release-copy! (-> claim? void?)]))
@@ -29,7 +30,7 @@
     (cond [(port-try-file-lock? lock 'exclusive) (claim inbox lock #f)]
           [else (close-output-port lock) #f]))
   (or (try)
-      (let ([file (send! inbox message)])
+      (let ([file (send! inbox (message))])
         (define until (+ (current-inexact-milliseconds) (* 1000 patience)))
         ;; the running copy may end before it looks: then this start is the first
         (let loop ()

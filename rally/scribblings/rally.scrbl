@@ -2466,7 +2466,10 @@ the @racket['headless] host and @racket['own] on the others. It is looked at onc
 Shows the system's dialog for files to open, a file to save or a folder, over @racket[window], or over the oldest
 window for @racket[#f]. With no window open it stands alone. It returns at once. @racket[on-done] later gets the paths chosen, or @racket[#f] when the person
 cancels. @racket[directory] and @racket[name] are where the dialog starts. Each filter is a label and its patterns, as
-in @racket['(("Markdown" ("*.md" "*.markdown")))].}
+in @racket['(("Markdown" ("*.md" "*.markdown")))].
+
+A file to save gets an ending when the person types a name without one: that of @racket[name], or else the first that the filters have. If a file of that name is there
+already, the person is asked before the path is given. A program for files without an ending offers a @racket[name] without one, and no filters.}
 @defproc[(ask-choice [window (or/c #f window?)] [message string?] [buttons (listof string?)]
                      [on-done (-> (or/c #f exact-nonnegative-integer?) any)]
                      [#:title title (or/c #f string?) #f]

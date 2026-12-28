@@ -116,10 +116,11 @@
   (define (print!)
     (define font (text-style #:size 3/4 #:family (and (signal-peek fixed?) 'code)))
     (define lines (string-split (rope->string (text-now)) "\n" #:trim? #f))
-    (define pages
+    (define (pages-on paper)
       (paginate (apply column (for/list ([l (in-list lines)]) (text (if (string=? l "") " " l) #:font font #:wrap? #t)))
+                #:paper paper
                 #:footer (lambda (n count) (text (format "Page ~a of ~a" n count) #:font font #:align 'center))))
-    (unless (print-pages! window pages #:title (signal-peek (document-title file)))
+    (unless (print-pages! window (pages-on 'default) #:for-paper (lambda (w h) (pages-on (cons w h))) #:title (signal-peek (document-title file)))
       (ask-choice window "This system has no print dialog that Notepad can use." '("OK") void)))
   (define print (action 'print "&Print\u2026" #:keys '((meta #\p)) #:run print!))
   (define find (action 'find "&Find and Replace\u2026" #:keys '((meta #\f)) #:run show-find!))

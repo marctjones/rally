@@ -14,6 +14,7 @@
  (contract-out
   [set-app-progress! (-> value/c boolean?)]
   [make-app-progress (->* ((-> value/c any)) ((-> boolean?)) app-progress?)]
+  [app-progress-again! (-> app-progress? void?)]   ; for a host: a window has come that does not show it yet
   [memory-app-progress (-> app-progress?)]
   [app-progress? (-> any/c boolean?)]
   [headless-app-progress (-> value/c)]))
@@ -21,6 +22,7 @@
 (struct app-progress (show! offered? [shown #:mutable])
   #:property prop:host-service (lambda (p) (and ((app-progress-offered? p)) 'app-progress)))
 (define (make-app-progress show! [offered? (lambda () #t)]) (app-progress show! offered? #f))
+(define (app-progress-again! p) (when (app-progress-shown p) ((app-progress-show! p) (app-progress-shown p))) (void))
 (define (memory-app-progress) (make-app-progress void))
 
 (define (set-app-progress! value)

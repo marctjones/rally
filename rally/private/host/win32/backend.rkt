@@ -44,7 +44,7 @@
 (require (rename-in racket/contract/base [-> c:->]) racket/list racket/math racket/string
          ffi/unsafe ffi/unsafe/atomic ffi/unsafe/os-thread ffi/unsafe/schedule 
          "../native/backend.rkt" "../native/placement.rkt" "../native/callback.rkt" "../native/event-queue.rkt" "../native/accesskit.rkt" "../native/turns.rkt" "../native/frame-clock.rkt" "../../base/geom.rkt" "../../drawing/system-look.rkt" (only-in "../../tree/keys.rkt" sign?) (only-in "../../tree/clipboard.rkt" clipboard) "../native/clip-parts.rkt" "clip.rkt"
-         "ffi.rkt" (only-in "look.rkt" read-look) "displays.rkt" "surface.rkt" "pointer.rkt" "popups.rkt" "drag.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "global-keys.rkt" win32-global-keys) (only-in "notifications.rkt" win32-notifications) (only-in "tray.rkt" win32-tray) (only-in "app-progress.rkt" win32-app-progress) (only-in "../../base/interface-thread.rkt" host-custodian))
+         "ffi.rkt" (only-in "look.rkt" read-look) (only-in "service-window.rkt" registered-message) (only-in "../../tree/app-progress.rkt" app-progress-again!) "displays.rkt" "surface.rkt" "pointer.rkt" "popups.rkt" "drag.rkt" "dialogs.rkt" "print.rkt" "ime.rkt" "icon.rkt" (only-in "global-keys.rkt" win32-global-keys) (only-in "notifications.rkt" win32-notifications) (only-in "tray.rkt" win32-tray) (only-in "app-progress.rkt" win32-app-progress) (only-in "../../base/interface-thread.rkt" host-custodian))
 (provide win32-backend      ; loaded late, so a plain name (base/late.rkt)
          (contract-out [win32-available? (c:-> (or/c #t string?))]
                        [win32-handle-counts (c:-> (hash/c symbol? exact-nonnegative-integer?))]
@@ -55,6 +55,7 @@
                        [win32-window-popups (c:-> any/c list?)]
                        [win32-window-composition (c:-> any/c (or/c #f string?))]
                        [win32-window-input-enabled? (c:-> any/c boolean?)]
+                       [rename show-dialog! win32-show-dialog! (c:-> any/c procedure? any)]
                        [win32-task-dialog-available? (c:-> boolean?)]
                        [win32-dpi-aware? (c:-> boolean?)]))
 
@@ -279,7 +280,6 @@
      (when (window-options-modal? o)
        (set-wwin-waits! the-owner (add1 (wwin-waits the-owner)))
        (EnableWindow (wwin-hwnd the-owner) 0))
-     (set-dark-title-bar! hwnd)
      ;; no input method until a text field has the focus
      (ImmAssociateContext hwnd #f)))
   ;; shown at its first present: no blank frame first, and AccessKit subclasses a hidden window
@@ -298,10 +298,10 @@
        (unless (zero? (IsIconic (wwin-hwnd w))) (ShowWindow (wwin-hwnd w) SW_RESTORE))
        (SetForegroundWindow (wwin-hwnd w))))))
 
-(define (set-dark-title-bar! hwnd)
+(define (set-dark! w dark?)
   (define b (malloc 4 'raw))
-  (ptr-set! b _int (if (eq? (system-look-scheme look) 'dark) 1 0))
-  (DwmSetWindowAttribute hwnd DWMWA_USE_IMMERSIVE_DARK_MODE b 4)
+  (ptr-set! b _int (if dark? 1 0))
+  (DwmSetWindowAttribute (wwin-hwnd w) DWMWA_USE_IMMERSIVE_DARK_MODE b 4)
   (free b))
 
 ;; ---- presenting -------------------------------------------------------------------------------------
@@ -427,6 +427,8 @@
      (set-POINT-y! p (max (POINT-y p) (pixels (window-options-min-height o) fh)))
      0]
     [(= m WM_CLOSE) (post! (host-close w)) 0]
+    ;; the taskbar has made the window's button, which shows what progress there is
+    [(eqv? m taskbar-button-made) (post! (host-call (lambda () (app-progress-again! app-progress)))) #f]
     [(= m WM_SETFOCUS) (post! (host-focus w #t)) #f]
     [(= m WM_KILLFOCUS) (post! (host-focus w #f)) #f]
     ;; Windows does not say for each of its settings which message tells of it, so any of these has them all read; it is little work
@@ -654,7 +656,6 @@
   (define now (read-look))
   (unless (equal? now look)
     (set! look now)
-    (for ([w (in-hash-values windows)]) (set-dark-title-bar! (wwin-hwnd w)))
     (post! (host-appearance now))))
 
 ;; ---- drags with other applications (drag.rkt) -----------------------------------------------------------
@@ -766,6 +767,10 @@
 ;; The pointer's shape: kept for the next WM_SETCURSOR, and shown at once while the pointer is over the window.
 (define (set-cursor! w shape) (unless (wwin-closed? w) (set-pointer-cursor! (wwin-pointer w) shape)))
 
+;; Windows sends a window this once its button is on the taskbar, and again when the taskbar has started anew
+(define taskbar-button-made (and (eq? (system-type) 'windows) (registered-message "TaskbarButtonCreated")))
+(define app-progress (win32-app-progress (lambda () (map wwin-hwnd (hash-values windows)))))
+
 ;; ---- the backend ------------------------------------------------------------------------------------
 (define win32-backend
   (make-backend
@@ -786,8 +791,8 @@
    #:popups (popup-surfaces (lambda (w) (popups-room (wwin-popups w)))
                             (lambda (w . asked) (apply popup-open! (wwin-popups w) asked))
                             popup-place! popup-position-of popup-present! popup-close!)
-   #:window-set-edited! #f #:window-set-file! #f #:window-resize! resize! #:window-set-secure-input! set-secure-input!
+   #:window-set-edited! #f #:window-set-file! #f #:window-set-dark! set-dark! #:window-resize! resize! #:window-set-secure-input! set-secure-input!
    #:services (list system-clipboard
-                    (win32-global-keys post!) (win32-notifications post!) (win32-tray post!) (win32-app-progress (lambda () (map wwin-hwnd (hash-values windows))))
+                    (win32-global-keys post!) (win32-notifications post!) (win32-tray post!) app-progress
                     (win32-print-service show-dialog! owner))
    #:capabilities (make-host-capabilities #:os 'windows #:native-menu-bar? #f)))

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Credentials on macOS: generic-password items in the user's default keychain (the login keychain),
-;; through the Security framework's SecItem calls. An item's service and account are the
+;; or in another one that is named, through the Security framework's SecItem calls. An item's service and account are the
 ;; credential's; its label is "service (account)", which Keychain Access shows.
 (require ffi/unsafe "../credentials.rkt")
 (provide macos-credentials-backend)
@@ -21,6 +21,8 @@
 (define-c CFDictionaryCreate cf (_fun _pointer _pointer _pointer _long _pointer _pointer -> _pointer))
 (define-c CFStringGetCString cf (_fun _pointer _bytes _long _uint32 -> _stdbool))
 (define-c CFRelease cf (_fun _pointer -> _void))
+(define-c CFArrayCreate cf (_fun _pointer (_list i _pointer) _long _pointer -> _pointer))
+(define-c SecKeychainOpen security (_fun _path (out : (_ptr o _pointer)) -> (st : _int32) -> (values st out)))
 (define-c SecItemAdd security (_fun _pointer _pointer -> _int32))
 (define-c SecItemUpdate security (_fun _pointer _pointer -> _int32))
 (define-c SecItemDelete security (_fun _pointer -> _int32))
@@ -32,13 +34,15 @@
 (define errSecItemNotFound -25300)
 
 (define-values (kSecClass kSecClassGenericPassword kSecAttrService kSecAttrAccount kSecAttrLabel
-                kSecValueData kSecReturnData kSecMatchLimit kSecMatchLimitOne kCFBooleanTrue)
+                kSecValueData kSecReturnData kSecMatchLimit kSecMatchLimitOne kSecUseKeychain kSecMatchSearchList kCFBooleanTrue)
   (apply values (append (for/list ([n '("kSecClass" "kSecClassGenericPassword" "kSecAttrService"
                                         "kSecAttrAccount" "kSecAttrLabel" "kSecValueData"
-                                        "kSecReturnData" "kSecMatchLimit" "kSecMatchLimitOne")])
+                                        "kSecReturnData" "kSecMatchLimit" "kSecMatchLimitOne"
+                                        "kSecUseKeychain" "kSecMatchSearchList")])
                           (constant security n))
                         (list (constant cf "kCFBooleanTrue")))))
 (define key-callbacks (address cf "kCFTypeDictionaryKeyCallBacks"))
+(define array-callbacks (address cf "kCFTypeArrayCallBacks"))
 (define value-callbacks (address cf "kCFTypeDictionaryValueCallBacks"))
 
 (define (cf-string s)
@@ -89,43 +93,56 @@
         (cons kSecAttrService service)
         (cons kSecAttrAccount account)))
 
-(define (store! service account secret)
-  (define data (string->bytes/utf-8 secret))
-  (define st
-    (call-with-dictionary (item service account)
+;; keychain: the file of the one to use, or #f for the default one; for a test, which is to leave the person's alone (#114). It is
+;; opened with the first credential, and stays so.
+(define (macos-credentials-backend #:keychain [keychain #f])
+  (define opened #f)
+  (define (the-keychain)
+    (unless opened
+      (define-values (st ref) (SecKeychainOpen keychain))
+      (check 'credentials st)
+      (set! opened (cons ref (CFArrayCreate #f (list ref) 1 array-callbacks))))
+    opened)
+  (define (to) (if keychain (list (cons kSecUseKeychain (car (the-keychain)))) '()))                ; where a new one goes
+  (define (sought service account)
+    (append (item service account) (if keychain (list (cons kSecMatchSearchList (cdr (the-keychain)))) '())))
+
+  (define (store! service account secret)
+    (define data (string->bytes/utf-8 secret))
+    (define st
+      (call-with-dictionary (sought service account)
+        (lambda (query)
+          (call-with-dictionary (list (cons kSecValueData data))
+            (lambda (changes) (SecItemUpdate query changes))))))
+    (cond
+      [(= st errSecItemNotFound)
+       (check 'credential-set!
+              (call-with-dictionary (append (item service account) (to)
+                                            (list (cons kSecAttrLabel (format "~a (~a)" service account))
+                                                  (cons kSecValueData data)))
+                (lambda (attrs) (SecItemAdd attrs #f))))]
+      [else (check 'credential-set! st)]))
+
+  (define (lookup service account)
+    (call-with-dictionary (append (sought service account)
+                                  (list (cons kSecReturnData kCFBooleanTrue)
+                                        (cons kSecMatchLimit kSecMatchLimitOne)))
       (lambda (query)
-        (call-with-dictionary (list (cons kSecValueData data))
-          (lambda (changes) (SecItemUpdate query changes))))))
-  (cond
-    [(= st errSecItemNotFound)
-     (check 'credential-set!
-            (call-with-dictionary (append (item service account)
-                                          (list (cons kSecAttrLabel (format "~a (~a)" service account))
-                                                (cons kSecValueData data)))
-              (lambda (attrs) (SecItemAdd attrs #f))))]
-    [else (check 'credential-set! st)]))
+        (define-values (st data) (SecItemCopyMatching query))
+        (cond
+          [(= st errSecItemNotFound) #f]
+          [else
+           (check 'credential-ref st)
+           (define n (CFDataGetLength data))
+           (define bs (make-bytes n))
+           (memcpy bs (CFDataGetBytePtr data) n)
+           (CFRelease data)
+           (bytes->string/utf-8 bs #\?)]))))
 
-(define (lookup service account)
-  (call-with-dictionary (append (item service account)
-                                (list (cons kSecReturnData kCFBooleanTrue)
-                                      (cons kSecMatchLimit kSecMatchLimitOne)))
-    (lambda (query)
-      (define-values (st data) (SecItemCopyMatching query))
-      (cond
-        [(= st errSecItemNotFound) #f]
-        [else
-         (check 'credential-ref st)
-         (define n (CFDataGetLength data))
-         (define bs (make-bytes n))
-         (memcpy bs (CFDataGetBytePtr data) n)
-         (CFRelease data)
-         (bytes->string/utf-8 bs #\?)]))))
+  (define (remove! service account)
+    (define st (call-with-dictionary (sought service account) SecItemDelete))
+    (cond
+      [(= st errSecItemNotFound) #f]
+      [else (check 'credential-remove! st) #t]))
 
-(define (remove! service account)
-  (define st (call-with-dictionary (item service account) SecItemDelete))
-  (cond
-    [(= st errSecItemNotFound) #f]
-    [else (check 'credential-remove! st) #t]))
-
-(define (macos-credentials-backend)
   (make-credentials-backend #:name 'macos #:set! store! #:ref lookup #:remove! remove!))

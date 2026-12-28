@@ -604,6 +604,22 @@
   (click!)
   (check-equal? (pressed) 1 "and then the owner is itself again"))
 
+(test-case "a window's title bar is as dark as its theme, whatever the desktop's look is (#575)"
+  (define-values (b ctl) (make-test-backend))
+  (define (dark? nw) (ctl 'dark? (native-window-handle nw)))
+  (define given (open-native-window b (column (text "x")) #:theme dark-theme))
+  (define one-look (open-native-window b (column (text "x")) #:follow-appearance (lambda (_look) dark-theme)))
+  (define follows (open-native-window b (column (text "x")) #:follow-appearance system-theme))
+  (drain! b)
+  (check-equal? (map dark? (list given one-look follows)) '(#t #t #f))
+  (ctl 'appearance! (make-system-look #:scheme 'dark))
+  (drain! b)
+  (check-true (dark? follows))
+  (root-set-theme! (native-window-root given) light-theme)
+  (drain! b)
+  (check-equal? (map dark? (list given one-look follows)) '(#f #t #t))
+  (for-each native-window-close! (list given one-look follows)))
+
 (test-case "a window's title, its unsaved changes and its file follow signals, until it closes (#281)"
   (define-values (name unsaved? file) (values (signal "a.txt") (signal #f) (signal #f)))
   (define (open mark?)

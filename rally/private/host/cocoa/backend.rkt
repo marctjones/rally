@@ -28,7 +28,7 @@
          popup-presented-argb window-refresh
          start-session! session?)
 
-(import-class NSURL)
+(import-class NSURL NSAppearance)
 
 (define cocoa-backend
   (make-backend
@@ -50,6 +50,10 @@
    #:window-set-file! (lambda (w path)
                         (with-autorelease
                           (tellv (window-ns-window w) setRepresentedURL: (and path (tell NSURL fileURLWithPath: #:type _NSString path)))))
+   #:window-set-dark! (lambda (w dark?)
+                        (with-autorelease
+                          (tellv (window-ns-window w) setAppearance:
+                                 (tell NSAppearance appearanceNamed: #:type _NSString (if dark? "NSAppearanceNameDarkAqua" "NSAppearanceNameAqua")))))
    #:window-resize! resize! #:window-set-secure-input! set-secure-input!
    #:services (list cocoa-clipboard cocoa-global-keys cocoa-notifications cocoa-tray cocoa-app-progress
                     (make-cocoa-backdrops place-of-backdrop)

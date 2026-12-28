@@ -27,7 +27,7 @@
 ;; racket.exe's does not, so this makes one from comctl6.manifest (beside this module) and loads
 ;; comctl32 6 under it. Without it, alerts fall back to MessageBoxW,
 ;; whose buttons are Windows' own (OK, Cancel, Yes, No): the labels are lost, not the choice.
-(require (rename-in racket/contract/base [-> c:->]) racket/string racket/runtime-path ffi/unsafe ffi/unsafe/os-thread "ffi.rkt" "com.rkt")
+(require (rename-in racket/contract/base [-> c:->]) racket/string racket/runtime-path ffi/unsafe ffi/unsafe/os-thread "ffi.rkt" "com.rkt" "../native/save-name.rkt")
 (define-runtime-path manifest "comctl6.manifest")
 (provide (contract-out
           [dialog? (c:-> any/c boolean?)]
@@ -74,11 +74,6 @@
                    (string-append s (car f) "\u0000" (string-join (cadr f) ";") "\u0000"))
                  "\u0000"))
 
-;; The extension a save dialog adds when the person types none: the first filter's first glob's
-(define (default-extension filters)
-  (and (pair? filters) (pair? (cadr (car filters)))
-       (let ([m (regexp-match #px"^\\*\\.([^.*;]+)$" (car (cadr (car filters))))]) (and m (cadr m)))))
-
 ;; units of p up to the next NUL, from unit i: (values string next-i)
 (define (read-wide p i)
   (define s (wide-z->string (ptr-add p (* 2 i))))
@@ -98,9 +93,11 @@
     (memcpy file b (min (bytes-length b) (* 2 (- max-units 1)))))
   (define owned (list file))
   (define (own! p) (when p (set! owned (cons p owned))) p)
+  ;; what a save dialog adds when the person types none, or that of the other filter they choose
+  (define ending (and (eq? mode 'save) (save-ending name filters)))
   (define ofn
     (make-OPENFILENAMEW (ctype-sizeof _OPENFILENAMEW) hwnd #f
-                        (if (null? filters) #f (own! (wide-string (filter-string filters)))) #f 0 1
+                        (if (null? filters) #f (own! (wide-string (filter-string filters)))) #f 0 (add1 (or (filter-with-ending ending filters) 0))
                         file max-units #f 0
                         (and dir (own! (wide-string dir)))
                         (and title (own! (wide-string title)))
@@ -108,7 +105,7 @@
                                      (if (eq? mode 'save) OFN_OVERWRITEPROMPT OFN_FILEMUSTEXIST)
                                      (if multiple? OFN_ALLOWMULTISELECT 0))
                         0 0
-                        (let ([e (and (eq? mode 'save) (default-extension filters))]) (and e (own! (wide-string e))))
+                        (and ending (own! (wide-string ending)))
                         0 #f #f #f 0 0))
   (define show (if (eq? mode 'save) GetSaveFileNameW GetOpenFileNameW))
   ;; result: #t, or the thread's own error code, 0 for cancelled

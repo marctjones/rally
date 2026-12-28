@@ -1,9 +1,9 @@
 #lang racket/base
 ;; The Cocoa host's print dialog (layer 3, macOS only; rally #283): the pages as a PDF, printed by PDFKit with AppKit's panel as a
-;; sheet on the window. AppKit draws the preview and the pages itself, so no callback of ours runs meanwhile but the last.
+;; sheet on the window. The panel offers no other paper than the pages', so for-paper is not asked. AppKit draws the preview and the pages itself, so no callback of ours runs meanwhile but the last.
 ;;
 ;;   (cocoa-print-service post! ns-window-of)     post! queues a host event; ns-window-of: window -> its NSWindow, or #f when closed
-(require ffi/unsafe "ffi.rkt" "../../tree/print-service.rkt" "../../drawing/print-page.rkt" (only-in "../native/backend.rkt" host-call))
+(require ffi/unsafe "ffi.rkt" (only-in "app.rkt" hidden?) "../../tree/print-service.rkt" "../../drawing/print-page.rkt" (only-in "../native/backend.rkt" host-call))
 (provide cocoa-print-service)
 
 (import-class NSObject NSData NSPrintInfo)
@@ -14,7 +14,7 @@
 (define kPDFPrintPageScaleDownToFit 2)
 (define NSPaperOrientationLandscape 1)
 
-(define ((print-pages! post! ns-window-of) window title pages done)
+(define ((print-pages! post! ns-window-of) window title pages _for-paper done)
   (define ns-window (ns-window-of window))
   (define PDFDocument (pdf-document))
   (define pdf (pages->pdf pages #:title title))
@@ -28,6 +28,11 @@
            (tell document printOperationForPrintInfo: (print-info (car pages))
                  scalingMode: #:type _NSInteger kPDFPrintPageScaleDownToFit autoRotate: #:type _BOOL #t)))
     (cond
+      ;; AppKit shows the sheet itself, and it could not be made transparent before it does: nobody is there to answer (#560)
+      [(and operation hidden?)
+       (release document)
+       (post! (host-call (lambda () (done #f))))
+       #t]
       [operation
        (retain operation)
        (define watcher (tell (tell RallyPrintWatcher alloc) init))

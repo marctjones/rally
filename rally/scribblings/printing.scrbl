@@ -51,12 +51,17 @@ A @racket[page-break] in the tree starts a new page at that place (rally #561).}
          element?]{A dialog in which a person chooses the paper and the margins, in points. Choosing calls @racket[on-choose] with those two, then @racket[on-dismiss].}
 
 @defproc[(print-pages! [window window?] [pages (and/c (listof print-page?) pair?)]
+                       [#:for-paper for-paper (or/c #f (-> real? real? (and/c (listof print-page?) pair?))) #f]
                        [#:title title string? ""] [#:then then (-> boolean? any) void]) boolean?]{Shows the system's print dialog over
 @racket[window] and returns at once: @racket[#t], or @racket[#f] when the system has no such dialog, and then nothing happens. The
 dialog of GTK needs GTK 4.14. When the person has decided, @racket[then] is called with whether the pages were printed or
 saved. @racket[title] is the name of the job in the printer's queue.
 
-The dialog starts with the paper of the first page. Other paper chosen there makes the pages smaller, and does not lay them out again. On
+The dialog starts with the paper of the first page. When the person chooses other paper there, @racket[for-paper] is called with its
+width and height in points, as it lies, and gives the pages to print, as with @racket[(lambda (w h) (paginate report #:paper (cons w h)))]. Without
+@racket[for-paper], pages larger than the paper are made smaller. On macOS the dialog offers no other paper: a program's own page setup does (@racket[page-setup-dialog]).
+
+The program goes on while pages are sent to the printer. When it ends before all are, it sends the rest first. On
 Windows a page goes to the printer as a picture, at most 300 dots to the inch.}
 
 @defproc[(pages->pdf [pages (and/c (listof print-page?) pair?)] [#:title title string? ""]) bytes?]{The bytes of a PDF with these
@@ -70,5 +75,5 @@ pages of its own, and mix them with those of @racket[paginate].}
 @declare-exporting[rally/test]
 @margin-note{Everything here may still change before the first stable release.}
 
-@defparam[current-print-answer answer (-> string? (listof print-page?) boolean?)]{What the
-headless host's print dialog answers for a title and pages. By default it is @racket[#f], as when the person cancels.}
+@defparam[current-print-answer answer (-> string? (listof print-page?) (or/c boolean? (cons/c real? real?)))]{What the
+headless host's print dialog answers for a title and pages. A pair is the width and height of the paper that the person chose and printed on. By default it is @racket[#f], as when the person cancels.}
