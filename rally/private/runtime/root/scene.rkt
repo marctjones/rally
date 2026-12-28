@@ -3,7 +3,7 @@
 ;; them, and what clips cuts them (docs/DESIGN.md section 6, "Paints, shadows and opacity"). All in the last frame's layout, and nothing here draws.
 (require "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../drawing/paint.rkt" "../../drawing/effect.rkt" "state.rkt")
 (provide (struct-out effect) (struct-out glass) (struct-out ground) (struct-out behind) no-offset no-effect offset? spills? reshapes? layered?
-  effect-of (struct-out ghost) ghost-ink overflow-in shown-box content-box carried point-within moved-by element-shown-bounds shown-from outline-of
+  effect-of (struct-out ghost) ghost-ink overflow-in shown-box content-box carried point-within moved-by element-shown-bounds element-sight element-watch-sight! look-at-sights! shown-from outline-of
   drawn drawn-ink effect-ink (struct-out past-clip) find-past-clips effect-covers (struct-out scene) scene-of)
 
 ;;
@@ -93,6 +93,25 @@
 ;; the matrix that moves e, in the surface's coordinates, or #f
 (define (moved-by r e)
   (and (hash-ref (root-reshaped r) e #f) (filters-matrix (effect-filters (effect-of r e)) (element-absolute-bounds e))))
+;; What the ancestors that clip leave in sight of el, in its own coordinates, by the last layout: its bounds, or a part of them. All of it while it or what it
+;; is in is drawn elsewhere than there, as on the way to its place.
+(define (element-sight el)
+  (define r (element-root-of el))
+  (define b (element-bounds el))
+  (define moved? (and r (for/or ([e (in-list (cons el (element-ancestors el)))]) (reshapes? (effect-of r e)))))
+  (cond [(or (not r) moved?) (rect 0 0 (rect-w b) (rect-h b))]
+        [else (define at (element-absolute-bounds el))
+              (rect-translate (cut-by-ancestors el b) (- (rect-x at)) (- (rect-y at)))]))
+;; proc, or #f for none, in each frame that el is shown in, after the layout and before the paint: for a painter that draws what is in sight, and has to
+;; draw again when more of it is. The element's list of what it drew says nothing of that, since scrolling moves it as it is.
+(define (element-watch-sight! el proc)
+  (define r (element-root-of el))
+  (when r (if proc (hash-set! (root-sights r) el proc) (hash-remove! (root-sights r) el))))
+(define (look-at-sights! r)
+  (unless (hash-empty? (root-sights r))
+    (for ([(el proc) (in-hash (hash-copy (root-sights r)))])
+      (cond [(not (still-in r el)) (hash-remove! (root-sights r) el)]
+            [(element-shown? el) (proc)]))))
 ;; Where el shows, in the surface's coordinates: its bounds, through every filter that moves it.
 (define (element-shown-bounds el)
   (define r (element-root-of el))

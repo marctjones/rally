@@ -9,7 +9,7 @@
 (define (paint el g w h)
   (define look (element-look el))
   (define-values (_f drawn) (shown el))
-  (define p (placed el))
+  (define p (placed-in-sight el))
   (define edge (if (boxed? el) 1 0))
   (hash-remove! (element-data el) 'caret-rect)
   (when (boxed? el)

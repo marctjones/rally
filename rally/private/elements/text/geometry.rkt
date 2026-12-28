@@ -2,21 +2,52 @@
 ;; Where things are in a text view: the rows in view as a placement (placed-text.rkt), one below another as they are scrolled, or on the sheets of
 ;; paper in view (sheets.rkt). Whatever is asked of a place, by the pointer, the painter, a program or assistive technology, is asked of that placement.
 (require racket/math "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
-         "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-composition document->shown shown->document) "state.rkt" "document.rkt" "column.rkt" "sheets.rkt")
-(provide (all-from-out "column.rkt") placed placed-near position-at range-bounds scrolled revealed max-scroll-x sideways?
+         "../../base/geom.rkt" "../../runtime/element-services.rkt" "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-composition document->shown shown->document) "state.rkt" "document.rkt" "column.rkt" "sheets.rkt")
+(provide (all-from-out "column.rkt") placed placed-in-sight placed-in-band placed-near position-at range-bounds scrolled revealed max-scroll-x sideways?
          text-view-position-rect text-view-range-rects text-view-position-at)
 
 ;; ---- the rows in view -------------------------------------------------------------------------------
 
 ;; Those that show, where the scroll puts them; and on to y, a place above or below the view.
 (define (placed el #:to [y 0])
-  (if (paper el) (placement (flow-of el) (rows-on-sheets el (min 0 y) (max (full-height el) (add1 y)))) (placed-by-scroll el y)))
-(define (placed-by-scroll el y)
+  (if (paper el) (placement (flow-of el) (rows-on-sheets el (min 0 y) (max (full-height el) (add1 y)))) (placed-by-scroll el (min 0 y) (max (full-height el) (add1 y)))))
+(define (placed-between el from to)
+  (if (paper el) (placement (flow-of el) (rows-on-sheets el from to)) (placed-by-scroll el from to)))
+;; A view as high as its text, in something that scrolls, is mostly out of sight, and may have thousands of rows. Those in sight are painted and told to
+;; assistive technology (rally #615), and some above and below them, so that not every step of the scrolling needs others.
+(define (placed-in-sight el)
+  (band-of el)
+  (placed-in-band el))
+;; The same by the band as it is, for the layout, before which nobody can say what will be in sight.
+(define (placed-in-band el)
+  (define band (text-state-band (state el)))
+  (if band (placed-between el (unzoomed el (car band)) (unzoomed el (cdr band))) (placed el)))
+;; What of the view that is, (cons from to), or #f for all of it. It stays while all that is in sight is in it.
+(define (band-of el)
+  (define high (rect-h (element-bounds el)))
+  (define-values (from to) (sight-of el))
+  (define least 200)
+  (define more (max least (/ (- to from) 2)))
+  (define held (text-state-band (state el)))
+  (define band
+    (cond [(<= high (+ (- to from) (* 2 least))) #f]
+          [(and held (in-band? held from to) (<= (- (cdr held) (car held)) (* 2 (+ (- to from) more more)))) held]
+          [else (cons (max 0 (- from more)) (min high (+ to more)))]))
+  (set-text-state-band! (state el) band)
+  (element-watch-sight! el (and band (lambda ()
+                                       (define-values (from to) (sight-of el))
+                                       (unless (in-band? band from to)
+                                         (band-of el)
+                                         (invalidate! el '(measure paint accessibility))))))   ; the elements in the text are laid out by it
+  band)
+(define (in-band? band from to) (or (>= from to) (<= (car band) from to (cdr band))))
+(define (sight-of el) (let ([s (element-sight el)]) (values (rect-y s) (+ (rect-y s) (rect-h s)))))
+(define (placed-by-scroll el from to)
   (define-values (f drawn) (shown el))
   (define s (view el))
   (define-values (tx _w) (text-column el))
   (scroll-placement f (text-view-state-top s) (exact-round (max 0 (text-view-state-offset s))) (- tx (text-view-state-scroll-x (or drawn s))) pad
-                    (min 0 y) (max (full-height el) (add1 y))))
+                    from to))
 ;; -> the rows to look for a point at y in, and the y to look at: beside or below what is on a page, the nearest place that is on it
 (define (placed-near el y) (if (paper el) (sheet-near el y) (values (placed el #:to y) y)))
 ;; -> the position nearest a point, and its affinity

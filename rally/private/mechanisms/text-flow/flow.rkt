@@ -2,7 +2,7 @@
 ;; A text to lay out and what is kept of its layout (rally #600): the flow itself and the cache of what was laid out, the styles as it
 ;; has them, its lines, and what a laid out part of it is made of, a block with its rows. Nothing is laid out here but a line of a string.
 (require "../../drawing/font.rkt" "../../drawing/color.rkt" "../../base/text-lib.rkt" "../../drawing/text-layout.rkt" "../../drawing/text-style.rkt" "../../drawing/theme.rkt" "../text-geometry.rkt")
-(provide (struct-out text-flow) low-of high-of (struct-out flow-cache) make-flow-cache cache-ref! style-of flow-color font-of ink-of
+(provide (struct-out text-flow) low-of high-of (struct-out flow-cache) make-flow-cache cache-ref! cache-for! style-of flow-color font-of ink-of
          flow-style-font flow-style-ink (struct-out block) (struct-out piece) (struct-out frame) frame-pad (struct-out spot)
          (struct-out seg) (struct-out paint) (struct-out flow-row) (struct-out text-row) (struct-out table-row) (struct-out row-look)
          no-look line-of line-start-of line-end-of lay-plain right-to-left? fill-color)
@@ -23,14 +23,21 @@
 ;; Layouts by what was laid out, kept from one flow to the next: an edit makes a new flow, and nearly every piece of
 ;; it is laid out already. Two generations, so what was not used lately goes.
 ;; reading: a box with the rich text whose tables were read last, and those tables (read-again), or #f.
-(struct flow-cache ([young #:mutable] [old #:mutable] reading))
-(define (make-flow-cache [reading (box #f)]) (flow-cache (make-hash) (make-hash) reading))
+;; size: how many a generation is of.
+(struct flow-cache ([young #:mutable] [old #:mutable] reading [size #:mutable]))
 (define cache-size 400)
+(define cache-most 6000)
+(define (make-flow-cache [reading (box #f)]) (flow-cache (make-hash) (make-hash) reading cache-size))
+;; For n that are asked for again at each edit, as a table's cells are, one of which can make all below it move: with less room than they
+;; take, each would push out the one that is asked for next (rally #615).
+(define (cache-for! c n)
+  (define size (min cache-most (+ cache-size n)))
+  (when (> size (flow-cache-size c)) (set-flow-cache-size! c size)))
 (define (cache-ref! c key make)
   (define young (flow-cache-young c))
   (or (hash-ref young key #f)
       (let ([v (or (hash-ref (flow-cache-old c) key #f) (make))])
-        (when (>= (hash-count young) cache-size)
+        (when (>= (hash-count young) (flow-cache-size c))
           (set-flow-cache-old! c young)
           (set-flow-cache-young! c (make-hash)))
         (hash-set! (flow-cache-young c) key v)

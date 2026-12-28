@@ -804,6 +804,13 @@ spreading:
 - A boundary whose own size stays may ask to be laid out again alone: `(invalidate! el '(arrange))`, or a property
   that affects `arrange`. A text view does when it scrolls or its text changes, since elements in the text move
   (#174). In an element that is no boundary it is the same as `measure`.
+- **What is in sight** (#615). `element-sight` is what the ancestors that clip leave of an element, by the last layout. A kept list of what an element drew
+  moves with a scroll and its painter does not run, so a painter that draws only what is in sight asks to be told (`element-watch-sight!`): its procedure runs
+  in each frame once everything is in its place, and may mark the element for one more layout and for paint. A text view as high as its text, in a scroll area
+  or in another text, does so: it paints, tells assistive technology of, and lays out the elements of the rows in a band that is the part in sight and half
+  as much again above and below, and takes another band when the sight leaves that one. While an animation or an effect draws it, or what it is in,
+  elsewhere than there, all of it counts as in sight. What a place in the text is asked for, as by a click, still looks at all rows. The height of a
+  table still needs all its cells, whose layouts are therefore all kept (`cache-for!`).
 - An element type may declare itself a boundary in `define-element` (`#:relayout-boundary?`,
   `#:repaint-boundary?`, `#:child-boundaries?`). One that is a repaint boundary by its type has what it draws itself
   clipped too, since damage is reckoned from its bounds: a list, a grid and a text view show a last row in part (#199).

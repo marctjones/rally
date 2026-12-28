@@ -19,12 +19,12 @@
          (vnode (list (edge-side e) (edge-part e) (edge-page e)) 'label (edge-text e) #:bounds (zoomed-rect el (edge-bounds e))))
        '())
    ;; an item's bullet or number, and what else stands before a line
-   (for*/list ([l (in-list (placement-text-lines (placed el)))] [r (in-value (placed-line-line l))] #:when (flow-row-first? r)
+   (for*/list ([l (in-list (placement-text-lines (placed-in-sight el)))] [r (in-value (placed-line-line l))] #:when (flow-row-first? r)
                [prefix (in-value (flow-row-prefix r))] #:when (and prefix (non-empty-string? (string-trim prefix))))
      (vnode (list 'line-prefix (flow-row-start r)) 'label (string-trim prefix)
-            #:bounds (zoomed-rect el (rect-translate (flow-row-prefix-bounds (placement-flow (placed el)) r) (placed-line-x l) (placed-line-y l)))
+            #:bounds (zoomed-rect el (rect-translate (flow-row-prefix-bounds (placement-flow (placed-in-sight el)) r) (placed-line-x l) (placed-line-y l)))
             #:text-range (cons (flow-row-start r) (flow-row-start r))))
-   (for*/list ([s (in-list (placement-shown (placed el)))]
+   (for*/list ([s (in-list (placement-shown (placed-in-sight el)))]
                [c (in-value (flow-shown-content s))]
                [name (in-value (cond [(string? c) (string-trim c)] [(inline-image? c) (inline-image-description c)] [else ""]))]
                #:unless (equal? name ""))
@@ -40,7 +40,7 @@
   (define t (editor-state-text (text-view-document el)))
   (define selected (if (text-view-state-corners s) (for/hasheqv ([r (in-list (ranges-of s))]) (values (sel-range-from r) #t)) (hasheqv)))
   (define (table-of at) (flow-row-table (placed-row-row at)))
-  (for/list ([of-table (in-list (group-by table-of (filter table-of (placement-rows (placed el))) eq?))])
+  (for/list ([of-table (in-list (group-by table-of (filter table-of (placement-rows (placed-in-sight el))) eq?))])
     (define table (table-of (car of-table)))
     (define row-nodes
       (for/list ([at (in-list of-table)])
@@ -97,7 +97,7 @@
    #:relations (let ([c (text-view-completion-list el)]) (if c (hasheq 'controls (list c)) (hasheq)))
    #:text-runs
    (lambda ()
-     (define p (placed el))
+     (define p (placed-in-sight el))
      (define f (placement-flow p))
      (define n (rope-length (text-flow-text f)))
      (define lines (placement-text-lines p))

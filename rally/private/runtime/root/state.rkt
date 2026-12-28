@@ -47,7 +47,8 @@
               [resized? #:mutable]      ; whether the surface has another size than in the last frame
               [accessibility-tree #:mutable]    ; the kept tree (kept-tree.rkt), or #f
               [accessibility-marks #:mutable]   ; what changed since the kept tree was last read, or #f without one
-              [scrolling #:mutable]))   ; what fingers scroll: where they began and up from it, or '()
+              [scrolling #:mutable]    ; what fingers scroll: where they began and up from it, or '()
+              sights))                 ; element -> what to ask in each frame once its layout is done (element-watch-sight!)
 
 ;; For a tool that looks at a window while it is used (inspector.rkt). Each procedure runs through the invoker, and none may
 ;; change the tree while it runs.

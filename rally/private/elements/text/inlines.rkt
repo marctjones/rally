@@ -15,7 +15,7 @@
   #:repaint-boundary? #t)
 ;; The elements among them, each key once: the first is the one shown.
 (define (spots el)
-  (remove-duplicates (filter (lambda (s) (inline-view? (flow-shown-content s))) (placement-shown (placed el)))
+  (remove-duplicates (filter (lambda (s) (inline-view? (flow-shown-content s))) (placement-shown (placed-in-band el)))
                      #:key (lambda (s) (view-key (flow-shown-content s)))))
 ;; Makes, lays out and places the elements of the rows in view. One that turns out another size than the rows were laid
 ;; out with moves the rows, and so may bring others into view: it goes round until none does.

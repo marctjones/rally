@@ -21,7 +21,7 @@
   (define f (flow-of el))
   (if (paper el)
       (let ([p (pages-of el f)]) (or (not (paged-known? p)) (not (eqv? (paged-count p) (text-state-told-pages (state el))))))
-      (and (<= (rope-length (text-flow-text f)) measured-most) (bar-shown? el (placed el)) (not (heights-known? (heights-of el f))))))
+      (and (<= (rope-length (text-flow-text f)) measured-most) (or (text-state-band (state el)) (bar-shown? el (placed el))) (not (heights-known? (heights-of el f))))))
 (define (measure-some! el now)
   (define before (bar-place el))
   (define said (and (paper el) (pages-said el)))
@@ -36,6 +36,22 @@
       (set-text-state-told-pages! (state el) (paged-count p))
       (run-callback! el 'on-pages (paged-count p))))
   (measure-later! el measure-pause now))
+;; Whether the text goes on below a view of which only what is in sight is laid out (geometry.rkt): by its height, and while that is being worked out, as
+;; it was. Of a text that is too long to be measured all rows are laid out.
+(define (more-below? el)
+  (define s (view el))
+  (define f (flow-of el))
+  (define hs (heights-of el f))
+  (define (ends-below? y) (> y (add1 (full-height el))))
+  (cond
+    [(> (rope-length (text-flow-text f)) measured-most)
+     (define r (last (placement-rows (placed el))))
+     (or (and (flow-row-after f (placed-row-row r)) #t) (ends-below? (+ (placed-row-y r) (flow-row-height (placed-row-row r)))))]
+    [(heights-known? hs)
+     (define below? (ends-below? (+ pad (- (heights-total hs) (heights-row-top hs (flow-top-row f (text-view-state-top s))) (text-view-state-offset s)))))
+     (set-text-state-more-below?! (state el) below?)
+     below?]
+    [else (text-state-more-below? (state el))]))
 ;; Whether some of the text is above what the view shows, and whether some is below it. p: the rows in view.
 (define (above-and-below el p)
   (define s (view el))
@@ -43,17 +59,19 @@
   (if (paper el)
       (let ([Y (desk-top el)]) (values (> Y 1/2) (> (- (desk-height el (pages-of el (flow-of el))) (+ Y (full-height el))) 1/2)))
   (values (or (> (text-view-state-top s) 0) (> (text-view-state-offset s) 0))
-          (and (pair? rows)
+          (if (text-state-band (state el))
+              (more-below? el)
+              (and (pair? rows)
                (let* ([r (last rows)] [row (placed-row-row r)])
                  (or (flow-row-after (placement-flow p) row) (> (+ (placed-row-y r) (flow-row-height row)) (add1 (full-height el)))))
-               #t))))
-(define (more-text? el [p (placed el)]) (let-values ([(above? below?) (above-and-below el p)]) (or above? below?)))
+               #t)))))
+(define (more-text? el [p (placed-in-band el)]) (let-values ([(above? below?) (above-and-below el p)]) (or above? below?)))
 ;; Whether there is a bar: not when all of the text is in view.
 (define (bar-shown? el p) (and (> (bar-track el) 30) (more-text? el p)))
 ;; The bar is as large at every zoom of the sheets: its places are the element's own.
 (define (bar-track el) (* (sheet-zoom el) (full-height el)))
 ;; The thumb's top and height, or #f when there is no bar. In half pixels, so that not every row that is measured moves it.
-(define (bar-place el [p (placed el)])
+(define (bar-place el [p (placed-in-band el)])
   (cond
     [(bar-shown? el p)
      (define f (placement-flow p))

@@ -14,6 +14,8 @@
 ;;   element-after-layout! el proc   (proc) once, when this frame's layout is done: for what a layout finds must
 ;;                         happen and may run application code (the focus moves), which must not change a tree
 ;;                         that is being laid out. Not in a root: nothing.
+;;   element-sight el      what the ancestors that clip leave in sight of el, in its coordinates (rally #615)
+;;   element-watch-sight! el proc   (proc) in each frame once the layout is done, #f for no more: for a painter that draws only what is in sight
 ;;   root-open-overlay! r el #:anchor a #:placement p #:kind k   a popup (root/state.rkt says what each kind does)
 ;;   root-add-frame-hook! r h   (h r) at the end of each frame; root-remove-frame-hook! r h
 ;;   root-add-key-hook! r h     (h type key mods) -> #t when it took the key: offered every key before
@@ -51,6 +53,8 @@
   [fire! (-> element? event? any)]
   [element-theme (-> element? any/c)]
   [element-shown-bounds (-> element? rect?)]
+  [element-sight (-> element? rect?)]
+  [element-watch-sight! (-> element? (or/c #f (-> any)) void?)]
   [root-open-overlay! (->* (root? element? #:anchor (or/c rect? (-> rect?)))
                            (#:placement (or/c 'below 'right 'pointer) #:kind overlay-kind/c
                             #:on-dismiss (-> any) #:focus (or/c #f element?) #:from (or/c #f element?)

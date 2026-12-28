@@ -100,6 +100,7 @@
 
 (define (lay-table f t)
   (define rows (text-table-row-count t))
+  (cache-for! (text-flow-cache f) (* rows (text-table-column-count t)))
   (define b (block (text-table-from t) (text-table-to t) (text-table-to t) #f (make-vector rows #f)))
   (define zoom (text-flow-zoom f))
   ;; the usual lines are as wide at every zoom, as what a view adds of its own is

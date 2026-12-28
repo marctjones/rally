@@ -24,6 +24,9 @@
    counted       ; how many pages there are said to be: while they are being worked out, what it was
    told-pages    ; the number that on-pages was last told
    edges         ; the headers and footers laid out, by what they say
+   ;; in something that scrolls
+   band          ; (cons from to), what of the view is painted and told of (geometry.rkt)
+   more-below?   ; whether the text ended below the view when its height was last known (bar.rkt)
    ;; the scrolling that waits
    revealed?     ; whether the view is where it is for its caret to be in sight
    unsettled?    ; before the view has a size: 'reveal, a caret to show; #t, a place to scroll to
@@ -44,7 +47,7 @@
 (define (state el)
   (define data (element-data el))
   (or (hash-ref data 'text #f)
-      (let ([st (text-state #f #f #f #f #f #f 0 #f #f #f #f #f #f #f #f 0 #f #f #f #f #f #f #f #f #f #f)])
+      (let ([st (text-state #f #f #f #f #f #f 0 #f #f #f #f #f #f #f #f #f #f 0 #f #f #f #f #f #f #f #f #f #f)])
         (hash-set! data 'text st)
         st)))
 
