@@ -59,6 +59,25 @@
   ;; Windows and macOS say why; Linux does where systemd runs the session
   (check-not-false (memq (worker-memory-limited? w) (if (eq? (system-type) 'unix) '(#t unknown) '(#t)))))
 
+;; A worker that starts one of its own and says who that is; `more`, what it does then
+(define (parent-args more)
+  (racket-args (format "(define-values (p o i e) (subprocess #f #f #f ~s \"-n\" \"-l\" \"racket/base\" \"-e\" \"(sleep 60)\")) (writeln (subprocess-pid p)) (flush-output) ~a"
+                       (path->string racket-exe) more)))
+(define (gone? pid) (for/or ([_ (in-range 100)]) (or (not (process-alive? pid)) (begin (sleep 0.1) #f))))
+(define (close-ports! w) (close-output-port (worker-stdin w)) (close-input-port (worker-stdout w)) (close-input-port (worker-stderr w)))
+
+;; On other systems a program asks for this with subprocess-group-enabled, which ends nothing but the worker on Windows (#626)
+(test-case "with a worker ends what it started, however the worker is ended"
+  (for* ([limit (in-list (list #f 1000))] [way (in-list '(kill custodian))])
+    (define c (make-custodian))
+    (define w (parameterize ([current-custodian c] [current-subprocess-custodian-mode 'kill] [subprocess-group-enabled #t])
+                (launch-worker racket-exe (parent-args "(sleep 60)") #:memory-limit (and (eq? (system-type) 'windows) limit))))
+    (define child (read (worker-stdout w)))
+    (check-true (process-alive? child))
+    (if (eq? way 'kill) (worker-kill! w) (custodian-shutdown-all c))
+    (check-true (gone? child) (format "~a, limit ~a" way limit))
+    (when (eq? way 'kill) (close-ports! w))))
+
 (test-case "the test backend records calls and answers as told"
   (define-values (b ctl) (make-test-processes-backend))
   (parameterize ([current-processes-backend b])
