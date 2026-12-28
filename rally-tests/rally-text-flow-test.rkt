@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A text laid out in rows (text-flow.rkt): wrapping in pieces, folds, replaced and virtual text, merged styles,
 ;; prefixes, and the caret over all of them (#123, #148). Expected places are orders, never pixel numbers.
-(require rackunit racket/list racket/string "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-flow.rkt" "../rally/private/drawing/text-layout.rkt"
+(require rackunit racket/list racket/string "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-flow.rkt" (only-in "../rally/private/paint-kit/text-flow.rkt" draw-flow-row!) "../rally/private/drawing/text-layout.rkt"
          "../rally/private/drawing/text-style.rkt" "../rally/private/drawing/font.rkt" "../rally/private/tree/text-decoration.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt"
          "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" (submod "../rally/private/drawing/gfx.rkt" recording)
          (only-in "../rally/private/base/rich-text.rkt" rich-text rich-text-rope rich-text-properties insert-table merge-table-cells table-text

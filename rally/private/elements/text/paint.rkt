@@ -2,7 +2,7 @@
 ;; Draws a text view: its rows as they are placed, the selection and the carets in them, the gutter, and what a program draws over it.
 (require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../drawing/gfx.rkt" "../../drawing/look.rkt" "../../drawing/color.rkt"
          "../../drawing/text-style.rkt" "../../tree/element.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
-         "../../mechanisms/text-view-state.rkt" "../../paint-kit/base.rkt" "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt" "bar.rkt" "column.rkt")
+         "../../mechanisms/text-view-state.rkt" "../../paint-kit/base.rkt" "../../paint-kit/text-flow.rkt" "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt" "bar.rkt" "column.rkt")
 (require (only-in "../../mechanisms/page-layout.rkt" page-setup-width page-setup-height page-setup-sheet?))
 (provide paint paint-placement! paint-overlay)
 

@@ -19,9 +19,10 @@
 (provide prop:text-geometry (struct-out geometry-methods) text-geometry? line-geometry
          geometry-text geometry-rtl? geometry-x geometry-move geometry-step geometry-rows geometry-row geometry-stop geometry-hidden geometry-table geometry-cell)
 
-;; The property's value: the procedures above, each of which takes the geometry first.
+;; The property's value: the procedures above, each of which takes the geometry first; or a procedure from the geometry to such a value.
 (struct geometry-methods (text rtl? x move step rows row stop hidden table cell))
-(define-values (prop:text-geometry text-geometry? methods) (make-struct-type-property 'text-geometry))
+(define-values (prop:text-geometry text-geometry? property-of) (make-struct-type-property 'text-geometry))
+(define (methods g) (let ([m (property-of g)]) (if (procedure? m) (m g) m)))
 
 (define (geometry-text g) ((geometry-methods-text (methods g)) g))
 (define (geometry-rtl? g pos affinity) ((geometry-methods-rtl? (methods g)) g pos affinity))
