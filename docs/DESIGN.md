@@ -96,9 +96,8 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    - `base/interface-thread.rkt`: a custodian at the root, for the threads a host keeps
    - `base/memory.rkt`: a VM hook, so Racket's collector can wait until the first window
    - `base/parallel-work.rkt`: a custodian at the root, so stopped work does not freeze Racket
-   - `rally/platform`'s `private/` backends, which make the foreign calls for the services
-   - `rally/platform/search.rkt` and `rally/platform/disk.rkt`: the public modules that still make those calls themselves;
-     the other services already call `private/` for them
+   - `rally/platform`'s `private/` modules, which make the foreign calls for the services: a backend for each system, SQLite's
+     (`sqlite-ffi.rkt`, `sqlite-connection.rkt`) and the disk's (`disk-flush.rkt`). No public module of `rally/platform` has any
    **Planned** (13.3): `racket/class` and the foreign interface are allowed only in hosts and drawing backends, and the
    exception for `gfx.rkt` goes. A module outside `host/` that needs the foreign interface is a named backend module.
 8. **Parameters, not globals,** for ambient context: the current theme, the callback invoker, test answers for
