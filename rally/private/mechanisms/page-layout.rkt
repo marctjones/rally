@@ -2,11 +2,13 @@
 ;; A long text on pages of paper (layer 2; docs/DESIGN.md section 11, C2, "Documents in pages"; rally #436): how large the paper is, and where
 ;; in the text each page starts. Pages are a layout of a flow (text-flow.rkt) and no part of the text.
 ;;
-;;   (page-setup #:paper 'default #:margins 72 #:header #f #:footer #f)     in points, 72 to the inch, one of which is one pixel of a view
+;;   (page-setup #:paper 'default #:margins 72 #:scale 1 #:header #f #:footer #f)     in points, 72 to the inch
 ;;       #:paper      'default, the size the print system starts with; 'a4, 'letter and so on; or (cons width height)
 ;;       #:margins    one number, or (list top right bottom left)
+;;       #:scale      how many pixels of a view a point is: 4/3 for a text whose sizes are 96 to the inch, as in a word processor (rally #524)
 ;;       #:header, #:footer   (n count -> what stands in the upper or the lower margin of page n, from 1, of count): a string, which is centred,
 ;;                    a rich text, or #f. While the pages are still being worked out count is an estimate
+;;   (sheet-width s)  (sheet-height s)  (sheet-margins s)     its paper and margins in the pixels that a text is laid out in
 ;;   (page-setup-as-sheet s)    the same for a surface of one sheet, as printing takes it: no room between the pages and no desk under them
 ;;
 ;;   (make-paged h room)        the pages of a text whose heights are h (flow-heights.rkt), with so much room between the margins
@@ -34,11 +36,15 @@
  (contract-out
   [page-setup? (-> any/c boolean?)]
   [rename setup page-setup (->* () (#:paper (or/c 'default 'a4 'a3 'a5 'letter 'legal (cons/c points/c points/c))
-                                    #:margins (or/c margin/c (list/c margin/c margin/c margin/c margin/c)) #:header edge/c #:footer edge/c)
+                                    #:margins (or/c margin/c (list/c margin/c margin/c margin/c margin/c)) #:scale points/c #:header edge/c #:footer edge/c)
                                 page-setup?)]
   [page-setup-width (-> page-setup? points/c)]
   [page-setup-height (-> page-setup? points/c)]
   [page-setup-margins (-> page-setup? (list/c margin/c margin/c margin/c margin/c))]
+  [page-setup-scale (-> page-setup? points/c)]
+  [sheet-width (-> page-setup? points/c)]
+  [sheet-height (-> page-setup? points/c)]
+  [sheet-margins (-> page-setup? (list/c margin/c margin/c margin/c margin/c))]
   [page-setup-header (-> page-setup? edge/c)]
   [page-setup-footer (-> page-setup? edge/c)]
   [page-setup-sheet? (-> page-setup? boolean?)]
@@ -59,8 +65,8 @@
 
 ;; ---- paper ----------------------------------------------------------------------------------------
 
-(struct page-setup (width height margins header footer sheet?) #:transparent)
-(define (setup #:paper [paper 'default] #:margins [margins 72] #:header [header #f] #:footer [footer #f])
+(struct page-setup (width height margins scale header footer sheet?) #:transparent)
+(define (setup #:paper [paper 'default] #:margins [margins 72] #:scale [scale 1] #:header [header #f] #:footer [footer #f])
   (define-values (w h)
     (cond [(pair? paper) (values (car paper) (cdr paper))]
           [else (define size (if (eq? paper 'default) (default-paper-size) (paper-size-by-name paper)))
@@ -69,8 +75,11 @@
   ;; less than this holds no word and no line, and would make a page of each letter
   (unless (and (>= (- w (second all) (fourth all)) 36) (>= (- h (first all) (third all)) 36))
     (raise-arguments-error 'page-setup "the margins leave no room on the paper" "margins" margins "width" w "height" h))
-  (page-setup w h all header footer #f))
+  (page-setup w h all scale header footer #f))
 (define (page-setup-as-sheet s) (struct-copy page-setup s [sheet? #t]))
+(define (sheet-width s) (* (page-setup-scale s) (page-setup-width s)))
+(define (sheet-height s) (* (page-setup-scale s) (page-setup-height s)))
+(define (sheet-margins s) (for/list ([m (in-list (page-setup-margins s))]) (* (page-setup-scale s) m)))
 
 ;; ---- the pages that are known ---------------------------------------------------------------------
 

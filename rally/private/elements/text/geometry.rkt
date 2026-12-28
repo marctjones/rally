@@ -26,6 +26,7 @@
 
 ;; ---- where a position is on screen (#351) -------------------------------------------------------------
 
+;; These are in the element's own places.
 ;; The flow that is drawn has an input method's composition in place of the selection, so what follows it has moved (text-editing.rkt).
 (define (composition el) (view-composition (view el)))
 ;; Whether pos is inside what a fold hides or something else is shown for, where no caret can stand.
@@ -41,16 +42,16 @@
      (define at (document->shown (composition el) pos))
      (cond
        [(or (> at (rope-length (text-flow-text f))) (inside-unit? f at)) #f]
-       [else (placement-caret (placed el) at affinity)])]))
+       [else (define r (placement-caret (placed el) at affinity)) (and r (zoomed-rect el r))])]))
 (define (text-view-range-rects el from to)
   (text-view-document el)
   (define n (editor-state-length (text-view-document el)))
   (define a (min from to n)) (define b (min (max from to) n))
-  (if (and (laid-out? el) (< a b)) (range-bounds el (document->shown (composition el) a) (document->shown (composition el) b)) '()))
+  (if (and (laid-out? el) (< a b)) (map (lambda (r) (zoomed-rect el r)) (range-bounds el (document->shown (composition el) a) (document->shown (composition el) b))) '()))
 (define (text-view-position-at el x y)
   (text-view-document el)
   (and (laid-out? el)
-       (let-values ([(p _side) (position-at el x y)])
+       (let-values ([(p _side) (position-at el (unzoomed el x) (unzoomed el y))])
          (min (shown->document (composition el) p) (editor-state-length (text-view-document el))))))
 
 ;; ---- scrolling ------------------------------------------------------------------------------------------

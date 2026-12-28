@@ -3095,7 +3095,7 @@ names of rich text may still change.}
 Command held (Ctrl on Windows and Linux). The program changes the @racket[#:font], as with a signal of a
 @racket[text-style] whose @racket[#:size] is the zoom, and the text under the pointer stays where it is. Or it gives the view @racket[#:zoom], what
 everything in the document is multiplied by: the letters, and also the indents, tab stops, borders, spaces and column widths that a rich text says. In a view with
-@racket[#:pages] it does nothing.
+@racket[#:pages] the sheets are that many times as large.
 
 The numbers and bullets of a rich text's lists are drawn before the items and are not in the text, so they are not selected or copied as plain text. A screen reader is told
 each. Enter in an item makes the next one, since a new paragraph takes over what is said of the one it was divided from.

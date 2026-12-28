@@ -8,7 +8,7 @@
  (only-in (submod "private/drawing/text-style.rkt" checked) merge-text-styles plain-text-style text-style text-style-background text-style-color text-style-family text-style-font text-style-size text-style-slant text-style-strike text-style-underline text-style-weight text-style?)
  (only-in "private/elements/text-view.rkt" text-view text-view-style-names text-view-type)
  (only-in (submod "private/elements/text-view.rkt" checked) text-document text-view-completion-list text-view-completions text-view-dispatch! text-view-document text-view-page-at text-view-page-count text-view-position-at text-view-position-rect text-view-range-rects text-view-refusal text-view-run! text-view-scroll-to! text-view-scroll-to-page! text-view-select! text-view-selection text-view-set-selection! text-view-state-of text-view-styles text-view?)
- (only-in (submod "private/mechanisms/page-layout.rkt" checked) page-setup page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width page-setup?)
+ (only-in (submod "private/mechanisms/page-layout.rkt" checked) page-setup page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-scale page-setup-width page-setup?)
  (only-in (submod "private/mechanisms/text-view-state.rkt" checked) at-each-caret completion completion-label completion-text completion? completions completions-choices completions-from completions? initial-text-view-state key->command preedit preedit-length preedit-start preedit-text preedit? styled-text->clip text-commands text-keymap/c text-view-state-affinity text-view-state-anchor text-view-state-caret text-view-state-goal-x text-view-state-offset text-view-state-others text-view-state-preedit text-view-state-scroll-x text-view-state-selection text-view-state-switched text-view-state-top text-view-state? view-context-document view-context-extend? view-context-flow view-context-page view-context-state view-context-styled? view-context-styles view-context-time view-context-typed view-context? view-drop view-map view-move view-paste view-ranges view-replace view-reveal view-rows view-scroll view-scroll-fraction view-scroll-to-fraction view-selection-from view-selection-to word-completions word-range)
  (only-in (submod "private/tree/text-decoration.rkt" checked) decoration-source/c gutter-mark gutter-mark-column gutter-mark-style gutter-mark-text gutter-mark? hide-range inline-image inline-image-description inline-image-height inline-image-picture inline-image-width inline-image? inline-view inline-view-inputs inline-view? line-decoration line-look line-look-align line-look-background line-look-borders line-look-gutter line-look-indent-end line-look-indent-start line-look-line-spacing line-look-prefix line-look-prefix-style line-look-space-after line-look-space-before line-look-style line-look-tab-stops line-look-wrap-prefix line-look? line-number-source paragraph-source replace-range search-source shown-as shown-as-content shown-as-style shown-as? style-range styled styled-priority styled-style styled-text-source styled? virtual-text)
  (only-in (submod "private/windows/pages.rkt" checked) paginate-text)
@@ -225,6 +225,7 @@
  page-setup-header
  page-setup-height
  page-setup-margins
+ page-setup-scale
  page-setup-width
  page-setup?
  paginate-text

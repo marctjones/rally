@@ -21,6 +21,7 @@
 ;; out with moves the rows, and so may bring others into view: it goes round until none does.
 (define (lay-inlines! el)
   (define-values (tx tw) (text-column el))
+  (define z (sheet-zoom el))
   (define table (inlines el))
   (let again ([n 0])
     (define now (spots el))
@@ -54,13 +55,19 @@
           (again (add1 n))]
          [else
           (define left (- tx 2))
+          ;; on sheets that are drawn larger the element has that much more room, and its own letters stay as large as they are
+          (unless (= z 1)
+            (for ([e (in-list kids)] [s (in-list now)])
+              (define at (inline-size (hash-ref table (view-key (flow-shown-content s)))))
+              (define-values (w h) (values (* z (size-w at)) (* z (size-h at))))
+              (layout-child! e (constraints w w h h))))
           ;; no further than where a press is on the scroll bar
-          (layout-child! layer (constraints 0 (max 0 (min (+ tw 4 (pad-x el)) (- (view-width el) (if (bar-left? el) 0 (+ scroll-bar-reach (overview-room el))) left))) 0 (full-height el)))
-          (place-child! layer left 0)
+          (layout-child! layer (constraints 0 (max 0 (min (* z (+ tw 4 (pad-x el))) (- (* z (view-width el)) (if (bar-left? el) 0 (+ scroll-bar-reach (overview-room el))) (* z left)))) 0 (* z (full-height el))))
+          (place-child! layer (* z left) 0)
           (for ([s (in-list now)] [e (in-list kids)])
             (define at (flow-shown-bounds s))
             (set-element-text-range! e (cons (flow-shown-from s) (flow-shown-to s)))
-            (place-child! e (- (rect-x at) left) (rect-y at)))
+            (place-child! e (* z (- (rect-x at) left)) (* z (rect-y at))))
           (when away
             (set-element-text-range! away #f)
             (layout-child! away (constraints 0 tw 0 +inf.0))

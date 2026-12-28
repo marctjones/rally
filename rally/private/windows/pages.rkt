@@ -70,7 +70,8 @@
 ;; By a text view on a surface of one sheet, scrolled from page to page.
 (define (paginate-text document setup #:font [font #f] #:line-spacing [spacing 1.25] #:paragraph-space [space 'both]
                        #:decorations [decorations '()] #:theme [theme light-theme])
-  (define-values (w h) (values (page-setup-width setup) (page-setup-height setup)))
+  (define-values (w h) (values (sheet-width setup) (sheet-height setup)))
+  (define small (/ 1 (page-setup-scale setup)))   ; the sheets are laid out in the view's pixels, and drawn as large as the paper is
   (define view (text-view document #:pages (page-setup-as-sheet setup) #:line-spacing spacing #:paragraph-space space #:decorations decorations #:read-only? #t))
   (when font (set-property! view 'font font))
   (define r (make-root view #:width w #:height (exact-ceiling h) #:scale print-scale #:theme theme #:clock #f))
@@ -85,7 +86,9 @@
        (define g (make-gfx (root-width r) (root-height r) print-scale))
        (root-draw-tree! r g)
        (define ops (recorded g))
-       (print-page w h (lambda (g) (draw-list! g ops 0 0)))))
+       (print-page (page-setup-width setup) (page-setup-height setup)
+                   (lambda (g)
+                     (if (= small 1) (draw-list! g ops 0 0) (call-with-transform g 0 0 #:scale small (lambda () (draw-list! g ops 0 0))))))))
    (lambda () (root-close! r))))
 
 (define (paper-points paper)

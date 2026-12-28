@@ -30,8 +30,8 @@
 (define (pages-by h old room) (if old (paged-next old h room) (make-paged h room)))
 (define (room-height el)
   (define on (paper el))
-  (define m (page-setup-margins on))
-  (- (page-setup-height on) (first m) (third m)))
+  (define m (sheet-margins on))
+  (- (sheet-height on) (first m) (third m)))
 ;; The pages of the text of f.
 (define (pages-of el f)
   (define h (heights-of el f))
@@ -53,10 +53,10 @@
 
 ;; ---- the desk ---------------------------------------------------------------------------------------------
 
-(define (pitch el) (+ (page-setup-height (paper el)) (sheet-gap el)))
+(define (pitch el) (+ (sheet-height (paper el)) (sheet-gap el)))
 ;; Where sheet n starts, from 0, and the room between its margins; the sheet at Y, to which the desk above it counts
 (define (sheet-top el n) (+ (sheet-gap el) (* n (pitch el))))
-(define (room-top el n) (+ (sheet-top el n) (first (page-setup-margins (paper el)))))
+(define (room-top el n) (+ (sheet-top el n) (first (sheet-margins (paper el)))))
 (define (sheet-at el Y) (max 0 (exact-floor (/ Y (pitch el)))))
 (define (desk-height el p) (+ (sheet-gap el) (* (paged-count p) (pitch el))))
 
@@ -130,9 +130,9 @@
 (define (rows-of-sheet el n y)
   (define f (flow-of el))
   (define-values (tx _w) (text-column el))
-  (define top (+ y (first (page-setup-margins (paper el)))))
+  (define top (+ y (first (sheet-margins (paper el)))))
   (for/list ([r (in-list (paged-rows (pages-of el f) f n))])
-    (placed-row-moved r tx top y (+ y (page-setup-height (paper el))))))
+    (placed-row-moved r tx top y (+ y (sheet-height (paper el))))))
 (define (row-end r) (min (placed-row-bottom r) (+ (placed-row-y r) (flow-row-height (placed-row-row r)))))
 (define (rows-on-sheets el from to)
   (for*/list ([sheet (in-list (sheets-in-view el from to))] [r (in-list (rows-of-sheet el (car sheet) (cdr sheet)))]
@@ -184,7 +184,7 @@
   (cond
     [(= over 0) (struct-copy text-view-state down [scroll-x 0])]
     [else
-     (define x (+ (sheet-gap el) (fourth (page-setup-margins (paper el))) (flow-place-x place) (flow-caret-x f line (text-view-state-caret s) (text-view-state-affinity s))))
+     (define x (+ (sheet-gap el) (fourth (sheet-margins (paper el))) (flow-place-x place) (flow-caret-x f line (text-view-state-caret s) (text-view-state-affinity s))))
      (define now (min over (text-view-state-scroll-x s)))
      (define wide (desk-width el))
      (struct-copy text-view-state down

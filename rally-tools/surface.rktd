@@ -639,7 +639,7 @@
     door-clients door-close! door-file door-port door-read-only door-version door? open-door))
   ("rally/private/mechanisms/page-layout.rkt"   ; the paper of a text in pages (#436): new
    ((rally/editor may-change)
-    page-setup page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width page-setup?))
+    page-setup page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-scale page-setup-width page-setup?))
   ("rally/private/windows/pages.rkt"
    ((rally may-change)
     page-setup-dialog paginate)

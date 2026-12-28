@@ -20,7 +20,8 @@
 ;;       #:on-pages      (lambda (count) ...) once it is known how many pages there are, and when that changes
 ;;       #:lines         how many lines of its font it asks room for, where its height is not given; #f: 100 pixels
 ;;       #:zoom          how many times as large the text is shown: its font, and the indents, spaces, tab stops, borders and column widths that a
-;;                       rich text says (rally #477). What a program's decorations say is as it says it, and sheets of paper stay as they are
+;;                       rich text says (rally #477). What a program's decorations say is as it says it. Sheets of paper are drawn that many times as large, with all
+;;                       that is on them (rally #521)
 ;;       #:paragraph-space   what is left free between two paragraphs, the first of which asks for a space after it and the second for one before:
 ;;                       'both, the default, or the 'larger of them, as Word and web pages have it (rally #531)
 ;;       #:read-only?    the caret and the selection work and edits do nothing

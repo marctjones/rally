@@ -16,7 +16,7 @@
 (struct edge (side page placement bounds text))
 (define (edges-in-view el)
   (define on (paper el))
-  (define-values (top _right bottom _left) (apply values (page-setup-margins on)))
+  (define-values (top _right bottom _left) (apply values (sheet-margins on)))
   (define-values (tx tw) (text-column el))
   (define count (and (or (page-setup-header on) (page-setup-footer on)) (pages-said el)))
   (define (made side say page y high)
@@ -35,7 +35,7 @@
   (append* (for/list ([sheet (in-list (sheets-in-view el))])
              (define-values (page y) (values (add1 (car sheet)) (cdr sheet)))
              (append (made 'header (page-setup-header on) page y top)
-                     (made 'footer (page-setup-footer on) page (+ y (- (page-setup-height on) bottom)) bottom)))))
+                     (made 'footer (page-setup-footer on) page (+ y (- (sheet-height on) bottom)) bottom)))))
 ;; What a text ends with after its last line break is no line of a header.
 (define (rows-of f)
   (define rows (let loop ([r (flow-top-row f 0)]) (if r (cons r (loop (flow-row-after f r))) '())))

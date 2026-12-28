@@ -3,8 +3,8 @@
 ;; same pages printed. What a page may hold is rally-page-layout-test.rkt's.
 (require rackunit racket/list racket/match racket/string "random-text.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/base/rich-text.rkt" "../rally/private/base/geom.rkt"
          "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/print-page.rkt" "../rally/private/drawing/shaped-text.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/elements/text-view.rkt" "../rally/private/host/headless.rkt" "../rally/private/mechanisms/page-layout.rkt"
-         "../rally/private/mechanisms/accessibility.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/runtime/root.rkt" "../rally/private/theme/default.rkt" "../rally/private/tree/element-author.rkt"
-         "../rally/private/windows/pages.rkt" (only-in "../rally/private/elements/text/geometry.rkt" placed) "../rally/private/mechanisms/placed-text.rkt" (only-in "../rally/private/mechanisms/text-flow.rkt" flow-row-start))
+         "../rally/private/mechanisms/accessibility.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/runtime/root.rkt" "../rally/private/theme/default.rkt" "../rally/private/tree/element-author.rkt"
+         "../rally/private/windows/pages.rkt" (only-in "../rally/private/drawing/picture.rkt" picture-pixels) (only-in "../rally/private/elements/text/geometry.rkt" placed) "../rally/private/mechanisms/placed-text.rkt" (only-in "../rally/private/mechanisms/text-flow.rkt" flow-row-start))
 
 (define-values (width height) (values 360 300))
 (define gap 16)
@@ -153,6 +153,7 @@
                   [(vector 'text shaped _ ...) (list (string-append* (map styled-run-text (shaped-text-runs shaped))))]
                   [(vector 'translate _ _ inner) (loop inner)]
                   [(vector 'clip _ _ _ _ inner) (loop inner)]
+                  [(vector 'transform _ _ _ _ _ inner) (loop inner)]
                   [_ '()])
                 ops)))
 (test-case "each line of a page is drawn on it once, and printed on the page that shows it"
@@ -188,3 +189,77 @@
       (hash-set! (element-data again) 'view s)
       (show again)
       (check-equal? (tops el) (tops again) (format "run ~a, step ~a, ~a" run step (list (text-view-state-top s) (text-view-state-offset s)))))))
+
+;; ---- the size of the sheets (#524, #521) --------------------------------------------------------------
+
+(define (first-letters el) (for/list ([l (placement-lines (placed el))]) (flow-row-start (placed-line-line l))))
+(define many-words (string-join (for/list ([i 60]) (format "Paragraph ~a has enough words to go over more than one of the rows of a sheet as narrow as this." i)) "\n"))
+
+(test-case "a zoom draws the sheets larger: every line and page ends where it does at 1, and all places go along (#521)"
+  (define-values (z w h) (values 3/2 540 450))
+  (define el (text-view (rich many-words) #:pages paper))
+  (define large (text-view (rich many-words) #:pages paper #:zoom z))
+  (define hl (show el)) (define hl2 (show large #:width w #:height h)) (rest! hl) (rest! hl2)
+  (check-equal? (text-view-page-count large) (text-view-page-count el))
+  (for ([page '(1 3 5)])
+    (go! hl el page) (go! hl2 large page)
+    (define at (text-view-state-top (text-view-state-of large)))
+    (check-equal? at (text-view-state-top (text-view-state-of el)))
+    (define shared (filter (lambda (p) (memv p (first-letters large))) (first-letters el)))
+    (check-true (> (length shared) 5))
+    (define-values (dx dy) (let ([a (text-view-position-rect el (car shared))] [b (text-view-position-rect large (car shared))])
+                             (values (- (rect-x b) (* z (rect-x a))) (- (rect-y b) (* z (rect-y a))))))
+    (for ([p (append shared (map (lambda (p) (+ p 7)) shared))])
+      (define a (text-view-position-rect el p)) (define b (text-view-position-rect large p))
+      (when (and a b)
+        (check-= (rect-y b) (+ dy (* z (rect-y a))) 0.01) (check-= (rect-x b) (+ dx (* z (rect-x a))) 0.01)
+        (check-= (rect-h b) (* z (rect-h a)) 0.01)
+        ;; what a person presses and what a program asks are the same place
+        (check-equal? (text-view-position-at large (+ (rect-x b) 0.1) (+ (rect-y b) (/ (rect-h b) 2))) p)
+        (when (< 5 (rect-y b) (- h 25))
+          (click! hl2 (+ (rect-x b) 0.1) (+ (rect-y b) (/ (rect-h b) 2)))
+          (check-equal? (caret large) p)))))
+  ;; what assistive technology is told
+  (define runs (text-content-runs ((semantics-text-runs (element-semantics large)))))
+  (for ([r runs])
+    (define told (text-run-bounds r)) (define seen (text-view-position-rect large (text-run-start r)))
+    (check-= (rect-y told) (rect-y seen) 0.01) (check-= (rect-h told) (rect-h seen) 0.01)))
+
+(test-case "a change of the zoom keeps the text's place, and what a pinch is over (#521)"
+  (define el (text-view (rich many-words) #:pages paper #:on-zoom (lambda (by) (set-property! el 'zoom (* by (property el 'zoom))))))
+  (define hl (show el)) (rest! hl) (go! hl el 3)
+  (define y 200) (define at (text-view-position-at el 150 y))
+  (define was (text-view-position-rect el at))
+  (root-gesture! (headless-root hl) 'pinch 150 y #:phase 'changed #:scale 2) (headless-frame! hl)
+  (check-equal? (property el 'zoom) 2)
+  (define now (text-view-position-rect el at))
+  (check-true (<= (rect-y now) (+ y 1)) (format "~a" now)) (check-true (>= (rect-bottom now) (- y 1)))
+  (check-= (rect-h now) (* 2 (rect-h was)) 0.01)
+  (check-= (rect-x now) 150 12 "and across"))
+
+(test-case "a point of paper may be more than a pixel of the view: it prints at the true size, on the pages that the view shows (#524)"
+  (define setup (page-setup #:paper '(300 . 400) #:margins 50 #:scale 4/3))
+  (check-equal? (list (page-setup-width setup) (page-setup-height setup) (page-setup-margins setup) (page-setup-scale setup)) '(300 400 (50 50 50 50) 4/3))
+  (define d (rich many-words))
+  (define el (text-view d #:pages setup)) (define hl (show el #:width 460 #:height 600)) (rest! hl)
+  (check-= (rect-x (text-view-position-rect el 0)) (+ (floor (/ (- 460 8 400) 2)) 200/3) 1)
+  (define pages (paginate-text d setup))
+  (check-equal? (length pages) (text-view-page-count el))
+  (check-true (< (length pages) (length (paginate-text d (page-setup #:paper (quote (300 . 400)) #:margins 50)))) "more of the text is on a sheet that has more pixels")
+  (for ([p pages] [n (in-naturals 1)])
+    (check-equal? (list (print-page-width p) (print-page-height p)) '(300 400))
+    (define g (make-gfx 300 400 1)) ((print-page-draw p) g)
+    (match (recorded g) [(list (vector 'transform 0 0 0 3/4 3/4 _)) (void)] [other (fail (format "~s" other))])
+    ;; the last paragraph drawn on it starts there
+    (check-equal? n (text-view-page-at el (caar (regexp-match-positions (regexp-quote (last (texts-of p))) many-words))))))
+
+(test-case "larger sheets are repainted where they change, as they are when all is painted"
+  (define el (text-view (rich many-words) #:pages paper #:zoom 5/4))
+  (define hl (show el #:width 480 #:height 400)) (rest! hl)
+  (for ([k (list #\x 'enter 'down 'backspace)] [_ 4]) (key! hl k))
+  (define bits (headless-picture hl))
+  (define again (text-view (text-view-document el) #:pages paper #:zoom 5/4))
+  (hash-set! (element-data again) 'view (text-view-state-of el))
+  (define hl2 (show again #:width 480 #:height 400)) (rest! hl2)
+  (define (pixels p) (let-values ([(_w _h bytes) (picture-pixels p)]) bytes))
+  (check-true (equal? (pixels bits) (pixels (headless-picture hl2)))))

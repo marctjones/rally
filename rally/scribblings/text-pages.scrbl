@@ -25,10 +25,15 @@ as anywhere else. With @racket[#f] it is one column again; the caret and what Un
 
 @defproc[(page-setup [#:paper paper (or/c 'default 'a4 'a3 'a5 'letter 'legal (cons/c (and/c rational? positive?) (and/c rational? positive?))) 'default]
                      [#:margins margins (or/c (and/c rational? (>=/c 0)) (list/c (and/c rational? (>=/c 0)) (and/c rational? (>=/c 0)) (and/c rational? (>=/c 0)) (and/c rational? (>=/c 0)))) 72]
+                     [#:scale scale (and/c rational? positive?) 1]
                      [#:header header (or/c #f (-> exact-positive-integer? exact-positive-integer? (or/c #f string? rich-text?))) #f]
                      [#:footer footer (or/c #f (-> exact-positive-integer? exact-positive-integer? (or/c #f string? rich-text?))) #f])
-         page-setup?]{Paper, in points, 72 to the inch. In a view a point is one pixel. @racket['default] is the size that the print system starts with; a pair is a
+         page-setup?]{Paper, in points, 72 to the inch. @racket['default] is the size that the print system starts with; a pair is a
 width and a height. @racket[margins] is one number for all sides, or the top, right, bottom and left one.
+
+@racket[scale] is how many pixels of a view a point is. It is 1 for a text whose sizes are in points, and @racket[4/3] for one that is
+made for 96 pixels to the inch, as those of a word processor and a web page are: a sheet is then that much larger in the view, and is printed as large as the paper is, with the same
+lines on each page.
 
 @racket[header] and @racket[footer] are given the number of a page, from 1, and how many there are. A string that they answer is centered in the
 upper or the lower margin, and a rich text stands there as its own attributes say. They are not edited in the page. While the pages are being worked out the
@@ -37,6 +42,7 @@ count is an estimate, or what it was before the last edit.}
 @deftogether[(@defproc[(page-setup-width [setup page-setup?]) (and/c rational? positive?)]
               @defproc[(page-setup-height [setup page-setup?]) (and/c rational? positive?)]
               @defproc[(page-setup-margins [setup page-setup?]) (list/c (and/c rational? (>=/c 0)) (and/c rational? (>=/c 0)) (and/c rational? (>=/c 0)) (and/c rational? (>=/c 0)))]
+              @defproc[(page-setup-scale [setup page-setup?]) (and/c rational? positive?)]
               @defproc[(page-setup-header [setup page-setup?]) (or/c #f procedure?)]
               @defproc[(page-setup-footer [setup page-setup?]) (or/c #f procedure?)])]{Its parts, the size and the margins in points.}
 
@@ -48,6 +54,9 @@ processor breaks them.
 
 Command-Return, or Control-Enter, starts a new page at the caret, in a document that has a @racket[rich-text-extension]. At the start of a paragraph
 that starts a page already, it takes the break out. A program does it with @racket[(text-view-run! view 'page-break)], or with @racket[insert-page-break].
+
+The view's @racket[#:zoom] draws the sheets, and all that is on them, that many times as large. Every line and page ends where it does at 1. An element in the text, such as a button,
+has that much more room and keeps the size of its own letters.
 
 In pages the view's @racket[#:wrap?], @racket[#:measure] and @racket[#:gutter] have no say. The theme styles the sheets as the part @racket['page] and what
 they lie on as @racket['desk].

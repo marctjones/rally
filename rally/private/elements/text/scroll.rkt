@@ -7,7 +7,7 @@
 
 ;; The view's bar, for paint-kit/scroll-bar.rkt, which drags the thumb and pages while a press is held.
 (define (bar-of el)
-  (scroll-bar 'vertical (lambda () (full-height el))
+  (scroll-bar 'vertical (lambda () (bar-track el))
               (lambda () (bar-place el))
               (lambda (fraction) (set-view! el #:reveal? #f (scroll-to-fraction el fraction)))
               (lambda (way)
@@ -21,10 +21,11 @@
 ;; -> whether there is text out of sight. When there is none the wheel is for what is around the view (#505).
 (define (wheel! el e)
   (define s (text-view-state-of el))
-  (define moved (scrolled el s (* wheel-step (wheel-event-dy e))))
+  (define step (unzoomed el wheel-step))
+  (define moved (scrolled el s (* step (wheel-event-dy e))))
   (set-view! el #:reveal? #f
              (if (not (sideways? el)) moved
-                 (struct-copy text-view-state moved [scroll-x (max 0 (min (max-scroll-x el) (+ (text-view-state-scroll-x moved) (* wheel-step (wheel-event-dx e)))))])))
+                 (struct-copy text-view-state moved [scroll-x (max 0 (min (max-scroll-x el) (+ (text-view-state-scroll-x moved) (* step (wheel-event-dx e)))))])))
   (pair? (pans el)))
 
 ;; ---- zooming (#384) ---------------------------------------------------------------------------------
@@ -34,9 +35,11 @@
   (and (property el 'on-zoom)
        (zoom-behavior el e (lambda (by) (pin! el (event-x e) (event-y e)) (run-callback! el 'on-zoom by)))))
 ;; The state's pinned: what was at the pointer before the text changed its size, until the next layout has put it
-;; there again. A position; where across the view it was; and the point of its line, as a part of its height, that was at y.
-(struct pinned (position side x part y))
-(define (pin! el x y)
+;; there again. A position; where across the view it was; the point of its line, as a part of its height, that was at the pointer; how far from the
+;; sheet's left edge that is; and where in the element the pointer was.
+(struct pinned (position side x part from-sheet px py))
+(define (pin! el px py)
+  (define-values (x y) (values (unzoomed el px) (unzoomed el py)))
   (define s (text-view-state-of el))
   (when (and (laid-out? el) (not (text-state-pinned (state el))) (not (text-view-state-preedit s)))
     (define f (flow-of el))
@@ -44,7 +47,7 @@
     (define l (placement-line-of (placed el) (flow-place-at f p side)))
     (when l
       (define across (- (+ (flow-place-x (placed-line-place l)) (flow-caret-x f (placed-line-line l) p side)) (text-view-state-scroll-x s)))
-      (set-text-state-pinned! (state el) (pinned p side across (/ (- y (placed-line-top l)) (max 1 (placed-line-height l))) y))
+      (set-text-state-pinned! (state el) (pinned p side across (/ (- y (placed-line-top l)) (max 1 (placed-line-height l))) (if (paper el) (- x (sheet-left el)) 0) px py))
       (invalidate! el '(arrange)))))
 (define (settle-zoom! el)
   (define was (text-state-pinned (state el)))
@@ -56,14 +59,17 @@
     (define place (flow-place-at f p (pinned-side was)))
     (define line (flow-place-line place))
     (define part (* (pinned-part was) (flow-row-line-height line)))
+    (define y (unzoomed el (pinned-py was)))
     (set-text-state-revealed?! (state el) #f)
     (keep-view! el
       (cond
-        [(paper el)   ; the sheets stay as wide as they are
+        [(paper el)
          (define-values (_page top) (line-on-desk el place))
-         (state-at-desk el s (+ top part (- (pinned-y was))))]
+         (define over (sheet-overflow el))
+         (define across (- (sheet-gap el) (- (unzoomed el (pinned-px was)) (pinned-from-sheet was))))
+         (struct-copy text-view-state (state-at-desk el s (+ top part (- y))) [scroll-x (max 0 (min over across))])]
         [else
-         (define down (+ pad (flow-place-y place) (flow-row-space-before line) part (- (pinned-y was))))
+         (define down (+ pad (flow-place-y place) (flow-row-space-before line) part (- y)))
          (define moved (view-scroll (struct-copy text-view-state s [top (flow-row-start (flow-place-row place))] [offset 0]) f down (view-height el)))
          (if (wraps? el) moved
              (struct-copy text-view-state moved

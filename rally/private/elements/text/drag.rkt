@@ -6,11 +6,12 @@
 
 (define (drags-at? el x y)
   (define s (view el))
+  (define-values (at-x at-y) (values (unzoomed el x) (unzoomed el y)))
   ;; of several selections none is dragged: a press starts a new one
   (and (element-enabled? el) (not (text-view-state-preedit s)) (one-range? s) (< (view-selection-from s) (view-selection-to s))
        (not (on-bar? el x)) (not (gutter-column el x))
        (for/or ([r (in-list (range-bounds el (view-selection-from s) (view-selection-to s)))])
-         (and (<= (rect-x r) x (rect-right r)) (<= (rect-y r) y) (< y (rect-bottom r))))))
+         (and (<= (rect-x r) at-x (rect-right r)) (<= (rect-y r) at-y) (< at-y (rect-bottom r))))))
 (define (drag-of el x y)
   (and (text-state-pressed-on (state el))
        (let* ([s (view el)] [from (view-selection-from s)] [to (view-selection-to s)]
@@ -41,7 +42,7 @@
   (cond
     [(not action) (values #f #f #f #f)]
     [else
-     (define-values (p side) (position-at el (drop-event-x e) (drop-event-y e)))
+     (define-values (p side) (position-at el (unzoomed el (drop-event-x e)) (unzoomed el (drop-event-y e))))
      (define g (text-state-dragged (state el)))
      (define own (and g (eq? (dragged-data g) (drop-event-data e)) (cons (dragged-from g) (dragged-to g))))
      (define moved (and own (eq? action 'move) own))

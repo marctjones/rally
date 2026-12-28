@@ -16,13 +16,13 @@
    (table-nodes el)
    (if (paper el)
        (for/list ([e (in-list (edges-in-view el))])
-         (vnode (list (edge-side e) (edge-page e)) 'label (edge-text e) #:bounds (edge-bounds e)))
+         (vnode (list (edge-side e) (edge-page e)) 'label (edge-text e) #:bounds (zoomed-rect el (edge-bounds e))))
        '())
    ;; an item's bullet or number, and what else stands before a line
    (for*/list ([l (in-list (placement-text-lines (placed el)))] [r (in-value (placed-line-line l))] #:when (flow-row-first? r)
                [prefix (in-value (flow-row-prefix r))] #:when (and prefix (non-empty-string? (string-trim prefix))))
      (vnode (list 'line-prefix (flow-row-start r)) 'label (string-trim prefix)
-            #:bounds (rect-translate (flow-row-prefix-bounds (placement-flow (placed el)) r) (placed-line-x l) (placed-line-y l))
+            #:bounds (zoomed-rect el (rect-translate (flow-row-prefix-bounds (placement-flow (placed el)) r) (placed-line-x l) (placed-line-y l)))
             #:text-range (cons (flow-row-start r) (flow-row-start r))))
    (for*/list ([s (in-list (placement-shown (placed el)))]
                [c (in-value (flow-shown-content s))]
@@ -31,7 +31,7 @@
      (define role (if (string? c) 'label 'image))
      (define n (hash-ref seen (cons role name) 0))
      (hash-set! seen (cons role name) (add1 n))
-     (vnode (list role name n) role name #:bounds (flow-shown-bounds s)
+     (vnode (list role name n) role name #:bounds (zoomed-rect el (flow-shown-bounds s))
             #:text-range (cons (flow-shown-from s) (flow-shown-to s))))))
 ;; Each table in view, with the rows and cells of it that are: they say where one is, and the text in them is the view's
 ;; own, whose places they give. A row and a column are counted in the whole table.
@@ -48,7 +48,7 @@
         (define cells (flow-row-cells r))
         (define index (flow-row-index r))
         (vnode (list 'table-row (flow-row-start r)) 'row #f #:row-index index
-               #:bounds (row-bounds at)
+               #:bounds (zoomed-rect el (row-bounds at))
                #:children
                (for/list ([c (in-list cells)]
                           ;; one that goes on from a row above is told of there, or in the first row in view
@@ -56,14 +56,14 @@
                  (define cell (flow-cell-cell c))
                  (define from (text-table-cell-from cell)) (define to (min (rope-length t) (text-table-cell-to cell)))
                  (define (text) (if (<= from to) (rope-ref-string t from to) ""))
-                 (vnode (list 'table-cell from (text-table-cell-column cell)) 'cell (text) #:bounds (rect-translate (flow-cell-bounds c) x y)
+                 (vnode (list 'table-cell from (text-table-cell-column cell)) 'cell (text) #:bounds (zoomed-rect el (rect-translate (flow-cell-bounds c) x y))
                         #:row-index index #:column-index (text-table-cell-column cell) #:text-range (cons from (max from to))
                         #:row-span (text-table-cell-row-span cell) #:column-span (text-table-cell-column-span cell)
                         #:states (if (hash-ref selected from #f) '(selected) '()) #:text text
                         #:actions (hasheq 'select (lambda (_arg) (text-view-select! el from to))))))))
     (vnode (list 'table (text-table-from table)) 'grid (word 'table) #:children row-nodes
            #:value (format "~a × ~a" (text-table-row-count table) (text-table-column-count table))
-           #:bounds (for/fold ([b (row-bounds (car of-table))]) ([at (in-list (cdr of-table))]) (rect-union b (row-bounds at))))))
+           #:bounds (zoomed-rect el (for/fold ([b (row-bounds (car of-table))]) ([at (in-list (cdr of-table))]) (rect-union b (row-bounds at)))))))
 (define (row-bounds at) (define r (placed-row-row at)) (rect (placed-row-x at) (placed-row-y at) (flow-row-right r) (flow-row-height r)))
 ;; A text has one selection for a screen reader, the main one. That there are more is said, whenever their number changes.
 (define (selections-node el)
@@ -105,9 +105,9 @@
                      (define r (placed-line-line l)) (define a (flow-row-start r))
                      (define left (flow-row-left r))
                      (text-run a (rope-ref-string (text-flow-text f) a (run-end f l next))
-                               (rect (+ (placed-line-x l) left) (placed-line-top l) (max 0 (- (flow-row-width r) left)) (flow-row-line-height r))))
+                               (zoomed-rect el (rect (+ (placed-line-x l) left) (placed-line-top l) (max 0 (- (flow-row-width r) left)) (flow-row-line-height r)))))
                    (min n (text-view-state-anchor (view el))) (min n (text-view-state-caret (view el))) n))
-   #:text-bounds (lambda (from to) (range-bounds el from to))
+   #:text-bounds (lambda (from to) (map (lambda (r) (zoomed-rect el r)) (range-bounds el from to)))
    #:actions
    (hasheq 'set-value (lambda (s) (text-view-select! el 0 (editor-state-length (text-view-document el))) (insert! (if (string? s) s "")))
            'replace-selection (lambda (s) (when (string? s) (insert! s)))

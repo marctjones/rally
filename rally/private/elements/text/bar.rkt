@@ -3,7 +3,7 @@
 (require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../drawing/look.rkt" "../../drawing/gfx.rkt" "../../runtime/element-services.rkt"
          "../../mechanisms/text-flow.rkt" "../../mechanisms/flow-heights.rkt" "../../mechanisms/placed-text.rkt" "../../mechanisms/page-layout.rkt" "../../mechanisms/text-view-state.rkt"
          "../../paint-kit/base.rkt" "../../paint-kit/scroll-bar.rkt" "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt")
-(provide more-text? scroll-to-fraction on-bar? bar-place paint-bar measure-later!)
+(provide bar-track more-text? scroll-to-fraction on-bar? bar-place paint-bar measure-later!)
 
 ;; What was not laid out yet is measured a little at a time once nothing has changed for a while, so that the scroll bar comes to say
 ;; what is so. Not in a text so long that this takes a computer many seconds: its bar goes on by what was measured, and a guess for the rest.
@@ -49,7 +49,9 @@
                #t))))
 (define (more-text? el [p (placed el)]) (let-values ([(above? below?) (above-and-below el p)]) (or above? below?)))
 ;; Whether there is a bar: not when all of the text is in view.
-(define (bar-shown? el p) (and (> (full-height el) 30) (more-text? el p)))
+(define (bar-shown? el p) (and (> (bar-track el) 30) (more-text? el p)))
+;; The bar is as large at every zoom of the sheets: its places are the element's own.
+(define (bar-track el) (* (sheet-zoom el) (full-height el)))
 ;; The thumb's top and height, or #f when there is no bar. In half pixels, so that not every row that is measured moves it.
 (define (bar-place el [p (placed el)])
   (cond
@@ -67,7 +69,7 @@
              [(not above?) 0]
              [(paper el) (/ (desk-top el) (max 1 (- total visible)))]
              [else (/ (+ (heights-row-top hs (flow-top-row f (text-view-state-top s))) (text-view-state-offset s)) (max 1 (- total visible)))]))
-     (define thumb (scroll-thumb (full-height el) visible total fraction))
+     (define thumb (scroll-thumb (bar-track el) visible total fraction))
      (define (halves x) (/ (round (* 2 x)) 2))
      (cons (halves (car thumb)) (halves (cdr thumb)))]
     [else #f]))
@@ -91,7 +93,7 @@
      (view-scroll-to-row (text-view-state-of el) f r off h)]))
 ;; Whether a press at x is on the bar.
 (define (on-bar? el x)
-  (and (if (bar-left? el) (< x scroll-bar-reach) (>= x (- (view-width el) scroll-bar-reach))) (bar-place el) #t))
+  (and (if (bar-left? el) (< x scroll-bar-reach) (>= x (- (* (sheet-zoom el) (view-width el)) scroll-bar-reach))) (bar-place el) #t))
 (define (paint-bar el g p w)
   (define place (bar-place el p))
   (when place
@@ -104,7 +106,7 @@
   (when (pair? marks)
     (define t (editor-state-text (text-view-document el)))
     (define n (max 1 (rope-line-count t)))
-    (define h (full-height el))
+    (define h (bar-track el))
     (define ink (look-ref (element-look el 'selection) 'background (look-ref (element-look el) 'foreground)))
     (define x (if (bar-left? el) 1 (- w bar-width -1)))
     (when ink

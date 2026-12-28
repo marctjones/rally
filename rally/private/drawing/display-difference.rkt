@@ -7,7 +7,7 @@
 ;;
 ;; Outside the rectangles both lists draw the same, because an operation is passed over only when the other list has
 ;; the same one at the same place in its order. Operations are paired from the start, and from the end when one list is
-;; longer. Two clips, or two translations, that are alike are compared by what is in them. An operation that does not
+;; longer. Two clips, two translations or two scales that are alike are compared by what is in them. An operation that does not
 ;; say where it draws (a text layout, a path) counts as all of the clip it is in, so a painter that gives each part its
 ;; own clip gets damage no larger than the parts that changed.
 (require "../base/contract.rkt" racket/list racket/match "../base/geom.rkt" (only-in "paint.rkt" shadow-reach))
@@ -31,6 +31,13 @@
        (define inner (rect-intersect clip (rect (+ x dx) (+ y dy) w h)))
        (if (rect-empty? inner) '() (compare in-p in-q dx dy inner))]
       [((vector 'translate x y in-p) (vector 'translate x y in-q)) (compare in-p in-q (+ dx x) (+ dy y) clip)]
+      ;; a scale alone: compared in its own places, and put where it draws them
+      [((vector 'transform x y 0 (? positive? sx) (? positive? sy) in-p) (vector 'transform x y 0 sx sy in-q))
+       (define-values (ox oy) (values (+ dx (* x (- 1 sx))) (+ dy (* y (- 1 sy)))))
+       (define room (rect (/ (- (rect-x clip) ox) sx) (/ (- (rect-y clip) oy) sy) (/ (rect-w clip) sx) (/ (rect-h clip) sy)))
+       (for*/list ([r (in-list (compare in-p in-q 0 0 room))]
+                   [on (in-list (inside (rect (* sx (rect-x r)) (* sy (rect-y r)) (* sx (rect-w r)) (* sy (rect-h r))) 0 ox oy clip))])
+         on)]
       [(_ _) (if (same? p q) '() (places (list p q) dx dy clip))]))
   ;; where the operations draw
   (define (places ops dx dy clip)
@@ -75,6 +82,7 @@
     [((vector 'clip x y w h a) (vector 'clip x y w h b)) (same-list? a b)]
     [((vector 'opacity o x y w h a) (vector 'opacity o x y w h b)) (same-list? a b)]
     [((vector 'translate x y a) (vector 'translate x y b)) (same-list? a b)]
+    [((vector 'transform x y r sx sy a) (vector 'transform x y r sx sy b)) (same-list? a b)]
     [(_ _) (equal? p q)]))
 ;; Whether two lists draw the same, as far as can be told without drawing.
 (define (same-drawing? a b) (or (eq? a b) (same-list? a b)))

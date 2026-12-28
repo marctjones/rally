@@ -3,7 +3,7 @@
 (require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../drawing/gfx.rkt" "../../drawing/look.rkt" "../../drawing/color.rkt"
          "../../drawing/text-style.rkt" "../../tree/element.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
          "../../mechanisms/text-view-state.rkt" "../../paint-kit/base.rkt" "../../paint-kit/text-flow.rkt" "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt" "bar.rkt" "column.rkt")
-(require (only-in "../../mechanisms/page-layout.rkt" page-setup-width page-setup-height page-setup-sheet?))
+(require (only-in "../../mechanisms/page-layout.rkt" sheet-width sheet-height page-setup-sheet?))
 (provide paint paint-placement! paint-overlay)
 
 (define (paint el g w h)
@@ -20,7 +20,10 @@
       (when (and (look-ref look 'background) (not (boxed? el)) (not (paper el))) (fill-rect! g (look-ref look 'background) 0 0 w h))
       (define-values (tx tw) (text-column el))
       (define s (or drawn (view el)))
-      (cond [(paper el) (paint-sheets el g p s tx tw w h)]
+      (cond [(paper el)
+             (define z (sheet-zoom el))
+             (define (sheets) (paint-sheets el g p s tx tw (/ w z) (/ h z)))
+             (if (= z 1) (sheets) (call-with-transform g 0 0 #:scale z sheets))]
             [else (paint-placement! el g p s tx tw 0 w)])
       (paint-bar el g p w)
       (paint-overview el g w h))))
@@ -31,8 +34,8 @@
   (define left (sheet-left el))
   (unless (page-setup-sheet? on)
     (draw-part! g el 'desk 0 0 w h)
-    (for ([sheet (in-list (sheets-in-view el))]) (draw-part! g el 'page left (cdr sheet) (page-setup-width on) (page-setup-height on))))
-  (call-with-clip g (max 0 left) 0 (max 0 (- (min w (+ left (page-setup-width on))) (max 0 left))) h
+    (for ([sheet (in-list (sheets-in-view el))]) (draw-part! g el 'page left (cdr sheet) (sheet-width on) (sheet-height on))))
+  (call-with-clip g (max 0 left) 0 (max 0 (- (min w (+ left (sheet-width on))) (max 0 left))) h
     (lambda ()
       (paint-placement! el g p s tx tw tx tw)
       (for ([e (in-list (edges-in-view el))]) (paint-placement! el g (edge-placement e) #f tx tw tx tw)))))
@@ -100,8 +103,8 @@
           (define q (car q+place)) (define caret (text-view-state-caret q))
           (define cx (floor (+ x (flow-caret-x f r caret (text-view-state-affinity q)))))
           ;; the main one is where the input method's window goes
-          (when (= caret (text-view-state-caret s)) (hash-set! (element-data el) 'caret-rect (rect cx y 1 rh)))
-          (when (and focused? (not whole-cells) (= caret (text-view-state-anchor q))) (fill-rect! g (look-ref look 'foreground) cx (+ y 1) 1 (- rh 2)))))))
+          (when (= caret (text-view-state-caret s)) (hash-set! (element-data el) 'caret-rect (zoomed-rect el (rect cx y 1 rh))))
+          (when (and focused? (not whole-cells) (= caret (text-view-state-anchor q))) (fill-rect! g (look-ref look 'foreground) cx (+ y 1) (max 1 (unzoomed el 1)) (- rh 2)))))))
   (define (paint-table-row at)
     (in-column at
       (lambda ()
@@ -148,7 +151,8 @@
   (when over
     (define-values (tx tw) (text-column el))
     (define edge (if (boxed? el) 1 0))
-    (call-with-clip g (- tx 2) edge (+ tw 4) (max 0 (- h edge edge))
+    (define z (sheet-zoom el))
+    (call-with-clip g (* z (- tx 2)) edge (* z (+ tw 4)) (max 0 (- h edge edge))
       (lambda ()
         (over g (case-lambda [(pos) (text-view-position-rect el pos)]
                              [(from to) (text-view-range-rects el from to)]))))))

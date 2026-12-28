@@ -25,14 +25,14 @@
         [(and (eq? (pointer-event-button e) 'left) (on-bar? el (event-x e)))
          (scroll-bar-press! el (bar-of el) (event-y e))]
         [(and (eq? (pointer-event-button e) 'left) (on-overview? el (event-x e)))
-         (set-view! el #:reveal? #f (scroll-to-fraction el (/ (event-y e) (max 1 (full-height el)))))]
+         (set-view! el #:reveal? #f (scroll-to-fraction el (/ (event-y e) (max 1 (bar-track el)))))]
         [else (text-down! el e)]))
 (define (on-overview? el x)
   (and (overview-shown? el)
        (<= (overview-left el) x)
        (< x (+ (overview-left el) overview-width))))
 (define (text-down! el e)
-  (define x (event-x e)) (define y (event-y e))
+  (define x (unzoomed el (event-x e))) (define y (unzoomed el (event-y e)))
   (define-values (p side) (position-at el x y))
   (define column (gutter-column el x))
   (define s (view el))
@@ -104,7 +104,7 @@
                              (for/hasheqv ([c (in-list cells)]) (values (sel-range-head (car c)) (cons (cdr c) #f))))))
 ;; The selection follows the pointer. Held past the edge, the text goes on scrolling, faster the further out it is.
 (define (drag-at! el x y)
-  (define h (rect-h (element-bounds el)))
+  (define h (full-height el))
   (drag-on! el x (max 0 (min y (sub1 h))))
   (set-text-state-held! (state el) (cons x y))
   (define past (cond [(< y 0) y] [(>= y h) (- y h -1)] [else 0]))
@@ -116,7 +116,7 @@
   (set-text-state-holding?! (state el) #f)
   (when (and (text-state-drag (state el)) (text-state-held (state el)) (element-enabled? el))
     (define-values (x y) (let ([at (text-state-held (state el))]) (values (car at) (cdr at))))
-    (define h (rect-h (element-bounds el)))
+    (define h (full-height el))
     (define past (cond [(< y 0) y] [(>= y h) (- y h -1)] [else 0]))
     (unless (= past 0)
       (define step (min (view-height el) (+ 6 (/ (abs past) 2))))
@@ -143,11 +143,11 @@
      (cond [(not (and on? (has-state? el 'pressed))) #f]
            [(scroll-bar-move! el (bar-of el) (event-y e)) #t]
            [(text-state-pressed-on (state el)) #t]
-           [(text-state-drag (state el)) (drag-at! el (event-x e) (event-y e)) #t]
+           [(text-state-drag (state el)) (drag-at! el (unzoomed el (event-x e)) (unzoomed el (event-y e))) #t]
            [else #f])]
     [(pointer-up) (when (scroll-bar-dragged el) (invalidate! el '(paint))) 
      (when (text-state-pressed-on (state el))
-       (define-values (p side) (position-at el (event-x e) (event-y e)))
+       (define-values (p side) (position-at el (unzoomed el (event-x e)) (unzoomed el (event-y e))))
        (set-view! el (view-move (view el) p side)))
      (let-go! el) #f]
     [(pinch) (zoom el e)]
