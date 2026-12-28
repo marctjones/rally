@@ -14,7 +14,7 @@
          (only-in "rangeset.rkt" ent ent? ent-from ent-to ent-value rangeset? empty-rangeset list->rangeset sorted-list->rangeset rangeset->list
                   rangeset-map rangeset-overlapping rangeset-remove-starting rangeset-insert rangeset-at))
 (provide (except-out (all-from-out "changes.rkt") prop:mapped changes-compose-undo changes-alike? changes/any changes-invert/slice
-                     changes-plain changes-ranges changes-same-shape? text-string-max)   ; for undo's own use
+                     changes-plain changes-ranges changes-replaced-from? changes-replaced-to? changes-same-shape? text-string-max)   ; for undo's own use
          (except-out (all-from-out "change.rkt") prop:completed change-completed prop:named-as change-named-as)
          (except-out (all-from-out "rope.rkt") rope-for-each-chunk     ; it hands out a text's own bytes
                      rope-slice rope-put)

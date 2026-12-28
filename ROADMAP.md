@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes next is faults: 0.33 to 0.37, the serious ones first. The new features after them are proposals, and Marc Jones chooses among them.
+What comes next is faults: 0.34 to 0.37, the serious ones first. The new features after them are proposals, and Marc Jones chooses among them.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -19,23 +19,10 @@ The numbers only go on with the count. Releases that are ready at the same time 
 
 | Release | What it brings | Breaks programs |
 |---|---|---|
-| [0.33](https://github.com/marctjones/rally/milestone/55) | Lost settings, and results that are wrong | Nothing |
 | [0.34](https://github.com/marctjones/rally/milestone/56) | What a packaged program ships with, and what the documents say | A packaged program with a door says so |
 | [0.35](https://github.com/marctjones/rally/milestone/57) | Text and drawing in the native library, one new set | Nothing; some signs look different |
 | [0.36](https://github.com/marctjones/rally/milestone/58) | Faults of one system: Windows, macOS or Linux | Nothing |
 | [0.37](https://github.com/marctjones/rally/milestone/59) | Smaller faults in controls | Nothing |
-
-## 0.33: lost settings and wrong results
-
-Faults that lose something a person made, or show or print something wrong. None needs new native libraries.
-
-- A settings file that cannot be read is replaced at the next change, and every other setting in it is lost (#489, small).
-- `paginate-text` prints the view's scroll bar on each page (#610, small).
-- A selection whose text is replaced becomes a caret (#516, small).
-- A grid takes Alt with an arrow key, so a program never gets it (#502, small).
-- A console that is made smaller stops following its output (#565, small).
-- A reply of a door has no limit of size (#562, small).
-- A wrong argument is reported under another function's name (#404, small).
 
 ## 0.34: what a program ships with
 
@@ -250,6 +237,18 @@ What [Rackmac](https://github.com/marctjones/rackmac) found and asked for, in on
   sheets for a text made for 96 pixels to the inch (#524); and of #521 a table's heading rows again on each page, headers in parts, and a zoom.
 - Long tables inside another text are drawn only where they are in sight (#615).
 - Not in it: sections with paper of their own (#621), and headers edited in place (#622).
+
+## 0.33: lost settings and wrong results (released)
+
+Faults that lose something a person made, or show or print something wrong. The native libraries stayed the same.
+
+- A settings file that cannot be read is replaced at the next change, and every other setting in it is lost (#489).
+- `paginate-text` prints the view's scroll bar on each page (#610).
+- A selection whose text is replaced becomes a caret (#516).
+- A grid takes Alt with an arrow key, so a program never gets it (#502).
+- A console that is made smaller stops following its output (#565).
+- A reply of a door has no limit of size (#562).
+- A wrong argument is reported under another function's name (#404).
 
 ## In no release
 
