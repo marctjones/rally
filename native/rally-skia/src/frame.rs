@@ -284,6 +284,9 @@ fn play(c: &Canvas, s: &mut State, r: &mut Reader, on: On, mut clip: Option<IRec
                 if op == 10 { let o = r.take(2)?; c.translate(point(o[0], o[1])); }
                 else {
                     let b = rect(r.take(4)?);
+                    // A box of pixels cannot say a turned rectangle, so that one is the canvas's own clip too, as a path's is (19)
+                    let turned = clip.is_some() && !c.local_to_device_as_3x3().rect_stays_rect();
+                    if turned { c.clip_rect(b, ClipOp::Intersect, true); }
                     match clip { Some(all) => clip = Some(narrowed(c, all, Some(b))), None => { c.clip_rect(b, ClipOp::Intersect, false); } }
                 }
             }
