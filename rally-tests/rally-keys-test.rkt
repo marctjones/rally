@@ -154,7 +154,7 @@
 
 ;; Each host's own table is read from its source, since a host's module loads on its own system only.
 (test-case "every key that a host names is one of named-keys"
-  (for ([file (in-list '("../rally/private/host/cocoa/ffi.rkt" "../rally/private/host/gtk/backend.rkt" "../rally/private/host/win32/backend.rkt"))])
+  (for ([file (in-list '("../rally/private/host/cocoa/ffi.rkt" "../rally/private/host/gtk/text-input.rkt" "../rally/private/host/win32/backend.rkt"))])
     (define table
       (call-with-input-file (build-path here file)
         (lambda (in)

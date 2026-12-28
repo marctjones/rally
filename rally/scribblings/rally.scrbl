@@ -10,7 +10,8 @@
                      (only-in rally/private/drawing/fonts ensure-inter! inter-files)
                      (only-in rally/private/drawing/look label-layout label-layouts-made text-width box-pad-x text-pad-y)
                      (only-in rally/private/mechanisms/line-editing make-field-state field-text field-caret field-anchor field-range field-selected-text field-insert field-drop field-delete field-move field-place field-select-all field-undo field-redo field-edits field-command field-key field-composed)
-                     (only-in rally/private/mechanisms/text-flow make-text-flow text-flow? text-flow-text make-flow-cache flow-cache? flow-row-at flow-top-row flow-row-after flow-row-before flow-row? flow-row-start flow-row-end flow-row-left flow-row-width flow-row-height flow-row-space-before flow-row-space-after flow-row-line-height flow-row-baseline flow-row-first? flow-row-last? flow-row-rtl? flow-row-look row-look row-look? row-look-style row-look-gutter flow-row-shown flow-shown flow-shown? flow-shown-content flow-shown-from flow-shown-to flow-shown-bounds flow-caret-x flow-hit flow-spans flow-move flow-step flow-hidden-range flow-style-font flow-style-ink flow-color draw-flow-row! draw-flow-text!)
+                     (only-in rally/private/mechanisms/text-flow make-text-flow text-flow? text-flow-text make-flow-cache flow-cache? flow-row-at flow-top-row flow-row-after flow-row-before flow-row? flow-row-start flow-row-end flow-row-left flow-row-width flow-row-height flow-row-space-before flow-row-space-after flow-row-line-height flow-row-baseline flow-row-first? flow-row-last? flow-row-rtl? flow-row-look row-look row-look? row-look-style row-look-gutter flow-row-shown flow-shown flow-shown? flow-shown-content flow-shown-from flow-shown-to flow-shown-bounds flow-caret-x flow-hit flow-spans flow-move flow-step flow-hidden-range flow-style-font flow-style-ink flow-color)
+                     (only-in rally/private/paint-kit/text-flow draw-flow-cells! draw-flow-box! draw-flow-row! draw-flow-text!)
                      (only-in rally/private/runtime/view keyed-children!)
                      (only-in rally/private/elements/menu-strip menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-strip menu-bar-frame-content menu-bar-frame? menu-strip? menu-strip-open-index menu-strip-active-index menu-strip-open-menu menu-strip-title-rect menu-bar-frame-type menu-strip-type)
                      (only-in rally/private/drawing/drawing-backend frame frame?)
@@ -6187,10 +6188,6 @@ line breaks that end a table's rows and the table are no such place.}
 @deftogether[(@defproc[(flow-row-cells [row flow-row?]) (listof flow-cell?)]
               @defstruct*[flow-cell ([cell text-table-cell?] [bounds rect?])])]{The cells in a row, each with its part of the row, from the row's
 top left corner. A cell merged over several rows is in each of them.}
-@defproc[(draw-flow-cells! [g gfx?] [flow text-flow?] [row flow-row?] [x real?] [y real?] [#:line line (or/c #f color/c)]
-                           [#:over over (-> text-table-cell? rect? any) void]) void?]{Draws the grounds of a table's row, with its top left corner at
-@racket[x], @racket[y], then what @racket[over] draws in each cell, such as a selection, and then the lines round the cells. The letters are drawn
-a line at a time, with @racket[draw-flow-row!].}
 @deftogether[(@defproc[(flow-block-at [flow text-flow?] [pos exact-nonnegative-integer?]) flow-block?]
               @defproc[(flow-block-after [flow text-flow?] [block flow-block?]) (or/c #f flow-block?)]
               @defstruct*[flow-block ([start exact-nonnegative-integer?] [end exact-positive-integer?] [rows exact-positive-integer?] [height (>=/c 0)]
@@ -6246,14 +6243,24 @@ colour's role are in this flow's theme.}
               @defproc[(flow-row-prefix-bounds [flow text-flow?] [row flow-line?]) rect?])]{The text that stands before a row and is not in the
 document, such as an item's number, and where it is, from the row's left end and top.}
 @deftogether[(@defproc[(flow-row-boxed? [row flow-line?]) boolean?]
-              @defproc[(draw-flow-box! [g gfx?] [flow text-flow?] [row flow-line?] [x real?] [y real?]) void?]
               @defproc[(flow-row-room-above [row flow-line?]) (>=/c 0)]
-              @defproc[(flow-row-box-below [row flow-line?]) (>=/c 0)])]{Whether the row's paragraph has borders or a background, and drawing what of
-them is behind the row, with its top left corner at @racket[x], @racket[y]. That goes under everything that is drawn of any row. The other two say how much of the space before the
-row is above the box, and how far the box goes on below the row's letters.}
+              @defproc[(flow-row-box-below [row flow-line?]) (>=/c 0)])]{Whether the row's paragraph has borders or a background
+(@racket[draw-flow-box!] draws them), how much of the space before the row is above the box, and how far the box goes on below the row's letters.}
+
+@subsection{Drawing a text in rows}
+@defmodule[rally/private/paint-kit/text-flow]
+
+What draws the rows of a text flow.
+
 @defproc[(draw-flow-row! [g gfx?] [flow text-flow?] [row flow-row?] [x real?] [y real?] [#:under under (-> any) void]) void?]{
 Draws a row with its top left corner at @racket[x], @racket[y]. @racket[under] is called after the backgrounds and before
 the letters, to draw a selection.}
+@defproc[(draw-flow-box! [g gfx?] [flow text-flow?] [row flow-line?] [x real?] [y real?]) void?]{Draws what of the row's paragraph's borders and
+background is behind the row, with its top left corner at @racket[x], @racket[y]. That goes under everything that is drawn of any row.}
+@defproc[(draw-flow-cells! [g gfx?] [flow text-flow?] [row flow-row?] [x real?] [y real?] [#:line line (or/c #f color/c)]
+                           [#:over over (-> text-table-cell? rect? any) void]) void?]{Draws the grounds of a table's row, with its top left corner at
+@racket[x], @racket[y], then what @racket[over] draws in each cell, such as a selection, and then the lines round the cells. The letters are drawn
+a line at a time, with @racket[draw-flow-row!].}
 @defproc[(draw-flow-text! [g gfx?] [flow text-flow?] [text string?] [style (or/c #f symbol? text-style?)] [x real?]
                           [baseline real?] [#:right? right? boolean?]) void?]{Draws a short text of the view's own, such
 as a line number, on a baseline. With @racket[right?], @racket[x] is where it ends.}

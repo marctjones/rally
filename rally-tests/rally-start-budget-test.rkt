@@ -6,6 +6,8 @@
 ;; for programs only, #612). The time was 366 ms on 2026-12-22, on a machine at load 7.
 ;; The modules are files, whatever is loaded of each. 450 on 2026-12-25: the root, the driver, the list and the grid are 63 modules where they were four files (rally #456, #458,
 ;; #459), and nothing that was not loaded before is. 469 since the text view is 14 and a long text has an index of heights (#467, #468).
+;; 487 since the element tree, the text flow and the default theme are folders of parts (#599, #600, #601, #606, #543): the 24 files more are
+;; those parts and nothing else. They allocate 3 MB more until the first frame, and the window at rest has what it had.
 ;; If one fails, look for what Rally has begun to load before the number is raised, and say in the commit why it is.
 (require rackunit "../rally-tools/start-bench.rkt")
 ;; So that `raco make` of this file alone, as for a quick run, compiles the host that is loaded late: compiled in memory it brings the compiler's part along.
@@ -17,5 +19,5 @@
   (define v (hash-ref used what))
   (printf "~a: ~a of ~a\n" what v most)   ; always, so that the log of each release's round has them
   (unless (<= v most) (fail-check (format "~a: ~a, and the budget is ~a" what v most))))
-(test-case "until the first frame" (check-budget 'allocated 385) (check-budget 'modules 485))   ; 341 MB, 463
+(test-case "until the first frame" (check-budget 'allocated 385) (check-budget 'modules 510))   ; 343 MB, 487
 (test-case "a window at rest" (check-budget 'memory 155))                                       ; 141 MB
