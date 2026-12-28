@@ -16,7 +16,7 @@
    (table-nodes el)
    (if (paper el)
        (for/list ([e (in-list (edges-in-view el))])
-         (vnode (list (edge-side e) (edge-page e)) 'label (edge-text e) #:bounds (zoomed-rect el (edge-bounds e))))
+         (vnode (list (edge-side e) (edge-part e) (edge-page e)) 'label (edge-text e) #:bounds (zoomed-rect el (edge-bounds e))))
        '())
    ;; an item's bullet or number, and what else stands before a line
    (for*/list ([l (in-list (placement-text-lines (placed el)))] [r (in-value (placed-line-line l))] #:when (flow-row-first? r)

@@ -17,6 +17,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - A table in a text can say which lines it has, how wide and in which color, and the margins in its cells: `'table-lines` and `'cell-margins` on the table's break, the four sides on a cell's, and `#:lines`, `#:margins` and
   `#:heading-rows` of `table-text`. They are drawn in the view and on pages, and go with a copy as HTML and RTF, from and to Word too. Before, every table had thin lines around each cell (#532).
 - On pages, the rows that head a table (`'heading-row`) stand again at the top of each page that it goes on to, a row starts a page when its first paragraph has `'page-break-before`, and a line closes a table where a page ends in it (#521).
+- A header or a footer may be a `page-line`, with a part at the left, in the middle and at the right, and an editor state, which is shown with the fonts, colors and pictures that its extensions give it (#521).
 
 ## 0.31, beta (28 December 2026)
 

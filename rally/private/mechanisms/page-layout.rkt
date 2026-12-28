@@ -7,7 +7,8 @@
 ;;       #:margins    one number, or (list top right bottom left)
 ;;       #:scale      how many pixels of a view a point is: 4/3 for a text whose sizes are 96 to the inch, as in a word processor (rally #524)
 ;;       #:header, #:footer   (n count -> what stands in the upper or the lower margin of page n, from 1, of count): a string, which is centred,
-;;                    a rich text, or #f. While the pages are still being worked out count is an estimate
+;;                    a rich text, an editor state with the decorations of its own, such as pictures, a page-line, or #f. While the pages are still being worked out count is an estimate
+;;   (page-line #:left #f #:middle #f #:right #f)     what stands at the left, in the middle and at the right of a margin, each as above (rally #521)
 ;;   (sheet-width s)  (sheet-height s)  (sheet-margins s)     its paper and margins in the pixels that a text is laid out in
 ;;   (page-setup-as-sheet s)    the same for a surface of one sheet, as printing takes it: no room between the pages and no desk under them
 ;;
@@ -33,7 +34,9 @@
          (only-in "../base/platform-lib.rkt" default-paper-size paper-size-by-name paper-size-width paper-size-height))
 (define points/c (and/c rational? positive?))
 (define margin/c (and/c rational? (>=/c 0)))
-(define edge/c (or/c #f (-> exact-positive-integer? exact-positive-integer? (or/c #f string? rich-text?))))
+(struct page-line (left middle right) #:transparent)
+(define said/c (or/c #f string? rich-text? editor-state?))
+(define edge/c (or/c #f (-> exact-positive-integer? exact-positive-integer? (or/c said/c page-line?))))
 (define place/c exact-nonnegative-integer?)
 (provide
  (contract-out
@@ -41,6 +44,11 @@
   [rename setup page-setup (->* () (#:paper (or/c 'default 'a4 'a3 'a5 'letter 'legal (cons/c points/c points/c))
                                     #:margins (or/c margin/c (list/c margin/c margin/c margin/c margin/c)) #:scale points/c #:header edge/c #:footer edge/c)
                                 page-setup?)]
+  [page-line? (-> any/c boolean?)]
+  [rename new-page-line page-line (->* () (#:left said/c #:middle said/c #:right said/c) page-line?)]
+  [page-line-left (-> page-line? said/c)]
+  [page-line-middle (-> page-line? said/c)]
+  [page-line-right (-> page-line? said/c)]
   [page-setup-width (-> page-setup? points/c)]
   [page-setup-height (-> page-setup? points/c)]
   [page-setup-margins (-> page-setup? (list/c margin/c margin/c margin/c margin/c))]
@@ -69,6 +77,7 @@
 ;; ---- paper ----------------------------------------------------------------------------------------
 
 (struct page-setup (width height margins scale header footer sheet?) #:transparent)
+(define (new-page-line #:left [left #f] #:middle [middle #f] #:right [right #f]) (page-line left middle right))
 (define (setup #:paper [paper 'default] #:margins [margins 72] #:scale [scale 1] #:header [header #f] #:footer [footer #f])
   (define-values (w h)
     (cond [(pair? paper) (values (car paper) (cdr paper))]

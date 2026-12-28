@@ -14,7 +14,8 @@ as anywhere else. With @racket[#f] it is one column again; the caret and what Un
 @examples[#:eval ev #:label "A memo on small paper:"
 (define setup
   (page-setup #:paper '(260 . 170) #:margins 34
-              #:footer (lambda (page count) (format "Page ~a of ~a" page count))))
+              #:footer (lambda (page count)
+                         (page-line #:left "Library" #:right (format "Page ~a of ~a" page count)))))
 (define memo
   (text-view (text-document "Memo\nThe library is closed on Friday.\nIt opens again on Monday at nine.\nThe librarian"
                             #:extensions (list (rich-text-extension)))
@@ -26,8 +27,8 @@ as anywhere else. With @racket[#f] it is one column again; the caret and what Un
 @defproc[(page-setup [#:paper paper (or/c 'default 'a4 'a3 'a5 'letter 'legal (cons/c (and/c rational? positive?) (and/c rational? positive?))) 'default]
                      [#:margins margins (or/c (and/c rational? (>=/c 0)) (list/c (and/c rational? (>=/c 0)) (and/c rational? (>=/c 0)) (and/c rational? (>=/c 0)) (and/c rational? (>=/c 0)))) 72]
                      [#:scale scale (and/c rational? positive?) 1]
-                     [#:header header (or/c #f (-> exact-positive-integer? exact-positive-integer? (or/c #f string? rich-text?))) #f]
-                     [#:footer footer (or/c #f (-> exact-positive-integer? exact-positive-integer? (or/c #f string? rich-text?))) #f])
+                     [#:header header (or/c #f (-> exact-positive-integer? exact-positive-integer? (or/c #f string? rich-text? editor-state? page-line?))) #f]
+                     [#:footer footer (or/c #f (-> exact-positive-integer? exact-positive-integer? (or/c #f string? rich-text? editor-state? page-line?))) #f])
          page-setup?]{Paper, in points, 72 to the inch. @racket['default] is the size that the print system starts with; a pair is a
 width and a height. @racket[margins] is one number for all sides, or the top, right, bottom and left one.
 
@@ -36,8 +37,19 @@ made for 96 pixels to the inch, as those of a word processor and a web page are:
 lines on each page.
 
 @racket[header] and @racket[footer] are given the number of a page, from 1, and how many there are. A string that they answer is centered in the
-upper or the lower margin, and a rich text stands there as its own attributes say. They are not edited in the page. While the pages are being worked out the
+upper or the lower margin, and a rich text stands there as its own attributes say. An editor state is shown with what its own extensions decorate it with, as a
+@racket[decoration-provider] does with fonts, colors and pictures; elements in it are not shown. Give the same state again for a page that says the same, so that it
+is laid out once. A @racket[page-line] has a part at the left, in the middle and at the right. What is higher than the margin is cut. They are not edited in the page. While the pages are being worked out the
 count is an estimate, or what it was before the last edit.}
+@defproc[(page-line [#:left left (or/c #f string? rich-text? editor-state?) #f]
+                    [#:middle middle (or/c #f string? rich-text? editor-state?) #f]
+                    [#:right right (or/c #f string? rich-text? editor-state?) #f]) page-line?]{What stands side by side in a header or a footer, on the left, in the
+middle and on the right of the text's width, with the first lines on one line. Parts that would touch wrap: a short one keeps the width that it needs, and the others
+share what is left.}
+@deftogether[(@defproc[(page-line? [v any/c]) boolean?]
+              @defproc[(page-line-left [line page-line?]) (or/c #f string? rich-text? editor-state?)]
+              @defproc[(page-line-middle [line page-line?]) (or/c #f string? rich-text? editor-state?)]
+              @defproc[(page-line-right [line page-line?]) (or/c #f string? rich-text? editor-state?)])]{Whether @racket[v] is one, and its parts.}
 @defproc[(page-setup? [v any/c]) boolean?]{Whether @racket[v] is one.}
 @deftogether[(@defproc[(page-setup-width [setup page-setup?]) (and/c rational? positive?)]
               @defproc[(page-setup-height [setup page-setup?]) (and/c rational? positive?)]

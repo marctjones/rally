@@ -4,13 +4,14 @@
 (require rackunit racket/list racket/match racket/string "random-text.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/base/rich-text.rkt" "../rally/private/base/geom.rkt"
          "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/print-page.rkt" "../rally/private/drawing/shaped-text.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/elements/text-view.rkt" "../rally/private/host/headless.rkt" "../rally/private/mechanisms/page-layout.rkt"
          "../rally/private/mechanisms/accessibility.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/runtime/root.rkt" "../rally/private/theme/default.rkt" "../rally/private/tree/element-author.rkt"
-         "../rally/private/windows/pages.rkt" (only-in "../rally/private/drawing/picture.rkt" picture-pixels) (only-in "../rally/private/elements/text/geometry.rkt" placed) "../rally/private/mechanisms/placed-text.rkt" (only-in "../rally/private/mechanisms/text-flow.rkt" flow-row-start))
+         "../rally/private/windows/pages.rkt" (only-in "../rally/private/drawing/picture.rkt" picture-pixels) "../rally/private/tree/text-decoration.rkt" (only-in "../rally/private/elements/text/geometry.rkt" placed) "../rally/private/mechanisms/placed-text.rkt" (only-in "../rally/private/mechanisms/text-flow.rkt" flow-row-start))
 
 (define-values (width height) (values 360 300))
 (define gap 16)
 (define paper (page-setup #:paper '(300 . 400) #:margins 50))
 (define (rich text [properties empty-property-set]) (make-editor-state text #:properties properties #:extensions (list (history-extension) (rich-text-extension))))
 (define lines (string-join (for/list ([i 100]) (format "line ~a" i)) "\n"))
+(define many-words (string-join (for/list ([i 60]) (format "Paragraph ~a has enough words to go over more than one of the rows of a sheet as narrow as this." i)) "\n"))
 (define (show el #:width [w width] #:height [h height])
   (define hl (make-headless el #:width w #:height h #:theme light-theme))
   (root-focus! (headless-root hl) el) (headless-frame! hl) hl)
@@ -193,7 +194,6 @@
 ;; ---- the size of the sheets (#524, #521) --------------------------------------------------------------
 
 (define (first-letters el) (for/list ([l (placement-lines (placed el))]) (flow-row-start (placed-line-line l))))
-(define many-words (string-join (for/list ([i 60]) (format "Paragraph ~a has enough words to go over more than one of the rows of a sheet as narrow as this." i)) "\n"))
 
 (test-case "a zoom draws the sheets larger: every line and page ends where it does at 1, and all places go along (#521)"
   (define-values (z w h) (values 3/2 540 450))
@@ -312,7 +312,7 @@
   (define (across p)     ; how many lines as wide as the table there are, by where they are
     (define g (make-gfx 300 400 1)) ((print-page-draw p) g)
     (let loop ([ops (recorded g)])
-      (append-map (match-lambda [(vector 'fill-rect _ _ y w 1 _ ...) (if (and (> w 90) (>= y 0)) (list (round y)) '())] [(vector (or 'translate 'clip 'transform) _ ... (? list? inner)) (loop inner)] [_ '()]) ops)))
+      (append-map (match-lambda [(vector 'fill-rect _ _ y w 1 _ ...) (if (and (> w 90) (<= 0 y 400)) (list (round y)) '())] [(vector (or 'translate 'clip 'transform) _ ... (? list? inner)) (loop inner)] [_ '()]) ops)))
   (define middle (remove-duplicates (across (second pages))))
   (check-equal? (length middle) 2) (check-= (apply min middle) 50 1) (check-true (< 300 (apply max middle) 351)))
 (test-case "a change in a table's head is painted wherever the head is"
@@ -324,3 +324,25 @@
   (hash-set! (element-data again) 'view (text-view-state-of el))
   (define hl2 (show again #:height 700)) (rest! hl2)
   (check-true (equal? (pixels hl) (pixels hl2))))
+
+(test-case "a header has a left, a middle and a right part, each with its looks, on one line (#521)"
+  (define dot (inline-image (render-picture 30 20 (lambda (g) (fill-rect! g "red" 0 0 30 20))) #:description "Logo"))
+  (define logo (make-editor-state "x" #:extensions (list (decoration-provider 'logo (lambda (_state) (decoration-set (list (replace-range 0 1 dot))))))))
+  (define (setup right) (page-setup #:paper '(300 . 400) #:margins 50 #:header (lambda (n count) (page-line #:left logo #:middle "Title" #:right (right n)))))
+  (define (header right)
+    (define el (text-view (rich lines) #:pages (setup right))) (define hl (show el #:height 420)) (rest! hl)
+    (for/list ([n (flatten-nodes (accessibility-nodes el))] #:when (member (accessibility-node-name n) '("x" "Title" "Page 1"))) (cons (accessibility-node-name n) (accessibility-node-bounds n))))
+  (define parts (header (lambda (n) (rich-text (string->rope (format "Page ~a" n)) (property-set-put empty-property-set 0 4 'bold #t)))))
+  (check-equal? (map car parts) '("x" "Title" "Page 1"))
+  (define left (+ (floor (/ (- width 8 300) 2)) 50))
+  (define-values (logo-at title page) (apply values (map cdr parts)))
+  (check-= (rect-x logo-at) left 0.5) (check-= (rect-w logo-at) 30 0.5)
+  (check-= (+ (rect-x title) (/ (rect-w title) 2)) (+ left 100) 0.5)
+  (check-= (+ (rect-x page) (rect-w page)) (+ left 200) 0.5)
+  ;; what does not fit beside the others wraps in its share
+  (define long (cdr (third (header (lambda (n) (string-append "Page 1")))))) (check-= (+ (rect-x long) (rect-w long)) (+ left 200) 0.5)
+  (define pages (paginate-text (rich lines) (setup (lambda (n) many-words))))
+  (check-true (> (length (filter (lambda (t) (string-contains? many-words t)) (texts-of (first pages)))) 1))
+  (define small (page-setup #:paper '(300 . 400) #:margins 50 #:footer (lambda (n count) (page-line #:right (format "~a/~a" n count)))))
+  (check-equal? (last (texts-of (last (paginate-text (rich lines) small)))) (let ([n (length pages)]) (format "~a/~a" n n)))
+  (check-equal? (page-line-left (page-line #:left "a")) "a") (check-false (page-line-right (page-line #:left "a"))))
