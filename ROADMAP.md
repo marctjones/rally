@@ -248,12 +248,14 @@ The issues are on the milestone [Rally 0.37](https://github.com/marctjones/rally
 - What the inspector counts is one window's own (#490).
 - Tests for the parts that a theme may draw and that had none (#556).
 
-## 0.38: workers on Windows, and long documents to print (released)
+## 0.38: workers on Windows, long documents to print, and tall menus on Linux (released)
 
-Two faults that Rackmac met. The issues are on the milestone [Rally 0.38](https://github.com/marctjones/rally/milestone/60). The native libraries stayed the same.
+Three faults that Rackmac met, and one of a demo. The issues are on the milestone [Rally 0.38](https://github.com/marctjones/rally/milestone/60). The native libraries stayed the same.
 
 - On Windows, what a worker started ends with the worker (#626).
 - The pages of a long document are made while the window goes on (#630).
+- On Linux a menu higher than the room beside its title opens (#631).
+- Fixed columns leave a list's names room (#632).
 
 ## In no release
 

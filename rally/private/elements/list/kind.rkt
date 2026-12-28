@@ -63,14 +63,18 @@
         [(measured? el) (list-pad-of el)]
         [else (+ (header-h el) (list-pad-of el))]))
 (define (inset-of el) (look-ref (element-look el) 'padding-x))   ; a row's text from the list's sides
+;; A column without a width has what the others leave, but not less than this: fixed columns wider than the list run past its end,
+;; rather than leave no room for the names (rally #632).
+(define least-column 120)
 (define (column-spans el w)
   (define inset (inset-of el))
   (define cs (columns el))
   (define fixed (for/sum ([c (in-list cs)]) (or (cadr c) 0)))
   (define flex (max 1 (for/sum ([c (in-list cs)]) (if (cadr c) 0 1))))
-  (define avail (max 0 (- w (* 2 inset) fixed)))
+  (define inner (max 0 (- w (* 2 inset))))
+  (define open-width (max (/ (- inner fixed) flex) (min least-column (/ inner flex))))
   (for/fold ([x inset] [acc '()] #:result (reverse acc)) ([c (in-list cs)])
-    (define cw (or (cadr c) (/ avail flex)))
+    (define cw (or (cadr c) open-width))
     (values (+ x cw) (cons (cons x cw) acc))))
 
 ;; Measured rows: every row's start and extent along the axis, for a menu, a tab strip and a choice's list, which show

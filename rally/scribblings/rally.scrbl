@@ -1179,7 +1179,8 @@ application, which then handles the command or the key itself. Menus, tab strips
   (root-perform! (headless-root several-window) (action 'copy "Copy" #:edit 'copy #:run void))
   (request-clipboard '(text) (lambda (form copied) (displayln copied))))]
 
-Each of a list's @racket[#:columns] is a @racket[column/c]: a heading and a width, @racket[#f] for what the others leave, and
+Each of a list's @racket[#:columns] is a @racket[column/c]: a heading and a width, @racket[#f] for what the others leave (120 at least, or the list's
+whole width where that is less: columns that do not fit then run past the list's end), and
 where wanted @racket['start], @racket['center] or @racket['end] for its heading and what is under it. The first shows the
 source's label, after its icon, and the others the source's cells. Numbers are compared by their ends, so give a column of them
 @racket['end]: @racket['(("Name" #f) ("Size" 80 end))]. The start and the end follow the direction of the writing.

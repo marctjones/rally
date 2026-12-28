@@ -2,7 +2,7 @@
 ;; File Manager (rally-demo/apps/file-manager.rkt) in a window of the headless host, over a temporary folder: the tree, the list,
 ;; the orders, a folder that is slow and one that cannot be read. How it sorts and writes sizes is tested in the module.
 (void (putenv "RALLY_HOST" "headless"))
-(require "temp.rkt" rackunit racket/file racket/list "../rally-demo/apps/file-manager.rkt" "../rally/private/windows/window.rkt" "../rally/private/entry/test-kit.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/tree/drag.rkt" "../rally/private/tree/element-author.rkt"
+(require "temp.rkt" rackunit racket/file racket/list racket/match racket/string "../rally/private/runtime/display-list.rkt" "../rally-demo/apps/file-manager.rkt" "../rally/private/windows/window.rkt" "../rally/private/entry/test-kit.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/tree/drag.rkt" "../rally/private/tree/element-author.rkt"
          "../rally/platform/files.rkt")
 
 ;; top: letters (old (attic (box.txt)), new.txt), pictures (empty), big.bin, a.txt, .hidden
@@ -34,11 +34,23 @@
   (click! (find w #:role 'menu-item #:name menu))
   (click! (find (find w #:role 'menu) #:name item)))
 
+;; the texts that an element draws itself
+(define (drawn-texts el)
+  (let loop ([ops (element-display-list el)])
+    (append-map (match-lambda
+                  [(list 'text (list (list (list runs _ ...) ...) _ ...) _ ...) (list (string-append* runs))]
+                  [(list (or 'clip 'translate) _ ... inner) (loop inner)]
+                  [_ '()])
+                ops)))
+
 (test-case "the folder given: its folders in the tree, all of it in the list"
   (with-files (w top)
     (until w "the first folder" (lambda () (says? w "4 items")))
     (check-true (starts? (files w) "letters" "pictures" "a.txt" "big.bin"))
-    (check-equal? (cdr (folders w)) '("letters" "pictures"))))
+    (check-equal? (cdr (folders w)) '("letters" "pictures"))
+    (define drawn (drawn-texts (handle-element (find w #:role 'tree #:name "Folders"))))
+    (check-not-false (member "letters" drawn) (format "the names can be read: ~s" drawn))
+    (check-not-false (member "pictures" drawn))))
 
 (test-case "a double click goes into a folder, and the tree shows the way; Enclosing Folder comes back"
   (with-files (w top)

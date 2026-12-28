@@ -5,6 +5,7 @@ No public name went, and none changed. Things to look at:
 - On Windows the programs that a worker started end when the worker does, also when it ends by itself (#626). A program that is to go on after its worker is
   started by Racket's `subprocess` from the program itself. Whoever gave a worker a very high memory limit only to have such programs ended can stop doing so.
 - A program that prints long documents can make their pages with `paginate-text-soon`, so that its windows go on meanwhile (#630).
+- In a list or tree whose fixed `#:columns` are wider than it, the column without a width is 120 wide and the last ones run past the end (#632). It had nothing before.
 
 # From 0.36 to 0.37
 

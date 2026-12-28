@@ -175,8 +175,6 @@
           #:leaf? (lambda (e)          ; not known until it has been read
                     (define p (place-of (entry-path e)))
                     (and (not (memq (signal-peek (place-state p)) '(idle arriving))) (zero? (items-count (place-folders p)))))
-          #:cells (lambda (e) (list (size-text (entry-size e)) (date-text (entry-seconds e))))
-          #:columns '(("Name" #f) ("Size" 80 end) ("Changed" 140 end))
           #:name "Folders" #:expanded open #:selected here
           #:on-select (lambda (e) (go! (entry-path e)))
           #:on-expand (lambda (e open?)
