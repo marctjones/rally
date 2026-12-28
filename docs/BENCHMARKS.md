@@ -75,6 +75,19 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## Smaller faults in controls, 28 December 2026
+
+0.37 on the cloud machine that measured 0.36 below, headless: 353.3 MB allocated until the first frame, 136.3 MB held by Racket at rest and 490 module files. That is 0.1 MB more each, for the code that came.
+
+## Text in the native library, and faults of one system, 28 December 2026
+
+0.36 (be0f88e) on the cloud machine that measured 0.34 below, headless: 353.2 MB allocated until the first frame, 0.5 more than 0.34; 136.2 MB held by Racket at rest, 0.2 more; and 490 module files, one more. What came
+is the code itself: the new module has the endings of saved files, and the four hosts have more to do. A line that ends in 16,000 spaces is laid out in 6 ms, where 0.34 took 256.
+
+## What a program ships with, 28 December 2026
+
+0.34 (dda0aef6) on the cloud machine that measured 0.33 below, headless: 352.7 MB allocated until the first frame, 136.0 MB held by Racket at rest and 489 module files, all three as in 0.33.
+
 ## After seven faults were corrected, 28 December 2026
 
 0.32 (2c6a9c73) and 0.33 (6ca1fe36) in turn on one cloud machine with 4 processors, Linux x86_64, Racket 9.3, headless. Two runs of five starts each.

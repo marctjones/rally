@@ -1,6 +1,6 @@
 #lang racket/base
-;; A persistent interval tree of ranges, the structure under text properties and decoration sets
-;; (docs/TEXT-ENGINE-DESIGN.md §4.3). An AVL tree ordered by each range's start, every node caching
+;; A persistent interval tree of ranges, the structure under text properties and decoration sets.
+;; An AVL tree ordered by each range's start, every node caching
 ;; the largest end in its subtree, and every node carrying a shift that applies to its whole subtree.
 ;; So mapping through an edit touches only what the edit touches: ranges wholly after it move by
 ;; adding to one node's shift, ranges wholly before it are shared, and only the k ranges that meet it

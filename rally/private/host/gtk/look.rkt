@@ -2,7 +2,7 @@
 ;; The desktop's look (layer 3, Linux only): what the settings portal says of colours, and GTK's settings of the font and motion.
 ;;   (start-appearance!)   reads it and hears of its changes, which come as host-appearance; (current-look)   the last one, a system-look
 (require ffi/unsafe "ffi.rkt" "../native/backend.rkt" "../native/callback.rkt" "../../drawing/system-look.rkt" "loop.rkt")
-(provide current-look start-appearance!)
+(provide current-look start-appearance! on-look-change!)
 
 ;; What the portal says is read as the window system starts, and heard of as it changes; GTK's own settings are asked
 ;; each time, once there are any.
@@ -49,9 +49,12 @@
      ;; the first of a list of families
      (values (and family (not (string=? family "")) (car (regexp-match #rx"^[^,]*" family))) px)]
     [else (values #f #f)]))
+;; proc is called, in atomic mode, when what the desktop says of looks has changed; for as long as the program runs
+(define hearing '())
+(define (on-look-change! proc) (set! hearing (cons proc hearing)))
 (define (look-again!)
   (define now (read-look))
-  (unless (equal? now look) (set! look now) (post! (host-appearance now))))
+  (unless (equal? now look) (set! look now) (post! (host-appearance now)) (for ([proc (in-list hearing)]) (proc))))
 
 (define dbus-type (callback-type (_fun _pointer _string _string _string _string _pointer _pointer -> _void) (void)))
 (define (start-appearance!)

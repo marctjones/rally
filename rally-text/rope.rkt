@@ -1,5 +1,5 @@
 #lang racket/base
-;; Layer 1 of the text engine (docs/TEXT-ENGINE-DESIGN.md §4.1): a text is a balanced tree of
+;; Layer 1 of the text engine: a text is a balanced tree of
 ;; immutable chunks of UTF-8. Every node caches its length in characters, its number of line
 ;; breaks and its length in bytes, so finding offset n or line k is O(log n). An edit builds a new
 ;; tree that shares every untouched node with the old one, so a snapshot is just the old value, and

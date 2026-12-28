@@ -22,7 +22,7 @@
 ;;
 ;; #:on-end hears, after the target's on-drop, the action done, or #f when nothing took it: a source takes away what was
 ;; moved there, and nowhere else.
-(require racket/contract/base "keys.rkt" "clipboard.rkt" (only-in "service.rkt" host-callback))
+(require racket/contract/base (only-in "../base/geom.rkt" rect?) "keys.rkt" "clipboard.rkt" (only-in "service.rkt" host-callback))
 (define action/c (or/c 'move 'copy))
 (define mods/c (listof (or/c 'shift 'control 'alt 'meta)))
 (provide
@@ -63,6 +63,10 @@
           (->* (#:over (-> drop-event? (or/c #f action/c)) #:on-drop (-> drop-event? action/c any)) (#:on-leave (-> any))
                drop-target?)]
   [drop-target? (-> any/c boolean?)]
+  ;; for an element with something in it that scrolls by itself: area is x y -> the rectangle of that at a place, or #f, in the
+  ;; element's coordinates. A drag held at the rectangle's edge has the element take a wheel's step there
+  [drop-target-within (-> drop-target? (-> real? real? (or/c #f rect?)) drop-target?)]
+  [drop-target-area (-> drop-target? procedure?)]
   [drop-target-over (-> drop-target? procedure?)]
   [drop-target-on-drop (-> drop-target? procedure?)]
   [drop-target-on-leave (-> drop-target? procedure?)]))
@@ -104,8 +108,9 @@
         [(memq 'move offered) 'move]
         [else (car offered)]))
 
-(struct drop-target (over on-drop on-leave))
-(define (make-drop-target #:over over #:on-drop on-drop #:on-leave [on-leave void]) (drop-target over on-drop on-leave))
+(struct drop-target (over on-drop on-leave area))
+(define (make-drop-target #:over over #:on-drop on-drop #:on-leave [on-leave void]) (drop-target over on-drop on-leave (lambda (x y) #f)))
+(define (drop-target-within t area) (struct-copy drop-target t [area area]))
 
 (module+ test
   (require rackunit)

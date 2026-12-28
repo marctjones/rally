@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The macOS application bundle and its disk image, neither signed by anyone. raco exe makes a GRacket application, the same
 ;; steps as raco distribute put Racket and the program's files inside it, and its Info.plist is rewritten.
-(require racket/contract/base racket/file xml/plist "build.rkt" "description.rkt" "plist.rkt")
+(require racket/contract/base racket/file xml/plist "build.rkt" "description.rkt" "notices.rkt" "plist.rkt")
 (provide
  (contract-out
   [make-mac-application (-> app? path-string? path?)]
@@ -15,6 +15,7 @@
   (delete-directory/files result #:must-exist? #f)
   (call-with-temporary-folder
    (lambda (work) (assemble-program! a bundle work folder #:icon-flag "--icns" #:icon (app-icon a "icns"))))
+  (write-program-notices! result (build-path result "Contents" "Resources" "licenses"))     ; before the seal
   (define info (build-path result "Contents" "Info.plist"))
   (define plist (app-plist (call-with-input-file info read-plist) a))
   (call-with-output-file info #:exists 'truncate (lambda (out) (write-plist plist out)))

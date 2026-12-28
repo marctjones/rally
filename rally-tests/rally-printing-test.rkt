@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A tree as pages (pages.rkt), as a PDF (print-page.rkt), and the print dialog on the headless host (windows/print.rkt); #283.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit racket/list racket/match "../rally/private/windows/pages.rkt" "../rally/private/drawing/print-page.rkt" "../rally/private/windows/print.rkt" "../rally/private/windows/window.rkt" "../rally/private/mechanisms/layout.rkt"
+(require (only-in "../rally/private/tree/print-service.rkt" pages-on) rackunit racket/list racket/match "../rally/private/windows/pages.rkt" "../rally/private/drawing/print-page.rkt" "../rally/private/windows/print.rkt" "../rally/private/windows/window.rkt" "../rally/private/mechanisms/layout.rkt"
          "../rally/private/elements/text.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/drawing/shaped-text.rkt"
          "../rally/private/tree/element-author.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/path.rkt"
          "../rally/private/drawing/picture.rkt")
@@ -57,6 +57,27 @@
   (check-equal? asked '("Report" 1))
   (window-close! w)
   (check-exn exn:fail:contract? (lambda () (print-pages! w pages))))
+
+(test-case "pages are laid out again for other paper that the person chose, and only then (#558)"
+  (define w (open-window (text "a window")))
+  (define pages (paginate (paper 1) #:paper 'a4))
+  (define asked '())
+  (define said '())
+  (define (print-on size)
+    (parameterize ([current-print-answer (lambda (title pages) size)])
+      (print-pages! w pages #:for-paper (lambda (w h) (set! asked (cons (cons w h) asked)) (paginate (paper 1) #:paper (cons w h)))
+                    #:then (lambda (printed?) (set! said (cons printed? said))))
+      (for ([_ 4]) (run-host-step!))))
+  (print-on '(612 . 792))
+  (print-on (cons 595 842))                ; A4, as a printer rounds it
+  (print-on #f)
+  (check-equal? asked '((612 . 792)))
+  (check-equal? said '(#f #t #t))
+  (window-close! w)
+  (define (sizes for-paper w h) (map (lambda (p) (cons (print-page-width p) (print-page-height p))) (pages-on pages for-paper w h)))
+  (check-equal? (sizes (lambda (w h) (paginate (paper 1) #:paper (cons w h))) 300 400) '((300 . 400)))
+  (check-equal? (pages-on pages #f 300 400) pages)
+  (check-equal? (pages-on pages void 300 400) pages "what is no pages, as when for-paper failed, leaves those there are"))
 
 ;; ---- what a page may not end in (#498) ----------------------------------------------------------------
 

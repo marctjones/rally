@@ -17,7 +17,6 @@
 ;;   (answer v request [table])         the whole reply to a request, a failure's too. On the client's thread
 ;;   (request-window v request) (request-node v request) (request-element v request)   what a request's "window" and "node" name, for
 ;;                                      an operation of another module (door-development.rkt); a refusal when there is no such thing
-;;   (read-only-to-doors! el)           a client may read el and what is in it, and is offered no action there
 ;;   (visitor-leave! v)                 the client went: it watches nothing, and no tree is kept for it
 ;;
 ;; What is said of a protected node (a password's field) is decided here, in node->json, node-text and shows-as: nothing of its value,
@@ -45,7 +44,6 @@
   [request-window (-> visitor? hash? window?)]
   [request-node (-> visitor? hash? accessibility-node?)]
   [request-element (-> visitor? hash? element?)]
-  [read-only-to-doors! (-> element? void?)]
   [answer (->* (visitor? hash?) (table/c) hash?)]
   [failure (-> any/c string? string? hash?)]))
 
@@ -218,7 +216,6 @@
 
 ;; The mark is in the element's semantics (accessibility.rkt's extras), so that the tree says it without a look at the element; an action
 ;; looks at the elements themselves, as they are when it is asked for.
-(define (read-only-to-doors! el) (set-element-door-read-only! el) (void))
 (define (read-only? w id)
   (define el (element-of w id))
   (or (not el) (within-door-read-only? el)))      ; one that is not found could be anything

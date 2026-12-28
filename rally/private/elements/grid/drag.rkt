@@ -197,5 +197,6 @@
        (when (>= x (sub1 (if (<= c (frozen-columns el)) gw (body-left el)))) (fill-rect! g color x 0 2 h))])))
 (define (drop-of el)
   (if (grid-view-editing? el)
-      (text-line-drop el (line-of el) #:at? (lambda (x y) (let ([x (- x (view-x el))]) (and (not (on-bar? el x y)) (on-editor? el x y)))))
+      (text-line-drop el (line-of el) #:area (lambda (x y) (let ([b (editor-area el (- x (view-x el)) y)]) (and b (rect-translate b (view-x el) 0))))
+                      #:at? (lambda (x y) (let ([x (- x (view-x el))]) (and (not (on-bar? el x y)) (on-editor? el x y)))))
       (cells-drop-of el)))

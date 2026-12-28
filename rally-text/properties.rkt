@@ -1,5 +1,5 @@
 #lang racket/base
-;; Layer 3 of the text engine (docs/TEXT-ENGINE-DESIGN.md §4.3): text properties belong to the text.
+;; Layer 3 of the text engine: text properties belong to the text.
 ;; They are stored with it, copied and pasted with it, and saved where the format can hold them
 ;; ("this range was pasted from Word", "this is a link to that note"). A property set is an interval
 ;; tree (rangeset.rkt) of (key . value) ranges, mapped through each change.

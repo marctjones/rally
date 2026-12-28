@@ -49,27 +49,28 @@
 
 (define LC_PAPER 7)                                  ; glibc's value
 (define (nl-item category index) (bitwise-ior (arithmetic-shift category 16) index))
-(define setlocale (get-ffi-obj "setlocale" #f (_fun _int _string/utf-8 -> _string/utf-8) (lambda () #f)))
+;; A locale of our own, so that the process's stays as it is, which other threads and libraries read (rally #95)
+(define newlocale (get-ffi-obj "newlocale" #f (_fun _int _bytes (_pointer = #f) -> _pointer) (lambda () #f)))
+(define freelocale (get-ffi-obj "freelocale" #f (_fun _pointer -> _void) (lambda () #f)))
 ;; For the _NL_PAPER items glibc returns the union { const char *string; unsigned int word; } that
 ;; holds the number: the word is the low 32 bits, and the rest is whatever the slot held before.
-(define nl_langinfo (get-ffi-obj "nl_langinfo" #f (_fun _int -> _intptr) (lambda () #f)))
-(define glibc? (and setlocale nl_langinfo (eq? (system-type 'os*) 'linux)
+(define (langinfo type) (get-ffi-obj "nl_langinfo_l" #f (_fun _int _pointer -> type) (lambda () #f)))
+(define nl_langinfo_l (langinfo _intptr))
+(define name-in-locale (langinfo _string/utf-8))
+(define LC_PAPER_NAME (nl-item LC_PAPER #xFFFF))    ; _NL_LOCALE_NAME (LC_PAPER)
+(define glibc? (and newlocale freelocale nl_langinfo_l (eq? (system-type 'os*) 'linux)
                     (get-ffi-obj "gnu_get_libc_version" #f _fpointer (lambda () #f))))
 
 (define (glibc-locale-paper)
-  (and glibc?
-       (let ([saved (setlocale LC_PAPER #f)])
-         (dynamic-wind
-          void
-          (lambda ()
-            (define name (setlocale LC_PAPER ""))
-            (and name
-                 (not (regexp-match? #rx"^(C|POSIX)([.@]|$)" name))
-                 (let ([h (bitwise-and #xFFFFFFFF (nl_langinfo (nl-item LC_PAPER 0)))]
-                       [w (bitwise-and #xFFFFFFFF (nl_langinfo (nl-item LC_PAPER 1)))])
-                   (and (< 0 w 10000) (< 0 h 10000)
-                        (paper-size-from-points (* w 72 (/ 1 25.4)) (* h 72 (/ 1 25.4)))))))
-          (lambda () (when saved (setlocale LC_PAPER saved)))))))
+  (define locale (and glibc? (newlocale (arithmetic-shift 1 LC_PAPER) #"\0" )))
+  (and locale
+       (let ([name (name-in-locale LC_PAPER_NAME locale)]
+             [h (bitwise-and #xFFFFFFFF (nl_langinfo_l (nl-item LC_PAPER 0) locale))]
+             [w (bitwise-and #xFFFFFFFF (nl_langinfo_l (nl-item LC_PAPER 1) locale))])
+         (freelocale locale)
+         (and name (not (regexp-match? #rx"^(C|POSIX)([.@]|$)" name))
+              (< 0 w 10000) (< 0 h 10000)
+              (paper-size-from-points (* w 72 (/ 1 25.4)) (* h 72 (/ 1 25.4)))))))
 
 ;; ---- /etc/papersize and the locale's country ------------------------------------------------
 

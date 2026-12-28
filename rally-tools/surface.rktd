@@ -398,7 +398,9 @@
     accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree
     accessibility-tree* element-semantics set-element-text-range! vnode vnode?)
    ((rally/element rally/test may-change)     ; which control a node is (#462): new
-    accessibility-node-control))
+    accessibility-node-control)
+   ((rally/door rally/element may-change)     ; in both, so that a program can mark a part and have no door (#527)
+    door-read-only))
   ("rally/private/mechanisms/arriving.rkt"   ; rows that are still being fetched (#153): new
    ((rally may-change)
     arriving-items arriving-items-state arriving-items? fetch-while-attached! items-fetch! items-fetch-stop!))
@@ -636,7 +638,7 @@
     offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!))
   ("rally/private/windows/door.rkt"
    ((rally/door may-change)
-    door-clients door-close! door-file door-port door-read-only door-version door? open-door))
+    door-clients door-close! door-file door-port door-version door? open-door))
   ("rally/private/mechanisms/page-layout.rkt"   ; the paper of a text in pages (#436): new
    ((rally/editor may-change)
     page-line page-line-left page-line-middle page-line-right page-line?

@@ -96,7 +96,7 @@
   ;; what is selected, where its ink is another than the text's
   (define inked (if (and (active? el) (not (equal? sel-ink (look-ref look 'foreground)))) (selected-spans s) '()))
   (define key (list (text-view-document el) (text-view-state-preedit s) (and (text-view-state-preedit s) (view-selection-from s)) (and (pair? inked) (cons sel-ink inked))
-                    (sources el) w (and (wraps? el) #t) (property el 'line-spacing) (property el 'paragraph-space) (font el) (zoom-of el) (look-ref look 'foreground) (element-theme el) (text-state-sizes (state el))))
+                    (sources el) w (and (wraps? el) #t) (property el 'line-spacing) (property el 'paragraph-space) (property el 'line-after-table?) (font el) (zoom-of el) (look-ref look 'foreground) (element-theme el) (text-state-sizes (state el))))
   (define memo (text-state-flow (state el)))
   (cond
     [(and memo (= (length key) (length (car memo))) (andmap same? key (car memo))) (values (cadr memo) (cddr memo))]
@@ -123,7 +123,7 @@
                        #:theme (element-theme el) #:font (font el) #:ink (look-ref look 'foreground)
                        #:width (and (wraps? el) w) #:spacing (property el 'line-spacing)
                        #:sources (append (if c (map-sources all c) all) extra) #:properties properties #:zoom (zoom-of el)
-                       #:larger-space? (eq? (property el 'paragraph-space) 'larger)
+                       #:larger-space? (eq? (property el 'paragraph-space) 'larger) #:line-after-table? (and (property el 'line-after-table?) #t)
                        #:view-size (lambda (v) (known-size el v))
                        #:cache (or (text-state-cache (state el)) (let ([k (make-flow-cache)]) (set-text-state-cache! (state el) k) k))))
      (define drawn (and c (view-composed s c)))

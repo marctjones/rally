@@ -60,7 +60,7 @@ jobs:
             | "\(.id) \(.head_sha)"' runs.json > runs.txt
           while read -r run commit; do
             git fetch -q --depth 1 origin "$commit" || continue
-            git diff --quiet "$commit" HEAD -- native rally-tools/native-packages.rkt rally/platform/tools/build-sqlite.rkt \
+            git diff --quiet "$commit" HEAD -- native rally-tools/native-packages.rkt rally-bundle/notices.rkt rally/platform/tools/build-sqlite.rkt \
               rally/platform/private/sqlite-ffi.rkt rally/platform/private/native-set.rkt rally/platform/private/native-set.rktd \
               .github/workflows/libraries.yml || continue
             kept=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" \

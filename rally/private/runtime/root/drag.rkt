@@ -193,10 +193,14 @@
     (define scrolled?
       (let up ([a (root-hit r x y)])
         (and a
-             (let* ([b (element-damage-bounds a)] [o (element-absolute-bounds a)]
-                    [dx (way x (rect-x b) (rect-w b))] [dy (way y (rect-y b) (rect-h b))])
-               (or (and (not (and (zero? dx) (zero? dy))) (element-enabled? a)
-                        (call-hook a event on-event element-type-on-event #f (make-wheel-event #:x (- x (rect-x o)) #:y (- y (rect-y o)) #:dx dx #:dy dy #:time now)))
+             (let* ([o (element-absolute-bounds a)] [in-x (- x (rect-x o))] [in-y (- y (rect-y o))]
+                    [t (drop-target-of a)] [area (and t ((drop-target-area t) in-x in-y))])
+               (define (scroll-in? b)
+                 (define-values (dx dy) (values (way x (rect-x b) (rect-w b)) (way y (rect-y b) (rect-h b))))
+                 (and (not (and (zero? dx) (zero? dy))) (element-enabled? a)
+                      (call-hook a event on-event element-type-on-event #f (make-wheel-event #:x in-x #:y in-y #:dx dx #:dy dy #:time now))))
+               (or (and area (scroll-in? (rect-translate area (rect-x o) (rect-y o))))
+                   (scroll-in? (element-damage-bounds a))
                    (up (element-parent a)))))))
     ;; what is under it may be something else now
     (when scrolled?

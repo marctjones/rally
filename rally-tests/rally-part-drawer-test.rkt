@@ -1,17 +1,16 @@
 #lang racket/base
 ;; A theme draws one part of a control (rally #356), headless: each built-in part that is a shape is given a drawer, whose
 ;; colour is looked for in the picture; what a drawer is handed; what a theme refuses; and a backdrop from a theme.
-(require rackunit racket/list syntax/macro-testing "pixels.rkt"
+(require rackunit racket/list racket/string syntax/macro-testing "pixels.rkt"
          "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/mechanisms/style.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt"
          "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/mechanisms/menu-bar.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/action.rkt"
          "../rally/private/paint-kit/base.rkt" "../rally/private/controls/simple.rkt" "../rally/private/controls/toolbar.rkt"
          "../rally/private/elements/slider.rkt" "../rally/private/elements/progress.rkt" "../rally/private/elements/stepper.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt"
          "../rally/private/elements/list-view.rkt" "../rally/private/elements/grid-view.rkt" "../rally/private/elements/scroll-area.rkt" "../rally/private/elements/split-pane.rkt"
          "../rally/private/elements/menu-strip.rkt" "../rally/private/elements/dock.rkt" "../rally/private/elements/dialog.rkt"
-         "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless))
+         "../rally/private/theme/default.rkt" (only-in "../rally/private/mechanisms/page-layout.rkt" page-setup) (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless))
 
-;; the ring of a split pane's divider goes round a box with no width
-(define (mark! g x y w h look) (fill-rect! g "#FF00FF" x y (max 1 w) (max 1 h)))
+(define (mark! g x y w h look) (fill-rect! g "#FF00FF" x y w h))
 ;; How many pixels of the picture are the drawer's colour.
 (define (marked hl)
   (define p (headless-picture hl))
@@ -35,6 +34,10 @@
 ;; style, part, a thunk for the element, and what is done to the window before it is looked at
 (define (nothing hl el) (void))
 (define (over x y) (lambda (hl el) (headless-move! hl x y)))
+(define (edit! hl el) (root-focus! (headless-root hl) el) (grid-view-select! el '(cell 2 1)) (grid-view-begin-edit! el))
+(define (tab-bounds el id) (element-absolute-bounds (dock-tab-element el id)))
+(define (over-second-tab hl el) (define b (tab-bounds el 'b)) (headless-move! hl (+ (rect-x b) 14) (+ (rect-y b) 12)))
+(define (over-close hl el) (define b (tab-bounds el 'a)) (headless-move! hl (- (rect-right b) 14) (+ (rect-y b) (/ (rect-h b) 2))))
 (define (select-text hl el) (keyboard! hl el) (text-field-select-all! el))
 (define parts
   (list
@@ -51,11 +54,15 @@
    (list 'button 'focus-ring (lambda () (button "Save")) keyboard!)
    (list 'stepper 'half (lambda () (stepper)) nothing)
    (list 'stepper 'disabled (lambda () (stepper #:up? #f)) nothing)
+   (list 'stepper 'over (lambda () (stepper)) (over 6 4))
+   (list 'stepper 'held (lambda () (stepper)) (lambda (hl el) (headless-move! hl 6 4) (headless-down! hl 6 4)))
    (list 'text-field 'selection (lambda () (text-field "some text")) select-text)
    (list 'text-field 'focus-ring (lambda () (text-field "some text")) keyboard!)
    (list 'list-view 'selected (lambda () (list-view #:source rows #:selected "one")) nothing)
    (list 'list-view 'indicator (lambda () (list-view #:source rows #:selected "one")) nothing)
    (list 'list-view 'hover (lambda () (list-view #:source rows)) (over 20 12))
+   (list 'list-view 'selected-hover (lambda () (list-view #:source rows #:selected "one")) (over 20 12))
+   (list 'list-view 'scroll-bar (lambda () (list-view #:source (list-source (for/list ([i 60]) (format "~a" i)) #:label values))) nothing)
    (list 'grid-view 'gridline (lambda () (grid-view #:source cells)) nothing)
    (list 'grid-view 'heading (lambda () (grid-view #:source cells)) nothing)
    (list 'grid-view 'heading-selected (lambda () (grid-view #:source cells)) (lambda (hl el) (grid-view-select! el '(cell 2 1))))
@@ -64,12 +71,22 @@
    (list 'grid-view 'section (lambda () (grid-view #:source cells)) nothing)
    (list 'grid-view 'selected (lambda () (grid-view #:source cells)) (lambda (hl el) (grid-view-select! el '(row 2))))
    (list 'grid-view 'active (lambda () (grid-view #:source cells)) (lambda (hl el) (grid-view-select! el '(cell 2 1))))
+   (list 'grid-view 'editor (lambda () (grid-view #:source cells #:on-edit void)) edit!)
+   (list 'grid-view 'editor-selection (lambda () (grid-view #:source cells #:on-edit void))
+         (lambda (hl el) (edit! hl el) (headless-key! hl 'home) (headless-key! hl 'end #:mods '(shift))))
    (list 'grid-view 'scroll-bar (lambda () (grid-view #:source cells)) nothing)
    (list 'scroll-area 'scroll-bar (lambda () (scroll-area (tall))) nothing)
    (list 'split-pane 'focus-ring (lambda () (split-pane (column) (column) #:position 100)) keyboard!)
    (list 'toolbar 'band (lambda () (toolbar (button "Save"))) nothing)
    (list 'dock-tab 'selected (lambda () (dock #:layout tabs #:tab (lambda (id) (dock-tab "A pane")) #:pane (lambda (id) (column)))) nothing)
    (list 'dock-tab 'indicator (lambda () (dock #:layout tabs #:tab (lambda (id) (dock-tab "A pane")) #:pane (lambda (id) (column)))) nothing)
+   (list 'dock-tab 'hover (lambda () (dock #:layout (dock-layout (dock-tabs '(a b))) #:tab (lambda (id) (dock-tab "A pane")) #:pane (lambda (id) (column)))) over-second-tab)
+   (list 'dock-tab 'close-hover (lambda () (dock #:layout tabs #:tab (lambda (id) (dock-tab "A pane")) #:pane (lambda (id) (column)))) over-close)
+   (list 'text-view 'selection (lambda () (text-view (text-document "some text"))) (lambda (hl el) (text-view-select! el 0 4)))
+   (list 'text-view 'scroll-bar (lambda () (text-view (text-document (string-append* (for/list ([i 90]) "line\n"))))) nothing)
+   (list 'text-view 'page (lambda () (text-view (text-document "some text") #:pages (page-setup #:paper '(200 . 150) #:margins 20))) nothing)
+   (list 'text-view 'desk (lambda () (text-view (text-document "some text") #:pages (page-setup #:paper '(200 . 150) #:margins 20))) nothing)
+   (list 'menu-strip 'open (lambda () (menu-bar-frame (column) #:bar (menu-bar (bar-menu "File" (menu-command "New" void))) #:os 'unix)) (lambda (hl el) (headless-click! hl 15 12)))
    (list 'menu-strip 'hover (lambda () (menu-bar-frame (column) #:bar (menu-bar (bar-menu "File")) #:os 'unix)) (over 15 12))
    (list 'dialog-layer 'scrim (lambda () (dialog #:title "New" #:open? #t)) nothing)
    (list 'dialog-layer 'box (lambda () (dialog #:title "New" #:open? #t)) nothing)))

@@ -8,6 +8,98 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - On Linux a menu that is higher than the room below its title and the room above it opens, and moves up as far as it has to. It closed at once
   before, or flickered. No popup there is higher than nine tenths of the display, for the desktop's panels (#631).
 
+## 0.37, beta (28 December 2026)
+
+Smaller faults in controls. No public name went or changed; [docs/MIGRATION.md](docs/MIGRATION.md) says what to look at.
+
+- A drag of text held at the edge of a grid's cell editor scrolls the editor's text there, as it does in a text field, and so does a sideways wheel. Only what was in sight could be reached before (#548).
+- With several selections in a text view, macOS tells assistive technology each of them (`AXSelectedTextRanges`), and not only the main one. On Windows and Linux AccessKit takes one, so there it is still the main one, with
+  how many there are (#563).
+- A context menu that a key opened underlines the letters that choose its items, and so do its submenus (#555).
+- Under the density `'touch` the two halves of a stepper stand side by side, and each is at least 40 wide and high, as are a tree's chevron and a tab's close button to press. A dock's dividers are as wide as a split pane's.
+  The new metric `'touch-size` in a theme says how large (#554).
+- The divider of a split pane and of a dock is one pixel wider, 7 and no longer 6: its line, and three on each side. So the box of its focus ring has a width, and a theme that draws the ring by filling its box shows it (#576).
+- `text-view` takes `#:line-after-table? #f`: where the text ends with a table, the empty line below it does not show, and the caret stays in the table (#583).
+- The inspector counts what a window's own frame laid out and painted, and no longer what another window did between the two (#490).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.37"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.37"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.36, set 14.
+
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application, with the licence texts it carries. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
+- **Installing** into an empty folder and **updating** from 0.34, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind.
+- The **gallery's pages** beside 0.36, 22,303 steps on 47 pages: only the pages with a divider and the one with the new checkbox differ, apart from three that differ from run to run.
+- **Speed and memory** beside 0.36 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.1 MB more at rest.
+
+Not tried: the larger targets with a finger, on a real touch screen; several selections with a screen reader, on macOS; installing and updating on Windows; typing speed in real windows; and all that 0.12 lists as not tried.
+
+## 0.36, beta (28 December 2026)
+
+Faults in text and drawing, corrected in the native library, which is new: set 14. And faults of one system each: Windows, macOS or Linux. The first were to be 0.35; both were ready together, so there is no version 0.35.
+No public name went or changed; [docs/MIGRATION.md](docs/MIGRATION.md) says what to look at.
+
+- Signs that are both text and emoji, such as ♦ ☎ ✉ ✂ ▶ and ↔, are drawn as text in the text's own colour, unless U+FE0F follows. Before, they came out as coloured pictures when the text's font did not have them.
+  U+FE0E asks for the text form of any emoji for which the system has one (#534).
+- A line that begins with a tab ends inside the width it was laid out in, and `layout-line-x` says where it starts. Its text was drawn too far to the right by half of the tab (#533).
+- `call-with-clip` inside a turned drawing cuts at the turned rectangle and no longer at the upright box round it (#624).
+- A line that ends in tens of thousands of spaces is laid out in time that grows with their number and no longer with its square: on one cloud machine 16,000 take 6 ms, where they took 256 (#510).
+- Registering a font no longer makes a new font manager each time (#488).
+- The licence texts of Skia are those of what each system's library holds, with a list of it (#574).
+- A packaged program also carries the notices that Racket 9.3's own licence files leave out of what is in its program: Chez Scheme's, LZ4's, Nanopass's, zlib's, DecInt's and Unicode's, and those that stand in single files. On macOS it has the licence of the small font in Skia too (#627).
+- A file to save gets the ending of the name that was offered, or of the filter, when the person types a name without one, on every system. If a file of that name is there already, the person is asked first (#620).
+- Printed pages can be laid out again for other paper that the person chose in the print dialog, on Windows and Linux: `print-pages!` takes `#:for-paper`. Without it they are made smaller, as before (#558).
+- A window's title bar is dark with a dark theme and light with a light one, also where the system's look is the other (#575).
+- Windows: a window goes on while pages are sent to the printer. A program that ends meanwhile sends the rest first (#559).
+- Windows: `ask-choice` without a title shows the application's name, and no longer the name of the program's file (#585).
+- Windows: a window that is opened while progress shows on the taskbar shows it too (#569).
+- macOS: a file that is opened with a second copy of an application, such as the one on its disk image, is opened in the copy that runs. It was lost (#580).
+- macOS: `RALLY_HIDDEN=1` keeps the print dialog off the screen too. `print-pages!` then answers as when the person cancels (#560).
+- Linux: a tray icon given by name is drawn again when the desktop turns dark or light (#568).
+- Linux: asking for the paper's size leaves the locale of the process alone (#95).
+- The test of saved passwords uses a keychain of its own on macOS, and no longer the person's default one (#114).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.36"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.36"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are new, set 14 (release `rally-native-0.35`).
+
+What was run on this version's code. After that only text changed, and one test file of packaging became two; all of Linux and Windows ran again with them. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application, with the licence texts it carries. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
+- The **native libraries** that are published: built and loaded on macOS, Linux and Windows, on both kinds of processor each.
+- **Installing** into an empty folder and **updating** from 0.34, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind.
+- **Speed and memory** beside 0.34 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.2 MB more at rest.
+
+Not tried: a print dialog with somebody at it, on any system; the taskbar and the title bar looked at by a person on Windows; installing and updating on Windows; typing speed in real windows; and all that 0.12 lists as not tried.
+
+## 0.34, beta (28 December 2026)
+
+What a packaged program ships with, and what the documents said wrong. A packaged program that has a door needs one more line in its description; [docs/MIGRATION.md](docs/MIGRATION.md) says which.
+
+- An application made by `raco rally-bundle` carries the licence texts of Rally, Racket and everything that is linked into Rally's native libraries, with a list of them: in `share/doc` on Linux, in the
+  application's `licenses` folder on Windows and in its `Resources` on macOS. Before, it had only the Inter font's. A program that was packaged with an earlier version and given to others should be packaged again. `rally-bundle/notices` writes them for a program that is packaged in another way (#508).
+- `raco rally-bundle` packs a program that can open a door only when its description says `(door #t)`, as it already did for a scripting prompt. So no application has a door that its author does not know of (#527).
+- `door-read-only` is in `rally/element` as well as `rally/door`, and a program with a scripting prompt no longer loads the door (#527).
+- `rally-tools/surface.rkt rewrite` keeps the form of a program's requires: what took some names of a module still takes those alone, under the names it gave them, and no require is lost (#501).
+- The manuals show Rally's version and no longer Racket's (#578).
+- [docs/MIGRATION.md](docs/MIGRATION.md) names the text model's old names, from before 0.1, and the new ones (#579). Comments and the design no longer point to a document that is not there (#542).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.34"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.34"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.32, set 13.
+
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application, with the licence texts it carries. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
+- **Installing** into an empty folder and **updating** from 0.33, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind.
+- **Speed and memory** beside 0.33 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): the same.
+
+Not tried: installing and updating on Windows; typing speed in real windows; and all that 0.12 lists as not tried.
+
 ## 0.33, beta (28 December 2026)
 
 Seven faults, of which the first lost what a person had chosen. No public name went or changed; [docs/MIGRATION.md](docs/MIGRATION.md) says what to look at.

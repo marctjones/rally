@@ -6,7 +6,8 @@
          "../../rally/private/elements/popup.rkt" "../../rally/private/elements/text.rkt" "../../rally/private/elements/text-field.rkt" "../../rally/private/elements/progress.rkt" "../../rally/private/theme/default.rkt"
          "../../rally/private/host/headless.rkt" "../../rally/private/windows/window.rkt"
          (only-in "../../rally/private/host/native/driver.rkt" native-window-handle native-window-frame-times)
-         "../../rally/private/host/native/backend.rkt" "../pixels.rkt" "first-window.rkt")
+         "../../rally/private/host/native/backend.rkt" "../pixels.rkt" "first-window.rkt"
+         (only-in "../../rally/private/windows/print.rkt" print-pages!) (only-in "../../rally/private/windows/pages.rkt" paginate))
 
 (test-case "the window shows Rally's tree: the presented pixels are the headless host's"
   (check-true (> (rect-w (element-bounds ok)) 0))
@@ -230,6 +231,16 @@
   (check-equal? (window-placement again) before)
   (window-close! again))
 
+(test-case "a window's own look is as dark as its theme, whatever the system's is (#575)"
+  (define w2 (open-window (column (text "Dark")) #:title "Dark" #:width 200 #:height 60 #:theme dark-theme))
+  (define (look) (ns->string (tell (tell (nswin-of (native-window-handle w2)) effectiveAppearance) name)))
+  (settle)
+  (check-regexp-match #rx"Dark" (look))
+  (root-set-theme! (window-root w2) light-theme)
+  (settle)
+  (check-false (regexp-match? #rx"Dark" (look)))
+  (window-close! w2) (settle))
+
 ;; ---- nothing on the screen (#309) ---------------------------------------------------------------------
 
 ;; Under RALLY_HIDDEN=1 a window has all that one on the screen has, but shows nothing.
@@ -266,4 +277,9 @@
     (check-not-false (tell win2 attachedSheet))
     (check-hidden "a sheet")
     (tellv win2 endSheet: (tell win2 attachedSheet)) (settle 20)
+    (define printed 'none)
+    (check-true (print-pages! w2 (paginate (text "Hidden") #:paper 'a4) #:then (lambda (v) (set! printed v))))
+    (settle 20)
+    (check-false (tell win2 attachedSheet) "the print dialog does not show (#560)")
+    (check-false printed "and nobody has printed")
     (window-close! w2) (settle)))

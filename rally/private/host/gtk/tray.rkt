@@ -2,8 +2,8 @@
 ;; The tray icon on Linux (layer 3; rally #361): a StatusNotifierItem, which KDE and others show, and GNOME with an extension
 ;; (Ubuntu has it). The desktop asks our object for the icon, and another for the menu (com.canonical.dbusmenu).
 ;;
-;;   (gtk-tray post! dark?) -> the service the backend lists (mechanisms/tray.rkt); post! queues a host event; (dark?) says whether the
-;;       desktop is dark, which an icon by name is drawn for
+;;   (gtk-tray post! dark? on-look-change!) -> the service the backend lists (mechanisms/tray.rkt); post! queues a host event; (dark?) says whether the
+;;       desktop is dark, which an icon by name is drawn for; (on-look-change! proc) has proc called when that may have changed
 ;;
 ;; The desktop's calls come in atomic mode and are answered from what show! prepared. An item goes away with the name it is
 ;; registered under, so each time it shows it has a new one.
@@ -113,7 +113,7 @@ XML
 
 ;; ---- the service -------------------------------------------------------------------------------------------
 
-(define (gtk-tray post! dark?)
+(define (gtk-tray post! dark? on-look-change!)
   (define (later! thunk) (post! (host-call thunk)))
   ;; what the desktop is answered with
   (define title "") (define pixmaps "@a(iiay) []") (define click? #f) (define press! void)
@@ -204,20 +204,26 @@ XML
     (bus-call! bus bus-path bus "RequestName" (format "(~a, uint32 0)" (gv-string mine))
                (lambda (reply) (later! (lambda () (when (equal? name mine) (register!)))))))
 
+  ;; -> whether it is another than the one drawn
+  (define (draw-icon! icon)
+    (define look (cons icon (if (dark?) "white" "black")))
+    (define new? (not (equal? look drawn)))
+    (when new?
+      (set! drawn look)
+      (set! pixmaps (pixmaps-text icon (cdr look))))
+    new?)
+  (define (new-icon!) (bus-signal! item-path item-interface "NewIcon" #f))
+  (on-look-change! (lambda () (later! (lambda () (when (and name (draw-icon! (car drawn))) (new-icon!))))))
   (define (show! icon new-title items new-click? pressed!)
     (cond
       [(or name (offered?))
-       (define look (cons icon (if (dark?) "white" "black")))
-       (define new-icon? (not (equal? look drawn)))
+       (define new-icon? (draw-icon! icon))
        (define new-title? (not (equal? title new-title)))
-       (when new-icon?
-         (set! drawn look)
-         (set! pixmaps (pixmaps-text icon (cdr look))))
        (define-values (new-root new-nodes) (menu-nodes items))
        (set!-values (title click? press! root nodes revision) (values new-title new-click? pressed! new-root new-nodes (add1 revision)))
        (cond
          [name
-          (when new-icon? (bus-signal! item-path item-interface "NewIcon" #f))
+          (when new-icon? (new-icon!))
           (when new-title? (for ([signal (in-list '("NewTitle" "NewToolTip"))]) (bus-signal! item-path item-interface signal #f)))
           (bus-signal! menu-path menu-interface "LayoutUpdated" (format "(uint32 ~a, 0)" revision))]
          [else (appear!)])

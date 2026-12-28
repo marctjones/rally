@@ -115,13 +115,14 @@
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
 (require racket/runtime-path racket/contract/base (for-syntax racket/base) "../mechanisms/menu-bar.rkt" (only-in "../tree/action.rkt" action?) (only-in "../tree/element-author.rkt" element?)
          "../tree/signal.rkt" (only-in "../tree/clipboard.rkt" request-clipboard set-clipboard! clip as-text) (only-in "../base/late.rkt" load-late) (only-in "../base/interface-thread.rkt" check-interface-thread)
-         (only-in "../tree/service.rkt" set-host-service-source! host-service)
+         (only-in "../tree/service.rkt" set-host-service-source! host-service program-name)
          (only-in "../tree/backdrop.rkt" backdrop-service? backdrop-service-names backdrop-service-show!)
          (only-in "../drawing/theme.rkt" theme/c has-theme-source?) (only-in "../theme/default.rkt" system-theme) (only-in "../drawing/system-look.rkt" system-look?) (only-in "../runtime/root.rkt" root? root-set-backdrops! root-set-menus! root-focus! element-root-of root-element root-edits root-add-key-hook! root-add-frame-hook! root-perform!) "../host/native/driver.rkt" "../host/native/test-answers.rkt"
          (only-in "../host/native/backend.rkt" backend-window-set-menu-bar! backend-screens
                   backend-window-set-fullscreen! backend-capabilities host-capabilities-os host-capabilities-key-os
                   host-capabilities-native-menu-bar? host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale host-screen-work) (only-in "../drawing/picture.rkt" picture?)
+         (only-in "../host/native/save-name.rkt" with-ending) (only-in "../base/words.rkt" word)
          "../host/native/placement.rkt" "../base/renamed.rkt" (only-in "../tree/keys.rkt" key/c current-key-os)
          (only-in "../base/host-os.rkt" current-host-os)
          (only-in "../controls/menu.rkt" menus)
@@ -486,8 +487,21 @@
                      #:filters [filters '()] #:multiple? [multiple? #f])
   (define d (and dir (if (path? dir) (path->string dir) dir)))
   ;; a host answers with strings (native/backend.rkt)
-  (native-window-choose-file! (dialog-owner w) mode (lambda (chosen) (on-done (and chosen (map string->path chosen)))) #:title title #:directory d #:name name
-                              #:filters filters #:multiple? multiple?))
+  (define (answered chosen)
+    (define paths (and chosen (map string->path chosen)))
+    (define named (and paths (eq? mode 'save) (with-ending (car paths) name filters)))
+    (cond [(not named) (on-done paths)]
+          [(or (file-exists? named) (directory-exists? named)) (ask-to-replace named)]
+          [else (on-done (list named))]))
+  ;; the dialog asked about the name as it was typed, so Rally asks about the one with the ending
+  (define (ask-to-replace p)
+    (define-values (folder file _directory?) (split-path p))
+    (ask-choice w (word 'replace-file (path->string file)) (list (word 'replace) (word 'cancel)) #:detail (word 'replacing-loses) #:default 1
+                (lambda (answer)
+                  (if (eqv? answer 0)
+                      (on-done (list p))
+                      (choose-file w mode on-done #:title title #:directory folder #:name (path->string file) #:filters filters)))))
+  (native-window-choose-file! (dialog-owner w) mode answered #:title title #:directory d #:name name #:filters filters #:multiple? multiple?))
 ;; What a dialog is over: w, or for #f the oldest open window; with no window open it stands alone.
 (define (dialog-owner w)
   (define open (open-windows (backend)))
@@ -502,5 +516,5 @@
   (void))
 
 (define/any-thread (ask-choice w message buttons on-done #:title [title #f] #:detail [detail #f] #:default [default #f])
-  (native-window-ask-choice! (dialog-owner w) message buttons on-done #:title title #:detail detail #:default default))
+  (native-window-ask-choice! (dialog-owner w) message buttons on-done #:title (or title (program-name)) #:detail detail #:default default))
 (define (wait-for-answer start) (native-host-wait (backend) start))

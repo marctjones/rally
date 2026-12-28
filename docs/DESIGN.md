@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-28, the 0.32 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-28, the 0.37 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -360,7 +360,7 @@ An element is attached while a root holds its tree, as the window's tree or as a
 - An element is in one container, and an error names both when a second is to take it (#63). In a view's new inputs an
   element may stand elsewhere than before, and moves.
 
-- **`subscribe!`** (`tree/subscribe.rkt`, layer 1; #140) hears any Racket event for as long as its element is in a root. A
+- **`subscribe!`** (`tree/subscribe.rkt`; #140) hears any Racket event for as long as its element is in a root. A
   thread waits for the event and the callback runs on the interface thread. Each value taken is heard, in order; at
   most 100 wait for the interface thread, and beyond that the source is not asked for more.
 - **`task-view`** (`controls/task-view.rkt`; #140) shows the result of work on a parallel thread, with a view for the
@@ -1168,7 +1168,9 @@ what is higher than a page is cut through. What is outside a page is left out of
 - `print-pages!` (`windows/print.rkt`) shows the system's dialog over a window, through the host service of `tree/print-service.rkt`. macOS and GTK get the pages as
   a PDF (PDFKit's print operation, `GtkPrintDialog` from GTK 4.14) and draw the preview and the paper themselves. Windows prints no PDF, so after `PrintDlgW` each
   page goes to the printer as a picture of at most 300 dots to the inch.
-- The dialog starts with the paper of the first page. The pages are made before it, so paper chosen in it scales them and does not lay them out again.
+- On Windows a page is drawn on the interface thread, one a turn, and sent on an OS thread of its own; a program that ends meanwhile sends the rest from a plumber's flush.
+- The dialog starts with the paper of the first page. For other paper `#:for-paper` lays the pages out again (#558): on Windows the printer tells the paper once the document has begun, and on GTK the dialog is
+  asked for its print setup first and prints without showing again. PDFKit's panel shows a finished document and offers no paper. Without `#:for-paper` the pages are made smaller.
 
 **The application** (#344, `windows/application.rkt`). `run-application` takes one procedure, called with the files to open: at the start, perhaps with none, and
 again when the desktop or a second start has some. It is called on the interface thread and never before the start has been handled.
@@ -1726,7 +1728,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   on working. A movement is written for one caret and made one for all by `at-each-caret`; an edit goes through
   `multi-transaction`, one change set and so one step of undo. Where each other caret is drawn and which x it keeps to
   is in the state's `others`. A screen reader has the main range as the text's selection and a polite live node with the
-  number of them; the hosts' own ways to tell several selections are not used. Alt-click, Alt-drag, Alt-Shift-drag and
+  number of them. macOS is told each of them besides (`text-content-ranges`, `AXSelectedTextRanges`, #563); AccessKit, on Windows and Linux, takes one. Alt-click, Alt-drag, Alt-Shift-drag and
   Alt-Mod-Up and -Down are bound by default; the two commands that select matches are not, since applications
   use Mod-D and Mod-Shift-L for other things.
 
@@ -1774,6 +1776,8 @@ sheets. What a program needs of this first came from Rackmac (#363, "Room for pa
   taken before the page is filled. They are drawn there and nothing else: a place in the text is in one row, so the caret, a selection and a screen reader are in the first ones.
 - **A table's lines** (#532, `rally-text/table-look.rkt`) are properties on the breaks, as its widths are, and each place of the grid has its line: the wider of what the two cells beside it say, or
   the table's. Where a page ends in a table, a line closes it.
+- **The line below a table.** The break that ends a table begins one more line, which a person needs to write on below it. A view that is only a table leaves it out with `#:line-after-table? #f` (#583): the flow then
+  ends with the table's last row, and no caret stands behind it. That is the view's to say too.
 - **The space between two paragraphs** is what both ask for, or with `#:paragraph-space 'larger` the larger of the two (#531). That is the view's to say and not the text's.
 - **Printing** (`paginate-text`) is the same view on a surface of one sheet, page by page, in a light theme and without a caret or a selection. The rows are whole
   pixels high on every surface, so a page ends at the same line on the screen and on paper.
@@ -2053,6 +2057,9 @@ that system's application, as `raco exe` and `raco distribute` do, and then a fi
 - **Windows:** a folder with the `.exe`, which gets a manifest of its own in place of racket.exe's (`exe-manifest.rkt`, #103), and an installer by Inno Setup, for one person and without an administrator. Its script is left
   beside the folder, so that who signs the `.exe` makes the installer again.
 
+Each carries a folder of licence texts (`notices.rkt`, #508): Rally's, Racket's, and for each of Rally's native libraries that it finds in the finished application those of what is
+linked into it. They come from the package that brought the library, or from cargo when it was built in the source folder. `rally-tools/native-packages.rkt` fills the packages with the same code.
+
 It signs nothing and takes no identity; the manual says how to. A program that wants to tell of a new version asks
 `rally/platform/updates`, which reads a small file on the publisher's site; nothing installs a version by itself.
 
@@ -2302,4 +2309,5 @@ Two prompts, for two people, which share nothing but the console's look.
 - **What a script may cost.** It runs on a thread under a custodian with a limit for memory, and what one step makes is bounded, so that it can be stopped between steps. While it runs, its thread alone holds the names that scripts have defined:
   Racket counts memory for the custodian that alone reaches it, and does not count for a thread what a parameter holds.
 - **The person turns it on**, by an alert that says what it means, since "paste this here" is a known way to misuse people. A paste of several lines is asked about. A door's client can type nothing there.
-- `raco rally-bundle` packs it only when the description says `(scripting #t)`, so that it is never there unnoticed.
+- `raco rally-bundle` packs it only when the description says `(scripting #t)`, so that it is never there unnoticed. A door has the same rule, `(door #t)` (#527), and `door-read-only` is a name of `rally/element` too, so that
+  a part that marks itself with it brings no door.

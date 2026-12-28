@@ -4,8 +4,8 @@
          (only-in "../../drawing/look.rkt" text-size box-pad-x) "../../paint-kit/base.rkt"
          (only-in "../line-input.rkt" draw-text-input! text-input-scroll text-input-hit text-input-on-selection? text-input-press text-input-drag)
          (only-in "../../mechanisms/text-editing.rkt" text-view-state-preedit)
-         "state.rkt" "table.rkt" "styled.rkt" "heights.rkt" "geometry.rkt" "editing.rkt")
-(provide editor-font active? editor-rect on-editor? on-draft-selection? line-of press-editor! drag-editor! paint-editor! grid-composition)
+         (only-in "../../mechanisms/input.rkt" wheel-step) "state.rkt" "table.rkt" "styled.rkt" "heights.rkt" "geometry.rkt" "editing.rkt")
+(provide editor-area scroll-editor! editor-font active? editor-rect on-editor? on-draft-selection? line-of press-editor! drag-editor! paint-editor! grid-composition)
 
 (define (grid-composition el)
   (define v (grid-state-view (state el)))
@@ -69,6 +69,21 @@
   (define-values (tw th) (text-size s font))
   (define e (edit el))
   (max 0 (min (max (rect-w cr) (+ (exact-ceiling tw) (* 2 box-pad-x) 2)) (- (if (and e (< (draft-column e) (frozen-columns el))) (min (view-w el) (body-left el)) (view-w el)) (rect-x cr)))))
+;; The box of the editor with (x, y) on it, or #f.
+(define (editor-area el x y)
+  (define cr (and (on-editor? el x y) (editor-rect el (edit el))))
+  (and cr (struct-copy rect cr [w (editor-width el (display-text (field-text (draft-field (edit el)))) (editor-font el) cr)])))
+;; Sideways steps of a wheel on the editor, which a drag held at its edge takes too (#548). -> whether its text is longer than it is
+(define (scroll-editor! el steps)
+  (define scroll (grid-state-edit-scroll (state el)))      ; #f where all of it shows
+  (define cr (editor-rect el (edit el)))
+  (and scroll cr
+       (let* ([s (display-text (field-text (draft-field (edit el))))] [font (editor-font el)])
+         (define-values (tw _th) (text-size s font))
+         (define hidden (- tw (- (editor-width el s font cr) (* 2 box-pad-x))))
+         (set-grid-state-edit-scroll! (state el) (max 0 (min hidden (+ scroll (* steps wheel-step)))))
+         (invalidate! el '(paint))
+         #t)))
 ;; The editor: a text box over the cell, in the editor part's look over the grid's, its box as tall as the cell.
 (define (paint-editor! el g cr e editor-part)
   (define editor (for/fold ([m (element-look el)]) ([(k v) (in-hash editor-part)] #:when v) (hash-set m k v)))
@@ -85,7 +100,12 @@
   (define shown* (display-text shown))
   (define ew (editor-width el shown* font cr))
   (define affinity (if comp 'before (grid-state-affinity (state el))))
-  (define scroll (text-input-scroll shown* font (grid-state-edit-scroll (state el)) caret (max 0 (- ew (* 2 box-pad-x))) affinity))
+  ;; to where the caret shows, whenever it is another; what a wheel or a drag at the edge scrolled stays till then
+  (define scrolled (list shown* caret affinity ew))
+  (define scroll (if (equal? scrolled (grid-state-edit-scrolled (state el)))
+                     (grid-state-edit-scroll (state el))
+                     (text-input-scroll shown* font (grid-state-edit-scroll (state el)) caret (max 0 (- ew (* 2 box-pad-x))) affinity)))
+  (set-grid-state-edit-scrolled! (state el) scrolled)
   (set-grid-state-edit-scroll! (state el) scroll)
   (define caret-rect
     (call-with-translation g (rect-x cr) (rect-y cr)

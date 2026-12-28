@@ -1,6 +1,6 @@
 ;; The native libraries that Rally loads, as they are published: the one place that has their numbers (#460).
 ;;
-;; set              the number in the names of the packages and of the library files in them, as librally_skia-13.so. Libraries that
+;; set              the number in the names of the packages and of the library files in them, as librally_skia-14.so. Libraries that
 ;;                  differ from published ones need a new one (rally-tools/native-packages.rkt says why)
 ;; release          the GitHub release that has them
 ;; version          the version their packages have
@@ -9,4 +9,4 @@
 ;;
 ;; The loaders read this as they are compiled (native-set.rkt), and rally-tools/native-packages.rkt and the workflows as they run. An
 ;; info.rkt cannot read a file, so the addresses in Rally's repeat it, and rally-tests/rally-native-packages-test.rkt compares them.
-((set "13") (release "rally-native-0.32") (version "0.32") (skia-interface 5) (accesskit-interface 1))
+((set "14") (release "rally-native-0.35") (version "0.35") (skia-interface 5) (accesskit-interface 1))

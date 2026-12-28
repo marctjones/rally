@@ -158,8 +158,8 @@
   (define hl (make-headless sp #:width 500 #:height 200 #:theme light-theme))
   (headless-frame! hl)
   (check-equal? (rect-w (element-bounds a)) 120)
-  (check-equal? (rect-x (element-bounds b)) 126)
-  (check-equal? (rect-w (element-bounds b)) (- 500 126))
+  (check-equal? (rect-x (element-bounds b)) 127)
+  (check-equal? (rect-w (element-bounds b)) (- 500 127))
   ;; drag from the divider
   (define r (headless-root hl))
   (root-pointer! r 'pointer-down 123 50)
@@ -188,7 +188,7 @@
   (define sp (split-pane a b #:position 120))
   (define hl (make-headless sp #:width 500 #:height 200 #:theme light-theme))
   (headless-frame! hl)
-  (check-equal? (rect-x (element-bounds b)) 126)
+  (check-equal? (rect-x (element-bounds b)) 127)
   (signal-set! shown #f)
   (headless-frame! hl)
   (check-equal? (rect-x (element-bounds b)) 0 "the second pane fills the split")
@@ -201,7 +201,7 @@
   (check-equal? (split-pane-position sp) 0 "nothing to drag")
   (signal-set! shown #t)
   (headless-frame! hl)
-  (check-equal? (rect-x (element-bounds b)) 126 "shown again at its position"))
+  (check-equal? (rect-x (element-bounds b)) 127 "shown again at its position"))
 
 (test-case "split pane: vertical, and right to left"
   (define a (text "top")) (define b (text "bottom"))
@@ -209,7 +209,7 @@
   (define hl (make-headless sp #:width 300 #:height 200 #:theme light-theme))
   (headless-frame! hl)
   (check-equal? (rect-h (element-bounds a)) 50)
-  (check-equal? (rect-y (element-bounds b)) 56)
+  (check-equal? (rect-y (element-bounds b)) 57)
   (define c (text "first")) (define d (text "second"))
   (define sp2 (split-pane c d #:position 100 #:direction 'rtl))
   (define hl2 (make-headless sp2 #:width 300 #:height 100 #:theme light-theme))

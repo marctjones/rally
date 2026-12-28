@@ -13,8 +13,10 @@
 ;; asked about. zoom: what the widths of a table's columns are multiplied by. range: in the flow of a table's cell, which is a flow over the same
 ;; text, the cell's text as (cons from to); unlettered: the way a paragraph with no letters reads. Both are of all of the text elsewhere: #f and 'ltr.
 ;; larger-space?: whether between two paragraphs there is the larger of the space after the one and before the other, and not both (rally #531).
+;; line-after-table?: whether the empty line that is behind the break of a table with which the text ends shows. Where it doesn't, no caret can
+;; stand there, and the table's last row is the last one (rally #583).
 ;; geometry: what the editing commands ask (text-geometry.rkt), which is worked out by modules above this one.
-(struct text-flow (text theme font ink width sources spacing cache view-size pieces ranges line base properties tables range zoom unlettered larger-space? geometry)
+(struct text-flow (text theme font ink width sources spacing cache view-size pieces ranges line base properties tables range zoom unlettered larger-space? line-after-table? geometry)
   #:property prop:text-geometry (lambda (f) (text-flow-geometry f)))
 (define (low-of f) (if (text-flow-range f) (car (text-flow-range f)) 0))
 (define (high-of f) (if (text-flow-range f) (cdr (text-flow-range f)) (rope-length (text-flow-text f))))

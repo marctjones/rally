@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes next is faults: 0.34 to 0.37, the serious ones first. The new features after them are proposals, and Marc Jones chooses among them.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.37. What comes next is not chosen: the new features below are proposals, and Marc Jones chooses among them.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -17,48 +17,7 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-| Release | What it brings | Breaks programs |
-|---|---|---|
-| [0.34](https://github.com/marctjones/rally/milestone/56) | What a packaged program ships with, and what the documents say | A packaged program with a door says so |
-| [0.35](https://github.com/marctjones/rally/milestone/57) | Text and drawing in the native library, one new set | Nothing; some signs look different |
-| [0.36](https://github.com/marctjones/rally/milestone/58) | Faults of one system: Windows, macOS or Linux | Nothing |
-| [0.37](https://github.com/marctjones/rally/milestone/59) | Smaller faults in controls | Nothing |
-
-## 0.34: what a program ships with
-
-- A packaged program carries the notices of everything linked into its native libraries. Today it carries none (#508, medium).
-- A packaged program has a door only when its description says so, as for a scripting prompt (#527, small; breaks a packaged program that has one).
-- `surface.rkt rewrite` keeps the names of an `only-in`, and drops no require (#501, small).
-- The manuals show Rally's version (#578), the migration guide names the rope names (#579), and what else the documents say wrong (#542); all small.
-
-## 0.35: text and drawing in the native library
-
-Everything here changes `native/rally-skia`, so it shares one new set, 14.
-
-- A rectangle clip inside a turned drawing cuts at the upright box round it (#624, small).
-- A line that begins with a tab runs past the layout's width (#533, medium).
-- Signs such as ♦ and ☎ are drawn as colour emoji, and U+FE0E is ignored (#534, medium).
-- A line of many trailing spaces takes quadratic time (#510, small), and Skia's font manager is made again for each font (#488, small).
-- The notices of Skia are those of the Skia that each system ships (#574, small).
-
-## 0.36: faults of one system
-
-- **Windows:** a name typed without its ending is saved without one (#620, medium), a question without a title shows the program's file name (#585, small), a window opened while
-  progress shows does not show it (#569, small), and printing holds the window still (#559, medium).
-- **macOS:** a file opened with a second copy of an application is not opened (#580, medium), the print dialog shows under `RALLY_HIDDEN` (#560, small), and the credentials test needs the default keychain (#114, small).
-- **Linux:** the tray icon does not follow the panel's look (#568, small), and reading the paper size switches the locale of the whole process (#95, small).
-- **All three:** the title bar does not follow a theme that differs from the system (#575, medium), and pages are scaled to other paper instead of laid out for it (#558, medium).
-
-## 0.37: smaller faults in controls
-
-- Dragging in a grid's cell editor does not reach text past its edge (#548, medium).
-- A screen reader is given only the main one of several selections (#563, medium).
-- A context menu opened from the keyboard underlines no letters (#555, small), some targets are too small for a finger (#554, small), and the box of a split pane's focus ring can have no width (#576, small).
-- A text view that is only a table has a blank line below it (#583, small).
-- What one window counts and keeps is mixed with other windows' (#490, medium).
-- Tests for the parts that a theme may draw and that have none (#556, small).
-
-## Proposed after that
+## Proposed
 
 Features, none of them chosen, and without a number:
 
@@ -249,6 +208,45 @@ Faults that lose something a person made, or show or print something wrong. The 
 - A console that is made smaller stops following its output (#565).
 - A reply of a door has no limit of size (#562).
 - A wrong argument is reported under another function's name (#404).
+
+## 0.34: what a program ships with (released)
+
+Things that a program made with Rally carries, or that its author reads, and that were missing or wrong. The issues are on the milestone
+[Rally 0.34](https://github.com/marctjones/rally/milestone/56). The native libraries stayed the same.
+
+- A packaged program carries the licence texts of Rally, Racket and everything linked into the native libraries (#508).
+- A packaged program has a door only when its description says so, as for a scripting prompt (#527).
+- `surface.rkt rewrite` keeps the names of an `only-in`, and drops no require (#501).
+- The manuals show Rally's version (#578), the migration guide names the rope names (#579), and documents point only to what is there (#542).
+
+## 0.36: text and drawing in the native library, and faults of one system (released)
+
+The first half was to be 0.35. Both were ready together, so there is no version 0.35.
+
+Everything here changes `native/rally-skia`, so it shares one new set, 14. The issues are on the milestone [Rally 0.35](https://github.com/marctjones/rally/milestone/57).
+
+- A rectangle clip inside a turned drawing is turned with it (#624), and a line that begins with a tab keeps to its width (#533).
+- Signs such as ♦ and ☎ are drawn as text, in the text's colour, unless U+FE0F follows (#534).
+- A line of many trailing spaces takes linear time (#510), and Skia's font manager is made once (#488).
+- The notices of Skia are those of the Skia that each system ships (#574).
+
+The second half is on the milestone [Rally 0.36](https://github.com/marctjones/rally/milestone/58).
+
+- **Windows:** the application's name over a question (#585), progress on a window that opens later (#569), and printing that does not hold the window still (#559).
+- **macOS:** a file opened with a second copy of an application (#580), the print dialog under `RALLY_HIDDEN` (#560), and a keychain of the test's own (#114).
+- **Linux:** a tray icon that follows the desktop's look (#568), and the locale of the process left alone (#95).
+- **All three:** an ending for a saved file (#620), a title bar that follows the window's theme (#575), and pages laid out again for other paper (#558).
+
+## 0.37: smaller faults in controls (released)
+
+The issues are on the milestone [Rally 0.37](https://github.com/marctjones/rally/milestone/59). The native libraries stayed the same.
+
+- A drag held at the edge of a grid's cell editor scrolls its text (#548).
+- macOS is told every selection of a text view (#563). On Windows and Linux that waits for AccessKit, which takes one.
+- A context menu that a key opened underlines letters (#555), targets are large enough for a finger under `'touch` (#554), and the box of a divider's focus ring has a width (#576).
+- A text that ends with a table can be shown without the blank line below it (#583).
+- What the inspector counts is one window's own (#490).
+- Tests for the parts that a theme may draw and that had none (#556).
 
 ## In no release
 

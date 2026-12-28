@@ -49,7 +49,8 @@
 (define (lists-view)
   (define document (signal (new-agreement) #:equal? eq?))
   (define zoom (signal 1))
-  (define view (text-view document #:key 'view #:name "Agreement" #:grow 1 #:styled? #t #:zoom zoom #:on-zoom (lambda (by) (signal-update! zoom (lambda (z) (max 1/2 (min 3 (* z by))))))
+  (define below? (signal #t))     ; whether the line behind the table, with which the text ends, shows
+  (define view (text-view document #:key 'view #:name "Agreement" #:grow 1 #:styled? #t #:line-after-table? below? #:zoom zoom #:on-zoom (lambda (by) (signal-update! zoom (lambda (z) (max 1/2 (min 3 (* z by))))))
                           #:on-change (lambda (d tr) (signal-set! document d))))
   ;; attributes: of the paragraphs that are selected, from what the first of them has now
   (define (say! attributes)
@@ -83,6 +84,7 @@
           (row #:gap 8 #:align 'center
                (text "Zoom")
                (slider #:key 'zoom #:name "Zoom" #:width 160 #:min 1/2 #:max 2 #:step 1/4 #:value zoom #:on-change (lambda (v) (signal-set! zoom v)))
+               (checkbox "Line below the table" #:key 'below #:checked? below? #:on-change (lambda (on?) (signal-set! below? on?)))
                (text "Indents, borders and tab stops grow with the letters." #:style-class 'secondary))
           view))
 

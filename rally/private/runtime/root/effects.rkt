@@ -5,7 +5,7 @@
          "../../tree/element.rkt" "../../drawing/theme.rkt" "../../drawing/paint.rkt" "../../drawing/on-the-way.rkt"
          (only-in "../../drawing/motion.rkt" prop:interpolate transition-for) "../../drawing/effect.rkt" "../../drawing/material.rkt"
          "../../drawing/current-backend.rkt" "../../drawing/drawing-backend.rkt" "state.rkt" "scene.rkt" "damage.rkt")
-(provide style-moves? effect-goal settle-effects! slow-frames)
+(provide style-moves? effect-goal settle-effects! slow-frames dark-theme?)
 
 ;; What el has now, from its arguments and its style; what the style's 'transition covers is on its way there, and the
 ;; next frame looks again.

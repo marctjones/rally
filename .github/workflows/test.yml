@@ -102,11 +102,6 @@ jobs:
             if part '^rally/platform/'; then
               case $RUNNER_OS in
                 Linux) dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets > /dev/null; bash run.sh' || failed=1 ;;
-                macOS) security create-keychain -p ci rally-ci.keychain
-                       security default-keychain -s rally-ci.keychain
-                       security unlock-keychain -p ci rally-ci.keychain
-                       security set-keychain-settings rally-ci.keychain
-                       bash run.sh || failed=1 ;;
                 *) bash run.sh || failed=1 ;;
               esac
             fi
@@ -270,16 +265,10 @@ jobs:
         if: ${{ !cancelled() && matrix.part == 'rest' && steps.setup.outcome == 'success' }}
         timeout-minutes: 20
         run: cargo test --release --manifest-path native/rally-skia/Cargo.toml 2>&1 | tee logs/native.txt
-      # its test of passwords writes to the default keychain (#114)
       - name: rally/platform
         if: ${{ !cancelled() && matrix.part == 'rest' && steps.setup.outcome == 'success' }}
         timeout-minutes: 10
-        run: |
-          security create-keychain -p ci rally-ci.keychain
-          security default-keychain -s rally-ci.keychain
-          security unlock-keychain -p ci rally-ci.keychain
-          security set-keychain-settings rally-ci.keychain
-          raco test -j 2 --timeout 120 rally/platform 2>&1 | tee logs/platform.txt
+        run: raco test -j 2 --timeout 120 rally/platform 2>&1 | tee logs/platform.txt
       - name: A bundled program, its disk image and the files it is given
         if: ${{ !cancelled() && matrix.part == 'rest' && steps.setup.outcome == 'success' }}
         timeout-minutes: 10

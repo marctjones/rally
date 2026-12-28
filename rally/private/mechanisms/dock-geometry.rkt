@@ -2,7 +2,7 @@
 ;; Where a dock layout's parts go in a rectangle, and what a drag there means (layer 2; rally #124):
 ;; the arithmetic of elements/dock.rkt, with no element in it, so property tests can cover it.
 ;;
-;;   (dock-arrange layout w h #:strip strip-h #:direction d)   -> spots, in reading order
+;;   (dock-arrange layout w h #:strip strip-h #:divider width #:direction d)   -> spots, in reading order
 ;;       (group-spot path strip body)      a tab group's strip and the pane under it; a side panel that
 ;;                                         is closed or empty has none
 ;;       (divider-spot path index axis rect size lo hi sign)   the bar after the index-th child of the
@@ -28,7 +28,7 @@
   [struct divider-spot ([path dock-path/c] [index (or/c #f exact-nonnegative-integer?)] [axis symbol?]
                         [rect rect?] [size dim/c] [lo dim/c] [hi dim/c] [sign (or/c 1 -1)])]
   [struct drop-target ([edit dock-edit?] [hint rect?])]
-  [dock-arrange (->* (dock-layout? dim/c dim/c) (#:strip dim/c #:direction direction/c)
+  [dock-arrange (->* (dock-layout? dim/c dim/c) (#:strip dim/c #:divider dim/c #:direction direction/c)
                      (listof (or/c group-spot? divider-spot?)))]
   [divider-edit (-> dock-layout? divider-spot? real? (or/c #f dock-edit?))]
   [dock-drop (->* (dock-layout? list? dim/c dim/c real? real? any/c
@@ -40,7 +40,7 @@
 (struct divider-spot (path index axis rect size lo hi sign) #:transparent)
 (struct drop-target (edit hint) #:transparent)
 
-(define divider-width 6)     ; all of it takes the pointer; split-pane's divider is as wide
+(define divider-width 7)     ; all of it takes the pointer; split-pane's divider is as wide
 (define min-pane 60)         ; a drag leaves each neighbour at least this, or half of what they share
 (define min-center 100)      ; what the side panels leave the centre while there is room
 (define edge-share 1/4)      ; how near a pane's edge a drop divides it
@@ -56,7 +56,7 @@
 
 ;; ---- arranging --------------------------------------------------------------------------------------
 
-(define (dock-arrange l w0 h0 #:strip [strip 28] #:direction [direction 'ltr])
+(define (dock-arrange l w0 h0 #:strip [strip 28] #:divider [bar divider-width] #:direction [direction 'ltr])
   (define w (inexact->exact w0)) (define h (inexact->exact h0))      ; so sizes in edits are whole numbers
   (define (shown side)
     (define s (dock-side-of l side))
@@ -64,36 +64,36 @@
   (define start (shown 'start)) (define end (shown 'end)) (define bottom (shown 'bottom))
   (define whole (rect 0 0 w h))
   (define-values (start-spots right-of-start)
-    (cut-side start whole #t strip (if end (+ (dock-side-size end) divider-width) 0)))
-  (define-values (end-spots between) (cut-side end right-of-start #f strip 0))
-  (define-values (bottom-spots middle) (cut-side bottom between #f strip 0))
+    (cut-side start whole #t strip bar (if end (+ (dock-side-size end) bar) 0)))
+  (define-values (end-spots between) (cut-side end right-of-start #f strip bar 0))
+  (define-values (bottom-spots middle) (cut-side bottom between #f strip bar 0))
   (define spots
-    (append start-spots (arrange-node (dock-layout-center l) '(center) middle strip) bottom-spots end-spots))
+    (append start-spots (arrange-node (dock-layout-center l) '(center) middle strip bar) bottom-spots end-spots))
   (if (eq? direction 'rtl) (map (lambda (s) (mirror s w)) spots) spots))
 
 ;; A side panel's spots, cut off room at its near or far edge, and the room left.
-(define (cut-side side room near? strip reserved)
+(define (cut-side side room near? strip bar reserved)
   (cond
     [(not side) (values '() room)]
     [else
      (define axis (if (eq? (dock-side-side side) 'bottom) 'vertical 'horizontal))
      (define total (extent room axis))
-     (define avail (max 0 (- total divider-width)))
+     (define avail (max 0 (- total bar)))
      (define hi (min avail (max min-pane (floor (- avail min-center reserved)))))
      (define lo (min min-pane hi))
      (define size (max lo (min hi (exact-round (dock-side-size side)))))
      (define rest (- avail size))
      (define bar-width (- total avail))
-     (define-values (panel bar left)
+     (define-values (panel between left)
        (if near?
            (values (slice room axis 0 size) (slice room axis size bar-width) (slice room axis (+ size bar-width) rest))
            (values (slice room axis (+ rest bar-width) size) (slice room axis rest bar-width) (slice room axis 0 rest))))
      (define path (list (dock-side-side side)))
-     (define spots (arrange-node (dock-side-content side) path panel strip))
-     (define divider (divider-spot path #f axis bar size lo hi (if near? 1 -1)))
+     (define spots (arrange-node (dock-side-content side) path panel strip bar))
+     (define divider (divider-spot path #f axis between size lo hi (if near? 1 -1)))
      (values (if near? (append spots (list divider)) (cons divider spots)) left)]))
 
-(define (arrange-node n path r strip)
+(define (arrange-node n path r strip divider-size)
   (match n
     [(? dock-tabs?)
      (define sh (if (null? (dock-tabs-panes n)) 0 (min strip (rect-h r))))
@@ -101,12 +101,12 @@
     [_
      (define axis (dock-split-axis n))
      (define children (dock-split-children n))
-     (define bar (min divider-width (/ (extent r axis) (sub1 (length children)))))
+     (define bar (min divider-size (/ (extent r axis) (sub1 (length children)))))
      (define sizes (share (max 0 (- (extent r axis) (* bar (sub1 (length children))))) (dock-split-weights n)))
      (for/fold ([at 0] [spots '()] #:result (append* (reverse spots)))
                ([child (in-list children)] [size (in-list sizes)] [next (in-list (append (cdr sizes) '(#f)))]
                 [i (in-naturals)])
-       (define kid (arrange-node child (append path (list i)) (slice r axis at size) strip))
+       (define kid (arrange-node child (append path (list i)) (slice r axis at size) strip divider-size))
        (define divider
          (cond [next (define shared (+ size next))
                      (define lo (min min-pane (floor (/ shared 2))))

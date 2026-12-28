@@ -24,6 +24,36 @@
     (check-equal? (file->string (build-path rally-root (facade-file t f))) (facade-source t publics f)
                   (format "~a is out of date: run racket rally-tools/surface.rkt facades" f))))
 
+;; A program's text, rewritten. The file is in a folder of the repository, since the paths in it are relative.
+(define (rewritten . lines)
+  (define dir (make-temporary-file "surface-~a" 'directory rally-root))
+  (define file (build-path dir "program.rkt"))
+  (dynamic-wind void
+                (lambda ()
+                  (display-lines-to-file (cons "#lang racket/base" lines) file)
+                  (define notes (rewrite-program! t publics file))
+                  (values (cdr (file->lines file)) notes))
+                (lambda () (delete-directory/files dir))))
+(define-check (check-rewritten lines expected)
+  (define-values (now _notes) (apply rewritten lines))
+  (unless (equal? now expected) (with-check-info (['now now] ['expected expected]) (fail-check))))
+(test-case "a program's requires go to the public modules and keep their form (rally #501)"
+  (check-rewritten '("(require \"../host/window.rkt\")" "(window-content w)")
+                   '("(require \"../rally/main.rkt\")" "(window-content w)"))
+  (check-rewritten '("(require (only-in \"../host/window.rkt\" window-content [window-width wide]))" "(window-content (wide w))")
+                   '("(require (only-in \"../rally/main.rkt\" [window-width wide] window-content))" "(window-content (wide w))"))
+  (check-rewritten '("(require \"../host/window.rkt\" (only-in \"../host/window.rkt\" [window-width wide]))" "(window-content (wide w))")
+                   '("(require \"../rally/main.rkt\" (only-in \"../rally/main.rkt\" [window-width wide]))" "(window-content (wide w))"))
+  (check-rewritten '("(require (except-in \"../describe.rkt\" description?) (prefix-in d: (only-in \"../describe.rkt\" description?)))" "(d:description? (description-kind v))")
+                   '("(require (except-in \"../rally/describe.rkt\" description?) (prefix-in d: (only-in \"../rally/describe.rkt\" description?)))" "(d:description? (description-kind v))"))
+  (check-rewritten '("(require (rename-in \"../describe.rkt\" [description? mine?]))" "(mine? (description-kind v))")
+                   '("(require (rename-in \"../rally/describe.rkt\" [description? mine?]))" "(mine? (description-kind v))")))
+(test-case "a module of which a program uses no name stays, and a person is told"
+  (define line "(require (only-in \"../rally/private/base/geom.rkt\"))")
+  (define-values (now notes) (rewritten line))
+  (check-equal? now (list line))
+  (check-regexp-match #rx"uses none of its names" (car notes)))
+
 ;; Rally's own modules call each other without contracts, and a program's calls are checked (rally #490, private/base/contract.rkt). So a
 ;; name that reaches a public module by a way that leaves its contract behind would be checked by nothing. The procedures that have none here
 ;; check their arguments themselves (an element's constructor, a struct's). A new one belongs under a contract, or the number goes up with it.

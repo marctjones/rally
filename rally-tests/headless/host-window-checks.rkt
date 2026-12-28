@@ -2,7 +2,7 @@
 ;; windows/window.rkt on the headless host (RALLY_HOST=headless), run in its own process by
 ;; rally-tests/rally-headless-host-test.rkt: the host services an application uses, with no OS and
 ;; no racket/gui.
-(require rackunit racket/list syntax/macro-testing "../../rally/private/windows/window.rkt" "../../rally/private/controls/simple.rkt" "../../rally/private/mechanisms/layout.rkt"
+(require rackunit racket/file racket/list syntax/macro-testing "../../rally/private/windows/window.rkt" "../../rally/private/controls/simple.rkt" "../../rally/private/mechanisms/layout.rkt"
          "../../rally/private/theme/default.rkt" "../../rally/private/drawing/system-look.rkt" (only-in "../../rally/private/entry/test-kit.rkt" wait-until) (only-in "../../rally/private/drawing/theme.rkt" set-theme-source! theme-axis) (only-in "../../rally/private/paint-kit/base.rkt" element-look look-ref) "../../rally/private/mechanisms/menu-bar.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/base/geom.rkt" "../../rally/private/tree/element-author.rkt"
          "../../rally/private/elements/menu-strip.rkt" "../../rally/private/host/native/backend.rkt" (except-in "../../rally/private/host/native/driver.rkt" current-event-wrapper)
          (only-in "../../rally/private/elements/text-field.rkt" text-field text-field-value)
@@ -45,6 +45,41 @@
   (choose-file #f 'open (lambda (ps) (set! cancelled ps)))
   (for ([_ (in-range 10)] #:break (not (eq? cancelled 'none))) (run-host-step! #:timeout 0.05))
   (check-false cancelled))
+
+(test-case "a file that is saved gets the ending of the name offered, or of the filter, when the person typed none (#620)"
+  (define dir (make-temporary-directory))
+  (define (at name) (build-path dir name))
+  ;; what the person types, in turn; a name again is what the dialog offered them
+  (define (saved typed name #:answers [answers '()] #:filters [filters '(("Word" ("*.docx")))])
+    (define got 'none)
+    (define offered '())
+    (define questions 0)
+    (parameterize ([current-file-choice (lambda (mode title directory name filters multiple?)
+                                          (set! offered (cons (list directory name) offered))
+                                          (begin0 (and (pair? typed) (list (path->string (at (car typed))))) (when (pair? typed) (set! typed (cdr typed)))))]
+                   [current-choice-answer (lambda (message buttons)
+                                            (set! questions (add1 questions))
+                                            (begin0 (car answers) (set! answers (cdr answers))))])
+      (choose-file w 'save (lambda (paths) (set! got paths)) #:name name #:filters filters)
+      (for ([_ (in-range 40)] #:break (not (eq? got 'none))) (run-host-step! #:timeout 0.05)))
+    (values got (reverse offered) questions))
+  (define-syntax-rule (check-saved expected asked arg ...)
+    (let-values ([(got _offered questions) (saved arg ...)])
+      (check-equal? got (and expected (list (at expected))))
+      (check-equal? questions asked)))
+  (check-saved "Report.docx" 0 '("Report") "Untitled.docx")
+  (check-saved "Report.txt" 0 '("Report") "Untitled.txt")
+  (check-saved "Report.docx" 0 '("Report") #f)
+  (check-saved "Report.md" 0 '("Report.md") "Untitled.docx")
+  (check-saved "Report" 0 '("Report") #f #:filters '())
+  (call-with-output-file (at "Old.docx") void)
+  (check-saved "Old.docx" 1 '("Old") "Untitled.docx" #:answers '(0))
+  (check-saved "New.docx" 1 '("Old" "New") "Untitled.docx" #:answers '(1))
+  (check-saved #f 1 '("Old") "Untitled.docx" #:answers '(#f))
+  (define-values (_got offered _questions) (saved '("Old" "New") "Untitled.docx" #:answers '(1)))
+  (check-equal? (cadr (cadr offered)) "Old.docx" "it asks again with the name they had")
+  (check-equal? (file-or-directory-identity (car (cadr offered))) (file-or-directory-identity dir) "and in the same folder")
+  (delete-directory/files dir))
 
 (test-case "focus! finds the element's window, and is told the window of an element that is not shown yet"
   (define more? (signal #f))

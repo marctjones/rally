@@ -26,7 +26,7 @@
 ;;     to AccessKit, whose adapters (0.25) do not pass them on, so the node's description says them too (rally #419)
 ;;   (set-element-text-range! el r)   the same for an element shown in a text: the text's view, which lays
 ;;     it out, says where it is. It comes back as el's extra property text-range
-;;   (set-element-door-read-only! el)   a door's client may only read el and what is in it (windows/door-operations.rkt): el's
+;;   (door-read-only el)   el, of which a door's client may from then on only read what it is and has in it (windows/door-operations.rkt): el's
 ;;     extra property door-read-only, and theirs. Assistive technology is told nothing of it. (within-door-read-only? el)
 ;;     An overlay is in what it was opened for: the root keeps that in its element's data as 'opened-for (#526)
 ;;   (call-for-door thunk)     runs what a door's client asked for; -> whether something in it was held back, because
@@ -70,7 +70,7 @@
               vnode?)]
   [vnode? (-> any/c boolean?)]
   [set-element-text-range! (-> element? text-range/c any)]
-  [set-element-door-read-only! (-> element? any)]
+  [door-read-only (-> element? element?)]
   [within-door-read-only? (-> element? boolean?)]
   [call-for-door (-> (-> any) boolean?)]
   [held-from-door? (-> element? boolean?)]
@@ -186,10 +186,12 @@
   (define hold? (and for-door? (within-door-read-only? el)))
   (when hold? (set! held? #t))
   hold?)
-(define (set-element-door-read-only! el)
+;; Public here and not from the door's module, so that what marks its elements brings no door into a program (#527)
+(define (door-read-only el)
   (set! any-door-read-only? #t)
   (hash-set! (element-data el) 'door-read-only #t)
-  (invalidate! el '(accessibility)))
+  (invalidate! el '(accessibility))
+  el)
 
 (define (joined names)
   (define ns (filter (lambda (n) (and n (not (string=? n "")))) names))

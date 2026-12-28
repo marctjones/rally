@@ -1,3 +1,35 @@
+# From 0.36 to 0.37
+
+No public name went, and none changed. Things to look at:
+
+- What is beside the divider of a split pane or a dock has one pixel less, for the divider is 7 wide (#576). Under the density `'touch` a dock's dividers are 25 wide, as a split pane's are (#554).
+- A stepper under the density `'touch` is 80 wide and no longer 40 (#554).
+
+# From 0.34 to 0.36
+
+No public name went, and none changed. Things to look at:
+
+- A program that names other fonts for signs such as ♦ and ☎, or draws them as shapes, so that they take the text's colour can stop doing so. One that wants such a sign in colours writes U+FE0F after it (#534).
+- A program that made up for the place of a line that begins with a tab, or used `call-with-clip-path` for a rectangle in a turned drawing, can stop doing so (#533, #624).
+- `choose-file` for a file to save gives a path with an ending where the person typed none (#620). A program that added one itself can stop doing so. One that saves files without an ending offers a `#:name` without one, and no `#:filters`.
+- A program that passes its own theme has a title bar that is as dark as it (#575).
+- `current-print-answer` may also answer a pair, the paper that somebody chose. Nothing else about it changed (#558).
+- The native libraries are new, set 14. An update by `raco pkg update` brings them; a checkout that builds its own runs `cargo build --release --locked` in `native/rally-skia` again.
+
+# From 0.33 to 0.34
+
+One thing to change, for a program that is packaged and has a door:
+
+- `raco rally-bundle` refuses a program that has `rally/door` in it, itself or by a library such as `rally-kit/door-control`, when its description does not say so. Add the line
+  `(door #t)` to the description. If the program should have no door, something it requires brings one (#527).
+
+Things to look at:
+
+- An application made by `raco rally-bundle` has a folder of licence texts. For a native library that was built on the computer rather than installed, the command asks `cargo` and `rustc` what is linked into it, so
+  both have to be there, with the toolchain that rustup installs (#508).
+- `door-read-only` is in `rally/element` too, for a part that marks what a client may only read and has no door itself (#527).
+- `racket rally-tools/surface.rkt rewrite FILE ...` keeps `only-in`, `except-in`, `prefix-in` and `rename-in` when it rewrites a program's requires, and leaves a module of which the program uses no name (#501).
+
 # From 0.32 to 0.33
 
 No public name went, and none changed. Things to look at:
@@ -172,7 +204,8 @@ is gone or means something else.
 
 **A program that requires Rally by path**, from a checkout beside it or inside it, has one folder more: `"../rally/main.rkt"` is
 `"../rally/rally/main.rkt"`. `racket rally/rally-tools/surface.rkt rewrite FILE ...` does it for you: it puts paths and names of before 0.14
-to the new ones, and then to the public modules where those have what the file uses. It tells what it left alone. The tables below have
+to the new ones, and then to the public modules where those have what the file uses. It tells what it left alone. Compile Rally and the tool first, with
+`raco make rally/rally/main.rkt rally/rally-tools/surface.rkt`; otherwise it takes minutes and says nothing. The tables below have
 every path that changed.
 
 **Everything that is not public is in `rally/private/`**, a folder for each layer, and may change in any version. A module that was required as
@@ -637,6 +670,10 @@ A program that followed `develop` after 0.1 may have names that no release had: 
 and `rotate` are `blur-filter` and so on; `moment?` and its fields begin with `history-`; `style-properties` and `style-property?` are `styled-text-keys` and
 `styled-text-property?`; `text-style-source` is `styled-text-source`; `view-styles` is `view-context-styles`; `global-key!` is
 `set-global-key!`.
+
+The text model's names are older still: a program written on it before 0.1 was released, when it was Rackmac's, has `text` where every release has `rope`. The compiler says only that the
+name is unbound. `text?` is `rope?`, `string->text` and `text->string` are `string->rope` and `rope->string`, `bytes->text` and `text->bytes` are `bytes->rope` and `rope->bytes`,
+`text-length` is `rope-length`, `text-byte-length` is `rope-byte-length`, `text-ref-string` is `rope-ref-string`, and so on for the other functions of a text's characters and lines (#579).
 
 ## Windows
 

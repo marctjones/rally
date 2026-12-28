@@ -12,6 +12,7 @@
 ;;            (control 'title h)      (control 'accessibility h) the updates the bridge was handed
 ;;            (control 'fullscreen h) the index of the screen h fills, or #f
 ;;            (control 'edited? h)  (control 'file h)     what it says of its document
+;;            (control 'dark? h)                          whether its title bar is dark
 ;;            (control 'cursor h)     the pointer's shape over h
 ;;            (control 'dragged-out)  (list h data actions picture), the last drag handed out, or #f
 ;;            (control 'drag-answer h)   what a drop over h would do, as the driver last answered
@@ -54,7 +55,7 @@
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
               [updates #:mutable] [closed? #:mutable] [fullscreen #:mutable] [restore #:mutable] [cursor #:mutable]
               options [x #:mutable] [y #:mutable] [screen #:mutable] [maximized? #:mutable] [drag-answer #:mutable]
-              [edited? #:auto #:mutable] [file #:auto #:mutable] [input #:auto #:mutable]) #:transparent)
+              [edited? #:auto #:mutable] [file #:auto #:mutable] [input #:auto #:mutable] [dark? #:auto #:mutable]) #:transparent)
 
 ;; An open popup: its window, and the arguments that placed it.
 (struct pop (window [asked #:mutable] [presents #:mutable]))
@@ -171,7 +172,7 @@
      #:window-answer-drag! set-twin-drag-answer!
      #:popups (and popups? surfaces)
      #:window-set-edited! (and mark? set-twin-edited?!)
-     #:window-set-file! set-twin-file!
+     #:window-set-file! set-twin-file! #:window-set-dark! set-twin-dark?!
      ;; the corner stays where the window has room
      #:window-resize! (lambda (t w h)
                         (define o (twin-options t))
@@ -196,6 +197,7 @@
       [(title) (twin-title (car args))]
       [(edited?) (twin-edited? (car args))]
       [(file) (twin-file (car args))]
+      [(dark?) (twin-dark? (car args))]
       [(input) (reverse (or (twin-input (car args)) '()))]
       [(fullscreen) (twin-fullscreen (car args))]
       [(cursor) (twin-cursor (car args))]

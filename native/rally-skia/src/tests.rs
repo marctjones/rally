@@ -538,3 +538,46 @@ fn a_run_of_more_glyphs_than_skia_counts_is_no_end_of_the_program() {
         }
     }
 }
+
+#[test]
+fn a_sign_that_is_text_is_drawn_in_the_texts_colour() {
+    let coloured = |(b, g, r): (u8, u8, u8)| b.abs_diff(g) > 40 || g.abs_diff(r) > 40;
+    for t in ["♦", "☎", "✉", "✂", "▶", "↔", "♦\u{FE0E}", "a ☎ b", "☎☎"] {
+        let s = Shot::of(&text_op(shape(&[plain(t)], -1.0, -1).0, BLACK));
+        assert!(s.count(|(b, _, _)| b < 120) > 10, "{t} is there");
+        assert_eq!(s.count(coloured), 0, "{t}");
+    }
+    let s = Shot::of(&text_op(shape(&[plain("♦\u{FE0F}")], -1.0, -1).0, BLACK));
+    assert!(s.count(coloured) > 40, "U+FE0F still asks for colours");
+}
+
+/// How far the ink of the first line goes, from and to.
+fn ink(s: &Shot, height: usize) -> (usize, usize) {
+    let xs: Vec<usize> = (0..W).filter(|x| (10..10 + height).any(|y| s.at(*x, y).0 < 120)).collect();
+    (*xs.first().unwrap(), *xs.last().unwrap())
+}
+#[test]
+fn a_line_that_starts_with_a_tab_keeps_to_its_width() {
+    let words = "several words that go on for more than a line of them";
+    for t in ["\t", "\t\t"] {
+        let (id, out) = shape(&[plain(&format!("{t}{words}"))], 300.0, 0);
+        assert!(out[0] > 1.0);
+        assert_eq!(out[4], 0.0, "the line starts at the left edge");
+        let (from, to) = ink(&Shot::of(&text_op(id, BLACK)), out[7] as usize);
+        assert!(to <= 311 && (to as f64 - 10.0 - out[6]).abs() < 8.0, "{to} for {}", out[6]);
+        let first = clusters(id).into_iter().find(|c| c[1] == t.len() as f64).unwrap();
+        assert!((from as f64 - 10.0 - first[3]).abs() < 4.0, "the first letter is drawn at {from} and told at {}", first[3]);
+    }
+}
+#[test]
+fn a_rectangle_clip_turns_with_the_drawing() {
+    // a square of 40 about the middle of one of 100, turned by an eighth: its corners are 28 from the middle
+    let turn = [20.0, 100.0, 100.0, 45.0, 1.0, 1.0];
+    let clip = [9.0, 80.0, 80.0, 40.0, 40.0];
+    let mut ops = turn.to_vec();
+    ops.extend(clip);
+    ops.extend([1.0, 0.0, BLACK, 50.0, 50.0, 100.0, 100.0]);
+    ops.extend([12.0, 12.0]);
+    let n = Shot::of(&ops).count(|(b, _, _)| b < 128);
+    assert!((1500..1700).contains(&n), "{n} pixels");
+}

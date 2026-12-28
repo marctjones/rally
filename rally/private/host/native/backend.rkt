@@ -38,6 +38,8 @@
 ;;                                       window whose state is 'normal; the backend answers with a host-resize
 ;;   (window-set-edited! h on?)          the system's own mark for unsaved changes; the field is #f where there is none, and
 ;;                                       then the driver puts one in the title
+;;   (window-set-dark! h dark?)          whether the window's theme is dark, before its first frame and when that changes: its
+;;                                       title bar is to be so too, whatever the desktop's look
 ;;   (window-set-file! h path)           the file the window shows, a string, or #f for none; the field is #f where a
 ;;                                       window's frame shows no file
 ;;       request-frame: the backend answers with one host-frame event at its next frame-clock tick
@@ -230,7 +232,7 @@
                  window-placement window-to-front!
                  window-begin-drag! window-answer-drag!
                  popups   ; a popup-surfaces, or #f
-                 window-set-edited! window-set-file! window-resize!
+                 window-set-edited! window-set-file! window-set-dark! window-resize!
                  window-set-secure-input!
                  services
                  capabilities))
@@ -245,6 +247,7 @@
                       #:window-placement window-placement #:window-to-front! window-to-front!
                       #:window-begin-drag! window-begin-drag! #:window-answer-drag! window-answer-drag!
                       #:popups popups #:window-set-edited! window-set-edited! #:window-set-file! window-set-file!
+                      #:window-set-dark! window-set-dark!
                       #:window-resize! window-resize! #:window-set-secure-input! window-set-secure-input!
                       #:services services #:capabilities capabilities)
   (backend name frame-kinds start! event-evt pump!
@@ -256,7 +259,7 @@
            window-set-cursor!
            window-placement window-to-front!
            window-begin-drag! window-answer-drag!
-           popups window-set-edited! window-set-file! window-resize!
+           popups window-set-edited! window-set-file! window-set-dark! window-resize!
            window-set-secure-input! services capabilities))
 (define (backend-service b pred) (find-host-service (backend-services b) pred))
 
@@ -350,6 +353,7 @@
      [popups (or/c #f popup-surfaces?)]
      [window-set-edited! (or/c #f (-> any/c boolean? any))]
      [window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
+     [window-set-dark! (-> any/c boolean? any)]
      [window-resize! (-> any/c extent/c extent/c any)]
      [window-set-secure-input! (or/c #f (-> any/c boolean? any))]
      [services (listof host-service?)]
@@ -379,6 +383,7 @@
          #:popups (or/c #f popup-surfaces?)
          #:window-set-edited! (or/c #f (-> any/c boolean? any))
          #:window-set-file! (or/c #f (-> any/c (or/c #f string?) any))
+         #:window-set-dark! (-> any/c boolean? any)
          #:window-resize! (-> any/c extent/c extent/c any)
          #:window-set-secure-input! (or/c #f (-> any/c boolean? any))
          #:services (listof host-service?)

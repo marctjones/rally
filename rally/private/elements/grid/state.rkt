@@ -34,6 +34,7 @@
    ;; the editor
    view             ; the cell editor's text-view-state, whose preedit is the composition, or #f
    edit-scroll      ; how far its text is scrolled
+   edit-scrolled    ; what it was scrolled for, to show the caret: what is drawn, the caret and the width
    affinity         ; 'before or 'after: the side of a line's turn that the caret is on
    selection-drawn? ; whether its selection was drawn, which a press can then drag
    ;; the pointer
@@ -42,7 +43,7 @@
    cells-out        ; a range-out: the range on its way
    cells-drop)      ; the place marked for a drop
   #:mutable #:authentic)
-(define (new-grid-state) (grid-state #f #f #f (make-hash) #f #f #f #f #f #f #f 'after #f #f #f #f #f))
+(define (new-grid-state) (grid-state #f #f #f (make-hash) #f #f #f #f #f #f #f #f 'after #f #f #f #f #f))
 (define (state el)
   (define data (element-data el))
   (or (hash-ref data 'grid #f)

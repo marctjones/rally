@@ -146,6 +146,22 @@
   (root-paint! (headless-root hl) twice (list (rect 0 0 80 60) (rect 0 20 80 60)))
   (check-true (equal? (bytes-of twice) once)))
 
+(test-case "a frame counts what its own window did, and not what another did between its layout and its painting (#490)"
+  (define (window) (make-headless (apply column (for/list ([i 5]) (button (format "Button ~a" i)))) #:width 200 #:height 300 #:theme light-theme))
+  (define (work-of other?)
+    (define hl (window)) (define r (headless-root hl))
+    (define works '())
+    (root-watch! r (window-watcher (lambda (e target) void) (lambda (w) (set! works (cons w works))) (lambda (type x y) #f) void void))
+    (define b (car (element-children (root-element r))))
+    (invalidate! b '(measure paint))
+    (define damage (root-frame! r))
+    (when other? (headless-paint-all! (window)))
+    (root-paint! r (image-frame (make-image 200 300)) damage)
+    (list (length works) (frame-work-layouts (car works)) (frame-work-paints (car works))))
+  (define alone (work-of #f))
+  (check-true (andmap positive? alone))
+  (check-equal? (work-of #t) alone))
+
 ;; ---- the text view ------------------------------------------------------------------------------------
 
 (define text (string-join (for/list ([i 60]) (format "line ~a of a text, with a word or two" i)) "\n"))

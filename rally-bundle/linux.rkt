@@ -5,7 +5,7 @@
 ;;
 ;; The executable is called by the application's identifier. GTK gives the program's name to the desktop as the window's
 ;; application id, and GNOME finds the icon and the name by the .desktop file of that id.
-(require racket/contract/base file/gzip racket/file racket/list racket/port racket/string racket/system xml "build.rkt" "description.rkt")
+(require racket/contract/base file/gzip racket/file racket/list racket/port racket/string racket/system xml "build.rkt" "description.rkt" "notices.rkt")
 (provide
  (contract-out
   [make-linux-application (-> app? path-string? path?)]
@@ -31,6 +31,7 @@
   (replace-folder! result)
   ;; no --gui: that is GRacket, which on Linux brings GTK 3
   (call-with-temporary-folder (lambda (work) (assemble-program! a id work result #:gui? #f)))
+  (write-program-notices! result (build-path result "share" "doc" id "licenses"))
   (display-to-file (desktop-entry a) (share "applications" (string-append id ".desktop")))
   (define types (mime-package a))
   (when types (call-with-output-file (share "mime" "packages" (string-append id ".xml")) (lambda (out) (write-document types out))))

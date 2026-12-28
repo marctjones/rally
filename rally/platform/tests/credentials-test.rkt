@@ -1,8 +1,8 @@
 #lang racket/base
-;; The credentials service against the system's store: the Keychain on macOS, Credential Manager on
+;; The credentials service against the system's store: on macOS a keychain of the test's own (#114), Credential Manager on
 ;; Windows, the Secret Service on Linux (CI runs it under dbus-run-session with gnome-keyring
 ;; unlocked). Each run uses a service name of its own and removes what it stored.
-(require rackunit rally/platform/credentials)
+(require rackunit racket/file racket/system rally/platform/credentials "../private/credentials-macos.rkt")
 
 (define service (format "org.racket-lang.rally.platform.test.~a" (current-milliseconds)))
 
@@ -26,7 +26,27 @@
      (credential-remove! service "bob"))))
 
 (test-case "the system's store keeps, replaces and removes a secret"
-  (round-trip))
+  (cond
+    [(eq? (system-type) 'macosx)
+     (define dir (make-temporary-directory))
+     (define keychain (build-path dir "test.keychain-db"))
+     (define (security . args) (check-true (apply system* "/usr/bin/security" args)))
+     (define (default) (let ([out (open-output-string)]) (parameterize ([current-output-port out]) (system* "/usr/bin/security" "default-keychain")) (get-output-string out)))
+     (define before (default))
+     (dynamic-wind
+      void
+      (lambda ()
+        (security "create-keychain" "-p" "test" keychain)
+        (security "unlock-keychain" "-p" "test" keychain)
+        (parameterize ([current-credentials-backend (macos-credentials-backend keychain)])
+          (round-trip)
+          (credential-set! service "carol" "here")
+          (check-true (system* "/usr/bin/security" "find-generic-password" "-s" service "-a" "carol" keychain) "it is in that keychain"))
+        (check-equal? (default) before "the default keychain is as it was"))
+      (lambda ()
+        (security "delete-keychain" keychain)
+        (delete-directory/files dir)))]
+    [else (round-trip)]))
 
 (test-case "the test backend behaves the same and touches no store"
   (parameterize ([current-credentials-backend (make-test-credentials-backend)])

@@ -1,5 +1,5 @@
 #lang racket/base
-;; Layer 2 of the text engine (docs/TEXT-ENGINE-DESIGN.md §4.2): a change set says, for the whole
+;; Layer 2 of the text engine: a change set says, for the whole
 ;; document, which ranges are kept and which are replaced with what text. It can be applied to a
 ;; text, inverted against the text it was applied to, composed with the next one, and used to map a
 ;; position, with a side.

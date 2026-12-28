@@ -52,17 +52,22 @@
     (raise-user-error 'rally-bundle
                       "the program would carry a tool for developing, which lets others evaluate code in it or see its windows: ~a. Something in the program requires it; take that out"
                       for-development))
-  (when (and (hash-ref prompts 'scripting #f) (not (app-scripting? a)))
-    (raise-user-error 'rally-bundle
-                      "the program has a scripting prompt (~a), and its description does not say so. If it should have one, add (scripting #t) to the description; if not, something in the program requires it"
-                      (hash-ref prompts 'scripting))))
+  (define (require-said! kind said? what)
+    (define file (hash-ref prompts kind #f))
+    (when (and file (not said?))
+      (raise-user-error 'rally-bundle
+                        "the program ~a (~a), and its description does not say so. If it should, add (~a #t) to the description; if not, something in the program requires it"
+                        what file kind)))
+  (require-said! 'scripting (app-scripting? a) "has a scripting prompt")
+  (require-said! 'door (app-door? a) "can open a door, by which other programs read its windows and act in them"))
 
-;; What a module lets somebody do in the program when it is on their computer: 'development, 'scripting, or #f. A program carries the first
-;; never, and the second only when its author says so (rally #443). Rally's folder may have any name.
+;; What a module lets somebody do in the program when it is on their computer: 'development, 'scripting, 'door, or #f. A program carries the first
+;; never, and the others only when its author says so (rally #443, #527). Rally's folder may have any name.
 (define (prompt-of file)
   (define path (regexp-replace* #rx"\\\\" (format "~a" file) "/"))
   (cond [(regexp-match? #rx"/rally/private/(entry/prompt|windows/door-development)[.]rkt$" path) 'development]
         [(regexp-match? #rx"/rally-kit/scripting[.]rkt$" path) 'scripting]
+        [(regexp-match? #rx"/rally/private/windows/door[.]rkt$" path) 'door]
         [else #f]))
 
 (define (run program . args)

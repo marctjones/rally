@@ -91,16 +91,20 @@
 (define (tab-intrinsic t)
   ;; measured in the selected font, the wider, so selecting a tab moves no other
   (define-values (w h) (text-size (shown-title t) (look-ref (part-look t 'selected) 'font)))
-  (size (+ (* 2 pad) (exact-ceiling w) (if (property t 'icon) (+ icon-size gap) 0) (if (property t 'closable?) (+ close-size gap) 0))
+  (size (+ (* 2 pad) (exact-ceiling w) (if (property t 'icon) (+ icon-size gap) 0) (if (property t 'closable?) (+ (close-reach t) gap) 0))
         (+ (look-ref (element-look t) 'control-height) (theme-metric (element-theme t) 'dock-strip-pad))))
 
 ;; The title as it shows: with a dot after it while there is something to save.
 (define (shown-title t) (if (property t 'edited?) (string-append (property t 'title) " \u2022") (property t 'title)))
 
-;; The ×'s square in the tab's coordinates.
-(define (close-rect t)
+;; The ×'s square in the tab's coordinates, and where a press is on it, which is larger for a finger.
+(define (close-reach t) (max close-size (theme-metric (element-theme t) 'touch-size)))
+(define (square-at-end t side)
   (define w (rect-w (element-bounds t))) (define h (rect-h (element-bounds t)))
-  (rect (if (rtl? t) gap (- w gap close-size)) (floor (/ (- h close-size) 2)) close-size close-size))
+  (define in (+ gap (/ (- (close-reach t) side) 2)))
+  (rect (if (rtl? t) in (- w in side)) (floor (/ (- h side) 2)) side side))
+(define (close-mark t) (square-at-end t close-size))
+(define (close-rect t) (square-at-end t (close-reach t)))
 (define (over-close? t x y) (and (property t 'closable?) (rect-contains? (close-rect t) x y)))
 
 (define (tab-paint t g w h)
@@ -111,13 +115,13 @@
   (draw-look! g 1 3 (- w 2) (- h 6) look (fill-ground radius))
   (define icon (property t 'icon))
   (define before (+ pad (if icon (+ icon-size gap) 0)))
-  (define after (if (property t 'closable?) (+ gap close-size gap) pad))
+  (define after (if (property t 'closable?) (+ gap (close-reach t) gap) pad))
   (when icon
     (draw-icon! g icon (if (rtl? t) (- w pad icon-size) pad) (floor (/ (- h icon-size) 2)) icon-size ink
                 #:direction (property t 'direction)))
   (draw-text-in! g (shown-title t) (if (rtl? t) after before) 0 (max 0 (- w before after)) h look)
   (when (and (property t 'closable?) (or selected? hover?))
-    (define c (close-rect t))
+    (define c (close-mark t))
     (when (data t 'over-close?)
       (draw-look! g (rect-x c) (rect-y c) (rect-w c) (rect-h c) (element-look t 'close-hover) (fill-ground radius)))
     (draw-icon! g 'dismiss (+ (rect-x c) 2) (+ (rect-y c) 2) (- close-size 4) ink))
@@ -487,7 +491,7 @@
   (define h (if (infinite? (constraints-max-h c)) 400 (constraints-max-h c)))
   (for ([k (in-list '(tabs panes strips dividers))]) (unless (data d k) (data! d k (make-hash))))
   (define l (layout-of d))
-  (define spots (dock-arrange l w h #:strip (strip-height d) #:direction (property d 'direction)))
+  (define spots (dock-arrange l w h #:strip (strip-height d) #:divider (add1 (* 2 (theme-metric (element-theme d) 'divider-reach))) #:direction (property d 'direction)))
   (define groups (filter group-spot? spots))
   (define hint (or (data d 'hint) (let ([el (dock-hint)]) (data! d 'hint el) el)))
   (define was (focus-place d))

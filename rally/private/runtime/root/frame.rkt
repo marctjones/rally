@@ -70,7 +70,11 @@
     (unless (null? marks) (invalidate! el marks))))
 
 ;; One frame: styles, then layout, then the damage to repaint (surface coordinates), which it clears.
-(define (root-frame! r) (start-work! r) (begin-frame! r) (in-frame r (lambda () (make-frame! r))))
+(define (root-frame! r) (start-work! r) (begin-frame! r) (in-frame r (lambda ()
+    (define d (count-work! r (lambda () (make-frame! r))))
+    ;; a frame that draws in the window ends when that is drawn (root-paint!)
+    (when (null? d) (end-work! r))
+    d)))
 (define (restyle! r)
   (define dirty (remove-duplicates (root-style-dirty r) eq?))
   (set-root-style-dirty! r '())
@@ -121,10 +125,8 @@
   (set-root-popup-damage! r (for*/list ([el (in-list (root-surfaced r))] [d (in-value (within (popup-box el)))] #:unless (null? d))
                               (cons el d)))
   (set-root-damage! r '())
-  ;; a frame that draws in the window ends when that is drawn (root-paint!)
   (define began (root-work r))
   (when began (set-root-work! r (list (car began) (cadr began) (caddr began) (append d (append-map cdr (root-popup-damage r))))))
-  (when (null? d) (end-work! r))
   d)
 (define (lay-out-all! r)
   ;; Layout can insert elements (a signal-view makes its child when measured): they are styled and laid

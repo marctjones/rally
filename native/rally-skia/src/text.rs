@@ -19,24 +19,49 @@ use std::{collections::HashMap, ops::Range, panic};
 pub const RUN: usize = 9;
 /// Fonts for characters that ask for their colour form.
 const EMOJI: [&str; 3] = ["Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"];
+/// Fonts that have signs in the text's own colour, for characters that are text unless they ask for their colour form: macOS's, Windows' and Linux's.
+/// They come after the text's own fonts and before the system's search, which on macOS and Linux finds the emoji font first.
+const SIGNS: [&str; 10] = ["Arial Unicode MS", "Menlo", "Apple Symbols", "Zapf Dingbats", "Segoe UI Symbol",
+    "DejaVu Sans", "Noto Sans Symbols2", "Noto Sans Symbols 2", "Noto Sans Symbols", "FreeSerif"];
+/// The characters beyond ASCII with Emoji=Yes and Emoji_Presentation=No (Unicode 15.0, emoji-data.txt; UTS #51), as ranges with both ends.
+const TEXT_SIGNS: &[(u32, u32)] = &[
+    (0xA9, 0xA9), (0xAE, 0xAE), (0x203C, 0x203C), (0x2049, 0x2049), (0x2122, 0x2122), (0x2139, 0x2139), (0x2194, 0x2199), (0x21A9, 0x21AA),
+    (0x2328, 0x2328), (0x23CF, 0x23CF), (0x23ED, 0x23EF), (0x23F1, 0x23F2), (0x23F8, 0x23FA), (0x24C2, 0x24C2), (0x25AA, 0x25AB), (0x25B6, 0x25B6),
+    (0x25C0, 0x25C0), (0x25FB, 0x25FC), (0x2600, 0x2604), (0x260E, 0x260E), (0x2611, 0x2611), (0x2618, 0x2618), (0x261D, 0x261D), (0x2620, 0x2620),
+    (0x2622, 0x2623), (0x2626, 0x2626), (0x262A, 0x262A), (0x262E, 0x262F), (0x2638, 0x263A), (0x2640, 0x2640), (0x2642, 0x2642), (0x265F, 0x2660),
+    (0x2663, 0x2663), (0x2665, 0x2666), (0x2668, 0x2668), (0x267B, 0x267B), (0x267E, 0x267E), (0x2692, 0x2692), (0x2694, 0x2697), (0x2699, 0x2699),
+    (0x269B, 0x269C), (0x26A0, 0x26A0), (0x26A7, 0x26A7), (0x26B0, 0x26B1), (0x26C8, 0x26C8), (0x26CF, 0x26CF), (0x26D1, 0x26D1), (0x26D3, 0x26D3),
+    (0x26E9, 0x26E9), (0x26F0, 0x26F1), (0x26F4, 0x26F4), (0x26F7, 0x26F9), (0x2702, 0x2702), (0x2708, 0x2709), (0x270C, 0x270D), (0x270F, 0x270F),
+    (0x2712, 0x2712), (0x2714, 0x2714), (0x2716, 0x2716), (0x271D, 0x271D), (0x2721, 0x2721), (0x2733, 0x2734), (0x2744, 0x2744), (0x2747, 0x2747),
+    (0x2763, 0x2764), (0x27A1, 0x27A1), (0x2934, 0x2935), (0x2B05, 0x2B07), (0x3030, 0x3030), (0x303D, 0x303D), (0x3297, 0x3297), (0x3299, 0x3299),
+    (0x1F170, 0x1F171), (0x1F17E, 0x1F17F), (0x1F202, 0x1F202), (0x1F237, 0x1F237), (0x1F321, 0x1F321), (0x1F324, 0x1F32C), (0x1F336, 0x1F336),
+    (0x1F37D, 0x1F37D), (0x1F396, 0x1F397), (0x1F399, 0x1F39B), (0x1F39E, 0x1F39F), (0x1F3CB, 0x1F3CE), (0x1F3D4, 0x1F3DF), (0x1F3F3, 0x1F3F3),
+    (0x1F3F5, 0x1F3F5), (0x1F3F7, 0x1F3F7), (0x1F43F, 0x1F43F), (0x1F441, 0x1F441), (0x1F4FD, 0x1F4FD), (0x1F549, 0x1F54A), (0x1F56F, 0x1F570),
+    (0x1F573, 0x1F579), (0x1F587, 0x1F587), (0x1F58A, 0x1F58D), (0x1F590, 0x1F590), (0x1F5A5, 0x1F5A5), (0x1F5A8, 0x1F5A8), (0x1F5B1, 0x1F5B2),
+    (0x1F5BC, 0x1F5BC), (0x1F5C2, 0x1F5C4), (0x1F5D1, 0x1F5D3), (0x1F5DC, 0x1F5DE), (0x1F5E1, 0x1F5E1), (0x1F5E3, 0x1F5E3), (0x1F5E8, 0x1F5E8),
+    (0x1F5EF, 0x1F5EF), (0x1F5F3, 0x1F5F3), (0x1F5FA, 0x1F5FA), (0x1F6CB, 0x1F6CB), (0x1F6CD, 0x1F6CF), (0x1F6E0, 0x1F6E5), (0x1F6E9, 0x1F6E9),
+    (0x1F6F0, 0x1F6F0), (0x1F6F3, 0x1F6F3),
+];
 
-pub struct Fonts { all: FontCollection, own: TypefaceFontProvider }
+/// system: the manager of the fonts that are installed, made once, since that takes most of the time that registering a font does.
+pub struct Fonts { all: FontCollection, own: TypefaceFontProvider, system: FontMgr }
 impl Fonts {
     pub fn new() -> Fonts {
         let mut all = FontCollection::new();
-        all.set_default_font_manager(FontMgr::new(), None);
+        let system = FontMgr::new();
+        all.set_default_font_manager(system.clone(), None);
         let own = TypefaceFontProvider::new();
         all.set_asset_font_manager(Some(own.clone().into()));
-        Fonts { all, own }
+        Fonts { all, own, system }
     }
     pub fn names(&self) -> Vec<String> {
-        let mut all: Vec<String> = FontMgr::new().family_names().chain(self.own.family_names()).collect();
+        let mut all: Vec<String> = self.system.family_names().chain(self.own.family_names()).collect();
         all.sort_unstable();
         all.dedup();
         all
     }
     pub fn add(&mut self, bytes: &[u8], family: &str) -> Result<(), String> {
-        let face = FontMgr::new().new_from_data(Data::new_copy(bytes), None).ok_or("not a font Skia reads")?;
+        let face = self.system.new_from_data(Data::new_copy(bytes), None).ok_or("not a font Skia reads")?;
         self.own.register_typeface(face, Some(family));
         self.all.clear_caches();
         Ok(())
@@ -77,7 +102,7 @@ impl Shaped {
         ps.set_letter_spacing_by_css_spec(true);     // or a tab beside Arabic text cannot be made wider
         ps.set_text_direction(if rtl { TextDirection::RTL } else { TextDirection::LTR });
         if let Some(r) = runs.first_chunk::<RUN>() {     // the height of a paragraph with no text
-            ps.set_text_style(&style(r, families.get(..r[3] as usize).ok_or("a family's name runs past the end")?, false));
+            ps.set_text_style(&style(r, families.get(..r[3] as usize).ok_or("a family's name runs past the end")?, Form::Any));
         }
         let (mut at, mut fam) = (0usize, 0usize);
         let (mut styles, mut boxes, mut told) = (Vec::new(), Vec::new(), Vec::new());
@@ -101,18 +126,18 @@ impl Shaped {
             let mut b = ParagraphBuilder::new(&ps, fonts.all.clone());
             for ((r, family), Style { bytes, flags, .. }) in told.iter().zip(&styles).filter(|(_, s)| s.bytes.end > from) {
                 if flags & 8 != 0 {
-                    b.push_style(&style(r, family, false));
+                    b.push_style(&style(r, family, Form::Any));
                     b.add_placeholder(&PlaceholderStyle::new(r[6] as f32, (r[7] + r[8]) as f32, PlaceholderAlignment::Baseline, TextBaseline::Alphabetic, r[7] as f32));
                     b.pop();
                 } else {
                     let mut at = bytes.start.max(from);
                     for part in text[at..bytes.end].split_inclusive('\t') {
                         let letters = part.trim_end_matches('\t');
-                        for (piece, emoji) in by_emoji(letters) { b.push_style(&style(r, family, emoji)); b.add_text(piece); b.pop(); }
+                        for (piece, form) in by_form(letters) { b.push_style(&style(r, family, form)); b.add_text(piece); b.pop(); }
                         at += part.len();
                         if letters.len() < part.len() {
                             let wider = tabs.binary_search_by_key(&(at - 1), |t| t.at).map_or(0.0, |t| tabs[t].wider);
-                            b.push_style(style(r, family, false).set_letter_spacing(wider as f32));
+                            b.push_style(style(r, family, Form::Any).set_letter_spacing(wider as f32));
                             b.add_text("\t");
                             b.pop();
                         }
@@ -124,21 +149,21 @@ impl Shaped {
             para
         };
         // an indent moves left-to-right lines; right-to-left ones it makes end sooner, at their right edge
-        let units = Units::new(&text);
+        let (units, bytes_of) = (Units::new(&text), Bytes::new(&text));
         let (first, others) = (indent.max(0.0), (-indent).max(0.0));
         let within = |by: f64| if width < 0.0 { width } else { (width - by).max(0.0) };
         let shift = |by: f64| if rtl { 0.0 } else { by };
         let place = |tabs: &[Tab]| {
             let mut parts = vec![Part { para: lay(0, within(first), tabs), from: 0, to: text.len(), line: 0, lines: usize::MAX, x: shift(first), y: 0.0 }];
             let mut lines: Vec<Line> = Vec::new();
-            add_lines(&mut lines, &mut parts[0], 0, &units, &text, rtl, within(first));
+            add_lines(&mut lines, &mut parts[0], 0, &units, &text, &bytes_of, &styles, rtl, within(first));
             if indent != 0.0 && lines.len() > 1 {
                 let (next, y) = (lines[1].from, lines[1].top);
-                let from = text.char_indices().nth(next).map_or(text.len(), |c| c.0);
+                let from = bytes_of.of_char(next);
                 lines.truncate(1);
                 (parts[0].to, parts[0].lines) = (from, 1);
                 parts.push(Part { para: lay(from, within(others), tabs), from, to: text.len(), line: 1, lines: usize::MAX, x: shift(others), y });
-                add_lines(&mut lines, &mut parts[1], units.of_char(next), &units, &text, rtl, within(others));
+                add_lines(&mut lines, &mut parts[1], units.of_char(next), &units, &text, &bytes_of, &styles, rtl, within(others));
             }
             if text.contains('\t') { for part in &mut parts { part.unshift(&mut lines, rtl) } }
             (parts, lines)
@@ -375,7 +400,10 @@ fn stop_tabs(tabs: &mut [Tab], clusters: &[Cluster]) -> bool {
 ///
 /// Skia leaves the white space a line ends in out of the line. The caret goes through it, so it has its width here, as far as
 /// there is room, and is part of the line's; but for the last of it where the line wraps, which has none.
-fn add_lines(lines: &mut Vec<Line>, part: &mut Part, start: usize, units: &Units, text: &str, rtl: bool, width: f64) {
+///
+/// A line can end in thousands of spaces, and a text have thousands of lines, so neither a character's byte nor a space's width is sought from the text's
+/// start each time: `bytes` has the first, and of equal spaces side by side in one run Skia is asked for one.
+fn add_lines(lines: &mut Vec<Line>, part: &mut Part, start: usize, units: &Units, text: &str, bytes: &Bytes, styles: &[Style], rtl: bool, width: f64) {
     let mut top = part.y;
     let metrics = part.para.get_line_metrics();
     for (n, l) in metrics.iter().enumerate() {
@@ -383,14 +411,23 @@ fn add_lines(lines: &mut Vec<Line>, part: &mut Part, start: usize, units: &Units
         let mut spaces: Vec<Space> = Vec::new();
         let mut taken = 0.0;
         if inked.max(from) < to {
-            let byte = |c: usize| text.char_indices().nth(c).map_or(text.len(), |c| c.0);
-            let (mut at, end) = (byte(inked.max(from)), byte(to));
+            let (mut at, end) = (bytes.of_char(inked.max(from)), bytes.of_char(to));
+            let run_of = |at: usize| styles.partition_point(|s| s.bytes.end <= at);
+            let mut same: Option<(usize, f64)> = None;     // where the run of the last space ends, and how wide that was
             let room = if width < 0.0 { f64::INFINITY } else { (width - l.width).max(0.0) };
             while at < end {
+                if let Some((_, full)) = same.filter(|s| at < s.0 && text.as_bytes()[at] == b' ' && at + 1 < end) {
+                    let w = full.min(room - taken);
+                    spaces.push(Space { at, x: taken, width: w });
+                    (taken, at) = (taken + w, at + 1);
+                    continue;
+                }
                 let cluster = part.para.get_glyph_cluster_at(at - part.from);
                 let next = cluster.as_ref().map_or(0, |c| part.from + c.text_range.end).max(at + 1).min(end);
                 let next = (next..end).find(|b| text.is_char_boundary(*b)).unwrap_or(end);
-                let w = if next == end && n + 1 < metrics.len() { 0.0 } else { cluster.map_or(0.0, |c| c.bounds.width() as f64).min(room - taken) };
+                let full = cluster.map_or(0.0, |c| c.bounds.width() as f64);
+                let w = if next == end && n + 1 < metrics.len() { 0.0 } else { full.min(room - taken) };
+                same = (&text[at..next] == " ").then(|| (styles.get(run_of(at)).map_or(end, |s| s.bytes.end), full));
                 spaces.push(Space { at, x: taken, width: w });
                 taken += w;
                 at = next;
@@ -398,7 +435,8 @@ fn add_lines(lines: &mut Vec<Line>, part: &mut Part, start: usize, units: &Units
         }
         // in right-to-left text they are at the line's left; a line of no width starts at 0, and its letters move to make room
         let before = if rtl { taken } else { 0.0 };
-        let x = part.x + if width < 0.0 { 0.0 } else { l.left - before };
+        // Skia tells the left end with what Part::unshift takes off, for a line that starts with a tab, so it is worked out here
+        let x = part.x + if width < 0.0 || !rtl { 0.0 } else { (width - l.width).max(0.0) - before };
         if width < 0.0 { part.x += before }
         for s in &mut spaces { s.x = if rtl { x + taken - s.x - s.width } else { x + l.width + s.x } }
         lines.push(Line { from, to, x, top, width: l.width + taken, height: l.height, baseline: part.y + l.baseline, spaces, shift: 0.0 });
@@ -455,10 +493,10 @@ fn cut(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style], justifi
     out
 }
 
-fn style(r: &[f64], family: &str, emoji: bool) -> TextStyle {
+fn style(r: &[f64], family: &str, form: Form) -> TextStyle {
     let mut s = TextStyle::new();
     let (names, features) = family.split_once('\0').unwrap_or((family, ""));
-    let names: Vec<&str> = EMOJI.into_iter().filter(|_| emoji).chain(names.split(',')).collect();
+    let names: Vec<&str> = EMOJI.into_iter().filter(|_| form == Form::Colour).chain(names.split(',')).chain(SIGNS.into_iter().filter(|_| form == Form::Text)).collect();
     s.set_font_families(&names);
     for (tag, value) in features.split(',').filter_map(|f| f.rsplit_once('=')) { s.add_font_feature(tag, value.parse().unwrap_or(0)); }
     s.set_font_size(r[1] as f32);
@@ -467,25 +505,37 @@ fn style(r: &[f64], family: &str, emoji: bool) -> TextStyle {
     s
 }
 
-/// The text in pieces, each with whether it asks for its colour form. A character followed by U+FE0F does, with what
-/// joins on to it; the search for a font that has the character does not see that, and may find a black one.
-fn by_emoji(text: &str) -> Vec<(&str, bool)> {
-    if !text.contains('\u{FE0F}') { return vec![(text, false)] }
-    let joins = |c: char| matches!(c, '\u{FE0F}' | '\u{20E3}' | '\u{200D}' | '\u{1F3FB}'..='\u{1F3FF}' | '\u{E0020}'..='\u{E007F}');
-    let mut out: Vec<(&str, bool)> = Vec::new();
-    let (mut plain, mut start, mut before, mut colour) = (0, 0, None, false);
-    let mut close = |start: usize, end: usize, colour: bool, plain: &mut usize| if colour {
-        if start > *plain { out.push((&text[*plain..start], false)) }
-        out.push((&text[start..end], true));
+/// How a character that has both is to look: as the fonts have it, in colours, or as text, in the text's own colour.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Form { Any, Colour, Text }
+fn is_text_sign(c: char) -> bool {
+    let c = c as u32;
+    c >= TEXT_SIGNS[0].0 && TEXT_SIGNS.binary_search_by(|(from, to)| if *to < c { std::cmp::Ordering::Less } else if *from > c { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal }).is_ok()
+}
+/// The text in pieces, each with the form it is to have. A character followed by U+FE0F is in colours, with what
+/// joins on to it; the search for a font that has the character does not see that, and may find a black one. One followed by U+FE0E is
+/// text, and so is one of TEXT_SIGNS that nothing joins on to.
+fn by_form(text: &str) -> Vec<(&str, Form)> {
+    if !text.chars().any(|c| matches!(c, '\u{FE0E}' | '\u{FE0F}') || is_text_sign(c)) { return vec![(text, Form::Any)] }
+    let joins = |c: char| matches!(c, '\u{FE0E}' | '\u{FE0F}' | '\u{20E3}' | '\u{200D}' | '\u{1F3FB}'..='\u{1F3FF}' | '\u{E0020}'..='\u{E007F}');
+    let mut out: Vec<(&str, Form)> = Vec::new();
+    let (mut plain, mut start, mut before, mut form) = (0, 0, None, Form::Any);
+    let mut close = |start: usize, end: usize, form: Form, plain: &mut usize| if form != Form::Any {
+        if start > *plain { out.push((&text[*plain..start], Form::Any)) }
+        out.push((&text[start..end], form));
         *plain = end;
     };
     for (i, c) in text.char_indices() {
-        if !(joins(c) || before == Some('\u{200D}')) { close(start, i, colour, &mut plain); start = i; colour = false; }
-        colour |= c == '\u{FE0F}' && i > start;
+        if !(joins(c) || before == Some('\u{200D}')) {
+            close(start, i, form, &mut plain);
+            (start, form) = (i, if is_text_sign(c) { Form::Text } else { Form::Any });
+        } else if i > start {
+            form = match c { '\u{FE0F}' => Form::Colour, _ if form == Form::Colour => form, '\u{FE0E}' => Form::Text, _ => Form::Any };
+        }
         before = Some(c);
     }
-    close(start, text.len(), colour, &mut plain);
-    if plain < text.len() { out.push((&text[plain..], false)) }
+    close(start, text.len(), form, &mut plain);
+    if plain < text.len() { out.push((&text[plain..], Form::Any)) }
     out
 }
 
@@ -499,4 +549,10 @@ impl Units {
     }
     fn of_char(&self, at: usize) -> usize { match &self.0 { None => at, Some(v) => v[at] } }
     fn chars(&self, unit: usize) -> usize { match &self.0 { None => unit, Some(v) => v.partition_point(|u| *u < unit).min(v.len() - 1) } }
+}
+/// The byte that each character starts at; past the last, the text's end.
+struct Bytes { at: Option<Vec<usize>>, end: usize }
+impl Bytes {
+    fn new(text: &str) -> Bytes { Bytes { at: (!text.is_ascii()).then(|| text.char_indices().map(|c| c.0).collect()), end: text.len() } }
+    fn of_char(&self, n: usize) -> usize { self.at.as_ref().map_or(n, |at| at.get(n).copied().unwrap_or(self.end)).min(self.end) }
 }

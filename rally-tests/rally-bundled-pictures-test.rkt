@@ -4,7 +4,8 @@
          "../rally-bundle/macos.rkt" "../rally-bundle/windows.rkt" (only-in "../rally/platform/processes.rkt" sandbox-problem))
 (define-runtime-path program "bundled-picture-app.rkt")
 
-(define a (app (simplify-path program) "Picture check" "org.example.rally-picture-check" "1.0" '() '() '() '() #f #f))
+(define a (datum->app `((program ,(path->string (simplify-path program))) (name "Picture check") (identifier "org.example.rally-picture-check") (version "1.0"))
+                      (current-directory)))
 (define folder (build-path test-temp-dir "a folder"))
 (make-directory* folder)
 (define executable

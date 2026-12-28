@@ -82,6 +82,11 @@
     (strip-popovers!)
     (set! started? #t)))
 
+;; GTK has one theme for all of a program's windows, so the title bars go by the window that said it last.
+(define (set-dark! gw dark?)
+  (define settings (gtk_settings_get_default))
+  (when settings (call-as-atomic (lambda () (set-int-property! settings "gtk-application-prefer-dark-theme" (if dark? 1 0))))))
+
 ;; ---- the backend ------------------------------------------------------------------------------------
 
 (define gtk-backend
@@ -107,10 +112,11 @@
    #:window-placement window-place #:window-to-front! to-front! #:window-begin-drag! begin-drag!
    #:window-answer-drag! answer-drag!
    #:popups gtk-popups
-   #:window-set-edited! #f #:window-set-file! #f #:window-resize! resize! #:window-set-secure-input! set-secure-input!
+   #:window-set-edited! #f #:window-set-file! #f #:window-set-dark! set-dark! #:window-resize! resize! #:window-set-secure-input! set-secure-input!
    #:services (list system-clipboard
                     (gtk-global-keys post!) (gtk-notifications post!) gtk-app-progress
                     ;; GNOME's panel is dark whatever the scheme
-                    (gtk-tray post! (lambda () (or (eq? (system-look-scheme (current-look)) 'dark) (regexp-match? #rx"GNOME" (or (getenv "XDG_CURRENT_DESKTOP") "")))))
+                    (gtk-tray post! (lambda () (or (eq? (system-look-scheme (current-look)) 'dark) (regexp-match? #rx"GNOME" (or (getenv "XDG_CURRENT_DESKTOP") ""))))
+                              on-look-change!)
                     (gtk-print-service post! (lambda (gw) (and (not (gwin-closed? gw)) (gwin-window gw)))))
    #:capabilities (make-host-capabilities #:os 'linux #:native-menu-bar? #f)))

@@ -70,6 +70,18 @@
 (define (activation-token)
   (and (eq? (current-host) 'gtk) (or (getenv "XDG_ACTIVATION_TOKEN") (getenv "DESKTOP_STARTUP_ID"))))
 
+;; The files and links that macOS starts this copy with, which it hands over once the window system runs (#580).
+(define (launched-with)
+  (define-values (events-evt take!) (values ((load-late cocoa-app 'application-events-evt)) (load-late cocoa-app 'take-application-events!)))
+  (call-now (lambda () (screens)))      ; asking for the displays starts the window system
+  (define come '())
+  (wait-for-answer
+   (lambda (done)
+     (define listener (thread (lambda () (let loop () (sync events-evt) (set! come (append come (take!))) (loop)))))
+     (call-after launch-wait (lambda () (kill-thread listener) (done #t)))))
+  (define opened (filter (lambda (e) (and (pair? e) (eq? (car e) 'open))) come))
+  (values (append-map cadr opened) (append-map caddr opened)))
+
 (define (full p) (path->complete-path (if (string? p) (string->path p) p)))
 
 (define (run-application open #:id id #:name name #:files [files '()] #:links [links '()] #:on-link [on-link void] #:one-copy? [one-copy? #t] #:stay? [stay? #f]
@@ -77,7 +89,9 @@
   (when running (raise-arguments-error 'run-application "an application runs already" "application" (application-name running)))
   (define given (map full files))
   (when (and one-copy? (eq? (current-host) 'win32)) ((load-late win32-shell 'let-another-copy-forward!)))
-  (define claim (and one-copy? (claim-copy! id (list (map path->bytes given) links (activation-token)))))
+  (define claim (and one-copy? (claim-copy! id (lambda ()
+                                                    (define-values (more-files more-links) (if (eq? (current-host) 'cocoa) (launched-with) (values '() '())))
+                                                    (list (map path->bytes (append given more-files)) (append links more-links) (activation-token))))))
   (cond
     [(and one-copy? (not claim)) #f]
     [else

@@ -46,7 +46,10 @@
      => (lambda (found)
           (define menu (context-menu-of r (car found) (cdr found) (root-edits r #:from el)))
           (cond
-            [menu (hash-set! (element-data menu) 'opened-at el)
+            [menu
+                  ;; one that a key opened is used by keys, so it shows the letters that choose its items (#555)
+                  (when (and (key-event? e) (root-menus r)) ((menu-service-show-mnemonics! (root-menus* r)) menu #t))
+                  (hash-set! (element-data menu) 'opened-at el)
                   (add-state! el 'menu)
                   (root-open-overlay! r menu #:anchor (rect x y 0 0) #:placement 'pointer #:focus menu #:from el)
                   #t]

@@ -1,5 +1,6 @@
 #lang racket/base
-;; Progress on the taskbar buttons on Windows (layer 3; rally #361): ITaskbarList3, for every window that is open when it is said.
+;; Progress on the taskbar buttons on Windows (layer 3; rally #361): ITaskbarList3, for every window; one opened later gets it once
+;; the taskbar has made its button (backend.rkt; rally #569).
 ;;
 ;;   (win32-app-progress windows) -> the service the backend lists (tree/app-progress.rkt); (windows) -> their HWNDs
 ;;

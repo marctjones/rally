@@ -46,7 +46,7 @@
   (define w (open abc))
   (check-equal? (sort (unbox (world-made w)) symbol<?) '(a c files) "only the panes that show are made")
   (check-equal? (rect-w (bounds (pane-of w 'files))) 200)
-  (check-equal? (rect-x (bounds (pane-of w 'a))) 206)
+  (check-equal? (rect-x (bounds (pane-of w 'a))) 207)
   (check-equal? (length (dock-dividers (world-dock w))) 2)
   (define a (pane-of w 'a)) (define c (pane-of w 'c))
   (set-layout! w (dock-layout (dock-split 'vertical (list (dock-tabs '(c)) (dock-tabs '(a b))))))
@@ -147,7 +147,7 @@
   (set-layout! w (dock-apply (now w) (dock-close-edit 'a)))
   (check-equal? (dock-panes (now w)) '(b files))
   (check-false (pane-of w 'c) "in the same frame")
-  (check-equal? (rect-w (bounds (pane-of w 'b))) 794))
+  (check-equal? (rect-w (bounds (pane-of w 'b))) 793))
 
 (test-case "closing: the ×, the middle button and Delete; not a tab that cannot close"
   (define w (open abc #:tab (lambda (id) (dock-tab (symbol->string id) #:closable? (not (eq? id 'files))))))

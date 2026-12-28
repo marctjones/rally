@@ -1,6 +1,6 @@
 #lang scribble/manual
-@(require (for-label racket/base))
-@title[#:style '(toc)]{Rally Platform: Services Without a GUI}
+@(require "../../scribblings/version.rkt" (for-label racket/base))
+@title[#:style '(toc) #:version rally-version]{Rally Platform: Services Without a GUI}
 @author["marctjones"]
 
 The @tt{rally/platform} modules, which come with the @tt{rally} package, hold the operating-system services a program needs beside its

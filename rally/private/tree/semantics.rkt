@@ -35,6 +35,8 @@
 ;;       the whole text's length: the runs may be only the part in view.
 ;;       An editor gives two actions with it: 'set-selection, whose argument is (cons anchor caret),
 ;;       and 'replace-selection, whose argument is a string.
+;;   (text-content-with-ranges runs anchor caret length ranges)   the same for a text with several selections at once: ranges has each one
+;;       as (cons from to), in the text's order, and the ends are the main one's. (text-content-ranges c) is them, or the one there is (rally #563)
 ;;   (text-run start text bounds)       a run: where it starts in the whole text, its characters, and
 ;;       its rectangle in the element's coordinates, or #f
 (require "../base/contract.rkt" "action.rkt" "../base/accessibility-words.rkt" "../base/geom.rkt")
@@ -72,6 +74,8 @@
   [semantics-extras (-> semantics? (listof pair?))]
   [struct text-run ([start position/c] [text string?] [bounds (or/c #f rect?)])]
   [struct text-content ([runs (listof text-run?)] [anchor position/c] [caret position/c] [length position/c])]
+  [text-content-with-ranges (-> (listof text-run?) position/c position/c position/c (non-empty-listof (cons/c position/c position/c)) text-content?)]
+  [text-content-ranges (-> text-content? (non-empty-listof (cons/c position/c position/c)))]
   [semantic-actions/c flat-contract?]
   [semantic-text/c flat-contract?]
   [live/c flat-contract?]
@@ -86,6 +90,11 @@
 (struct semantics* (role name value states actions presents text relations live text-runs text-bounds extras))
 (struct text-run (start text bounds) #:transparent)
 (struct text-content (runs anchor caret length) #:transparent)
+(struct text-content-with-ranges text-content (list) #:transparent)
+(define (text-content-ranges c)
+  (cond [(text-content-with-ranges? c) (text-content-with-ranges-list c)]
+        [else (define-values (a b) (values (text-content-anchor c) (text-content-caret c)))
+              (list (cons (min a b) (max a b)))]))
 
 (define (semantics #:role role #:name [name #f] #:value [value #f] #:states [states '()]
                    #:actions [actions (hasheq)] #:presents [presents #f] #:text [text #f]

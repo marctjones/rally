@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A window's frames: the tree painted and presented, in the window and on the popups that are the backend's; and what the backend is told
 ;; after one: the pointer's shape, the input method, secure input.
-(require racket/list racket/match "../../../base/geom.rkt" "../../../tree/element.rkt" "../../../runtime/root.rkt"
+(require racket/list racket/match "../../../base/geom.rkt" "../../../tree/element.rkt" "../../../runtime/root.rkt" (only-in "../../../runtime/root/effects.rkt" dark-theme?)
          (only-in "../../../mechanisms/accessibility.rkt" element-semantics) (only-in "../../../tree/semantics.rkt" semantics-states)
          "../../../drawing/current-backend.rkt" "../../../drawing/drawing-backend.rkt" "../backend.rkt" "../placement.rkt" "work.rkt" "window.rkt")
 (provide nowhere popup-host-of new-frame render! update-cursor! update-secure-input! end-secure-input! native-window-render! native-window-frame-times)
@@ -78,6 +78,7 @@
     (root-resize! r (points w) (points ht) s)
     (ensure-frame! nw (points w) (points ht) s)
     (define damage (root-frame! r))
+    (tell-tone! nw)
     (set-native-window-damage! nw damage)
     (set-native-window-frames! nw (add1 (native-window-frames nw)))
     (unless (and (null? damage) (null? (root-popup-damage r)))
@@ -91,6 +92,13 @@
     (update-input-method! nw)
     (update-secure-input! nw #:look-again? #t)
     (update-cursor! nw)))
+
+;; The title bar is dark with a dark theme and light with a light one, also where the desktop's look is the other (rally #575).
+(define (tell-tone! nw)
+  (define t (root-current-theme (native-window-root nw)))
+  (unless (eq? t (native-window-toned nw))
+    (set-native-window-toned! nw t)
+    ((backend-window-set-dark! (native-window-backend nw)) (native-window-handle nw) (dark-theme? t))))
 
 ;; After the pointer's own events, and after a frame, which may have put something else under a pointer at rest.
 (define (update-cursor! nw)

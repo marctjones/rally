@@ -65,7 +65,8 @@
            #:value (format "~a × ~a" (text-table-row-count table) (text-table-column-count table))
            #:bounds (zoomed-rect el (for/fold ([b (row-bounds (car of-table))]) ([at (in-list (cdr of-table))]) (rect-union b (row-bounds at)))))))
 (define (row-bounds at) (define r (placed-row-row at)) (rect (placed-row-x at) (placed-row-y at) (flow-row-right r) (flow-row-height r)))
-;; A text has one selection for a screen reader, the main one. That there are more is said, whenever their number changes.
+;; Of several selections macOS is told each (text-content-ranges); AccessKit, for Windows and Linux, takes one, the main one. That there are
+;; more is said on every system, whenever their number changes.
 (define (selections-node el)
   (define n (length (ranges-of (text-view-state-of el))))
   (if (> n 1) (list (vnode 'selections 'label (word 'selections n) #:live 'polite)) '()))
@@ -101,12 +102,13 @@
      (define f (placement-flow p))
      (define n (rope-length (text-flow-text f)))
      (define lines (placement-text-lines p))
-     (text-content (for/list ([l (in-list lines)] [next (in-list (append (if (pair? lines) (cdr lines) '()) '(#f)))])
+     (text-content-with-ranges (for/list ([l (in-list lines)] [next (in-list (append (if (pair? lines) (cdr lines) '()) '(#f)))])
                      (define r (placed-line-line l)) (define a (flow-row-start r))
                      (define left (flow-row-left r))
                      (text-run a (rope-ref-string (text-flow-text f) a (run-end f l next))
                                (zoomed-rect el (rect (+ (placed-line-x l) left) (placed-line-top l) (max 0 (- (flow-row-width r) left)) (flow-row-line-height r)))))
-                   (min n (text-view-state-anchor (view el))) (min n (text-view-state-caret (view el))) n))
+                   (min n (text-view-state-anchor (view el))) (min n (text-view-state-caret (view el))) n
+                   (for/list ([r (in-list (ranges-of (view el)))]) (cons (min n (sel-range-from r)) (min n (sel-range-to r))))))
    #:text-bounds (lambda (from to) (map (lambda (r) (zoomed-rect el r)) (range-bounds el from to)))
    #:actions
    (hasheq 'set-value (lambda (s) (text-view-select! el 0 (editor-state-length (text-view-document el))) (insert! (if (string? s) s "")))
