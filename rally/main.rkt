@@ -109,9 +109,8 @@
  (only-in "private/windows/documents.rkt" open-document-window recoveries recovery-discard! recovery-path recovery-time recovery?)
  (only-in (submod "private/windows/documents.rkt" checked) document document-action document-check! document-close! document-kept document-leave! document-menu document-new! document-not-kept document-open! document-path document-recover! document-save! document-save-as! document-title document-unsaved document? leave-documents! offer-recovery! write-file!)
  (only-in (submod "private/windows/pages.rkt" checked) page-setup-dialog paginate)
- (only-in (submod "private/windows/print.rkt" checked) print-pages!)
- (only-in "private/windows/window.rkt" datum->placement host-screen host-screen-h host-screen-scale host-screen-w host-screen-work host-screen-x host-screen-y host-screen? placement placement->datum placement-height placement-screen placement-state placement-width placement-x placement-y placement?)
- (only-in (submod "private/windows/window.rkt" checked) ask-choice call-after call-now call-soon choose-file focus! open-window request-clipboard-text screens set-app-name! set-clipboard-text! set-menu-bar! set-window-title! system-appearance wait-for-windows window-active? window-close! window-closed? window-content window-height window-placement window-request-close! window-resize! window-root window-set-fullscreen! window-to-front! window-width window?))
+ (only-in "private/windows/print.rkt" print-pages!)
+ (only-in "private/windows/window.rkt" ask-choice call-after call-now call-soon choose-file datum->placement focus! host-screen host-screen-h host-screen-scale host-screen-w host-screen-work host-screen-x host-screen-y host-screen? open-window placement placement->datum placement-height placement-screen placement-state placement-width placement-x placement-y placement? request-clipboard-text screens set-app-name! set-clipboard-text! set-menu-bar! set-window-title! system-appearance wait-for-windows window-active? window-close! window-closed? window-content window-height window-placement window-request-close! window-resize! window-root window-set-fullscreen! window-to-front! window-width window?))
 (provide
  action
  action-checked?

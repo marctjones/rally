@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A tree as pages (pages.rkt), as a PDF (print-page.rkt), and the print dialog on the headless host (windows/print.rkt); #283.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit racket/list racket/match "../rally/private/windows/pages.rkt" "../rally/private/drawing/print-page.rkt" (except-in "../rally/private/windows/print.rkt" print-pages!) (only-in (submod "../rally/private/windows/print.rkt" checked) print-pages!) "../rally/private/windows/window.rkt" "../rally/private/mechanisms/layout.rkt"
+(require rackunit racket/list racket/match "../rally/private/windows/pages.rkt" "../rally/private/drawing/print-page.rkt" "../rally/private/windows/print.rkt" "../rally/private/windows/window.rkt" "../rally/private/mechanisms/layout.rkt"
          "../rally/private/elements/text.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/drawing/shaped-text.rkt"
          "../rally/private/tree/element-author.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/path.rkt"
          "../rally/private/drawing/picture.rkt")

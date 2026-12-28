@@ -75,7 +75,8 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    submodule `checked` the same names under contract, which is where the public modules take them from (`rally-tools/surface.rkt`).
    `rally-tests/rally-surface-test.rkt` holds how many public names have one. Two kinds of module keep `racket/contract/base` for Rally's own
    calls too, since a wrong value there does harm that an error later doesn't undo:
-   - those that pass on to native code: the hosts (`host/`, but the headless one and the driver), the drawing backend, pictures and materials
+   - those that pass on to native code: the hosts and their driver (`host/`), the windows and printing (`windows/window.rkt`, `print.rkt`), so that no call reaches a window that has
+     closed, the drawing backend, pictures and materials
      (`drawing/`), and the services (`tree/clipboard.rkt`, `drag.rkt`, `print-service.rkt`, `service.rkt`, `settings.rkt`, `app-progress.rkt`,
      `global-keys.rkt`, `backdrop.rkt`);
    - those that read what comes from outside the program: the door (`base/door-*.rkt`, `base/mcp.rkt`, `base/one-copy.rkt`, `windows/door*.rkt`),

@@ -113,7 +113,7 @@
 ;;       command that must have the answer before it returns; safe to call from a handler (it nests), and from another
 ;;       thread, which waits
 ;; The headless host's alerts answer from current-choice-answer (message buttons -> index or #f).
-(require racket/runtime-path "../base/contract.rkt" (for-syntax racket/base) "../mechanisms/menu-bar.rkt" (only-in "../tree/action.rkt" action?) (only-in "../tree/element-author.rkt" element?)
+(require racket/runtime-path racket/contract/base (for-syntax racket/base) "../mechanisms/menu-bar.rkt" (only-in "../tree/action.rkt" action?) (only-in "../tree/element-author.rkt" element?)
          "../tree/signal.rkt" (only-in "../tree/clipboard.rkt" request-clipboard set-clipboard! clip as-text) (only-in "../base/late.rkt" load-late) (only-in "../base/interface-thread.rkt" check-interface-thread)
          (only-in "../tree/service.rkt" set-host-service-source! host-service)
          (only-in "../tree/backdrop.rkt" backdrop-service? backdrop-service-names backdrop-service-show!)
