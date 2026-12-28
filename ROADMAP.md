@@ -1,7 +1,6 @@
 # Roadmap
 
-What comes after 0.30; 0.31 is next. Marc Jones chooses what each release holds; this order is of 28 December 2026:
-code moved inside.
+What comes after 0.31 is not chosen yet. Marc Jones chooses what each release holds.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -161,9 +160,9 @@ style can give it borders (#484).
 - A key in a text with very many decorations (#530), and long tables (#529).
 - Reading a property (#483) was measured: 3 to 10% of a frame, and two faster ways changed no page, so it stays as it is.
 
-## 0.31: code moved inside
+## 0.31: code moved inside (released)
 
-After 0.30, and before new feature work. Structure only: modules and functions split, no public name changed, behaviour
+Structure only: modules and functions split, no public name changed, behaviour
 the same, shown by a comparison of old and new code (#454). These issues are on the milestone
 [Rally 0.31: code moved inside](https://github.com/marctjones/rally/milestone/52).
 

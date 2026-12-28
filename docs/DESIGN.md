@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-28, the 0.30 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-28, the 0.31 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -217,7 +217,7 @@ GTK 3); and `controls/` defines no element type.
 
 ### The element and its type
 
-An element is one mutable struct (`tree/element.rkt`; `element.rkt` is the public module, under contract): a process-unique id (also its accessibility node id), its type,
+An element is one mutable struct (`tree/element.rkt`, whose parts are the modules of `tree/element/`, lowest first in its header, #599; `element.rkt` is the public module, under contract): a process-unique id (also its accessibility node id), its type,
 a key for keyed views, parent and children, local property values, its resolved style map, states, dirty flags,
 size and bounds, cached intrinsic size, whose code made it (`owner`, section 5) and, at the top of a tree that shows, its host (the root
 that holds the tree, as a struct of procedures). The tree belongs to the interface thread.
@@ -1079,7 +1079,7 @@ the default is the native host of the OS. Only the chosen host's modules are ins
   as `current-file-choice` and `current-choice-answer`.
 - What the desktop says of looks (#39, #41, #274) is one immutable value, `system-look`: light or dark, high contrast, the
   accent, the interface font, the text's size and reduced motion. A backend answers it whole and sends it whole when any of
-  it changes; the driver keeps it in a signal and gives it to `#:follow-appearance`. `system-theme` (`theme/default.rkt`) is
+  it changes; the driver keeps it in a signal and gives it to `#:follow-appearance`. `system-theme` (`theme/default.rkt`, with the colours in `theme/colors.rkt` and a definition for each control in `theme/controls.rkt`, #606) is
   the one place where it becomes a theme, and what a window has that is given none. A person may choose any accent, so
   `system-theme` moves it until text on it has a contrast of 4.5:1; the contrast tests run over the accents systems offer.
   A new thing to follow is a field there, not another event. macOS's own font, San Francisco, can be
@@ -1093,7 +1093,8 @@ the window's scale, frame pacing, input routing, the accessibility session), ove
 native menu bar. The OS calls a backend from its own loop, often in atomic mode; the driver's thread syncs on the backend's event and pumps it. Its
 fields are windows and the loop, and no more procedures are added (#38). The driver is in `host/native/driver/`, a module for each part (#458), from what
 waits for the interface thread (`work.rkt`) and the windows (`window.rkt`) up to the events (`dispatch.rkt`) and the loop
-(`loop.rkt`); `driver.rkt` lists them. What it keeps is kept for each backend and goes with it, as a test makes many.
+(`loop.rkt`); `driver.rkt` lists them. The GTK and Cocoa backends are made the same way (#602, #609): `backend.rkt` puts one together from the modules beside it,
+one for each part of the work (windows, displays, the pointer, text input, the clipboard and drops, popups, dialogs, looks). What it keeps is kept for each backend and goes with it, as a test makes many.
 
 **Host services** (`tree/service.rkt`): whatever else a system offers (a formatted clipboard, notifications, a print
 dialog, glass behind a window) is a value a host has or lacks. A service is a struct of procedures with
@@ -1523,7 +1524,8 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 | --- | --- |
 | `text-style.rkt` | a named text style: partial attributes, merged by priority. A theme names them (`make-theme #:text-styles`) |
 | `text-decoration.rkt` | what the text package's decorations carry: a style, a hidden or replaced range, virtual text, an image or an element in the place of either, a line's prefixes, gutter marks, background, alignment and the space around it |
-| `text-flow.rkt` | a text with its decorations, its tables and a width, as rows; pure questions about places. Only the rows asked for are laid out |
+| `text-flow.rkt`, `text-flow/` | a text with its decorations, its tables and a width, as rows; pure questions about places. Only the rows asked for are laid out. A module for each part (#600): what a flow is, its tables, what a line shows, its pieces, rows, cells, the caret, and blocks |
+| `paint-kit/text-flow.rkt` | draws those rows, their boxes and a table's cells (#600) |
 | `block-index.rkt` | the blocks of a text with their heights, as a balanced tree; a value, so an edit gives another and shares what it left alone (#467) |
 | `flow-heights.rkt` | that index for a flow, and what of it holds for the next flow |
 | `placed-text.rkt` | rows of a flow at places on a surface, and the questions about points there (#468) |
@@ -1546,7 +1548,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   `#:space-after`. The start of a line is asked about for each of its pieces, so all of a long paragraph has its look.
   `'center` and `'end` move each row by a part of the width it leaves free, after the text is laid out, so they
   cost no shaping and are no part of a layout's key. The start is the side the line is read from, which the backend sets it
-  against. `row-shift` in `text-flow.rkt` is the one sum of indent and alignment, and every place on a row goes through it.
+  against. `row-shift` in `text-flow/` is the one sum of indent and alignment, and every place on a row goes through it.
   Text that does not wrap has no width to be aligned in. `'justify` is part of the layout and of its key, since the
   letters stand elsewhere. `rally-skia` lets Skia lay the text out as at its start, so it wraps at the same places, and then shares what a
   row leaves free among its spaces; the letters drawn, the clusters the caret goes by and the lines under the text all take that from one
@@ -1699,7 +1701,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   strike, code, link and heading. They say what a word is; there is none for a colour, a font or a size. The view shows its
   document's with `styled-text-source`. Copy and a drag give HTML and RTF beside the text when something has a style;
   `#:styled? #t` lets a paste and a drop take them, and without it pasted text takes the style around it, which suits a
-  program's source. `rally-text/html.rkt` and `rtf.rkt` convert, in Racket alone. What they read is not trusted: nothing is
+  program's source. `rally-text/html.rkt` and `rtf.rkt` convert, in Racket alone, each with a writer and a reader in a folder of its name (#603, #604). What they read is not trusted: nothing is
   loaded, hidden text is dropped, links are of four kinds, and past the limits in `text-runs.rkt` the answer is `#f` and the
   plain text is pasted.
   Under `#:styled? #t` the person styles too (#343): the commands `'bold` and `'italic` switch what is selected, or what is
@@ -2092,7 +2094,7 @@ Change first what is expensive to change later.
 | 0.28 | Grid cells: text that does not wrap runs over empty neighbours (#485), and a cell's style can give it borders (#484) | Additions |
 | 0.29 | Corrections to 0.28: what its known faults (#525, #526, #528, #545), its look and accessibility (#437, #438, #299, #108) and its grid cells (#484, #485, #512) left wrong; and the additions that were on `develop` by then, among them columns in a tree (#587), printed page setup (#561), fonts (#522) and an overview beside a text (#549) | Little: a grid's border without a colour |
 | 0.30 | Speed and memory: late loading without compile-time data and GTK without OpenGL (#612), contracts for a program's calls and not for Rally's own (#490), a key in a text with many decorations (#530), long tables read once (#529). Reading a property (#483) was measured as 3 to 10% of a frame, and two faster ways changed no page | Nothing public |
-| 0.31 | Code moved inside, after 0.30 and before new feature work: `tree/element.rkt` (#599), `text-flow.rkt` (#600), `tree-rows` (#601), the GTK and Cocoa backends (#602, #609), HTML and RTF (#603, #604), described views (#605), the default theme (#606), GTK pointer events (#607), a window read as text (#608), and the foreign calls of `search.rkt` and `disk.rkt` (#543) | Nothing |
+| 0.31 | Code moved inside, with the same behaviour: `tree/element.rkt` (#599), `text-flow.rkt` (#600), `tree-rows` (#601), the GTK and Cocoa backends (#602, #609), HTML and RTF (#603, #604), described views (#605), the default theme (#606), GTK pointer events (#607), a window read as text (#608), and the foreign calls of `search.rkt` and `disk.rkt` (#543) | Nothing |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

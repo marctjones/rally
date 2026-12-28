@@ -5,6 +5,19 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.31, beta (28 December 2026)
+
+Rally's largest modules and functions are in parts. That is for whoever reads or changes Rally's code: no public name went or changed, and a program does what it did. [docs/MIGRATION.md](docs/MIGRATION.md) names
+four drawing functions of an internal module that moved.
+
+- The element tree (#599), a text in rows, with its tables, its caret and its drawing (#600), the rows of a tree (#601), the GTK and Cocoa hosts (#602, #607, #609), reading and writing HTML and RTF (#603, #604),
+  described views (#605), the usual theme (#606) and a window read as text (#608) are modules of one task each, which each folder's main module lists.
+- The foreign calls of `rally/platform/search` and `rally/platform/disk` are in private modules, as the other services' are (#543).
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.31"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.31"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.29, set 12.
+
 ## 0.30, beta (28 December 2026)
 
 Speed and memory. No public name went or changed; [docs/MIGRATION.md](docs/MIGRATION.md) has what to look at. On Linux a small window at rest takes 202 MB of its own, where 0.29 took 346 and `racket/gui` takes 182, and

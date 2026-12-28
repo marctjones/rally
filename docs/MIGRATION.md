@@ -1,3 +1,8 @@
+# From 0.30 to 0.31
+
+No public name went, and none changed. A program that requires modules of `rally/private/`, which are internal, may have to look at one: `draw-flow-row!`, `draw-flow-text!`, `draw-flow-box!` and
+`draw-flow-cells!` are in `rally/private/paint-kit/text-flow`, and no longer in `rally/private/mechanisms/text-flow` (#600).
+
 # From 0.29 to 0.30
 
 No public name went, and each keeps its contract. Things to look at:
