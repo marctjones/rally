@@ -11,7 +11,7 @@ Rally's largest modules and functions are in parts. That is for whoever reads or
 four drawing functions of an internal module that moved.
 
 - The element tree (#599), a text in rows, with its tables, its caret and its drawing (#600), the rows of a tree (#601), the GTK and Cocoa hosts (#602, #607, #609), reading and writing HTML and RTF (#603, #604),
-  described views (#605), the usual theme (#606) and a window read as text (#608) are modules of one task each, which each folder's main module lists.
+  described views (#605), the usual theme (#606) and a window read as text (#608) are modules of one task each.
 - The foreign calls of `rally/platform/search` and `rally/platform/disk` are in private modules, as the other services' are (#543).
 
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.31"`. To go to it from 0.14 or later:
