@@ -30,6 +30,20 @@ No public name went or changed; [docs/MIGRATION.md](docs/MIGRATION.md) says what
 - Linux: asking for the paper's size leaves the locale of the process alone (#95).
 - The test of saved passwords uses a keychain of its own on macOS, and no longer the person's default one (#114).
 
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.36"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.36"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are new, set 14 (release `rally-native-0.35`).
+
+What was run on this version's code. After that only text changed, and one test file of packaging became two, which ran again on all three systems, with all of Linux. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application, with the licence texts it carries. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
+- The **native libraries** that are published: built and loaded on macOS, Linux and Windows, on both kinds of processor each.
+- **Installing** into an empty folder and **updating** from 0.34, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind.
+- **Speed and memory** beside 0.34 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.2 MB more at rest.
+
+Not tried: a print dialog with somebody at it, on any system; the taskbar and the title bar looked at by a person on Windows; installing and updating on Windows; typing speed in real windows; and all that 0.12 lists as not tried.
+
 ## 0.34, beta (28 December 2026)
 
 What a packaged program ships with, and what the documents said wrong. A packaged program that has a door needs one more line in its description; [docs/MIGRATION.md](docs/MIGRATION.md) says which.
