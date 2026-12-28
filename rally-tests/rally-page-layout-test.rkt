@@ -143,6 +143,34 @@
   (check-equal? (broken-at '(1 0) '(2 0)) '(("a" "1" "x") ("2" "y") ("3" "z" "")))
   (check-equal? (broken-at '(1 1)) '(("a" "1" "x" "2" "y" "3" "z" ""))))
 
+;; the pages of s, with a page break at each "|"
+(define (broken s high #:decorations [decorations '()] #:cell? [cell? #f])
+  (define d (for/fold ([d (if cell? (table-doc "a\n" (list (list s "x"))) (doc s))]) ([m (regexp-match-positions* #rx"[|]" (if cell? (string-append "a\n" s) s))]) (put-property d (car m) (cdr m) 'page-break #t)))
+  (define f (flow-of d decorations)) (define p (afresh f (* high row-high)))
+  (values (texts p f) f p))
+(define (broken-texts s high #:decorations [decorations (list)]) (define-values (t _f _p) (broken s high #:decorations decorations)) t)
+(test-case "a page break in a paragraph: the text goes on at the top of the next page, in the same paragraph (#611)"
+  (check-equal? (broken-texts "a\none | two\nb" 9) '(("a" "one |") (" two" "b")))
+  (check-equal? (broken-texts "|two\nb|c|d" 9) '(("|") ("two" "b|") ("c|") ("d")))
+  (check-equal? (broken-texts "one|\ntwo\r\n|\r\nthree" 9) '(("one|") ("two" "|") ("three")) "at a paragraph's end the next one starts the page, with no empty row")
+  (check-equal? (broken-texts "one|" 9) '(("one|") ("")) "at the text's end there is a page for the caret")
+  (check-equal? (broken-texts "a|b" 9 #:decorations (list (decoration-set (list (replace-range 1 2 "[page break]"))))) '(("a|") ("b")) "with words in its place")
+  (check-equal? (broken-texts "a|b" 9 #:decorations (list (decoration-set (list (replace-range 0 3 "[...]"))))) '(("a|b")) "one in a fold breaks nothing")
+  ;; what goes on is no first line: no indent, number or space above
+  (define d (for/fold ([d (doc "x\none|two\n")]) ([said '((indent-first . 30) (space-before . 20) (space-after . 9))]) (put-property d 9 10 (car said) (cdr said))))
+  (define f (flow-of (put-property d 5 6 'page-break #t) '()))
+  (define second-row (third (rows f)))
+  (check-equal? (flow-row-start second-row) 6) (check-false (flow-row-first? second-row))
+  (check-true (> (flow-caret-x f (second (rows f)) 2) 29)) (check-= (flow-caret-x f second-row 6) 0 0.01)
+  (check-equal? (flow-row-space-before second-row) 0) (check-equal? (flow-row-space-after (second (rows f))) 0) (check-equal? (flow-row-space-after second-row) 9)
+  (check-= (flow-caret-x f (second (rows f)) 6 'before) (flow-caret-x f (second (rows f)) 5) 0.01 "the break takes no room")
+  ;; one step over it, either way
+  (define-values (q side) (flow-move f 5 'after 'right)) (check-equal? (list q side) '(6 after))
+  (define-values (b bside) (flow-move f 6 'after 'left)) (check-equal? (flow-row-start (flow-row-at f b bside)) 2))
+(test-case "in a table's cell a page break is only a row"
+  (define-values (t f _p) (broken "one|two" 9 #:cell? #t))
+  (check-equal? t '(("a" "one|" "two" "x" ""))))
+
 ;; ---- pages in general ---------------------------------------------------------------------------------
 
 ;; Every line is on one page, in order, and inside the room but for one higher than that.
@@ -161,6 +189,8 @@
   (define table (text-table-at d end))
   (define row (and table (= 0 (random 3)) (text-table-row-break (first (text-table-rows table)))))
   (cond
+    [(and (> n 0) (= 0 (random 6)))     ; a page break anywhere
+     (define at (random n)) (values (put-property d at (add1 at) 'page-break (= 0 (random 3))) #f)]
     [row (values (put-property d row (add1 row) 'heading-row (= 0 (random 2))) #f)]
     [(and (< end n) (= 0 (random 3)))
       (values (put-property d end (add1 end) (list-ref '(page-break-before keep-with-next keep-together) (random 3)) (list-ref '(#t #t #f) (random 3))) #f)]

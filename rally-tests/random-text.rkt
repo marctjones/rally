@@ -35,7 +35,8 @@
     (define c (changes n (list (list from to s))))
     (values (rich-text (changes-apply c t) (property-set-map (rich-text-properties d) c)) (and (zero? (random 2)) c)))
   (define (by proc . args) (applied d (with-handlers ([exn:fail:contract? (lambda (e) #f)]) (apply first-of proc args))))
-  (case (random 12)
+  (case (random 13)
+    [(12) (values (if (< at n) (put-property d at (add1 at) 'page-break (= 0 (random 2))) d) #f)]
     [(0 1 2) (plain-edit at at (some-text))]
     [(3) (plain-edit at (min n (+ at (random 25))) (some-text))]
     [(4) (plain-edit at (min n (+ at (random 60))) "")]

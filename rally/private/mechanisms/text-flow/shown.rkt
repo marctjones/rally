@@ -3,7 +3,7 @@
 ;; its characters stand for which in the text.
 (require racket/list "../../base/text-lib.rkt" "../../drawing/text-layout.rkt" "../../drawing/text-style.rkt"
          "../../tree/text-decoration.rkt" "flow.rkt" "tables.rkt")
-(provide units-in unit-over shown text->shown shown->text visible-unit?)
+(provide breaks-in units-in unit-over shown text->shown shown->text visible-unit?)
 
 (define (units-in f from to) (cut-units f (whole-units f from to)))
 
@@ -32,6 +32,20 @@
   (for/first ([u (in-list (units-in f pos (min (add1 pos) (rope-length (text-flow-text f)))))]
               #:when (and (<= (unit-from u) pos) (< pos (unit-to u))))
     u))
+
+;; ---- breaks in a line ------------------------------------------------------------------------------
+
+;; Where the text goes on in a new row, and on pages on a new page, behind characters in [from, to) that have 'page-break (rally #611), the first one first.
+;; Not behind one inside a fold: what stands for it goes on over it.
+(define (breaks-in f from to)
+  (define properties (text-flow-properties f))
+  (if (or (>= from to) (= 0 (property-set-count properties)))
+      '()
+      (sort (for*/list ([r (in-list (property-set-in properties from to))] #:when (and (eq? (third r) 'page-break) (eq? (fourth r) #t))
+                        [p (in-range (max from (first r)) (min to (second r)))]
+                        #:when (let ([u (unit-over f p)]) (or (not u) (= (unit-to u) (add1 p)))))
+              (add1 p))
+            <)))
 
 ;; ---- what is shown --------------------------------------------------------------------------------
 
@@ -123,7 +137,10 @@
 ;; set-tabs?: #f for tabs as the layout has them, or the direction of a line whose tabs get a width of their own (tab-stops.rkt). Each is a box
 ;; then, which unlike a tab goes the way of the letters around it; so among letters of the other direction it stands between two marks.
 (define (shown f start end decorations line-style width #:set-tabs? [set-tabs? #f])
-  (define str (rope-ref-string (text-flow-text f) start end))
+  (define str
+    (let ([s (rope-ref-string (text-flow-text f) start end)])
+      ;; the character of a page break is the last of its row, and takes no room
+      (if (pair? (breaks-in f (max start (sub1 end)) end)) (string-append (substring s 0 (sub1 (string-length s))) "\u200B") s)))
   (define mark (and set-tabs? (or (eq? set-tabs? 'rtl) (for/or ([c (in-string str)]) (right-to-left? c))) (if (eq? set-tabs? 'rtl) "\u200F" "\u200E")))
   (define w (showing f str start line-style width set-tabs? mark (style-runs f start end decorations line-style) '() '() '() '() '() 0))
   (let loop ([p start]

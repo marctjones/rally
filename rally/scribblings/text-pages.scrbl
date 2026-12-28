@@ -67,6 +67,11 @@ breaks (see @racket[table-text]), stand again at the top of each page that the t
 only: the caret, a selection and a screen reader are in the first ones, and an element in them is shown there alone. Lines and pages do not break exactly where another word
 processor breaks them.
 
+A page break may also stand inside a paragraph, as in a word processor: a character with the property @racket['page-break], @racket[#t], such as a
+@racket[#\page]. The text behind it goes on at the top of the next page, in the same paragraph, so without an indent of its first line, a number or space above;
+after a break at a paragraph's end the next one starts the page. In a view without pages, and in a table's cell, it ends a row. The
+character takes no room; a decoration such as @racket[replace-range] shows something in its place.
+
 Command-Return, or Control-Enter, starts a new page at the caret, in a document that has a @racket[rich-text-extension]. At the start of a paragraph
 that starts a page already, it takes the break out. A program does it with @racket[(text-view-run! view 'page-break)], or with @racket[insert-page-break].
 

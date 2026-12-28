@@ -16,6 +16,11 @@
   (define s (rope-ref-string t end (min (rope-length t) (+ end 2))))
   (cond [(regexp-match? #rx"^\n" s) (add1 end)] [(string=? s "\r\n") (+ end 2)] [else #f]))
 
+;; A line is cut, and goes on in a new row as if another line began that is no paragraph of its own, behind a page break in it (breaks-in) and where it is
+;; overlong. No row follows a break at a line's end, but at the text's end one does: the caret goes there.
+(define (line-breaks f from to line-end)
+  (filter (lambda (p) (or (< p line-end) (= p (rope-length (text-flow-text f))))) (breaks-in f from to)))
+
 ;; The cuts of an overlong line: every cut-size characters from its start, moved off the middle of a character.
 (define (cut-at t line-start k)
   (define p (+ line-start (* k cut-size)))
@@ -24,14 +29,20 @@
 (define (next-cut f pos)
   (define t (text-flow-text f))
   (define ls (line-start-of f pos)) (define le (line-end-of f pos))
-  (let loop ([k (add1 (quotient (- pos ls) cut-size))])
-    (and (< (+ ls (* k cut-size)) le)
-         (let ([c (cut-at t ls k)]) (if (> c pos) c (loop (add1 k)))))))
+  (define cut
+    (let loop ([k (add1 (quotient (- pos ls) cut-size))])
+      (and (< (+ ls (* k cut-size)) le)
+           (let ([c (cut-at t ls k)]) (if (> c pos) c (loop (add1 k)))))))
+  (define breaks (line-breaks f pos (or cut le) le))
+  (if (pair? breaks) (car breaks) cut))
 (define (last-cut f pos)
   (define t (text-flow-text f))
   (define ls (line-start-of f pos))
-  (let loop ([k (quotient (- pos ls) cut-size)])
-    (if (= k 0) ls (let ([c (cut-at t ls k)]) (if (<= c pos) c (loop (sub1 k)))))))
+  (define cut
+    (let loop ([k (quotient (- pos ls) cut-size)])
+      (if (= k 0) ls (let ([c (cut-at t ls k)]) (if (<= c pos) c (loop (sub1 k)))))))
+  (define breaks (line-breaks f cut pos (line-end-of f pos)))
+  (if (pair? breaks) (last breaks) cut))
 
 ;; Where the pieces that lead to pos start: the start of its line, or of the line a fold that hides that line's break
 ;; begins on, or the last cut before pos.
@@ -55,7 +66,8 @@
   ;; least: the end of a fold it must reach, which may be inside a character or a Windows line break
   (let loop ([least start] [enough (+ start piece-size)])
     (define line (max least (line-end-of f least)))
-    (define cut (next-cut f start))
+    ;; a fold may end where its line is cut, or go on into a line that is cut further on
+    (define cut (if (and (> least start) (> least (line-start-of f least)) (= (last-cut f least) least)) least (next-cut f least)))
     (define stop (if cut (min cut line) line))
     (define e (max least (if (< enough stop) (grapheme-end t enough) stop)))
     (define over (for/last ([u (in-list (units-in f start (min (add1 e) (rope-length t))))]   ; one may start at the line break
@@ -128,7 +140,7 @@
 ;; shown only where the line ends.
 (define (rows-kept f segs start end complete? width lines)
   (cond
-    [complete? (values (length lines) (cond [(= end (high-of f)) #f] [else (or (after-break (text-flow-text f) end) end)]))]
+    [complete? (values (length lines) (cond [(= end (high-of f)) (and (pair? (line-breaks f start end end)) end)] [else (or (after-break (text-flow-text f) end) end)]))]
     [(and width (> (length lines) 1))
      (define-values (p _side) (shown->text segs start (layout-line-from (last lines)) 'after))
      (if (> p start) (values (sub1 (length lines)) p) (values (length lines) end))]

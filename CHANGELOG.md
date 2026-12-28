@@ -18,6 +18,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
   `#:heading-rows` of `table-text`. They are drawn in the view and on pages, and go with a copy as HTML and RTF, from and to Word too. Before, every table had thin lines around each cell (#532).
 - On pages, the rows that head a table (`'heading-row`) stand again at the top of each page that it goes on to, a row starts a page when its first paragraph has `'page-break-before`, and a line closes a table where a page ends in it (#521).
 - A header or a footer may be a `page-line`, with a part at the left, in the middle and at the right, and an editor state, which is shown with the fonts, colors and pictures that its extensions give it (#521).
+- A character with the property `'page-break` is a page break inside a paragraph: the text behind it goes on at the top of the next page, in the same paragraph, in `text-view` and `paginate-text` (#611).
 
 ## 0.31, beta (28 December 2026)
 

@@ -32,6 +32,10 @@
 ;; One character left or right as drawn. At a line's end it goes on, in reading order, to the next line.
 ;; from: the row that the caret leaves, where that is another than the one pos is looked for in.
 (define (move f pos affinity dir #:from [from #f])
+  (cond [(not (at-break? f pos affinity)) (one-step f pos affinity dir from)]
+        [from (values (sub1 pos) 'after)]
+        [else (one-step f (sub1 pos) 'after dir #f)]))
+(define (one-step f pos affinity dir from)
   (define r (flow-row-at f pos affinity))
   (define p (flow-row-piece r))
   (define l (piece-layout p)) (define segs (piece-segs p)) (define start (block-start p))
@@ -57,7 +61,14 @@
   (define-values (at* side*) (text-layout-step l at affinity dir good?))
   (if (or (and (= at at*) (eq? affinity side*)) (and (block-joined? p) (> at* limit)))
       (leave f r pos affinity dir forward?)
-      (shown->text segs start at* side*)))
+      (let-values ([(q s) (shown->text segs start at* side*)])
+        ;; past a page break, which takes no room, at once to the row below it
+        (if (and forward? (at-break? f q s)) (values q 'after) (values q s)))))
+;; Whether a place is at a row's end behind a page break that takes no room (rally #611): the caret is drawn there as before the break, so no step ends
+;; there. Where something is shown for the break it is a place like others.
+(define (at-break? f pos affinity)
+  (and (eq? affinity 'before) (> pos (low-of f)) (pair? (breaks-in f (sub1 pos) pos))
+       (let ([r (flow-row-at f pos 'before)]) (< (abs (- (flow-caret-x f r pos 'before) (flow-caret-x f r (sub1 pos) 'after))) 0.01))))
 ;; Off the end of a piece: into the next or the last one, or over the line break.
 (define (leave f r pos affinity dir forward?)
   (define p (flow-row-piece r))

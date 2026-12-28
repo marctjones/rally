@@ -221,7 +221,17 @@
                 ;; a fold may have hidden the line break before it, and another cell than a row's first starts none: then it starts no page
                 #:when (= start (flow-row-start (flow-row-at f start))))
       start))
-  (and (pair? starts) (apply min starts)))
+  ;; and behind a character that is a page break: in its paragraph, or with the next one when it is the paragraph's last (rally #611)
+  (define inside
+    (for*/list ([r (in-list (property-set-in (text-flow-properties f) from (min (rope-length t) (add1 to))))]
+                #:when (and (eq? (third r) 'page-break) (eq? (fourth r) #t))
+                [p (in-range (max from (first r)) (min (second r) (add1 to)))]
+                [line (in-value (rope-offset->line t p))]
+                [start (in-value (if (and (= (add1 p) (rope-line-end t line)) (< line (rope-line-count t))) (rope-line->offset t (add1 line)) (add1 p)))]
+                #:when (and (< from start) (<= start to) (= start (flow-row-start (flow-row-at f start))) (not (flow-row-table (flow-row-at f p)))))
+      start))
+  (define all (append starts inside))
+  (and (pair? all) (apply min all)))
 
 ;; The page that starts at a mark.
 (define (page-from h f whole-room from)
@@ -240,7 +250,7 @@
           [else at-end]))
   (define set (set-break f pos (if over (flow-row-start over) (rope-length t))))
   (define seen
-    (cond [set (add1 (paragraph-break t set))]
+    (cond [set (add1 (or (paragraph-break t set) (rope-length t)))]
           [(not over) (add1 (rope-length t))]
           [else (max (flow-block-end (flow-block-at f (flow-row-start over)))
                      (if (flow-line? over) (let ([at (paragraph-break t (flow-row-start over))]) (if at (add1 at) (add1 (rope-length t)))) 0))]))
