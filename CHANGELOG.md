@@ -34,7 +34,7 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.36"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are new, set 14 (release `rally-native-0.35`).
 
-What was run on this version's code. After that only text changed, and one test file of packaging became two, which ran again on all three systems, with all of Linux. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+What was run on this version's code. After that only text changed, and one test file of packaging became two; all of Linux and Windows ran again with them. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
 
 - On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
   pictures of the demos; the checks in real windows; a bundled application, with the licence texts it carries. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
