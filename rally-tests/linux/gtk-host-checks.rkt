@@ -197,6 +197,30 @@
         (run 100)
         ;; the click gave w2 the keyboard, and with no window manager nothing gives it back
         (sh "xdotool windowfocus ~a" wid) (run 300))
+      (test-case "a menu that has room neither below its anchor nor above it opens, and a click there reaches it (#631)"
+        (define picked #f)
+        (define more (button "More" #:context-menu (for/list ([i 100]) (menu-item (format "Entry ~a" i) (lambda () (set! picked i))))))
+        (define w2 (open-native-window gtk-backend (column #:padding 8 #:align 'start more) #:title "Rally GTK tall menu"
+                                       #:width 200 #:height 60 #:theme light-theme))
+        (root-set-menus! (native-window-root w2) menus)
+        (run 500)
+        (define wid2 (sh "xdotool search --name 'Rally GTK tall menu' | head -1"))
+        (define top (- (string->number (cadr (regexp-match #rx"HEIGHT=([0-9]+)" (sh "xdotool getwindowgeometry --shell ~a" wid2)))) 60))
+        (define-values (mx my) (centre more))
+        ;; with room above it too, so that it has to slide
+        (sh "xdotool windowmove ~a 300 400" wid2) (run 300)
+        (sh "xdotool mousemove --window ~a ~a ~a click 3" wid2 mx (+ top my)) (run 600)
+        (define r2 (native-window-root w2))
+        (check-equal? (length (root-overlays r2)) 1)
+        (define b (element-absolute-bounds (car (root-overlays r2))))
+        (check-true (> (rect-h b) 800) (format "as high as the display allows: ~s" b))
+        (check-true (< (rect-y b) 0) (format "moved up: ~s" b))
+        (sh "xdotool mousemove --window ~a ~a ~a click 1" wid2 (exact-round (+ (rect-x b) 20)) (exact-round (+ top (rect-y b) 16)))
+        (run 400)
+        (check-equal? picked 0)
+        (native-window-close! w2)
+        (run 100)
+        (sh "xdotool windowfocus ~a" wid) (run 300))
       (test-case "the input method composes and commits: Control+Shift+U, a code point, space"
         (set-text-field-value! field "")
         (run 200)

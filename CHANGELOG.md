@@ -5,6 +5,9 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- On Linux a menu that is higher than the room below its title and the room above it opens, and moves up as far as it has to. It closed at once
+  before, or flickered. No popup there is higher than nine tenths of the display, for the desktop's panels (#631).
+
 ## 0.33, beta (28 December 2026)
 
 Seven faults, of which the first lost what a person had chosen. No public name went or changed; [docs/MIGRATION.md](docs/MIGRATION.md) says what to look at.
