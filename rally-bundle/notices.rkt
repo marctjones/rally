@@ -72,7 +72,10 @@
   (define (keep! files name)
     (make-directory* (build-path folder name))
     (for ([f (in-list files)]) (copy-file f (build-path folder name (file-name-from-path f)))))
-  (keep! (notice-files (build-path native-folder (library-folder l) "licenses")) (library-shared l))
+  ;; Expat is built with every Skia, but only in Windows' library is any of it left (looked for in the six libraries of set 13; #574)
+  (define (in-it? file) (or (regexp-match? #rx"windows" target) (not (regexp-match? #rx"expat$" (path->string file)))))
+  (define shared (filter in-it? (notice-files (build-path native-folder (library-folder l) "licenses"))))
+  (keep! shared (library-shared l))
   (for ([d (in-list crates)] #:unless ((library-theirs? l) (dependency-name d)))
     (define files (notice-files (dependency-folder d)))
     (when (null? files) (fail "~a ~a has no licence text; add it" (dependency-name d) (dependency-version d)))
@@ -88,6 +91,12 @@
       (for ([d (in-list crates)])
         (printf "~a ~a\n    ~a\n~a" (dependency-name d) (dependency-version d) (dependency-license d)
                 (if (null? (dependency-authors d)) "" (format "    ~a\n" (string-join (dependency-authors d) ", ")))))
+      (when (eq? which 'skia)
+        (printf "What Skia is built with\n    ~a\n"
+                (string-join (for*/list ([f (in-list shared)] [name (in-value (cadr (regexp-match #rx"[.]([^.]+)$" (path->string f))))]
+                                         #:unless (member name '("skia" "rust-skia" "libjpeg-turbo-ijg")))
+                               name)
+                             ", ")))
       (printf "Rust's standard library\n    MIT OR Apache-2.0, and others for parts of it\n")
       (when microsoft?
         (printf "Microsoft's C and C++ runtime libraries, from Visual Studio 2022\n    Microsoft's licence terms for Visual Studio, as redistributable code\n    Microsoft Corporation\n")))))
