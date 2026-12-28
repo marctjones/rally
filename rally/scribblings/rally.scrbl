@@ -423,7 +423,9 @@ for, such as @racket['scheme], @racket['density] and @racket['springy-scrolling?
 end. Among the metrics are @racket['control-height], a button's or a field's (compact is 24, or 28 on macOS);
 @racket['radius-overlay], the corners of menus, lists in popups and dialogs; @racket['mark-size], how high a check box, a radio button, a switch and a slider's thumb are; and @racket['list-inset], how far a
 list's or a menu's text is from its sides. @racket['thumb-reach], @racket['stepper-reach] and @racket['divider-reach] are how
-far beside its mark a slider, a stepper and a split pane's divider are still hit, which is more for fingers. A list's rows take
+far beside its mark a slider, a stepper and the divider of a split pane or a dock are still hit, which is more for fingers.
+@racket['touch-size] is how large half of a stepper, a tree's chevron and a tab's close button are to press at the least: 40 under the density
+@racket['touch], and otherwise 0, which leaves them as small as they look. A list's rows take
 @racket['list-row-pad] above and below their text, and the list @racket['list-pad] above its first row and below its last.
 The keyboard focus ring is @racket['focus-width] wide and starts
 @racket['focus-gap] outside its box: 2 and 1, or 3 and 0 on macOS. The window's edge cuts it, so give a container as much @racket[#:padding] as
@@ -3050,7 +3052,8 @@ lines are marked on the bar (rally #549). @racket[measure] is the widest a row m
 in digits; the text is centred then. @racket[lines] is the height it asks for, in lines of its font. Without @racket[wrap?] the view scrolls sideways. With
 @racket[pages] the text is on sheets of paper, and @racket[on-pages] is told how many (@secref["text-pages"]). Where a paragraph has
 @racket['space-after] and the next one @racket['space-before], both are left free; with @racket[paragraph-space] @racket['larger] the larger of them is, as in Word and on
-web pages. A finger that moves over text scrolls it where there is more than the view
+web pages. A table's end is a line break, so a text that ends with a table has an empty line below it, where a person can go on writing. Without
+@racket[line-after-table?] that line does not show, and the caret stays in the table: for a view that is only a table. A finger that moves over text scrolls it where there is more than the view
 shows that way, and selects where there is not. In a @racket[read-only?] view the
 caret and the selection work, and edits do nothing.
 

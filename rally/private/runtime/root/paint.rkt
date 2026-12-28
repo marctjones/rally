@@ -5,7 +5,7 @@
          (only-in "../../drawing/gfx.rkt" call-with-clip call-with-translation call-with-opacity draw-shadow! fill-rect! fill-rounded-rect!)
          (submod "../../drawing/gfx.rkt" recording) "../../drawing/effect.rkt" "../../drawing/display-difference.rkt"
          "../../drawing/drawing-backend.rkt" "state.rkt" "scene.rkt" "glass.rkt")
-(provide start-work! end-work! root-paint! root-paint-popup! record-element keep-painted! current-replay-check paint-element root-paint-element!)
+(provide start-work! count-work! end-work! root-paint! root-paint-popup! record-element keep-painted! current-replay-check paint-element root-paint-element!)
 
 ;; x, y: where the parent is
 (define (paint-ghosts! r g ghosts x y)
@@ -41,14 +41,21 @@
   (define w (root-watcher r))
   (when w (perform #:owner #f (window-watcher-paint w) g)))
 (define (start-work! r)
-  (when (root-watcher r) (set-root-work! r (list (current-inexact-milliseconds) (layouts-run) records '()))))
+  (when (root-watcher r) (set-root-work! r (list (current-inexact-milliseconds) 0 0 '()))))
+;; Runs thunk, which is r's work alone, and adds what was laid out and painted in it to the frame's: a frame is laid out in one turn and drawn in
+;; a later one, and in between another window may have a frame of its own (rally #490).
+(define (count-work! r thunk)
+  (define-values (laid painted) (values (layouts-run) records))
+  (begin0 (thunk)
+          (let ([w (root-work r)])
+            (when w (set-root-work! r (list (car w) (+ (cadr w) (- (layouts-run) laid)) (+ (caddr w) (- records painted)) (cadddr w)))))))
 (define (end-work! r)
   (define w (root-watcher r))
   (define began (root-work r))
   (set-root-work! r #f)
   (when (and w began)
     (perform #:owner #f (window-watcher-on-frame w)
-             (frame-work (- (current-inexact-milliseconds) (car began)) (- (layouts-run) (cadr began)) (- records (caddr began)) (cadddr began)))))
+             (frame-work (- (current-inexact-milliseconds) (car began)) (cadr began) (caddr began) (cadddr began)))))
 
 ;; Lays what draw! draws, on a surface that measures as frame does, on frame, in one call to its backend, once `clear` is
 ;; made transparent. -> whether it could, as the backend's paint says.
@@ -64,7 +71,7 @@
 (define (root-paint! r frame [rects #f])
   (in-frame r (lambda ()
     (define began (current-inexact-milliseconds))
-    (define painted? (paint-on! frame (lambda (g) (paint-root! r g rects))))
+    (define painted? (count-work! r (lambda () (paint-on! frame (lambda (g) (paint-root! r g rects))))))
     (when (for/or ([under (in-hash-values (root-glazed r))]) (glass? under)) (time-glass! r (- (current-inexact-milliseconds) began)))
     (end-work! r)
     painted?)))
@@ -103,7 +110,7 @@
       (lambda ()
         (for ([c (in-list apart)])
           (call-with-clip g (rect-x c) (rect-y c) (rect-w c) (rect-h c) (lambda () (paint-element el g c 0 0 #f s) (paint-watcher! r g)))))))
-  (in-frame r (lambda () (paint-on! frame paint! (for/list ([c (in-list apart)]) (rect-translate c (- (rect-x b)) (- (rect-y b))))))))
+  (in-frame r (lambda () (count-work! r (lambda () (paint-on! frame paint! (for/list ([c (in-list apart)]) (rect-translate c (- (rect-x b)) (- (rect-y b))))))))))
 
 ;; Under `current-replay-check`: after a paint, every element on screen whose list is kept, in the damage
 ;; or not, is compared with what its painter draws now. One still marked for paint is left out: damage

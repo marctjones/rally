@@ -43,7 +43,7 @@
 (define density-metrics
   (hasheq 'compact (hasheq 'control-height 24 'mark-size 16 'list-row-pad 2 'list-pad 4 'thumb-reach 0 'stepper-reach 4 'divider-reach 3)
           'normal  (hasheq 'control-height 32 'mark-size 20 'list-row-pad 6 'list-pad 4 'thumb-reach 0 'stepper-reach 4 'divider-reach 3)
-          'touch   (hasheq 'control-height 40 'mark-size 24 'list-row-pad 10 'list-pad 6 'thumb-reach 8 'stepper-reach 15 'divider-reach 12)))
+          'touch   (hasheq 'control-height 40 'mark-size 24 'list-row-pad 10 'list-pad 6 'thumb-reach 8 'stepper-reach 15 'divider-reach 12 'touch-size 40)))
 ;; macOS draws slightly rounder corners, and Windows 11 twice as round ones on what is above the window as on a control
 ;; (docs/DESIGN.md §6, "One look, with touches of each system").
 (define (radii os)

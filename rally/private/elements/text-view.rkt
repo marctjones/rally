@@ -24,6 +24,7 @@
 ;;                       that is on them (rally #521)
 ;;       #:paragraph-space   what is left free between two paragraphs, the first of which asks for a space after it and the second for one before:
 ;;                       'both, the default, or the 'larger of them, as Word and web pages have it (rally #531)
+;;       #:line-after-table?  #f: where the text ends with a table, the empty line behind it does not show, for a view that is only a table (rally #583)
 ;;       #:read-only?    the caret and the selection work and edits do nothing
 ;;       #:styled?       #t: what is pasted or dropped keeps its bold, italic, links and so on, where the other program gives
 ;;                       them (rally #380); else it takes the style of the text around it. The document's own are shown
@@ -168,7 +169,8 @@
                             [wrap? #t arrange paint #:contract boolean?] [lines #f measure #:contract (or/c #f exact-positive-integer?)] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
                             [pages #f #:undescribed arrange paint accessibility #:contract (or/c #f page-setup?)]
                             [zoom 1 #:undescribed arrange paint accessibility #:contract (and/c rational? (>/c 0))]
-                            [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [paragraph-space 'both #:undescribed arrange paint accessibility #:contract (or/c 'both 'larger)] [read-only? #f accessibility #:contract boolean?] [styled? #f #:contract boolean?]
+                            [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [paragraph-space 'both #:undescribed arrange paint accessibility #:contract (or/c 'both 'larger)]
+                            [line-after-table? #t #:undescribed arrange paint accessibility #:contract boolean?] [read-only? #f accessibility #:contract boolean?] [styled? #f #:contract boolean?]
                             [typed-properties '() #:contract list?]
                             [change #f #:undescribed #:contract (or/c #f transaction?)]
                             [on-change #f #:contract (or/c #f (takes/c (-> editor-state? transaction? any)))]

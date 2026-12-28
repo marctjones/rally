@@ -5,6 +5,18 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+Smaller faults in controls.
+
+- A drag of text held at the edge of a grid's cell editor scrolls the editor's text there, as it does in a text field, and so does a sideways wheel. Only what was in sight could be reached before (#548).
+- With several selections in a text view, macOS tells assistive technology each of them (`AXSelectedTextRanges`), and not only the main one. On Windows and Linux AccessKit takes one, so there it is still the main one, with
+  how many there are (#563).
+- A context menu that a key opened underlines the letters that choose its items, and so do its submenus (#555).
+- Under the density `'touch` the two halves of a stepper stand side by side, and each is at least 40 wide and high, as are a tree's chevron and a tab's close button to press. A dock's dividers are as wide as a split pane's.
+  The new metric `'touch-size` in a theme says how large (#554).
+- The divider of a split pane and of a dock is one pixel wider, 7 and no longer 6: its line, and three on each side. So the box of its focus ring has a width, and a theme that draws the ring by filling its box shows it (#576).
+- `text-view` takes `#:line-after-table? #f`: where the text ends with a table, the empty line below it does not show, and the caret stays in the table (#583).
+- The inspector counts what a window's own frame laid out and painted, and no longer what another window did between the two (#490).
+
 ## 0.36, beta (28 December 2026)
 
 Faults in text and drawing, corrected in the native library, which is new: set 14. And faults of one system each: Windows, macOS or Linux. The first were to be 0.35; both were ready together, so there is no version 0.35.

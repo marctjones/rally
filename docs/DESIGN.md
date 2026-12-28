@@ -1728,7 +1728,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
   on working. A movement is written for one caret and made one for all by `at-each-caret`; an edit goes through
   `multi-transaction`, one change set and so one step of undo. Where each other caret is drawn and which x it keeps to
   is in the state's `others`. A screen reader has the main range as the text's selection and a polite live node with the
-  number of them; the hosts' own ways to tell several selections are not used. Alt-click, Alt-drag, Alt-Shift-drag and
+  number of them. macOS is told each of them besides (`text-content-ranges`, `AXSelectedTextRanges`, #563); AccessKit, on Windows and Linux, takes one. Alt-click, Alt-drag, Alt-Shift-drag and
   Alt-Mod-Up and -Down are bound by default; the two commands that select matches are not, since applications
   use Mod-D and Mod-Shift-L for other things.
 
@@ -1776,6 +1776,8 @@ sheets. What a program needs of this first came from Rackmac (#363, "Room for pa
   taken before the page is filled. They are drawn there and nothing else: a place in the text is in one row, so the caret, a selection and a screen reader are in the first ones.
 - **A table's lines** (#532, `rally-text/table-look.rkt`) are properties on the breaks, as its widths are, and each place of the grid has its line: the wider of what the two cells beside it say, or
   the table's. Where a page ends in a table, a line closes it.
+- **The line below a table.** The break that ends a table begins one more line, which a person needs to write on below it. A view that is only a table leaves it out with `#:line-after-table? #f` (#583): the flow then
+  ends with the table's last row, and no caret stands behind it. That is the view's to say too.
 - **The space between two paragraphs** is what both ask for, or with `#:paragraph-space 'larger` the larger of the two (#531). That is the view's to say and not the text's.
 - **Printing** (`paginate-text`) is the same view on a surface of one sheet, page by page, in a light theme and without a caret or a selection. The rows are whole
   pixels high on every surface, so a page ends at the same line on the screen and on paper.

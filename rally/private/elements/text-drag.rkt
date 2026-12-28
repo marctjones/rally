@@ -10,7 +10,8 @@
 ;;   (release-selection! el)       it was let go: whether it was held
 ;;   (drag-selection el line)      the element's #:drag: the held selection's text, or #f
 ;;   (dragged-out? el)             its text is on its way elsewhere, which what leaving it would do has to wait for
-;;   (text-line-drop el line #:at? (x y -> any))    the element's #:drop, where at? says the line is
+;;   (text-line-drop el line #:at? (x y -> any) #:area (x y -> rect or #f))    the element's #:drop, where at? says the line is; area:
+;;       tree/drag.rkt's, for a line that is only a part of the element
 ;;   (drop-mark el)                where what is over it would go, (cons position side) for its painter, or #f
 ;;   (forget-drags! el)            the line is edited no more
 (require "../base/contract.rkt" "../tree/drag.rkt" "text.rkt" "../mechanisms/line-editing.rkt" "../runtime/element-services.rkt" "../tree/element.rkt")
@@ -28,7 +29,7 @@
           [release-selection! (-> element? boolean?)]
           [drag-selection (-> element? text-line? (or/c #f drag?))]
           [dragged-out? (-> element? boolean?)]
-          [text-line-drop (->* (element? text-line?) (#:at? (-> real? real? any/c)) drop-target?)]
+          [text-line-drop (->* (element? text-line?) (#:at? (-> real? real? any/c) #:area (-> real? real? any/c)) drop-target?)]
           [drop-mark (-> element? (or/c #f pair?))]
           [forget-drags! (-> element? any)]))
 
@@ -90,8 +91,8 @@
   (define own (and was (eq? (taken-data was) (drop-event-data e)) (cons (taken-from was) (taken-to was))))
   (define moved (and own (eq? action 'move) own))
   (values (and (not (and own (if moved (<= (car own) p (cdr own)) (< (car own) p (cdr own))))) p) side moved))
-(define (text-line-drop el line #:at? [at? (lambda (x y) #t)])
-  (drop-target
+(define (text-line-drop el line #:at? [at? (lambda (x y) #t)] #:area [area (lambda (x y) #f)])
+  (drop-target-within (drop-target
    #:over (lambda (e)
             (define action (and (dropped-text (drop-event-data e)) (at? (drop-event-x e) (drop-event-y e))
                                 (not ((text-line-composing? line))) (drop-event-action e)))
@@ -110,4 +111,5 @@
                (when (and p st)
                  ((text-line-update! line)
                   (field-drop st (dropped-text (drop-event-data e)) (min p (string-length (field-text st)))
-                              #:moved moved #:line-breaks (text-line-line-breaks line)))))))
+                              #:moved moved #:line-breaks (text-line-line-breaks line))))))
+   area))

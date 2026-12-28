@@ -22,7 +22,7 @@
           [draw-split-pane! (->* (gfx? rect? (and/c hash? immutable?)) (#:focused? any/c #:horizontal? any/c #:ring (and/c hash? immutable?)) any)]))
 
 ;; The divider's width, all of it hit: the style's padding-x on each side of the line, 1 px in its middle.
-(define (grip el) (* 2 (look-ref (element-look el) 'padding-x)))
+(define (grip el) (add1 (* 2 (look-ref (element-look el) 'padding-x))))     ; the line, and as much on each side
 
 (define (h? el) (eq? (property el 'orientation) 'horizontal))
 (define (rtl? el) (and (h? el) (eq? (property el 'direction) 'rtl)))

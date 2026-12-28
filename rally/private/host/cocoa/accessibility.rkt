@@ -29,7 +29,7 @@
 (provide make-ax-bridge ax-update! ax-detach! ax-children ax-focused ax-hit ax-node ax-proxy ax-root-id ax-focus-id
          ax-role-of text-changed?)
 
-(import-class NSAccessibilityElement NSMutableArray NSArray NSNumber NSMutableDictionary NSAttributedString)
+(import-class NSAccessibilityElement NSMutableArray NSArray NSNumber NSMutableDictionary NSAttributedString NSValue)
 
 (define-appkit NSAccessibilityPostNotification (_fun _id _id -> _void))
 (define-appkit NSAccessibilityFocusedUIElementChangedNotification _id)
@@ -111,7 +111,8 @@
                 [o (in-value (hash-ref nodes (accessibility-node-id n) #f))]
                 [old (in-value (and o (accessibility-node-content o)))] #:when old)
       (list (accessibility-node-id n) (text-changed? old new)
-            (not (and (= (text-content-anchor old) (text-content-anchor new)) (= (text-content-caret old) (text-content-caret new)))))))
+            (not (and (= (text-content-anchor old) (text-content-anchor new)) (= (text-content-caret old) (text-content-caret new))
+                      (equal? (text-content-ranges old) (text-content-ranges new)))))))
   (set-bridge-live! b (accessibility-update-live u))
   (define structure? (or (pair? (accessibility-update-removed u))
                          (for/or ([n (in-list (accessibility-update-nodes u))])
@@ -462,6 +463,11 @@
       (guarded "" (with-text self "" (t c n) (define-values (from to) (selected c)) (string-in t from to)))]
   [-a _NSRange (accessibilitySelectedTextRange)
       (guarded no-range (with-text self no-range (t c n) (define-values (from to) (selected c)) (range t from to)))]
+  [-a _id (accessibilitySelectedTextRanges)
+      (guarded (tell NSArray array) (with-text self (tell NSArray array) (t c n)
+        (define rs (tell NSMutableArray array))
+        (for ([r (in-list (text-content-ranges c))]) (tellv rs addObject: (tell NSValue valueWithRange: #:type _NSRange (range t (car r) (cdr r)))))
+        rs))]
   [-a _NSInteger (accessibilityInsertionPointLineNumber) (guarded 0 (with-text self 0 (t c n) (line-at t (text-content-caret c))))]
   [-a _NSInteger (accessibilityLineForIndex: [_NSInteger i])
       (guarded 0 (with-text self 0 (t c n) (line-at t (unit->char t (max 0 i)))))]

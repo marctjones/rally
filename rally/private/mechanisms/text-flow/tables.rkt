@@ -2,7 +2,7 @@
 ;; What the sources say of a range of the text, and the tables of a rich text (rally #363): which one has a place, unless a fold hides it, and
 ;; where its columns are. The cells are laid out in cells.rkt.
 (require racket/list racket/math "../../base/text-lib.rkt" "../../base/rich-text.rkt" "flow.rkt")
-(provide decorations-of (struct-out unit) whole-units (struct-out table-layout) line-room table-from table-to table-rows no-tables? table-at
+(provide decorations-of (struct-out unit) whole-units (struct-out table-layout) line-room table-from table-to table-rows no-tables? nothing-after? table-at
          table-over hides?)
 
 ;; ---- decorations ----------------------------------------------------------------------------------
@@ -98,10 +98,13 @@
   (define t (or known (text-table-at d pos)))
   (values (cond [known same] [(not t) (or same last)] [same (list* (car same) t (cdr same))] [else (list d t)]) t))
 
+;; Whether the text ends with t and shows nothing behind it. Without its own break the table's end is no line to leave out.
+(define (nothing-after? f t)
+  (and (not (text-flow-line-after-table? f)) (text-table-break t) (= (text-table-to t) (rope-length (text-flow-text f)))))
 (define (lay-table f t)
   (define rows (text-table-row-count t))
   (cache-for! (text-flow-cache f) (* rows (text-table-column-count t)))
-  (define b (block (text-table-from t) (text-table-to t) (text-table-to t) #f (make-vector rows #f)))
+  (define b (block (text-table-from t) (text-table-to t) (and (not (nothing-after? f t)) (text-table-to t)) #f (make-vector rows #f)))
   (define zoom (text-flow-zoom f))
   ;; the usual lines are as wide at every zoom, as what a view adds of its own is
   (define-values (outside inside)

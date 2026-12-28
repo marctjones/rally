@@ -4,7 +4,7 @@
 ;; anywhere closes the chain, as does a press outside; Escape closes one level. Headless.
 (require rackunit racket/list
          "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/tree/action.rkt" (except-in "../rally/private/mechanisms/menu-bar.rkt" bar-menu submenu) (only-in (submod "../rally/private/mechanisms/menu-bar.rkt" checked) bar-menu submenu) "../rally/private/tree/signal.rkt"
-         "../rally/private/mechanisms/accessibility.rkt" "../rally/private/controls/simple.rkt" (except-in "../rally/private/controls/menu.rkt" menu submenu) (only-in (submod "../rally/private/controls/menu.rkt" checked) menu) "../rally/private/elements/list-view.rkt"
+         (only-in "../rally/private/runtime/display-list.rkt" element-display-list) "../rally/private/mechanisms/accessibility.rkt" "../rally/private/controls/simple.rkt" (except-in "../rally/private/controls/menu.rkt" menu submenu) (only-in (submod "../rally/private/controls/menu.rkt" checked) menu) "../rally/private/elements/list-view.rkt"
          "../rally/private/elements/text-field.rkt" "../rally/private/elements/menu-strip.rkt" "../rally/private/elements/button.rkt" "../rally/private/controls/toolbar.rkt" "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless))
 
 (define ran '())
@@ -576,3 +576,27 @@
   (define cb (element-absolute-bounds c))
   (headless-right-click! hl2 (+ (rect-x cb) 5) (+ (rect-y cb) 5)) (headless-frame! hl2)
   (check-eq? (property own 'direction) 'rtl))
+
+(test-case "a context menu that a key opened underlines the letters that run its items, and one of the pointer does not (#555)"
+  (define target (button "Target" #:context-menu (list (menu-command "&Copy" void) (submenu "&More" (menu-command "&Deep" void)))))
+  (define hl (make-headless (column #:padding 8 #:align 'start target) #:width 600 #:height 400 #:theme light-theme))
+  (define r (headless-root hl))
+  (headless-frame! hl)
+  (define (underlines el) ; the thin lines as wide as a letter
+    (let walk ([ops (element-display-list el)])
+      (for/sum ([op (in-list ops)])
+        (case (car op)
+          [(fill-rect) (if (and (= (list-ref op 5) 1) (< (list-ref op 4) 20)) 1 0)]
+          [(clip) (walk (list-ref op 5))]
+          [else 0]))))
+  (define (menu) (last (root-overlays r)))
+  (define b (element-absolute-bounds target))
+  (headless-right-click! hl (+ (rect-x b) 10) (+ (rect-y b) 10)) (headless-frame! hl)
+  (check-equal? (underlines (menu)) 0)
+  (key! hl 'escape)
+  (root-focus! r target)
+  (headless-key! hl 'f10 #:mods '(shift)) (headless-frame! hl)
+  (define m (menu))
+  (check-equal? (underlines m) 2)
+  (key! hl 'down) (key! hl 'down) (key! hl 'right) (headless-frame! hl)
+  (check-equal? (underlines (menu-open-submenu m)) 1 "its submenu does too"))

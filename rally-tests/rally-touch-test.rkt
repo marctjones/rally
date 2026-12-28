@@ -2,7 +2,7 @@
 ;; Fingers (rally #383): each has its own press; a tap clicks, a move scrolls what scrolls that way, a hold opens the menu.
 (require rackunit racket/list racket/string "../rally/private/tree/drag.rkt" "../rally/private/base/geom.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/controls/simple.rkt"
          "../rally/private/controls/menu.rkt" "../rally/private/elements/scroll-area.rkt" "../rally/private/elements/slider.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/stepper.rkt" "../rally/private/elements/split-pane.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/list-view.rkt"
-         "../rally/private/mechanisms/item-source.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/image.rkt" "../rally/private/mechanisms/input.rkt"
+         "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/elements/dock.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/image.rkt" "../rally/private/mechanisms/input.rkt"
          (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/theme/default.rkt")
 
 (define log '())
@@ -91,7 +91,50 @@
   (define split (split-pane #:position 80 (text "a") (text "b")))
   (define hl (show split #:theme touch))
   (check-eq? (root-hit (headless-root hl) 81 50) split)
-  (check-eq? (root-hit (headless-root hl) 103 50) split "its divider is 24 wide"))
+  (check-eq? (root-hit (headless-root hl) 103 50) split "its divider is 25 wide"))
+
+(test-case "under the touch density the small parts of controls are large enough too, and otherwise as they look (#554)"
+  (define (themed density) (fluent-theme #:density density))
+  ;; a stepper's halves stand beside one another, each as wide as a finger
+  (define (steps density x-of)
+    (define by '())
+    (define s (stepper #:on-step (lambda (n) (set! by (cons n by)))))
+    (define hl (show (column #:align 'start s) #:theme (themed density)))
+    (define b (element-absolute-bounds s))
+    (for ([at (in-list (x-of b))])
+      (down! hl (car at) (cdr at)) (up! hl (car at) (cdr at)))
+    (values (reverse by) b))
+  (define-values (touched b) (steps 'touch (lambda (b) (define y (+ (rect-y b) 38)) (list (cons (+ (rect-x b) 2) (+ (rect-y b) 2)) (cons (+ (rect-x b) 38) y) (cons (+ (rect-x b) 42) y) (cons (+ (rect-x b) 78) (+ (rect-y b) 2))))))
+  (check-equal? touched '(-1 -1 1 1))
+  (check-true (and (>= (rect-w b) 80) (>= (rect-h b) 40)))
+  (define-values (small _b) (steps 'normal (lambda (b) (define x (+ (rect-x b) 4)) (list (cons x (+ (rect-y b) 3)) (cons x (- (rect-bottom b) 3))))))
+  (check-equal? small '(1 -1) "one above the other")
+  ;; a tree's chevron: how far beside it a tap opens the branch
+  (define (reach density)
+    (for/sum ([x (in-range 0 80)])
+      (define source (tree-source '(a) (lambda (i) (if (eq? i 'a) '(b) '())) #:label symbol->string))
+      (define opened? #f)
+      (define l (list-view #:source source #:on-expand (lambda _ (set! opened? #t))))
+      (define hl (show l #:theme (themed density)))
+      (define r (list-view-row-rect l 0))
+      (down! hl x (+ (rect-y r) (/ (rect-h r) 2))) (up! hl x (+ (rect-y r) (/ (rect-h r) 2)))
+      (if opened? 1 0)))
+  (check-true (>= (reach 'touch) 26) "from the list's edge to beyond the chevron")
+  (check-true (<= (reach 'normal) 21))
+  ;; a tab's close button and a dock's divider
+  (define (dock-with density)
+    (define closed 0)
+    (define d (dock #:layout (dock-layout (dock-tabs '(a)) (dock-side 'start (dock-tabs '(files)) #:size 200))
+                    #:tab (lambda (id) (dock-tab (symbol->string id))) #:pane (lambda (id) (column)) #:on-edit (lambda (e) (set! closed (add1 closed)))))
+    (define hl (make-headless d #:width 600 #:height 300 #:theme (themed density)))
+    (define t (element-absolute-bounds (dock-tab-element d 'a)))
+    (define y (+ (rect-y t) (/ (rect-h t) 2)))
+    (define closing (for/sum ([x (in-range (rect-x t) (rect-right t))]) (define was closed) (down! hl x y) (up! hl x y) (- closed was)))
+    (values closing (rect-w (element-absolute-bounds (car (dock-dividers d))))))
+  (define-values (close-touch divider-touch) (dock-with 'touch))
+  (define-values (close-normal divider-normal) (dock-with 'normal))
+  (check-true (<= 40 close-touch 41)) (check-equal? divider-touch 25)
+  (check-true (<= 16 close-normal 17)) (check-equal? divider-normal 7))
 
 ;; the text's own place: what row is first, and how far it is scrolled sideways
 (define (place el) (define s (text-view-state-of el)) (list (text-view-state-top s) (text-view-state-offset s) (text-view-state-scroll-x s)))

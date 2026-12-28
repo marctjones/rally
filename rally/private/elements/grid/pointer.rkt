@@ -108,8 +108,10 @@
     [(click) (on-click el e)]
     [(context-menu) (heading-menu! el e)]
     [(wheel)
-     (viewport-wheel! (viewport-of el) e)
-     (scroll-to-x! el (+ (scroll-x el) (* wheel-step (wheel-event-dx e))))
+     (define across (wheel-event-dx e))
+     (unless (and (not (zero? across)) (editor-area el (- (wheel-event-x e) (view-x el)) (wheel-event-y e)) (scroll-editor! el across))
+       (viewport-wheel! (viewport-of el) e)
+       (scroll-to-x! el (+ (scroll-x el) (* wheel-step across))))
      #t]
     ;; a draft whose text is on its way elsewhere waits for the end of that: line-of
     [(blur) (unless (dragged-out? el) (grid-view-commit! el)) (invalidate! el '(paint)) #f]

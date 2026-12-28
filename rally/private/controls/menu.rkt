@@ -352,4 +352,6 @@
   (when (menu? el) (menu-set-entries! el (map ready (menu-entries el))))
   el)
 
-(define menus (menu-service menu menu-for-context menu-set-entries! menu-show-mnemonics! menu-close-submenu!))
+(define menus (menu-service menu menu-for-context menu-set-entries!
+                            (lambda (el on?) (when (menu? el) (menu-show-mnemonics! el on?)))     ; a context menu may be any element
+                            menu-close-submenu!))

@@ -48,7 +48,9 @@
 ;; begins on, or the last cut before pos.
 (define (walk-start f pos)
   (define t (text-flow-text f))
-  (define table (table-over f pos))
+  ;; behind a table with which the text ends, where that line does not show, the table is what there is
+  (define at-end (and (not (text-flow-line-after-table? f)) (> pos 0) (= pos (rope-length t)) (table-over f (sub1 pos))))
+  (define table (if (and at-end (nothing-after? f (table-layout-table at-end))) at-end (table-over f pos)))
   (define s (if table (table-from table) (last-cut f pos)))
   (define u (and (not table) (> s (low-of f)) (unit-over f (sub1 s))))
   (cond [(and u (> (unit-to u) s)) (walk-start f (unit-from u))]

@@ -1,3 +1,10 @@
+# From 0.36 to 0.37
+
+No public name went, and none changed. Things to look at:
+
+- What is beside the divider of a split pane or a dock has one pixel less, for the divider is 7 wide (#576). Under the density `'touch` a dock's dividers are 25 wide, as a split pane's are (#554).
+- A stepper under the density `'touch` is 80 wide and no longer 40 (#554).
+
 # From 0.34 to 0.36
 
 No public name went, and none changed. Things to look at:

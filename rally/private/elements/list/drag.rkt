@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Dragging a row, and dropping before, on or after one (rally #247).
-(require racket/contract/base racket/math "../../base/geom.rkt" "../../drawing/gfx.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt"
+(require racket/contract/base racket/math "../../base/geom.rkt" "../../drawing/gfx.rkt" (only-in "../../drawing/theme.rkt" theme-metric) "../../tree/element.rkt" "../../mechanisms/layout.rkt"
          "../../runtime/element-services.rkt" "../../mechanisms/item-source.rkt" "../../tree/drag.rkt"
          (only-in "../../tree/invoker.rkt" invoke-callback) "../../paint-kit/base.rkt" "state.rkt" "kind.rkt" "rows.rkt" "geometry.rkt" "scroll.rkt"
          "selection.rkt" "row-views.rkt")
@@ -13,9 +13,10 @@
   (define r (rows-ref (list-view-rows el) i))
   (define x0 (+ inset (* indent (source-row-depth r))))
   (define w (rect-w (element-bounds el)))
+  (define beside (max 4 (/ (- (theme-metric (element-theme el) 'touch-size) chevron) 2)))       ; more for a finger
   (define sx (if (eq? (property el 'direction) 'rtl) (- w x) x))
   (and (eq? (list-view-role el) 'tree) (not (eq? (source-row-kind r) 'leaf))
-       (<= (- x0 4) sx (+ x0 chevron 4))))
+       (<= (- x0 beside) sx (+ x0 chevron beside))))
 
 ;;
 ;;   #:drag-row (item -> drag or #f)    what the row a press began on drags, once the press moves (drag.rkt)

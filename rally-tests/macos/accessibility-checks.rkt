@@ -4,7 +4,7 @@
 (require rackunit ffi/unsafe ffi/unsafe/objc
          "../../rally/private/mechanisms/layout.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/mechanisms/menu-bar.rkt" "../../rally/private/controls/simple.rkt" "../../rally/private/controls/toolbar.rkt"
          "../../rally/private/elements/text-field.rkt" "../../rally/private/elements/slider.rkt" "../../rally/private/elements/progress.rkt" "../../rally/private/elements/text-view.rkt"
-         (only-in "../../rally/private/base/text-lib.rkt" decoration-set) (only-in "../../rally/private/tree/text-decoration.rkt" virtual-text) "../../rally/private/theme/default.rkt"
+         (only-in "../../rally/private/base/text-lib.rkt" decoration-set make-selection sel-range) (only-in "../../rally/private/tree/text-decoration.rkt" virtual-text) "../../rally/private/theme/default.rkt"
          "../../rally/private/windows/window.rkt" (only-in "../../rally/private/host/native/driver.rkt" native-window-handle)
          racket/list racket/set (only-in "../../rally/private/tree/element-author.rkt" property) "../../rally/private/mechanisms/item-source.rkt"
          "../../rally/private/elements/list-view.rkt" "../../rally/private/mechanisms/grid-source.rkt" (only-in "../../rally/private/elements/grid-view.rkt" [grid-view data-grid])
@@ -167,6 +167,10 @@
   (define (line k) (string-for (line-range k)))
   (define (select! at len) (tellv p setAccessibilitySelectedTextRange: #:type _NSRange (make-NSRange at len)) (settle))
   (define (selected) (pair (tell #:type _NSRange p accessibilitySelectedTextRange)))
+  (define (all-selected)
+    (define rs (tell p accessibilitySelectedTextRanges))
+    (for/list ([i (in-range (tell #:type _NSUInteger rs count))])
+      (pair (tell #:type _NSRange (tell rs objectAtIndex: #:type _NSUInteger i) rangeValue))))
   (define (caret-line) (tell #:type _NSInteger p accessibilityInsertionPointLineNumber))
   (check-equal? (line 0) "one \U0001F600 x\n")
   (check-true (regexp-match? #rx"^a line that" (line 1)) (line 1))
@@ -181,6 +185,11 @@
   (check-equal? (tell #:type _NSString p accessibilitySelectedText) "\U0001F600")
   (select! (car (pair (line-range 2))) 0)
   (check-equal? (caret-line) 2)
+  (check-equal? (length (all-selected)) 1)
+  ;; several selections at once: each is told, in units (#563)
+  (text-view-set-selection! tv (make-selection (list (sel-range 0 3) (sel-range 4 5) (sel-range 8 10)))) (settle)
+  (check-equal? (all-selected) '((0 . 3) (4 . 2) (9 . 2)))
+  (select! 0 0)
   ;; where a range is on the screen, and what is at a place there
   (define (frame at len) (tell #:type _NSRect p accessibilityFrameForRange: #:type _NSRange (make-NSRange at len)))
   (define (corner f) (cons (NSPoint-x (NSRect-origin f)) (NSPoint-y (NSRect-origin f))))

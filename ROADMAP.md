@@ -24,7 +24,7 @@ The numbers only go on with the count. Releases that are ready at the same time 
 ## 0.37: smaller faults in controls
 
 - Dragging in a grid's cell editor does not reach text past its edge (#548, medium).
-- A screen reader is given only the main one of several selections (#563, medium).
+- A screen reader is given only the main one of several selections (#563, medium). On Windows and Linux that waits for AccessKit, which takes one.
 - A context menu opened from the keyboard underlines no letters (#555, small), some targets are too small for a finger (#554, small), and the box of a split pane's focus ring can have no width (#576, small).
 - A text view that is only a table has a blank line below it (#583, small).
 - What one window counts and keeps is mixed with other windows' (#490, medium).

@@ -95,21 +95,25 @@
   (define t (flow-table-at f pos))
   (define cell (and t (text-table-cell-at t pos)))
   (and cell (cons (text-table-cell-from cell) (text-table-cell-to cell))))
+;; The last place in the table where a caret can stand
+(define (last-place t) (text-table-cell-to (last (cells-of t))))
 (define (cells-of t) (append-map text-table-row-cells (text-table-rows t)))
 (define (flow-stop f pos dir)
   (define t (flow-table-at f pos))
   (define cell (and t (text-table-cell-at t pos)))
   (cond
+    [(and (not t) (> pos 0) (= pos (rope-length (text-flow-text f))) (flow-table-at f (sub1 pos)))
+     => (lambda (last-one) (if (nothing-after? f last-one) (last-place last-one) pos))]
     [(or (not t) (and cell (<= (text-table-cell-from cell) pos (text-table-cell-to cell)))) pos]
     [(eq? dir 'forward) (or (for/first ([c (in-list (cells-of t))] #:when (> (text-table-cell-from c) pos)) (text-table-cell-from c))
-                            (text-table-to t))]
+                            (if (nothing-after? f t) (last-place t) (text-table-to t)))]
     [else (or (for/last ([c (in-list (cells-of t))] #:when (< (text-table-cell-to c) pos)) (text-table-cell-to c))
               (text-table-from t))]))
-;; Out of a cell: into the next one or the one before it, or out of the table; #f at the text's start.
+;; Out of a cell: into the next one or the one before it, or out of the table; #f at the text's start, and at its end where nothing shows after the table.
 (define (cross f t cell dir)
   (define cells (cells-of t))
   (cond
-    [(eq? dir 'forward) (define next (cdr (memq cell cells))) (if (pair? next) (text-table-cell-from (car next)) (text-table-to t))]
+    [(eq? dir 'forward) (define next (cdr (memq cell cells))) (cond [(pair? next) (text-table-cell-from (car next))] [(nothing-after? f t) #f] [else (text-table-to t)])]
     [(for/last ([c (in-list cells)] #:break (eq? c cell)) c) => text-table-cell-to]
     [(= (text-table-from t) 0) #f]
     [else (flow-stop f (line-end-of f (sub1 (text-table-from t))) 'back)]))

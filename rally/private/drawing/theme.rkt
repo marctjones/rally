@@ -107,7 +107,8 @@
           'mark-size 16        ; a check box, a radio button, a switch's height (it is twice as wide), a slider's thumb
           'thumb-reach 0       ; how far beside a slider's thumb it is still hit
           'stepper-reach 4     ; beside a stepper's chevrons
-          'divider-reach 3     ; on each side of a split pane's line
+          'divider-reach 3     ; on each side of a split pane's or a dock divider's line, which is 1 wide
+          'touch-size 0        ; how large a small thing to press is at the least: half a stepper, a tree's chevron, a tab's close button
           'control-height 22   ; a button's, a field's and a pop-up's box (density sets it in a Fluent theme)
           'border-width 1      ; a line around a control, and a cell's border when its style names none
           'focus-width 2 'focus-gap 1 ; the keyboard focus ring, and how far outside its box it starts

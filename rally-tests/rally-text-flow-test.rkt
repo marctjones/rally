@@ -624,3 +624,28 @@
   (check-equal? (heights #f 10 6) (list (+ line 10) (+ line 6) line))
   (check-equal? (heights #t 10 6) (list (+ line 10) line line))
   (check-equal? (heights #t 6 10) (list (+ line 6) (+ line 4) line)))
+
+(test-case "of a text that ends with a table the line behind it can be left out, and then no caret comes there (#583)"
+  ;; a text of a table alone: its cells are a, b, c and d
+  (define d
+    (let*-values ([(d0) (rich-text (string->rope "") empty-property-set)] [(c _sel) (insert-table d0 0 (table-text '(("a" "b") ("c" "d"))))]
+                  [(made _back) (change-apply c d0)])
+      made))
+  (define (made line?)
+    (make-text-flow (rich-text-rope d) #:theme light-theme #:font plain #:ink "black" #:width 400 #:properties (rich-text-properties d) #:line-after-table? line?))
+  (define n (rope-length (rich-text-rope d)))
+  (define-values (with without) (values (made #t) (made #f)))
+  (check-equal? (map flow-line? (rows with)) '(#f #f #t))
+  (check-equal? (map flow-line? (rows without)) '(#f #f))
+  (check-equal? (map flow-row-start (backwards without)) (map flow-row-start (rows without)))
+  (define last-cell (text-table-cell-to (text-table-cell-ref (text-table-at d 0) 1 1)))
+  (check-equal? (flow-stop with n 'forward) n)
+  (for ([dir '(forward back)]) (check-equal? (flow-stop without n dir) last-cell))
+  (check-equal? (flow-step with last-cell 'forward) n)
+  (check-equal? (flow-step without last-cell 'forward) last-cell)
+  (check-equal? (last (walk with 0 'after 'right)) n)
+  (check-equal? (last (walk without 0 'after 'right)) last-cell)
+  ;; where a table is followed by text nothing is left out
+  (define more (with-table nine))
+  (check-equal? (length (rows (make-text-flow (rich-text-rope more) #:theme light-theme #:font plain #:ink "black" #:width 400
+                                              #:properties (rich-text-properties more) #:line-after-table? #f))) 5))
