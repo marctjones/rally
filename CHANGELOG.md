@@ -5,6 +5,8 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- In a text on pages, a key or a paste no longer fails with "the position is not inside the document" after a change that took text away in two paragraphs side by side, such as striking words with changes tracked (#616).
+
 ## 0.31, beta (28 December 2026)
 
 Rally's largest modules and functions are in parts. That is for whoever reads or changes Rally's code: no public name went or changed, and a program does what it did. [docs/MIGRATION.md](docs/MIGRATION.md) names

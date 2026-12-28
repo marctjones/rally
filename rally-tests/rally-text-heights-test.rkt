@@ -94,6 +94,40 @@
     (check-true (heights-known? _h))
     (check-equal? (map told (map cdr (parts _h))) (map told (map cdr (parts (whole (flow-heights-flow _h))))))))
 
+(define (edited d c) (rich-text (changes-apply c (rich-text-rope d)) (property-set-map (rich-text-properties d) c)))
+
+(test-case "a change that takes text away in two paragraphs side by side, before a height is asked for, goes on to the next one (#616)"
+  (define d0 (doc "one two three\nEnd"))
+  (define h0 (whole (flow-of d0 '())))
+  (define c (changes 17 '((4 8 "") (14 15 ""))))
+  (define d1 (edited d0 c))
+  (define h1 (flow-heights-next h0 (flow-of d1 '()) c))
+  (define c2 (changes-single 12 12 12 "x"))
+  (define h2 (flow-heights-next h1 (flow-of (edited d1 c2) '()) c2))
+  (check-heights h2 (lambda (what) what))
+  (check-true (heights-known? h2)))
+
+(test-case "changes in several places, one after another and none measured between, are all found when a height is asked for (#616)"
+  (random-seed 616)
+  (for ([run 150])
+    (define d0 (doc (string-join (for/list ([_ 8]) (vector-ref words (random 7))) "\n")))
+    (define-values (_d h)
+      (for/fold ([d d0] [h (whole (flow-of d0 '()))]) ([step 5])
+        (define n (rope-length (rich-text-rope d)))
+        ;; places in order, two for each range, so that no two ranges meet
+        (define places (sort (remove-duplicates (for/list ([_ 6]) (random (add1 n)))) <))
+        (define c
+          (changes n (let loop ([l places])
+                       (if (or (null? l) (null? (cdr l)))
+                           '()
+                           (cons (list (car l) (cadr l) (list-ref '("" "" "x" "\n" "two\nlines") (random 5))) (loop (cddr l)))))))
+        (define d* (edited d c))
+        (values d* (flow-heights-next h (flow-of d* '()) c))))
+    (define (say what) (format "run ~a: ~a, ~s" run what (rope->string (text-flow-text (flow-heights-flow h)))))
+    (check-heights h say)
+    (check-true (heights-known? h) (say "all found"))
+    (check-heights h say)))
+
 ;; ---- what an edit costs, and asking -------------------------------------------------------------------
 
 (define paragraphs 400)

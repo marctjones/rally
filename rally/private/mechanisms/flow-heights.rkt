@@ -190,12 +190,13 @@
                 c))
 
 ;; The index with a gap for all that touches a range that was replaced, and a place in each gap. ranges: (list from to size).
+;; What an earlier range touches can reach into the gap of a later one: the two become one gap, with one place (#616).
 (define (text-changed ix ranges)
   (for/fold ([ix ix] [places '()]) ([r (in-list (reverse ranges))])     ; the last first, so that the places of the others hold
     (define-values (a b) (values (first r) (second r)))
     (define more (- (third r) (- b a)))
     (define-values (from to) (touched ix a b))
-    (values (index-splice ix from to (list (gap (+ (- to from) more)))) (cons from (map (lambda (p) (+ p more)) places)))))
+    (values (index-splice ix from to (list (gap (+ (- to from) more)))) (cons from (for/list ([p (in-list places)] #:when (>= p to)) (+ p more))))))
 
 ;; The blocks to lay out again for a change of a..b. Beside a table's row also the one before or after it: a fold that has a part of a table
 ;; hides only what is outside it, so what a paragraph beside it shows goes by where the table ends. A gap may have such a row in it.

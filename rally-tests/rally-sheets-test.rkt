@@ -63,6 +63,16 @@
   (headless-frame! hl)
   (check-equal? (caret-y el (+ at 3)) y))
 
+(test-case "after one change in two paragraphs side by side at the text's start, keys and frames go on (#616)"
+  (define el (text-view (rich "one two three\nEnd") #:pages paper))
+  (define hl (show el)) (rest! hl)
+  (text-view-dispatch! el (make-transaction (text-view-document el) #:changes '((4 8 "") (14 15 ""))))
+  (headless-frame! hl) (rest! hl)
+  (text-view-dispatch! el (make-transaction (text-view-document el) #:changes '((12 12 "x"))))
+  (headless-frame! hl) (rest! hl)
+  (check-equal? (says el) "one three\nndx")
+  (check-equal? (text-view-page-count el) 1))
+
 (test-case "a caret that goes to the next page is shown, with the page's upper edge"
   (define el (text-view (rich lines) #:pages paper))
   (define hl (show el)) (rest! hl)
