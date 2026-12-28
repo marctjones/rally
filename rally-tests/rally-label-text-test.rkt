@@ -36,7 +36,11 @@
     (for/list ([s '("Name" "Papers" "Pictures")]) (and (member s drawn) #t)))
   (check-equal? (shown 400) '(#t #t #t))
   (check-equal? (shown 240) '(#t #t #t))
-  (check-equal? (shown 200) '(#t #t #t)))
+  (check-equal? (shown 200) '(#t #t #t))
+  (define folders (list-view #:source (tree-source '("Papers") (lambda (_) '()) #:leaf? (lambda (_) #f) #:icon (lambda (_) 'folder) #:cells (lambda (_) '("14 KB" "Today")))
+                             #:grow 1 #:columns '(("Name" #f) ("Size" 80 end) ("Changed" 140 end))))
+  (make-headless (column #:padding 0 folders) #:width 240 #:height 100 #:theme light-theme)
+  (check-not-false (member "Papers" (drawn-strings folders)) "in a tree, beside the arrow and the icon"))
 
 ;; The columns of img that hold ink, first and last.
 (define (ink-columns img)
