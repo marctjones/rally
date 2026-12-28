@@ -1,8 +1,8 @@
 #lang racket/base
 ;; A text laid out in rows (text-flow.rkt): wrapping in pieces, folds, replaced and virtual text, merged styles,
 ;; prefixes, and the caret over all of them (#123, #148). Expected places are orders, never pixel numbers.
-(require rackunit racket/list racket/string "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-flow.rkt" (only-in "../rally/private/paint-kit/text-flow.rkt" draw-flow-row!) "../rally/private/drawing/text-layout.rkt"
-         "../rally/private/drawing/text-style.rkt" "../rally/private/drawing/font.rkt" "../rally/private/tree/text-decoration.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt"
+(require rackunit racket/list racket/string "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-flow.rkt" (only-in "../rally/private/paint-kit/text-flow.rkt" draw-flow-row! draw-flow-cells!) "../rally/private/drawing/text-layout.rkt"
+         "../rally/private/drawing/text-style.rkt" "../rally/private/drawing/font.rkt" (only-in "../rally/private/drawing/color.rkt" rgba) "../rally/private/tree/text-decoration.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt"
          "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" (submod "../rally/private/drawing/gfx.rkt" recording)
          "../rally/private/tree/element.rkt" (only-in "../rally/private/elements/text.rkt" text-type)
          (only-in "../rally/private/base/rich-text.rkt" rich-text rich-text-rope rich-text-properties insert-table merge-table-cells table-text
@@ -365,10 +365,10 @@
 ;; ---- tables (#363) -------------------------------------------------------------------------------------
 
 ;; "above", a table and "below". merged: two places in it, as (row column), whose cells become one
-(define (with-table cells #:widths [widths #f] #:merged [merged #f])
+(define (with-table cells #:widths [widths #f] #:merged [merged #f] #:lines [lines #f] #:margins [margins #f])
   (define d0 (rich-text (string->rope "above\nbelow") empty-property-set))
   (define (step d command . args) (define-values (c _sel) (apply command d args)) (define-values (d* _back) (change-apply c d)) d*)
-  (define d (step d0 insert-table 6 (table-text cells #:column-widths widths)))
+  (define d (step d0 insert-table 6 (table-text cells #:column-widths widths #:lines lines #:margins margins)))
   (define (at place) (text-table-cell-from (apply text-table-cell-ref (text-table-at d 6) place)))
   (if merged (step d merge-table-cells (at (first merged)) (at (second merged))) d))
 (define (table-flow d #:width [w 400])
@@ -385,6 +385,35 @@
   (check-equal? (length cells) 3)
   (for ([a (in-list cells)] [b (in-list (cdr cells))])
     (check-= (+ (rect-x (flow-cell-bounds a)) (rect-w (flow-cell-bounds a))) (rect-x (flow-cell-bounds b)) 0.01 "side by side")))
+
+;; the rectangles that a table's rows are drawn with, each (list color x y w h), from the table's corner
+(define (cell-lines f #:guide [guide #f])
+  (define g (recording-gfx (measure-gfx)))
+  (for/fold ([y 0]) ([r (in-list (rows f))] #:unless (flow-line? r)) (draw-flow-cells! g f r 0 y #:line "black" #:guide guide) (+ y (flow-row-height r)))
+  (for/list ([op (in-list (recorded g))] #:when (eq? (vector-ref op 0) 'fill-rect)) (cdr (vector->list op))))
+(define (table-height f) (for/sum ([r (in-list (rows f))] #:unless (flow-line? r)) (flow-row-height r)))
+(define four '(("a" "b") ("c" "d")))
+(test-case "a table's own lines are drawn, each side in its width and color, and nothing where it has none (#532)"
+  (define (colors ops) (remove-duplicates (map car ops)))
+  (check-equal? (length (cell-lines (table-flow (with-table four)))) 12 "one that says nothing has thin ones around every cell")
+  (check-equal? (cell-lines (table-flow (with-table four #:lines '(none none)))) '())
+  (check-equal? (colors (cell-lines (table-flow (with-table four #:lines '(none none))) #:guide "gray")) '("gray") "a faint line for who edits it")
+  (define outside (cell-lines (table-flow (with-table four #:lines '((3 "#ff0000") none)))))
+  (check-equal? (colors outside) (list (rgba 255 0 0 1.0)))
+  (check-true (for/and ([op outside]) (= (min (fourth op) (fifth op)) 3)) "as wide as it says")
+  (check-equal? (length outside) 8 "two for each side")
+  (define across (cell-lines (table-flow (with-table four #:lines '(none 2)))))
+  (check-equal? (colors across) '("black") "a line with no color has the view's"))
+
+(test-case "a cell's margins move its text and make its row as high as they ask"
+  (define (first-cell margins) (define f (table-flow (with-table four #:lines '(none none) #:margins margins))) (values (table-height f) (flow-x-at f 6 'after)))
+  (define-values (h x) (first-cell '(0 0 0 0)))
+  (define-values (high right) (first-cell '(10 4 5 20)))
+  (check-= high (+ h (* 2 15)) 0.01)
+  (check-= right (+ x 20) 0.01)
+  (define-values (as-ever _x) (let ([f (table-flow (with-table four))]) (values (table-height f) 0)))
+  (define-values (usual _x2) (first-cell '(3 6 3 6)))
+  (check-true (<= usual as-ever)))
 
 (test-case "a table that one flow of a text read is read by no other, whichever of them was made first (#529)"
   (define f (table-flow (with-table nine)))

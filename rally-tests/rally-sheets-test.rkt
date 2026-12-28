@@ -263,3 +263,18 @@
   (define hl2 (show again #:width 480 #:height 400)) (rest! hl2)
   (define (pixels p) (let-values ([(_w _h bytes) (picture-pixels p)]) bytes))
   (check-true (equal? (pixels bits) (pixels (headless-picture hl2)))))
+
+(define (table-doc table) (define d (rich "above\nbelow")) (define-values (change _sel) (insert-table (state-rich-text d) 6 table)) (apply-transaction d (rich-text-transaction d change)))
+(define (fills-in ops)
+  (append-map (match-lambda [(vector 'fill-rect color _ ...) (list color)] [(vector (or 'translate 'clip 'transform 'round-clip) _ ... (? list? inner)) (fills-in inner)] [_ '()]) ops))
+(test-case "where a table has no line one who edits it sees a faint one, which is not printed (#532)"
+  (define d (table-doc (table-text '(("one" "two") ("three" "four")) #:lines '(none none))))
+  (define (seen . changes)
+    (define el (text-view d #:pages paper)) (for ([c changes]) (set-property! el (car c) (cdr c)))
+    (define hl (show el)) (rest! hl)
+    (let-values ([(_w _h bytes) (picture-pixels (headless-picture hl))]) bytes))
+  (check-true (> (for/sum ([a (in-bytes (seen))] [b (in-bytes (seen '(read-only? . #t)))]) (if (= a b) 0 1)) 1000) "far more than the caret")
+  (define (printed d) (define p (first (paginate-text d paper))) (define g (make-gfx 300 400 1)) ((print-page-draw p) g) (length (remove* '("white") (fills-in (recorded g)))))
+  (define bare (printed (rich "above\nbelow")))
+  (check-equal? (printed d) bare)
+  (check-equal? (printed (table-doc (table-text '(("one" "two") ("three" "four"))))) (+ bare 12)))

@@ -2,6 +2,7 @@
 ;; Tables and paragraphs copied, pasted and converted (rally #363): HTML and RTF with tables, plain text with tabs, cells put over
 ;; cells, and what other programs write, also when it is broken or made to do harm.
 (require rackunit racket/list racket/string "../main.rkt" "../rich-text.rkt")
+(require (only-in "../table-look.rkt" text-table-line text-table-heading-rows))
 
 (define (doc-of st) (rich-text (string->rope (styled-text-string st)) (property-set-paste empty-property-set 0 (styled-text-properties st))))
 (define (string-of d) (rope->string (rich-text-rope d)))
@@ -199,3 +200,92 @@
   (define-values (d* _back) (change-apply c d))
   (check-equal? (look d*) '(("a" "b")))
   (check-equal? (remove-duplicates (append-map hash-keys (take (props d*) n))) '(ends)))
+
+;; ---- lines, margins and heading rows (#532, #521) ------------------------------------------------------------
+
+(define (the-table d [pos 0]) (text-table-at d pos))
+(define (says d row column) (for/hash ([(k v) (in-hash (text-table-cell-properties (text-table-cell-ref (the-table d) row column)))] #:unless (eq? k 'ends)) (values k v)))
+(define (table-says d) (hash-remove (text-table-properties (the-table d)) 'ends))
+(define (with-steps d . steps) (let-values ([(d* _back) (change-apply (rich-text-change (changes-empty (string-length (string-of d))) steps) d)]) d*))
+(define (at-cell d row column key value)
+  (define at (text-table-cell-break (text-table-cell-ref (the-table d) row column)))
+  (property-step at (add1 at) key value))
+
+(define looks
+  (list (table-text '(("a" "b") ("c" "d")) #:lines '(none none))
+        (table-text '(("a" "b") ("c" "d")) #:lines '((2 "#ff0000") 1) #:margins '(0 7 0 7))
+        (table-text '(("a" "b") ("c" "d") ("e" "f")) #:lines '(2 (1 "#00ff00")) #:heading-rows 1)
+        (table-text '(("a" "b") ("c" "d") ("e" "f")) #:margins '(5 5 5 5) #:heading-rows 2)
+        ;; what one cell says, beside others that say nothing
+        (let ([d (doc-of (table-text '(("a" "b" "c") ("d" "e" "f") ("g" "h" "i")) #:lines '(none none)))])
+          (all (with-steps d (at-cell d 1 1 'cell-bottom 3) (at-cell d 1 1 'fill "#0000ff"))))))
+;; the line at each side of each place, as a view draws it
+(define (lines-of d)
+  (define t (the-table d))
+  (for*/list ([r (length (text-table-rows t))] [c (text-table-column-count t)] [side '(top end bottom start)]) (text-table-line t r c side)))
+(test-case "a table's lines, margins and heading rows are written and read again, as HTML and as RTF"
+  (for* ([st looks] [there+back (list (cons styled-text->html html) (cons styled-text->rtf rtf))])
+    (define d (doc-of st))
+    (define back (doc-of ((cdr there+back) ((car there+back) st))))
+    (check-equal? (look back) (look d))
+    (check-equal? (lines-of back) (lines-of d))
+    (check-equal? (hash-ref (table-says back) 'cell-margins #f) (hash-ref (table-says d) 'cell-margins #f))
+    (check-equal? (text-table-heading-rows (the-table back)) (text-table-heading-rows (the-table d)))))
+(test-case "so are those around a merged cell"
+  (define d (doc-of (table-text '(("a" "b" "c") ("d" "e" "f") ("g" "h" "i")) #:lines '(none 1))))
+  (define one (changed (with-steps d (at-cell d 0 1 'cell-end 3) (at-cell d 1 1 'cell-bottom 'none) (at-cell d 1 0 'cell-top 4))
+                       merge-table-cells (place d 0 0) (place d 1 1)))
+  (for ([there+back (list (cons styled-text->html html) (cons styled-text->rtf rtf))])
+    (define back (doc-of ((cdr there+back) ((car there+back) (all one)))))
+    (check-equal? (look back) (look one))
+    (check-equal? (lines-of back) (lines-of one))))
+
+(test-case "of the line between two cells the wider holds, and what a cell says goes before the table"
+  (define d (doc-of (table-text '(("a" "b") ("c" "d")) #:lines '(1 (2 "red")))))
+  (define said (with-steps d (at-cell d 0 0 'cell-end 'none) (at-cell d 1 0 'cell-end 'none) (at-cell d 1 1 'cell-start 5) (at-cell d 0 1 'cell-bottom "wrong")))
+  (define t (the-table said))
+  (check-equal? (text-table-line t 0 0 'end) 'none) (check-equal? (text-table-line t 0 1 'start) 'none)
+  (check-equal? (text-table-line t 1 0 'end) '(5 . #f))
+  (check-equal? (text-table-line t 0 1 'bottom) '(2 . "red") "what makes no sense is passed over")
+  (check-equal? (text-table-line t 0 0 'top) '(1 . #f)))
+
+(test-case "the lines of other programs' tables"
+  ;; Word: a table without lines, and margins of its cells
+  (define word (doc-of (html "<table style='border-collapse:collapse;border:none'><tr><td style='padding:0in 5.4pt 0in 5.4pt;border:none'>a</td><td style='padding:0in 5.4pt 0in 5.4pt;border:none'>b</td></tr></table>")))
+  (check-equal? (table-says word) (hash 'table-lines '(none none) 'cell-margins '(0 7.2 0 7.2)))
+  (check-equal? (says word 0 0) (hash))
+  ;; one that leaves out the lines that the cell before it has already
+  (define once (doc-of (html (string-append "<table><tr><td style='border:solid windowtext 1.5pt'>a</td><td style='border:solid windowtext 1.5pt;border-left:none'>b</td></tr>"
+                                            "<tr><td style='border:solid windowtext 1.5pt;border-top:none'>c</td><td style='border-top:none;border-left:none;border-bottom:solid windowtext 1.5pt;border-right:solid windowtext 1.5pt'>d</td></tr></table>"))))
+  (check-equal? (table-says once) (hash 'table-lines '(2 2)))
+  (check-equal? (for*/list ([r 2] [c 2]) (says once r c)) (make-list 4 (hash)))
+  ;; a page that says nothing of lines leaves them to the view, and so does one with the usual ones
+  (check-equal? (table-says (doc-of (html "<table><tr><td>a</td><td>b</td></tr></table>"))) (hash))
+  (check-equal? (table-says (doc-of (html "<table><tr><td style='border:1px solid'>a</td><td style='border:1px solid #000'>b</td></tr></table>"))) (hash))
+  ;; the first column is at the right
+  (define hebrew (doc-of (html "<table dir=rtl><tr><td style='border:none;border-right:3px solid;padding:1px 2px 3px 4px'>\u05d0</td><td style='border:none'>\u05d1</td></tr></table>")))
+  (check-equal? (text-table-line (the-table hebrew) 0 0 'start) '(3 . #f))
+  (check-equal? (hash-ref (table-says hebrew) 'cell-margins) '(1 4 3 2))
+  (define rtf-word (doc-of (rtf (string-append "{\\rtf1{\\colortbl;\\red255\\green0\\blue0;}\\trowd\\trhdr\\trgaph108\\trpaddl108\\trpaddr108\\trpaddfl3\\trpaddfr3\\clbrdrt\\brdrs\\brdrw30\\brdrcf1\\clbrdrl\\brdrtbl\\clbrdrb\\brdrnone\\clbrdrr\\brdrtbl\\cellx1000"
+                                               "\\clbrdrt\\brdrs\\brdrw30\\brdrcf1\\cellx2000\\pard\\intbl a\\cell b\\cell\\row\\trowd\\cellx1000\\cellx2000\\pard\\intbl c\\cell d\\cell\\row\\pard after}"))))
+  (check-equal? (text-table-line (the-table rtf-word) 0 0 'top) '(2 . "#ff0000"))
+  (check-equal? (text-table-line (the-table rtf-word) 1 0 'bottom) 'none)
+  (check-equal? (hash-ref (table-says rtf-word) 'cell-margins) '(0 7.2 0 7.2))
+  (check-equal? (text-table-heading-rows (the-table rtf-word)) 1))
+
+(test-case "a row that heads a table is a row of its head, and one that is all head heads nothing"
+  (define d (doc-of (html "<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr><tr><td>c</td></tr></tbody></table>")))
+  (check-equal? (text-table-heading-rows (the-table d)) 1)
+  (check-equal? (text-table-heading-rows (the-table (doc-of (html "<table><thead><tr><th>a</th></tr></thead></table>")))) 0)
+  (check-equal? (text-table-heading-rows (the-table (changed d insert-table-row (place d 0 0)))) 1 "a row put in after it does not"))
+
+(test-case "a cell's lines go where the cell goes"
+  (define d (doc-of (table-text '(("a" "b") ("c" "d")))))
+  (define said (with-steps d (at-cell d 0 0 'cell-top 3) (at-cell d 0 0 'cell-end 'none)))
+  (check-equal? (says (changed said insert-table-column (place said 0 0)) 0 0) (hash 'cell-top 3 'cell-end 'none))
+  (check-equal? (says (changed said insert-table-column (place said 0 0)) 0 1) (hash))
+  (define copied (doc-of (table-cells-text said (place said 0 0) (place said 0 1))))
+  (check-equal? (says copied 0 0) (hash 'cell-top 3 'cell-end 'none))
+  (check-equal? (says (changed d paste-table-cells (place d 1 0) (all copied)) 1 0) (hash 'cell-top 3 'cell-end 'none))
+  (define lined (doc-of (table-text '(("a" "b") ("c" "d")) #:lines '(2 none) #:margins '(1 1 1 1) #:heading-rows 1)))
+  (check-equal? (table-says (doc-of (table-cells-text lined (place lined 0 0) (place lined 1 0)))) (hash 'table-lines '(2 none) 'cell-margins '(1 1 1 1))))

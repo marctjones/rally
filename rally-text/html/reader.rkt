@@ -8,10 +8,14 @@
 
 ;; The table that is read as one. rows: its rows so far, the last one first, each its cells, the last one first.
 ;; cells: how many tags for cells and columns it has had. cell: what the open cell is given, a procedure of its text, or #f. widths: of columns, the last one first.
-(struct open-table ([rows #:mutable] [cell #:mutable] [widths #:mutable] [cells #:mutable]))
+;; heading-rows: how many of the rows from the first on are in its head. rtl?: whether its first column is at the right.
+(struct open-table ([rows #:mutable] [cell #:mutable] [widths #:mutable] [cells #:mutable] [head? #:mutable] [heading-rows #:mutable] rtl?))
 (define (span-of attributes key) (min cell-limit (let ([n (or (small-number (hash-ref attributes key "1")) 1)]) (if (= n 0) (if (eq? key 'rowspan) cell-limit 1) n))))
 (define (width-of c) (let ([w (context-width c)]) (and w (> w 0) w)))
-(define (add-row! t) (set-open-table-rows! t (cons '() (open-table-rows t))))
+(define (add-row! t)
+  (define n (length (open-table-rows t)))
+  (when (and (open-table-head? t) (= n (open-table-heading-rows t))) (set-open-table-heading-rows! t (add1 n)))
+  (set-open-table-rows! t (cons '() (open-table-rows t))))
 (define (add-widths! t attributes c)
   (define n (span-of attributes 'span))
   (set-open-table-cells! t (add1 (open-table-cells t)))
@@ -37,7 +41,7 @@
 (define (add-piece! r st) (set-reading-pieces! r (cons (or st ((reading-too-large r))) (reading-pieces r))))
 ;; Whether the table that is read is in no cell now, so that a row, a cell or a column's width would be its own.
 (define (between-cells? r) (and (reading-table r) (not (reading-outside r))))
-(define (open-table! r) (set-reading-table! r (open-table '() #f '() 0)))
+(define (open-table! r attributes) (set-reading-table! r (open-table '() #f '() 0 #f 0 (equal? (string-downcase (hash-ref attributes 'dir "")) "rtl"))))
 (define (add-column! r attributes c)
   (add-widths! (reading-table r) attributes c)
   (when (> (open-table-cells (reading-table r)) cell-limit) ((reading-too-large r))))
@@ -47,9 +51,17 @@
   (set-open-table-cells! table (add1 (open-table-cells table)))
   (when (> (open-table-cells table) cell-limit) ((reading-too-large r)))
   (define-values (rows columns) (values (span-of attributes 'rowspan) (span-of attributes 'colspan)))
-  (set-open-table-cell! table (lambda (st) (cell-text st rows columns (context-fill c) (and (= columns 1) (width-of c)))))
+  (set-open-table-cell! table (lambda (st) (cell-text st rows columns (look-of c (open-table-rtl? table)) (and (= columns 1) (width-of c)))))
   (set-reading-outside! r (reading-now r))
   (set-reading-now! r (make-page)))
+(define (look-of c rtl?)
+  (define look (if (context-fill c) (hash-set (context-look c) 'fill (context-fill c)) (context-look c)))
+  (define-values (left right) (values (hash-ref look 'cell-start #f) (hash-ref look 'cell-end #f)))
+  (define (with look key v) (if v (hash-set look key v) (hash-remove look key)))
+  (cond [rtl? (define turned (with (with look 'cell-start right) 'cell-end left))
+              (define m (hash-ref look 'margins #f))
+              (with turned 'margins (and m (list (car m) (cadddr m) (caddr m) (cadr m))))]
+        [else look]))
 (define (close-cell! r)
   (define table (reading-table r))
   (define cell ((open-table-cell table) (or (page-paragraphs (reading-now r) 1) ((reading-too-large r)))))
@@ -63,9 +75,11 @@
   (define rows (reverse (map reverse (open-table-rows (reading-table r)))))
   (when (ormap pair? rows)
     (add-piece! r (page-paragraphs (reading-now r) 0))
-    (add-piece! r (cells->table rows (reverse (open-table-widths (reading-table r)))))
+    (add-piece! r (cells->table rows (reverse (open-table-widths (reading-table r))) #:heading-rows (heading-rows-of rows (reading-table r))))
     (set-reading-now! r (make-page)))
   (set-reading-table! r #f))
+;; a head that goes over the whole table heads nothing
+(define (heading-rows-of rows t) (let ([n (open-table-heading-rows t)]) (if (< n (length rows)) n 0)))
 (define (finish r)
   (when (reading-table r) (close-table! r))
   (define last-piece (page-result (reading-now r)))
@@ -103,11 +117,13 @@
   (define part
     (cond [(and too-large (not (reading-table r)) (equal? name "table") (not (context-hidden? inside))) 'table]
           [(and (between-cells? r) (equal? name "tr")) 'row]
+          [(and (between-cells? r) (member name '("thead" "tbody" "tfoot"))) 'head]
           [(and (between-cells? r) (member name '("td" "th"))) (if (context-hidden? inside) 'none 'cell)]
           [else #f]))
   (define p (reading-now r))
   (case part
-    [(table) (block-edge! p name) (open-table! r)]
+    [(table) (block-edge! p name) (open-table! r attributes)]
+    [(head) (set-open-table-head?! (reading-table r) (equal? name "thead"))]
     [(row) (unless (context-hidden? inside) (add-row! (reading-table r)))]
     [(cell) (open-cell! r attributes inside)]
     [(none) (void)]
@@ -121,7 +137,7 @@
 (define (end-element! r e)       ; e: an opened
   (when (block? (opened-name e)) (block-edge! (reading-now r) (opened-name e)))
   (when (equal? (opened-name e) "li") (set-page-prefix! (reading-now r) #f))
-  (case (opened-part e) [(cell) (close-cell! r)] [(table) (close-table! r)] [else (void)]))
+  (case (opened-part e) [(cell) (close-cell! r)] [(table) (close-table! r)] [(head) (when (reading-table r) (set-open-table-head?! (reading-table r) #f))] [else (void)]))
 ;; Which open element ends where one called name begins, or #f: a paragraph where the next one does.
 (define (ended-where name open)
   (define-values (ends barriers) (ended-by name))
@@ -136,7 +152,7 @@
   (define n (string-length s))
   (define r (reading (make-page) '() #f #f too-large))
   ;; at: the index in s. open: the open elements, the innermost first, depth of them. c: the context there
-  (let loop ([at 0] [open '()] [depth 0] [c (context plain-style #f #f #f plain-style #f #f 'bullet #f (and too-large (make-hasheqv)))])
+  (let loop ([at 0] [open '()] [depth 0] [c (context plain-style #f #f #f plain-style #f #f 'bullet #f (and too-large (make-hasheqv)) (hasheq))])
     (define (close-to name more) ; ends the open elements up to the innermost called name, and goes on with (more open depth c)
       (let pop ([open open] [depth depth])
         (define e (car open))

@@ -109,6 +109,7 @@
     (in-column at
       (lambda ()
         (draw-flow-cells! g f (placed-row-row at) (placed-row-x at) (placed-row-y at) #:line (look-ref (element-look el 'table-line) 'border #f)
+          #:guide (table-guide el)
           #:over (lambda (cell b)
                    (when (and whole-cells (hash-ref whole-cells (text-table-cell-from cell) #f))
                      (draw-look! g (rect-x b) (rect-y b) (rect-w b) (rect-h b) sel-look (fill-ground #f)))))
@@ -133,6 +134,10 @@
        ;; a table's row is cut at its edges, where a merged cell goes on in the next, and where less of it shows
        (define from (max row-y (placed-row-top at)))
        (call-with-clip g (min gx (- tx 2)) from (max gw (+ tw 4 (pad-x el))) (max 0 (- (min (+ row-y (flow-row-height r)) (placed-row-bottom at)) from)) (lambda () (paint-table-row at)))])))
+;; The color of what shows a person who edits where the cells are of a table without lines. It is not printed.
+(define (table-guide el)
+  (define line (look-ref (element-look el 'table-line) 'border #f))
+  (and line (not (property el 'read-only?)) (not (and (paper el) (page-setup-sheet? (paper el)))) (color-with-alpha line 0.35)))
 ;; Where a cell's part of a row starts, and how wide it is, with the row's left end at x.
 (define (cell-room row cell x)
   (define b (for/first ([c (in-list (flow-row-cells row))] #:when (eq? (flow-cell-cell c) cell)) (flow-cell-bounds c)))

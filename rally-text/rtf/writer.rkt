@@ -14,7 +14,7 @@
   (define cells (for*/list ([block (in-list blocks)] #:when (table-block? block) [row (in-list (table-block-rows block))] [cell (in-list row)] #:when (cell-block? cell)) cell))
   (define paragraphs (append-map (lambda (block) (if (table-block? block) (table-paragraphs block) (list block))) blocks))
   (define fills     ; a colour -> its number in the colour table
-    (for/fold ([fills (hash)]) ([color (in-list (append (map cell-block-fill cells) (append-map paragraph-colors paragraphs)))])
+    (for/fold ([fills (hash)]) ([color (in-list (append (map cell-block-fill cells) (append-map line-colors cells) (append-map paragraph-colors paragraphs)))])
       (define fill (solid-color color))
       (if (and fill (not (hash-has-key? fills fill))) (hash-set fills fill (add1 (hash-count fills))) fills)))
   (define-values (lists places) (lists-of paragraphs))
@@ -34,6 +34,7 @@
     (paragraph-block? block))
   (write-string "}" out)
   (get-output-string out))
+(define (line-colors cell) (for/list ([l (in-list (or (cell-block-lines cell) '()))] #:when (pair? l)) (cdr l)))
 (define (table-paragraphs t)
   (for*/list ([row (in-list (table-block-rows t))] [cell (in-list row)] #:when (cell-block? cell) [p (in-list (cell-block-paragraphs cell))]) p))
 (define border-words '((border-top . "\\brdrt") (border-end . "\\brdrr") (border-bottom . "\\brdrb") (border-start . "\\brdrl")))
@@ -139,8 +140,14 @@
 
 (define (write-table block fills put-paragraph out)
   (define widths (let ([even (/ 600 (length (table-block-widths block)))]) (for/list ([w (in-list (table-block-widths block))]) (max 1 (in-twips (or w even))))))
-  (for ([row (in-list (table-block-rows block))])
-    (write-string "\\trowd\\trgaph100" out)
+  (define margins (table-block-margins block))
+  (for ([row (in-list (table-block-rows block))] [i (in-naturals)])
+    (write-string "\\trowd" out)
+    (when (< i (table-block-heading-rows block)) (write-string "\\trhdr" out))
+    (cond [margins
+           (fprintf out "\\trgaph~a" (quotient (+ (in-twips (cadr margins)) (in-twips (cadddr margins))) 2))
+           (for ([m (in-list margins)] [side (in-string "trbl")]) (fprintf out "\\trpadd~a~a\\trpaddf~a3" side (in-twips (length-value m)) side))]
+          [else (write-string "\\trgaph100" out)])
     (when (from-right? block) (write-string "\\rtlrow" out))
     (for/fold ([left 0] #:result (void)) ([cell (in-list row)] [width (in-list widths)] [c (in-naturals)])
       ;; the cell on its right is covered in this row: a merged cell starts here, or goes on from above
@@ -149,7 +156,13 @@
       (cond [below? (write-string "\\clvmrg" out)]
             [(and (cell-block? cell) (> (cell-block-row-span cell) 1)) (write-string "\\clvmgf" out)])
       (cond [right? (write-string "\\clmrg" out)] [wide? (write-string "\\clmgf" out)])
-      (for ([side (in-string "tlbr")]) (fprintf out "\\clbrdr~a\\brdrs\\brdrw10" side))
+      (define lines (if (covered-block? cell) (covered-block-lines cell) (cell-block-lines cell)))
+      (if lines
+          (for ([l (in-list lines)] [side (in-string "trbl")] #:when l)
+            (define color (and (pair? l) (hash-ref fills (solid-color (cdr l)) #f)))
+            (fprintf out "\\clbrdr~a~a" side
+                     (if (pair? l) (format "\\brdrs\\brdrw~a~a" (min 255 (max 1 (in-twips (car l)))) (if color (format "\\brdrcf~a" color) "")) "\\brdrnone")))
+          (for ([side (in-string "tlbr")]) (fprintf out "\\clbrdr~a\\brdrs\\brdrw10" side)))
       (define fill (and (cell-block? cell) (solid-color (cell-block-fill cell))))
       (when fill (fprintf out "\\clcbpat~a" (hash-ref fills fill)))
       (fprintf out "\\cellx~a" (+ left width))

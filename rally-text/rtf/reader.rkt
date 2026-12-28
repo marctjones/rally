@@ -116,6 +116,7 @@
       [(level) (when (string=? word "u") (text-word! g word num)) g]
       [(fonts) (font-word g word num starred?)]
       [else
+       (when too-large (cell-line-word! b word num (lambda () (color-at num))))
        (cond [(formatted g word num)]
              [(member word '("brdrcf" "cbpat")) (colored g word (color-at num))]
              [(into-word g word)]
@@ -168,11 +169,11 @@
        (cond [(not (and too-large (string=? word "row"))) (new-line! g)]
              [(body-rows b) (close-row! b (plain-of g))])
        #t]
-      [("trowd") (set-body-edges! b '()) (next-edge! b) #t]
+      [("trowd" "trhdr" "trpaddt" "trpaddr" "trpaddb" "trpaddl") (row-word! b word num) #t]
       [("clvmgf" "clmgf") #t]
       [("clvmrg") (set-body-below?! b #t) #t]
       [("clmrg") (set-body-beside?! b #t) #t]
-      [("clcbpat") (set-body-fill! b (and num (>= num 0) (< num (length colors)) (list-ref colors (- (length colors) num 1)))) #t]
+      [("clcbpat") (cell-fill! b (and num (>= num 0) (< num (length colors)) (list-ref colors (- (length colors) num 1)))) #t]
       [("cellx") (edge! b (or num 0)) #t]
       [("ansicpg") (when num (set! document-page (format "CP~a" num))) #t]
       [("mac") (set! document-page "MACINTOSH") #t]

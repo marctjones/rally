@@ -1175,7 +1175,19 @@ The property @racket['ends] of a line break is @racket['cell-paragraph] for a pa
 @racket['cell], @racket['row] or @racket['table]; without it the break ends a plain paragraph. A row and the table have a break
 of their own, an empty line, so a table of one row with the cells @tt{a} and @tt{b} is @racket["a\nb\n\n\n"]. A cell's break may
 have a @racket['column-span] and a @racket['row-span], integers from 1, and a @racket['fill] with any value; the table's a list
-of @racket['column-widths]. A program's own properties may be on any break.
+of @racket['column-widths].
+
+How a table looks is on the same breaks, in pixels:
+@itemlist[
+ @item{@racket['table-lines] on the table's is @racket[(list _outside _inside)], the lines around the table and those between its cells. Each is
+       @racket['none], a width, or @racket[(list _width _color)] with a string for the color.}
+ @item{@racket['cell-margins] on the table's is @racket[(list _top _end _bottom _start)], the room between a cell's edge and its text.}
+ @item{@racket['cell-top], @racket['cell-end], @racket['cell-bottom] and @racket['cell-start] on a cell's are the lines at its sides, as above. They go
+       before the table's, and of what two cells say of the line between them the wider holds.}
+ @item{@racket['heading-row] on a row's is @racket[#t] when the row belongs to the table's head. The rows from the first on that have it are the head.}]
+A table that says nothing of its lines or margins has those of the view. A value of another kind is passed over.
+
+A program's own properties may be on any break.
 
 A merged cell covers cells that are still in the text, and empty. Every text is read as some table, whatever its breaks say: a
 short row has empty cells, and a span covers only empty cells inside the table.
@@ -1240,8 +1252,12 @@ when @racket[pos] is in no cell. A command first puts in what an uneven table la
 to a break that it makes, and a break that stays keeps those it has.
 
 @defproc[(table-text [rows (non-empty-listof (non-empty-listof (or/c string? styled-text?)))]
-                     [#:column-widths widths (or/c #f (listof (or/c #f (and/c rational? positive?)))) #f]) styled-text?]{
-A table as a stretch of text, for @racket[insert-table]. A line break in a cell ends a paragraph of it.}
+                     [#:column-widths widths (or/c #f (listof (or/c #f (and/c rational? positive?)))) #f]
+                     [#:lines lines (or/c #f list?) #f]
+                     [#:margins margins (or/c #f list?) #f]
+                     [#:heading-rows heading-rows exact-nonnegative-integer? 0]) styled-text?]{
+A table as a stretch of text, for @racket[insert-table]. A line break in a cell ends a paragraph of it. @racket[lines] and
+@racket[margins] are the table's @racket['table-lines] and @racket['cell-margins], and that many rows from the first on are its head.}
 @defproc[(insert-table [d rich-text?] [pos exact-nonnegative-integer?] [table styled-text?]
                        [#:merged-cells? merged-cells? boolean? #t])
          (values (or/c rich-text-change? #f) (or/c selection? #f))]{

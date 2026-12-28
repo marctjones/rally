@@ -3084,8 +3084,10 @@ A selection from one cell into another is of whole cells: typing empties them an
 tabs for a program that takes only text. A table that is pasted into whole cells goes into them cell by cell from the first one on, and so do lines
 with tabs, and as many lines as rows are selected; rows and columns are added where there are too few. Any other text goes into the first
 cell. A table pasted elsewhere stays a table, but in a cell it is a paragraph for each of its cells. Tables of other programs come in with @racket[styled?], with
-their merged cells, widths and fills; without it a table comes as lines with tabs. Up and Down go to the cell
-above or below. A cell's @racket['fill] is a color or the name of one of the theme's. A table goes the way that the first letter in it is read: its first column
+their merged cells, widths, fills, lines, margins and heading rows; without it a table comes as lines with tabs. Up and Down go to the cell
+above or below. A cell's @racket['fill] is a color or the name of one of the theme's. A table that says nothing of its lines has thin ones around every cell. With @racket['table-lines],
+@racket['cell-margins] and the sides of a single cell (see @racket[table-text]) a table has its own, in the view, on its pages and on paper. Where a table has
+no line, one who can edit the text sees a faint one; it is not in a read-only view, and not printed. A table goes the way that the first letter in it is read: its first column
 is at the right when that is Hebrew or Arabic, and the arrow keys go to the cell that is seen on their side. A screen reader is told of rows and cells, and of a merged cell how many it covers. A document that cannot have merged cells says why in
 @racket[rich-text-extension]: the command @racket['merge-cells] then does nothing, @racket[text-view-refusal] gives the
 reason, for a button to show, and a table is pasted with its cells apart. @margin-note{Tables are new, and the

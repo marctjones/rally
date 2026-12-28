@@ -2,7 +2,7 @@
 ;; What the sources say of a range of the text, and the tables of a rich text (rally #363): which one has a place, unless a fold hides it, and
 ;; where its columns are. The cells are laid out in cells.rkt.
 (require racket/list racket/math "../../base/text-lib.rkt" "../../base/rich-text.rkt" "flow.rkt")
-(provide decorations-of (struct-out unit) whole-units rule (struct-out table-layout) table-from table-to table-rows no-tables? table-at
+(provide decorations-of (struct-out unit) whole-units (struct-out table-layout) line-room table-from table-to table-rows no-tables? table-at
          table-over hides?)
 
 ;; ---- decorations ----------------------------------------------------------------------------------
@@ -50,13 +50,17 @@
 
 ;; ---- tables -----------------------------------------------------------------------------------------
 
-(define rule 1)              ; the lines between cells: one above each row and before each column, and one after the last
 (define least-column 40)
 (define loose-column 120)
 
 ;; edges: where each column starts, and where the last one ends. cells: what was laid out, by its place in the table.
 ;; mirror: #f, or for a table read from the right the place that is as far from its left end as a place counted from the start is from the right.
-(struct table-layout (flow table edges cells block mirror))
+;; outside, inside: the room for the table's lines, whole pixels: above the first row and below the last, before the first column and after the last;
+;; and above each other row and before each other column. margins: (list top end bottom start), in the cells.
+(struct table-layout (flow table edges cells block mirror outside inside margins))
+;; The room at the k-th place for a line, of n + 1.
+(define (line-room l k n) (if (< 0 k n) (table-layout-inside l) (table-layout-outside l)))
+(define usual-margins '(3 6 3 6))
 (define (table-from l) (text-table-from (table-layout-table l)))
 (define (table-to l) (text-table-to (table-layout-table l)))
 (define (table-rows l) (block-rows (table-layout-block l)))
@@ -97,10 +101,17 @@
 (define (lay-table f t)
   (define rows (text-table-row-count t))
   (define b (block (text-table-from t) (text-table-to t) (text-table-to t) #f (make-vector rows #f)))
-  (define edges (column-edges t (text-flow-width f) (text-flow-zoom f)))
+  (define zoom (text-flow-zoom f))
+  ;; the usual lines are as wide at every zoom, as what a view adds of its own is
+  (define-values (outside inside)
+    (if (text-table-lines-said? t)
+        (let-values ([(a b) (text-table-lines t)]) (define (room line) (if line (max 1 (exact-round (* zoom (car line)))) 0)) (values (room a) (room b)))
+        (values 1 1)))
+  (define margins (let ([said (text-table-margins t)]) (if said (for/list ([m (in-list said)]) (exact-round (* zoom m))) usual-margins)))
+  (define edges (column-edges t (text-flow-width f) zoom outside))
   (define high (vector-ref edges (sub1 (vector-length edges))))
-  (define mirror (and (table-from-right? f t) (if (text-flow-width f) (max high (exact-floor (- (text-flow-width f) rule))) high)))
-  (define l (table-layout f t edges (make-hasheqv) b mirror))
+  (define mirror (and (table-from-right? f t) (if (text-flow-width f) (max high (exact-floor (- (text-flow-width f) outside))) high)))
+  (define l (table-layout f t edges (make-hasheqv) b mirror outside inside margins))
   (for ([i (in-range rows)])
     (define-values (start end) (text-table-row-place t i))
     (vector-set! (block-rows b) i (table-row b i start (max start end) l #f)))
@@ -110,9 +121,9 @@
 (define (table-from-right? f t)
   (define s (rope-ref-string (text-flow-text f) (text-table-from t) (min (text-table-to t) (+ (text-table-from t) most-looked-at))))
   (for/first ([c (in-string s)] #:when (or (char-alphabetic? c) (right-to-left? c))) (right-to-left? c)))
-(define (column-edges t width zoom)
+(define (column-edges t width zoom outside)
   (define said (map (lambda (w) (and w (* zoom w))) (text-table-column-widths t)))
-  (define room (and width (max 1 (- width rule))))
+  (define room (and width (max 1 (- width outside))))
   (define open (count not said))
   (define share
     (if room (max least-column (/ (- room (apply + (filter values said))) (max 1 open))) loose-column))

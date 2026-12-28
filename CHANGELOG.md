@@ -14,6 +14,8 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - `page-setup` takes `#:scale`, how many pixels of a view a point of the paper is. With 4/3 a text whose sizes are 96 to the inch, as in a word processor, is printed and made a PDF at the paper's true size, on the pages that the
   view shows (#524).
 - With `#:pages`, a text view's `#:zoom` draws the sheets larger or smaller with all that is on them, and every line and page ends where it does at 1. It did nothing there before (#521).
+- A table in a text can say which lines it has, how wide and in which color, and the margins in its cells: `'table-lines` and `'cell-margins` on the table's break, the four sides on a cell's, and `#:lines`, `#:margins` and
+  `#:heading-rows` of `table-text`. They are drawn in the view and on pages, and go with a copy as HTML and RTF, from and to Word too. Before, every table had thin lines around each cell (#532).
 
 ## 0.31, beta (28 December 2026)
 

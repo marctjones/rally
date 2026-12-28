@@ -6,6 +6,7 @@
 ;;   'ends            what the break ends: 'cell-paragraph, a paragraph with more of its cell after it; 'cell; 'row; 'table.
 ;;                    Without it, or with a value that is none of these, it ends a plain paragraph.
 ;;   'column-span 'row-span 'fill    on a cell's break; 'column-widths on a table's (tables.rkt)
+;;   'table-lines 'cell-margins 'heading-row 'cell-top ...    how a table looks (table-look.rkt)
 ;;   'align ...       of the paragraph that the break ends, also the last one of a cell (paragraphs.rkt)
 ;;
 ;; Choices:
@@ -18,7 +19,7 @@
 (require racket/list "rope.rkt" "properties.rkt" "document-changes.rkt" "number-words.rkt")
 (provide (struct-out line-break) table-keys paragraph-keys start-keys paragraph-attribute? break-kind breaks-in break-after line-start)
 
-(define table-keys '(ends column-span row-span fill column-widths))
+(define table-keys '(ends column-span row-span fill cell-top cell-end cell-bottom cell-start column-widths table-lines cell-margins heading-row))
 (define paragraph-keys '(align indent-start indent-end indent-first space-before space-after line-spacing tab-stops
                          border-top border-end border-bottom border-start background
                          list-level list-marker list-format list-start

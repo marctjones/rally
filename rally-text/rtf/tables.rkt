@@ -6,11 +6,11 @@
 
 ;; ---- a table --------------------------------------------------------------------------------------------------------
 
-;; What a row says of a cell. right: its right edge in twips. below?, beside?: the cell above, or before it, goes on here. fill: a
-;; colour, or #f.
-(struct edge (right below? beside? fill))
-;; A row that was read. cells: their styled texts. edges: as many or more.
-(struct row-text (cells edges))
+;; What a row says of a cell. right: its right edge in twips. below?, beside?: the cell above, or before it, goes on here. look: a hash, as
+;; table-text.rkt's cell-text has it.
+(struct edge (right below? beside? look))
+;; A row that was read. cells: their styled texts. edges: as many or more. heading?: it stands again on each page.
+(struct row-text (cells edges heading?))
 (define near 30)    ; twips between two edges that are taken for one
 
 ;; Rows, first to last, as rows of cell-text, and the widths of the columns.
@@ -25,7 +25,7 @@
                    [_ (in-range n)])
           (define to (if e (max (add1 right) (edge-right e)) (+ right 1500)))
           (values (if (and e (edge-beside? e) (pair? cells) (empty-cell? text))
-                      (cons (vector (vector-ref (car cells) 0) to (vector-ref (car cells) 2)) (cdr cells))
+                      (cons (vector (vector-ref (car cells) 0) to (with-side (vector-ref (car cells) 2) 'cell-end e)) (cdr cells))
                       (cons (vector text to e) cells))
                   to)))
       (reverse cells)))
@@ -49,20 +49,24 @@
             (vector (vector-ref cell 0) i 1 (vector-ref cell 2))))))
   (define (place cell) (cons (vector-ref cell 1) (vector-ref cell 2)))
   (define (goes-on? cell) (and (vector-ref cell 3) (edge-below? (vector-ref cell 3)) (empty-cell? (vector-ref cell 0))))
-  ;; from the last row up. under: how many cells that go on stand under each other from a place in the row below on
+  ;; from the last row up. under: how many cells that go on stand under each other from a place in the row below on, and the edge of the last
   (define upwards (reverse spread))
   (define-values (cells _under)
     (for/fold ([out '()] [under (hash)]) ([row (in-list upwards)] [above (in-list (append (cdr upwards) '(())))])
       (define places (for/hash ([cell (in-list above)]) (values (place cell) #t)))
-      (define (below cell) (hash-ref under (place cell) 0))
+      (define (below cell) (hash-ref under (place cell) '(0 . #f)))
       (values (cons (for/list ([cell (in-list row)] #:unless (and (goes-on? cell) (hash-ref places (place cell) #f)))
-                      (define e (vector-ref cell 3))
-                      (cell-text (vector-ref cell 0) (add1 (below cell)) (vector-ref cell 2) (and e (edge-fill e)) #f))
+                      (define e (with-side (vector-ref cell 3) 'cell-bottom (cdr (below cell))))
+                      (cell-text (vector-ref cell 0) (add1 (car (below cell))) (vector-ref cell 2) (if e (edge-look e) (hasheq)) #f))
                     out)
-              (for/hash ([cell (in-list row)] #:when (goes-on? cell)) (values (place cell) (add1 (below cell)))))))
+              (for/hash ([cell (in-list row)] #:when (goes-on? cell)) (values (place cell) (cons (add1 (car (below cell))) (or (cdr (below cell)) (vector-ref cell 3))))))))
   (values cells
           (if (ormap (lambda (row) (pair? (row-text-edges row))) rows)
               (for/list ([a (in-list (cons 0 stops))] [b (in-list stops)]) (length-value (/ (- b a) twips)))
               '())))
+;; e with what e2, of the last cell that goes on from it, says of one side
+(define (with-side e key e2)
+  (define line (and e e2 (hash-ref (edge-look e2) key #f)))
+  (if line (struct-copy edge e [look (hash-set (edge-look e) key line)]) e))
 (define empty-cell (styled-text "\n" '()))
 (define (empty-cell? st) (string=? (styled-text-string st) "\n"))

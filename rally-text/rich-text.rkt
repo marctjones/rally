@@ -14,7 +14,7 @@
 ;; others from rally/text or rally/editor (rally-tools/surface.rktd, rally #413); Rally's own modules from base/rich-text.rkt.
 (require racket/contract/base
          "rope.rkt" "changes.rkt" "markers.rkt" "properties.rkt" "document-changes.rkt" "state.rkt" "styled-text.rkt"
-         "paragraphs.rkt" "tables.rkt" "table-changes.rkt" "table-text.rkt" "lists.rkt" (only-in "breaks.rkt" paragraph-keys paragraph-attribute?))
+         "paragraphs.rkt" "tables.rkt" "table-changes.rkt" "table-look.rkt" "table-text.rkt" "lists.rkt" (only-in "breaks.rkt" paragraph-keys paragraph-attribute?))
 
 (define place/c exact-nonnegative-integer?)
 (define hash/c* (and/c hash? immutable?))
@@ -23,6 +23,7 @@
 (define side/c (or/c 'before 'after))
 (define cell/c (or/c string? styled-text?))
 (define kind/c (or/c 'paragraph 'cell-paragraph 'cell 'row 'table))
+(define (looks/c key) (flat-named-contract key (lambda (v) (table-look-value? key v))))
 (define widths/c (listof (or/c #f (and/c rational? positive?))))
 
 (provide
@@ -87,7 +88,8 @@
   [text-table-cell-properties (-> text-table-cell? hash/c*)]
   ;; tables, changed
   [keep-tables-whole (->* (rich-text? document-change?) (#:merged-cells? boolean?) (values document-change? changes?))]
-  [table-text (->* ((non-empty-listof (non-empty-listof cell/c))) (#:column-widths (or/c widths/c #f)) styled-text?)]
+  [table-text (->* ((non-empty-listof (non-empty-listof cell/c))) (#:column-widths (or/c widths/c #f) #:lines (or/c #f (looks/c 'table-lines)) #:margins (or/c #f (looks/c 'cell-margins))
+                                                                         #:heading-rows place/c) styled-text?)]
   [insert-table (->* (rich-text? place/c styled-text?) (#:merged-cells? boolean?) (values change/c selection/c))]
   [paste-table-cells (->* (rich-text? place/c styled-text?) (#:merged-cells? boolean?) (values change/c selection/c))]
   [insert-page-break (-> rich-text? place/c place/c (values change/c selection/c))]

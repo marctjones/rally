@@ -20,8 +20,6 @@
 ;; - Columns go the way that the first letter in the table is read, and a table read from the right stands at the right, as Word has it. Only
 ;;   where cells are is changed by that (mirror): what is asked by row and column is the same.
 
-(define cell-pad-x 6)
-(define cell-pad-y 3)
 ;; lines: (cons line y), y from the first one's top. height: theirs together.
 (struct cell-layout (cell flow lines height))
 
@@ -32,6 +30,15 @@
   (if m (values (- m to) (- m from)) (values from to)))
 (define (cell-left l cell) (let-values ([(left _right) (cell-edges l cell)]) left))
 (define (cell-right l cell) (let-values ([(_left right) (cell-edges l cell)]) right))
+(define (margin l side) ((case side [(top) first] [(end) second] [(bottom) third] [else fourth]) (table-layout-margins l)))
+;; the room for the line at a cell's left edge, and the margins at the left and the right of its text
+(define (cell-line-room l cell)
+  (define c (text-table-cell-column cell))
+  (line-room l (if (table-layout-mirror l) (+ c (text-table-cell-column-span cell)) c) (text-table-column-count (table-layout-table l))))
+(define (left-margin l) (margin l (if (table-layout-mirror l) 'end 'start)))
+(define (right-margin l) (margin l (if (table-layout-mirror l) 'start 'end)))
+;; the first line's top, from its cell's
+(define (first-y l cell) (+ (line-room l (text-table-cell-row cell) (vector-length (table-rows l))) (margin l 'top)))
 (define (cell-stop cell) (+ (text-table-cell-row cell) (text-table-cell-row-span cell)))
 (define (lay-cell l cell)
   (define f (table-layout-flow l))
@@ -40,7 +47,7 @@
              (+ (* (text-table-cell-row cell) (text-table-column-count (table-layout-table l))) (text-table-cell-column cell))
              (lambda ()
                (define own
-                 (struct-copy text-flow f [width (max 20 (- (cell-right l cell) (cell-left l cell) rule (* 2 cell-pad-x)))]
+                 (struct-copy text-flow f [width (max 20 (- (cell-right l cell) (cell-left l cell) (cell-line-room l cell) (left-margin l) (right-margin l)))]
                               [pieces (make-hasheqv)] [line (box #f)] [range range] [unlettered (if (table-layout-mirror l) 'rtl 'ltr)]))
                (let loop ([r (flow-top-row own (car range))] [y 0] [lines '()])
                  (if r
@@ -50,16 +57,16 @@
 (define (row-height l i)
   (define r (vector-ref (table-rows l) i))
   (define t (table-layout-table l))
-  (define last? (= (add1 i) (vector-length (table-rows l))))
-  (define around (+ rule (* 2 cell-pad-y) (if last? rule 0)))
+  (define rows (vector-length (table-rows l)))
+  (define below (+ (margin l 'bottom) (if (= (add1 i) rows) (table-layout-outside l) 0)))
   (or (table-row-known-height r)
       (let ([h (for/fold ([h (if (for/or ([c (in-range (text-table-column-count t))]) (= (cell-stop (text-table-cell-ref t i c)) (add1 i)))
-                                 around     ; as high as its cells, each of which has a line
-                                 (+ around (ceiling (layout-line-height (text-flow-base (table-layout-flow l))))))])
+                                 0     ; as high as its cells, each of which has a line
+                                 (+ (line-room l i rows) (margin l 'top) below (ceiling (layout-line-height (text-flow-base (table-layout-flow l))))))])
                          ([c (in-range (text-table-column-count t))])
                  (define cell (text-table-cell-ref t i c))
                  (if (= (cell-stop cell) (add1 i))
-                     (max h (- (+ around (cell-layout-height (lay-cell l cell))) (rows-above l cell i)))
+                     (max h (- (+ (first-y l cell) (cell-layout-height (lay-cell l cell)) below) (rows-above l cell i)))
                      h))])
         (set-table-row-known-height! r h)
         h)))
@@ -72,13 +79,12 @@
 ;; of a merged cell y may be above the row's top. inside: the cell-layout it is of, or #f.
 (struct flow-place (row line x y inside))
 (define (flow-place-cell p) (and (flow-place-inside p) (cell-layout-cell (flow-place-inside p))))
-(define (cell-line-x l cell) (+ (cell-left l cell) rule cell-pad-x))
-(define first-y (+ rule cell-pad-y))   ; the first line's top, from its cell's
+(define (cell-line-x l cell) (+ (cell-left l cell) (cell-line-room l cell) (left-margin l)))
 
 ;; A line of a cell, in the row where its top is.
 (define (place-line l inside line)
   (define cell (cell-layout-cell inside))
-  (define y0 (+ first-y (cdr (assq line (cell-layout-lines inside)))))
+  (define y0 (+ (first-y l cell) (cdr (assq line (cell-layout-lines inside)))))
   (let loop ([i (text-table-cell-row cell)] [y y0])
     (define h (row-height l i))
     (if (and (>= y h) (< (add1 i) (cell-stop cell)))
@@ -101,7 +107,7 @@
                  [inside (in-value (lay-cell l cell))]
                  [above (in-value (rows-above l cell (flow-row-index r)))]
                  [line+y (in-list (cell-layout-lines inside))]
-                 [y (in-value (- (+ first-y (cdr line+y)) above))]
+                 [y (in-value (- (+ (first-y l cell) (cdr line+y)) above))]
                  #:when (and (< y h) (> (+ y (flow-row-height (car line+y))) 0)))
        (flow-place r (car line+y) (cell-line-x l cell) y inside))]))
 
@@ -138,7 +144,7 @@
      (define l (table-row-layout r))
      (define cell (cell-under r x))
      (define inside (lay-cell l cell))
-     (define top (- first-y (rows-above l cell (flow-row-index r))))
+     (define top (- (first-y l cell) (rows-above l cell (flow-row-index r))))
      (define lines (cell-layout-lines inside))
      (define line+y (or (for/last ([q (in-list lines)] #:when (<= (+ top (cdr q)) y)) q) (car lines)))
      (flow-place r (car line+y) (cell-line-x l cell) (+ top (cdr line+y)) inside)]))
@@ -184,7 +190,7 @@
 (define (flow-row-right r)
   (if (text-row? r)
       (flow-row-width r)
-      (let* ([l (table-row-layout r)] [edges (table-layout-edges l)]) (+ rule (or (table-layout-mirror l) (vector-ref edges (sub1 (vector-length edges))))))))
+      (let* ([l (table-row-layout r)] [edges (table-layout-edges l)]) (+ (table-layout-outside l) (or (table-layout-mirror l) (vector-ref edges (sub1 (vector-length edges))))))))
 ;; bounds: its part of the row, from the row's left end and top
 (struct flow-cell (cell bounds) #:transparent)
 (define (flow-row-cells r)

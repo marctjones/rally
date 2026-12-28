@@ -29,7 +29,7 @@
 ;; - A command first makes the table what it reads as (even-out): missing cells and breaks are put in and spans are cut to
 ;;   what they cover. That is part of its one change.
 (require racket/list racket/string
-         "rope.rkt" "changes.rkt" "change.rkt" "markers.rkt" "properties.rkt" "document-changes.rkt" "styled-text.rkt" "breaks.rkt" "tables.rkt" (only-in "table-text.rkt" styled-text-document cell-limit))
+         "rope.rkt" "changes.rkt" "change.rkt" "markers.rkt" "properties.rkt" "document-changes.rkt" "styled-text.rkt" "breaks.rkt" "tables.rkt" "table-look.rkt" (only-in "table-text.rkt" styled-text-document cell-limit))
 (provide keep-tables-whole
          table-text insert-table paste-table-cells insert-table-row insert-table-column
          insert-page-break insert-paragraph-above-table delete-table delete-table-row delete-table-column merge-table-cells split-table-cell)
@@ -96,7 +96,9 @@
 (define (starts-kept key d edits text)
   (define t (document-text d))
   (define (said b) (let ([value (hash-ref (line-break-properties b) key #f)]) (and (paragraph-attribute? key value) value)))
-  (define (plain? b) (or (not b) (not (break-kind (line-break-properties b)))))
+  (define (kind b) (and b (break-kind (line-break-properties b))))
+  ;; what is put into a cell is in it: a and b both end a paragraph of the text, or both one of that cell
+  (define (alike? a b) (if (kind a) (and (memq (kind a) '(cell-paragraph cell)) (memq (kind b) '(cell-paragraph cell))) (not (kind b))))
   (for/fold ([steps '()] [shift 0] [last-end #f] #:result (reverse steps)) ([e (in-list edits)])
     (define-values (from to ins) (apply values (cdr e)))
     (define more (+ (string-length ins) (length (car e)) (- from to)))
@@ -116,7 +118,7 @@
        (define (mark at value) (pstep at (add1 at) key value (and value #t)))
        (define end-one (and (null? breaks) first-one))
        (values (cond
-                 [(or (pair? (car e)) (not (plain? a)) (not (plain? b))) steps]
+                 [(or (pair? (car e)) (not (alike? a b))) steps]
                  [else (append (if (and b (not (equal? (said b) end-one))) (list (mark end end-one)) '())
                                (if (and first-one (pair? breaks)) (list (mark (+ from shift (car breaks)) first-one)) '())
                                steps)])
@@ -274,7 +276,8 @@
 ;; ---- the commands -------------------------------------------------------------------------------------------
 
 ;; A table as text: rows, a list of lists of cells, each a string or a styled text. A line break in a cell ends a paragraph.
-(define (table-text rows #:column-widths [widths #f])
+;; lines, margins: what the table says of them (table-look.rkt). heading-rows: how many of the first rows stand again on each page.
+(define (table-text rows #:column-widths [widths #f] #:lines [lines #f] #:margins [margins #f] #:heading-rows [heading-rows 0])
   (define (cell-text cell)
     (define st (if (string? cell) (styled-text cell '()) cell))
     (define s (styled-text-string st))
@@ -283,8 +286,11 @@
                          (for/list ([i (in-list (newlines s))]) (list i (add1 i) 'ends 'cell-paragraph))
                          (list (list (string-length s) (add1 (string-length s)) 'ends 'cell)))))
   (styled-text-join
-   (append (append* (for/list ([row (in-list rows)]) (append (map cell-text row) (list (styled-text "\n" '((0 1 ends row)))))))
-           (list (styled-text "\n" (append '((0 1 ends table)) (if widths (list (list 0 1 'column-widths widths)) '())))))))
+   (append (append* (for/list ([row (in-list rows)] [i (in-naturals)])
+                      (append (map cell-text row) (list (styled-text "\n" (cons '(0 1 ends row) (if (< i heading-rows) '((0 1 heading-row #t)) '())))))))
+           (list (styled-text "\n" (cons '(0 1 ends table)
+                                                (for/list ([key (in-list '(column-widths table-lines cell-margins))] [value (in-list (list widths lines margins))] #:when value)
+                                                  (list 0 1 key value))))))))
 
 ;; table, a styled text whose last break ends a table, put in at pos: before the paragraph when pos is at its start, else
 ;; between its two parts. Nothing when pos is in a table. Without merged-cells? the cells come in apart.
@@ -310,7 +316,7 @@
                       (for/list ([p (in-list starts)]) (mark-off (line-break-pos b) (car p))))
              (selection-cursor (+ pos start)))]))
 
-;; The cells of table, a styled text that is a table, put over the cells from the one at pos on, to the right and down: the text, the fill
+;; The cells of table, a styled text that is a table, put over the cells from the one at pos on, to the right and down: the text, the fill, the lines
 ;; and the sizes of each. Rows and columns are added where the table has too few. A merged cell that is only partly among
 ;; those is taken apart, and cells beyond them stay as they are. Without merged-cells? each has the size of one. Nothing
 ;; outside a table, or when the table would be larger than a pasted one may be.
@@ -340,7 +346,7 @@
         (define itself? (and merged-cells? (= (text-table-cell-row seen) i) (= (text-table-cell-column seen) j)))
         (append (for/list ([key (in-list paragraph-keys)] #:when (or (hash-has-key? properties key) (hash-has-key? had key)))
                   (if (hash-has-key? properties key) (mark at key (hash-ref properties key)) (mark-off at key)))
-                (if (hash-has-key? properties 'fill) (list (mark at 'fill (hash-ref properties 'fill))) '())
+                (for/list ([key (in-list cell-look-keys)] #:when (hash-has-key? properties key)) (mark at key (hash-ref properties key)))
                 (for/list ([key (in-list span-keys)] [n (in-list (list (text-table-cell-column-span seen) (text-table-cell-row-span seen)))]
                            #:when (or (and itself? (> n 1)) (hash-has-key? had key)))
                   (mark-span at key (if itself? n 1)))))
@@ -493,7 +499,7 @@
 (define (move-cell c target rows)
   (define at (text-table-cell-break target))
   (define properties (text-table-cell-properties c))
-  (append (for/list ([key (in-list (cons 'fill paragraph-keys))]
+  (append (for/list ([key (in-list (append cell-look-keys paragraph-keys))]
                      #:when (and (hash-has-key? (text-table-cell-properties target) key) (not (hash-has-key? properties key))))
             (mark-off at key))
           (for/list ([(key value) (in-hash properties)] #:unless (memq key '(ends row-span))) (mark at key value))

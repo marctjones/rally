@@ -19,7 +19,7 @@
 ;; - In plain text a line break or a tab inside a cell is a space, so that a row is always one line. Spreadsheets put such
 ;;   a cell in quotes, which every other program would show.
 (require racket/list racket/string
-         "rope.rkt" "properties.rkt" "document-changes.rkt" "breaks.rkt" "paragraphs.rkt" "tables.rkt" "lists.rkt" "styled-text.rkt")
+         "rope.rkt" "properties.rkt" "document-changes.rkt" "breaks.rkt" "paragraphs.rkt" "tables.rkt" "table-look.rkt" "lists.rkt" "styled-text.rkt")
 (provide (struct-out cell-text) cells->table cell-limit column-limit
          (struct-out paragraph-block) (struct-out table-block) (struct-out cell-block) (struct-out covered-block) styled-text-blocks from-right?
          styled-text->string styled-text-document rich-text-slice table-cells-text text->table fit-styled-text styled-text-table?)
@@ -40,10 +40,12 @@
 ;; runs: as a line of styled-text-lines. attributes: a hash, empty for the last paragraph when it has no break. item: the list-item it is, or #f.
 (struct paragraph-block (runs attributes item))
 ;; rows: a list of lists, each with a cell-block or a covered-block for every column. widths: a number or #f for each column.
-(struct table-block (widths rows))
-(struct cell-block (row-span column-span fill paragraphs))
-;; below?: it is not in the merged cell's first row. right?: nor in its first column.
-(struct covered-block (below? right?))
+;; margins: of its cells, (list top end bottom start), or #f for those a table has by itself. heading-rows: how many stand again on each page.
+(struct table-block (widths rows margins heading-rows))
+;; lines: around it, (list top end bottom start), each 'none or (cons width color), as table-look.rkt has them; or #f where all are the usual ones.
+(struct cell-block (row-span column-span fill lines paragraphs))
+;; below?: it is not in the merged cell's first row. right?: nor in its first column. lines: as a cell-block's, #f where the merged cell goes on.
+(struct covered-block (below? right? lines))
 
 (define (styled-text-blocks st)
   (define d (styled-text-document st))
@@ -71,16 +73,28 @@
 (define (attributes-of properties) (for/hash ([(key value) (in-hash properties)] #:when (paragraph-attribute? key value)) (values key value)))
 
 (define (block-of d t item-at)
+  (define lines? (or (text-table-lines-said? t) (for/or ([r (in-range (text-table-row-count t))]) (text-table-row-lines-said? t r))))
   (table-block
    (text-table-column-widths t)
-   (for/list ([r (in-range (table-row-count t))])
+   (for/list ([r (in-range (text-table-row-count t))])
      (for/list ([c (in-range (text-table-column-count t))])
        (define cell (text-table-cell-ref t r c))
        (define-values (below? right?) (values (< (text-table-cell-row cell) r) (< (text-table-cell-column cell) c)))
        (if (or below? right?)
-           (covered-block below? right?)
+           (covered-block below? right? (and lines? (for/list ([side (in-list '(top end bottom start))]) (text-table-line t r c side))))
            (cell-block (text-table-cell-row-span cell) (text-table-cell-column-span cell) (hash-ref (text-table-cell-properties cell) 'fill #f)
-                       (cell-paragraphs d cell item-at)))))))
+                       (and lines? (cell-lines t cell)) (cell-paragraphs d cell item-at)))))
+   (text-table-margins t)
+   (text-table-heading-rows t)))
+;; The widest line along each side of a cell.
+(define (cell-lines t cell)
+  (define-values (top left) (values (text-table-cell-row cell) (text-table-cell-column cell)))
+  (define-values (bottom right) (values (sub1 (row-stop cell)) (sub1 (column-stop cell))))
+  (define (widest side places)
+    (argmax (lambda (l) (if (pair? l) (car l) 0)) (for/list ([p (in-list places)]) (text-table-line t (car p) (cdr p) side))))
+  (define (across r) (for/list ([c (in-range left (add1 right))]) (cons r c)))
+  (define (down c) (for/list ([r (in-range top (add1 bottom))]) (cons r c)))
+  (list (widest 'top (across top)) (widest 'end (down right)) (widest 'bottom (across bottom)) (widest 'start (down left))))
 (define (cell-paragraphs d cell item-at)
   (define st (slice d (text-table-cell-from cell) (text-table-cell-to cell) #:cells? #f))
   (define blocks (blocks-of st (styled-text-document st) (lambda (at) (item-at (+ at (text-table-cell-from cell))))))
@@ -102,12 +116,12 @@
 ;; ---- from a reader --------------------------------------------------------------------------------------------
 
 ;; text: a styled text in which every paragraph, the last too, ends with a line break. rows, columns: what it covers, from 1.
-;; fill, width: or #f.
-(struct cell-text (text rows columns fill width))
+;; look: a hash with what is known of 'fill, of each of cell-line-keys, and of 'margins, a list as 'cell-margins has. width: or #f.
+(struct cell-text (text rows columns look width))
 
 ;; rows: a list of lists of cell-text. A cell goes to the first place in its row that no cell above covers. widths: of the first
-;; columns, each a number or #f, where they are known apart from the cells'.
-(define (cells->table rows [widths '()])
+;; columns, each a number or #f, where they are known apart from the cells'. heading-rows: how many of the first rows stand again on each page.
+(define (cells->table rows [widths '()] #:heading-rows [heading-rows 0])
   (define height (length rows))
   (define placed     ; (list row column cell row-span column-span), the last one first, or #f
     (let/ec return
@@ -128,24 +142,85 @@
       all))
   (define columns (if (pair? placed) (add1 (apply max (map second placed))) 0))
   (and placed (> columns 0) (<= (* height columns) cell-limit)
-       (table-from (for/hash ([p (in-list placed)]) (values (cons (first p) (second p)) (cddr p))) height columns widths)))
+       (table-from (for/hash ([p (in-list placed)]) (values (cons (first p) (second p)) (cddr p))) height columns widths heading-rows)))
 
-(define (table-from cells height columns widths)
+(define (table-from cells height columns widths heading-rows)
   (define known
     (for/list ([c (in-range columns)] [given (in-sequences widths (in-cycle '(#f)))])
       (or given (for/or ([r (in-range height)])
                   (define p (hash-ref cells (cons r c) #f))
                   (and p (= (third p) 1) (cell-text-width (first p)))))))
+  (define-values (lines lines-at) (lines-from cells height columns))
+  (define margins (most-common (for*/list ([p (in-hash-values cells)] [m (in-value (hash-ref (cell-text-look (first p)) 'margins #f))] #:when m) m)))
   (styled-text-join
    (append
     (for*/list ([r (in-range height)] [c (in-range (add1 columns))])
       (define p (hash-ref cells (cons r c) #f))
-      (cond [(= c columns) (line "" '(ends . row))]
+      (cond [(= c columns) (if (< r heading-rows) (line "" '(ends . row) '(heading-row . #t)) (line "" '(ends . row)))]
             [p (define across (min (third p) (- columns c)))
-               (as-cell (cell-text-text (first p)) (second p) across (cell-text-fill (first p)))]
+               (define fill (hash-ref (cell-text-look (first p)) 'fill #f))
+               (as-cell (cell-text-text (first p)) (second p) across (append (if fill (list (cons 'fill fill)) '()) (hash-ref lines-at (cons r c) '())))]
             [else (line "" '(ends . cell))]))
-    (list (if (ormap values known) (line "" '(ends . table) (cons 'column-widths known)) (line "" '(ends . table)))))))
-(define (as-cell st down across fill)
+    (list (apply line "" '(ends . table)
+                 (append (if (ormap values known) (list (cons 'column-widths known)) '())
+                         (if lines (list (cons 'table-lines lines)) '())
+                         (if (and margins (not (equal? margins usual-margins))) (list (cons 'cell-margins margins)) '())))))))
+(define usual-margins '(3 6 3 6))    ; as a view has them
+
+;; Other programs say the lines of a table cell by cell. -> what the table says of them, (list outside inside), or #f when it is as any other;
+;; and what cells say where theirs are others: (row . column) -> a list of (key . line). Of two cells that say something of the line between them the
+;; wider holds, so a cell says its own too where the one beside it differs.
+(define (lines-from cells height columns)
+  (define said? (for*/or ([p (in-hash-values cells)] [key (in-list cell-line-keys)]) (and (hash-ref (cell-text-look (first p)) key #f) #t)))
+  (define owner (make-hash))      ; a place -> where the cell seen there starts
+  (define (stop at) (let ([p (hash-ref cells at)]) (values (min height (+ (car at) (second p))) (min columns (+ (cdr at) (third p))))))
+  (for ([at (in-hash-keys cells)])
+    (define-values (down across) (stop at))
+    (for* ([r (in-range (car at) down)] [c (in-range (cdr at) across)]) (hash-set! owner (cons r c) at)))
+  (define (raw at key) (hash-ref (cell-text-look (first (hash-ref cells at))) key 'none))
+  ;; the cells at the other side of a cell's side, and what that side is to them
+  (define (beside at key)
+    (define-values (down across) (stop at))
+    (define places
+      (case key
+        [(cell-top) (for/list ([c (in-range (cdr at) across)]) (cons (sub1 (car at)) c))]
+        [(cell-bottom) (for/list ([c (in-range (cdr at) across)]) (cons down c))]
+        [(cell-start) (for/list ([r (in-range (car at) down)]) (cons r (sub1 (cdr at))))]
+        [else (for/list ([r (in-range (car at) down)]) (cons r across))]))
+    (remove-duplicates (for*/list ([p (in-list places)] [o (in-value (hash-ref owner p #f))] #:when o) o)))
+  (define (facing key) (case key [(cell-top) 'cell-bottom] [(cell-bottom) 'cell-top] [(cell-start) 'cell-end] [else 'cell-start]))
+  (define (wider a b) (let ([width (lambda (v) (cond [(eq? v 'none) 0] [(pair? v) (car v)] [else v]))]) (if (>= (width a) (width b)) a b)))
+  ;; where only two cells meet at a line, both have the one that holds
+  (define (settled at key)
+    (define others (beside at key))
+    (if (and (= (length others) 1) (equal? (beside (car others) (facing key)) (list at)))
+        (wider (raw at key) (raw (car others) (facing key)))
+        (raw at key)))
+  (cond
+    [(not said?) (values #f (hash))]
+    [else
+     (define all (for*/hash ([at (in-hash-keys cells)] [key (in-list cell-line-keys)]) (values (cons at key) (settled at key))))
+     (define-values (inner outer)
+       (for*/fold ([inner '()] [outer '()]) ([(at+key v) (in-hash all)])
+         (if (null? (beside (car at+key) (cdr at+key))) (values inner (cons v outer)) (values (cons v inner) outer))))
+     (define outside (most-common outer))
+     (define inside (if (null? inner) outside (most-common inner)))
+     (define usual? (for/and ([v (in-hash-values all)]) (and (real? v) (<= v 1))))
+     (define others
+       (for*/fold ([h (hash)]) ([(at+key v) (in-hash all)])
+         (define-values (at key) (values (car at+key) (cdr at+key)))
+         (define here (beside at key))
+         (if (and (equal? v (if (null? here) outside inside)) (for/and ([o (in-list here)]) (equal? v (hash-ref all (cons o (facing key))))))
+             h
+             (hash-update h at (lambda (l) (cons (cons key v) l)) '()))))
+     (if usual? (values #f (hash)) (values (list outside inside) others))]))
+;; The value that l has most often, of those the one that is least when written; #f for an empty list.
+(define (most-common l)
+  (define counts (for/fold ([h (hash)]) ([v (in-list l)]) (hash-update h v add1 0)))
+  (for/fold ([best #f] [n 0] #:result best) ([v (in-list (sort (hash-keys counts) string<? #:key (lambda (v) (format "~s" v)) #:cache-keys? #t))])
+    (if (> (hash-ref counts v) n) (values v (hash-ref counts v)) (values best n))))
+;; more: what else its break says, a list of (key . value)
+(define (as-cell st down across more)
   (define s (styled-text-string st))
   (define end (sub1 (string-length s)))
   (define (at i key value) (list i (add1 i) key value))
@@ -154,7 +229,7 @@
                        (for/list ([ch (in-string s)] [i (in-naturals)] #:when (char=? ch #\newline)) (at i 'ends (if (= i end) 'cell 'cell-paragraph)))
                        (if (> down 1) (list (at end 'row-span down)) '())
                        (if (> across 1) (list (at end 'column-span across)) '())
-                       (if fill (list (at end 'fill fill)) '()))))
+                       (for/list ([key+value (in-list more)]) (at end (car key+value) (cdr key+value))))))
 
 (define (without-last st)
   (define end (sub1 (string-length (styled-text-string st))))
@@ -199,8 +274,11 @@
              (define at (and cell (text-table-cell-break cell)))
              (cond [at (slice d (text-table-cell-from cell) (add1 at) #:cells? #t)]
                    [cell (styled-text-join (list (slice d (text-table-cell-from cell) (text-table-cell-to cell) #:cells? #t) (line "" '(ends . cell))))]
+                   [(hash-ref (text-table-row-properties (table-row t r)) 'heading-row #f) (line "" '(ends . row) '(heading-row . #t))]
                    [else (line "" '(ends . row))]))
-           (list (if (ormap values widths) (line "" '(ends . table) (cons 'column-widths widths)) (line "" '(ends . table)))))))))
+           (list (apply line "" '(ends . table)
+                        (append (if (ormap values widths) (list (cons 'column-widths widths)) '())
+                                (for*/list ([key (in-list '(table-lines cell-margins))] [value (in-value (hash-ref (text-table-properties t) key #f))] #:when value) (cons key value))))))))))
 
 ;; text: a string or a styled text. rows: how many rows are selected. A styled text that is one table is that table. Of a plain one, lines
 ;; with tabs in them are rows, and so are as many lines as there are rows to fill. One cell alone is no table, but text.
@@ -215,7 +293,7 @@
     [else
      (define all (styled-text-split (if (string? text) (styled-text s '()) text)))
      (define lines (if (and (pair? (cdr all)) (string=? (styled-text-string (last all)) "")) (drop-right all 1) all))
-     (define (cell st) (cell-text (styled-text-join (list st (styled-text "\n" '()))) 1 1 #f #f))
+     (define (cell st) (cell-text (styled-text-join (list st (styled-text "\n" '()))) 1 1 (hash) #f))
      (cond
        [(string-contains? s "\t")
         (cells->table (for/list ([l (in-list lines)])

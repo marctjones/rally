@@ -106,21 +106,37 @@
     (write-string "<colgroup>" out)
     (for ([w (in-list (table-block-widths block))]) (if w (fprintf out "<col width=\"~a\">" (length-value w)) (write-string "<col>" out)))
     (write-string "</colgroup>" out))
-  (for ([row (in-list (table-block-rows block))])
+  (define heading-rows (table-block-heading-rows block))
+  (define margins (table-block-margins block))
+  (define rtl? (from-right? block))
+  (when (> heading-rows 0) (write-string "<thead>" out))
+  (for ([row (in-list (table-block-rows block))] [i (in-naturals)])
+    (when (and (= i heading-rows) (> i 0)) (write-string "</thead><tbody>" out))
     (write-string "<tr>" out)
     (for ([cell (in-list row)] #:when (cell-block? cell))
       (define fill (cell-block-fill cell))
       (write-string "<td" out)
       (when (> (cell-block-row-span cell) 1) (fprintf out " rowspan=\"~a\"" (cell-block-row-span cell)))
       (when (> (cell-block-column-span cell) 1) (fprintf out " colspan=\"~a\"" (cell-block-column-span cell)))
-      (fprintf out " style=\"border:1px solid;vertical-align:top~a\">"
+      (fprintf out " style=\"~a;vertical-align:top~a~a\">"
+               (if (cell-block-lines cell) (lines-css (cell-block-lines cell) rtl?) "border:1px solid")
+               (if margins (format ";padding:~a" (string-join (for/list ([m (in-list (physical margins rtl?))]) (format "~apx" (length-value m))) " ")) "")
                ;; a program's own value, such as a name in its theme, means nothing elsewhere
                (let ([color (or (solid-color fill) (named-color fill))]) (if color (string-append ";background-color:" color) "")))
       (define paragraphs (cell-block-paragraphs cell))
       (unless (and (null? (cdr paragraphs)) (null? (paragraph-block-runs (car paragraphs)))) (write-blocks paragraphs out))
       (write-string "</td>" out))
     (write-string "</tr>" out))
+  (when (> heading-rows 0) (write-string (if (< heading-rows (length (table-block-rows block))) "</tbody>" "</thead>") out))
   (write-string "</table>" out))
+;; (list top end bottom start) as CSS has them: top, right, bottom, left
+(define (physical sides rtl?) (if rtl? (list (car sides) (cadddr sides) (caddr sides) (cadr sides)) sides))
+(define (lines-css lines rtl?)
+  (string-join
+   (for/list ([l (in-list (physical lines rtl?))] [side (in-list '("top" "right" "bottom" "left"))])
+     (define color (and (pair? l) (cdr l) (or (solid-color (cdr l)) (named-color (cdr l)))))
+     (format "border-~a:~a" side (if (pair? l) (format "~apx solid~a" (length-value (car l)) (if color (string-append " " color) "")) "none")))
+   ";"))
 
 ;; HTML runs spaces together and drops those at a line's ends, so of such spaces all but one are no-break ones.
 (define (write-line-html line out)

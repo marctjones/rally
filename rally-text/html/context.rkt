@@ -10,8 +10,9 @@
 
 ;; What holds inside an element. numbering: the list it is in, or #f. attributes: of a paragraph there. fill: of a cell there, or #f.
 ;; width: what the element itself says of its width, or #f. marker: how an item there is marked. label: where its characters go when they are
-;; an item's number, or #f. seen: see item; #f where items are lines with their number as text.
-(struct context (style pre? hidden? numbering attributes fill width marker label seen))
+;; an item's number, or #f. seen: see item; #f where items are lines with their number as text. look: of a cell, what its own CSS says of the lines
+;; around it and the margins in it (table-text.rkt's cell-text).
+(struct context (style pre? hidden? numbering attributes fill width marker label seen look))
 (struct numbering (ordered? [next #:mutable] depth))
 ;; An open element, and the context around it.
 ;; part: 'table or 'cell for those of a table that is read as one, else #f.
@@ -62,7 +63,7 @@
              (cond [(equal? name "ul") 'bullet]
                    [(equal? name "ol") (let ([type (rassoc-type (hash-ref attributes 'type ""))]) (or type 'decimal))]
                    [else (context-marker outer)])
-             (context-label outer) (context-seen outer)))
+             (context-label outer) (context-seen outer) (hasheq)))
   (define css (hash-ref attributes 'style ""))
   (if (or (string=? css "") (> (string-length css) css-limit))
       named
@@ -204,9 +205,22 @@
 ;; a border on the sides that have these attributes
 (define ((border-on keys) c value name outer)
   (define border (css-border value))
-  (if (and border (block-name? name))
-      (with-attributes c (for/fold ([a (context-attributes c)]) ([key (in-list keys)]) (hash-set a key border)))
-      c))
+  (cond [(member name '("td" "th"))
+         (struct-copy context c [look (for/fold ([look (context-look c)]) ([key (in-list keys)]) (hash-set look (cdr (assq key cell-lines)) (or border 'none)))])]
+        [(and border (block-name? name)) (with-attributes c (for/fold ([a (context-attributes c)]) ([key (in-list keys)]) (hash-set a key border)))]
+        [else c]))
+(define cell-lines '((border-top . cell-top) (border-end . cell-end) (border-bottom . cell-bottom) (border-start . cell-start)))
+;; the margins in a cell, of which sides says which value has which: (list top end bottom start), each a place among the values
+(define (padding c value name outer)
+  (define lengths (map css-length (string-split value)))
+  (define n (length lengths))
+  (cond [(and (member name '("td" "th")) (<= 1 n 4) (andmap (lambda (v) (and v (>= v 0))) lengths))
+         (with-margins c (for/list ([places (in-list '((0) (1 0) (2 0) (3 1 0)))]) (for/or ([i (in-list places)]) (and (< i n) (list-ref lengths i)))))]
+        [else c]))
+(define ((padding-at i) c value name outer)
+  (define v (css-length value))
+  (if (and v (>= v 0) (member name '("td" "th"))) (with-margins c (list-set (hash-ref (context-look c) 'margins '(3 6 3 6)) i v)) c))
+(define (with-margins c margins) (struct-copy context c [look (hash-set (context-look c) 'margins margins)]))
 (define (width c value name outer) (struct-copy context c [width (css-length value)]))
 
 ;; lists
@@ -261,6 +275,7 @@
         "text-align" text-align "line-height" line-height "tab-stops" tab-stops
         "margin" margin "margin-left" (length-of 'indent-start) "margin-right" (length-of 'indent-end)
         "margin-top" (length-of 'space-before) "margin-bottom" (length-of 'space-after) "text-indent" (length-of 'indent-first)
+        "padding" padding "padding-top" (padding-at 0) "padding-right" (padding-at 1) "padding-bottom" (padding-at 2) "padding-left" (padding-at 3)
         "background" background "background-color" background "width" width
         "border" (border-on (map car border-names)) "border-top" (border-on '(border-top)) "border-right" (border-on '(border-end))
         "border-bottom" (border-on '(border-bottom)) "border-left" (border-on '(border-start))
