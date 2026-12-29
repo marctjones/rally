@@ -12,6 +12,12 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
   `command-action` makes the action for a menu bar or a palette. What it still needs, the person points at (#653).
 - Where a command asks for one thing, the person may point at another that leads to it, such as an invoice for its client: `conversion` (#654).
 - `hint-line` says what a click and the keys will do on what is under the pointer or has the focus. A screen reader hears the same after the name of what has the focus (#655).
+
+## 0.42, beta (29 December 2026)
+
+**This version breaks programs once, and a tool makes most of the change.** `rally` had grown to 701 names; it has 369 now, and the rest are in modules named for what they do. Besides that, some
+controls went that were no part of a toolkit, and a window in use takes much less memory. The native libraries are new: set 16.
+
 - **`rally` is smaller: 330 names moved to eight modules** (#472): `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners`.
   This breaks programs once. [docs/MIGRATION.md](docs/MIGRATION.md) says what is where, and `rally-tools/split-requires.rkt` changes a program's requires.
 - What went, for it was no part of a toolkit or did not do what it said (#635): `#:overview?` of a text view, which read every line at each drawing; the link and heading entries in the menu of a
@@ -28,6 +34,26 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - `raco rally-bundle` and `write-program-notices!` add the licence texts of the sandbox's program also when it is carried under its own name, `rally_sandbox` or
   `rally_sandbox.exe`, as one built by cargo in Rally's folder is; they were left out. A library copied from an installed package under a name without its number has the
   texts of that package, so putting a program together no longer needs Rust for it (#648).
+- A window in use takes far less memory. Shaped text kept Skia's whole paragraph and the place of every letter for as long as a layout was cached; now it keeps the glyphs it
+  draws, and works out the rest again when a caret or the pointer asks. After 250 screens of a large grid a window takes 365 MB on Linux in place of 562, 347 on macOS in place of 412, and 328 on Windows in place of 399 (#651). The native libraries are new: set 16.
+- A program that requires `rally` alone loads less: 334 MB allocated until the first frame in place of 357, and 130 MB held by Racket at rest in place of 137. Typing takes as long as in 0.41.1 or a little less.
+- On Linux GTK no longer loads OpenGL, which Rally does not use there: a small window takes 185 MB at rest in place of 225, on a machine of GitHub's. `GSK_RENDERER`, set before the program starts, still
+  chooses another renderer, and then GTK loads what that one needs.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.42"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.42"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application, with the licence texts it carries. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
+- The **native libraries** that are published: built and loaded on macOS, Linux and Windows, on both kinds of processor each.
+- **Installing** into an empty folder and **updating** from 0.41.1, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind.
+- **`split-requires.rkt`** on a copy of Rackmac's source: it changed 90 files, and all 269 that use Rally compiled. Rackmac's tests were not run.
+- **Speed and memory** beside 0.41.1 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 7 MB less at rest, and typing takes no longer.
+
+Not tried: installing and updating on Windows; typing speed in real windows; OpenGL left out on a desktop with a graphics card; and all that 0.12 lists as not tried.
 
 ## 0.41.1, beta (29 December 2026)
 

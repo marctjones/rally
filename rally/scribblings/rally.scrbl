@@ -4104,7 +4104,7 @@ a row is still selected. A double click is preceded by a click, so give one thin
 @defproc[(command-action [command command?] [place (or/c window? root? element?)]) action?]{An action that runs @racket[command] on the thing that the keyboard is on in the window, and asks for one where there is none that fits.}
 @deftogether[(@defproc[(command? [v any/c]) boolean?] @defproc[(command-id [c command?]) symbol?] @defproc[(command-title [c command?]) string?]
               @defproc[(need? [v any/c]) boolean?] @defproc[(conversion? [v any/c]) boolean?])]{A command, its parts, and what it is made of.}
-@defproc[(hint-line) element?]{One line of text that says what a click and the keys will do on what is under the pointer, or on what the keyboard is on once that was used, from the declared commands. Where there are none it is empty, and keeps its height. It takes the
+@constructor-entry[(rally/private/elements/hint-line hint-line) () element?]{One line of text that says what a click and the keys will do on what is under the pointer, or on what the keyboard is on once that was used, from the declared commands. Where there are none it is empty, and keeps its height. It takes the
 keywords of every element. Give it a width, or room to grow, so that what it says fits. An @tech{owner}'s code can't make one.}
 
 @section[#:tag "module-rally-pictures"]{Pictures from strangers: @racketidfont{rally/pictures}}
@@ -7004,7 +7004,7 @@ not: they stand still until the person lets go, and the content keeps its last f
 and report that.
 
 On Linux GTK puts Rally's drawn picture into the window with Cairo, since its other ways load OpenGL or Vulkan for that and take more memory. The environment
-variable @envvar{GSK_RENDERER}, set before the program starts, chooses another.
+variable @envvar{GSK_RENDERER}, set before the program starts, chooses another. Without it Rally also tells GTK not to load OpenGL at all.
 
 @subsection{The checks between Rally's own modules}
 
