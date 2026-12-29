@@ -74,7 +74,7 @@
 (define public (filter (lambda (m) (regexp-match? #rx"^rally/[^/]+$" m)) modules))
 (test-case "beside the layers rally/ has the public modules only"
   (check-equal? (sort public string<?)
-                (for/list ([m '("describe" "description" "dev" "diagram" "dock" "documents" "door-client" "door-mcp" "door-tools" "door" "draw" "editor" "element" "extension-program" "extensions" "forms" "grid" "language" "live" "main" "objects" "owners" "pictures" "print" "prompt" "records" "sign-in" "startup" "system" "test" "text" "transfer")]) (format "rally/~a.rkt" m)))
+                (for/list ([m '("describe" "description" "dev" "diagram" "dock" "documents" "door-client" "door-mcp" "door-tools" "door" "draw" "editor" "element" "extension-program" "extensions" "forms" "grid" "language" "live" "main" "objects" "owners" "pictures" "print" "prompt" "records" "sign-in" "startup" "system" "test" "text" "transfer" "web-page")]) (format "rally/~a.rkt" m)))
   (check-equal? (filter (lambda (m) (not (regexp-match? #rx"^rally/(private|platform)/" m))) (remove* public (in "rally/"))) '()))
 
 (test-case "rally-text/ requires itself only, and no library that draws"

@@ -22,6 +22,7 @@
   (rally/transfer "rally/transfer.rkt" "what goes between programs: the clipboard and drags")
   (rally/system "rally/system.rkt" "the system around a program: notifications, the tray, global keys, progress, staying awake, its look")
   (rally/sign-in "rally/sign-in.rkt" "a program whose person signs in at a service on the web, through their own browser")
+  (rally/web-page "rally/web-page.rkt" "a program that shows a web page, or a page of its own, in a window of its own")
   (rally/owners "rally/owners.rkt" "a program that shows views from code it did not write: owners, limits, and what stalls")
   (rally/editor "rally/editor.rkt" "an application that edits text: the text view, its styles, decorations and keys, and the text model")
   (rally/text "rally/text.rkt" "a program that works on texts and has no window: the text model, rich text, changes, and undo for any kind of data")
@@ -252,7 +253,7 @@
     fill-path! fill-rect! fill-rounded-rect! gfx-backing-scale gfx-set-smoothing! gfx-size gfx? read-picture render-picture
     stroke-line! stroke-path! stroke-rect! stroke-rounded-rect! write-picture)
    ((rally/draw may-change)
-    current-picture-limit write-pdf))
+    call-with-mask current-picture-limit write-pdf))
   ("rally/private/drawing/icon.rkt"
    ((rally/draw settled)
     draw-icon! icon-mirrors? icon-name? icon-names))
@@ -270,12 +271,15 @@
     transition-for transition-of transition-value/c))
   ("rally/private/drawing/paint.rkt"   ; gradients and shadows (#21, #260): new
    ((rally/draw may-change)
-    gradient-stops gradient? linear-gradient linear-gradient-from linear-gradient-length linear-gradient? paint/c radial-gradient
-    radial-gradient-center radial-gradient-radius radial-gradient? shadow shadow-blur shadow-color shadow-spread shadow-x shadow-y shadow? shadows/c
+    gradient-spread gradient-stops gradient-units gradient? linear-gradient linear-gradient-from linear-gradient-length linear-gradient-to
+    linear-gradient? paint/c radial-gradient radial-gradient-center radial-gradient-focus radial-gradient-radius radial-gradient-rotation
+    radial-gradient? shadow shadow-blur shadow-color shadow-spread shadow-x shadow-y shadow? shadows/c
     side/c stops/c))
   ("rally/private/drawing/path.rkt"
    ((rally/draw settled)
-    drawing-path? path path-scale path-steps))
+    drawing-path? path path-scale path-steps)
+   ((rally/draw may-change)   ; the evenodd rule (#658): new
+    path-rule))
   ("rally/private/drawing/picture.rkt"
    ((rally/draw settled)
     picture-pixels picture-scale picture-size picture? pixels->picture))
@@ -722,6 +726,9 @@
    ((rally/sign-in may-change)
     sign-in-address sign-in-answer-code sign-in-answer-redirect sign-in-answer-verifier sign-in-answer? sign-in-cancel! sign-in-failure-message
     sign-in-failure-why sign-in-failure? sign-in-form sign-in? start-sign-in))
+  ("rally/private/windows/web-page.rkt"   ; a web page in a window of its own (#673): new
+   ((rally/web-page may-change)
+    open-web-page open-web-text web-page-close! web-page-front! web-page-go! web-page-problem web-page-state web-page?))
   ("rally/private/windows/document-set.rkt"   ; several documents in one window (#392): new
    ((rally/documents may-change)
     document-set document-set-action document-set-close! document-set-front document-set-ids document-set-leave! document-set-menu document-set-new!

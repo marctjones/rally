@@ -13,6 +13,33 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
   wrong, a choice is picked from a menu, and `#:on-change` is told the record before and after (#678).
 - `grid-view` and `data-grid` have `#:sorted` and `#:on-sort`, as `list-view` has them; `#:check-edit`, which says what is wrong with a typed text before it is an edit; and `#:choices`, for a cell that takes one of some texts. Without them nothing changes. `grid-view-commit!` now answers whether the edit is over (#678).
 
+## 0.56, beta (29 December 2026)
+
+**A web page in a window of its own, pages side by side, and fills that only pictures had before.** Two releases of the plan that were ready together. Little can break.
+
+- `rally/web-page`, a new module, shows a web page in a window of its own with the system's web view (#673): `open-web-page` an address, and `open-web-text` a page that the program has, such as its help. The program names the sites that the window may
+  go to and hears of the others. The page has no way into the program, keeps nothing, and is held by the web view's sandbox; where a system can't show or hold it, the person's browser opens the address. A program that shows no page loads
+  nothing for it. The gallery's page "A web page" shows both. This needs the new native libraries, which now have a file for it on macOS too.
+- A `.deb` of a program that shows web pages asks for WebKitGTK, and brings the rule without which Ubuntu 24.04 and later let no page be held.
+- **Fills and masks** (#658). A `path` can be filled by the evenodd rule (`#:rule`). A `linear-gradient` goes between any two points (`#:from`, `#:to`), a `radial-gradient` can be
+  an oval, turned, with a focus (`#:radius`, `#:rotate`, `#:focus`), and both can repeat or go there and back past their ends (`#:spread`). `call-with-mask` lets a drawing show through another, by its alpha or its
+  lightness. PDFs and pages printed on Windows have the same. The gallery has a page, "Fills and masks".
+- **Pages side by side** (#521). A text view with `#:pages` takes `#:pages-across`: how many sheets stand in a row, or `'fit` for as many as there is room for.
+- Corrected: where a row of a table is higher than a page, an edit elsewhere could move the view by up to a page (#521).
+
+The native libraries are new, set 20, in the release `rally-native-0.56`. On Linux a program that shows web pages needs WebKitGTK, `libwebkit2gtk-4.1-0` on Ubuntu; no other program does. [docs/MIGRATION.md](docs/MIGRATION.md) has what a program may have to change.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.56"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.56"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+@@ROUND@@
+- **A second reading for security** of the web page's window, with pages made to break out of it. What it found is corrected.
+- **Speed and memory** beside 0.55 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): nothing measurably slower, and 0.1 MB more at rest.
+
+Not tried: a web page's window on a person's own screen, with a screen reader or in a Flatpak, and masks on a real printer on Windows. Then all that 0.55, 0.54, 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
+
 ## 0.55, beta (29 December 2026)
 
 **Rally has a look of its own, and six more themes to choose from** (#684). Every program looks different with it. Marc Jones chose the look from pictures of three.

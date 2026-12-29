@@ -174,7 +174,7 @@
       [e
        (define z (sheet-zoom el))
        (define on (paged-page-setup (pages-of el (flow-of el)) (sub1 (edge-page e))))
-       (define-values (tx tw) (sheet-column el on))
+       (define-values (tx tw) (sheet-column el (sub1 (edge-page e))))
        (define rows (placement-rows (edge-placement e)))
        (define y (placed-row-y (car rows)))
        (define end (min (placed-row-bottom (last rows)) (+ (placed-row-y (last rows)) (flow-row-height (placed-row-row (last rows))))))

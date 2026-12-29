@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.55 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.56 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -138,6 +138,7 @@ The native libraries are packages of their own, which `rally` depends on:
 | Package | Where | What it holds | Made with |
 | --- | --- | --- | --- |
 | `rally-accesskit-<platform>-<set>` | `native/rally-accesskit/` | the AccessKit adapter as a C library, built for one platform, with the licences of what is linked into it | Rust and AccessKit |
+| `rally-webpage-<platform>-<set>` | `native/rally-webpage/` | the program that shows a web page, in a file named as a library (section 9, "A web page") | Rust, the system's compiler |
 | `rally-sandbox-<platform>-<set>` | `native/rally-sandbox/` | the program that holds a sandboxed worker, for Linux and Windows, in a file named as a library (section 9, "The sandbox") | Rust |
 | `rally-skia-<platform>-<set>` | `native/rally-skia/` | Skia behind Rally's own C interface, on macOS with Metal, with the licences of what is linked into it | Rust and Skia |
 | `rally-platform-sqlite-<platform>-<set>` | `rally/platform/tools/build-sqlite.rkt` | SQLite with FTS5, built for one platform | SQLite's source |
@@ -502,6 +503,11 @@ CSS's: an offset, a blur, a spread and a colour. Both are immutable values, whos
   bottom of a button is the same at every size.
 - `shadow`, `shadow-radius` and `opacity` are properties of every element, so an element style can set them by state, and an
   application can on anything. A shadow follows the type's `#:outline`, which is a button's box where the button is taller than it.
+- A gradient may also go from any point to any other, or be an oval, turned, whose colours start at a focus, and go on past its last stop (#658). Its
+  places are fractions of the shape, or of the surface (`#:units`), which is what a drawing with one gradient over many shapes needs. The rule that says
+  what is inside a path is the path's own, so a fill and a clip cannot differ.
+- `call-with-mask` shows a group through what another drawing leaves (#658): by its alpha, or by its lightness. The library draws both on layers. On
+  a page the masked part stays text and shapes; a mask by lightness is a picture of 300 dots to the inch there, since Skia's PDF masks by alpha alone.
 - A shadow is a rounded box blurred three times by a box blur, which is near a Gaussian. What is between the corners is
   the same all along, so one small image, kept by its blur, corners and colour, is drawn as nine pieces at any size: a menu
   that grows a row blurs nothing. A menu's shadow of 220 by 300 takes 2 ms at 2x, and the blur 10 ms, once.
@@ -1263,6 +1269,23 @@ sign-in has a state and a verifier of 256 bits. A request with another state, pa
 connections at once, 16 kB and ten seconds for each. What a sign-in opened is under one custodian, which its only outcome shuts down. Exchanging the code is left to the program, since services differ there and Rally then never
 has a token. An owner may not start one.
 
+**A web page** (#673, `windows/web-page.rkt`, `platform/web-page.rkt`, `native/rally-webpage`). The system's web view through the Rust library wry, in a window and a process of its own. On Linux it can't be otherwise, since wry needs GTK 3 and a process
+can't have GTK 4 beside it. It is better on the others too: no code of a page or a web view is in the program, a crash doesn't end it, and who shows no page loads nothing. A view inside a Rally window is another matter (#550).
+- The two speak in lines over the program's standard input and output. What comes is taken as a stranger's: a line has a greatest length, an address is checked, and the next line is read when the last was dealt with. No line makes the
+  program do more than set a state or call `#:on-refused`. What goes is sent over the input and not on the command line, where other users of the computer could read an address.
+- The page has no message handler, nothing kept, no permission, no download, no second window, and goes to named sites only. An address with a user's name in it or in any other odd form has no site. The site is worked out in both places by one rule, each with tests.
+- Every page is held by the web view's own sandbox, or not shown. macOS and Windows see to that. WebKitGTK does only when asked, and ends the program when it can't, or in some containers goes on without. So the helper tries what WebKitGTK
+  will ask of bubblewrap first. Rally's own sandbox can't hold the helper, as it allows no network and no window.
+- WebView2 asks about going somewhere beside sending the request, not before it, and wry doesn't hear what it asks about frames. So on Windows every request for a page or a frame is also asked about as it leaves, and one to a site that isn't named gets an empty answer from the helper (`src/asked.rs`). What redirects there is the exception: that request has left.
+- The page's processes inherit from the helper on Linux and Windows. They get neither its pipes to Rally (`src/apart.rs`) nor the program's environment, but for what a program with windows needs (`src/environment.rs`). So the switches of WebKitGTK and WebView2 for debugging, for another browser and for leaving out the sandbox don't reach them either. The addresses of proxies stay, with a password if one is in them.
+- Nothing of a page's comes in the system's look without the window's title bar around it: no full screen, no question for a password (HTTP's own), and no dialog for printing where the web view lets us refuse it.
+- A page that never stops: refusals are told by a thread of their own, ten a second at most, so the window waits for nobody and the interface thread has one short call at a time. Asked to close, the helper has five seconds and is then ended.
+- Ubuntu since 23.10 allows what bubblewrap needs only by a rule of AppArmor. The `.deb` has one for the helper's file alone (`rally-bundle/web-page-rule.rkt`), put in as the package is installed and taken away with it.
+- Where a page can't be shown, the person's browser gets its address. A text of the program's has none and fails.
+- The macOS helper has no icon in the Dock, and a small menu, since the keys for copying and closing are a menu's there. On Windows the web view's folder is a new one each time and goes with the window: windows that shared one would share what
+  they know while they are open.
+- wry changes its interface about every other version. On Linux it uses WebKitGTK's GTK 3 form, which has no announced end; when it ends, this has to change.
+
 **Services with no window** (#361). Each is a host service with a module of its own, and `(host-offers? 'global-keys)` says whether the desktop has it, which on
 Linux is found out by asking. What it needs to know of the program, its id and name, `run-application` gives to `tree/service.rkt`. With `#:stay? #t` a program goes
 on without a window until `quit-application!` or the person's Quit.
@@ -1985,6 +2008,11 @@ sheets, and `paginate-text-soon` a few milliseconds at a time while the host's l
 - **The size.** A unit is a point of paper, as in `paginate`, and one pixel on the screen, unless the setup's `#:scale` says how many pixels a point is: 4/3 for a text whose
   sizes are 96 to the inch (#524). A sheet wider than the view scrolls sideways. The text's width is the
   paper's, so resizing the window lays nothing out again. `#:wrap?` and `#:measure` have no say then.
+- **Side by side** (#521). `#:pages-across` puts the sheets in rows, so many in each or as many as there is room for, and nothing else knows of it: which rows a page has, what an edit costs and what is
+  printed are as before. `sheets.rkt` says where sheet n is, by its number, so whoever asks for a place on a sheet asks with the page and not only its paper. A row is as high as its highest sheet. The view's place
+  is still that of one row of the text: of the first page at the view's top that has text there.
+- **A table's row higher than a page** (#521) starts and ends pages in its middle. In the margins between two of them the distance from its top fits a place on the one page and one on the other, so the state
+  says which page it is too, counted from the first that the row is on (`text-view-state-part`), and only there. An edit elsewhere then leaves the view where it is.
 - **Zoom** (#521) draws the sheets with all that is on them larger or smaller, and lays nothing out again, so each line and page ends where it does at 1. Everything in
   `elements/text/` goes on in the text's own units: what comes from outside is divided by the zoom at the edge (`unzoomed`), and what goes out multiplied (`zoomed-rect`). The scroll
   bar and elements in the text keep their size of letters; the elements get that much more room. A line of a table or a box is a whole number of pixels as it is seen.
@@ -2029,7 +2057,6 @@ sheets, and `paginate-text-soon` a few milliseconds at a time while the host's l
 - **Printing** (`paginate-text`) is the same view on a surface of one sheet, page by page, in a light theme and without a caret or a selection. The rows are whole
   pixels high on every surface, so a page ends at the same line on the screen and on paper.
 
-Not there: two pages side by side (#521).
 Breaking lines and pages exactly where another word processor does is not promised.
 
 ### C2b. Pictures and boxes beside or over the text (#537)
@@ -2446,6 +2473,7 @@ Change first what is expensive to change later.
 | 0.53 | A language for windows, `#lang rally`, also in Rhombus's notation; a field's problem and leaving it (#597) | A string that Rally gives is immutable; `focus!` on a container goes to its first control |
 | 0.54 | Large data stays smooth: typing on Linux (#677), grids (#644), diagrams (#665), trees (#449), pictures (#675) and memory (#676); no treelist of Racket's (#680); a faster start, `rally/startup` (#681); six icons | `diagram-part-rect` is `#f` until a part has its place |
 | 0.55 | A default look of Rally's own, six more themes and `theme-family` (#684); what screen readers still missed (#679), and typed text that stays through a reload (#659) | Every program looks different; the person's accent only when a program asks for it |
+| 0.56 | A web page in a window of its own, `rally/web-page` (#673); the evenodd rule, freer gradients and masks (#658); pages side by side (#521); native set 20 | A web page on Linux needs WebKitGTK |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
