@@ -11,25 +11,22 @@
 ;; It is looked for at RALLY_SKIA_LIB when that is set; else where cargo builds it, and then among Racket's own libraries,
 ;; where a package can put it. raco exe carries it along when it has been built here, as it does rally-accesskit
 ;; (host/native/accesskit.rkt says how).
-(require (for-syntax racket/base "../../../platform/private/native-set.rkt") "../../../platform/private/native-set.rkt" racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/vector)
+(require (for-syntax racket/base "../../../platform/private/native-set.rkt") "../../../platform/private/native-set.rkt" "../../../platform/private/built-file.rkt" racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/vector)
 (provide
  (contract-out [library-problem (or/c #f string?)] [library-file (or/c #f path?)])
  rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-decode rs-encode rs-paint rs-pdf rs-pdf-page rs-pdf-end rs-xps rs-xps-page rs-xps-end
  rs-gpu-open rs-gpu-paint rs-gpu-read rs-gpu-close rs-problem)
 
-(define-runtime-path-list built #:runtime?-id running?
-  (let ([file (string-append "../../../../native/rally-skia/target/release/" (if (eq? (system-type 'os) 'windows) "" "lib") "rally_skia"
-                             (bytes->string/utf-8 (system-type 'so-suffix)))])
-    (define (there?)
-      (define here (variable-reference->module-source (#%variable-reference)))
-      (and (path? here) (let-values ([(folder name dir?) (split-path here)]) (file-exists? (build-path folder file)))))
-    (if (or running? (there?)) (list file) '())))
+(define-built-file built
+  (string-append "../../../../native/rally-skia/target/release/" (if (eq? (system-type 'os) 'windows) "" "lib") "rally_skia"
+                 (bytes->string/utf-8 (system-type 'so-suffix))))
+(module+ built (provide (rename-out [built built])))   ; for rally-tests/rally-carried-files-test.rkt
 ;; installed by a package, under the name of its set (rally/platform/private/native-set.rktd)
 (define-runtime-path installed (list 'so (string-append (if (eq? (system-type 'os) 'windows) "" "lib") "rally_skia-" (native-set set))))
 (define given (getenv "RALLY_SKIA_LIB"))
 ;; A name that is no complete path would be looked for in the folder the program runs in.
 (define-values (lib library-file)
-  (for/fold ([lib #f] [file #f]) ([l (in-list (if given (list given) (filter complete-path? (list (car built) installed))))] #:break lib)
+  (for/fold ([lib #f] [file #f]) ([l (in-list (if given (list given) (filter (lambda (p) (and p (complete-path? p))) (list built installed))))] #:break lib)
     (define found (ffi-lib l #:fail (lambda () #f)))
     (values found (and found (if (path? l) l (string->path l))))))
 
