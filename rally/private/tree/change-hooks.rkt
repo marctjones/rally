@@ -12,6 +12,6 @@
 (define (set-change-hooks! step signal element) (set! around step) (set! signal-hook signal) (set! element-hook element))
 
 (define-syntax-rule (in-step body ...)
-  (let ([work (lambda () body ...)]) (if around (around work) (work))))
+  (if around (around (lambda () body ...)) (let () body ...)))      ; written twice, so that no closure is made without a record
 (define-syntax-rule (note-signal! s before after) (when signal-hook (signal-hook s before after)))
 (define-syntax-rule (note-element! el what) (when element-hook (element-hook el what)))

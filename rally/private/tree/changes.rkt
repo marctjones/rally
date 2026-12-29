@@ -197,7 +197,10 @@
 ;; Whether something in v can be changed in place, so that the record has it as it is now and not as it was; 'unknown when a struct in it is opaque.
 ;; A mutable string is not counted, since most of those that string-append gives are never changed. It looks at so many parts and no more.
 (define parts-looked-at 2000)
-(define (can-change-inside? v)
+;; What was there when this was loaded sees into the structs of a program run with rally/live, which are made under an inspector below it.
+(define tools-inspector (current-inspector))
+(define (can-change-inside? v) (parameterize ([current-inspector tools-inspector]) (changeable? v)))
+(define (changeable? v)
   (define seen (make-hasheq))
   (define unknown? #f)
   (or (let/ec return
