@@ -2,6 +2,9 @@
 ;; TRIAL (#398), once and then gone: a packaged program with the published libraries, on Windows without Microsoft's runtime.
 (module+ test
 (void (putenv "RALLY_HOST" "headless"))
+(require (for-label (only-in "../rally-bundle/command.rkt") (only-in "../rally-demo/apps/notepad.rkt")))   ; compiled before
+(void (thread (lambda () (sleep 270) (printf "NO END AFTER 270 s\n") (flush-output) (exit 1))))
+(define (at what) (printf "[~a s] ~a\n" (quotient (current-process-milliseconds 'process) 1000) what) (flush-output))
 (require racket/file racket/port racket/string racket/system net/url file/unzip racket/list ffi/unsafe)
 (when (eq? (system-type 'os) 'windows)
   (define repo (simplify-path (build-path (collection-path "rally") 'up)))
@@ -22,6 +25,7 @@
   (printf "what the bundle's programs and libraries name of it:\n")
   (for ([f (find-files (lambda (p) (regexp-match? #rx"[.](dll|exe)$" (path->string p))) dist)])
     (printf "  ~a ~s\n" (file-name-from f) (remove-duplicates (map (lambda (b) (string-downcase (bytes->string/latin-1 b))) (regexp-match* #rx#"(?i:vcruntime|msvcp|concrt|ucrtbase)[A-Za-z0-9_]*[.]dll" (file->bytes f))))))
+  (at "bundled")
   (define system32 (build-path (getenv "SystemRoot") "System32"))
   (define theirs (filter (lambda (p) (regexp-match? #rx"^(?i:vcruntime|msvcp|concrt).*[.]dll$" (path->string p))) (directory-list system32)))
   (printf "of the system's: ~s\n" (map path->string theirs))
@@ -46,7 +50,8 @@
   (sh "powershell" "-NoProfile" "-Command" (format "Get-Process -Id ~a | Format-List Id,MainWindowTitle,WorkingSet64; (Get-Process -Id ~a).Modules | ForEach-Object { $_.FileName } | Select-String -Pattern 'runtime|msvcp|rally'" (subprocess-pid p) (subprocess-pid p)))
   (make-directory* "pictures")
   (when (eq? (subprocess-status p) 'running) (subprocess-kill p #t))
-  (define-values (said) (begin (close-output-port in) (string-append (port->string out) (port->string err))))
+  (close-output-port in)
+  (define said (let ([o (open-output-string)]) (define t (thread (lambda () (copy-port out o) (copy-port err o)))) (sync/timeout 10 t) (get-output-string o)))
   (printf "it wrote: ~s\n" said)
   (for ([t theirs]) (define p (build-path system32 t)) (define away (string-append (path->string p) ".away")) (when (file-exists? away) (rename-file-or-directory away p #t))))
 (define (file-name-from p) (let-values ([(b n d) (split-path p)]) n)))
