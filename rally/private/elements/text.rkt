@@ -123,8 +123,11 @@
                  (lay-out-text #:width w
                                (for/list ([p (in-list paragraph)])
                                  (define s (cdr p))
+                                 (define style (span-style el s))
                                  (styled-run (car p) (span-font el s) (span-ink el s (and (element-enabled? el) (not (memq s off))))
-                                             #:underline? (and (memq (text-style-underline (span-style el s)) '(line wavy)) #t))))))))
+                                             #:underline (let ([line (text-style-underline style)]) (and (memq line '(line wavy)) line))
+                                             #:underline-ink (let ([color (text-style-underline-color style)]) (and color (element-enabled? el) (role-ink el color)))
+                                             #:strike? (eq? (text-style-strike style) 'line))))))))
 
 ;; The width that the paragraphs are laid out for in a box of width w.
 (define (line-room el w) (and (property el 'wrap?) w))
@@ -145,17 +148,14 @@
 (define (draw-styled! g w h el)
   (for-each-paragraph el w
     (lambda (paragraph l left-of y)
-      (define marks (for*/list ([r (in-list (ranges paragraph))] [style (in-value (span-style el (car r)))]
-                                #:when (or (text-style-background style) (eq? (text-style-strike style) 'line)))
-                      (list (car r) style (rects-of l (cadr r) (caddr r) left-of y))))
-      (for* ([m (in-list marks)] [ground (in-value (text-style-background (cadr m)))] #:when ground [r (in-list (caddr m))])
+      (define grounds (for*/list ([r (in-list (ranges paragraph))] [ground (in-value (text-style-background (span-style el (car r))))] #:when ground)
+                      (cons ground (rects-of l (cadr r) (caddr r) left-of y))))
+      (for* ([m (in-list grounds)] [ground (in-value (car m))] [r (in-list (cdr m))])
         (fill-rect! g (role-ink el ground) (rect-x r) (rect-y r) (rect-w r) (rect-h r)))
       (for ([line (in-list (text-layout-lines l))] [i (in-naturals)])
         (define top (+ y (layout-line-top line)))
         (when (<= (+ top (layout-line-height line)) (+ h 1))
-          (draw-text-layout-line! g l i (left-of line) top)))
-      (for* ([m (in-list marks)] #:when (eq? (text-style-strike (cadr m)) 'line) [r (in-list (caddr m))])
-        (fill-rect! g (span-ink el (car m) (element-enabled? el)) (rect-x r) (+ (rect-y r) (floor (* 0.55 (rect-h r)))) (rect-w r) 1)))))
+          (draw-text-layout-line! g l i (left-of line) top))))))
 
 ;; ---- links -------------------------------------------------------------------------------------------
 

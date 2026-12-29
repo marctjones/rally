@@ -45,15 +45,17 @@
 
 ;; ---- shaping --------------------------------------------------------------------------------------
 
-(define underlined 1) (define slanted 2) (define box 8)
+(define underlined 1) (define slanted 2) (define struck 4) (define box 8) (define waved 16)
 (define (run-words r names)
   (define font (styled-run-font r))
+  (define-values (size raised) (styled-run-place r))
   (define-values (w ascent descent) (if (box-run? r) (values (box-run-width r) (box-run-ascent r) (box-run-descent r)) (values 0 0 0)))
   (map real->double-flonum
-       (list (string-utf-8-length (styled-run-text r)) (font-size font) (font-weight font) (bytes-length names)
-             (+ (if (styled-run-underline? r) underlined 0) (if (eq? (font-slant font) 'normal) 0 slanted) (if (box-run? r) box 0))
+       (list (string-utf-8-length (styled-run-text r)) size (font-weight font) (bytes-length names)
+             (+ (case (styled-run-underline r) [(line) underlined] [(wavy) (+ underlined waved)] [else 0]) (if (styled-run-strike? r) struck 0) (if (eq? (font-slant font) 'normal) 0 slanted) (if (box-run? r) box 0))
              (if (styled-run-ink r) (color-word (styled-run-ink r)) -1)
-             w ascent descent)))
+             w ascent descent raised
+             (if (styled-run-underline-ink r) (color-word (styled-run-underline-ink r)) -1))))
 
 ;; Skia counts the glyphs of one run in 16 bits, and one of more than 32,767 ends the process when its clusters are asked for (#504). An
 ;; unwrapped line of one look is one run, however many it was given as. So a long paragraph goes to the library in pieces, and every other piece is
@@ -80,10 +82,7 @@
 (define (piece r from to larger?)
   (define font (styled-run-font r))
   (cond [(box-run? r) r]
-        [else (run-in-ink (styled-run (substring (styled-run-text r) from to)
-                                      (if larger? (font-with font #:size (+ (font-size font) 1/100)) font)
-                                      "#000000" #:underline? (styled-run-underline? r))
-                          (styled-run-ink r))]))
+        [else (run-with-text r (substring (styled-run-text r) from to) (if larger? (font-with font #:size (+ (font-size font) 1/100)) font))]))
 ;; Where to cut text at `most` or before it: after a space, or else between two graphemes. 0 when the text is better left to the next piece.
 (define (cut-before text most)
   (define from (max 0 (- most cut-space)))

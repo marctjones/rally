@@ -1,9 +1,9 @@
 #lang racket/base
 ;; A text laid out in rows (text-flow.rkt): wrapping in pieces, folds, replaced and virtual text, merged styles,
 ;; prefixes, and the caret over all of them (#123, #148). Expected places are orders, never pixel numbers.
-(require rackunit racket/list racket/string "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-flow.rkt" (only-in "../rally/private/paint-kit/text-flow.rkt" draw-flow-row! draw-flow-cells!) "../rally/private/drawing/text-layout.rkt"
+(require rackunit racket/list racket/match racket/string "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-flow.rkt" (only-in "../rally/private/paint-kit/text-flow.rkt" draw-flow-row! draw-flow-cells!) "../rally/private/drawing/text-layout.rkt"
          "../rally/private/drawing/text-style.rkt" "../rally/private/drawing/font.rkt" (only-in "../rally/private/drawing/color.rkt" rgba) "../rally/private/tree/text-decoration.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt"
-         "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" (submod "../rally/private/drawing/gfx.rkt" recording)
+         "../rally/private/base/geom.rkt" (only-in "../rally/private/drawing/paint.rkt" pen-dash pen-offset) "../rally/private/drawing/gfx.rkt" (submod "../rally/private/drawing/gfx.rkt" recording)
          "../rally/private/tree/element.rkt" (only-in "../rally/private/elements/text.rkt" text-type)
          (only-in "../rally/private/base/rich-text.rkt" rich-text rich-text-rope rich-text-properties insert-table merge-table-cells table-text
                   text-table-at text-table-from text-table-to text-table-cell-ref text-table-cell-from text-table-cell-break rich-text-change property-step text-table-cell-to text-table-cell-row text-table-cell-column))
@@ -392,10 +392,19 @@
     (check-= (+ (rect-x (flow-cell-bounds a)) (rect-w (flow-cell-bounds a))) (rect-x (flow-cell-bounds b)) 0.01 "side by side")))
 
 ;; the rectangles that a table's rows are drawn with, each (list color x y w h), from the table's corner
-(define (cell-lines f #:guide [guide #f])
+(define (cell-lines f #:guide [guide #f] #:dashes? [dashes? #f])
   (define g (recording-gfx (measure-gfx)))
   (for/fold ([y 0]) ([r (in-list (rows f))] #:unless (flow-line? r)) (draw-flow-cells! g f r 0 y #:line "black" #:guide guide) (+ y (flow-row-height r)))
-  (for/list ([op (in-list (recorded g))] #:when (eq? (vector-ref op 0) 'fill-rect)) (cdr (vector->list op))))
+  (append (for/list ([op (in-list (recorded g))] #:when (eq? (vector-ref op 0) 'fill-rect)) (cdr (vector->list op)))
+          (if dashes? (append* (for/list ([op (in-list (recorded g))]) (match op [(vector 'stroke-line color width x0 y0 x1 y1 pen) (dashes-of color width x0 y0 x1 y1 pen)] [_ '()]))) '())))
+;; the same for a line in dashes, that goes across or down
+(define (dashes-of color width x0 y0 x1 y1 p)
+  (define-values (on off) (apply values (pen-dash p)))
+  (define across? (= y0 y1))
+  (define-values (from to side) (if across? (values x0 x1 (- y0 (/ width 2))) (values y0 y1 (- x0 (/ width 2)))))
+  (for*/list ([at (in-range (- from (let ([o (pen-offset p)] [period (+ on off)]) (- o (* period (floor (/ o period)))))) to (+ on off))]
+              [a (in-value (max from at))] [b (in-value (min to (+ at on)))] #:when (> b a))
+    (if across? (list color a side (- b a) width) (list color side a width (- b a)))))
 (define (table-height f) (for/sum ([r (in-list (rows f))] #:unless (flow-line? r)) (flow-row-height r)))
 (define four '(("a" "b") ("c" "d")))
 (test-case "a table's own lines are drawn, each side in its width and color, and nothing where it has none (#532)"
@@ -483,7 +492,7 @@
 (test-case "a table's lines are double, dashed or dotted, and a double one's gap goes on around its corners (#628)"
   (define (pixels lines w h)    ; the ones that a table's lines cover, as (x . y)
     (define d (with-table four #:lines lines #:widths '(20 20) #:heights '((exactly 20) (exactly 20)) #:margins '(0 0 0 0)))
-    (for*/hash ([op (in-list (cell-lines (table-flow d)))] [x (in-range (second op) (+ (second op) (fourth op)))] [y (in-range (third op) (+ (third op) (fifth op)))]) (values (cons x y) #t)))
+    (for*/hash ([op (in-list (cell-lines (table-flow d) #:dashes? #t))] [x (in-range (second op) (+ (second op) (fourth op)))] [y (in-range (third op) (+ (third op) (fifth op)))]) (values (cons x y) #t)))
   (define (row-of covered y [n 46]) (list->string (for/list ([x n]) (if (hash-ref covered (cons x y) #f) #\# #\.))))
   (define double (pixels '((3 #f double) (3 #f double)) 46 46))
   (check-equal? (row-of double 0) "###########################################...")

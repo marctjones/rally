@@ -5,6 +5,18 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- Grid cells have an indent, `#:indent` of `cell-style`, and with `#:whole?` a text that does not fit is shown as `###` and not in part, so that a number that is cut off
+  does not read as another (#515).
+- A grid's cell can have a mark in its corner, `cell-mark`, as one with a comment has. What it says is shown when the pointer rests on the cell, and a screen reader says it (#500).
+- `cell-line` has the kind `'double` (#623).
+- Cells copied from a grid are on the clipboard as an HTML table too, with their looks and merged cells, for word processors and spreadsheets. More than
+  20,000 cells are copied as text only (#540).
+- Tables in a text (#628): a row may say how high it is, at least or exactly (`'row-height`); a cell where its words stand (`'vertical-align`) and margins of its own; the table how far in it
+  starts, or that it stands in the middle or at the end (`'table-indent`, `'table-align`); and its lines may be double, dashed or dotted. They are read from HTML and RTF and written to both.
+  `table-text` takes `#:row-heights`, `#:indent` and `#:align`. The gallery's page "Tables in text" shows them.
+- The faint lines that show where the cells of a table without lines are have a style of their own, the part `table-guide` of a `text-view`, in place of a share of `table-line`. They are no
+  longer drawn in headers and footers (#628).
+
 ## 0.40, beta (not released yet)
 
 - `set-paste-check!`: a program that shows views made by other code decides which pastes an element takes. The check gets the element, and whether

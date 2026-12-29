@@ -10,6 +10,8 @@
 ;;       symbol, a theme's role, which theme.rkt's theme-value turns into its colour
 ;;   (shadow #:x 0 #:y 0 #:blur 0 #:spread 0 #:color 'shadow)   as in CSS: the blur's standard deviation is half of blur.
 ;;                                    An elevation is a list of shadows, the nearest first
+;;   (pen cap join miter-limit dash offset)   how a stroke's ends and corners are drawn, and what it is broken into (gfx.rkt's
+;;                                    strokes). dash: #f, or lengths on and off in turn, an even number of them
 ;;   paint/c   shadows/c              what a surface draws: colours only, no roles
 ;;   (resolve-roles v role->colour)   a gradient, a shadow or a list of shadows with its roles as colours
 ;;   (shadow-reach shadows)           -> how far they show left of, above, right of and below the shape
@@ -21,6 +23,11 @@
 (define stops/c (and/c (listof (cons/c unit/c ink/c)) pair?
                        (flat-named-contract 'rising-places (lambda (ss) (apply <= 0 (map car ss))))))
 (define dim/c (and/c rational? (not/c negative?)))
+(define cap/c (or/c 'butt 'round 'square))
+(define join/c (or/c 'miter 'round 'bevel))
+;; lengths of dashes and of the gaps between them, not all 0
+(define dash/c (flat-named-contract '(and/c (listof (>=/c 0)) (not/c (listof 0)))
+                                    (lambda (v) (and (list? v) (andmap rational? v) (not (ormap negative? v)) (ormap positive? v)))))
 (provide
  (contract-out
   [side/c flat-contract?]
@@ -42,10 +49,17 @@
   [shadow-blur (-> shadow? dim/c)]
   [shadow-spread (-> shadow? rational?)]
   [shadow-color (-> shadow? ink/c)]
+  [struct pen ([cap cap/c] [join join/c] [miter-limit (>=/c 1)] [dash (or/c #f dash/c)] [offset rational?])]
+  [cap/c flat-contract?]
+  [join/c flat-contract?]
+  [dash/c flat-contract?]
   [paint/c flat-contract?]
   [shadows/c flat-contract?]
   [resolve-roles (-> (or/c gradient? shadow? (listof shadow?)) (-> symbol? color/c) (or/c gradient? shadow? (listof shadow?)))]
   [shadow-reach (-> (listof shadow?) (values dim/c dim/c dim/c dim/c))]))
+
+;; miter-limit: how many times the width a corner's point may be long before it is cut off.
+(struct pen (cap join miter-limit dash offset) #:transparent)
 
 ;; A colour that is not a role is an rgba from the start, so two values that say the same are equal.
 (define (settled c) (if (symbol? c) c (parse-color c)))

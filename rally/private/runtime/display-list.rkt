@@ -6,9 +6,9 @@
 ;;   (element-display-list el)  what el draws now, below its children and then above, at its size, under its theme: a list of
 ;;                              operations, each a list that starts with its name (gfx.rkt lists them).
 ;;                              A colour is a string "#rrggbb" (with a fourth pair for an alpha below
-;;                              1), a gradient or a shadow a list of its fields, a font is (font face size weight), an image is the symbol image,
+;;                              1), a gradient, a shadow or a pen a list of its fields, a font is (font face size weight), an image is the symbol image,
 ;;                              a path the symbol path, a shaped text a list of what it was made from, each run as (text font ink),
-;;                              with underline, or a box's width, ascent and descent, after it; clip, translate and opacity end with a list.
+;;                              with underline, wavy, that line's own colour, strike and a baseline that is not normal, or a box's width, ascent and descent, after it; clip, translate and opacity end with a list.
 ;;   (element-replayed? el)     whether el's next paint replays what it drew last, running no painter
 ;;   (element-kept-display-list el)  the list kept for el from its last paint, or #f: what a replay draws
 ;;   (call-with-replay-check thunk)  runs thunk, and after each paint in it compares every kept list on
@@ -70,11 +70,15 @@
       [(font? v) (list 'font (car (font-families v)) (font-size v) (font-weight v))]
       [(picture? v) 'image]
       [(drawing-path? v) (path v)]
-      [(or (gradient? v) (shadow? v)) (value (cdr (vector->list (struct->vector v))))]
+      [(or (gradient? v) (shadow? v) (pen? v)) (value (cdr (vector->list (struct->vector v))))]
       [(shaped-text? v) (value (shaped-text-source v))]
       [(styled-run? v)
        (append (map value (list (styled-run-text v) (styled-run-font v) (styled-run-ink v)))
                (if (styled-run-underline? v) '(underline) '())
+               (if (eq? (styled-run-underline v) 'wavy) '(wavy) '())
+               (if (styled-run-underline-ink v) (list (value (styled-run-underline-ink v))) '())
+               (if (styled-run-strike? v) '(strike) '())
+               (if (eqv? (styled-run-baseline v) 'normal) '() (list (styled-run-baseline v)))
                (if (box-run? v) (list (box-run-width v) (box-run-ascent v) (box-run-descent v)) '()))]
       [(and (pair? v) (vector? (car v))) (for/list ([o (in-list v)]) (readable o path))]
       [(pair? v) (cons (value (car v)) (value (cdr v)))]   ; what a text layout was made from

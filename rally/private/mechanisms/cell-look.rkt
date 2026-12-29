@@ -28,7 +28,7 @@
   (define mark (cell-style-mark s))
   (for/hasheq ([name (in-list names)]
                [v (in-list (list (ink (text-style-color t)) (ink (text-style-background t)) (text-style-weight t) (text-style-slant t)
-                                 (text-style-underline t) (text-style-strike t) (text-style-family t) (text-style-size t)
+                                 (text-style-underline t) (ink (text-style-underline-color t)) (text-style-strike t) (text-style-family t) (text-style-size t)
                                  (ink (cell-style-fill s)) (cell-style-wrap? s) (cell-style-vertical-align s)
                                  (cell-style-overflow? s) (border->data (cell-style-border s))
                                  (and (positive? (cell-style-indent s)) (cell-style-indent s)) (cell-style-whole? s)
@@ -37,7 +37,7 @@
                #:when v)
     (values name v)))
 
-(define names '(color background weight slant underline strike family size fill wrap? vertical-align overflow? border indent whole? mark))
+(define names '(color background weight slant underline underline-color strike family size fill wrap? vertical-align overflow? border indent whole? mark))
 (define mark-names '(text color))
 (define line-names '(width color kind))
 (define border-names '(top right bottom left))
@@ -79,13 +79,13 @@
          (define overflow? (ref 'overflow?))
          (define border (data->border (ref 'border)))
          (define mark (data->mark (ref 'mark)))
-         (and (ink-ok? (ref 'color)) (ink-ok? (ref 'background)) (ink-ok? (ref 'fill))
+         (and (ink-ok? (ref 'color)) (ink-ok? (ref 'background)) (ink-ok? (ref 'fill)) (ink-ok? (ref 'underline-color))
               (or (not size) (<= 1/4 size 8))
               (or (not overflow?) (eq? overflow? #t))
               (or (not (ref 'border)) border)
               (or (not (ref 'mark)) mark)
               (cell-style #:text (text-style #:color (ref 'color) #:background (ref 'background) #:weight (ref 'weight) #:slant (ref 'slant)
-                                             #:underline (ref 'underline) #:strike (ref 'strike) #:family (ref 'family) #:size size)
+                                             #:underline (ref 'underline) #:underline-color (ref 'underline-color) #:strike (ref 'strike) #:family (ref 'family) #:size size)
                           #:fill (ref 'fill) #:wrap? (ref 'wrap?) #:vertical-align (or (ref 'vertical-align) 'center)
                           #:overflow? (and overflow? #t) #:border border
                           #:indent (or (ref 'indent) 0) #:whole? (ref 'whole?) #:mark mark)))))

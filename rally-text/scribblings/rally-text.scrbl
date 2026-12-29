@@ -1182,10 +1182,20 @@ of @racket['column-widths].
 How a table looks is on the same breaks, in pixels:
 @itemlist[
  @item{@racket['table-lines] on the table's is @racket[(list _outside _inside)], the lines around the table and those between its cells. Each is
-       @racket['none], a width, or @racket[(list _width _color)] with a string for the color.}
- @item{@racket['cell-margins] on the table's is @racket[(list _top _end _bottom _start)], the room between a cell's edge and its text.}
+       @racket['none], a width, @racket[(list _width _color)] with a string for the color, or @racket[(list _width _color _kind)] with a string or
+       @racket[#f] for the color and @racket['solid], @racket['double], @racket['dashed] or @racket['dotted]. The width of a double line is that of both
+       with what is between them.}
+ @item{@racket['cell-margins] on the table's is @racket[(list _top _end _bottom _start)], the room between a cell's edge and its text. On a cell's it is
+       that of the one cell.}
+ @item{@racket['table-indent] on the table's is how much further in than the text it starts, before the text when it is below 0.
+       @racket['table-align] is @racket['center] or @racket['end] for a table that is narrower than the text and stands in the middle or at the end; it
+       then has no indent.}
  @item{@racket['cell-top], @racket['cell-end], @racket['cell-bottom] and @racket['cell-start] on a cell's are the lines at its sides, as above. They go
-       before the table's, and of what two cells say of the line between them the wider holds.}
+       before the table's, and of what two cells say of the line between them the wider holds; of two as wide a double one holds against a solid one, that
+       against a dashed one, and that against a dotted one.}
+ @item{@racket['vertical-align] on a cell's is @racket['top], @racket['center] or @racket['bottom]: where its words stand when the row is higher.}
+ @item{@racket['row-height] on a row's is how high it is at least, from the line above it to the line below it, or @racket[(list 'exactly _height)]. What
+       does not fit in such a row is not seen.}
  @item{@racket['heading-row] on a row's is @racket[#t] when the row belongs to the table's head. The rows from the first on that have it are the head.}]
 A table that says nothing of its lines or margins has those of the view. A value of another kind is passed over.
 
@@ -1257,9 +1267,14 @@ to a break that it makes, and a break that stays keeps those it has.
                      [#:column-widths widths (or/c #f (listof (or/c #f (and/c rational? positive?)))) #f]
                      [#:lines lines (or/c #f list?) #f]
                      [#:margins margins (or/c #f list?) #f]
-                     [#:heading-rows heading-rows exact-nonnegative-integer? 0]) styled-text?]{
+                     [#:heading-rows heading-rows exact-nonnegative-integer? 0]
+                     [#:row-heights row-heights list? '()]
+                     [#:indent indent (or/c #f rational?) #f]
+                     [#:align align (or/c #f 'start 'center 'end) #f]) styled-text?]{
 A table as a stretch of text, for @racket[insert-table]. A line break in a cell ends a paragraph of it. @racket[lines] and
-@racket[margins] are the table's @racket['table-lines] and @racket['cell-margins], and that many rows from the first on are its head.}
+@racket[margins] are the table's @racket['table-lines] and @racket['cell-margins], and that many rows from the first on are its head.
+@racket[row-heights] has a @racket['row-height] or @racket[#f] for each of the first rows, and @racket[indent] and @racket[align] are the table's
+@racket['table-indent] and @racket['table-align].}
 @defproc[(insert-table [d rich-text?] [pos exact-nonnegative-integer?] [table styled-text?]
                        [#:merged-cells? merged-cells? boolean? #t])
          (values (or/c rich-text-change? #f) (or/c selection? #f))]{

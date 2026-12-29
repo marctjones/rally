@@ -12,7 +12,7 @@
 (require "../base/contract.rkt" racket/match racket/math racket/string "../base/geom.rkt" "../base/rich-text.rkt"
          (only-in "../base/text-lib.rkt" text-table-row-count text-table-line text-table-lines-said? text-table-row-lines-said?) "../drawing/color.rkt" "../drawing/gfx.rkt"
          "../drawing/text-layout.rkt" "../drawing/text-style.rkt" "../tree/text-decoration.rkt" "../mechanisms/text-flow/flow.rkt"
-         "../mechanisms/text-flow/tables.rkt" "../mechanisms/text-flow/rows.rkt" "../mechanisms/text-flow/cells.rkt")
+         "../mechanisms/text-flow/tables.rkt" "../mechanisms/text-flow/rows.rkt" "../mechanisms/text-flow/cells.rkt" (only-in "base.rkt" draw-wave!))
 (provide
  (contract-out
   [draw-flow-cells! (->* (gfx? text-flow? flow-row? real? real? #:line (or/c #f color/c)) (#:guide (or/c #f color/c) #:closed (cons/c (or/c #f real?) (or/c #f real?)) #:over (-> text-table-cell? rect? any) #:zoom (and/c rational? positive?)) void?)]
@@ -139,13 +139,9 @@
   (define width (if across? h w))
   (define-values (on off) (case kind [(dashed) (values (* 3 width) (* 2 width))] [(dotted) (values width width)] [else (values #f #f)]))
   (cond
-    [on
-     (define-values (from to) (if across? (values x (+ x w)) (values y (+ y h))))
-     (define period (+ on off))
-     (for ([at (in-range (- from (- along (* period (floor (/ along period))))) to period)])
-       (define-values (a b) (values (max from at) (min to (+ at on))))
-       (when (> b a) (if across? (fill-rect! g color a y (- b a) h) (fill-rect! g color x a w (- b a)))))]
-    [else (fill-rect! g color x y w h)]))
+    [(not on) (fill-rect! g color x y w h)]
+    [across? (stroke-line! g color width x (+ y (/ h 2)) (+ x w) (+ y (/ h 2)) #:dash (list on off) #:dash-offset along)]
+    [else (stroke-line! g color width (+ x (/ w 2)) y (+ x (/ w 2)) (+ y h) #:dash (list on off) #:dash-offset along)]))
 ;; w as it is seen, in whole units, no fewer than least.
 (define (seen-width w least zoom) (/ (max least (round (* zoom w))) zoom))
 (define (draw-flow-box! g f r x y #:zoom [zoom 1])
@@ -192,11 +188,14 @@
     (define c (flow-shown-content b)) (define at (flow-shown-bounds b))
     (when (inline-image? c)
       (draw-image! g (inline-image-picture c) (+ x (rect-x at)) (+ y (rect-y at)) #:size (cons (rect-w at) (rect-h at)))))
-  (define ((ink-when has?) pt) (and (has? (paint-style pt)) (paint-ink pt)))
+  (define ((line-ink kind) pt)
+    (define st (paint-style pt))
+    (and (eq? (text-style-underline st) kind)
+         (let ([own (text-style-underline-color st)]) (if own (flow-color f own) (paint-ink pt)))))
   (define under-y (+ (round baseline) 2))
-  (each-span (ink-when (lambda (st) (eq? (text-style-underline st) 'line))) (lambda (ink sx w) (fill-rect! g ink sx under-y w 1)))
-  (each-span (ink-when (lambda (st) (eq? (text-style-underline st) 'wavy))) (lambda (ink sx w) (draw-wave! g ink sx under-y w)))
-  (each-span (ink-when (lambda (st) (eq? (text-style-strike st) 'line)))
+  (each-span (line-ink 'line) (lambda (ink sx w) (fill-rect! g ink sx under-y w 1)))
+  (each-span (line-ink 'wavy) (lambda (ink sx w) (draw-wave! g ink sx under-y w)))
+  (each-span (lambda (pt) (and (eq? (text-style-strike (paint-style pt)) 'line) (paint-ink pt)))
              (lambda (ink sx w) (fill-rect! g ink sx (round (- baseline (* 0.28 (layout-line-height ln)))) w 1))))
 ;; Dots or a line from `from` on, `width` long, in a row at x. The dots of all rows stand one below another.
 (define (draw-leader! g f leader style x from width baseline)
@@ -215,9 +214,6 @@
      (match out
        [(cons (vector from to (== v)) before) #:when (= to (paint-from pt)) (cons (vector from (paint-to pt) v) before)]
        [_ (cons (vector (paint-from pt) (paint-to pt) v) out)]))))
-(define (draw-wave! g ink x y w)
-  (for ([i (in-range 0 (ceiling (/ w 2)))])
-    (fill-rect! g ink (+ x (* 2 i)) (+ y (if (even? i) 0 1)) (min 2 (- w (* 2 i))) 1)))
 
 ;; A short text of the view's own, a prefix or a line number, on a baseline; with right?, x is where it ends.
 (define (draw-flow-text! g f s style x baseline #:right? right?)

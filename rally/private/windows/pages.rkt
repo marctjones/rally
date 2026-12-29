@@ -177,11 +177,11 @@
     [(vector 'fill-rect _ _ y _ h) (cons y (+ y h))]
     [(vector 'fill-rounded-rect _ _ y _ h _) (cons y (+ y h))]
     [(vector (or 'stroke-rect 'stroke-rounded-rect) _ width _ y _ h _ ...) (cons (- y (/ width 2)) (+ y h (/ width 2)))]
-    [(vector 'stroke-line _ width _ y0 _ y1) (cons (- (min y0 y1) (/ width 2)) (+ (max y0 y1) (/ width 2)))]
+    [(vector 'stroke-line _ width _ y0 _ y1 _ ...) (cons (- (min y0 y1) (/ width 2)) (+ (max y0 y1) (/ width 2)))]
     [(vector 'fill-path _ outline _ dy)
      (define ys (append-map (match-lambda [(list 'close) '()] [(list _ xys ...) (every-other (cdr xys))]) (path-steps outline)))
      (and (pair? ys) (cons (+ dy (apply min ys)) (+ dy (apply max ys))))]
-    [(vector 'stroke-path _ width outline _ dy)
+    [(vector 'stroke-path _ width outline _ dy _ ...)
      (define ys (append-map (match-lambda [(list 'close) '()] [(list _ xys ...) (every-other (cdr xys))]) (path-steps outline)))
      (and (pair? ys) (cons (+ dy (apply min ys) (- (/ width 2))) (+ dy (apply max ys) (/ width 2))))]
     [(vector 'clip-path outline _ dy inner)
