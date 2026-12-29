@@ -82,7 +82,7 @@
                   (define (held?) (and (member (list reason 'display) (headless-kept-awake)) #t))
                   (expect "at first" (held?) #f)
                   (click! hl (part el 'awake))
-                  (expect "switched on" (held?) #t)
+                  (expect "switched on" (held?) (host-offers? 'keep-awake))      ; a desktop may have no way to do it
                   (click! hl (part el 'awake))
                   (expect "switched off" (held?) #f))))))
 
