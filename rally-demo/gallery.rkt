@@ -272,7 +272,8 @@
   (define report? #f)
   (command-line #:program "gallery" #:once-each ["--report" "Write every check and speed as text, off screen" (set! report? #t)])
   (cond
-    [report? (exit (if (report gallery-pages) 0 1))]
+    [report? (void (putenv "RALLY_HOST" "headless"))      ; a page may use a service of the host
+             (exit (if (report gallery-pages) 0 1))]
     [else
      (define g (make-gallery))
      (set-app-name! "Rally Gallery")
