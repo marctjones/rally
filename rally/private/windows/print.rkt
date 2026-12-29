@@ -7,6 +7,8 @@
 ;;       #:for-paper: width height -> the pages anew, for other paper that the person chose in the dialog, in points (rally #558).
 ;;       Where the system has no such dialog (GTK before 4.14) nothing happens, then is never called, and the answer is #f: the
 ;;       program can offer to save (pages->pdf pages).
+;;   (pages->pdf-soon pages out on-done #:title "" #:on-progress void) -> stop
+;;       the PDF of the pages, written to a port a page at a turn of the loop, for many pages or pages of pictures (rally #661)
 ;;   (paginate-text-soon document (page-setup) on-pages #:on-progress void and the keywords of paginate-text) -> stop
 ;;       the pages of a document (pages.rkt) without holding the interface thread: on-pages is given them once they are made, and
 ;;       on-progress, between two pieces of the work, how much is done, from 0 to 1. (stop) before then ends it, and on-pages is not called.
@@ -20,6 +22,7 @@
   [print-pages! (->* ((and/c window? (not/c window-closed?)) (and/c (listof print-page?) pair?))
                      (#:for-paper (or/c #f (-> real? real? (and/c (listof print-page?) pair?))) #:title string? #:then (-> boolean? any))
                      boolean?)]
+  [pages->pdf-soon (->* ((and/c (listof print-page?) pair?) output-port? (-> any)) (#:title string? #:on-progress (-> (real-in 0 1) any)) (-> void?))]
   [paginate-text-soon (->* (editor-state? page-setup? (-> (listof print-page?) any))
                            (#:on-progress (-> (real-in 0 1) any) #:font (or/c #f font?) #:line-spacing (>=/c 1) #:paragraph-space (or/c 'both 'larger)
                             #:decorations (or/c decoration-source/c (listof decoration-source/c)) #:theme theme?)
@@ -31,6 +34,10 @@
      (define service (host-service print-service?))
      (and service
           ((print-service-print! service) (native-window-handle window) title pages (and for-paper (host-callback for-paper)) (host-callback then))))))
+
+;; A page at a time, each drawn when its turn comes: what it drew is let go of before the next one.
+(define (pages->pdf-soon pages out on-done #:title [title ""] #:on-progress [on-progress void])
+  (write-pdf-soon pages out call-soon (lambda (wrong) (if wrong (raise wrong) (on-done))) #:title title #:on-progress on-progress))
 
 ;; A few milliseconds of the work at a time, between which the host's loop paints and hears input (rally #630).
 (define piece 6)   ; ms; the loop gives what is queued 8 of each turn

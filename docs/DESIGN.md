@@ -1185,6 +1185,9 @@ what is higher than a page is cut through. What is outside a page is left out of
   prints is XPS, so after `PrintDlgW` the pages go as such a document, whose text is text (#557): `native/rally-skia/src/xps.rs` writes it from the display lists a page at a time, so that no more than a page is held, and
   `host/win32/xps-print.rkt` sends it with the person's settings as a print ticket. Microsoft calls that call (`StartXpsPrintJob`) unsupported, though every Windows since 7 has it; where it does not
   start, each page goes as a picture of at most 300 dots to the inch.
+- The PDF is written a page at a time too (#661, `native/rally-skia/src/pdf.rs`): Skia hands out a page's bytes with the page, its pictures among them, and holds none of them for
+  the next. `pages->pdf` does so in one call. `pages->pdf-soon`, and the macOS and GTK hosts through `pdf-file-soon`, do a page a turn, so the windows go on, and the dialog comes once the file is whole. 200 pages
+  with a picture of 1275 x 1650 each take 490 MB at most, as 10 do; before it was 1010 MB for 40.
 - On Windows a page is drawn on the interface thread, one a turn, and sent on an OS thread of its own; a program that ends meanwhile sends the rest from a plumber's flush.
 - The dialog starts with the paper of the first page. For other paper `#:for-paper` lays the pages out again (#558): on Windows the printer tells the paper once the person has chosen it, and on GTK the dialog is
   asked for its print setup first and prints without showing again. PDFKit's panel shows a finished document and offers no paper. Without `#:for-paper` the pages are made smaller.

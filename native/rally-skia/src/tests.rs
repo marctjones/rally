@@ -430,20 +430,42 @@ fn text_that_cannot_be_shaped_says_why() {
     }
 }
 
+/// A page of a PDF: the bytes that come with it, or None
+fn pdf_page(id: u32, w: f64, h: f64, ops: &[f64]) -> Option<Vec<u8>> {
+    let (mut p, mut n) = (null(), 0);
+    unsafe { (rs_pdf_page(id, w, h, ops.as_ptr(), ops.len(), &mut p, &mut n) == 1).then(|| many(p, n).to_vec()) }
+}
+fn pdf_end(id: u32) -> Vec<u8> { kept(|p| unsafe { rs_pdf_end(id, p) }) }
+
 #[test]
 fn a_pdf_of_two_pages() {
-    let (a, b) = (text_op(shape(&[plain("Findable מילה كلمة")], -1.0, 0).0, BLACK), glass(10.0));
-    let ops: Vec<f64> = a.iter().chain(&b).copied().collect();
-    let pages = [400.0, 200.0, a.len() as f64, 400.0, 200.0, b.len() as f64];
-    unsafe {
-        let mut p = null();
-        let n = rs_pdf(pages.as_ptr(), 2, ops.as_ptr(), ops.len(), b"A title".as_ptr(), 7, &mut p);
-        let bytes = many(p, n);
-        assert!(bytes.starts_with(b"%PDF"), "{}", why());
-        assert!(bytes.windows(8).any(|w| w == b"/Count 2"));
-        if let Some(f) = std::env::var_os("RALLY_SKIA_PDF") { std::fs::write(f, bytes).unwrap() }
-        assert_eq!(rs_pdf([400.0, 200.0, 9999.0].as_ptr(), 1, ops.as_ptr(), ops.len(), null(), 0, &mut p), 0);
+    let id = unsafe { rs_pdf(b"A title".as_ptr(), 7) };
+    let first = pdf_page(id, 400.0, 200.0, &text_op(shape(&[plain("Findable מילה كلمة")], -1.0, 0).0, BLACK)).unwrap();
+    let second = pdf_page(id, 400.0, 200.0, &glass(10.0)).unwrap();
+    let bytes = [first, second, pdf_end(id)].concat();
+    assert!(bytes.starts_with(b"%PDF"), "{}", why());
+    assert!(bytes.windows(8).any(|w| w == b"/Count 2"));
+    if let Some(f) = std::env::var_os("RALLY_SKIA_PDF") { std::fs::write(f, bytes).unwrap() }
+    let mut p = null();
+    assert_eq!(unsafe { rs_pdf_end(id, &mut p) }, 0, "it has ended");
+    let id = unsafe { rs_pdf(null(), 0) };
+    assert!(pdf_page(id, 400.0, 200.0, &[1.0, 0.0]).is_none());
+    assert!(why().contains("word 0"), "{}", why());
+    assert!(!pdf_end(id).is_empty(), "given up");
+}
+
+/// A page's picture is in the bytes that come with the page, so that nothing of it has to be held for the next.
+#[test]
+fn a_pdf_hands_out_each_page_with_its_pictures() {
+    let noise = |seed: u32| { let mut x = seed; (0..200 * 200 * 4).map(|i| { x = x.wrapping_mul(1664525).wrapping_add(1013904223); if i % 4 == 3 { 255 } else { (x >> 24) as u8 } }).collect::<Vec<u8>>() };
+    let id = unsafe { rs_pdf(null(), 0) };
+    for seed in 1..5 {
+        let im = unsafe { rs_image(noise(seed).as_ptr(), 200, 200, 800) };
+        let n = pdf_page(id, 200.0, 200.0, &[13.0, im as f64, 0.0, 0.0, 200.0, 200.0, 0.0, 0.0, 200.0, 200.0]).unwrap_or_else(|| panic!("{}", why())).len();
+        rs_forget(im);
+        assert!(n > 100_000, "page {seed} came with {n} bytes");
     }
+    assert!(pdf_end(id).len() < 20_000);
 }
 
 #[cfg(target_os = "macos")]
@@ -749,8 +771,8 @@ fn a_wave_in_a_colour_of_its_own_under_text_that_keeps_its() {
 fn a_pdf_with_dashes_waves_and_raised_text() {
     let (id, _) = shape_raised(&[Raised(Run("x", 17.0, -1.0, [0.0; 3]), 0.0, RED), Raised(plain("2"), 6.0, -1.0)], -1.0, 0.0, 0, 0);
     let ops = [text_op(id, BLACK), corner([1.0, 1.0, 4.0, 0.0], &[5.0, 9.0]), dashes([10.0, 20.0, 60.0, 20.0], 4.0, BUTT, &[10.0, 5.0])].concat();
-    let pages = [200.0, 200.0, ops.len() as f64];
-    let pdf = kept(|p| unsafe { rs_pdf(pages.as_ptr(), 1, ops.as_ptr(), ops.len(), null(), 0, p) });
+    let id = unsafe { rs_pdf(null(), 0) };
+    let pdf = [pdf_page(id, 200.0, 200.0, &ops).unwrap(), pdf_end(id)].concat();
     assert!(pdf.starts_with(b"%PDF"), "{}", why());
 }
 

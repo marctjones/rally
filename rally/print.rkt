@@ -5,10 +5,11 @@
 (require
  (only-in (submod "private/drawing/print-page.rkt" checked) pages->pdf print-page print-page-draw print-page-height print-page-width print-page?)
  (only-in (submod "private/windows/pages.rkt" checked) page-setup-dialog paginate)
- (only-in "private/windows/print.rkt" paginate-text-soon print-pages!))
+ (only-in "private/windows/print.rkt" pages->pdf-soon paginate-text-soon print-pages!))
 (provide
  page-setup-dialog
  pages->pdf
+ pages->pdf-soon
  paginate
  paginate-text-soon
  print-page

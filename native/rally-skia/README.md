@@ -28,7 +28,7 @@ crash it. Pointers and the sizes given with them are trusted.
 | `rs_decode` | a picture file's pixels. One with more than the caller allows is told apart, by its size, before there is room made for them |
 | `rs_encode` | pixels as a PNG or JPEG file |
 | `rs_paint` | lays a display list on pixels in memory (premultiplied BGRA), whole or only the damage |
-| `rs_pdf` | writes a PDF of display lists, a page each. Its text can be searched, Arabic too |
+| `rs_pdf`, `rs_pdf_page`, `rs_pdf_end` | write a PDF of display lists, a page each: each call answers the next bytes of the file, so that no more than a page's pictures are held. Its text can be searched, Arabic too |
 | `rs_xps`, `rs_xps_page`, `rs_xps_end` | write such pages as an XPS document, which is what Windows prints: each call answers the next bytes of the file, so that no more than a page is held. Skia as it is built here has no XPS, so `src/xps.rs` reads the display list itself. Text is text in its own font, embedded whole; a font that may not be embedded, or one that varies and is not at its default, is drawn as outlines. Blurs, filters and letters in colours are pictures at 300 dots to the inch |
 | `rs_error` | why the last call could not |
 | `rs_gpu_open`, `rs_gpu_paint`, `rs_gpu_read`, `rs_gpu_close` | macOS: the same list into a Metal texture the host owns, and its pixels. When it cannot, `rs_paint` still can |

@@ -85,13 +85,34 @@ The dialog starts with the paper of the first page. When the person chooses othe
 width and height in points, as it lies, and gives the pages to print, as with @racket[(lambda (w h) (paginate report #:paper (cons w h)))]. Without
 @racket[for-paper], pages larger than the paper are made smaller. On macOS the dialog offers no other paper: a program's own page setup does (@racket[page-setup-dialog]).
 
-The program goes on while pages are sent to the printer. When it ends before all are, it sends the rest first. On
-Windows the text goes to the printer as text, in its own fonts, so a PDF printed there can be searched. A font whose licence keeps it out of
+The program goes on while the pages are drawn, one at a time, and no more than one page's pictures are held meanwhile. On macOS and
+Linux the pages first go to a file, and then the dialog shows, so with many pages it comes a while after @racket[print-pages!] returned. A
+page's drawing that raises ends the job: @racket[then] is called with @racket[#f].
+
+On Windows, a program that ends before all pages are sent to the printer sends the rest first. There
+ the text goes to the printer as text, in its own fonts, so a PDF printed there can be searched. A font whose licence keeps it out of
 documents goes as outlines, and blurred shadows, letters in colours and
 shapes that are see-through together go as pictures. Should Windows take no such document, each page goes as a picture.}
 
 @defproc[(pages->pdf [pages (and/c (listof print-page?) pair?)] [#:title title string? ""]) bytes?]{The bytes of a PDF with these
-pages, whose text can be searched and copied.}
+pages, whose text can be searched and copied. It holds the thread until all are drawn: for many pages, or pages of pictures, there is
+@racket[pages->pdf-soon].}
+
+@defproc[(pages->pdf-soon [pages (and/c (listof print-page?) pair?)] [out output-port?] [on-done (-> any)]
+                          [#:title title string? ""] [#:on-progress on-progress (-> (real-in 0 1) any) void]) (-> void?)]{Writes to
+@racket[out] the PDF that @racket[pages->pdf] makes, a page at a time at the turns of the host's loop, between which windows are drawn and hear
+the person. It returns at once. A page is drawn when its turn comes, and what it drew is let go of before the next, so 200 pages with a picture
+each take no more memory than ten. @racket[on-progress] is called after each page with how much is done, and @racket[on-done] once the file is whole; @racket[out] stays
+open, for @racket[on-done] to close.
+
+The answer is a procedure that ends the work when it is called before then. Nothing is called after it, and what is in @racket[out] is not a whole
+file. An error, of a page's drawing or of @racket[out], ends the work too, and is reported as that of any callback is. All of these are called on the @tech{interface thread}.
+
+@racketblock[
+(define out (open-output-file "scans.pdf" #:exists 'truncate))
+(pages->pdf-soon pages out
+                 #:on-progress (lambda (done) (signal-set! progress-done done))
+                 (lambda () (close-output-port out)))]}
 
 @defstruct*[print-page ([width (and/c rational? positive?)] [height (and/c rational? positive?)] [draw (-> gfx? any)])]{A page, in points.
 @racket[draw] paints it, with a unit of the @racket[gfx?] a point and the page's upper left corner at 0, 0. A program can make

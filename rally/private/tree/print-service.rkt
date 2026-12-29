@@ -11,9 +11,13 @@
 ;;                                the other way, is turned a quarter, its upper edge at the paper's left; else the page itself (rally #621)
 ;;   (stand-in-print-service)     asks current-print-answer instead, title pages -> boolean, or a pair, the paper that somebody
 ;;                                chose and printed on; by default everybody cancels
+;;   (pdf-file-soon pages title post! then)    a file that only this person can read, with the pages as a PDF: made a page at a turn of the loop, between
+;;                                which windows are drawn and hear the person (rally #661). then: called at a turn with its path, for then to delete,
+;;                                or #f when it could not be made; what a page's drawing raised is raised at the next turn, for the loop to report. post!: queues a
+;;                                thunk. The pages are drawn in the settings of whoever calls this
 ;;   (page-paper page)            what paper the page is for: its name, as rally/platform/paper.rkt has them, or 'custom, and
 ;;                                whether it lies on its side, as two values
-(require racket/contract/base "service.rkt" "../drawing/print-page.rkt" "../drawing/gfx.rkt" "../base/platform-lib.rkt")
+(require racket/contract/base racket/file "service.rkt" "../drawing/print-page.rkt" "../drawing/gfx.rkt" "../base/platform-lib.rkt")
 (define pages/c (and/c (listof print-page?) pair?))
 (provide
  (contract-out
@@ -22,6 +26,7 @@
   [current-print-answer (parameter/c (-> string? pages/c (or/c boolean? (cons/c (and/c rational? positive?) (and/c rational? positive?)))))]
   [stand-in-print-service (-> print-service?)]
   [page-turned (-> print-page? real? real? print-page?)]
+  [pdf-file-soon (-> pages/c string? (-> (-> any) any) (-> (or/c #f path?) any) void?)]
   [page-paper (-> print-page? (values symbol? boolean?))]))
 
 (struct print-service (print!) #:property prop:host-service #t)
@@ -47,6 +52,26 @@
   (if (or (and (> page-w page-h) (< w h)) (and (< page-w page-h) (> w h)))
       (print-page page-h page-w (lambda (g) (call-with-transform g (/ page-w 2) (/ page-w 2) #:rotate -90 (lambda () ((print-page-draw page) g)))))
       page))
+(define (pdf-file-soon pages title post! then)
+  (define in-settings (host-callback (lambda (thunk) (thunk))))
+  (define file (make-temporary-file "rally-print-~a.pdf"))
+  (file-or-directory-permissions file #o600)       ; others on this computer can read the folder it is in
+  (define out (open-output-file file #:exists 'truncate))
+  (define (delete!) (close-output-port out) (delete-directory/files file #:must-exist? #f))
+  ;; a program that ends before the file is whole leaves nothing of it
+  (define at-exit (plumber-add-flush! (current-plumber) (lambda (_) (stop!) (delete!))))
+  (define stop!
+    (write-pdf-soon pages out #:title title
+                    (lambda (thunk) (post! (lambda () (in-settings thunk))))
+                    (lambda (wrong)
+                      (plumber-flush-handle-remove! at-exit)
+                      (cond [wrong (delete!)
+                                   (post! (lambda () (raise wrong)))
+                                   (then #f)]
+                            [else (close-output-port out)
+                                  (then file)]))))
+  (void))
+
 (define (page-paper page)
   (define-values (w h) (values (print-page-width page) (print-page-height page)))
   (values (paper-size-name (paper-size-from-points w h)) (> w h)))

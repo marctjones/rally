@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The GTK host's print dialog (layer 3, Linux only; rally #283): GtkPrintDialog, GTK 4.14's and later, given the pages as a PDF
-;; file. With no print setup it shows the dialog and then prints, through the portal where GTK uses portals. Pages that can be
+;; file, which is made a page at a turn of the loop. With no print setup it shows the dialog and then prints, through the portal where GTK uses portals. Pages that can be
 ;; laid out anew wait for the dialog: it is shown first, for its print setup, and what fits the paper in it is printed after.
 ;;
 ;;   (gtk-print-service post! widget-of)     post! queues a host event; widget-of: window -> its GtkWindow, or #f when closed
@@ -50,9 +50,13 @@
     dialog)
   ;; setup: a print setup that this lets go of, or #f: the dialog shows
   (define (print! dialog setup pages)
-    (define file (make-temporary-file "rally-print-~a.pdf"))
-    (file-or-directory-permissions file #o600)       ; others on this computer can read the folder it is in
-    (call-with-output-file file #:exists 'truncate (lambda (out) (write-bytes (pages->pdf pages #:title title) out)))
+    (pdf-file-soon pages title later!
+                   (lambda (file)
+                     (cond [file (print-file! dialog setup file)]
+                           [else (call-as-atomic (lambda () (when setup (gtk_print_setup_unref setup)) (g_object_unref dialog)))
+                                 (done #f)]))))
+  (define (later! thunk) (post! (host-call thunk)))
+  (define (print-file! dialog setup file)
     (define (end! dialog result)
       (define printed? (guarded #f (gtk_print_dialog_print_file_finish dialog result #f)))
       (post! (host-call (lambda ()
