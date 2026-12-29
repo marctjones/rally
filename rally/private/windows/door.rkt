@@ -12,7 +12,8 @@
 ;;       ask the person. name: what the client calls itself, cleaned for showing. (answer 'act), (answer 'read) or (answer 'refuse)
 ;;       lets it in or not, once, from any thread; the client waits for it. The answer holds for that client: the reply to its hello has a
 ;;       pass, with which it comes again without a question until the door closes. A no is kept by the name. After
-;;       `most-refusals` refusals the door asks no more, and refuses. With #f any client with the token comes in
+;;       `most-refusals` refusals the door asks no more, and refuses. With #f any client with the token comes in.
+;;       One that takes three arguments is also given a signal, #f until the client has gone with no answer: then the question is to be taken away (rally #650)
 ;;   (door-clients d)   a signal: the names of the clients that are in now, each once, sorted
 ;;   (open-door/table table windows ...)   for door-development.rkt: a door with other operations
 ;;   (door-close! d)   (door? v)   (door-file d)   (door-port d)   door-version
@@ -53,19 +54,21 @@
 ;; A node's id stays the same for as long as the node is there. An event has no "id" and no "ok"; a client that asked for none
 ;; gets none, so one written before there were any reads what it always did.
 ;;
-;; This module has the connections; what each request does is in door-operations.rkt, a table. Each connection has two threads.
+;; This module has the connections; what each request does is in door-operations.rkt, a table. Each connection has two threads, and a third
+;; while a request runs, which hears when the client ends its connection (while-listening, rally #650).
 ;; One reads a request, has it answered and waits until the reply is out before it reads the next, so there is never more than
 ;; one reply in the making. The other alone writes: replies, and events, of which at most one of a kind waits for each window. So
 ;; nothing here grows with a client that does not read, and the interface thread, where events arise, writes nothing. A client that
 ;; takes nothing of its reply for `stalled-seconds` is let go.
-(require racket/contract/base racket/list racket/string racket/tcp json (only-in racket/os getpid)
+(require racket/contract/base racket/list racket/string racket/tcp json (only-in racket/os getpid) (only-in racket/port peek-bytes-avail!-evt)
          "../base/door-wire.rkt" "door-operations.rkt"
          (only-in "window.rkt" window?)
          (only-in "../tree/element.rkt" element?) (only-in "../tree/signal.rkt" signal signal? signal-post!)
          (only-in "../tree/invoker.rkt" invoke-callback) (only-in "window.rkt" call-soon)
          (only-in "../tree/owner.rkt" check-program))
 (define windows/c (or/c (listof window?) (-> (listof window?))))
-(define ask/c (or/c #f (-> string? (-> (or/c 'act 'read 'refuse) any) any)))
+(define ask/c (or/c #f (procedure-arity-includes/c 2) (procedure-arity-includes/c 3)))
+(define answer/c (-> (or/c 'act 'read 'refuse) any))
 (provide
  door-version stalled-seconds
  (contract-out
@@ -115,7 +118,7 @@
     (path->complete-path
      (build-path directory (format "~a-~a-~a.json" (file-name-of name) (getpid) doors-opened))))
   (define d (door name file port token (make-served (if (procedure? windows) windows (lambda () windows)) act?) table cust
-                  (make-hasheq) (signal '()) (and ask (asker ask (make-hash) (make-hash) (make-semaphore 1) (box 0))) #f #f))
+                  (make-hasheq) (signal '()) (and ask (asker ask (make-hash) (make-hash) (make-semaphore 1) (box 0) (box void))) #f #f))
   (with-handlers ([exn:fail? (lambda (e) (custodian-shutdown-all cust) (raise e))])
     (write-door-file! file (hasheq 'rally-door door-version 'name name 'pid (getpid) 'port port 'token token)))
   ;; the file goes when the program exits, however it was left
@@ -138,6 +141,7 @@
     (remove-file! d)
     (plumber-flush-handle-remove! (door-flush d))
     (custodian-shutdown-all (door-custodian d))
+    (when (door-asker d) ((unbox (asker-withdraw! (door-asker d)))))
     ;; its threads ended with the custodian, so they do not say it
     (for ([v (in-list (hash-keys (door-visitors d)))]) (visitor-leave! v))
     (hash-clear! (door-visitors d))
@@ -150,18 +154,24 @@
 ;; ---- asking the person ----------------------------------------------------------------------------
 
 ;; passes: what a client that was let in was given -> its admission. no: the names that were refused. turn: one question at a time.
-;; refused: how many times it was no.
-(struct asker (proc passes no turn refused))
+;; refused: how many times it was no. withdraw!: a box with what takes the question that is open now away.
+(struct asker (proc passes no turn refused withdraw!))
 ;; may: 'act, 'read or 'refuse. name: what the person was asked about. pass: what it may come again with, or #f
 (struct admission (may name pass))
 
-;; -> an admission. pass: what the client says it was given, or #f. On the client's thread, which waits
-(define (may-come-in a name pass)
+;; -> an admission. pass: what the client says it was given, or #f. gone: ready once the client has gone. On the client's thread, which waits. One
+;; that goes meanwhile is let in to nothing, and that counts as no refusal.
+(define (may-come-in a name pass gone)
+  (define went (admission 'refuse name #f))
   (define (known)
     (or (and (string? pass) (hash-ref (asker-passes a) pass #f))
         (and (hash-ref (asker-no a) name #f) (admission 'refuse name #f))))
+  (define (in-turn proc)
+    (if (eq? (sync (asker-turn a) gone) gone)
+        went
+        (dynamic-wind void proc (lambda () (semaphore-post (asker-turn a))))))
   (or (known)
-      (call-with-semaphore (asker-turn a)
+      (in-turn
         (lambda ()
           (cond
             [(known)]
@@ -171,10 +181,21 @@
              ;; the first answer counts; one that nobody waits for any more is let go with the door
              (define answered (make-semaphore 1))
              (define (answer v) (when (semaphore-try-wait? answered) (thread (lambda () (channel-put said v)))) (void))
-             (call-soon (lambda () (invoke-callback #:name 'ask #:default #f
-                                                    (lambda () (with-handlers ([void (lambda (e) (answer 'refuse) (raise e))]) ((asker-proc a) name answer))))))
-             (define v (channel-get said))
+             ;; a program that is not told that the client went leaves its question there, and the next one waits until it is answered
+             (define told? (procedure-arity-includes? (asker-proc a) 3))
+             (define gone? (signal #f))
+             (define checked-answer (contract answer/c answer 'door 'ask))
+             (when told? (set-box! (asker-withdraw! a) (lambda () (signal-post! gone? #t))))
+             (call-soon (lambda ()
+                          (invoke-callback #:name 'ask #:default #f
+                                           (lambda ()
+                                             (with-handlers ([void (lambda (e) (answer 'refuse) (raise e))])
+                                               (if told? ((asker-proc a) name checked-answer gone?) ((asker-proc a) name checked-answer)))))))
+             (define v (if told? (sync said gone) (channel-get said)))
+             (define withdraw! (unbox (asker-withdraw! a)))
+             (set-box! (asker-withdraw! a) void)
              (cond
+               [(eq? v gone) (withdraw!) went]
                [(eq? v 'refuse)
                 (hash-set! (asker-no a) name #t)
                 (set-box! (asker-refused a) (add1 (unbox (asker-refused a))))
@@ -249,7 +270,27 @@
     (loop)))
 
 ;; take-place!: called once the client has shown the token; -> whether there was a place for it
+;; What thunk gives. Meanwhile gone, a semaphore, is posted when the other side ends what it sends: the client's thread is in the thunk and reads
+;; nothing then. What came before the end is left there to be read, and past so much of it this looks no further.
+(define looked-through (* 1024 1024))
+(define (while-listening in gone thunk)
+  (define done (make-semaphore 0))
+  (define listener
+    (thread
+     (lambda ()
+       (define buffer (make-bytes 4096))
+       (with-handlers ([exn:fail? (lambda (_) (semaphore-post gone))])
+         (let loop ([skip 0])
+           (when (< skip looked-through)
+             (define n (sync (wrap-evt (semaphore-peek-evt done) (lambda (_) #f)) (peek-bytes-avail!-evt buffer skip #f in)))
+             (cond [(eof-object? n) (semaphore-post gone)]
+                   [n (loop (+ skip n))])))))))
+  ;; it has let go of the port before the next read
+  (dynamic-wind void thunk (lambda () (semaphore-post done) (thread-wait listener))))
+
 (define (serve d in out cust take-place!)
+  (define ended (make-semaphore 0))
+  (define gone (semaphore-peek-evt ended))
   (define in? #f)
   (define mouth (make-mouth out))
   (define (say h) (unless (mouth-say mouth h) (custodian-shutdown-all cust)))
@@ -263,9 +304,10 @@
     (define hello (read-message in most-hello-bytes))
     (unless (eof-object? hello)
       (define-values (reply let-in)
-        (greet d hello (lambda () (set! in? (take-place!)) in?)))      ; the person may take longer than hello-seconds
+        (greet d hello (lambda () (set! in? (take-place!)) in?)
+               (lambda (ask) (while-listening in ended (lambda () (ask gone))))))      ; the person may take longer than hello-seconds
       (when let-in
-        (set! v (visit (door-served d) (lambda (key event) (mouth-note mouth key event)) (eq? (admission-may let-in) 'act)))
+        (set! v (visit (door-served d) (lambda (key event) (mouth-note mouth key event)) (eq? (admission-may let-in) 'act) gone))
         (hash-set! (door-visitors d) v (admission-name let-in))
         (tell-clients! d))
       (say reply)
@@ -273,15 +315,16 @@
         (let loop ()
           (define m (read-message in))
           (unless (eof-object? m)
-            (say (answer v m (door-table d)))
+            (say (while-listening in ended (lambda () (answer v m (door-table d)))))
             (loop))))))
   (when (and v (hash-ref (door-visitors d) v #f))
     (hash-remove! (door-visitors d) v)
     (tell-clients! d)
     (visitor-leave! v)))
 
-;; -> the reply, and the admission of a client that is let in, or #f. take-place!: called once it has shown the token
-(define (greet d m take-place!)
+;; -> the reply, and the admission of a client that is let in, or #f. take-place!: called once it has shown the token. listening: calls what
+;; it is given with an event that is ready once the client has gone
+(define (greet d m take-place! listening)
   (define id (hash-ref m 'id (json-null)))
   (define token (hash-ref m 'token #f))
   (cond
@@ -292,7 +335,7 @@
     [(not (take-place!)) (values (failure id "refused" (format "this door takes ~a connections, and has them already" most-connections)) #f)]
     [else
      (define name (client-name (hash-ref m 'client #f)))
-     (define in (if (door-asker d) (may-come-in (door-asker d) name (hash-ref m 'pass #f)) (admission 'act name #f)))
+     (define in (if (door-asker d) (listening (lambda (gone) (may-come-in (door-asker d) name (hash-ref m 'pass #f) gone))) (admission 'act name #f)))
      (cond
        [(eq? (admission-may in) 'refuse) (values (failure id "refused" "the person at the program did not let this client in") #f)]
        [else

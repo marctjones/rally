@@ -222,3 +222,47 @@
   (press! window 'escape) (settle)
   (door-disconnect! c)
   (door-close! d))
+
+;; A client on a thread and under a custodian of its own: closing that is what the client's end looks like to the door
+(define (client-of name)
+  (define own (make-custodian))
+  (parameterize ([current-custodian own]) (thread (lambda () (with-handlers ([exn:fail? void]) (connect name) (sync never-evt)))))
+  (lambda () (custodian-shutdown-all own)))
+
+(test-case "an ask that takes a signal hears that the client went, and the next client is asked about at once (#650)"
+  (define gones '())
+  (define d (open-door (list window) #:name "Asks" #:directory dir #:ask (lambda (name answer gone?) (set! gones (cons gone? gones)) (ask name answer))))
+  ;; more often than the door takes a no
+  (for ([_ 4])
+    (define leave! (client-of "Hasty"))
+    (define q (next-question))
+    (check-equal? (signal-peek (car gones)) #f)
+    (leave!)
+    (turn-until (lambda () (signal-peek (car gones))))
+    ((cdr q) 'act))      ; too late: it lets nobody in
+  (define waiting (start-outside (lambda () (connect "Hasty"))))
+  ((cdr (next-question)) 'read)
+  (define c (waiting))
+  (check-equal? (hash-ref (outside (door-find c 1 #:name "Go")) 'actions) '())
+  (check-equal? (signal-peek (car gones)) #f "one that was answered did not go")
+  (door-disconnect! c)
+  ;; the door's own end takes the question away too
+  (define _leave! (client-of "Late"))
+  (next-question)
+  (door-close! d)
+  (turn-until (lambda () (signal-peek (car gones))))
+  (set! asked '()))
+
+(test-case "a client that goes while it waits for its turn to be asked about is not asked about (#650)"
+  (with-asking-door d
+    (define coming (start-outside (lambda () (connect "First"))))
+    (define q (next-question))
+    (define leave! (client-of "Second"))
+    (for ([_ 200]) (run-host-step!) (sleep 0.0005))
+    (leave!)
+    (for ([_ 200]) (run-host-step!) (sleep 0.0005))
+    ((cdr q) 'act)
+    (define c (coming))
+    (for ([_ 200]) (run-host-step!) (sleep 0.0005))
+    (check-equal? asked '())
+    (door-disconnect! c)))

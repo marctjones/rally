@@ -158,3 +158,14 @@
   (display-to-file "#lang racket/base\n(car 5)\n" app #:exists 'truncate)
   (fails #rx"It is data.*ended with code 1 before it opened a window.*car: contract violation" "start")
   (end))
+
+(test-case "without act the tools for a program's door have none, and say nothing of it (#650)"
+  (define (told . more)
+    (define-values (say hear end) (start (lambda (in out) (keyword-apply serve-door (if (null? more) '() '(#:act?)) more (list "none") #:directory dir #:in in #:out out))))
+    (say (hasheq 'jsonrpc "2.0" 'id 1 'method "tools/list" 'params (hasheq '_meta new-meta)))
+    (begin0 (hash-ref (result (hear)) 'tools) (end)))
+  (define (names tools) (map (lambda (t) (hash-ref t 'name)) tools))
+  (check-not-false (member "act" (names (told))))
+  (define reading (told #f))
+  (check-equal? (names reading) (remove "act" (names (told))))
+  (check-false (for/or ([t (in-list reading)]) (regexp-match? #rx"`act`" (hash-ref t 'description)))))
