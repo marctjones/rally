@@ -49,7 +49,7 @@
   (define v (shown-view p))
   (check-= (rect-x (at v 1)) (+ (rect-right b) 8) 1)
   (define below (for/first ([i (in-range 1 900)] #:when (let ([r (at v i)]) (and r (> (rect-y r) (+ (rect-bottom b) 8))))) (at v i)))
-  (check-true (< (rect-x below) (+ (rect-x b) 3)))
+  (check-true (< (rect-x below) (+ (rect-x b) 3)) (format "~a beside ~a: ~a" below b (for/fold ([l '()] #:result (reverse l)) ([i 200]) (define r (at v i)) (if (or (not r) (and (pair? l) (= (cadr (car l)) (rect-y r)))) l (cons (list i (rect-y r) (rect-x r)) l)))))
   ;; the answer is another: the text goes back
   (signal-set! (shown-said p) (lambda (name) #f)) (frame! p)
   (check-false (box-of p "Red")) (check-true (< (rect-x (at v 1)) (+ (rect-x b) 3))))

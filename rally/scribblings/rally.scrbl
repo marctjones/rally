@@ -6439,13 +6439,15 @@ its decorations and a width, and answers where things are. It lays out only the 
                          [#:view-size view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) (lambda (v) (values 16 16))]
                          [#:properties properties property-set? empty-property-set] [#:zoom zoom (>/c 0) 1]
                          [#:larger-space? larger-space? any/c #f]
-                         [#:line-after-table? line-after-table? any/c #t])
+                         [#:line-after-table? line-after-table? any/c #t]
+                         [#:floats floats any/c #f])
          text-flow?]{A text to be shown, wrapped to
 @racket[width] or not at all. A vector says how wide it is from each position on, the first one 0 and each the start of a paragraph. The paragraph attributes and the tables in @racket[properties] are laid out. @racket[zoom] multiplies the widths
 of a table's columns and what a paragraph's box leaves free round its letters; the font, the spaces and the indents come larger in @racket[font] and from
 @racket[paragraph-source]. @racket[view-size] says how wide and high an element shown in it is. Flows made one after another with the same @racket[cache] lay out only what changed. With
 @racket[larger-space?] the larger of the spaces that two paragraphs ask for between them is there, and otherwise both. Without
-@racket[line-after-table?] the empty line after a table that ends the text has no height, and the caret has no place in it.}
+@racket[line-after-table?] the empty line after a table that ends the text has no height, and the caret has no place in it.
+@racket[floats] are what stands beside the text, as @racket[make-floats] gives them.}
 @deftogether[(@defproc[(text-flow? [v any/c]) boolean?] @defproc[(text-flow-text [flow text-flow?]) rope?]
               @defproc[(make-flow-cache) flow-cache?] @defproc[(flow-cache? [v any/c]) boolean?])]{A flow's text, and
 the store it shares with the next ones.}
@@ -6502,7 +6504,7 @@ top left corner. A cell merged over several rows is in each of them.}
               @defproc[(flow-block-after [flow text-flow?] [block flow-block?]) (or/c #f flow-block?)]
               @defstruct*[flow-block ([start exact-nonnegative-integer?] [end exact-positive-integer?] [rows exact-positive-integer?] [height (>=/c 0)]
                                       [joined? boolean?] [shape (or/c #f flow-shape?)] [sized (listof (cons/c inline-view? size?))]
-                                      [boxed? boolean?])]
+                                      [boxed? boolean?] [reached list?])]
               @defproc[(flow-row-in-block [flow text-flow?] [row flow-row?]) (values exact-nonnegative-integer? (>=/c 0))]
               @defproc[(flow-block-row [flow text-flow?] [start exact-nonnegative-integer?] [y (>=/c 0)]) (values flow-row? (>=/c 0))])]{A
 flow is laid out a block at a time: a line, a piece of a very long line, or a table's row. These give the block with a position and the one
@@ -6561,6 +6563,17 @@ document, such as an item's number, and where it is, from the row's left end and
               @defproc[(flow-row-room-above [row flow-line?]) (>=/c 0)]
               @defproc[(flow-row-box-below [row flow-line?]) (>=/c 0)])]{Whether the row's paragraph has borders or a background
 (@racket[draw-flow-box!] draws them), how much of the space before the row is above the box, and how far the box goes on below the row's letters.}
+@deftogether[(@defstruct*[float ([at exact-nonnegative-integer?] [from exact-nonnegative-integer?] [name any/c] [what floating?] [x real?] [y real?] [w (>=/c 0)] [h (>=/c 0)])]
+              @defproc[(make-floats [all (listof float?)] [#:most most (or/c #f (>/c 0)) #f] [#:starts-page? starts-page? (or/c #f (-> exact-nonnegative-integer? any/c)) #f] [#:key key any/c #f]) any/c]
+              @defproc[(text-flow-floats [flow text-flow?]) any/c]
+              @defproc[(floats-all [floats any/c]) (listof float?)])]{What stands beside, over or under a text (@racket[floating]) in a flow of it: the place of its character, where that one's paragraph starts, its name, and
+how far right of the text's edge and below the paragraph's or the line's top it is, with its size. @racket[most] is how high a page is, @racket[starts-page?] whether a page is started at a paragraph, and
+@racket[key] what these two go by, compared with @racket[equal?].}
+@deftogether[(@defproc[(flow-row-clear-top [row flow-line?]) real?] @defproc[(flow-row-beside? [row flow-line?]) boolean?]
+              @defproc[(flow-reached [flow text-flow?] [start exact-nonnegative-integer?]) list?]
+              @defproc[(flow-floats-otherwise [a text-flow?] [b text-flow?] [c changes?]) (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))])]{How far below a row's top its line would be if
+nothing stood beside it; whether something does that belongs to a row above; what reaches from above into the block that starts at a place, which is @racket[flow-block-reached] of one that was laid out;
+and where in the text of @racket[b] something else takes room than in @racket[a].}
 
 @subsection{Drawing a text in rows}
 @defmodule[rally/private/paint-kit/text-flow]
