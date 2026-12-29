@@ -14,7 +14,7 @@
 (require (for-syntax racket/base "../../../platform/private/native-set.rkt") "../../../platform/private/native-set.rkt" racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/atomic ffi/vector)
 (provide
  (contract-out [library-problem (or/c #f string?)] [library-file (or/c #f path?)])
- rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-decode rs-encode rs-paint rs-pdf
+ rs-font rs-families rs-shape rs-lines rs-clusters rs-forget rs-layer rs-image rs-decode rs-encode rs-paint rs-pdf rs-xps
  rs-gpu-open rs-gpu-paint rs-gpu-read rs-gpu-close rs-problem)
 
 (define-runtime-path-list built #:runtime?-id running?
@@ -91,10 +91,15 @@
 (define (check-list-read bad)
   (unless (zero? bad) (error 'skia "paint: the display list could not be read at word ~a" (sub1 bad))))
 
-(define pdf (find "rs_pdf" (_fun (ps : _f64vector) (_size = (quotient (f64vector-length ps) 3)) _f64vector _size (t : _bytes) (_size = (bytes-length t))
-                                 (p : (_ptr o _pointer)) f:-> (n : _size) f:-> (copied p n))))
+(define document-type
+  (_fun (ps : _f64vector) (_size = (quotient (f64vector-length ps) 3)) _f64vector _size (t : _bytes) (_size = (bytes-length t))
+                                 (p : (_ptr o _pointer)) f:-> (n : _size) f:-> (copied p n)))
+(define pdf (find "rs_pdf" document-type))
 (define-keeping (rs-pdf* pages words n title) pdf)
 (define (rs-pdf pages words n title) (some-or-fail "write a PDF" (rs-pdf* pages words n title)))
+(define xps (find "rs_xps" document-type))
+(define-keeping (rs-xps* pages words n title) xps)
+(define (rs-xps pages words n title) (some-or-fail "write an XPS document" (rs-xps* pages words n title)))
 
 ;; ---- the Mac's GPU ------------------------------------------------------------------------------------
 

@@ -10,6 +10,7 @@ mod gpu;
 #[cfg(test)]
 mod tests;
 mod text;
+mod xps;
 
 struct State { fonts: text::Fonts, texts: HashMap<u32, text::Shaped>, images: HashMap<u32, Image>, layers: HashMap<u32, frame::Layer>, next: u32 }
 impl State {
@@ -184,5 +185,21 @@ pub unsafe extern "C" fn rs_pdf(pages: *const f64, npages: usize, ops: *const f6
         }
         doc.close();
         Ok(keep(bytes, out))
+    })
+}
+/// The same pages as an XPS document, which is what Windows prints (xps.rs). -> the count of its bytes, kept as rs_pdf's are, or 0
+#[no_mangle]
+pub unsafe extern "C" fn rs_xps(pages: *const f64, npages: usize, ops: *const f64, len: usize, title: *const u8, title_len: usize, out: *mut *const u8) -> usize {
+    let (pages, ops) = (many(pages, npages.saturating_mul(3)), many(ops, len));
+    let title = String::from_utf8_lossy(many(title, title_len));
+    with(0, |s| {
+        let mut at = 0usize;
+        let mut all = Vec::new();
+        for p in pages.chunks_exact(3) {
+            let ops = ops.get(at..at.saturating_add(p[2] as usize)).ok_or("a page's list runs past the end")?;
+            all.push(xps::Page { width: p[0], height: p[1], ops });
+            at += ops.len();
+        }
+        Ok(keep(xps::write(s, &all, &title)?, out))
     })
 }

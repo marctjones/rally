@@ -613,7 +613,7 @@ file has it, and no path among them leads out of the folder. Over a window of th
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes with ends, corners and dashes of their own, paths, images, clips, a clip of a path, translation, a turn and a scale, text). They draw
 nothing: each is kept as an operation of a display list, plain data. One value, a `drawing-backend`
 (`drawing/drawing-backend.rkt`), does everything a rasteriser does: it shapes text, lays a list on a frame, reads and writes
-pictures, and writes a PDF. `drawing/current-backend.rkt` has the one in use, Skia's (`drawing/skia/`), which turns a list into numbers for a library of
+pictures, and writes a PDF or an XPS document. `drawing/current-backend.rkt` has the one in use, Skia's (`drawing/skia/`), which turns a list into numbers for a library of
 Rally's own (`native/rally-skia`), which draws on the processor or on the Mac's GPU. Without the
 library nothing can be drawn, and requiring Rally raises an error that says so. It is opened when it is first asked for, so
 `rally/private/description/describe`, and a module that compiles with it, need none (#428). Each element has a display list (#134): the root runs an element's painter on a
@@ -1181,10 +1181,12 @@ no element knows of paper. A page ends where nothing small is cut: a paragraph's
 what is higher than a page is cut through. What is outside a page is left out of its list, so the text of a PDF is in it once. An element with `#:page-break-before?` starts a page (#637). `page-setup-dialog` is where a person chooses the paper and the margins.
 
 - `print-pages!` (`windows/print.rkt`) shows the system's dialog over a window, through the host service of `tree/print-service.rkt`. macOS and GTK get the pages as
-  a PDF (PDFKit's print operation, `GtkPrintDialog` from GTK 4.14) and draw the preview and the paper themselves. Windows prints no PDF, so after `PrintDlgW` each
-  page goes to the printer as a picture of at most 300 dots to the inch.
+  a PDF (PDFKit's print operation, `GtkPrintDialog` from GTK 4.14) and draw the preview and the paper themselves. Windows prints no PDF. What it
+  prints is XPS, so after `PrintDlgW` the pages go as such a document, whose text is text (#557): `native/rally-skia/src/xps.rs` writes it from the display lists, and
+  `host/win32/xps-print.rkt` sends it with the person's settings as a print ticket. Microsoft calls that call (`StartXpsPrintJob`) unsupported, though every Windows since 7 has it; where it does not
+  start, each page goes as a picture of at most 300 dots to the inch.
 - On Windows a page is drawn on the interface thread, one a turn, and sent on an OS thread of its own; a program that ends meanwhile sends the rest from a plumber's flush.
-- The dialog starts with the paper of the first page. For other paper `#:for-paper` lays the pages out again (#558): on Windows the printer tells the paper once the document has begun, and on GTK the dialog is
+- The dialog starts with the paper of the first page. For other paper `#:for-paper` lays the pages out again (#558): on Windows the printer tells the paper once the person has chosen it, and on GTK the dialog is
   asked for its print setup first and prints without showing again. PDFKit's panel shows a finished document and offers no paper. Without `#:for-paper` the pages are made smaller.
 
 **The application** (#344, `windows/application.rkt`). `run-application` takes one procedure, called with the files to open: at the start, perhaps with none, and

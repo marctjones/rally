@@ -58,6 +58,12 @@
 (test-case "pages of two sizes make one PDF"
   (check-regexp-match #rx#"^%PDF" (pages->pdf (append (paginate (paper 1) #:paper 'a4) (paginate (paper 1) #:paper '(300 . 200))))))
 
+(test-case "pages make an XPS document, whose text is text, as Windows prints it (#557)"
+  (define xps (recorded->xps (map record-page (paginate (text "Findable & <plain>") #:paper 'a4)) "A title"))
+  (check-regexp-match #rx#"^PK" xps)
+  (check-regexp-match #rx#"UnicodeString=\"Findable &amp; &lt;plain&gt;\"" xps)
+  (check-regexp-match #rx#"Width=\"793[.][0-9]*\" Height=\"1122[.][0-9]*\"" xps))
+
 (define (long-document) (make-editor-state (string-append* (for/list ([i 400]) (format "Paragraph ~a has a few words of its own, and enough of them for two lines.\n" i)))))
 (define numbered (page-setup #:paper '(300 . 400) #:margins 50 #:footer (lambda (n count) (format "~a/~a" n count))))
 (define (turn-until done?) (let loop ([n 0]) (unless (done?) (if (> n 20000) (error "it never came") (begin (run-host-step!) (loop (add1 n)))))))

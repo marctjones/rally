@@ -60,8 +60,8 @@ pub fn paint(c: &Canvas, s: &mut State, scale: f64, ops: &[f64], rects: &[f64], 
     rects.chunks_exact(4).map(|d| run(Some(d))).max().unwrap_or(0)
 }
 
-fn rect(o: &[f64]) -> Rect { Rect::from_xywh(o[0] as f32, o[1] as f32, o[2].max(0.0) as f32, o[3].max(0.0) as f32) }
-fn read_path(r: &mut Reader) -> Option<Path> {
+pub fn rect(o: &[f64]) -> Rect { Rect::from_xywh(o[0] as f32, o[1] as f32, o[2].max(0.0) as f32, o[3].max(0.0) as f32) }
+pub fn read_path(r: &mut Reader) -> Option<Path> {
     let (dx, dy) = (r.n()?, r.n()?);
     let n = r.n()? as usize;
     let mut w = Reader { ops: r.take(n)?, at: 0 };
@@ -77,8 +77,8 @@ fn read_path(r: &mut Reader) -> Option<Path> {
     }
     Some(b.detach())
 }
-fn color(v: f64) -> Color { Color::new(v as u32) }
-fn point(x: f64, y: f64) -> Point { Point::new(x as f32, y as f32) }
+pub fn color(v: f64) -> Color { Color::new(v as u32) }
+pub fn point(x: f64, y: f64) -> Point { Point::new(x as f32, y as f32) }
 fn linear() -> SamplingOptions { SamplingOptions::from(FilterMode::Linear) }
 
 /// A paint of one colour, with smooth edges. On Windows and Linux Skia has a second, older way to draw on BGRA pixels, which rounds
@@ -95,11 +95,11 @@ fn solid(ink: Color) -> Paint {
 }
 
 /// Reads words; None past the end.
-struct Reader<'a> { ops: &'a [f64], at: usize }
+pub struct Reader<'a> { pub ops: &'a [f64], pub at: usize }
 impl<'a> Reader<'a> {
-    fn n(&mut self) -> Option<f64> { let v = *self.ops.get(self.at)?; self.at += 1; Some(v) }
-    fn f(&mut self) -> Option<f32> { self.n().map(|v| v as f32) }
-    fn take(&mut self, n: usize) -> Option<&'a [f64]> { let r = self.ops.get(self.at..self.at.checked_add(n)?)?; self.at += n; Some(r) }
+    pub fn n(&mut self) -> Option<f64> { let v = *self.ops.get(self.at)?; self.at += 1; Some(v) }
+    pub fn f(&mut self) -> Option<f32> { self.n().map(|v| v as f32) }
+    pub fn take(&mut self, n: usize) -> Option<&'a [f64]> { let r = self.ops.get(self.at..self.at.checked_add(n)?)?; self.at += n; Some(r) }
     fn paint(&mut self) -> Option<Paint> {
         let kind = self.n()? as i32;
         let at = match kind { 0 => return Some(solid(color(self.n()?))), 1 => self.take(4)?, 2 => self.take(3)?, _ => return None };
@@ -116,7 +116,7 @@ impl<'a> Reader<'a> {
     }
     fn stroke(&mut self) -> Option<Paint> { let mut p = self.paint()?; p.set_style(PaintStyle::Stroke); p.set_stroke_width(self.f()?); Some(p) }
     /// Puts a pen's cap and join on p. -> its dashes, if it has any
-    fn pen(&mut self, p: &mut Paint) -> Option<Option<PathEffect>> {
+    pub fn pen(&mut self, p: &mut Paint) -> Option<Option<PathEffect>> {
         let o = self.take(4)?;
         p.set_stroke_cap(match o[0] as i32 { 0 => PaintCap::Butt, 1 => PaintCap::Round, 2 => PaintCap::Square, _ => return None });
         p.set_stroke_join(match o[1] as i32 { 0 => PaintJoin::Miter, 1 => PaintJoin::Round, 2 => PaintJoin::Bevel, _ => return None });
@@ -136,7 +136,7 @@ fn spread(p: &Paint) -> f32 {
 /// The dashes of a path as a path of their own, and the paint for that. They are made here and not by the canvas, which works them out
 /// from where its clip is and draws some as points: so the same line has the same dashes in every part of a frame, on the GPU and on
 /// paper. Skia makes no more than a million of them; a line of more is drawn unbroken.
-fn dashed(path: Path, p: &Paint, dashes: Option<PathEffect>) -> (Path, Paint) {
+pub fn dashed(path: Path, p: &Paint, dashes: Option<PathEffect>) -> (Path, Paint) {
     let Some(dashes) = dashes else { return (path, p.clone()) };
     let far = Rect::new(-1e9, -1e9, 1e9, 1e9);
     match dashes.filter_path(&path, &StrokeRec::from_paint(p, None, 4.0), far) {

@@ -18,7 +18,7 @@
 
 (define here (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d))
 (require (only-in "../../rally/private/tree/keep-awake.rkt" awake? keep-awake! let-sleep!) (only-in "../../rally/private/tree/semantics.rkt" semantics) (only-in "../../rally/private/tree/service.rkt" program-id program-name set-program!)
-         (only-in "../../rally/private/host/native/driver.rkt" native-window-root) (only-in "../../rally/private/drawing/print-page.rkt" print-page) (only-in "../../rally/private/drawing/gfx.rkt" fill-rect!))
+         (only-in "../../rally/private/host/native/driver.rkt" native-window-root) (only-in "../../rally/private/drawing/print-page.rkt" print-page) (only-in "../../rally/private/drawing/gfx.rkt" fill-rect!) (only-in "../../rally/private/drawing/text-layout.rkt" draw-text-layout! lay-out-text styled-run) (only-in "../../rally/private/drawing/font.rkt" font))
 (define win32 (build-path here 'up 'up "rally" "private" "host" "win32"))
 (define (from file name) (dynamic-require (build-path win32 file) name))
 
@@ -576,28 +576,70 @@
   (check-equal? (and saved (let-values ([(_folder file _d?) (split-path (car saved))]) (path->string file))) "Makefile")
   (delete-directory/files dir))
 
-(check-case "pages go to the printer while the window goes on, and the document ends with the last (#559)"
-  (define gdi32 (ffi-lib "gdi32"))
-  (define (wide s) (let* ([b (bytes-append (string->bytes/utf-16 s) (bytes 0 0))] [p (malloc (bytes-length b) 'raw)]) (memcpy p b (bytes-length b)) p))
-  (define dc ((get-ffi-obj "CreateDCW" gdi32 (_fun _pointer _pointer _pointer _pointer -> _pointer)) (wide "WINSPOOL") (wide "Microsoft Print to PDF") #f #f))
-  (define file (build-path test-temp-dir "printed.pdf"))
-  (define-cstruct _DOCINFO ([cbSize _int] [name _pointer] [output _pointer] [type _pointer] [fwType _uint32]) #:malloc-mode 'raw)
-  (cond
-    [(not dc) (missing! "printing: this Windows has no printer that makes a PDF")]
-    [else
-     (check-true (positive? ((get-ffi-obj "StartDocW" gdi32 (_fun #:blocking? #t _pointer _DOCINFO-pointer -> _int))
-                             dc (make-DOCINFO (ctype-sizeof _DOCINFO) (wide "Rally checks") (wide (path->string file)) #f 0))))
-     (define said 'none)
-     (define drawn '())
-     (define steps 0)
-     (define pages (for/list ([n 3]) (print-page (if (= n 1) 842 595) (if (= n 1) 595 842) (lambda (g) (set! drawn (cons steps drawn)) (fill-rect! g "navy" 100 100 200 (* 100 (add1 n)))))))
-     ((from "print.rkt" 'print-to!) dc pages (from "backend.rkt" 'win32-show-dialog!) (lambda (printed?) (set! said printed?)))
-     (check-eq? said 'none "it is not over when print-to! is")
-     (for ([_ 1500] #:break (not (eq? said 'none))) (set! steps (add1 steps)) (run-host-step! #:timeout 0.02))
-     (check-true said)
-     (check-equal? (length (remove-duplicates drawn)) 3 "each page in a turn of its own")
-     (check-true (for/or ([_ 100]) (or (and (file-exists? file) (positive? (file-size file))) (begin (sleep 0.1) #f))))
-     (check-regexp-match #rx#"^%PDF" (file->bytes file))]))
+(define (wide s) (let* ([b (bytes-append (string->bytes/utf-16 s) (bytes 0 0))] [p (malloc (bytes-length b) 'raw)]) (memcpy p b (bytes-length b)) p))
+(define PDF-PRINTER "Microsoft Print to PDF")
+(define winspool (ffi-lib "winspool.drv"))
+;; The settings of a printer, as bytes, on its side if so asked
+(define (settings-of name landscape?)
+  (define handle (malloc 8 'raw))
+  (check-false (zero? ((get-ffi-obj "OpenPrinterW" winspool (_fun _pointer _pointer _pointer -> _int)) (wide name) handle #f)))
+  (define properties (get-ffi-obj "DocumentPropertiesW" winspool (_fun _pointer _pointer _pointer _pointer _pointer _uint32 -> _int32)))
+  (define h (ptr-ref handle _pointer))
+  (define bs (make-bytes (properties #f h (wide name) #f #f 0)))
+  (define p (malloc (bytes-length bs) 'raw))
+  (properties #f h (wide name) p #f 2)
+  (ptr-set! p _int16 'abs 76 (if landscape? 2 1))
+  (ptr-set! p _uint32 'abs 72 (bitwise-ior 1 (ptr-ref p _uint32 'abs 72)))
+  (memcpy bs p (bytes-length bs))
+  ((get-ffi-obj "ClosePrinter" winspool (_fun _pointer -> _int)) h)
+  bs)
+;; Prints pages into a file, a PDF. -> whether that went well, and how many turns the loop had meanwhile
+(define (print-into file pages #:landscape? [landscape? #f] #:pictures? [pictures? #f])
+  (define mode (settings-of PDF-PRINTER landscape?))
+  (define dc ((get-ffi-obj "CreateDCW" (ffi-lib "gdi32") (_fun _pointer _pointer _pointer _bytes -> _pointer)) (wide "WINSPOOL") (wide PDF-PRINTER) #f mode))
+  (define said 'none)
+  (define steps 0)
+  ((from "print.rkt" 'print-to!) ((from "print.rkt" 'printer) dc PDF-PRINTER (path->string file) mode "Rally checks") (pages (lambda () steps))
+                                 (from "backend.rkt" 'win32-show-dialog!) (lambda (printed?) (set! said printed?)) #:pictures? pictures?)
+  (check-eq? said 'none "it is not over when print-to! is")
+  (for ([_ 3000] #:break (not (eq? said 'none))) (set! steps (add1 steps)) (run-host-step! #:timeout 0.02))
+  (check-true (for/or ([_ 100]) (or (and (file-exists? file) (positive? (file-size file))) (begin (sleep 0.1) #f))))
+  (values said steps))
+(define pdf-printer? (member PDF-PRINTER (string-split (with-output-to-string (lambda () (system* (find-executable-path "powershell.exe") "-NoProfile" "-Command" "Get-Printer | ForEach-Object { $_.Name }"))) #rx"\r?\n")))
+(unless pdf-printer? (missing! "printing: this Windows has no printer that makes a PDF"))
+
+(when pdf-printer?
+  (for ([pictures? '(#f #t)])
+    (check-case (string-append "pages go to the printer while the window goes on, and the document ends with the last (#559), as " (if pictures? "pictures" "a document"))
+      (define file (build-path test-temp-dir (if pictures? "pictures.pdf" "printed.pdf")))
+      (define drawn '())
+      (define-values (said steps)
+        (print-into file #:pictures? pictures?
+                    (lambda (steps)
+                      (for/list ([n 3])
+                        (print-page (if (= n 1) 842 595) (if (= n 1) 595 842) (lambda (g) (set! drawn (cons (steps) drawn)) (fill-rect! g "navy" 100 100 200 (* 100 (add1 n)))))))))
+      (check-true said)
+      (check-equal? (length (remove-duplicates drawn)) 3 "each page in a turn of its own")
+      (check-regexp-match #rx#"^%PDF" (file->bytes file))))
+  (check-case "printed text is text (#557), with its paper's side as the settings say"
+    (define file (build-path test-temp-dir "text.pdf"))
+    (define words '("Findable office, ä, €" "Second line in Georgia" "bold and italic"))
+    (define-values (said _steps)
+      (print-into file #:landscape? #t
+                  (lambda (_)
+                    (list (print-page 842 595 (lambda (g)
+                                                (for ([w words] [n 3] [family '("Segoe UI" "Georgia" "Cambria")])
+                                                  (draw-text-layout! g (lay-out-text (list (styled-run w (font #:family family #:size 24 #:weight (if (= n 2) 'bold 'normal) #:slant (if (= n 2) 'italic 'normal)) "black"))) 72 (+ 72 (* 50 n))))))))))
+    (check-true said)
+    (define reader (or (find-executable-path "pdftotext.exe") (let ([p (string->path "C:\\Program Files\\Git\\mingw64\\bin\\pdftotext.exe")]) (and (file-exists? p) p))))
+    ;; to look at, with the logs of a run on GitHub
+    (define logs (let ([w (getenv "GITHUB_WORKSPACE")]) (and w (build-path w "logs"))))
+    (when (and logs (directory-exists? logs)) (copy-file file (build-path logs "printed-text.pdf") #t))
+    (cond
+      [(not reader) (missing! "printing: nothing here reads a PDF's text")]
+      [else
+       (define read (with-output-to-string (lambda () (system* reader "-enc" "UTF-8" "-layout" (path->string file) "-"))))
+       (for ([w words]) (check-true (string-contains? read w) (format "~s is not in ~s" w read)))])))
 
 (check-case "the title bar is dark with a dark theme, and light again with a light one (#575)"
   (define w2 (open-window (column (button "Dark")) #:title "Dark" #:width 200 #:height 100 #:theme dark-theme))
