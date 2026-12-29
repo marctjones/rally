@@ -6949,7 +6949,7 @@ not: they stand still until the person lets go, and the content keeps its last f
 and report that.
 
 On Linux GTK puts Rally's drawn picture into the window with Cairo, since its other ways load OpenGL or Vulkan for that and take more memory. The environment
-variable @envvar{GSK_RENDERER}, set before the program starts, chooses another.
+variable @envvar{GSK_RENDERER}, set before the program starts, chooses another. Without it Rally also tells GTK not to load OpenGL at all.
 
 @subsection{The checks between Rally's own modules}
 

@@ -23,6 +23,7 @@
 (define-runtime-path atspi-check "atspi-check.py")
 (define-runtime-path atspi-text-check "atspi-text-check.py")
 (define-runtime-path atspi-controls-check "atspi-controls-check.py")
+(define-runtime-path rally-main "../../rally/main.rkt")
 (define-runtime-path fake-portal "fake-settings-portal.py")
 (define-runtime-path drag-peer "drag-peer.rkt")
 (define (system-look-now) (native-system-look gtk-backend))
@@ -52,9 +53,32 @@
 ;; GTK records the files its dialogs choose: keep them out of the user's own list, and start from none
 (define data-home (make-temporary-directory))
 (putenv "XDG_DATA_HOME" (path->string data-home))
+;; A program of its own that opens a window with these variables set: whether it loaded an OpenGL driver, and what the variables are then.
+(define (window-with . given)
+  (define env (environment-variables-copy (current-environment-variables)))
+  (for ([name '("GSK_RENDERER" "GDK_DEBUG" "GDK_DISABLE")])
+    (define v (assoc name given))
+    (environment-variables-set! env (string->bytes/utf-8 name) (and v (string->bytes/utf-8 (cdr v)))))
+  (define out (open-output-string))
+  (parameterize ([current-environment-variables env] [current-output-port out])
+    (system* (find-exe) "-l" "racket/base" "-l" "racket/file" "-e"
+             (format "~s" `(let ([from (lambda (name) (dynamic-require (string->path ,(path->string rally-main)) name))])
+                             ((from 'open-window) ((from 'text) "Hello") #:width 200 #:height 100)
+                             ((from 'call-after) 500
+                              (lambda ()
+                                (write (cons (regexp-match? #rx"libEGL_|libGLX_|libgallium" (file->string "/proc/self/maps"))
+                                             (map getenv '("GSK_RENDERER" "GDK_DEBUG" "GDK_DISABLE"))))
+                                (flush-output) (exit 0)))
+                             ((from 'wait-for-windows))))))
+  (read (open-input-string (get-output-string out))))
+
 (cond
   [(not (eq? ok? #t)) (missing! ok?)]
   [else
+   (test-case "GTK loads no OpenGL unless a person asks for it, and the programs this one starts are not told"
+     (check-equal? (window-with) '(#f "cairo" #f #f))
+     (check-equal? (cdr (window-with '("GSK_RENDERER" . "gl"))) '("gl" #f #f))
+     (check-equal? (cdr (window-with '("GDK_DEBUG" . "frames") '("GDK_DISABLE" . "vulkan"))) '("cairo" "frames" "vulkan")))
    (check-host-contract gtk-backend #:clipboard? #t #:maximizes? (not x11?))
    (when xdotool?
      (test-case "with no window open, an alert and a file dialog stand alone and answer (#75)"
