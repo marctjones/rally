@@ -13,7 +13,7 @@
 (provide
  (contract-out
   [write-program-notices! (-> path-string? path-string? void?)]
-  [write-library-notices! (->* ((or/c 'skia 'accesskit 'sandbox) path-string?) (#:target string? #:microsoft? boolean?) void?)]))
+  [write-library-notices! (->* ((or/c 'skia 'accesskit 'sandbox 'webpage) path-string?) (#:target string? #:microsoft? boolean?) void?)]))
 (module+ checks (provide linked-crates (struct-out dependency)))     ; rally-tests/rally-bundle-notices-test.rkt
 
 (define-runtime-path rally-folder "..")
@@ -37,7 +37,8 @@
 (define libraries
   (hasheq 'skia (library "rally-skia" "librally_skia" "skia" (lambda (name) (string-prefix? name "skia-")))   ; rust-skia's crates, and in them Skia itself with the C libraries it is built with
           'accesskit (library "rally-accesskit" "librally_accesskit" "accesskit" (lambda (name) (string-prefix? name "accesskit")))
-          'sandbox (library "rally-sandbox" "rally_sandbox" "rally" (lambda (_name) #f))))
+          'sandbox (library "rally-sandbox" "rally_sandbox" "rally" (lambda (_name) #f))
+          'webpage (library "rally-webpage" "rally_webpage" "rally" (lambda (name) (regexp-match? #rx"^(objc2.*|block2|dispatch2|dlopen2|webview2-com.*)$" name)))))
 
 (struct dependency (name version license authors folder))
 ;; The crates that go into the library for target: what runs, and not what builds.
@@ -79,7 +80,9 @@
   (define (in-it? file)
     (define name (path->string (file-name-from-path file)))
     (cond [(regexp-match? #rx"expat$" name) (regexp-match? #rx"windows" target)]
-          [(regexp-match? #rx"spider-symbol$" name) (regexp-match? #rx"apple" target)]
+          [(regexp-match? #rx"(spider-symbol|objc2)$" name) (regexp-match? #rx"apple" target)]
+          [(regexp-match? #rx"webview2" name) (regexp-match? #rx"windows" target)]     ; Microsoft's loader is linked in too, from its SDK
+          [(regexp-match? #rx"dlopen2$" name) (regexp-match? #rx"linux" target)]
           [else #t]))
   (define shared (filter in-it? (notice-files (build-path native-folder (library-folder l) "licenses"))))
   (keep! shared (library-shared l))
@@ -97,7 +100,10 @@
               (library-file l) (library-shared l))
       (for ([d (in-list crates)])
         (printf "~a ~a\n    ~a\n~a" (dependency-name d) (dependency-version d) (dependency-license d)
-                (if (null? (dependency-authors d)) "" (format "    ~a\n" (string-join (dependency-authors d) ", ")))))
+                (if (null? (dependency-authors d)) "" (format "    ~a\n" (string-join (dependency-authors d) ", "))))
+        ;; that licence asks to say where the source is
+        (when (regexp-match? #rx"MPL" (dependency-license d))
+          (printf "    Its source, unchanged: https://crates.io/crates/~a/~a\n" (dependency-name d) (dependency-version d))))
       (when (eq? which 'skia)
         (printf "What Skia is built with\n    ~a\n"
                 (string-join (for*/list ([f (in-list shared)] [name (in-value (cadr (regexp-match #rx"[.]([^.]+)$" (path->string f))))]
@@ -110,14 +116,14 @@
 
 ;; ---- a whole program --------------------------------------------------------------------------------------
 
-(define library-names '(("rally_skia" . skia) ("rally_accesskit" . accesskit) ("rally_sandbox" . sandbox) ("sqlite3-rally" . sqlite)))
+(define library-names '(("rally_skia" . skia) ("rally_accesskit" . accesskit) ("rally_sandbox" . sandbox) ("rally_webpage" . webpage) ("sqlite3-rally" . sqlite)))
 ;; -> which of Rally's libraries the file is, by its name, with the number of its set, or #f without one; or #f
-;; The sandbox is a program, which a package brings under a library's name and cargo builds under a program's
+;; The sandbox and the web page are programs, which a package brings under a library's name and cargo builds under a program's
 (define (named-library file)
-  (define m (regexp-match #rx"^(?:lib)?(rally_skia|rally_accesskit|rally_sandbox|sqlite3-rally)(?:-([0-9]+))?([.](?:so|dylib|dll|exe))?$"
+  (define m (regexp-match #rx"^(?:lib)?(rally_skia|rally_accesskit|rally_sandbox|rally_webpage|sqlite3-rally)(?:-([0-9]+))?([.](?:so|dylib|dll|exe))?$"
                           (path->string (file-name-from-path file))))
   (define which (and m (cdr (assoc (cadr m) library-names))))
-  (and which (or (eq? which 'sandbox) (not (member (cadddr m) '(#f ".exe"))))
+  (and which (or (memq which '(sandbox webpage)) (not (member (cadddr m) '(#f ".exe"))))
        (cons which (caddr m))))
 ;; A copy of a package's library under a name without the number is that package's
 (define (native-library file)
@@ -185,5 +191,6 @@
                                 [(skia) "the library that draws, and what is linked into it"]
                                 [(accesskit) "the library for screen readers, and what is linked into it"]
                                 [(sandbox) "the program that holds a worker in a sandbox, and what is linked into it"]
+                                [(webpage) "the program that shows a web page, and what is linked into it"]
                                 [else "SQLite, which searches"])))))
    (build-path folder "README.txt")))

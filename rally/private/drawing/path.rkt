@@ -7,7 +7,9 @@
 ;;       (line x y)                     a straight line to here
 ;;       (curve x1 y1 x2 y2 x y)        a cubic curve to x, y, drawn towards the two points before it
 ;;       (close)                        a line back to where the part started
-;;   (path-steps p)                     the steps it was made of
+;;       #:rule 'evenodd                what is inside: with 'nonzero what the outline goes round, a hole being a part that goes the other
+;;                                      way; with 'evenodd what a line from outside crosses the outline an odd number of times to reach
+;;   (path-steps p)  (path-rule p)      the steps it was made of, and its rule
 ;;   (path-scale p sx sy)               p, each x and y so many times as large
 ;;
 ;; Its predicate is drawing-path?, for racket/base's path? is a file's.
@@ -25,15 +27,21 @@
 (define steps/c
   (flat-named-contract '(listof (or/c (move x y) (line x y) (curve x1 y1 x2 y2 x y) (close)))
                        (lambda (v) (and (list? v) (andmap step? v) (starts-with-moves? v)))))
+(define rule/c (or/c 'nonzero 'evenodd))
 (provide
  (contract-out
-  [path (-> steps/c drawing-path?)]
+  [path (->* (steps/c) (#:rule rule/c) drawing-path?)]
   [drawing-path? (-> any/c boolean?)]
   [path-steps (-> drawing-path? steps/c)]
+  [path-rule (-> drawing-path? rule/c)]
   [path-scale (-> drawing-path? rational? rational? drawing-path?)]))
 
-(struct drawing-path (steps) #:transparent #:constructor-name path #:omit-define-syntaxes #:reflection-name 'path)
+(struct drawing-path (steps rule) #:transparent #:constructor-name make-path #:omit-define-syntaxes #:reflection-name 'path)
+(define (path steps #:rule [rule 'nonzero]) (make-path steps rule))
 (define path-steps drawing-path-steps)
+(define path-rule drawing-path-rule)
 (define (path-scale p sx sy)
-  (path (for/list ([s (in-list (path-steps p))])
-          (cons (car s) (let loop ([ns (cdr s)]) (if (null? ns) '() (list* (* sx (car ns)) (* sy (cadr ns)) (loop (cddr ns)))))))))
+  (make-path
+        (for/list ([s (in-list (path-steps p))])
+          (cons (car s) (let loop ([ns (cdr s)]) (if (null? ns) '() (list* (* sx (car ns)) (* sy (cadr ns)) (loop (cddr ns)))))))
+        (path-rule p)))

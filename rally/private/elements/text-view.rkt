@@ -16,6 +16,7 @@
 ;;       #:pages         a page-setup (mechanisms/page-layout.rkt), and the text is on sheets of that paper, one below another (rally #436), as wide as
 ;;                       the paper is between its margins: #:wrap?, #:measure and #:gutter have no say then. A point of the paper is one
 ;;                       pixel. #f, the default: one column as wide as the view
+;;       #:pages-across  how many of the sheets are side by side, in rows from the first on, or 'fit: as many as the view has room for (rally #521). 1 is the default
 ;;       #:on-pages      (lambda (count) ...) once it is known how many pages there are, and when that changes
 ;;       #:on-margin     (lambda (view) ...) when a text in a margin or at a page's foot is opened, with the text view that edits it, and with #f when that is closed (rally #622)
 ;;       #:floating      a name -> a floating (tree/floating.rkt), or #f: a picture or an element that stands beside, over or under the text for a character with the property 'floating, a name
@@ -207,6 +208,7 @@
                             [scroll-marks '() paint #:contract (listof exact-nonnegative-integer?)]
                             [wrap? #t arrange paint #:contract boolean?] [lines #f measure #:contract (or/c #f 'all exact-positive-integer?)] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
                             [pages #f #:undescribed arrange paint accessibility #:contract (or/c #f page-setup?)]
+                            [pages-across 1 #:undescribed arrange paint accessibility #:contract (or/c exact-positive-integer? 'fit)]
                             [floating #f #:undescribed arrange paint accessibility #:contract (or/c #f (takes/c (-> any/c (or/c #f floating?))))]
                             [zoom 1 #:undescribed arrange paint accessibility #:contract (and/c rational? (>/c 0))]
                             [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [paragraph-space 'both #:undescribed arrange paint accessibility #:contract (or/c 'both 'larger)]

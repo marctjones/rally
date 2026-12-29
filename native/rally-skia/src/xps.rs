@@ -3,16 +3,13 @@
 //!
 //! A page's unit is a point, as a PDF's is, and XPS counts in 96ths of an inch, so a page is one canvas that is scaled. Each group of the
 //! list is a Canvas; a line is the outline that it fills, since a pen says more than a Path's Stroke* can; glyphs are Glyphs, with the text
-//! they stand for. What XPS has no words for (a blur, a filter, letters in colours) is drawn as a picture, at DOTS.
+//! they stand for. What XPS has no words for (a blur, a filter, letters in colours) is drawn as a picture, at 300 dots to the inch, and so is a mask.
 //!
 //! A document is a ZIP file, whose parts are stored as they are: it is read once, by the print spooler.
-use crate::{frame::{self, color, point, read_path, rect, dashed, On, Reader}, text::{Glyphs, Mark, Piece}, State};
+use crate::{frame::{self, color, dots, point, read_path, rect, dashed, size_of, On, Reader}, text::{Glyphs, Mark, Piece}, State};
 use skia_safe::{path_utils, surfaces, Color, EncodedImageFormat, Image, Matrix, Paint, PaintCap, PaintStyle, Path, PathBuilder, PathFillType, PathVerb, Point, RRect, Rect, TextBlobBuilder, Typeface};
 use std::{collections::{BTreeSet, HashMap}, fmt::Write};
 
-/// Dots to the inch of what is drawn as a picture, and the most a side of one has.
-const DOTS: f32 = 300.0;
-const MOST: f32 = 6000.0;
 /// A line of no width is as thin as a printer shows well.
 const THINNEST: f32 = 0.25;
 
@@ -32,7 +29,7 @@ pub struct Document { zip: Zip, fonts: HashMap<u32, Option<(String, bool)>>, ima
 pub fn page(s: &mut State, d: &mut Document, width: f64, height: f64, ops: &[f64]) -> Result<Vec<u8>, String> {
     d.pages += 1;
     let n = d.pages;
-    let mut w = Writer { d, out: String::new(), used: BTreeSet::new(), shapes: 0, words: 0 };
+    let mut w = Writer { d, out: String::new(), used: BTreeSet::new(), shapes: 0, words: 0, page: Rect::from_wh(width as f32, height as f32) };
     let mut start = 0;
     w.list(s, &mut Reader { ops, at: 0 }, &Matrix::new_identity(), &mut start)?.ok_or_else(|| format!("page {n}'s list could not be read at word {start}"))?;
     let k = 96.0 / 72.0;
@@ -95,8 +92,8 @@ impl Document {
 
 // ---- a page --------------------------------------------------------------------------------------------------
 
-/// used: the parts the page shows, and whether each is a font for printing and reading alone. shapes, words: how many of each are told so far
-struct Writer<'a> { d: &'a mut Document, out: String, used: BTreeSet<(String, bool)>, shapes: usize, words: usize }
+/// used: the parts the page shows, and whether each is a font for printing and reading alone. shapes, words: how many of each are told so far. page: all of it
+struct Writer<'a> { d: &'a mut Document, out: String, used: BTreeSet<(String, bool)>, shapes: usize, words: usize, page: Rect }
 /// A group that is see-through as a whole: where it starts in the list and in what is told, its box, and the counts then
 #[derive(Clone, Copy)]
 struct Faint { ops: usize, out: usize, b: Rect, shapes: usize, words: usize }
@@ -118,16 +115,21 @@ impl Writer<'_> {
         let mut b = PathBuilder::new();
         if path_utils::fill_path_with_paint(path, &p, &mut b, None, Matrix::scale((4.0 * size_of(at), 4.0 * size_of(at)))) { self.path(&b.detach(), fill) }
     }
+    fn image_brush(&mut self, part: String, from: Rect, to: Rect) -> String {
+        let four = |r: Rect| format!("{},{},{},{}", num(r.left), num(r.top), num(r.width()), num(r.height()));
+        let told = format!("<ImageBrush ImageSource=\"{part}\" Viewbox=\"{}\" ViewboxUnits=\"Absolute\" Viewport=\"{}\" ViewportUnits=\"Absolute\" TileMode=\"None\"/>", four(from), four(to));
+        self.used.insert((part, false));
+        told
+    }
     /// A picture's part of `from`, in its own pixels, over `to`
     fn image(&mut self, part: String, from: Rect, to: Rect) {
-        let four = |r: Rect| format!("{},{},{},{}", num(r.left), num(r.top), num(r.width()), num(r.height()));
-        self.path(&Path::rect(to, None), &Fill::Brush(format!("<ImageBrush ImageSource=\"{part}\" Viewbox=\"{}\" ViewboxUnits=\"Absolute\" Viewport=\"{}\" ViewportUnits=\"Absolute\" TileMode=\"None\"/>", four(from), four(to))));
-        self.used.insert((part, false));
+        let brush = self.image_brush(part, from, to);
+        self.path(&Path::rect(to, None), &Fill::Brush(brush));
     }
     /// What `draw` draws in a box, as a picture
     fn drawn(&mut self, b: Rect, at: &Matrix, draw: impl FnOnce(&skia_safe::Canvas, f32) -> Result<(), String>) -> Result<(), String> {
         if b.is_empty() || !b.is_finite() { return Ok(()) }
-        let k = (DOTS / 72.0 * size_of(at)).min(MOST / b.width().max(b.height()));
+        let k = dots(size_of(at), b);
         let (w, h) = (((b.width() * k).ceil() as i32).max(1), ((b.height() * k).ceil() as i32).max(1));
         let mut on = surfaces::raster_n32_premul((w, h)).ok_or("no memory for the picture")?;
         on.canvas().clear(Color::TRANSPARENT).translate((-b.left * k, -b.top * k));
@@ -155,10 +157,10 @@ impl Writer<'_> {
         while r.at < r.ops.len() {
             *start = r.at;
             match told!(r.n()) as i32 {
-                1 => { let (f, b) = (told!(fill(r)), rect(told!(r.take(4)))); self.path(&Path::rect(b, None), &f); }
-                2 => { let (f, b, q) = (told!(fill(r)), rect(told!(r.take(4))), told!(r.f())); self.path(&rounded(b, q), &f); }
+                1 => { let (f, b) = (told!(fill(r, self.page, &at)), rect(told!(r.take(4)))); self.path(&Path::rect(b, None), &f); }
+                2 => { let (f, b, q) = (told!(fill(r, self.page, &at)), rect(told!(r.take(4))), told!(r.f())); self.path(&rounded(b, q), &f); }
                 op @ (3 | 21) => {
-                    let (f, mut p) = (told!(fill(r)), Paint::default());
+                    let (f, mut p) = (told!(fill(r, self.page, &at)), Paint::default());
                     p.set_style(PaintStyle::Stroke).set_stroke_width(told!(r.f()));
                     let o = told!(r.take(4));
                     let dashes = if op == 21 { told!(r.pen(&mut p)) } else { None };
@@ -168,15 +170,15 @@ impl Writer<'_> {
                     self.stroke(&line, &p, &f, &at);
                 }
                 op @ (4 | 5) => {
-                    let (f, mut p) = (told!(fill(r)), Paint::default());
+                    let (f, mut p) = (told!(fill(r, self.page, &at)), Paint::default());
                     p.set_stroke_width(told!(r.f()));
                     let b = rect(told!(r.take(4)));
                     let q = if op == 5 { told!(r.f()) } else { 0.0 };
                     self.stroke(&rounded(b, q), &p, &f, &at);
                 }
-                6 => { let f = told!(fill(r)); let path = told!(read_path(r)); self.path(&path, &f); }
+                6 => { let f = told!(fill(r, self.page, &at)); let path = told!(read_path(r)); self.path(&path, &f); }
                 op @ (18 | 22) => {
-                    let (f, mut p) = (told!(fill(r)), Paint::default());
+                    let (f, mut p) = (told!(fill(r, self.page, &at)), Paint::default());
                     p.set_style(PaintStyle::Stroke).set_stroke_width(told!(r.f()));
                     let dashes = if op == 22 { told!(r.pen(&mut p)) } else { None };
                     let (path, p) = dashed(told!(read_path(r)), &p, dashes);
@@ -197,6 +199,18 @@ impl Writer<'_> {
                     let b = rect(told!(r.take(4)));
                     open.push((at, (a < 1.0).then(|| self.faint(*start, b))));
                     self.open(format_args!("Opacity=\"{}\" Clip=\"{}\"", num(a.clamp(0.0, 1.0)), data(&Path::rect(b, None))));
+                }
+                23 => {
+                    let m = told!(frame::Mask::read(r));
+                    open.push((at, Some(self.faint(*start, m.b))));
+                    self.open(format_args!("Clip=\"{}\"", data(&Path::rect(m.b, None))));
+                    if !m.b.is_empty() {
+                        let k = dots(size_of(&at), m.b);
+                        let im = m.picture(s, k).ok_or("a page's mask could not be drawn")?;
+                        let part = self.d.picture(&im).ok_or("Skia could not write the picture")?;
+                        let brush = self.image_brush(part, Rect::from_iwh(im.width(), im.height()), Rect::from_xywh(m.b.left, m.b.top, im.width() as f32 / k, im.height() as f32 / k));
+                        let _ = write!(self.out, "<Canvas.OpacityMask>{brush}</Canvas.OpacityMask>");
+                    }
                 }
                 12 => {
                     let (was, group) = told!(open.pop());
@@ -259,7 +273,7 @@ impl Writer<'_> {
         Ok(open.is_empty().then_some(()))
     }
     fn turned(&mut self, at: &mut Matrix, by: Matrix) {
-        self.open(format_args!("RenderTransform=\"{}\"", [by.scale_x(), by.skew_y(), by.skew_x(), by.scale_y(), by.translate_x(), by.translate_y()].map(num).join(",")));
+        self.open(format_args!("RenderTransform=\"{}\"", six(&by)));
         at.pre_concat(&by);
     }
 
@@ -322,8 +336,6 @@ impl Writer<'_> {
         self.drawn(blob.bounds().with_offset(by), at, |canvas, k| { canvas.scale((k, k)); canvas.draw_text_blob(&blob, by, &p); Ok(()) })
     }
 }
-/// How much larger the page shows what lies there.
-fn size_of(m: &Matrix) -> f32 { m.scale_x().hypot(m.skew_y()).max(m.skew_x().hypot(m.scale_y())).clamp(0.05, 50.0) }
 
 // ---- text ------------------------------------------------------------------------------------------------------
 
@@ -407,20 +419,50 @@ fn one_of(all: &[u8], index: usize) -> Option<Vec<u8>> {
 // ---- how things are said ---------------------------------------------------------------------------------------
 
 enum Fill { Ink(Color), Brush(String) }
-fn fill(r: &mut Reader) -> Option<Fill> {
+/// page: all of it; at_page: how the page lies there
+fn fill(r: &mut Reader, page: Rect, at_page: &Matrix) -> Option<Fill> {
     let kind = r.n()? as i32;
-    let at = match kind { 0 => return Some(Fill::Ink(color(r.n()?))), 1 => r.take(4)?, 2 => r.take(3)?, _ => return None };
+    let at = match kind { 0 => return Some(Fill::Ink(color(r.n()?))), 1 => r.take(4)?, 2 => r.take(3)?, 3 => r.take(5)?, 4 => r.take(8)?, _ => return None };
     let n = r.n()? as usize;
-    let stops: Vec<(f32, Color)> = r.take(n.checked_mul(2)?)?.chunks_exact(2).map(|s| (s[0] as f32, color(s[1]))).collect();
+    let mut stops: Vec<(f32, Color)> = r.take(n.checked_mul(2)?)?.chunks_exact(2).map(|s| (s[0] as f32, color(s[1]))).collect();
     let last = stops.last()?.1;
-    let at: Vec<f32> = at.iter().map(|v| *v as f32).collect();
-    let nowhere = if kind == 1 { (at[0], at[1]) == (at[2], at[3]) } else { at[2] <= 0.0 };
+    let nowhere = match kind { 1 | 3 => at[..2] == at[2..4], 2 => at[2] <= 0.0, _ => at[2] <= 0.0 || at[3] <= 0.0 };
     if stops.len() < 2 || nowhere { return Some(Fill::Ink(last)) }
+    // Readers of XPS do not agree on rings whose focus is not their middle, so these are told one by one, as in a PDF
+    let (mut at, mut spread) = (at.to_vec(), at.last().filter(|_| kind > 2).map_or(0, |v| *v as i32));
+    if kind == 4 && spread > 0 {
+        let mut m = *at_page;
+        m.pre_translate(point(at[0], at[1])).pre_rotate(at[4] as f32, None).pre_scale((at[2] as f32, at[3] as f32), None);
+        if let Some(back) = m.invert() {
+            let focus = point(at[5], at[6]);
+            let rings = frame::rings_over(focus, page, &back);
+            let (ps, cs): (Vec<f32>, Vec<Color>) = stops.iter().copied().unzip();
+            let (ps, cs) = frame::ringed(&ps, &cs, rings as usize, spread == 2);
+            stops = ps.into_iter().zip(cs).collect();
+            // the last ring: its middle is (1 - k) times the focus, which is then at the same place in it as in the first
+            let k = rings as f64;
+            let middle = Matrix::rotate_deg(at[4] as f32).map_point(point(at[5] * (1.0 - k) * at[2], at[6] * (1.0 - k) * at[3]));
+            at = vec![at[0] + middle.x as f64, at[1] + middle.y as f64, at[2] * k, at[3] * k, at[4], at[5], at[6], 0.0];
+            spread = 0;
+        }
+    }
     let told: String = stops.iter().map(|(p, c)| format!("<GradientStop Color=\"{}\" Offset=\"{}\"/>", ink(*c), num(*p))).collect();
-    let (name, place) = if kind == 1 { ("LinearGradientBrush", format!("StartPoint=\"{},{}\" EndPoint=\"{},{}\"", num(at[0]), num(at[1]), num(at[2]), num(at[3]))) }
-                        else { let c = format!("{},{}", num(at[0]), num(at[1])); ("RadialGradientBrush", format!("Center=\"{c}\" GradientOrigin=\"{c}\" RadiusX=\"{r}\" RadiusY=\"{r}\"", r = num(at[2]))) };
-    Some(Fill::Brush(format!("<{name} MappingMode=\"Absolute\" {place}><{name}.GradientStops>{told}</{name}.GradientStops></{name}>")))
+    let two = |x: f64, y: f64| format!("{},{}", num(x as f32), num(y as f32));
+    let spread = match spread { 0 => "", 1 => " SpreadMethod=\"Repeat\"", 2 => " SpreadMethod=\"Reflect\"", _ => return None };
+    let round = |rx: f64, ry: f64, from: String| format!("Center=\"{}\" GradientOrigin=\"{from}\" RadiusX=\"{}\" RadiusY=\"{}\"", two(at[0], at[1]), num(rx as f32), num(ry as f32));
+    let (name, place) = match kind {
+        1 | 3 => ("LinearGradientBrush", format!("StartPoint=\"{}\" EndPoint=\"{}\"", two(at[0], at[1]), two(at[2], at[3]))),
+        2 => ("RadialGradientBrush", round(at[2], at[2], two(at[0], at[1]))),
+        _ => {
+            let place = round(at[2], at[3], two(at[0] + at[5] * at[2], at[1] + at[6] * at[3]));
+            let turn = Matrix::rotate_deg_pivot(at[4] as f32, point(at[0], at[1]));
+            ("RadialGradientBrush", if at[4] == 0.0 { place } else { format!("{place} Transform=\"{}\"", six(&turn)) })
+        }
+    };
+    Some(Fill::Brush(format!("<{name} MappingMode=\"Absolute\"{spread} {place}><{name}.GradientStops>{told}</{name}.GradientStops></{name}>")))
 }
+/// A matrix, as XPS has one
+fn six(m: &Matrix) -> String { [m.scale_x(), m.skew_y(), m.skew_x(), m.scale_y(), m.translate_x(), m.translate_y()].map(num).join(",") }
 fn rounded(b: Rect, q: f32) -> Path { if q > 0.0 { Path::rrect(RRect::new_rect_xy(b, q, q), None) } else { Path::rect(b, None) } }
 fn ink(c: Color) -> String { format!("#{:02X}{:02X}{:02X}{:02X}", c.a(), c.r(), c.g(), c.b()) }
 /// A number with no more figures than it needs, and never an exponent.

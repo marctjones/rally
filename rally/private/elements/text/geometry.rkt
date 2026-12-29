@@ -3,8 +3,11 @@
 ;; paper in view (sheets.rkt). Whatever is asked of a place, by the pointer, the painter, a program or assistive technology, is asked of that placement.
 (require racket/math "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
          "../../base/geom.rkt" "../../runtime/element-services.rkt" "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-composition document->shown shown->document) "state.rkt" "document.rkt" "column.rkt" "sheets.rkt")
-(provide (all-from-out "column.rkt") column-left-at placed placed-between placed-in-sight placed-in-band band placed-near position-at range-bounds scrolled revealed max-scroll-x sideways?
+(provide (all-from-out "column.rkt") text-column column-left-at placed placed-between placed-in-sight placed-in-band band placed-near position-at range-bounds scrolled revealed max-scroll-x sideways?
          text-view-position-rect text-view-range-rects text-view-position-at)
+
+;; (values x width): where the text's column starts, and how wide it is. On paper, all that the columns of the sheets take together, where they are now
+(define (text-column el) (if (paper el) (sheets-column el) (text-room el)))
 
 ;; ---- the rows in view -------------------------------------------------------------------------------
 
@@ -51,12 +54,12 @@
   (define-values (tx _w) (text-column el))
   (scroll-placement f (text-view-state-top s) (exact-round (max 0 (text-view-state-offset s))) (- tx (text-view-state-scroll-x (or drawn s))) pad
                     from to))
-;; -> the rows to look for a point at y in, and the y to look at: beside or below what is on a page, the nearest place that is on it
-(define (placed-near el y) (if (paper el) (sheet-near el y) (values (placed el #:to y) y)))
-;; Where a position 0 across a row is, beside the point at y
-(define (column-left-at el y) (if (paper el) (let-values ([(x _w) (sheet-column el (sheet-setup-at el y))]) x) (text-left el)))
+;; -> the rows to look for a point in, and the y to look at: beside or below what is on a page, the nearest place that is on it
+(define (placed-near el x y) (if (paper el) (sheet-near el x y) (values (placed el #:to y) y)))
+;; Where a position 0 across a row is, beside a point
+(define (column-left-at el x y) (if (paper el) (let-values ([(left _w) (sheet-column el (sheet-beside el x y))]) left) (text-left el)))
 ;; -> the position nearest a point, and its affinity
-(define (position-at el x y) (let-values ([(p at) (placed-near el y)]) (placement-position-at p x at)))
+(define (position-at el x y) (let-values ([(p at) (placed-near el x y)]) (placement-position-at p x at)))
 ;; Where [from, to) of the text laid out is drawn, a rectangle for each piece of a row in view; for from = to, the caret's place.
 (define (range-bounds el from to) (placement-range-rects (placed el) from to))
 

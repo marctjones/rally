@@ -120,6 +120,17 @@
                   (format "~a: ~a on ~a" (car p) (car pair) (cadr pair))))
     (check-true (>= (contrast-ratio (theme-color t 'accent) (theme-color t 'surface)) 3) "the focus ring")))
 
+;; WCAG 1.4.11, as for an input's outline
+(test-case "contrast: the thumb of each scroll bar on what it is drawn on"
+  (define grounds   ; the strip of a grid's bar has the look of its headings
+    `((list-view surface) (popup-list surface) (diagram surface) (text-view surface window)
+      (grid-view control) (scroll-area window surface)))
+  (for* ([p (in-list (append schemes followed))] [one (in-list grounds)] [ground (in-list (cdr one))])
+    (define t (cdr p))
+    (define own (resolved t (car one) #f '() #f)) (define bar (resolved t (car one) 'scroll-bar '() #f))
+    (define thumb (ink t (or (hash-ref bar 'background #f) (hash-ref own 'border #f))))
+    (check-true (>= (contrast-ratio thumb (theme-color t ground)) 3) (format "~a ~a on ~a" (car p) (car one) ground))))
+
 ;; ---- effects ---------------------------------------------------------------------------------------------
 
 (test-case "effects: a theme's names for gradients and shadows, with its roles as colours"

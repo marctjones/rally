@@ -27,16 +27,16 @@
       (for/list ([sheet (in-list (sheets-in-view el))])
         (define-values (n y) (values (car sheet) (cdr sheet)))
         (define on (paged-page-setup p n))
-        (define-values (tx _w) (sheet-column el on))
-        (standing-on el on y (+ y (paged-top p n)) (paged-room p n) tx (placement f (filter (lambda (r) (not (repeated-row? r))) (rows-of-sheet el n y))))))]
+        (define-values (tx _w) (sheet-column el n))
+        (standing-on el n on y (+ y (paged-top p n)) (paged-room p n) tx (placement f (filter (lambda (r) (not (repeated-row? r))) (rows-of-sheet el n y))))))]
     [else
      (define-values (from to) (band el))
      ;; one is in view while the row that it goes by is not
      (define-values (up down) (floats-far f))
      (for*/list ([s (in-list (floats-standing (placed-between el (- from down) (+ to up)) (text-left el)))] [b (in-value (standing-bounds s))] #:when (and (< (rect-y b) to) (> (rect-bottom b) from)))
        (shown-float (standing-float s) b #f))]))
-(define (standing-on el on y text-y text-high left p)
-  (define paper (rect (sheet-left el on) y (sheet-width on) (sheet-height on)))
+(define (standing-on el n on y text-y text-high left p)
+  (define paper (rect (sheet-left el n) y (sheet-width on) (sheet-height on)))
   (for/list ([s (in-list (floats-standing p left (sheet-place y (sheet-height on) text-y text-high)))]) (shown-float (standing-float s) (standing-bounds s) paper)))
 
 (define (edge-floats-shown el)
@@ -48,8 +48,8 @@
       (for*/list ([sheet (in-list (sheets-in-view el))] [e (in-list (edges-of-sheet el (car sheet) (cdr sheet)))] #:when (text-flow-floats (placement-flow (edge-placement e))))
         (define-values (n y) (values (car sheet) (cdr sheet)))
         (define on (paged-page-setup p n))
-        (define-values (tx _w) (sheet-column el on))
-        (filter (lambda (s) (inline-image? (float-content s))) (standing-on el on y (+ y (paged-top p n)) (paged-room p n) tx (edge-placement e)))))]))
+        (define-values (tx _w) (sheet-column el n))
+        (filter (lambda (s) (inline-image? (float-content s))) (standing-on el n on y (+ y (paged-top p n)) (paged-room p n) tx (edge-placement e)))))]))
 
 (define (picture-at el x y)
   (for/last ([s (in-list (floats-shown el))]

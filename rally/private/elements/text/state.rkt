@@ -22,7 +22,7 @@
    sections      ; #(text properties setup sections), where the sections start (column.rkt)
    plan          ; what the pages go by, and what that was made of (sheets.rkt)
    pages         ; where each page starts, of the heights' flow
-   desk          ; #(pages top offset Y), where the view was last scrolled to
+   desk          ; #(pages top offset part Y), where the view was last scrolled to
    counted       ; how many pages there are said to be: while they are being worked out, what it was
    told-pages    ; the number that on-pages was last told
    edges         ; the headers and footers laid out, by what they say

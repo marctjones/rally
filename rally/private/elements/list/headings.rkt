@@ -1,13 +1,9 @@
 #lang racket/base
 ;; A list with columns: sorting by a heading (rally #219), by the pointer and by the keyboard (rally #292).
 (require racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" (only-in "../../mechanisms/accessibility.rkt" vnode)
-         "state.rkt" "kind.rkt" "scroll.rkt" "selection.rkt")
+         "../sorting.rkt" "state.rkt" "kind.rkt" "scroll.rkt" "selection.rkt")
 (provide (struct-out heading-key) heading-at sort-by! heading-nodes heading-on titled-columns set-heading! heading-key!)
 
-;; The application sorts (items-sort under the source); the list tells a click on a heading and shows a mark.
-;;   #:sorted  #f or (cons column direction): what the rows are sorted by now, 'ascending or 'descending
-;;   #:on-sort (column direction -> any): a click on a heading. The sorted column's asks for the other
-;;       direction, another's for 'ascending.
 (struct heading-key (column) #:transparent)     ; a heading's node key: no row of an application's has it
 (define (heading-at el x y)
   (and (property el 'on-sort) (< -1 y (header-h el))
@@ -15,22 +11,16 @@
          (for/first ([span (in-list (column-spans el w))] [c (in-list (columns el))] [i (in-naturals)]
                      #:when (and (<= (car span) sx) (< sx (+ (car span) (cdr span))) (positive? (string-length (car c)))))
            i))))
-(define (sort-by! el column)
-  (define now (property el 'sorted))
-  (run-callback! el 'on-sort column (if (and now (eqv? (car now) column) (eq? (cdr now) 'ascending)) 'descending 'ascending)))
 (define (heading-nodes el)
   (cond
     [(positive? (header-h el))
      (define w (rect-w (element-bounds el)))
-     (define now (property el 'sorted))
      (define rtl? (eq? (property el 'direction) 'rtl))
      (for/list ([span (in-list (column-spans el w))] [c (in-list (columns el))] [i (in-naturals)]
                 #:when (positive? (string-length (car c))))
        (vnode (heading-key i) 'column-header (car c)
               #:bounds (rect (if rtl? (- w (car span) (cdr span)) (car span)) 0 (cdr span) (header-h el))
-              #:states (cond [(not (and now (eqv? (car now) i))) '()]
-                             [(eq? (cdr now) 'ascending) '(sorted-ascending)]
-                             [else '(sorted-descending)])
+              #:states (sorted-states el i)
               #:actions (if (property el 'on-sort) (hasheq 'press (lambda (arg) (sort-by! el i))) (hasheq))))]
     [else '()]))
 

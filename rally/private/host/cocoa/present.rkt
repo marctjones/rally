@@ -16,10 +16,11 @@
 ;;   (presented-argb p x y)        (list a r g b) at device pixel x, y of what the layer shows (tests)
 ;;   (presenter-path p)            'iosurface or 'cgimage
 ;;   (picture->ns-image picture)   a retained NSImage of it, at its scale
+;;   (rest-presenter! p)           nobody sees the view: keeps only the surface that its layer shows, for the moment in which it is seen again
 ;;   (release-presenter! p)        lets its surfaces go; what the layer shows stays with the layer
 ;;   (refresh-layer! p)            set the layer's contents again (AppKit's updateLayer)
 (require ffi/unsafe "ffi.rkt" "../../base/geom.rkt" "../../drawing/picture.rkt" (submod "../../drawing/picture.rkt" stored) "../../drawing/drawing-backend.rkt" "../../drawing/metal.rkt")
-(provide presentable-kinds make-presenter present-frame! presented-argb presenter-path refresh-layer! picture->ns-image release-presenter!)
+(provide presentable-kinds make-presenter present-frame! presented-argb presenter-path refresh-layer! picture->ns-image rest-presenter! release-presenter!)
 
 ;; ---- IOSurface ------------------------------------------------------------------------------------
 
@@ -159,7 +160,7 @@
 
 ;; ---- the presenter ----------------------------------------------------------------------------------
 
-;; bufs: #f or a vector of two buffers; front: the index on screen;
+;; bufs: #f or a vector of two buffers, of which the one that is not on screen may be #f until the next frame; front: the index on screen;
 ;; contents: what the layer shows (an IOSurface or a CGImage); image: a CGImage to release
 (struct presenter (view [bufs #:mutable] [pw #:mutable] [ph #:mutable] [front #:mutable]
                         [contents #:mutable] [image #:mutable] [scale #:mutable]))
@@ -197,6 +198,7 @@
        (set-presenter-bufs! p (vector (make-buffer pw ph) (make-buffer pw ph)))
        (set-presenter-pw! p pw) (set-presenter-ph! p ph))
      (define back-i (- 1 (presenter-front p)))
+     (unless (vector-ref (presenter-bufs p) back-i) (vector-set! (presenter-bufs p) back-i (make-buffer pw ph)))
      (define back (vector-ref (presenter-bufs p) back-i))
      (define front (vector-ref (presenter-bufs p) (presenter-front p)))
      ;; the back surface also lacks what went to the front one since it was last written
@@ -223,8 +225,14 @@
      (present-image!)
      #t]))
 (define (free-buffers! p)
-  (when (presenter-bufs p) (for ([b (in-vector (presenter-bufs p))]) (free-buffer! b)))
+  (when (presenter-bufs p) (for ([b (in-vector (presenter-bufs p))] #:when b) (free-buffer! b)))
   (set-presenter-bufs! p #f))
+(define (rest-presenter! p)
+  (define bufs (presenter-bufs p))
+  (define back-i (- 1 (presenter-front p)))
+  (when (and bufs (vector-ref bufs back-i))
+    (free-buffer! (vector-ref bufs back-i))
+    (vector-set! bufs back-i #f)))
 
 (define (release-presenter! p)
   (free-buffers! p)

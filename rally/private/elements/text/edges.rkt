@@ -30,7 +30,7 @@
   (define p (pages-of el (flow-of el)))
   (define info (paged-info p n))
   (define on (page-info-setup info))
-  (define-values (tx tw) (sheet-column el on))
+  (define-values (tx tw) (sheet-column el n))
   (define page (add1 n))
   (define (px distance) (and distance (* (page-setup-scale on) distance)))
   (define top (paged-top p n))

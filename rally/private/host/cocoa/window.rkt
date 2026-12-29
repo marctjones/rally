@@ -33,6 +33,14 @@
   ;; the person took hold of its frame: menus close, as AppKit's own do
   [-a _void (windowWillMove: [_id n]) (guarded (void) (dismiss-popups! self))]
   [-a _void (windowWillStartLiveResize: [_id n]) (guarded (void) (dismiss-popups! self))]
+  ;; minimized, covered by other windows, or in another space; or no longer so
+  [-a _void (windowDidChangeOcclusionState: [_id n])
+      (guarded (void)
+        (define w (owner-of self))
+        (when w
+          (define seen? (bitwise-bit-set? (tell #:type _NSUInteger self occlusionState) NSWindowOcclusionStateVisible-bit))
+          (unless seen? (rest-presenter! (window-presenter w)))
+          (queue-event! (host-seen w seen?))))]
   [-a _void (windowWillMiniaturize: [_id n]) (guarded (void) (dismiss-popups! self))]
   ;; its frame before a zoom or full screen, which AppKit does not tell: a program that keeps the window's place needs it
   [-a _BOOL (windowShouldZoom: [_id sender] toFrame: [_NSRect r])
@@ -51,6 +59,7 @@
   [-a _void (windowDidResignKey: [_id n]) (guarded (void) (let ([w (owner-of self)]) (when w (secure-input-key! secure w #f) (queue-event! (host-focus w #f)))))])
 
 (define (dismiss-popups! nswin) (let ([w (owner-of nswin)]) (when w (queue-event! (host-popups-dismissed w)))))
+(define NSWindowOcclusionStateVisible-bit 1)
 (define slowest-frame 100)   ; ms a live resize waits for the content to follow
 
 (define NSTitledWindowMask 1) (define NSClosableWindowMask 2) (define NSMiniaturizableWindowMask 4)

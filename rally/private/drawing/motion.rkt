@@ -137,10 +137,13 @@
 
 ;; Whether two gradients run alike, so that one can turn into the other colour by colour.
 (define (same-course? a b)
-  (cond [(and (linear-gradient? a) (linear-gradient? b))
-         (and (eq? (linear-gradient-from a) (linear-gradient-from b))
-              (eq? (not (linear-gradient-length a)) (not (linear-gradient-length b))))]
-        [else (and (radial-gradient? a) (radial-gradient? b))]))
+  (and (eq? (gradient-units a) (gradient-units b))
+       (eq? (gradient-spread a) (gradient-spread b))
+       (cond [(and (linear-gradient? a) (linear-gradient? b))
+              (or (and (linear-gradient-to a) (linear-gradient-to b) #t)
+                  (and (eq? (linear-gradient-from a) (linear-gradient-from b))
+                       (eq? (not (linear-gradient-length a)) (not (linear-gradient-length b)))))]
+             [else (and (radial-gradient? a) (radial-gradient? b))])))
 ;; At least one is a gradient. A colour, or none, beside it is that all along it.
 (define (mix-gradients a b t)
   (define ga (if (gradient? a) a b)) (define gb (if (gradient? b) b a))
@@ -157,11 +160,20 @@
   (cond
     [(linear-gradient? ga)
      (define n (linear-gradient-length ga))
-     (linear-gradient stops #:from (linear-gradient-from ga) #:length (and n (mix n (linear-gradient-length gb) t)))]
+     (define to (linear-gradient-to ga))
+     (linear-gradient stops #:from (if to (mix-pairs (linear-gradient-from ga) (linear-gradient-from gb) t) (linear-gradient-from ga))
+                      #:to (and to (mix-pairs to (linear-gradient-to gb) t))
+                      #:length (and n (mix n (linear-gradient-length gb) t)) #:units (gradient-units ga) #:spread (gradient-spread ga))]
     [else
-     (define c (radial-gradient-center ga)) (define d (radial-gradient-center gb))
-     (radial-gradient stops #:center (cons (mix (car c) (car d) t) (mix (cdr c) (cdr d) t))
-                      #:radius (mix (radial-gradient-radius ga) (radial-gradient-radius gb) t))]))
+     (define r (radial-gradient-radius ga)) (define s (radial-gradient-radius gb))
+     (define (focus g) (or (radial-gradient-focus g) (radial-gradient-center g)))
+     (radial-gradient stops #:center (mix-pairs (radial-gradient-center ga) (radial-gradient-center gb) t)
+                      ;; one radius is of the longer side, a pair of each, so the one cannot turn into the other: it is the second's at once
+                      #:radius (cond [(and (pair? r) (pair? s)) (mix-pairs r s t)] [(or (pair? r) (pair? s)) s] [else (mix r s t)])
+                      #:focus (and (or (radial-gradient-focus ga) (radial-gradient-focus gb)) (mix-pairs (focus ga) (focus gb) t))
+                      #:rotate (mix (radial-gradient-rotation ga) (radial-gradient-rotation gb) t)
+                      #:units (gradient-units ga) #:spread (gradient-spread ga))]))
+(define (mix-pairs p q t) (cons (mix (car p) (car q) t) (mix (cdr p) (cdr q) t)))
 (define (colour-at stops p)
   (define after (memf (lambda (s) (>= (car s) p)) stops))
   (define before (for/last ([s (in-list stops)] #:when (<= (car s) p)) s))

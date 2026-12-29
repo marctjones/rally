@@ -7,6 +7,69 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 Nothing yet.
 
+## 0.57, beta (29 December 2026)
+
+**A program made by `raco rally-bundle` starts sooner and takes less memory, and there is a table of records that people sort and edit.** Little can break; [docs/MIGRATION.md](docs/MIGRATION.md) has it.
+Please update: this version also closes a gap that earlier ones have, which the next paragraph describes.
+
+**A program could load a library from the folder it was started in. All versions before this one have the fault**, 0.1 to 0.56. Rally asks the system for libraries such as ICU, Enchant, libsecret and CUPS by name. Racket goes on, where the system has none of that name, to a file of that name in the
+current folder. So someone who could put a file into a folder, such as a shared or a downloaded one, could have their code run by whoever started a program made with Rally from there, in a terminal for example. On Linux this held from 0.6 on for ICU even where it is
+installed, as soon as a program wrote a number or a date, and for the check for a new release; for the others only where the system lacks them. On macOS, from reading the code and not from a trial, it held for ICU. On Windows we know of no such case, since the system's own folder comes
+first there. Rally now looks only where the system and Racket keep libraries, and a test holds that on all three systems. What to do: update Rally, and package programs you give to others again. `ffi-lib` is documented to do
+this, so a program that calls it itself with a bare name should check that too.
+
+- An application made by `raco rally-bundle` has its modules as compiled files in its folder, and no longer packed into its executable. On Linux a small one shows its first frame after about 0.55 s in place of 1.0, and takes 186 MB at rest in place of 248 (#652).
+  A module that is required late, by `lazy-require` or `define-runtime-module-path-index`, is read when it is needed.
+- What `(extensions #t)` adds to an application is about 55 MB on disk in place of 75, and 10 MB in a download in place of 25. An extension can now read the compiled modules of the packages that the application uses (#652).
+- macOS: a window that is minimized, covered or in another space keeps only the copy of what it shows that is on the screen, and is not painted until it can be seen (#430). On GitHub's Mac that gave back 2.4 MB for a window of 1500 x 900.
+- New in `rally/grid`: `record-table`, a table of records that a person sorts and edits. It takes a `define-record` declaration and a list of records, or a signal of one. A press on a heading sorts, a text that is no right value stays in its cell with what is
+  wrong, a choice is picked from a menu, and `#:on-change` is told the record before and after (#678).
+- `grid-view` and `data-grid` have `#:sorted` and `#:on-sort`, as `list-view` has them; `#:check-edit`, which says what is wrong with a typed text before it is an edit; and `#:choices`, for a cell that takes one of some texts. Without them nothing changes. `grid-view-commit!` now answers whether the edit is over (#678).
+- Corrected: a grid's scroll thumbs could hardly be seen in the new look. They have the contrast of the other controls now, in every theme.
+- The manual says that a program made with `raco exe` alone is for the computer it was made on, until `raco distribute` has put it in a folder with its libraries (#652).
+
+The native libraries are those of 0.56, set 20.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.57"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.57"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed. All of it passed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.56.
+- **Speed and memory** beside 0.56 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): nothing measurably slower, and 0.1 MB more at rest.
+
+Not tried: a packaged program on a person's own computer, on any system, and how much memory a hidden window gives back on a Mac that a person uses. Then all that 0.56, 0.55, 0.54, 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
+
+## 0.56, beta (29 December 2026)
+
+**A web page in a window of its own, pages side by side, and fills that only pictures had before.** Two releases of the plan that were ready together. Little can break.
+
+- `rally/web-page`, a new module, shows a web page in a window of its own with the system's web view (#673): `open-web-page` an address, and `open-web-text` a page that the program has, such as its help. The program names the sites that the window may
+  go to and hears of the others. The page has no way into the program, keeps nothing, and is held by the web view's sandbox; where a system can't show or hold it, the person's browser opens the address. A program that shows no page loads
+  nothing for it. The gallery's page "A web page" shows both. This needs the new native libraries, which now have a file for it on macOS too.
+- A `.deb` of a program that shows web pages asks for WebKitGTK, and brings the rule without which Ubuntu 24.04 and later let no page be held.
+- **Fills and masks** (#658). A `path` can be filled by the evenodd rule (`#:rule`). A `linear-gradient` goes between any two points (`#:from`, `#:to`), a `radial-gradient` can be
+  an oval, turned, with a focus (`#:radius`, `#:rotate`, `#:focus`), and both can repeat or go there and back past their ends (`#:spread`). `call-with-mask` lets a drawing show through another, by its alpha or its
+  lightness. PDFs and pages printed on Windows have the same. The gallery has a page, "Fills and masks".
+- **Pages side by side** (#521). A text view with `#:pages` takes `#:pages-across`: how many sheets stand in a row, or `'fit` for as many as there is room for.
+- Corrected: where a row of a table is higher than a page, an edit elsewhere could move the view by up to a page (#521).
+
+The native libraries are new, set 20, in the release `rally-native-0.56`. On Linux a program that shows web pages needs WebKitGTK, `libwebkit2gtk-4.1-0` on Ubuntu; no other program does. [docs/MIGRATION.md](docs/MIGRATION.md) has what a program may have to change.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.56"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.56"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed. macOS and Windows passed. On Linux two things failed that were faults of the tests and not of Rally,
+  and the Linux part passed when it ran again.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.55, with the new native libraries.
+- **A second reading for security** of the web page's window, with pages made to break out of it. What it found is corrected.
+- **Speed and memory** beside 0.55 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): nothing measurably slower, and 0.1 MB more at rest.
+
+Not tried: a web page's window on a person's own screen, with a screen reader or in a Flatpak, and masks on a real printer on Windows. Then all that 0.55, 0.54, 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
+
 ## 0.55, beta (29 December 2026)
 
 **Rally has a look of its own, and six more themes to choose from** (#684). Every program looks different with it. Marc Jones chose the look from pictures of three. If you give packaged programs to others, read the next paragraph too.

@@ -3,7 +3,7 @@
 ;; roaming profile) and LocalAppData (cache and logs, which stay on the machine). The environment
 ;; variables APPDATA and LOCALAPPDATA are not read: a process can be started without them, and
 ;; the known-folder API answers for a redirected profile too.
-(require (rename-in racket/contract/base [-> c->]) ffi/unsafe "../paths.rkt" "utf16.rkt")
+(require "system-library.rkt" (rename-in racket/contract/base [-> c->]) ffi/unsafe "../paths.rkt" "utf16.rkt")
 (provide windows-paths-backend
          (contract-out [guid->bytes (c-> string? bytes?)]))
 
@@ -29,8 +29,8 @@
 (define FOLDERID_LocalAppData (guid->bytes "{F1B32785-6FBA-4FCF-9D55-7B8E7F157091}"))
 
 (define windows? (eq? (system-type) 'windows))
-(define shell32 (and windows? (ffi-lib "shell32.dll")))
-(define ole32 (and windows? (ffi-lib "ole32.dll")))
+(define shell32 (and windows? (system-library "shell32.dll")))
+(define ole32 (and windows? (system-library "ole32.dll")))
 (define SHGetKnownFolderPath
   (and shell32 (get-ffi-obj "SHGetKnownFolderPath" shell32
                             (_fun _bytes _uint32 _pointer (out : (_ptr o _pointer))

@@ -1,7 +1,7 @@
 #lang racket/base
-;; What the three systems' builders share: a program made as raco exe makes one, put in a folder together with all it needs
-;; (the steps of raco distribute), and running the system's own tools.
-(require compiler/distribute compiler/embed racket/contract/base racket/file racket/list racket/match racket/path racket/runtime-path racket/system syntax/modcode syntax/modresolve "description.rkt" "extension-modules.rkt")
+;; What the three systems' builders share: an executable made as raco exe makes one, but with the program's modules as files beside it (#652), put in a
+;; folder together with all it needs (the steps of raco distribute), and running the system's own tools.
+(require compiler/distribute compiler/embed racket/contract/base racket/file racket/list racket/match racket/path racket/runtime-path racket/system syntax/modcode syntax/modresolve "description.rkt" "module-files.rkt" (only-in "../rally/private/base/own-program.rkt" extension-racket extension-racket-folder))
 (provide
  (contract-out
   [assemble-program! (->* (app? string? path-string? path-string?) (#:gui? boolean? #:icon-flag (or/c #f string?) #:icon (or/c #f path?)) void?)]
@@ -11,15 +11,10 @@
 
 ;; The program as `file-name`, made in the folder `work` and put into `folder`. icon-flag: raco exe's, for the icon's kind
 (define (assemble-program! a file-name work folder #:gui? [gui? #t] #:icon-flag [icon-flag #f] #:icon [icon #f])
-  (define built (build-path work file-name))
-  (make-executable! a built gui? (if icon (list (cons (string->symbol (substring icon-flag 2)) icon)) '()))
-  (assemble-distribution folder (list built))
-  ;; where own-program will look: inside a bundle for macOS, and in the folder itself elsewhere
-  (when (app-extensions? a) (write-extension-racket! (if (path-has-extension? file-name #".app") (build-path folder file-name "Contents") (path->complete-path folder)))))
-
+  (assemble-from-files! a (build-path work file-name) folder gui? (if icon (list (cons (string->symbol (substring icon-flag 2)) icon)) '())))
 
 ;; Whether the program names Rally by its collection, as (require rally) does, or by a path, as one does that has Rally in a folder of its own.
-;; raco exe's way of packing refuses a module that is named in both ways, and start.rkt shares some with the program. So it is named as they are.
+;; A module that is named in both ways would be two modules, and start.rkt shares some with the program. So it is named as they are.
 (define-runtime-path rally "../rally")
 (define (rally-by-collection? program)
   (define inside-rally? (let ([root (explode-path (simplify-path (path->complete-path rally)))]) (lambda (file) (list-prefix? root (explode-path file)))))
@@ -52,37 +47,9 @@
 (define racket-collections (explode-path (simplify-path (path-only (collection-path "racket")))))
 (define (in-racket? file) (list-prefix? racket-collections (explode-path file)))
 
-;; What raco exe does, but that start.rkt goes along and starts the program, to tell the person what fails.
-(define-runtime-path start "start.rkt")
-(define (make-executable! a built gui? icons)
-  (define (embedded prefix file [submodule ""])
-    (string->symbol (format "~a~a~a" prefix (path-replace-extension (file-name-from-path file) #"") submodule)))
-  (define program (app-program a))
-  (define-values (main main-submodule configure) (apply values (for/list ([s '("" "(main)" "(configure-runtime)")]) (embedded '#%mzc: program s))))
-  (define prompts (make-hash))      ; the modules with a prompt that go in, by what they are
-  (define (note-prompt! file)
-    (define kind (prompt-of file))
-    (when kind (hash-set! prompts kind file))
-    #f)                             ; what it is asked for: whether to pack the module's source, which is never so
-  (define (code expression) (parameterize ([current-namespace (make-base-namespace)]) (compile expression)))
-  (create-embedding-executable
-   built
-   #:mred? gui?
-   #:expand-namespace (make-base-namespace)
-   #:modules `((#%mzc: (file ,(path->string program)) (main configure-runtime))
-               (#%rally-bundle: ,(if (rally-by-collection? program) '(lib "rally-bundle/start.rkt") `(file ,(path->string start)))))
-   #:configure-via-first-module? #t
-   #:early-literal-expressions
-   (list (code `(when (module-declared? '',configure) (dynamic-require '',configure #f))))
-   #:literal-expression
-   (code `((dynamic-require '',(embedded '#%rally-bundle: start) 'start-program)
-           ,(app-name a)
-           (lambda ()
-             (namespace-require '',main)
-             (when (module-declared? '',main-submodule) (dynamic-require '',main-submodule #f)))))
-   #:cmdline '("-U" "--")
-   #:src-filter note-prompt!
-   #:aux (append icons '((config-dir . "etc"))))
+(define-runtime-path start-files "start-files.rkt")
+;; prompts: hash of what prompt-of says to the module that it said it of
+(define (check-prompts! a prompts)
   (define for-development (hash-ref prompts 'development #f))
   (when for-development
     (raise-user-error 'rally-bundle
@@ -107,6 +74,57 @@
         [(regexp-match? #rx"/rally/private/windows/door[.]rkt$" path) 'door]
         [(regexp-match? #rx"/rally/private/windows/extension[.]rkt$" path) 'extensions]
         [else #f]))
+
+;; What an extension may require by name (rally #503). The manual lists these (rally/scribblings/extensions.scrbl)
+(define racket-for-extensions '(racket/base racket/list racket/string racket/math racket/match racket/format racket/set racket/date json))
+(define rally-for-extensions '("rally/extension-program.rkt" "rally/describe.rkt"))
+
+;; An executable with no module in it, and the program's modules as files beside it. Racket has the main collections' folder from the executable,
+;; which assemble-distribution writes there, and all else is beside that one.
+(define (assemble-from-files! a built folder gui? icons)
+  (define (code expression) (parameterize ([current-namespace (make-base-namespace)]) (compile expression)))
+  (define program (simplify-path (path->complete-path (app-program a))))
+  (define by-collection? (rally-by-collection? program))
+  (define (of-rally name) (if by-collection? `(lib ,name) (simplify-path (build-path rally 'up name))))
+  (define starts
+    (list* program (of-rally "rally-bundle/start.rkt")
+           (if (app-extensions? a) (cons (of-rally "rally/private/description/extension-start.rkt") (append (map of-rally rally-for-extensions) racket-for-extensions)) '())))
+  (define here (relative-home built))
+  (define home (apply build-path folder (if (path-has-extension? built #".app") (list* (file-name-from-path built) "Contents" here) here)))
+  (make-directory* folder)
+  ;; beside the application until that is there: assemble-distribution replaces a whole bundle of macOS
+  (define modules (make-temporary-directory "modules~a" #:base-dir (path->complete-path folder)))
+  (define prompts (make-hash))
+  (define-values (files named complete) (copy-module-files! modules starts))
+  (for ([file (in-list files)])
+    (define kind (prompt-of file))
+    (when kind (hash-set! prompts kind file)))
+  (with-handlers ([exn:fail:user? (lambda (e) (delete-directory/files modules) (raise e))]) (check-prompts! a prompts))
+  (create-embedding-executable
+   built
+   #:mred? gui?
+   #:modules `((#%rally-bundle: (file ,(path->string (path->complete-path start-files)))))
+   #:literal-expression
+   (code `((dynamic-require ''#%rally-bundle:start-files 'start-from-files) ,(app-name a) ',(first named) ',(second named) ',complete))
+   #:cmdline '("-U" "--")
+   #:aux (append icons `((config-dir . ,(path->string (apply build-path (if (path-has-extension? built #".app") 'up 'up) (append here '("etc"))))))))
+  (assemble-distribution folder (list built))
+  (make-directory* home)
+  (for ([part (in-list (directory-list modules))]) (rename-file-or-directory (build-path modules part) (build-path home part)))
+  (delete-directory modules)
+  (when (app-extensions? a) (write-extension-racket! (if (path-has-extension? built #".app") (build-path folder (file-name-from-path built) "Contents") folder))))
+;; The Racket that extensions run in (rally #668). With no module in it, it takes its arguments as Racket does
+(define (write-extension-racket! folder)
+  (define racket (extension-racket folder))
+  (call-with-temporary-folder
+   (lambda (work)
+     (define made (build-path work (file-name-from-path racket)))
+     (create-embedding-executable made #:cmdline '())
+     (make-directory* (extension-racket-folder folder))
+     (assemble-distribution (extension-racket-folder folder) (list made)))))
+;; the parts of the folder that has collects/, where assemble-distribution puts it
+(define (relative-home built)
+  (if (path-has-extension? built #".app") '("Resources") (list "lib" "plt" (path->string (path-replace-extension (file-name-from-path built) #"")))))
 
 (define (run program . args)
   (unless (apply system* program args)

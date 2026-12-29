@@ -8,7 +8,7 @@
 ;;                                                file it prints to or #f, its DEVMODEW as bytes or #f, and the document's name
 ;;   (print-to! printer pages show-dialog! done #:pictures? #f #:on-progress void)   prints, and lets go of the device context; for the checks
 ;;                                                too. on-progress: how much of the pages is drawn, after each
-(require ffi/unsafe ffi/unsafe/define "ffi.rkt" "dialogs.rkt" "../../tree/print-service.rkt" "../../drawing/print-page.rkt" "xps-print.rkt"
+(require "../../../platform/private/system-library.rkt" ffi/unsafe ffi/unsafe/define "ffi.rkt" "dialogs.rkt" "../../tree/print-service.rkt" "../../drawing/print-page.rkt" "xps-print.rkt"
          (only-in "../../drawing/gfx.rkt" render-picture fill-rect! call-with-transform call-with-translation) (only-in "../../drawing/color.rkt" rgba) (submod "../../drawing/picture.rkt" stored)
          (only-in "../native/backend.rkt" host-call))
 (provide win32-print-service (struct-out printer) print-to!)
@@ -26,7 +26,7 @@
 (define-cstruct _DOCINFOW ([cbSize _int] [lpszDocName _pointer] [lpszOutput _pointer] [lpszDatatype _pointer] [fwType _DWORD])
   #:malloc-mode 'raw)
 (define-comdlg32 PrintDlgW (_wfun #:blocking? #t _PRINTDLGW-pointer -> _BOOL))
-(define winspool (and (eq? (system-type 'os) 'windows) (ffi-lib "winspool.drv" #:fail (lambda () #f))))
+(define winspool (and (eq? (system-type 'os) 'windows) (system-library "winspool.drv" #:fail (lambda () #f))))
 (define-ffi-definer define-winspool winspool #:default-make-fail make-not-available)
 (define-winspool OpenPrinterW (_wfun #:blocking? #t _pointer _pointer _pointer -> _BOOL))
 (define-winspool ClosePrinter (_wfun #:blocking? #t _pointer -> _BOOL))

@@ -9,13 +9,13 @@
  (only-in (submod "private/drawing/effect.rkt" checked) blur-filter blur-filter-sigma blur-filter? fade-filter fade-filter-opacity fade-filter? filter-value? rotate-filter rotate-filter-degrees rotate-filter-origin rotate-filter? saturate-filter saturate-filter-amount saturate-filter? scale-filter scale-filter-origin scale-filter-x scale-filter-y scale-filter? shift-filter shift-filter-x shift-filter-y shift-filter? tint-filter tint-filter-amount tint-filter-color tint-filter?)
  (only-in (submod "private/drawing/font.rkt" checked) font font-families font-features font-size font-slant font-weight font-with font?)
  (only-in (submod "private/drawing/fonts.rkt" checked) font-names register-font-file!)
- (only-in (submod "private/drawing/gfx.rkt" checked) call-with-clip call-with-clip-path call-with-opacity call-with-transform call-with-translation current-picture-limit draw-image! draw-image-scaled! draw-shadow! fill-path! fill-rect! fill-rounded-rect! gfx-backing-scale gfx-set-smoothing! gfx-size gfx? read-picture render-picture stroke-line! stroke-path! stroke-rect! stroke-rounded-rect! write-pdf write-picture)
+ (only-in (submod "private/drawing/gfx.rkt" checked) call-with-clip call-with-clip-path call-with-mask call-with-opacity call-with-transform call-with-translation current-picture-limit draw-image! draw-image-scaled! draw-shadow! fill-path! fill-rect! fill-rounded-rect! gfx-backing-scale gfx-set-smoothing! gfx-size gfx? read-picture render-picture stroke-line! stroke-path! stroke-rect! stroke-rounded-rect! write-pdf write-picture)
  (only-in (submod "private/drawing/icon.rkt" checked) draw-icon! icon-mirrors? icon-name? icon-names)
  (only-in (submod "private/drawing/look.rkt" checked) draw-label! fit-text ink text-size)
  (only-in "private/drawing/material.rkt" system-materials)
  (only-in (submod "private/drawing/material.rkt" checked) material material-fallback material-source material?)
- (only-in (submod "private/drawing/paint.rkt" checked) gradient-stops gradient? linear-gradient linear-gradient-from linear-gradient-length linear-gradient? paint/c radial-gradient radial-gradient-center radial-gradient-radius radial-gradient? shadow shadow-blur shadow-color shadow-spread shadow-x shadow-y shadow? shadows/c side/c stops/c)
- (only-in (submod "private/drawing/path.rkt" checked) drawing-path? path path-scale path-steps)
+ (only-in (submod "private/drawing/paint.rkt" checked) gradient-spread gradient-stops gradient-units gradient? linear-gradient linear-gradient-from linear-gradient-length linear-gradient-to linear-gradient? paint/c radial-gradient radial-gradient-center radial-gradient-focus radial-gradient-radius radial-gradient-rotation radial-gradient? shadow shadow-blur shadow-color shadow-spread shadow-x shadow-y shadow? shadows/c side/c stops/c)
+ (only-in (submod "private/drawing/path.rkt" checked) drawing-path? path path-rule path-scale path-steps)
  (only-in "private/drawing/picture.rkt" picture-pixels picture-scale picture-size picture? pixels->picture)
  (only-in (submod "private/drawing/shaped-text.rkt" checked) box-run-ascent box-run-descent box-run-width box-run? layout-line-baseline layout-line-clusters layout-line-from layout-line-height layout-line-to layout-line-top layout-line-width layout-line-x layout-line? make-box-run styled-run styled-run-baseline styled-run-font styled-run-ink styled-run-strike? styled-run-text styled-run-underline styled-run-underline-ink styled-run-underline? styled-run?)
  (only-in "private/drawing/text-layout.rkt" affinity/c cluster cluster-from cluster-rtl? cluster-to cluster-w cluster-x cluster?)
@@ -32,6 +32,7 @@
  box-run?
  call-with-clip
  call-with-clip-path
+ call-with-mask
  call-with-opacity
  call-with-transform
  call-with-translation
@@ -91,7 +92,9 @@
  gfx-set-smoothing!
  gfx-size
  gfx?
+ gradient-spread
  gradient-stops
+ gradient-units
  gradient?
  icon-mirrors?
  icon-name?
@@ -110,6 +113,7 @@
  linear-gradient
  linear-gradient-from
  linear-gradient-length
+ linear-gradient-to
  linear-gradient?
  loose
  make-box-run
@@ -122,6 +126,7 @@
  paint/c
  parse-color
  path
+ path-rule
  path-scale
  path-steps
  picture-pixels
@@ -133,7 +138,9 @@
  popup-position
  radial-gradient
  radial-gradient-center
+ radial-gradient-focus
  radial-gradient-radius
+ radial-gradient-rotation
  radial-gradient?
  read-picture
  rect

@@ -1,0 +1,156 @@
+#lang racket/base
+;; A table that sorts and is edited (rally #678): the grid's headings, its check of typed text and its cells that are chosen, and
+;; record-table over them. Headless.
+(require rackunit racket/list racket/string
+         "../rally/private/tree/signal.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/base/geom.rkt" "../rally/private/base/record.rkt"
+         "../rally/private/mechanisms/grid-source.rkt" "../rally/private/elements/grid-view.rkt" "../rally/private/controls/record-table.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/mechanisms/input.rkt"
+         "../rally/private/runtime/root.rkt"
+         "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless)
+         (only-in "../rally/private/entry/with-menus.rkt" make-headless))
+
+(define-record task
+  [title "Title" (text-value #:validate (lambda (s) (and (string=? s "") "A task has a title")))]
+  [hours "Hours" (number-value #:min 0 #:max 99)]
+  [state "State" (choice-value '(open waiting closed) #:label (lambda (s) (string-titlecase (symbol->string s))))]
+  [urgent? "Urgent" (boolean-value)])
+(define tasks (list (task "Write" 5 'waiting #f) (task "read" 2 'open #t) (task "Plan" 11 'closed #f)))
+
+(define (show el #:w [w 520] #:h [h 220])
+  (define hl (make-headless el #:width w #:height h #:theme light-theme))
+  (root-focus! (headless-root hl) el)
+  (headless-frame! hl)
+  hl)
+(define (key! hl k . mods) (headless-key! hl k #:mods mods) (headless-frame! hl))
+(define (type! hl s) (for ([c (in-string s)]) (headless-key! hl c)) (headless-frame! hl))
+(define (titles el) (map task-title (record-table-records el)))
+(define (overlays hl) (root-overlays (headless-root hl)))
+(define (press-heading! hl el column)
+  (define b (grid-view-cell-rect el 0 column))
+  (define-values (x y) (values (+ (rect-x b) 20) (/ (rect-y b) 2)))
+  (headless-click! hl x y) (headless-frame! hl))
+;; What a screen reader finds: of the grid's rows in view, the one that starts so, and its cell, after the row's heading
+(define (nodes el) (accessibility-node-children (accessibility-root el)))
+(define (heading-node el c)
+  (list-ref (filter (lambda (n) (eq? (accessibility-node-role n) 'column-header)) (accessibility-node-children (car (nodes el)))) c))
+(define (cell-node el r c)
+  (define row (list-ref (filter (lambda (n) (eq? (accessibility-node-role n) 'row)) (nodes el)) (add1 r)))
+  (list-ref (accessibility-node-children row) (add1 c)))
+(define (problem-node el) (for/first ([n (in-list (nodes el))] #:when (eq? (accessibility-node-role n) 'label)) n))
+
+(test-case "a heading sorts, the same one turns the order, and the program's list stays"
+  (define list-now (signal tasks))
+  (define el (record-table task-record list-now #:record-key task-title #:on-change void))
+  (define hl (show el))
+  (check-equal? (titles el) '("Write" "read" "Plan"))
+  (press-heading! hl el 0)
+  (check-equal? (titles el) '("Plan" "read" "Write") "without regard to case")
+  (check-equal? (property el 'sorted) '(0 . ascending))
+  (press-heading! hl el 0)
+  (check-equal? (titles el) '("Write" "read" "Plan"))
+  (press-heading! hl el 1)
+  (check-equal? (titles el) '("read" "Write" "Plan") "2, 5, 11: as numbers")
+  (press-heading! hl el 2)
+  (check-equal? (titles el) '("read" "Write" "Plan") "choices in the order they were declared in")
+  (check-equal? (signal-ref list-now) tasks))
+
+(test-case "the active cell stays on its record; an edit leaves the row where it is; new records are put in order"
+  (define list-now (signal tasks)) (define selected '())
+  (define el (record-table task-record list-now #:record-key task-title #:sorted '(hours . ascending)
+                           #:on-select (lambda (t) (set! selected (cons (and t (task-title t)) selected)))
+                           #:on-change (lambda (old new) (signal-update! list-now (lambda (ts) (for/list ([t ts]) (if (eq? t old) new t)))))))
+  (define hl (show el))
+  (check-equal? (titles el) '("read" "Write" "Plan"))
+  (check-true (record-table-select! el "Write"))
+  (press-heading! hl el 0)
+  (check-equal? (task-title (record-table-current el)) "Write")
+  (check-equal? (grid-view-active-cell el) '(2 . 0))
+  (press-heading! hl el 1)
+  (key! hl 'right) (key! hl 'enter) (key! hl #\a (shortcut-mod)) (type! hl "50") (key! hl 'enter)
+  (check-equal? (map task-hours (signal-ref list-now)) '(50 2 11))
+  (check-equal? (titles el) '("read" "Write" "Plan") "50 hours, and still in its row")
+  (signal-update! list-now (lambda (ts) (cons (task "New" 1 'open #f) ts)))
+  (headless-frame! hl)
+  (check-equal? (titles el) '("New" "read" "Plan" "Write"))
+  (check-equal? (car selected) (task-title (record-table-current el)))
+  (check-false (record-table-select! el "none")))
+
+(test-case "text that is no value stays in the editor and says what is wrong"
+  (define told '())
+  (define el (record-table task-record tasks #:on-change (lambda (old new) (set! told (cons new told)))))
+  (define hl (show el))
+  (set-property! el 'selection (cell-selection 0 1))
+  (type! hl "many") (key! hl 'enter)
+  (check-true (grid-view-editing? el)) (check-equal? told '())
+  (define wrong (accessibility-node-name (problem-node el)))
+  (check-true (non-empty-string? wrong))
+  (check-not-false (memq 'invalid (accessibility-node-states (cell-node el 0 1))))
+  (define c (grid-view-cell-rect el 2 0))
+  (headless-click! hl (+ (rect-x c) 5) (+ (rect-y c) 5))
+  (check-true (grid-view-editing? el) "a press elsewhere does not lose it")
+  (check-equal? (grid-view-active-cell el) '(0 . 1))
+  (type! hl "x")
+  (check-false (problem-node el) "typing on takes the words away")
+  (key! hl 'escape) (type! hl "120") (key! hl 'tab)
+  (check-true (grid-view-editing? el) "over the most")
+  (key! hl 'escape) (type! hl "12") (key! hl 'tab)
+  (check-equal? (map task-hours told) '(12))
+  (check-equal? (task-hours (car (record-table-records el))) 12 "a plain list is the table's")
+  (check-equal? (grid-view-active-cell el) '(0 . 2)))
+
+(test-case "a choice and a yes or no are chosen from a menu"
+  (define told '())
+  (define el (record-table task-record tasks #:on-change (lambda (old new) (set! told (cons new told)))))
+  (define hl (show el))
+  (set-property! el 'selection (cell-selection 0 2))
+  (key! hl 'enter)
+  (check-false (grid-view-editing? el)) (check-equal? (length (overlays hl)) 1)
+  (key! hl 'end) (key! hl 'enter)
+  (check-equal? (map task-state told) '(closed)) (check-equal? (overlays hl) '())
+  (check-eq? (root-focused (headless-root hl)) el "the focus is back in the table")
+  (key! hl 'right) (key! hl 'enter) (key! hl 'home) (key! hl 'enter)
+  (check-true (task-urgent? (car told)))
+  (define set (hash-ref (accessibility-node-actions (cell-node el 1 2)) 'set-value))
+  (set "Nothing") (check-equal? (length told) 2 "none of the choices")
+  (set "Waiting") (check-equal? (task-state (car told)) 'waiting))
+
+(test-case "one text for several cells is one record for each row"
+  (define told '())
+  (define el (record-table task-record tasks #:on-change (lambda (old new) (set! told (cons (cons (task-title old) (task-hours new)) told)))))
+  (define hl (show el))
+  (set-property! el 'selection (grid-selection 0 1 2 1))
+  (type! hl "7") (key! hl 'enter (shortcut-mod))
+  (check-equal? (reverse told) '(("Write" . 7) ("read" . 7) ("Plan" . 7)))
+  (set-property! el 'selection (grid-selection 0 0 0 1))
+  (type! hl "word") (key! hl 'enter (shortcut-mod))
+  (check-true (grid-view-editing? el) "right for one of the cells is not enough"))
+
+(test-case "the keyboard and a screen reader sort too"
+  (define el (record-table task-record tasks))
+  (define hl (show el))
+  (key! hl 'down) (key! hl 'up) (key! hl 'up)
+  (key! hl 'right) (key! hl 'enter)
+  (check-equal? (titles el) '("read" "Write" "Plan"))
+  (key! hl 'down) (key! hl 'down)
+  (check-equal? (car (grid-view-active-cell el)) 2 "the active cell went with its record, and moves on from there")
+  (define heading (heading-node el 1))
+  (check-equal? (accessibility-node-states heading) '(sorted-ascending))
+  ((hash-ref (accessibility-node-actions heading) 'press) #f)
+  (check-equal? (titles el) '("Plan" "Write" "read"))
+  (key! hl 'enter)
+  (check-false (grid-view-editing? el) "without #:on-change it is only read"))
+
+(test-case "an order of the program's, and columns by name"
+  (define el (record-table task-record tasks #:sorted '(title . descending) #:column-widths (hasheq 'title 200)
+                           #:orders (hasheq 'title (lambda (a b) (< (string-length a) (string-length b))))))
+  (check-equal? (titles el) '("Write" "read" "Plan"))
+  (check-equal? (grid-view-column-width el 0) 200)
+  (check-exn #rx"no such part" (lambda () (record-table task-record tasks #:sorted '(name . ascending))))
+  (check-exn #rx"record-declaration" (lambda () (record-table '() tasks))))
+
+(test-case "a grid of the program's own: nothing changes without #:on-sort"
+  (define el (grid-view #:source (vector-grid-source '(("a" "b") ("c" "d")))))
+  (define hl (show el))
+  (press-heading! hl el 1)
+  (check-equal? (grid-view-selection el) (grid-selection 0 1 1 1) "a heading selects its column")
+  (key! hl 'up) (key! hl 'enter)
+  (check-equal? (grid-view-active-cell el) '(0 . 1)))

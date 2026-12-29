@@ -143,6 +143,8 @@
 ;;   (host-popup-moved window)                           the system put a popup of it elsewhere
 ;;   (host-call thunk)                                   a service's (tree/service.rkt): the driver calls thunk on the
 ;;                                                       interface thread, as an event. Of no window
+;;   (host-seen window seen?)                            nobody can see any of it now, since it is minimized or covered, or
+;;                                                       somebody can again. A backend that isn't told says nothing (#430)
 ;;   (host-popups-dismissed window)                      the person turned to something that closes menus: the window's
 ;;                                                       frame, or whatever else the system closes them for. Losing the
 ;;                                                       keyboard is a host-focus, and need not come as this too
@@ -191,6 +193,7 @@
 (struct host-drag-ended (window action) #:transparent)
 (struct host-popup-moved (window) #:transparent)
 (struct host-popups-dismissed (window) #:transparent)
+(struct host-seen (window seen?) #:transparent)
 (struct host-call (thunk))
 (struct host-screen (x y w h scale work) #:transparent)
 
@@ -215,7 +218,7 @@
       (host-close? v) (host-focus? v) (host-appearance? v) (host-menu? v) (host-accessibility-action? v)
       (host-file-chosen? v) (host-choice-made? v)
       (host-drag-over? v) (host-drag-leave? v) (host-drop? v) (host-drag-ended? v)
-      (host-popup-moved? v) (host-popups-dismissed? v) (host-call? v)))
+      (host-popup-moved? v) (host-popups-dismissed? v) (host-seen? v) (host-call? v)))
 
 (struct popup-surfaces (room open! place! position present! close!))
 (define margins/c (list/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?))
@@ -302,6 +305,7 @@
   [struct host-drag-ended ([window any/c] [action (or/c #f drop-action/c)])]
   [struct host-popup-moved ([window any/c])]
   [struct host-popups-dismissed ([window any/c])]
+  [struct host-seen ([window any/c] [seen? boolean?])]
   [struct host-call ([thunk (-> any)])]
   [backend-service (-> backend? (-> any/c any/c) (or/c #f host-service?))]
   [struct host-screen ([x real?] [y real?] [w real?] [h real?] [scale scale/c] [work rect?])]

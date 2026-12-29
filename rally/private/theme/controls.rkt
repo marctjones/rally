@@ -285,7 +285,9 @@
                  [#:part selected background 'selection foreground 'on-selection]
                  [#:part active border 'text-2]
                  [#:part editor background 'surface border 'accent foreground 'text radius 0]
-                 [#:part editor-selection background 'selection foreground 'on-selection]))
+                 [#:part editor-selection background 'selection foreground 'on-selection]
+                 ; it lies on the headings' ground, where stroke-strong shows too little
+                 [#:part scroll-bar background 'text-2]))
 
 ;; ---- what holds other elements ---------------------------------------------------------------------------
 

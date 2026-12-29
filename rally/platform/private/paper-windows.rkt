@@ -1,11 +1,11 @@
 #lang racket/base
 ;; Paper size on Windows. First the default printer's own setting, from its DEVMODE; without a printer, the user's region setting LOCALE_IPAPERSIZE (Settings > Time & language >
 ;; Region), the same DMPAPER_ codes a printer's DEVMODE uses: 1 Letter, 5 Legal, 8 A3, 9 A4, 11 A5.
-(require (rename-in racket/contract/base [-> c->]) ffi/unsafe "../paper.rkt")
+(require "system-library.rkt" (rename-in racket/contract/base [-> c->]) ffi/unsafe "../paper.rkt")
 (provide windows-paper-backend
          (contract-out [dmpaper->paper-size (c-> exact-integer? paper-size?)]))
 
-(define kernel32 (and (eq? (system-type) 'windows) (ffi-lib "kernel32.dll")))
+(define kernel32 (and (eq? (system-type) 'windows) (system-library "kernel32.dll")))
 (define GetLocaleInfoEx
   (and kernel32 (get-ffi-obj "GetLocaleInfoEx" kernel32 (_fun _pointer _uint32 _pointer _int -> _int))))
 (define LOCALE_IPAPERSIZE #x100A)
@@ -17,7 +17,7 @@
     [else paper-a4]))
 
 ;; ---- the default printer --------------------------------------------------------------------
-(define winspool (and (eq? (system-type) 'windows) (ffi-lib "winspool.drv" #:fail (lambda () #f))))
+(define winspool (and (eq? (system-type) 'windows) (system-library "winspool.drv" #:fail (lambda () #f))))
 (define-syntax-rule (define-spool name type)
   (define name (and winspool (get-ffi-obj (symbol->string 'name) winspool type (lambda () #f)))))
 (define-spool GetDefaultPrinterW (_fun _pointer _pointer -> _int))

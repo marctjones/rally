@@ -11,8 +11,9 @@
 
 (when cargo?
   (test-case "each crate that is linked into a library has its texts, or its project has"
-    (for ([library '(skia accesskit)] [shared '("skia" "accesskit")] [target '("x86_64-unknown-linux-gnu" "x86_64-unknown-linux-gnu")])
-      (define folder (build-path dir shared))
+    (for ([library '(skia accesskit webpage webpage webpage)] [shared '("skia" "accesskit" "rally" "rally" "rally")]
+          [target '("x86_64-unknown-linux-gnu" "x86_64-unknown-linux-gnu" "x86_64-unknown-linux-gnu" "aarch64-apple-darwin" "x86_64-pc-windows-msvc")])
+      (define folder (build-path dir (format "~a-~a" library target)))
       (write-library-notices! library folder #:target target)
       (define there (names folder))
       (define told (file->string (build-path folder "README.txt")))
@@ -20,7 +21,7 @@
       (for ([crate (in-list (linked-crates library target))])
         (define-values (name version) (values (dependency-name crate) (dependency-version crate)))
         (check-true (string-contains? told (format "~a ~a\n" name version)) (format "~a is not told of" name))
-        (check-true (or (string-prefix? name shared) (pair? (member (format "~a-~a" name version) there))) (format "~a has no text" name)))
+        (check-true (or (string-prefix? name shared) (regexp-match? #rx"^(objc2|block2|dispatch2|dlopen2|webview2)" name) (pair? (member (format "~a-~a" name version) there))) (format "~a has no text" name)))
       (check-not-false (member "rust-standard-library" there))
       (check-true (> (length (names (build-path folder shared))) 0))))
   (test-case "Skia's texts are those of what is in the library of that system"
@@ -42,7 +43,7 @@
   (assemble-program! a (if windows? "tried.exe" "tried") work made #:gui? #f)
   (define carried
     (remove-duplicates
-     (for*/list ([f (in-directory made)] [m (in-value (regexp-match #rx"rally_(skia|accesskit|sandbox)(-[0-9]+)?([.](so|dll|dylib|exe))?$" (path->string f)))] #:when m) (cadr m))))
+     (for*/list ([f (in-directory made)] [m (in-value (regexp-match #rx"rally_(skia|accesskit|sandbox|webpage)(-[0-9]+)?([.](so|dll|dylib|exe))?$" (path->string f)))] #:when m) (cadr m))))
   (check-not-false (member "skia" carried) "the program carries the library that draws")
   (define folder (build-path dir "licenses"))
   (write-program-notices! made folder)
@@ -67,7 +68,7 @@
   (define installed   ; library, the package's file and its texts
     (for*/list ([scope (in-list '(user installation))]
                 [package (in-list (parameterize ([current-pkg-scope scope]) (installed-pkg-names)))]
-                [m (in-value (regexp-match #rx"^rally-(skia|accesskit|sandbox)-.*-[0-9]+$" package))] #:when m
+                [m (in-value (regexp-match #rx"^rally-(skia|accesskit|sandbox|webpage)-.*-[0-9]+$" package))] #:when m
                 [folder (in-value (parameterize ([current-pkg-scope scope]) (pkg-directory package)))] #:when folder
                 [f (in-list (directory-list folder #:build? #t))] #:when (regexp-match? #rx"-[0-9]+[.](so|dylib|dll)$" (path->string f)))
       (list (cadr m) f (build-path folder "licenses"))))
@@ -75,8 +76,8 @@
   (make-directory program)
   (for ([i (in-list installed)])
     (define-values (_folder file _directory?) (split-path (cadr i)))
-    (copy-file (cadr i) (build-path program (if (equal? (car i) "sandbox")
-                                                (if windows? "rally_sandbox.exe" "rally_sandbox")
+    (copy-file (cadr i) (build-path program (if (member (car i) '("sandbox" "webpage"))
+                                                (string-append "rally_" (car i) (if windows? ".exe" ""))
                                                 (regexp-replace #rx"-[0-9]+[.]" (path->string file) ".")))
                #t))
   (define folder (build-path dir "copied-licenses"))

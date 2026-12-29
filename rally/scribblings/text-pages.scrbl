@@ -9,7 +9,8 @@
 @margin-note{Everything here may still change before the first stable release.}
 
 Give a @racket[text-view] a @racket[page-setup] as its @racket[#:pages] and its document is on sheets of paper, one below another, and is edited there
-as anywhere else. With @racket[#f] it is one column again; the caret and what Undo knows stay.
+as anywhere else. With @racket[#f] it is one column again; the caret and what Undo knows stay. @racket[#:pages-across] puts several sheets side by side,
+in rows from the first page on: a number of them, or with @racket['fit] as many as the view has room for at its @racket[#:zoom] (rally #521).
 
 @examples[#:eval ev #:label "A memo on small paper:"
 (define setup
@@ -63,7 +64,7 @@ pages is known, with a count of a thousand more than the page's number, so what 
 @bold{Sections.} A section starts with a paragraph that has the attribute @racket['section], a name, and goes on to the next paragraph that has one. It starts a page. The
 @racket[#:sections] of the view's setup have a @racket[page-setup] for each name: its paper, margins, header, footer and numbers. What is before the first section goes by the view's
 setup itself, and a name that has no setup starts nothing. In a table only the first paragraph of the first cell can start one, so a table is in one section. Sheets of several widths are centered
-below one another, and a page that lies on its side is printed so.
+below one another, side by side a row of them is as high as its highest, and a page that lies on its side is printed so.
 
 @examples[#:eval ev #:label "A plan on its side after the memo, with numbers of its own:"
 (define differing

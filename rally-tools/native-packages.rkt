@@ -6,6 +6,7 @@
 ;;   rally-sandbox-<platform>-<set>            the program that holds a sandboxed worker on Linux and Windows (native/rally-sandbox; rally #414), under the
 ;;                                             name of a library, since raco pkg and raco exe have a place for those and none for a program
 ;;   rally-skia-<platform>-<set>               drawing with Skia, on macOS with Metal (native/rally-skia; rally #373, #382)
+;;   rally-webpage-<platform>-<set>            the program that shows a web page in a window (native/rally-webpage; rally #673), under a library's name too
 ;;
 ;; <set> is a number that the library file has in its name too, as librally_skia-10.so. Libraries that differ from published ones
 ;; need a new one: raco pkg updates an installed package only from the address it came from, so people get new libraries as
@@ -13,7 +14,7 @@
 ;; rally/platform/private/native-set.rktd, which the loaders and the workflows read; once the set is published, the addresses in info.rkt
 ;; follow it.
 ;;
-;;   racket rally-tools/native-packages.rkt --dest DIR [--sqlite-source DIR] [--only accesskit|sandbox|sqlite|skia] [platform ...]
+;;   racket rally-tools/native-packages.rkt --dest DIR [--sqlite-source DIR] [--only accesskit|sandbox|sqlite|skia|webpage] [platform ...]
 ;;
 ;; Without a platform it makes every one that this machine can, and --only leaves the other libraries out. Each package becomes a folder in DIR and a zip beside it with
 ;; its checksum, which is what a catalog takes. It holds the library, an info.rkt that has raco pkg install put the library
@@ -30,6 +31,7 @@
 ;; Fontconfig and FreeType (to build it: libfontconfig-dev, libfreetype-dev); on Windows for both kinds. The one for Windows
 ;; has Microsoft's C++ runtime linked in, since a PC may be without it (rally #398). No Skia is published that way, so cargo compiles
 ;; Skia itself, which takes Visual Studio 2022 with its ARM64 compiler, LLVM, ninja, Python and git, and a short path for TMP.
+;; The web page's program is built in the same way, and on Linux with libwebkit2gtk-4.1-dev and libgtk-3-dev.
 (require racket/contract/base racket/cmdline racket/file racket/list racket/path racket/port racket/pretty racket/runtime-path
          racket/string racket/system file/sha1 pkg/lib "../rally-bundle/notices.rkt"
          "../rally/platform/private/native-set.rkt" "../rally/platform/tools/build-sqlite.rkt" (only-in "../rally/platform/private/sqlite-ffi.rkt" sqlite-library-file-name))
@@ -42,6 +44,7 @@
 (define-runtime-path accesskit "../native/rally-accesskit")
 (define-runtime-path sandbox "../native/rally-sandbox")
 (define-runtime-path skia "../native/rally-skia")
+(define-runtime-path webpage "../native/rally-webpage")
 (define version (native-set version))
 (define set (native-set set))
 
@@ -85,16 +88,26 @@
   (copy-file (build-path made (if windows? "rally_sandbox.exe" "rally_sandbox")) named #t)
   named)
 
+;; Built, like Skia, by the system's own compiler: on Linux it is linked to that system's WebKitGTK
+(define (build-webpage p work)
+  (define made (build-with-cargo p work webpage "webpage"))
+  (define windows? (eq? (platform-os p) 'windows))
+  (define named (build-path made (case (platform-os p) [(windows) "rally_webpage.dll"] [(macosx) "librally_webpage.dylib"] [else "librally_webpage.so"])))
+  (copy-file (build-path made (if windows? "rally_webpage.exe" "rally_webpage")) named #t)
+  named)
 (define (build-skia p work)
-  (define out (build-path work "skia"))
+  (build-path (build-with-cargo p work skia "skia")
+              (case (platform-os p) [(windows) "rally_skia.dll"] [(macosx) "librally_skia.dylib"] [else "librally_skia.so"])))
+;; The folder that has what cargo makes, with this system's compiler, of the crate in folder; name: of a folder in work
+(define (build-with-cargo p work folder name)
+  (define out (build-path work name))
   (define env (environment-variables-copy (current-environment-variables)))
   (when (eq? (platform-os p) 'windows)
     (environment-variables-set! env (string->bytes/utf-8 (format "CARGO_TARGET_~a_RUSTFLAGS" (string-upcase (string-replace (platform-skia p) "-" "_"))))
                                 #"-C target-feature=+crt-static"))
-  (parameterize ([current-directory skia] [current-environment-variables env])
+  (parameterize ([current-directory folder] [current-environment-variables env])
     (run! (program "cargo") "build" "--release" "--locked" "--target-dir" out "--target" (platform-skia p)))
-  (build-path out (platform-skia p) "release"
-              (case (platform-os p) [(windows) "rally_skia.dll"] [(macosx) "librally_skia.dylib"] [else "librally_skia.so"])))
+  (build-path out (platform-skia p) "release"))
 
 (define (build-sqlite-for p source work)
   (define os (platform-os p))
@@ -137,7 +150,7 @@
     (pkg-create 'zip folder #:dest dest #:quiet? #t))
   (printf "~a  ~a\n" (call-with-input-file (build-path dest (string-append name ".zip")) sha1) name))
 
-;; libraries: which of accesskit, sandbox, sqlite and skia to make, as symbols
+;; libraries: which of accesskit, sandbox, sqlite, skia and webpage to make, as symbols
 (define (make-for! p dest work sqlite-source libraries)
   (when (and (memq 'accesskit libraries) (platform-rust p))
     (make-package! dest "rally-accesskit" p (build-accesskit p work)
@@ -156,6 +169,14 @@
                    ;; Rally's and rust-skia's; Skia's; and Expat's, HarfBuzz's, ICU's, libjpeg-turbo's, libpng's, Wuffs' and zlib's
                    '(MIT AND (BSD-3-Clause AND (MIT-Modern-Variant AND (Unicode-3.0 AND (IJG AND (libpng-2.0 AND (Apache-2.0 AND Zlib)))))))
                    (lambda (folder) (write-library-notices! 'skia folder #:target (platform-skia p) #:microsoft? (eq? (platform-os p) 'windows)))))
+  (when (and (memq 'webpage libraries) (skia-here? p))
+    (make-package! dest "rally-webpage" p (build-webpage p work)
+                   (format "Rally's program that shows a web page, for ~a" (platform-name p))
+                   ;; Rally's; the crates'; Microsoft's loader of its web view (Windows); and option-ext (Linux and macOS)
+                   (case (platform-os p)
+                     [(windows) '(MIT AND (Apache-2.0 AND (BSD-3-Clause AND Unicode-3.0)))]
+                     [else '(MIT AND (Apache-2.0 AND (MPL-2.0 AND Unicode-3.0)))])
+                   (lambda (folder) (write-library-notices! 'webpage folder #:target (platform-skia p) #:microsoft? (eq? (platform-os p) 'windows)))))
   (when (and (memq 'sqlite libraries) sqlite-source)
     (make-package! dest "rally-platform-sqlite" p (build-sqlite-for p sqlite-source work)
                    (format "SQLite ~a with FTS5, for rally/platform/search, for ~a" (sqlite-version) (platform-name p))
@@ -166,7 +187,7 @@
                        (lambda () (printf "SQLite ~a is in the public domain: https://www.sqlite.org/copyright.html\n" (sqlite-version))))))))
 
 (module+ main
-  (define dest #f) (define sqlite-source #f) (define given-work #f) (define libraries '(accesskit sandbox sqlite skia))
+  (define dest #f) (define sqlite-source #f) (define given-work #f) (define libraries '(accesskit sandbox sqlite skia webpage))
   (define names
     (command-line
      #:program "native-packages"
@@ -174,8 +195,8 @@
      [("--dest") dir "Where the packages go" (set! dest (path->complete-path dir))]
      [("--sqlite-source") dir "The folder of SQLite's sqlite3.c, of the version that build-sqlite pins; without it no SQLite is built"
                           (set! sqlite-source (path->complete-path dir))]
-     [("--only") library "Make accesskit, sandbox, sqlite or skia and not the others"
-                 (unless (member library '("accesskit" "sandbox" "sqlite" "skia")) (fail "no library ~a" library))
+     [("--only") library "Make accesskit, sandbox, sqlite, skia or webpage and not the others"
+                 (unless (member library '("accesskit" "sandbox" "sqlite" "skia" "webpage")) (fail "no library ~a" library))
                  (set! libraries (list (string->symbol library)))]
      [("--work") dir "A new folder to compile in, removed at the end (default: a temporary one). Skia needs a short path on Windows"
                  (set! given-work (path->complete-path dir))]
@@ -187,8 +208,8 @@
         (for/list ([n (in-list names)])
           (or (findf (lambda (p) (equal? (platform-name p) n)) platforms)
               (fail "no platform ~a; there are ~a" n (string-join (map platform-name platforms) ", "))))))
-  (when (equal? libraries '(skia))
-    (for ([p (in-list chosen)] #:unless (skia-here? p)) (fail "Skia for ~a cannot be built on this machine" (platform-name p))))
+  (when (member libraries '((skia) (webpage)))
+    (for ([p (in-list chosen)] #:unless (skia-here? p)) (fail "~a for ~a cannot be built on this machine" (car libraries) (platform-name p))))
   (make-directory* dest)
   (when given-work (make-directory given-work))   ; raises when it is there, as it is removed at the end
   (define work (or given-work (make-temporary-directory "rally-native-~a")))

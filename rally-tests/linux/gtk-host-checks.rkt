@@ -8,7 +8,7 @@
 ;;   accessibility    librally_accesskit built, an AT-SPI bus and python3 with Atspi
 ;;   appearance       python3 with Gio, to stand in for the desktop settings portal
 ;; A missing GTK 4 or display skips everything.
-(require "../temp.rkt" rackunit racket/list racket/string racket/system racket/port racket/file racket/math racket/runtime-path
+(require "../temp.rkt" "drag-files.rkt" rackunit racket/list racket/string racket/system racket/port racket/file racket/math racket/runtime-path
          (only-in ffi/unsafe _fun _void _pointer _string/utf-8 _int get-ffi-obj) (only-in "../../rally/private/host/gtk/ffi.rkt" gtk_settings_get_default gobject-lib gtk-setting)
          (only-in xml read-xml) racket/logging
          (only-in racket/os getpid) compiler/find-exe "../../rally/private/tree/drag.rkt"
@@ -336,7 +336,7 @@
         (define (hear! . v) (set! heard (append heard (list v))))
         (define (heard!) (begin0 heard (set! heard '())))
         (define pear
-          (text "pear" #:height 60 #:drag (lambda (x y) (drag (drag-data #:text "pear ✓" #:files '("/tmp/pear 1.txt") #:value 'pear)
+          (text "pear" #:height 60 #:drag (lambda (x y) (drag (drag-data #:text "pear ✓" #:files (list pear-file) #:value 'pear)
                                                               #:preview (text "a pear") #:on-end (lambda (a) (hear! 'ended a))))))
         (define basket
           (text "basket" #:height 60
@@ -376,16 +376,16 @@
 
            (drag! 650 530 650 630)
            (wait-for ended?)
-           (check-equal? (heard!) '((move "pear ✓" ("/tmp/pear 1.txt") pear) (ended move)) "to another window, value and all")
+           (check-equal? (heard!) `((move "pear ✓" (,pear-file) pear) (ended move)) "to another window, value and all")
 
            (drag! 650 530 650 790)
            (wait-for (lambda () (and (ended?) (pair? said))))
-           (check-equal? (said!) '((dropped copy "pear ✓" ("/tmp/pear 1.txt"))) "to another application, a copy")
+           (check-equal? (said!) `((dropped copy "pear ✓" (,pear-file))) "to another application, a copy")
            (check-equal? (heard!) '((ended copy)))
 
            (drag! 650 730 650 630)
            (wait-for (lambda () (and (pair? heard) (pair? said))))
-           (check-equal? (heard!) '((copy "from the peer ✓" ("/tmp/a b.txt" "/tmp/dïr/#1.txt") #f)) "from another application")
+           (check-equal? (heard!) `((copy "from the peer ✓" ,peer-files #f)) "from another application")
            (check-equal? (said!) '((ended copy)))
 
            (drag! 650 530 1000 530)

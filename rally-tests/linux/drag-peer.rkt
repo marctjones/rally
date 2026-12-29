@@ -3,13 +3,13 @@
 ;; drag above and a place to drop below. It writes what happens to it to its output, a datum a line:
 ;;   (ready)   (dropped action text files)   (ended action)
 ;; and ends when its input does.
-(require "../../rally/private/host/native/driver.rkt" "../../rally/private/host/gtk/backend.rkt" "../../rally/private/tree/drag.rkt" "../../rally/private/elements/text.rkt" "../../rally/private/mechanisms/layout.rkt"
+(require "drag-files.rkt" "../../rally/private/host/native/driver.rkt" "../../rally/private/host/gtk/backend.rkt" "../../rally/private/tree/drag.rkt" "../../rally/private/elements/text.rkt" "../../rally/private/mechanisms/layout.rkt"
          "../../rally/private/theme/default.rkt")
 (module+ main
   (define (say v) (writeln v) (flush-output))
   (define source
     (text "peer source" #:height 60
-          #:drag (lambda (x y) (drag (drag-data #:text "from the peer ✓" #:files '("/tmp/a b.txt" "/tmp/dïr/#1.txt"))
+          #:drag (lambda (x y) (drag (drag-data #:text "from the peer ✓" #:files peer-files)
                                      #:on-end (lambda (action) (say (list 'ended action)))))))
   (define target
     (text "peer target" #:height 60

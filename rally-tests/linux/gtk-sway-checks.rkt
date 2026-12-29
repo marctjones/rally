@@ -1,8 +1,8 @@
 #lang racket/base
 ;; The GTK host on a Wayland compositor that can be told what to do (sway.rkt): what needs a pointer, or a display that
 ;; changes, and what headless Weston cannot give. Run by rally-tools/gtk-host-checks.sh. Without sway it is skipped.
-(require rackunit racket/math racket/runtime-path racket/system compiler/find-exe
-         "sway.rkt" "../missing.rkt" "../../rally/private/host/native/driver.rkt" "../../rally/private/host/gtk/backend.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/base/geom.rkt" "../../rally/private/tree/drag.rkt"
+(require "../temp.rkt" rackunit racket/math racket/runtime-path racket/system compiler/find-exe
+         "drag-files.rkt" "sway.rkt" "../missing.rkt" "../../rally/private/host/native/driver.rkt" "../../rally/private/host/gtk/backend.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/base/geom.rkt" "../../rally/private/tree/drag.rkt"
          "../../rally/private/tree/element-author.rkt" "../../rally/private/mechanisms/layout.rkt" "../../rally/private/controls/simple.rkt" "../../rally/private/controls/menu.rkt" "../../rally/private/theme/default.rkt")
 (define-runtime-path drag-peer "drag-peer.rkt")
 
@@ -74,7 +74,7 @@
      (define (hear! . v) (set! heard (append heard (list v))))
      (define (heard!) (begin0 heard (set! heard '())))
      (define pear
-       (text "pear" #:height 60 #:drag (lambda (x y) (drag (drag-data #:text "pear ✓" #:files '("/tmp/pear 1.txt") #:value 'pear)
+       (text "pear" #:height 60 #:drag (lambda (x y) (drag (drag-data #:text "pear ✓" #:files (list pear-file) #:value 'pear)
                                                            #:preview (text "a pear") #:on-end (lambda (a) (hear! 'ended a))))))
      (define basket
        (text "basket" #:height 60
@@ -114,16 +114,16 @@
 
         (drag! px py bx by)
         (wait-for ended?)
-        (check-equal? (heard!) '((move "pear ✓" ("/tmp/pear 1.txt") pear) (ended move)) "to another window, value and all")
+        (check-equal? (heard!) `((move "pear ✓" (,pear-file) pear) (ended move)) "to another window, value and all")
 
         (drag! px py peer-x target-y)
         (wait-for (lambda () (and (ended?) (pair? said))))
-        (check-equal? (said!) '((dropped copy "pear ✓" ("/tmp/pear 1.txt"))) "to another application, a copy")
+        (check-equal? (said!) `((dropped copy "pear ✓" (,pear-file))) "to another application, a copy")
         (check-equal? (heard!) '((ended copy)))
 
         (drag! peer-x source-y bx by)
         (wait-for (lambda () (and (pair? heard) (pair? said))))
-        (check-equal? (heard!) '((copy "from the peer ✓" ("/tmp/a b.txt" "/tmp/dïr/#1.txt") #f)) "from another application")
+        (check-equal? (heard!) `((copy "from the peer ✓" ,peer-files #f)) "from another application")
         (check-equal? (said!) '((ended copy)))
 
         (drag! px py 1000 900)
