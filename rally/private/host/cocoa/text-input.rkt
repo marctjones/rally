@@ -19,6 +19,7 @@
 (define (composing? view) (let ([w (owner-of view)]) (and w (window-composition w) #t)))
 
 (define (key-down view e)
+  (when marking? (void (polled)))
   (mark! 'key (tell #:type _double e timestamp))
   (define mods (event-mods e))
   (cond

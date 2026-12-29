@@ -16,6 +16,7 @@ defaults:
     shell: bash
 jobs:
   keys:
+    strategy: { fail-fast: false, matrix: { machine: [1, 2] } }
     runs-on: macos-latest
     timeout-minutes: 90
     env:
@@ -40,6 +41,7 @@ jobs:
           rmdir rackmac/rally 2>/dev/null || rm -rf rackmac/rally
           mkdir rackmac/rally; git archive HEAD | tar -x -C rackmac/rally
           mkdir -p rackmac/rally/native/rally-skia/target; cp -R native/rally-skia/target/release rackmac/rally/native/rally-skia/target/ || true
+          python3 rally-tools/mac-keys/mark-rackmac.py rackmac
           cd rackmac; raco make -j 4 rackmac-shell/main.rkt rally/rally/platform/private/files-macos.rkt $(cd rally && ls $host | sed 's|^|rally/|') 2>&1 | tail -20
       - name: Rounds
         run: |
@@ -47,10 +49,8 @@ jobs:
             for run in $(echo $RUNS | tr ' ' '\n' | sort -R); do rally-tools/mac-keys/one.sh $PWD/logs/round$r ${run%-*} ${run##*-} $KEYS || echo "$run failed"; done
           done 2>&1 | tee logs/rounds.txt
           python3 rally-tools/mac-keys/sum.py logs/round* | tee logs/sum.txt
-      - name: Editor bench, with the graphics card and without
-        if: ${{ !cancelled() }}
-        run: |
-          for r in 1 2; do for g in on off; do echo "RALLY_GPU=$g"; RALLY_GPU=$g RALLY_HOST=cocoa racket rally-tools/editor-bench.rkt --only note,rich --keys 100 --report; done; done 2>&1 | tee logs/bench.txt
+          for a in notepad-gpu rackmac-gpu; do echo "TRACE $a"; python3 rally-tools/mac-keys/traces.py logs/round1/$a.marks 12; done
+          for a in notepad-gpu rackmac-gpu textedit-gpu; do sips -Z 900 -s format jpeg -s formatOptions 40 logs/round1/$a.png --out /tmp/$a.jpg > /dev/null; echo "JPG $a"; base64 -b 0 -i /tmp/$a.jpg; done
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
-        with: { name: keys, path: logs }
+        with: { name: 'keys-${{ matrix.machine }}', path: logs }

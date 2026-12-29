@@ -223,7 +223,8 @@
 (struct appkit-ready ()
   #:property prop:evt
   (unsafe-poller (lambda (self wakeups)
-                   (if (with-autorelease (next-event #f #f))
+                   (define found (counting! (lambda () (with-autorelease (next-event #f #f)))))
+                   (if found
                        (values (list self) #f)
                        (values #f self)))))
 (define appkit-evt (appkit-ready))
@@ -234,6 +235,7 @@
   (mark! 'sleep)
   (set! waiting? #t)
   (with-autorelease (next-event #t #f))
+  (mark! 'woke)
   (set! waiting? #f))
 ;; Ends that wait, when AppKit called Rally from within it and no event follows: VoiceOver's questions and wishes come so.
 (define (wake-if-waiting!) (when waiting? (post-dummy-event)))

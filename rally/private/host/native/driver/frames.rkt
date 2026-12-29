@@ -73,7 +73,7 @@
     (define b (native-window-backend nw)) (define h (native-window-handle nw))
     (define r (native-window-root nw))
     (define t0 (current-inexact-milliseconds))
-    (mark! 'frame)
+    (when marking? (apply mark! 'frame (polled)))
     (define-values (w ht) ((backend-window-size b) h))
     (define s ((backend-window-scale b) h))
     (root-resize! r (points w) (points ht) s)
