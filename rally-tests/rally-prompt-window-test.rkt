@@ -3,7 +3,8 @@
 (void (putenv "RALLY_HOST" "headless"))
 (require "temp.rkt" rackunit racket/file racket/list
          "../rally/main.rkt" "../rally/dev.rkt" "../rally/test.rkt" "../rally/element.rkt" "../rally/editor.rkt" "../rally-kit/prompt-window.rkt" "../rally-kit/failure-bar.rkt" "../rally-kit/look-inside.rkt"
-         (only-in "../rally/private/windows/door-operations.rkt" make-served visit answer))
+         (only-in "../rally/private/windows/door-operations.rkt" make-served visit answer)
+         (only-in "../rally/private/windows/window.rkt" all-windows))
 
 (define dir (make-temporary-file "rally-prompt-~a" 'directory))
 (define app (build-path dir "app.rkt"))
@@ -13,6 +14,8 @@
    "(define w (open-window (text (signal-map number->string count) #:key 'count) #:title \"Counter\" #:width 300 #:height 200))")
  app)
 (define inspector-before (current-inspector))
+;; the prompt goes with the last window, so none may be left of a suite that ran in this process before (replay.rkt)
+(for-each window-close! (all-windows))
 (void (run-live app))
 (define w (dynamic-require app 'w))
 (define p (open-prompt-window app #:seconds 0.5))
