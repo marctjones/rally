@@ -136,12 +136,15 @@ asks about unsaved changes; coming to the front looks whether another program ch
 A title, file or @racket[#:can-close?] that is given is used in place of the document's.}
 @deftogether[(@defproc[(document-title [document document?]) signal?]{}
               @defproc[(document-path [document document?]) signal?]{}
+              @defproc[(document-stamp [document document?]) signal?]{}
               @defproc[(document-unsaved [document document?]) signal?]{}
               @defproc[(document-kept [document document?]) signal?]{}
               @defproc[(document-not-kept [document document?]) signal?]{})]{Signals: the file's name, or ``Untitled''; its path, or
-@racket[#f]; whether there is something to save; when a copy of unsaved work was last kept, in seconds as
+@racket[#f]; what tells the state its file had when it was opened or saved from another, a value that @racket[write] writes and
+@racket[read] reads back, or @racket[#f] when there was no file; whether there is something to save; when a copy of unsaved work was last kept, in seconds as
 @racket[current-seconds] counts them, or @racket[#f] when there is none; and why the last try to keep one
-failed, a string, or @racket[#f]. A program shows that one, since a crash would lose the work.}
+failed, a string, or @racket[#f]. A program shows that one, since a crash would lose the work. A program that keeps copies of its own with
+@racketidfont{slot-write!} of @racketidfont{rally/platform/recovery} gives it the stamp, so that a document made from such a copy knows whether its file has changed since.}
 @defproc[(document-menu [document document?]) list?]{New, Open, Open Recent, Save, Save As and Close, for a File menu.}
 @defproc[(document-action [document document?] [id (or/c 'new 'open 'save 'save-as 'close)]) action?]{One of them.}
 

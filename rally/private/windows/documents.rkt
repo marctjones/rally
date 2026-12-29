@@ -32,6 +32,7 @@
   [document? (-> any/c boolean?)]
   [document-title (-> document? signal?)]
   [document-path (-> document? signal?)]
+  [document-stamp (-> document? signal?)]
   [document-unsaved (-> document? signal?)]
   [document-kept (-> document? signal?)]
   [document-not-kept (-> document? signal?)]
@@ -60,7 +61,7 @@
 ;; worker: the custodian of the thread that writes one, or #f. asking?: whether a question about it is open. custodian: that
 ;; of whoever made the document, whose end is taken as the program's: what was kept stays
 (struct document* (content new read write show! same? ready? file-name filters add-ending? recovery autosave? after on-saved
-                   standing title path unsaved kept not-kept custodian
+                   standing title path stamp unsaved kept not-kept custodian
                    [actions #:mutable] [window #:mutable] [slot #:mutable] [timer #:mutable] [worker #:mutable]
                    [asking? #:mutable] [closed? #:mutable] [stop #:mutable])
   #:property prop:custom-write
@@ -68,6 +69,7 @@
 (define document? document*?)
 (define document-title document*-title)
 (define document-path document*-path)
+(define document-stamp document*-stamp)
 (define document-unsaved document*-unsaved)
 (define document-kept document*-kept)
 (define document-not-kept document*-not-kept)
@@ -87,7 +89,7 @@
   (define d
     (document* content (or new (lambda () first-content)) read write (or show! (lambda (v) (signal-set! content v)))
                same? ready? file-name filters add-ending? recovery autosave? after on-saved
-               st (signal-map (lambda (p) (if p (name-of p) (word 'untitled))) path) path
+               st (signal-map (lambda (p) (if p (name-of p) (word 'untitled))) path) path (signal-map standing-stamp st)
                (signal-map (lambda (then now) (not (same? then now))) saved content)
                (signal-map standing-kept st) (signal-map standing-not-kept st) (current-custodian)
                #f window #f #f #f #f #f void))

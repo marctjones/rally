@@ -108,6 +108,26 @@
   (document-close! d2)
   (check-equal? (recoveries "Documents test") '()))
 
+(test-case "a document says what its file was, so a copy that the program keeps knows whether the file changed since (#581)"
+  (define p (file-with "stamped.txt" "one"))
+  (define-values (text d) (make))
+  (check-false (signal-ref (document-stamp d)) "no file yet")
+  (document-open! d p)
+  (define opened (signal-ref (document-stamp d)))
+  (check-equal? (read (open-input-string (format "~s" opened))) opened)
+  (signal-set! text "two, and longer")
+  (define program (make-custodian))
+  (define s (parameterize ([current-custodian program]) (take-slot "Stamp test")))
+  (slot-write! s #:extension #".txt" #:path p #:stamp opened (lambda (f) (write-text (signal-ref text) f)))
+  (custodian-shutdown-all program)
+  (define-values (_text2 d2) (make))
+  (check-true (document-recover! d2 (first (recoveries "Stamp test"))))
+  (answering "Cancel" (document-save! d2))
+  (check-equal? asked '() "the file is as it was")
+  (check-equal? (file->string p) "two, and longer")
+  (check-not-equal? (signal-ref (document-stamp d2)) opened)
+  (document-close! d2))
+
 ;; The copy is deleted at a save, so the saved file is on the disk before that, also when the program writes it in a way of its own.
 (test-case "the disk has the saved file before the copy of the unsaved work goes (#442)"
   (define name "Flush test")
