@@ -6359,7 +6359,7 @@ text as it is then. @racket[can-undo?] and @racket[can-redo?] say whether there 
                     [#:selection selection (or/c #f list?) #f]
                     [#:on-need on-need (or/c #f symbol?) #f] [#:on-edit on-edit (or/c #f symbol?) #f]
                     [#:on-select on-select (or/c #f symbol?) #f] [#:on-column-resize on-column-resize (or/c #f symbol?) #f]
-                    [#:on-sort on-sort (or/c #f symbol?) #f]
+                    [#:sorted sorted (or/c #f (cons/c exact-nonnegative-integer? (or/c 'ascending 'descending))) #f] [#:on-sort on-sort (or/c #f symbol?) #f]
                     [#:merges merges (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?)) '()]
                     [#:new-rows? new-rows? boolean? #f] [#:on-column-move on-column-move (or/c #f symbol?) #f]
                     [#:drag-cells drag-cells (or/c #f row-drag-description?) #f] [#:drop-cells drop-cells (or/c #f drop-description?) #f])
