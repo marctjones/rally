@@ -6187,7 +6187,8 @@ its decorations and a width, and answers where things are. It lays out only the 
       '()))]
 
 @defproc[(make-text-flow [text rope?] [#:theme theme theme?] [#:font font font?]
-                         [#:ink ink color/c] [#:width width (or/c #f (>=/c 0)) #f]
+                         [#:ink ink color/c]
+                         [#:width width (or/c #f (>=/c 0) (vectorof (cons/c exact-nonnegative-integer? (>=/c 0)))) #f]
                          [#:sources sources (listof decoration-source/c) '()] [#:spacing spacing (>=/c 1) 1.25]
                          [#:cache cache flow-cache? (make-flow-cache)]
                          [#:view-size view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) (lambda (v) (values 16 16))]
@@ -6195,7 +6196,7 @@ its decorations and a width, and answers where things are. It lays out only the 
                          [#:larger-space? larger-space? any/c #f]
                          [#:line-after-table? line-after-table? any/c #t])
          text-flow?]{A text to be shown, wrapped to
-@racket[width] or not at all. The paragraph attributes and the tables in @racket[properties] are laid out. @racket[zoom] multiplies the widths
+@racket[width] or not at all. A vector says how wide it is from each position on, the first one 0 and each the start of a paragraph. The paragraph attributes and the tables in @racket[properties] are laid out. @racket[zoom] multiplies the widths
 of a table's columns and what a paragraph's box leaves free round its letters; the font, the spaces and the indents come larger in @racket[font] and from
 @racket[paragraph-source]. @racket[view-size] says how wide and high an element shown in it is. Flows made one after another with the same @racket[cache] lay out only what changed. With
 @racket[larger-space?] the larger of the spaces that two paragraphs ask for between them is there, and otherwise both. Without
@@ -6270,6 +6271,10 @@ its line do, which is what an index of heights can be made of.}
               @defstruct*[flow-shape ([columns (vectorof real?)] [last? boolean?] [above? boolean?] [below? boolean?])])]{What the height of a
 table's row goes by besides its own text, without laying it out: where the columns are, whether it is the table's last row, and whether a
 merged cell comes into it from the row above or goes on below it.}
+@deftogether[(@defproc[(flow-width-at [flow text-flow?] [pos exact-nonnegative-integer?]) (or/c #f (>=/c 0))]
+              @defproc[(flow-widths-otherwise [f text-flow?] [g text-flow?] [change changes?])
+                       (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))])]{How wide the text is at a position, and the stretches
+of @racket[g]'s text that are wider or narrower than they were in @racket[f], whose text @racket[change] led from.}
 @deftogether[(@defproc[(flow-measures-as? [a text-flow?] [b text-flow?]) boolean?]
               @defproc[(flow-guess [flow text-flow?] [lines exact-nonnegative-integer?] [characters exact-nonnegative-integer?]) (>=/c 0)]
               @defproc[(flow-view-size [flow text-flow?] [view inline-view?]) size?]
