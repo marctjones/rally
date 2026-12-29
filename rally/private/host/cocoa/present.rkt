@@ -18,7 +18,8 @@
 ;;   (picture->ns-image picture)   a retained NSImage of it, at its scale
 ;;   (release-presenter! p)        lets its surfaces go; what the layer shows stays with the layer
 ;;   (refresh-layer! p)            set the layer's contents again (AppKit's updateLayer)
-(require ffi/unsafe "ffi.rkt" "../../base/geom.rkt" "../../drawing/picture.rkt" (submod "../../drawing/picture.rkt" stored) "../../drawing/drawing-backend.rkt" "../../drawing/metal.rkt")
+(require ffi/unsafe "ffi.rkt" "../../base/geom.rkt" "../../drawing/picture.rkt" (submod "../../drawing/picture.rkt" stored) "../../drawing/drawing-backend.rkt" "../../drawing/metal.rkt" "../../drawing/marks.rkt")
+(import-class CATransaction)
 (provide presentable-kinds make-presenter present-frame! presented-argb presenter-path refresh-layer! picture->ns-image release-presenter!)
 
 ;; ---- IOSurface ------------------------------------------------------------------------------------
@@ -171,7 +172,9 @@
     (define layer (tell (presenter-view p) layer))
     (when layer
       (tellv layer setContentsScale: #:type _CGFloat (exact->inexact scale))
-      (tellv layer setContents: #:type _pointer contents)))
+      (tellv layer setContents: #:type _pointer contents)
+      (when (try? "flush") (tellv CATransaction flush))
+      (mark! 'contents)))
   (set-presenter-contents! p contents)
   (set-presenter-scale! p scale))
 

@@ -30,7 +30,7 @@
 ;;   (note-recent-document! path)
 ;;   app  no-activate?  (add-quit-hook! thunk)   Quit (Command-Q) runs the hooks
 ;;   (add-active-hook! h)   (h on?) now, and at once, in atomic mode, when the application becomes the active one or stops being it
-(require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt" "../native/callback.rkt" "../native/event-queue.rkt" "../native/turns.rkt"
+(require ffi/unsafe ffi/unsafe/schedule ffi/unsafe/atomic "ffi.rkt" "../../drawing/marks.rkt" "../native/callback.rkt" "../native/event-queue.rkt" "../native/turns.rkt"
          (only-in "../../base/interface-thread.rkt" host-custodian))
 (provide hidden? set-app-name! app start! event-evt pump! queue-event! call-on-pump! promote-to-gui! post-dummy-event no-activate? frontmost-window
          show! show-child! show-panel!)
@@ -231,6 +231,7 @@
 ;; Racket's scheduler, with no thread to run, waits here for an AppKit event or its own wakeup.
 (define waiting? #f)   ; changed in atomic mode only, as the scheduler sleeps in it
 (define (sleep-until-event)
+  (mark! 'sleep)
   (set! waiting? #t)
   (with-autorelease (next-event #t #f))
   (set! waiting? #f))

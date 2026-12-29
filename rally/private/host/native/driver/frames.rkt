@@ -3,7 +3,7 @@
 ;; after one: the pointer's shape, the input method, secure input.
 (require racket/list racket/match "../../../base/geom.rkt" "../../../tree/element.rkt" "../../../runtime/root.rkt" (only-in "../../../runtime/root/effects.rkt" dark-theme?)
          (only-in "../../../mechanisms/accessibility.rkt" element-semantics) (only-in "../../../tree/semantics.rkt" semantics-states)
-         "../../../drawing/current-backend.rkt" "../../../drawing/drawing-backend.rkt" "../backend.rkt" "../placement.rkt" "work.rkt" "window.rkt")
+         "../../../drawing/current-backend.rkt" "../../../drawing/drawing-backend.rkt" "../backend.rkt" "../placement.rkt" "work.rkt" "window.rkt" "../../../drawing/marks.rkt")
 (provide nowhere popup-host-of new-frame render! update-cursor! update-secure-input! end-secure-input! native-window-render! native-window-frame-times)
 
 (define nowhere -1e9)   ; not just outside the window, where a popup may be
@@ -73,11 +73,13 @@
     (define b (native-window-backend nw)) (define h (native-window-handle nw))
     (define r (native-window-root nw))
     (define t0 (current-inexact-milliseconds))
+    (mark! 'frame)
     (define-values (w ht) ((backend-window-size b) h))
     (define s ((backend-window-scale b) h))
     (root-resize! r (points w) (points ht) s)
     (ensure-frame! nw (points w) (points ht) s)
     (define damage (root-frame! r))
+    (mark! 'laid)
     (tell-tone! nw)
     (set-native-window-damage! nw damage)
     (set-native-window-frames! nw (add1 (native-window-frames nw)))
@@ -86,7 +88,7 @@
       (unless (null? damage)
         (set-native-window-frame! nw
           (paint-and-present (native-window-frame nw) damage (rect 0 0 (points w) (points ht))
-                             (lambda (f rects) (root-paint! r f rects))
+                             (lambda (f rects) (begin0 (root-paint! r f rects) (mark! 'painted)))
                              (lambda (f rects) ((backend-window-present! b) h f rects)))))
       (set-native-window-times! nw (take-up-to (cons (- (current-inexact-milliseconds) t0) (native-window-times nw)) 240)))
     (update-input-method! nw)
