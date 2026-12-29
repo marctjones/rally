@@ -125,6 +125,15 @@
     (add-letters! w (showing-mark w) plain-text-style)
     (add-segment! w 'virtual pos pos a)))
 
+;; The object replacement characters by which something stands at a place of its own (rally #537) take no room either.
+(define (without-anchors f start s)
+  (define fl (text-flow-floats f))
+  (cond
+    [(not (and fl (for/or ([c (in-string s)]) (char=? c #\uFFFC)))) s]
+    [else
+     (define those (for/hasheqv ([a (in-list (floats-all fl))]) (values (float-at a) #t)))
+     (list->string (for/list ([c (in-string s)] [p (in-naturals start)]) (if (and (char=? c #\uFFFC) (hash-ref those p #f)) #\u200B c)))]))
+
 ;; The strings, images and elements shown beside the text's own characters in [start, end], in the order they are shown.
 (define (extras-in decorations start end)
   (sort (for/list ([d (in-list decorations)]
@@ -140,7 +149,7 @@
   (define str
     (let ([s (rope-ref-string (text-flow-text f) start end)])
       ;; the character of a page break is the last of its row, and takes no room
-      (if (pair? (breaks-in f (max start (sub1 end)) end)) (string-append (substring s 0 (sub1 (string-length s))) "\u200B") s)))
+      (without-anchors f start (if (pair? (breaks-in f (max start (sub1 end)) end)) (string-append (substring s 0 (sub1 (string-length s))) "\u200B") s))))
   (define mark (and set-tabs? (or (eq? set-tabs? 'rtl) (for/or ([c (in-string str)]) (right-to-left? c))) (if (eq? set-tabs? 'rtl) "\u200F" "\u200E")))
   (define w (showing f str start line-style width set-tabs? mark (style-runs f start end decorations line-style) '() '() '() '() '() 0))
   (let loop ([p start]

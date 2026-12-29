@@ -7,8 +7,8 @@
 (provide flow-of doc rows words some-text some-words put-property random-edit random-decorations)
 
 (define plain (font #:size 14 #:family 'sans-serif))
-(define (flow-of d sources #:width [w 200] #:view-size [view-size (lambda (v) (values 40 30))] #:larger-space? [larger-space? #f])
-  (make-text-flow (rich-text-rope d) #:theme light-theme #:font plain #:ink "black" #:width w #:properties (rich-text-properties d) #:view-size view-size #:larger-space? larger-space?
+(define (flow-of d sources #:width [w 200] #:view-size [view-size (lambda (v) (values 40 30))] #:larger-space? [larger-space? #f] #:floats [floats #f])
+  (make-text-flow (rich-text-rope d) #:theme light-theme #:font plain #:ink "black" #:width w #:properties (rich-text-properties d) #:view-size view-size #:larger-space? larger-space? #:floats floats
                   #:sources (append (list (styled-text-source (rich-text-properties d)) (paragraph-source (rich-text-properties d))) sources)))
 (define (doc s) (rich-text (string->rope s) empty-property-set))
 (define (rows f) (let loop ([r (flow-top-row f 0)]) (if r (cons r (loop (flow-row-after f r))) '())))

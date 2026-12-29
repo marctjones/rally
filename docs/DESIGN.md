@@ -1859,6 +1859,33 @@ sheets, and `paginate-text-soon` a few milliseconds at a time while the host's l
 Not there: two pages side by side (#521).
 Breaking lines and pages exactly where another word processor does is not promised.
 
+### C2b. Pictures and boxes beside or over the text (#537)
+
+A picture or an element stands at a place of its own, and the text goes round it, or stops above it and goes on below, or runs under or over it. `#:floating` of a text view says what stands
+there for a name, a `floating` value, and the character property `'floating` ties the name to a place in the text, as `'foot` does (#520). What a file format means by an anchor is the program's.
+
+- **It belongs to a character.** So it moves, is copied, deleted and undone with the text, and nothing about it is kept beside the document. An object replacement character (U+FFFC) that has the property takes no
+  room in its line, as a page break takes none; any other character that has it shows as it is. A press on a picture selects its character, so that Delete takes it away.
+- **Where it stands** is said across (`#:x`, a number or a side, from the text's left edge or the paper's) and down (`#:y`, from its paragraph's first line, from its own line, from the page's text or from the
+  paper). In a view without pages there is no paper: what goes by it goes by the paragraph.
+- **What the text does** is `#:stands`. `'over` and `'under` take no room and change no line. `'beside` makes the rows next to it shorter, `'between` leaves no row next to it. Rows stand on one side of a box, the
+  wider one, and where less than an inch would be left they go on below it.
+- **What takes room goes by its paragraph alone.** Its height from the page would make the lines go by where the page starts, and the page by its lines, round and round. By the paragraph all follows from the
+  text before it. For the same reason a page is ended above the paragraph that has the box when the rest of the page is too low for it, as for a picture in a line, so that no row stands beside a
+  box that is on another page. A box higher than a page's text is taken to be as high as that.
+- **How the rows are laid out** (`text-flow/beside.rkt`). The library that shapes text lays out a paragraph at one width. But a long line is laid out in pieces already, each starting where a row starts, so a
+  line beside a box is cut into pieces too, where the room changes. What reaches from above into a piece is part of what the piece is made from: a list of boxes, each with how far below the piece's top it begins and
+  ends. One piece passes what is left of them to the next. Text that has no box near it asks nothing and passes nothing.
+- **Finding what reaches a place** starts at the paragraph of a box that nothing from above reaches. To know that a box ends before the next one's paragraph, the text between them is laid out as it is without
+  boxes, no further than the box is high: rows beside a box only ever take more height, so that is a limit. So a place asks about the boxes just before it, and not about all of the text before.
+- **Heights** (`flow-heights.rkt`). A measured block keeps the boxes that reached it, and is joined to the next one while a box goes on into that, as a table's rows are under a merged cell. After an edit the blocks
+  after it are gone through for as long as another box reaches them than did.
+- **A table, a page that the person started and the end of the text come below a box**: the row before them gets the room. In a table's cell a box takes no room.
+- **Drawn** under the letters or over them, and cut at the paper's edge. An element is a child of the view like one in a line, always over the text, and is not cut there. What a screen reader is told is the
+  same as for a picture in a line. In headers, footers and texts at the foot pictures stand the same way; elements do not show there, as before.
+
+Not there: rows on both sides of one box, text along a picture's outline, moving a box with the pointer, and rows that go by a box's place on the page.
+
 ### C2. Undo by source (#203)
 
 Built: any number of undo queues over one record of changes, for any kind of data. The design, with a worked example and

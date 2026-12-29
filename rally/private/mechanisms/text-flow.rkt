@@ -41,16 +41,17 @@
 ;;   flow.rkt     the flow, its cache and styles, blocks and rows    tables.rkt   the sources' decorations, and where tables are
 ;;   shown.rkt    the string that is shown, and back to the text     pieces.rkt   a piece of a line laid out
 ;;   rows.rkt     from row to row, and the caret in one              cells.rkt    a table's cells, and lines in rows
+;;   beside.rkt   what stands beside the text, and the room it takes
 ;;   caret.rkt    the caret's steps                                  blocks.rkt   what can be measured by itself
 (require "../base/contract.rkt" "../base/geom.rkt" "../base/text-lib.rkt" "../base/rich-text.rkt" "../drawing/font.rkt" "../drawing/color.rkt"
          "../drawing/text-layout.rkt" "../drawing/text-style.rkt" "../drawing/theme.rkt" "../tree/text-decoration.rkt" "text-geometry.rkt"
-         "text-flow/flow.rkt" "text-flow/rows.rkt" "text-flow/cells.rkt" "text-flow/caret.rkt" "text-flow/blocks.rkt")
+         "text-flow/flow.rkt" "text-flow/rows.rkt" "text-flow/cells.rkt" "text-flow/caret.rkt" "text-flow/blocks.rkt" "text-flow/beside.rkt" "../tree/floating.rkt")
 (define position/c exact-nonnegative-integer?)
 (provide
  (contract-out
   [make-text-flow (->* (rope? #:theme theme? #:font font? #:ink color/c)
                        (#:width (or/c #f (>=/c 0) (vectorof (cons/c position/c (>=/c 0)))) #:sources (listof decoration-source/c) #:spacing (>=/c 1) #:cache flow-cache?
-                        #:view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) #:properties property-set? #:zoom (>/c 0) #:larger-space? boolean? #:line-after-table? boolean?)
+                        #:view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) #:properties property-set? #:zoom (>/c 0) #:floats (or/c #f floats?) #:larger-space? boolean? #:line-after-table? boolean?)
                        text-flow?)]
   [text-flow? (-> any/c boolean?)]
   [text-flow-text (-> text-flow? rope?)]
@@ -67,6 +68,8 @@
   [flow-row-line-height (-> flow-line? (>=/c 0))]
   [flow-row-room-above (-> flow-line? (>=/c 0))]
   [flow-row-box-below (-> flow-line? (>=/c 0))]
+  [flow-row-clear-top (-> flow-line? (>=/c 0))]
+  [flow-row-beside? (-> flow-line? boolean?)]
   [flow-row-prefix (-> flow-line? (or/c #f string?))]
   [flow-row-prefix-bounds (-> text-flow? flow-line? rect?)]
   [flow-row-first? (-> flow-line? boolean?)]
@@ -114,7 +117,7 @@
   [flow-row-boxed? (-> flow-line? boolean?)]
 ;; blocks, for what keeps their heights (flow-heights.rkt)
   [struct flow-block ([start position/c] [end position/c] [rows exact-positive-integer?] [height (>=/c 0)] [joined? boolean?]
-                      [shape (or/c #f flow-shape?)] [sized (listof (cons/c inline-view? size?))] [boxed? boolean?])]
+                      [shape (or/c #f flow-shape?)] [sized (listof (cons/c inline-view? size?))] [boxed? boolean?] [reached list?])]
   [flow-block-at (-> text-flow? position/c flow-block?)]
   [flow-block-after (-> text-flow? flow-block? (or/c #f flow-block?))]
   [flow-row-in-block (-> text-flow? flow-row? (values position/c (>=/c 0)))]
@@ -125,6 +128,13 @@
   [flow-afresh (-> text-flow? text-flow?)]
   [flow-measures-as? (-> text-flow? text-flow? boolean?)]
   [flow-widths-otherwise (-> text-flow? text-flow? changes? (listof (cons/c position/c position/c)))]
+  [flow-reached (-> text-flow? position/c list?)]
+  [flow-floats-otherwise (-> text-flow? text-flow? changes? (listof (cons/c position/c position/c)))]
+  ;; what stands beside the text (rally #537)
+  [struct float ([at position/c] [from position/c] [name any/c] [what floating?] [x rational?] [y rational?] [w (>/c 0)] [h (>/c 0)])]
+  [make-floats (->* ((listof float?)) (#:most (or/c #f (>/c 0)) #:starts-page? (or/c #f (-> position/c any/c)) #:key any/c) floats?)]
+  [text-flow-floats (-> text-flow? (or/c #f floats?))]
+  [floats-all (-> floats? (listof float?))]
   [flow-width-at (-> text-flow? position/c (or/c #f (>=/c 0)))]
   [flow-view-size (-> text-flow? inline-view? size?)]
   [flow-guess (-> text-flow? position/c position/c (>=/c 0))]
@@ -150,8 +160,8 @@
 (define (make-text-flow text #:theme theme #:font font #:ink ink #:width [width #f] #:sources [sources '()]
                         #:spacing [spacing 1.25] #:cache [cache (make-flow-cache)]
                         #:view-size [view-size (lambda (v) (values 16 16))] #:properties [properties empty-property-set]
-                        #:zoom [zoom 1] #:larger-space? [larger-space? #f] #:line-after-table? [line-after-table? #t])
+                        #:zoom [zoom 1] #:floats [floats #f] #:larger-space? [larger-space? #f] #:line-after-table? [line-after-table? #t])
   (define plain (car (text-layout-lines (cache-ref! cache (list 'plain font)
                                                     (lambda () (lay-out-text (list (styled-run "Xg" font "black"))))))))
   (text-flow text theme font ink width sources spacing cache view-size (make-hasheqv) (make-hash) (box #f) plain
-             properties (box '()) #f zoom 'ltr larger-space? line-after-table? flow-geometry))
+             properties (box '()) #f zoom 'ltr larger-space? line-after-table? (if width floats (floats-wide floats)) flow-geometry))

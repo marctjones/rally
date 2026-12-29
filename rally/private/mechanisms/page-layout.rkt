@@ -29,6 +29,7 @@
 ;;   (page-setup-as-sheet s)    the same for a surface of one sheet, as printing takes it: no room between the pages and no desk under them
 ;;
 ;;   (sections-in text properties setup)     where the sections of a text start, as a vector of them, the first at 0 with setup itself, unless one starts there
+;;   (page-starts text properties sections)  -> whether a line starting at a place starts a page there
 ;;   (sections-widths sections)  how wide the text is in each, as a flow takes it (text-flow.rkt)
 ;;   (page-plan sections high key foot)   what the pages of a text go by. high: side setup number count info -> how many pixels a header or a footer needs, or #f where none has a
 ;;                              distance from the edge; key: what the answers of high depend on besides, compared with equal?; foot: a foot-plan (page-foot.rkt), or #f
@@ -127,6 +128,7 @@
   [page-says (-> edge/c number/c count/c page-info? (or/c margin-said/c page-line?))]
   [struct section ([start place/c] [name any/c] [setup page-setup?])]
   [sections-in (-> rope? property-set? page-setup? sections-found/c)]
+  [page-starts (-> rope? property-set? sections-found/c (-> place/c any/c))]
   [sections-widths (-> sections-found/c (or/c points/c (vectorof (cons/c place/c points/c))))]
   [struct page-plan ([sections sections-found/c] [high (or/c #f (-> (or/c 'header 'footer) page-setup? number/c count/c page-info? (>=/c 0)))] [key any/c] [foot (or/c #f foot-plan?)])]
   [page-setup-sheet? (-> page-setup? boolean?)]
@@ -211,6 +213,14 @@
     [(row table) #f]
     [(cell cell-paragraph) (or (= start 0) (not (memq (ends (sub1 start)) '(cell-paragraph cell row))))]
     [else #t]))
+;; Whether a line that starts at a place starts a page, whatever is above it: what a person set, or a section. For the text's flow, which goes no further with what stands beside
+;; the rows above (rally #537). set-break, below, says the same of the rows of a flow.
+(define ((page-starts t properties sections) start)
+  (define at (paragraph-break t start))
+  (or (and at (eq? #t (hash-ref (property-set-at properties at) 'page-break-before #f)))
+      (and (> start 0) (or (after-break? properties (sub1 start)) (and (> start 1) (char=? #\newline (rope-char-ref t (sub1 start))) (after-break? properties (- start 2)))))
+      (for/or ([s (in-vector sections)]) (and (> start 0) (= start (section-start s))))))
+(define (after-break? properties pos) (eq? #t (hash-ref (property-set-at properties pos) 'page-break #f)))
 (define (sections-widths sections)
   (define widths (for/list ([s (in-vector sections)]) (text-width (section-setup s))))
   (if (andmap (lambda (w) (= w (car widths))) widths)
@@ -523,6 +533,8 @@
     (define b (flow-row-before f r))
     (cond
       [(or (not b) (not (after? (mark r 0)))) r]
+      ;; what stands beside it is on the page of the paragraph above that has it (rally #537)
+      [(and together? (flow-line? r) (flow-row-beside? r)) (up b together?)]
       [(or (not (flow-line? r)) (flow-row-first? r))
        (if (and together? (flow-line? b) (stays-with-next? f (flow-row-start b))) (up b together?) r)]
       [(and together? (said f (flow-row-start r) 'keep-together)) (up b together?)]
