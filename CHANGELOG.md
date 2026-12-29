@@ -29,7 +29,11 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 
 What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
 
-RUNS
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed.
+  On Windows one test failed that times how much an extension slows a window. It measured a very short time once; it now measures it nine times, and Windows ran again in full.
+- **The language in Rhombus's notation** also on macOS and Windows, in runs of their own while it was built. The round has it on Linux only.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.52.
+- **Speed and memory** beside 0.52 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): nothing measurably slower or larger.
 
 Not tried: the language by a person who has never seen it, and a designer that edits files in it (#657). Then all that 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
 
