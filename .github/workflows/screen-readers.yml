@@ -1,0 +1,80 @@
+# A real screen reader reads a small Rally window, and what it says is kept (rally #13): Orca on Linux, VoiceOver on macOS, NVDA on Windows.
+# rally-tests/screen-readers has the window, the keys and what starts each. Never starts on a push to develop or main, only by hand:
+#   gh api -X POST repos/marctjones/rally/actions/workflows/screen-readers.yml/dispatches -f ref=BRANCH -f 'inputs[system]=all'
+# or, before this file is on the default branch, by a push to a branch whose name ends in -try-orca, -try-voiceover or -try-nvda.
+# The transcripts are in the artifacts `heard-SYSTEM`. It uses no action of others than those that set Racket up.
+name: screen readers
+run-name: "screen readers, ${{ inputs.system || github.ref_name }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      system:
+        type: choice
+        options: [all, macos, linux, windows]
+        default: all
+  push:
+    branches: ['**-try-orca', '**-try-voiceover', '**-try-nvda']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screen-readers-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  linux:
+    if: ${{ inputs.system == 'all' || inputs.system == 'linux' || endsWith(github.ref_name, '-try-orca') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with: { compile: none }
+      - run: sudo apt-get install -y orca openbox
+      - run: raco make rally-tests/screen-readers/window.rkt && mkdir -p heard
+      - run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" rally-tests/screen-readers/orca.sh heard/orca.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: heard-linux, path: heard }
+
+  macos:
+    if: ${{ inputs.system == 'all' || inputs.system == 'macos' || endsWith(github.ref_name, '-try-voiceover') }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      RALLY_ON_SCREEN: '1'      # nobody is at this screen
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with: { compile: none }
+      - run: raco make rally-tests/screen-readers/window.rkt && mkdir -p heard
+      - run: rally-tests/screen-readers/voiceover.sh heard/voiceover.txt
+        timeout-minutes: 12
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: heard-macos, path: heard }
+
+  windows:
+    if: ${{ inputs.system == 'all' || inputs.system == 'windows' || endsWith(github.ref_name, '-try-nvda') }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      RALLY_ON_SCREEN: '1'
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with: { compile: none }
+      - run: raco make rally-tests/screen-readers/window.rkt && mkdir -p heard
+      - run: rally-tests/screen-readers/nvda.ps1 heard/nvda.txt
+        shell: pwsh
+        timeout-minutes: 12
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: heard-windows, path: heard }

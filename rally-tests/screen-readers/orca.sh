@@ -1,14 +1,14 @@
 #!/bin/bash
 # Orca reads Rally's window (rally #13), on a display and a D-Bus session of their own:
-#   dbus-run-session -- rally-tests/screen-readers/orca.sh OUT STEPS
+#   dbus-run-session -- rally-tests/screen-readers/orca.sh OUT
 # Needs Xvfb, openbox, xdotool, at-spi2-core and orca. It makes no sound: what Orca says is taken from its debug file.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-out=$1; steps=$2
+out=$1
 export LANG=${LANG:-C.UTF-8} RALLY_HOST=gtk GTK_IM_MODULE=gtk-im-context-simple
 work=$(mktemp -d); trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$work"' EXIT
 python=$(command -v python3.12 || command -v python3)
-export HOME=$work XDG_RUNTIME_DIR=$work PLTADDONDIR=${PLTADDONDIR:-$HOME_ADDON}
+export HOME=$work XDG_RUNTIME_DIR=$work PLTADDONDIR=${PLTADDONDIR:-$(racket -e "(display (find-system-path 'addon-dir))")}
 /usr/libexec/at-spi-bus-launcher --launch-immediately >/dev/null 2>&1 & sleep 1
 gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled '<true>' >/dev/null
 gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set org.a11y.Status ScreenReaderEnabled '<true>' >/dev/null
@@ -24,5 +24,5 @@ sleep 4
 racket "$here/window.rkt" & 
 for _ in $(seq 60); do xdotool search --onlyvisible --name '^Rally screen reader check$' >/dev/null 2>&1 && break; sleep 0.5; done
 sleep 2
-"$python" "$here/orca.py" "$work/orca.txt" "$out" "$steps"
+"$python" "$here/read.py" orca "$work/orca.txt" "$here/steps.txt" "$out"
 cp "$work/orca.txt" "$out.debug"; cat "$work/orca.log" | tail -20
