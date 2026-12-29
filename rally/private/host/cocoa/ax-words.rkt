@@ -22,7 +22,7 @@
           'menu-bar "AXMenuBar" 'menu "AXMenu" 'menu-item "AXMenuItem" 'menu-item-checkbox "AXMenuItem"
           'grid "AXTable" 'row "AXRow" 'cell "AXCell" 'column-header "AXCell" 'row-header "AXCell"))
 (define (ax-role-of role) (hash-ref ax-roles role "AXGroup"))
-(define (ax-subrole-of role) (case role [(switch) "AXSwitch"] [(toggle-button) "AXToggle"] [else #f]))
+(define (ax-subrole-of role) (case role [(switch) "AXSwitch"] [(toggle-button) "AXToggle"] [(dialog) "AXApplicationDialog"] [else #f]))
 
 (define ax-states (policy-told-states 'cocoa))
 (define ax-actions (policy-told-actions 'cocoa))

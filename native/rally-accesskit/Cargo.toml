@@ -25,3 +25,7 @@ accesskit_windows = "0.35"
 opt-level = "s"
 lto = true
 strip = true
+
+# AccessKit's crate with one addition: what can be opened says so to AT-SPI, and whether it is open. vendor/README.md
+[patch.crates-io]
+accesskit_atspi_common = { path = "vendor/accesskit_atspi_common" }

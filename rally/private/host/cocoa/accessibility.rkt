@@ -413,6 +413,13 @@
       (guarded 0 (let ([n (node-of self)]) (or (extra-of n 'row-index) (sub1 (or (extra-of n 'position) 1)))))]
   ;; a tree's row, and what opens a menu: whether it is open
   [-a _BOOL (isAccessibilityExpanded) (guarded #f (has? (node-of self) 'expanded))]
+  ;; only what can be opened has that attribute: VoiceOver calls all that has it and is not open "collapsed", a plain button too (#13)
+  [-a _BOOL (isAccessibilitySelectorAllowed: [_SEL sel])
+      (guarded #t
+        (define n (node-of self))
+        (if (ptr-equal? sel (selector isAccessibilityExpanded))
+            (or (has? n 'expanded) (has? n 'collapsed) (has? n 'has-popup))
+            (super-tell #:type _BOOL isAccessibilitySelectorAllowed: #:type _SEL sel)))]
   [-a _NSRect (accessibilityFrame)
       (guarded (make-NSRect (make-NSPoint 0.0 0.0) (make-NSSize 0.0 0.0))
         (define n (node-of self))

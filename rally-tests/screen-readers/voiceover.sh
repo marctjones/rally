@@ -48,6 +48,12 @@ repeat
 end repeat' 2>"$work/heard.txt" &
 osascript -e 'tell application "System Events" to set frontmost of (first process whose name contains "racket") to true'
 python3 "$here/read.py" voiceover "$work/heard.txt" "$here/steps.txt" "$out"
+# the same keys in an application of Apple's, to know what VoiceOver says of a text there
+printf 'Dear Ada,\nhere are the prices.\nYours, Grace\n' >"$work/letter.txt"
+open -a TextEdit "$work/letter.txt"; sleep 6
+printf 'A letter on\tRight\nSecond line\tDown\nA letter back\tLeft\nTyped\tx\nThird line\tDown\nTo the top\tctrl+Home\nA letter chosen\tshift+Right\n' >"$work/steps.txt"
+echo "== TextEdit"
+python3 "$here/read.py" voiceover "$work/heard.txt" "$work/steps.txt" "$out.textedit"
 screencapture -x "$out.png" || true
 cp "$work/heard.txt" "$out.heard"
 pkill -f VoiceOver.app/Contents/MacOS/VoiceOver

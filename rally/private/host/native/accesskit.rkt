@@ -210,7 +210,10 @@
                            (take-text! texts n ((accessibility-update-live u) (accessibility-node-id n)) whole?)
                            (values '() '())))
                      (define json (node->json n window? window-name pieces))
-                     (cons (if window? (with-announcers json) json) (map piece->json changed))))
+                     (define chosen (and value-children? (value-child n)))
+                     (append (list (cond [window? (with-children json announcer-ids)] [chosen (with-children json (list (car chosen)))] [else json]))
+                             (if chosen (list chosen) '())
+                             (map piece->json changed))))
                   (if (or full? (pair? said)) (announcer-nodes said slot) '()))
           'tree (and full? (hasheq 'root root 'toolkitName "Rally" 'toolkitVersion 'null))
           'treeId "00000000-0000-0000-0000-000000000000"
@@ -221,10 +224,10 @@
 ;; silent (#168). The window has two nodes of its own for it; each announcement goes to the other one,
 ;; so the same words said twice are two announcements. No node of Rally's tree is marked live.
 (define announcer-ids (list (- first-piece-id 2) (- first-piece-id 1)))
-(define (with-announcers node)
+(define (with-children node ids)
   (define json (cadr node))
   (define props (hash-ref json 'properties))
-  (list (car node) (hash-set json 'properties (hash-set props 'children (append (hash-ref props 'children) announcer-ids)))))
+  (list (car node) (hash-set json 'properties (hash-set props 'children (append (hash-ref props 'children) ids)))))
 (define (announcer-nodes said slot)
   (define words (string-join (map cdr said) "; "))
   (define level (if (assq 'assertive said) "assertive" "polite"))
@@ -234,6 +237,15 @@
                      'properties (if speaks?
                                      (hasheq 'children '() 'value words 'live level)
                                      (hasheq 'children '()))))))
+
+;; AT-SPI has no value that is a text, so a choice, which can't be typed in, has a chosen row under it there, as GTK's has: that is where Orca
+;; looks for what is chosen (rally #13). UI Automation has such a value, and no row.
+(define value-children? (eq? (system-type 'os) 'unix))
+(define (value-child n)
+  (define v (accessibility-node-value n))
+  (and (eq? (accessibility-node-role n) 'combo-box) (string? v)
+       (list (+ (quotient first-piece-id 2) (accessibility-node-id n))
+             (hasheq 'role "listBoxOption" 'childActions 0 'actions 0 'flags 0 'properties (hasheq 'children '() 'label v 'selected #t)))))
 
 ;; An action's argument as Rally's actions take it: a string, a number, or for set-selection a pair of
 ;; the anchor and the caret, in the element's own text.
