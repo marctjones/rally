@@ -101,9 +101,10 @@ gives a model tools for that. The reference has a section
 for each, and a name's entry is in the section of the module that provides it. A name marked as one that may still change is
 new, and may be different in the first stable release; the others are settled.
 
-New here? Start with @secref["tutorial"], which makes a small application step by step. The other sections are the reference.
+New here? Start with @secref["tutorial"], which makes a small application step by step. @secref["language"] is a shorter way to write the same programs. The other sections are the reference.
 
 @include-section["tutorial.scrbl"]
+@include-section["language.scrbl"]
 @include-section["coming-from.scrbl"]
 @include-section["bundle.scrbl"]
 

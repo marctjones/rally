@@ -7,10 +7,12 @@
 ;;   @excerpt["step-3.rkt" task-row remove!]        its definitions of those names, or its first uses of a name it does
 ;;                                                  not define, such as set-menu-bar!
 ;;
+;;   @rhombus-program["../rhombus/tutorial.rhm"]    a whole file in Rhombus's notation, as plain text: the manual is made without Rhombus
+;;
 ;; Names are linked as the page's for-label requires say. The manual is compiled again when a program changes.
 (require (for-syntax racket/base racket/file racket/list racket/runtime-path compiler/cm-accomplice)
          scribble/manual)
-(provide program excerpt)
+(provide program excerpt rhombus-program)
 
 (begin-for-syntax
   (define-runtime-path programs "../../rally-demo/tutorial")
@@ -51,6 +53,10 @@
 (define-syntax (program stx)
   (syntax-case stx ()
     [(_ name) #`(typeset-code #:context #'name #,(without-comment (program-text (syntax-e #'name))))]))
+
+(define-syntax (rhombus-program stx)
+  (syntax-case stx ()
+    [(_ name) #`(verbatim #,(regexp-replace #rx"^(#lang [^\n]*\n)(?://[^\n]*\n)+" (program-text (syntax-e #'name)) "\\1"))]))
 
 (define-syntax (excerpt stx)
   (syntax-case stx ()
