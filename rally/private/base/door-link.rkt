@@ -90,12 +90,16 @@
     (close-input-port in) (close-output-port out)
     #t))
 
-;; What the doors gave this process: (door's token . name) -> its place. A token is one door's alone, so a pass goes to the door it is from.
+;; What the doors gave this process: (list token port name) -> its place. A token is one door's alone. The port is in it because a door's file
+;; can be written anew by others, and what listens at another port is not the door that gave the pass.
 ;; turn: one connection says hello at a time, so that those made at once lead to one question
 (struct place (turn [pass #:mutable]))
 (define current-passes (make-parameter (make-hash)))
+(define places-turn (make-semaphore 1))     ; hash-ref! looks and sets in two steps
 (define (place-of address name)
-  (hash-ref! (current-passes) (cons (door-address-token address) name) (lambda () (place (make-semaphore 1) #f))))
+  (call-with-semaphore places-turn
+    (lambda ()
+      (hash-ref! (current-passes) (list (door-address-token address) (door-address-port address) name) (lambda () (place (make-semaphore 1) #f))))))
 
 (define (door-connect [to #f] #:directory [directory (door-directory)] #:as [name #f])
   (define address
@@ -113,6 +117,11 @@
                     [(null? (cdr live)) (car live)]
                     [else (fail "no-door" "several programs have a door open: ~a; name one, or give its address"
                                 (map door-address-name live))])])]))
+  (define mine (place-of address name))
+  ;; the turn comes before the connection: a door closes one that says nothing for some seconds, and a person may take longer to answer
+  (call-with-semaphore/enable-break (place-turn mine) (lambda () (say-hello address name mine))))
+
+(define (say-hello address name mine)
   (define-values (in out)
     (with-handlers ([exn:fail:network?
                      (lambda (e) (fail "no-door" "the program of ~a is gone; its file is still there: ~a"
@@ -122,12 +131,9 @@
   (with-handlers ([exn:fail? (lambda (e) (door-disconnect! c) (raise e))])
     (define hello (hasheq 'version door-version 'token (door-address-token address)))
     (define named (if name (hash-set hello 'client name) hello))
-    (define mine (place-of address name))
-    (call-with-semaphore/enable-break (place-turn mine)
-      (lambda ()
-        (define pass (place-pass mine))
-        (define given (hash-ref (door-request c "hello" (if pass (hash-set named 'pass pass) named)) 'pass #f))
-        (when (string? given) (set-place-pass! mine given)))))
+    (define pass (place-pass mine))
+    (define given (hash-ref (door-request c "hello" (if pass (hash-set named 'pass pass) named)) 'pass #f))
+    (when (string? given) (set-place-pass! mine given)))
   c)
 
 (define (door-disconnect! c)

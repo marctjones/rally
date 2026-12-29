@@ -14,6 +14,7 @@
                             #:title "Asks" #:width 300 #:height 200))
 (for ([_ 5]) (run-host-step!))
 
+(define (turn-until* done?) (unless (done?) (run-host-step!) (sleep 0.005) (turn-until* done?)))
 (define (turn-until thunk) (let loop ([n 0]) (define v (thunk)) (cond [v v] [(> n 20000) (error "nothing came")] [else (run-host-step!) (sleep 0.0005) (loop (add1 n))])))
 ;; What thunk gives on another thread, a raise as its exception; the host turns meanwhile
 (define (start-outside thunk)
@@ -91,6 +92,38 @@
     (define cs (for/list ([c (in-list coming)]) (c)))
     (check-equal? asked '())
     (for-each door-disconnect! cs)))
+
+;; a door closes a connection that says nothing for five seconds
+(test-case "connections made at once wait together for a person who takes a while"
+  (with-asking-door d
+    (define coming (for/list ([_ 2]) (start-outside (lambda () (connect "Patient")))))
+    (define q (next-question))
+    (define until (+ 6000 (current-inexact-milliseconds)))
+    (turn-until* (lambda () (> (current-inexact-milliseconds) until)))
+    ((cdr q) 'act)
+    (define cs (for/list ([c (in-list coming)]) (c)))
+    (check-equal? asked '())
+    (for-each door-disconnect! cs)))
+
+(test-case "what listens at another port gets no pass, also when a file says the door's token"
+  (with-asking-door d
+    (define coming (start-outside (lambda () (connect "Careful"))))
+    ((cdr (next-question)) 'act)
+    (define c (coming))
+    (define elsewhere (make-temporary-file "rally-doors-~a" 'directory))
+    (define listener (tcp-listen 0 4 #t "127.0.0.1"))
+    (define-values (_here port _there _at) (tcp-addresses listener #t))
+    (define said (call-with-input-file (door-file d) read-json))
+    (define-values (_base name _dir?) (split-path (door-file d)))
+    (call-with-output-file (build-path elsewhere name) (lambda (out) (write-json (hash-set said 'port port) out)))
+    (define heard (start-outside (lambda () (define-values (in out) (tcp-accept listener)) (begin0 (read-json in) (close-input-port in) (close-output-port out)))))
+    (define trying (start-outside (lambda () (refused? (lambda () (door-connect #f #:directory elsewhere #:as "Careful"))))))
+    (define hello (heard))
+    (check-equal? (hash-ref hello 'client) "Careful")
+    (check-false (hash-ref hello 'pass #f))
+    (check-not-false (trying))
+    (tcp-close listener)
+    (door-disconnect! c)))
 
 (test-case "a pass of another door, or a made up one, is as none"
   (with-asking-door d
