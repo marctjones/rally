@@ -173,7 +173,11 @@
   (scroll-area #:grow 1
     (column #:gap 16 #:padding 4 #:align 'start
       (section (format "Some of the ~a icons, at any size" (length (icon-names)))
-               (apply row #:gap 6 #:key 'icons (for/list ([n (in-list (take (icon-names) 24))]) (image n #:size 20 #:tooltip (symbol->string n))))
+               (apply row #:gap 6 #:key 'icons            ; some, and those for the toolbar of a text editor
+                      (for/list ([n (in-list (append (take (icon-names) 10)
+                                                     '(text-font text-font-size text-bold text-italic text-underline text-strikethrough text-color highlight
+                                                       text-bullet-list text-number-list text-align-left text-align-center text-align-right text-line-spacing)))])
+                        (image n #:size 20 #:tooltip (symbol->string n))))
                (apply row #:gap 12 #:align 'center (for/list ([s (in-list '(12 16 24 32 48))]) (image 'folder #:size s))))
       (section "A picture the application draws"
                (row #:gap 16 #:align 'end

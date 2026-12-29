@@ -349,7 +349,14 @@
   (check-true (> (ink-at 'add 'ltr 20 20) 128) "the plus crosses the centre")
   ;; the arrow's head is at the left in ltr, at the right in rtl
   (check-true (> (ink-at 'arrow-left 'ltr 8 20) 128))
-  (check-true (> (ink-at 'arrow-left 'rtl 32 20) 128)))
+  (check-true (> (ink-at 'arrow-left 'rtl 32 20) 128))
+  ;; lists have a drawing of their own for right to left: the lines go to the other side, and the numbers aren't mirrored
+  (for ([name '(text-number-list text-bullet-list)])
+    (check-true (icon-mirrors? name))
+    (check-true (> (ink-at name 'ltr 28 19) 128)) (check-false (> (ink-at name 'ltr 11 19) 128))
+    (check-true (> (ink-at name 'rtl 11 19) 128)) (check-false (> (ink-at name 'rtl 28 19) 128)))
+  (check-false (for*/and ([y 40] [x 14]) (equal? (> (ink-at 'text-number-list 'ltr x y) 128) (> (ink-at 'text-number-list 'rtl (- 39 x) y) 128)))
+               "its numbers can still be read"))
 
 (define-element dial
   #:style-names (#:parts (knob track) #:states (open) #:properties (needle))

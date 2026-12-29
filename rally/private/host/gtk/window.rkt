@@ -42,9 +42,10 @@
   (define im (gtk_im_multicontext_new))
   (define key (gtk_event_controller_key_new))
   (define click (gtk_gesture_click_new))
-  (define gw (gwin win area im key (new-store CAIRO_FORMAT_RGB24) (exact-round w) (exact-round h) #f #f #f #f #f #f callbacks '() '() bar click #f '() #f #f))
+  (define gw (gwin win area im key (new-store CAIRO_FORMAT_RGB24) (exact-round w) (exact-round h) #f #f #f #f #f #f callbacks '() '() bar click #f '() #f #f
+                   (lambda () (post! (host-frame gw))) #f))
   ;; one frame-clock callback per window, made once: a callback made per frame would be kept forever
-  (set-gwin-tick! gw (cb (lambda (w clock data) (set-gwin-tick-id! gw #f) (post! (host-frame gw)) #f) tick-type))
+  (set-gwin-tick! gw (cb (lambda (w clock data) (set-gwin-tick-id! gw #f) (give-frame! gw) #f) tick-type))
 
   (hear-draw! gw)
   (connect! area "resize" resize-type

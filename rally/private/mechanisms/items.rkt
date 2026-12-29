@@ -45,7 +45,7 @@
 ;;                                     for a view or a translator, which is told several changes at once
 ;; Each is one change. They belong to the interface thread, as signals do; another thread hands the change
 ;; over (the host's call-soon, or a task's result).
-(require racket/generic racket/treelist racket/list racket/vector "../base/contract.rkt" "../tree/signal.rkt")
+(require racket/generic racket/treelist racket/list racket/vector "../base/chunked.rkt" "../base/contract.rkt" "../tree/signal.rkt")
 (provide gen:items
          (contract-out
           [items? (-> any/c boolean?)]
@@ -104,15 +104,15 @@
         [else (for/list ([i (in-range (items-count xs))]) (items-ref xs i))]))
 
 ;; ---- a list that changes ---------------------------------------------------------------------------------
-;; held: an immutable treelist, so a change costs the logarithm of the length and a reader that kept the old
-;; one still has it. log: (cons revision change), newest first, the last log-length of them; floor: the
+;; held: chunked (base/chunked.rkt), so a change costs little in a long list and a reader that kept the old one still has it. as-treelist: the
+;; treelist of it, once asked for. log: (cons revision change), newest first, the last log-length of them; floor: the
 ;; revision before which nothing can be told any more.
 
 (define log-length 256)
-(struct mutable-items* ([held #:mutable] revision [log #:mutable] [floor #:mutable])
+(struct mutable-items* ([held #:mutable] [treelist #:mutable] revision [log #:mutable] [floor #:mutable])
   #:methods gen:items
-  [(define (items-count m) (treelist-length (mutable-items*-held m)))
-   (define (items-ref m i) (treelist-ref (mutable-items*-held m) i))
+  [(define (items-count m) (chunked-count (mutable-items*-held m)))
+   (define (items-ref m i) (chunked-ref (mutable-items*-held m) i))
    (define (items-revision m) (mutable-items*-revision m))
    (define (items-changes-since m rev)
      (cond [(>= rev (signal-peek (mutable-items*-revision m))) '()]
@@ -120,15 +120,18 @@
            [else (for/fold ([acc '()]) ([e (in-list (mutable-items*-log m))] #:break (<= (car e) rev))
                    (cons (cdr e) acc))]))])
 (define mutable-items? mutable-items*?)
-(define (mutable-items-treelist m) (mutable-items*-held m))
+(define (mutable-items-treelist m)
+  (or (mutable-items*-treelist m)
+      (let ([t (list->treelist (chunked->list (mutable-items*-held m)))]) (set-mutable-items*-treelist! m t) t)))
 
-(define (as-treelist seq)
-  (cond [(treelist? seq) seq] [(vector? seq) (vector->treelist seq)] [else (list->treelist seq)]))
-(define (mutable-items [seq '()]) (mutable-items* (as-treelist seq) (signal 0) '() 0))
+(define (as-chunked seq)
+  (cond [(treelist? seq) (list->chunked (treelist->list seq))] [(vector? seq) (vector->chunked seq)] [else (list->chunked seq)]))
+(define (mutable-items [seq '()]) (mutable-items* (as-chunked seq) (and (treelist? seq) seq) (signal 0) '() 0))
 
-;; One change: the new treelist, what to tell of it (#f: nothing can be told), and the revision goes up.
+;; One change: what it holds now, what to tell of it (#f: nothing can be told), and the revision goes up.
 (define (changed! m held change)
   (define rev (add1 (signal-peek (mutable-items*-revision m))))
+  (unless (eq? held (mutable-items*-held m)) (set-mutable-items*-treelist! m #f))
   (set-mutable-items*-held! m held)
   (cond
     [change
@@ -142,7 +145,7 @@
   (void))
 
 (define (check-range who m i n)
-  (define len (treelist-length (mutable-items*-held m)))
+  (define len (chunked-count (mutable-items*-held m)))
   (unless (<= (+ i n) len)
     (raise-arguments-error who "the range is past the end" "at" i "count" n "length" len)))
 
@@ -150,31 +153,31 @@
   (check-range 'items-insert! m i 0)
   (unless (null? new)
     (define held (mutable-items*-held m))
-    (changed! m (treelist-append (treelist-take held i) (list->treelist new) (treelist-drop held i))
+    (changed! m (chunked-splice held i 0 (list->vector new))
               (items-change 'insert i (length new) #f))))
-(define (items-append! m . new) (apply items-insert! m (treelist-length (mutable-items*-held m)) new))
+(define (items-append! m . new) (apply items-insert! m (chunked-count (mutable-items*-held m)) new))
 (define (items-remove! m i [n 1])
   (check-range 'items-remove! m i n)
   (unless (zero? n)
     (define held (mutable-items*-held m))
-    (changed! m (treelist-append (treelist-take held i) (treelist-drop held (+ i n))) (items-change 'remove i n #f))))
+    (changed! m (chunked-splice held i n (vector)) (items-change 'remove i n #f))))
 (define (items-move! m from to [n 1])
   (check-range 'items-move! m from n)
   (define held (mutable-items*-held m))
-  (define moved (treelist-sublist held from (+ from n)))
-  (define without (treelist-append (treelist-take held from) (treelist-drop held (+ from n))))
-  (unless (<= to (treelist-length without))
-    (raise-arguments-error 'items-move! "the place to move to is past the end" "to" to "length without them" (treelist-length without)))
+  (define moved (chunked-slice held from (+ from n)))
+  (define without (chunked-splice held from n (vector)))
+  (unless (<= to (chunked-count without))
+    (raise-arguments-error 'items-move! "the place to move to is past the end" "to" to "length without them" (chunked-count without)))
   (unless (or (zero? n) (= from to))
-    (changed! m (treelist-append (treelist-take without to) moved (treelist-drop without to))
+    (changed! m (chunked-splice without to 0 moved)
               (items-change 'move from n to))))
 (define (items-set! m i item)
   (check-range 'items-set! m i 1)
-  (changed! m (treelist-set (mutable-items*-held m) i item) (items-change 'update i 1 #f)))
+  (changed! m (chunked-set (mutable-items*-held m) i item) (items-change 'update i 1 #f)))
 (define (items-touch! m i [n 1])
   (check-range 'items-touch! m i n)
   (unless (zero? n) (changed! m (mutable-items*-held m) (items-change 'update i n #f))))
-(define (items-reset! m seq) (changed! m (as-treelist seq) #f))
+(define (items-reset! m seq) (changed! m (as-chunked seq) #f))
 
 ;; ---- where an item went -----------------------------------------------------------------------------------
 

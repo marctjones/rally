@@ -34,19 +34,19 @@
   (headless-frame! hl)
   (values el hl))
 
-;; What is drawn, each with the clip it is drawn in, as (list op clip-x clip-right).
+;; What is drawn, each with where it is moved and the clip it is drawn in, as (list op dx from to dy).
 (define (drawn el)
-  (let walk ([ops (element-display-list el)] [dx 0] [from 0] [to 10000])
+  (let walk ([ops (element-display-list el)] [dx 0] [from 0] [to 10000] [dy 0])
     (append* (for/list ([op (in-list ops)])
                (match op
-                 [(list 'clip x _ w _ inner) (walk inner dx (max from (+ dx x)) (min to (+ dx x w)))]
-                 [(list 'translate x _ inner) (walk inner (+ dx x) from to)]
-                 [_ (list (list op dx from to))])))))
+                 [(list 'clip x _ w _ inner) (walk inner dx (max from (+ dx x)) (min to (+ dx x w)) dy)]
+                 [(list 'translate x y inner) (walk inner (+ dx x) from to (+ dy y))]
+                 [_ (list (list op dx from to dy))])))))
 ;; The texts drawn that start with `start`, as (list string x), of those that show in their clip.
 (define (texts el start)
   (for*/list ([d (in-list (drawn el))]
               [found (in-value (match d
-                                 [(list (list 'text (list runs _ ...) _ x _ _) dx from to)
+                                 [(list (list 'text (list runs _ ...) _ x _ _) dx from to _)
                                   (define s (string-append* (map car runs)))
                                   (and (string-prefix? s start) (< (+ dx x) to) (> (+ dx x (wide s)) from) (list s (+ dx x)))]
                                  [_ #f]))]
@@ -56,7 +56,7 @@
 (define (lines el r)
   (define y (rect-y (grid-view-cell-rect el r (grid-view-left el))))
   (sort (remove-duplicates (for*/list ([d (in-list (drawn el))]
-                                       [x (in-value (match d [(list (list 'fill-rect _ x (== y =) 1 24) dx _ _) (+ dx x)] [_ #f]))] #:when x)
+                                       [x (in-value (match d [(list (list 'fill-rect _ x at 1 24) dx _ _ dy) #:when (= y (+ at dy)) (+ dx x)] [_ #f]))] #:when x)
                              x))
         <))
 (define (left-of el r c) (rect-x (grid-view-cell-rect el r c)))

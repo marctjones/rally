@@ -16,8 +16,8 @@
 ;;
 ;; Element style parts: 'part (a part's ground, border, text, radius), 'hover and 'selected (its border then), 'detail (its second line),
 ;; 'line (the border is its ink, the foreground its label's), 'scroll-bar.
-(require "../base/contract.rkt" racket/list racket/math racket/string "../base/geom.rkt" "../base/words.rkt" "../drawing/gfx.rkt" "../drawing/theme.rkt"
-         "../tree/element.rkt" "../tree/semantics.rkt" "../tree/row-texts.rkt" "../mechanisms/layout.rkt" "../mechanisms/input.rkt" "../mechanisms/style.rkt"
+(require "../base/contract.rkt" racket/list racket/math racket/string "../base/geom.rkt" "../base/words.rkt" "../base/parallel-work.rkt" "../drawing/gfx.rkt" "../drawing/theme.rkt"
+         "../tree/element.rkt" "../tree/signal.rkt" "../tree/semantics.rkt" "../tree/row-texts.rkt" "../mechanisms/layout.rkt" "../mechanisms/input.rkt" "../mechanisms/style.rkt"
          (only-in "../mechanisms/accessibility.rkt" vnode) "../mechanisms/diagram-source.rkt" "../mechanisms/diagram-layout.rkt"
          "../runtime/behavior.rkt" "../runtime/element-services.rkt" "../paint-kit/base.rkt" "../paint-kit/scroll-bar.rkt" "diagram/drawing.rkt" "diagram/style-names.rkt")
 (define places/c (and/c hash? immutable? (hash/c any/c (cons/c rational? rational?) #:flat? #t)))
@@ -32,39 +32,133 @@
 
 ;; ---- what it keeps -----------------------------------------------------------------------------------------
 ;; made from the source, and made again when it, the look or the flow changes:
-;;   from (list source flow lines font detail-font), graph, boxes (vector), found (vector of places), bends
+;;   from (list source flow font detail-font), graph, boxes (vector), found (vector of places), bends, and joins: the lines at each part,
+;;   a vector of lists of their indices; around: for each line the box of its bends, or #f, and last that of all of them; all: the extent, once asked for
+;; read: (cons from graph), of the source there is now, which is another while the places for it are being found; finding: that, or #f;
+;; reveal: the key of a part that is to be shown once there is a place for it; watched?: whether leaving the window stops the finding
 ;; made from those and the places given:
 ;;   placed-from (cons places from), spots (vector of rects), routes (vector, #f where not made yet)
 ;; hover: the index under the pointer; zoomed: the zoom that was last laid out; anchor: (list view-x view-y x y), a point of the diagram to be
 ;; kept under a point of the view while the zoom changes; hold: a dragging or a panning, or #f
-(struct state (from graph boxes found bends placed-from spots routes hover zoomed anchor hold) #:mutable #:authentic)
+(struct state (from graph boxes found bends around all joins placed-from spots routes hover zoomed anchor hold read finding reveal watched?) #:mutable #:authentic)
 (struct dragging (index grip-x grip-y zoom moved? at) #:mutable)       ; grip: from the part's corner to the pointer; at: the pointer in the view
 (struct panning (x y from) #:mutable)                                  ; where the pointer was, and the offset then
-(define (state-of el) (hash-ref! (element-data el) 'diagram (lambda () (state #f #f #f #f #f #f #f #f #f #f #f #f))))
+(define (state-of el) (hash-ref! (element-data el) 'diagram (lambda () (state #f (graph (vector) (vector) (hash)) (vector) (vector) (vector) (vector #f) #f (vector) #f #f #f #f #f #f #f #f #f #f #f))))
 
 (define margin 24)        ; around all of it, in its own units
 (define key-step 10)
 
+;; The graph that is shown. That of a small source is made here. For a large one the window goes on meanwhile and shows the graph before it,
+;; or nothing at first: its texts are measured a few at a time, and its places are found on another core (rally #665).
 (define (graph-now el)
   (define st (state-of el))
   (define font (look-ref (element-look el) 'font))
   (define small (look-ref (element-look el 'detail) 'font font))
   (define from (list (property el 'source) (property el 'flow) font small))
   (unless (equal? from (state-from st))
-    (define g (source-graph (property el 'source)))
-    (define boxes (for/vector #:length (vector-length (graph-parts g)) ([p (in-vector (graph-parts g))]) (make-box p font small)))
-    (define-values (label-w label-h) (label-room (graph-links g) small))
-    (define flow (property el 'flow))
-    (define-values (found bends)
-      (lay-out-graph (for/vector #:length (vector-length boxes) ([b (in-vector boxes)]) (cons (box-w b) (box-h b)))
-                     (for/vector #:length (vector-length (graph-links g)) ([l (in-vector (graph-links g))]) (cons (link-from l) (link-to l)))
-                     #:flow flow #:layer-gap (max 52 (if (memq flow '(down up)) (+ 40 label-h) (+ 40 label-w)))))
-    (set-state-graph! st g) (set-state-boxes! st boxes) (set-state-found! st found) (set-state-bends! st bends)
-    (set-state-placed-from! st #f)
-    (set-state-hover! st #f)
-    (when (dragging? (state-hold st)) (set-state-hold! st #f))
-    (set-state-from! st from))
+    (unless (and (state-read st) (equal? from (car (state-read st))))
+      (set-state-read! st (cons from (source-graph (property el 'source)))))
+    (define g (cdr (state-read st)))
+    (cond
+      ;; what is printed has no later
+      [(or (small? g) (not (element-may-move? el)))
+       (stop-finding! st)
+       (define m (measuring from g))
+       (measure-until! m +inf.0)
+       (define-values (found bends around) (find-places m))
+       (show-graph! st m found bends around)]
+      ;; one that is under way is shown before a newer one is begun, or a source that changes all the time would never be seen
+      [(not (state-finding st)) (begin-finding! el from g)]))
   (state-graph st))
+(define (small? g) (<= (+ (vector-length (graph-parts g)) (vector-length (graph-links g))) 500))
+(define (flow-shown el) (let ([from (state-from (state-of el))]) (if from (second from) (property el 'flow))))
+
+;; A graph whose texts are being measured. at: how many of its parts and then of its lines are done; label-w, label-h: the room of the lines' labels
+(struct measured (from graph boxes at label-w label-h) #:mutable #:authentic)
+(define (measuring from g) (measured from g (make-vector (vector-length (graph-parts g)) #f) 0 0 0))
+;; -> whether all of it is done
+(define (measure-until! m end)
+  (define g (measured-graph m))
+  (define-values (font small) (values (third (measured-from m)) (fourth (measured-from m))))
+  (define n (vector-length (graph-parts g))) (define all (+ n (vector-length (graph-links g))))
+  (let loop ([i (measured-at m)])
+    (cond
+      [(= i all) (set-measured-at! m i) #t]
+      [(> (current-inexact-milliseconds) end) (set-measured-at! m i) #f]
+      [(< i n) (vector-set! (measured-boxes m) i (make-box (vector-ref (graph-parts g) i) font small)) (loop (add1 i))]
+      [else
+       (define-values (w h) (label-size (vector-ref (graph-links g) (- i n)) small))
+       (set-measured-label-w! m (max w (measured-label-w m))) (set-measured-label-h! m (max h (measured-label-h m)))
+       (loop (add1 i))])))
+;; -> places, bends and the boxes around those. Touches nothing that a window's thread changes
+(define (find-places m)
+  (define g (measured-graph m)) (define flow (second (measured-from m)))
+  (define-values (found bends)
+   (lay-out-graph (for/vector #:length (vector-length (measured-boxes m)) ([b (in-vector (measured-boxes m))]) (cons (box-w b) (box-h b)))
+                 (for/vector #:length (vector-length (graph-links g)) ([l (in-vector (graph-links g))]) (cons (link-from l) (link-to l)))
+                 #:flow flow #:layer-gap (max 52 (+ 40 (if (memq flow '(down up)) (measured-label-h m) (measured-label-w m))))))
+  (define boxes (for/list ([points (in-vector bends)]) (and (pair? points) (box-around points))))
+  (define corners (append* (for/list ([b (in-list boxes)] #:when b) (list (cons (rect-x b) (rect-y b)) (cons (rect-right b) (rect-bottom b))))))
+  (values found bends (list->vector (append boxes (list (and (pair? corners) (box-around corners)))))))
+(define (box-around points)
+  (define-values (x y r b)
+    (for/fold ([x +inf.0] [y +inf.0] [r -inf.0] [b -inf.0]) ([p (in-list points)])
+      (values (min x (car p)) (min y (cdr p)) (max r (car p)) (max b (cdr p)))))
+  (rect x y (- r x) (- b y)))
+(define (show-graph! st m found bends around)
+  (define g (measured-graph m))
+  (define joins (make-vector (vector-length (graph-parts g)) '()))
+  (for ([k (in-range (sub1 (vector-length (graph-links g))) -1 -1)])
+    (define l (vector-ref (graph-links g) k))
+    (define (at! i) (vector-set! joins i (cons k (vector-ref joins i))))
+    (at! (link-from l))
+    (unless (= (link-from l) (link-to l)) (at! (link-to l))))
+  (set-state-graph! st g) (set-state-boxes! st (measured-boxes m)) (set-state-found! st found) (set-state-bends! st bends) (set-state-around! st around) (set-state-joins! st joins)
+  (set-state-placed-from! st #f)
+  (set-state-hover! st #f)
+  (when (dragging? (state-hold st)) (set-state-hold! st #f))
+  (set-state-from! st (measured-from m)))
+
+(struct finding (told [stop! #:mutable]))    ; told: the signal that each step posts to, so that the window has its turn between two
+(define slice 8)                             ; ms
+(define (stop-finding! st)
+  (define f (state-finding st))
+  (when f
+    (set-state-finding! st #f)
+    ((finding-stop! f))))
+(define (begin-finding! el from g)
+  (define st (state-of el))
+  (define m (measuring from g))
+  (define told (signal #f #:equal? eq?))
+  (define (go-on!) (signal-post! told (vector 'measure)))
+  (define unobserve
+    (signal-observe! told
+      (lambda (v)
+        (cond
+          [(not (eq? f (state-finding st))) (void)]
+          [(exn? v) (stop-finding! st) (raise v)]
+          [(list? v)
+           (stop-finding! st)
+           (apply show-graph! st m v)
+           (define wanted (state-reveal st))
+           (set-state-reveal! st #f)
+           (define i (and wanted (hash-ref (graph-index g) wanted #f)))
+           (when i (reveal! el i))
+           (invalidate! el '(measure paint accessibility))]
+          [(measure-until! m (+ (current-inexact-milliseconds) slice))
+           (define stop-work!
+             (start-parallel-work
+              (lambda () (signal-post! told (with-handlers ([exn:fail? values]) (call-with-values (lambda () (find-places m)) list))))))
+           (set-finding-stop!! f (lambda () (unobserve) (stop-work!)))]
+          [else (go-on!)]))))
+  (define f (finding told unobserve))
+  (set-state-finding! st f)
+  (go-on!)
+  (unless (state-watched? st)
+    (set-state-watched?! st #t)
+    (while-attached! el (lambda ()
+                          (unless (state-finding st) (invalidate! el '(measure paint accessibility)))
+                          (lambda () (stop-finding! st))))))
 (define (placed-now el)
   (define g (graph-now el))
   (define st (state-of el))
@@ -79,7 +173,7 @@
         (cond [(and drag (dragging-moved? drag) (= i (dragging-index drag))) (vector-ref (state-spots st) i)]   ; under the pointer for now
               [at (rect (- (car at) (/ (box-w b) 2)) (- (cdr at) (/ (box-h b) 2)) (box-w b) (box-h b))]
               [else (rect (car f) (cdr f) (box-w b) (box-h b))])))
-    (set-state-spots! st spots)
+    (set-state-spots! st spots) (set-state-all! st #f)
     (set-state-routes! st (make-vector (vector-length (graph-links g)) #f))
     (set-state-placed-from! st from))
   g)
@@ -101,28 +195,36 @@
               (loop-route (where a))
               (route-between (where a) (shape a) (where b) (shape b)
                              (if (and (as-found? a) (as-found? b)) (vector-ref (state-bends st) k) '())
-                             (property el 'flow) (property el 'lines) (beside g k a b))))
+                             (flow-shown el) (property el 'lines) (beside st k a b))))
         (vector-set! (state-routes st) k r)
         r)))
+;; What line k can't be drawn outside of, known without making its route
+(define (around-line st k)
+  (define l (vector-ref (graph-links (state-graph st)) k))
+  (define ends (rect-union (vector-ref (state-spots st) (link-from l)) (vector-ref (state-spots st) (link-to l))))
+  (define bends (vector-ref (state-around st) k))
+  (define all (if bends (rect-union ends bends) ends))
+  (rect (- (rect-x all) 32) (- (rect-y all) 32) (+ (rect-w all) 64) (+ (rect-h all) 64)))
 ;; Lines between the same two parts stand beside each other: 0 for one alone
-(define (beside g k a b)
-  (define same (for/list ([l (in-vector (graph-links g))] [i (in-naturals)]
-                          #:when (or (and (= (link-from l) a) (= (link-to l) b)) (and (= (link-from l) b) (= (link-to l) a)))) i))
+(define (beside st k a b)
+  (define-values (at-a at-b) (values (vector-ref (state-joins st) a) (vector-ref (state-joins st) b)))
+  (define same (let loop ([x at-a] [y at-b]) (cond [(null? x) (filter (lambda (k) (memv k at-b)) at-a)] [(null? y) (filter (lambda (k) (memv k at-a)) at-b)] [else (loop (cdr x) (cdr y))])))
   (* 14 (- (index-of same k) (/ (sub1 (length same)) 2))))
 
 ;; ---- where it is seen --------------------------------------------------------------------------------------
 ;; All of it with the margin, in its own units
 (define (extent el)
   (define spots (spots-now el))
+  (define st (state-of el))
+  (or (state-all st)
+      (let ([all (extent-of spots (vector-ref (state-around st) (sub1 (vector-length (state-around st)))))]) (set-state-all! st all) all)))
+(define (extent-of spots of-bends)
   (define-values (x y r b)
-    (for/fold ([x +inf.0] [y +inf.0] [r -inf.0] [b -inf.0]) ([s (in-vector spots)])
+    (for/fold ([x +inf.0] [y +inf.0] [r -inf.0] [b -inf.0]) ([s (in-sequences (in-vector spots) (if of-bends (list of-bends) '()))])
       (values (min x (rect-x s)) (min y (rect-y s)) (max r (rect-right s)) (max b (rect-bottom s)))))
-  (define-values (x* y* r* b*)
-    (for/fold ([x x] [y y] [r r] [b b]) ([bends (in-vector (state-bends (state-of el)))] #:when (pair? bends) [p (in-list bends)])
-      (values (min x (car p)) (min y (cdr p)) (max r (car p)) (max b (cdr p)))))
   (if (zero? (vector-length spots))
       (rect 0 0 (* 2 margin) (* 2 margin))
-      (rect (- x* margin) (- y* margin) (+ (- r* x*) (* 2 margin)) (+ (- b* y*) (* 2 margin)))))
+      (rect (- x margin) (- y margin) (+ (- r x) (* 2 margin)) (+ (- b y) (* 2 margin)))))
 (define (fit-in all w h) (max 1/100 (min 1 (/ w (rect-w all)) (/ h (rect-h all)))))
 (define (view-size el) (let ([b (element-bounds el)]) (values (max 1 (rect-w b)) (max 1 (rect-h b)))))
 (define (zoom-now el)
@@ -138,7 +240,7 @@
   (define z (zoom-now el))
   (define kept (if (eq? (property el 'zoom) 'fit) #f (element-datum el 'seen #f)))
   (define-values (vw vh) (values (/ w z) (/ h z)))
-  (define flow (property el 'flow))
+  (define flow (flow-shown el))
   (define (middle lo len view) (+ lo (/ (- len view) 2)))
   (define-values (x0 y0)
     (cond [kept (values (car kept) (cdr kept))]
@@ -182,27 +284,35 @@
 (define (thing-of el i) (part-thing (vector-ref (graph-parts (placed-now el)) i)))
 (define (chosen el) (let ([k (property el 'selected)]) (and k (hash-ref (graph-index (placed-now el)) k #f))))
 (define (choose! el i)
-  (define p (vector-ref (graph-parts (placed-now el)) i))
   (reveal! el i)
+  (choose-part! el (vector-ref (graph-parts (placed-now el)) i)))
+(define (choose-part! el p)
   (unless (equal? (part-key p) (property el 'selected))
     (set-uncontrolled! el 'selected (part-key p))
     (invalidate! el '(paint accessibility))
     (run-callback! el 'on-select (part-thing p))))
 (define (diagram-select! el key)
-  (define i (hash-ref (graph-index (placed-now el)) key #f))
-  (and i (begin (choose! el i) #t)))
+  (define shown (placed-now el))
+  (define st (state-of el))
+  ;; what the source has now, where its places are still being found
+  (define g (if (state-finding st) (cdr (state-read st)) shown))
+  (define i (hash-ref (graph-index g) key #f))
+  (define now (hash-ref (graph-index shown) key #f))
+  (when (and i (state-finding st)) (set-state-reveal! st key))
+  (when (and i now) (reveal! el now))
+  (and i (begin (choose-part! el (vector-ref (graph-parts g) i)) #t)))
 (define (diagram-part-rect el key)
   (define i (hash-ref (graph-index (placed-now el)) key #f))
   (and i (->view el (vector-ref (spots-now el) i))))
 
 (define (drop-routes! el i)
   (define st (state-of el))
-  (for ([l (in-vector (graph-links (state-graph st)))] [k (in-naturals)] #:when (or (= i (link-from l)) (= i (link-to l))))
-    (vector-set! (state-routes st) k #f)))
+  (for ([k (in-list (vector-ref (state-joins st) i))]) (vector-set! (state-routes st) k #f)))
 (define (put-at! el i x y)
   (define st (state-of el))
   (define s (vector-ref (spots-now el) i))
   (vector-set! (state-spots st) i (rect x y (rect-w s) (rect-h s)))
+  (set-state-all! st #f)
   (drop-routes! el i)
   (invalidate! el '(paint accessibility)))
 ;; The part is moved, and the program is told
@@ -266,7 +376,7 @@
   (define spots (spots-now el))
   (cond
     [(zero? (vector-length spots))
-     (when (property el 'empty) (draw-text-in! g (property el 'empty) 8 0 (- w 16) h look #:center? #t))]
+     (when (and (property el 'empty) (not (state-finding (state-of el)))) (draw-text-in! g (property el 'empty) 8 0 (- w 16) h look #:center? #t))]
     [else
      (define-values (x y) (offset el))
      (define z (zoom-now el))
@@ -287,7 +397,7 @@
      (define small (look-ref (look-of 'detail) 'font (look-ref look 'font)))
      (define links (graph-links graph))
      (define text? (>= z least-read))
-     (define shown (for*/list ([k (in-range (vector-length links))] [r (in-value (route-now el k))] #:when (in-sight? (route-bounds r))) (cons k r)))
+     (define shown (for*/list ([k (in-range (vector-length links))] #:when (in-sight? (around-line st k)) [r (in-value (route-now el k))] #:when (in-sight? (route-bounds r))) (cons k r)))
      (define (of-chosen? l) (and on (or (= on (link-from l)) (= on (link-to l)))))
      (call-with-clip g 0 0 w h
        (lambda ()
@@ -479,9 +589,9 @@
 ;; ---- what is told of it ------------------------------------------------------------------------------------
 (define names-most 6)
 ;; What joins a part, in words: "To Ada (reports to), Ben. From Clara."
-(define (joined-words g i)
+(define (joined-words g joins i)
   (define (named which other)
-    (define all (for/list ([l (in-vector (graph-links g))] #:when (= (which l) i))
+    (define all (for*/list ([k (in-list (vector-ref joins i))] [l (in-value (vector-ref (graph-links g) k))] #:when (= (which l) i))
                   (define name (part-label (vector-ref (graph-parts g) (other l))))
                   (if (link-label l) (format "~a (~a)" name (link-label l)) name)))
     (define shown (if (> (length all) names-most) (take all names-most) all))
@@ -506,7 +616,7 @@
     (define p (vector-ref (graph-parts g) i))
     (vnode (part-key p) 'list-item (part-label p) #:bounds r #:presents (part-presents p)
            #:states (if (eqv? i on) '(selected) '()) #:position (add1 i) #:set-size n
-           #:description (joined-words g i)
+           #:description (joined-words g (state-joins (state-of el)) i)
            #:text (lambda () (part-line p))
            #:actions (hasheq 'select (lambda (_) (diagram-select! el (part-key p)))
                              'press (lambda (_) (run-callback! el 'on-activate (part-thing p)))))))
@@ -544,7 +654,7 @@
   #:overflow ring-overflow
   #:repaint-boundary? #t
   #:role 'list
-  #:semantics (lambda (el) (semantics #:role 'list #:actions (hasheq 'select (lambda (key) (diagram-select! el key)))))
+  #:semantics (lambda (el) (semantics #:role 'list #:states (if (state-finding (state-of el)) '(busy) '()) #:actions (hasheq 'select (lambda (key) (diagram-select! el key)))))
   #:rows nodes
   #:row-texts texts
   #:active-row (lambda (el) (property el 'selected)))

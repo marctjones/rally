@@ -145,6 +145,7 @@
   #:intrinsic intrinsic
   #:layout lay-out
   #:paint paint-view
+  #:damage-differences? #t
   #:pans (lambda (el) '(x y))
   #:on-event on-event
   #:drag (lambda (el x y) (or (drag-selection el (line-of el)) (drag-cells el (- x (view-x el)) y)))

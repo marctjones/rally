@@ -10,7 +10,12 @@
 ;;                                             come back a little different
 ;;
 ;; For a backend, as (submod "picture.rkt" stored): the pixels as they are kept, which is as every backend's frames are,
-;; blue, green, red and alpha, each colour already multiplied by the alpha.
+;; blue, green, red and alpha, each colour already multiplied by the alpha. A backend that has made a copy of its own to draw from takes a
+;; large picture's pixels over, so that they are in memory once (rally #675):
+;;
+;;   (picture-stored p)              the pixels, as bytes; new ones each time, read back, when a backend has them
+;;   (picture-held p)                what has them. Pictures that differ only in scale share it, and a backend knows its copy by it
+;;   (hold-elsewhere! p read-back)   lets go of the bytes. (read-back) -> the same ones again, from any thread, as long as p is there
 (require racket/unsafe/ops racket/contract/base file/convertible "png.rkt")
 (define count/c exact-positive-integer?)
 (define scale/c (and/c rational? (>/c 0)))
@@ -29,11 +34,16 @@
     [picture-wide (-> picture? count/c)]
     [picture-high (-> picture? count/c)]
     [picture-stored (-> picture? bytes?)]
+    [picture-held (-> picture? held?)]
+    [hold-elsewhere! (-> picture? (-> bytes?) void?)]
     [picture-at-scale (-> picture? scale/c picture?)])))
 
 ;; A whole scale is exact, so a picture at one has an exact size.
-(struct picture (wide high scale stored)
-  #:guard (lambda (wide high scale stored who) (values wide high (if (integer? scale) (inexact->exact scale) scale) stored))
+;; what has the pixels: bytes, or a procedure that reads them back. some: a few of the bytes, from when it is a procedure, which tell most
+;; pictures apart: a program that shows one new picture after another has each compared with the last
+(struct held ([pixels #:mutable] [some #:mutable]) #:authentic)
+(struct picture (wide high scale held)
+  #:guard (lambda (wide high scale held who) (values wide high (if (integer? scale) (inexact->exact scale) scale) held))
   #:property prop:custom-write (lambda (p out mode) (fprintf out "#<picture ~ax~a>" (picture-wide p) (picture-high p)))
   ;; shown as an image where Racket shows values so
   #:property prop:convertible
@@ -42,21 +52,37 @@
   #:property prop:equal+hash
   (list (lambda (a b equal?)
           (and (= (picture-wide a) (picture-wide b)) (= (picture-high a) (picture-high b)) (= (picture-scale a) (picture-scale b))
-               (bytes=? (picture-stored a) (picture-stored b))))
+               (same-pixels? a b)))
         (lambda (p hash) (hash (list (picture-wide p) (picture-high p) (picture-stored p))))
         (lambda (p hash) (hash (list (picture-high p) (picture-wide p))))))
 
 ;; stored: bytes nobody else holds
-(define (stored->picture w h scale stored) (picture w h scale stored))
+(define (stored->picture w h scale stored) (picture w h scale (held stored #f)))
+(define (picture-stored p)
+  (define pixels (held-pixels (picture-held p)))
+  (if (bytes? pixels) pixels (pixels)))
+(define (hold-elsewhere! p read-back)
+  (define h (picture-held p))
+  (set-held-some! h (some-of h))
+  (set-held-pixels! h read-back))
+(define (some-of h)
+  (or (held-some h)
+      (let* ([pixels (held-pixels h)] [n (bytes-length pixels)])
+        (apply bytes (for/list ([i (in-range 0 n (max 1 (quotient n 1021)))]) (bytes-ref pixels i))))))
+(define (same-pixels? a b)
+  (define ha (picture-held a)) (define hb (picture-held b))
+  (or (eq? ha hb)
+      (and (or (and (bytes? (held-pixels ha)) (bytes? (held-pixels hb))) (bytes=? (some-of ha) (some-of hb)))
+           (bytes=? (picture-stored a) (picture-stored b)))))
 ;; the same pixels, more or fewer of them to a logical one
-(define (picture-at-scale p scale) (picture (picture-wide p) (picture-high p) scale (picture-stored p)))
+(define (picture-at-scale p scale) (picture (picture-wide p) (picture-high p) scale (picture-held p)))
 (define (picture-size p) (values (/ (picture-wide p) (picture-scale p)) (/ (picture-high p) (picture-scale p))))
 
 ;; The loop has unsafe operations, which halve the time that a large picture takes (rally #586); so the length is looked at here too, whoever calls.
 (define (pixels->picture w h pixels #:scale [scale 1] #:stored? [stored? #f])
   (define n (* 4 w h))
   (unless (= n (bytes-length pixels)) (raise-arguments-error 'pixels->picture "not four bytes for each pixel" "width" w "height" h "bytes" (bytes-length pixels)))
-  (picture w h scale (cond [(not stored?) (stored-of pixels n)] [(immutable? pixels) pixels] [else (bytes-copy pixels)])))
+  (stored->picture w h scale (cond [(not stored?) (stored-of pixels n)] [(immutable? pixels) pixels] [else (bytes-copy pixels)])))
 (define (stored-of pixels n)
   (define stored (make-bytes n))
   (let loop ([i 0])
@@ -107,4 +133,19 @@
   (check-false (= 77 (bytes-ref (picture-stored as-stored) 1020)) "bytes that may change are copied")
   (define fixed (bytes->immutable-bytes stored))
   (check-eq? (picture-stored (pixels->picture 256 256 fixed #:stored? #t)) fixed)
-  (check-exn exn:fail:contract? (lambda () (pixels->picture 2 2 (bytes 1 2 3)))))
+  (check-exn exn:fail:contract? (lambda () (pixels->picture 2 2 (bytes 1 2 3))))
+  ;; pixels that a backend has taken over
+  (define elsewhere (pixels->picture 2 2 bs #:scale 2))
+  (define larger (picture-at-scale elsewhere 1))
+  (define there (picture-stored elsewhere))
+  (define reads 0)
+  (hold-elsewhere! elsewhere (lambda () (set! reads (add1 reads)) (bytes-copy there)))
+  (check-equal? larger (picture-at-scale elsewhere 1))
+  (check-equal? reads 0 "one that shares its pixels is equal without them")
+  (check-equal? elsewhere p)
+  (check-not-equal? elsewhere (pixels->picture 2 2 (make-bytes 16 255) #:scale 2))
+  (define asked reads)
+  (check-not-equal? (pixels->picture 2 2 (make-bytes 16 255) #:scale 2) elsewhere)
+  (check-equal? reads asked "a few bytes tell them apart")
+  (check-equal? (equal-hash-code elsewhere) (equal-hash-code p))
+  (let-values ([(_w _h back) (picture-pixels larger)]) (check-equal? back bs)))

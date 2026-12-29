@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.53 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.54 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -94,7 +94,7 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    - `drawing/drawing-backend.rkt`: a frame's pointer, and copying its pixels
    - `tree/invoker.rkt`: atomic mode, so a call can be ended from another thread
    - `base/interface-thread.rkt`: a custodian at the root, for the threads a host keeps
-   - `base/memory.rkt`: a VM hook, so Racket's collector can wait until the first window
+   - `base/start-collector.rkt` and `base/memory.rkt`: VM hooks, so Racket's collector works otherwise until the first window
    - `base/parallel-work.rkt`: a custodian at the root, so stopped work does not freeze Racket
    - `rally/platform`'s `private/` modules, which make the foreign calls for the services: a backend for each system, SQLite's
      (`sqlite-ffi.rkt`, `sqlite-connection.rkt`) and the disk's (`disk-flush.rkt`). No public module of `rally/platform` has any
@@ -644,7 +644,10 @@ compares the list with the kept one, which is what is on screen, and damages whe
 (`drawing/display-difference.rkt`). Two clips that are alike are compared by what is in them, and an operation that
 does not say where it draws counts as all of its clip, so the painter gives each part a clip of its own; a replay
 passes over the clips that lie outside the damage. The text view draws its rows so: a key repaints its row, a moved
-caret two slivers. The rows are not elements, so the element tree, hit testing and accessibility do not see them.
+caret two slivers. The grid does so too (#644), and keeps the list of each row beside the text, kind, alignment, style and selection it was
+painted with, relative to the row's top: a row where these are the same is not painted again, wherever it has been scrolled to. A row with a
+border, a merged cell, a program's own drawing, a text over its neighbours or the open editor is painted each time, since it goes by more
+than its own cells. What holds for all rows (looks, theme, scale, widths) is compared once. The rows are not elements, so the element tree, hit testing and accessibility do not see them.
 An element that is hidden keeps no list, since something else is then on screen in its place. A move is still damage
 where the element was and where it is. Damaged rectangles that touch are joined only when that adds little: a scroll
 thumb's strip beside a row stays apart.
@@ -967,7 +970,8 @@ removes, moves and updates after a revision, or `#f` for "read it all again". A 
 while it is in a root, which asks for a frame, and the frame asks what changed, once, however many changes there
 were. So no change is lost or seen half-made, a source keeps no view alive, and a source filled from another thread
 has only to post to the signal. Methods have fallbacks, so more can be added (a count not yet known and cancelling,
-#153). `mutable-items` is the one Rally provides, a treelist with a log of its last changes. `items-filter`, `items-sort` and
+#153). `mutable-items` is the one Rally provides, with a log of its last changes. It holds a `base/chunked.rkt`, vectors of at
+most 512 one after another, and not Racket's treelist, whose `drop` can give back a broken one (#680). `items-filter`, `items-sort` and
 `items-map` (#255) are items made from other items: each keeps what it needs to read a row in O(1) (the kept
 positions, the order and the keys), translates its source's changes into its own when asked (an insert the filter
 drops is no change, a changed sort key is a move), and takes its predicate or order as a signal, so a search field
@@ -977,7 +981,8 @@ read as it is at last, so a translator asks `items-index-after` where a changed 
 is. The list view brings its rows up to date by what changed: the row at the top stays there and the selected row
 is found where it went, at the cost of a page of rows. A tree's rows are kept with the open branch each is in, so a
 change of one branch's items is a stretch of rows put in, taken out, moved or made again (#221), and the rows of the
-other branches are not read; opening or closing a branch still walks them all. When the data
+other branches are not read. Opening or closing a branch by hand is such a change too (#449): only its own rows are
+put in or taken out, and the rest keep their keys, up to 16 branches at once; more, and the rows are made again. When the data
 says "read it all again" the list finds the reader's place from the rows that were in view: the first that is
 still there stays where it was when they kept their order (a search, a tree), and when they did not (a sort) the
 selected row stays where it was if it was in view, and otherwise the list stays as far down as it was.
@@ -1121,7 +1126,7 @@ the default is the native host of the OS. Only the chosen host's modules are ins
 - The loop: `wait-for-windows`, `run-host-step!`, `call-soon`, `call-now`, `call-after` (returns a cancel thunk),
   `current-event-wrapper` (an application wraps every event, timer and tick: Rackmac runs them as commands).
 - Foreign resources (#465): what C gives is let go of in one place, by whoever asked for it, also when something raises. What a Racket value holds goes by a
-  will or a finalizer, and a picture tells the collector its weight, so that pictures do not pile up between collections. Nothing C keeps after a call returns is in memory that the collector moves. `rally-tools/foreign-calls.rkt` lists every foreign function, message and callback, for a review.
+  will or a finalizer, and a picture tells the collector its weight, so that pictures do not pile up between collections. The pixels of a large one are with Skia alone once it has been drawn, and are read back for who asks (#675). Nothing C keeps after a call returns is in memory that the collector moves. `rally-tools/foreign-calls.rkt` lists every foreign function, message and callback, for a review.
 - Events wait in `native/event-queue.rkt`, one for all three systems (#465).
 - What another program gives has a limit that is looked at before anything is copied (`native/clip-parts.rkt`, #440): `current-text-limit`, `current-picture-limit`.
 - The clipboard (`clipboard.rkt`, #43): what is copied is a `clip`, one immutable value with the same content in several forms
@@ -1351,7 +1356,9 @@ wide as the display. A menu that fits its window stays in it even where the wind
 **Frame pacing.** `host/native/frame-clock.rkt` decides when a window that asked for a frame gets it: the first after a pause at
 once, the next at the display's tick, or after 100 ms when the display does not tick. On Windows an OS thread waits for the compositor
 (`DwmFlush`) and posts the tick as a message. On macOS each window has a clock, and a display link of its view, which follows the
-display the window is on and is paused while no frame is wanted (macOS 14 and later; before, the clock goes by time) (#74).
+display the window is on and is paused while no frame is wanted (macOS 14 and later; before, the clock goes by time) (#74). GTK has a
+frame clock of its own, which rests too: a window without a frame for 16 ms gets one at once, and GTK shows it at once; one in motion gets
+its frame at GTK's tick (`host/gtk/gwin.rkt`). Waiting for the tick first put what was drawn into the turn after it (#677).
 
 **Dialogs on Windows** are calls that return when the person has answered, so each runs on an OS thread of its own, which makes
 only foreign calls and posts a message at its end (`host/win32/dialogs.rkt`). Its COM calls, for the folder dialog, go through
@@ -1478,12 +1485,17 @@ their folders' format and where answers are kept are the application's. Things o
   something is kept there; engine code that looks at every element reads it with `element-datum`, which makes none
   (#162). An element takes about 180 bytes when it is made and 530 once shown (`rally-tools/engine-bench.rkt --only memory`;
   680 and 950 before, macOS, 2026-12-21).
-- Racket's collector works differently in a program with windows (`base/memory.rkt`, #431, #450; Chez Scheme's own parameters). While a
-  program starts nearly all it allocates stays in use, and the thirty-odd collections until the first window took a third of the
-  processor time, so the first one now waits for 256 MB. A second after the first window opened, once nobody has typed or used the pointer for a second, the driver
+- Racket's collector works differently in a program with windows (`base/start-collector.rkt`, `base/memory.rkt`, #431, #450, #681; Chez Scheme's own parameters). While a
+  program starts nearly all it allocates stays in use, and Racket's collector copies it again and again: a third of the time until the first window of a small program, and nearly half
+  in Rackmac, with 1,300 modules. So until then only what is new is collected, every 32 MB, and nothing is copied twice. `rally/startup` has that begin before a program's modules
+  are read, which no module of Rally's can do by itself, since Racket reads all before it runs any. To collect nothing for long is worse than Racket's own way: its table of hash codes for `eq?`
+  grows by one step at each collection, and a start of 4 s took 21. A second after the first window opened, once nobody has typed or used the pointer for a second, the driver
   collects everything and has Racket keep a quarter of what is in use as empty memory, where it kept as much again. What is left at rest is live: of
   about 150 MB in Racket (Linux, 2026-12-28), 55 are Racket itself, 23 the libraries that Rally uses, and the rest is spread over some 180 modules of Rally's with no large one. A program that
   turns the loop itself gets no such collection. For a moment, while it is made, the process holds about 100 MB more than before.
+  The driver does it again when half as much has been allocated since as is in use, 64 MB at least, and the program has been left alone for a second, or for
+  twenty times as long as the last collection took where that is more; never while a file is read or an animation runs (#676). Racket would wait until twice as much is
+  in use. A document that is closed allocates nothing, so what it held goes with the next such collection.
 - On Linux GTK shows the finished picture of a window with Cairo (`GSK_RENDERER=cairo`, unless the variable is set). OpenGL does no more here, takes 59 MB when it draws in
   software, and is no faster (#612).
 - `rally-tests/rally-manual-test.rkt` resolves both manuals together and fails when one names a binding of Rally's that
@@ -1624,6 +1636,10 @@ nobody can move anything. CAPI's `graph-pane` takes the same two, keeps a pane t
   and so will the whole list. `joined` gives things, or `diagram-link`s where a line has a label or is dashed. A key that comes twice is one part (CLIM's `merge-duplicates`).
 - **Finding places is a function of sizes and lines** (`mechanisms/diagram-layout.rkt`), with no element in it: layers along the way the diagram flows, few crossings, each part near the middle of what it is joined to. The same
   graph gives the same places, on every system. Lines that run in a circle are turned round for this and drawn as they are. Graphs that are not joined stand beside each other.
+- **The window doesn't wait for a large one** (#665). Up to 500 parts and lines the places are found in the layout. Over that the texts are measured a few at a time, 8 ms between two
+  turns of the window's loop, as only its thread may ask Skia, and the places are found on another core (`base/parallel-work.rkt`). The graph before it stays meanwhile, or nothing at first, and the element says that it is
+  busy. A source that comes while another is being arranged waits for that one, which is shown first: dropped, a source that changes all the time would never be seen. A small one is shown at once. A part chosen by the
+  program meanwhile is brought into view when it has a place. On paper, and where there is no clock, all of it is done at once.
 - **A part that a person moved stays where it was put.** `#:places` has the places of those parts only, a hash from a key to `(cons x y)`, and `#:on-move` is given the new hash: data to be written and read, as a dock's layout is.
   The others stand where they are found, whatever was moved, so moving one part moves no other. An empty hash puts all back. Undo is the program's, whose data this is.
 - **One element that draws its parts** (`elements/diagram.rkt`), as the list and the grid do, and draws only those in sight. Its nodes say what a part stands for (`#:presents`), so menus, commands, asking by pointing
@@ -2410,6 +2426,7 @@ Change first what is expensive to change later.
 | 0.51 | Learned from the manual alone: `raco rally-new`, a corrected manual and clearer errors (#674) | Additions |
 | 0.52 | Heard with real screen readers (#13), tables and text to LibreOffice and back (#433); links that open a packaged program (#641) and signing in through the browser (#672), with a native set | Additions |
 | 0.53 | A language for windows, `#lang rally`, also in Rhombus's notation; a field's problem and leaving it (#597) | A string that Rally gives is immutable; `focus!` on a container goes to its first control |
+| 0.54 | Large data stays smooth: typing on Linux (#677), grids (#644), diagrams (#665), trees (#449), pictures (#675) and memory (#676); no treelist of Racket's (#680); a faster start, `rally/startup` (#681); six icons | `diagram-part-rect` is `#f` until a part has its place |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

@@ -9,7 +9,7 @@
 ;;   (draw-route! g r link look ink)  (draw-route-label! g r link look ground)
 (require racket/list racket/match racket/math "../../base/geom.rkt" "../../drawing/gfx.rkt" "../../drawing/path.rkt" "../../drawing/color.rkt" "../../drawing/font.rkt"
          "../../drawing/icon.rkt" "../../drawing/look.rkt" "../../drawing/text-layout.rkt" "../../paint-kit/base.rkt" "../../mechanisms/diagram-source.rkt")
-(provide (struct-out box) make-box draw-part-box! (struct-out route) route-between loop-route draw-route! draw-route-label! label-room)
+(provide (struct-out box) make-box draw-part-box! (struct-out route) route-between loop-route draw-route! draw-route-label! label-size)
 
 (define text-most 190)      ; a label wraps past this width
 (define lines-most 4)
@@ -178,11 +178,7 @@
 
 (define label-most 160)
 (define (label-of l font) (fit-text (one-line (link-label l)) label-most font))
-;; How wide and high the widest and highest label of these lines is
-(define (label-room links font)
-  (for/fold ([w 0] [h 0]) ([l (in-vector links)] #:when (link-label l))
-    (define-values (tw th) (text-size (label-of l font) font))
-    (values (max w tw) (max h th))))
+(define (label-size l font) (if (link-label l) (text-size (label-of l font) font) (values 0 0)))
 (define (draw-route-label! g r l font ink ground)
   (define s (label-of l font))
   (define-values (w h) (text-size s font))

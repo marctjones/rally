@@ -4,7 +4,7 @@
 (require ffi/unsafe/atomic racket/list "ffi.rkt" "../../base/geom.rkt"
          (only-in "../../drawing/drawing-backend.rkt" frame-wide frame-high frame-scale frame-pointer frame-stride))
 (provide (struct-out store) new-store (struct-out gwin) (struct-out visit) gtk-window-widget gtk-window-input-method gtk-window-draw-scale
-         gtk-window-draw-times scale-of window-size present! draw-store free-store! keep-frame! request-frame!)
+         gtk-window-draw-times scale-of window-size present! draw-store free-store! keep-frame! request-frame! give-frame!)
 
 ;; What was presented last, in a Cairo surface of our own: pw x ph device pixels at scale s; surface #f before the first.
 (struct store (format [surface #:mutable] [pw #:mutable] [ph #:mutable] [s #:mutable]) #:authentic)
@@ -18,7 +18,9 @@
               [visit #:mutable]     ; the drag that is over the window, or was dropped and is not finished, or #f
               [asked #:mutable]     ; what the driver has yet to answer, oldest first: (cons visit 'over or 'drop)
               [composing? #:mutable]   ; the input method has a composition
-              [muted? #:mutable])      ; what the input method says is for a field that has lost the focus
+              [muted? #:mutable]       ; what the input method says is for a field that has lost the focus
+              [give-frame #:mutable]   ; -> any: has the driver draw the window at the loop's next turn
+              [framed-at #:mutable])   ; when it last got a frame or showed one, in monotonic ms; #f before the first
   #:authentic)
 ;; A drag from anywhere, over a window. data: a drag-data, 'own, 'reading, or #f for one with nothing we take.
 ;; reads: how many more of its forms are being read; done: #f until it is over the window no more, then a box of what was done
@@ -42,7 +44,9 @@
   (if (and (positive? w) (positive? h)) (values w h) (values (gwin-w gw) (gwin-h gw))))
 
 (define (present! gw bm damage)
-  (unless (gwin-closed? gw) (keep-frame! (gwin-store gw) (gwin-area gw) bm damage)))
+  (unless (gwin-closed? gw)
+    (keep-frame! (gwin-store gw) (gwin-area gw) bm damage)
+    (set-gwin-framed-at! gw (current-inexact-monotonic-milliseconds))))
 (define (draw-store st cr)
   (cairo_save cr)
   (cairo_scale cr (/ 1.0 (store-s st)) (/ 1.0 (store-s st)))
@@ -78,9 +82,19 @@
   (gtk_widget_queue_draw area)
   (end-atomic))
 
+;; A window that has been still gets its frame at once, and GTK, whose own clock rests too, shows it at once: a tick waited for first would
+;; put what is drawn into the turn of the clock after it, 16 ms later (rally #677). A window in motion gets a frame at each tick. So does one
+;; that has had none yet, for GTK tells its size before the first tick.
+(define still-after 16)   ; ms without a frame, about a display's refresh
+(define (give-frame! gw)
+  (set-gwin-framed-at! gw (current-inexact-monotonic-milliseconds))
+  ((gwin-give-frame gw)))
 (define (request-frame! gw)
   (unless (gwin-closed? gw)
     (call-as-atomic
      (lambda ()
-       (unless (gwin-tick-id gw)   ; one already waits for the frame clock
-         (set-gwin-tick-id! gw (gtk_widget_add_tick_callback (gwin-area gw) (gwin-tick gw) #f #f)))))))
+       (cond
+         [(gwin-tick-id gw) (void)]   ; it already waits for the frame clock
+         [(and (gwin-framed-at gw) (>= (- (current-inexact-monotonic-milliseconds) (gwin-framed-at gw)) still-after))
+          (give-frame! gw)]
+         [else (set-gwin-tick-id! gw (gtk_widget_add_tick_callback (gwin-area gw) (gwin-tick gw) #f #f))])))))
