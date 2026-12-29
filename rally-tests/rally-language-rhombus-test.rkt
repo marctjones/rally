@@ -2,7 +2,7 @@
 ;; The language in Rhombus's notation (rally/rhombus, rally #597): the programs in rally-demo/rhombus, and where a mistake is shown. Rhombus is a
 ;; package of its own, which Rally doesn't need, so where it is not installed there is nothing to test
 (void (putenv "RALLY_HOST" "headless"))
-(require "temp.rkt" "rhombus.rkt" "language-notes.rkt" rackunit racket/file racket/runtime-path racket/string "../rally/main.rkt" "../rally/test.rkt")
+(require "temp.rkt" "rhombus.rkt" "language-notes.rkt" (only-in "language-tasks.rkt" test-tasks) rackunit racket/file racket/runtime-path racket/string "../rally/main.rkt" "../rally/test.rkt")
 (define-runtime-path programs "../rally-demo/rhombus")
 (define (from program name) (dynamic-require (build-path programs program) name))
 (define (labels w) (map (lambda (h) (accessibility-node-name (handle-node h))) (find-all w #:role 'label)))
@@ -33,6 +33,7 @@
      (for ([name '("More for Food" "More for Food" "More for Service" "Vote")]) (click! (find w #:name name)))
      (check-equal? (labels w) '("Your stars" "Food" "5 of 5" "Service" "5 of 5" "Thank you" "Votes" "Vote 3" "Vote 5" "Vote 4" "Vote 10" "On average 11/2")))
    (test-notes (from "notes.rhm" 'notes))
+   (test-tasks (from "tutorial.rhm" 'open-main-window))
 
    (test-case "a mistake is shown at its place"
      (check-regexp-match #rx"FILE:4:19: rally: no option ~plaholder; did you mean ~placeholder[?]" (mistake "state name = \"\"" "window \"A\":" "  text_field(name, ~plaholder: \"x\")"))

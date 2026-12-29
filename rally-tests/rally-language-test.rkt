@@ -2,7 +2,9 @@
 ;; The language for interfaces (rally/language, docs/LANGUAGE.md; rally #597): what is shown follows state, however it is read
 (void (putenv "RALLY_HOST" "headless"))
 (require "temp.rkt" rackunit "../rally/main.rkt" "../rally/test.rkt"
-         (prefix-in loan: "../rally-demo/language/loan.rkt") (prefix-in tasks: "../rally-demo/language/tasks.rkt"))
+         (prefix-in loan: "../rally-demo/language/loan.rkt") (prefix-in tasks: "../rally-demo/language/tasks.rkt")
+         (prefix-in first: "../rally-demo/language/tutorial-1.rkt") (prefix-in second: "../rally-demo/language/tutorial-2.rkt")
+         (prefix-in third: "../rally-demo/language/tutorial-3.rkt") (only-in "language-tasks.rkt" test-tasks))
 (module reading "../rally/language.rkt"
   (state n 0)
   (define (given n) (format "given: ~a" n))
@@ -35,3 +37,11 @@
     (click! (find w #:role 'button #:name "Add"))
     (check-true (says? w "given: 1"))
     (check-true (says? w "read: 1"))))
+(test-case "the manual's first two programs"
+  (in-a-window (w (first:open-main-window)) (check-true (says? w "Nothing to do")))
+  (in-a-window (w (second:open-main-window))
+    (check-equal? (length (find-all w #:role 'button #:name "Add" #:states '(disabled))) 1)
+    (type! (find w #:name "New task") " Buy milk ")
+    (click! (find w #:role 'button #:name "Add"))
+    (check-true (says? w "1 to do, the last: Buy milk"))))
+(test-tasks third:open-main-window)

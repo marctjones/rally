@@ -30,6 +30,7 @@
                   #`[#,(syntax-case c () [(k) (eq? (syntax-e #'k) '#:else) #'else] [ts (block-expression (syntax->list #'ts))]) #,(argument a)])))]
     [_ (quasisyntax/loc g (plain-value #,(expression g)))]))
 
+;; A part written in this notation has its options as they are written there, with _; Rally's own, and those of a part in s-expressions, have -
 ;; An option of names: its keyword, as Racket has it, and its value. Within a block  ~name value  or  ~name: value
 (define (option g names)
   (syntax-parse g
@@ -40,7 +41,9 @@
     [(group k:keyword) (list (option-keyword #'k names) (datum->syntax #f (string->symbol (keyword->string (syntax-e #'k))) #'k))]
     [_ #f]))
 (define (option-keyword k names)
-  (define name (string->symbol (regexp-replace* #rx"_" (keyword->string (syntax-e k)) "-")))
+  (define written-name (string->symbol (keyword->string (syntax-e k))))
+  (define name
+    (if (and names (memq (option-of written-name names) names)) written-name (string->symbol (regexp-replace* #rx"_" (symbol->string written-name) "-"))))
   (when (and names (not (eq? name 'key)) (not (memq (option-of name names) names)))
     (define (written n) (regexp-replace* #rx"-" (regexp-replace #rx"[?]$" (symbol->string n) "") "_"))
     (define meant (nearest-name name names))
