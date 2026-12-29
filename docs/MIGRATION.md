@@ -1,3 +1,13 @@
+# From 0.47 to 0.48
+
+Nothing changes for a program that does none of these:
+
+- **A program that catches an error of a page's drawing around `print-pages!`:** the error is reported in the log instead, and `then` is called with `#f` (#661). On macOS and Linux the dialog comes once every page is drawn; `#:on-progress` says how far that is.
+- **A worker with a `#:memory-limit` on Linux without systemd:** the limit now counts the memory in use, so a worker that was ended for memory it had only reserved goes on (#660).
+- **A program with names of its own like the new ones:** `rally/print` has `pages->pdf-soon` (#661), and `rally/dev` has `record-changes!`, `undo-code-change!`, `redo-code-change!` and `code-changes` (#643). A definition in the program's own module wins over a
+  required one; another module's needs an `except-in`.
+- **A test that picks the inspector's tabs by number:** "Why" and "Changes" stand before "Events" (#643).
+
 # From 0.44 to 0.47
 
 0.45 and 0.46 were never released by themselves. Nothing changes for a program that does none of these:

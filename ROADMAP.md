@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -17,14 +17,13 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.47
+## After 0.48
 
 A release gets its number when it is next.
 
-**What is shown, linked to the object behind it.** 0.43 is the first of this line, with commands declared once, and 0.47 has forms, diagrams and looking inside. What follows is agreed, and the order is the one in which each builds on the last. It can still change.
+**What is shown, linked to the object behind it.** 0.43 is the first of this line, with commands declared once, 0.47 has forms, diagrams and looking inside, and 0.48 steps back through what a program did. What follows is agreed, and the order is the one in which each builds on the last. It can still change.
 
-1. **Stepping back** through what a program did, and seeing why each part changed (#643). A live code change can be undone there like an edit.
-2. **A small trial of a designer** in the manner of Visual Basic (#657): a list of every control with its properties and events, a design mode in which a click selects, and the way from a control to its code. The
+1. **A small trial of a designer** in the manner of Visual Basic (#657): a list of every control with its properties and events, a design mode in which a click selects, and the way from a control to its code. The
    designer itself is an application and no part of Rally. Marc decides after the trial.
 
 With no place in the order yet: **extensions that run in the system's sandbox** and send their view as data, and **errors that name whose code was at fault**. Last comes **a small trial of a language for interfaces** (#597), after which Marc decides whether it goes on.
@@ -325,6 +324,13 @@ milestone [Rally 0.47](https://github.com/marctjones/rally/milestone/68).
 - **Diagrams:** linked things laid out as a graph, with parts that a person can move (#642).
 - **A running program that its developer can look into and script:** a value shown as a tree (#594), the prompt in a window (#474), and errors that a person can recover from (#656).
 - **A program's own requests at its door, and its own tools for a model** (#649). A client can be let in to ask the person without a right to act.
+
+## 0.48: stepping back, and four corrections (released)
+
+It breaks almost nothing, and the native libraries are new, set 18. The issues are on the milestone [Rally 0.48](https://github.com/marctjones/rally/milestone/72).
+
+- **Stepping back** through what a program did, and seeing why each part changed. A live code change can be undone like an edit (#643).
+- **Corrected:** a worker's memory limit on Linux without systemd (#660), printing that held every page's pictures (#661), a caret one pixel off (#662), and a table left of the text that was cut off (#663).
 
 ## In no release
 

@@ -5,9 +5,46 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.48, beta (29 December 2026)
+
+**Step back through what a program did, and four corrections.** The inspector lists each step, says why an element changed, and shows an earlier state. A live code change can be undone. Long documents with pictures print without
+filling the memory. It adds names and breaks almost nothing. The native libraries are new, set 18.
+
+For a program that is being written:
+
 - The inspector's new page "Changes" lists what a program did, step by step: what was called, each signal's value before and after, and the elements that followed. Back and Forward show an earlier state and return
   to the later one; nothing is lost by going back. The page "Why" says for an element which changes reached it. `rally/live` records from the start, and `record-changes!` in `rally/dev` does so for another program (#643).
 - A live code change can be undone and done again, with `undo-code-change!`, `redo-code-change!` and `code-changes` in `rally/dev`, or in the inspector. The files stay as they are (#643).
+
+Printing and PDF:
+
+- `pages->pdf-soon` of `rally/print` writes a PDF a page at a time while the windows go on, says how far it is and can be stopped. `print-pages!` makes its file that way on macOS and Linux, and the dialog comes when the file is whole. No more than
+  one page's pictures are held, with `pages->pdf` and `write-pdf` too: 200 pages with a picture of 1275 x 1650 each take 490 MB at most, as 10 do. When a page's drawing raises, `print-pages!` no longer raises it there: `then` is called with
+  `#f`, and the error is reported (#661). The gallery's page "Pages" makes a PDF so.
+- `print-pages!` has `#:on-progress`: how much of the pages is drawn, for a program to show, as on macOS and Linux the dialog comes only once all are (#661).
+
+Corrected:
+
+- On Linux without systemd `#:memory-limit` of a worker counts the memory in use and no longer what is only reserved, and `worker-memory-limited?` says when that is what ended it (#660).
+- A table that starts before the text (`'table-indent` below 0) is drawn whole (#663).
+- A click between letters of two runs that overlap finds the caret that shows there (#662).
+- A part of a diagram that is moved by the keys stays on its line. One of an odd height moved half a unit off at the first press (#642).
+
+**What 0.47 corrected in the door.** 0.47 said only that the door's question to the person was made more robust. These are the faults, which a second reading of the code found. Every client needed the door's token, and none got a right that the person had refused:
+
+- In 0.44, a client that kept saying hello and hanging up could make the question come back without end. The door now asks no more after ten in a row, and leaves half a second between two questions.
+- In 0.44, a client that had sent more than 1 MB ahead was not noticed when it left: its question stayed, and others waited behind it.
+- From 0.25 to 0.44, the name that a client gives itself could hold letters that nobody sees, and quotation marks, and so look like another's name or like words of the question.
+
+A program that opens a door and asks the person should go to 0.47 or later.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.48"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.48"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. A program written for 0.47 needs no change, unless it counts on what [docs/MIGRATION.md](docs/MIGRATION.md) lists.
+
+What was run is written here once it has ended.
+
+Not tried: a long document printed through the system's own dialog on macOS or Linux; the inspector's two new pages by a person or with a screen reader; undoing a code change in a large program; and all that 0.47, 0.44 and 0.12 list as not tried.
 
 ## 0.47, beta (29 December 2026)
 
