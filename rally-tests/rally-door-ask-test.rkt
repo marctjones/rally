@@ -57,7 +57,7 @@
 
 (test-case "the answer to a door's question is for one client"
   ;; another process has a table of its own
-  (define (elsewhere) (make-hash))
+  (define (elsewhere) (box (hash)))
   (define (actions c) (hash-ref (outside (door-find c 1 #:name "Go")) 'actions))
   (with-asking-door d
     (define coming (start-outside (lambda () (connect "Helper"))))
@@ -104,6 +104,16 @@
     (define cs (for/list ([c (in-list coming)]) (c)))
     (check-equal? asked '())
     (for-each door-disconnect! cs)))
+
+(test-case "a connection that was given up while the person had not answered holds no other back"
+  (with-asking-door d
+    (define given-up (thread (lambda () (connect "Hasty"))))
+    (define q (next-question))
+    (kill-thread given-up)
+    (define coming (start-outside (lambda () (connect "Hasty"))))
+    ((cdr q) 'read)     ; the door asks one question at a time, and that one is still on screen
+    ((cdr (next-question)) 'act)
+    (door-disconnect! (coming))))
 
 (test-case "what listens at another port gets no pass, also when a file says the door's token"
   (with-asking-door d

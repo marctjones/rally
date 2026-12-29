@@ -47,7 +47,7 @@
   [door-directory (-> path?)]
   [door-addresses (->* () (#:directory path-string?) (listof door-address?))]
   [door-connect (->* () ((or/c #f string? door-address?) #:directory path-string? #:as (or/c #f string?)) door-connection?)]
-  [current-passes (parameter/c hash?)]      ; for tests, in which another client is another table
+  [current-passes (parameter/c box?)]      ; for tests, in which another client is another table
   [door-connection? (-> any/c boolean?)]
   [door-disconnect! (-> door-connection? void?)]
   [door-request (->* (door-connection? string?) ((and/c hash? immutable?)) hash?)]
@@ -92,14 +92,32 @@
 
 ;; What the doors gave this process: (list token port name) -> its place. A token is one door's alone. The port is in it because a door's file
 ;; can be written anew by others, and what listens at another port is not the door that gave the pass.
-;; turn: one connection says hello at a time, so that those made at once lead to one question
-(struct place (turn [pass #:mutable]))
-(define current-passes (make-parameter (make-hash)))
-(define places-turn (make-semaphore 1))     ; hash-ref! looks and sets in two steps
+;; One connection says hello at a time, so that those made at once lead to one question. holder: a box of the turn that is under way, or
+;; #f. A turn also ends when its thread does, as one that is killed while a person has not answered: nobody waits for that.
+(struct place (holder [pass #:mutable]))
+(struct turn (thread over))
+(define current-passes (make-parameter (box (hash))))
 (define (place-of address name)
-  (call-with-semaphore places-turn
-    (lambda ()
-      (hash-ref! (current-passes) (list (door-address-token address) (door-address-port address) name) (lambda () (place (make-semaphore 1) #f))))))
+  (define passes (current-passes))
+  (define key (list (door-address-token address) (door-address-port address) name))
+  (let again ()
+    (define now (unbox passes))
+    (or (hash-ref now key #f)
+        (let ([new (place (box #f) #f)])
+          (if (box-cas! passes now (hash-set now key new)) new (again))))))
+(define (call-in-turn p thunk)
+  (define mine (turn (current-thread) (make-semaphore 0)))
+  (define (take!)
+    (define now (unbox (place-holder p)))
+    (cond [(and now (not (thread-dead? (turn-thread now))))
+           (sync/enable-break (thread-dead-evt (turn-thread now)) (semaphore-peek-evt (turn-over now)))
+           (when (sync/timeout 0 (semaphore-peek-evt (turn-over now))) (box-cas! (place-holder p) now #f))
+           (take!)]
+          [(box-cas! (place-holder p) now mine) (void)]
+          [else (take!)]))
+  (dynamic-wind void
+                (lambda () (take!) (thunk))
+                (lambda () (box-cas! (place-holder p) mine #f) (semaphore-post (turn-over mine)))))
 
 (define (door-connect [to #f] #:directory [directory (door-directory)] #:as [name #f])
   (define address
@@ -119,7 +137,7 @@
                                 (map door-address-name live))])])]))
   (define mine (place-of address name))
   ;; the turn comes before the connection: a door closes one that says nothing for some seconds, and a person may take longer to answer
-  (call-with-semaphore/enable-break (place-turn mine) (lambda () (say-hello address name mine))))
+  (call-in-turn mine (lambda () (say-hello address name mine))))
 
 (define (say-hello address name mine)
   (define-values (in out)
