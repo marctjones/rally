@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the three systems' builders share: a program made as raco exe makes one, put in a folder together with all it needs
 ;; (the steps of raco distribute), and running the system's own tools.
-(require compiler/distribute compiler/embed racket/contract/base racket/file racket/path racket/runtime-path racket/system "description.rkt" "extension-modules.rkt")
+(require compiler/distribute compiler/embed racket/contract/base racket/file racket/list racket/match racket/path racket/runtime-path racket/system syntax/modcode syntax/modresolve "description.rkt" "extension-modules.rkt")
 (provide
  (contract-out
   [assemble-program! (->* (app? string? path-string? path-string?) (#:gui? boolean? #:icon-flag (or/c #f string?) #:icon (or/c #f path?)) void?)]
@@ -16,6 +16,41 @@
   (assemble-distribution folder (list built))
   ;; where own-program will look: inside a bundle for macOS, and in the folder itself elsewhere
   (when (app-extensions? a) (write-extension-racket! (if (path-has-extension? file-name #".app") (build-path folder file-name "Contents") (path->complete-path folder)))))
+
+
+;; Whether the program names Rally by its collection, as (require rally) does, or by a path, as one does that has Rally in a folder of its own.
+;; raco exe's way of packing refuses a module that is named in both ways, and start.rkt shares some with the program. So it is named as they are.
+(define-runtime-path rally "../rally")
+(define (rally-by-collection? program)
+  (define inside-rally? (let ([root (explode-path (simplify-path (path->complete-path rally)))]) (lambda (file) (list-prefix? root (explode-path file)))))
+  (define seen (make-hash))
+  ;; -> 'collection, 'path, or #f when nothing here leads to Rally. collection?: how this file was named itself, which a relative path keeps
+  (define (from file collection?)
+    (cond
+      [(hash-ref seen file #f) #f]
+      [else
+       (hash-set! seen file #t)
+       (for/or ([import (in-list (all-imports (get-module-code file)))])
+         (define-values (name _base) (module-path-index-split import))
+         (match (and name (resolve-module-path-index import file))
+           [(or (? path? to) (list 'submod (? path? to) _ ...))
+            (define target (simplify-path to))
+            (define so?
+              (match name
+                [(or (? string?) (list 'submod (? string?) _ ...)) collection?]
+                [(or (? path?) (list 'file _) (list 'submod (or (? path?) (list 'file _)) _ ...)) #f]
+                [_ #t]))
+            (cond [(inside-rally? target) (if so? 'collection 'path)]
+                  [(in-racket? target) #f]
+                  [else (from target so?)])]
+           [_ #f]))]))
+  (eq? (from (simplify-path (path->complete-path program)) #f) 'collection))
+(define (all-imports code)
+  (append (append-map cdr (module-compiled-imports code))
+          (append-map all-imports (append (module-compiled-submodules code #t) (module-compiled-submodules code #f)))))
+;; Racket's own collections lead to no module of Rally's
+(define racket-collections (explode-path (simplify-path (path-only (collection-path "racket")))))
+(define (in-racket? file) (list-prefix? racket-collections (explode-path file)))
 
 ;; What raco exe does, but that start.rkt goes along and starts the program, to tell the person what fails.
 (define-runtime-path start "start.rkt")
@@ -35,7 +70,7 @@
    #:mred? gui?
    #:expand-namespace (make-base-namespace)
    #:modules `((#%mzc: (file ,(path->string program)) (main configure-runtime))
-               (#%rally-bundle: (file ,(path->string start))))
+               (#%rally-bundle: ,(if (rally-by-collection? program) '(lib "rally-bundle/start.rkt") `(file ,(path->string start)))))
    #:configure-via-first-module? #t
    #:early-literal-expressions
    (list (code `(when (module-declared? '',configure) (dynamic-require '',configure #f))))

@@ -16,10 +16,10 @@
 ;;
 ;; Nothing here waits for the extension. Four threads belong to each: one reads what it says, one writes what it is told, one hears its
 ;; error port, and one looks whether it answers and when it ends. What it says is believed only as far as it is checked here:
-;; extension-wire.rkt has the size of a message and what can be in one, view-kinds.rkt what a view can be, and `forbidden` what an extension's may not.
+;; extension-wire.rkt has the size of a message and what can be in one, view-kinds.rkt what a view can be, and extension-views.rkt what an extension's may not.
 (require racket/contract/base racket/list racket/path racket/string compiler/find-exe file/sha1 json
          "../base/words.rkt" "../base/worker-lib.rkt" "../base/own-program.rkt" (only-in "../base/interface-thread.rkt" interface-thread) "../description/extension-wire.rkt"
-         "../tree/view-values.rkt" "../tree/signal.rkt" "../tree/owner.rkt" "../tree/keys.rkt" "../tree/element-author.rkt" (only-in "../tree/element.rkt" element?)
+         "../tree/view-values.rkt" "../tree/signal.rkt" "../tree/owner.rkt" "../tree/keys.rkt" "../tree/element-author.rkt"
          "../elements/signal-view.rkt" "../paint-kit/base.rkt" (only-in "../drawing/icon.rkt" icon-name?)
          "../description/view-kinds.rkt" "../description/extension-views.rkt" "../description/view-queue.rkt" "../description/description-view.rkt"
          "../controls/commands.rkt" "door-operations.rkt" (only-in "../base/door-own.rkt" built-in-requests door-tool-kind door-tool-name))

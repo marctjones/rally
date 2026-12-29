@@ -98,7 +98,7 @@
 (define (extension-title? s)
   (and (string? s) (<= 1 (string-length s) most-title)
        (not (regexp-match? #rx"^ | $|  " s))
-       (not (regexp-match? #px"[\"“”„‟«»″‶＂❝❞]|['‘’‛′`´]{2}" s))
+       (not (regexp-match? #px"[\"“”„‟«»″‶＂ʺ❝❞]|['‘’‛′`´＇]{2}" s))
        (for/and ([c (in-string s)])
          (not (or (memq (char-general-category c) '(cc cf cs co cn zl zp ps pe)) (and (eq? (char-general-category c) 'zs) (not (eqv? c #\space))) (shows-nothing? c))))
        (not (regexp-match? #px"\\p{M}{3}" s))))      ; marks piled up over other lines

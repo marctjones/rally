@@ -4,7 +4,7 @@
 (require "temp.rkt" rackunit compiler/cm racket/file racket/port "../rally-bundle/linux.rkt" "../rally-bundle/macos.rkt" "../rally-bundle/windows.rkt" "packed.rkt" (only-in "../rally/extensions.rkt" extension-problem))
 
 (write-program! "host.rkt"
-  `(require racket/file racket/match ,(module-of "rally" "extensions.rkt") ,(module-of "rally" "door-tools.rkt") ,(module-of "rally" "main.rkt"))
+  `(require racket/file racket/match rally/extensions rally/door-tools rally)       ; by its name, as the manual has it; the other tests' programs name files (build.rkt)
   '(module+ main
      (match-define (vector file result) (current-command-line-arguments))
      (define problem (extension-problem))
