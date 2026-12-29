@@ -19,8 +19,8 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - Opening or closing a branch of a large tree changes only its own rows: 3 ms among 100,000 open rows in place of 25 (#449).
 - Six new icons for the toolbar of a text editor: `text-font`, `text-font-size`, `text-color`, `highlight`, `text-number-list` and `text-line-spacing`. `text-number-list` and `text-bullet-list` have their numbers and dots at the right in a
   right-to-left window. All icons now come from Microsoft's npm package, with outlines rounded to a hundredth of a unit.
-- Programs start sooner, and large ones take less memory while they do: the gallery's first frame came after 0.9 s in place of 1.2, with 277 MB at the most in place of 546. Until the first window has been left alone, Racket collects only what is new, every 32 MB, where it
-  copied a program's code again and again (#681).
+- Programs start sooner, large ones most: the first frame of a program of 1,300 modules came about a quarter sooner on Linux and macOS, and the gallery's after 0.9 s in place of 1.2 on Linux. Until the first window has been left alone, Racket collects only what is
+  new, every 32 MB, where it copied a program's code again and again (#681).
 - New: `rally/startup`, which has that begin before the rest of a program is read. Put `(module configure-runtime racket/base (require rally/startup))` into the program's main file. Programs that `raco rally-new` makes have it (#681).
 
 The native libraries are those of 0.52, set 19. [docs/MIGRATION.md](docs/MIGRATION.md) has what a program may have to change.
