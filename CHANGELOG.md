@@ -28,6 +28,7 @@ controls went that were no part of a toolkit, and a window in use takes much les
   texts of that package, so putting a program together no longer needs Rust for it (#648).
 - A window in use takes far less memory. Shaped text kept Skia's whole paragraph and the place of every letter for as long as a layout was cached; now it keeps the glyphs it
   draws, and works out the rest again when a caret or the pointer asks. After 250 screens of a large grid a window takes 365 MB on Linux in place of 562, 347 on macOS in place of 412, and 328 on Windows in place of 399 (#651). The native libraries are new: set 16.
+- A program that requires `rally` alone loads less: 334 MB allocated until the first frame in place of 357, and 130 MB held by Racket at rest in place of 137. Typing takes as long as in 0.41.1 or a little less.
 - On Linux GTK no longer loads OpenGL, which Rally does not use there: a small window takes 185 MB at rest in place of 225, on a machine of GitHub's. `GSK_RENDERER`, set before the program starts, still
   chooses another renderer, and then GTK loads what that one needs.
 

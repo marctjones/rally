@@ -72,7 +72,7 @@
   (define own (for/list ([r (in-list runs)]) (run-in-ink r (and (not ink) (parse-color (styled-run-ink r))))))
   (define-values (rtl? lines handle) ((drawing-backend-shape backend) own width direction indent justify?))
   (define cut (for/list ([ln (in-list lines)])
-                (define clusters (held-weakly (lambda () (by-grapheme text ln))))
+                (define clusters (held-weakly (lambda () (by-grapheme text ln)) #:lately? #t))
                 (cut-line (layout-line-from ln) (layout-line-to ln) (layout-line-x ln) (layout-line-top ln) (layout-line-width ln)
                           (layout-line-height ln) (layout-line-baseline ln) clusters
                           (delay (let ([cs (clusters)])

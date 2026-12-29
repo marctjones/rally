@@ -8,7 +8,7 @@
 ;;   (styled-run-place run)                       how large its font is drawn, and how far above the baseline
 ;;   (make-box-run font ink width ascent descent) room for something else
 ;;   (make-layout-line from to x top width height baseline clusters), (cluster from to x w rtl?)
-;;   (held-weakly read)                          a function that reads something once for as long as anything holds it
+;;   (held-weakly read #:lately? [lately? #f])   a function that reads a vector once for as long as anything holds it, or with lately? it was asked for lately
 ;;   (shaped-text runs width direction indent justify? engine handle)
 (require "../base/contract.rkt" "color.rkt" "font.rkt")
 (define paragraph/c (flat-named-contract 'text-without-line-breaks
@@ -50,7 +50,7 @@
   [layout-line-height (-> layout-line? (>=/c 0))]
   [layout-line-baseline (-> layout-line? real?)]
   [layout-line-clusters (-> layout-line? vector?)]
-  [held-weakly (-> (-> any/c) (-> any/c))]
+  [held-weakly (->* ((-> vector?)) (#:lately? boolean?) (-> vector?))]
   [struct shaped-text ([runs (listof styled-run?)] [width (or/c #f real?)] [direction symbol?] [indent real?] [justify? boolean?] [engine symbol?] [handle any/c])]
   [shaped-text-source (-> shaped-text? list?)]))
 
@@ -96,13 +96,25 @@
   (if (procedure? clusters) (clusters) clusters))
 ;; read, but what it read last is given again while something still holds it. For clusters: a struct and three numbers for each letter, in every
 ;; layout that a cache keeps, came to 24 MB after a few thousand keys, and only the text that has the caret or the pointer is asked for them.
-(define (held-weakly read)
+;; lately?: the vectors asked for lately are held here, or every key would read the rows in sight again: those of the last most-held items, and those of as
+;; many before them. That is some 2 MB at most, or two vectors that are longer.
+(define most-held 10000)
+(define lately '()) (define before '())     ; lists of vectors
+(define count 0)                            ; the items in lately, and one for each vector
+(define turn 0)                             ; how often before was let go of: a reader puts its vector in lately once a turn
+(define (hold! v)
+  (when (> count most-held)
+    (set! before lately) (set! lately '()) (set! count 0) (set! turn (add1 turn)))
+  (set! lately (cons v lately))
+  (set! count (+ count 1 (vector-length v))))
+(define (held-weakly read #:lately? [lately? #f])
   (define held (make-weak-box #f))
+  (define put #f)     ; the turn it was last held in
   (lambda ()
-    (or (weak-box-value held)
-        (let ([v (read)])
-          (set! held (make-weak-box v))
-          v))))
+    (define v (or (weak-box-value held)
+                  (let ([v (read)]) (set! held (make-weak-box v)) (set! put #f) v)))
+    (unless (or (not lately?) (eqv? put turn)) (hold! v) (set! put turn))
+    v))
 
 ;; Text a backend has shaped. runs, width, direction, indent, justify?: what it was made from. engine: the backend's name; only it
 ;; can draw the handle. Two are equal when one backend made them from equal things, so display lists are compared without a

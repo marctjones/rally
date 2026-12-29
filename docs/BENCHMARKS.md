@@ -75,6 +75,17 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## Narrower modules, and shaped text let go of, 29 December 2026
+
+0.42 beside 0.41.1 on one cloud machine, headless, three runs of five starts each: 334.1 MB allocated until the first frame, 22.9 less; 130.2 MB held by Racket at rest, 7 less; and 485 module files, 7 fewer. A
+program that requires `rally` alone no longer loads the grid and the rest of what moved. The first frame took 0.57 to 0.72 s, and 0.60 to 0.90 with 0.41.1.
+
+A real window with a grid on that machine's X server takes 373 MB after 250 screens, where 0.41.1 takes 660, and 213 to 215 MB at rest, where it takes 305 to 312. On GitHub's machines, before the places of letters asked for lately were held again
+(some 4 MB): 365 MB on Linux (562), 347 on macOS (412) and 328 on Windows (399).
+
+A key and its frame, median of 200 keys, headless (`rally-tools/editor-bench.rkt`): 2.6 ms in a page of prose, 5.9 in 5,000 lines of code, 7.3 in 60,000 lines, 3.9 in one line of 100,000 letters, 2.4 in 100,000 words of rich text and
+4.8 in a table's cell there. With 0.41.1: 2.6 to 2.8, 6.0 to 6.1, 7.3 to 7.4, 4.2 to 4.5, 2.6 and 5.1 to 5.2.
+
 ## Pages that differ, tables, and drawing, 29 December 2026
 
 0.41 beside 0.40 on one cloud machine, headless, three runs of five starts each: 356.9 MB allocated until the first frame, 1.9 more than 0.40; 137.2 MB held by Racket at rest, 0.7 more; and

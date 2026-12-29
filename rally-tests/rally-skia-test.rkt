@@ -60,6 +60,10 @@
     (define before (format "~s" (read)))
     (render-picture 80 80 (lambda (g) (draw-text-layout! g l 0 0)))
     (collect-garbage)
+    (check-not-false (weak-box-value box) "a key reads the same rows as the one before it: they are held for a while")
+    (for ([letter '("a" "b" "c")])      ; three long lines asked for since
+      (void (map layout-line-clusters (text-layout-lines (words (string-append* (make-list 11000 letter)))))))
+    (collect-garbage)
     (check-false (weak-box-value box) "nothing but its reader holds them")
     (check-equal? (format "~s" (read)) before)))
 
