@@ -77,3 +77,23 @@ character. What is left out is logged as a warning.}
 and answers at once, for a program or a test that wants its own. The headless host has one.}
 @defparam[current-clipboard c clipboard?]{The clipboard in use. At first it is the system's in a program with a window,
 and one in memory in a program without, such as a headless test.}
+
+@declare-exporting[rally/transfer]
+@defstruct*[clipboard ([read (-> (listof clip-form/c) (-> (or/c #f clip-form/c) any/c any) any)] [write (-> clip? any)]
+                       [forms (-> (-> (listof clip-form/c) any) any)])]{A clipboard of the program's own, made of three procedures, none of which waits.
+@racket[read] calls the procedure that it is given with the first of the wanted forms that the clipboard holds and the value, or with @racket[#f] twice;
+@racket[write] sets the clip; @racket[forms] gives the procedure that it is given the forms that it holds, best first. Each calls once, at once or later.
+
+One that passes everything on to the clipboard in use sees all that the program copies, from every control and every call of
+@racket[set-clipboard!], and nothing that another program copies:
+@racketblock[
+(define copied (signal '()))
+(define usual (current-clipboard))
+(current-clipboard
+ (clipboard (clipboard-read usual)
+            (lambda (c)
+              ((clipboard-write usual) c)
+              (signal-update! copied (lambda (before) (cons c before))))
+            (clipboard-forms usual)))]
+Set it before the first window opens, or around @racket[run-application], so that every window's callbacks have it. A clip may be large, and may hold what
+a person copied to use once, such as a password: keep few, and in memory.}

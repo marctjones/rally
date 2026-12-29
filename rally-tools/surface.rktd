@@ -548,7 +548,7 @@
   ("rally/private/tree/clipboard.rkt"   ; what is copied, in several forms (#43): new
    ((rally/transfer may-change)
     as-files as-html as-own as-picture as-rtf as-text clip clip-first clip-form/c clip-forms clip-ref clip? current-text-limit request-clipboard request-clipboard-forms
-    set-clipboard!)
+    set-clipboard! clipboard clipboard-forms clipboard-read clipboard-write)
    ((rally/transfer rally/test may-change)
     clipboard? current-clipboard memory-clipboard))
   ("rally/private/tree/drag.rkt"
