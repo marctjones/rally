@@ -15,7 +15,7 @@
   (for ([place '("native/rally-skia/target/release/rally_skia.dll" "native/rally-accesskit/target/release/rally_accesskit.dll" "native/rally-sandbox/target/release/rally_sandbox.exe")]
         [rx '(#rx"rally_skia[^/\\]*[.]dll$" #rx"rally_accesskit[^/\\]*[.]dll$" #rx"rally_sandbox[^/\\]*[.]dll$")])
     (printf "~a <- ~a\n" place (published rx))
-    (copy-file (published rx) (build-path repo place) #t))
+    (let ([there (build-path repo place)]) (when (file-exists? there) (rename-file-or-directory there (path-add-extension there #".was") #t)) (copy-file (published rx) there)))
   (define dist (build-path tmp "dist"))
   (sh "racket" "-l-" "raco" "rally-bundle" "--no-installer" "-o" (path->string dist) (path->string (build-path repo "rally-demo" "apps" "notepad-bundle.rktd")))
   (printf "what the bundle's programs and libraries name of it:\n")

@@ -1223,10 +1223,17 @@ again when the desktop or a second start has some. It is called on the interface
   system, in place of GApplication and a named mutex, and needs no port. The first deletes it, which tells the second that it arrived.
 - On Linux the second start hands over its activation token too, without which a Wayland desktop does not let the running copy
   come to the front.
+- Links of the program's own (#641) are given with `#:link-schemes`, whose rules are in `base/links.rkt`. A web page can send one, so what is no proper address, or no scheme of the program's, stops there and
+  is noted in the log. The command line goes in as it is: a link is told from a file by its scheme, and Linux's `file:` addresses, which `%U` brings, become paths. A sign-in that waits for a link is asked before the program is.
 - Recent files are a setting, and each is told to the system's own list too (`host/gtk/shell.rkt`, `host/win32/shell.rkt`).
 - Settings and About are actions. `menu-bar-with-application` places them: in the application menu on macOS, else where the program's bar has them, else at the end of
   the first menu and in a Help menu.
 - An entry of a menu may be a signal of entries, which is how Open Recent follows the list.
+
+**Signing in through the browser** (#672, `windows/sign-in.rkt`). RFC 8252 with PKCE: the person's own browser, and the answer back by a port on 127.0.0.1 that the system picks, or by a link of the program's own. Each
+sign-in has a state and a verifier of 256 bits. A request with another state, path, method or `Host`, or one that says a thing twice, gets a 404 and changes nothing, so a page that tries all ports can't end a sign-in. Eight
+connections at once, 16 kB and ten seconds for each. What a sign-in opened is under one custodian, which its only outcome shuts down. Exchanging the code is left to the program, since services differ there and Rally then never
+has a token. An owner may not start one.
 
 **Services with no window** (#361). Each is a host service with a module of its own, and `(host-offers? 'global-keys)` says whether the desktop has it, which on
 Linux is found out by asking. What it needs to know of the program, its id and name, `run-application` gives to `tree/service.rkt`. With `#:stay? #t` a program goes
@@ -2293,6 +2300,8 @@ description is data: program, name, identifier, version, icons, file types, what
 that system's application, as `raco exe` and `raco distribute` do, and then a file to install it from. It calls what `raco exe` calls
 (`compiler/embed`), because only so can `start.rkt` start the program and tell in a box what fails before there is a window (#398):
 
+- **Links** (#641): `CFBundleURLTypes` on macOS, `x-scheme-handler/` in the desktop file on Linux, and the registry on Windows. Windows puts the link into a command line, where a quotation mark in it starts new arguments. So
+  the command there has `--rally-link` before the link, and `start.rkt` gives the program the one argument after it and drops the rest.
 - **macOS:** an `.app` with its Info.plist rewritten, and a disk image made with `hdiutil`.
 - **Linux:** a folder laid out as `/usr` is, and two packages of it (Marc, 2026-12-22), each made when its tool is there. The `.deb` is for
   Debian 13, Ubuntu 24.04 and later: it uses the system's GTK 4, and has no sandbox and nothing more to download. It puts the program

@@ -16,7 +16,7 @@
 ;; comes without this sign-in's own state is turned away and the waiting goes on, and with PKCE (RFC 7636) a code that somebody else read is worthless.
 (require "../base/contract.rkt" racket/list racket/random racket/string racket/tcp net/base64 net/uri-codec
          "../base/words.rkt" "../base/links.rkt" "../base/interface-thread.rkt" (only-in "../base/door-wire.rkt" same-token? fresh-token)
-         "application.rkt" (only-in "window.rkt" call-soon) (only-in "../tree/owner.rkt" check-program) (only-in "../../platform/files.rkt" open-url))
+         "application.rkt" (only-in "window.rkt" call-soon) (only-in "../tree/owner.rkt" check-program) "../base/open-url.rkt")
 (define (sign-in-page? v)      ; http only for a service that runs on this computer
   (and (string? v) (regexp-match? #px"^(?i:https://[^/?#@]+|http://(?:127[.]0[.]0[.]1|localhost)(?::[0-9]+)?)(?:[/?][^#\\s]*)?$" v)))
 (define (answer-link? v) (and (string? v) (own-link? v (list (car (string-split v ":" #:trim? #f)))) (link-scheme? (car (string-split v ":" #:trim? #f))) (not (regexp-match? #rx"[?#]" v))))

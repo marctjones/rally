@@ -5,6 +5,11 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- A packaged program can have links of its own (#641). `(link "notes")` in the description that `raco rally-bundle` reads makes `notes:today` open the program, or go to the one that runs, on macOS, Windows and Linux. `run-application` takes
+  the same names as `#:link-schemes` and lets only proper links of those through to `#:on-link`. Notepad opens `rally-notepad:Buy%20milk` as a new note, and the gallery goes to a page with `rally-gallery:menus`.
+- `rally/sign-in`, a new module, signs a person in at a service on the web through their own browser and brings the answer back to the program (#672): OAuth for programs on a computer, with PKCE. The gallery's page "Signing in and links"
+  shows it with a stand-in service.
+
 ## 0.50, beta (29 December 2026)
 
 **A program can run extensions that nobody vouches for.** Each runs in a program of its own in the system's sandbox. It adds two modules and one clause of `raco rally-bundle`, and removes nothing. The native libraries are those of 0.48, set 18.
