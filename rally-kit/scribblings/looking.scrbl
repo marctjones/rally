@@ -1,6 +1,6 @@
 #lang scribble/manual
 @(require "../../rally/scribblings/constructor-entry.rkt"
-          (for-label racket/base racket/contract/base rally rally/element rally/owners rally/prompt rally-kit/value-view rally-kit/failure-bar rally-kit/look-inside rally-kit/prompt-window))
+          (for-label racket/base racket/contract/base rally rally/element rally/owners rally/test rally/prompt rally-kit/value-view rally-kit/failure-bar rally-kit/look-inside rally-kit/prompt-window))
 
 @title{Looking into a program}
 

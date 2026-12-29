@@ -50,6 +50,7 @@
                                   #:os host-os/c #:native-menu-bar? boolean?
                                   #:services (listof host-service?))
                                   (values backend? procedure?))]
+          [test-backend? (-> any/c boolean?)]
           [test-backend-control (-> backend? procedure?)]))
 
 (struct twin (id [title #:mutable] [w #:mutable] [h #:mutable] [scale #:mutable] [presents #:mutable]
@@ -65,6 +66,7 @@
 
 ;; backend -> its control
 (define controls (make-ephemeron-hasheq))
+(define (test-backend? v) (hash-has-key? controls v))
 (define (test-backend-control b)
   (hash-ref controls b (lambda () (raise-argument-error 'test-backend-control "a backend of make-test-backend's" b))))
 
