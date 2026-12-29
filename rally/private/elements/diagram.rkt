@@ -23,6 +23,7 @@
 (define places/c (and/c hash? immutable? (hash/c any/c (cons/c rational? rational?) #:flat? #t)))
 (define least-zoom 1/5)
 (define most-zoom 4)
+(define least-read 3/10)   ; under this no text can be read, and none is drawn
 (define zoom/c (or/c 'fit (real-in least-zoom most-zoom)))
 (provide diagram diagram-type diagram-style-names diagram? places/c zoom/c
          (contract-out
@@ -83,9 +84,10 @@
     (set-state-placed-from! st from))
   g)
 (define (spots-now el) (placed-now el) (state-spots (state-of el)))
+;; after placed-now
 (define (route-now el k)
-  (define g (placed-now el))
   (define st (state-of el))
+  (define g (state-graph st))
   (or (vector-ref (state-routes st) k)
       (let ()
         (define l (vector-ref (graph-links g) k))
@@ -262,7 +264,7 @@
   (define spots (spots-now el))
   (cond
     [(zero? (vector-length spots))
-     (when (property el 'empty) (draw-text-in! g (property el 'empty) 8 0 (- w 16) h (element-look el 'detail) #:center? #t))]
+     (when (property el 'empty) (draw-text-in! g (property el 'empty) 8 0 (- w 16) h look #:center? #t))]
     [else
      (define-values (x y) (offset el))
      (define z (zoom-now el))
@@ -271,11 +273,18 @@
      (define on (chosen el))
      (define st (state-of el))
      (define held (let ([d (state-hold st)]) (and (dragging? d) (dragging-moved? d) (dragging-index d))))
-     (define line (element-look el 'line)) (define marked (element-look el 'selected))
-     (define small (look-ref (element-look el 'detail) 'font (look-ref look 'font)))
      (define looks (make-hasheq))
-     (define (look-of part) (hash-ref! looks part (lambda () (element-look el part))))
+     ;; a theme may have no rule for a part: then its text and its edge are in the diagram's own ink
+     (define (look-of part)
+       (hash-ref! looks part
+                  (lambda ()
+                    (define own (element-look el part))
+                    (define ink (look-ref look 'foreground))
+                    (for/fold ([l own]) ([k (in-list '(foreground border))]) (if (look-ref l k) l (hash-set l k ink))))))
+     (define line (look-of 'line)) (define marked (look-of 'selected))
+     (define small (look-ref (look-of 'detail) 'font (look-ref look 'font)))
      (define links (graph-links graph))
+     (define text? (>= z least-read))
      (define shown (for*/list ([k (in-range (vector-length links))] [r (in-value (route-now el k))] #:when (in-sight? (route-bounds r))) (cons k r)))
      (define (of-chosen? l) (and on (or (= on (link-from l)) (= on (link-to l)))))
      (call-with-clip g 0 0 w h
@@ -289,13 +298,13 @@
                  (draw-route! g (cdr s) l (look-ref (if chosen? marked line) 'border) (if chosen? 2 1))))
              (for ([s (in-list shown)])
                (define l (vector-ref links (car s)))
-               (when (link-label l) (draw-route-label! g (cdr s) l small (look-ref line 'foreground) (look-ref look 'background))))
+               (when (and text? (link-label l)) (draw-route-label! g (cdr s) l small (look-ref line 'foreground) (look-ref look 'background))))
              (define (part! i)
                (define s (vector-ref spots i))
-               (when (in-sight? s) (draw-part-box! g (vector-ref (state-boxes st) i) (rect-x s) (rect-y s) look-of (eqv? i on) (eqv? i (state-hover st)))))
+               (when (in-sight? s) (draw-part-box! g (vector-ref (state-boxes st) i) (rect-x s) (rect-y s) look-of (eqv? i on) (eqv? i (state-hover st)) #:text? text?)))
              (for ([i (in-range (vector-length spots))] #:unless (eqv? i held)) (part! i))
              (when held (part! held))))))))
-     (define ink (look-ref (element-look el 'scroll-bar) 'background))
+     (define ink (or (look-ref (element-look el 'scroll-bar) 'background) (look-ref look 'foreground)))
      (define down ((scroll-bar-place (bar-down el)))) (define across ((scroll-bar-place (bar-across el))))
      (when down (draw-scroll-thumb! g el (- w 9) (+ (car down) scroll-thumb-inset) 4 (- (cdr down) (* 2 scroll-thumb-inset)) ink))
      (when across (draw-scroll-thumb! g el (+ (car across) scroll-thumb-inset) (- h 9) (- (cdr across) (* 2 scroll-thumb-inset)) 4 ink))])
@@ -413,10 +422,14 @@
   (define z (zoom-now el))
   (define all (extent el))
   (define-values (w h) (view-size el))
-  (scroll-to! el (+ x (/ (* wheel-step (wheel-event-dx e)) z)) (+ y (/ (* wheel-step (wheel-event-dy e)) z)))
-  (light! el (part-at el (event-x e) (event-y e)))
   ;; one that shows all of itself leaves the wheel to what it is in
-  (or (> (rect-w all) (+ (/ w z) 1/2)) (> (rect-h all) (+ (/ h z) 1/2))))
+  (define across? (> (rect-w all) (+ (/ w z) 1/2)))
+  (define down? (> (rect-h all) (+ (/ h z) 1/2)))
+  (and (or across? down?)
+       (begin
+         (scroll-to! el (if across? (+ x (/ (* wheel-step (wheel-event-dx e)) z)) x) (if down? (+ y (/ (* wheel-step (wheel-event-dy e)) z)) y))
+         (light! el (part-at el (event-x e) (event-y e)))
+         #t)))
 
 (define (on-key el e)
   (define k (key-event-key e))

@@ -3,7 +3,7 @@
 ;; All of it in the diagram's own units, without an element.
 ;;
 ;;   (make-box part font detail-font) -> box        a part as it is drawn: how large, and its text laid out
-;;   (draw-part-box! g b x y looks chosen? under?)       looks: part -> look
+;;   (draw-part-box! g b x y look-of chosen? under? #:text? #t)       look-of: part -> look; without the text where it is too small to read
 ;;   (route from from-shape to to-shape bends flow lines nudge) -> route     from, to: rects; bends: points between them, or '()
 ;;   (loop-route from) -> route                     of a part that leads to itself
 ;;   (draw-route! g r link look ink)  (draw-route-label! g r link look ground)
@@ -16,7 +16,7 @@
 (define icon-size 18)
 
 ;; w, h: of the whole part; text: of the label, laid out in some ink; the detail is one line
-(struct box (part w h text detail detail-w font detail-font tw th dh))
+(struct box (part w h text detail detail-w font detail-font tw th dh [laid #:mutable]))   ; laid: (cons ink layout), the text as last drawn
 (define (label-in font s ink) (lay-out-text (list (styled-run s font ink)) #:width text-most))
 (define (one-line s) (regexp-replace* #px"[\r\n]+" s " "))
 
@@ -36,7 +36,7 @@
       ;; the text's corners are on the outline or inside it
       [(ellipse) (values (+ 12 (* inner-w 1.42)) (+ 8 (* inner-h 1.42)))]
       [else (values (+ 16 (* inner-w 1.5)) (+ 10 (* inner-h 3)))]))
-  (box p (max 48 (exact-ceiling w)) (max 32 (exact-ceiling h)) label detail dw font detail-font tw th dh))
+  (box p (max 48 (exact-ceiling w)) (max 32 (exact-ceiling h)) label detail dw font detail-font tw th dh #f))
 
 (define round-part 0.5523)
 (define (outline shape x y w h)
@@ -60,34 +60,38 @@
     [(round) (stroke-rounded-rect! g ink width x* y* w* h* (/ (min w* h*) 2))]
     [else (stroke-path! g ink width (outline shape x* y* w* h*) 0 0)]))
 
-(define (draw-part-box! g b x y look-of chosen? under?)
-  (match-define (box p w h label detail dw font detail-font tw th dh) b)
+(define (draw-part-box! g b x y look-of chosen? under? #:text? [text? #t])
+  (match-define (box p w h label detail dw font detail-font tw th dh laid) b)
   (define look (look-of 'part))
   (define own (part-color p))
   ;; on a color of the program's: black or white, whichever can be read
   (define ink (if own (if (>= (contrast-ratio (color-over own "white") "white") (contrast-ratio (color-over own "white") "black")) "white" "black") (look-ref look 'foreground)))
   (define radius (or (look-ref look 'radius) 0))
   (define shape (part-shape p))
-  (fill-shape! g (or own (look-ref look 'background)) shape radius x y w h)
+  (define ground (or own (look-ref look 'background)))
+  (when ground (fill-shape! g ground shape radius x y w h))
   (define-values (edge width)
     (cond [chosen? (values (look-ref (look-of 'selected) 'border) 2)]
           [under? (values (look-ref (look-of 'hover) 'border) 1)]
           [else (values (look-ref look 'border) 1)]))
   (when edge (stroke-shape! g edge width shape radius x y w h))
-  (define icon (part-icon p))
-  (define inner-w (+ (max tw dw) (if icon (+ icon-size 8) 0)))
-  (define left (+ x (/ (- w inner-w) 2)))
-  (when icon (draw-icon! g icon left (+ y (/ (- h icon-size) 2)) icon-size ink))
-  (define text-left (if icon (+ left icon-size 8) left))
-  (define text-w (max tw dw))
-  (define top (+ y (/ (- h th dh) 2)))
-  (define text (label-in font label ink))
-  (for ([l (in-list (text-layout-lines text))] [i (in-naturals)])
-    (define lx (if icon text-left (+ text-left (/ (- text-w (layout-line-width l)) 2))))
-    (draw-text-layout-line! g text i (- lx (layout-line-x l)) (+ top (layout-line-top l))))
-  (when detail
-    (draw-label! g detail (if icon text-left (+ text-left (/ (- text-w dw) 2))) (+ top th) detail-font
-                 (if own ink (look-ref (look-of 'detail) 'foreground)))))
+  (when text?
+    (define icon (part-icon p))
+    (define inner-w (+ (max tw dw) (if icon (+ icon-size 8) 0)))
+    (define left (+ x (/ (- w inner-w) 2)))
+    (when icon (draw-icon! g icon left (+ y (/ (- h icon-size) 2)) icon-size ink))
+    (define text-left (if icon (+ left icon-size 8) left))
+    (define text-w (max tw dw))
+    (define top (+ y (/ (- h th dh) 2)))
+    (define text
+      (cond [(and laid (equal? (car laid) ink)) (cdr laid)]
+            [else (define l (label-in font label ink)) (set-box-laid! b (cons ink l)) l]))
+    (for ([l (in-list (text-layout-lines text))] [i (in-naturals)])
+      (define lx (if icon text-left (+ text-left (/ (- text-w (layout-line-width l)) 2))))
+      (draw-text-layout-line! g text i (- lx (layout-line-x l)) (+ top (layout-line-top l))))
+    (when detail
+      (draw-label! g detail (if icon text-left (+ text-left (/ (- text-w dw) 2))) (+ top th) detail-font
+                   (if own ink (look-ref (look-of 'detail) 'foreground))))))
 
 ;; ---- lines -----------------------------------------------------------------------------------------------
 ;; path: what is stroked; end, towards: where the arrow's point is, and the way it points (a unit vector); middle: where a label goes;
