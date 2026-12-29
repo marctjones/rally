@@ -8,7 +8,7 @@
 ;;   (window (name parameter ...) "Title" option ... body ... element)     a window that (name argument ...) opens. Its parameters are plain values
 ;;   (part (name parameter ...) body ... element)      a piece of a window. Its parameters follow what is given for them
 ;;   (each ([name items]) #:key key option ... body ... element)           an element for each item, kept while its key is there
-;;   (once value)                                      the value of now, on purpose
+;;   (snapshot value)                                  the value of now, on purpose
 ;;   (signal-of value)                                 a signal of it, for a procedure of plain Racket that wants one
 ;;   this-window                                       in a window's body: the window
 ;;
@@ -20,7 +20,7 @@
 (require (for-syntax racket/base racket/list syntax/parse "../base/option-names.rkt" "../base/nearest-name.rkt") racket/stxparam racket/runtime-path racket/treelist (only-in "../base/late.rkt" load-late)
          "live.rkt" "../tree/signal.rkt" (submod "../tree/signal.rkt" language) (only-in "../runtime/reload.rkt" reloadable)
          (only-in "../../main.rkt" slider list-view tree progress wrap-row grid stack scroll-area open-window focus! set-menu-bar! items-count items-ref items->list items-revision wait-for-windows row column text-field text-area number-field combo-box text button checkbox switch radio-group choice image icon-button) (prefix-in r: (only-in "../../main.rkt" action action-with items-filter items-sort open-window icon)))
-(provide state derived window part each once signal-of this-window
+(provide state derived window part each snapshot signal-of this-window
          plain-value as-is checked-define checked-in-module (for-syntax option-of known-options-of window-options following)      ; for the other notation (../../rhombus/)
          (rename-out [read-items-count items-count] [read-items-ref items-ref] [read-items->list items->list] [app #%app] [module-begin #%module-begin] [action* action] [action-with* action-with] [items-filter* items-filter] [items-sort* items-sort] [icon* icon]
                      [open-window* open-window]))
@@ -67,12 +67,12 @@
 
   (define-syntax-rule (is? id name ...) (or (free-identifier=? id #'name) ...))
   (define (head-of s) (define e (syntax-e s)) (and (pair? e) (identifier? (car e)) (car e)))
-  ;; The first live name that s reads when it is evaluated: not in a procedure, nor where the program says once
+  ;; The first live name that s reads when it is evaluated: not in a procedure, nor where the program says snapshot
   (define (read-now s)
     (let find ([s s])
       (cond [(live-of s) s]
             [(identifier? s) #f]
-            [(head-of s) => (lambda (h) (if (or (is? h lambda λ case-lambda quote quote-syntax once signal-of) (makes-element? h) (following? (value-of h))) #f (or (find h) (find-in (cdr (syntax-e s)) find))))]
+            [(head-of s) => (lambda (h) (if (or (is? h lambda λ case-lambda quote quote-syntax snapshot signal-of) (makes-element? h) (following? (value-of h))) #f (or (find h) (find-in (cdr (syntax-e s)) find))))]
             [else (find-in (syntax-e s) find)])))
   (define (find-in e find)
     (cond [(pair? e) (or (find-in (car e) find) (find-in (cdr e) find))]
@@ -80,7 +80,7 @@
           [else #f]))
   (define (constant? s)
     (cond [(identifier? s) (not (live-of s))]
-          [(head-of s) => (lambda (h) (or (is? h lambda λ case-lambda quote once as-is) (makes-element? h)))]
+          [(head-of s) => (lambda (h) (or (is? h lambda λ case-lambda quote snapshot as-is) (makes-element? h)))]
           [else (not (pair? (syntax-e s)))]))
   (define (makes-element? h) (define v (value-of h)) (or (known-constructor? v) (part-name? v)))
 
@@ -233,7 +233,7 @@
 (define-syntax (derived stx)
   (syntax-parse stx
     [(_ name:id v:expr) #'(begin (define its (derived-of (lambda () v) 'name)) (define-syntax name (live #'its 'no)))]))
-(define-syntax-rule (once e) (once-only (lambda () e)))
+(define-syntax-rule (snapshot e) (value-now (lambda () e)))
 (define-syntax (signal-of stx)
   (syntax-parse stx
     [(_ x:id) #:when (live-of #'x) #`(a-signal #,(live-variable (live-of #'x)))]
@@ -248,9 +248,9 @@
      (cond
        [(read-now #'v)
         => (lambda (s)
-             (define-values (define-name once-form) (if (and h (eq? (syntax-e h) 'quoted-groups)) (values "def" "once(...)") (values "define" "(once ...)")))     ; Rhombus's (translate.rkt)
-             (raise-syntax-error #f (format "this reads ~a once, and would not follow it: write derived in place of ~a, or ~a around the value to keep what it is now" (syntax-e s) define-name once-form) #'original s))]
-       [(or (not (pair? (syntax-e #'v))) (and h (is? h lambda λ case-lambda quote once signal-of))) #'original]
+             (define-values (define-name snapshot-form) (if (and h (eq? (syntax-e h) 'quoted-groups)) (values "def" "snapshot(...)") (values "define" "(snapshot ...)")))     ; Rhombus's (translate.rkt)
+             (raise-syntax-error #f (format "this reads ~a once, and would not follow it: write derived in place of ~a, or ~a around the value to keep what it is now" (syntax-e s) define-name snapshot-form) #'original s))]
+       [(or (not (pair? (syntax-e #'v))) (and h (is? h lambda λ case-lambda quote snapshot signal-of))) #'original]
        [else
         (define where (format "~a:~a:~a" (let ([s (syntax-source #'original)]) (if (path? s) (let-values ([(_b name _d) (split-path s)]) name) s)) (syntax-line #'original) (syntax-column #'original)))
         #`(begin (define-values () (begin (start-noting!) (values)))

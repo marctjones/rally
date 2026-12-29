@@ -14,7 +14,7 @@ export:
   def
   :=
   #%call
-  state derived window part each once signal_of
+  state derived window part each snapshot signal_of
   text button checkbox switch radio_group choice combo_box text_field text_area number_field slider stepper
   column row wrap_row grid stack scroll_area split_pane reveal tabs toolbar popup dialog
   list_view tree image icon icon_button canvas progress task_view keyed_view signal_view
@@ -39,7 +39,7 @@ defn.macro 'window $tail ...': translate.#{window-definition}('$tail ...')
 defn.macro 'def $tail ...': translate.#{value-definition}('rhombus.def $tail ...', '$tail ...')
 defn.macro 'part $tail ...': translate.#{part-definition}('$tail ...')
 expr.macro 'each $tail ...': translate.#{each-call}('$tail ...')
-expr.macro 'once $tail ...': translate.#{once-call}('$tail ...')
+expr.macro 'snapshot $tail ...': translate.#{snapshot-call}('$tail ...')
 expr.macro 'signal_of $tail ...': translate.#{signal-call}('$tail ...')
 expr.macro
 | '$left := $right ...':

@@ -4,7 +4,7 @@
 ;; blocks and branches.
 (require rhombus/syntax racket/list syntax/parse (only-in "../private/base/nearest-name.rkt" nearest-name)
          (for-template rally/language rhombus/parse (only-in "../private/language/syntax.rkt" plain-value as-is checked-define checked-in-module known-options-of option-of window-options)))
-(provide constructor-call state-definition derived-definition value-definition window-definition part-definition each-call once-call signal-call set-state is-state is-maker maker-call)
+(provide constructor-call state-definition derived-definition value-definition window-definition part-definition each-call snapshot-call signal-call set-state is-state is-maker maker-call)
 
 (define (terms tail) (define g (extract-group tail)) (if g (cdr (syntax->list g)) '()))
 (define (wrong what name g) (raise-syntax-error (syntax-e name) (format "~a is wanted" what) g))
@@ -109,7 +109,7 @@
 (define (set-state left right)
   (define x (the-name left))
   (s-exp->expr-group #`(set! #,x #,(expression (extract-group right)))))
-(define (once-call tail) (syntax-parse (terms tail) #:datum-literals (parens) [((parens g)) (s-exp->expr-group #`(once #,(expression #'g)))] [_ (raise-syntax-error 'once "once(value) is wanted" (extract-group tail))]))
+(define (snapshot-call tail) (syntax-parse (terms tail) #:datum-literals (parens) [((parens g)) (s-exp->expr-group #`(snapshot #,(expression #'g)))] [_ (raise-syntax-error 'snapshot "snapshot(value) is wanted" (extract-group tail))]))
 (define (signal-call tail)
   (syntax-parse (terms tail)
     #:datum-literals (parens group)
@@ -138,7 +138,7 @@
     [(x:id (block . v)) (checked #'x #'v)]
     [_ original]))
 ;; What v reads when it is evaluated, for the check of a definition: without its procedures, and without the calls that follow what they are given
-;; or that say once. A name counts as Rally's here also where a program has one like it; the check when the program runs sees that
+;; or that say snapshot. A name counts as Rally's here also where a program has one like it; the check when the program runs sees that
 (define (read-of v)
   (define (without e)
     (cond
@@ -150,7 +150,7 @@
       [else (cons (without (car e)) (without (cdr e)))]))
   #`(quoted-groups #,@(without (syntax->list v))))
 (define (tagged? t tags) (define d (syntax-e t)) (and (pair? d) (memq (syntax-e (car d)) tags) #t))
-(define (follows? id) (or (memq (syntax-e id) '(once signal_of)) (known-options-of id) (racket-name id)))
+(define (follows? id) (or (memq (syntax-e id) '(snapshot signal_of)) (known-options-of id) (racket-name id)))
 (define (parameters ps)
   (append* (for/list ([p (in-list ps)])
              (syntax-parse p

@@ -14,7 +14,7 @@
 ;;   (note-reads thunk)        -> whether live names were read outside every argument and derived value while it ran
 (require racket/list "../base/site.rkt" "../tree/signal.rkt" (submod "../tree/signal.rkt" language) "../tree/element.rkt" "../base/geom.rkt" "../mechanisms/layout.rkt" "../runtime/root.rkt" (only-in "../runtime/reload.rkt" stand-for!)
          "../elements/signal-view.rkt")
-(provide follow follow-name derived-of follow-child choose-child live-ref live-set! writer each-child without-reading once-only start-noting! stop-noting!)
+(provide follow follow-name derived-of follow-child choose-child live-ref live-set! writer each-child without-reading value-now start-noting! stop-noting!)
 
 ;; ---- names ------------------------------------------------------------------------------------------
 
@@ -29,10 +29,10 @@
   (when read
     (raise-arguments-error who (string-append "this definition read state once, and would not follow it\n"
                                               "  for a value that follows it, write (derived name value) in place of (define name value)\n"
-                                              "  to keep the value of now, write (define name (once value))")
+                                              "  to keep the value of now, write (define name (snapshot value))")
                            "state read" (unquoted-printing-string (format "~a" read)) "at" (unquoted-printing-string where))))
 ;; What thunk gives now, on purpose
-(define (once-only thunk)
+(define (value-now thunk)
   (define was noting?)
   (set! noting? #f)
   (begin0 (without-reading thunk) (set! noting? was)))

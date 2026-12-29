@@ -2,7 +2,7 @@
 @; The language for interfaces (docs/LANGUAGE.md, rally #597). Included by rally.scrbl. Its programs are rally-demo/language/ and rally-demo/rhombus/,
 @; which rally-tests/rally-language-*.rkt run.
 @(require "program.rkt" "picture-evaluator.rkt"
-          (for-label racket/base (only-in rally/language state derived window part each once signal-of this-window in-background) rally
+          (for-label racket/base (only-in rally/language state derived window part each snapshot signal-of this-window in-background) rally
                      rally/documents rally/test racket/list racket/string))
 @(define tut (picture-evaluator))
 @(tut '(define (add! window title)
@@ -94,8 +94,8 @@ given. A part that is given a state can set it: @racket[(part (stars value) (but
 @defform[(each ([x items]) #:key key option ... definition ... element)]{An element for each item of a list. @racket[key] is an expression over @racket[x], and must be different for each. The options are those of a
 @racket[column] in which the elements stand.}
 
-@defform[(once value)]{The value of now, which isn't followed. A definition such as @racket[(define total (length tasks))] reads state once and would soon be wrong, so it is an error that offers
-@racket[derived] and @racket[once].}
+@defform[(snapshot value)]{The value of now, which isn't followed. A definition such as @racket[(define total (length tasks))] reads state once and would soon be wrong, so it is an error that offers
+@racket[derived] and @racket[snapshot].}
 
 @defform[(signal-of value)]{A signal of @racket[value], for a procedure of plain Racket that takes one. For a state it is the state's own, which can be set.}
 
@@ -157,7 +157,7 @@ The forms and the controls are the same ones. What differs is how they are writt
 @item{A name has @tt{_} for @tt{-} and no @tt{!}: @tt{text_field}. An option leaves out its @tt{?}: @tt{~enabled}. A predicate begins with @tt{is_}.}
 @item{@tt{state name = value} and @tt{derived name = value}; @tt{:=} sets a state.}
 @item{The children of a control stand in a block below it, and options in the parentheses or in the block.}
-@item{@tt{once(value)}, @tt{signal_of(value)} and @tt{in_background(work, ~done: f)}.}
+@item{@tt{snapshot(value)}, @tt{signal_of(value)} and @tt{in_background(work, ~done: f)}.}
 @item{Rally's other modules are imported as @tt{rally/rhombus/grid}, @tt{rally/rhombus/documents} and so on.}
 @item{Rhombus has lists of its own. The language makes Racket's of them for Rally's controls and procedures. A procedure of plain Racket gets what the program gives it, and there a
 list is written @tt{PairList[...]}.}]

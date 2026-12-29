@@ -1,6 +1,6 @@
 # The language for interfaces
 
-Status: on a branch, in no release (#597). Tested on Linux and macOS in both notations, not yet on Windows. Every name here may still change. It is ordinary Racket underneath: a program in it and one in plain
+Status: on a branch, in no release (#597). Tested on Linux and macOS in both notations, not yet on Windows. It is new, so its names may still change. It is ordinary Racket underneath: a program in it and one in plain
 Racket with `rally` make the same elements and can require each other. Rally itself is not written in it.
 
 It has two notations over one core, `#lang rally` in s-expressions and `#lang rally/rhombus` in Rhombus's. The same program in both:
@@ -76,7 +76,7 @@ needs an `#:on-change` that writes it back. In the language a program keeps **st
 | `(window (name parameter ...) "Title" ...)` | `window name(parameter, ...):` | a window that `(name argument ...)` opens, as often as wanted. A file may have any number |
 | `(part (name parameter ...) definition ... element)` | `part name(parameter, ...):` | a component. Its parameters follow what it is given, and one that is given a state can set it |
 | `(each ([x items]) #:key key element)` | `each (x in items, ~key: key):` | an element for each item, which keeps its state while its key is there |
-| `(once value)` | `once(value)` | the value of now, on purpose |
+| `(snapshot value)` | `snapshot(value)` | the value of now, on purpose |
 | `(signal-of value)` | `signal_of(value)` | a signal of it, for a procedure of plain Rally that takes one |
 | `(in-background work #:done f #:failed g)` | `in_background(...)` | slow work in a thread of its own; it returns what stops it |
 
@@ -97,7 +97,7 @@ by a function went stale.)
   branch, for it has no right value then; each signal made in a branch asks first whether that still stands. The same holds for elements made in a loop.
 - **What a person did stays.** When an element is made again, its scrolling, selection and focus go over to the one in its place.
 - **Several elements** from one expression in a row or a column stand as the container's own children do, with its gap.
-- **A definition that reads state once** is an error, since `(define total (sum prices))` would go stale without a word. The message offers `derived` and `once`.
+- **A definition that reads state once** is an error, since `(define total (sum prices))` would go stale without a word. The message offers `derived` and `snapshot`.
   It comes when the program is compiled where the name is in sight, and otherwise when the definition runs.
 - **State can't be set by what is being shown or derived.** That is an error when it runs.
 
@@ -174,4 +174,3 @@ What still takes plain Racket:
 - Rally's own insides, and drawing.
 - Exact Python syntax.
 - Two-way binding other than a control and the state it is given.
-- Names frozen before Marc has judged them.

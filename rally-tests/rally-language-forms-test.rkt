@@ -140,7 +140,7 @@
   (check-says #rx"no element; to show it write [(]text \"Hello\"[)]" (window "W" (column "Hello"))))
 (test-case "a definition that reads state through a function is told of when it runs"
   (check-says #rx"this definition read state once.*state read: n" (state n 1) (define (f) (* 2 n)) (define m (f)))
-  (check-equal? (compiling '(state n 1) '(define (f) (* 2 n)) '(define m (once (f))) '(define k (+ 1 2))) ""))
+  (check-equal? (compiling '(state n 1) '(define (f) (* 2 n)) '(define m (snapshot (f))) '(define k (+ 1 2))) ""))
 
 ;; What stands in a branch has no right value once the branch is over, and doesn't hear of the change that ends it
 (module branches "../rally/language.rkt"
