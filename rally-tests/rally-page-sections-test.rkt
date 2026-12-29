@@ -1,12 +1,13 @@
 #lang racket/base
 ;; Pages of one text that differ: sections with paper, margins, headers and numbers of their own (rally #621), and headers and footers that move only the
 ;; text of their own page (rally #629). What all pages have is rally-page-layout-test.rkt's and rally-sheets-test.rkt's.
+(void (putenv "RALLY_HOST" "headless"))
 (require rackunit racket/list racket/match racket/string "random-text.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/base/rich-text.rkt" "../rally/private/base/geom.rkt"
          "../rally/private/mechanisms/text-flow.rkt" "../rally/private/mechanisms/flow-heights.rkt" "../rally/private/mechanisms/page-layout.rkt" "../rally/private/mechanisms/placed-text.rkt"
          "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/tree/text-decoration.rkt" "../rally/private/tree/element-author.rkt"
          "../rally/private/drawing/gfx.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/drawing/print-page.rkt" "../rally/private/drawing/shaped-text.rkt"
          "../rally/private/elements/text-view.rkt" (only-in "../rally/private/elements/text/geometry.rkt" placed) "../rally/private/host/headless.rkt" "../rally/private/runtime/root.rkt"
-         "../rally/private/theme/default.rkt" "../rally/private/windows/pages.rkt")
+         "../rally/private/theme/default.rkt" "../rally/private/windows/pages.rkt" "../rally/private/windows/print.rkt" (only-in "../rally/private/windows/window.rkt" run-host-step!))
 
 ;; ---- the pages of a flow ----------------------------------------------------------------------------
 
@@ -201,7 +202,13 @@
     (check-equal? (list (print-page-width p) (print-page-height p)) (list (page-setup-width setup) (page-setup-height setup)))
     (define texts (texts-of p))
     (check-not-false (member foot texts))
-    (for ([t texts] #:when (string-prefix? t "clause")) (check-equal? (text-view-page-at el (place-of el t)) n t))))
+    (for ([t texts] #:when (string-prefix? t "clause")) (check-equal? (text-view-page-at el (place-of el t)) n t)))
+  ;; and those made a piece at a time are the same
+  (define soon #f)
+  (paginate-text-soon (rich contract) footed-tall (lambda (l) (set! soon l)))
+  (let loop ([n 0]) (unless soon (if (> n 20000) (error "it never came") (begin (run-host-step!) (loop (add1 n))))))
+  (define (seen l) (for/list ([p l]) (list (print-page-width p) (print-page-height p) (texts-of p))))
+  (check-equal? (seen soon) (seen pages)))
 
 (test-case "a letterhead that is higher than its margin stands at its distance from the edge, above the text of the first page"
   (define head (rich-text (string->rope (string-join (for/list ([i 6]) (format "address ~a" i)) "\n")) empty-property-set))
