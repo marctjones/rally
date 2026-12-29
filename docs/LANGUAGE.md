@@ -141,8 +141,11 @@ Measured on a cloud machine with Linux, 2026-12-29, medians.
 
 - `rally/startup` runs before the rest of a program is read (#681): the language gives each module the submodule `configure-runtime` that requires it, unless the module has its own. Medians of 15 starts in turn, on an uneven machine on
   which everything took longer than in the table: the loan in `#lang rally` 0.68 s, and 0.82 without it; in Rhombus's notation 0.83 and 0.94. A packaged program has it too.
-- A row that never changes takes 10 µs to make and 6 µs in plain Rally; one that follows state 28 µs and 37. Changing 300 rows takes about 60 ms in both.
-- The table of expenses with 20,000 rows: an edit 36 ms (plain 53), a sort 34 (57), five letters in the filter 394 (302).
+- A row that never changes takes 10 µs to make and 6 µs in plain Rally; one that follows state 28 µs and 37.
+- A change and its frame, since #686: 300 rows that follow one state 9 ms (plain 14); one row of an `each` of 300 in a scroll area 1.8 ms (`keyed-view` 1.4), of 10,000 52 (26).
+  `docs/BENCHMARKS.md` has them beside 0.55.
+- The table of expenses with 20,000 rows: an edit 36 ms (plain 53), a sort 34 (57), five letters in the filter 93 (97). About three quarters of the filter's time is the program's
+  own comparison of texts, the same in both.
 - A program that doesn't use the language loads none of it.
 - Rhombus is a package of its own, `raco pkg install rhombus-lib`, which Rally doesn't depend on. It is compiled when it is installed: over six minutes of processor time.
   Without it, `#lang rally/rhombus` says what to install.

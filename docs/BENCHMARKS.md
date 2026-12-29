@@ -906,3 +906,28 @@ Racket by itself takes 62 MB of that. The rest is `rally/describe` with Racket's
 
 In an application made by `raco rally-bundle` (#668) a compiled extension takes 127 MB and one that is source 176 MB, since it is compiled in the process; from source it is 137 and 146 MB. The bundle grows by 76 MB on disk, of which 50 MB are
 Racket's runtime and 26 MB the modules, and by 25 MB when compressed.
+
+## A row that changes in a scrolled list, before and after #686
+
+`RALLY_HOST=headless racket rally-tools/engine-bench.rkt --sizes 300,3000,10000 --only scrolled-one,scrolled-all,scrolled-each-one,scrolled-each-all --runs 9`:
+a list of texts in a scroll area with a bar, another text for one of them or for all, and the frame after it. Linux x86_64 on a cloud machine with 4 cores,
+29 December 2026, one run of each, medians in ms. Such a machine's times vary by a fifth and more from run to run.
+
+| | Rows | 0.55 | With #686 |
+| --- | --- | --- | --- |
+| One of a `keyed-view` | 300 | 8.2 | 1.4 |
+| | 3,000 | 85 | 7.8 |
+| | 10,000 | 197 | 26 |
+| One of the language's `each` | 300 | 9.7 | 1.8 |
+| | 3,000 | 75 | 13 |
+| | 10,000 | 219 | 52 |
+| All of a `keyed-view` | 300 | 8.7 | 4.6 |
+| | 3,000 | 110 | 44 |
+| | 10,000 | 274 | 140 |
+| All of an `each` | 300 | 11 | 5.5 |
+| | 3,000 | 98 | 50 |
+| | 10,000 | 286 | 227 |
+
+A scroll area with a bar laid out all it holds twice at any change, once in its whole width to see whether it needs the bar and once beside it, and painted all
+of it again. It asks for the height now, and lays out and paints the row that changed. What is left for one row grows with the list, since the list is compared
+item by item with the one before.
