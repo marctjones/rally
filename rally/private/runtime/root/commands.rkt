@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What a menu, a shortcut or a right press does at an element: editing commands, and context menus.
-(require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" (only-in "../../mechanisms/accessibility.rkt" held-from-door?) (only-in "../../tree/paste-check.rkt" chosen-paste? call-as-paste call-as-hearing) "../menu-service.rkt" "state.rkt" "route.rkt" "overlays.rkt")
+(require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" (only-in "../../mechanisms/accessibility.rkt" held-from-door?) (only-in "../../tree/paste-check.rkt" chosen-paste? call-as-paste call-as-hearing) (only-in "../../mechanisms/menu-bar.rkt" menu-separator) "../menu-service.rkt" "state.rkt" "route.rkt" "overlays.rkt")
 (provide root-perform! root-edits root-menus* context-menu!)
 
 ;; Runs what a menu item holds. An action that is a standard editing command goes first to the element with the
@@ -40,8 +40,18 @@
   (define ce (if (pointer-event? e)
                  (struct-copy pointer-event e [type 'context-menu] [x x] [y y] [clicks 1])
                  (make-pointer-event 'context-menu #:x x #:y y #:mods (event-mods e))))
+  (define for-object (element-datum (root-element r) 'object-menu #f))   ; TRIAL (objects): (r el x y key?) -> a list of entries or #f
+  (define entries (and for-object (perform #:default #f #:element el #:name 'object-menu for-object r el x y (key-event? e))))
   (cond
     [(route! r el ce) #t]
+    [(pair? entries)
+     (define own (for/or ([a (in-list (cons el (element-ancestors el)))]) (property a 'context-menu)))
+     (define more (cond [(pair? own) own] [(procedure? own) (if (procedure-arity-includes? own 0) (own) (own el))] [else '()]))
+     (define menu ((menu-service-for-context (root-menus* r)) (if (pair? more) (append entries (list menu-separator) more) entries) (root-edits r #:from el)))
+     (hash-set! (element-data menu) 'opened-at el)
+     (add-state! el 'menu)
+     (root-open-overlay! r menu #:anchor (rect x y 0 0) #:placement 'pointer #:focus menu #:from el)
+     #t]
     [(for/or ([a (in-list (cons el (element-ancestors el)))])
        (define m (property a 'context-menu))
        (and m (element-enabled? a) (cons m a)))

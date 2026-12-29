@@ -244,7 +244,13 @@
 ;; below: gives the nodes of a child, or of the element that shows a row; runtime/kept-tree.rkt has those of last time.
 (define (node-of el #:semantics [s (element-semantics el)] #:bounds [bounds (shown-bounds el)] #:below [below nodes-of])
   (define t (element-type el))
-  (define vnodes (if (element-type-rows t) (call-hook el semantics rows element-type-rows '() #:check list?) '()))
+  (define own-rows (if (element-type-rows t) (call-hook el semantics rows element-type-rows '() #:check list?) '()))
+  (define marks (property el 'objects))
+  (define vnodes
+    (if marks
+        (append own-rows (for/list ([m (in-list (marks el))] [i (in-naturals)])
+                           (vnode (list 'object i) 'label (cadr m) #:bounds (caddr m) #:presents (car m))))
+        own-rows))
   (define on? (element-enabled? el))
   (define rows (map (lambda (v) (virtual el bounds v on? below)) vnodes))
   ;; a child that shows a row (a vnode's #:element) is under its row's node, and not a node beside the rows
