@@ -83,41 +83,78 @@
   (define styled? (styles? el))                ; without styles no text can go on over other cells
   (define marks '())                           ; the marks of the cells of a row, drawn over its texts
   (define (mark! m x y w) (set! marks (cons (vector m x y w) marks)))
+  ;; The rows as they were painted last. One whose cells are the same is not painted again (rally #644), but drawn from its list, wherever it is
+  ;; now. What all rows go by is told once; where it is another, as when the grid is scrolled sideways, nothing is looked up or kept, which has its cost.
+  (define shared (list looks (element-theme el) (gfx-backing-scale g) (plan-w pl)
+                       (for/list ([p (in-list (append (plan-frozen-columns pl) (plan-columns pl)))]) (cons p (col-w el (car p))))))
+  (define before (or (grid-state-painted-rows (state el)) '(#f)))
+  (define keeps? (equal? (car before) shared))
+  (define rows (make-hasheqv))
   (define with-borders '())                    ; the cells that have one, which are drawn over all the cells
   (for* ([rs (in-list (list body-rows frozen-rows))] #:when (pair? rs) [cs (in-list (list (plan-columns pl) (plan-frozen-columns pl)))] #:when (pair? cs))
     (define-values (first-row first-column) (values (placed-row-index (car rs)) (caar cs)))
     (define drawn (make-hasheq))               ; the merged cells, each of which is drawn where the first of its cells is
+    ;; The row's cells, their texts that go over an edge and their marks, with the row's top at 0. -> where what was drawn ends, above and below
+    (define (paint-row g placed runs)
+      (define r (placed-row-index placed)) (define y (placed-row-y placed)) (define height (placed-row-height placed))
+      (define-values (top bottom)
+        (for/fold ([top 0] [bottom height]) ([p (in-list cs)])
+          (define c (car p))
+          (define m (and any? (merge-of (hash-ref merges r '()) r c)))
+          (cond
+            [(not m)
+             (define-values (x w) (values (cdr p) (col-w el c)))
+             (define border (paint-cell el g looks range e runs mark! r c x 0 w height))
+             (when border
+               (set! with-borders (cons (bordered border (cons first-row first-column) r c x y w height (list (cons x w)) (list (cons y height)))
+                                        with-borders)))
+             (values top bottom)]
+            [(hash-ref drawn m #f) (values top bottom)]
+            [else
+             (hash-set! drawn m #t)
+             (define-values (r c) (values (grid-range-top m) (grid-range-left m)))
+             (define b (merge-rect el m first-row first-column)) (define at (- (rect-y b) y))
+             (define border (paint-cell el g looks range e '() mark! r c (rect-x b) at (rect-w b) (rect-h b)))
+             (when border
+               (set! with-borders
+                     (cons (bordered border (cons first-row first-column) r c (rect-x b) (rect-y b) (rect-w b) (rect-h b)
+                                     (for/list ([p (in-list cs)] #:when (<= c (car p) (grid-range-right m))) (cons (cdr p) (col-w el (car p))))
+                                     (for/list ([p (in-list rs)] #:when (<= r (placed-row-index p) (grid-range-bottom m))) (cons (placed-row-y p) (placed-row-height p))))
+                           with-borders)))
+             (values (min top at) (max bottom (+ at (rect-h b))))])))
+      (for ([one (in-list runs)])
+        (paint-run el g looks range one r 0 height))
+      (for ([m (in-list marks)]) (paint-mark el g (vector-ref m 0) (vector-ref m 1) (vector-ref m 2) (vector-ref m 3)))
+      (set! marks '())
+      (values top bottom))
     (call-in-cells el g pl first-row first-column
       (lambda ()
         (for ([placed (in-list rs)])
-          (define r (placed-row-index placed))
-          (define runs (if styled? (row-runs el r cs (and e (= r (draft-row e)) (draft-column e))) '()))
-          (for ([p (in-list cs)])
-            (define c (car p))
-            (define m (and any? (merge-of (hash-ref merges r '()) r c)))
+          (define r (placed-row-index placed)) (define y (placed-row-y placed))
+          (define draft? (and e (= r (draft-row e))))
+          (define runs (if styled? (row-runs el r cs (and draft? (draft-column e))) '()))
+          (define (painted)
+            (define own (recording-gfx g))
+            (define-values (top bottom) (paint-row own placed runs))
+            (values (recorded own) top bottom))
+          (define-values (ops top bottom)
             (cond
-              [(not m)
-               (define-values (x y w h) (values (cdr p) (placed-row-y placed) (col-w el c) (placed-row-height placed)))
-               (define border (paint-cell el g looks range e runs mark! r c x y w h))
-               (when border
-                 (set! with-borders (cons (bordered border (cons first-row first-column) r c x y w h (list (cons x w)) (list (cons y h)))
-                                          with-borders)))]
-              [(hash-ref drawn m #f) (void)]
-              [else
-               (hash-set! drawn m #t)
-               (define-values (r c) (values (grid-range-top m) (grid-range-left m)))
-               (define b (merge-rect el m first-row first-column))
-               (define border (paint-cell el g looks range e '() mark! r c (rect-x b) (rect-y b) (rect-w b) (rect-h b)))
-               (when border
-                 (set! with-borders
-                       (cons (bordered border (cons first-row first-column) r c (rect-x b) (rect-y b) (rect-w b) (rect-h b)
-                                       (for/list ([p (in-list cs)] #:when (<= c (car p) (grid-range-right m))) (cons (cdr p) (col-w el (car p))))
-                                       (for/list ([p (in-list rs)] #:when (<= r (placed-row-index p) (grid-range-bottom m))) (cons (placed-row-y p) (placed-row-height p))))
-                             with-borders)))]))
-          (for ([one (in-list runs)])
-            (paint-run el g looks range one r (placed-row-y placed) (placed-row-height placed)))
-          (for ([m (in-list marks)]) (paint-mark el g (vector-ref m 0) (vector-ref m 1) (vector-ref m 2) (vector-ref m 3)))
-          (set! marks '())))))
+              [(and keeps? (null? runs) (not draft?) (or (not any?) (null? (hash-ref merges r '()))) (row-content el r cs range))
+               => (lambda (content)
+                    (define height (placed-row-height placed))
+                    (define key (cons height content))
+                    (define id (+ (* 2 r) (if (< first-column (frozen-columns el)) 1 0)))
+                    (define was (hash-ref (cdr before) id #f))
+                    (define kept (if (and was (equal? (car was) key)) was (let-values ([(ops _top _bottom) (painted)]) (cons key ops))))
+                    (hash-set! rows id kept)
+                    (values (cdr kept) 0 height))]
+              [else (painted)]))
+          ;; each row in a clip of its own, so that only the rows that changed are painted again (#:damage-differences?), with room for
+          ;; letters that are higher than their row
+          (define spill (ceiling (/ (placed-row-height placed) 2)))
+          (define from (floor (- (+ y top) spill)))
+          (call-with-clip g 0 from (plan-w pl) (- (ceiling (+ y bottom spill)) from) (lambda () (draw-list! g ops 0 y)))))))
+  (set-grid-state-painted-rows! (state el) (cons shared rows))
   (define line (line-of-cells looks))
   (define edge (and line (look-ref (hash-ref looks 'heading) 'border line)))
   (define gw (plan-gutter pl))
@@ -132,6 +169,19 @@
                     (lambda (line) (or (cell-line-width line) (hash-ref (theme-metrics (element-theme el)) 'border-width 1)))
                     (lambda (line) (cell-color el (or (cell-line-color line) 'text)))
                     (lambda (b x y w h) (paint-ground el g looks range (bordered-row b) (bordered-column b) x y w h)))))
+;; All that the painting of row r goes by beside its place and what holds for every row, to be compared; or #f for one that has to be painted each
+;; time: the line for a new row, and one with a border, which is painted over other rows, or with a program's drawing, which may go by anything.
+(define (row-content el r cs range)
+  (define s (src el))
+  (and (not (new-row? el r))
+       (let ([cells (for/list ([p (in-list cs)])
+                      (define c (car p))
+                      (define st (grid-source-cell-style s r c))
+                      #:break (or (and st (cell-style-border st)) (grid-source-cell-drawing s r c))
+                      (vector (string->immutable-string (grid-source-cell s r c)) (grid-source-cell-kind s r c) (grid-source-align s r c) st))])
+         (and (= (length cells) (length cs))
+              (cons (and range (<= (grid-range-top range) r (grid-range-bottom range)) (cons (grid-range-left range) (grid-range-right range)))
+                    cells)))))
 ;; The triangle at the end of a cell's upper edge. It loads what a tooltip for it needs of the grid: a point in a marked cell gives the mark's text.
 (define mark-size 7)
 (define mark-path (path '((move 0 0) (line 7 0) (line 7 7) (close))))

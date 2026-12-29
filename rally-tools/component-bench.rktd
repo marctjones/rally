@@ -241,6 +241,16 @@
    (change . 0.22)
    (slowest . 0.42)
    (cpu . 0.22))
+  (grid-cell
+   (elements . 1)
+   (new . 133.6)
+   (held . 11.18)
+   (alloc . 1361.7)
+   (make . 11.66)
+   (first . 446.85)
+   (change . 1.85)
+   (slowest . 3.61)
+   (cpu . 1.99))
   (data-grid
    (elements . 5)
    (new . 485.4)

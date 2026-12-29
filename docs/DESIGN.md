@@ -632,7 +632,10 @@ compares the list with the kept one, which is what is on screen, and damages whe
 (`drawing/display-difference.rkt`). Two clips that are alike are compared by what is in them, and an operation that
 does not say where it draws counts as all of its clip, so the painter gives each part a clip of its own; a replay
 passes over the clips that lie outside the damage. The text view draws its rows so: a key repaints its row, a moved
-caret two slivers. The rows are not elements, so the element tree, hit testing and accessibility do not see them.
+caret two slivers. The grid does so too (#644), and keeps the list of each row beside the text, kind, alignment, style and selection it was
+painted with, relative to the row's top: a row where these are the same is not painted again, wherever it has been scrolled to. A row with a
+border, a merged cell, a program's own drawing, a text over its neighbours or the open editor is painted each time, since it goes by more
+than its own cells. What holds for all rows (looks, theme, scale, widths) is compared once. The rows are not elements, so the element tree, hit testing and accessibility do not see them.
 An element that is hidden keeps no list, since something else is then on screen in its place. A move is still damage
 where the element was and where it is. Damaged rectangles that touch are joined only when that adds little: a scroll
 thumb's strip beside a row stays apart.
