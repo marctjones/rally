@@ -77,8 +77,8 @@ On macOS:
 On Windows and Linux:
 
 - Windows prints text as text (#557): pages go to the printer as an XPS document, in the text's own fonts, so a PDF printed with "Microsoft Print to PDF" can be searched. They went as pictures of
-  300 dots to the inch. A page is made and sent at a time. A font whose licence keeps it out of documents goes as outlines, and blurred shadows and letters in colours as pictures. Where Windows
-  takes no such document, pages go as pictures, as before. The native libraries are new: set 17.
+  300 dots to the inch. A page is made and sent at a time. A font whose licence keeps it out of documents goes as outlines, and blurred shadows, letters in colours and
+  shapes that are see-through together as pictures. Where Windows takes no such document, pages go as pictures, as before. The native libraries are new: set 17.
 - On Windows a drop takes files that another program only promises, such as an attachment out of Outlook (#577). `drag-data-files` gives them as files, as it does on macOS.
 - Notifications work from inside a Flatpak, through the desktop's portal and with no permission of their own (#570).
 - `#:cursor 'none` hides the pointer over an element, for a film or a full-screen show. It is back outside the element, and under an open menu or modal window (#493).
@@ -91,7 +91,10 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 
 What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
 
-- ROUND
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on. All of it passed.
+- **The native libraries** of set 17, built and loaded on macOS (Apple silicon and Intel), Windows and Linux (both on x86-64 and ARM).
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.43.
+- **Pictures** of the gallery's pages with notes, a show and the font picker, light and dark.
 - **Speed and memory** beside 0.43 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.9 MB more at rest, and typing takes as long. With 375 notes on 300 pages a key takes 3.3 ms in place of 2.4.
 
 Not tried: a screen reader or an input method in a text at the edge of a page; a mail or an attachment dropped from Outlook itself, a page on paper from a Windows printer, a notification from a real Flatpak, and a display that stays on past its own timer; and all that 0.12 lists as not tried.
