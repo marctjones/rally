@@ -15,12 +15,16 @@
 ;; loaded only by the program that decodes pictures
 (define-runtime-module-path-index picture-worker "../rally/private/drawing/picture-worker-program.rkt")
 
+;; Racket collects less garbage from here on, while the program's modules are read (rally #681)
+(define-runtime-module-path-index startup "../rally/startup.rkt")
+
 (define (start-program name thunk)
   (define arguments (current-command-line-arguments))
   (cond [(equal? arguments (vector picture-worker-argument)) ((dynamic-require picture-worker 'main))]
         [(and (> (vector-length arguments) 1) (equal? (vector-ref arguments 0) extension-argument))
          (parameterize ([current-command-line-arguments (vector-copy arguments 2)]) (dynamic-require `(submod ,(string->path (vector-ref arguments 1)) main) #f))]
         [else (startable-again!)
+              (dynamic-require startup #f)
               (parameterize ([current-command-line-arguments (without-what-follows-a-link arguments)]) (run-program name thunk))]))
 ;; Windows gives the program a link that any web page can make up as (vector link-argument link). More than these two came out of the link (rally #641)
 (define (without-what-follows-a-link arguments)

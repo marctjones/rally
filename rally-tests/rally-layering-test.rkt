@@ -92,7 +92,7 @@
     (check-true (or (string-prefix? r folder) (and (member r public) (not (equal? r "rally/test.rkt")))) (format "~a requires ~a" m r))))
 
 ;; start.rkt, which goes into the application, shares with Rally how the application starts itself again (#445). What a link of a program's own may be is one rule for both (#641)
-(define shared-with-start #rx"^rally/private/(base/own-program|drawing/picture-worker-program)[.]rkt$")
+(define shared-with-start #rx"^rally/(startup|private/(base/own-program|drawing/picture-worker-program))[.]rkt$")
 (test-case "rally-bundle/ requires itself and the services only"
   (for* ([m (in-list (in "rally-bundle/"))] [r (in-list (required-by m))]
          #:unless (or (equal? r "rally/private/base/links.rkt")
