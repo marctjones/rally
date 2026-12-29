@@ -42,7 +42,13 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.48"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. A program written for 0.47 needs no change, unless it counts on what [docs/MIGRATION.md](docs/MIGRATION.md) lists.
 
-What was run is written here once it has ended.
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on. An earlier run of the affected tests on Windows had one failure: the file for a PDF was to get Unix permissions, which Windows does not have. It is corrected.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.47.
+- **The native libraries** built and loaded on all six kinds of computer.
+- **Pictures** of the inspector's new pages and of the gallery's page "Pages".
+- **Speed and memory** beside 0.47 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): typing takes as long, with 0.5 MB more allocated until the first frame and 0.2 MB more at rest.
 
 Not tried: a long document printed through the system's own dialog on macOS or Linux; the inspector's two new pages by a person or with a screen reader; undoing a code change in a large program; and all that 0.47, 0.44 and 0.12 list as not tried.
 
