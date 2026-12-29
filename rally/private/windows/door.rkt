@@ -8,9 +8,10 @@
 ;;       windows: the windows it shows, a list, or a thunk that gives the list now (it runs on the interface thread).
 ;;       #:name: what the program is called in the door's file. #:act? #f: a client reads and can do nothing.
 ;;       #:directory: where the door's file goes, (door-directory) unless given
-;;       #:ask: (name answer), called on the interface thread when a client comes that has not been here since the door opened, to
+;;       #:ask: (name answer), called on the interface thread when a client comes that shows no pass of this door, to
 ;;       ask the person. name: what the client calls itself, cleaned for showing. (answer 'act), (answer 'read) or (answer 'refuse)
-;;       lets it in or not, once, from any thread; the client waits for it. The answer holds for that name until the door closes. After
+;;       lets it in or not, once, from any thread; the client waits for it. The answer holds for that client: the reply to its hello has a
+;;       pass, with which it comes again without a question until the door closes. A no is kept by the name. After
 ;;       `most-refusals` refusals the door asks no more, and refuses. With #f any client with the token comes in
 ;;   (door-clients d)   a signal: the names of the clients that are in now, each once, sorted
 ;;   (open-door/table table windows ...)   for door-development.rkt: a door with other operations
@@ -34,7 +35,8 @@
 ;; the application's own value); the clipboard; pixels; anything of a window the program did not name.
 ;;
 ;; The format (door-version 1). Lines of JSON, a request and then its reply; "id" is given back as it came.
-;;   {"op":"hello","version":1,"token":T[,"client":S]}   -> {"ok":true,"version":1,"application":NAME,"can":["read","act"],"operations":[S]}
+;;   {"op":"hello","version":1,"token":T[,"client":S][,"pass":P]}
+;;                                               -> {"ok":true,"version":1,"application":NAME,"can":["read","act"],"operations":[S][,"pass":P]}
 ;;   {"op":"windows"}                            -> {"ok":true,"windows":[{"window":N,"title":S,"active":B,"width":W,"height":H}]}
 ;;   {"op":"tree","window":N[,"node":ID]}        -> {"ok":true,"version":1,"window":N,"focus":ID or null,"root":NODE}
 ;;       NODE: {"id":ID,"role":S,"control":S or null,"name":S or null,"value":S, a number or null,"states":[S],"actions":[S],
@@ -46,6 +48,7 @@
 ;;       {"event":"closed","window":N}
 ;;   a failure: {"ok":false,"error":{"code":S,"message":S}}, code one of refused, version, bad-request, unknown-op,
 ;;       no-such-window, no-such-node, no-such-action, not-allowed, failed
+;;   "pass", from a door that asks the person: what lets the same client in again as it was, under the name it had then.
 ;;   "client" is what the client calls itself: what a person is asked about. It proves nothing; any program can say any name.
 ;; A node's id stays the same for as long as the node is there. An event has no "id" and no "ok"; a client that asked for none
 ;; gets none, so one written before there were any reads what it always did.
@@ -112,7 +115,7 @@
     (path->complete-path
      (build-path directory (format "~a-~a-~a.json" (file-name-of name) (getpid) doors-opened))))
   (define d (door name file port token (make-served (if (procedure? windows) windows (lambda () windows)) act?) table cust
-                  (make-hasheq) (signal '()) (and ask (asker ask (make-hash) (make-semaphore 1) (box 0))) #f #f))
+                  (make-hasheq) (signal '()) (and ask (asker ask (make-hash) (make-hash) (make-semaphore 1) (box 0))) #f #f))
   (with-handlers ([exn:fail? (lambda (e) (custodian-shutdown-all cust) (raise e))])
     (write-door-file! file (hasheq 'rally-door door-version 'name name 'pid (getpid) 'port port 'token token)))
   ;; the file goes when the program exits, however it was left
@@ -146,18 +149,23 @@
 
 ;; ---- asking the person ----------------------------------------------------------------------------
 
-;; answers: a client's name -> what the person said. turn: one question at a time. refused: how many times it was no.
-(struct asker (proc answers turn refused))
+;; passes: what a client that was let in was given -> its admission. no: the names that were refused. turn: one question at a time.
+;; refused: how many times it was no.
+(struct asker (proc passes no turn refused))
+;; may: 'act, 'read or 'refuse. name: what the person was asked about. pass: what it may come again with, or #f
+(struct admission (may name pass))
 
-;; -> 'act, 'read or 'refuse. On the client's thread, which waits
-(define (may-come-in a name)
-  (define (known) (hash-ref (asker-answers a) name #f))
+;; -> an admission. pass: what the client says it was given, or #f. On the client's thread, which waits
+(define (may-come-in a name pass)
+  (define (known)
+    (or (and (string? pass) (hash-ref (asker-passes a) pass #f))
+        (and (hash-ref (asker-no a) name #f) (admission 'refuse name #f))))
   (or (known)
       (call-with-semaphore (asker-turn a)
         (lambda ()
           (cond
             [(known)]
-            [(>= (unbox (asker-refused a)) most-refusals) 'refuse]
+            [(>= (unbox (asker-refused a)) most-refusals) (admission 'refuse name #f)]
             [else
              (define said (make-channel))
              ;; the first answer counts; one that nobody waits for any more is let go with the door
@@ -166,9 +174,15 @@
              (call-soon (lambda () (invoke-callback #:name 'ask #:default #f
                                                     (lambda () (with-handlers ([void (lambda (e) (answer 'refuse) (raise e))]) ((asker-proc a) name answer))))))
              (define v (channel-get said))
-             (hash-set! (asker-answers a) name v)
-             (when (eq? v 'refuse) (set-box! (asker-refused a) (add1 (unbox (asker-refused a)))))
-             v])))))
+             (cond
+               [(eq? v 'refuse)
+                (hash-set! (asker-no a) name #t)
+                (set-box! (asker-refused a) (add1 (unbox (asker-refused a))))
+                (admission 'refuse name #f)]
+               [else
+                (define in (admission v name (fresh-token)))
+                (hash-set! (asker-passes a) (admission-pass in) in)
+                in])])))))
 
 ;; What a client says it is called, for a question to the person: on one line, short, and nothing that turns the writing round or cannot be seen
 (define (client-name v)
@@ -248,11 +262,11 @@
                                    (say (failure (json-null) "bad-request" (exn-message e))))))])
     (define hello (read-message in most-hello-bytes))
     (unless (eof-object? hello)
-      (define-values (reply may)
+      (define-values (reply let-in)
         (greet d hello (lambda () (set! in? (take-place!)) in?)))      ; the person may take longer than hello-seconds
-      (when may
-        (set! v (visit (door-served d) (lambda (key event) (mouth-note mouth key event)) (eq? may 'act)))
-        (hash-set! (door-visitors d) v (client-name (hash-ref hello 'client #f)))
+      (when let-in
+        (set! v (visit (door-served d) (lambda (key event) (mouth-note mouth key event)) (eq? (admission-may let-in) 'act)))
+        (hash-set! (door-visitors d) v (admission-name let-in))
         (tell-clients! d))
       (say reply)
       (when (hash-ref reply 'ok)
@@ -266,7 +280,7 @@
     (tell-clients! d)
     (visitor-leave! v)))
 
-;; -> the reply, and 'act or 'read for a client that is let in. take-place!: called once it has shown the token
+;; -> the reply, and the admission of a client that is let in, or #f. take-place!: called once it has shown the token
 (define (greet d m take-place!)
   (define id (hash-ref m 'id (json-null)))
   (define token (hash-ref m 'token #f))
@@ -277,14 +291,16 @@
      (values (hash-set (failure id "version" (format "this door speaks version ~a" door-version)) 'versions (list door-version)) #f)]
     [(not (take-place!)) (values (failure id "refused" (format "this door takes ~a connections, and has them already" most-connections)) #f)]
     [else
-     (define may (if (door-asker d) (may-come-in (door-asker d) (client-name (hash-ref m 'client #f))) 'act))
+     (define name (client-name (hash-ref m 'client #f)))
+     (define in (if (door-asker d) (may-come-in (door-asker d) name (hash-ref m 'pass #f)) (admission 'act name #f)))
      (cond
-       [(eq? may 'refuse) (values (failure id "refused" "the person at the program did not let this client in") #f)]
+       [(eq? (admission-may in) 'refuse) (values (failure id "refused" "the person at the program did not let this client in") #f)]
        [else
-        (define can (allowed-operations (visit (door-served d) void (eq? may 'act)) (door-table d)))
-        (values (hasheq 'id id 'ok #t 'version door-version 'application (door-name d)
-                        'can (if (member "act" can) '("read" "act") '("read")) 'operations can)
-                may)])]))
+        (define can (allowed-operations (visit (door-served d) void (eq? (admission-may in) 'act)) (door-table d)))
+        (define said
+          (hasheq 'id id 'ok #t 'version door-version 'application (door-name d)
+                  'can (if (member "act" can) '("read" "act") '("read")) 'operations can))
+        (values (if (admission-pass in) (hash-set said 'pass (admission-pass in)) said) in)])]))
 
 ;; ---- what is written to a client ------------------------------------------------------------------
 

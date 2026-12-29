@@ -7,8 +7,8 @@
 ;;   (door-sign outside)        for the top of each window: it shows while the door is open, says who is in, and has a button that ends it
 ;;   (door-control-open? c)     a signal: whether the door is open     (door-control-close! c)   closes it, and lets go of all who are in
 ;;
-;; The door is closed when the application starts: nothing is kept from one time to the next. A program that comes is asked about once,
-;; with the name that it gives, which may be allowed, allowed to read only, or refused. The alerts are the system's: a program that is in
+;; The door is closed when the application starts: nothing is kept from one time to the next. A program that comes is asked about,
+;; with the name that it gives, and may be allowed, allowed to read only, or refused. The alerts are the system's: a program that is in
 ;; cannot answer them. It cannot use the switch or the sign either.
 ;;
 ;; A module of its own, not in rally-kit: an application that has no use for it does not carry a door.

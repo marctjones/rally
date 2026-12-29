@@ -9,7 +9,9 @@
 ;;                                      -pid, -port and -file. A program that was killed may have left its file
 ;;   (door-connect [to] #:directory dir #:as name)   to: an address, the name a program gave its door, or #f for the only one
 ;;                                      there is. #:as: what this client calls itself, for a program that asks the person whether to
-;;                                      let it in; the call then waits for the answer. Raises exn:fail:door (code no-door, or what the door answered)
+;;                                      let it in; the call then waits for the answer. Raises exn:fail:door (code no-door, or what the door answered).
+;;                                      A door that asks gives a pass to whom the person let in. This process keeps it, for that door and that name, and
+;;                                      shows it when it connects again, so that all its connections are one client. Nothing else gets it
 ;;   (door-disconnect! c)
 ;;   (door-windows c)                   a hash for each window: 'window (its number) 'title 'active 'width 'height
 ;;   (door-tree c window)               the window's root node, a hash: 'id 'role 'name 'value 'states 'actions 'bounds
@@ -45,6 +47,7 @@
   [door-directory (-> path?)]
   [door-addresses (->* () (#:directory path-string?) (listof door-address?))]
   [door-connect (->* () ((or/c #f string? door-address?) #:directory path-string? #:as (or/c #f string?)) door-connection?)]
+  [current-passes (parameter/c hash?)]      ; for tests, in which another client is another table
   [door-connection? (-> any/c boolean?)]
   [door-disconnect! (-> door-connection? void?)]
   [door-request (->* (door-connection? string?) ((and/c hash? immutable?)) hash?)]
@@ -87,6 +90,13 @@
     (close-input-port in) (close-output-port out)
     #t))
 
+;; What the doors gave this process: (door's token . name) -> its place. A token is one door's alone, so a pass goes to the door it is from.
+;; turn: one connection says hello at a time, so that those made at once lead to one question
+(struct place (turn [pass #:mutable]))
+(define current-passes (make-parameter (make-hash)))
+(define (place-of address name)
+  (hash-ref! (current-passes) (cons (door-address-token address) name) (lambda () (place (make-semaphore 1) #f))))
+
 (define (door-connect [to #f] #:directory [directory (door-directory)] #:as [name #f])
   (define address
     (cond
@@ -110,8 +120,14 @@
       (tcp-connect "127.0.0.1" (door-address-port address))))
   (define c (door-connection in out 1 '()))
   (with-handlers ([exn:fail? (lambda (e) (door-disconnect! c) (raise e))])
-    (let ([hello (hasheq 'version door-version 'token (door-address-token address))])
-      (door-request c "hello" (if name (hash-set hello 'client name) hello))))
+    (define hello (hasheq 'version door-version 'token (door-address-token address)))
+    (define named (if name (hash-set hello 'client name) hello))
+    (define mine (place-of address name))
+    (call-with-semaphore/enable-break (place-turn mine)
+      (lambda ()
+        (define pass (place-pass mine))
+        (define given (hash-ref (door-request c "hello" (if pass (hash-set named 'pass pass) named)) 'pass #f))
+        (when (string? given) (set-place-pass! mine given)))))
   c)
 
 (define (door-disconnect! c)

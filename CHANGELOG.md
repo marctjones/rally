@@ -5,6 +5,12 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.41.1, beta (29 December 2026)
+
+One correction to `rally/door`. Nothing else differs from 0.41, and the native libraries are the same, set 15.
+
+- The answer to a door's question (`open-door` with `#:ask`, and `rally-kit/door-control`) is for one client.
+
 ## 0.41, beta (29 December 2026)
 
 Three additions: pages of one document that differ, tables closer to those of a word processor and a workbook, and more in lines and lettering. The native libraries are new: set 15.

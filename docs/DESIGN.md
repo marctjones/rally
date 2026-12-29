@@ -2311,8 +2311,9 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
 - **Events** (#463). A client that asked (`watch`) is told that a window changed or closed, and reads the tree again. One of a kind waits for each window at most. A change of a protected node that the
   door would not show is not told, or a client could count the keys.
 
-- **The person is asked** (#441). With `#:ask` the program decides about each client by the name that it gives, for as long as the door is open. The name proves nothing, since any program of the
-  person's can read the token and say any name; the question is there so that nothing comes in unnoticed. What a client may do is the visitor's, so one reads while another acts. After three refusals nobody
+- **The person is asked** (#441). With `#:ask` the program asks about each client, by the name that it gives. The name proves nothing, since any program of the
+  person's can read the token and say any name; the question is there so that nothing comes in unnoticed. So the answer is never kept by the name: a client that was let in gets
+  a pass in the reply to its hello, 256 random bits, and comes in again with it as what it was, until the door closes. `door-connect` keeps it in the process, for that door's token and that name, so all connections of one process are one client. Only a refusal is kept by the name, which spares the person a question. What a client may do is the visitor's, so one reads while another acts. After three refusals nobody
   is asked again. `door-read-only` marks what a client may read and not use, in the element's semantics, so the tree offers no action there; an action looks at the elements themselves. An overlay counts as in the element it was opened for, and an editing command that a client runs, from whatever menu or button, is held back at `root-perform!` when it would act on a marked part (#526).
 - **Tools for a model** (#441). `rally/door-mcp` is a server of the Model Context Protocol over standard input and output (`base/mcp.rkt`, written here since Racket has none, in both ways of beginning that
   hosts use; `base/door-tools.rkt` has the tools). It is a client like any other and loads nothing that draws. For a program that is being written it starts `rally/live` with a door in a
