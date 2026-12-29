@@ -5,6 +5,11 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.41, beta (not released yet)
+
+Three additions: pages of one document that differ, tables closer to those of a word processor and a workbook, and more in lines and lettering. The native libraries are new: set 15.
+No public name went. The style `error` looks different; [docs/MIGRATION.md](docs/MIGRATION.md) says what to look at.
+
 - Pages that differ. A paragraph with the attribute `'section` starts a section, and `page-setup`'s `#:sections` gives each one paper, margins, a header, a footer and page numbers of its own, so
   an annex can lie on its side in the middle of a letter. `text-view-page-info` says what a page is, and a header or a footer that takes three arguments is given the same (#621).
   Windows prints a page that lies on its side turned, where the others stand; before, it made it smaller.
@@ -26,6 +31,12 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - Text in a drawing: a `styled-run` can be struck (`#:strike?`), raised or lowered (`#:baseline`), and underlined with a wave (`#:underline 'wavy`) in a colour of its own (`#:underline-ink`) (#492).
 - `text-style` has `#:underline-color`. The style `error` is now a red wave under a word that keeps its colour, and no longer red letters, so a link or a heading with a mistake
   in it stays what it is (#519). A label and a grid's cell show a wave as a wave; it was a straight line there.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.41"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.41"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are new, set 15 (release `rally-native-0.41`).
+
+What was run will stand here once it was.
 
 ## 0.40, beta (29 December 2026)
 

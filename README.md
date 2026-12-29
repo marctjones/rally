@@ -4,14 +4,14 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.40, beta.** The API is not stable: names and behaviour may change from one version to the next.
+**Version 0.41, beta.** The API is not stable: names and behaviour may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 
 ## What it has
 
 - **Interfaces**: a tree of elements with rows, columns, grids and docks, signals that keep views up to date, and element styles.
-- **Controls**: text fields, choices, tabs, trees, menus, dialogs, lists of 100,000 rows, and grids with frozen, merged and styled cells, cell borders, and text that runs over empty neighbours.
+- **Controls**: text fields, choices, tabs, trees, menus, dialogs, lists of 100,000 rows, and grids with frozen, merged and styled cells, cell borders, marks in a cell's corner, and text that runs over empty neighbours.
   `rally-kit` adds larger ones, such as a command palette, calendar, font picker, time picker, charts and wizard.
 - **Text**: an editor with several selections, completions, folding and undo by author; rich text with tables, which are copied and pasted
   as HTML and RTF, and which can be edited and printed on pages of paper, with headers, footers, sections that have paper of their own, and a zoom; and the same text model for a program with no window.
