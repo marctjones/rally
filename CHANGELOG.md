@@ -5,6 +5,11 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.42, beta (29 December 2026)
+
+**This version breaks programs once, and a tool makes most of the change.** `rally` had grown to 701 names; it has 369 now, and the rest are in modules named for what they do. Besides that, some
+controls went that were no part of a toolkit, and a window in use takes much less memory. The native libraries are new: set 16.
+
 - **`rally` is smaller: 330 names moved to eight modules** (#472): `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners`.
   This breaks programs once. [docs/MIGRATION.md](docs/MIGRATION.md) says what is where, and `rally-tools/split-requires.rkt` changes a program's requires.
 - What went, for it was no part of a toolkit or did not do what it said (#635): `#:overview?` of a text view, which read every line at each drawing; the link and heading entries in the menu of a
@@ -23,8 +28,12 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
   texts of that package, so putting a program together no longer needs Rust for it (#648).
 - A window in use takes far less memory. Shaped text kept Skia's whole paragraph and the place of every letter for as long as a layout was cached; now it keeps the glyphs it
   draws, and works out the rest again when a caret or the pointer asks. After 250 screens of a large grid a window takes 365 MB on Linux in place of 562, 347 on macOS in place of 412, and 328 on Windows in place of 399 (#651). The native libraries are new: set 16.
-- On Linux GTK no longer loads OpenGL, which Rally does not use there: a small window takes some 204 MB at rest in place of 230. `GSK_RENDERER`, set before the program starts, still
+- On Linux GTK no longer loads OpenGL, which Rally does not use there: a small window takes 185 MB at rest in place of 225, on a machine of GitHub's. `GSK_RENDERER`, set before the program starts, still
   chooses another renderer, and then GTK loads what that one needs.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.42"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.42"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
 ## 0.41.1, beta (29 December 2026)
 
