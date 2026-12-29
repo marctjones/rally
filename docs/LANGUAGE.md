@@ -1,6 +1,6 @@
 # The language for interfaces
 
-Status: on a branch, in no release (#597). Every name here may still change. It is ordinary Racket underneath: a program in it and one in plain
+Status: on a branch, in no release (#597). Tested on Linux in both notations, on macOS in s-expressions, not yet on Windows. Every name here may still change. It is ordinary Racket underneath: a program in it and one in plain
 Racket with `rally` make the same elements and can require each other. Rally itself is not written in it.
 
 It has two notations over one core, `#lang rally` in s-expressions and `#lang rally/rhombus` in Rhombus's. The same program in both:
@@ -133,11 +133,11 @@ Measured on a cloud machine with Linux, 2026-12-29, medians.
 
 | | plain Rally | `#lang rally` | `#lang rally/rhombus` |
 |---|---|---|---|
-| The loan: from nothing to an open window | 0.71 s | 0.71 s | 0.91 s |
-| Memory after that | 128.0 MB | 128.7 MB | 162.6 MB |
+| The loan: from nothing to an open window | 0.67 s | 0.67 s | 0.84 s |
+| Memory after that | 128.0 MB | 128.8 MB | 162.7 MB |
 | The packaged program | 110 MB | 111 MB | 123 MB |
 
-- A row that never changes takes 11 µs to make and 5 µs in plain Rally; one that follows state 19 µs and 26. Changing 300 rows takes about 40 ms in both.
+- A row that never changes takes 10 µs to make and 6 µs in plain Rally; one that follows state 28 µs and 37. Changing 300 rows takes about 60 ms in both.
 - The table of expenses with 20,000 rows: an edit 36 ms (plain 53), a sort 34 (57), five letters in the filter 394 (302).
 - A program that doesn't use the language loads none of it.
 - Rhombus is a package of its own, `raco pkg install rhombus-lib`, which Rally doesn't depend on. It is compiled when it is installed: over six minutes of processor time.
@@ -152,7 +152,7 @@ made in a loop is one control, as in the designer's trial. It doesn't yet write 
 
 ## 8. What the programs showed
 
-Written in the language, with the tests that the plain versions pass: notes, a table of expenses, and a registration with a slow server; also a settings window.
+Written in the language, with the tests that the plain versions pass: notes, a table of expenses, and a registration with a slow server (whose dark switch is simpler than the plain one's); also a settings window.
 Words in the program: notes 323 (plain 382), expenses 969 (1,550), registration 830 (1,153).
 
 What was missing, and is there now:
