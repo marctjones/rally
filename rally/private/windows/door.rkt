@@ -4,16 +4,18 @@
 ;; technology is given (accessibility-bridge.rkt's window-node) and runs the actions that tree offers, so a client can
 ;; see and do what a screen reader's user can, and nothing else.
 ;;
-;;   (open-door windows #:name #:act? #:directory #:ask) -> a door
+;;   (open-door windows #:name #:act? #:directory #:ask #:operations #:without) -> a door
 ;;       windows: the windows it shows, a list, or a thunk that gives the list now (it runs on the interface thread).
-;;       #:name: what the program is called in the door's file. #:act? #f: a client reads and can do nothing.
+;;       #:name: what the program is called in the door's file. #:act? #f: a client reads, may ask what the program has for that, and does nothing itself.
 ;;       #:directory: where the door's file goes, (door-directory) unless given
 ;;       #:ask: (name answer), called on the interface thread when a client comes that shows no pass of this door, to
-;;       ask the person. name: what the client calls itself, cleaned for showing. (answer 'act), (answer 'read) or (answer 'refuse)
+;;       ask the person. name: what the client calls itself, cleaned for showing. (answer 'act), (answer 'ask), (answer 'read) or (answer 'refuse)
 ;;       lets it in or not, once, from any thread; the client waits for it. The answer holds for that client: the reply to its hello has a
 ;;       pass, with which it comes again without a question until the door closes. A no is kept by the name. After
 ;;       `most-refusals` refusals the door asks no more, and refuses. With #f any client with the token comes in.
 ;;       One that takes three arguments is also given a signal, #f until the client has gone with no answer: then the question is to be taken away (rally #650)
+;;       #:operations: requests of the program's own (door-operations.rkt's door-operation, rally #649). #:without: the names of Rally's that
+;;       this door does not have, for any client
 ;;   (door-clients d)   a signal: the names of the clients that are in now, each once, sorted
 ;;   (open-door/table table windows ...)   for door-development.rkt: a door with other operations
 ;;   (door-close! d)   (door? v)   (door-file d)   (door-port d)   door-version
@@ -37,7 +39,7 @@
 ;;
 ;; The format (door-version 1). Lines of JSON, a request and then its reply; "id" is given back as it came.
 ;;   {"op":"hello","version":1,"token":T[,"client":S][,"pass":P]}
-;;                                               -> {"ok":true,"version":1,"application":NAME,"can":["read","act"],"operations":[S][,"pass":P]}
+;;                                               -> {"ok":true,"version":1,"application":NAME,"can":["read","ask","act"],"operations":[S][,"pass":P]}
 ;;   {"op":"windows"}                            -> {"ok":true,"windows":[{"window":N,"title":S,"active":B,"width":W,"height":H}]}
 ;;   {"op":"tree","window":N[,"node":ID]}        -> {"ok":true,"version":1,"window":N,"focus":ID or null,"root":NODE}
 ;;       NODE: {"id":ID,"role":S,"control":S or null,"name":S or null,"value":S, a number or null,"states":[S],"actions":[S],
@@ -48,7 +50,8 @@
 ;;       {"event":"changed","window":N}          the window's tree says something else than it did. Not how, and not how often
 ;;       {"event":"closed","window":N}
 ;;   a failure: {"ok":false,"error":{"code":S,"message":S}}, code one of refused, version, bad-request, unknown-op,
-;;       no-such-window, no-such-node, no-such-action, not-allowed, failed
+;;       no-such-window, no-such-node, no-such-action, not-allowed, busy, failed
+;;   {"op":NAME[,"input":{...}]}                 -> {"ok":true,"result":V}, for a request of the program's own
 ;;   "pass", from a door that asks the person: what lets the same client in again as it was, under the name it had then.
 ;;   "client" is what the client calls itself: what a person is asked about. It proves nothing; any program can say any name.
 ;; A node's id stays the same for as long as the node is there. An event has no "id" and no "ok"; a client that asked for none
@@ -61,18 +64,19 @@
 ;; nothing here grows with a client that does not read, and the interface thread, where events arise, writes nothing. A client that
 ;; takes nothing of its reply for `stalled-seconds` is let go.
 (require racket/contract/base racket/list racket/string racket/tcp json (only-in racket/os getpid) (only-in racket/port peek-bytes-avail!-evt)
-         "../base/door-wire.rkt" "door-operations.rkt"
+         "../base/door-wire.rkt" (only-in "../base/door-own.rkt" built-in-requests) "door-operations.rkt"
          (only-in "window.rkt" window?)
          (only-in "../tree/element.rkt" element?) (only-in "../tree/signal.rkt" signal signal? signal-post!)
          (only-in "../tree/invoker.rkt" invoke-callback) (only-in "window.rkt" call-soon)
          (only-in "../tree/owner.rkt" check-program))
 (define windows/c (or/c (listof window?) (-> (listof window?))))
 (define ask/c (or/c #f (procedure-arity-includes/c 2) (procedure-arity-includes/c 3)))
-(define answer/c (-> (or/c 'act 'read 'refuse) any))
+(define answer/c (-> (or/c 'act 'ask 'read 'refuse) any))
 (provide
  door-version stalled-seconds
  (contract-out
-  [open-door (->* (windows/c) (#:name string? #:act? boolean? #:directory path-string? #:ask ask/c) door?)]
+  [open-door (->* (windows/c) (#:name string? #:act? boolean? #:directory path-string? #:ask ask/c
+                             #:operations (listof door-operation?) #:without (listof (apply or/c built-in-requests))) door?)]
   [open-door/table (->* (hash? windows/c) (#:name string? #:act? boolean? #:directory path-string? #:ask ask/c) door?)]
   [door-clients (-> door? signal?)]
   [door? (-> any/c boolean?)]
@@ -87,9 +91,10 @@
 (define most-refusals 3)
 (define stalled-seconds (make-parameter 30))    ; as it is when a connection comes in; for tests
 
-;; visitors: the clients that are in -> their names. The token is never printed.
+;; visitors: the clients that are in -> (cons name ended), ended a semaphore that is posted once it has gone. The token is never printed.
 ;; clients: the signal of their names. asker: #f, or who asks the person.
-(struct door (name file port token served table custodian visitors clients asker [flush #:mutable] [closed? #:mutable])
+;; question: for a door that asks nobody who comes in, and so cannot tell one client from another
+(struct door (name file port token served table custodian visitors clients asker question [flush #:mutable] [closed? #:mutable])
   #:property prop:custom-write
   (lambda (d out mode)
     (fprintf out "#<door: ~a on port ~a~a>" (door-name d) (door-port d) (if (door-closed? d) ", closed" ""))))
@@ -105,8 +110,9 @@
 (define doors-opened 0)
 
 
-(define (open-door windows #:name [name "rally"] #:act? [act? #t] #:directory [directory (door-directory)] #:ask [ask #f])
-  (open-door/table door-operations windows #:name name #:act? act? #:directory directory #:ask ask))
+(define (open-door windows #:name [name "rally"] #:act? [act? #t] #:directory [directory (door-directory)] #:ask [ask #f]
+                   #:operations [own '()] #:without [without '()])
+  (open-door/table (operations-with own without) windows #:name name #:act? act? #:directory directory #:ask ask))
 (define (open-door/table table windows #:name [name "rally"] #:act? [act? #t] #:directory [directory (door-directory)] #:ask [ask #f])
   (check-program 'open-door)
   (define cust (make-custodian))
@@ -117,8 +123,8 @@
   (define file
     (path->complete-path
      (build-path directory (format "~a-~a-~a.json" (file-name-of name) (getpid) doors-opened))))
-  (define d (door name file port token (make-served (if (procedure? windows) windows (lambda () windows)) act?) table cust
-                  (make-hasheq) (signal '()) (and ask (asker ask (make-hash) (make-hash) (make-semaphore 1) (box 0) (box void))) #f #f))
+  (define d (door name file port token (make-served (if (procedure? windows) windows (lambda () windows)) act? (hash-has-key? table "act")) table cust
+                  (make-hasheq) (signal '()) (and ask (asker ask (make-hash) (make-hash) (make-semaphore 1) (box 0) (box void))) (make-semaphore 1) #f #f))
   (with-handlers ([exn:fail? (lambda (e) (custodian-shutdown-all cust) (raise e))])
     (write-door-file! file (hasheq 'rally-door door-version 'name name 'pid (getpid) 'port port 'token token)))
   ;; the file goes when the program exits, however it was left
@@ -143,29 +149,33 @@
     (custodian-shutdown-all (door-custodian d))
     (when (door-asker d) ((unbox (asker-withdraw! (door-asker d)))))
     ;; its threads ended with the custodian, so they do not say it
-    (for ([v (in-list (hash-keys (door-visitors d)))]) (visitor-leave! v))
+    (for ([(v in) (in-hash (hash-copy (door-visitors d)))])
+      (semaphore-post (cdr in))      ; a question that the client put to the person hears of it
+      (visitor-leave! v))
     (hash-clear! (door-visitors d))
     (tell-clients! d))
   (void))
 
 (define (tell-clients! d)
-  (signal-post! (door-clients d) (sort (remove-duplicates (hash-values (door-visitors d))) string<?)))
+  (signal-post! (door-clients d) (sort (remove-duplicates (map car (hash-values (door-visitors d)))) string<?)))
 
 ;; ---- asking the person ----------------------------------------------------------------------------
 
 ;; passes: what a client that was let in was given -> its admission. no: the names that were refused. turn: one question at a time.
 ;; refused: how many times it was no. withdraw!: a box with what takes the question that is open now away.
 (struct asker (proc passes no turn refused withdraw!))
-;; may: 'act, 'read or 'refuse. name: what the person was asked about. pass: what it may come again with, or #f
-(struct admission (may name pass))
+;; may: 'act, 'ask, 'read or 'refuse. name: what the person was asked about. pass: what it may come again with, or #f. question: held while
+;; the client, by whichever of its connections, has a question open
+(struct admission (may name pass question))
+(define (refused name) (admission 'refuse name #f #f))
 
 ;; -> an admission. pass: what the client says it was given, or #f. gone: ready once the client has gone. On the client's thread, which waits. One
 ;; that goes meanwhile is let in to nothing, and that counts as no refusal.
 (define (may-come-in a name pass gone)
-  (define went (admission 'refuse name #f))
+  (define went (refused name))
   (define (known)
     (or (and (string? pass) (hash-ref (asker-passes a) pass #f))
-        (and (hash-ref (asker-no a) name #f) (admission 'refuse name #f))))
+        (and (hash-ref (asker-no a) name #f) (refused name))))
   (define (in-turn proc)
     (if (eq? (sync (asker-turn a) gone) gone)
         went
@@ -175,7 +185,7 @@
         (lambda ()
           (cond
             [(known)]
-            [(>= (unbox (asker-refused a)) most-refusals) (admission 'refuse name #f)]
+            [(>= (unbox (asker-refused a)) most-refusals) (refused name)]
             [else
              (define said (make-channel))
              ;; the first answer counts; one that nobody waits for any more is let go with the door
@@ -199,9 +209,9 @@
                [(eq? v 'refuse)
                 (hash-set! (asker-no a) name #t)
                 (set-box! (asker-refused a) (add1 (unbox (asker-refused a))))
-                (admission 'refuse name #f)]
+                (refused name)]
                [else
-                (define in (admission v name (fresh-token)))
+                (define in (admission v name (fresh-token) (make-semaphore 1)))
                 (hash-set! (asker-passes a) (admission-pass in) in)
                 in])])))))
 
@@ -307,8 +317,9 @@
         (greet d hello (lambda () (set! in? (take-place!)) in?)
                (lambda (ask) (while-listening in ended (lambda () (ask gone))))))      ; the person may take longer than hello-seconds
       (when let-in
-        (set! v (visit (door-served d) (lambda (key event) (mouth-note mouth key event)) (eq? (admission-may let-in) 'act) gone))
-        (hash-set! (door-visitors d) v (admission-name let-in))
+        (set! v (visit (door-served d) (lambda (key event) (mouth-note mouth key event)) 
+                        #:may (admission-may let-in) #:gone gone #:name (admission-name let-in) #:question (admission-question let-in)))
+        (hash-set! (door-visitors d) v (cons (admission-name let-in) ended))
         (tell-clients! d))
       (say reply)
       (when (hash-ref reply 'ok)
@@ -335,15 +346,20 @@
     [(not (take-place!)) (values (failure id "refused" (format "this door takes ~a connections, and has them already" most-connections)) #f)]
     [else
      (define name (client-name (hash-ref m 'client #f)))
-     (define in (if (door-asker d) (listening (lambda (gone) (may-come-in (door-asker d) name (hash-ref m 'pass #f) gone))) (admission 'act name #f)))
+     (define in (if (door-asker d) (listening (lambda (gone) (may-come-in (door-asker d) name (hash-ref m 'pass #f) gone))) (admission 'act name #f (door-question d))))
      (cond
        [(eq? (admission-may in) 'refuse) (values (failure id "refused" "the person at the program did not let this client in") #f)]
        [else
-        (define can (allowed-operations (visit (door-served d) void (eq? (admission-may in) 'act)) (door-table d)))
+        (define can (allowed-operations (visit (door-served d) void #:may (admission-may in)) (door-table d)))
         (define said
           (hasheq 'id id 'ok #t 'version door-version 'application (door-name d)
-                  'can (if (member "act" can) '("read" "act") '("read")) 'operations can))
+                  'can (kinds (door-table d) can) 'operations can))
         (values (if (admission-pass in) (hash-set said 'pass (admission-pass in)) said) in)])]))
+
+;; What a client that may ask for these can do: "read", and "ask" and "act" where there is a request for it
+(define (kinds table names)
+  (define all (for/list ([n (in-list names)]) (operation-capability (hash-ref table n))))
+  (cons "read" (for/list ([k '(ask act)] #:when (memq k all)) (symbol->string k))))
 
 ;; ---- what is written to a client ------------------------------------------------------------------
 

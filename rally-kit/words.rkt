@@ -70,6 +70,19 @@
    'let-in-detail
    (string-append "A program says that this is its name; that is not checked. Allow lets it read all the text in the windows of ~a, except passwords, "
                   "and do there what you can do. Read Only lets it read. If you did not just start such a program, refuse it.")
+   ;; for a door that has requests of the program's own, or cannot press anything: ~a is the program, then what a client may do besides reading, then the second button
+   'let-programs-detail-with
+   (string-append "A program that you let in can read all the text in the windows of ~a, except passwords~a. "
+                  "If it is an AI assistant, what it reads may be sent to the company that runs it, and a text that it reads, such as a letter, "
+                  "could mislead it into asking for what you did not want. You are asked about each program that comes. This turns off when you quit.")
+   'let-in-detail-with
+   (string-append "A program says that this is its name; that is not checked. Allow lets it read all the text in the windows of ~a, except passwords~a. "
+                  "~a If you did not just start such a program, refuse it.")
+   'let-in-detail-read
+   (string-append "A program says that this is its name; that is not checked. Read Only lets it read all the text in the windows of ~a, except passwords. "
+                  "If you did not just start such a program, refuse it.")
+   'and-press ", and do there what you can do" 'and-do ", and do what this program offers it without asking you" 'and-ask ", and put questions to you, one at a time"
+   'ask-lets "Read and Ask lets it read, and put questions to you, one at a time." 'read-lets "Read Only lets it read." 'read-and-ask "Read and Ask"
    'allow "Allow" 'read-only "Read Only" 'refuse "Refuse"
    'programs-may "Other programs may ask to use ~a" 'programs-in "Connected to ~a: ~a" 'stop "Stop"
    ;; a scripting prompt: its switch and the question before it, a script that was pasted, and what it says of a script

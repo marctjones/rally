@@ -4,17 +4,29 @@
 ;;
 ;;   door-operations                    the table: a name, as a request's "op" says it, -> an operation
 ;;   (operation capability thread run)
-;;       capability  'read or 'act: what the door must allow
+;;       capability  what the client must be let in for: 'read, 'ask (it puts something to the person and waits, on the client's thread) or
+;;                   'act. One that may act may ask and read, one that may ask may read
 ;;       thread      'interface: run is called at one of the interface thread's turns, so it sees a tree that is whole.
 ;;                   'session: it is called on the client's own thread, for what takes long and needs no window
 ;;       run         (visitor request) -> the reply's fields, a hash for JSON; or a thunk that gives them, which runs on the
 ;;                   client's thread: to turn a large tree into JSON holds up no window
-;;   (make-served windows act?)         what a door serves, for all its clients: windows, a thunk; act?, whether they may act
-;;   (visit s tell! [act? gone]) -> a visitor   one client; act?: whether this one may act, as the door says unless given. gone: an event that is ready once it has gone. (tell! key event): how it is told of what it asked to watch, called on the
+;;   (make-served windows act? [presses?])   what a door serves, for all its clients: windows, a thunk; act?, whether any may act; presses?,
+;;                                      whether there is the request that does: without it a tree names no actions
+;;   (visit s tell! #:may #:gone #:name #:question) -> a visitor   one client. #:may: 'read, 'ask or 'act, as far as the door allows
+;;                                      it. #:gone: an event that is ready once it has gone. #:name: what it calls itself, cleaned.
+;;                                      #:question: a semaphore of 1 that all connections of one client share, held while it has a question
+;;                                      open. (tell! key event): how it is told of what it asked to watch, called on the
 ;;                                      interface thread or another, and must not hold it up. A second event under the key of one that
 ;;                                      has not gone out yet says nothing new
 ;;   (visitor-gone v)                 an event that is ready once the client has gone, also while a request of its runs: for an operation of
 ;;                                      the 'session thread that waits for the person, (sync answer (visitor-gone v)), so that it can take its question away (rally #650)
+;;   (door-operation tool run #:thread)   a request of the program's own (base/door-own.rkt says what it is), rally #649.
+;;       run: (input caller) -> a string, or what JSON can say. input: a hash that has the form the tool says. An exn:fail is told
+;;            to the client with its message. #:thread: as an operation's; 'interface unless given, and 'session for one that asks
+;;       (door-caller name gone)   who asked. The name is what the client calls itself, and proves nothing. gone: ready once it has gone, or the
+;;            door was closed: then a question to the person is to be taken away
+;;       It is {"op":NAME,"input":{...}} -> {"ok":true,"result":V}
+;;   (operations-with own without)      the table: Rally's operations but those named in without, and a program's own
 ;;   (allowed-operations v [table])     the names of the operations that a visitor, or any client of a served, may use, sorted
 ;;   (answer v request [table])         the whole reply to a request, a failure's too. On the client's thread
 ;;   (request-window v request) (request-node v request) (request-element v request)   what a request's "window" and "node" name, for
@@ -23,8 +35,8 @@
 ;;
 ;; What is said of a protected node (a password's field) is decided here, in node->json, node-text and shows-as: nothing of its value,
 ;; its text, its selection or its length, and not that they changed.
-(require racket/contract/base racket/string json
-         "../base/door-wire.rkt"
+(require racket/contract/base racket/list racket/string json
+         "../base/door-wire.rkt" "../base/door-own.rkt"
          (only-in "../base/geom.rkt" rect-x rect-y rect-w rect-h)
          (only-in "../tree/semantics.rkt" read-text text-content-anchor text-content-caret text-content-length)
          "../mechanisms/accessibility.rkt" "../runtime/kept-tree.rkt" (only-in "../tree/element.rkt" element?)
@@ -32,17 +44,28 @@
          (only-in "../runtime/element-services.rkt" root-add-frame-hook! root-remove-frame-hook!)
          (only-in "window.rkt" window? window-closed? window-root window-run-frame! window-active? window-width
                   window-height root-window-title call-now call-soon))
+(define may/c (or/c 'read 'ask 'act))
 (define table/c (hash/c string? (lambda (v) (operation? v)) #:immutable #t #:flat? #t))
 (provide
  (contract-out
-  [struct operation ([capability (or/c 'read 'act)] [thread (or/c 'interface 'session)] [run (-> any/c hash? (or/c hash? (-> hash?)))])]
+  [struct operation ([capability may/c] [thread (or/c 'interface 'session)] [run (-> any/c hash? (or/c hash? (-> hash?)))])]
   [door-operations table/c]
-  [make-served (-> (-> any) boolean? served?)]
+  [make-served (->* ((-> any) boolean?) (boolean?) served?)]
   [served? (-> any/c boolean?)]
-  [visit (->* (served? (-> any/c hash? any)) (boolean? evt?) visitor?)]
+  [visit (->* (served? (-> any/c hash? any)) (#:may may/c #:gone evt? #:name string? #:question semaphore?) visitor?)]
   [visitor-gone (-> visitor? evt?)]
   [visitor? (-> any/c boolean?)]
   [visitor-leave! (-> visitor? void?)]
+  [door-operation (->i ([tool door-tool?] [run (-> hash? door-caller? any)])
+                      (#:thread [thread (or/c 'interface 'session)])
+                      #:pre/name (tool thread) "one that asks the person runs on the client's thread" (not (and (eq? thread 'interface) (eq? (door-tool-kind tool) 'ask)))
+                      [_ door-operation?])]
+  [door-operation? (-> any/c boolean?)]
+  [door-operation-tool (-> door-operation? door-tool?)]
+  [operations-with (-> (listof door-operation?) (listof (apply or/c built-in-requests)) table/c)]
+  [door-caller? (-> any/c boolean?)]
+  [door-caller-name (-> door-caller? string?)]
+  [door-caller-gone (-> door-caller? evt?)]
   [allowed-operations (->* ((or/c served? visitor?)) (table/c) (listof string?))]
   [request-window (-> visitor? hash? window?)]
   [request-node (-> visitor? hash? accessibility-node?)]
@@ -52,11 +75,15 @@
 
 (struct operation (capability thread run))
 ;; ids: window -> its number, held weakly
-(struct served (windows act? ids [next-id #:mutable]))
-(define (make-served windows act?) (served windows act? (make-weak-hasheq) 1))
+; outside: the custodian of whoever opened the door, which the door's end leaves alone
+(struct served (windows act? presses? outside ids [next-id #:mutable]))
+(define (make-served windows act? [presses? act?]) (served windows act? (and act? presses?) (current-custodian) (make-weak-hasheq) 1))
 ;; watching: window -> a thunk that ends it. read: the roots whose trees it had read
-(struct visitor (served tell! act? gone watching read))
-(define (visit s tell! [act? (served-act? s)] [gone never-evt]) (visitor s tell! (and act? (served-act? s)) gone (make-hasheq) (make-weak-hasheq)))
+(struct visitor (served tell! may gone name question watching read))
+(define (visit s tell! #:may [may 'act] #:gone [gone never-evt] #:name [name ""] #:question [question (make-semaphore 1)])
+  (visitor s tell! (if (and (eq? may 'act) (not (served-act? s))) 'ask may) gone name question (make-hasheq) (make-weak-hasheq)))
+;; Whether it may use the windows as a person does
+(define (visitor-presses? v) (and (eq? (visitor-may v) 'act) (served-presses? (visitor-served v))))
 
 (struct exn:door exn:fail (code))
 (define (refuse code message . vs)
@@ -64,10 +91,12 @@
 (define (failure id code message)
   (hasheq 'id id 'ok #f 'error (hasheq 'code code 'message message)))
 
-(define (allowed? act? o) (or act? (not (eq? (operation-capability o) 'act))))
+(define (allowed? may o)
+  (define (rank m) (case m [(read) 0] [(ask) 1] [else 2]))
+  (<= (rank (operation-capability o)) (rank may)))
 (define (allowed-operations s [table door-operations])
-  (define act? (if (visitor? s) (visitor-act? s) (served-act? s)))
-  (sort (for/list ([(name o) (in-hash table)] #:when (allowed? act? o)) name) string<?))
+  (define may (cond [(visitor? s) (visitor-may s)] [(served-act? s) 'act] [else 'ask]))
+  (sort (for/list ([(name o) (in-hash table)] #:when (allowed? may o)) name) string<?))
 
 (define (answer v m [table door-operations])
   (define id (hash-ref m 'id (json-null)))
@@ -75,11 +104,50 @@
                   [exn:fail? (lambda (e) (failure id "failed" (exn-message e)))])
     (define o (or (hash-ref table (hash-ref m 'op #f) #f)
                   (refuse "unknown-op" "there is no such request; there are: ~a" (string-join (sort (hash-keys table) string<?) ", "))))
-    (unless (allowed? (visitor-act? v) o) (refuse "not-allowed" "this door lets a client read, and do nothing"))
+    (unless (allowed? (visitor-may v) o)
+      (refuse "not-allowed" (if (eq? (visitor-may v) 'read) "this door lets a client read, and do nothing" "this door lets a client read and ask the person, and do nothing by itself")))
     (define (run) ((operation-run o) v m))
     (define said (case (operation-thread o) [(interface) (call-now run)] [else (run)]))
     (hash-set* (if (procedure? said) (said) said) 'id id 'ok #t)))
 
+;; ---- a program's own ------------------------------------------------------------------------------
+
+(struct own (tool op))
+(define door-operation? own?)
+(define door-operation-tool own-tool)
+(struct door-caller (name gone))
+(define (door-operation tool run #:thread [thread (if (eq? (door-tool-kind tool) 'ask) 'session 'interface)])
+  (define (checked m)
+    (define input (hash-ref m 'input (hasheq)))
+    (define wrong (input-fault (door-tool-inputs tool) input))
+    (when wrong (refuse "bad-request" "~a" wrong))
+    input)
+  (define (called v m)
+    (define said (run (checked m) (door-caller (visitor-name v) (visitor-gone v))))
+    (unless (jsexpr? said) (refuse "failed" "~a gave something that JSON cannot say" (door-tool-name tool)))
+    (hasheq 'result said))
+  (define (asked v m)
+    (checked m)
+    (define question (visitor-question v))
+    (unless (semaphore-try-wait? question) (refuse "busy" "the person has not answered what you asked before"))
+    ;; not on the client's thread, which ends with the door: a question must hear of that, and be taken away
+    (outlasting (served-outside (visitor-served v)) (lambda () (dynamic-wind void (lambda () (called v m)) (lambda () (semaphore-post question))))))
+  (own tool (operation (door-tool-kind tool) thread (if (eq? (door-tool-kind tool) 'ask) asked called))))
+
+;; What thunk gives, on a thread that the door's end does not stop
+(define (outlasting custodian thunk)
+  (define said #f)
+  (sync (parameterize ([current-custodian custodian])
+          (thread (lambda () (set! said (with-handlers ([exn:fail? values]) (box (thunk))))))))
+  (cond [(box? said) (unbox said)] [(exn? said) (raise said)] [else (refuse "failed" "it ended without an answer")]))
+
+(define (operations-with own without)
+  (define names (map (lambda (o) (door-tool-name (own-tool o))) own))
+  (define twice (check-duplicates names))
+  (when twice (raise-arguments-error 'open-door "two of the program's operations have the same name" "name" twice))
+  (for/fold ([t (for/fold ([t door-operations]) ([name (in-list without)]) (hash-remove t name))])
+            ([o (in-list own)] [name (in-list names)])
+    (hash-set t name (own-op o))))
 (define (visitor-leave! v)
   (call-soon
    (lambda ()
@@ -101,7 +169,7 @@
   (define k (tree-of v w))
   (define top (if (hash-has-key? m 'node) (node-of k m) (kept-top k)))
   (define said (hasheq 'version door-version 'window (window-id s w) 'focus (or (kept-focus k) (json-null))))
-  (define act? (and (visitor-act? v) (not (and (hash-has-key? m 'node) (read-only? w (accessibility-node-id top))))))
+  (define act? (and (visitor-presses? v) (not (and (hash-has-key? m 'node) (read-only? w (accessibility-node-id top))))))
   ;; nodes do not change, so the rest needs no turn
   (lambda () (hash-set said 'root (node->json top act?))))
 

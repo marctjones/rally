@@ -32,6 +32,7 @@
   (rally/prompt "rally/prompt.rkt" "a place to type in beside a program that is being written: expressions evaluated in it while it runs")
   (rally/door "rally/door.rkt" "a program that lets scripts and models read its windows and act in them")
   (rally/pictures "rally/pictures.rkt" "a program that shows pictures made by strangers: a program of their own decodes them, in the system's sandbox")
+  (rally/door-tools "rally/door-tools.rkt" "what a program says of its own requests at its door, for the program and for a model's tools; it loads no window")
   (rally/door-client "rally/door-client.rkt" "a script outside the program: it finds a door, reads the windows and acts in them"))
 
  (names
@@ -74,6 +75,9 @@
   ("rally/private/base/cursor.rkt"
    ((rally/element settled)
     cursor/c))
+  ("rally/private/base/door-own.rkt"
+   ((rally/door-tools may-change)
+    door-inputs/c door-tool door-tool-description door-tool-inputs door-tool-kind door-tool-name door-tool-title door-tool?))
   ("rally/private/base/door-link.rkt"
    ((rally/door-client may-change)
     door-act! door-address-file door-address-name door-address-pid door-address-port door-address? door-addresses door-connect door-connection?
@@ -670,6 +674,9 @@
     document document-action document-check! document-close! document-kept document-leave! document-menu document-moved! document-new! document-not-kept
     document-open! document-path document-recover! document-save! document-save-as! document-stamp document-title document-unsaved document? leave-documents!
     offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!))
+  ("rally/private/windows/door-operations.rkt"
+   ((rally/door may-change)
+    door-operation door-operation? door-operation-tool door-caller? door-caller-name door-caller-gone))
   ("rally/private/windows/door.rkt"
    ((rally/door may-change)
     door-clients door-close! door-file door-port door-version door? open-door))
