@@ -43,17 +43,19 @@
   (define i (window-inspector r (signal #f #:equal? eq?) (signal 0) (signal (hash)) (signal '()) (signal '()) (signal #f) (signal "") (signal #f) (signal #f) #f #f later))
   (signal-set! (window-inspector-expanded i) (for/hash ([el (in-list (first-levels r 5))]) (values (element-id el) #t)))
   (set-window-inspector-view! i (whole-view i))
-  (hash-set! views (window-inspector-view i) #t)
+  ;; the names in the tree are read from the elements, so a step that reached them is news before the window's next frame
+  (hash-set! views (window-inspector-view i) (signal-observe! changes-signal (lambda (_) (unrecorded (later-refresh! i)))))
   (set-unrecorded-elements! in-an-inspector?)
   (root-watch! r (window-watcher (lambda (e target) (unrecorded (note-event! i e target))) (lambda (work) (unrecorded (note-frame! i work)))
                                  (lambda (type x y) (unrecorded (picking! i type x y))) (lambda (g) (paint-outline! i g))
                                  (lambda () (unrecorded (signal-set! (window-inspector-chosen* i) #f) (refresh! i)) (on-close))))
   i)
-;; What an inspector changes in itself is not in the record that it shows
+;; What an inspector changes in itself is not in the record that it shows. The view of each -> what ends its watch on the record
 (define views (make-weak-hasheq))
 (define (in-an-inspector? el) (and (element? el) (or (hash-ref views el #f) (ormap (lambda (a) (hash-ref views a #f)) (element-ancestors el)))))
 
 (define (window-inspector-close! i)
+  ((hash-ref views (window-inspector-view i) void))
   (outline! i #f)
   (root-watch! (window-inspector-root i) #f))
 
