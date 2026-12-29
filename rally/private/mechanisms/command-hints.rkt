@@ -20,10 +20,10 @@
   (define mine (if (null? all) '() (filter (lambda (c) (command-fits? c thing)) all)))
   (and (pair? mine)
        (let ([ready (filter command-ready? mine)])
-         (define (said how c) (cons (shortcut->string how) (menu-label-text (command-title c))))
+         (define (said how c) (cons how (menu-label-text (command-title c))))
          (define each
            (remove-duplicates
-            (append (for/list ([c (in-list ready)] #:when (command-press c)) (said (command-press c) c))
-                    (for*/list ([c (in-list ready)] [k (in-value (command-keys c))] #:when (pair? k)) (said (car k) c)))
+            (append (for/list ([c (in-list ready)] #:when (command-press c)) (said (press->string (command-press c)) c))
+                    (for*/list ([c (in-list ready)] [k (in-value (command-keys c))] #:when (pair? k)) (said (shortcut->string (car k)) c)))
             #:key car))
          (string-join (for/list ([e (in-list (append each (list (cons (word 'right-click) (word 'menu)))))]) (word 'does (car e) (cdr e))) (word 'does-between)))))

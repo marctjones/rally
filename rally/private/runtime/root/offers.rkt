@@ -33,8 +33,8 @@
 
 ;; The command that a click runs on the thing, which el shows, as an action, or #f
 (define (press-offer r el thing e)
-  (define key (case (pointer-event-clicks e) [(1) 'click] [(2) 'double-click] [else #f]))
+  (define kind (case (pointer-event-clicks e) [(1) 'click] [(2) 'double-click] [else #f]))
   (for/or ([c (in-list (commands-around el))]
-           #:when (and key (command-press c) (key-lookup (hash (command-press c) #t) key (pointer-event-mods e)))
+           #:when (and kind (command-press c) (press-is? (command-press c) kind (pointer-event-mods e)))
            #:when (and (command-ready? c) (command-fits? c thing)))
     (command-on c r (list thing))))

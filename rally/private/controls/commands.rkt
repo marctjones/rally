@@ -15,13 +15,11 @@
 (require "../base/contract.rkt" racket/list "../tree/action.rkt" "../tree/owner.rkt" "../tree/signal.rkt" (rename-in "../tree/command.rkt" [command command*] [need need*] [conversion conversion*])
          (only-in "../tree/keys.rkt" key-spec/c) (only-in "../drawing/icon.rkt" icon-name?) "../runtime/root.rkt" "../runtime/shown-objects.rkt" "ask-object.rkt")
 (define accepts/c (procedure-arity-includes/c 1))    ; no wrapper: a test is known by eq?
-(define press-kind/c (or/c 'click 'double-click))
-(define press/c (or/c #f press-kind/c (cons/c (or/c 'meta 'control 'alt 'shift) (listof (or/c 'meta 'control 'alt 'shift press-kind/c)))))
 (provide
  command? command-id command-title need? conversion?
  (contract-out
   [command (->* (symbol? string? #:run procedure?)
-                (#:takes (listof need?) #:keys (listof key-spec/c) #:enabled? (or/c boolean? signal?) #:press press/c #:icon (or/c #f icon-name?))
+                (#:takes (listof need?) #:keys (listof key-spec/c) #:enabled? (or/c boolean? signal?) #:press (or/c #f press/c) #:icon (or/c #f icon-name?))
                 command?)]
   [need (->* (accepts/c (or/c string? procedure?)) (#:conversions (listof conversion?) #:more (or/c #f action?)) need?)]
   [conversion (-> (or/c string? accepts/c) accepts/c accepts/c conversion?)]
@@ -37,8 +35,6 @@
 (define (command id title #:takes [takes '()] #:keys [keys '()] #:enabled? [enabled? #t] #:press [press #f] #:icon [icon #f] #:run run)
   (unless (procedure-arity-includes? run (length takes))
     (raise-arguments-error 'command "#:run has to take as many things as the command does" "command" id "things" (length takes) "run" run))
-  (when (and (pair? press) (not (and (memq (last press) '(click double-click)) (andmap (lambda (m) (memq m '(meta control alt shift))) (drop-right press 1)))))
-    (raise-argument-error 'command "modifiers and then 'click or 'double-click" press))
   (when (and press (null? takes))
     (raise-arguments-error 'command "a click runs a command on a thing, so one with #:press has to take one" "command" id))
   (define (start r given)
