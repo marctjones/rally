@@ -6,6 +6,7 @@
 ;;   racket rally-demo/apps/minesweeper.rkt
 ;;
 ;; The first square opened is never a mine, nor next to one. Opening a number that has its flags opens the rest around it.
+(module configure-runtime racket/base (require "../../rally/startup.rkt"))   ; before the rest is read
 (require racket/contract/base racket/list racket/match racket/set
          "../../rally/main.rkt" "../../rally/draw.rkt" "../../rally/element.rkt")
 (define square/c exact-nonnegative-integer?)
