@@ -5,6 +5,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- The inspector's new page "Changes" lists what a program did, step by step: what was called, each signal's value before and after, and the elements that followed. Back and Forward show an earlier state and return
+  to the later one; nothing is lost by going back. The page "Why" says for an element which changes reached it. `rally/live` records from the start, and `record-changes!` in `rally/dev` does so for another program (#643).
+- A live code change can be undone and done again, with `undo-code-change!`, `redo-code-change!` and `code-changes` in `rally/dev`, or in the inspector. The files stay as they are (#643).
+
 ## 0.47, beta (29 December 2026)
 
 **Pictures that a text goes round, forms from one declaration, diagrams, and a running program that its developer can look into.** Three steps of the roadmap, 0.45 to 0.47, came out as one. It adds names and breaks
@@ -27,9 +31,6 @@ Forms and dialogs:
 - `record-form` takes such a declaration in place of a list of fields, and shows a part's help below its control. It no longer reports a declared part's wrong value, whichever control it came from (#595).
 - `ask-for-record!` asks for a record in a dialog, and `record-need` makes that something a command takes: the person points at what is on the screen, and fills in the rest (#595).
 - A `number-field` may be empty: its value is `#f` until a number is typed.
-- The inspector's new page "Changes" lists what a program did, step by step: what was called, each signal's value before and after, and the elements that followed. Back and Forward show an earlier state and return
-  to the later one; nothing is lost by going back. The page "Why" says for an element which changes reached it. `rally/live` records from the start, and `record-changes!` in `rally/dev` does so for another program (#643).
-- A live code change can be undone and done again, with `undo-code-change!`, `redo-code-change!` and `code-changes` in `rally/dev`, or in the inspector. The files stay as they are (#643).
 
 Diagrams:
 

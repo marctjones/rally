@@ -217,7 +217,9 @@
 ;; Of a signal, the name of its definition or a number
 (define (signal-title s) (format "~a" (or (object-name s) 'signal)))
 (define (cut s most) (if (> (string-length s) most) (string-append (substring s 0 (sub1 most)) "\u2026") s))
-(define (short v) (cut (brief v) 40))
+;; This module is loaded before a program that rally/live runs, so it sees into the program's structs
+(define tools-inspector (current-inspector))
+(define (short v) (cut (parameterize ([current-inspector tools-inspector]) (brief v)) 40))
 (define (step-title s)
   (cond [(step-went-to s) => (lambda (id) (if (find-step id) (word 'went-to (number->string id)) (word 'went-to-start)))]
         [(step-element s) => (lambda (el) (if (element? el) (word 'call-of (symbol->string (step-name s)) (element-title el)) (step-cause s)))]

@@ -2147,6 +2147,23 @@ call `open-inspector`.
   window. The outline is thus no element, and what is looked at stays as it is. Without a watcher each of these costs one test.
 - It reads again at most ten times a second, after a frame, and holds the chosen element weakly.
 
+### Stepping back (#643, built)
+
+What a program did, step by step, and the way back, for the person who writes it: the inspector's pages Changes and Why. After re-frame-10x and the Redux tools, but with nothing for the program to follow, since its signals are its state already.
+
+- **What is recorded** (`tree/changes.rkt`). A step is what one call of the program's code changed, or one transaction or change outside of any call, with all that observers changed because of it: each signal with its value
+  before and after, and the elements that followed. Signals and elements say so through `tree/change-hooks.rkt`, a test of a variable where something did change; without a record that is all it costs.
+- **Going back** gives the signals the values of an earlier step, in one transaction, and twice, as an observer of the program's may set one of them again. Observers run as for any change: Rally can't know which of them reach
+  outside, and one left out would leave the program half way. The manual says so.
+- **Nothing is lost.** Going is a step itself, and a change after it goes on from the state gone to. So the steps are a tree, as an undo's are, and every state in the record can be shown. A program whose clock ticks while its
+  past is looked at would otherwise lose what came after with the next tick.
+- **What can't be brought back** is marked: a value that can be changed in place is held as it is now. What an element keeps for itself is not recorded.
+- **What the inspector changes in itself** is not recorded: calls for its elements are left out, and what it does while the program's events pass is in `unrecorded`.
+- The record holds the signals and values of the last 200 steps, and elements weakly. `rally/live` begins it with the program.
+- **A live code change is undone** by the loader (`tree/live-loader.rkt`), which keeps the source that each save replaced and loads that again as a save would. The disk is not touched. The next save brings every file to what
+  the disk has, since code of two times in one program would be hard to follow.
+- Not in it: replaying events, and stepping through the door, which would let another program change a program's state.
+
 **Themes** follow a reload too: a root asks for its theme again, from the procedure it was given as its theme or from
 `set-root-theme-maker!`, which a window does for `#:follow-appearance`. When the new theme is `same-theme?` as the old one
 nothing is drawn. Rally's own default theme is loaded before live reload begins, so it is not reloaded.
