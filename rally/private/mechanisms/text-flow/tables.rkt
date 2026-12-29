@@ -3,7 +3,7 @@
 ;; where its columns are. The cells are laid out in cells.rkt.
 (require racket/list racket/math "../../base/text-lib.rkt" "../../base/rich-text.rkt" "flow.rkt")
 (provide decorations-of (struct-out unit) whole-units (struct-out table-layout) line-room table-from table-to table-rows no-tables? nothing-after? table-at
-         table-over hides?)
+         table-over hides? scaled-margins)
 
 ;; ---- decorations ----------------------------------------------------------------------------------
 
@@ -53,14 +53,15 @@
 (define least-column 40)
 (define loose-column 120)
 
-;; edges: where each column starts, and where the last one ends. cells: what was laid out, by its place in the table.
+;; edges: where each column starts, and where the last one ends, from the text's start on; the table's own indent is before the first. cells: what was laid out, by its place in the table.
 ;; mirror: #f, or for a table read from the right the place that is as far from its left end as a place counted from the start is from the right.
 ;; outside, inside: the room for the table's lines, whole pixels: above the first row and below the last, before the first column and after the last;
-;; and above each other row and before each other column. margins: (list top end bottom start), in the cells.
+;; and above each other row and before each other column. margins: (list top end bottom start), in the cells that say none of their own.
 (struct table-layout (flow table edges cells block mirror outside inside margins))
 ;; The room at the k-th place for a line, of n + 1.
 (define (line-room l k n) (if (< 0 k n) (table-layout-inside l) (table-layout-outside l)))
 (define usual-margins '(3 6 3 6))
+(define (scaled-margins said zoom) (for/list ([m (in-list said)]) (exact-round (* zoom m))))
 (define (table-from l) (text-table-from (table-layout-table l)))
 (define (table-to l) (text-table-to (table-layout-table l)))
 (define (table-rows l) (block-rows (table-layout-block l)))
@@ -109,12 +110,13 @@
   ;; the usual lines are as wide at every zoom, as what a view adds of its own is
   (define-values (outside inside)
     (if (text-table-lines-said? t)
-        (let-values ([(a b) (text-table-lines t)]) (define (room line) (if line (max 1 (exact-round (* zoom (car line)))) 0)) (values (room a) (room b)))
+        (let-values ([(a b) (text-table-lines t)]) (define (room line) (if line (max (if (eq? (caddr line) 'double) 3 1) (exact-round (* zoom (car line)))) 0)) (values (room a) (room b)))
         (values 1 1)))
-  (define margins (let ([said (text-table-margins t)]) (if said (for/list ([m (in-list said)]) (exact-round (* zoom m))) usual-margins)))
-  (define edges (column-edges t (text-flow-width f) zoom outside))
+  (define margins (let ([said (text-table-margins t)]) (if said (scaled-margins said zoom) usual-margins)))
+  (define width (flow-width-at f (text-table-from t)))
+  (define edges (column-edges t width zoom outside))
   (define high (vector-ref edges (sub1 (vector-length edges))))
-  (define mirror (and (table-from-right? f t) (if (text-flow-width f) (max high (exact-floor (- (text-flow-width f) outside))) high)))
+  (define mirror (and (table-from-right? f t) (if width (max high (exact-floor (- width outside))) high)))
   (define l (table-layout f t edges (make-hasheqv) b mirror outside inside margins))
   (for ([i (in-range rows)])
     (define-values (start end) (text-table-row-place t i))
@@ -125,15 +127,19 @@
 (define (table-from-right? f t)
   (define s (rope-ref-string (text-flow-text f) (text-table-from t) (min (text-table-to t) (+ (text-table-from t) most-looked-at))))
   (for/first ([c (in-string s)] #:when (or (char-alphabetic? c) (right-to-left? c))) (right-to-left? c)))
+;; A table is as wide as the text at most, less its indent, and one that is narrower may stand in the middle or at the end.
 (define (column-edges t width zoom outside)
+  (define indent (exact-round (* zoom (text-table-indent t))))
   (define said (map (lambda (w) (and w (* zoom w))) (text-table-column-widths t)))
-  (define room (and width (max 1 (- width outside))))
+  (define room (and width (max 1 (- width outside indent))))
   (define open (count not said))
   (define share
     (if room (max least-column (/ (- room (apply + (filter values said))) (max 1 open))) loose-column))
   (define widths (for/list ([w (in-list said)]) (or w share)))
   (define all (apply + widths))
   (define fit (if (and room (> all room)) (/ room all) 1))
-  (for/fold ([edges '(0)] [x 0] #:result (list->vector (reverse edges))) ([w (in-list widths)])
+  (define left (if room (- room (* fit all)) 0))
+  (define start (+ indent (exact-round (case (text-table-align t) [(center) (/ left 2)] [(end) left] [else 0]))))
+  (for/fold ([edges (list start)] [x start] #:result (list->vector (reverse edges))) ([w (in-list widths)])
     (define end (+ x (* fit w)))
     (values (cons (exact-round end) edges) end)))

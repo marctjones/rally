@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A tree as pages (pages.rkt), as a PDF (print-page.rkt), and the print dialog on the headless host (windows/print.rkt); #283.
 (void (putenv "RALLY_HOST" "headless"))
-(require (only-in "../rally/private/tree/print-service.rkt" pages-on) rackunit racket/list racket/match "../rally/private/windows/pages.rkt" "../rally/private/drawing/print-page.rkt" "../rally/private/windows/print.rkt" "../rally/private/windows/window.rkt" "../rally/private/mechanisms/layout.rkt"
+(require (only-in "../rally/private/tree/print-service.rkt" pages-on page-turned) rackunit racket/list racket/match "../rally/private/windows/pages.rkt" "../rally/private/drawing/print-page.rkt" "../rally/private/windows/print.rkt" "../rally/private/windows/window.rkt" "../rally/private/mechanisms/layout.rkt"
          "../rally/private/elements/text.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/drawing/shaped-text.rkt"
          "../rally/private/tree/element-author.rkt" "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/path.rkt"
          "../rally/private/drawing/picture.rkt" (only-in "../rally/private/base/text-lib.rkt" make-editor-state) "../rally/private/mechanisms/page-layout.rkt" racket/string (only-in "../rally/private/theme/default.rkt" light-theme))
@@ -40,6 +40,15 @@
 (test-case "margins that leave no room are an error"
   (check-exn #rx"no room" (lambda () (paginate (paper 1) #:paper '(100 . 100) #:margins 50))))
 
+(test-case "a page that lies on its side is turned for paper that stands, its upper edge at the left, and no other is (#621)"
+  (define lying (print-page 300 200 (lambda (g) (fill-rect! g "white" 0 0 300 200) (fill-rect! g "black" 0 0 100 10))))
+  (define turned (page-turned lying 210 297))
+  (check-equal? (list (print-page-width turned) (print-page-height turned)) '(200 300))
+  (define-values (w _h px) (picture-pixels (render-picture 200 300 (print-page-draw turned))))
+  (define (dark? x y) (< (bytes-ref px (* 4 (+ x (* w y)))) 100))
+  (check-equal? (list (dark? 5 295) (dark? 5 205) (dark? 5 195) (dark? 15 295) (dark? 195 5)) '(#t #t #f #f #f))
+  (check-eq? (page-turned lying 297 210) lying)
+  (check-eq? (page-turned lying 200 200) lying))
 (test-case "pages of two sizes make one PDF"
   (check-regexp-match #rx#"^%PDF" (pages->pdf (append (paginate (paper 1) #:paper 'a4) (paginate (paper 1) #:paper '(300 . 200))))))
 

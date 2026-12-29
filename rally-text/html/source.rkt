@@ -40,9 +40,9 @@
             (let name ([i (add1 at)]) (if (and (< i n) (not (blank? (string-ref s i))) (not (memv (string-ref s i) '(#\= #\> #\/)))) (name (add1 i)) i)))
           (define (skip i) (if (and (< i n) (blank? (string-ref s i))) (skip (add1 i)) i))
           (define equals (skip name-end))
-          (define key (for/first ([key (in-list '(href dir style start value type colspan rowspan span width align bgcolor
+          (define key (for/first ([key (in-list '(href dir style start value type colspan rowspan span width height align valign bgcolor
                                                   list-level list-marker list-format list-start indent-start))]
-                                  [word (in-list '("href" "dir" "style" "start" "value" "type" "colspan" "rowspan" "span" "width" "align" "bgcolor"
+                                  [word (in-list '("href" "dir" "style" "start" "value" "type" "colspan" "rowspan" "span" "width" "height" "align" "valign" "bgcolor"
                                                    "data-list-level" "data-list-marker" "data-list-format" "data-list-start" "data-indent-start"))]
                                   #:when (and (= (- name-end at) (string-length word)) (starts? s at n word)))
                         key))

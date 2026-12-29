@@ -17,7 +17,7 @@
  (only-in (submod "private/drawing/paint.rkt" checked) gradient-stops gradient? linear-gradient linear-gradient-from linear-gradient-length linear-gradient? paint/c radial-gradient radial-gradient-center radial-gradient-radius radial-gradient? shadow shadow-blur shadow-color shadow-spread shadow-x shadow-y shadow? shadows/c side/c stops/c)
  (only-in (submod "private/drawing/path.rkt" checked) drawing-path? path path-scale path-steps)
  (only-in "private/drawing/picture.rkt" picture-pixels picture-scale picture-size picture? pixels->picture)
- (only-in (submod "private/drawing/shaped-text.rkt" checked) box-run-ascent box-run-descent box-run-width box-run? layout-line-baseline layout-line-clusters layout-line-from layout-line-height layout-line-to layout-line-top layout-line-width layout-line-x layout-line? make-box-run styled-run styled-run-font styled-run-ink styled-run-text styled-run-underline? styled-run?)
+ (only-in (submod "private/drawing/shaped-text.rkt" checked) box-run-ascent box-run-descent box-run-width box-run? layout-line-baseline layout-line-clusters layout-line-from layout-line-height layout-line-to layout-line-top layout-line-width layout-line-x layout-line? make-box-run styled-run styled-run-baseline styled-run-font styled-run-ink styled-run-strike? styled-run-text styled-run-underline styled-run-underline-ink styled-run-underline? styled-run?)
  (only-in "private/drawing/text-layout.rkt" affinity/c cluster cluster-from cluster-rtl? cluster-to cluster-w cluster-x cluster?)
  (only-in (submod "private/drawing/text-layout.rkt" checked) current-caret-order draw-text-layout! draw-text-layout-line! lay-out-text text-layout-caret text-layout-height text-layout-hit text-layout-in-ink text-layout-ink text-layout-lines text-layout-move text-layout-rtl? text-layout-selection text-layout-step text-layout-text text-layout-width text-layout?)
  "private/base/gone.rkt")
@@ -194,9 +194,13 @@
  stroke-rect!
  stroke-rounded-rect!
  styled-run
+ styled-run-baseline
  styled-run-font
  styled-run-ink
+ styled-run-strike?
  styled-run-text
+ styled-run-underline
+ styled-run-underline-ink
  styled-run-underline?
  styled-run?
  system-materials

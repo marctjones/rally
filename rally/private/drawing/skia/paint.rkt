@@ -42,14 +42,17 @@
        (put! ws 2)
        (put-paint! ws (at 1) (at 2) (at 3) (at 4) (at 5))
        (put! ws (at 2) (at 3) (at 4) (at 5) (corner (at 6) (at 4) (at 5)))]
-      [(stroke-line) (put! ws 3 0 (color-word (at 1))) (put-fields! ws op 2)]
+      [(stroke-line)
+       (define pen (pen-of op 7))
+       (put! ws (if pen 21 3) 0 (color-word (at 1)) (at 2) (at 3) (at 4) (at 5) (at 6))
+       (when pen (put-pen! ws pen))]
       [(stroke-rect) (put! ws 4) (put-outline-paint! ws op) (put-fields! ws op 2)]
       [(stroke-rounded-rect)
        (put! ws 5)
        (put-outline-paint! ws op)
        (put! ws (at 2) (at 3) (at 4) (at 5) (at 6) (corner (at 7) (at 5) (at 6)))]
       [(fill-path) (put-path! ws (at 1) (outline-of (at 2)) (at 3) (at 4))]
-      [(stroke-path) (put-stroke-path! ws (at 1) (at 2) (outline-of (at 3)) (at 4) (at 5))]
+      [(stroke-path) (put-stroke-path! ws (at 1) (at 2) (outline-of (at 3)) (at 4) (at 5) (pen-of op 6))]
       [(clip-path)
        (define o (outline-of (at 1)))
        (put! ws 19 (at 2) (at 3) (length (outline-words o)))
@@ -159,11 +162,20 @@
   (put-paint! ws paint (+ dx (outline-x o)) (+ dy (outline-y o)) (outline-w o) (outline-h o))
   (put! ws dx dy (length (outline-words o)))
   (for ([v (in-list (outline-words o))]) (put-word! ws v)))
-(define (put-stroke-path! ws paint width o dx dy)
+;; The pen that a stroke has after its other fields, or #f.
+(define (pen-of op i) (and (< i (vector-length op)) (vector-ref op i)))
+(define (put-pen! ws p)
+  (define dash (or (pen-dash p) '()))
+  (put! ws (case (pen-cap p) [(butt) 0] [(round) 1] [else 2]) (case (pen-join p) [(miter) 0] [(round) 1] [else 2]) (pen-miter-limit p) (pen-offset p)
+        (length dash))
+  (for ([v (in-list dash)]) (put-word! ws v)))
+(define (put-stroke-path! ws paint width o dx dy pen)
   (define half (/ width 2))
-  (put! ws 18)
+  (put! ws (if pen 22 18))
   (put-paint! ws paint (+ dx (outline-x o) (- half)) (+ dy (outline-y o) (- half)) (+ (outline-w o) width) (+ (outline-h o) width))
-  (put! ws width dx dy (length (outline-words o)))
+  (put! ws width)
+  (when pen (put-pen! ws pen))
+  (put! ws dx dy (length (outline-words o)))
   (for ([v (in-list (outline-words o))]) (put-word! ws v)))
 
 ;; The library's copy of a picture. Kept while the picture is.

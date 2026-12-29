@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.40 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.41 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -608,7 +608,7 @@ value that stays in the process. A target knows the forms at once (`drag-data-fo
 asks for the rest as of the clipboard (`request-drag-data`), since the data may come later: files that Mail or Photos only
 promised are written once they are dropped (#293). Over a window of the same process the drag is the original one, value and all. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
 
-**Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, a clip of a path, translation, a turn and a scale, text). They draw
+**Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes with ends, corners and dashes of their own, paths, images, clips, a clip of a path, translation, a turn and a scale, text). They draw
 nothing: each is kept as an operation of a display list, plain data. One value, a `drawing-backend`
 (`drawing/drawing-backend.rkt`), does everything a rasteriser does: it shapes text, lays a list on a frame, reads and writes
 pictures, and writes a PDF. `drawing/current-backend.rkt` has the one in use, Skia's (`drawing/skia/`), which turns a list into numbers for a library of
@@ -997,7 +997,10 @@ and a row that changes its height above the view moves nothing. A `'content` row
 column's width is another. The grid keeps no height that was dragged: `#:on-row-resize` tells the application.
 A `cell-style` is the source's. A grid in a view described as data (#407) carries it as a hash (`mechanisms/cell-look.rkt`); to the left, the middle or the right stays
 `#:align`, so there is one place for it. A style with `#:overflow?` lets text that does not wrap run over empty neighbours, in the direction of `#:align`, up to the next cell with content (#485); the cell stays one cell for selection and editing. `overflow.rkt` finds a row's such texts from its cells in view, and from the next one out of view on each side, 100 columns away at most.
-What it found is kept until the data's revision is another. They are drawn after the row's cells, in each frozen part, and the grid lines they cross are left out. Merged, wrapped, loading and edited cells take no part. A style with `#:border` gives a `cell-border` of `cell-line`s (#484): width and colour come from the theme when the line names none (`border-width` and `text`). Two neighbours that name their shared edge: the wider line, and if they are as wide the one above or to the left. `borders.rkt` draws each edge once, after all the cells, in the grid line's place. Both modules load for the first grid that needs them. A merged cell takes the border of its range. A merged range is its top left cell. `merged` finds the range a cell is in and `merges-shown` those in view, once a paint; while that paint runs, `merged` answers from the rows in view;
+What it found is kept until the data's revision is another. They are drawn after the row's cells, in each frozen part, and the grid lines they cross are left out. Merged, wrapped, loading and edited cells take no part. A style with `#:border` gives a `cell-border` of `cell-line`s (#484): width and colour come from the theme when the line names none (`border-width` and `text`). Two neighbours that name their shared edge: the wider line, and if they are as wide the double one, or else the one above or to the left. `borders.rkt` draws each edge once, after all the cells, in the grid line's place. Between the two of a double line (#623) it paints the cell's ground again, and where such lines meet it leaves each other's gap open. Both modules load for the first grid that needs them.
+`#:indent` and `#:whole?` (#515) change only what `styled.rkt` draws and measures: the text stays what the source gives, for copying, editing and a screen reader. A `cell-mark` (#500) is drawn after the row's texts; its words are the
+tooltip of a part of the element, which the element's data gives under `'tooltip-at` as a procedure of a place, and the cell's description in the accessibility tree. Copy (#540) adds an HTML table to the text, up to 20,000 cells: `html.rkt`,
+loaded at the first such copy, writes roles as colours of the theme in use, and not the ink where it is the theme's, since a page that it is pasted into may be dark. A merged cell takes the border of its range. A merged range is its top left cell. `merged` finds the range a cell is in and `merges-shown` those in view, once a paint; while that paint runs, `merged` answers from the rows in view;
 what works on a selection takes `selected-range`, which has grown until it cuts none, because a `grid-selection` is an active cell and the opposite corner, and with
 merged cells the active one may be at no corner. An edit stays one range and one text, for one step of an application's undo, and `grid-source-edit-cells` says which
 cells take the text, so that no value is left under a merged cell. Where a row far out of view begins, which only a merged range or a drop's mark asks, is
@@ -1784,14 +1787,28 @@ sheets, and `paginate-text-soon` a few milliseconds at a time while the host's l
 - **A table's heading rows** (#521), those from the first with `'heading-row`, stand again at the top of each page that the table goes on to, unless they take half a page. The room for them is
   taken before the page is filled. They are drawn there and nothing else: a place in the text is in one row, so the caret, a selection and a screen reader are in the first ones.
 - **A table's lines** (#532, `rally-text/table-look.rkt`) are properties on the breaks, as its widths are, and each place of the grid has its line: the wider of what the two cells beside it say, or
-  the table's. Where a page ends in a table, a line closes it.
+  the table's. Where a page ends in a table, a line closes it. A line may be double, dashed or dotted (#628). Of a double one its two parts are drawn and the gap is left out of whatever crosses it (`draw-between-gaps!`),
+  since what is under it may be a fill, a selection or the page. The faint lines of a table without any are a part of the view's style of its own, `table-guide`, drawn only where the text is edited.
+- **How high a row is** (#628) is what its cells need, or with `'row-height` at least that much, or exactly. Where the words of a cell stand (`'vertical-align`) moves its lines and never makes a row higher: heights are found from what
+  the cells need (`room-above`, `room-below`), and places from the heights (`first-y`), so neither asks the other in a circle. An exact row is cut at its edge, as every row of a table is when it is drawn.
+- **Where a table is** (`'table-indent`, `'table-align`) is in its edges: the first is not 0. RTF from word processors has every table start before the text by its cells' margin; that is read as no indent.
 - **The line below a table.** The break that ends a table begins one more line, which a person needs to write on below it. A view that is only a table leaves it out with `#:line-after-table? #f` (#583): the flow then
   ends with the table's last row, and no caret stands behind it. That is the view's to say too.
+- **Sections** (#621). What is in the text is only that a section starts and its name, `'section` on a paragraph's break, which stays where the paragraph starts as a page break does. What the name
+  means is the view's `page-setup`: `#:sections` has a setup for each, so the same text can be shown with other paper, and a view without pages needs nothing of it. A section always
+  starts a page. A table is in one section, or its columns would have two widths.
+  - *The flow* has a width for each stretch of the text (`flow-width-at`) and not one. Another width measures again only what lies in the stretches where it differs.
+  - *The pages* go by a plan: the sections, and how high headers are. Each page keeps where it stands: its section, its number, how far down the desk it is and how much room it has. What
+    ends a page is as before, its mark, the text after it and its room, so an edit in one section leaves the pages of the others.
+  - *The desk* is as wide as the widest sheet, with the others in the middle. Where a sheet starts is the sum of those before it, so the sheet at a place is looked up and not divided out.
+- **A header higher than its margin** (#629) takes the room from its own page, when the setup says how far from the paper's edge it stands. Without that distance it is in the
+  middle of the margin and cut, as before. How high it is has to be known before the number of pages is, so it is asked with a count of a thousand more than the page's number, on the screen and on
+  paper alike: another count can then not move a line. A header takes three quarters of the room at the most.
 - **The space between two paragraphs** is what both ask for, or with `#:paragraph-space 'larger` the larger of the two (#531). That is the view's to say and not the text's.
 - **Printing** (`paginate-text`) is the same view on a surface of one sheet, page by page, in a light theme and without a caret or a selection. The rows are whole
   pixels high on every surface, so a page ends at the same line on the screen and on paper.
 
-Not there, each a piece of its own: footnotes (#520), editing a header in its place (#622), sections with paper, margins or numbering of their own (#621), and two pages side by side.
+Not there, each a piece of its own: footnotes (#520), editing a header in its place (#622), and two pages side by side (#521).
 Breaking lines and pages exactly where another word processor does is not promised.
 
 ### C2. Undo by source (#203)
@@ -2138,11 +2155,13 @@ Change first what is expensive to change later.
 | 0.38 | Four faults: what a worker started goes on without it on Windows (#626), a long document's pages hold the window (#630), a tall menu on Linux closes at once (#631), and fixed columns push a list's names out (#632) | Nothing; on Windows a worker's programs end with it |
 | 0.39 | One fault of 0.38: on Windows a worker's exit code could be replaced with 1 (#633) | Nothing |
 | 0.40 | A program decides which pastes an element takes (#634, from #503) | Addition |
+| 0.41 | Pages that differ (#621, #629), richer tables (#515, #500, #623, #540, #628), and richer drawing and text (#491, #492, #519), with a native set | Additions |
+| 0.42 | `rally` narrower: the grid, the dock, documents, printing, forms, the clipboard and drags, services of the system and views from other code in public modules of their own (#472). What goes: a text's overview, two groups of menu entries, eight names that show how a text is stored, four controls of the kit (#635). A time picker by locale (#636), a page break as a property (#637), the guide from `racket/gui` (#638) | Yes, once: a `require` more for most programs, which a tool adds |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
 change and is small, tests come before moves of code, and moves before the features that need them. On 2026-12-25 he put four
-fixes, the sandbox and pages ahead of the prompt and Claude's tools, which gives 0.18 to 0.25. On 2026-12-25 he chose the order after 0.25: known faults, then the look and accessibility, grid cells, and speed and memory, which gives 0.26 to 0.29. On 2026-12-26 a review of modules and functions that had grown large put a release of moved code after speed and memory. On 2026-12-28 Marc put the corrections to 0.28 before both, which gives 0.29 for them, 0.30 for speed and memory and 0.31 for moved code. The same day he put Rackmac's faults and its requests for pages in one release, 0.32. He then asked for the open faults to be scheduled, which gives 0.33 to 0.37, with features after them as proposals. Their numbers only go on with the count. The
+fixes, the sandbox and pages ahead of the prompt and Claude's tools, which gives 0.18 to 0.25. On 2026-12-25 he chose the order after 0.25: known faults, then the look and accessibility, grid cells, and speed and memory, which gives 0.26 to 0.29. On 2026-12-26 a review of modules and functions that had grown large put a release of moved code after speed and memory. On 2026-12-28 Marc put the corrections to 0.28 before both, which gives 0.29 for them, 0.30 for speed and memory and 0.31 for moved code. The same day he put Rackmac's faults and its requests for pages in one release, 0.32. He then asked for the open faults to be scheduled, which gives 0.33 to 0.37, with features after them as proposals. On 2026-12-29 he chose 0.41, and then the order after it, from a review of what belongs in a toolkit: Rally owns layout, drawing, controls and the services of the system, and what a document means is the program's. 0.42 makes `rally` narrower first, so that new names go into modules of their own. After it two lines of work take turns, and get their numbers one at a time: what is shown linked to the object behind it, and what programs with documents need. Their numbers only go on with the count. The
 [roadmap](../ROADMAP.md) has the order of work. Each is a milestone of that name.
 Rally is a beta in active development, and breaking changes are allowed. No 1.0 is planned: Marc says when. What is in no
 release is in the milestone "Rally: later" or in none, without an order: the rest of accessibility, freezing the public names (#388), the package
@@ -2150,7 +2169,8 @@ catalog, signing, and what needs a real machine or a device. No release waits fo
 
 Until the names are frozen, a public name changes only to fix a real problem, and each change gets a line in
 `docs/MIGRATION.md`. That is a habit and no promise, so that programs can follow. The names already `settled` in
-`rally-tools/surface.rktd` keep section 13.2's promise; #388 settles the rest.
+`rally-tools/surface.rktd` keep section 13.2's promise; #388 settles the rest. 0.42 is the one exception: names that
+are settled move to another module, and some go, in one release and without one in which both work.
 
 macOS, Linux and Windows are built and checked on GitHub's build service, started from a tag (#371; section 10). Nothing
 runs on a push. What a build service cannot show (a real mouse, touch, a screen reader read aloud,

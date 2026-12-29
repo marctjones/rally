@@ -49,7 +49,7 @@
 (provide
  (contract-out
   [make-text-flow (->* (rope? #:theme theme? #:font font? #:ink color/c)
-                       (#:width (or/c #f (>=/c 0)) #:sources (listof decoration-source/c) #:spacing (>=/c 1) #:cache flow-cache?
+                       (#:width (or/c #f (>=/c 0) (vectorof (cons/c position/c (>=/c 0)))) #:sources (listof decoration-source/c) #:spacing (>=/c 1) #:cache flow-cache?
                         #:view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) #:properties property-set? #:zoom (>/c 0) #:larger-space? boolean? #:line-after-table? boolean?)
                        text-flow?)]
   [text-flow? (-> any/c boolean?)]
@@ -124,6 +124,8 @@
   [flow-table-row-at (-> text-flow? position/c (or/c #f flow-table-row?))]
   [flow-afresh (-> text-flow? text-flow?)]
   [flow-measures-as? (-> text-flow? text-flow? boolean?)]
+  [flow-widths-otherwise (-> text-flow? text-flow? changes? (listof (cons/c position/c position/c)))]
+  [flow-width-at (-> text-flow? position/c (or/c #f (>=/c 0)))]
   [flow-view-size (-> text-flow? inline-view? size?)]
   [flow-guess (-> text-flow? position/c position/c (>=/c 0))]
   [text-flow-theme (-> text-flow? theme?)]

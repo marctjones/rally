@@ -276,8 +276,10 @@
 ;; ---- the commands -------------------------------------------------------------------------------------------
 
 ;; A table as text: rows, a list of lists of cells, each a string or a styled text. A line break in a cell ends a paragraph.
-;; lines, margins: what the table says of them (table-look.rkt). heading-rows: how many of the first rows stand again on each page.
-(define (table-text rows #:column-widths [widths #f] #:lines [lines #f] #:margins [margins #f] #:heading-rows [heading-rows 0])
+;; lines, margins, indent, align: what the table says of them (table-look.rkt). heading-rows: how many of the first rows stand again on each page.
+;; row-heights: what the first rows say of theirs, each as 'row-height has it or #f.
+(define (table-text rows #:column-widths [widths #f] #:lines [lines #f] #:margins [margins #f] #:heading-rows [heading-rows 0]
+                    #:row-heights [heights '()] #:indent [indent #f] #:align [align #f])
   (define (cell-text cell)
     (define st (if (string? cell) (styled-text cell '()) cell))
     (define s (styled-text-string st))
@@ -286,10 +288,12 @@
                          (for/list ([i (in-list (newlines s))]) (list i (add1 i) 'ends 'cell-paragraph))
                          (list (list (string-length s) (add1 (string-length s)) 'ends 'cell)))))
   (styled-text-join
-   (append (append* (for/list ([row (in-list rows)] [i (in-naturals)])
-                      (append (map cell-text row) (list (styled-text "\n" (cons '(0 1 ends row) (if (< i heading-rows) '((0 1 heading-row #t)) '())))))))
+   (append (append* (for/list ([row (in-list rows)] [height (in-sequences heights (in-cycle '(#f)))] [i (in-naturals)])
+                      (append (map cell-text row) (list (styled-text "\n" (cons '(0 1 ends row) (append (if (< i heading-rows) '((0 1 heading-row #t)) '())
+                                                                                                                  (if height (list (list 0 1 'row-height height)) '()))))))))
            (list (styled-text "\n" (cons '(0 1 ends table)
-                                                (for/list ([key (in-list '(column-widths table-lines cell-margins))] [value (in-list (list widths lines margins))] #:when value)
+                                                (for/list ([key (in-list '(column-widths table-lines cell-margins table-indent table-align))]
+                                                           [value (in-list (list widths lines margins indent align))] #:when value)
                                                   (list 0 1 key value))))))))
 
 ;; table, a styled text whose last break ends a table, put in at pos: before the paragraph when pos is at its start, else

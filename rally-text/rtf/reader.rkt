@@ -169,7 +169,8 @@
        (cond [(not (and too-large (string=? word "row"))) (new-line! g)]
              [(body-rows b) (close-row! b (plain-of g))])
        #t]
-      [("trowd" "trhdr" "trpaddt" "trpaddr" "trpaddb" "trpaddl") (row-word! b word num) #t]
+      [("trowd" "trhdr" "trpaddt" "trpaddr" "trpaddb" "trpaddl" "trrh" "trleft" "trgaph" "trqc" "trqr") (row-word! b word num) #t]
+      [("clvertalt" "clvertalc" "clvertalb" "clpadt" "clpadr" "clpadb" "clpadl") (cell-word! b word num) #t]
       [("clvmgf" "clmgf") #t]
       [("clvmrg") (set-body-below?! b #t) #t]
       [("clmrg") (set-body-beside?! b #t) #t]

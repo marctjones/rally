@@ -2,7 +2,7 @@
 ;; What holds in a group of RTF, and the control words that change nothing but that: how letters and paragraphs look.
 (require "../text-runs.rkt"
          "units.rkt")
-(provide (struct-out group) document-group skipped-words word-characters formatted borders bordered reading-keys without)
+(provide (struct-out group) document-group skipped-words word-characters formatted borders bordered shown-ink reading-keys without)
 
 ;; ---- what holds in a group --------------------------------------------------------------------------------------------
 
@@ -103,6 +103,7 @@
                                      (define new (if (pair? old) (proc (car old) (cadr old)) (proc old #f)))
                                      (if new (hash-set a key new) (hash-remove a key)))]))
 ;; Black is what most programs write for the colour of the text, which on a dark window is another.
-(define (bordered width color) (if (and color (not (string=? color "#000000"))) (list width color) width))
+(define (shown-ink color) (and color (not (string=? color "#000000")) color))
+(define (bordered width color) (if (shown-ink color) (list width color) width))
 (define reading-keys '(sl tab-align tab-leader list-tab ls ilvl edges))
 (define (without attributes keys) (for/fold ([a attributes]) ([key (in-list keys)]) (hash-remove a key)))

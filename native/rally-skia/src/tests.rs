@@ -1,5 +1,7 @@
 use crate::*;
-use std::{ffi::c_void, ptr::null};
+#[cfg(target_os = "macos")]
+use std::ffi::c_void;
+use std::ptr::null;
 
 const W: usize = 400;
 const H: usize = 200;
@@ -24,14 +26,20 @@ fn why() -> String { unsafe { let mut p = null(); let n = rs_error(&mut p); Stri
 fn red((b, g, r): (u8, u8, u8)) -> bool { r > 180 && g < 90 && b < 90 }
 
 struct Run<'a>(&'a str, f64, f64, [f64; 3]);      // text, flags, ink, box
+/// a run raised by so much, its underline in a colour or, with -1, in the run's
+struct Raised<'a>(Run<'a>, f64, f64);
 fn plain(t: &str) -> Run<'_> { Run(t, 0.0, -1.0, [0.0; 3]) }
 fn shape(runs: &[Run], width: f64, direction: i32) -> (u32, Vec<f64>) { shape_in(runs, width, 0.0, direction) }
 fn shape_in(runs: &[Run], width: f64, indent: f64, direction: i32) -> (u32, Vec<f64>) { shape_as(runs, width, indent, direction, 0) }
 fn shape_as(runs: &[Run], width: f64, indent: f64, direction: i32, justify: i32) -> (u32, Vec<f64>) {
+    let runs: Vec<Raised> = runs.iter().map(|r| Raised(Run(r.0, r.1, r.2, r.3), 0.0, -1.0)).collect();
+    shape_raised(&runs, width, indent, direction, justify)
+}
+fn shape_raised(runs: &[Raised], width: f64, indent: f64, direction: i32, justify: i32) -> (u32, Vec<f64>) {
     static INTER: &[u8] = include_bytes!("../../../rally/private/drawing/fonts/Inter-Regular.ttf");
     assert_eq!(unsafe { rs_font(INTER.as_ptr(), INTER.len(), b"Inter".as_ptr(), 5) }, 1);
-    let text: String = runs.iter().map(|r| r.0).collect();
-    let words: Vec<f64> = runs.iter().flat_map(|r| [r.0.len() as f64, 20.0, 400.0, 5.0, r.1, r.2, r.3[0], r.3[1], r.3[2]]).collect();
+    let text: String = runs.iter().map(|r| r.0.0).collect();
+    let words: Vec<f64> = runs.iter().flat_map(|Raised(r, by, under)| [r.0.len() as f64, 20.0, 400.0, 5.0, r.1, r.2, r.3[0], r.3[1], r.3[2], *by, *under]).collect();
     let fams = "Inter".repeat(runs.len());
     let mut out = vec![0.0; 100];
     let id = unsafe { rs_shape(text.as_ptr(), text.len(), words.as_ptr(), runs.len(), fams.as_ptr(), fams.len(), width, indent, direction, justify, out.as_mut_ptr(), out.len()) };
@@ -580,4 +588,122 @@ fn a_rectangle_clip_turns_with_the_drawing() {
     ops.extend([12.0, 12.0]);
     let n = Shot::of(&ops).count(|(b, _, _)| b < 128);
     assert!((1500..1700).contains(&n), "{n} pixels");
+}
+
+/// An operation 21, a line in black, and 22, along two sides of a triangle, with a pen: cap, join, limit, offset, dashes.
+fn dashes(at: [f64; 4], width: f64, pen: [f64; 4], lengths: &[f64]) -> Vec<f64> { [&[21.0, 0.0, BLACK, width], &at[..], &pen, &[lengths.len() as f64], lengths].concat() }
+fn corner(pen: [f64; 4], lengths: &[f64]) -> Vec<f64> {
+    [&[15.0, 1.0, 22.0, 0.0, BLACK, 10.0], &pen[..], &[lengths.len() as f64], lengths, &[0.0, 0.0, 9.0, 0.0, 20.0, 100.0, 1.0, 60.0, 40.0, 1.0, 100.0, 100.0]].concat()
+}
+const BUTT: [f64; 4] = [0.0, 0.0, 4.0, 0.0];
+/// the black stretches of a row of pixels: where each starts and ends
+fn stretches(s: &Shot, y: usize) -> Vec<(usize, usize)> {
+    let dark: Vec<usize> = (0..W).filter(|x| s.at(*x, y).0 < 128).collect();
+    dark.chunk_by(|a, b| a + 1 == *b).map(|c| (c[0], c[c.len() - 1] + 1)).collect()
+}
+
+#[test]
+fn a_line_is_broken_into_dashes() {
+    for edges in [0.0, 1.0] {
+        let row = |pen, lengths: &[f64]| stretches(&Shot::of(&[vec![15.0, edges], dashes([10.0, 20.0, 60.0, 20.0], 4.0, pen, lengths)].concat()), 19);
+        assert_eq!(row(BUTT, &[]), [(10, 60)]);
+        assert_eq!(row(BUTT, &[10.0, 5.0]), [(10, 20), (25, 35), (40, 50), (55, 60)]);
+        assert_eq!(row([0.0, 0.0, 4.0, 12.0], &[10.0, 5.0]), [(13, 23), (28, 38), (43, 53), (58, 60)]);
+        // square ends stand out by half the width; so do the round ones of a dash of no length, which are dots
+        assert_eq!(row([2.0, 0.0, 4.0, 0.0], &[]), [(8, 62)]);
+        assert_eq!(row([2.0, 0.0, 4.0, 0.0], &[10.0, 10.0]), [(8, 22), (28, 42), (48, 62)]);
+        assert_eq!(row([1.0, 0.0, 4.0, 0.0], &[0.0, 20.0]).len(), 3);
+        // more dashes than Skia makes: the line is whole
+        assert_eq!(row(BUTT, &[1e-6, 1e-6]), [(10, 60)]);
+    }
+}
+
+#[test]
+fn corners_of_a_stroke() {
+    let top = |pen| { let s = Shot::of(&corner(pen, &[])); (0..H).find(|y| s.at(60, *y).0 < 128).unwrap() };
+    let (miter, round, bevel, cut) = (top(BUTT), top([0.0, 1.0, 4.0, 0.0]), top([0.0, 2.0, 4.0, 0.0]), top([0.0, 0.0, 1.0, 0.0]));
+    assert!(miter < round && round < bevel && bevel < 40, "{miter} {round} {bevel}");
+    assert_eq!(cut, bevel, "a miter past its limit is cut");
+}
+
+#[test]
+fn a_part_of_a_dashed_stroke_painted_again_is_as_it_was() {
+    for pen in [BUTT, [1.0, 1.0, 4.0, 3.0], [2.0, 2.0, 4.0, 0.0]] {
+        let ops = [vec![1.0, 0.0, WHITE, 0.0, 0.0, 400.0, 200.0], corner(pen, &[7.0, 3.5]), dashes([5.0, 30.3, 390.0, 170.0], 2.5, pen, &[7.0, 3.5]), dashes([5.0, 9.0, 390.0, 9.0], 1.0, pen, &[3.0, 1.0])].concat();
+        let mut s = Shot::of(&ops);
+        let whole = Shot(s.0.clone());
+        for part in [[40.0, 30.0, 33.0, 21.0], [59.0, 25.0, 3.0, 13.0], [101.0, 3.0, 50.0, 90.0]] { assert_eq!(s.draw(1.0, &ops, &part), 0); }
+        assert_eq!(s.apart(&whole), 0);
+    }
+}
+
+#[test]
+fn a_pen_that_cannot_be_read() {
+    let mut s = Shot::new();
+    for bad in [dashes([0.0; 4], 1.0, [3.0, 0.0, 4.0, 0.0], &[]), dashes([0.0; 4], 1.0, [0.0, 7.0, 4.0, 0.0], &[]), dashes([0.0; 4], 1.0, BUTT, &[1.0]), dashes([0.0; 4], 1.0, BUTT, &[0.0, 0.0])] {
+        assert_eq!(s.draw(1.0, &bad, &[]), 1);
+    }
+}
+
+/// the first and the last row of pixels with ink between two columns
+fn rows(s: &Shot, from: usize, to: usize, f: impl Fn((u8, u8, u8)) -> bool) -> (usize, usize) {
+    let inked: Vec<usize> = (0..H).filter(|y| (from..to).any(|x| f(s.at(x, *y)))).collect();
+    (inked[0], inked[inked.len() - 1])
+}
+
+#[test]
+fn raised_and_lowered_runs() {
+    let dark = |p: (u8, u8, u8)| p.0 < 128;
+    let at = |by: f64| {
+        let (id, out) = shape_raised(&[Raised(plain("H"), 0.0, -1.0), Raised(plain("H"), by, -1.0)], -1.0, 0.0, 0, 0);
+        let second = 10 + clusters(id)[1][3] as usize;
+        let s = Shot::of(&text_op(id, BLACK));
+        (rows(&s, 10, second, dark), rows(&s, second, 80, dark), out[7], out[8])
+    };
+    let level = at(0.0);
+    assert_eq!(level.0, level.1);
+    let (own, up, high, base) = at(6.0);
+    assert_eq!(own.0 - up.0, 6);
+    assert_eq!(own.1 - up.1, 6);
+    // the line makes room for it above, so the letters beside it go down
+    assert!((high - level.2 - 6.0).abs() < 0.01 && (base - level.3 - 6.0).abs() < 0.01);
+    let (own, down, high, base) = at(-4.0);
+    assert_eq!(down.1 - own.1, 4);
+    assert!((high - level.2 - 4.0).abs() < 0.01 && (base - level.3).abs() < 0.01);
+}
+
+#[test]
+fn lines_of_raised_text() {
+    // underlined and struck: the first line goes on under a raised run, the other goes through it
+    for by in [7.0, 6.4, 0.3] {
+        let (id, _) = shape_raised(&[Raised(Run("HHH", 1.0, BLACK, [0.0; 3]), 0.0, RED), Raised(Run("HHH", 5.0, BLACK, [0.0; 3]), by, RED)], -1.0, 0.0, 0, 0);
+        let second = 10 + clusters(id)[3][3] as usize;
+        let s = Shot::of(&text_op(id, BLACK));
+        let row = |x: usize| (0..H).map(|y| s.at(x, y)).enumerate().filter(|(_, p)| p.2 > p.0.saturating_add(20)).collect::<Vec<_>>();
+        assert!(!row(20).is_empty());
+        assert_eq!(row(20), row(second + 10), "raised by {by}");
+    }
+}
+
+#[test]
+fn a_wave_in_a_colour_of_its_own_under_text_that_keeps_its() {
+    let runs = |flags: f64, under: f64| [Raised(Run("mum", flags, -1.0, [0.0; 3]), 0.0, under), Raised(Run("mum", flags, -1.0, [0.0; 3]), 0.0, under)];
+    let (id, _) = shape_raised(&runs(17.0, RED), -1.0, 0.0, 0, 0);
+    let s = Shot::of(&text_op(id, BLACK));
+    let (top, bottom) = rows(&s, 0, W, |(b, g, r)| r > b.saturating_add(60) && r > g.saturating_add(60));
+    assert!(bottom - top >= 2 && bottom - top <= 5, "a wave of {} rows", bottom - top + 1);
+    // the letters are black
+    assert!(rows(&s, 0, W, |p| p.2 < 60).1 < top);
+    // no hole where the runs meet: each column has some of it
+    let right = 10 + clusters(id).iter().map(|c| c[3] + c[4]).fold(0.0, f64::max) as usize;
+    assert!((11..right - 1).all(|x| (top..=bottom).any(|y| s.at(x, y).0 < 200)));
+}
+
+#[test]
+fn a_pdf_with_dashes_waves_and_raised_text() {
+    let (id, _) = shape_raised(&[Raised(Run("x", 17.0, -1.0, [0.0; 3]), 0.0, RED), Raised(plain("2"), 6.0, -1.0)], -1.0, 0.0, 0, 0);
+    let ops = [text_op(id, BLACK), corner([1.0, 1.0, 4.0, 0.0], &[5.0, 9.0]), dashes([10.0, 20.0, 60.0, 20.0], 4.0, BUTT, &[10.0, 5.0])].concat();
+    let pages = [200.0, 200.0, ops.len() as f64];
+    let pdf = kept(|p| unsafe { rs_pdf(pages.as_ptr(), 1, ops.as_ptr(), ops.len(), null(), 0, p) });
+    assert!(pdf.starts_with(b"%PDF"), "{}", why());
 }

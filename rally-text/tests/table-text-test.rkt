@@ -245,9 +245,9 @@
   (define said (with-steps d (at-cell d 0 0 'cell-end 'none) (at-cell d 1 0 'cell-end 'none) (at-cell d 1 1 'cell-start 5) (at-cell d 0 1 'cell-bottom "wrong")))
   (define t (the-table said))
   (check-equal? (text-table-line t 0 0 'end) 'none) (check-equal? (text-table-line t 0 1 'start) 'none)
-  (check-equal? (text-table-line t 1 0 'end) '(5 . #f))
-  (check-equal? (text-table-line t 0 1 'bottom) '(2 . "red") "what makes no sense is passed over")
-  (check-equal? (text-table-line t 0 0 'top) '(1 . #f)))
+  (check-equal? (text-table-line t 1 0 'end) '(5 #f solid))
+  (check-equal? (text-table-line t 0 1 'bottom) '(2 "red" solid) "what makes no sense is passed over")
+  (check-equal? (text-table-line t 0 0 'top) '(1 #f solid)))
 
 (test-case "the lines of other programs' tables"
   ;; Word: a table without lines, and margins of its cells
@@ -264,14 +264,79 @@
   (check-equal? (table-says (doc-of (html "<table><tr><td style='border:1px solid'>a</td><td style='border:1px solid #000'>b</td></tr></table>"))) (hash))
   ;; the first column is at the right
   (define hebrew (doc-of (html "<table dir=rtl><tr><td style='border:none;border-right:3px solid;padding:1px 2px 3px 4px'>\u05d0</td><td style='border:none'>\u05d1</td></tr></table>")))
-  (check-equal? (text-table-line (the-table hebrew) 0 0 'start) '(3 . #f))
+  (check-equal? (text-table-line (the-table hebrew) 0 0 'start) '(3 #f solid))
   (check-equal? (hash-ref (table-says hebrew) 'cell-margins) '(1 4 3 2))
   (define rtf-word (doc-of (rtf (string-append "{\\rtf1{\\colortbl;\\red255\\green0\\blue0;}\\trowd\\trhdr\\trgaph108\\trpaddl108\\trpaddr108\\trpaddfl3\\trpaddfr3\\clbrdrt\\brdrs\\brdrw30\\brdrcf1\\clbrdrl\\brdrtbl\\clbrdrb\\brdrnone\\clbrdrr\\brdrtbl\\cellx1000"
                                                "\\clbrdrt\\brdrs\\brdrw30\\brdrcf1\\cellx2000\\pard\\intbl a\\cell b\\cell\\row\\trowd\\cellx1000\\cellx2000\\pard\\intbl c\\cell d\\cell\\row\\pard after}"))))
-  (check-equal? (text-table-line (the-table rtf-word) 0 0 'top) '(2 . "#ff0000"))
+  (check-equal? (text-table-line (the-table rtf-word) 0 0 'top) '(2 "#ff0000" solid))
   (check-equal? (text-table-line (the-table rtf-word) 1 0 'bottom) 'none)
   (check-equal? (hash-ref (table-says rtf-word) 'cell-margins) '(0 7.2 0 7.2))
   (check-equal? (text-table-heading-rows (the-table rtf-word)) 1))
+
+;; ---- kinds of lines, heights, places and margins of a cell (#628) ---------------------------------------------------
+
+(define (at-row d row key value)
+  (define at (text-table-row-break (list-ref (text-table-rows (the-table d)) row)))
+  (property-step at (add1 at) key value))
+(define (row-says d row) (hash-remove (text-table-row-properties (list-ref (text-table-rows (the-table d)) row)) 'ends))
+
+(test-case "of two lines as wide the one of the stronger kind holds, and a wider one before any"
+  (define d (doc-of (table-text '(("a" "b" "c")) #:lines '(none none))))
+  (define (between mine theirs) (text-table-line (the-table (with-steps d (at-cell d 0 0 'cell-end mine) (at-cell d 0 1 'cell-start theirs))) 0 0 'end))
+  (check-equal? (between 3 '(3 #f double)) '(3 #f double))
+  (check-equal? (between '(3 #f dotted) '(3 "red" dashed)) '(3 "red" dashed))
+  (check-equal? (between '(4 #f dotted) '(3 #f double)) '(4 #f dotted))
+  (check-equal? (between '(4 #f wavy) '(3 #f double)) '(3 #f double) "a kind that there is none of is passed over")
+  (check-equal? (between '(4 #f) 1) '(1 #f solid)))
+
+(define rich
+  (let* ([d (doc-of (table-text '(("a" "b") ("c" "d") ("e" "f")) #:lines '((3 "#ff0000" double) (1 #f dashed)) #:margins '(2 8 2 8)
+                                #:row-heights '(40 (exactly 24)) #:indent 30 #:column-widths '(80 90)))])
+    (with-steps d (at-cell d 0 0 'vertical-align 'center) (at-cell d 0 1 'vertical-align 'bottom) (at-cell d 1 1 'cell-margins '(1 2 3 4))
+      (at-cell d 2 0 'cell-bottom '(2 #f dotted)))))
+(test-case "how a table's rows, cells and lines look is written and read again, as HTML and as RTF"
+  (for ([there+back (list (cons styled-text->html html) (cons styled-text->rtf rtf))])
+    (define (again d) (doc-of ((cdr there+back) ((car there+back) (all d)))))
+    (define back (again rich))
+    (check-equal? (look back) (look rich))
+    (check-equal? (lines-of back) (lines-of rich))
+    (check-equal? (table-says back) (table-says rich))
+    (for ([r 3]) (check-equal? (row-says back r) (row-says rich r)))
+    (check-equal? (hash-ref (says back 0 0) 'vertical-align) 'center)
+    (check-equal? (hash-ref (says back 0 1) 'vertical-align) 'bottom)
+    (check-equal? (hash-ref (says back 1 1) 'cell-margins) '(1 2 3 4))
+    (for* ([align (quote (center end))] [words '("a" "\u05d0")])
+      (check-equal? (table-says (again (doc-of (table-text (list (list words "b")) #:align align #:column-widths '(50 60))))) (hash 'table-align align 'column-widths '(50 60))))))
+
+(test-case "the heights, places and lines of other programs' tables"
+  (define word (doc-of (html (string-append "<div align=center><table style='border-collapse:collapse'><tr style='height:36.0pt'>"
+                                            "<td valign=bottom style='border:double windowtext 2.25pt;height:36.0pt;mso-height-rule:exactly'>a</td><td style='vertical-align:middle;border:dotted 1px'>b</td></tr></table></div>"))))
+  (check-equal? (table-says word) (hash 'table-align 'center 'table-lines (hash-ref (table-says word) 'table-lines)))
+  (check-equal? (row-says word 0) (hash 'row-height '(exactly 48)))
+  (check-equal? (hash-ref (says word 0 0) 'vertical-align) 'bottom)
+  (check-equal? (hash-ref (says word 0 1) 'vertical-align) 'center)
+  (check-equal? (text-table-line (the-table word) 0 0 'top) '(3 #f double))
+  (check-equal? (text-table-line (the-table word) 0 1 'top) '(1 #f dotted))
+  (check-equal? (table-says (doc-of (html "<table style='margin-left:20pt'><tr><td>a</td></tr></table>"))) (hash 'table-indent 26.67))
+  (check-equal? (table-says (doc-of (html "<table style='margin:0 auto'><tr><td>a</td></tr></table>"))) (hash 'table-align 'center))
+  (define (row words) (rtf (string-append "{\\rtf1\\trowd" words "\\pard\\intbl a\\cell b\\cell\\row\\pard after}")))
+  (check-equal? (table-says (doc-of (row "\\trgaph108\\trleft-108\\cellx892\\cellx1892"))) (hash 'column-widths '(66.67 66.67))
+                "where word processors put any table")
+  (define rtf-word (doc-of (row "\\trgaph108\\trleft300\\trrh-600\\clvertalc\\clbrdrt\\brdrdb\\brdrw15\\clpadt150\\clpadft3\\clpadl30\\clpadfl3\\cellx1800\\cellx3300")))
+  (check-equal? (hash-ref (table-says rtf-word) 'table-indent) 20)
+  (check-equal? (hash-ref (table-says rtf-word) 'column-widths) '(100 100))
+  (check-equal? (row-says rtf-word 0) (hash 'row-height '(exactly 40)))
+  (check-equal? (text-table-line (the-table rtf-word) 0 0 'top) '(3 #f double) "each of its two is 1 wide")
+  (check-equal? (hash-ref (table-says rtf-word) 'cell-margins) '(2 7.2 0 10) "Word means the left by the letter t"))
+
+(test-case "copied cells keep their rows' heights, and a cell takes its place and its margins along"
+  (define copied (doc-of (table-cells-text rich (place rich 0 0) (place rich 1 1))))
+  (check-equal? (row-says copied 1) (hash 'row-height '(exactly 24)))
+  (check-equal? (hash-ref (says copied 1 1) 'cell-margins) '(1 2 3 4))
+  (define plain (doc-of (table-text '(("x" "y") ("z" "w")))))
+  (check-equal? (hash-ref (says (changed plain paste-table-cells (place plain 0 0) (all copied)) 0 1) 'vertical-align) 'bottom)
+  (check-exn #rx"row-height" (lambda () (table-text '(("a")) #:row-heights '(0))))
+  (check-exn #rx"table-align" (lambda () (table-text '(("a")) #:align 'left))))
 
 (test-case "a row that heads a table is a row of its head, and one that is all head heads nothing"
   (define d (doc-of (html "<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr><tr><td>c</td></tr></tbody></table>")))

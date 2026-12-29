@@ -30,7 +30,7 @@
                      (only-in rally/private/mechanisms/layout overflowing-elements natural-size layouts-run)
                      (only-in rally/private/tree/drag arriving-drag-data drag-data-clip)
                      (only-in rally/private/tree/clipboard clipboard clipboard-read clipboard-write clipboard-forms set-system-clipboard!)
-                     (only-in rally/private/drawing/paint resolve-roles shadow-reach)
+                     (only-in rally/private/drawing/paint resolve-roles shadow-reach pen cap/c join/c dash/c)
                      (only-in rally/private/runtime/root element-may-move? element-shown-bounds element-sight element-watch-sight! root-set-backdrops! root-set-drag-out! root-accessibility-dirty? set-root-accessibility-dirty?! all-roots root-set-menus! root-menus root-current-theme set-root-theme-maker! root-renew-theme! root-watch! window-watcher window-watcher? window-watcher-on-event window-watcher-on-frame window-watcher-on-pointer window-watcher-paint window-watcher-on-close frame-work frame-work? frame-work-ms frame-work-layouts frame-work-paints frame-work-damage root-damage! set-root-made-hook!)))
 
 @(define ev (make-base-eval))
@@ -572,8 +572,7 @@ A label may have several styles, and links. Its content is then a list of string
 plain data, so a signal may hold it. A screen reader reads one text with its links in it. Tab stops at each link, and Return,
 Space or a click runs it.
 @defproc[(text-span [text string?] [style (or/c symbol? text-style?) plain-text-style]) text-span?]{A stretch of a label in
-@racket[style], or in the style that the theme has under that name (@racket[theme-text-style]). An underline is always one plain
-line.}
+@racket[style], or in the style that the theme has under that name (@racket[theme-text-style]).}
 @defproc[(text-link [text string?] [run (or/c action? (-> any))] [style (or/c symbol? text-style?) plain-text-style]) text-span?]{A
 stretch that is pressed. One of an action that cannot run now is shown as plain text and takes no press. For a link that stands
 alone, make a label of nothing else.}
@@ -1492,7 +1491,10 @@ application that binds @racket[column-widths] to a signal moves those itself.
 
 Copy, from a menu or with the shortcut modifier and C, puts the selected cells on the clipboard as text (rally #409): a line for each
 row and a tab between its cells, out of view or not, as spreadsheets take them. A cell with a tab, a line break or a quotation mark at its start
-is put in quotation marks. A merged cell gives its text once, in its first cell's place. @racket[copy] changes that: a procedure is given the
+is put in quotation marks. A merged cell gives its text once, in its first cell's place. The cells
+are on the clipboard as an HTML table too, with their fills, letters, lines, alignment, indents and merged cells,
+which word processors and spreadsheets take. Colors are those of the theme in use, and a text that is the theme's own color is left to where it is pasted.
+More than 20,000 cells go as text only. @racket[copy] changes all of that: a procedure is given the
 selected @racket[grid-range] and gives a string, a @racket[clip] of several forms, or @racket[#f] to copy nothing; @racket[#f] leaves
 Copy to the application. While a cell is edited, Copy is the editor's. Cut and Paste are the application's: only it knows what a cell
 may hold.
@@ -1582,7 +1584,7 @@ that @racket[over] and @racket[on-drop] hear is where its first cell would go.
 
 @subsection[#:tag "grid-cells"]{Styles, heights and merged cells}
 @declare-exporting[rally]
-@margin-note{May still change before the first stable release: @racket[cell-line], @racket[cell-line?], @racket[cell-line-width], @racket[cell-line-color], @racket[cell-line-kind], @racket[cell-border], @racket[cell-border?], @racket[cell-border-top], @racket[cell-border-right], @racket[cell-border-bottom], @racket[cell-border-left], @racket[cell-style-overflow?], @racket[cell-style-border].}
+@margin-note{May still change before the first stable release: @racket[cell-line], @racket[cell-line?], @racket[cell-line-width], @racket[cell-line-color], @racket[cell-line-kind], @racket[cell-border], @racket[cell-border?], @racket[cell-border-top], @racket[cell-border-right], @racket[cell-border-bottom], @racket[cell-border-left], @racket[cell-style-overflow?], @racket[cell-style-border], @racket[cell-style-indent], @racket[cell-style-whole?], @racket[cell-style-mark], @racket[cell-mark], @racket[cell-mark?], @racket[cell-mark-text], @racket[cell-mark-color].}
 
 A spreadsheet's cells may differ in how they look, its rows in height, and several cells may be one (rally #105). Each of the
 three is given by itself, and a grid that uses none is drawn as before.
@@ -1598,7 +1600,14 @@ view from a cell that has scrolled out of it, up to 100 columns away. With @rack
 @racket['border-width]; its colour, when it is @racket[#f], is the theme's @racket['text], which tells it from the grid's own lines. Two neighbours that name their
 shared edge: the wider line shows, and if they are as wide the one above or to the left. A line one pixel wide takes the place of
 the grid line, a wider one goes over the edge to both sides, and at the table's own top and left it is inside. A merged cell takes the border of
-its range.
+its range. A @racket['double] line is two with a gap between them, which shows the ground of the cells and goes on around a corner; of two lines
+as wide the double one shows.
+
+With @racket[#:indent] the text starts that much further in from the side it is aligned to; a centered one has no indent. A number that is cut off reads
+as another number, so with @racket[#:whole?] a text that does not fit in one line is not shown in part: the cell is filled with @litchar{#} instead, until
+its column is wide enough. What is copied, edited and told to a screen reader is the text itself. With @racket[#:mark] a cell has a small triangle in its
+upper corner at the end of the row, as one with a comment has. The mark's text is shown when the pointer rests on the cell, and a
+screen reader says it after the cell's own.
 
 @bold{Heights.} A grid's @racket[#:row-height] is a number for every row, @racket['content], or a procedure that is given a row
 and gives a number, @racket['content] or @racket[#f] for a usual row. A @racket['content] row is as high as the highest text of
@@ -1642,11 +1651,13 @@ accessibility tree (@racket[vnode]) and in the cell's description, which a scree
 
 @defproc[(cell-style [#:text text text-style? plain-text-style] [#:fill fill (or/c #f symbol? color/c) #f]
                      [#:wrap? wrap? boolean? #f] [#:vertical-align vertical-align (or/c 'top 'center 'bottom) 'center]
-                     [#:overflow? overflow? boolean? #f] [#:border border (or/c #f cell-border?) #f])
+                     [#:overflow? overflow? boolean? #f] [#:border border (or/c #f cell-border?) #f]
+                     [#:indent indent (and/c rational? (>=/c 0)) 0] [#:whole? whole? boolean? #f] [#:mark mark (or/c #f cell-mark?) #f])
          cell-style?]{How a cell looks. @racket[text] has the weight, slant, colour, size and lines of its text. A colour is a role
 of the theme's, such as @racket['match], or a colour, which is the same in every theme: give the text a colour too where the fill has one.
 @racket[wrap?] breaks the text into lines in the column's width. @racket[overflow?] lets text that does not wrap run over
-empty neighbours. @racket[border] is the lines of its edges. All that is in a style is symbols, numbers, strings,
+empty neighbours. @racket[border] is the lines of its edges. @racket[indent] is room before the text, @racket[whole?] shows a text that does not fit as
+@litchar{#}, and @racket[mark] is a mark in the cell's corner. All that is in a style is symbols, numbers, strings,
 booleans and colours, so an application can store it, and two that say the same are @racket[equal?].
 @examples[#:eval ev
 (equal? (cell-style #:fill "#ffeeaa" #:wrap? #t) (cell-style #:wrap? #t #:fill "#ffeeaa"))]}
@@ -1656,16 +1667,24 @@ booleans and colours, so an application can store it, and two that say the same 
               @defproc[(cell-style-wrap? [s cell-style?]) boolean?]
               @defproc[(cell-style-vertical-align [s cell-style?]) (or/c 'top 'center 'bottom)]
               @defproc[(cell-style-overflow? [s cell-style?]) boolean?]
-              @defproc[(cell-style-border [s cell-style?]) (or/c #f cell-border?)])]{What it was made of.}
+              @defproc[(cell-style-border [s cell-style?]) (or/c #f cell-border?)]
+              @defproc[(cell-style-indent [s cell-style?]) (and/c rational? (>=/c 0))]
+              @defproc[(cell-style-whole? [s cell-style?]) boolean?]
+              @defproc[(cell-style-mark [s cell-style?]) (or/c #f cell-mark?)])]{What it was made of.}
+@defproc[(cell-mark [text string?] [#:color color (or/c #f symbol? color/c) #f]) cell-mark?]{A mark in a cell's corner, with what it says. @racket[color]
+of @racket[#f] is the theme's @racket['accent].}
+@defproc[(cell-mark? [v any/c]) boolean?]{}
+@deftogether[(@defproc[(cell-mark-text [m cell-mark?]) string?]
+              @defproc[(cell-mark-color [m cell-mark?]) (or/c #f symbol? color/c)])]{What it was made of.}
 @defproc[(cell-line [#:width width (or/c #f (and/c real? positive?)) #f]
                     [#:color color (or/c #f symbol? color/c) #f]
-                    [#:kind kind (or/c 'solid 'dashed 'dotted) 'solid])
+                    [#:kind kind (or/c 'solid 'double 'dashed 'dotted) 'solid])
          cell-line?]{One edge of a cell. @racket[width] of @racket[#f] is the theme's @racket['border-width]; @racket[color]
-of @racket[#f] is the theme's @racket['text].}
+of @racket[#f] is the theme's @racket['text]. The width of a double line is that of both with their gap, 3 pixels at least.}
 @defproc[(cell-line? [v any/c]) boolean?]{}
 @deftogether[(@defproc[(cell-line-width [ln cell-line?]) (or/c #f (and/c real? positive?))]
               @defproc[(cell-line-color [ln cell-line?]) (or/c #f symbol? color/c)]
-              @defproc[(cell-line-kind [ln cell-line?]) (or/c 'solid 'dashed 'dotted)])]{What it was made of.}
+              @defproc[(cell-line-kind [ln cell-line?]) (or/c 'solid 'double 'dashed 'dotted)])]{What it was made of.}
 @defproc[(cell-border [#:top top (or/c #f cell-line?) #f] [#:right right (or/c #f cell-line?) #f]
                       [#:bottom bottom (or/c #f cell-line?) #f] [#:left left (or/c #f cell-line?) #f])
          cell-border?]{The four edges of a cell, each a line or none.}
@@ -3132,10 +3151,12 @@ A selection from one cell into another is of whole cells: typing empties them an
 tabs for a program that takes only text. A table that is pasted into whole cells goes into them cell by cell from the first one on, and so do lines
 with tabs, and as many lines as rows are selected; rows and columns are added where there are too few. Any other text goes into the first
 cell. A table pasted elsewhere stays a table, but in a cell it is a paragraph for each of its cells. Tables of other programs come in with @racket[styled?], with
-their merged cells, widths, fills, lines, margins and heading rows; without it a table comes as lines with tabs. Up and Down go to the cell
+their merged cells, widths, fills, lines, margins, row heights and heading rows; without it a table comes as lines with tabs. Up and Down go to the cell
 above or below. A cell's @racket['fill] is a color or the name of one of the theme's. A table that says nothing of its lines has thin ones around every cell. With @racket['table-lines],
-@racket['cell-margins] and the sides of a single cell (see @racket[table-text]) a table has its own, in the view, on its pages and on paper. Where a table has
-no line, one who can edit the text sees a faint one; it is not in a read-only view, and not printed. A table goes the way that the first letter in it is read: its first column
+@racket['cell-margins] and the sides of a single cell (see @racket[table-text]) a table has its own, in the view, on its pages and on paper: solid, double, dashed or dotted.
+Its rows may say how high they are, a cell where in it the words stand, and the table where it is. In a row that is exactly as high as it says, what does not fit
+is not seen, as the caret is not when it goes there. Where a table has
+no line, one who can edit the text sees a faint one, in the look of the part @racket[table-guide]; it is not in a read-only view or in a header or footer, and not printed. A table goes the way that the first letter in it is read: its first column
 is at the right when that is Hebrew or Arabic, and the arrow keys go to the cell that is seen on their side. A screen reader is told of rows and cells, and of a merged cell how many it covers. A document that cannot have merged cells says why in
 @racket[rich-text-extension]: the command @racket['merge-cells] then does nothing, @racket[text-view-refusal] gives the
 reason, for a button to show, and a table is pasted with its cells apart. @margin-note{Tables are new, and the
@@ -3158,7 +3179,8 @@ person did and leaves the program's. A @tt{history-extension} among the @racket[
 one, for undo queues or a limit of the program's own. A new @racket[text-document], for another text, starts with nothing to undo.}
 @defproc[(text-view? [v any/c]) boolean?]{Whether @racket[v] is a text view.}
 @defidform[text-view-style-names]{For @racket[element-style]'s @racket[#:for] (@secref["style-names"]): the parts @racket[selection],
-@racket[scroll-bar], @racket[table-line], whose border is the colour of the lines in a table, and @racket[page] and @racket[desk], a sheet of paper and
+@racket[scroll-bar], @racket[table-line], whose border is the colour of the lines in a table, @racket[table-guide], whose border is that of the faint lines
+where a table has none, and @racket[page] and @racket[desk], a sheet of paper and
 what it lies on.}
 @deftogether[(@defproc[(text-view-document [view text-view?]) editor-state?]
               @defproc[(text-view-selection [view text-view?]) (values exact-nonnegative-integer? exact-nonnegative-integer?)]
@@ -3353,22 +3375,25 @@ never a colour. Every theme has @racket[strong], @racket[emphasis], @racket[code
 
 @defproc[(text-style [#:color color (or/c #f symbol? color/c) #f] [#:background background (or/c #f symbol? color/c) #f]
                      [#:weight weight (or/c #f symbol? (integer-in 100 1000)) #f] [#:slant slant (or/c #f 'normal 'slant 'italic) #f]
-                     [#:underline underline (or/c #f 'none 'line 'wavy) #f] [#:strike strike (or/c #f 'none 'line) #f]
+                     [#:underline underline (or/c #f 'none 'line 'wavy) #f] [#:underline-color underline-color (or/c #f symbol? color/c) #f]
+                     [#:strike strike (or/c #f 'none 'line) #f]
                      [#:family family (or/c #f 'code string?) #f] [#:size size (or/c #f (>/c 0)) #f]) text-style?]{A
-style. A symbol for a colour is one of the theme's roles; @racket[size] is a factor of the text's own.}
+style. A symbol for a colour is one of the theme's roles; @racket[size] is a factor of the text's own. @racket[underline-color] is that of the line
+under the text, which otherwise has the text's: the theme's style @racket[error] is a wave in its colour @racket[error] under text that keeps its own (rally #519).}
 @deftogether[(@defproc[(text-style? [v any/c]) boolean?]
               @defproc[(text-style-color [style text-style?]) (or/c #f symbol? color/c)]
               @defproc[(text-style-background [style text-style?]) (or/c #f symbol? color/c)]
               @defproc[(text-style-weight [style text-style?]) (or/c #f symbol? (integer-in 100 1000))]
               @defproc[(text-style-slant [style text-style?]) (or/c #f 'normal 'slant 'italic)]
               @defproc[(text-style-underline [style text-style?]) (or/c #f 'none 'line 'wavy)]
+              @defproc[(text-style-underline-color [style text-style?]) (or/c #f symbol? color/c)]
               @defproc[(text-style-strike [style text-style?]) (or/c #f 'none 'line)]
               @defproc[(text-style-family [style text-style?]) (or/c #f 'code string?)]
               @defproc[(text-style-size [style text-style?]) (or/c #f (>/c 0))])]{The attributes, @racket[#f] where the
 style leaves one as it is.}
 @defthing[plain-text-style text-style?]{The style that changes nothing.}
 @defproc[(merge-text-styles [under text-style?] [over text-style?]) text-style?]{@racket[over]'s attributes, and
-@racket[under]'s where it has none.}
+@racket[under]'s where it has none. The colour of a line goes with the line: where @racket[over] has an underline, its colour is @racket[over]'s too.}
 @defproc[(text-style-font [base font?] [style text-style?]) font?]{The font a style makes of another.}
 
 @subsection{Keys and commands of a text view}
@@ -3587,13 +3612,33 @@ whole picture in a box of that size, smoothed as it is scaled.}
               @defproc[(stroke-rect! [g gfx?] [paint paint/c] [width (>=/c 0)] [x real?] [y real?] [w real?] [h real?]) void?]
               @defproc[(stroke-rounded-rect! [g gfx?] [paint paint/c] [width (>=/c 0)] [x real?] [y real?] [w real?] [h real?]
                                              [radius real?]) void?]
-              @defproc[(stroke-line! [g gfx?] [color color/c] [width (>=/c 0)] [x0 real?] [y0 real?] [x1 real?] [y1 real?])
+              @defproc[(stroke-line! [g gfx?] [color color/c] [width (>=/c 0)] [x0 real?] [y0 real?] [x1 real?] [y1 real?]
+                                     [#:cap cap (or/c 'butt 'round 'square) 'butt]
+                                     [#:dash dash (or/c #f (listof (>=/c 0))) #f] [#:dash-offset dash-offset rational? 0])
                        void?])]{Filled shapes, and outlines and a line @racket[width] wide. An outline is centred on the
-shape's edge.}
+shape's edge. @racket[stroke-path!] says what the line's end and its dashes are.}
 @defproc[(fill-path! [g gfx?] [paint paint/c] [p drawing-path?] [dx real?] [dy real?]) void?]{Any other shape: a
 @tech{path}, filled moved by @racket[dx] and @racket[dy].}
-@defproc[(stroke-path! [g gfx?] [paint paint/c] [width (>=/c 0)] [p drawing-path?] [dx real?] [dy real?]) void?]{The outline of
-@racket[p], stroked @racket[width] wide, moved by @racket[dx] and @racket[dy] (rally #491).}
+@defproc[(stroke-path! [g gfx?] [paint paint/c] [width (>=/c 0)] [p drawing-path?] [dx real?] [dy real?]
+                       [#:cap cap (or/c 'butt 'round 'square) 'butt]
+                       [#:join join (or/c 'miter 'round 'bevel) 'miter] [#:miter-limit miter-limit (>=/c 1) 4]
+                       [#:dash dash (or/c #f (listof (>=/c 0))) #f] [#:dash-offset dash-offset rational? 0]) void?]{The outline of
+@racket[p], stroked @racket[width] wide, moved by @racket[dx] and @racket[dy] (rally #491).
+
+An end is cut off where the path ends (@racket['butt]), or goes on by half the width, round or square. A corner is drawn to its point, round,
+or cut off; a point that is more than @racket[miter-limit] times the width long is cut off too.
+
+@racket[dash] has the lengths of dashes and of the gaps between them, in turn, in units; one of them is more than 0, and an odd number of them
+is gone through twice. The path starts @racket[dash-offset] into them. Each dash has the ends that @racket[cap] says, so round ones reach into the
+gaps, and dashes of no length with round ends are dots. A line that would have more than a million dashes is drawn whole.
+
+@examples[#:eval ev #:label "Dashes, dots, and a round corner:"
+(render-picture 120 40 #:scale 2
+  (lambda (g)
+    (gfx-set-smoothing! g 'smoothed)
+    (stroke-line! g "black" 1 5 6 115 6 #:dash '(6 3))
+    (stroke-line! g "black" 3 5 14 115 14 #:dash '(0 6) #:cap 'round)
+    (stroke-path! g "black" 5 (path '((move 8 34) (line 60 23) (line 112 34))) 0 0 #:cap 'round #:join 'round)))]}
 @deftogether[(@defproc[(call-with-clip [g gfx?] [x real?] [y real?] [w real?] [h real?] [draw (-> any)]) any]
               @defproc[(call-with-clip-path [g gfx?] [p drawing-path?] [dx real?] [dy real?] [draw (-> any)]) any]
               @defproc[(call-with-translation [g gfx?] [dx real?] [dy real?] [draw (-> any)]) any]
@@ -3828,11 +3873,30 @@ Lays out the paragraph that @racket[runs] make up together, wrapped to @racket[w
 @racket[#f]. With @racket['auto] the first letter with a direction decides the paragraph's. The first
 line is set in by @racket[indent], or the others are when it is negative. With @racket[justify?] each line but the last fills
 @racket[width], as @racket[line-decoration] says of @racket['justify]; it wraps where it would without.}
-@deftogether[(@defproc[(styled-run [text string?] [font font?] [ink color/c] [#:underline? underline? boolean? #f]) styled-run?]
+@deftogether[(@defproc[(styled-run [text string?] [font font?] [ink color/c] [#:underline? underline? boolean? #f]
+                                   [#:underline underline (or/c #f 'line 'wavy) (and underline? 'line)] [#:underline-ink underline-ink (or/c #f color/c) #f]
+                                   [#:strike? strike? boolean? #f] [#:baseline baseline (or/c 'normal 'raised 'lowered rational?) 'normal]) styled-run?]
               @defproc[(styled-run? [v any/c]) boolean?] @defproc[(styled-run-text [r styled-run?]) string?]
               @defproc[(styled-run-font [r styled-run?]) font?] @defproc[(styled-run-ink [r styled-run?]) color/c]
-              @defproc[(styled-run-underline? [r styled-run?]) boolean?])]{A piece of a paragraph. The text holds
+              @defproc[(styled-run-underline? [r styled-run?]) boolean?] @defproc[(styled-run-underline [r styled-run?]) (or/c #f 'line 'wavy)]
+              @defproc[(styled-run-underline-ink [r styled-run?]) (or/c #f color/c)] @defproc[(styled-run-strike? [r styled-run?]) boolean?]
+              @defproc[(styled-run-baseline [r styled-run?]) (or/c 'normal 'raised 'lowered rational?)])]{A piece of a paragraph. The text holds
 no line break. Runs that differ only in @racket[ink] are shaped as one, so a colour can change inside a joined word.
+
+The line under a run is straight or a wave, in @racket[underline-ink] or else in the run's own ink. @racket[#:underline? #t] is short for
+@racket[#:underline 'line]. @racket[strike?] draws a line through it.
+
+A run that is @racket['raised] or @racket['lowered], as in x² or H₂O, is drawn at five eighths of its font's size, above or below the baseline. The line under the text goes on
+under it. A raised one makes the line of text no higher in most fonts, a lowered one a little. A number is how far above the baseline the run stands, in units, or below it when
+negative, at its font's size, and the line of text gets the room for it (rally #492).
+
+@examples[#:eval ev #:label "Raised, lowered and struck:"
+(define (piece s #:baseline [b 'normal] #:strike? [strike? #f])
+  (styled-run s (font #:size 14) "black" #:baseline b #:strike? strike?))
+(define line
+  (lay-out-text (list (piece "x") (piece "2" #:baseline 'raised) (piece ", H") (piece "2" #:baseline 'lowered) (piece "O, ")
+                      (piece "40" #:strike? #t) (piece " 30"))))
+(render-picture 110 24 #:scale 2 (lambda (g) (draw-text-layout! g line 4 3)))]
 
 A sign that is both text and emoji, such as ♦ or ☎, is drawn as text in @racket[ink]. U+FE0F after it asks for the emoji in its colours, and U+FE0E after an emoji for its text form, where the
 system has a font with one.}
@@ -4529,6 +4593,7 @@ things that a character is in, the outermost first, and the characters of a thin
                 [#:column-index column-index (or/c #f exact-nonnegative-integer?) #f]
                 [#:row-span row-span (or/c #f exact-positive-integer?) #f]
                 [#:column-span column-span (or/c #f exact-positive-integer?) #f]
+                [#:description description (or/c #f string?) #f]
                 [#:text-range text-range (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) #f]
                 [#:live live live/c #f]
                 [#:children children (listof vnode?) '()]
@@ -5780,8 +5845,8 @@ Copy takes the selected cells when all of them have come. Otherwise it leaves th
                     [#:align align (or/c 'start 'center 'end) 'start]
                     [#:style style (or/c #f cell-style? hash?) #f] [#:editable? editable? boolean? #t])
          cell-data?]{A cell that is more than its text. @racket[style] is a @racket[cell-style], or what it becomes: an immutable hash with any of the
-keys @racket['color], @racket['background], @racket['weight], @racket['slant], @racket['underline], @racket['strike], @racket['family], @racket['size],
-@racket['fill], @racket['wrap?], @racket['vertical-align], @racket['overflow?] and @racket['border]. A place that writes the hash itself loads no more than @racketidfont{rally/private/description/describe}.}
+keys @racket['color], @racket['background], @racket['weight], @racket['slant], @racket['underline], @racket['underline-color], @racket['strike], @racket['family], @racket['size],
+@racket['fill], @racket['wrap?], @racket['vertical-align], @racket['overflow?], @racket['border], @racket['indent], @racket['whole?] and @racket['mark]. A place that writes the hash itself loads no more than @racketidfont{rally/private/description/describe}.}
 @deftogether[(@defproc[(cell-data? [v any/c]) boolean?]
               @defproc[(cell-data-text [c cell-data?]) any/c]
               @defproc[(cell-data-kind [c cell-data?]) any/c]
@@ -6187,7 +6252,8 @@ its decorations and a width, and answers where things are. It lays out only the 
       '()))]
 
 @defproc[(make-text-flow [text rope?] [#:theme theme theme?] [#:font font font?]
-                         [#:ink ink color/c] [#:width width (or/c #f (>=/c 0)) #f]
+                         [#:ink ink color/c]
+                         [#:width width (or/c #f (>=/c 0) (vectorof (cons/c exact-nonnegative-integer? (>=/c 0)))) #f]
                          [#:sources sources (listof decoration-source/c) '()] [#:spacing spacing (>=/c 1) 1.25]
                          [#:cache cache flow-cache? (make-flow-cache)]
                          [#:view-size view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) (lambda (v) (values 16 16))]
@@ -6195,7 +6261,7 @@ its decorations and a width, and answers where things are. It lays out only the 
                          [#:larger-space? larger-space? any/c #f]
                          [#:line-after-table? line-after-table? any/c #t])
          text-flow?]{A text to be shown, wrapped to
-@racket[width] or not at all. The paragraph attributes and the tables in @racket[properties] are laid out. @racket[zoom] multiplies the widths
+@racket[width] or not at all. A vector says how wide it is from each position on, the first one 0 and each the start of a paragraph. The paragraph attributes and the tables in @racket[properties] are laid out. @racket[zoom] multiplies the widths
 of a table's columns and what a paragraph's box leaves free round its letters; the font, the spaces and the indents come larger in @racket[font] and from
 @racket[paragraph-source]. @racket[view-size] says how wide and high an element shown in it is. Flows made one after another with the same @racket[cache] lay out only what changed. With
 @racket[larger-space?] the larger of the spaces that two paragraphs ask for between them is there, and otherwise both. Without
@@ -6285,6 +6351,11 @@ flow was made with.}
                                       [to exact-nonnegative-integer?] [bounds rect?])])]{What a row shows that is not in
 the text, in its order: the range it stands for, empty for virtual content, and its place from the row's top and the
 text's left edge. @racket[draw-flow-row!] draws the strings and the images.}
+@deftogether[(@defproc[(flow-width-at [flow text-flow?] [pos exact-nonnegative-integer?]) (or/c #f (>=/c 0))]
+              @defproc[(flow-widths-otherwise [a text-flow?] [b text-flow?] [c changes?])
+                       (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))])]{For a text whose sections have paper of
+different widths: how wide the rows at @racket[pos] may be, or @racket[#f] where they are as long as their lines; and where in the text of @racket[b] the
+rows are of another width than in @racket[a], as pairs of a start and an end. @racket[c] is what changed between the two texts.}
 @deftogether[(@defproc[(flow-caret-x [flow text-flow?] [row flow-row?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]) real?]
               @defproc[(flow-x-at [flow text-flow?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]) real?]
               @defproc[(flow-hit [flow text-flow?] [row flow-row?] [x real?]) (values exact-nonnegative-integer? affinity/c)]
@@ -7102,6 +7173,9 @@ system as a host service.}
          (or/c gradient? shadow? (listof shadow?))]{The same with each role replaced by what @racket[role->color] gives.}
 @defproc[(shadow-reach [shadows (listof shadow?)]) (values (>=/c 0) (>=/c 0) (>=/c 0) (>=/c 0))]{How far they show to the left
 of, above, to the right of and below what throws them.}
+@defstruct*[pen ([cap cap/c] [join join/c] [miter-limit (>=/c 1)] [dash (or/c #f dash/c)] [offset rational?])]{How a stroke's ends and corners are
+drawn, and its dashes, in a recorded operation. @racket[stroke-path!]'s keywords say the same.}
+@deftogether[(@defthing[cap/c flat-contract?] @defthing[join/c flat-contract?] @defthing[dash/c flat-contract?])]{What those keywords take.}
 
 @subsection{@racketidfont{rally/private/runtime/root}: what is not public}
 @defmodule[rally/private/runtime/root]

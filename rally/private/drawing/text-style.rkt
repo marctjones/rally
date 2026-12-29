@@ -8,7 +8,7 @@
 ;;   (merge-text-styles under over)      over's attributes, and under's where over has none
 ;;   (text-style-font base style)        the font that style makes of base
 ;;
-;; A colour is a theme role (a symbol) or a colour value. A size is a factor of the text's own size.
+;; A colour is a theme role (a symbol) or a colour value. underline-color: that of the line under the text, when it is not the text's. A size is a factor of the text's own size.
 (require "../base/contract.rkt" "color.rkt" (rename-in "font.rkt" [weight/c font-weight/c] [slant/c font-slant/c]))
 (define weight/c (or/c #f font-weight/c))
 (define slant/c (or/c #f font-slant/c))
@@ -16,7 +16,7 @@
 (define underline/c (or/c #f 'none 'line 'wavy))
 (provide
  (contract-out
-  [text-style (->* () (#:color ink/c #:background ink/c #:weight weight/c #:slant slant/c #:underline underline/c
+  [text-style (->* () (#:color ink/c #:background ink/c #:weight weight/c #:slant slant/c #:underline underline/c #:underline-color ink/c
                        #:strike (or/c #f 'none 'line) #:family (or/c #f 'code string?) #:size (or/c #f (>/c 0)))
                    text-style?)]
   [text-style? (-> any/c boolean?)]
@@ -25,6 +25,7 @@
   [text-style-weight (-> text-style? weight/c)]
   [text-style-slant (-> text-style? slant/c)]
   [text-style-underline (-> text-style? underline/c)]
+  [text-style-underline-color (-> text-style? ink/c)]
   [text-style-strike (-> text-style? (or/c #f 'none 'line))]
   [text-style-family (-> text-style? (or/c #f 'code string?))]
   [text-style-size (-> text-style? (or/c #f (>/c 0)))]
@@ -32,16 +33,17 @@
   [merge-text-styles (-> text-style? text-style? text-style?)]
   [text-style-font (-> font? text-style? font?)]))
 
-(struct style (color background weight slant underline strike family size) #:transparent #:reflection-name 'text-style)
+(struct style (color background weight slant underline underline-color strike family size) #:transparent #:reflection-name 'text-style)
 (define (text-style #:color [color #f] #:background [background #f] #:weight [weight #f] #:slant [slant #f]
-                    #:underline [underline #f] #:strike [strike #f] #:family [family #f] #:size [size #f])
-  (style color background weight slant underline strike family size))
+                    #:underline [underline #f] #:underline-color [underline-color #f] #:strike [strike #f] #:family [family #f] #:size [size #f])
+  (style color background weight slant underline underline-color strike family size))
 (define text-style? style?)
 (define text-style-color style-color)
 (define text-style-background style-background)
 (define text-style-weight style-weight)
 (define text-style-slant style-slant)
 (define text-style-underline style-underline)
+(define text-style-underline-color style-underline-color)
 (define text-style-strike style-strike)
 (define text-style-family style-family)
 (define text-style-size style-size)
@@ -54,7 +56,10 @@
     [else
      (define-syntax-rule (pick get) (or (get over) (get under)))
      (style (pick style-color) (pick style-background) (pick style-weight) (pick style-slant)
-            (pick style-underline) (pick style-strike) (pick style-family) (pick style-size))]))
+            (pick style-underline)
+            ;; the colour goes with the line: another line has its own, or the text's
+            (if (style-underline over) (style-underline-color over) (pick style-underline-color))
+            (pick style-strike) (pick style-family) (pick style-size))]))
 
 (define (text-style-font base s)
   (define family (style-family s))
@@ -71,6 +76,11 @@
   (test-case "a later style wins where it says something"
     (define s (merge-text-styles (text-style #:color 'accent #:weight 'bold) (text-style #:color "red" #:underline 'line)))
     (check-equal? s (text-style #:color "red" #:weight 'bold #:underline 'line)))
+  (test-case "a line's colour goes with the line"
+    (define wave (text-style #:underline 'wavy #:underline-color 'error))
+    (check-equal? (merge-text-styles (text-style #:color 'accent #:underline 'line) wave) (text-style #:color 'accent #:underline 'wavy #:underline-color 'error))
+    (check-equal? (merge-text-styles wave (text-style #:underline 'line)) (text-style #:underline 'line))
+    (check-equal? (merge-text-styles wave (text-style #:underline-color "red")) (text-style #:underline 'wavy #:underline-color "red")))
   (test-case "a style changes what it says of a font, and one with no font attribute nothing"
     (define base (font #:family "Inter" #:size 12))
     (check-eq? (text-style-font base (text-style #:color "red")) base)
