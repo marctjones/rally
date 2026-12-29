@@ -10,6 +10,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - `set-paste-check!`: a program that shows views made by other code decides which pastes an element takes. The check gets the element, and whether
   the person asked, by the system's key or an entry called Paste, or code did. A paste that it refuses does not read the clipboard. Without a check
   every paste is done, as before (#503). The gallery's page "Views from other code" shows it.
+- Windows: a worker's exit code is always its own. In 0.38 one that ended well was now and then reported with 1 (#633).
 
 ## 0.38, beta (28 December 2026)
 
