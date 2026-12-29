@@ -12,7 +12,7 @@
 ;;   (live-set! who v new)     sets it, or says that it can't be set
 ;;   (each-child items key make options)   one element for each item, kept while its key is there; make gets a signal of its item
 ;;   (note-reads thunk)        -> whether live names were read outside every argument and derived value while it ran
-(require racket/list "../base/site.rkt" "../tree/signal.rkt" "../tree/element.rkt" "../base/geom.rkt" "../mechanisms/layout.rkt" "../runtime/root.rkt" (only-in "../runtime/reload.rkt" stand-for!)
+(require racket/list "../base/site.rkt" "../tree/signal.rkt" (submod "../tree/signal.rkt" language) "../tree/element.rkt" "../base/geom.rkt" "../mechanisms/layout.rkt" "../runtime/root.rkt" (only-in "../runtime/reload.rkt" stand-for!)
          "../elements/signal-view.rkt")
 (provide follow follow-name derived-of follow-child choose-child live-ref live-set! writer each-child without-reading once-only start-noting! stop-noting!)
 
