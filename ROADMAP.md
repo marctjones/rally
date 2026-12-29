@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. 0.50 runs extensions that nobody vouches for. 0.51 is easier to learn. 0.52 is corrected after real screen readers, and lets a packaged program open links and sign a person in. 0.53 has a language for windows. 0.54 keeps large data smooth and starts programs sooner. 0.55 has a new look and more themes. Marc chose the order after 0.52 on 2026-12-29, from a review of what belongs in a toolkit.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. 0.50 runs extensions that nobody vouches for. 0.51 is easier to learn. 0.52 is corrected after real screen readers, and lets a packaged program open links and sign a person in. 0.53 has a language for windows. 0.54 keeps large data smooth and starts programs sooner. 0.55 has a new look and more themes. 0.56 shows web pages in a window of their own. Marc chose the order after 0.52 on 2026-12-29, from a review of what belongs in a toolkit.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -17,15 +17,13 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.55
+## After 0.56
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
-1. **A web page in a window of its own** (#673), shown by the system's own web view, and not inside a Rally window. It is being built.
-2. **Code files beside a packaged program** (#652), read when they are needed, which makes a program at rest at least 50 MB smaller in a first trial on Linux. Packing it into one file was tried and does not hold. With it, a window that is minimized or covered
+1. **Code files beside a packaged program** (#652), read when they are needed, which makes a program at rest at least 50 MB smaller in a first trial on Linux. Packing it into one file was tried and does not hold. With it, a window that is minimized or covered
    on macOS lets go of its pixels (#430).
-3. **A table of records that a person sorts and edits** (#678), in one element: sorting by a press on a heading, checks on what is typed, a choice from a list in a cell, and a selection that stays on its row.
-4. **Pages and drawing:** what SVG pictures need of the drawing layer, with new native libraries (#658), pages side by side, and a jump at a table's row that is higher than a page (#521).
+2. **A table of records that a person sorts and edits** (#678), in one element: sorting by a press on a heading, checks on what is typed, a choice from a list in a cell, and a selection that stays on its row.
 
 5. **Key profiles** (#691): one switch from the system's shortcuts to those of Emacs, keys in sequence such as Ctrl-X Ctrl-S among them. The system's stay the default, and a program can add profiles of its own.
 
@@ -380,9 +378,16 @@ Every program looks different, and little else can break. The native libraries a
 - **Screen readers** hear a table in a text, what is wrong with a field that was just left, and on macOS a progress bar (#679).
 - **What was typed stays** in a text view when its code is loaded again (#659).
 
+## 0.56: a web page in a window of its own (released)
+
+It breaks almost nothing. The native libraries are new, set 20. The issues are on the milestone [Rally 0.56](https://github.com/marctjones/rally/milestone/84).
+
+- **A web page in a window of its own**, shown by the system's own web view in a process of its own, with no way into the program (#673).
+- **What SVG pictures need of the drawing layer:** the evenodd rule, gradients between any points, ovals with a focus, and masks (#658).
+- **Pages side by side** in a text view, and an edit that no longer moves a view inside a row higher than a page (#521).
+
 ## In no release
 
-- **Found, not placed:** filling by the evenodd rule, freer gradients and masks (#658).
 - **Measured, and left out for now:** the graphics memory of windows nobody can see (#430), not waiting for the GPU after each frame (#432).
 - **Not planned:** freezing the public names (#388), a listing in Racket's package catalog (#389).
 - **Not Rally's:** editing Racket code (#593) and showing what Check Syntax says (#592) belong to an editor; Rally has the marks, completions and overlays that one needs.

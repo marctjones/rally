@@ -58,18 +58,18 @@
   (define (setup-of sheet) (paged-page-setup pages (car sheet)))
   (unless (page-setup-sheet? (paper el))
     (draw-part! g el 'desk 0 0 w h)
-    (for ([sheet (in-list sheets)]) (define on (setup-of sheet)) (draw-part! g el 'page (sheet-left el on) (cdr sheet) (sheet-width on) (sheet-height on))))
+    (for ([sheet (in-list sheets)]) (define on (setup-of sheet)) (draw-part! g el 'page (sheet-left el (car sheet)) (cdr sheet) (sheet-width on) (sheet-height on))))
   (define again (rows-again-on-sheets el))
   (define edges (filter (lambda (e) (not (margin-edited? el e))) (edges-in-view el)))
-  ;; those on sheets that are as wide and stand below one another together, and so all in one, in most texts
-  (define kinds (group-by (lambda (sheet) (define on (setup-of sheet)) (define-values (tx tw) (sheet-column el on)) (list (sheet-left el on) (sheet-width on) tx tw)) sheets))
+  ;; those on sheets that are as wide and stand right below one another together, and so all in one, in most texts
+  (define kinds (group-by (lambda (sheet) (define on (setup-of sheet)) (define-values (tx tw) (sheet-column el (car sheet))) (list (sheet-left el (car sheet)) (sheet-width on) tx tw)) sheets))
   (define (paint-kind kind)
     (define on (setup-of (car kind)))
-    (define left (sheet-left el on))
-    (define-values (tx tw) (sheet-column el on))
+    (define left (sheet-left el (caar kind)))
+    (define-values (tx tw) (sheet-column el (caar kind)))
     (define (on-these rows)
       (if (null? (cdr kinds)) rows
-          (filter (lambda (r) (for/or ([sheet (in-list kind)]) (<= (cdr sheet) (placed-row-top r) (placed-row-bottom r) (+ (cdr sheet) (sheet-height (setup-of sheet)))))) rows)))
+          (filter (lambda (r) (and (= (placed-row-x r) tx) (for/or ([sheet (in-list kind)]) (<= (cdr sheet) (placed-row-top r) (placed-row-bottom r) (+ (cdr sheet) (sheet-height (setup-of sheet))))))) rows)))
     (call-with-clip g (max 0 left) 0 (max 0 (- (min w (+ left (sheet-width on))) (max 0 left))) h
       (lambda ()
         (paint-placement! el g (placement f (on-these again)) #f tx tw tx tw)

@@ -48,7 +48,7 @@
     (run-callback! el 'on-scroll top)))
 (define (text-view-scroll-to! el position)
   (define top (min position (editor-state-length (text-view-document el))))
-  (define s (struct-copy text-view-state (view el) [top top] [offset 0]))
+  (define s (struct-copy text-view-state (view el) [top top] [offset 0] [part #f]))
   (cond
     [(laid-out? el) (set-view! el #:reveal? #f (scrolled el s 0))]
     [else (keep-view! el s) (set-text-state-reported! (state el) top) (set-text-state-revealed?! (state el) #f) (set-text-state-unsettled?! (state el) #t)]))
@@ -66,7 +66,7 @@
   (define-values (_f drawn) (shown el))
   (define r (revealed el (or drawn s)))
   (keep-view! el (struct-copy text-view-state s [top (min (text-view-state-top r) (editor-state-length (text-view-document el)))]
-                              [offset (text-view-state-offset r)] [scroll-x (text-view-state-scroll-x r)])))
+                              [offset (text-view-state-offset r)] [part (text-view-state-part r)] [scroll-x (text-view-state-scroll-x r)])))
 
 (define (dispatch! el tr)
   (unless (or (property el 'read-only?) (and (margin-view? el) (unclosed? tr)))

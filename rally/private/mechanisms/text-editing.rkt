@@ -12,7 +12,7 @@
          doing-annotation view-doing (struct-out pasted))
 
 (struct preedit (text start length) #:transparent)
-(struct text-view-state (top offset scroll-x selection affinity goal-x others preedit switched corners doing) #:transparent)
+(struct text-view-state (top offset part scroll-x selection affinity goal-x others preedit switched corners doing) #:transparent)
 ;; doing: 'marking, while every move of the caret selects from the mark; 'cutting, after a cut that the next one goes on; a pasted, after a
 ;; paste, for the key that puts an earlier cut in its place; or #f. An edit says with an annotation what comes after it, and any other has #f.
 ;; at: which of the cuts it was (cut-history.rkt), or #f for the clipboard's text
@@ -23,7 +23,7 @@
 ;; flow: the geometry, which for a program is a text view's text-flow
 (struct view-context (document state flow page extend? time styled? typed))
 (define no-others (hasheqv))
-(define initial-text-view-state (text-view-state 0 0 0 (selection-cursor 0) 'after #f no-others #f '() #f #f))
+(define initial-text-view-state (text-view-state 0 0 #f 0 (selection-cursor 0) 'after #f no-others #f '() #f #f))
 
 (define (main-range s) (selection-main (text-view-state-selection s)))
 (define (text-view-state-anchor s) (sel-range-anchor (main-range s)))

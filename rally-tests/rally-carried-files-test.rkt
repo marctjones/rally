@@ -18,6 +18,7 @@
   (list (build-path "native" "rally-skia" "target" "release" (library-name "rally_skia"))
         (build-path "native" "rally-accesskit" "target" "release" (library-name "rally_accesskit"))
         (build-path "native" "rally-sandbox" "target" "release" (if windows? "rally_sandbox.exe" "rally_sandbox"))
+        (build-path "native" "rally-webpage" "target" "release" (if windows? "rally_webpage.exe" "rally_webpage"))
         (build-path "rally" "platform" "native" (system-library-subpath #f) (library-name "sqlite3-rally"))))
 
 (define (run program . arguments)
@@ -52,9 +53,10 @@
       (for ([m (in-list (list (list 'skia (module-at "private" "drawing" "skia" "library.rkt"))
                               (list 'accesskit (module-at "private" "host" "native" "accesskit.rkt"))
                               (list 'sandbox (module-at "platform" "private" "sandbox.rkt"))
+                              (list 'webpage (module-at "platform" "web-page.rkt"))
                               (list 'sqlite (module-at "platform" "private" "sqlite-ffi.rkt"))))])
         (writeln `(require (only-in (submod ,(cadr m) built) [built ,(car m)]))))
-      (writeln '(write (map (lambda (p) (and p (path->string (simplify-path p)))) (list skia accesskit sandbox sqlite)))))))
+      (writeln '(write (map (lambda (p) (and p (path->string (simplify-path p)))) (list skia accesskit sandbox webpage sqlite)))))))
 (define (package!)
   (raco "make" "carried.rkt")
   (raco "exe" "-o" exe "carried.rkt")
@@ -76,14 +78,14 @@
   (write-program!)
   (package!)
   (plant!)
-  (check-equal? (said (packaged)) '(#f #f #f #f))
+  (check-equal? (said (packaged)) '(#f #f #f #f #f))
   ;; nor does one that raco exe made and nothing else
-  (check-equal? (said (build-path dir exe)) '(#f #f #f #f)))
+  (check-equal? (said (build-path dir exe)) '(#f #f #f #f #f)))
 
 (test-case "one that carries them takes them from its own folder"
   (package!)
   (define found (said (packaged)))
-  (check-equal? (length found) 4)
+  (check-equal? (length found) 5)
   (for ([file (in-list found)] [place (in-list places)])
     (check-true (and (string? file) (string-prefix? file (path->string (build-path dir "dist")))) (format "~a: ~a" place file))
     (check-true (or (file-exists? file) (directory-exists? file)) (format "~a" file))))

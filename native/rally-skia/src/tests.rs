@@ -818,3 +818,116 @@ fn an_xps_document_shows_what_the_list_draws() {
     for y in 0..H { for x in 0..W { let (b, g, r) = s.at(x, y); ours.extend([r, g, b]) } }
     std::fs::write(dir.join("ours.ppm"), ours).unwrap();
 }
+
+// ---- fills and masks -----------------------------------------------------------------------------------------------------
+
+/// A square in a square, both drawn the same way round, after the words of a paint; `rule`: 4.0 for evenodd
+fn squares(op: f64, paint: &[f64], rule: &[f64]) -> Vec<f64> {
+    let square = |a: f64, b: f64| [0.0, a, a, 1.0, b, a, 1.0, b, b, 1.0, a, b, 3.0];
+    let steps = [rule, &square(10.0, 90.0), &square(30.0, 70.0)].concat();
+    [&[op], paint, &[0.0, 0.0, steps.len() as f64], &steps].concat()
+}
+const BLUE: f64 = 0xFF0000FFu32 as f64;
+fn oval(focus: [f64; 2], degrees: f64, spread: f64) -> Vec<f64> { vec![1.0, 4.0, 100.0, 100.0, 80.0, 40.0, degrees, focus[0], focus[1], spread, 2.0, 0.0, RED, 1.0, BLUE, 0.0, 0.0, 200.0, 200.0] }
+/// Masks a red box, 100 by 100 at 50 50, by what `mask` draws.
+fn masked(light: f64, mask: &[f64]) -> Vec<f64> {
+    [&[23.0, light, 50.0, 50.0, 100.0, 100.0, mask.len() as f64], mask, &[1.0, 0.0, RED, 50.0, 50.0, 100.0, 100.0, 12.0]].concat()
+}
+
+#[test]
+fn a_path_by_either_rule() {
+    let (all, ring) = (Shot::of(&squares(6.0, &[0.0, RED], &[])), Shot::of(&squares(6.0, &[0.0, RED], &[4.0])));
+    assert!(red(all.at(50, 50)) && red(all.at(20, 20)) && !red(ring.at(50, 50)) && red(ring.at(20, 20)));
+    let cut = Shot::of(&[squares(19.0, &[], &[4.0]), vec![1.0, 0.0, RED, 0.0, 0.0, 200.0, 200.0, 12.0]].concat());
+    assert!(!red(cut.at(50, 50)) && red(cut.at(20, 20)) && !red(cut.at(5, 5)), "a clip has the rule too");
+}
+
+#[test]
+fn a_gradient_between_two_points() {
+    let bar = |spread: f64, to: f64| Shot::of(&[1.0, 3.0, 100.0, 50.0, to, 50.0, spread, 2.0, 0.0, RED, 1.0, BLUE, 0.0, 0.0, 400.0, 100.0]);
+    let r = |s: &Shot, x: usize| s.at(x, 20).2;
+    let pad = bar(0.0, 200.0);
+    assert!(r(&pad, 10) == 255 && r(&pad, 300) == 0 && r(&pad, 150).abs_diff(128) < 4);
+    let again = bar(1.0, 200.0);
+    assert!(r(&again, 205) > 230 && r(&again, 295) < 25 && r(&again, 5) > 230);
+    let back = bar(2.0, 200.0);
+    assert!(r(&back, 205) < 25 && r(&back, 295) > 230);
+    assert_eq!(bar(1.0, 100.0).at(50, 20), (255, 0, 0), "one of no length is its last colour");
+    assert!(Shot::new().draw(1.0, &[1.0, 3.0, 100.0, 50.0, 0.0, 50.0, 7.0, 1.0, 0.0, RED, 0.0, 0.0, 400.0, 100.0], &[]) > 0, "no such spread");
+}
+
+#[test]
+fn an_oval_gradient_turned_and_with_a_focus() {
+    let level = Shot::of(&oval([0.0, 0.0], 0.0, 0.0));
+    assert!(level.at(100, 100).2 > 245 && level.at(140, 100).2.abs_diff(128) < 6 && level.at(100, 120).2.abs_diff(128) < 6 && level.at(185, 100).2 == 0);
+    let turned = Shot::of(&oval([0.0, 0.0], 90.0, 0.0));
+    assert!(turned.at(100, 140).2.abs_diff(128) < 6 && turned.at(120, 100).2.abs_diff(128) < 6);
+    let aside = Shot::of(&oval([0.5, 0.0], 0.0, 0.0));
+    assert!(aside.at(140, 100).2 > 245 && aside.at(160, 100).2.abs_diff(128) < 6 && aside.at(80, 100).2.abs_diff(128) < 6);
+}
+
+#[test]
+fn a_mask_by_alpha_and_by_lightness() {
+    let half = |ink: u32| [1.0, 0.0, ink as f64, 50.0, 50.0, 50.0, 100.0];
+    let s = Shot::of(&masked(0.0, &half(0xFF000000)));
+    assert!(s.at(75, 100) == (0, 0, 255) && s.at(125, 100) == (255, 255, 255) && s.at(40, 100) == (255, 255, 255));
+    let s = Shot::of(&masked(0.0, &half(0x80FFFFFF)));
+    assert!(s.at(75, 100).0.abs_diff(127) < 2, "{:?}", s.at(75, 100));
+    assert_eq!(Shot::of(&masked(1.0, &half(0xFF000000))).at(75, 100), (255, 255, 255), "black shows nothing");
+    assert_eq!(Shot::of(&masked(1.0, &half(0xFFFFFFFF))).at(75, 100), (0, 0, 255));
+    let green = Shot::of(&masked(1.0, &half(0xFF00FF00))).at(75, 100).0;
+    assert!(green.abs_diff(255 - 182) < 3, "green is 0.715 light: {green}");
+    // one in another, moved and turned
+    let two = [&[10.0, 20.0, 0.0, 20.0, 100.0, 100.0, 45.0, 1.0, 1.0][..], &[23.0, 0.0, 50.0, 50.0, 100.0, 100.0, 7.0], &half(0xFF000000), &masked(1.0, &half(0xFFFFFFFF)), &[12.0, 12.0, 12.0]].concat();
+    assert!(Shot::of(&two).count(red) > 4900);
+    let mut s = Shot::new();
+    assert!(s.draw(1.0, &masked(0.0, &[99.0]), &[]) > 0 && s.draw(1.0, &masked(0.0, &half(0))[..14], &[]) > 0, "a mask that cannot be read, and one with no end");
+}
+
+#[test]
+fn a_part_of_a_masked_picture_painted_again_is_as_it_was() {
+    let (id, _) = shape(&[plain("words in a mask")], -1.0, 0);
+    let mask = [oval([0.3, 0.2], 30.0, 1.0), text_op(id, WHITE)].concat();
+    let mut ops = [&[15.0, 1.0, 23.0, 1.0, 13.3, 11.7, 180.0, 160.0, mask.len() as f64][..], &mask].concat();
+    ops.extend([squares(6.0, &[3.0, 10.0, 15.0, 60.0, 80.0, 2.0, 2.0, 0.0, RED, 1.0, BLUE], &[4.0]), vec![12.0]].concat());
+    for scale in [1.0, 1.5] {
+        let mut whole = Shot::new();
+        assert_eq!(whole.draw(scale, &ops, &[]), 0, "{}", why());
+        for d in [[20.0, 20.0, 40.0, 30.0], [61.0, 7.0, 13.0, 90.0], [0.0, 100.0, 200.0, 20.0]] {
+            let mut part = Shot(whole.0.clone());
+            assert_eq!(part.draw(scale, &[1.0, 0.0, WHITE, 0.0, 0.0, 400.0, 200.0], &d), 0);
+            assert_eq!(part.draw(scale, &ops, &d), 0);
+            assert!(whole.apart(&part) <= 1, "{d:?} at {scale}: {}", whole.apart(&part));
+        }
+    }
+}
+
+/// The same page as a PDF, as XPS and in pixels: with RALLY_SKIA_FILLS, a folder, written there to be compared.
+#[test]
+fn pages_have_the_same_fills_and_masks() {
+    let (id, _) = shape(&[plain("masked words")], -1.0, 0);
+    let fade = [1.0, 3.0, 210.0, 0.0, 330.0, 0.0, 0.0, 2.0, 0.0, 0xFFFFFFFFu32 as f64, 1.0, 0xFF000000u32 as f64, 200.0, 0.0, 200.0, 60.0];
+    let faint = [1.0, 3.0, 210.0, 0.0, 330.0, 0.0, 0.0, 2.0, 0.0, 0xFF000000u32 as f64, 1.0, 0.0, 200.0, 60.0, 200.0, 60.0];
+    let words = |light: f64, y: f64, mask: &[f64]| [&[23.0, light, 200.0, y, 100.0, 60.0, mask.len() as f64][..], mask, &[7.0, id as f64, -1.0, 210.0, y + 10.0, RED, 12.0]].concat();
+    let shapes = [&[23.0, 0.0, 200.0, 130.0, 100.0, 60.0, 8.0, 2.0, 0.0, 0x80000000u32 as f64, 210.0, 130.0, 80.0, 60.0, 30.0][..],
+                  &[1.0, 0.0, RED, 200.0, 130.0, 70.0, 40.0, 1.0, 0.0, BLUE, 230.0, 150.0, 70.0, 40.0, 12.0]].concat();
+    let small = |x: f64, y: f64, focus: [f64; 2], degrees: f64, spread: f64| vec![1.0, 4.0, x + 40.0, y + 40.0, 30.0, 15.0, degrees, focus[0], focus[1], spread, 3.0, 0.0, RED, 0.5, 0x8000FF00u32 as f64, 1.0, BLUE, x, y, 80.0, 80.0];
+    let ops = [squares(6.0, &[3.0, 10.0, 10.0, 50.0, 30.0, 2.0, 2.0, 0.0, RED, 1.0, BLUE], &[4.0]), small(100.0, 5.0, [0.0, 0.0], 30.0, 0.0), small(10.0, 100.0, [0.6, 0.3], 30.0, 0.0),
+               small(100.0, 100.0, [0.6, 0.3], -20.0, 2.0), small(310.0, 115.0, [-0.4, 0.0], 0.0, 1.0),
+               vec![1.0, 3.0, 320.0, 10.0, 330.0, 20.0, 1.0, 2.0, 0.0, RED, 1.0, BLUE, 310.0, 5.0, 60.0, 50.0], words(1.0, 0.0, &fade), words(0.0, 60.0, &faint), shapes].concat();
+    let ours = Shot::of(&ops);
+    let id = unsafe { rs_pdf(null(), 0) };
+    let pdf = [pdf_page(id, W as f64, H as f64, &ops).unwrap_or_else(|| panic!("{}", why())), pdf_end(id)].concat();
+    let id = rs_xps();
+    let page = kept(|p| unsafe { rs_xps_page(id, W as f64, H as f64, ops.as_ptr(), ops.len(), p) });
+    let xps = [page, kept(|p| unsafe { rs_xps_end(id, null(), 0, p) })].concat();
+    let has = |s: &str| xps.windows(s.len()).filter(|w| *w == s.as_bytes()).count();
+    assert_eq!((has("<Path Data=\"F0"), has("SpreadMethod=\"Reflect\""), has("SpreadMethod=\"Repeat\""), has("<Canvas.OpacityMask><ImageBrush"), has("<Glyphs ")), (1, 1, 1, 2, 2), "{}", why());
+    assert!(has(" Transform=\"0.866,0.5,-0.5,0.866,") == 2 && has("GradientOrigin=\"68,144.5\"") == 1, "an oval's place");
+    let Some(dir) = std::env::var_os("RALLY_SKIA_FILLS").map(std::path::PathBuf::from) else { return };
+    std::fs::write(dir.join("fills.pdf"), pdf).unwrap();
+    std::fs::write(dir.join("fills.xps"), xps).unwrap();
+    let mut out = Vec::from(format!("P6 {W} {H} 255\n"));
+    for y in 0..H { for x in 0..W { let (b, g, r) = ours.at(x, y); out.extend([r, g, b]) } }
+    std::fs::write(dir.join("fills.ppm"), out).unwrap();
+}

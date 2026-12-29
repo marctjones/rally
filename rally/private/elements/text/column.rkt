@@ -3,8 +3,8 @@
 (require racket/math "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../drawing/look.rkt" "../../drawing/font.rkt" "../../drawing/text-layout.rkt"
          "../../drawing/text-style.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/text-floats.rkt" "../../mechanisms/page-layout.rkt"
          "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-composition composed-changes composed-end view-composed) "../../paint-kit/base.rkt" "../../runtime/element-services.rkt" "state.rkt" "document.rkt")
-(provide sheet-zoom unzoomed zoomed-rect pad boxed? pad-x column-gap bar-width font digit paper wraps? gutter-columns gutter-left gutter-column view-width full-height view-height bar-left? text-column
-         sheet-gap desk-width sheet-overflow sheet-lead sheet-left sheet-column sections-of text-left shown floats-of beside-text flow-of (struct-out inline) inlines view-key)
+(provide sheet-zoom unzoomed zoomed-rect pad boxed? pad-x column-gap bar-width font digit paper wraps? gutter-columns gutter-left gutter-column view-width full-height view-height bar-left? text-room
+         sheet-text-width sections-of sections text-left shown floats-of beside-text flow-of (struct-out inline) inlines view-key)
 
 (define pad 4)
 ;; A view with a border is a box to type in, with the box and the text at the same places as a text field's.
@@ -51,39 +51,15 @@
 (define (view-height el) (max 1 (- (full-height el) (if (paper el) 0 (* 2 pad)))))
 ;; The scroll bar is down the right side, or under direction 'rtl the left, where the gutter starts after it.
 (define (bar-left? el) (eq? (property el 'direction) 'rtl))
-;; (values x width): where the text's column starts, and how wide it is. On paper the first is where it is now, after any scrolling sideways, and where
-;; sections have other paper the column is as wide as all of theirs together.
-(define (text-column el)
-  (cond
-    [(paper el)
-     (for/fold ([from +inf.0] [to -inf.0] #:result (values from (- to from))) ([s (in-vector (sections el))])
-       (define-values (x w) (sheet-column el (section-setup s)))
-       (if (eqv? from +inf.0) (values x (+ x w)) (values (min from x) (max to (+ x w)))))]
-    [else
-     (define left (+ (gutter-left el) (gutter-width el)))
-     (define room (max 20 (- (view-width el) left (pad-x el) (if (bar-left? el) 0 bar-width))))
-     (define most (and (property el 'measure) (* (property el 'measure) (digit el))))
-     (if (and most (< most room)) (values (+ left (floor (/ (- room most) 2))) most) (values left room))]))
+;; (values x width): where the text's column starts, and how wide it is, in a view without paper.
+(define (text-room el)
+  (define left (+ (gutter-left el) (gutter-width el)))
+  (define room (max 20 (- (view-width el) left (pad-x el) (if (bar-left? el) 0 bar-width))))
+  (define most (and (property el 'measure) (* (property el 'measure) (digit el))))
+  (if (and most (< most room)) (values (+ left (floor (/ (- room most) 2))) most) (values left room)))
 
-;; The desk that the sheets lie on: between two of them, and around them.
-(define (sheet-gap el) (if (page-setup-sheet? (paper el)) 0 16))
-(define (desk-width el) (- (view-width el) (if (page-setup-sheet? (paper el)) 0 (unzoomed el bar-width))))
-;; How far the sheets can be scrolled sideways: not at all while a whole one is in view, which is then in the middle.
-(define (sheet-overflow el)
-  (if (page-setup-sheet? (paper el)) 0 (max 0 (- (+ (widest-sheet el) (* 2 (sheet-gap el))) (desk-width el)))))
-;; Each sheet is in the middle of the widest. How far a sheet of this page-setup is from the left end of the desk, while that is scrolled sideways
-(define (sheet-lead el setup) (+ (sheet-gap el) (floor (/ (- (widest-sheet el) (sheet-width setup)) 2))))
-(define (sheet-left el setup)
-  (define over (sheet-overflow el))
-  (+ (if (bar-left? el) (unzoomed el bar-width) 0)
-     (if (> over 0)
-         (- (sheet-lead el setup) (exact-round (min over (text-view-state-scroll-x (view el)))))
-         (floor (/ (- (desk-width el) (sheet-width setup)) 2)))))
-;; -> where the text starts on such a sheet, and how wide it is there
-(define (sheet-column el setup)
-  (define-values (_top right _bottom left) (apply values (sheet-margins setup)))
-  (values (+ (sheet-left el setup) left) (- (sheet-width setup) left right)))
-(define (widest-sheet el) (for/fold ([w 0]) ([s (in-vector (sections el))]) (max w (sheet-width (section-setup s)))))
+;; How wide the text is on a sheet of this page-setup
+(define (sheet-text-width setup) (let ([m (sheet-margins setup)]) (- (sheet-width setup) (cadddr m) (cadr m))))
 
 ;; The sections of the text of a flow, or of one that is to be made (page-layout.rkt).
 (define (sections-of el text properties)
@@ -96,7 +72,7 @@
         found)))
 (define (sections el) (let ([f (flow-of el)]) (sections-of el (text-flow-text f) (text-flow-properties f))))
 ;; Where a position 0 across a row is, in a view without paper
-(define (text-left el) (let-values ([(tx _w) (text-column el)]) (- tx (text-view-state-scroll-x (view el)))))
+(define (text-left el) (let-values ([(tx _w) (text-room el)]) (- tx (text-view-state-scroll-x (view el)))))
 
 ;; ---- the text laid out ------------------------------------------------------------------------------
 
@@ -105,7 +81,7 @@
   (define d (text-view-document el)) (define s (view el))
   (define on (paper el))
   ;; the constraints may say 300 and the bounds 300.0, which is one flow. On paper of more than one kind the widths follow from the setup and the text
-  (define w (if on (and (hash-empty? (page-setup-sections on)) (sections-width (vector-immutable (section 0 #f on)))) (let-values ([(_x room) (text-column el)]) (real->double-flonum room))))
+  (define w (if on (and (hash-empty? (page-setup-sections on)) (sections-width (vector-immutable (section 0 #f on)))) (let-values ([(_x room) (text-room el)]) (real->double-flonum room))))
   (define look (element-look el))
   (define sel-ink (look-ref (element-look el 'selection) 'foreground #f))
   ;; what is selected, where its ink is another than the text's
@@ -164,7 +140,7 @@
      (define most (for/fold ([most +inf.0]) ([s (in-vector found)]) (define setup (section-setup s)) (define m (sheet-margins setup)) (min most (- (sheet-height setup) (car m) (caddr m)))))
      (floats-of el text properties column most (page-starts text properties found) (cons on (for/list ([s (in-vector found)]) (section-name s))))]
     [else
-     (define-values (_x room) (text-column el))
+     (define-values (_x room) (text-room el))
      (floats-of el text properties (lambda (_at) (values room 0 room)) #f #f #f)]))
 ;; -> how far the text is from the left edge of such paper, and how wide that is
 (define (beside-text setup) (values (cadddr (sheet-margins setup)) (sheet-width setup)))

@@ -1,6 +1,6 @@
 #lang racket/base
-;; The text view's text on sheets of paper (docs/DESIGN.md section 11, C2, "Documents in pages"; rally #436). The sheets lie below one another on a
-;; desk, and the view shows a part of it: page-layout.rkt says what is on each, and here is where each is. Y is a place on the desk, from its top; y one
+;; The text view's text on sheets of paper (docs/DESIGN.md section 11, C2, "Documents in pages"; rally #436). The sheets lie on a desk, below one another
+;; or several side by side (rally #521), and the view shows a part of it: page-layout.rkt says what is on each, and here is where each is. Y is a place on the desk, from its top; y one
 ;; in the view.
 ;;
 ;; The view's state keeps its scroll as it does without pages, a position and how far below the top of its row the view starts, so an edit further up
@@ -10,7 +10,7 @@
 ;; The sheets of one document may be of several kinds (rally #621). Which page a place on the desk is on follows from the pages before it.
 (require racket/list racket/math "../../base/text-lib.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/flow-heights.rkt"
          "../../mechanisms/placed-text.rkt" "../../mechanisms/page-layout.rkt" "../../mechanisms/page-foot.rkt" "../../mechanisms/text-view-state.rkt" "../../tree/element.rkt" "../../runtime/element-services.rkt" "state.rkt" "document.rkt" "column.rkt" "edge-lines.rkt")
-(provide heights-of pages-of page-there? sheet-top desk-top desk-height state-at-desk state-at-page page-of sheets-in-view rows-of-sheet rows-on-sheets rows-again-on-sheets sheet-near sheet-setup-at line-on-desk revealed-on-sheet)
+(provide sheet-overflow sheet-lead sheet-left sheet-column sheets-column heights-of pages-of page-there? sheet-top desk-top desk-height state-at-desk state-at-page page-of sheets-in-view rows-of-sheet rows-on-sheets rows-again-on-sheets sheet-near sheet-beside line-on-desk revealed-on-sheet)
 
 ;; How high all of the text of f is (flow-heights.rkt). They go from flow to flow with what an edit left alone, so they are known soon
 ;; after a text opens, and stay so.
@@ -43,7 +43,7 @@
     [(and held (eq? (page-plan-sections held) sections) (equal? (page-plan-key held) key) (eq? (page-plan-foot held) foot)) held]
     [else
      (define (high side setup number count info)
-       (define-values (_x width) (sheet-column el setup))
+       (define width (sheet-text-width setup))
        (parts-height (edge-parts el (page-says (if (eq? side 'header) (page-setup-header setup) (page-setup-footer setup)) number count info) width setup)))
      (define plan (page-plan sections (and high? high) key foot))
      (set-text-state-plan! (state el) plan)
@@ -63,7 +63,7 @@
      (define (measure name setup)
        (define v (said name))
        (define shown (if (margin-text? v) (cons (margin-text-document v) (margin-text-decorations v)) v))
-       (define-values (_x width) (sheet-column el setup))
+       (define width (sheet-text-width setup))
        (define was (hash-ref measured name #f))
        (cond
          [(not v) (hash-remove! measured name) #f]
@@ -77,7 +77,7 @@
      (define (lead goes-on? setup)
        (define between (page-setup-foot-separator on))
        (define v (and between (between goes-on?)))
-       (define-values (_x width) (sheet-column el setup))
+       (define width (sheet-text-width setup))
        (if v (for/sum ([r (in-list (foot-rows el v width setup))]) (flow-row-height r)) 0))
      (define plan (foot-plan measure lead))
      (set-text-state-foot! (state el) (cons key (cons plan measured)))
@@ -103,23 +103,107 @@
 
 ;; ---- the desk ---------------------------------------------------------------------------------------------
 
+;; The sheets lie in rows, `across` in each and the last one shorter, their upper edges at one height.
+;;
+;; What of the desk is left free between two of them, and around them; and how wide it is.
+(define (sheet-gap el) (if (page-setup-sheet? (paper el)) 0 16))
+(define (desk-width el) (- (view-width el) (if (page-setup-sheet? (paper el)) 0 (unzoomed el bar-width))))
+;; How many are side by side: what the view asks for or has room for, and no more than there are, so that these are in the middle.
+(define (across el)
+  (define asked (property el 'pages-across))
+  (cond
+    [(or (eqv? asked 1) (page-setup-sheet? (paper el))) 1]
+    [else
+     (define most (if (eq? asked 'fit) (max 1 (exact-floor (/ (- (desk-width el) (sheet-gap el)) (+ (widest-sheet el) (sheet-gap el))))) asked))
+     (define f (flow-of el)) (define p (pages-of el f))
+     (if (page-there? p f (sub1 most)) most (max 1 (paged-count p)))]))
+;; Of a setup without sections there is one width, whatever the text is.
+(define (widest-sheet el)
+  (define on (paper el))
+  (if (hash-empty? (page-setup-sections on)) (sheet-width on)
+      (for/fold ([w 0]) ([s (in-vector (sections el))]) (max w (sheet-width (section-setup s))))))
+(define (sheets-wide el widest k) (+ (* k widest) (* (sub1 k) (sheet-gap el))))
+;; How far the sheets can be scrolled sideways: not at all while a whole row of them is in view, which is then in the middle.
+(define (sheet-overflow el) (overflow el (widest-sheet el) (across el)))
+(define (overflow el widest k)
+  (if (page-setup-sheet? (paper el)) 0 (max 0 (- (+ (sheets-wide el widest k) (* 2 (sheet-gap el))) (desk-width el)))))
+;; Each sheet is in the middle of its column, which is as wide as the widest. How far one of this page-setup is from the left end of the desk in column c, from 0; and
+;; where it is in the view, after any scrolling sideways
+(define (lead-in-column el setup c [widest (widest-sheet el)])
+  (+ (sheet-gap el) (* c (+ widest (sheet-gap el))) (floor (/ (- widest (sheet-width setup)) 2))))
+(define (left-in-column el setup c)
+  (define widest (widest-sheet el)) (define k (across el))
+  (define over (overflow el widest k))
+  (+ (if (bar-left? el) (unzoomed el bar-width) 0)
+     (if (> over 0)
+         (- (lead-in-column el setup c widest) (exact-round (min over (text-view-state-scroll-x (view el)))))
+         (+ (* c (+ widest (sheet-gap el))) (floor (/ (- (desk-width el) (sheets-wide el widest k) (- (sheet-width setup) widest)) 2))))))
+;; They go the way that the view is read.
+(define (column-of el n) (let* ([k (across el)] [c (remainder n k)]) (if (bar-left? el) (- k c 1) c)))
+(define (setup-of el n) (paged-page-setup (pages-of el (flow-of el)) n))
+(define (sheet-lead el n) (lead-in-column el (setup-of el n) (column-of el n)))
+(define (sheet-left el n) (left-in-column el (setup-of el n) (column-of el n)))
+(define (left-margin setup) (fourth (sheet-margins setup)))
+;; -> where the text starts on sheet n in the view, and how wide it is there; and the same of all columns together
+(define (sheet-column el n) (define on (setup-of el n)) (values (+ (sheet-left el n) (left-margin on)) (sheet-text-width on)))
+(define (sheets-column el)
+  (define last-column (sub1 (across el)))
+  (for/fold ([from +inf.0] [to -inf.0] #:result (values from (- to from))) ([s (in-vector (sections el))])
+    (define on (section-setup s))
+    (define (text-left-in c) (+ (left-in-column el on c) (left-margin on)))
+    (define-values (left right) (values (text-left-in 0) (+ (text-left-in last-column) (sheet-text-width on))))
+    (if (eqv? from +inf.0) (values left right) (values (min from left) (max to right)))))
+
 ;; Where sheet n starts, from 0, one that is known, and the room between its margins
-(define (sheet-top el p n) (+ (paged-above p n) (* (add1 n) (sheet-gap el))))
+(define (sheet-top el p n)
+  (define row (quotient n (across el)))
+  (+ (rows-above p (across el) row) (* (add1 row) (sheet-gap el))))
+;; How high the first `rows` rows of k sheets are together, each as high as its highest. Within a section all are the same.
+(define (rows-above p k rows)
+  (cond
+    [(= k 1) (if (= rows 0) 0 (let ([n (sub1 rows)]) (+ (paged-above p n) (sheet-height (paged-page-setup p n)))))]
+    [else
+     (let up ([rows rows] [below 0])
+       (cond
+         [(= rows 0) below]
+         [else
+          (define n (sub1 (* rows k)))
+          (define same (quotient (+ (paged-run p n) k -1) k))     ; the first row of this section alone
+          (if (< same rows)
+              (up same (+ below (* (- rows same) (sheet-height (paged-page-setup p n)))))
+              (up (sub1 rows) (+ below (row-high p k (sub1 rows)))))]))]))
+;; How high a row is, by those of its sheets that are known
+(define (row-high p k row)
+  (define-values (known _pos) (paged-reached p))
+  (for/fold ([h 0]) ([n (in-range (* row k) (min known (* (add1 row) k)))]) (max h (sheet-height (paged-page-setup p n)))))
 (define (room-top el p n) (+ (sheet-top el p n) (paged-top p n)))
-;; The sheet at Y, to which the desk above it counts, or the last one. It works out the pages up to there.
+;; The first sheet of the row at Y, to which the desk above it counts, or of the last row. It works out the pages up to there.
 (define (sheet-at el p f Y)
-  (define (end)     ; of those that are known
+  (define k (across el))
+  (define (end)     ; of the rows that are known
     (define-values (n _pos) (paged-reached p))
-    (if (= n 0) 0 (+ (paged-above p (sub1 n)) (sheet-height (paged-page-setup p (sub1 n))) (* n (sheet-gap el)))))
+    (define rows (if (paged-known? p) (rows-of n k) (quotient n k)))
+    (+ (whole-rows p k rows) (* rows (sheet-gap el))))
   (define (there?) (> (end) Y))
   (page-there? p f 0)
   (unless (there?)
     (paged-measure! p (if (> (- Y (end)) (* many (sheet-height (paged-page-setup p 0)))) (flow-afresh f) f) there?))
   (define-values (n _pos) (paged-reached p))
-  (let find ([lo 0] [hi (sub1 n)])      ; the last one that starts no later
-    (cond [(= lo hi) lo]
-          [else (define mid (quotient (+ lo hi 1) 2)) (if (<= (page-start el p mid) Y) (find mid hi) (find lo (sub1 mid)))])))
-(define (desk-height el p) (+ (paged-high p) (* (add1 (paged-count p)) (sheet-gap el))))
+  (let find ([lo 0] [hi (quotient (sub1 n) k)])      ; the last row that starts no later
+    (cond [(= lo hi) (* lo k)]
+          [else (define mid (quotient (+ lo hi 1) 2)) (if (<= (page-start el p (* mid k)) Y) (find mid hi) (find lo (sub1 mid)))])))
+(define (rows-of n k) (quotient (+ n k -1) k))
+;; the same as rows-above, where the last row may be shorter
+(define (whole-rows p k rows) (if (= rows 0) 0 (+ (rows-above p k (sub1 rows)) (row-high p k (sub1 rows)))))
+;; An estimate as the count is, until all are known
+(define (desk-height el p)
+  (define k (across el))
+  (define rows (rows-of (paged-count p) k))
+  (define high
+    (cond [(= k 1) (paged-high p)]
+          [(paged-known? p) (whole-rows p k rows)]
+          [else (/ (paged-high p) k)]))
+  (+ high (* (add1 rows) (sheet-gap el))))
 
 ;; How far r is below the first row that starts where it does, from which the state's offset counts.
 (define (below-top f r)
@@ -131,24 +215,30 @@
 (define (starts-page? row rows top) (and (eq? row (car rows)) (>= (+ (placed-row-y row) (lead (placed-row-row row))) (- top 0.01))))
 (define (row-base f row) (- (placed-row-y row) (below-top f (placed-row-row row))))
 
-;; Where on the desk the view starts in state s. What state-at-desk was asked for is kept, for the few places that a position and an offset
-;; cannot tell apart, such as the margins between two pages that one row of a table goes over.
+;; Where on the desk the view starts in state s. What state-at-desk was asked for is kept, since it is asked again and again.
 (define (desk-top el [s (view el)])
   (define f (flow-of el)) (define p (pages-of el f))
-  (define-values (top off) (values (text-view-state-top s) (text-view-state-offset s)))
+  (define-values (top off part) (values (text-view-state-top s) (text-view-state-offset s) (text-view-state-part s)))
   (define at (text-state-desk (state el)))
   (cond
-    [(and at (eq? p (vector-ref at 0)) (= top (vector-ref at 1)) (= off (vector-ref at 2))) (vector-ref at 3)]
+    [(and at (eq? p (vector-ref at 0)) (= top (vector-ref at 1)) (= off (vector-ref at 2)) (eqv? part (vector-ref at 3))) (vector-ref at 4)]
     [else
      (define r (flow-top-row f (min top (rope-length (text-flow-text f)))))
      (define start (flow-row-start r))
-     (define n (page-with p f start (max off (lead r))))
+     (define n (or (and part (page-of-part el p f r part off)) (page-with p f start (max off (lead r)))))
      (define rows (own-rows p f n))
      (cond
        [(null? rows) (max 0 (+ (room-top el p n) (- off (below-end p n))))]
        [else
         (define row (or (findf (lambda (q) (= (flow-row-start (placed-row-row q)) start)) rows) (car rows)))
         (if (and (= off 0) (starts-page? row rows (own-top p f n))) (page-start el p n) (max 0 (+ (room-top el p n) (row-base f row) off)))])]))
+;; The page that is `part` pages after the first of those that row r goes over, or #f when the row is not there, as after an edit in it, or the view does not start on that page
+(define (page-of-part el p f r part off)
+  (define n (+ part (page-with p f (flow-row-start r) (lead r))))
+  (define row (and (page-there? p f n) (findf (lambda (q) (= (flow-row-start (placed-row-row q)) (flow-row-start r))) (own-rows p f n))))
+  (define Y (and row (+ (room-top el p n) (row-base f row) off)))
+  ;; from the margins above it on, which are at the foot of the row of sheets before
+  (and row (<= (page-start el p (max 0 (- n (across el)))) Y (+ (sheet-top el p n) (sheet-height (paged-page-setup p n)))) n))
 ;; A page after the text's end, with the rest of what stands at the foot, has none of the text's rows. Places on it are told by how far below the last row they are:
 ;; so far is the top of its room.
 (define (below-end p n) (let-values ([(_pos off _skip) (paged-mark p n)]) off))
@@ -162,9 +252,14 @@
   (define Y (max 0 (if (paged-known? p) (min Y0 (- (desk-height el p) high)) Y0)))
   (define at (sheet-at el p f Y))
   (define (bottom row) (min (placed-row-bottom row) (+ (placed-row-y row) (flow-row-height (placed-row-row row)))))
-  ;; below the last row of a page the next page's first row is the one that is kept in place
-  (define last-row (let ([rows (paged-rows p f at)]) (and (pair? rows) (last rows))))
-  (define n (if (and last-row (>= (- Y (room-top el p at)) (bottom last-row)) (page-there? p f (add1 at)) (pair? (paged-rows p f (add1 at)))) (add1 at) at))
+  ;; the page whose row is kept in place: the first at Y with text there, or where all of them end above it the one below
+  (define below (+ at (across el)))
+  (define (goes-on? m) (let ([rows (paged-rows p f m)]) (and (pair? rows) (< (- Y (room-top el p m)) (bottom (last rows))))))
+  (define n
+    (cond [(null? (paged-rows p f at)) at]
+          [(for/first ([m (in-range at below)] #:when (and (page-there? p f m) (goes-on? m))) m)]
+          [(and (page-there? p f below) (pair? (paged-rows p f below))) below]
+          [else at]))
   (define rows (own-rows p f n))
   (define y (- Y (room-top el p n)))
   (define row
@@ -179,8 +274,13 @@
           [(= off 0) 1/8]
           [else off]))
   (define top (if row (flow-row-start (placed-row-row row)) (let-values ([(pos _off _skip) (paged-mark p n)]) pos)))
-  (set-text-state-desk! (state el) (vector p top kept Y))
-  (struct-copy text-view-state s [top top] [offset kept]))
+  ;; which of the pages that a row goes over it is, where the offset alone would say another: in the margins between them, the row's parts above and below are as near
+  (define part
+    (and row
+         (let ([from (lead (flow-top-row f top))])
+           (and (not (= n (page-with p f top (max kept from)))) (max 0 (- n (page-with p f top from)))))))
+  (set-text-state-desk! (state el) (vector p top kept part Y))
+  (struct-copy text-view-state s [top top] [offset kept] [part part]))
 ;; To the upper edge of page n, or to the end when there are fewer
 (define (state-at-page el s n)
   (define f (flow-of el)) (define p (pages-of el f))
@@ -193,23 +293,23 @@
 
 ;; ---- what is on them ------------------------------------------------------------------------------------------
 
-;; The sheets that show between from and to in the view: (cons n y), y whole, so that all on a sheet is as sharp as it is without pages
+;; The sheets that show between from and to in the view, whether or not they do from left to right: (cons n y), y whole, so that all on a sheet is as sharp as it is without pages
 (define (sheets-in-view el [from 0] [to (full-height el)])
   (define f (flow-of el)) (define p (pages-of el f))
   (define Y (desk-top el))
   (define end (if (page-setup-sheet? (paper el)) (sub1 to) to))   ; the surface of one sheet may be a part of a point higher than it
   (define first-one (sheet-at el p f (max 0 (+ Y from))))
   ;; where a sheet starts follows from the one before it, so none is worked out that does not show
+  (define k (across el))
   (let loop ([n first-one] [top (sheet-top el p first-one)])
     (define y (exact-round (- top Y)))
-    (if (and (< y end) (page-there? p f n))
-        (cons (cons n y) (loop (add1 n) (+ top (sheet-height (paged-page-setup p n)) (sheet-gap el))))
-        '())))
+    (define row (if (< y end) (for/list ([m (in-range n (+ n k))] #:when (page-there? p f m)) (cons m y)) '()))
+    (if (null? row) '() (append row (loop (+ n k) (+ top (row-high p k (quotient n k)) (sheet-gap el)))))))
 ;; What sheet n shows, y below the view's top
 (define (rows-of-sheet el n y)
   (define f (flow-of el)) (define p (pages-of el f))
   (define on (paged-page-setup p n))
-  (define-values (tx _w) (sheet-column el on))
+  (define-values (tx _w) (sheet-column el n))
   (define top (+ y (paged-top p n)))
   (for/list ([r (in-list (paged-rows p f n))])
     (placed-row-moved r tx top y (+ y (sheet-height on)))))
@@ -220,19 +320,20 @@
   (for*/list ([sheet (in-list (sheets-in-view el from to))] [r (in-list (rows-of-sheet el (car sheet) (cdr sheet)))]
               #:when (and (> (row-end r) from) (< (max (placed-row-y r) (placed-row-top r)) to)))
     r))
-;; -> a placement of the sheet at y in the view, and the place nearest y that has a row on it
-(define (sheet-near el y)
+;; The sheet nearest a point of the view: of the row there the one it is on or beside
+(define (sheet-beside el x y)
+  (define f (flow-of el)) (define p (pages-of el f))
+  (define first-one (sheet-at el p f (max 0 (+ (desk-top el) y))))
+  (define (away n) (define left (sheet-left el n)) (max 0 (- left x) (- x (+ left (sheet-width (paged-page-setup p n))))))
+  (argmin away (for/list ([n (in-range first-one (+ first-one (across el)))] #:when (page-there? p f n)) n)))
+;; -> a placement of that sheet, and the place nearest y that has a row on it
+(define (sheet-near el x y)
   (define f (flow-of el)) (define p (pages-of el f))
   (define Y (desk-top el))
   ;; no row of the text's is on the pages after its end
-  (define n (let up ([n (sheet-at el p f (+ Y y))]) (if (and (> n 0) (null? (paged-rows p f n))) (up (sub1 n)) n)))
+  (define n (let up ([n (sheet-beside el x y)]) (if (and (> n 0) (null? (paged-rows p f n))) (up (sub1 n)) n)))
   (define rows (filter-not repeated-row? (rows-of-sheet el n (exact-round (- (sheet-top el p n) Y)))))
   (values (placement f rows) (max (max (placed-row-y (first rows)) (placed-row-top (first rows))) (min y (- (row-end (last rows)) 1/2)))))
-
-;; The page-setup of the sheet at y in the view
-(define (sheet-setup-at el y)
-  (define f (flow-of el)) (define p (pages-of el f))
-  (paged-page-setup p (sheet-at el p f (max 0 (+ (desk-top el) y)))))
 
 ;; -> the page of a place of the flow's, and where on the desk its line's letters start
 (define (line-on-desk el place)
@@ -271,8 +372,7 @@
   (cond
     [(= over 0) (struct-copy text-view-state down [scroll-x 0])]
     [else
-     (define on (paged-page-setup p n))
-     (define x (+ (sheet-lead el on) (fourth (sheet-margins on)) (flow-place-x place) (flow-caret-x f line (text-view-state-caret s) (text-view-state-affinity s))))
+     (define x (+ (sheet-lead el n) (left-margin (paged-page-setup p n)) (flow-place-x place) (flow-caret-x f line (text-view-state-caret s) (text-view-state-affinity s))))
      (define now (min over (text-view-state-scroll-x s)))
      (define wide (desk-width el))
      (struct-copy text-view-state down

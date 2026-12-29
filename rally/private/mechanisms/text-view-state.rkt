@@ -3,9 +3,11 @@
 ;; is an immutable value, a command is a function from where the view is to what comes next, and a keymap is a hash
 ;; from keys to commands. An element draws the state and applies what a command returns; tests need no element.
 ;;
-;;   (text-view-state top offset scroll-x selection affinity goal-x others preedit switched corners doing)
+;;   (text-view-state top offset part scroll-x selection affinity goal-x others preedit switched corners doing)
 ;;       top, offset   the row at the top of the view, by a position in it, and how much of it is scrolled out
 ;;                     On pages of paper it may be below 0: the view then starts in the margin above that row
+;;       part          #f, or on pages of paper, where a table's row goes over several and top and offset leave open which of them the view is at: how many
+;;                     pages after the first of them (elements/text/sheets.rkt)
 ;;       scroll-x      how far unwrapped text is scrolled
 ;;       selection     the text package's: one range or several (rally #355), one of them the main one. A range is a fixed
 ;;                     end and the end that moves, its caret; equal when nothing is selected
@@ -61,7 +63,7 @@
 (define keymap/c (hash/c shortcut/c (or/c symbol? (procedure-arity-includes/c 1)) #:immutable #t #:flat? #t))
 (provide
  (contract-out
-  [struct text-view-state ([top position/c] [offset real?] [scroll-x (>=/c 0)] [selection selection?]
+  [struct text-view-state ([top position/c] [offset real?] [part (or/c #f position/c)] [scroll-x (>=/c 0)] [selection selection?]
                            [affinity affinity/c] [goal-x (or/c #f real?)] [others others/c] [preedit (or/c #f preedit?)] [switched (listof symbol?)]
                            [corners (or/c #f (cons/c position/c position/c))] [doing any/c])]
   [text-view-state-anchor (-> text-view-state? position/c)]
@@ -113,7 +115,7 @@
 (define (at-top s f r off)
   (define first-row (flow-top-row f (flow-row-start r)))
   (define above (let loop ([q first-row]) (if (eq? q r) 0 (+ (flow-row-height q) (loop (flow-row-after f q))))))
-  (struct-copy text-view-state s [top (flow-row-start r)] [offset (+ above off)]))
+  (struct-copy text-view-state s [top (flow-row-start r)] [offset (+ above off)] [part #f]))
 
 ;; Moves the text up by dy (down when it is negative), not past its first row, nor past its last one's end when the
 ;; view is h tall.
@@ -163,7 +165,7 @@
 (define (view-scroll-to-fraction s f fraction row-length visible h)
   (define n (rope-length (text-flow-text f)))
   (cond
-    [(<= fraction 0) (struct-copy text-view-state s [top 0] [offset 0])]
+    [(<= fraction 0) (struct-copy text-view-state s [top 0] [offset 0] [part #f])]
     [else
      (define goal (* fraction (max 0 (- (view-rows f row-length) visible))))
      ;; the last position the reckoning puts at or before the goal
