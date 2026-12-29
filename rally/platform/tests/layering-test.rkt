@@ -20,3 +20,8 @@
     (check-false (regexp-match? #rx"racket/gui|racket/draw|rackmac" code) (format "~a reaches a GUI or Rackmac" f))
     (for ([m (in-list (regexp-match* #px"\\brally/[a-z/-]+" code))])
       (check-true (regexp-match? #rx"^rally/platform(/|$)" m) (format "~a requires ~a" f m)))))
+
+;; All of Racket's threads share the OS thread's stack of pools, so one may only be open where no other thread runs
+(test-case "an autorelease pool on macOS is ffi/unsafe/nsalloc's, which is atomic (#664)"
+  (for ([f (in-directory platform-dir)] #:when (regexp-match? #rx"-macos[.]rkt$" (path->string f)))
+    (check-false (regexp-match? #rx"NSAutoreleasePool|autoreleasePoolPush" (code-of f)) (format "~a makes one itself" f))))
