@@ -61,3 +61,17 @@
   (check-equal? (car (names strip)) 'tabs)
   (check-pred tabs? strip)
   (check-equal? (names (text "plain")) '(text) "an element that is no control: its type"))
+
+(test-case "macOS: a dialog's title is said when the focus comes into it, and only then (#13)"
+  (define (node id role name) (accessibility-node id role name #f '() (rect 0 0 1 1) '() '() '() (hash) #f #f #f #f #f #f))
+  (define nodes (for/hasheqv ([n (list (node 1 'window "W") (node 2 'button "Open") (node 3 'dialog "New folder") (node 4 'text-input "Name")
+                                       (node 5 'button "Create") (node 6 'dialog "") (node 7 'button "OK"))])
+                  (values (accessibility-node-id n) n)))
+  (define parents (hasheqv 2 1 3 1 4 3 5 3 6 1 7 6))
+  (define (entered from to) (dialog-entered nodes parents from to))
+  (check-equal? (entered 2 4) "New folder")
+  (check-equal? (entered #f 4) "New folder")
+  (check-false (entered 4 5) "inside it")
+  (check-false (entered 5 2) "out of it")
+  (check-false (entered 2 7) "one without a title")
+  (check-false (entered 2 #f)))

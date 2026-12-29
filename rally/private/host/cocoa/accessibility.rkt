@@ -138,6 +138,7 @@
     (when p (set-ivar! p bridge #f) (hash-remove! (bridge-proxies b) id) (release p)))
   (set-bridge-root-id! b (accessibility-update-root u))
   (define focus-changed? (not (equal? (accessibility-update-focus u) (bridge-focus-id b))))
+  (define entered (and focus-changed? (dialog-entered nodes (bridge-parents b) (bridge-focus-id b) (accessibility-update-focus u))))
   (set-bridge-focus-id! b (accessibility-update-focus u))
   (unless first?
     (with-autorelease
@@ -153,6 +154,7 @@
       (when structure? (NSAccessibilityPostNotification (bridge-view b) NSAccessibilityLayoutChangedNotification))
       (when (and focus-changed? (bridge-focus-id b) (ax-node b (bridge-focus-id b)))
         (NSAccessibilityPostNotification (ax-proxy b (bridge-focus-id b)) NSAccessibilityFocusedUIElementChangedNotification))
+      (when entered (announce! (bridge-view b) 'polite entered))
       (for ([a (in-list (accessibility-update-announcements u))]) (announce! (bridge-view b) (car a) (cdr a))))))
 
 ;; The proxy for a node id, made the first time it is asked for.
@@ -294,6 +296,8 @@
   (and n (memq action (accessibility-node-actions n))
        (begin (ax-ask! (get-ivar self bridge) (get-ivar self node-id) action) #t)))
 (define row-roles '(list-item tree-item row list-box-option))
+;; What a list's row shows in its further columns. VoiceOver says a help text late or never, so it is a part of the row's label.
+(define (row-description n) (and n (memq (accessibility-node-role n) '(list-item tree-item)) (extra-of n 'description)))
 (define column-roles '(column-header))
 (define cell-roles '(cell column-header row-header))
 (define (child-nodes b n)
@@ -331,11 +335,17 @@
 (define-callback-class RallyAXElement NSAccessibilityElement
   [bridge node-id]
   [-a _NSString (accessibilityRole)
-      (guarded "AXGroup" (let ([n (node-of self)]) (if n (role-of n) "AXGroup")))]
+      ;; a list with headings over its columns is a table: in a list VoiceOver counts the headings as rows
+      (guarded "AXGroup" (let ([n (node-of self)] [b (get-ivar self bridge)])
+                           (cond [(not n) "AXGroup"]
+                                 [(and (eq? (accessibility-node-role n) 'list) (pair? (of-roles (child-nodes b n) column-roles))) "AXTable"]
+                                 [else (role-of n)])))]
   [-a _NSString (accessibilityLabel)
-      (guarded "" (let ([n (node-of self)]) (or (and n (accessibility-node-name n)) "")))]
+      (guarded "" (let* ([n (node-of self)] [name (or (and n (accessibility-node-name n)) "")])
+                    (define more (row-description n))
+                    (if more (string-append name ", " more) name)))]
   [-a _NSString (accessibilityHelp)   ; what is wrong with a field
-      (guarded "" (let* ([n (node-of self)] [d (and n (assq 'description (accessibility-node-extras n)))]) (if d (cdr d) "")))]
+      (guarded "" (let ([n (node-of self)]) (or (and (not (row-description n)) (extra-of n 'description)) "")))]
   [-a _id (accessibilityValue)
       (guarded #f
         (define n (node-of self))

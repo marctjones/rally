@@ -56,7 +56,7 @@
     (text-field "" #:name "Address" #:validate (lambda (s) (if (regexp-match? #rx"@" s) #f "An address has an @")))
     (combo-box part '("Bell" "Saddle" "Wheel") #:name "Part" #:on-change (lambda (v) (signal-set! part v)))
     (tabs (list (tab "Letters" (text "Two letters")) (tab "Orders" (button "New order"))) #:selected tab-at #:on-change (lambda (i) (signal-set! tab-at i)) #:height 80)
-    (list-view (list-source '(("Ada" . "London") ("Grace" . "New York")) #:label car #:cells (lambda (p) (list (car p) (cdr p))))
+    (list-view (list-source '(("Ada" . "London") ("Grace" . "New York")) #:label car #:cells (lambda (p) (list (cdr p))))
                #:name "People" #:columns '(("Name" 120) ("Town" 120)) #:height 90)
     (toolbar (submenu "More" (action 'more-print "Print" #:run void) (action 'more-share "Share" #:run void)))
     (progress #:name "Copied" #:value done)

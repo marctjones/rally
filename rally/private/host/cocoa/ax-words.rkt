@@ -5,9 +5,10 @@
 ;;
 ;;   (ax-role-of role)      the AX role          (ax-subrole-of role)   what the role alone does not say, or #f
 ;;   ax-states  ax-actions  the states and the actions that a client is told of or can ask for
+;;   (dialog-entered nodes parents from to)   the title to say when the focus came into a dialog, or #f
 ;;   ax-passed-over         the states and actions that it is not, each with why
-(require "../../base/accessibility-policy.rkt")
-(provide ax-roles ax-role-of ax-subrole-of ax-states ax-actions ax-passed-over)
+(require "../../base/accessibility-policy.rkt" "../../mechanisms/accessibility.rkt")
+(provide dialog-entered ax-roles ax-role-of ax-subrole-of ax-states ax-actions ax-passed-over)
 
 (define ax-roles
   (hasheq 'window "AXGroup"               ; the view stands for it, and the system has the window itself
@@ -22,8 +23,20 @@
           'menu-bar "AXMenuBar" 'menu "AXMenu" 'menu-item "AXMenuItem" 'menu-item-checkbox "AXMenuItem"
           'grid "AXTable" 'row "AXRow" 'cell "AXCell" 'column-header "AXCell" 'row-header "AXCell"))
 (define (ax-role-of role) (hash-ref ax-roles role "AXGroup"))
-(define (ax-subrole-of role) (case role [(switch) "AXSwitch"] [(toggle-button) "AXToggle"] [(tree-item) "AXOutlineRow"] [else #f]))
+(define (ax-subrole-of role) (case role [(switch) "AXSwitch"] [(toggle-button) "AXToggle"] [(tree-item) "AXOutlineRow"] [(tab) "AXTabButton"] [else #f]))
 
 (define ax-states (policy-told-states 'cocoa))
 (define ax-actions (policy-told-actions 'cocoa))
 (define ax-passed-over (policy-passed-over 'cocoa))
+
+;; The title of the dialog that the focus came into, or #f. VoiceOver says a title only of a window, and a dialog of Rally's is a
+;; part of one. nodes: id -> node; parents: id -> the id of what it is in; from, to: where the focus was and is, or #f.
+(define (dialog-entered nodes parents from to)
+  (define (dialog-around id)
+    (let loop ([id id])
+      (define n (and id (hash-ref nodes id #f)))
+      (and n (if (eq? (accessibility-node-role n) 'dialog) n (loop (hash-ref parents id #f))))))
+  (define d (dialog-around to))
+  (define title (and d (accessibility-node-name d)))
+  (define before (and d (dialog-around from)))
+  (and title (not (equal? title "")) (not (and before (eqv? (accessibility-node-id before) (accessibility-node-id d)))) title))
