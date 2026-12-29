@@ -2138,11 +2138,13 @@ Change first what is expensive to change later.
 | 0.38 | Four faults: what a worker started goes on without it on Windows (#626), a long document's pages hold the window (#630), a tall menu on Linux closes at once (#631), and fixed columns push a list's names out (#632) | Nothing; on Windows a worker's programs end with it |
 | 0.39 | One fault of 0.38: on Windows a worker's exit code could be replaced with 1 (#633) | Nothing |
 | 0.40 | A program decides which pastes an element takes (#634, from #503) | Addition |
+| 0.41 | Pages that differ (#621, #629), richer tables (#515, #500, #623, #540, #628), and richer drawing and text (#491, #492, #519), with a native set | Additions |
+| 0.42 | `rally` narrower: the grid, the dock, documents, printing, forms, the clipboard and drags, services of the system and views from other code in public modules of their own (#472). What goes: a text's overview, two groups of menu entries, eight names that show how a text is stored, four controls of the kit (#635). A time picker by locale (#636), a page break as a property (#637), the guide from `racket/gui` (#638) | Yes, once: a `require` more for most programs, which a tool adds |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
 change and is small, tests come before moves of code, and moves before the features that need them. On 2026-12-25 he put four
-fixes, the sandbox and pages ahead of the prompt and Claude's tools, which gives 0.18 to 0.25. On 2026-12-25 he chose the order after 0.25: known faults, then the look and accessibility, grid cells, and speed and memory, which gives 0.26 to 0.29. On 2026-12-26 a review of modules and functions that had grown large put a release of moved code after speed and memory. On 2026-12-28 Marc put the corrections to 0.28 before both, which gives 0.29 for them, 0.30 for speed and memory and 0.31 for moved code. The same day he put Rackmac's faults and its requests for pages in one release, 0.32. He then asked for the open faults to be scheduled, which gives 0.33 to 0.37, with features after them as proposals. Their numbers only go on with the count. The
+fixes, the sandbox and pages ahead of the prompt and Claude's tools, which gives 0.18 to 0.25. On 2026-12-25 he chose the order after 0.25: known faults, then the look and accessibility, grid cells, and speed and memory, which gives 0.26 to 0.29. On 2026-12-26 a review of modules and functions that had grown large put a release of moved code after speed and memory. On 2026-12-28 Marc put the corrections to 0.28 before both, which gives 0.29 for them, 0.30 for speed and memory and 0.31 for moved code. The same day he put Rackmac's faults and its requests for pages in one release, 0.32. He then asked for the open faults to be scheduled, which gives 0.33 to 0.37, with features after them as proposals. On 2026-12-29 he chose 0.41, and then the order after it, from a review of what belongs in a toolkit: Rally owns layout, drawing, controls and the services of the system, and what a document means is the program's. 0.42 makes `rally` narrower first, so that new names go into modules of their own. After it two lines of work take turns, and get their numbers one at a time: what is shown linked to the object behind it, and what programs with documents need. Their numbers only go on with the count. The
 [roadmap](../ROADMAP.md) has the order of work. Each is a milestone of that name.
 Rally is a beta in active development, and breaking changes are allowed. No 1.0 is planned: Marc says when. What is in no
 release is in the milestone "Rally: later" or in none, without an order: the rest of accessibility, freezing the public names (#388), the package
@@ -2150,7 +2152,8 @@ catalog, signing, and what needs a real machine or a device. No release waits fo
 
 Until the names are frozen, a public name changes only to fix a real problem, and each change gets a line in
 `docs/MIGRATION.md`. That is a habit and no promise, so that programs can follow. The names already `settled` in
-`rally-tools/surface.rktd` keep section 13.2's promise; #388 settles the rest.
+`rally-tools/surface.rktd` keep section 13.2's promise; #388 settles the rest. 0.42 is the one exception: names that
+are settled move to another module, and some go, in one release and without one in which both work.
 
 macOS, Linux and Windows are built and checked on GitHub's build service, started from a tag (#371; section 10). Nothing
 runs on a push. What a build service cannot show (a real mouse, touch, a screen reader read aloud,
