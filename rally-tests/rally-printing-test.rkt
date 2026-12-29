@@ -30,6 +30,12 @@
   (check-equal? (map (lambda (p) (cons (print-page-width p) (print-page-height p))) pages) '((300 . 200)))
   (check-equal? (length (paginate (column))) 1))
 
+(test-case "an element with #:page-break-before? is the first on its page, wherever it is, and makes no empty page (#637)"
+  (define (pages-of tree) (map texts-of (paginate tree #:paper 'a5 #:margins 40)))
+  (check-equal? (pages-of (column #:gap 10 #:page-break-before? #t (text "a") (column (text "b") (text "c" #:page-break-before? #t)) (text "d")))
+                '(("a" "b") ("c" "d")))
+  (check-equal? (pages-of (column (text "a" #:page-break-before? #t))) '(("a"))))
+
 (test-case "a header and a footer are given the page and the count"
   (define pages (paginate (paper 200) #:paper 'a5 #:header (lambda (n count) (and (= n 1) (text "Title")))
                           #:footer (lambda (n count) (text (format "~a/~a" n count)))))

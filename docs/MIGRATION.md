@@ -1,3 +1,37 @@
+# From 0.41 to 0.42
+
+This release breaks programs once, so that `rally` can grow without getting in anybody's way. Most programs only add modules to a `require`.
+
+**`rally` gave up 330 of its 701 names to narrower modules** (#472). Require those that you use beside `rally`:
+
+| Module | What moved there |
+| --- | --- |
+| `rally/grid` | `grid-view`, `data-grid`, grid sources, selections, and cell styles, lines, edits and marks |
+| `rally/dock` | `dock`, dock layouts and their edits |
+| `rally/documents` | `document`, `document-set`, their windows, and recovered work |
+| `rally/print` | `paginate`, `paginate-text`, `print-pages!`, `page-setup-dialog` and pages as values |
+| `rally/forms` | `record-form`, its fields and entries |
+| `rally/transfer` | the clipboard in several forms (`clip`, `request-clipboard`), and drag and drop. `request-clipboard-text` and `set-clipboard-text!` stay in `rally` |
+| `rally/system` | notifications, the tray, keys that work everywhere, progress on the program's icon, and `system-look` |
+| `rally/owners` | owners, `owned-view`, invocations, the paste check and what watches for a window that stands still |
+
+`racket rally-tools/split-requires.rkt FILE-OR-FOLDER ...`, in a copy of Rally's repository, changes the requires of a program, and `--dry-run` only says what it would do. It names what it
+leaves to a person. A name that `rally/element`, `rally/test` or `rally/editor` also gives is still there. `rally-tools/moved-names.rktd` lists all of them.
+
+**What went** (#635, #637), and what to write instead:
+
+- `page-break`, an element: `#:page-break-before? #t` on the element that starts the page. The property `'page-break` of a text is another thing, and stays.
+- `#:overview?` of `text-view`: nothing. `#:scroll-marks` still marks places on the scroll bar.
+- The link and heading entries in the menu of a styled text, and the commands `'link` and `'heading-1` to `'heading-6`: entries of the program's own, in `#:context-menu`. Only it
+  knows what address a link has and which headings a document may have.
+- `rope-invariant-errors`, `rope-chunk-min`, `rope-chunk-max`, `rope-chunks`, `rope-leaf-count`, `rope-depth`, `decoration-set-invariant-errors` and `decoration-set-depth` of
+  `rally/editor` and `rally/text`: they are in `rally-text/main`, for tests of the text model.
+- `star-rating`, `focus-mode` (`dock-solo`, `dock-solo-apply`, `dimmed`), `accent-picker` (`accented-theme`, `theme-preview`) and `history-slider` of `rally-kit`: copy the file from
+  `rally-demo/controls/`. Their words left `english-kit-words`, so a translation has to leave out `'beginning`, `'undone`, `'history`, `'usual` and `'an-option`.
+
+**Things to look at:** `time-picker` of `rally-kit` asks for an hour from 1 to 12 and for AM or PM where the person's locale writes a time so (#636). An element made from `inputs` belongs to
+the owner whose code made the inputs, and not to whoever shows it (#645).
+
 # From 0.40 to 0.41
 
 No public name went. Things to look at:

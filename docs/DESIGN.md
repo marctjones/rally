@@ -907,7 +907,7 @@ the list, the tree, the grid and the text view all pass.
 | `text` | `elements/text.rkt` | measuring and drawing a run of text |
 | `image`, `canvas` | `elements/image.rkt` | a bitmap or icon; a draw procedure |
 | `text-field` | `elements/text-field.rkt` | caret, selection, clipboard, composition, over `mechanisms/line-editing.rkt`, drawn by `line-input.rkt` |
-| `text-view` | `elements/text-view.rkt` | a text of any size: rows in view, caret, selection, clipboard, undo, composition, decorations, gutter, an overview and marks on the scroll bar (#549; section 11, C2) |
+| `text-view` | `elements/text-view.rkt` | a text of any size: rows in view, caret, selection, clipboard, undo, composition, decorations, gutter, marks on the scroll bar (#549; section 11, C2) |
 | `row`, `column` (`stack`), `grid` | `layout.rkt` | panels |
 | `scroll-area` | `elements/scroll-area.rkt` | a viewport, up and down or both ways, with paging keys and scroll bars that are dragged and page (`paint-kit/scroll-bar.rkt`) |
 | `split-pane` | `elements/split-pane.rkt` | two panes and a divider |
@@ -1175,7 +1175,7 @@ when it was read or written, and when a copy was last kept. Unsaved is a compari
 **Printing** (#283). A page is a value, `print-page`: its size in points and a procedure that draws on a `gfx`. `paginate` (`pages.rkt`) makes pages of
 a tree: a root of its own lays the tree out as wide as the paper leaves and as high as it gets, and the display list it draws is cut into pages. So
 no element knows of paper. A page ends where nothing small is cut: a paragraph's lines, pictures, and shapes up to a quarter of a page keep whole, and only
-what is higher than a page is cut through. What is outside a page is left out of its list, so the text of a PDF is in it once. A `page-break` in the tree starts a new page there (#561). `page-setup-dialog` is where a person chooses the paper and the margins.
+what is higher than a page is cut through. What is outside a page is left out of its list, so the text of a PDF is in it once. An element with `#:page-break-before?` starts a page (#637). `page-setup-dialog` is where a person chooses the paper and the margins.
 
 - `print-pages!` (`windows/print.rkt`) shows the system's dialog over a window, through the host service of `tree/print-service.rkt`. macOS and GTK get the pages as
   a PDF (PDFKit's print operation, `GtkPrintDialog` from GTK 4.14) and draw the preview and the paper themselves. Windows prints no PDF, so after `PrintDlgW` each
@@ -1870,8 +1870,8 @@ the costs: <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>.
   A dock layout is a whole value, and `dock-drag` gives the edits of one drag their group.
 - **Looking back**: `change-places` of an `undo-plan-change` says where a step's text is now, so nothing is stored for it.
   `history-past` is a lazy stream of the values on the way to the current one, each worked out from the one after it.
-  In `rally-kit`: `history-list` with its Undo button and `history-marks` for the text (#206), and `history-slider` over
-  `history-past` (#362).
+  In `rally-kit`: `history-list` with its Undo button and `history-marks` for the text (#206), and the gallery has a
+  slider back over `history-past` as an example to copy (`rally-demo/controls/history-slider.rkt`).
 
 ### C2. The dock (#124, as amended)
 
@@ -2043,7 +2043,7 @@ They are in section 3's table.
 
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
-  A program requires one or more of fourteen modules, never a file by path: `rally` (an application), `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
+  A program requires one or more of twenty-two modules, never a file by path: `rally` (an application), and beside it what not every one needs, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners` (#472); `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
   and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
   of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door`, `rally/door-client` and `rally/door-mcp` (a door as a model's tools). They are written by a tool, as re-exports (but `rally/live` and `rally/door-mcp`, programs),
   from a table; Rally's own modules go on requiring each other by path.
@@ -2053,7 +2053,7 @@ They are in section 3's table.
   `rally-tests/rally-surface-test.rkt` fails when a listed name is gone or a public name means two things. `list` prints the names,
   `unlisted` what is internal, `facades` writes the public modules as re-exports, and `rewrite FILE ...` puts a program's requires on
   them, also from the paths of before 0.14 (`docs/moved-modules.rktd`).
-- **What a program requires.** `rally` for ordinary applications, and thirteen modules more: pictures from strangers, a program being written and running it as it is saved, text editors, texts without a window, drawing, making new
+- **What a program requires.** `rally` for ordinary applications, eight modules for what not every one needs (#472), and thirteen more: pictures from strangers, a program being written and running it as it is saved, text editors, texts without a window, drawing, making new
   controls, testing, views as data, the two sides of the door, and a model's tools over it. Everything else is internal.
 - **Names** stay short, without a prefix for each area. Where a short name meets another library's, the program renames
   one of them where it requires it.

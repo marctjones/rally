@@ -3,7 +3,7 @@
 (require racket/math "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../drawing/look.rkt" "../../drawing/font.rkt" "../../drawing/text-layout.rkt"
          "../../drawing/text-style.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/page-layout.rkt"
          "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-composition composed-changes composed-end view-composed) "../../paint-kit/base.rkt" "../../runtime/element-services.rkt" "state.rkt" "document.rkt")
-(provide sheet-zoom unzoomed zoomed-rect pad boxed? pad-x column-gap bar-width overview-width overview-shown? overview-room overview-left font digit paper wraps? gutter-columns gutter-left gutter-column view-width full-height view-height bar-left? text-column
+(provide sheet-zoom unzoomed zoomed-rect pad boxed? pad-x column-gap bar-width font digit paper wraps? gutter-columns gutter-left gutter-column view-width full-height view-height bar-left? text-column
          sheet-gap desk-width sheet-overflow sheet-lead sheet-left sheet-column sections-of text-left shown flow-of (struct-out inline) inlines view-key)
 
 (define pad 4)
@@ -12,13 +12,6 @@
 (define (pad-x el) (if (boxed? el) box-pad-x 8))
 (define column-gap 8)
 (define bar-width 8)
-(define overview-width 72)
-;; A sheet of paper has no overview.
-(define (overview-shown? el) (and (property el 'overview?) (not (paper el))))
-(define (overview-room el) (if (overview-shown? el) overview-width 0))
-;; Where the overview starts: beside the bar, on the side away from the text.
-(define (overview-left el)
-  (if (bar-left? el) bar-width (- (view-width el) bar-width overview-width)))
 
 ;; How many times as large as it says the text is shown: its font, and what a rich text says of its paragraphs and tables in pixels. Not so on paper: there
 ;; the text is laid out as at 1, so that every line and page ends where it does then, and the sheets are drawn that many times as large.
@@ -47,7 +40,7 @@
 (define (gutter-columns el) (if (paper el) '() (property el 'gutter)))
 (define (gutter-width el)
   (for/sum ([c (in-list (gutter-columns el))]) (+ (ceiling (* (cdr c) (digit el))) column-gap)))
-(define (gutter-left el) (+ (pad-x el) (if (bar-left? el) (+ bar-width (overview-room el)) 0)))
+(define (gutter-left el) (+ (pad-x el) (if (bar-left? el) bar-width 0)))
 ;; The gutter column at x, or #f.
 (define (gutter-column el x)
   (for/fold ([left (gutter-left el)] [found #f] #:result found) ([c (in-list (gutter-columns el))])
@@ -68,7 +61,7 @@
        (if (eqv? from +inf.0) (values x (+ x w)) (values (min from x) (max to (+ x w)))))]
     [else
      (define left (+ (gutter-left el) (gutter-width el)))
-     (define room (max 20 (- (view-width el) left (pad-x el) (if (bar-left? el) 0 (+ bar-width (overview-room el))))))
+     (define room (max 20 (- (view-width el) left (pad-x el) (if (bar-left? el) 0 bar-width))))
      (define most (and (property el 'measure) (* (property el 'measure) (digit el))))
      (if (and most (< most room)) (values (+ left (floor (/ (- room most) 2))) most) (values left room))]))
 

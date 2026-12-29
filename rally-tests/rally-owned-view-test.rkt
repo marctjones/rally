@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Views from other code (rally #411, #461; docs/DESIGN.md section 5): whose code is called, what an owner's code can reach, and what
 ;; is left of its view when it raises. All through the public modules, as a program and an extension of it would.
-(require rackunit racket/list rally rally/element (only-in rally/editor decoration-set virtual-text inline-view text-view make-editor-state) (only-in rally/test make-headless headless-root headless-frame! headless-key! headless-click!
+(require rackunit racket/list rally rally/system rally/owners rally/element (only-in rally/editor decoration-set virtual-text inline-view text-view make-editor-state) (only-in rally/test make-headless headless-root headless-frame! headless-key! headless-click!
                                                            light-theme memory-clipboard current-clipboard)
          rally/describe rally/description (only-in rally/dev rally-reload!))
 

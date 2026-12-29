@@ -37,15 +37,19 @@ on 2026-12-29.
 
 Two lines of work take turns, one release each. A release gets its number when it is next.
 
-**What is shown, linked to the object behind it.** The release above is the first of this line. What may follow it are ideas so far, in no order, and Marc chooses among them:
+**What is shown, linked to the object behind it.** The release above is the first of this line. What follows it is agreed, and the order is the one in which each builds on the last. It can still change.
 
-- **A running program that its developer can look into and script:** a value shown as a tree (#594), and the prompt in a window (#474). **Stepping back** through what a program did, and seeing why each part changed (#643), builds on it.
-  Beside it, and agreed: **a program's own requests at its door, and its own tools for a model** (#649). The door itself refuses what is left out, and a client can be let in to ask the person without a right to act.
-- **Extensions that run in the system's sandbox** and send their view as data.
-- **A form made from the declaration of a struct** (#595), and dialogs that ask for what a command needs.
-- **Errors that name whose code was at fault.**
-- **Diagrams:** linked objects laid out as a graph, with parts that a person can move (#642). A release of its own, after the link.
-- Last, **a small trial of a language for interfaces** (#597), after which Marc decides whether it goes on.
+1. **Commands from one declaration:** a command is declared once, and is in the menu, on its key, in the palette and on the things it works on (#653). Where it asks for one object, a person may point at another
+   that leads to it (#654). A line says what a click or a key will do on what is under the pointer, for screen readers too (#655).
+2. **Forms and dialogs from one declaration:** a form made from the declaration of a struct (#595), and a dialog that asks for what a command still needs.
+3. **A running program that its developer can look into and script:** a value shown as a tree (#594), the prompt in a window (#474), and errors that a person can recover from, by trying again, going on or
+   looking inside (#656). **A program's own requests at its door, and its own tools for a model** (#649) come with it, since they read the same declarations. The door itself refuses what is left out, and a client
+   can be let in to ask the person without a right to act. **Stepping back** through what a program did, and seeing why each part changed (#643), builds on it.
+4. **A small trial of a designer** in the manner of Visual Basic (#657): a list of every control with its properties and events, a design mode in which a click selects, and the way from a control to its code. The
+   designer itself is an application and no part of Rally. Marc decides after the trial.
+
+With no place in the order yet: **extensions that run in the system's sandbox** and send their view as data, **errors that name whose code was at fault**, and **diagrams**, linked objects laid out as a graph with
+parts that a person can move (#642), a release of its own. Last comes **a small trial of a language for interfaces** (#597), after which Marc decides whether it goes on.
 
 **What programs with documents need,** in this order:
 

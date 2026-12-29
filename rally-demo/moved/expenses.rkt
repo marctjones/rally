@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Expenses, a small racket/gui program after its move to Rally. rally/scribblings/coming-from.scrbl shows both.
 (require racket/string
-         "../../rally/main.rkt")
+         "../../rally/main.rkt" "../../rally/documents.rkt")
 (provide open-expenses)
 
 (struct expense (id what amount) #:transparent)

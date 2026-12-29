@@ -155,7 +155,7 @@
                 [exports (in-value (let-values ([(vars stxs) (module->exports path)]) (append* (map cdr (append vars stxs)))))] ; a contracted function is exported as syntax
                 [name (in-list (map car exports))]
                 #:when (hash-has-key? entry-keywords name)
-                [f (in-value (dynamic-require path name (lambda () #f)))]
+                [f (in-value (with-handlers ([exn:fail:syntax? (lambda (_) #f)]) (dynamic-require path name (lambda () #f))))]     ; #f: gone, and says what to write instead
                 #:when (procedure? f)
                 [accepted (in-value (let-values ([(required accepted) (procedure-keywords f)]) accepted))]
                 #:when accepted ; #f: it takes any keyword, and hands them on

@@ -27,7 +27,7 @@
 ;; The profiler asks every thread each millisecond where it is, so what takes a few samples only is noise. It sees Racket's
 ;; functions, those that the compiler did not put into their callers; a call to Skia counts for the function that makes it.
 (require racket/list racket/format racket/string racket/runtime-path racket/pretty
-         "../rally/main.rkt" "../rally/element.rkt" "../rally/editor.rkt" "../rally/draw.rkt" (only-in "../rally/description.rkt" column/data description-view text/data)
+         "../rally/main.rkt" "../rally/owners.rkt" "../rally/grid.rkt" "../rally/forms.rkt" "../rally/dock.rkt" "../rally/element.rkt" "../rally/editor.rkt" "../rally/draw.rkt" (only-in "../rally/description.rkt" column/data description-view text/data)
          "../rally/private/host/headless.rkt" (only-in "../rally/private/runtime/view.rkt" keyed-children!) (only-in "../rally/private/elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar!))
 (provide control-names left-out measure-control control-elements saved-figures saved-machine this-machine counted
          page-names measure-page)
@@ -70,7 +70,6 @@
 ;; The constructors of the manual that have no figures here, and why.
 (define left-out
   (hasheq 'dock-tab "it is measured in the dock"
-          'page-break "it draws one line and has nothing that changes, so there is no change to measure"
           'task-view "it is a signal-view, and what it takes besides is the work it is given"
           'owned-view "what it shows is made by other code, and what it adds is one element that clips"
           'place-view "what it shows comes from another place, whose time is not the control's"))

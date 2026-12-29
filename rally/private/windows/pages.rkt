@@ -4,7 +4,7 @@
 ;;   (paginate view #:paper 'default #:margins 54 #:theme light-theme #:header #f #:footer #f) -> (listof print-page?)
 ;;       lays view out as wide as the paper is between its margins, as high as it gets, and cuts what it draws into pages.
 ;;       A page ends above a line of text, a picture, or a small shape such as a button that would not fit whole, and
-;;       within one only where it is higher than a page. A unit of the tree is a point, 72 to the inch.
+;;       within one only where it is higher than a page. An element with #:page-break-before? is the first on its page. A unit of the tree is a point, 72 to the inch.
 ;;       #:paper      'default, the size the print system starts with; 'a4, 'letter and so on; or (cons width height)
 ;;                    in points, the wider first for a page on its side
 ;;       #:margins    in points, on every side; #:header and #:footer go in the middle of the upper and lower one:
@@ -21,7 +21,7 @@
          "../drawing/gfx.rkt" (submod "../drawing/gfx.rkt" recording) "../tree/element-author.rkt" "../base/geom.rkt" "../drawing/current-backend.rkt"
          "../drawing/drawing-backend.rkt" "../drawing/shaped-text.rkt" "../theme/default.rkt"
          "../base/text-lib.rkt" "../drawing/font.rkt" "../mechanisms/page-layout.rkt" "../tree/text-decoration.rkt" "../elements/text-view.rkt" (only-in "../elements/text/state.rkt" make-printed!)
-         "../elements/page-break.rkt" "../elements/dialog.rkt" "../controls/choice.rkt" "../controls/number-field.rkt" "../controls/simple.rkt"
+         "../elements/dialog.rkt" "../controls/choice.rkt" "../controls/number-field.rkt" "../controls/simple.rkt"
          "../tree/action.rkt" "../tree/signal.rkt" "../mechanisms/layout.rkt" "../base/words.rkt" racket/list)
 
 (define points/c (and/c rational? positive?))
@@ -125,7 +125,7 @@
 
 ;; Places go by quarters of a point, finer than a screen's.
 (define print-scale 4)
-;; What el draws at this width, how high it is then, and where a page-break starts a page.
+;; What el draws at this width, how high it is then, and where the elements with #:page-break-before? are.
 (define (tree-drawing el width theme)
   (define r (make-root el #:width width #:height 1 #:scale print-scale #:theme theme #:clock #f))
   (dynamic-wind
@@ -138,7 +138,7 @@
      (root-draw-tree! r g)
      (define tree (root-element r))
      (define breaks
-       (for/list ([e (in-list (cons tree (element-descendants tree)))] #:when (page-break? e))
+       (for/list ([e (in-list (cons tree (element-descendants tree)))] #:when (property e 'page-break-before?))
          (rect-y (element-absolute-bounds e))))
      (values (recorded g) (root-height r) (sort breaks <)))
    (lambda () (root-close! r))))

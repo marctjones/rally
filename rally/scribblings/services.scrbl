@@ -1,22 +1,23 @@
 #lang scribble/manual
-@(require (for-label racket/base racket/contract/base rally rally/editor rally/draw rally/element rally/test))
+@(require (for-label racket/base racket/contract/base rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test))
 
 @title[#:tag "services" #:style 'toc]{Outside the program's windows}
 
 What a program shows and hears while the person is in another one, also when it has no window (see @racket[#:stay?] of
-@racket[run-application]). All of it is in @racketmodname[rally], and to be called on the @tech{interface thread}. Not every desktop has each.
+@racket[run-application]). All of it is in @racketmodname[rally/system], and to be called on the @tech{interface thread}. Not every desktop has each.
 
 @local-table-of-contents[]
 
 @section[#:tag "host-offers"]{What the desktop has}
-@declare-exporting[rally]
+@declare-exporting[rally/system]
+@defmodule[rally/system #:no-declare]
 @margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(host-offers? [service symbol?]) boolean?]{Whether this desktop has a service that not all have: @racket['global-keys],
 @racket['notifications], @racket['tray] or @racket['app-progress]. It starts the window system.}
 
 @section[#:tag "notifications"]{Notifications}
-@declare-exporting[rally]
+@declare-exporting[rally/system]
 @margin-note{Everything here may still change before the first stable release.}
 
 @racketblock[
@@ -60,7 +61,7 @@ finds the program's name and icon by the @racket[#:id] of @racket[run-applicatio
 @racket[notification], or its @racket[button], and it closes. The result is whether it showed and has such a button.}
 
 @section[#:tag "tray"]{A tray icon}
-@declare-exporting[rally]
+@declare-exporting[rally/system]
 @margin-note{Everything here may still change before the first stable release.}
 
 @racketblock[
@@ -90,7 +91,7 @@ another way, so ask before it closes its last window.}
 its menu. The result is @racket[#f] when there is no icon, or no such entry that can run.}
 
 @section[#:tag "app-progress"]{Progress on the program's icon}
-@declare-exporting[rally]
+@declare-exporting[rally/system]
 @margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(set-app-progress! [value (or/c #f 'busy (real-in 0 1))]) boolean?]{Shows on the program's Dock or taskbar icon how far its
@@ -107,7 +108,7 @@ On Windows the buttons of the windows that are open show it. On Linux KDE and Ub
 @defproc[(headless-app-progress) (or/c #f 'busy (real-in 0 1))]{What the icon shows, in whole hundredths.}
 
 @section[#:tag "global-keys"]{Shortcuts from other programs}
-@declare-exporting[rally]
+@declare-exporting[rally/system]
 @margin-note{Everything here may still change before the first stable release.}
 
 @racketblock[

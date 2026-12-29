@@ -8,15 +8,40 @@
 ;;
 ;; A theme is a value, and every element takes one for itself and all in it: the preview is a column of ordinary controls
 ;; with a #:theme, and so can the program's window be.
-(require racket/contract/base "../rally/main.rkt" "../rally/draw.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt" "private/swatches.rkt")
+;;
+;; Made of Rally's public names alone (rally #635): a program that wants it copies this file.
+(require racket/contract/base "../../rally/main.rkt" "../../rally/system.rkt" "../../rally/draw.rkt" "../../rally/element.rkt")
 (provide accent-picker theme-preview
          (contract-out
           [accented-theme (->* (system-look? (or/c #f color/c)) (#:density (or/c 'compact 'normal 'touch)) theme?)]))
 
 (define (default-accents)
-  (for/list ([name (in-list '(red orange green teal blue purple pink brown))]
+  (for/list ([name (in-list '("Red" "Orange" "Green" "Teal" "Blue" "Purple" "Pink" "Brown"))]
              [hex (in-list '("#C50F1F" "#D83B01" "#107C10" "#038387" "#0F6CBD" "#5C2E91" "#C239B3" "#8E562E"))])
-    (cons (kit-word name) hex)))
+    (cons name hex)))
+
+;; The value as a signal, and what a person's choice calls: a signal that was given is the application's to set, one of its own it sets.
+(define (choosing given on-change)
+  (define current (if (signal? given) given (signal given)))
+  (values current
+          (lambda (v)
+            (unless (equal? v (signal-peek current))
+              (unless (signal? given) (signal-set! current v))
+              (when on-change (on-change v))))))
+
+(define (hex-of c) (color->hex (parse-color c)))
+(define ((draw-swatch color) g w h look)
+  (fill-rounded-rect! g color 0 0 w h 4)
+  (stroke-rounded-rect! g (look-ref look 'border) 1 0.5 0.5 (- w 1) (- h 1) 4))
+;; A radio group of colours: a name, the value it stands for and the colour to show, for each.
+(define (swatches entries chosen choose!)
+  (wrap-row #:role 'radio-group #:roving 'horizontal #:name "Colors" #:gap 2 #:line-gap 2 #:width 180
+            (for/list ([e (in-list entries)])
+              (define-values (name value color) (apply values e))
+              (button (canvas (draw-swatch color) #:width 20 #:height 20 #:border 'text-2)
+                      #:name name #:tooltip name #:style-class 'subtle #:role 'radio-button #:toggle? #t #:min-width 0 #:padding-x 3
+                      #:checked? (signal-map (lambda (now) (equal? now value)) chosen)
+                      #:on-change (lambda (_) (choose! value))))))
 
 (define-control accent-picker stack-type #:without '(orientation)
   (properties [value #f #:contract (or/c #f color/c)]
@@ -27,7 +52,7 @@
     (define-values (current choose!) (choosing (hash-ref opts '#:value) (hash-ref opts '#:on-change)))
     (define chosen (signal-map (lambda (c) (and c (hex-of c))) current))
     (pass column #:role 'group
-          (swatches (cons (list (kit-word 'usual) #f (or (hash-ref opts '#:usual) (theme-color light-theme 'accent)))
+          (swatches (cons (list "Usual" #f (or (hash-ref opts '#:usual) (theme-color light-theme 'accent)))
                           (for/list ([c (in-list (or (hash-ref opts '#:colors) (default-accents)))])
                             (define hex (hex-of (cdr c)))
                             (list (car c) hex hex)))
@@ -47,15 +72,21 @@
      [else look])
    #:density density))
 
+;; The theme's own ground and edge, behind the preview
+(define (paint-ground el g w h)
+  (define (color name) (theme-color (element-theme el) name))
+  (fill-rounded-rect! g (color 'window) 0 0 w h 8)
+  (stroke-rounded-rect! g (color 'stroke) 1 0.5 0.5 (- w 1) (- h 1) 8))
+
 (define-control theme-preview stack-type #:without '(orientation theme backdrop)
   (properties [gap 8 #:contract (>=/c 0)] [padding 12 #:contract (>=/c 0)])
   (lambda (opts pass theme . children)
-    (pass column #:theme theme #:role 'group #:name (kit-word 'preview) #:backdrop (ground #:fill 'window #:line 'stroke #:radius 8)
+    (pass column #:theme theme #:role 'group #:name "Preview" #:backdrop paint-ground
           #:gap (hash-ref opts '#:gap) #:padding (hash-ref opts '#:padding)
           (if (null? children) (sample) children))))
 (define (sample)
-  (list (text (kit-word 'preview) #:style-class 'subtitle)
-        (checkbox (kit-word 'an-option) #:checked? #t)
-        (switch (kit-word 'an-option) #:checked? #t)
-        (progress #:name (kit-word 'progress) #:value 0.6)
-        (row #:gap 6 (button (kit-word 'back)) (button (kit-word 'next) #:style-class 'accent))))
+  (list (text "Preview" #:style-class 'subtitle)
+        (checkbox "An option" #:checked? #t)
+        (switch "An option" #:checked? #t)
+        (progress #:name "Progress" #:value 0.6)
+        (row #:gap 6 (button "Back") (button "Next" #:style-class 'accent))))

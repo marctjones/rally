@@ -26,9 +26,7 @@
    ;; the editing commands
    'undo "Undo" 'redo "Redo" 'cut "Cut" 'copy "Copy" 'paste "Paste" 'select-all "Select All"
    'paste-plain "Paste as Plain Text" 'bold "Bold" 'italic "Italic"
-   'underline "Underline" 'strike "Strikethrough" 'code "Code" 'link "Link"
-   'heading-1 "Heading 1" 'heading-2 "Heading 2" 'heading-3 "Heading 3"
-   'heading-4 "Heading 4" 'heading-5 "Heading 5" 'heading-6 "Heading 6"
+   'underline "Underline" 'strike "Strikethrough" 'code "Code"
    'open-recent "Open Recent" 'help "Help"
    ;; the application menu on macOS, of an application's name
    'hide "Hide ~a" 'quit "Quit ~a"

@@ -1,8 +1,8 @@
 #lang scribble/manual
-@(require (for-label racket/base racket/contract/base rally rally/editor rally/draw rally/element rally/test))
+@(require (for-label racket/base racket/contract/base rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test))
 
 @title[#:tag "document-sets"]{Several documents in one window}
-@declare-exporting[rally]
+@declare-exporting[rally/documents]
 @margin-note{Everything here may still change before the first stable release.}
 
 A program that shows each document in a tab of its own has a @deftech{document set}: it knows which documents are open, and gives

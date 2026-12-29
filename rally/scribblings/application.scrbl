@@ -1,9 +1,9 @@
 #lang scribble/manual
-@(require (for-label racket/base racket/contract/base rally rally/editor rally/draw rally/element rally/test))
+@(require (for-label racket/base racket/contract/base rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test))
 
 @title[#:tag "application-files" #:style 'toc]{Applications, documents and settings}
 
-What a program does as a whole, whatever its windows show. All of it is in @racketmodname[rally].
+What a program does as a whole, whatever its windows show. Documents are in @racketmodname[rally/documents], and the rest is in @racketmodname[rally].
 
 @local-table-of-contents[]
 
@@ -75,7 +75,8 @@ which calls @racket[open] with the chosen one. Nothing shows while there are non
 application files and links.}
 
 @section[#:tag "documents"]{Documents}
-@declare-exporting[rally]
+@declare-exporting[rally/documents]
+@defmodule[rally/documents #:no-declare]
 @margin-note{Everything here may still change before the first stable release.}
 
 What a program that edits files does with them: New, Open, Save and Save As, asking before changes are lost, keeping a copy

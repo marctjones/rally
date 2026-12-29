@@ -5,6 +5,14 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- **`rally` is smaller: 330 names moved to eight modules** (#472): `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners`.
+  This breaks programs once. [docs/MIGRATION.md](docs/MIGRATION.md) says what is where, and `rally-tools/split-requires.rkt` changes a program's requires.
+- What went, for it was no part of a toolkit or did not do what it said (#635): `#:overview?` of a text view, which read every line at each drawing; the link and heading entries in the menu of a
+  styled text, with their commands; and eight names that check or show how Rally stores a text, which are in `rally-text/main`. `star-rating`, focus mode, `accent-picker` and
+  `history-slider` of `rally-kit` are examples now, in `rally-demo/controls`, each a file to copy.
+- An element with `#:page-break-before? #t` is the first on its page in `paginate`. The element `page-break`, which also drew a line in the window, is gone (#637).
+- `time-picker` of `rally-kit` asks for the hour as the person's locale writes it: 0 to 23, or 1 to 12 with a choice of AM and PM in the locale's words (#636).
+- The guide for programs that come from `racket/gui` said that the tray, notifications and printing were missing. Rally has all three, and the guide now says how each is reached (#638).
 - An element made from `inputs` belongs to the owner whose code made the inputs, and no longer to whoever shows it (#645). What an extension put in another
   view's text, such as a field or a button, ran as that view's owner, or as the program where the program's own text showed it. So the paste check was told the
   wrong owner, and closing the extension did not end its callbacks. `same-inputs?` and `update-element!` tell the inputs of two owners apart.

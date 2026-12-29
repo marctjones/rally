@@ -12,6 +12,14 @@
 ;; shadows-racket-base   public names that racket/base also has, each allowed here on purpose.
 ((facades
   (rally "rally/main.rkt" "an application: signals, actions, layout, controls and views, menus, data, windows, themes")
+  (rally/grid "rally/grid.rkt" "a program with a grid: cells, their styles and borders, selection, and tables of data")
+  (rally/dock "rally/dock.rkt" "a program whose panes can be moved, split and hidden")
+  (rally/documents "rally/documents.rkt" "a program that opens, saves and recovers files, one or several in a window")
+  (rally/print "rally/print.rkt" "a program that prints, or writes PDF")
+  (rally/forms "rally/forms.rkt" "a form of several fields, checked and reset together")
+  (rally/transfer "rally/transfer.rkt" "what goes between programs: the clipboard and drags")
+  (rally/system "rally/system.rkt" "the system around a program: notifications, the tray, global keys, progress, its look")
+  (rally/owners "rally/owners.rkt" "a program that shows views from code it did not write: owners, limits, and what stalls")
   (rally/editor "rally/editor.rkt" "an application that edits text: the text view, its styles, decorations and keys, and the text model")
   (rally/text "rally/text.rkt" "a program that works on texts and has no window: the text model, rich text, changes, and undo for any kind of data")
   (rally/draw "rally/draw.rkt" "what a canvas paints: the drawing layer, colours, icons, geometry, paragraphs of text")
@@ -68,8 +76,8 @@
     change-joins? change-map-selection change-rebase change? changes changes-apply changes-between changes-compose changes-compose* changes-empty
     changes-empty? changes-invert changes-length changes-map-pos changes-new-length changes-rebase changes-replacements changes-sections
     changes-single changes-touches? changes? decoration decoration-from decoration-kind decoration-line decoration-mark decoration-provider
-    decoration-provider? decoration-replace decoration-set decoration-set->list decoration-set-add decoration-set-count decoration-set-depth
-    decoration-set-filter decoration-set-invariant-errors decoration-set-map decoration-set-remove-starting decoration-set? decoration-side
+    decoration-provider? decoration-replace decoration-set decoration-set->list decoration-set-add decoration-set-count 
+    decoration-set-filter decoration-set-map decoration-set-remove-starting decoration-set? decoration-side
     decoration-spec decoration-to decoration-widget decoration? decorations-in decorations-on-line editor-state-length editor-state-properties
     editor-state-selection editor-state-string editor-state-text editor-state? effect effect-map effect-of? effect-type effect-type? effect-value
     effect? empty-decoration-set empty-history empty-marker-set empty-property-set empty-rangeset empty-rope ent ent-from ent-to ent-value ent?
@@ -82,7 +90,7 @@
     property-set-map property-set-paste property-set-put property-set-remove property-set-slice property-set? range-edit range-edit-from
     range-edit-ins range-edit-select range-edit-to range-edit? rangeset->list rangeset-at rangeset-insert rangeset-map rangeset-overlapping
     rangeset-remove-starting rangeset? redo-transaction remove-property-effect rep rep-del rep-ilen rep-ins rep? rope->bytes rope->string rope-append
-    rope-byte-length rope-char-ref rope-chunk-max rope-chunk-min rope-chunks rope-delete rope-depth rope-insert rope-invariant-errors rope-leaf-count
+    rope-byte-length rope-char-ref rope-delete rope-insert 
     rope-length rope-line->offset rope-line-count rope-line-end rope-line-string rope-lines-in rope-offset->byte rope-offset->line rope-ref-string
     rope-replace rope-shared-ends rope? sel-range sel-range-anchor sel-range-empty? sel-range-from sel-range-head sel-range-to sel-range?
     selection-add selection-count selection-cursor selection-drop selection-length-ok? selection-main selection-main-index selection-map
@@ -111,7 +119,7 @@
    ((rally may-change)
     combo-box combo-box-open? combo-box-text-field combo-box? has-the-words?))
   ("rally/private/controls/data-grid.rkt"
-   ((rally settled)
+   ((rally/grid settled)
     data-grid data-grid-cell-bar data-grid-view data-grid?))
   ("rally/private/controls/icon-button.rkt"
    ((rally settled)
@@ -123,7 +131,7 @@
    ((rally settled)
     number->text number-field number-field-text-field number-field? step-number text->number))
   ("rally/private/controls/record-form.rkt"
-   ((rally may-change)
+   ((rally/forms may-change)
     check-entry choice-entry form-entry form-entry-label form-entry-make form-entry? form-field form-field? number-entry record-field record-form
     record-form-check! record-form-control record-form-pending record-form-reset! record-form? text-area-entry text-entry))
   ("rally/private/controls/simple.rkt"
@@ -219,10 +227,10 @@
    ((rally/draw settled)
     picture-pixels picture-scale picture-size picture? pixels->picture))
   ("rally/private/drawing/print-page.rkt"
-   ((rally may-change)
+   ((rally/print may-change)
     pages->pdf print-page print-page-draw print-page-height print-page-width print-page?))
   ("rally/private/drawing/system-look.rkt"   ; what the desktop says about looks (#39, #41): new
-   ((rally may-change)
+   ((rally/system may-change)
     make-system-look system-look system-look-accent system-look-font-face system-look-high-contrast? system-look-reduced-motion?
     system-look-reduced-transparency? system-look-scheme system-look-text-scale system-look?))
   ("rally/private/drawing/text-layout.rkt"
@@ -254,16 +262,16 @@
    ((rally may-change)
     dialog dialog-layer-style-names dialog-shown? dialog?))
   ("rally/private/elements/dock.rkt"
-   ((rally settled)
+   ((rally/dock settled)
     dock dock-dividers dock-drag dock-focus-pane! dock-pane-element dock-tab dock-tab-element dock-tab-style-names dock-tab? dock?)
-   ((rally rally/element may-change)
+   ((rally/dock rally/element may-change)
     dock-tab-type dock-type))
   ("rally/private/elements/grid-view.rkt"
-   ((rally settled)
+   ((rally/grid settled)
     grid-drop grid-drop? grid-place/c grid-view grid-view-active-cell grid-view-begin-edit! grid-view-cancel-edit! grid-view-cell-rect
     grid-view-column-width grid-view-commit! grid-view-draft grid-view-editing? grid-view-left grid-view-scroll-to! grid-view-select!
     grid-view-selected-range grid-view-selection grid-view-set-draft! grid-view-style-names grid-view-top grid-view-visible-rows grid-view?)
-   ((rally rally/element may-change)
+   ((rally/grid rally/element may-change)
     grid-view-type))
   ("rally/private/elements/image.rkt"
    ((rally settled)
@@ -287,18 +295,15 @@
    ((rally may-change)
     menu-strip-style-names))
   ("rally/private/elements/owned-view.rkt"   ; a view that other code makes (#411): new
-   ((rally may-change)
+   ((rally/owners may-change)
     owned-view owned-view-made? owned-view?)
-   ((rally rally/element may-change)
+   ((rally/owners rally/element may-change)
     owned-view-type))
   ("rally/private/elements/popup.rkt"
    ((rally may-change)
     popup popup-content popup-shown? popup?)
    ((rally rally/element may-change)
     popup-type))
-  ("rally/private/elements/page-break.rkt"   ; a page break in a tree that paginate keeps (#561): new
-   ((rally may-change)
-    page-break page-break?))
   ("rally/private/elements/progress.rkt"
    ((rally settled)
     progress progress-style-names progress?)
@@ -387,10 +392,10 @@
     headless-click! headless-down! headless-frame! headless-frames headless-key! headless-move! headless-paint-all! headless-picture headless-resize!
     headless-right-click! headless-root headless-tick! headless-up! headless?))
   ("rally/private/host/native/watchdog.rkt"   ; a report of a stuck interface thread (#368): new
-   ((rally may-change)
+   ((rally/owners may-change)
     current-watchdog-action current-watchdog-limit end-stalled-call! report-stall stall-invocation stall-ms stall-overdue? stall-thread stall?))
   ("rally/private/tree/paste-check.rkt"   ; whether an element may take a paste (#503): new
-   ((rally rally/element may-change)
+   ((rally/owners rally/element may-change)
     set-paste-check!))
   ("rally/private/mechanisms/accessibility.rkt"
    ((rally/element rally/test settled)
@@ -408,7 +413,7 @@
    ((rally may-change)
     arriving-items arriving-items-state arriving-items? fetch-while-attached! items-fetch! items-fetch-stop!))
   ("rally/private/mechanisms/dock-layout.rkt"
-   ((rally settled)
+   ((rally/dock settled)
     dock-apply dock-close-edit dock-close-edit-pane dock-close-edit? dock-edit? dock-find dock-first-group dock-insert dock-layout dock-layout-center
     dock-layout-sides dock-layout? dock-move-tab-edit dock-move-tab-edit-index dock-move-tab-edit-pane dock-move-tab-edit-path dock-move-tab-edit?
     dock-node-at dock-node? dock-panes dock-path/c dock-resize-edit dock-resize-edit-path dock-resize-edit-weights dock-resize-edit?
@@ -420,7 +425,7 @@
    ((rally settled)
     edit-commands edit-menu))
   ("rally/private/mechanisms/grid-source.rkt"
-   ((rally settled)
+   ((rally/grid settled)
     cell-edit cell-edit-range cell-edit-text cell-edit? cell-selection cell-style cell-style-fill cell-style-text cell-style-vertical-align
     cell-style-wrap? cell-style? column-letters grid-range grid-range-bottom grid-range-cells grid-range-contains? grid-range-count grid-range-left
     grid-range-right grid-range-top grid-range? grid-selection grid-selection-clamp grid-selection-column grid-selection-contains?
@@ -429,7 +434,7 @@
     grid-source-columns grid-source-edit-cells grid-source-editable? grid-source-loading? grid-source-merged-at grid-source-merges grid-source-merges?
     grid-source-presents grid-source-revision grid-source-row-label grid-source-rows grid-source-whole-range grid-source? items-grid-source
     vector-grid-source)
-   ((rally may-change)
+   ((rally/grid may-change)
     cell-border cell-border-bottom cell-border-left cell-border-right cell-border-top cell-border? cell-line cell-line-color
     cell-line-kind cell-line-width cell-line? cell-style-border cell-style-overflow?
     cell-mark cell-mark-color cell-mark-text cell-mark? cell-style-indent cell-style-mark cell-style-whole?))
@@ -477,7 +482,7 @@
    ((rally/element may-change)
     menu-label-text))
   ("rally/private/mechanisms/notifications.rkt"   ; what the desktop shows of the program (#361): new
-   ((rally may-change)
+   ((rally/system may-change)
     notification notification-action notification-actions notification-body notification-id notification-title notification? notify!
     withdraw-notification!)
    ((rally/test may-change)
@@ -498,7 +503,7 @@
     styled-text->clip text-view-state-others text-view-state-switched view-context-styled? view-context-styles view-context-typed view-paste
     view-ranges word-completions))
   ("rally/private/mechanisms/tray.rkt"   ; the icon of a program with no window (#361): new
-   ((rally may-change)
+   ((rally/system may-change)
     set-tray! tray tray?)
    ((rally/test may-change)
     headless-click-tray! headless-tray-menu))
@@ -536,18 +541,18 @@
    ((rally/element settled)
     action-check-now action-enabled-now? action-offered? action-ready? edits/c perform))
   ("rally/private/tree/app-progress.rkt"   ; progress on the Dock and taskbar icon (#361): new
-   ((rally may-change)
+   ((rally/system may-change)
     set-app-progress!)
    ((rally/test may-change)
     headless-app-progress))
   ("rally/private/tree/clipboard.rkt"   ; what is copied, in several forms (#43): new
-   ((rally may-change)
+   ((rally/transfer may-change)
     as-files as-html as-own as-picture as-rtf as-text clip clip-first clip-form/c clip-forms clip-ref clip? current-text-limit request-clipboard request-clipboard-forms
     set-clipboard!)
-   ((rally rally/test may-change)
+   ((rally/transfer rally/test may-change)
     clipboard? current-clipboard memory-clipboard))
   ("rally/private/tree/drag.rkt"
-   ((rally rally/element may-change)
+   ((rally/transfer rally/element may-change)
     drag drag-data drag-data-files drag-data-forms drag-data-text drag-data-value drag-data? drag? drop-action/c drop-event drop-event-action
     drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y drop-event? drop-target drop-target? request-drag-data)
    ((rally/element may-change)
@@ -570,14 +575,14 @@
    ((rally/element may-change)
     element-row-texts row-texts row-texts->string row-texts-cells row-texts-count row-texts-key row-texts-line row-texts?))
   ("rally/private/tree/global-keys.rkt"   ; shortcuts that reach the program from others (#361): new
-   ((rally may-change)
+   ((rally/system may-change)
     remove-global-key! set-global-key!)
    ((rally/test may-change)
     headless-global-key!))
   ("rally/private/tree/invoker.rkt"
    ((rally/element rally/test settled)
     current-invoker direct-invoker guarded-invoker invoke-callback invoker/c)
-   ((rally rally/element rally/test may-change)   ; whose code the invoker calls (#461): new
+   ((rally/owners rally/element rally/test may-change)   ; whose code the invoker calls (#461): new
     invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation?))
   ("rally/private/tree/keys.rkt"
    ((rally settled)
@@ -585,7 +590,7 @@
    ((rally/element settled)
     key-chord key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign?))
   ("rally/private/tree/owner.rkt"   ; whose code runs (#461, #411): new
-   ((rally rally/element may-change)
+   ((rally/owners rally/element may-change)
     call-as-owner close-owner! current-owner make-owner owner-closed? owner-custodian owner-limit owner-name owner?))
   ("rally/private/tree/semantics.rkt"
    ((rally/element rally/test settled)
@@ -596,7 +601,7 @@
    ((rally/element rally/test may-change)     ; the words of the accessibility tree (#462): new
     action-name/c role/c state/c))
   ("rally/private/tree/service.rkt"   ; host services as values (#38): for a service's own module
-   ((rally may-change)
+   ((rally/system may-change)
     host-offers?))
   ("rally/private/tree/settings.rkt"   ; signals kept on disk (#347): new
    ((rally may-change)
@@ -632,11 +637,11 @@
    ((rally/test may-change)
     headless-open-files!))
   ("rally/private/windows/document-set.rkt"   ; several documents in one window (#392): new
-   ((rally may-change)
+   ((rally/documents may-change)
     document-set document-set-action document-set-close! document-set-front document-set-ids document-set-leave! document-set-menu document-set-new!
     document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? open-document-set-window))
   ("rally/private/windows/documents.rkt"   ; New, Open, Save, copies of unsaved work (#347): new
-   ((rally may-change)
+   ((rally/documents may-change)
     document document-action document-check! document-close! document-kept document-leave! document-menu document-new! document-not-kept
     document-open! document-path document-recover! document-save! document-save-as! document-title document-unsaved document? leave-documents!
     offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!))
@@ -650,12 +655,12 @@
     page-setup page-setup-first-number page-setup-footer page-setup-footer-distance page-setup-header page-setup-header-distance page-setup-height page-setup-margins
     page-setup-scale page-setup-sections page-setup-width page-setup?))
   ("rally/private/windows/pages.rkt"
-   ((rally may-change)
+   ((rally/print may-change)
     page-setup-dialog paginate)
    ((rally/editor may-change)
     paginate-text))
   ("rally/private/windows/print.rkt"   ; the print dialog, and pages (#283): new
-   ((rally may-change)
+   ((rally/print may-change)
     paginate-text-soon print-pages!)
    ((rally/test may-change)
     current-print-answer))
@@ -690,6 +695,16 @@
   (rally/element copy-to-clipboard! "set-clipboard-text!, of rally")
   (rally/element call-with-clipboard-text "request-clipboard-text, of rally")
   (rally/test headless-bitmap "headless-picture, a picture")
-  (rally/editor inline-image-bitmap "inline-image-picture"))
+  (rally/editor inline-image-bitmap "inline-image-picture")
+  (rally/editor rope-invariant-errors "rally-text, where it is for tests of the text model")
+  (rally/editor rope-chunk-min "rally-text, where it is for tests of the text model")
+  (rally/editor rope-chunk-max "rally-text, where it is for tests of the text model")
+  (rally/editor rope-chunks "rally-text, where it is for tests of the text model")
+  (rally/editor rope-leaf-count "rally-text, where it is for tests of the text model")
+  (rally/editor rope-depth "rally-text, where it is for tests of the text model")
+  (rally/editor decoration-set-depth "rally-text, where it is for tests of the text model")
+  (rally/editor decoration-set-invariant-errors "rally-text, where it is for tests of the text model")
+  (rally page-break "#:page-break-before? #t, on the element that starts the page")
+  (rally page-break? "(property element 'page-break-before?), of rally/element"))
 
  (shadows-racket-base))

@@ -25,8 +25,7 @@
              (define (sheets) (paint-sheets el g p s (/ w z) (/ h z)))
              (if (= z 1) (sheets) (call-with-transform g 0 0 #:scale z sheets))]
             [else (paint-placement! el g p s tx tw 0 w)])
-      (paint-bar el g p w)
-      (paint-overview el g w h))))
+      (paint-bar el g p w))))
 
 ;; The sheets of paper in view, on their desk, and what is on them. A surface that is a sheet itself, as a printer's is, has its own ground.
 (define (paint-sheets el g p s w h)
@@ -182,26 +181,3 @@
       (lambda ()
         (over g (case-lambda [(pos) (text-view-position-rect el pos)]
                              [(from to) (text-view-range-rects el from to)]))))))
-
-;; Every line of the text, as a bar of its length, beside the scroll bar. A press there is handled by pointer.rkt.
-(define (paint-overview el g w h)
-  (when (overview-shown? el)
-    (define t (editor-state-text (text-view-document el)))
-    (define n (max 1 (rope-line-count t)))
-    (define left (overview-left el))
-    (define ink (look-ref (element-look el) 'foreground))
-    (define faint (and ink (color-with-alpha ink 0.35)))
-    (define mark (look-ref (element-look el) 'accent ink))
-    (when faint
-      (fill-rect! g faint left 0 overview-width h)
-      (define row (max 1 (/ h n)))
-      (for ([line (in-range 1 (add1 n))])
-        (define from (rope-line->offset t line))
-        (define len (max 0 (- (rope-line-end t line) from)))
-        (define wide (* overview-width (min 1 (/ len 80))))
-        (when (positive? wide)
-          (fill-rect! g ink (+ left 2) (* (sub1 line) row) (max 1 (- wide 4)) (max 1 (- row 0.5))))))
-    (when mark
-      (define top (sub1 (rope-offset->line t (text-view-state-top (view el)))))
-      (define shown (max 1 (inexact->exact (ceiling (* n (/ (view-height el) (max 1 h)))))))
-      (fill-rect! g (color-with-alpha mark 0.2) left (* top (/ h n)) overview-width (min h (* shown (/ h n)))))))

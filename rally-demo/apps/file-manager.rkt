@@ -8,7 +8,7 @@
 ;; A double click opens a document in the program it belongs to, but never runs a program. A file can be dragged out of
 ;; the list, to a program that takes files.
 (require racket/contract/base racket/file racket/list racket/match racket/path racket/set racket/string
-         "../../rally/main.rkt" "../../rally/element.rkt"
+         "../../rally/main.rkt" "../../rally/transfer.rkt" "../../rally/element.rkt"
          "../../rally/platform/files.rkt")
 (provide (contract-out
           [struct entry ([path path?] [folder? boolean?] [size (or/c #f exact-nonnegative-integer?)] [seconds (or/c #f exact-integer?)])]

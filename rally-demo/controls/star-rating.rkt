@@ -5,8 +5,19 @@
 ;;   (star-rating #:value 4 #:read-only? #t)      only shown
 ;;
 ;; It is a radio group of stars: one stop for Tab, where the arrows change it, and a screen reader says "3 of 5".
-(require racket/contract/base racket/math "../rally/main.rkt" "../rally/draw.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt")
+;;
+;; Made of Rally's public names alone (rally #635): a program that wants it copies this file.
+(require racket/contract/base racket/math "../../rally/main.rkt" "../../rally/draw.rkt" "../../rally/element.rkt")
 (provide star-rating)
+
+;; The value as a signal, and what a person's choice calls: a signal that was given is the application's to set, one of its own it sets.
+(define (choosing given on-change)
+  (define current (if (signal? given) given (signal given)))
+  (values current
+          (lambda (v)
+            (unless (equal? v (signal-peek current))
+              (unless (signal? given) (signal-set! current v))
+              (when on-change (on-change v))))))
 
 (define side 18)
 ;; The ten corners of a star in a square of this side, the first at the top
@@ -39,7 +50,7 @@
     (define most (hash-ref opts '#:most))
     (define name (hash-ref opts '#:name))
     (define-values (current choose!) (choosing (hash-ref opts '#:value) (hash-ref opts '#:on-change)))
-    (define (said n) (kit-word 'of (number->string n) (number->string most)))
+    (define (said n) (format "~a of ~a" n most))
     (define (star-at n)
       (canvas (signal-map (lambda (now) (draw-star (<= n now))) current) #:width side #:height side #:foreground 'accent #:border 'text-2))
     (define numbers (for/list ([i (in-range most)]) (add1 i)))

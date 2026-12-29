@@ -3,7 +3,7 @@
 @; rally-demo/moved/expenses.rkt, read from the file. The one before is here only: nothing in the repository requires racket/gui.
 @(require "program.rkt"
           (for-label racket/base racket/contract/base racket/list racket/string racket/match racket/system compiler/find-exe
-                     rally rally/editor rally/draw rally/element rally/test rally/description))
+                     rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test rally/description))
 @(define (gui . names) (apply tt names))
 
 @title[#:tag "moving-from-racket-gui"]{Moving a program from racket/gui}
@@ -155,7 +155,12 @@ after the dialog goes into the function they are given.}
 (list @gui{timer%} @racket[call-after])
 (list @gui{queue-callback} @elem{@racket[call-soon]; to change one signal, @racket[signal-post!]})
 (list @gui{yield} @elem{@racket[wait-for-windows] at the end of a program; for a dialog's answer, @racket[wait-for-answer]})
-(list @gui{get-display-size} @racket[screens])]
+(list @gui{get-display-size} @racket[screens])
+(list @gui{get-text-from-user, get-choices-from-user} @elem{a @racket[dialog] with a field or a list in it})
+(list @gui{get-color-from-user, get-font-from-user} @elem{@tt{color-picker} and @tt{font-picker} of @tt{rally-kit}, in a @racket[dialog]; the second gives a family only})
+(list @gui{get-page-setup-from-user} @racket[page-setup-dialog])
+(list @gui{printer-dc%} @elem{@racket[paginate] of a tree or @racket[paginate-text] of a document gives pages; @racket[print-pages!] shows the system's print dialog})
+(list @elem{@tt{pdf-dc%}, of @tt{racket/draw}} @elem{@racket[write-pdf], of the same pages})]
 
 @bold{Properties}
 
@@ -173,14 +178,12 @@ after the dialog goes into the function they are given.}
 @section{What has no equivalent yet}
 
 @itemlist[
-@item{Printing: @tt{printer-dc%} is @racket[paginate] of a tree, or @racket[paginate-text] of a document. @racket[page-setup-dialog] chooses the paper and the margins. @racket[print-pages!] shows the system's print dialog, and @racket[write-pdf] makes a PDF.}
-@item{The dialogs @tt{get-color-from-user} and @tt{get-font-from-user}. @racket[color-picker] and @tt{font-picker} of @tt{rally-kit} choose a colour or a family. @tt{get-text-from-user} and @tt{get-choices-from-user} are a
-@racket[dialog] with a field or a list in it.}
 @item{@tt{pasteboard%}, and @tt{snip%}s that a person moves about. A picture or a view inside text is a decoration.}
 @item{@tt{gl-context<%>}: OpenGL in a canvas.}
 @item{@tt{play-sound}.}
-@item{Icons in the system's tray, and notifications.}
 @item{The system's own widgets. Rally draws all of its controls, so none looks exactly like the system's.}]
+
+Rally also has what @tt{racket/gui} lacks: an icon in the system's tray (@racket[set-tray!]) and notifications (@racket[notify!]).
 
 @section{Using both meanwhile}
 

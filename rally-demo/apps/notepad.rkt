@@ -7,7 +7,7 @@
 ;; The state is a handful of signals, made in open-notepad. What can be worked out from them, such as the title and
 ;; whether there is something to save, is computed, never stored. The views show signals, and the actions change them.
 (require racket/contract/base racket/date racket/file racket/list racket/math racket/string
-         "../../rally/main.rkt" "../../rally/editor.rkt")
+         "../../rally/main.rkt" "../../rally/print.rkt" "../../rally/documents.rkt" "../../rally/editor.rkt")
 (provide (contract-out [open-notepad (->* () ((or/c #f path-string?) #:keep (or/c #f string?) #:recover (or/c #f recovery?)) any/c)]))
 
 ;; ---- files ------------------------------------------------------------------------------------------

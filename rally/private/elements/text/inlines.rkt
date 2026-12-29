@@ -64,7 +64,7 @@
               (define-values (w h) (values (* z (size-w at)) (* z (size-h at))))
               (layout-child! e (constraints w w h h))))
           ;; no further than where a press is on the scroll bar
-          (layout-child! layer (constraints 0 (max 0 (min (* z (+ tw 4 (pad-x el))) (- (* z (view-width el)) (if (bar-left? el) 0 (+ scroll-bar-reach (overview-room el))) (* z left)))) 0 (* z (full-height el))))
+          (layout-child! layer (constraints 0 (max 0 (min (* z (+ tw 4 (pad-x el))) (- (* z (view-width el)) (if (bar-left? el) 0 scroll-bar-reach) (* z left)))) 0 (* z (full-height el))))
           (place-child! layer (* z left) 0)
           (for ([s (in-list now)] [e (in-list kids)])
             (define at (flow-shown-bounds s))

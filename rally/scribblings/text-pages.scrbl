@@ -1,8 +1,8 @@
 #lang scribble/manual
 @; A document in pages (rally #436). Included by rally.scrbl.
-@(require scribble/example (for-label racket/base racket/contract/base rally rally/editor rally/draw rally/element rally/test))
+@(require scribble/example (for-label racket/base racket/contract/base rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test))
 @(define ev (make-base-eval))
-@(ev '(require rally rally/editor rally/test))
+@(ev '(require rally rally/print rally/editor rally/test))
 
 @title[#:tag "text-pages"]{A document in pages}
 @declare-exporting[rally/editor]

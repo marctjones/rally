@@ -4,7 +4,7 @@
 ;; password's field holds never leaves, and nobody comes in without the token.
 (void (putenv "RALLY_HOST" "headless"))
 (require "temp.rkt" rackunit racket/file racket/list racket/port racket/tcp json setup/dirs rally/platform/processes
-         "../rally/main.rkt" "../rally/door.rkt" "../rally/door-client.rkt" (only-in "../rally/private/windows/window.rkt" run-host-step!))
+         "../rally/main.rkt" "../rally/owners.rkt" "../rally/door.rkt" "../rally/door-client.rkt" (only-in "../rally/private/windows/window.rkt" run-host-step!))
 
 (define dir (make-temporary-file "rally-doors-~a" 'directory))
 

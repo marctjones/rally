@@ -4,7 +4,8 @@
                      (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer)
                      ;; the public modules, in this order: a name that several give is linked by the last, which
                      ;; is the one its entry declares first
-                     rally rally/dev rally/editor rally/text rally/draw rally/pictures rally/element rally/test rally/description rally/door rally/door-client rally/door-mcp
+                     rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners
+                     rally/dev rally/editor rally/text rally/draw rally/pictures rally/element rally/test rally/description rally/door rally/door-client rally/door-mcp
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! inter-files)
@@ -58,7 +59,7 @@
 
 @; What a program and code that it did not write require.
 @(define owner-ev (make-base-eval))
-@(owner-ev '(require rally rally/editor rally/element (only-in rally/test make-headless headless-root headless-key! memory-clipboard)))
+@(owner-ev '(require rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/element (only-in rally/test make-headless headless-root headless-key! memory-clipboard)))
 
 @; rally/test's names are plain words: find, click!.
 @(define test-ev (make-base-eval))
@@ -81,7 +82,11 @@
 Rally draws a retained tree of elements, in windows of its own on macOS, Linux and Windows. An application builds its interface once, from functions; the
 interface changes because the @tech{signals} it reads change. Rally requires nothing of Rackmac.
 
-A program requires one or more of thirteen modules, and never a file of Rally's by path: @racketmodname[rally] for an application,
+A program requires one or more of twenty-one modules, and never a file of Rally's by path. @racketmodname[rally] is for every application. What
+not every one needs has a module of its own: @racketmodname[rally/grid] for grids of cells and tables, @racketmodname[rally/dock] for panes that can be moved,
+@racketmodname[rally/documents] for files that are opened and saved, @racketmodname[rally/print] for paper, @racketmodname[rally/forms] for a form over a record,
+@racketmodname[rally/transfer] for the clipboard in several forms and for drag and drop, @racketmodname[rally/system] for notifications, the tray and keys that work
+everywhere, and @racketmodname[rally/owners] for a program that runs other people's code in its windows. Beside these there are
 @racketmodname[rally/editor] for one that edits text, @racketmodname[rally/text] for one that works on texts without a window, @racketmodname[rally/draw] for what a canvas paints,
 @racketmodname[rally/pictures] for one that shows pictures made by strangers,
 @racketmodname[rally/dev] while a program is being written, @racketmodname[rally/element] to make a new kind of element, @racketmodname[rally/test] for tests,
@@ -481,7 +486,7 @@ its movements take, in milliseconds.}
 (color->hex (theme-color (system-theme (make-system-look #:accent "#FFC600")) 'accent))]
 
 @subsection{What the desktop asks for}
-@declare-exporting[rally]
+@declare-exporting[rally/system]
 @margin-note{May still change before the first stable release: @racket[system-look], @racket[make-system-look].}
 
 @defstruct*[system-look ([scheme (or/c 'light 'dark)] [high-contrast? boolean?] [accent (or/c #f string?)]
@@ -884,7 +889,8 @@ the room there is. It is 0 while the first pane is hidden.}
 painter. @racket[ring] is the look of its focus ring.}
 
 @subsection[#:tag "dock-layouts"]{Dock layouts}
-@declare-exporting[rally]
+@declare-exporting[rally/dock]
+@defmodule[rally/dock #:no-declare]
 
 How a window's panes are arranged, as one immutable value, and each change a person can make to it, as
 another. Nothing here draws: @racketmodname[rally] draws a layout and reports edits, the
@@ -970,7 +976,7 @@ child, and a split directly inside another of its axis joins it.}
 (equal? (dock-apply l (dock-close-edit 'no-such-pane)) l)]
 
 @subsection[#:tag "dock"]{The dock}
-@declare-exporting[rally]
+@declare-exporting[rally/dock]
 
 @constructor-entry[(rally/private/elements/dock dock) ()
                    element?]{Panes in splits, tab groups and side panels, as @racket[layout] says. The dock keeps no
@@ -1456,7 +1462,8 @@ fetched again only if it was not all there. Gives @racket[el]. Where several vie
 @racket[items-fetch!] from the program instead.}
 
 @subsection{Grids}
-@declare-exporting[rally]
+@declare-exporting[rally/grid]
+@defmodule[rally/grid #:no-declare]
 
 @constructor-entry[(rally/private/elements/grid-view grid-view) ()
                    element?]{A spreadsheet's grid over a @tech{grid source}, virtualized in both
@@ -1583,7 +1590,7 @@ that @racket[over] and @racket[on-drop] hear is where its first cell would go.
 @racket[(list 'before-row _row)] or @racket[(list 'before-column _column)]. The last two may be one past the last row or column.}
 
 @subsection[#:tag "grid-cells"]{Styles, heights and merged cells}
-@declare-exporting[rally]
+@declare-exporting[rally/grid]
 @margin-note{May still change before the first stable release: @racket[cell-line], @racket[cell-line?], @racket[cell-line-width], @racket[cell-line-color], @racket[cell-line-kind], @racket[cell-border], @racket[cell-border?], @racket[cell-border-top], @racket[cell-border-right], @racket[cell-border-bottom], @racket[cell-border-left], @racket[cell-style-overflow?], @racket[cell-style-border], @racket[cell-style-indent], @racket[cell-style-whole?], @racket[cell-style-mark], @racket[cell-mark], @racket[cell-mark?], @racket[cell-mark-text], @racket[cell-mark-color].}
 
 A spreadsheet's cells may differ in how they look, its rows in height, and several cells may be one (rally #105). Each of the
@@ -1708,7 +1715,7 @@ cells, as @racket[(cons _row _column)], that an edit puts its text in: those of 
 (grid-source-edit-cells titled (cell-edit (grid-range 0 0 1 1) "x"))]}
 
 @subsection{Grid sources}
-@declare-exporting[rally]
+@declare-exporting[rally/grid]
 
 A @deftech{grid source} says what the cells are, reading the application's data as it is; the view
 keeps the scroll, the selection and the column widths. A source whose data changes says so as items do
@@ -2092,7 +2099,8 @@ nothing to undo.}
 (signal-ref note)]
 
 @subsection{Forms over a record}
-@declare-exporting[rally]
+@declare-exporting[rally/forms]
+@defmodule[rally/forms #:no-declare]
 @margin-note{Everything here may still change before the first stable release.}
 
 A settings dialog is a list of fields over one immutable value. Each field is a label and a control for a part of the record.
@@ -2149,7 +2157,7 @@ Unlike @racket[record-form-check!] it shows nothing, so a title or a question on
 (record-form-check! form)]
 
 @subsection{Data grids}
-@declare-exporting[rally]
+@declare-exporting[rally/grid]
 
 @constructor-entry[(rally/private/controls/data-grid data-grid) ()
                    data-grid?]{A
@@ -2433,6 +2441,9 @@ what it raises. On that thread it is a plain call. Another thread waits until th
 thread must not be waiting for that other thread. Before the first window it starts the loop.}
 @defproc[(call-after [ms (>=/c 0)] [thunk (-> any)]) (-> void?)]{Runs @racket[thunk] once, @racket[ms] milliseconds
 from now. Call the result before then to stop it.}
+@subsection{When the windows stand still}
+@declare-exporting[rally/owners]
+
 @defparam[current-watchdog-limit ms (or/c #f (and/c real? positive?))]{How long the windows' thread may work without
 taking a turn of the loop. When it has worked longer, the windows stand still, and @racket[current-watchdog-action] is called. At
 first that logs one error to the @racket['rally] topic, which says for how long and where in the program the thread is. Racket prints such
@@ -2637,7 +2648,7 @@ that takes what is put in and returns the text, for a language with more plurals
   (map (lambda (entry) (if (action? entry) (action-title entry) entry)) (edit-menu #:commands '(copy select-all))))]
 
 @subsection[#:tag "drag"]{Drag and drop}
-@declare-exporting[rally/element rally]
+@declare-exporting[rally/element rally/transfer]
 @margin-note{Everything here may still change before the first stable release.}
 
 Any element can be dragged from, and any element can take what is dropped on it. @racket[#:drag] is asked when a left press in the
@@ -2717,7 +2728,8 @@ while the system's key for it is held, Option on macOS and Control elsewhere, or
 @defthing[drop-action/c flat-contract?]{@racket['move] or @racket['copy].}
 
 @subsection[#:tag "owners"]{Views from other code}
-@declare-exporting[rally]
+@declare-exporting[rally/owners]
+@defmodule[rally/owners #:no-declare]
 @margin-note{Everything here may still change before the first stable release.}
 
 A program may show views that it did not write: an extension's panel, or a preview that somebody else's module draws. Give each
@@ -2781,7 +2793,7 @@ files, notifications and windows of its own are open to an owner's code too. The
 @racket[set-paste-check!].
 
 @subsubsection[#:style 'unnumbered]{Owners, from @racketmodname[rally] and @racketmodname[rally/element]}
-@declare-exporting[rally/element rally]
+@declare-exporting[rally/element rally/owners]
 @margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(make-owner [name any/c] [#:custodian custodian custodian? (make-custodian)] [#:limit limit (or/c #f (and/c real? positive?)) #f])
@@ -3110,8 +3122,7 @@ one may stay. It may start at any document with that text.
 @racket[decorations] are this view's own (see @secref["text-decorations"]); what the document's extensions provide is
 shown in every view of it. Decorations that the application has not made anew after an edit move with the text
 meanwhile. @racket[gutter] lists the columns at the left, each a name and a width in digits, and @racket[on-gutter]
-is called with the column and the line, counted from 1, when one is clicked. With @racket[overview?] a column beside the
-scroll bar shows every line of the text, and a press there scrolls to that place. @racket[scroll-marks] lists positions whose
+is called with the column and the line, counted from 1, when one is clicked. @racket[scroll-marks] lists positions whose
 lines are marked on the bar (rally #549). @racket[measure] is the widest a row may be,
 in digits; the text is centred then. @racket[lines] is the height it asks for, in lines of its font. Without @racket[wrap?] the view scrolls sideways. With
 @racket[pages] the text is on sheets of paper, and @racket[on-pages] is told how many (@secref["text-pages"]). Where a paragraph has
@@ -3133,9 +3144,9 @@ style of the text around it.
 With @racket[styled?] the person can style the text as well. Command-B, Command-I and Command-U (Ctrl on Windows and Linux) make what is
 selected bold, italic or underlined, or no longer so when all of it is. With nothing selected they switch the style of what is typed next.
 Text typed after a bold word is bold. Option-Shift-Command-V, or Ctrl-Shift-V, pastes the text alone, in the style of the text
-there. The view's own menu has those, and underline, strikethrough, code, a link, and a heading of each level
-(@racket['underline], @racket['strike], @racket['code], @racket['link], @racket['heading-1] to @racket['heading-6]).
-A link goes where the selected text says; a heading is of the lines selected, or of the caret's line. A view with a
+there. The view's own menu has those, and underline, strikethrough and code
+(@racket['underline], @racket['strike], @racket['code]). What a link goes to, and which headings a document has, is for the program to say: it sets the properties
+@racket['link] and @racket['heading] with a @racket[rich-text-transaction]. A view with a
 @racket[keymap] of its own offers those that the keymap has.
 Run them from a toolbar with @racket[text-view-run!] (rally #551).
 
@@ -3428,7 +3439,7 @@ its own.
 @racket['delete-back], @racket['delete-forward], @racket['delete-word-back], @racket['delete-word-forward],
 @racket['delete-to-row-start], @racket['new-line], @racket['undo], @racket['redo], @racket['copy], @racket['cut],
 @racket['paste], @racket['paste-plain], @racket['complete], @racket['bold], @racket['italic], @racket['underline], @racket['strike],
-@racket['code], @racket['link], @racket['heading-1] to @racket['heading-6], and those of @secref["text-selections"]: @racket['caret-above],
+@racket['code], and those of @secref["text-selections"]: @racket['caret-above],
 @racket['caret-below], @racket['select-next-match], @racket['select-all-matches] and @racket['one-selection]. In a table there are @racket['next-cell], @racket['previous-cell] and
 @racket['paragraph-above-table], which puts an empty paragraph above the table the caret is in, @racket['merge-cells], for cells that are
 selected whole, and @racket['split-cell]. The @racket['paste] command returns @racket['paste]: the view then inserts the clipboard's text,
@@ -4067,7 +4078,7 @@ Calls @racket[proc] through @racket[current-invoker], as code of @racket[owner].
               (invoke-callback (lambda () (error "no")))))]
 
 @subsubsection[#:style 'unnumbered]{What an invoker is told, from @racketmodname[rally], @racketmodname[rally/element] and @racketmodname[rally/test]}
-@declare-exporting[rally/test rally/element rally]
+@declare-exporting[rally/test rally/element rally/owners]
 @margin-note{Everything here may still change before the first stable release.}
 
 @deftogether[(@defproc[(invocation? [v any/c]) boolean?]
@@ -4104,6 +4115,7 @@ Every element accepts these properties:
       @racket[#:min-height], @racket[#:max-height], @racket[#:grow], @racket[#:align-self].}
 @item{Grid placement: @racket[#:grid-row], @racket[#:grid-column], @racket[#:row-span],
       @racket[#:column-span].}
+@item{On paper: @racket[#:page-break-before?], with which @racket[paginate] starts a page at the element.}
 @item{State: @racket[#:enabled?], @racket[#:visible?].}
 @item{Look: @racket[#:style] (the element style's name), @racket[#:style-class],
       @racket[#:theme], @racket[#:direction], @racket[#:look-from]. A style or a class that the theme has no rules for
@@ -4751,14 +4763,22 @@ parts of a row are @racket[hover], @racket[selected], @racket[selected-hover], @
 @racket[#:row] made an element for, @racket[disabled], @racket[detail], which is its
 second text or its shortcut, @racket[indicator], the mark on the selected one, and @racket[expander], a branch's arrow. The part
 @racket[scroll-bar] is the thumb.}
-@defidform[grid-view-style-names]{The parts @racket[gridline], @racket[heading], @racket[heading-selected], @racket[header],
-@racket[row-header], @racket[section], @racket[selected], @racket[active], @racket[editor], @racket[editor-selection] and
-@racket[scroll-bar], which is the thumb.}
 @defidform[scroll-area-style-names]{The part @racket[scroll-bar], which is the thumb.}
 @defidform[menu-strip-style-names]{A menu bar drawn in the window. Its parts are @racket[open], the title whose menu is open, and
 @racket[hover].}
 @defidform[dialog-layer-style-names]{The parts @racket[scrim], what dims the window behind a dialog, and @racket[box].}
 @defidform[toolbar-style-names]{The part @racket[band], what lies behind the controls.}
+
+@subsubsection[#:style 'unnumbered]{In a grid, from @racketmodname[rally/grid]}
+@declare-exporting[rally/grid]
+
+@defidform[grid-view-style-names]{The parts @racket[gridline], @racket[heading], @racket[heading-selected], @racket[header],
+@racket[row-header], @racket[section], @racket[selected], @racket[active], @racket[editor], @racket[editor-selection] and
+@racket[scroll-bar], which is the thumb.}
+
+@subsubsection[#:style 'unnumbered]{In a dock, from @racketmodname[rally/dock]}
+@declare-exporting[rally/dock]
+
 @defidform[dock-tab-style-names]{The parts @racket[hover], @racket[selected], @racket[close-hover] and @racket[indicator].}
 
 @subsection{Moving an element's own parts}
@@ -5425,7 +5445,7 @@ keeps the scale and its limits.}
 (for ([k (list 'right #\b 'enter)]) (headless-key! h k))]
 
 @subsection[#:tag "element-types"]{Element types}
-@declare-exporting[rally/element rally]
+@declare-exporting[rally/element rally rally/grid rally/dock rally/owners]
 @margin-note{Everything here may still change before the first stable release.}
 
 An element type names a kind of element where no element is made yet: @racket[inputs] takes one, so a list whose

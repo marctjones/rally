@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Who asked for a paste, and whether the program lets it be done (tree/paste-check.rkt; rally #503). Through the public modules, as a
 ;; program and an extension of it would; the extension has the owner `part`, and its texts are its own.
-(require rackunit racket/list rally rally/editor rally/element
+(require rackunit racket/list rally rally/transfer rally/owners rally/grid rally/editor rally/element
          (only-in rally/test make-headless headless-root headless-key! headless-click! headless-right-click! light-theme memory-clipboard)
          (only-in "../rally/private/tree/clipboard.rkt" clipboard clipboard-read clipboard-write clipboard-forms))
 

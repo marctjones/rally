@@ -17,13 +17,20 @@
    cell-line-kind
    cell-line-width
    cell-line?
+   cell-mark
+   cell-mark-color
+   cell-mark-text
+   cell-mark?
    cell-selection
    cell-style
    cell-style-border
    cell-style-fill
+   cell-style-indent
+   cell-style-mark
    cell-style-overflow?
    cell-style-text
    cell-style-vertical-align
+   cell-style-whole?
    cell-style-wrap?
    cell-style?
    column-letters
@@ -349,5 +356,7 @@
    "nothing: it shows how Rally stores a text. Rally's own tests take it from rally-text")
   (decoration-set-invariant-errors
    "nothing: it shows how Rally stores a text. Rally's own tests take it from rally-text")
-  (page-break "the property of the element that starts the page (#637)")
-  (page-break? "the property of the element that starts the page (#637)")))
+  (page-break
+   "#:page-break-before? #t, on the element that starts the page (#637)")
+  (page-break?
+   "#:page-break-before? #t, on the element that starts the page (#637)")))

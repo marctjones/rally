@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of controls: buttons and their kin, and a form.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" (only-in "../../rally/test.rkt" headless-key! headless-move! headless-root headless-tick! root-focus! root-overlays root-pointer! tooltip-delay))
+         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally/forms.rkt" (only-in "../../rally/test.rkt" headless-key! headless-move! headless-root headless-tick! root-focus! root-overlays root-pointer! tooltip-delay))
 (provide (contract-out [form-pages (listof page?)]))
 
 ;; ---- controls ---------------------------------------------------------------------------------------

@@ -7,7 +7,6 @@
 ;;       #:decorations   a decoration set, a source (text-decoration.rkt), or a list of them, for this view alone; the
 ;;                       document's own providers are shown in every view of it
 ;;       #:keymap        keys to commands (text-view-state.rkt); #f, the default: the system's own (keys.rkt)
-;;       #:overview?     #t: a column beside the scroll bar shows every line of the text, shorter or longer, and a press there scrolls (rally #549)
 ;;       #:scroll-marks  positions in the text whose lines are marked on the scroll bar, for a match or an error
 ;;       #:gutter        the gutter's columns, left to right: (list (cons 'numbers 4)), a name and a width in digits
 ;;       #:on-gutter     (lambda (column line) ...) when a column is clicked at a line, counted from 1 as
@@ -188,7 +187,6 @@
                             [keymap #f #:undescribed #:contract (or/c #f text-keymap/c)]
                             [context-menu own-menu #:undescribed #:contract (or/c #f list? (takes/c (-> (or/c #f list? element?))) (takes/c (-> element? (or/c #f list? element?))))]
                             [gutter '() #:undescribed arrange paint #:contract (listof (cons/c symbol? (>/c 0)))]
-                            [overview? #f arrange paint #:contract boolean?]
                             [scroll-marks '() paint #:contract (listof exact-nonnegative-integer?)]
                             [wrap? #t arrange paint #:contract boolean?] [lines #f measure #:contract (or/c #f exact-positive-integer?)] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
                             [pages #f #:undescribed arrange paint accessibility #:contract (or/c #f page-setup?)]

@@ -3,7 +3,7 @@
 ;; heading row again and with lines of its own (#521, #532), a header in parts with a picture, and sheets drawn larger or smaller. And one of a report whose parts
 ;; have pages of their own: a letterhead that only the first page makes room for (#629), an annex on its side, and numbers that start again (#621).
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../rally/main.rkt" "../../rally/draw.rkt" "../../rally/editor.rkt" "../../rally/element.rkt"
+         "page.rkt" "../../rally/main.rkt" "../../rally/print.rkt" "../../rally/draw.rkt" "../../rally/editor.rkt" "../../rally/element.rkt"
          (only-in "../../rally/test.rkt" headless-frame! headless-key! headless-root root-overlays shortcut-mod))
 (provide (contract-out [paper-pages (listof page?)]))
 
@@ -169,7 +169,7 @@
                                e))
                   (click! hl ok)
                   (headless-frame! hl)
-                  (expect "two pages" (length (paginate (column (text "Above the break") (page-break) (text "Below the break"))
+                  (expect "two pages" (length (paginate (column (text "Above the break") (text "Below the break" #:page-break-before? #t))
                                                        #:paper 'a5 #:margins 40))
                           2))))))
 

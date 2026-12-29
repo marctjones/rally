@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A misspelt option of a constructor is an error while the module compiles (base/option-names.rkt, #346), for elements and controls,
 ;; Rally's and a program's own; and a constructor is a procedure wherever it is not applied.
-(require rackunit syntax/macro-testing racket/contract/base "../rally/main.rkt" (except-in "../rally/element.rkt" focused?) (only-in "../rally-kit/badge.rkt" badge)
+(require rackunit syntax/macro-testing racket/contract/base "../rally/main.rkt" "../rally/transfer.rkt" (except-in "../rally/element.rkt" focused?) (only-in "../rally-kit/badge.rkt" badge)
          (prefix-in draw: (only-in "../rally/draw.rkt" font)) (prefix-in editor: (only-in "../rally/editor.rkt" completion completions)))
 
 (define-element dial #:properties (properties [value 0 paint #:contract real?]))

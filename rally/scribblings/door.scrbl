@@ -1,7 +1,7 @@
 #lang scribble/manual
 @; The door for scripts and models (rally #366): the application's side, the client's, the format, and what a client
 @; can and cannot do. Nothing here is evaluated: opening a door listens on the machine that makes the manual.
-@(require (for-label racket/base racket/contract/base json rally rally/editor rally/draw rally/element rally/test rally/door rally/door-client rally/door-mcp rally/dev))
+@(require (for-label racket/base racket/contract/base json rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test rally/door rally/door-client rally/door-mcp rally/dev))
 
 @title[#:tag "door"]{A door for scripts and models}
 

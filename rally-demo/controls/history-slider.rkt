@@ -12,8 +12,14 @@
 ;;
 ;; A recorded undo is a change like another here, since what was shown then is what it left. While the past is shown others
 ;; may go on editing; the slider then stays at its change, and what is shown stays as it was given.
-(require racket/contract/base racket/list racket/stream "../rally/main.rkt" "../rally/editor.rkt" "../rally/element.rkt" "words.rkt" "private/parts.rkt" "private/steps.rkt")
+;;
+;; Made of Rally's public names alone (rally #635): a program that wants it copies this file.
+(require racket/contract/base racket/list racket/stream "../../rally/main.rkt" "../../rally/editor.rkt" "../../rally/element.rkt")
 (provide history-slider)
+
+(define (history-in v) (if (editor-state? v) (state-history v) (car v)))
+(define (step-label h step) (format "~a" (or (history-node-label h step) "Edit")))
+(define (source-name source) (if (eq? source 'person) "You" (format "~a" source)))
 
 (define-control history-slider stack-type #:without '(orientation)
   (properties [on-show #f #:required #:contract (takes/c (-> (or/c #f history-moment?) any))]
@@ -21,7 +27,7 @@
               [when #f #:contract (or/c #f (takes/c (-> real? string?)))])
   (lambda (opts pass current)
     (define-values (on-show who time-of) (values (hash-ref opts '#:on-show) (hash-ref opts '#:who) (hash-ref opts '#:when)))
-    (define now (->signal current))
+    (define now (if (signal? current) current (signal current)))
     (define path (signal-map (lambda (v) (history-path (history-in v))) now))     ; newest first, the start last
     (define at (signal #f))                                                       ; the step shown, #f for the present
     (define (last-place steps) (sub1 (length steps)))
@@ -47,16 +53,16 @@
       (define h (history-in v))
       (define step (list-ref steps k))
       (cond
-        [(= k (last-place steps)) (kit-word 'beginning)]
+        [(= k (last-place steps)) "The beginning"]
         [else
          (define what (step-label h step))
          (string-append (who (history-node-source h step)) ": "
-                        (if (pair? (history-node-undoes h step)) (kit-word 'undone what) what)
+                        (if (pair? (history-node-undoes h step)) (string-append "Undo of " what) what)
                         (if time-of (string-append ", " (time-of (history-node-time h step))) ""))]))
     (define place (signal-map (lambda (steps step) (- (last-place steps) (back-to steps step))) path at))
     (define el
-      (pass column #:role 'group #:name (kit-word 'history) #:gap 4
-            (slider #:name (kit-word 'history) #:min 0 #:max (signal-map last-place path) #:step 1 #:value place
+      (pass column #:role 'group #:name "History" #:gap 4
+            (slider #:name "History" #:min 0 #:max (signal-map last-place path) #:step 1 #:value place
                     #:enabled? (signal-map (lambda (steps) (positive? (last-place steps))) path)
                     #:format (lambda (n)
                                (define steps (signal-peek path))
@@ -64,7 +70,7 @@
                     #:on-change (lambda (n) (show! (inexact->exact (round n)))))
             (row #:gap 10
                  (text (signal-map (lambda (v steps step) (describe v steps (back-to steps step))) now path at) #:grow 1 #:wrap? #t)
-                 (text (signal-map (lambda (steps place) (kit-word 'of (number->string place) (number->string (last-place steps)))) path place)
+                 (text (signal-map (lambda (steps place) (format "~a of ~a" place (last-place steps))) path place)
                        #:style-class 'secondary))))
     ;; a step that has left the way to the present, by an undo, cannot be shown any longer
     (while-attached! el

@@ -2,7 +2,7 @@
 ;; The gallery's page of a spreadsheet's cells (rally #105): a plan of 100,000 rows with a style for a cell, rows as high as
 ;; their text or as they were dragged, and cells merged into one.
 (require racket/contract/base racket/list racket/set
-         "page.rkt" "../../rally/main.rkt" "../../rally/editor.rkt" "../../rally/element.rkt"
+         "page.rkt" "../../rally/main.rkt" "../../rally/transfer.rkt" "../../rally/grid.rkt" "../../rally/editor.rkt" "../../rally/element.rkt"
          (only-in "../../rally/test.rkt" headless-frame! headless-key! shortcut-mod))
 (provide (contract-out [cell-pages (listof page?)]))
 

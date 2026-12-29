@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of arrangement: the layout panels, and the dock.
 (require racket/contract/base racket/list
-         "page.rkt" "../../rally/main.rkt" (only-in "../../rally/test.rkt" element-theme headless-down! headless-frame! headless-key! headless-move! headless-up! root-focus!) (only-in "../../rally/private/elements/dock.rkt" dock-more-buttons) "../../rally/draw.rkt" "../../rally/element.rkt")
+         "page.rkt" "../../rally/main.rkt" "../../rally/dock.rkt" (only-in "../../rally/test.rkt" element-theme headless-down! headless-frame! headless-key! headless-move! headless-up! root-focus!) (only-in "../../rally/private/elements/dock.rkt" dock-more-buttons) "../../rally/draw.rkt" "../../rally/element.rkt")
 (provide (contract-out [panel-pages (listof page?)]))
 
 ;; ---- layout -----------------------------------------------------------------------------------------
