@@ -598,6 +598,9 @@
     dark-theme default-control-themes fluent-theme high-contrast-theme light-theme motion-durations semantic-roles system-theme type-sizes)
    ((rally rally/test may-change)
     effect-names))
+  ("rally/private/theme/families.rkt"
+   ((rally rally/test may-change)
+    find-theme-family rally-family theme-families theme-family theme-family-id theme-family-name theme-family?))
   ("rally/private/tree/action.rkt"
    ((rally settled)
     action action-checked? action-edit action-enabled? action-icon action-id action-keys action-title action-with action? edit/c shortcut/c)

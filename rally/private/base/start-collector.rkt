@@ -12,6 +12,9 @@
 ;;
 ;;   (end-start!)   the collector as it was. The driver calls it once the first window has been left alone (memory.rkt)
 ;;
+;; The collector is the process's, and a process starts once. But a place or another namespace has an instance of this module of its own, so the first one leaves
+;; its end-start! where the others find it, and they change nothing (#685). Each with a handler of its own would put another's back that is over.
+;;
 ;; To collect nothing at all while a program starts is no faster in a small one, since memory that is new to the process costs as much as the copying, and
 ;; ruinous in a large one: the table behind eq-hash-code grows only when something is collected, by one step (Racket's rumble/hash-code.ss and memory.ss), and a start of
 ;; 4 s took 21.
@@ -25,7 +28,9 @@
 
 (define-values (end-start!)
   (cond
-    [(eq? (system-type 'vm) 'chez-scheme)
+    [(not (eq? (system-type 'vm) 'chez-scheme)) void]
+    [((vm-primitive 'getprop) 'rally-start-collector 'end-start! #f) => values]
+    [else
      (define collect-trip-bytes (vm-primitive 'collect-trip-bytes))
      (define collect-request-handler (vm-primitive 'collect-request-handler))
      (define bytes-allocated (vm-primitive 'bytes-allocated))
@@ -35,17 +40,19 @@
      (define (end!)
        (when left
          (set! left #f)
-         (collect-trip-bytes usual-between)
+         (when (= (collect-trip-bytes) between) (collect-trip-bytes usual-between))   ; Racket sets it when a place starts or ends
          (collect-request-handler usual-collect!)))
      ;; Chez Scheme calls this with every other thread stopped. Racket's own handler decides by itself how much to collect, unless collect-garbage has said
-     ;; it, which then calls the handler: so that is what happens here, with Racket's own in its place meanwhile.
+     ;; it, which then calls the handler: so that is what happens here, with Racket's own in its place meanwhile. An exception here ends the process
+     ;; ("cannot return to the collect-request-handler"). A collection can come in the middle of end!, and then left is #f.
      (define (collect-new!)
-       (cond [(or (zero? left) (> (bytes-allocated) most-in-use)) (end!) (usual-collect!)]
+       (cond [(not left) (usual-collect!)]
+             [(or (zero? left) (> (bytes-allocated) most-in-use)) (end!) (usual-collect!)]
              [else (set! left (sub1 left))
                    (collect-request-handler usual-collect!)
                    (collect-garbage 'minor)
                    (collect-request-handler collect-new!)]))
      (collect-trip-bytes between)
      (collect-request-handler collect-new!)
-     end!]
-    [else void]))
+     ((vm-primitive 'putprop) 'rally-start-collector 'end-start! end!)
+     end!]))

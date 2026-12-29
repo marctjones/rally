@@ -109,7 +109,7 @@
 ;; are a placement (mechanisms/placed-text.rkt), made by the scroll in geometry.rkt; whatever is drawn, hit or told of is asked of that.
 (require "../base/contract.rkt" "../base/geom.rkt" "../base/text-lib.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/floating.rkt" "../tree/text-decoration.rkt"
          "../mechanisms/text-view-state.rkt" "../mechanisms/page-layout.rkt" (only-in "../mechanisms/text-flow.rkt" flow-afresh) "../drawing/look.rkt" "../drawing/text-layout.rkt" "../paint-kit/base.rkt"
-         "text/state.rkt" (only-in "text/document.rkt" text-document) (prefix-in as: (only-in "text/document.rkt" text-view-document text-view-state-of text-view-selection))
+         "text/state.rkt" (only-in "text/document.rkt" carry-edits! text-document) (prefix-in as: (only-in "text/document.rkt" text-view-document text-view-state-of text-view-selection))
          (only-in "text/geometry.rkt" boxed? text-view-position-rect text-view-range-rects text-view-position-at)
          (only-in "text/completions.rkt" text-view-completions text-view-completion-list completion-chosen)
          (only-in "text/change.rkt" watch-document! dispatch! text-view-styles text-view-refusal text-view-scroll-to! text-view-select! text-view-set-selection! text-view-run! set-view!)
@@ -197,7 +197,7 @@
 
 (define-element text-view
   #:style-names (#:parts (selection scroll-bar table-line table-guide page desk))
-  #:keeps '(document view)
+  #:keeps (list 'document 'view carry-edits!)
   #:properties (append look-properties
                 (properties [document (text-document) #:undescribed arrange paint accessibility #:contract editor-state?]
                             [decorations '() #:undescribed arrange paint accessibility #:contract (or/c decoration-source/c (listof decoration-source/c))]

@@ -34,6 +34,7 @@
       (button (canvas (signal-map (lambda (now) (draw-dot (= i now))) current) #:width side #:height side
                       #:foreground 'accent #:border 'text-2)
               #:name (said i) #:style-class 'subtle #:role 'radio-button #:toggle? #t #:min-width 0 #:padding-x 3
+              #:background "#00FFFFFF" #:border "#00FFFFFF"   ; the dot itself is filled or not
               #:checked? (signal-map (lambda (now) (= i now)) current)
               #:on-change (lambda (_) (go! i))))
     (define name (or (hash-ref opts '#:name) (kit-word 'pages)))

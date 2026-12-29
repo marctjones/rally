@@ -4,7 +4,7 @@
 (provide (contract-out
           [->signal (-> any/c signal?)]
           [choosing (-> any/c (or/c #f procedure?) (values signal? (-> any/c any)))]
-          [ground (->* (#:fill (or/c #f symbol?)) (#:line (or/c #f symbol?) #:radius (or/c 'round (>=/c 0)))
+          [ground (->* (#:fill (or/c #f symbol?)) (#:line (or/c #f symbol?) #:radius (or/c symbol? (>=/c 0)))
                        (-> element? gfx? real? real? any))]))
 
 ;; What a keyword was given, as a signal: a value that is none gets a signal of the control's own.
@@ -20,9 +20,12 @@
               (unless (signal? given) (signal-set! current v))
               (when on-change (on-change v))))))
 
-;; A #:backdrop: a rounded ground and its edge, in the theme's colours of these names. 'round: its ends are half circles.
+;; A #:backdrop: a rounded ground and its edge, in the theme's colours of these names. radius: a number, one of the theme's metrics by
+;; its name, or 'round: its ends are half circles.
 (define ((ground #:fill fill #:line [line #f] #:radius [radius 4]) el g w h)
   (define (color name) (theme-color (element-theme el) name))
-  (define r (if (eq? radius 'round) (/ (min w h) 2) radius))
+  (define r (cond [(eq? radius 'round) (/ (min w h) 2)] [(symbol? radius) (theme-metric (element-theme el) radius)] [else radius]))
+  (gfx-set-smoothing! g 'smoothed)   ; aligned, the outline would end a pixel short of the ground
   (when fill (fill-rounded-rect! g (color fill) 0 0 w h r))
-  (when line (stroke-rounded-rect! g (color line) 1 0.5 0.5 (- w 1) (- h 1) r)))
+  (when line (stroke-rounded-rect! g (color line) 1 0.5 0.5 (- w 1) (- h 1) r))
+  (gfx-set-smoothing! g 'aligned))

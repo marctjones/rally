@@ -393,11 +393,11 @@
   (define field (text-field "Line")) (define area (text-area "Line" #:lines 2))
   (define hl (make-headless (column #:padding 20 #:gap 20 #:align 'stretch field area) #:width 220 #:height 160 #:theme ring-theme))
   (check-whole hl)
-  ;; the columns from the element's left where the rows of one line, without the box's top and bottom, have something drawn
+  ;; the columns from the element's left where the rows of one line, without the box's top and bottom and its round corners, have something drawn
   (define (columns el)
     (define b (element-absolute-bounds el))
     (for/list ([x (in-range 60)]
-               #:when (for/or ([y (in-range 7 17)])
+               #:when (for/or ([y (in-range 9 15)])
                         (define px (grey (headless-picture hl) (exact-round (+ (rect-x b) x)) (exact-round (+ (rect-y b) y))))
                         (not (= px (grey (headless-picture hl) (exact-round (+ (rect-x b) 100)) (exact-round (+ (rect-y b) y)))))))
       x))

@@ -61,16 +61,7 @@
 ;; The theme the desktop asks for, with this accent in place of its own. system-theme sees to it that text on it can be
 ;; read, and leaves high contrast as it is.
 (define (accented-theme look accent #:density [density 'compact])
-  (system-theme
-   (cond
-     [accent
-      (define c (parse-color accent))
-      (make-system-look #:scheme (system-look-scheme look) #:high-contrast? (system-look-high-contrast? look)
-                        #:accent (string-upcase (color->hex (rgba (rgba-red c) (rgba-green c) (rgba-blue c) 1.0)))
-                        #:font-face (system-look-font-face look) #:text-scale (system-look-text-scale look)
-                        #:reduced-motion? (system-look-reduced-motion? look))]
-     [else look])
-   #:density density))
+  (system-theme look #:accent accent #:density density))
 
 ;; The theme's own ground and edge, behind the preview
 (define (paint-ground el g w h)

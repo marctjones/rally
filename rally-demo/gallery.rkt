@@ -11,7 +11,7 @@
 ;; measured on the page shown, by the input its exercise gives, so it is what the window takes.
 (module configure-runtime racket/base (require "../rally/startup.rkt"))   ; before the rest is read
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/main.rkt" action action-id action? button checkbox choice column dark-theme high-contrast-theme light-theme list-source list-view root-focused root? row signal signal-map signal-peek signal-set! signal-update! signal-view signal-view-child system-theme tab tabs text theme? with-transaction) "../rally/system.rkt" (only-in "../rally/dev.rkt" reloadable) (only-in "../rally/test.rkt" dark-theme headless-frame! headless-root high-contrast-theme light-theme root-close! root-focus! root-focused root-set-theme! root? system-theme) "../rally/element.rkt" (except-in "../rally/private/mechanisms/menu-bar.rkt" menu-label-text shortcut-matches?)
+         (only-in "../rally/main.rkt" action action-id action? button checkbox choice column dark-theme find-theme-family fluent-theme high-contrast-theme light-theme list-source list-view root-focused root? rally-family row signal signal-map signal-peek signal-set! signal-update! signal-view signal-view-child system-theme tab tabs text theme-families theme-family-id theme-family-name theme? with-transaction) "../rally/system.rkt" (only-in "../rally/dev.rkt" reloadable) (only-in "../rally/test.rkt" dark-theme headless-frame! headless-root high-contrast-theme light-theme root-close! root-focus! root-focused root-set-theme! root? system-theme) "../rally/element.rkt" (except-in "../rally/private/mechanisms/menu-bar.rkt" menu-label-text shortcut-matches?)
          "gallery/page.rkt" "gallery/data.rkt" "gallery/tiles.rkt" "gallery/documents.rkt" "gallery/forms.rkt" "gallery/live.rkt" "gallery/values.rkt" "gallery/parts.rkt" "gallery/kit.rkt" "gallery/kit-bars.rkt" "gallery/kit-pages.rkt" "gallery/kit-lists.rkt" "gallery/kit-pickers.rkt" "gallery/kit-numbers.rkt" "gallery/kit-waiting.rkt" "gallery/kit-console.rkt" "gallery/kit-programs.rkt" "gallery/kit-looking.rkt" "gallery/kit-history.rkt" "gallery/looks.rkt" "gallery/strokes.rkt" "gallery/menus.rkt" "gallery/motion.rkt" "gallery/show.rkt" "gallery/panels.rkt" "gallery/text.rkt" "gallery/text-overlay.rkt" "gallery/paragraphs.rkt" "gallery/lists.rkt" "gallery/notes.rkt" "gallery/rich-text.rkt" "gallery/text-tables.rkt" "gallery/long-text.rkt" "gallery/pages.rkt" "gallery/cells.rkt" "gallery/undo.rkt" "gallery/dragging.rkt" "gallery/linked.rkt" "gallery/diagrams.rkt" "gallery/described.rkt" "gallery/language.rkt" "gallery/add-ons.rkt" "gallery/sandbox.rkt" "gallery/extensions.rkt" "gallery/signing-in.rkt" "gallery/window-text.rkt")
 (provide
  (contract-out
@@ -39,8 +39,8 @@
 
 ;; what the gallery needs of the window it is in
 (struct place (root frame! soon appearance))
-;; own-pages: #f for gallery-pages. current: a page's id, or 'overview. results, speeds, openings: page id -> what was found. look: a key of looks.
-(struct gallery (own-pages current* results* speeds* openings* status* busy? look direction shown place*
+;; own-pages: #f for gallery-pages. current: a page's id, or 'overview. results, speeds, openings: page id -> what was found. look: a key of looks. family: a theme family's id.
+(struct gallery (own-pages current* results* speeds* openings* status* busy? look family direction shown place*
                  [view #:auto #:mutable] [actions #:auto #:mutable]))
 
 (define looks '((system . "As the system") (light . "Light") (dark . "Dark") (high-contrast . "High contrast")))
@@ -48,7 +48,7 @@
 (define (gallery-pages-of g) (or (gallery-own-pages g) gallery-pages))   ; those of now, when they are loaded again
 (define (make-gallery #:pages [pages #f])
   (define g (gallery pages (signal 'overview) (signal (hasheq)) (signal (hasheq)) (signal (hasheq)) (signal "") (signal #f)
-                     (signal 'system) (signal 'ltr) (box #f) (box #f)))
+                     (signal 'system) (signal 'rally) (signal 'ltr) (box #f) (box #f)))
   (set-gallery-actions! g (make-actions g))
   (set-gallery-view! g (whole-view g))
   g)
@@ -67,11 +67,16 @@
 (define (gallery-page-element g) (signal-view-child (unbox (gallery-shown g))))
 
 (define (gallery-theme g look)
-  (case (signal-peek (gallery-look g))
-    [(light) light-theme] [(dark) dark-theme] [(high-contrast) high-contrast-theme]
-    [else (system-theme look)]))
-(define (look! g look)
-  (signal-set! (gallery-look g) look)
+  (define family (find-theme-family (signal-peek (gallery-family g))))
+  (define scheme (signal-peek (gallery-look g)))
+  (cond [(eq? scheme 'system) (system-theme look #:family family)]
+        [(eq? scheme 'high-contrast) high-contrast-theme]
+        [(not (eq? family rally-family)) (fluent-theme #:scheme scheme #:family family)]
+        [(eq? scheme 'light) light-theme]
+        [else dark-theme]))
+(define (look! g look) (signal-set! (gallery-look g) look) (retheme! g))
+(define (family! g id) (signal-set! (gallery-family g) id) (retheme! g))
+(define (retheme! g)
   (define h (here g))
   (root-set-theme! (place-root h) (gallery-theme g ((place-appearance h)))))
 
@@ -166,7 +171,10 @@
        (column #:grow 1 #:padding 12 #:gap 8
                (row #:gap 6 #:align 'center
                     (text (about page-title "Overview") #:key 'title #:style-class 'title #:grow 1)
-                    (choice (map cdr looks) #:key 'look #:name "Theme"
+                    (choice (map theme-family-name theme-families) #:key 'family #:name "Theme"
+                            #:selection (signal-map (lambda (id) (index-of (map theme-family-id theme-families) id)) (gallery-family g))
+                            #:on-change (lambda (i) (family! g (theme-family-id (list-ref theme-families i)))))
+                    (choice (map cdr looks) #:key 'look #:name "Light or dark"
                             #:selection (signal-map (lambda (k) (index-where looks (lambda (l) (eq? (car l) k)))) (gallery-look g))
                             #:on-change (lambda (i) (look! g (car (list-ref looks i)))))
                     (checkbox "Right to left" #:key 'rtl #:checked? (signal-map (lambda (d) (eq? d 'rtl)) (gallery-direction g))
@@ -240,15 +248,21 @@
                     (for/list ([p (in-list pages)]) (page-action (page-id p) (page-title p)))
                     (for/list ([l (in-list looks)])
                       (action (look-id (car l)) (cdr l) #:checked? (signal-map (lambda (k) (eq? k (car l))) (gallery-look g))
-                              #:run (lambda () (look! g (car l)))))))])
+                              #:run (lambda () (look! g (car l)))))
+                    (for/list ([f (in-list theme-families)])
+                      (define id (theme-family-id f))
+                      (action (family-id id) (theme-family-name f) #:checked? (signal-map (lambda (now) (eq? now id)) (gallery-family g))
+                              #:run (lambda () (family! g id))))))])
     (values (action-id a) a)))
 (define (look-id k) (string->symbol (format "look-~a" k)))
+(define (family-id id) (string->symbol (format "theme-~a" id)))
 (define (gallery-action g id) (hash-ref (gallery-actions g) id))
 (define (gallery-menu-bar g)
   (define (a id) (gallery-action g id))
   (menu-bar (bar-menu "&Pages" (a 'overview) menu-separator (map (lambda (p) (a (page-id p))) (gallery-pages-of g)))
             (bar-menu "&Test" (a 'check) (a 'measure) menu-separator (a 'check-all) (a 'measure-all))
-            (bar-menu "&View" (submenu "&Theme" (map (lambda (l) (a (look-id (car l)))) looks)) (a 'rtl))))
+            (bar-menu "&View" (submenu "&Theme" (map (lambda (f) (a (family-id (theme-family-id f)))) theme-families) menu-separator
+                                      (map (lambda (l) (a (look-id (car l)))) looks)) (a 'rtl))))
 
 ;; ---- the report -------------------------------------------------------------------------------------
 

@@ -63,8 +63,8 @@
             view
             (popup #:open? open? #:kind 'suggestions #:placement 'right #:anchor place #:on-dismiss close!
                    (column #:role 'group #:name (kit-word 'preview) #:live 'polite #:padding 10 #:max-width 420 #:max-height 360
-                           #:clip-children? #t #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 8)
-                           #:shadow 'shadow-flyout #:shadow-radius 8
+                           #:clip-children? #t #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 'radius-lg)
+                           #:shadow 'shadow-flyout #:shadow-radius 'radius-lg
                            (signal-view shown (lambda (content) (or content (column))))))))
     (while-attached! el
       (lambda ()

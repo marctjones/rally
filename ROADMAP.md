@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. 0.50 runs extensions that nobody vouches for. 0.51 is easier to learn. 0.52 is corrected after real screen readers, and lets a packaged program open links and sign a person in. 0.53 has a language for windows. 0.54 keeps large data smooth and starts programs sooner. Marc chose the order after 0.52 on 2026-12-29, from a review of what belongs in a toolkit.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. 0.48 steps back through what a program did, and corrects four faults. 0.49 says whose code was at fault in an error. 0.50 runs extensions that nobody vouches for. 0.51 is easier to learn. 0.52 is corrected after real screen readers, and lets a packaged program open links and sign a person in. 0.53 has a language for windows. 0.54 keeps large data smooth and starts programs sooner. 0.55 has a new look and more themes. Marc chose the order after 0.52 on 2026-12-29, from a review of what belongs in a toolkit.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -17,17 +17,15 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.54
+## After 0.55
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
-1. **A web page in a window of its own** (#673), shown by the system's own web view, and not inside a Rally window. It is being built, as 0.55.
-2. **A new look by default, and more themes.** Marc chooses from pictures first.
-3. **Code files beside a packaged program** (#652), read when they are needed, which makes a program at rest at least 50 MB smaller in a first trial on Linux. Packing it into one file was tried and does not hold. With it, a window that is minimized or covered
+1. **A web page in a window of its own** (#673), shown by the system's own web view, and not inside a Rally window. It is being built.
+2. **Code files beside a packaged program** (#652), read when they are needed, which makes a program at rest at least 50 MB smaller in a first trial on Linux. Packing it into one file was tried and does not hold. With it, a window that is minimized or covered
    on macOS lets go of its pixels (#430).
-4. **A table of records that a person sorts and edits** (#678), in one element: sorting by a press on a heading, checks on what is typed, a choice from a list in a cell, and a selection that stays on its row.
-5. **Corrections:** what real screen readers still miss (#679), and a test that fails in its long form (#659).
-6. **Pages and drawing:** what SVG pictures need of the drawing layer, with new native libraries (#658), pages side by side, and a jump at a table's row that is higher than a page (#521).
+3. **A table of records that a person sorts and edits** (#678), in one element: sorting by a press on a heading, checks on what is typed, a choice from a list in a cell, and a selection that stays on its row.
+4. **Pages and drawing:** what SVG pictures need of the drawing layer, with new native libraries (#658), pages side by side, and a jump at a table's row that is higher than a page (#521).
 
 Beside the releases, without a number yet:
 
@@ -371,6 +369,14 @@ It breaks almost nothing, and the native libraries are those of 0.52. The issues
 - **A crash is corrected** when items are moved in a long list (#680).
 - **Programs start sooner** (#681).
 - **Six icons** for the toolbar of a text editor.
+
+## 0.55: a new look and more themes (released)
+
+Every program looks different, and little else can break. The native libraries are those of 0.52. The issues are on the milestone [Rally 0.55](https://github.com/marctjones/rally/milestone/83).
+
+- **A default look of Rally's own**, which Marc chose from pictures, and **six more themes**; a theme of one's own is a few colours (#684).
+- **Screen readers** hear a table in a text, what is wrong with a field that was just left, and on macOS a progress bar (#679).
+- **What was typed stays** in a text view when its code is loaded again (#659).
 
 ## In no release
 

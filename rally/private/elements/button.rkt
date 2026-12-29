@@ -72,9 +72,10 @@
     (+ x (size-w s) gap))
   (size w h))
 
-;; The box, at the box height, centred: the element style's background and border, and the focus ring around it.
+;; The box, at the box height, or as high as what is in it, centred: the element style's background and border, and the focus ring around it.
 (define (outline el w h)
-  (define bh (box-h el))
+  (define-values (rw rh) (row-size el))
+  (define bh (min h (max (box-h el) rh)))
   (rect 0 (box-top h bh) w bh))
 (define (paint el g w h)
   (define look (element-look el))

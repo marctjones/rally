@@ -19,7 +19,7 @@
     (define on-dismiss (hash-ref opts '#:on-dismiss))
     (define color (if (eq? kind 'info) 'accent kind))
     (pass row #:gap 10 #:padding 8 #:align 'center #:live (if (eq? kind 'error) 'assertive 'polite)
-          #:backdrop (ground #:fill 'surface #:line color #:radius 6)
+          #:backdrop (ground #:fill 'surface #:line color #:radius 'radius-md)
           (icon (case kind [(info) 'info] [(success) 'checkmark-circle] [(caution) 'warning] [(error) 'error-circle])
                 #:name (kit-word kind) #:foreground color)
           (text message #:grow 1 #:wrap? #t)

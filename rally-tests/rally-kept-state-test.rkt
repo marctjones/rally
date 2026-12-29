@@ -7,7 +7,7 @@
 ;; finds state that did not show. What is not kept, and so is put away first: the focus, the hover, and what is open on top.
 (require rackunit "pixels.rkt" racket/class racket/list racket/match racket/runtime-path racket/string
          "../rally/private/tree/element-author.rkt" (only-in "../rally/private/tree/element.rkt" carry-state!) "../rally/private/tree/owner.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/description/describe.rkt"
-         (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/entry/test-kit.rkt" "../rally/private/controls/record-form.rkt" "../rally/private/controls/tabs.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt")
+         (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/entry/test-kit.rkt" "../rally/private/controls/record-form.rkt" "../rally/private/mechanisms/input.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/controls/text-area.rkt" "../rally/private/controls/tabs.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt")
 (require (only-in "../rally/private/mechanisms/diagram-source.rkt" diagram-source) (only-in "../rally/private/runtime/root/objects.rkt" shown-object) (only-in "../rally/private/base/geom.rkt" rect) (only-in "../rally/private/base/record.rkt" define-record text-value number-value))
 (define-runtime-path here "../rally/private")
 ;; RALLY_LONG_TESTS=1: many random uses of each sample, about a minute; for a control that is new or has new state.
@@ -166,7 +166,7 @@
           changed?))
 
 ;; Those that show nothing of what is done to them. A sample that does not belong here has to be one that can be used.
-(define inert '(button canvas dock-tab hint-line icon icon-button image popup progress ring stepper text))
+(define inert '(button canvas dialog dock-tab hint-line icon icon-button image popup progress ring stepper text))
 (for ([name (in-list (sort (hash-keys constructors) symbol<?))]
       #:when (hash-ref samples name #f)
       [sample (in-list (samples-of name))])
@@ -179,6 +179,26 @@
           (values l (or changed? c?))))
       (when loss (fail (format "~s" loss)))
       (when long? (check-equal? changed? (not (memq name inert)) "whether what is done to the sample shows")))))
+
+;; A document that the code makes anew each time is equal to none: what was typed stays all the same, unless the code's text is another (rally #659).
+(test-case "a text view whose code makes its document keeps what was typed, with its undo"
+  (define (made s) (column (text-view (text-document s)) (text-area s)))
+  (define old (show (made "one\n")))
+  (for ([v (in-list (element-children (root-element (headless-root old))))])
+    (root-focus! (headless-root old) v)
+    (headless-key! old #\x))
+  (define (texts hl) (for/list ([v (in-list (element-children (root-element (headless-root hl))))]) (editor-state-string (text-view-document v))))
+  (define (again hl s) (define el (made s)) (carry-state! (root-element (headless-root hl)) el) (show el))
+  (check-equal? (texts old) '("xone\n" "xone\n"))
+  (define second (again old "one\n"))
+  (check-equal? (texts second) '("xone\n" "xone\n"))
+  (define third (again second "one\n"))
+  (check-equal? (texts third) '("xone\n" "xone\n") "and after another reload")
+  (define v (car (element-children (root-element (headless-root third)))))
+  (root-focus! (headless-root third) v)
+  (headless-key! third #\z #:mods (list (shortcut-mod)))
+  (check-equal? (car (texts third)) "one\n")
+  (check-equal? (texts (again old "two\n")) '("two\n" "two\n") "the code has another text now"))
 
 ;; The pointer passing over it and leaving changes nothing: no row, tab or button half stays lit. Not so in the question of a linked
 ;; name (#647): the last thing pointed at keeps the ring, since Return takes it.

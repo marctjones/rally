@@ -75,6 +75,13 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## 0.55 beside 0.54, 29 December 2026
+
+On one cloud machine, headless, two rounds of five runs in turn: 345.8 MB allocated until the first frame, 2.3 more; 133.2 MB held by Racket at rest, 0.3 more; 509 module files, 2 more. The first frame took 0.70 and 0.71 s, and 0.67 and 0.70 with 0.54.
+The cause of the memory is that a theme now works out its colours from a few and checks that text on them can be read: 0.9 ms and 0.55 MB for each theme made, where it was 0.25 ms and 0.18 MB. A program makes a few of them as it starts.
+
+Making, drawing and changing controls was compared with 0.53: the memory is the same, and the times differ by less than they do from run to run.
+
 ## 0.54 beside 0.52, 29 December 2026
 
 On cloud machines. What was made faster or smaller, 0.52 and 0.54 in turn:

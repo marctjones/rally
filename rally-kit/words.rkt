@@ -37,6 +37,8 @@
    'green "Green" 'teal "Teal" 'blue "Blue" 'purple "Purple" 'pink "Pink" 'brown "Brown"
    'red-part "Red" 'green-part "Green" 'blue-part "Blue" 'hex "Hexadecimal color"
    'not-a-color "Six digits from 0 to 9 and A to F"
+   ;; a theme picker
+   'themes "Themes"
    ;; a progress ring and a shortcut recorder
    'percent "~a%" 'busy "Busy" 'press-keys "Press the keys" 'no-shortcut "No shortcut"
    ;; a loading outline, and a notice's button

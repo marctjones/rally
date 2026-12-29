@@ -12,10 +12,10 @@
 
 ;; made once each: a theme is a value
 (define made (make-hash))
-(define (theme-of scheme density accent #:os [os #f])
-  (hash-ref! made (list scheme density accent os)
-             (lambda () (if os (fluent-theme #:scheme scheme #:density density #:accent accent #:os os)
-                            (fluent-theme #:scheme scheme #:density density #:accent accent)))))
+(define (theme-of scheme density accent family #:os [os #f])
+  (hash-ref! made (list scheme density accent family os)
+             (lambda () (if os (fluent-theme #:scheme scheme #:density density #:accent accent #:family family #:os os)
+                            (fluent-theme #:scheme scheme #:density density #:accent accent #:family family)))))
 
 ;; One of each control in a theme of its own, whatever the window's.
 (define (sample scheme title theme)
@@ -33,23 +33,24 @@
                      #:source (list-source '("One" "Two, chosen" "Three")) #:selected "Two, chosen")))
 
 (define (themes-view)
-  (define density (signal 0)) (define accent (signal 0))
-  (define (theme scheme)
-    (signal-map (lambda (d a) (theme-of scheme (list-ref densities d) (car (list-ref accents a)))) density accent #:equal? eq?))
+  (define density (signal 0)) (define accent (signal 0)) (define family (signal 0))
+  (define (theme scheme #:os [os #f])
+    (signal-map (lambda (d a f) (theme-of scheme (list-ref densities d) (car (list-ref accents a)) (list-ref theme-families f) #:os os))
+                density accent family #:equal? eq?))
   (column #:gap 8 #:grow 1
           (row #:gap 8 #:align 'center
+               (text "Theme") (choice (map theme-family-name theme-families) #:key 'family #:name "Theme" #:selection family #:on-change (lambda (i) (signal-set! family i)))
                (text "Room") (choice '("Compact" "Normal" "Touch") #:key 'density #:name "Room" #:selection density #:on-change (lambda (i) (signal-set! density i)))
                (text "Accent") (choice (map cdr accents) #:key 'accent #:name "Accent" #:selection accent #:on-change (lambda (i) (signal-set! accent i))))
           (apply row #:gap 0 #:grow 1
                  (for/list ([s (in-list schemes)]) (sample (car s) (cdr s) (theme (car s)))))
-          (sample 'macos "macOS" (signal-map (lambda (d a) (theme-of 'light (list-ref densities d) (car (list-ref accents a)) #:os 'macos))
-                                             density accent #:equal? eq?))))
+          (sample 'macos "macOS" (theme 'light #:os 'macos))))
 
 ;; text on ground, by WCAG's measure
 (define (contrast t) (contrast-ratio (theme-color t 'text) (theme-color t 'window)))
 
 (define themes
-  (page 'themes "Themes" #:icon 'eye #:about "Each panel has a theme of its own. The window's theme is chosen above. The macOS panel is compact at 28, with a wide focus ring that touches the control."
+  (page 'themes "Themes" #:icon 'eye #:about "Each panel has a theme of its own, light, dark or of high contrast, which is the same in all of them. The window's theme is chosen above. The macOS panel is compact at 28, with a wide focus ring that touches the control."
         #:view themes-view
         #:exercise (exercise "Change the room given to controls, in three panels"
                              (lambda (el r)
@@ -66,6 +67,12 @@
                 (lambda (hl el)
                   (for ([s (in-list schemes)])
                     (expect (cdr s) (>= (contrast (element-theme (part el (car s)))) 7) #t))))
+         (check "another theme changes light and dark, and leaves high contrast as it is"
+                (lambda (hl el)
+                  (define (grounds) (for/list ([s (in-list schemes)]) (theme-color (element-theme (part el (car s))) 'window)))
+                  (define before (grounds))
+                  (focus-on! hl (part el 'family)) (headless-key! hl 'down)
+                  (expect "the same" (map equal? (grounds) before) '(#f #f #t))))
          (check "a disabled button's label can be told from its ground"
                 (lambda (hl el)
                   (for ([s (in-list schemes)])
