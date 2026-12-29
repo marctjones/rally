@@ -1,15 +1,14 @@
 #lang racket/base
 ;; rally/objects, for a program (rally #647): what runtime/shown-objects.rkt and controls/ask-object.rkt do for a root, for a window, a
-;; root, or an element, which stands for the window it is in.
+;; root, or an element, which stands for the window it is in. The other names of rally/objects come from where they are made.
 (require "../base/contract.rkt" (only-in "../tree/element.rkt" element?) "../tree/action.rkt"
          (only-in "../runtime/root.rkt" root?) (only-in "../runtime/element-services.rkt" element-root-of)
-         (prefix-in r: "../runtime/shown-objects.rkt") (only-in "../runtime/shown-objects.rkt" shown-object? shown-object-value shown-object-name shown-object-bounds)
-         (prefix-in r: "../controls/ask-object.rkt") (only-in "../controls/ask-object.rkt" allow-asking-for!)
-         (prefix-in r: (only-in "../controls/commands.rkt" command-action)) (only-in "../controls/commands.rkt" command command? command-id command-title need need? conversion conversion?) (only-in "window.rkt" window? window-root))
+         (prefix-in r: "../runtime/shown-objects.rkt") (only-in "../runtime/shown-objects.rkt" shown-object?)
+         (prefix-in r: "../controls/ask-object.rkt")
+         (prefix-in r: (only-in "../controls/commands.rkt" command-action)) (only-in "../controls/commands.rkt" command? conversion?) (only-in "window.rkt" window? window-root))
 (define place/c (or/c window? root? element?))
 (define accepts/c (procedure-arity-includes/c 1))    ; no wrapper: allow-asking-for! knows a test by eq?
 (provide
- allow-asking-for! command command? command-id command-title need need? conversion conversion? shown-object? shown-object-value shown-object-name shown-object-bounds
  (contract-out
   [shown-objects (->* (place/c) (accepts/c) (listof shown-object?))]
   [shown-object-at (->* (place/c real? real?) (accepts/c) (or/c #f shown-object?))]

@@ -1,3 +1,12 @@
+# From 0.43 to 0.44
+
+Nothing changes for a program that does none of these:
+
+- **Code that reads what others made:** `completion-text` may give a procedure (#625), and `line-look-wrap-prefix` a `wrap-under` (#571).
+- **A program with names of its own like the new ones:** `rally/transfer` now has `clipboard`, `clipboard-read`, `clipboard-write` and `clipboard-forms` (#517). A definition in the program's own module wins over a
+  required one; another module's needs an `except-in`.
+- **A program that required `rally/private/tree/clipboard`** for these four takes them from `rally/transfer`.
+
 # From 0.41.1 to 0.42
 
 This release breaks programs once, so that `rally` can grow without getting in anybody's way. Most programs only add modules to a `require`.

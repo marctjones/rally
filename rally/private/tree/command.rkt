@@ -9,12 +9,23 @@
 ;;   owner      whose code declared it (owner.rkt), which is whose code runs
 ;;
 ;; A need's accepts? says which things will do. A conversion leads from another thing to one: (to thing) gives it, or #f.
-(require racket/list "action.rkt" "owner.rkt")
-(provide (struct-out need) (struct-out conversion) (struct-out command) command-ready? command-fits? command-on)
+(require racket/contract/base racket/list racket/match "action.rkt" "owner.rkt" (only-in "keys.rkt" current-key-os key-mods-on))
+(provide press/c press-is? (struct-out need) (struct-out conversion) (struct-out command) command-ready? command-fits? command-on)
 
 (struct need (accepts? prompt conversions more))
 (struct conversion (title from? to))
 (struct command (id title takes keys enabled? press icon owner start))
+
+(define press/c
+  (flat-named-contract "'click or 'double-click, or a list of modifiers that ends in one"
+                       (match-lambda
+                         [(or 'click 'double-click (list (or 'shift 'control 'alt 'meta) ... (or 'click 'double-click))) #t]
+                         [_ #f])))
+;; Whether the click that a command names is this one: 'click or 'double-click, with these modifiers held
+(define (press-is? press kind mods)
+  (define all (if (pair? press) press (list press)))
+  (define (on-this-system ms) (key-mods-on ms (current-key-os)))
+  (and (eq? (last all) kind) (equal? (on-this-system (drop-right all 1)) (on-this-system mods))))
 
 (define (command-ready? c)
   (action-enabled-now? (command-on c void '())))

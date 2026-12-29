@@ -233,5 +233,6 @@
 
 (test-case "a declaration that cannot work is refused where it is made"
   (check-exn #rx"as many things" (lambda () (command 'a "A" #:takes (list (need job? "")) #:run (lambda () (void)))))
+  (check-exn exn:fail:contract? (lambda () (command 'a "A" #:takes (list (need job? "")) #:press '(meta #\s) #:run void)))
   (check-exn #rx"has to take one" (lambda () (command 'a "A" #:press 'click #:run void)))
   (check-exn exn:fail:contract? (lambda () (command 'a "A" #:takes (list (need job? "")) #:press 'enter #:run void))))

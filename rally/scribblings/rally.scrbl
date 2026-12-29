@@ -7263,6 +7263,10 @@ their edge, each in a pair with the list of those children: with @racket[el], on
 
 A bar holds actions, and a host shows commands: what each action is now.
 
+@defproc[(press->string [press any/c] [#:os os (or/c 'macosx 'windows 'unix) (current-key-os)])
+         string?]{A click that runs a @racket[command], as its @racket[#:press] has it, in the words that a
+@racket[hint-line] uses: @racket['(meta click)] is Ctrl+Click on Windows.}
+
 @defproc[(menu-command [label string?] [action (-> any)]
                        [#:shortcut shortcut (or/c #f pair? (listof pair?)) #f]
                        [#:enabled? enabled? any/c #t] [#:checked? checked? any/c #f]
