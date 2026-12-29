@@ -2,14 +2,15 @@
 ;; What the person chose on macOS (System Settings, Language & Region), from Foundation: NSLocale for
 ;; the region and the separators, NSDateFormatter for the date patterns, NSCalendar for the week.
 ;; Each of them answers with the person's changes in place.
+;; Pools: see spelling-macos.rkt.
 (require racket/dict
-         ffi/unsafe ffi/unsafe/objc ffi/unsafe/nsstring
+         ffi/unsafe ffi/unsafe/objc ffi/unsafe/nsstring ffi/unsafe/nsalloc
          "../locale.rkt")
 (provide macos-locale-backend)
 
 (define foundation
   (ffi-lib "/System/Library/Frameworks/Foundation.framework/Foundation" #:fail (lambda () #f)))
-(import-class NSLocale NSDateFormatter NSCalendar NSAutoreleasePool)
+(import-class NSLocale NSDateFormatter NSCalendar)
 
 (define (macos-locale-backend)
   (unless foundation
@@ -26,13 +27,9 @@
   (define seen last)
   (cond [(and seen (< (- now (car seen)) holds-for)) (cdr seen)]
         [else
-         (define read (with-pool read-preferences))
+         (define read (call-with-autorelease read-preferences))
          (set! last (cons now read))
          read]))
-
-(define (with-pool thunk)
-  (define pool (tell (tell NSAutoreleasePool alloc) init))
-  (dynamic-wind void thunk (lambda () (tell pool drain))))
 
 ;; NSDateFormatterStyle
 (define styles '((short . 1) (medium . 2) (long . 3) (full . 4)))
