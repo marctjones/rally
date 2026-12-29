@@ -9,6 +9,8 @@
 mod apart;
 #[cfg(windows)]
 mod asked;
+#[cfg(any(target_os = "linux", windows))]
+mod environment;
 mod sites;
 use std::cell::{Cell, RefCell};
 use std::io::{BufRead, Write};
@@ -91,11 +93,13 @@ fn read_asked(lines: &mut impl Iterator<Item = std::io::Result<String>>) -> Opti
 fn not_held() -> Option<String> {
     use std::process::{Command, Stdio};
     let mut c = if std::path::Path::new("/.flatpak-info").exists() {
-        let mut c = Command::new("flatpak-spawn");
+        let mut c = Command::new("/usr/bin/flatpak-spawn");
         c.args(["--sandbox", "true"]);
         c
     } else {
-        let mut c = Command::new("bwrap");
+        // the one that WebKitGTK takes, where a system has it in the usual place
+        let usual = "/usr/bin/bwrap";
+        let mut c = Command::new(if std::path::Path::new(usual).exists() { usual } else { "bwrap" });
         c.args(["--unshare-user", "--unshare-pid", "--unshare-uts", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "true"]);
         c
     };
@@ -108,8 +112,10 @@ fn not_held() -> Option<String> {
 
 fn main() {
     std::panic::set_hook(Box::new(|p| end("failed", &p.to_string())));
+    #[cfg(any(target_os = "linux", windows))]
+    environment::keep_what_is_needed();
     #[cfg(target_os = "linux")]
-    apart::set_apart();
+    apart::keep_pipes();
     let mut lines = input().lines();
     let asked = match read_asked(&mut lines) { Some(a) => a, None => return };
     #[cfg(target_os = "linux")]
@@ -190,14 +196,29 @@ fn main() {
         let shown = match (&asked.go, &asked.text) { (Some(address), _) => web.load_url(address), (_, Some(text)) => web.load_html(text), _ => Ok(()) };
         if let Err(e) = shown { end("failed", &e.to_string()) }
     }
+    #[cfg(target_os = "macos")]
+    unsafe {
+        // without its title bar the window could pass for something else, and wry allows it
+        use objc2::{runtime::NSObjectProtocol, sel};
+        use objc2_foundation::{ns_string, NSNumber, NSObjectNSKeyValueCoding};
+        use wry::WebViewExtMacOS;
+        let kept = web.webview().configuration().preferences();
+        if kept.respondsToSelector(sel!(setElementFullscreenEnabled:)) { kept.setElementFullscreenEnabled(false) }
+        else { kept.setValue_forKey(Some(&NSNumber::new_bool(false)), ns_string!("fullScreenEnabled")) }
+    }
     #[cfg(target_os = "linux")]
     {
-        use webkit2gtk::{WebContextExt, WebViewExt};
+        use webkit2gtk::{AuthenticationRequestExt, SettingsExt, WebContextExt, WebViewExt};
         use wry::WebViewExtUnix;
         let view = web.webview();
         if !view.context().is_some_and(|c| c.is_sandbox_enabled()) { end("failed", "the web view does not hold its pages") }
         // a page could open the system's dialog again and again, and nothing else is heard meanwhile; on macOS a page can't print either
         view.connect_print(|_, _| true);
+        // without its title bar the window could pass for something else; on Windows a page fills its window at most
+        if let Some(settings) = view.settings() { settings.set_enable_fullscreen(false) }
+        view.connect_enter_fullscreen(|_| true);
+        // a site's question for a password would come in the system's look, with words of the site's
+        view.connect_authenticate(|_, question| { question.cancel(); true });
         view.connect_web_process_terminated(|_, why| end("failed", &format!("the page's process ended: {:?}", why)));
     }
     say("open", "");

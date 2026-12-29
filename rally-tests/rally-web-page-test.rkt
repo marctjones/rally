@@ -201,11 +201,14 @@
 <script>
 const say = (k, v) => fetch('/report?' + encodeURIComponent(k + '=' + v)).catch(() => 0);
 const wait = ms => new Promise(r => setTimeout(r, ms));
+const put = (kind, more) => { const e = Object.assign(document.createElement(kind), more); document.body.append(e); return e };
 const within = p => Promise.race([p.then(() => 'yes', e => 'no'), wait(3000).then(() => 'no')]);
 (async () => {
   const kit = (window.webkit || {}).messageHandlers;
   await say('a way into the program', typeof window.ipc + ' ' + (kit ? Object.getOwnPropertyNames(kit).join() : 'none'));
   await say('kept', localStorage.getItem('x') + document.cookie); localStorage.setItem('x', 'kept'); document.cookie = 'c=kept; max-age=99999';
+  await say('full screen', document.fullscreenEnabled || document.webkitFullscreenEnabled || false);
+  await say('goes on without a password', await within(new Promise(y => put('img', {onload: y, onerror: y, src: '/asks'}))));
   await say('file', await within(fetch('~a')));
   await say('window', window.open('~a') ? 'yes' : 'no');
   await say('place', await within(new Promise((y, n) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(y, n) : n())));
@@ -223,6 +226,7 @@ PAGE
     (serve (lambda (path)
              (cond [(regexp-match #rx"^/report[?](.*)$" path) => (lambda (m) (set! reports (cons (percent->string (cadr m)) reports)) (values "200 OK\r\nContent-Type: text/plain" "ok"))]
                    [(equal? path "/file") (values "200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=x.txt" "x")]
+                   [(equal? path "/asks") (values "401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"Your computer's password\"" "")]
                    [(equal? path "/away") (values (string-append "302 Found\r\nLocation: " (at-stranger "/redirected")) "")]
                    [(string-prefix? path "/text?") (set! reports (cons (percent->string path) reports)) (values "200 OK\r\nContent-Type: text/html" "<title>t</title>")]
                    [else (values "200 OK\r\nContent-Type: text/html; charset=utf-8" hostile)]))))
@@ -240,6 +244,8 @@ PAGE
             (check-equal? (reported "end") "/" "it is where it was")
             (check-equal? (reported "a way into the program") "undefined none")
             (check-equal? (reported "kept") "null")
+            (unless (eq? os 'windows) (check-equal? (reported "full screen") "false"))      ; there a page fills its window at most
+            (check-equal? (reported "goes on without a password") "yes" "no question in the system's look")
             (for ([what '("file" "window" "place" "camera" "clipboard")]) (check-equal? (reported what) "no" what))
             (for ([path '("/opened" "/gone" "/redirected")] #:unless (and (eq? os 'windows) (equal? path "/redirected")))      ; WebView2 asks once it is there
               (check-false (member path asked-of-stranger) path))

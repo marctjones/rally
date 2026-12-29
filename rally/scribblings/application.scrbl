@@ -287,7 +287,7 @@ Where the system can't show a page, or can't hold it (below), the person's brows
                         [#:height height (integer-in 100 10000) 700]
                         [#:sites sites (listof string?) '()]
                         [#:on-refused on-refused (-> string? any) void])
-         web-page?]{The same of a page that the program has, as HTML of at most a million characters. Links within it work, and those to @racket[sites]. Pictures and styles have to be in the text, or on the web. It has no address, so where it
+         web-page?]{The same of a page that the program has, as HTML of at most a million characters. Links within it work, and those to @racket[sites]. Pictures and styles have to be in the text, or on the web. Scripts in it run, and may load from the web, so what a stranger wrote doesn't belong there as it is. It has no address, so where it
 can't be shown no browser gets it: the state is @racket['failed], and the program shows its help in another way.}
 @defproc[(web-page? [v any/c]) boolean?]{Whether @racket[v] came from one of these.}
 @defproc[(web-page-state [p web-page?]) signal?]{A signal: @racket['opening]; @racket['open]; @racket['closed], by the person or by the program; @racket['browser], when the person's browser has the page instead; or @racket['failed].}
@@ -298,7 +298,7 @@ can't be shown no browser gets it: the state is @racket['failed], and the progra
 
 @subsection{What a page can reach}
 
-A page gets no way into your program, no file but one that the person picks for it, and neither their place, camera, microphone nor clipboard. On Linux and macOS it can't print. It keeps nothing: the next window knows no cookies of the last, so a person signs in each time. For signing in at a
+A page gets no way into your program, no file but one that the person picks for it, and neither their place, camera, microphone nor clipboard. On Linux and macOS it can't print. It can't fill the screen, and a site that wants the browser's own question for a name and a password gets no answer: use the site's own page for that, or the person's browser. It keeps nothing: the next window knows no cookies of the last, so a person signs in each time. For signing in at a
 service use @secref["sign-in"], where people see their own browser.
 
 @bold{What you can't prevent} is what a page loads. @racket[sites] says where the window goes, not which pictures, scripts, frames and data a page there fetches from other servers, those on the person's own computer and network included, and what it tells them. That is as in any browser. Nor can you prevent that a page is slow or takes much memory; closing the window ends it. So

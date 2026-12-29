@@ -21,7 +21,7 @@ The numbers only go on with the count. Releases that are ready at the same time 
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
-1. **A web page in a window of its own** (#673), shown by the system's own web view, and not inside a Rally window. It is being built, as 0.55.
+1. **A web page in a window of its own** (#673), shown by the system's own web view, and not inside a Rally window. It is being built, as 0.56, together with point 6.
 2. **A new look by default, and more themes.** Marc chooses from pictures first.
 3. **Code files beside a packaged program** (#652), read when they are needed, which makes a program at rest at least 50 MB smaller in a first trial on Linux. Packing it into one file was tried and does not hold. With it, a window that is minimized or covered
    on macOS lets go of its pixels (#430).

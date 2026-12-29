@@ -22,6 +22,13 @@ pub fn before_a_request(web: &WebView, may_go: Rc<dyn Fn(&str) -> bool>, refused
             }
             Ok(())
         })), &mut token)?;
+        // a site's question for a password would come in the browser's look, with words of the site's
+        if let Ok(newer) = view.cast::<ICoreWebView2_10>() {
+            newer.add_BasicAuthenticationRequested(&BasicAuthenticationRequestedEventHandler::create(Box::new(|_, question| {
+                if let Some(question) = question { question.SetCancel(true)? }
+                Ok(())
+            })), &mut token)?;
+        }
         match view.cast::<ICoreWebView2_22>() {
             // frames of other sites too
             Ok(newer) => newer.AddWebResourceRequestedFilterWithRequestSourceKinds(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL)?,
