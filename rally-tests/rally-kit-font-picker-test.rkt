@@ -1,0 +1,48 @@
+#lang racket/base
+;; The kit's font picker (rally #588): a family by itself for a name, and the size, weight and slant too for a font.
+(require rackunit racket/list "../rally/main.rkt" "../rally/draw.rkt" "../rally/element.rkt" "../rally/test.rkt" "../rally-kit/main.rkt")
+(define (host el) (define hl (make-headless el #:width 400 #:height 500 #:theme light-theme)) (headless-frame! hl) hl)
+(define (one el what?) (findf what? (element-descendants el)))
+(define (sample el) (last (filter text? (element-descendants el))))
+(define family (car (font-names)))
+(define (choose-first! hl el)
+  (define l (one el list-view?))
+  (define r (list-view-row-rect l 0)) (define b (element-absolute-bounds l))
+  (headless-click! hl (+ (rect-x b) (rect-x r) 10) (+ (rect-y b) (rect-y r) 5)) (headless-frame! hl))
+(define (check-box el) (one el (lambda (e) (and (button? e) (eq? (property e 'role) 'checkbox)))))
+
+(test-case "a name in, a name out, and no more to choose"
+  (define got '())
+  (define el (font-picker #:value "no such family" #:on-change (lambda (v) (set! got (cons v got)))))
+  (define hl (host el))
+  (check-false (one el number-field?))
+  (choose-first! hl el)
+  (check-equal? got (list family)))
+
+(test-case "a font in, and each choice gives the font with that one thing another"
+  (define now (signal (font #:family "no such family" #:size 12 #:weight 350 #:features (hash "tnum" 1))))
+  (define el (font-picker #:value now #:on-change (lambda (f) (signal-set! now f))))
+  (define hl (host el))
+  (choose-first! hl el)
+  (check-equal? (signal-ref now) (font #:family family #:size 12 #:weight 350 #:features (hash "tnum" 1)))
+  (define field (one el number-field?))
+  (root-focus! (headless-root hl) (number-field-text-field field))
+  (headless-key! hl 'up) (headless-key! hl 'enter) (headless-frame! hl)
+  (check-equal? (font-size (signal-ref now)) 13.0)
+  (define weight (one el choice?))
+  (root-focus! (headless-root hl) weight)
+  (headless-key! hl 'down) (headless-frame! hl)
+  (check-equal? (font-weight (signal-ref now)) 400 "the next of the usual ones after its own")
+  (define b (element-absolute-bounds (check-box el)))
+  (headless-click! hl (+ (rect-x b) 8) (+ (rect-y b) 8)) (headless-frame! hl)
+  (check-equal? (signal-ref now) (font #:family family #:size 13 #:weight 400 #:slant 'italic #:features (hash "tnum" 1)))
+  (check-equal? (property (sample el) 'font) (signal-ref now)))
+
+(test-case "a font of the system's own kind has no name in the list, and one set by the program shows"
+  (define now (signal (font #:family 'system)))
+  (define el (font-picker #:value now))
+  (define hl (host el))
+  (check-equal? (property (sample el) 'text) "Sample")
+  (signal-set! now (font #:family family #:weight 700 #:slant 'slant)) (headless-frame! hl)
+  (check-true (and (property (check-box el) 'checked?) #t))
+  (check-equal? (property (sample el) (quote text)) (string-append "Sample — " family)))

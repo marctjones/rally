@@ -27,6 +27,20 @@
   (check-equal? (list (file->string (recovery-file r)) (recovery-path r) (recovery-stamp r)) (list "second" file '(12 34)))
   (check-true (<= 0 (- (current-seconds) (recovery-time r)) 60)))
 
+(test-case "a copy follows its file to another name, and a copy with another ending takes its place"
+  (define program (make-custodian))
+  (define s (parameterize ([current-custodian program]) (take-slot "Moved")))
+  (define other (build-path dir "other.md"))
+  (slot-moved! s #:path other #:stamp '(1 2))      ; nothing is kept yet
+  (keep! s "text" #:path file #:stamp '(12 34))
+  (slot-moved! s #:path other #:stamp '(56 78))
+  (define (left) (define all (recoveries "Moved")) (for/list ([r all]) (list (file->string (recovery-file r)) (recovery-path r) (recovery-stamp r))))
+  (slot-write! s #:extension #".md" #:path other #:stamp '(56 78) (lambda (p) (display-to-file "newer" p)))
+  (check-equal? (map path->string (sort (for/list ([p (directory-list (first (folders "Moved")))]) p) path<?)) '("about.rktd" "copy.md" "lock"))
+  (slot-moved! s #:path file #:stamp #f)
+  (custodian-shutdown-all program)
+  (check-equal? (left) (list (list "newer" file #f))))
+
 (test-case "one program takes a copy and goes on with it; it is there until it is deleted"
   (define r (first (recoveries "One")))
   (define s (recovery-slot r))

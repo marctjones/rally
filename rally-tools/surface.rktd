@@ -411,7 +411,7 @@
     accessibility-node-ids accessibility-node-live accessibility-node-name accessibility-node-presents accessibility-node-read-content
     accessibility-node-read-text accessibility-node-relations accessibility-node-role accessibility-node-states accessibility-node-text
     accessibility-node-text-bounds accessibility-node-value accessibility-node? accessibility-nodes accessibility-root accessibility-tree
-    accessibility-tree* element-semantics set-element-text-range! vnode vnode?)
+    accessibility-tree* element-semantics element-text-range set-element-text-range! vnode vnode?)
    ((rally/element rally/test may-change)     ; which control a node is (#462): new
     accessibility-node-control)
    ((rally/door rally/element may-change)     ; in both, so that a program can mark a part and have no door (#527)
@@ -555,7 +555,7 @@
   ("rally/private/tree/clipboard.rkt"   ; what is copied, in several forms (#43): new
    ((rally/transfer may-change)
     as-files as-html as-own as-picture as-rtf as-text clip clip-first clip-form/c clip-forms clip-ref clip? current-text-limit request-clipboard request-clipboard-forms
-    set-clipboard!)
+    set-clipboard! clipboard clipboard-forms clipboard-read clipboard-write)
    ((rally/transfer rally/test may-change)
     clipboard? current-clipboard memory-clipboard))
   ("rally/private/tree/drag.rkt"
@@ -572,7 +572,7 @@
     element-absolute-bounds element-binding element-bounds element-data element-descendants element-enabled? element-focusable? element-id
     element-inputs element-key element-size element-type element-type-has-rows? element-type-has-semantics? element-type-name
     element-type-properties element-type? element-visible? focus-in focus-in-element focus-in? has-state? inputs->element inputs-arguments
-    inputs-children inputs-key inputs-type inputs? properties property-source remove-state! run-callback! same-inputs? set-state!
+    inputs-children inputs-key inputs-with-key inputs-type inputs? properties property-source remove-state! run-callback! same-inputs? set-state!
     set-uncontrolled! takes/c update-element!)
    ((rally/element may-change)
     element-owner)
@@ -632,7 +632,7 @@
     line-look-wrap-prefix line-look? line-number-source replace-range search-source shown-as shown-as-content shown-as-style shown-as? style-range
     styled styled-priority styled-style styled? virtual-text)
    ((rally/editor may-change)
-    line-look-background line-look-borders line-look-indent-end line-look-indent-start line-look-line-spacing line-look-prefix-style line-look-tab-stops paragraph-source styled-text-source))
+    wrap-under wrap-under-count wrap-under? line-look-background line-look-borders line-look-indent-end line-look-indent-start line-look-line-spacing line-look-prefix-style line-look-tab-stops paragraph-source styled-text-source))
   ("rally/private/tree/text-span.rkt"   ; several styles and links in one label (#345): new
    ((rally may-change)
     text-content-string text-content/c text-link text-span text-span-action text-span-style text-span-text text-span?))
@@ -651,8 +651,8 @@
     document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? open-document-set-window))
   ("rally/private/windows/documents.rkt"   ; New, Open, Save, copies of unsaved work (#347): new
    ((rally/documents may-change)
-    document document-action document-check! document-close! document-kept document-leave! document-menu document-new! document-not-kept
-    document-open! document-path document-recover! document-save! document-save-as! document-title document-unsaved document? leave-documents!
+    document document-action document-check! document-close! document-kept document-leave! document-menu document-moved! document-new! document-not-kept
+    document-open! document-path document-recover! document-save! document-save-as! document-stamp document-title document-unsaved document? leave-documents!
     offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!))
   ("rally/private/windows/door.rkt"
    ((rally/door may-change)

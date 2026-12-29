@@ -68,7 +68,7 @@
       ;; a relayout boundary (design §6): its size cannot follow its content. An element its parent
       ;; first measured under loose constraints and then held tight (a grid's auto row) is none: the
       ;; tight size came from its content. 'measured says so until the parent's next layout
-      (define tight? (or (element-type-relayout-boundary? (element-type el)) (constraints-tight? c*)))
+      (define tight? (or (let ([says (element-type-relayout-boundary? (element-type el))]) (if (procedure? says) (says el) says)) (constraints-tight? c*)))
       (set-element-boundary?! el (cond [(not tight?) 'measured]
                                        [(eq? (element-boundary? el) 'measured) 'measured]
                                        [else #t]))
@@ -85,7 +85,7 @@
       (set-element-size! el s)
       (note-overflow! el s)
       (set-element-last-c! el c)
-      (clear-flag! el 'measure) (clear-flag! el 'arrange)
+      (clear-flag! el 'measure)
       s)]))
 
 ;; What el's own layout makes of c. One that fails leaves el and its children as they were: each has the constraints and

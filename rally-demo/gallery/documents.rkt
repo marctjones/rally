@@ -26,11 +26,23 @@
                               (define left (signal-peek (document-set-ids files)))
                               (signal-set! front (and (pair? left) (last left))))
                   #:filters '(("Text" ("*.txt")))))
+  ;; The file of the document in front gets another name: the tab, the text and what is unsaved in it stay
+  (define (rename!)
+    (define d (signal-peek (document-set-front files)))
+    (define from (and d (signal-peek (document-path d))))
+    (when from
+      (define-values (_folder name _dir?) (split-path from))
+      (choose-file #f 'save #:name (path->string name) #:filters '(("Text" ("*.txt")))
+                   (lambda (paths)
+                     (when paths
+                       (rename-file-or-directory from (first paths) #t)      ; the person was asked about a file that is there
+                       (document-moved! d (first paths)))))))
+  (define has-file? (computed (lambda () (define d (signal-ref (document-set-front files))) (and d (signal-ref (document-path d)) #t))))
   (define (of-set id key) (button #:key key #:action (document-set-action files id)))
   (define view
     (column #:gap 6 #:grow 1
             (row #:gap 6 #:align 'center
-                 (of-set 'new 'new) (of-set 'open 'open) (of-set 'save 'save) (of-set 'close 'close)
+                 (of-set 'new 'new) (of-set 'open 'open) (of-set 'save 'save) (button "Rename" #:key 'rename #:enabled? has-file? #:action rename!) (of-set 'close 'close)
                  (text (signal-map (lambda (ids) (case (length ids) [(0) "No document is open"] [(1) "One document"] [else (format "~a documents" (length ids))]))
                                    (document-set-ids files))
                        #:key 'count #:live 'polite))
@@ -77,6 +89,7 @@
                   (focus-on! hl area) (type! hl "a") (headless-frame! hl)
                   (expect "changed" (tab-titles el) '("Untitled \u2022"))
                   (headless-key! hl 'backspace) (headless-frame! hl)
-                  (expect "as it was" (tab-titles el) '("Untitled")))))))
+                  (expect "as it was" (tab-titles el) '("Untitled"))
+                  (expect "no file to rename" (element-enabled? (part el 'rename)) #f))))))
 
 (define document-pages (list documents))

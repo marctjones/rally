@@ -51,6 +51,7 @@
   [inputs? (-> any/c boolean?)]
   [inputs-type (-> inputs? element-type?)]
   [inputs-key (-> inputs? any/c)]
+  [inputs-with-key (-> inputs? any/c inputs?)]
   [inputs-arguments (-> inputs? (and/c hash? immutable?))]
   [inputs-children (-> inputs? (listof (or/c inputs? element?)))]
   [same-inputs? (-> inputs? inputs? boolean?)]

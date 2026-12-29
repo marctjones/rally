@@ -31,7 +31,7 @@
   [document-set-new! (-> document-set? id/c)]
   [document-set-open! (-> document-set? path-string? (or/c #f id/c))]
   [document-set-recover! (-> document-set? recovery? (or/c #f id/c))]
-  [document-set-close! (->* (document-set? id/c) ((-> any)) void?)]
+  [document-set-close! (->* (document-set? id/c) ((-> any) #:ask? any/c) void?)]
   [document-set-leave! (-> document-set? (-> any) void?)]
   [document-set-action (-> document-set? (or/c 'new 'open 'save 'save-as 'close) action?)]
   [document-set-menu (-> document-set? (listof menu-entry?))]))
@@ -123,9 +123,10 @@
 ;; ---- closing ------------------------------------------------------------------------------------------
 
 (define (drop! s id) (when (document-set-ref s id) (end! s id) ((documents-remove! s) id)))
-(define (document-set-close! s id [next void])
+(define (document-set-close! s id [next void] #:ask? [ask? #t])
   (define d (document-set-ref s id))
-  (when d (document-leave! d (lambda () (drop! s id) (next))))
+  (define (close!) (drop! s id) (next))
+  (cond [(not d) (void)] [ask? (document-leave! d close!)] [else (close!)])
   (void))
 ;; Goes on once the changes of every one are saved or given up. One that is asked about is in front, so it can be seen.
 (define (document-set-leave! s next)

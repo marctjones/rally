@@ -40,7 +40,8 @@
 ;;     #:pans       (el -> list of 'x and 'y)   the ways a finger scrolls it now; the scroll comes as wheel-events
 ;;     #:out-of-flow? #t: a panel gives it no room; its content shows above the tree (a popup)
 ;;     #:relayout-boundary? #t: its size does not follow its content, so a size change below it is
-;;                                      laid out from it and climbs no further (docs/DESIGN.md §6).
+;;                                      laid out from it and climbs no further (docs/DESIGN.md §6). Or a procedure of el
+;;                                      that says so, as it is laid out.
 ;;                                      Without it, an element laid out under tight constraints is one
 ;;     #:repaint-boundary?  #t: what it draws and its children are clipped to its bounds, whatever
 ;;                                      clip-children? says, so a paint change inside it damages nothing outside

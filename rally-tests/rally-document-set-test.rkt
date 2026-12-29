@@ -102,6 +102,17 @@
   (check-equal? (length (asked-in '("Save") (lambda () (close! c)))) 1)
   (check-equal? (list (file->string p) (ids f)) '("saved" ())))
 
+(test-case "a program that has asked already closes one without a question (#482)"
+  (define f (make #:keep "Set close test")) (define s (fixture-set f))
+  (define a (document-set-open! s (file-with "deleted.txt" "before")))
+  (edit! f a "after")
+  (define closed 0)
+  (check-equal? (asked-in '() (lambda () (document-set-close! s a (lambda () (set! closed (add1 closed))) #:ask? #f))) '())
+  (check-equal? (list (ids f) ((fixture-gone f)) closed) (list '() (list a) 1))
+  (check-equal? (file->string (build-path dir "deleted.txt")) "before")
+  (document-set-close! s a #:ask? #f)      ; it is gone: nothing
+  (check-equal? closed 1))
+
 (test-case "a window that closes asks about each document with changes, that one in front, and ends them all"
   (define f (make)) (define s (fixture-set f))
   (define w (open-document-set-window s (column) #:title "Texts" #:width 200 #:height 100))

@@ -73,14 +73,14 @@
                (bytes->string/utf-8 (cast (ptr-ref lst _pointer i) _pointer _bytes) #\uFFFD))
              (enchant_dict_free_string_list d lst))]))
 
-(define (check text lang)
+(define (check text lang suggestions?)
   (with-dict lang
     (lambda (d)
       (for*/list ([sp (in-list (word-spans text))]
                   [w (in-value (plain-apostrophes (substring text (car sp) (cdr sp))))]
                   [b (in-value (string->bytes/utf-8 w))]
                   #:when (positive? (enchant_dict_check d b (bytes-length b))))
-        (misspelling (car sp) (cdr sp) (suggestions d w))))))
+        (misspelling (car sp) (cdr sp) (if suggestions? (suggestions d w) '()))))))
 
 (define (languages)
   (call-with-semaphore

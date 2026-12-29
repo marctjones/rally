@@ -5,12 +5,13 @@
 ;;   (picture-size p)                          width and height, in logical pixels, as two values
 ;;   (picture-scale p)                         how many of its own pixels there are to a logical one
 ;;   (pixels->picture w h bytes #:scale 1)     from w x h pixels, row by row: red, green, blue and alpha, a byte each
+;;       #:stored? #t: they are as a picture keeps them (below), and immutable ones are kept and not copied
 ;;   (picture-pixels p)                        -> w, h and such bytes. Where a pixel lets the ground through, its colour may
 ;;                                             come back a little different
 ;;
 ;; For a backend, as (submod "picture.rkt" stored): the pixels as they are kept, which is as every backend's frames are,
 ;; blue, green, red and alpha, each colour already multiplied by the alpha.
-(require racket/contract/base file/convertible "png.rkt")
+(require racket/unsafe/ops racket/contract/base file/convertible "png.rkt")
 (define count/c exact-positive-integer?)
 (define scale/c (and/c rational? (>/c 0)))
 (define (as-long-as w h) (flat-named-contract (format "~a bytes" (* 4 w h)) (lambda (bs) (and (bytes? bs) (= (bytes-length bs) (* 4 w h))))))
@@ -19,7 +20,7 @@
   [picture? (-> any/c boolean?)]
   [picture-size (-> picture? (values scale/c scale/c))]
   [picture-scale (-> picture? scale/c)]
-  [pixels->picture (->i ([w count/c] [h count/c] [pixels (w h) (as-long-as w h)]) (#:scale [scale scale/c]) [p picture?])]
+  [pixels->picture (->i ([w count/c] [h count/c] [pixels (w h) (as-long-as w h)]) (#:scale [scale scale/c] #:stored? [stored? any/c]) [p picture?])]
   [picture-pixels (-> picture? (values count/c count/c bytes?))]))
 (module+ stored
   (provide
@@ -51,16 +52,28 @@
 (define (picture-at-scale p scale) (picture (picture-wide p) (picture-high p) scale (picture-stored p)))
 (define (picture-size p) (values (/ (picture-wide p) (picture-scale p)) (/ (picture-high p) (picture-scale p))))
 
-(define (pixels->picture w h pixels #:scale [scale 1])
-  (define stored (make-bytes (* 4 w h)))
-  (for ([i (in-range 0 (* 4 w h) 4)])
-    (define a (bytes-ref pixels (+ i 3)))
-    (define (times-alpha v) (quotient (+ (* v a) 127) 255))
-    (bytes-set! stored i (times-alpha (bytes-ref pixels (+ i 2))))
-    (bytes-set! stored (+ i 1) (times-alpha (bytes-ref pixels (+ i 1))))
-    (bytes-set! stored (+ i 2) (times-alpha (bytes-ref pixels i)))
-    (bytes-set! stored (+ i 3) a))
-  (picture w h scale stored))
+;; The loop has unsafe operations, which halve the time that a large picture takes (rally #586); so the length is looked at here too, whoever calls.
+(define (pixels->picture w h pixels #:scale [scale 1] #:stored? [stored? #f])
+  (define n (* 4 w h))
+  (unless (= n (bytes-length pixels)) (raise-arguments-error 'pixels->picture "not four bytes for each pixel" "width" w "height" h "bytes" (bytes-length pixels)))
+  (picture w h scale (cond [(not stored?) (stored-of pixels n)] [(immutable? pixels) pixels] [else (bytes-copy pixels)])))
+(define (stored-of pixels n)
+  (define stored (make-bytes n))
+  (let loop ([i 0])
+    (when (unsafe-fx< i n)
+      (define-values (r g b a)
+        (values (unsafe-bytes-ref pixels i) (unsafe-bytes-ref pixels (unsafe-fx+ i 1)) (unsafe-bytes-ref pixels (unsafe-fx+ i 2)) (unsafe-bytes-ref pixels (unsafe-fx+ i 3))))
+      (define-syntax-rule (put! blue green red)
+        (begin (unsafe-bytes-set! stored i blue) (unsafe-bytes-set! stored (unsafe-fx+ i 1) green)
+               (unsafe-bytes-set! stored (unsafe-fx+ i 2) red) (unsafe-bytes-set! stored (unsafe-fx+ i 3) a)))
+      ;; (quotient (+ (* v a) 127) 255) for every two bytes, without a division
+      (define-syntax-rule (times-alpha v)
+        (let ([x (unsafe-fx+ (unsafe-fx* v a) 127)]) (unsafe-fxrshift (unsafe-fx+ x (unsafe-fx+ 1 (unsafe-fxrshift x 8))) 8)))
+      (cond [(unsafe-fx= a 255) (put! b g r)]
+            [(unsafe-fx= a 0) (void)]          ; all zeros already
+            [else (put! (times-alpha b) (times-alpha g) (times-alpha r))])
+      (loop (unsafe-fx+ i 4))))
+  stored)
 (define (picture-pixels p)
   (define stored (picture-stored p))
   (define pixels (make-bytes (bytes-length stored)))
@@ -82,4 +95,16 @@
   (check-equal? (call-with-values (lambda () (picture-size p)) list) '(1 1))
   (check-equal? p (pixels->picture 2 2 bs #:scale 2))
   (check-not-equal? p (pixels->picture 2 2 bs))
-  (check-equal? (format "~a" p) "#<picture 2x2>"))
+  (check-equal? (format "~a" p) "#<picture 2x2>")
+  ;; every colour under every alpha, against the sum it stands for
+  (define every (apply bytes (for*/list ([a 256] [v 256] [c (in-list (list v (- 255 v) (quotient v 2) a))]) c)))
+  (define (times v a) (quotient (+ (* v a) 127) 255))
+  (define stored (picture-stored (pixels->picture 256 256 every)))
+  (check-equal? stored (apply bytes (for*/list ([a 256] [v 256] [c (in-list (list (times (quotient v 2) a) (times (- 255 v) a) (times v a) a))]) c)))
+  (define as-stored (pixels->picture 256 256 stored #:stored? #t))
+  (check-equal? as-stored (pixels->picture 256 256 every))
+  (bytes-set! stored 1020 77)
+  (check-false (= 77 (bytes-ref (picture-stored as-stored) 1020)) "bytes that may change are copied")
+  (define fixed (bytes->immutable-bytes stored))
+  (check-eq? (picture-stored (pixels->picture 256 256 fixed #:stored? #t)) fixed)
+  (check-exn exn:fail:contract? (lambda () (pixels->picture 2 2 (bytes 1 2 3)))))

@@ -76,3 +76,22 @@
     (forget-word! "teh")
     (check-equal? (length (check-spelling "teh")) 1)
     (check-equal? (spelling-languages) '("en-US"))))
+
+(test-case "without suggestions the same words are found, and none has any (#518)"
+  (define text "I saw teh teh cat, and and a hous. It is servd.")
+  (define (same? . language)
+    (define with (keyword-apply check-spelling (map (lambda (_) '#:language) language) language (list text)))
+    (define without (keyword-apply check-spelling (append (map (lambda (_) '#:language) language) '(#:suggestions?)) (append language '(#f)) (list text)))
+    (check-equal? (spans without) (spans with))
+    (check-equal? (map misspelling-kind without) (map misspelling-kind with))
+    (check-true (pair? with))
+    (check-true (andmap null? (map misspelling-suggestions without))))
+  (same? "en-US")
+  (same?)
+  (parameterize ([current-spelling-backend (make-test-spelling-backend '("I" "saw" "the" "cat"))]) (same?))
+  ;; a backend that knows nothing of it
+  (parameterize ([current-spelling-backend
+                  (make-spelling-backend #:name 'own #:check (lambda (text lang) (list (misspelling 0 1 '("we")))) #:languages (lambda () '())
+                                         #:learn! void #:forget! void)])
+    (same?)
+    (check-equal? (misspelling-suggestions (first (check-spelling text))) '("we"))))
