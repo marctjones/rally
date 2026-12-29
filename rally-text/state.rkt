@@ -27,7 +27,7 @@
 ;;   transaction is, its source annotation says; the extension's queues say which sources are kept.
 (require racket/list racket/stream "rope.rkt" "changes.rkt" "markers.rkt" "properties.rkt" "decorations.rkt" (submod "history.rkt" unchecked) "change.rkt" "document-changes.rkt")
 (provide editor-state? make-editor-state editor-state-text editor-state-selection editor-state-properties
-         editor-state-length editor-state-string state-field-ref state-reconfigure
+         editor-state-length editor-state-string state-field-ref state-reconfigure editor-state-extensions
          state-field state-field? state-field-name
          decoration-provider decoration-provider? state-decorations state-decorations-in
          transaction-filter transaction-filter? transaction-listener transaction-listener?
@@ -119,6 +119,11 @@
   (define kept (for/hasheq ([f (config-fields cfg)] #:when (hash-has-key? (editor-state-fields s) f))
                  (values f (hash-ref (editor-state-fields s) f))))
   (init-fields (struct-copy editor-state s [config cfg]) (config-fields cfg) kept))
+
+;; What s was made with, flat, so that another state can be given the same.
+(define (editor-state-extensions s)
+  (define c (editor-state-config s))
+  (append (config-fields c) (config-providers c) (config-filters c) (config-listeners c)))
 
 (define (state-field-ref s f)
   (hash-ref (editor-state-fields s) f
