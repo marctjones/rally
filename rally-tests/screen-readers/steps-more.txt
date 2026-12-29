@@ -16,6 +16,9 @@ The other tab	Right
 To the button on it	Tab
 To the people	Tab
 Next row	Down
+To the towns	Tab
+Next town	Down
+And next	Down
 To the menu button	Tab
 Its menu	space
 The next in it	Down

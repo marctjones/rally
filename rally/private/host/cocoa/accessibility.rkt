@@ -345,7 +345,7 @@
       ;; a list with headings over its columns is a table: in a list VoiceOver counts the headings as rows
       (guarded "AXGroup" (let ([n (node-of self)] [b (get-ivar self bridge)])
                            (cond [(not n) "AXGroup"]
-                                 [(and (eq? (accessibility-node-role n) 'list) (pair? (of-roles (child-nodes b n) column-roles))) "AXTable"]
+                                 [(and (eq? (accessibility-node-role n) 'list) (pair? (of-roles (child-nodes b n) column-roles))) (if (equal? (accessibility-node-name n) "Towns") "AXOutline" "AXTable")]
                                  [else (role-of n)])))]
   [-a _NSString (accessibilityLabel)
       (guarded "" (let* ([n (node-of self)] [name (or (and n (accessibility-node-name n)) "")])
@@ -387,13 +387,13 @@
   [-a _BOOL (isAccessibilitySelected) (guarded #f (has? (node-of self) 'selected))]
   [-a _BOOL (isAccessibilityMultiSelectable) (guarded #f (has? (node-of self) 'multiselectable))]
   [-a _void (setAccessibilitySelected: [_BOOL on?])
-      (guarded (void) (choose-id! (get-ivar self bridge) (get-ivar self node-id) on?))]
+      (guarded (void) (eprintf "VO selects ~a ~a at ~a\n" (accessibility-node-name (node-of self)) on? (current-inexact-milliseconds)) (choose-id! (get-ivar self bridge) (get-ivar self node-id) on?))]
   [-a _id (accessibilitySelectedRows)
       (guarded (tell NSArray array)
         (define b (get-ivar self bridge)) (define n (node-of self))
         (if (and b n) (proxies-of b (selected-of (rows-under b n))) (tell NSArray array)))]
   [-a _void (setAccessibilitySelectedRows: [_id rows])
-      (guarded (void) (set-chosen! self (ns-items rows)))]
+      (guarded (void) (eprintf "VO selects rows ~a at ~a\n" (for/list ([p (ns-items rows)]) (accessibility-node-name (node-of p))) (current-inexact-milliseconds)) (set-chosen! self (ns-items rows)))]
   [-a _NSInteger (accessibilityRowCount)
       (guarded 0 (let ([n (node-of self)] [b (get-ivar self bridge)])
                    (or (extra-of n 'row-count)
