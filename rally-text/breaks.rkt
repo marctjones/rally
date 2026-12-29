@@ -19,7 +19,8 @@
 (require racket/list "rope.rkt" "properties.rkt" "document-changes.rkt" "number-words.rkt")
 (provide (struct-out line-break) table-keys paragraph-keys start-keys paragraph-attribute? break-kind breaks-in break-after line-start)
 
-(define table-keys '(ends column-span row-span fill cell-top cell-end cell-bottom cell-start column-widths table-lines cell-margins heading-row))
+(define table-keys '(ends column-span row-span fill cell-top cell-end cell-bottom cell-start vertical-align
+                     column-widths table-lines cell-margins table-indent table-align heading-row row-height))
 (define paragraph-keys '(align indent-start indent-end indent-first space-before space-after line-spacing tab-stops
                          border-top border-end border-bottom border-start background
                          list-level list-marker list-format list-start

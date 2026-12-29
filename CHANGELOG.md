@@ -10,6 +10,22 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
   Windows prints a page that lies on its side turned, where the others stand; before, it made it smaller.
 - A header or a footer higher than its margin moves the text of its own page and of no other, with `page-setup`'s `#:header-distance` and `#:footer-distance` (#629). Without them it is cut, as before.
   The gallery's page "Pages that differ" shows both.
+- Grid cells have an indent, `#:indent` of `cell-style`, and with `#:whole?` a text that does not fit is shown as `###` and not in part, so that a number that is cut off
+  does not read as another (#515).
+- A grid's cell can have a mark in its corner, `cell-mark`, as one with a comment has. What it says is shown when the pointer rests on the cell, and a screen reader says it (#500).
+- `cell-line` has the kind `'double` (#623).
+- Cells copied from a grid are on the clipboard as an HTML table too, with their looks and merged cells, for word processors and spreadsheets. More than
+  20,000 cells are copied as text only (#540).
+- Tables in a text (#628): a row may say how high it is, at least or exactly (`'row-height`); a cell where its words stand (`'vertical-align`) and margins of its own; the table how far in it
+  starts, or that it stands in the middle or at the end (`'table-indent`, `'table-align`); and its lines may be double, dashed or dotted. They are read from HTML and RTF and written to both.
+  `table-text` takes `#:row-heights`, `#:indent` and `#:align`. The gallery's page "Tables in text" shows them.
+- The faint lines that show where the cells of a table without lines are have a style of their own, the part `table-guide` of a `text-view`, in place of a share of `table-line`. They are no
+  longer drawn in headers and footers (#628).
+- Drawing: `stroke-path!` and `stroke-line!` take `#:dash`, `#:dash-offset` and `#:cap`, and `stroke-path!` also `#:join` and `#:miter-limit`: dashes, dots, and round, square or cut
+  ends and corners, the same on the screen, in pictures and in PDFs (#491). The gallery's new page "Lines and lettering" shows them.
+- Text in a drawing: a `styled-run` can be struck (`#:strike?`), raised or lowered (`#:baseline`), and underlined with a wave (`#:underline 'wavy`) in a colour of its own (`#:underline-ink`) (#492).
+- `text-style` has `#:underline-color`. The style `error` is now a red wave under a word that keeps its colour, and no longer red letters, so a link or a heading with a mistake
+  in it stays what it is (#519). A label and a grid's cell show a wave as a wave; it was a straight line there.
 
 ## 0.40, beta (29 December 2026)
 

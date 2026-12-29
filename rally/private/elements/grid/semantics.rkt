@@ -2,7 +2,7 @@
 ;; What assistive technology is told of the rows and the cells in view.
 (require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/grid-source.rkt"
          "../../base/row-scroll.rkt" (only-in "../../mechanisms/accessibility.rkt" vnode) "table.rkt" "merges.rkt" "geometry.rkt" "selection.rkt"
-         "editing.rkt" "heading-menu.rkt" "copy.rkt")
+         "editing.rkt" "heading-menu.rkt" "copy.rkt" "styled.rkt")
 (provide a11y-rows)
 
 (define (a11y-rows el)
@@ -30,9 +30,10 @@
     (define t (grid-view-text-at el r c))
     (define kind (kind-at el r c))
     (define new? (new-row? el r))
+    (define mark (let ([st (style-at el r c)]) (and st (cell-style-mark st))))
     (vnode key (if (eq? kind 'header) 'column-header (if (eq? kind 'row-header) 'row-header 'cell))
            t #:value t
-           #:bounds bounds #:row-span row-span #:column-span column-span
+           #:bounds bounds #:row-span row-span #:column-span column-span #:description (and mark (cell-mark-text mark))
            #:states (append (if (and range (grid-range-contains? range r c)) '(selected) '())
                             (if (and (not new?) (grid-source-loading? s r c)) '(busy) '()))
            #:row-index r #:column-index c

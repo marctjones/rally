@@ -21,7 +21,7 @@
 (define out (make-f64vector 72))
 (define (shape text)
   (define b (string->bytes/utf-8 text))
-  (rs-shape b (bytes-length b) (f64vector (exact->inexact (bytes-length b)) 14.0 400.0 (exact->inexact (bytes-length family)) 0.0 -1.0 0.0 0.0 0.0)
+  (rs-shape b (bytes-length b) (f64vector (exact->inexact (bytes-length b)) 14.0 400.0 (exact->inexact (bytes-length family)) 0.0 -1.0 0.0 0.0 0.0 0.0 -1.0)
             1 family (bytes-length family) -1.0 0.0 -1 0 out 72))
 (define id (shape "office \u05E9\u05DC\u05D5\u05DD \u4F60\u597D"))
 (check "shape" (and (> id 0) (= (f64vector-ref out 0) 1.0) (> (f64vector-ref out 6) 40.0)))

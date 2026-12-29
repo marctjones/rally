@@ -229,14 +229,14 @@
    ((rally/draw settled)
     affinity/c box-run-ascent box-run-descent box-run-width box-run? cluster cluster-from cluster-rtl? cluster-to cluster-w cluster-x cluster?
     current-caret-order draw-text-layout! draw-text-layout-line! lay-out-text layout-line-baseline layout-line-clusters layout-line-from
-    layout-line-height layout-line-to layout-line-top layout-line-width layout-line-x layout-line? make-box-run styled-run styled-run-font
-    styled-run-ink styled-run-text styled-run-underline? styled-run? text-layout-caret text-layout-height text-layout-hit text-layout-in-ink
+    layout-line-height layout-line-to layout-line-top layout-line-width layout-line-x layout-line? make-box-run styled-run styled-run-baseline
+    styled-run-font styled-run-ink styled-run-strike? styled-run-text styled-run-underline styled-run-underline-ink styled-run-underline? styled-run? text-layout-caret text-layout-height text-layout-hit text-layout-in-ink
     text-layout-ink text-layout-lines text-layout-move text-layout-rtl? text-layout-selection text-layout-step text-layout-text text-layout-width
     text-layout?))
   ("rally/private/drawing/text-style.rkt"
    ((rally/editor settled)
     merge-text-styles plain-text-style text-style text-style-background text-style-color text-style-family text-style-font text-style-size
-    text-style-slant text-style-strike text-style-underline text-style-weight text-style?))
+    text-style-slant text-style-strike text-style-underline text-style-underline-color text-style-weight text-style?))
   ("rally/private/drawing/theme.rkt"
    ((rally rally/element settled)
     call-with-theme current-theme default-axes default-metrics default-text-styles default-theme make-theme theme-axes theme-axis theme-bold-font
@@ -431,7 +431,8 @@
     vector-grid-source)
    ((rally may-change)
     cell-border cell-border-bottom cell-border-left cell-border-right cell-border-top cell-border? cell-line cell-line-color
-    cell-line-kind cell-line-width cell-line? cell-style-border cell-style-overflow?))
+    cell-line-kind cell-line-width cell-line? cell-style-border cell-style-overflow?
+    cell-mark cell-mark-color cell-mark-text cell-mark? cell-style-indent cell-style-mark cell-style-whole?))
   ("rally/private/mechanisms/input.rkt"
    ((rally/element rally/test settled)
     edit-event edit-event-time edit-event-type edit-event? event-at event-mods event-time event-type event-x event-y event? focus-event

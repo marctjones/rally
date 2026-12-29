@@ -35,8 +35,8 @@
     (define t (grid-view-text-at el r c))
     (cond [(and m (< (grid-range-left m) (grid-range-right m))) 0]           ; over several columns: no one of them is for it
           [(not st) (w-of t (if (eq? (kind-at el r c) 'header) bold font))]
-          [(cell-style-wrap? st) (min (w-of t (cell-font el r c st)) (- (col-w el c) (* 2 pad) 2))]
-          [else (w-of t (cell-font el r c st))]))
+          [(wraps? st) (min (+ (indent-of st (align-at el r c)) (w-of t (cell-font el r c st))) (- (col-w el c) (* 2 pad) 2))]
+          [else (+ (indent-of st (align-at el r c)) (w-of t (cell-font el r c st)))]))
   (exact-ceiling
    (+ (* 2 pad) 2
       (for/fold ([m (w-of (grid-source-column-label (src el) c) font)]) ([r (in-list (shown-rows el))])

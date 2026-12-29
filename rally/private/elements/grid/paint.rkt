@@ -1,6 +1,6 @@
 #lang racket/base
 ;; How a grid looks.
-(require racket/lazy-require racket/list "../../base/geom.rkt" "../../drawing/gfx.rkt" "../../tree/element.rkt" "../../mechanisms/grid-source.rkt"
+(require racket/lazy-require racket/list "../../base/geom.rkt" "../../drawing/gfx.rkt" "../../drawing/path.rkt" "../../tree/element.rkt" "../../mechanisms/grid-source.rkt"
          "../../base/row-scroll.rkt" "../../paint-kit/scroll-bar.rkt" (only-in "../../base/words.rkt" word)
          (only-in "../../drawing/color.rkt" color-with-alpha rgba?) "../../drawing/text-style.rkt"
          (only-in "../../drawing/theme.rkt" theme-metrics) "../../runtime/element-services.rkt"
@@ -81,6 +81,8 @@
   (define merges (merges-shown el))
   (define any? (positive? (hash-count merges)))
   (define styled? (styles? el))                ; without styles no text can go on over other cells
+  (define marks '())                           ; the marks of the cells of a row, drawn over its texts
+  (define (mark! m x y w) (set! marks (cons (vector m x y w) marks)))
   (define with-borders '())                    ; the cells that have one, which are drawn over all the cells
   (for* ([rs (in-list (list body-rows frozen-rows))] #:when (pair? rs) [cs (in-list (list (plan-columns pl) (plan-frozen-columns pl)))] #:when (pair? cs))
     (define-values (first-row first-column) (values (placed-row-index (car rs)) (caar cs)))
@@ -96,25 +98,26 @@
             (cond
               [(not m)
                (define-values (x y w h) (values (cdr p) (placed-row-y placed) (col-w el c) (placed-row-height placed)))
-               (define border (paint-cell el g looks range e runs r c x y w h))
+               (define border (paint-cell el g looks range e runs mark! r c x y w h))
                (when border
-                 (set! with-borders (cons (bordered border (cons first-row first-column) x y w h (list (cons x w)) (list (cons y h)) (zero? r) (zero? c))
+                 (set! with-borders (cons (bordered border (cons first-row first-column) r c x y w h (list (cons x w)) (list (cons y h)))
                                           with-borders)))]
               [(hash-ref drawn m #f) (void)]
               [else
                (hash-set! drawn m #t)
                (define-values (r c) (values (grid-range-top m) (grid-range-left m)))
                (define b (merge-rect el m first-row first-column))
-               (define border (paint-cell el g looks range e '() r c (rect-x b) (rect-y b) (rect-w b) (rect-h b)))
+               (define border (paint-cell el g looks range e '() mark! r c (rect-x b) (rect-y b) (rect-w b) (rect-h b)))
                (when border
                  (set! with-borders
-                       (cons (bordered border (cons first-row first-column) (rect-x b) (rect-y b) (rect-w b) (rect-h b)
+                       (cons (bordered border (cons first-row first-column) r c (rect-x b) (rect-y b) (rect-w b) (rect-h b)
                                        (for/list ([p (in-list cs)] #:when (<= c (car p) (grid-range-right m))) (cons (cdr p) (col-w el (car p))))
-                                       (for/list ([p (in-list rs)] #:when (<= r (placed-row-index p) (grid-range-bottom m))) (cons (placed-row-y p) (placed-row-height p)))
-                                       (zero? r) (zero? c))
+                                       (for/list ([p (in-list rs)] #:when (<= r (placed-row-index p) (grid-range-bottom m))) (cons (placed-row-y p) (placed-row-height p))))
                              with-borders)))]))
           (for ([one (in-list runs)])
-            (paint-run el g looks range one r (placed-row-y placed) (placed-row-height placed)))))))
+            (paint-run el g looks range one r (placed-row-y placed) (placed-row-height placed)))
+          (for ([m (in-list marks)]) (paint-mark el g (vector-ref m 0) (vector-ref m 1) (vector-ref m 2) (vector-ref m 3)))
+          (set! marks '())))))
   (define line (line-of-cells looks))
   (define edge (and line (look-ref (hash-ref looks 'heading) 'border line)))
   (define gw (plan-gutter pl))
@@ -127,23 +130,31 @@
                     ;; one pixel further, as that is where the line at the part's own edge is
                     (lambda (part draw) (call-in-cells el g pl (car part) (cdr part) draw #:out 1))
                     (lambda (line) (or (cell-line-width line) (hash-ref (theme-metrics (element-theme el)) 'border-width 1)))
-                    (lambda (line) (cell-color el (or (cell-line-color line) 'text))))))
+                    (lambda (line) (cell-color el (or (cell-line-color line) 'text)))
+                    (lambda (b x y w h) (paint-ground el g looks range (bordered-row b) (bordered-column b) x y w h)))))
+;; The triangle at the end of a cell's upper edge. It loads what a tooltip for it needs of the grid: a point in a marked cell gives the mark's text.
+(define mark-size 7)
+(define mark-path (path '((move 0 0) (line 7 0) (line 7 7) (close))))
+(define (paint-mark el g m x y w)
+  (define size (min mark-size w))
+  (unless (element-datum el 'tooltip-at #f) (hash-set! (element-data el) 'tooltip-at (lambda (x y) (mark-text-at el x y))))
+  (fill-path! g (cell-color el (or (cell-mark-color m) 'accent)) mark-path (+ x (- w size 1)) y))
+(define (mark-text-at el x y)
+  (define-values (what r c) (if (on-bar? el (- x (view-x el)) y) (values #f #f #f) (hit el (- x (view-x el)) y)))
+  (define m (and (eq? what 'cell) (merged el r c)))
+  (define st (and (eq? what 'cell) (if m (style-at el (grid-range-top m) (grid-range-left m)) (style-at el r c))))
+  (define mark (and st (cell-style-mark st)))
+  (and mark (cell-mark-text mark)))
 ;; (r, c) in its box, which for a merged one is all of it. runs: the texts of its row that go over their cell's edge, which are drawn
-;; after the cells. -> the cell's border, or #f
-(define (paint-cell el g looks range e runs r c x y cw rh)
-  (define selected (hash-ref looks 'selected)) (define lines (hash-ref looks 'gridline))
+;; after the cells. mark!: called with the cell's mark, if it has one, and where the cell is. -> the cell's border, or #f
+(define (paint-cell el g looks range e runs mark! r c x y cw rh)
+  (define lines (hash-ref looks 'gridline))
   (define kl (kind-look looks (kind-at el r c)))
   (define in? (and range (grid-range-contains? range r c)))
   (define st (style-at el r c))
-  (define fill (and st (cell-style-fill st)))
-  (cond
-    ;; a selected cell keeps its fill, under a tint of the selection
-    [fill
-     (fill-rect! g (cell-color el fill) x y cw rh)
-     (define tint (and in? (look-ref selected 'background)))
-     (cond [(or (string? tint) (rgba? tint)) (draw-look! g x y cw rh (hash-set selected 'background (color-with-alpha tint 0.5)) (fill-ground #f))]
-           [tint (draw-look! g x y cw rh selected (fill-ground #f))])]          ; a gradient or a material
-    [(or in? kl) (draw-look! g x y cw rh (if in? selected kl) (fill-ground #f))])
+  (paint-cell-ground el g looks in? kl st x y cw rh)
+  (define mark (and st (cell-style-mark st)))
+  (when mark (mark! mark x y cw))
   (unless (or (and e (= r (draft-row e)) (= c (draft-column e)))
               (and (pair? runs) (for/or ([one (in-list runs)]) (= c (run-column one)))))
     (paint-cell-text el g looks r c x y cw rh (align-at el r c) in? kl st)
@@ -158,6 +169,23 @@
     (line! right y 1 rh))
   (line! x (+ y rh -1) cw 1)
   (and st (cell-style-border st)))
+;; What is under a cell's text: its fill, or the look of its kind or of the selection.
+(define (paint-cell-ground el g looks in? kl st x y cw rh)
+  (define selected (hash-ref looks 'selected))
+  (define fill (and st (cell-style-fill st)))
+  (cond
+    ;; a selected cell keeps its fill, under a tint of the selection
+    [fill
+     (fill-rect! g (cell-color el fill) x y cw rh)
+     (define tint (and in? (look-ref selected 'background)))
+     (cond [(or (string? tint) (rgba? tint)) (draw-look! g x y cw rh (hash-set selected 'background (color-with-alpha tint 0.5)) (fill-ground #f))]
+           [tint (draw-look! g x y cw rh selected (fill-ground #f))])]          ; a gradient or a material
+    [(or in? kl) (draw-look! g x y cw rh (if in? selected kl) (fill-ground #f))]))
+;; The same over the view's own, with no grid line in it: for the gap in a double line.
+(define (paint-ground el g looks range r c x y cw rh)
+  (define bg (look-ref (hash-ref looks 'look) 'background))
+  (when bg (fill-rect! g bg x y cw rh))
+  (paint-cell-ground el g looks (and range (grid-range-contains? range r c)) (kind-look looks (kind-at el r c)) (style-at el r c) x y cw rh))
 ;; The text of (r, c) in a box, which is its cell's or that of a run. in?: whether the cell is selected; kl: its kind's look, or #f; st: its style, or #f
 (define (paint-cell-text el g looks r c x y w h align in? kl st)
   (define look (hash-ref looks 'look)) (define ink (ink-of looks))

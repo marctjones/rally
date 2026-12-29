@@ -7,7 +7,7 @@
 ;; Of a text-style only what makes a font means anything here; the others are refused and not dropped in silence.
 (define (font-style? v)
   (and (text-style? v)
-       (not (or (text-style-color v) (text-style-background v) (text-style-underline v) (text-style-strike v)))))
+       (not (or (text-style-color v) (text-style-background v) (text-style-underline v) (text-style-underline-color v) (text-style-strike v)))))
 (define font-value/c
   (flat-named-contract '(or/c #f symbol? font? text-style?)
                        (lambda (v) (or (not v) (symbol? v) (font? v) (font-style? v)))))

@@ -13,7 +13,7 @@
 ;;   (element-look el [part])   the resolved look; with a part, that part's element-style rules
 ;;   (draw-part! g el part x y w h [drawer])   draws a part: with the drawer that the theme gives it (its look's 'draw,
 ;;                              rally #356), or with this one. A painter that has the part's look calls draw-look!
-(require (for-syntax racket/base) racket/list "../base/contract.rkt" "../drawing/font.rkt" "../drawing/gfx.rkt" (only-in "../drawing/look.rkt" text-size fit-text draw-label!) "../tree/property.rkt" "../drawing/text-style.rkt" "../tree/constructor.rkt" "../tree/element.rkt" "../runtime/kept-look.rkt" "../tree/look-properties.rkt" "../drawing/theme.rkt" "../mechanisms/style.rkt" "../runtime/element-services.rkt" "../runtime/moving.rkt")
+(require (for-syntax racket/base) racket/list "../base/contract.rkt" "../drawing/color.rkt" "../drawing/font.rkt" "../drawing/gfx.rkt" (only-in "../drawing/look.rkt" text-size fit-text draw-label!) "../tree/property.rkt" "../drawing/text-style.rkt" "../tree/constructor.rkt" "../tree/element.rkt" "../runtime/kept-look.rkt" "../tree/look-properties.rkt" "../drawing/theme.rkt" "../mechanisms/style.rkt" "../runtime/element-services.rkt" "../runtime/moving.rkt")
 ;; Only that it is an immutable hash: a painter is handed one many times a frame.
 (define look/c (and/c hash? immutable?))
 (define box-drawer/c (-> gfx? real? real? real? real? look/c any))
@@ -32,10 +32,16 @@
   [draw-box! box-drawer/c]
   [draw-focus-ring! box-drawer/c]
   [draw-text-in! (->* (gfx? string? real? real? real? real? look/c) (#:center? any/c #:end? any/c) any)]
+  [draw-wave! (-> gfx? color/c real? real? real? void?)]
   [focused? (-> element? boolean?)]
   [ring-overflow (-> element? real?)]
   [ring-reach (-> element? real?)]
   [control-procedure (->* (symbol? element-type? (listof property-spec?) procedure?) (#:wraps? boolean? #:without (listof symbol?)) constructor?)]))
+
+;; A wave of whole pixels under text, w wide, from its left end on.
+(define (draw-wave! g ink x y w)
+  (for ([i (in-range 0 (ceiling (/ w 2)))])
+    (fill-rect! g ink (+ x (* 2 i)) (+ y (if (even? i) 0 1)) (min 2 (- w (* 2 i))) 1)))
 
 (define look-names (map property-spec-name look-properties))
 

@@ -8,14 +8,31 @@
 
 ;; The table that is read as one. rows: its rows so far, the last one first, each its cells, the last one first.
 ;; cells: how many tags for cells and columns it has had. cell: what the open cell is given, a procedure of its text, or #f. widths: of columns, the last one first.
-;; heading-rows: how many of the rows from the first on are in its head. rtl?: whether its first column is at the right.
-(struct open-table ([rows #:mutable] [cell #:mutable] [widths #:mutable] [cells #:mutable] [head? #:mutable] [heading-rows #:mutable] rtl?))
+;; heading-rows: how many of the rows from the first on are in its head. rtl?: whether its first column is at the right. heights: a row's number, from 0
+;; -> how high it is, as 'row-height has it. more: what its break says of where it is, a list of (key . value).
+(struct open-table (heights more [rows #:mutable] [cell #:mutable] [widths #:mutable] [cells #:mutable] [head? #:mutable] [heading-rows #:mutable] rtl?))
 (define (span-of attributes key) (min cell-limit (let ([n (or (small-number (hash-ref attributes key "1")) 1)]) (if (= n 0) (if (eq? key 'rowspan) cell-limit 1) n))))
 (define (width-of c) (let ([w (context-width c)]) (and w (> w 0) w)))
-(define (add-row! t)
+(define (add-row! t [c #f])
   (define n (length (open-table-rows t)))
+  (when c (add-height! t n c))
   (when (and (open-table-head? t) (= n (open-table-heading-rows t))) (set-open-table-heading-rows! t (add1 n)))
   (set-open-table-rows! t (cons '() (open-table-rows t))))
+;; What a row or a cell in it says of how high the row is: the most of all.
+(define (add-height! t row c)
+  (define-values (height exactly?) (values (hash-ref (context-look c) 'height #f) (hash-ref (context-look c) 'exactly? #f)))
+  (define old (hash-ref (open-table-heights t) row #f))
+  (define-values (known known-exactly?) (values (cond [(pair? old) (cadr old)] [else (or old 0)]) (pair? old)))
+  (define most (max known (or height 0)))
+  (when (> most 0) (hash-set! (open-table-heights t) row (if (or exactly? known-exactly?) (list 'exactly most) most))))
+(define (place-of c rtl?)
+  (define look (context-look c))
+  (define align (hash-ref look 'align #f))
+  (define indent (hash-ref look (if rtl? 'indent-right 'indent-left) #f))
+  (cond [(eq? align 'center) '((table-align . center))]
+        [(eq? align (if rtl? 'left 'right)) '((table-align . end))]
+        [(and (rational? indent) (not (zero? indent))) (list (cons 'table-indent indent))]
+        [else '()]))
 (define (add-widths! t attributes c)
   (define n (span-of attributes 'span))
   (set-open-table-cells! t (add1 (open-table-cells t)))
@@ -41,7 +58,9 @@
 (define (add-piece! r st) (set-reading-pieces! r (cons (or st ((reading-too-large r))) (reading-pieces r))))
 ;; Whether the table that is read is in no cell now, so that a row, a cell or a column's width would be its own.
 (define (between-cells? r) (and (reading-table r) (not (reading-outside r))))
-(define (open-table! r attributes) (set-reading-table! r (open-table '() #f '() 0 #f 0 (equal? (string-downcase (hash-ref attributes 'dir "")) "rtl"))))
+(define (open-table! r attributes c)
+  (define rtl? (equal? (string-downcase (hash-ref attributes 'dir "")) "rtl"))
+  (set-reading-table! r (open-table (make-hasheqv) (place-of c rtl?) '() #f '() 0 #f 0 rtl?)))
 (define (add-column! r attributes c)
   (add-widths! (reading-table r) attributes c)
   (when (> (open-table-cells (reading-table r)) cell-limit) ((reading-too-large r))))
@@ -51,6 +70,7 @@
   (set-open-table-cells! table (add1 (open-table-cells table)))
   (when (> (open-table-cells table) cell-limit) ((reading-too-large r)))
   (define-values (rows columns) (values (span-of attributes 'rowspan) (span-of attributes 'colspan)))
+  (when (= rows 1) (add-height! table (sub1 (length (open-table-rows table))) c))
   (set-open-table-cell! table (lambda (st) (cell-text st rows columns (look-of c (open-table-rtl? table)) (and (= columns 1) (width-of c)))))
   (set-reading-outside! r (reading-now r))
   (set-reading-now! r (make-page)))
@@ -75,7 +95,8 @@
   (define rows (reverse (map reverse (open-table-rows (reading-table r)))))
   (when (ormap pair? rows)
     (add-piece! r (page-paragraphs (reading-now r) 0))
-    (add-piece! r (cells->table rows (reverse (open-table-widths (reading-table r))) #:heading-rows (heading-rows-of rows (reading-table r))))
+    (add-piece! r (cells->table rows (reverse (open-table-widths (reading-table r))) #:heading-rows (heading-rows-of rows (reading-table r))
+                               #:heights (for/list ([i (in-range (length rows))]) (hash-ref (open-table-heights (reading-table r)) i #f)) #:more (open-table-more (reading-table r))))
     (set-reading-now! r (make-page)))
   (set-reading-table! r #f))
 ;; a head that goes over the whole table heads nothing
@@ -122,9 +143,9 @@
           [else #f]))
   (define p (reading-now r))
   (case part
-    [(table) (block-edge! p name) (open-table! r attributes)]
+    [(table) (block-edge! p name) (open-table! r attributes inside)]
     [(head) (set-open-table-head?! (reading-table r) (equal? name "thead"))]
-    [(row) (unless (context-hidden? inside) (add-row! (reading-table r)))]
+    [(row) (unless (context-hidden? inside) (add-row! (reading-table r) inside))]
     [(cell) (open-cell! r attributes inside)]
     [(none) (void)]
     [else

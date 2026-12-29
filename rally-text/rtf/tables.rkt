@@ -9,18 +9,20 @@
 ;; What a row says of a cell. right: its right edge in twips. below?, beside?: the cell above, or before it, goes on here. look: a hash, as
 ;; table-text.rkt's cell-text has it.
 (struct edge (right below? beside? look))
-;; A row that was read. cells: their styled texts. edges: as many or more. heading?: it stands again on each page.
-(struct row-text (cells edges heading?))
+;; A row that was read. cells: their styled texts. edges: as many or more. heading?: it stands again on each page. said: a hash of what else is said
+;; of it: 'height, in pixels, below 0 for exactly that; 'left, where its first cell starts, in twips; 'align, the table's.
+(struct row-text (cells edges heading? said))
 (define near 30)    ; twips between two edges that are taken for one
 
 ;; Rows, first to last, as rows of cell-text, and the widths of the columns.
 (define (rows->cells rows)
+  (define table-left (if (pair? rows) (hash-ref (row-text-said (car rows)) 'left 0) 0))
   ;; for each row its cells as (vector text right edge), a cell for each edge, and those that go on beside made one with the one before
   (define placed
     (for/list ([row (in-list rows)])
       (define n (max (length (row-text-cells row)) (length (row-text-edges row))))
       (define-values (cells _right)
-        (for/fold ([cells '()] [right 0])
+        (for/fold ([cells '()] [right table-left])
                   ([text (in-sequences (row-text-cells row) (in-cycle (list empty-cell)))] [e (in-sequences (row-text-edges row) (in-cycle '(#f)))]
                    [_ (in-range n)])
           (define to (if e (max (add1 right) (edge-right e)) (+ right 1500)))
@@ -62,7 +64,7 @@
               (for/hash ([cell (in-list row)] #:when (goes-on? cell)) (values (place cell) (cons (add1 (car (below cell))) (or (cdr (below cell)) (vector-ref cell 3))))))))
   (values cells
           (if (ormap (lambda (row) (pair? (row-text-edges row))) rows)
-              (for/list ([a (in-list (cons 0 stops))] [b (in-list stops)]) (length-value (/ (- b a) twips)))
+              (for/list ([a (in-list (cons table-left stops))] [b (in-list stops)]) (length-value (/ (- b a) twips)))
               '())))
 ;; e with what e2, of the last cell that goes on from it, says of one side
 (define (with-side e key e2)

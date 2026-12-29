@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What a press, a move, a release and the wheel do, whichever pointer they come from.
 (require "../../tree/element.rkt" "../../mechanisms/input.rkt" "../../mechanisms/touch.rkt" "state.rkt" "route.rkt" "contacts.rkt" "overlays.rkt"
-         "commands.rkt")
+         "commands.rkt" (only-in "scene.rkt" point-within) "../../base/geom.rkt")
 (provide tooltip-delay finger? route-pointer! focus-pressed! scroll-target!)
 
 (define tooltip-delay 500)
@@ -62,18 +62,25 @@
   (when (eq? phase 'began) (set-root-scrolling! r (if target (cons target (element-ancestors target)) '())))
   (or (and phase (findf (lambda (a) (still-in r a)) (root-scrolling r))) target))
 
-(define (tooltip-owner el)
-  (and el (for/first ([a (in-list (cons el (element-ancestors el)))]
-                      #:when (let ([t (property a 'tooltip)]) (and (string? t) (not (string=? t "")))))
-            a)))
+;; -> the element whose tooltip is for the point, and its text, or #f and #f. One that has several, for parts of itself, as a grid has for its
+;; cells, keeps a procedure of a point in it under 'tooltip-at in its data, which gives a text or #f.
+(define (tooltip-for r el x y)
+  (define (tip-of a)
+    (define at (element-datum a 'tooltip-at #f))
+    (define t (or (and at (let ([b (element-absolute-bounds a)])
+                            (define-values (ax ay) (point-within r a x y))
+                            (at (- ax (rect-x b)) (- ay (rect-y b)))))
+                  (property a 'tooltip)))
+    (and (string? t) (not (string=? t "")) t))
+  (let up ([a el]) (if a (let ([t (tip-of a)]) (if t (values a t) (up (element-parent a)))) (values #f #f))))
 (define (note-tooltip! r target x y now)
-  (define owner (and (null? (menus r)) (tooltip-owner target)))
+  (define-values (owner text) (if (null? (menus r)) (tooltip-for r target x y) (values #f #f)))
   (define pending (root-tip-pending r))
   (define shown (root-tip r))
   (cond
-    [(and shown (eq? owner (car shown))) (void)]                 ; still over the one showing
-    [(and pending (eq? owner (vector-ref pending 0)))            ; still waiting on the same one
+    [(and shown (eq? owner (car shown)) (equal? text (property (cdr shown) 'text))) (void)]   ; still over the one showing
+    [(and pending (eq? owner (vector-ref pending 0)) (equal? text (vector-ref pending 4)))   ; still waiting on the same one
      (vector-set! pending 1 x) (vector-set! pending 2 y)]
     [else
      (hide-tooltip! r)
-     (set-root-tip-pending! r (and owner (vector owner x y (+ now tooltip-delay))))]))
+     (set-root-tip-pending! r (and owner (vector owner x y (+ now tooltip-delay) text)))]))

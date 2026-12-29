@@ -52,4 +52,6 @@ compile Skia, since none is published that way (rust-skia #616). One that `cargo
 - In memory a wide blur is made at half or a quarter of the size; the tests hold it within 12 of 255 of the full one. On the
   GPU it is made at full size. On paper there is only the tint.
 - Rounded corners cut by a clip can differ by up to 4 of 255 from the same corners drawn whole.
+- Dashes are worked out here, from the whole path, and not by the canvas, so a part of a frame painted again has the same ones, and so has a PDF. A line of more than a million is drawn whole.
+- Skia puts a raised or lowered run on a whole unit from the top of its line.
 - Outlines and lines are put on whole pixels as racket/draw's `'aligned` does; operation 15 turns that off.

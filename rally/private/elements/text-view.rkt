@@ -180,7 +180,7 @@
   (when (in-pages? el) (set-view! el #:reveal? #f (state-at-page el (as:text-view-state-of el) (sub1 page)))))
 
 (define-element text-view
-  #:style-names (#:parts (selection scroll-bar table-line page desk))
+  #:style-names (#:parts (selection scroll-bar table-line table-guide page desk))
   #:keeps '(document view)
   #:properties (append look-properties
                 (properties [document (text-document) #:undescribed arrange paint accessibility #:contract editor-state?]
