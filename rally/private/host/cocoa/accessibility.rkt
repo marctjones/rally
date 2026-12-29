@@ -331,8 +331,11 @@
   (when (and b n)
     (define rows (rows-under b n))
     (define want (for/list ([p (in-list wanted)]) (get-ivar p node-id)))
+    ;; 'select chooses a row alone where only one can be chosen, so there nothing is to be taken back
+    (define back? (has? n 'multiselectable))
     (for ([r (in-list rows)])
-      (choose-id! b (accessibility-node-id r) (and (member (accessibility-node-id r) want) #t)))))
+      (define on? (and (member (accessibility-node-id r) want) #t))
+      (when (or on? back?) (choose-id! b (accessibility-node-id r) on?)))))
 (define-callback-class RallyAXElement NSAccessibilityElement
   [bridge node-id]
   ;; of a dialog, a moment after the focus came into it: its title, when the focus is still there

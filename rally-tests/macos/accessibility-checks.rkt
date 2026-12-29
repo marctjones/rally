@@ -28,6 +28,13 @@
   (check-true (tell #:type _BOOL ok-proxy accessibilityPerformPress))
   (settle)
   (check-equal? clicks (add1 before) "press runs the button's action")
+  ;; VoiceOver asks while the program waits for events, and none follows (#13)
+  (tellv ok-proxy performSelector: #:type _SEL (selector accessibilityPerformPress) withObject: #f afterDelay: #:type _double 0.2)
+  (define from (current-inexact-milliseconds))
+  (define (waited) (- (current-inexact-milliseconds) from))
+  (let loop () (when (and (= clicks (add1 before)) (< (waited) 6000)) (run-host-step! #:timeout 6) (loop)))
+  (check-equal? clicks (+ before 2))
+  (check-true (< (waited) 3000) "the press runs at once and not at the next event")
   (define f (tell #:type _NSRect ok-proxy accessibilityFrame))
   (check-true (> (NSSize-width (NSRect-size f)) 0) "a frame on screen"))
 
@@ -265,3 +272,18 @@
   (check-false (changed? (content 0 '("one\n" "two\n")) (content 4 '("two\n" "three\n"))) "scrolled")
   (check-false (changed? (content 0 '("one two\n")) (content 0 '("one " "two\n"))) "wrapped anew")
   (check-true (changed? (content 0 '("one\n" "two\n")) (content 4 '("twa\n" "three\n")))))
+
+(test-case "a client that chooses a row of a list with one choice gets that row (#13)"
+  (define picked '())
+  (define lv (list-view #:source (list-source '("Ada" "Grace")) #:name "People" #:on-select (lambda (p) (set! picked (cons p picked)))))
+  (define w6 (open-window (column lv) #:width 240 #:height 160 #:theme light-theme))
+  (settle)
+  (define table (for/first ([o (in-list (apply append (map ax-walk (children (view-of (native-window-handle w6))))))]
+                            #:when (equal? (ax-label o) "People")) o))
+  (define (choose! i)
+    (tellv table setAccessibilitySelectedRows: (nsarray (tell (tell table accessibilityRows) objectAtIndex: #:type _NSUInteger i)))
+    (settle))
+  (choose! 1)
+  (choose! 0)
+  (check-equal? picked '("Ada" "Grace"))
+  (window-close! w6) (settle))
