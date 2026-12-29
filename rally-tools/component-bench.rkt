@@ -114,6 +114,14 @@
    (changed 'grid-view
             (lambda () (grid-view #:source cells #:name "Cells" #:width 250 #:height 100))
             (lambda (el i) (grid-view-scroll-to! el (if (even? i) 100 0) 0)))
+   ;; one value of a grid that shows 240, changed (#644)
+   (control 'grid-cell
+            (lambda ()
+              (define revision (signal 0))
+              (define changed (grid-source #:rows (lambda () 200) #:columns (lambda () 20) #:revision revision
+                                           #:cell (lambda (r c) (if (and (= r 3) (= c 2)) (format "~a" (signal-peek revision)) (format "~a, ~a" r c)))))
+              (values (grid-view #:source changed #:name "Cells" #:column-width 60 #:width 800 #:height 500)
+                      (lambda (_i) (signal-update! revision add1)))))
    (changed 'data-grid
             (lambda () (data-grid #:source cells #:name "Cells" #:width 250 #:height 140))
             (lambda (el i) (grid-view-scroll-to! (data-grid-view el) (if (even? i) 100 0) 0)))

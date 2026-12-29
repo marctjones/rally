@@ -8,7 +8,7 @@
 ;;   (put-list! ws ops)        draws a list. The words name shaped text and pictures by ids that are good while ops is held
 (require "../../base/contract.rkt" racket/flonum racket/list ffi/vector
          "../color.rkt" "../effect.rkt" "../../base/geom.rkt" "../paint.rkt" "../path.rkt" "../picture.rkt" (submod "../picture.rkt" stored)
-         "../shaped-text.rkt" "library.rkt" "kept.rkt" "text.rkt")
+         "../shaped-text.rkt" "library.rkt" "kept.rkt" "text.rkt" (only-in ffi/unsafe void/reference-sink))
 (provide (contract-out
           [words? (-> any/c boolean?)]
           [make-words (-> words?)]
@@ -178,10 +178,24 @@
   (put! ws dx dy (length (outline-words o)))
   (for ([v (in-list (outline-words o))]) (put-word! ws v)))
 
-;; The library's copy of a picture. Kept while the picture is.
+;; The library's copy of a picture, by what has its pixels. Kept while that is. A large picture has no other (rally #675): its own bytes go,
+;; and who asks for them has them read back. A small one keeps them, since it costs little, and two of them are soon compared.
 (define pictures (make-weak-hasheq))
-(define (picture-id p)
-  (kept-id (hash-ref! pictures p (lambda () (keep (rs-image (picture-stored p) (picture-wide p) (picture-high p)) (* 4 (picture-wide p) (picture-high p)))))))
+(define small (* 64 1024))
+(define (picture-id p) (kept-id (hash-ref! pictures (picture-held p) (lambda () (copy-of p)))))
+(define (copy-of p)
+  (define wide (picture-wide p)) (define high (picture-high p))
+  (define size (* 4 wide high))
+  (define copy (keep (rs-image (picture-stored p) wide high) size))
+  (when (> size small) (hold-elsewhere! p (lambda () (read-back copy wide high))))
+  copy)
+;; Drawn pixel for pixel on nothing, a picture is its own pixels again.
+(define (read-back copy wide high)
+  (define stored (make-bytes (* 4 wide high)))
+  (define words (f64vector 13.0 (->fl (kept-id copy)) 0.0 0.0 (->fl wide) (->fl high) 0.0 0.0 (->fl wide) (->fl high)))
+  (rs-paint stored wide high (* 4 wide) 1.0 words (f64vector-length words))
+  (void/reference-sink copy)
+  stored)
 ;; part: of the picture, in its own units
 (define (put-picture! ws p x y w h part)
   (put! ws 13 (picture-id p) x y w h)

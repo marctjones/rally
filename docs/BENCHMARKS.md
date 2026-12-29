@@ -75,6 +75,44 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## 0.54 beside 0.52, 29 December 2026
+
+On cloud machines. What was made faster or smaller, 0.52 and 0.54 in turn:
+
+| | 0.52 | 0.54 |
+| --- | --- | --- |
+| a letter typed into a still window on Linux, from the key to the pixels, ms (`rally-tools/key-to-screen.rkt`) | 24 | 9 |
+| one new value among 2,400 cells of a grid, ms | 17.3 | 5.9 |
+| a grid scrolled down by a row, ms | 22.1 | 14.7 |
+| a branch of 99 rows opened or closed among 100,000, ms, the median | 25.5 | 3.1 |
+| a diagram of 3,000 parts, the longest that it holds the window, ms | 440 to 780 | 71 to 81 |
+| thirty photographs of 1500 x 1000 drawn in a small program, MB | 513 | 311 |
+| a text of 10 MB open, after the program was left alone, MB | 306 | 250 |
+
+The 71 to 81 ms of the diagram are the frame in which its places arrive, and 45 to 65 of them are Racket's collector. The rows above were measured beside 0.51, before 0.52 was taken in; nothing in 0.52 was meant to change them.
+
+The start (#681), medians on one machine, on 0.52 without and with the change, in turn. The first frame, and the most memory of the process until then:
+
+| | before | after | after, with `rally/startup` |
+| --- | --- | --- | --- |
+| a small window, headless on Linux | 519 ms, 190 MB | 496 ms, 191 MB | 436 ms, 179 MB |
+| the gallery, headless on Linux | 1,182 ms, 546 MB | 891 ms, 277 MB | not measured with the final code |
+| Rackmac, about 1,300 modules, headless on Linux | 3,582 ms, 557 MB | 2,909 ms, 530 MB | 2,353 ms, 518 MB |
+| Rackmac, a real window on GitHub's Mac, which is uneven | 7,139 ms, 448 MB | 5,289 ms, 506 MB | 4,956 ms, 507 MB |
+
+The most memory goes down on Linux, and up by some 60 MB for Rackmac on macOS. A start that compiles Rackmac's parts takes 928 MB at the most in place of 566. Windows is not measured.
+
+What was not meant to change, beside 0.53: 343.4 MB allocated until the first frame, 0.8 more; 132.9 MB held by Racket at rest, 0.2 more; 507 module files, 3 more. A key and its frame, median ms, the least and the most of four runs in turn on an uneven machine
+(`note` and `rich` of one), with 60 keys each:
+
+| | 0.53 | 0.54 |
+| --- | --- | --- |
+| note | 2.9 | 2.7 |
+| program | 7.6 to 11.4 | 7.8 to 11.1 |
+| rich-cell | 5.7 to 9.2 | 5.6 to 11.0 |
+| long-line | 3.8 to 4.3 | 3.7 to 5.1 |
+| rich | 2.9 | 3.8 |
+
 ## 0.53 beside 0.52, 29 December 2026
 
 On one cloud machine, headless, in turn, for a program that doesn't use the language: 342.9 MB allocated until the first frame, 132.7 MB held by Racket at rest and 504 module files with both. The first frame took 0.77 to 1.38 s, and 0.79 to 1.15 with 0.52,

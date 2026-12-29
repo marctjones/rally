@@ -403,6 +403,7 @@
   (headless-frame! hl)
   (signal-update! old add1)
   (check-equal? (headless-frame! hl) '())
+  (vector-set! (vector-ref t 1) 0 "Augusta")
   (signal-update! new add1)
   (check-true (pair? (headless-frame! hl)))
   (set-property! el 'source (source-of t))

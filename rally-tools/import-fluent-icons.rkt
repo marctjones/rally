@@ -1,20 +1,22 @@
 #lang racket/base
-;; Builds drawing/icons/fluent.rkt from a checkout of Fluent UI System Icons (design §10, "Icons"): a chosen
+;; Builds drawing/icons/fluent.rkt from Microsoft's npm package of Fluent UI System Icons (design §10, "Icons"): a chosen
 ;; subset, the 20-unit regular style, as path data with only absolute move, line, cubic and close,
-;; so drawing needs no SVG parser. Keeps upstream's right-to-left flag (importer/rtl.txt): an icon
-;; marked there is mirrored when drawn in a right-to-left context. Never the full set.
+;; so drawing needs no SVG parser. Never the full set.
 ;;
-;;   racket rally-tools/import-fluent-icons.rkt ICONS-CHECKOUT COMMIT
+;;   npm pack @fluentui/svg-icons@1.1.348        and unpack it
+;;   racket rally-tools/import-fluent-icons.rkt PACKAGE-FOLDER
 ;;
-;; The checkout needs assets/<Name>/SVG/ic_fluent_<name>_20_regular.svg for each name below and
-;; importer/rtl.txt (a sparse checkout is enough). MIT licence, Copyright (c) 2020 Microsoft
-;; Corporation (THIRD-PARTY-NOTICES).
-(require racket/cmdline racket/file racket/list racket/math racket/pretty racket/runtime-path
+;; The folder has package.json, whose version goes into the file, and icons/<name>_20_regular.svg. MIT licence, Copyright (c)
+;; 2020 Microsoft Corporation (THIRD-PARTY-NOTICES). The package doesn't say which icons are mirrored in a right-to-left
+;; context, so that is `mirrored` below.
+(require json racket/cmdline racket/list racket/match racket/math racket/pretty racket/runtime-path
          racket/string xml)
 
 (define-runtime-path out "../rally/private/drawing/icons/fluent.rkt")
 
-;; The subset: upstream asset folder names. Rally's name is the folder's in kebab case.
+;; The subset: Microsoft's names. Rally's name is the same in kebab case. A list is Rally's name and the names
+;; of the drawings for left to right and right to left, where upstream draws the two: a mirrored 1 2 3 can't be read.
+;; Every other one is drawn the same, or mirrored if it is in mirrored.
 (define chosen
   '("Add" "Add Circle" "Alert" "Apps List" "Archive" "Arrow Clockwise" "Arrow Down" "Arrow Download"
     "Arrow Left" "Arrow Maximize" "Arrow Redo" "Arrow Right" "Arrow Sort" "Arrow Sync" "Arrow Undo"
@@ -22,12 +24,17 @@
     "Checkmark" "Checkmark Circle" "Chevron Down" "Chevron Left" "Chevron Right" "Chevron Up"
     "Clipboard Paste" "Clock" "Cloud" "Code" "Copy" "Cut" "Database" "Delete" "Dismiss"
     "Dismiss Circle" "Document" "Document Add" "Edit" "Error Circle" "Eye" "Eye Off" "Filter" "Flag"
-    "Folder" "Folder Add" "Folder Open" "Globe" "Grid" "Heart" "Home" "Image" "Info" "Key" "Link"
+    "Folder" "Folder Add" "Folder Open" "Globe" "Grid" "Heart" "Highlight" "Home" "Image" "Info" "Key" "Link"
     "Location" "Lock Closed" "Lock Open" "Mail" "Mic" "More Horizontal" "Navigation" "Open"
     "Panel Left" "Pause" "People" "Person" "Phone" "Pin" "Play" "Print" "Question Circle" "Rename"
     "Save" "Search" "Send" "Settings" "Share" "Star" "Stop" "Subtract" "Table" "Tag"
-    "Text Align Center" "Text Align Left" "Text Align Right" "Text Bold" "Text Bullet List"
-    "Text Italic" "Text Strikethrough" "Text Underline" "Warning" "Window Console" "Zoom In" "Zoom Out"))
+    "Text Align Center" "Text Align Left" "Text Align Right" "Text Bold"
+    ("Text Bullet List" "Text Bullet List" "Text Bullet List RTL")
+    "Text Color" "Text Font" "Text Font Size" "Text Italic" "Text Line Spacing"
+    ("Text Number List" "Text Number List LTR" "Text Number List RTL") "Text Strikethrough" "Text Underline" "Warning" "Window Console" "Zoom In" "Zoom Out"))
+
+;; From importer/rtl.txt in microsoft/fluentui-system-icons at acc9fdaa5aa2.
+(define mirrored '("Arrow Left" "Arrow Right" "Chevron Left" "Chevron Right" "Text Align Left" "Text Align Right"))
 
 (define (snake s) (string-downcase (string-replace s " " "_")))
 (define (kebab s) (string->symbol (string-downcase (string-replace s " " "-"))))
@@ -135,64 +142,52 @@
   ;; Z takes no numbers, so the loop above never sees it as a command with arguments: split on it.
   (reverse out))
 
-;; Z/z splits the data into subpaths; each is simplified from the point the last one closed on.
+;; Z/z splits the data into subpaths; each goes on from where the one before it began, as SVG says.
 (define (simplify-path d)
-  (define parts (regexp-split #px"[Zz]" d))
-  (let loop ([parts parts] [acc '()] [start #f])
-    (cond
-      [(null? parts) (reverse acc)]
-      [else
-       (define p (string-trim (car parts)))
-       (cond
-         [(string=? p "") (loop (cdr parts) acc start)]
-         [else
-          ;; a subpath after Z that starts with a relative command is relative to the closed start
-          (define p* (if (and start (regexp-match? #px"^[a-ln-y]" p))
-                         (format "M~a ~a ~a" (car start) (cdr start) p)
-                         (if (and start (regexp-match? #px"^m" p))
-                             (let ([m (regexp-match #px"^m\\s*([-+.0-9eE]+)[ ,]*([-+.0-9eE]+)(.*)$" p)])
-                               (format "M~a ~a~a" (+ (car start) (string->number (cadr m)))
-                                       (+ (cdr start) (string->number (caddr m))) (cadddr m)))
-                             p)))
-          (define cmds (simplify p*))
-          (define closed? (pair? (cdr parts)))
-          (define first-move (findf (lambda (c) (eq? (car c) 'M)) cmds))
-          (loop (cdr parts) (append (reverse (if closed? (append cmds '((Z))) cmds)) acc)
-                (if first-move (cons (cadr first-move) (caddr first-move)) start))])])))
+  (define parts (map string-trim (regexp-split #px"[Zz]" d)))
+  (define last-part (sub1 (length parts)))
+  (for/fold ([out '()] [start #f] #:result out) ([p (in-list parts)] [i (in-naturals)] #:unless (string=? p ""))
+    (define moves? (regexp-match? #px"^[Mm]" p))
+    (define cmds (simplify (if start (format "M~a ~a~a" (car start) (cdr start) p) p)))
+    (define own (if (and start moves?) (cdr cmds) cmds))         ; without the move to the start, where it moves on at once
+    (define move (last (filter (lambda (c) (eq? (car c) 'M)) own)))
+    (values (append out own (if (< i last-part) '((Z)) '())) (cons (cadr move) (caddr move)))))
 
 (define (round3 v) (let ([r (/ (round (* 1000 (exact->inexact v))) 1000)]) (if (integer? r) (inexact->exact r) r)))
 
+(define (commands root name)
+  (define svg (build-path root "icons" (format "~a_20_regular.svg" (snake name))))
+  (define doc (xml->xexpr (document-element (call-with-input-file svg read-xml))))
+  (define ds (let walk ([x doc])
+               (cond [(and (pair? x) (eq? (car x) 'path)) (list (cadr (assq 'd (cadr x))))]
+                     [(pair? x) (append* (map walk (filter pair? (cddr x))))]
+                     [else '()])))
+  (for/list ([c (in-list (append* (map simplify-path ds)))]) (cons (car c) (map round3 (cdr c)))))
+
 (module+ main
-  (define-values (root commit) (command-line #:args (icons-checkout commit) (values icons-checkout commit)))
-  (define rtl (list->set* (file->lines (build-path root "importer" "rtl.txt"))))
+  (define root (command-line #:args (package-folder) package-folder))
+  (define version (hash-ref (call-with-input-file (build-path root "package.json") read-json) 'version))
   (define icons
-    (for/list ([name (in-list chosen)])
-      (define file-base (format "ic_fluent_~a_20_regular" (snake name)))
-      (define svg (build-path root "assets" name "SVG" (string-append file-base ".svg")))
-      (define doc (xml->xexpr (document-element (call-with-input-file svg read-xml))))
-      (define ds (let walk ([x doc])
-                   (cond [(and (pair? x) (eq? (car x) 'path)) (list (cadr (assq 'd (cadr x))))]
-                         [(pair? x) (append* (map walk (filter pair? (cddr x))))]
-                         [else '()])))
-      (define cmds (append* (map simplify-path ds)))
-      (list (kebab name) (and (hash-ref rtl file-base #f) #t)
-            (for/list ([c (in-list cmds)]) (cons (car c) (map round3 (cdr c)))))))
+    (for/list ([c (in-list chosen)])
+      (match-define (list name drawing rtl-drawing) (if (list? c) c (list c c #f)))
+      (list (kebab name)
+            (if rtl-drawing (commands root rtl-drawing) (and (member name mirrored) #t))
+            (commands root drawing))))
   (call-with-output-file out #:exists 'truncate
     (lambda (o)
       (fprintf o "#lang racket/base\n")
-      (fprintf o ";; GENERATED by rally-tools/import-fluent-icons.rkt from microsoft/fluentui-system-icons ~a.\n" commit)
+      (fprintf o ";; GENERATED by rally-tools/import-fluent-icons.rkt from @fluentui/svg-icons ~a (npm).\n" version)
       (fprintf o ";; Do not edit; add a name to the script's list and run it again. 20-unit regular icons as\n")
       (fprintf o ";; absolute path commands. MIT licence, Copyright (c) 2020 Microsoft Corporation (THIRD-PARTY-NOTICES).\n")
       (fprintf o "(provide fluent-icons fluent-icons-source)\n\n")
-      (fprintf o "(define fluent-icons-source ~s)\n" (format "microsoft/fluentui-system-icons ~a (MIT, Copyright (c) 2020 Microsoft Corporation)" commit))
-      (fprintf o ";; name -> (mirror-in-rtl? commands), on a 20 x 20 grid; commands: (M x y) (L x y) (C x1 y1 x2 y2 x y) (Z)\n")
+      (fprintf o "(define fluent-icons-source ~s)\n" (format "@fluentui/svg-icons ~a (MIT, Copyright (c) 2020 Microsoft Corporation)" version))
+      (fprintf o ";; name -> (right-to-left commands), on a 20 x 20 grid; right-to-left: #t mirrored, #f the same, or its own commands; commands: (M x y) (L x y) (C x1 y1 x2 y2 x y) (Z)\n")
       (fprintf o "(define fluent-icons\n  (hasheq\n")
+      (define (written v)
+        (define s (open-output-string))
+        (parameterize ([pretty-print-columns 104]) (pretty-write v s))
+        (string-replace (string-trim (get-output-string s)) "\n" "\n     "))
       (for ([i (in-list icons)])
-        (fprintf o "   '~a\n   '(~a\n     ~a)\n" (car i) (if (cadr i) "#t" "#f")
-                 (let ([s (open-output-string)])
-                   (parameterize ([pretty-print-columns 104]) (pretty-write (caddr i) s))
-                   (string-replace (string-trim (get-output-string s)) "\n" "\n     "))))
+        (fprintf o "   '~a\n   '(~a\n     ~a)\n" (car i) (written (cadr i)) (written (caddr i))))
       (fprintf o "   ))\n")))
   (printf "wrote ~a: ~a icons\n" out (length icons)))
-
-(define (list->set* xs) (for/hash ([x (in-list xs)]) (values (string-trim x) #t)))

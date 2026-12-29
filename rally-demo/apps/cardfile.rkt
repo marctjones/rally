@@ -6,6 +6,7 @@
 ;;   racket rally-demo/apps/cardfile.rkt [file]
 ;;
 ;; The file is JSON: a list of objects with a string for each field.
+(module configure-runtime racket/base (require "../../rally/startup.rkt"))   ; before the rest is read
 (require racket/contract/base racket/list racket/match racket/string json
          "../../rally/main.rkt" "../../rally/forms.rkt" "../../rally/documents.rkt" "../../rally/editor.rkt")
 (provide (contract-out [open-cardfile (->* () ((or/c #f path-string?)) any/c)]))

@@ -163,6 +163,59 @@
   (define-values (x y) (at d 'd)) (headless-down! hl x y) (headless-up! hl x y) (headless-frame! hl)
   (check-equal? done '(a d)))
 
+;; ---- one so large that the window goes on while its places are found (#665)
+(define (line-of n first) (diagram-source (range first (+ first n)) (lambda (i) (if (< (add1 i) (+ first n)) (list (add1 i)) '()))))
+(define (clocked d) (define hl (make-headless d #:width 600 #:height 400 #:clock current-inexact-milliseconds)) (headless-frame! hl) hl)
+(define (frames-until hl done?)
+  (define end (+ (current-inexact-milliseconds) 60000))
+  (let loop () (headless-frame! hl) (unless (done?) (if (> (current-inexact-milliseconds) end) (fail "the places were not found") (begin (sleep 0.005) (loop))))))
+(define (busy? d) (and (memq 'busy (semantics-states (element-semantics d))) #t))
+
+(test-case "a large source: nothing at first, then the diagram; the one before stays while another is arranged"
+  (define heard '())
+  (define d (diagram #:source (line-of 400 0) #:on-select (lambda (i) (set! heard (cons i heard)))))
+  (define hl (clocked d))
+  (check-true (busy? d))
+  (check-false (diagram-part-rect d 0) "it has no place yet")
+  (check-true (diagram-select! d 390) "but it is there to be chosen")
+  (check-false (diagram-select! d 400))
+  (frames-until hl (lambda () (diagram-part-rect d 0)))
+  (check-false (busy? d))
+  (check-equal? heard '(390))
+  (define (in-view? k) (let ([r (diagram-part-rect d k)]) (and (> (rect-bottom r) 0) (< (rect-y r) 400))))
+  (check-true (in-view? 390) "and is brought into view once it has a place")
+  (set-property! d 'source (line-of 400 1000)) (headless-frame! hl)
+  (check-true (busy? d))
+  (check-true (in-view? 390) "the old one is still shown")
+  (set-property! d 'source (line-of 400 2000)) (headless-frame! hl)
+  (frames-until hl (lambda () (diagram-part-rect d 2000)))
+  (check-false (busy? d)) (check-false (diagram-part-rect d 1000)) (check-false (diagram-part-rect d 390)))
+
+(test-case "a small source takes the place of a large one that is being arranged; what is shown in the end is that"
+  (define d (diagram #:source (line-of 400 0)))
+  (define hl (clocked d))
+  (set-property! d 'source (source)) (headless-frame! hl)
+  (check-not-false (diagram-part-rect d 'root))
+  (for ([_ 30]) (sleep 0.005) (headless-frame! hl))
+  (check-not-false (diagram-part-rect d 'root)))
+
+(test-case "one that leaves the window stops, and goes on when it is back"
+  (define d (diagram #:source (line-of 400 0)))
+  (define box (column d))
+  (define hl (clocked box))
+  (set-children! box '()) (headless-frame! hl)
+  (for ([_ 30]) (sleep 0.005) (headless-frame! hl))
+  (set-children! box (list d))
+  (frames-until hl (lambda () (diagram-part-rect d 399)))
+  (check-false (busy? d)))
+
+(test-case "the large and the small way give the same places, and what is printed has them at once"
+  (define d (diagram #:source (line-of 400 0))) (define hl (clocked d))
+  (frames-until hl (lambda () (diagram-part-rect d 0)))
+  (define at-once (diagram #:source (line-of 400 0))) (define hl2 (make-headless at-once #:width 600 #:height 400)) (headless-frame! hl2)
+  (for ([k '(0 7 399)]) (check-equal? (diagram-part-rect d k) (diagram-part-rect at-once k)))
+  (check-true (> (length (paginate (diagram #:source (line-of 400 0)))) 5)))
+
 (test-case "it prints as wide as the page"
   (define wide (diagram-source '(0) (lambda (i) (if (eqv? i 0) (range 1 30) '()))))
   (define pages (paginate (diagram #:source wide #:zoom 'fit) #:paper 'a4))

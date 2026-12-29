@@ -1390,7 +1390,7 @@ the logarithm of the length. Like a signal, it belongs to the interface thread.
 (items-changes-since m 0)]}
 @defproc[(mutable-items? [v any/c]) boolean?]{}
 @defproc[(mutable-items-treelist [m mutable-items?]) treelist?]{What @racket[m] holds now, as an
-immutable treelist.}
+immutable treelist. It is made when it is asked for the first time after a change, which reads every item.}
 @defproc[(items-insert! [m mutable-items?] [i exact-nonnegative-integer?] [item any/c] ...) void?]{Puts
 the items at @racket[i].}
 @defproc[(items-append! [m mutable-items?] [item any/c] ...) void?]{Puts the items at the end.}
@@ -4005,10 +4005,28 @@ variable @envvar{RALLY_GPU} set to @tt{off} it draws on the processor. When a GP
 
 @subsection{Memory}
 
-Rally sets how Racket collects garbage in a program that requires @racketmodname[rally]. The first collection waits until 256 MB
-have been allocated, which makes the start faster. A second after the first window has opened, when nobody is typing or using the pointer, everything is collected
+Rally sets how Racket collects garbage in a program that requires @racketmodname[rally]. While the program starts only what is new is collected, every
+32 MB, since nearly all of a start is code, which stays. That goes on until its window has been left alone, or for the first 4 GB, or until 512 MB are in use. A second after the first window has opened, when nobody is typing or using the pointer, everything is collected
 once, which takes about 50 ms, and what is empty goes back to the system. A program that turns the loop itself, with @racket[run-host-step!],
 does that with @racket[collect-garbage] when it has the time.
+
+@subsection[#:tag "startup"]{A faster start}
+@defmodule[rally/startup]
+@margin-note{May still change before the first stable release: @racketmodname[rally/startup].}
+
+Most of a start is Racket reading the program's modules, and it reads all of them before any of them runs, Rally's too. @racketmodname[rally/startup] gives no names. It has
+the collector work as above from the moment it runs, and it is small, so let it run before the rest is read. Racket runs a program's submodule
+@racketid[configure-runtime] first:
+
+@codeblock|{
+#lang racket/base
+(module configure-runtime racket/base
+  (require rally/startup))
+(require rally)
+}|
+
+A program whose code is all in its @racketid[main] submodule can require it in the module around that, which requires nothing else then. On one Linux machine a small window came
+so after 436 ms, and without it after 519 (2026-12-29).
 
 @subsection[#:tag "font-values"]{Fonts as values}
 @declare-exporting[rally/draw]
@@ -4079,8 +4097,9 @@ names one.}
 @defproc[(draw-icon! [g gfx?] [name icon-name?] [x real?] [y real?] [size (and/c real? positive?)]
                      [color color/c] [#:direction direction (or/c 'ltr 'rtl) 'ltr]) any]{Draws an icon in a square. To show
 one in a view, use @racket[image].}
-@defproc[(icon-mirrors? [name icon-name?]) boolean?]{Whether the icon points along the text, as an arrow back does, and so
-is mirrored when the direction is @racket['rtl].}
+@defproc[(icon-mirrors? [name icon-name?]) boolean?]{Whether the icon looks different when the direction is
+@racket['rtl]: one that points along the text, as an arrow back does, is mirrored, and @racket['text-number-list] and
+@racket['text-bullet-list] have their numbers and dots at the right.}
 
 @examples[#:eval ev
 (length (icon-names))
@@ -4365,8 +4384,8 @@ takes two things: it is in the menu of the first, and the person points at the s
 @bold{Keys.} An arrow chooses the nearest part that way, Home and End the first and the last, and a letter the next one whose label starts with it. Shift with an arrow moves the chosen part. Return is @racket[#:on-activate], as a double click is. The
 shortcut key with @litchar{+}, @litchar{-} and @litchar{0} zooms, as a pinch and the wheel with that key do. Escape puts a part that is being dragged back.
 
-@bold{How large.} The diagram finds the places in its first frame and again for another source, and the window waits meanwhile. 200 parts take about 20 ms. 1,000 take from under a tenth
-to a fifth of a second, and 3,000 from a quarter of a second to two, the most where many lines cross. Moving a part doesn't lay out again: a frame of it takes 4 to 13 ms.
+@bold{How large.} Up to 500 parts and lines the places are found within a frame, which takes about 20 ms for 200 parts. For more the window goes on while they are found, for 3,000 parts from a quarter of a second to several, the most
+where many lines cross. The diagram before it stays meanwhile, or an empty ground at first. Moving a part doesn't lay out again: a frame of it takes 4 to 13 ms.
 
 @bold{A screen reader} hears a part's label, its detail, and what it leads to and what leads to it, with the labels of the lines.
 
@@ -4400,8 +4419,8 @@ Its style has the parts @racket['part], with the ground, border and text of a pa
 some @racket[color] is written in black or white, whichever can be read. @racket[presents] is what a part stands for, for menus and commands.}
 @defproc[(diagram-link [thing any/c] [#:label label (or/c #f string?) #f] [#:dashed? dashed? boolean? #f] [#:arrow? arrow? boolean? #t]) diagram-link?]{A line to @racket[thing] that says something, is dashed, or has no arrow.}
 @deftogether[(@defproc[(diagram-source? [v any/c]) boolean?] @defproc[(diagram-link? [v any/c]) boolean?] @defproc[(diagram? [v any/c]) boolean?])]{}
-@defproc[(diagram-select! [d diagram?] [key any/c]) boolean?]{Chooses the part with that key, as a click does, and brings it into view. The result says whether there is one.}
-@defproc[(diagram-part-rect [d diagram?] [key any/c]) (or/c #f rect?)]{Where that part is, in the element's coordinates, also when it is out of view.}
+@defproc[(diagram-select! [d diagram?] [key any/c]) boolean?]{Chooses the part with that key, as a click does, and brings it into view. The result says whether there is one. A part of a large diagram that has no place yet comes into view when it has one.}
+@defproc[(diagram-part-rect [d diagram?] [key any/c]) (or/c #f rect?)]{Where that part is, in the element's coordinates, also when it is out of view. For a part that isn't there, or has no place yet, it is @racket[#f].}
 @defthing[diagram-type element-type?]{The diagram's element type, as @secref["module-rally-element"] uses them.}
 @defidform[diagram-style-names]{The names of the diagram's style, for a theme's @racket[element-style].}
 

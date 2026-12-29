@@ -54,6 +54,15 @@
             ;; a branch that came or went is another signal to hear, or one fewer
             (unless (eq? (rows-watch rs) (list-state-follows (state el))) (follow! el rs))
             rs])]
+    ;; a branch was opened or closed: its rows come and go, and the others are not looked at (rally #449)
+    [(and c (eq? (car c) src) (rows-open! (caddr c) ex))
+     => (lambda (changes)
+          (define rs (caddr c))
+          (set-list-state-rows! (state el) (list src ex rs))
+          (unless (null? changes)
+            (changed! el changes)
+            (unless (eq? (rows-watch rs) (list-state-follows (state el))) (follow! el rs)))
+          rs)]
     [else (make!)]))
 
 ;; While el is in a window, a change of the data asks for a frame; the frame reads the rows, which catch up.

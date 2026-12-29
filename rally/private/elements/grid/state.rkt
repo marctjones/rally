@@ -29,6 +29,7 @@
    beside           ; (cons key rows): beside which cells a row has empty ones, as overflow.rkt found it
    bars             ; (cons key (cons down? across?)): which scroll bars are there
    grown            ; (cons key range): the selection grown so that it cuts no merged cell
+   painted-rows     ; (cons what holds for all rows, rows): the rows as they were painted last, a hasheqv (paint.rkt)
    reported         ; the range that #:on-scroll was last told
    lane             ; (row . column) that the move into a merged cell was to
    ;; the editor
@@ -43,7 +44,7 @@
    cells-out        ; a range-out: the range on its way
    cells-drop)      ; the place marked for a drop
   #:mutable #:authentic)
-(define (new-grid-state) (grid-state #f #f #f (make-hash) #f #f #f #f #f #f #f #f 'after #f #f #f #f #f))
+(define (new-grid-state) (grid-state #f #f #f (make-hash) #f #f #f #f #f #f #f #f #f 'after #f #f #f #f #f))
 (define (state el)
   (define data (element-data el))
   (or (hash-ref data 'grid #f)

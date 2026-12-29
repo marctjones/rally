@@ -10,6 +10,29 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
   nothing for it. The gallery's page "A web page" shows both. This needs the new native libraries, which now have a file for it on macOS too.
 - A `.deb` of a program that shows web pages asks for WebKitGTK, and brings the rule without which Ubuntu 24.04 and later let no page be held.
 
+## 0.54, beta (29 December 2026)
+
+**Large texts, tables, diagrams and pictures stay smooth, and programs start sooner.** It also corrects a crash.
+
+- `items-move!` could end a program with "invalid memory reference" in a `mutable-items` of more than 1,024 items from which some had been taken out before: 30 of 300 random tries in 0.52 (#680). The fault is in Racket's own treelist, 9.3 and 9.4,
+  so `mutable-items` and trees no longer rest on it. `mutable-items-treelist` still gives one, made when it is asked for.
+- Linux: a letter typed into a window that was still is on the screen sooner, after about 9 ms in place of 24 in the demo notepad with 390 KB of text (#677).
+- A large picture that has been drawn is in memory once, and not twice: thirty photographs of 1500 x 1000 take 311 MB in a small program, where they took 513 (#675). `picture-pixels` and what else reads its pixels has them read back, which takes some 4 ms for each million.
+- What a large file leaves behind is given back to the system once the program has been left alone, and not only after its first window: 250 MB in place of 306 with a text of 10 MB open (#676). On Linux that takes in what C libraries have let go of.
+- A grid paints only the rows that changed: one new value among 2,400 cells takes 6 ms in place of 17, and scrolling down by a row 15 in place of 22 (#644).
+- A `diagram` of more than 500 parts and lines no longer holds the window while places are found for it, which took from 0.2 to several seconds for 3,000 parts. The diagram before it stays until the new one is ready, and `diagram-part-rect` gives #f for a part that has no place yet (#665).
+- Opening or closing a branch of a large tree changes only its own rows: 3 ms among 100,000 open rows in place of 25 (#449).
+- Six new icons for the toolbar of a text editor: `text-font`, `text-font-size`, `text-color`, `highlight`, `text-number-list` and `text-line-spacing`. `text-number-list` and `text-bullet-list` have their numbers and dots at the right in a
+  right-to-left window. All icons now come from Microsoft's npm package, with outlines rounded to a hundredth of a unit.
+- Programs start sooner, large ones most: the first frame of a program of 1,300 modules came about a quarter sooner on Linux and macOS, and the gallery's after 0.9 s in place of 1.2 on Linux. Until the first window has been left alone, Racket collects only what is
+  new, every 32 MB, where it copied a program's code again and again (#681).
+- New: `rally/startup`, which has that begin before the rest of a program is read. Put `(module configure-runtime racket/base (require rally/startup))` into the program's main file. Programs that `raco rally-new` makes have it (#681).
+
+The native libraries are those of 0.52, set 19. [docs/MIGRATION.md](docs/MIGRATION.md) has what a program may have to change.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.54"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.54"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
 ## 0.53, beta (29 December 2026)
 
 **A shorter way to write a window: the Rally language, in Racket's notation or in Rhombus's** (#597). It is an addition; a program that doesn't use it loads none of it. One change can break an older program, and it stands first.

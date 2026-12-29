@@ -5,6 +5,7 @@
 ;;   racket rally-demo/apps/calculator.rkt
 ;;
 ;; Numbers are exact, so 0.1 + 0.2 is 0.3; only a square root is rounded, to what a machine number holds.
+(module configure-runtime racket/base (require "../../rally/startup.rkt"))   ; before the rest is read
 (require racket/contract/base racket/match racket/math racket/string
          "../../rally/main.rkt")
 (define op/c (or/c '+ '- '* '/))

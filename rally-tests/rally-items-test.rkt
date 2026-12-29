@@ -513,6 +513,28 @@
                                  #:leaf? (lambda (it) (not (hash-has-key? kids it)))))
      (check-equal? (row-keys (list-view-rows el)) (row-keys (source-rows frozen expanded))))))
 
+(test-case "property: rows that go from one set of open branches to another are the rows made for that, and are found by their keys"
+  (check-property
+   (make-config #:tests 200)
+   (property* ([steps (gen:list (gen:tuple (gen:list (gen:one-of '(a b c d)) #:max-length 4) gen:natural gen:op) #:max-length 8)])
+     (define kids (hasheq 'a (mutable-items '(a1 b a2)) 'b (mutable-items '(b1 c)) 'c (mutable-items '(c1)) 'd (mutable-items '())))
+     (define roots (mutable-items '(r1 a d r2)))
+     (define src (tree-source roots (lambda (it) (hash-ref kids it '()))))
+     ;; a closed branch is not watched, so whether it has children is as of when it was last read
+     (define (kind r) (if (eq? (source-row-kind r) 'collapsed) 'leaf (source-row-kind r)))
+     (define (all rs) (for/list ([i (in-range (rows-count rs))]) (define r (rows-ref rs i)) (list (source-row-key r) (source-row-depth r) (kind r) (rows-parent-index rs i))))
+     (for/fold ([rs (source-rows src (hash))]) ([s (in-list steps)])
+       (apply-op! (list-ref (list roots (hash-ref kids 'a) (hash-ref kids 'b) (hash-ref kids 'c)) (modulo (second s) 4)) (third s))
+       (rows-index rs 'nobody)               ; so that there are codes to keep
+       (define open (for/hash ([k (in-list (first s))]) (values k #t)))
+       (define scratch (source-rows src open))
+       (define now (if (rows-open! rs open) rs scratch))
+       (check-equal? (all now) (all scratch))
+       (for ([i (in-range (rows-count scratch))])
+         (define key (source-row-key (rows-ref scratch i)))
+         (check-equal? (source-row-key (rows-ref now (rows-index now key))) key))
+       now))))
+
 (test-case "property: what a tree tells takes its rows as they were to its rows as they are"
   (check-property
    (make-config #:tests 200)
@@ -549,3 +571,19 @@
           (check-equal? (length followed) (rows-count rs))
           (for ([was (in-list followed)] [is (in-list (all rs))] #:when was) (check-equal? was is))])
        (all rs)))))
+
+(test-case "items move after others were taken out of a long list (#680)"
+  ;; with Racket's treelist the items moved could not be read
+  (define r (make-pseudo-random-generator))
+  (parameterize ([current-pseudo-random-generator r]) (random-seed 3))
+  (for ([k 60])
+    (define n (+ 1100 (random 2000 r)))
+    (define m (mutable-items (for/list ([i n]) i)))
+    (define at (random (- n 60) r))
+    (items-remove! m at 40)
+    (define left (for/list ([i n] #:unless (<= at i (+ at 39))) i))
+    (define from (random (- n 45) r)) (define to (random (- n 45) r))
+    (items-move! m from to 3)
+    (define moved (take (drop left from) 3))
+    (define others (append (take left from) (drop left (+ from 3))))
+    (check-equal? (for/list ([i (items-count m)]) (items-ref m i)) (append (take others to) moved (drop others to)))))

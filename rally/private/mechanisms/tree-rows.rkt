@@ -6,19 +6,21 @@
 ;;       row-of: (item depth) -> its source-row, and its children, items too, when it is open, else #f. has-children?: (item) -> boolean
 ;;   (tree-rows-count t)  (tree-rows-ref t i) -> source-row  (tree-rows-parent-index t i) -> index or #f
 ;;   (tree-rows-catch-up! t) -> what changed since it last was as the data is, as item-source.rkt's rows-changes! says it
+;;   (tree-rows-turn! t i)   row i's item was opened or closed, which row-of knows by now -> what changed, as above; not while the rows are
+;;                           behind the data
 ;;   (tree-rows-watch t)     the signals that change when the data does, the same list until a branch comes or goes
 ;;   (tree-rows-arriving t)  the signals of whether more may come
 ;;
 ;; One depth-first walk over the open branches makes the rows. Each is kept with the branch it is an item of, and
 ;; a branch knows its place among its parent's items and how many rows it has, so a change of a branch's items
 ;; is a change of a stretch of rows (rally #221): finding the stretch costs the open branches beside it and
-;; beside those it is in, and a treelist splices it.
+;; beside those it is in, and chunked.rkt splices it.
 ;;
 ;; Below, in this order: the branches; walking the open ones into rows; putting rows in and taking them out; one change of a
 ;; branch's items as a change of the rows; catching up with all of them.
-(require racket/treelist "items.rkt" (only-in "../tree/signal.rkt" signal-peek))
+(require "../base/chunked.rkt" "items.rkt" (only-in "../tree/signal.rkt" signal-peek))
 (provide (struct-out source-row) as-items arriving watching revision-now
-         make-tree-rows tree-rows-count tree-rows-ref tree-rows-parent-index tree-rows-watch tree-rows-arriving tree-rows-catch-up!)
+         make-tree-rows tree-rows-count tree-rows-ref tree-rows-parent-index tree-rows-watch tree-rows-arriving tree-rows-catch-up! tree-rows-turn!)
 
 (struct source-row (item key depth kind) #:transparent)
 
@@ -46,20 +48,20 @@
   (for-each branch-drop! (branch-subs b)))
 (define (branch-behind? b) (not (eqv? (revision-now (branch-items b)) (branch-seen b))))
 
-;; entries: the rows, a treelist. branches: every open one, and those dropped since they were last sorted out. signals: what to watch.
+;; entries: the rows, chunked. branches: every open one, and those dropped since they were last sorted out. signals: what to watch.
 ;; current?: #f once the rows can't be brought up to date: they are to be made again.
 (struct tree (row-of has-children? [entries #:mutable] [branches #:mutable] [signals #:mutable] [current? #:mutable]))
 (define (make-tree-rows roots row-of has-children?)
-  (define t (tree row-of has-children? (treelist) '() '() #t))
+  (define t (tree row-of has-children? (list->chunked '()) '() '() #t))
   (define-values (_ entries) (open! t roots #f 0 '()))
-  (set-tree-entries! t (list->treelist (reverse entries)))
+  (set-tree-entries! t (list->chunked (reverse entries)))
   (sort-out-branches! t)
   t)
 
-(define (tree-rows-count t) (treelist-length (tree-entries t)))
-(define (tree-rows-ref t i) (entry-row (treelist-ref (tree-entries t) i)))
+(define (tree-rows-count t) (chunked-count (tree-entries t)))
+(define (tree-rows-ref t i) (entry-row (chunked-ref (tree-entries t) i)))
 (define (tree-rows-parent-index t i)
-  (define b (entry-branch (treelist-ref (tree-entries t) i)))
+  (define b (entry-branch (chunked-ref (tree-entries t) i)))
   (and (branch-parent b) (branch-row (branch-parent b) (branch-at b))))
 (define (tree-rows-watch t) (tree-signals t))
 (define (tree-rows-arriving t) (append-map* arriving (tree-branches t)))
@@ -87,11 +89,10 @@
   (values b entries))
 
 ;; ---- the rows changed ------------------------------------------------------------------------------------------
-(define (splice! t at n new)     ; the entries new, a treelist, in place of the n at at
-  (define entries (tree-entries t))
-  (set-tree-entries! t (treelist-append (treelist-take entries at) new (treelist-drop entries (+ at n)))))
+(define (splice! t at n new)     ; the entries new, a vector, in place of the n at at
+  (set-tree-entries! t (chunked-splice (tree-entries t) at n new)))
 (define (set-row! t i row)
-  (set-tree-entries! t (treelist-set (tree-entries t) i (entry row (entry-branch (treelist-ref (tree-entries t) i))))))
+  (set-tree-entries! t (chunked-set (tree-entries t) i (entry row (entry-branch (chunked-ref (tree-entries t) i))))))
 
 ;; What is told, newest first: changes of nothing left out, and updates that follow on made one.
 (define (tell kind at n to told)
@@ -120,24 +121,24 @@
   (case (items-change-kind c)
     [(insert)
      (define-values (entries subs) (walk! t b (for/list ([i (in-range at (+ at n))]) (item-at-last i)) at '()))
-     (define new (list->treelist (reverse entries)))
+     (define new (list->vector (reverse entries)))
      (renumber-subs!)
      (set-branch-subs! b (append subs (branch-subs b)))
      (splice! t row 0 new)
-     (branch-grow! b (treelist-length new))
-     (tell 'insert row (treelist-length new) #f told)]
+     (branch-grow! b (vector-length new))
+     (tell 'insert row (vector-length new) #f told)]
     [(remove)
      (define len (- (branch-row b (+ at n)) row))
      (renumber-subs!)
-     (splice! t row len (treelist))
+     (splice! t row len (vector))
      (branch-grow! b (- len))
      (tell 'remove row len #f told)]
     [(move)
      (define len (- (branch-row b (+ at n)) row))
-     (define moved (treelist-sublist (tree-entries t) row (+ row len)))
+     (define moved (chunked-slice (tree-entries t) row (+ row len)))
      (renumber-subs!)          ; the moved ones are at (items-change-to c) or after, so are not counted before it
      (define to (branch-row b (items-change-to c)))
-     (splice! t row len (treelist))
+     (splice! t row len (vector))
      (splice! t to 0 moved)
      (tell 'move row len to told)]
     [else
@@ -159,18 +160,18 @@
      (tell 'update at 1 #f told)]
     [else
      (define-values (sub entries) (if children (open! t children b i '()) (values #f '())))
-     (define new (list->treelist (reverse entries)))
+     (define new (list->vector (reverse entries)))
      (define len (if old (branch-size old) 0))
-     (define was (treelist-sublist (tree-entries t) (add1 at) (+ at 1 len)))
+     (define was (chunked-slice (tree-entries t) (add1 at) (+ at 1 len)))
      (when old (branch-drop! old))
      (set-branch-subs! b (let ([others (remq old (branch-subs b))]) (if sub (cons sub others) others)))
      (set-row! t at row)
      (splice! t (add1 at) len new)
-     (define len* (treelist-length new))
+     (define len* (vector-length new))
      (branch-grow! b (- len* len))
      (define shorter (min len len*))
      (define (same? i j)
-       (define a (entry-row (treelist-ref was i))) (define b (entry-row (treelist-ref new j)))
+       (define a (entry-row (vector-ref was i))) (define b (entry-row (vector-ref new j)))
        (and (= (source-row-depth a) (source-row-depth b)) (equal? (source-row-key a) (source-row-key b))))
      (define head (let loop ([n 0]) (if (and (< n shorter) (same? n n)) (loop (add1 n)) n)))
      (define tail
@@ -181,6 +182,22 @@
            (tell 'insert from in #f
                  (tell 'remove from (- len head tail) #f
                        (tell 'update at (add1 head) #f told))))]))
+
+;; Where row i is among the items of the branch it is an item of
+(define (row-item-index b i)
+  (define first-row (branch-row b 0))
+  (for/fold ([n (- i first-row)]) ([sub (in-list (sort (branch-subs b) < #:key branch-at))])
+    ;; n counts the rows under the open branches from this one on
+    #:break (<= n (branch-at sub))
+    (- n (branch-size sub))))
+(define (tree-rows-turn! t i)
+  (define b (entry-branch (chunked-ref (tree-entries t) i)))
+  (define at (row-item-index b i))
+  (set-tree-current?! t #f)                ; as in tree-rows-catch-up!
+  (define told (update-item! t b at (items-ref (branch-items b) at) '()))
+  (sort-out-branches! t)
+  (set-tree-current?! t #t)
+  (reverse told))
 
 ;; After b's items changed, the item b is under may have got its first child or lost its last.
 (define (update-owner! t b told)
