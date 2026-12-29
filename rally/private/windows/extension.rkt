@@ -225,9 +225,12 @@
         [(ormap (lambda (k) (any-value? (hash-ref p k #f))) '(drop drop-row drop-cells)) "an extension's drop takes a value only by its tag, as (value tag)"]
         [else (ormap forbidden (description-children d))]))
 
+;; No line breaks and nothing that turns the order of letters round: whose command it is stands after the title, and has to be seen
+(define (plain-title? s)
+  (and (<= 1 (string-length s) most-title) (for/and ([c (in-string s)]) (not (memq (char-general-category c) '(cc cf zl zp cs co cn))))))
 (define (take-commands! e all)
   (define (good? c)
-    (and (list? c) (= (length c) 4) (symbol? (first c)) (string? (second c)) (<= 1 (string-length (second c)) most-title)
+    (and (list? c) (= (length c) 4) (symbol? (first c)) (string? (second c)) (plain-title? (second c))
          (symbol? (third c)) (or (not (fourth c)) (icon-name? (fourth c)))))
   (unless (and (<= (length all) most-commands) (andmap good? all) (not (check-duplicates (map first all)))) (nonsense (list 'commands all)))
   (signal-post! (extension-commands e)

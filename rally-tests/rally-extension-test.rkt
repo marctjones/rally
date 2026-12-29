@@ -134,7 +134,7 @@
       (check-true (< flooded (* 3 alone)) (format "~a ms, and ~a ms without it" flooded alone))))
 
   (test-case "it is ended with a reason that a person can read"
-    (for ([way '("crash" "leave" "memory")] [says '("It did not start." "It ended by itself." #rx"memory|ended by itself")])
+    (for ([way '("crash" "leave" "memory" "title")] [says '("It did not start." "It ended by itself." #rx"memory|ended by itself" "What it sent makes no sense.")])
       (unkind (e w way #:memory-limit 400)
         (soon w (eq? (state e) 'ended))
         (check-true (if (regexp? says) (regexp-match? says (why e)) (equal? says (why e))) (format "~a: ~a" way (why e))))))
