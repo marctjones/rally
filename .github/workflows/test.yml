@@ -11,6 +11,7 @@
 #   a tag try-all-N, or try-macos-N, try-linux-N, try-windows-N for one system
 #   Three machines share a system's work, each set up by itself: `suite` and `slow` have the test suite between them, `rest` all else.
 #   A fourth for Linux, `checked`, runs the suite on Rally compiled with contracts between its own modules.
+#   A fifth, `rhombus`, tests the language in Rhombus's notation, with Rhombus installed.
 #   Once Rally is set up, every step runs whatever the one before found. The whole output is in the artifacts `logs-SYSTEM-PART`, the
 #   pictures in `pictures-SYSTEM`.
 #
@@ -388,6 +389,57 @@ jobs:
         with:
           name: pictures-linux
           path: pictures
+
+  # The language in Rhombus's notation (docs/LANGUAGE.md). Rally doesn't need Rhombus, so no other machine has it, and there its tests are left out;
+  # here they fail without it (rally-tests/rhombus.rkt). Also with a quick run on Linux of a file that has `rhombus` in its name
+  rhombus:
+    if: ${{ !inputs.install && (startsWith(github.ref_name, 'try-all-') || startsWith(github.ref_name, 'try-linux-') || ((inputs.system == 'all' || inputs.system == 'linux') && (!inputs.tests || contains(inputs.tests, 'rhombus')))) }}
+    name: linux (rhombus)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    concurrency:
+      group: round-linux-rhombus-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      RALLY_ALL_INSTALLED: '1'
+      RALLY_RHOMBUS: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
+        with:
+          version: '9.3'
+          architecture: x64
+          variant: CS
+          distribution: full
+      # compiling it takes over six minutes. Kept before Rally's own packages are there, so that it holds nothing of theirs
+      - id: rhombus
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.local/share/racket
+          key: rhombus-9.3-${{ runner.os }}-${{ runner.arch }}
+      - name: Rhombus
+        if: steps.rhombus.outputs.cache-hit != 'true'
+        run: raco pkg install --scope user --auto --batch --no-docs rhombus-lib
+      - if: steps.rhombus.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.local/share/racket
+          key: ${{ steps.rhombus.outputs.cache-primary-key }}
+      - uses: ./.github/actions/setup
+        with:
+          compile: none
+      - name: Test
+        run: |
+          {
+            files=$(git ls-files 'rally-tests/rally-language*-test.rkt')
+            raco make -j 4 $files rally/rhombus/*.rhm rally-demo/rhombus/*
+            RALLY_HOST=headless raco test -j 4 --timeout 300 $files
+          } 2>&1 | tee logs/rhombus.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: logs-linux-rhombus
+          path: logs
 
   windows:
     if: ${{ !inputs.tests && !inputs.install && (startsWith(github.ref_name, 'try-all-') || startsWith(github.ref_name, 'try-windows-') || inputs.system == 'all' || inputs.system == 'windows') }}

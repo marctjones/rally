@@ -2,7 +2,7 @@
 ;; The language in Rhombus's notation (rally/rhombus, rally #597): the programs in rally-demo/rhombus, and where a mistake is shown. Rhombus is a
 ;; package of its own, which Rally doesn't need, so where it is not installed there is nothing to test
 (void (putenv "RALLY_HOST" "headless"))
-(require "temp.rkt" "language-notes.rkt" rackunit racket/file racket/runtime-path racket/string "../rally/main.rkt" "../rally/test.rkt")
+(require "temp.rkt" "rhombus.rkt" "language-notes.rkt" rackunit racket/file racket/runtime-path racket/string "../rally/main.rkt" "../rally/test.rkt")
 (define-runtime-path programs "../rally-demo/rhombus")
 (define (from program name) (dynamic-require (build-path programs program) name))
 (define (labels w) (map (lambda (h) (accessibility-node-name (handle-node h))) (find-all w #:role 'label)))
@@ -16,7 +16,7 @@
   (string-replace said (path->string file) "FILE"))
 
 (cond
-  [(not (collection-path "rhombus" #:fail (lambda (_) #f))) (displayln "Rhombus is not installed")]
+  [(not rhombus?) (displayln "Rhombus is not installed")]
   [else
    (test-case "the loan: fields write to their state, and texts follow it"
      (define w ((from "loan.rhm" 'open-main-window)))

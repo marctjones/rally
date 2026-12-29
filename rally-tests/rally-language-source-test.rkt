@@ -1,9 +1,8 @@
 #lang racket/base
 ;; A visual designer's changes to a program in the language, in the text of either notation (rally-tools/language-source.rkt, rally #597, #657):
 ;; what is not changed stays as it is written, comments and layout too
-(require "temp.rkt" rackunit racket/file racket/list racket/runtime-path racket/string "../rally-tools/language-source.rkt")
+(require "temp.rkt" "rhombus.rkt" rackunit racket/file racket/list racket/runtime-path racket/string "../rally-tools/language-source.rkt")
 (define-runtime-path demos "../rally-demo")
-(define rhombus? (and (collection-path "rhombus" #:fail (lambda (_) #f)) #t))
 (define-check (check-lines text lines)
   (unless (equal? text (string-join lines "\n")) (with-check-info (['text (unquoted-printing-string text)]) (fail-check))))
 (define (find text name [n 0]) (find-piece (read-pieces text) name n))
