@@ -3,15 +3,19 @@
 ;; takes XPS, as "Microsoft Print to PDF" does, and turns it into the calls of GDI for any other.
 ;;
 ;;   (xps-prints?)           whether this Windows can
-;;   (xps-calls printer title output mode document)   -> a procedure of foreign calls only, which waits until the job has ended, and the raw
-;;                           memory it needs. printer: its name; output: the file to print to, or #f; mode: the bytes of its DEVMODEW, or #f
-;;                           for the printer's own settings. The procedure answers 'printed, 'failed, or 'not-started when nothing went
+;;   (xps-job printer title output mode)   -> three procedures that send a document a piece at a time, so that none of it is held here. Each
+;;                           answers a procedure of foreign calls only, for an OS thread, and the raw memory to free after it
+;;                           printer: its name; output: the file to print to, or #f; mode: the bytes of its DEVMODEW, or #f for the
+;;                           printer's own settings
+;;       (start)             'started, or 'not-started when nothing went and there is nothing to end
+;;       (send bytes)        'sent or 'failed. The bytes are one after another the document's file
+;;       (end whole?)        once, after 'started: waits until the job has ended. 'printed or 'failed; whole? #f: gives it up
 ;;
 ;; Microsoft calls StartXpsPrintJob unsupported and names an interface of a dozen objects in its place, but every Windows since 7 has it. Where
 ;; it is gone, or does not start, print.rkt sends pictures.
 (require (rename-in racket/contract/base [-> c:->]) ffi/unsafe "ffi.rkt" "com.rkt")
 (provide (contract-out [xps-prints? (c:-> boolean?)]
-                       [xps-calls (c:-> string? string? (or/c #f string?) (or/c #f bytes?) bytes? (values procedure? (listof cpointer?)))]))
+                       [xps-job (c:-> string? string? (or/c #f string?) (or/c #f bytes?) (values procedure? procedure? procedure?))]))
 
 (define (from library name type)
   (define lib (and (eq? (system-type 'os) 'windows) (ffi-lib library #:fail (lambda () #f))))
@@ -37,57 +41,69 @@
 (define status! (com-method 4 _pointer))
 (define piece (* 1024 1024))
 
-(define (xps-calls printer title output mode document)
-  (define (kept bs) (define p (malloc (max 1 (bytes-length bs)) 'raw)) (memcpy p bs (bytes-length bs)) p)
-  (define-values (name* title* output* mode* document*)
-    (values (wide-string printer) (wide-string title) (and output (wide-string output)) (and mode (kept mode)) (kept document)))
-  (define size (bytes-length document))
-  ;; what calls write their answers to: four pointers, a count, and an XPS_JOB_STATUS, six numbers of 32 bits
-  (define out (malloc 80 'raw))
-  (memset out 0 80)
-  (define (pointer n) (ptr-ref out _pointer n))
-  (define (place n) (ptr-add out (* 8 n)))
-  (define ok? (lambda (hr) (>= hr 0)))
-  ;; The settings as a print ticket. -> a stream at its start, or #f
-  (define (ticket)
-    (and (ok? (make-stream! #f 1 (place 3)))
-         (let ([stream (pointer 3)])
-           (define made?
-             (and (ok? (open-provider! name* PRINT-SCHEMA (place 0)))
-                  (let* ([provider (pointer 0)] [hr (write-ticket! provider (bytes-length mode) mode* WHOLE-JOB stream)])
-                    (close-provider! provider)
-                    (ok? hr))
-                  (ok? (seek! stream 0 0 #f))))
-           (cond [made? stream] [else (com-release! stream) #f]))))
-  (define (write-document! to)
-    (let loop ([at 0])
-      (or (= at size)
-          (let ([n (min piece (- size at))])
-            (and (ok? (write! to (ptr-add document* at) n (place 4))) (loop (+ at n)))))))
-  (define (send!)
-    (define settings (and mode (ticket)))
-    (cond
-      [(and mode (not settings)) 'not-started]
-      [else
-       (define ended (make-event #f 1 0 #f))
-       (memset out 0 24)
-       (define result
+(define (ok? hr) (>= hr 0))
+(define (kept bs) (define p (malloc (max 1 (bytes-length bs)) 'raw)) (memcpy p bs (bytes-length bs)) p)
+(define (answers) (define p (malloc 32 'raw)) (memset p 0 32) p)      ; what calls write their answers to: four pointers, or six numbers of 32 bits
+(define (pointer out n) (ptr-ref out _pointer n))
+(define (place out n) (ptr-add out (* 8 n)))
+
+(define (xps-job printer title output mode)
+  (define-values (job to ended) (values #f #f #f))      ; the job, its document's stream, and the event that says it has ended
+  (define (start)
+    (define-values (name* title* output* mode* out)
+      (values (wide-string printer) (wide-string title) (and output (wide-string output)) (and mode (kept mode)) (answers)))
+    ;; The settings as a print ticket. -> a stream at its start, or #f
+    (define (ticket)
+      (and (ok? (make-stream! #f 1 (place out 3)))
+           (let ([stream (pointer out 3)])
+             (define made?
+               (and (ok? (open-provider! name* PRINT-SCHEMA (place out 0)))
+                    (let* ([provider (pointer out 0)] [hr (write-ticket! provider (bytes-length mode) mode* WHOLE-JOB stream)])
+                      (close-provider! provider)
+                      (ok? hr))
+                    (ok? (seek! stream 0 0 #f))))
+             (cond [made? stream] [else (com-release! stream) #f]))))
+    (define (start-calls)
+      (define settings (and mode (ticket)))
+      (cond
+        [(and mode (not settings)) 'not-started]
+        [else
+         (set! ended (make-event #f 1 0 #f))
+         (memset out 0 24)
+         (define started? (ok? (start! name* title* output* #f ended #f 0 (place out 0) (place out 1) (if settings (place out 2) #f))))
          (cond
-           [(ok? (start! name* title* output* #f ended #f 0 (place 0) (place 1) (if settings (place 2) #f)))
-            (define-values (job to settings-to) (values (pointer 0) (pointer 1) (and settings (pointer 2))))
-            (define sent?
-              (and (or (not settings) (and (ok? (copy-to! settings settings-to #xFFFFFFFFFFFFFFFF #f #f)) (ok? (close! settings-to))))
-                   (write-document! to)
-                   (ok? (close! to))))
-            (unless sent? (cancel! job))
-            (wait! ended INFINITE)
-            (define printed? (and (ok? (status! job (place 5))) (= COMPLETED (ptr-ref out _int32 'abs (+ 40 16))) sent?))
-            (com-release! to)
-            (when settings (com-release! settings-to))
-            (com-release! job)
-            (if printed? 'printed 'failed)]
-           [else (when (pointer 0) (com-release! (pointer 0))) 'not-started]))
-       (close-handle! ended)
-       (when settings (com-release! settings))
-       result]))
-  (values send! (filter values (list name* title* output* mode* document* out))))
+           [started?
+            (set! job (pointer out 0))
+            (set! to (pointer out 1))
+            (define settings-to (and settings (pointer out 2)))
+            ;; a job whose settings did not go is ended as one that failed
+            (define told? (or (not settings) (and (ok? (copy-to! settings settings-to #xFFFFFFFFFFFFFFFF #f #f)) (ok? (close! settings-to)))))
+            (when settings (com-release! settings-to) (com-release! settings))
+            (if told? 'started 'failed)]
+           [else
+            (when (pointer out 0) (com-release! (pointer out 0)))
+            (when settings (com-release! settings))
+            (close-handle! ended)
+            'not-started])]))
+    (values start-calls (filter values (list name* title* output* mode* out))))
+  (define (send bs)
+    (define-values (document size out) (values (kept bs) (bytes-length bs) (answers)))
+    (values (lambda ()
+              (let loop ([at 0])
+                (if (= at size) 'sent
+                    (let ([n (min piece (- size at))])
+                      (if (ok? (write! to (ptr-add document at) n out)) (loop (+ at n)) 'failed)))))
+            (list document out)))
+  (define (end whole?)
+    (define out (answers))
+    (values (lambda ()
+              (define sent? (and whole? (ok? (close! to))))
+              (unless sent? (cancel! job))
+              (wait! ended INFINITE)
+              (define printed? (and (ok? (status! job out)) (= COMPLETED (ptr-ref out _int32 4)) sent?))
+              (com-release! to)
+              (com-release! job)
+              (close-handle! ended)
+              (if printed? 'printed 'failed))
+            (list out)))
+  (values start send end))

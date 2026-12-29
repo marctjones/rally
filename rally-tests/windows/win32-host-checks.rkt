@@ -594,7 +594,7 @@
   ((get-ffi-obj "ClosePrinter" winspool (_fun _pointer -> _int)) h)
   bs)
 ;; Prints pages into a file, a PDF. -> whether that went well, and how many turns the loop had meanwhile
-(define (print-into file pages #:landscape? [landscape? #f] #:pictures? [pictures? #f])
+(define (print-into file pages #:landscape? [landscape? #f] #:pictures? [pictures? #f] #:made? [made? #t])
   (define mode (settings-of PDF-PRINTER landscape?))
   (define dc ((get-ffi-obj "CreateDCW" (ffi-lib "gdi32") (_fun _pointer _pointer _pointer _bytes -> _pointer)) (wide "WINSPOOL") (wide PDF-PRINTER) #f mode))
   (define said 'none)
@@ -603,7 +603,7 @@
                                  (from "backend.rkt" 'win32-show-dialog!) (lambda (printed?) (set! said printed?)) #:pictures? pictures?)
   (check-eq? said 'none "it is not over when print-to! is")
   (for ([_ 3000] #:break (not (eq? said 'none))) (set! steps (add1 steps)) (run-host-step! #:timeout 0.02))
-  (check-true (for/or ([_ 100]) (or (and (file-exists? file) (positive? (file-size file))) (begin (sleep 0.1) #f))))
+  (when made? (check-true (for/or ([_ 100]) (or (and (file-exists? file) (positive? (file-size file))) (begin (sleep 0.1) #f)))))
   (values said steps))
 (define pdf-printer? (member PDF-PRINTER (string-split (with-output-to-string (lambda () (system* (find-executable-path "powershell.exe") "-NoProfile" "-Command" "Get-Printer | ForEach-Object { $_.Name }"))) #rx"\r?\n")))
 (unless pdf-printer? (missing! "printing: this Windows has no printer that makes a PDF"))
@@ -621,6 +621,14 @@
       (check-true said)
       (check-equal? (length (remove-duplicates drawn)) 3 "each page in a turn of its own")
       (check-regexp-match #rx#"^%PDF" (file->bytes file))))
+  (check-case "a page that raises as it is drawn gives the document up, and the next one prints (#557)"
+    (define (print-with draw made?)
+      (define-values (said _steps)
+        (print-into (build-path test-temp-dir (if made? "after.pdf" "given-up.pdf")) #:made? made?
+                    (lambda (_) (list (print-page 595 842 (lambda (g) (fill-rect! g "navy" 100 100 200 100))) (print-page 595 842 draw)))))
+      said)
+    (check-false (print-with (lambda (_g) (error "no such figure")) #f))
+    (check-true (print-with void #t)))
   (check-case "printed text is text (#557), with its paper's side as the settings say"
     (define file (build-path test-temp-dir "text.pdf"))
     (define words '("Findable office, ä, €" "Second line in Georgia" "bold and italic"))

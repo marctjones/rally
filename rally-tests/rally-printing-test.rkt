@@ -59,7 +59,8 @@
   (check-regexp-match #rx#"^%PDF" (pages->pdf (append (paginate (paper 1) #:paper 'a4) (paginate (paper 1) #:paper '(300 . 200))))))
 
 (test-case "pages make an XPS document, whose text is text, as Windows prints it (#557)"
-  (define xps (recorded->xps (map record-page (paginate (text "Findable & <plain>") #:paper 'a4)) "A title"))
+  (define-values (page! end!) (start-xps))
+  (define xps (bytes-append (apply bytes-append (map page! (paginate (text "Findable & <plain>") #:paper 'a4))) (end! "A title")))
   (check-regexp-match #rx#"^PK" xps)
   (check-regexp-match #rx#"UnicodeString=\"Findable &amp; &lt;plain&gt;\"" xps)
   (check-regexp-match #rx#"Width=\"793[.][0-9]*\" Height=\"1122[.][0-9]*\"" xps))

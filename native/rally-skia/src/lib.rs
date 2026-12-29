@@ -12,9 +12,9 @@ mod tests;
 mod text;
 mod xps;
 
-struct State { fonts: text::Fonts, texts: HashMap<u32, text::Shaped>, images: HashMap<u32, Image>, layers: HashMap<u32, frame::Layer>, next: u32 }
+struct State { fonts: text::Fonts, texts: HashMap<u32, text::Shaped>, images: HashMap<u32, Image>, layers: HashMap<u32, frame::Layer>, documents: HashMap<u32, xps::Document>, next: u32 }
 impl State {
-    fn new() -> State { State { fonts: text::Fonts::new(), texts: HashMap::new(), images: HashMap::new(), layers: HashMap::new(), next: 1 } }
+    fn new() -> State { State { fonts: text::Fonts::new(), texts: HashMap::new(), images: HashMap::new(), layers: HashMap::new(), documents: HashMap::new(), next: 1 } }
     fn id(&mut self) -> u32 { let i = self.next; self.next += 1; i }
 }
 /// Skia's objects may go from thread to thread as long as one at a time uses them, which the lock sees to.
@@ -187,19 +187,23 @@ pub unsafe extern "C" fn rs_pdf(pages: *const f64, npages: usize, ops: *const f6
         Ok(keep(bytes, out))
     })
 }
-/// The same pages as an XPS document, which is what Windows prints (xps.rs). -> the count of its bytes, kept as rs_pdf's are, or 0
+/// An XPS document, which is what Windows prints, written a page at a time (xps.rs). -> its id, which rs_xps_end ends
 #[no_mangle]
-pub unsafe extern "C" fn rs_xps(pages: *const f64, npages: usize, ops: *const f64, len: usize, title: *const u8, title_len: usize, out: *mut *const u8) -> usize {
-    let (pages, ops) = (many(pages, npages.saturating_mul(3)), many(ops, len));
-    let title = String::from_utf8_lossy(many(title, title_len));
+pub extern "C" fn rs_xps() -> u32 { with(0, |s| { let id = s.id(); s.documents.insert(id, xps::Document::default()); Ok(id) }) }
+/// A page of it, of a size in points. -> the count of the bytes that come next in its file, which are kept as rs_pdf's are, or 0
+#[no_mangle]
+pub unsafe extern "C" fn rs_xps_page(id: u32, width: f64, height: f64, ops: *const f64, len: usize, out: *mut *const u8) -> usize {
+    let ops = many(ops, len);
     with(0, |s| {
-        let mut at = 0usize;
-        let mut all = Vec::new();
-        for p in pages.chunks_exact(3) {
-            let ops = ops.get(at..at.saturating_add(p[2] as usize)).ok_or("a page's list runs past the end")?;
-            all.push(xps::Page { width: p[0], height: p[1], ops });
-            at += ops.len();
-        }
-        Ok(keep(xps::write(s, &all, &title)?, out))
+        let mut d = s.documents.remove(&id).ok_or("no such document")?;
+        let next = xps::page(s, &mut d, width, height, ops);
+        s.documents.insert(id, d);
+        Ok(keep(next?, out))
     })
+}
+/// Its end, also of one that is given up. title: may be empty. -> the count of the file's last bytes, or 0
+#[no_mangle]
+pub unsafe extern "C" fn rs_xps_end(id: u32, title: *const u8, title_len: usize, out: *mut *const u8) -> usize {
+    let title = String::from_utf8_lossy(many(title, title_len));
+    with(0, |s| { let d = s.documents.remove(&id).ok_or("no such document")?; Ok(keep(xps::end(d, &title), out)) })
 }

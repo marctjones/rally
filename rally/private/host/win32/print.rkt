@@ -175,27 +175,39 @@
                                    [else calls]))))))
   (step! 'first))
 
+;; As a document, a page at a time: what a page's pictures take is let go of before the next one is drawn.
 (define (xps-steps p pages)
   (define-values (w h) (paper-points (printer-dc p)))
+  (define-values (start send end) (xps-job (printer-name p) (printer-title p) (printer-output p) (printer-mode p)))
+  (define-values (page! end!) (start-xps))
   (define left pages)
-  (define drawn '())
+  (define stage 'pages)        ; then 'last once the document's end was sent, and 'over once the job was ended
+  (define wrong #f)            ; what a page raised as it was drawn, which the program hears once the job is given up
   (define pictures #f)         ; the steps that send pictures, when Windows takes no document
+  (define (over! whole?)
+    (when (eq? stage 'pages) (end! ""))      ; the document is given up
+    (set! stage 'over)
+    (end whole?))
+  (define (next-page!)
+    (define bs (with-handlers ([exn:fail? (lambda (e) (set! wrong e) #f)]) (page! (on-paper (car left) w h))))
+    (set! left (cdr left))
+    (if bs (send bs) (over! #f)))
   (lambda (result)
     (cond
       [pictures (pictures result)]
-      [(pair? left)
-       (set! drawn (cons (record-page (on-paper (car left) w h)) drawn))
-       (set! left (cdr left))
-       (values (lambda () 'drawn) '())]
-      [(pair? drawn)
-       (define document (recorded->xps (reverse drawn) (printer-title p)))
-       (set! drawn '())
-       (xps-calls (printer-name p) (printer-title p) (printer-output p) (printer-mode p) document)]
+      [(eq? result 'first) (start)]
       [(eq? result 'not-started)
+       (end! "")
        (log-warning "rally win32: Windows took no XPS document for ~a, so the pages go as pictures" (printer-name p))
        (set! pictures (picture-steps p pages))
        (pictures 'first)]
-      [else (values (eq? result 'printed) '())])))
+      [(eq? stage 'over) (when wrong (raise wrong)) (values (eq? result 'printed) '())]
+      [(eq? result 'failed) (over! #f)]
+      [(eq? stage 'last) (over! #t)]
+      [(pair? left) (next-page!)]
+      [else (define bs (end! (printer-title p)))
+            (set! stage 'last)
+            (send bs)])))
 
 (define (picture-steps p pages)
   (define dc (printer-dc p))

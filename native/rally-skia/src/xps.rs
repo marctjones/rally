@@ -19,29 +19,38 @@ const THINNEST: f32 = 0.25;
 const REL: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
 const XPS: &str = "http://schemas.microsoft.com/xps/2005/06";
 
-pub struct Page<'a> { pub width: f64, pub height: f64, pub ops: &'a [f64] }
+/// A document that is written a page at a time. What each call answers is the next part of its file, and is not kept here, so that a document
+/// of many pictures takes no more memory than its largest page.
+///
+/// fonts: by typeface, the part that has it, and whether its licence is for printing and reading alone; None for one that cannot be put in
+/// a document, whose letters are outlines there. images: by the id the program knows them by. cut: the text drawn last, by its id, since
+/// a long one is often drawn a line at a time. listed: the pages so far, as the document names them.
+#[derive(Default)]
+pub struct Document { zip: Zip, fonts: HashMap<u32, Option<(String, bool)>>, images: HashMap<u32, String>, cut: (u32, Vec<Piece<Glyphs>>), made: usize, pages: usize, listed: String }
 
-/// -> the document, or what is wrong with a page's list
-pub fn write(s: &mut State, pages: &[Page], title: &str) -> Result<Vec<u8>, String> {
-    let mut d = Document { zip: Zip::default(), fonts: HashMap::new(), images: HashMap::new(), cut: (0, Vec::new()), made: 0 };
-    let mut listed = String::new();
-    for (n, p) in pages.iter().enumerate() {
-        let mut w = Writer { d: &mut d, out: String::new(), used: BTreeSet::new() };
-        let mut r = Reader { ops: p.ops, at: 0 };
-        let mut start = 0;
-        w.list(s, &mut r, &Matrix::new_identity(), &mut start)?.ok_or_else(|| format!("page {}'s list could not be read at word {start}", n + 1))?;
-        let k = 96.0 / 72.0;
-        let page = format!("<FixedPage xmlns=\"{XPS}\" Width=\"{}\" Height=\"{}\" xml:lang=\"und\"><Canvas RenderTransform=\"{},0,0,{},0,0\">{}</Canvas></FixedPage>",
-                           num(p.width as f32 * k), num(p.height as f32 * k), num(k), num(k), w.out);
-        let used = w.used;
-        d.zip.add(&format!("Documents/1/Pages/{}.fpage", n + 1), page.as_bytes());
-        if !used.is_empty() {
-            let rels: Vec<_> = used.iter().map(|(part, _)| (format!("{XPS}/required-resource"), part.as_str()))
-                .chain(used.iter().filter(|(_, restricted)| *restricted).map(|(part, _)| (format!("{XPS}/restricted-font"), part.as_str()))).collect();
-            d.zip.add(&format!("Documents/1/Pages/_rels/{}.fpage.rels", n + 1), relationships(&rels).as_bytes());
-        }
-        let _ = write!(listed, "<PageContent Source=\"Pages/{}.fpage\"/>", n + 1);
+/// A page more. -> the next part of the file, or what is wrong with the page's list
+pub fn page(s: &mut State, d: &mut Document, width: f64, height: f64, ops: &[f64]) -> Result<Vec<u8>, String> {
+    d.pages += 1;
+    let n = d.pages;
+    let mut w = Writer { d, out: String::new(), used: BTreeSet::new() };
+    let mut start = 0;
+    w.list(s, &mut Reader { ops, at: 0 }, &Matrix::new_identity(), &mut start)?.ok_or_else(|| format!("page {n}'s list could not be read at word {start}"))?;
+    let k = 96.0 / 72.0;
+    let told = format!("<FixedPage xmlns=\"{XPS}\" Width=\"{}\" Height=\"{}\" xml:lang=\"und\"><Canvas RenderTransform=\"{},0,0,{},0,0\">{}</Canvas></FixedPage>",
+                       num(width as f32 * k), num(height as f32 * k), num(k), num(k), w.out);
+    let used = w.used;
+    d.zip.add(&format!("Documents/1/Pages/{n}.fpage"), told.as_bytes());
+    if !used.is_empty() {
+        let rels: Vec<_> = used.iter().map(|(part, _)| (format!("{XPS}/required-resource"), part.as_str()))
+            .chain(used.iter().filter(|(_, restricted)| *restricted).map(|(part, _)| (format!("{XPS}/restricted-font"), part.as_str()))).collect();
+        d.zip.add(&format!("Documents/1/Pages/_rels/{n}.fpage.rels"), relationships(&rels).as_bytes());
     }
+    let _ = write!(d.listed, "<PageContent Source=\"Pages/{n}.fpage\"/>");
+    Ok(d.zip.taken())
+}
+/// -> the last part of the file
+pub fn end(mut d: Document, title: &str) -> Vec<u8> {
+    let listed = std::mem::take(&mut d.listed);
     d.zip.add("Documents/1/FixedDocument.fdoc", format!("<FixedDocument xmlns=\"{XPS}\">{listed}</FixedDocument>").as_bytes());
     d.zip.add("FixedDocumentSequence.fdseq", format!("<FixedDocumentSequence xmlns=\"{XPS}\"><DocumentReference Source=\"Documents/1/FixedDocument.fdoc\"/></FixedDocumentSequence>").as_bytes());
     d.zip.add("docProps/core.xml", format!("<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>{}</dc:title></cp:coreProperties>", text(title)).as_bytes());
@@ -52,17 +61,13 @@ pub fn write(s: &mut State, pages: &[Page], title: &str) -> Result<Vec<u8>, Stri
                  ("odttf", "application/vnd.ms-package.obfuscated-opentype"), ("png", "image/png"), ("xml", "application/vnd.openxmlformats-package.core-properties+xml")];
     let types: String = types.iter().map(|(e, t)| format!("<Default Extension=\"{e}\" ContentType=\"{t}\"/>")).collect();
     d.zip.add("[Content_Types].xml", format!("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">{types}</Types>").as_bytes());
-    Ok(d.zip.end())
+    d.zip.end()
 }
 fn relationships(all: &[(String, &str)]) -> String {
     let each: String = all.iter().enumerate().map(|(n, (kind, to))| format!("<Relationship Id=\"R{n}\" Type=\"{kind}\" Target=\"{to}\"/>")).collect();
     format!("<Relationships xmlns=\"{REL}\">{each}</Relationships>")
 }
 
-/// fonts: by typeface, the part that has it, and whether its licence is for printing and reading alone; None for one that cannot be put in
-/// a document, whose letters are outlines there. images: by the id the program knows them by. cut: the text drawn last, by its id, since
-/// a long one is often drawn a line at a time.
-struct Document { zip: Zip, fonts: HashMap<u32, Option<(String, bool)>>, images: HashMap<u32, String>, cut: (u32, Vec<Piece<Glyphs>>), made: usize }
 impl Document {
     fn picture(&mut self, im: &Image) -> Option<String> {
         let png = im.encode(None, EncodedImageFormat::PNG, None)?;
@@ -445,12 +450,12 @@ fn data(path: &Path) -> String {
 
 // ---- the file --------------------------------------------------------------------------------------------------
 
-/// A ZIP file of parts that are stored as they are.
+/// A ZIP file of parts that are stored as they are. out: what is not taken yet; gone: how many bytes were
 #[derive(Default)]
-struct Zip { out: Vec<u8>, listed: Vec<u8>, count: u16 }
+struct Zip { out: Vec<u8>, gone: usize, listed: Vec<u8>, count: u16 }
 impl Zip {
     fn add(&mut self, name: &str, bytes: &[u8]) {
-        let at = self.out.len() as u32;
+        let at = (self.gone + self.out.len()) as u32;
         // what both of a part's headers say: the version it takes, no flags, stored, 1 January 1980, its sum and sizes, and its name's length
         let mut said = Vec::new();
         for v in [20u16, 0, 0, 0, 0x21] { said.extend(v.to_le_bytes()) }
@@ -461,8 +466,9 @@ impl Zip {
         self.listed.extend(b"PK\x01\x02\x14\x00"); self.listed.extend(&said); self.listed.extend([0; 10]); self.listed.extend(at.to_le_bytes()); self.listed.extend(name.as_bytes());
         self.count += 1;
     }
+    fn taken(&mut self) -> Vec<u8> { self.gone += self.out.len(); std::mem::take(&mut self.out) }
     fn end(mut self) -> Vec<u8> {
-        let at = self.out.len() as u32;
+        let at = (self.gone + self.out.len()) as u32;
         self.out.extend(&self.listed);
         self.out.extend(b"PK\x05\x06\x00\x00\x00\x00");
         for v in [self.count, self.count] { self.out.extend(v.to_le_bytes()) }

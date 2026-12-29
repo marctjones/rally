@@ -29,7 +29,8 @@
 ;;                  read. #f: what the frame was on is lost (a GPU's memory can be); make another, and paint all of it
 ;;   read-frame     frame -> its pixels, copied, as a picture; every kind can be read, though not always fast
 ;;   write-pdf      pages, title -> the bytes of a PDF
-;;   write-xps      the same -> the bytes of an XPS document, which is what Windows prints
+;;   start-xps      -> two procedures that write an XPS document, which is what Windows prints, a page at a time: page -> the next bytes of its
+;;                  file, and title -> the last. The second is called once, also for a document that is given up
 ;;
 ;; A frame is what a window, a popup or a picture is drawn on, wide x high of its own pixels, `scale` of them to a unit.
 ;; kind 'pixels: pointer is memory that holds premultiplied BGRA, stride bytes from one row to the next. Every backend
@@ -54,13 +55,13 @@
      [paint (-> frame? list? (listof rect?) boolean?)]
      [read-frame (-> frame? picture?)]
      [write-pdf (-> (listof pdf-page?) string? bytes?)]
-     [write-xps (-> (listof pdf-page?) string? bytes?)])]
+     [start-xps (-> (values (-> pdf-page? bytes?) (-> string? bytes?)))])]
   [struct frame ([backend drawing-backend?] [wide count/c] [high count/c] [scale scale/c] [transparent? boolean?]
                  [kind symbol?] [pointer cpointer?] [stride (or/c #f count/c)] [own any/c])]
   [struct pdf-page ([width (and/c real? positive?)] [height (and/c real? positive?)] [ops list?])]
   [pixel-frame->picture (-> (and/c frame? frame-stride) picture?)]))
 
-(struct drawing-backend (name features families add-font! shape read-picture write-picture make-frame paint read-frame write-pdf write-xps))
+(struct drawing-backend (name features families add-font! shape read-picture write-picture make-frame paint read-frame write-pdf start-xps))
 (struct frame (backend wide high scale transparent? kind pointer stride own))
 ;; width and height are in points, 72 to the inch, and a unit of the list is one point
 (struct pdf-page (width height ops))

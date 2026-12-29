@@ -53,17 +53,25 @@
 (define (read-frame f) (if (on-gpu? f) (read-gpu-frame f) (pixel-frame->picture f)))
 (define (on-gpu? f) (eq? (frame-kind f) 'metal))
 
-(define ((write-document rs-write) pages title)
+(define (write-pdf pages title)
   (define ws (make-words))
   (define sizes
     (for/list ([p (in-list pages)])
       (define start (words-count ws))
       (put-list! ws (pdf-page-ops p))
       (list (pdf-page-width p) (pdf-page-height p) (- (words-count ws) start))))
-  (define file (rs-write (list->f64vector (map real->double-flonum (apply append sizes))) (words-data ws) (words-count ws) (string->bytes/utf-8 title)))
+  (define file (rs-pdf (list->f64vector (map real->double-flonum (apply append sizes))) (words-data ws) (words-count ws) (string->bytes/utf-8 title)))
   (void/reference-sink pages)
   file)
+(define (start-xps)
+  (define id (rs-xps))
+  (values (lambda (p)
+            (define ws (make-words))
+            (put-list! ws (pdf-page-ops p))
+            (begin0 (rs-xps-page id (real->double-flonum (pdf-page-width p)) (real->double-flonum (pdf-page-height p)) (words-data ws) (words-count ws))
+                    (void/reference-sink p)))
+          (lambda (title) (rs-xps-end id (string->bytes/utf-8 title)))))
 
 (define skia-backend
-  (drawing-backend engine '(blur clear font-features system-font) families add-font! shape read-picture write-picture make-frame paint read-frame (write-document rs-pdf) (write-document rs-xps)))
+  (drawing-backend engine '(blur clear font-features system-font) families add-font! shape read-picture write-picture make-frame paint read-frame write-pdf start-xps))
 (define (open-skia) (or library-problem skia-backend))

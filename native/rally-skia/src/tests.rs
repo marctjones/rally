@@ -770,15 +770,24 @@ fn an_xps_document_shows_what_the_list_draws() {
         vec![5.0, 0.0, BLACK, 3.0, 100.0, 150.0, 60.0, 30.0, 6.0],
         dashes([300.0, 160.0, 380.0, 160.0], 4.0, BUTT, &[10.0, 5.0]),
     ].concat();
-    let pages = [W as f64, H as f64, ops.len() as f64];
-    let xps = kept(|p| unsafe { rs_xps(pages.as_ptr(), 1, ops.as_ptr(), ops.len(), b"A <title>".as_ptr(), 9, p) });
+    let id = rs_xps();
+    let page = |ops: &[f64]| kept(|p| unsafe { rs_xps_page(id, W as f64, H as f64, ops.as_ptr(), ops.len(), p) });
+    let end = |id| kept(|p| unsafe { rs_xps_end(id, b"A <title>".as_ptr(), 9, p) });
+    let (first, second) = (page(&ops), page(&ops));
+    assert!(second.len() < first.len() / 2, "the second page has its fonts from the first");
+    let xps = [first, second, end(id)].concat();
+    // the end says where the list of the parts is, and the list where the first of them is
+    let place = u32::from_le_bytes(xps[xps.len() - 6..xps.len() - 2].try_into().unwrap()) as usize;
+    assert_eq!(&xps[place..place + 4], b"PK\x01\x02");
     assert!(xps.starts_with(b"PK"), "{}", why());
     let has = |s: &str| xps.windows(s.len()).any(|w| w == s.as_bytes());
     assert!(has("A &lt;title&gt;") && has("BidiLevel=\"1\"") && has("LinearGradientBrush") && has("Opacity=\"0.5\"") && has("RenderTransform=\"0.866,0.5,-0.5,0.866,"), "parts are missing");
-    unsafe { let mut p = null(); assert_eq!(rs_xps([400.0, 200.0, 9999.0].as_ptr(), 1, ops.as_ptr(), ops.len(), null(), 0, &mut p), 0); }
-    let bad = [1.0, 0.0];
-    unsafe { let mut p = null(); assert_eq!(rs_xps([400.0, 200.0, 2.0].as_ptr(), 1, bad.as_ptr(), 2, null(), 0, &mut p), 0); }
+    let mut p = null();
+    assert_eq!(unsafe { rs_xps_end(id, null(), 0, &mut p) }, 0, "it has ended");
+    let id = rs_xps();
+    assert_eq!(unsafe { rs_xps_page(id, 400.0, 200.0, [1.0, 0.0].as_ptr(), 2, &mut p) }, 0);
     assert!(why().contains("word 0"), "{}", why());
+    assert!(!end(id).is_empty(), "one that is given up");
     let Some(dir) = std::env::var_os("RALLY_SKIA_XPS").map(std::path::PathBuf::from) else { return };
     std::fs::write(dir.join("page.xps"), xps).unwrap();
     let mut ours = Vec::from(format!("P6 {W} {H} 255\n"));
