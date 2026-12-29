@@ -15,7 +15,7 @@
 ;; cannot answer them. It cannot use the switch or the sign either.
 ;;
 ;; A module of its own, not in rally-kit: an application that has no use for it does not carry a door.
-(require racket/contract/base racket/string "../rally/main.rkt" "../rally/element.rkt" "../rally/door.rkt" "../rally/door-tools.rkt" (only-in "../rally/door-client.rkt" door-directory) "words.rkt" "private/parts.rkt" "private/asked-switch.rkt")
+(require racket/contract/base racket/string "../rally/main.rkt" "../rally/element.rkt" "../rally/door.rkt" (only-in "../rally/door-client.rkt" door-directory) "words.rkt" "private/parts.rkt" "private/asked-switch.rkt" "private/door-powers.rkt")
 (provide
  (contract-out
   [make-door-control (->* (string? (-> (listof window?))) (#:directory (or/c #f path-string?) #:operations (listof door-operation?) #:without (listof string?)) door-control?)]
@@ -36,7 +36,7 @@
 
 (define (open! c)
   (define name (door-control-name c))
-  (define-values (presses? acts? asks?) (powers c))
+  (define-values (presses? acts? asks? _gives?) (powers c))
   (define (ask-person who answer)
     ;; an alert has three buttons at the most: where a client can ask, that takes the place of reading only, since each question is answered anyway
     (define choices
@@ -45,7 +45,7 @@
                         (if (and asks? (or presses? acts?)) (cons (kit-word 'read-and-ask) 'ask) (cons (kit-word 'read-only) 'read))
                         (cons (kit-word 'refuse) 'refuse))]))
     (define detail
-      (cond [(not (or presses? acts? asks?)) (kit-word 'let-in-detail-read name)]
+      (cond [(not (or presses? acts? asks?)) (kit-word 'let-in-detail-read name (power-words c))]
             [(and presses? (null? (door-control-operations c))) (kit-word 'let-in-detail name)]
             [else (kit-word 'let-in-detail-with name (power-words c) (if (and asks? (or presses? acts?)) (kit-word 'ask-lets) (kit-word 'read-lets)))]))
     (ask ((door-control-windows c)) (kit-word 'let-in who name) detail
@@ -55,13 +55,8 @@
     (signal-set! (door-control-door c)
                  (open-door (door-control-windows c) #:name name #:ask ask-person #:directory (or (door-control-directory c) (door-directory))
                             #:operations (door-control-operations c) #:without (door-control-without c)))))
-;; What a client may be let in for: to use the windows, to do what the program offers without a question, to ask
-(define (powers c)
-  (define kinds (map (lambda (o) (door-tool-kind (door-operation-tool o))) (door-control-operations c)))
-  (values (not (member "act" (door-control-without c))) (and (memq 'act kinds) #t) (and (memq 'ask kinds) #t)))
-(define (power-words c)
-  (define-values (presses? acts? asks?) (powers c))
-  (string-append (if presses? (kit-word 'and-press) "") (if acts? (kit-word 'and-do) "") (if asks? (kit-word 'and-ask) "")))
+(define (powers c) (door-powers (door-control-operations c) (door-control-without c)))
+(define (power-words c) (door-power-words (door-control-operations c) (door-control-without c)))
 
 (define (door-control-close! c)
   (define d (signal-peek (door-control-door c)))
@@ -72,7 +67,7 @@
 (define (door-switch c)
   (define name (door-control-name c))
   (asked-switch (kit-word 'let-programs name) (door-control-open? c) #:windows (door-control-windows c)
-                #:message (kit-word 'let-programs-ask name) #:detail (let-values ([(presses? _acts? _asks?) (powers c)])
+                #:message (kit-word 'let-programs-ask name) #:detail (let-values ([(presses? _acts? _asks? _gives?) (powers c)])
                             (if (and presses? (null? (door-control-operations c)))
                                 (kit-word 'let-programs-detail name)
                                 (kit-word 'let-programs-detail-with name (power-words c))))

@@ -148,8 +148,8 @@
   (define b (piece-box (flow-row-piece r)))
   (when b
     (define-values (first? last?) (values (and (flow-row-first? r) (not (frame-above? b))) (and (flow-row-last? r) (not (frame-below? b)))))
-    (define top (+ y (if first? (- (flow-row-space-before r) (text-row-pad-above r)) 0)))
-    (define bottom (+ y (- (flow-row-height r) (if last? (- (flow-row-space-after r) (text-row-pad-below r)) 0))))
+    (define top (+ y (if first? (- (flow-row-space-before r) (text-row-pad-above r)) (text-row-cleared r))))
+    (define bottom (+ y (- (flow-row-height r) (if last? (- (flow-row-space-after r) (text-row-pad-below r)) (text-row-cleared-below r)))))
     (define-values (over right under left) (apply values (for/list ([l (in-list (frame-lines b))]) (and l (cons (if (and (> (car l) 0) (not (= zoom 1))) (seen-width (car l) 1 zoom) (car l)) (cdr l))))))
     (define from (+ x (frame-left b)))
     (define to (+ x (or (frame-right b) (+ (flow-row-width r) (if (or right (frame-ground b)) (+ (frame-pad f) (if right (car right) 0)) 0)))))

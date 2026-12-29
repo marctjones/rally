@@ -3,7 +3,7 @@
 (require racket/list racket/math "../../base/geom.rkt" "../../tree/element.rkt" "../../base/row-scroll.rkt" "../row-viewport.rkt" "state.rkt" "kind.rkt" "rows.rkt" "measured.rkt")
 (provide rows-shown list-view-top rows-in-view list-view-visible-rows row-rect shown-rects list-view-row-rect row-at list-view-row-at)
 
-;; The rows that show, in part or whole, y from where the rows start.
+;; The rows that show, in part or whole, y from where the rows start; of tiles, the lines.
 (define (rows-shown el [h (rect-h (element-bounds el))])
   (cond
     [(content-height? el)
@@ -16,14 +16,15 @@
     [else
      (define shown (rows-shown el))
      (define-values (top _shift) (place el))
-     (if (pair? shown) (placed-row-index (car shown)) top)]))
+     (* (across el) (if (pair? shown) (placed-row-index (car shown)) top))]))
 ;; How many rows fit whole from the first in view on: a page.
 (define (rows-in-view el)
   (cond
     [(measured? el) (n-rows el)]
     [else
      (define-values (top _shift) (place el))
-     (whole-rows top (n-rows el) (height-of el) (max 0 (- (rect-h (element-bounds el)) (rows-top el) (list-pad-of el))))]))
+     (define usual (line-h el))
+     (* (across el) (whole-rows top (lines-of el (n-rows el)) (if (tiled? el) (lambda (line) usual) (height-of el)) (max 0 (- (rect-h (element-bounds el)) (rows-top el) (list-pad-of el)))))]))
 (define (list-view-visible-rows el) (rows-in-view el))
 
 ;; Row i's rectangle in the element's coordinates (start-relative along a horizontal strip).
@@ -31,6 +32,9 @@
   (define b (element-bounds el))
   (define ex (extents el))
   (cond
+    [(tiled? el)
+     (define-values (top shift) (place el))
+     (tile-rect el i (+ (rows-top el) (- (* (line-h el) (- (quotient i (across el)) top)) (exact-round shift))) (rect-w b))]
     [(horizontal? el) (let ([e (vector-ref ex i)]) (rect (car e) 0 (cdr e) (rect-h b)))]
     [ex (let ([e (vector-ref ex i)]) (rect 0 (car e) (rect-w b) (cdr e)))]
     ;; a row that a layout placed is where it was placed: the heights of others are a guess
@@ -44,13 +48,26 @@
            (- (for/sum ([j (in-range i top)]) (height j)))
            (for/sum ([j (in-range top i)]) (height j))))
      (rect 0 (+ (rows-top el) (- from-top (exact-round shift))) (rect-w b) (height i))]))
-;; The rows that show, each (cons index rectangle).
-(define (shown-rects el)
+;; Item i's tile in a line at y of a list w wide; its sides are at whole pixels.
+(define (tile-rect el i y w)
+  (define n (across el))
+  (define inset (inset-of el))
+  (define column (remainder i n))
+  (define (side c) (+ inset (exact-round (* c (/ (max 0 (- w (* 2 inset))) n)))))
+  (define-values (start end) (values (side column) (side (add1 column))))
+  (rect (if (eq? (property el 'direction) 'rtl) (- w end) start) y (- end start) (line-h el)))
+;; The rows that show, each (cons index rectangle); w and h: the list's size, for a layout that is about to give it another.
+(define (shown-rects el [w (rect-w (element-bounds el))] [h (rect-h (element-bounds el))])
   (cond
+    [(tiled? el)
+     (define-values (n beside y0) (values (n-rows el) (across el) (rows-top el)))
+     (for*/list ([p (in-list (rows-shown el h))]
+                 [i (in-range (* beside (placed-row-index p)) (min n (* beside (add1 (placed-row-index p)))))])
+       (cons i (tile-rect el i (+ y0 (placed-row-y p)) w)))]
     [(measured? el) (for/list ([i (in-range (n-rows el))]) (cons i (row-rect el i)))]
     [else
-     (define w (rect-w (element-bounds el))) (define y0 (rows-top el))
-     (for/list ([p (in-list (rows-shown el))])
+     (define y0 (rows-top el))
+     (for/list ([p (in-list (rows-shown el h))])
        (cons (placed-row-index p) (rect 0 (+ y0 (placed-row-y p)) w (placed-row-height p))))]))
 
 (define (list-view-row-rect el i) (row-rect el i))
@@ -64,6 +81,8 @@
      (for/first ([e (in-vector ex)] [i (in-naturals)] #:when (<= (car e) x* (+ (car e) (cdr e)))) i)]
     [ex (for/first ([e (in-vector ex)] [i (in-naturals)] #:when (and (<= (car e) y) (< y (+ (car e) (cdr e))))) i)]
     [(< y (rows-top el)) #f]
-    [else (for/first ([s (in-list (shown-rects el))] #:when (< -1 (- y (rect-y (cdr s))) (rect-h (cdr s)))) (car s))]))
+    [else (for/first ([s (in-list (shown-rects el))] #:when (and (< -1 (- y (rect-y (cdr s))) (rect-h (cdr s)))
+                                                                  (or (not (tiled? el)) (< -1 (- x (rect-x (cdr s))) (rect-w (cdr s))))))
+            (car s))]))
 
 (define (list-view-row-at el x y) (row-at el x y))

@@ -22,6 +22,7 @@
    selected-at      ; (cons key index), the selected row where it was last found; index is #f where no row has the key
    chosen-range     ; a row-selection's range: what the last set of chosen keys was made of
    ;; the scrolling, of which row-viewport.rkt keeps the rest
+   across           ; with #:tile-size: how many tiles are beside each other, as the last layout found
    placed           ; with rows as high as their content: the rows that the last layout placed
    ;; the pointer and the keyboard
    pointer          ; (cons x y), where the pointer last was
@@ -42,7 +43,7 @@
    row-views-held   ; whether one was kept for a press that is down in it
    row-watch?)      ; whether a selection the application sets is heard
   #:mutable #:authentic)
-(define (new-list-state) (list-state #f '() #f #f #f #f #f '() #f #f #f #f #f #f #f #f #f #f #f '() #f #f))
+(define (new-list-state) (list-state #f '() #f #f #f #f #f 1 '() #f #f #f #f #f #f #f #f #f #f #f '() #f #f))
 (define (state el)
   (define data (element-data el))
   (or (hash-ref data 'list #f)

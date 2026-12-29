@@ -17,8 +17,8 @@
          (only-in "../../rally/private/host/native/driver.rkt" native-window-handle native-window-frame-times open-windows))
 
 (define here (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d))
-(require (only-in "../../rally/private/tree/semantics.rkt" semantics) (only-in "../../rally/private/tree/service.rkt" program-id program-name set-program!)
-         (only-in "../../rally/private/host/native/driver.rkt" native-window-root) (only-in "../../rally/private/drawing/print-page.rkt" print-page) (only-in "../../rally/private/drawing/gfx.rkt" fill-rect!))
+(require (only-in "../../rally/private/tree/keep-awake.rkt" awake? keep-awake! let-sleep!) (only-in "../../rally/private/tree/semantics.rkt" semantics) (only-in "../../rally/private/tree/service.rkt" program-id program-name set-program!)
+         (only-in "../../rally/private/host/native/driver.rkt" native-window-root) (only-in "../../rally/private/drawing/print-page.rkt" print-page) (only-in "../../rally/private/drawing/gfx.rkt" fill-rect!) (only-in "../../rally/private/drawing/text-layout.rkt" draw-text-layout! lay-out-text styled-run) (only-in "../../rally/private/drawing/font.rkt" font))
 (define win32 (build-path here 'up 'up "rally" "private" "host" "win32"))
 (define (from file name) (dynamic-require (build-path win32 file) name))
 
@@ -576,28 +576,80 @@
   (check-equal? (and saved (let-values ([(_folder file _d?) (split-path (car saved))]) (path->string file))) "Makefile")
   (delete-directory/files dir))
 
-(check-case "pages go to the printer while the window goes on, and the document ends with the last (#559)"
-  (define gdi32 (ffi-lib "gdi32"))
-  (define (wide s) (let* ([b (bytes-append (string->bytes/utf-16 s) (bytes 0 0))] [p (malloc (bytes-length b) 'raw)]) (memcpy p b (bytes-length b)) p))
-  (define dc ((get-ffi-obj "CreateDCW" gdi32 (_fun _pointer _pointer _pointer _pointer -> _pointer)) (wide "WINSPOOL") (wide "Microsoft Print to PDF") #f #f))
-  (define file (build-path test-temp-dir "printed.pdf"))
-  (define-cstruct _DOCINFO ([cbSize _int] [name _pointer] [output _pointer] [type _pointer] [fwType _uint32]) #:malloc-mode 'raw)
-  (cond
-    [(not dc) (missing! "printing: this Windows has no printer that makes a PDF")]
-    [else
-     (check-true (positive? ((get-ffi-obj "StartDocW" gdi32 (_fun #:blocking? #t _pointer _DOCINFO-pointer -> _int))
-                             dc (make-DOCINFO (ctype-sizeof _DOCINFO) (wide "Rally checks") (wide (path->string file)) #f 0))))
-     (define said 'none)
-     (define drawn '())
-     (define steps 0)
-     (define pages (for/list ([n 3]) (print-page (if (= n 1) 842 595) (if (= n 1) 595 842) (lambda (g) (set! drawn (cons steps drawn)) (fill-rect! g "navy" 100 100 200 (* 100 (add1 n)))))))
-     ((from "print.rkt" 'print-to!) dc pages (from "backend.rkt" 'win32-show-dialog!) (lambda (printed?) (set! said printed?)))
-     (check-eq? said 'none "it is not over when print-to! is")
-     (for ([_ 1500] #:break (not (eq? said 'none))) (set! steps (add1 steps)) (run-host-step! #:timeout 0.02))
-     (check-true said)
-     (check-equal? (length (remove-duplicates drawn)) 3 "each page in a turn of its own")
-     (check-true (for/or ([_ 100]) (or (and (file-exists? file) (positive? (file-size file))) (begin (sleep 0.1) #f))))
-     (check-regexp-match #rx#"^%PDF" (file->bytes file))]))
+(define (wide s) (let* ([b (bytes-append (string->bytes/utf-16 s) (bytes 0 0))] [p (malloc (bytes-length b) 'raw)]) (memcpy p b (bytes-length b)) p))
+(define PDF-PRINTER "Microsoft Print to PDF")
+(define winspool (ffi-lib "winspool.drv"))
+;; The settings of a printer, as bytes, on its side if so asked
+(define (settings-of name landscape?)
+  (define handle (malloc 8 'raw))
+  (check-false (zero? ((get-ffi-obj "OpenPrinterW" winspool (_fun _pointer _pointer _pointer -> _int)) (wide name) handle #f)))
+  (define properties (get-ffi-obj "DocumentPropertiesW" winspool (_fun _pointer _pointer _pointer _pointer _pointer _uint32 -> _int32)))
+  (define h (ptr-ref handle _pointer))
+  (define bs (make-bytes (properties #f h (wide name) #f #f 0)))
+  (define p (malloc (bytes-length bs) 'raw))
+  (properties #f h (wide name) p #f 2)
+  (ptr-set! p _int16 'abs 76 (if landscape? 2 1))
+  (ptr-set! p _uint32 'abs 72 (bitwise-ior 1 (ptr-ref p _uint32 'abs 72)))
+  (memcpy bs p (bytes-length bs))
+  ((get-ffi-obj "ClosePrinter" winspool (_fun _pointer -> _int)) h)
+  bs)
+(define last-said 'none)      ; what the last one that was printed came to, also when it raised
+;; Prints pages into a file, a PDF. -> whether that went well, and how many turns the loop had meanwhile
+(define (print-into file pages #:landscape? [landscape? #f] #:pictures? [pictures? #f] #:made? [made? #t])
+  (define mode (settings-of PDF-PRINTER landscape?))
+  (define dc ((get-ffi-obj "CreateDCW" (ffi-lib "gdi32") (_fun _pointer _pointer _pointer _bytes -> _pointer)) (wide "WINSPOOL") (wide PDF-PRINTER) #f mode))
+  (define said 'none)
+  (define steps 0)
+  ((from "print.rkt" 'print-to!) ((from "print.rkt" 'printer) dc PDF-PRINTER (path->string file) mode "Rally checks") (pages (lambda () steps))
+                                 (from "backend.rkt" 'win32-show-dialog!) (lambda (printed?) (set! said printed?) (set! last-said printed?)) #:pictures? pictures?)
+  (check-eq? said 'none "it is not over when print-to! is")
+  (for ([_ 3000] #:break (not (eq? said 'none))) (set! steps (add1 steps)) (run-host-step! #:timeout 0.02))
+  (when made? (check-true (for/or ([_ 100]) (or (and (file-exists? file) (positive? (file-size file))) (begin (sleep 0.1) #f)))))
+  (values said steps))
+(define pdf-printer? (member PDF-PRINTER (string-split (with-output-to-string (lambda () (system* (find-executable-path "powershell.exe") "-NoProfile" "-Command" "Get-Printer | ForEach-Object { $_.Name }"))) #rx"\r?\n")))
+(unless pdf-printer? (missing! "printing: this Windows has no printer that makes a PDF"))
+
+(when pdf-printer?
+  (for ([pictures? '(#f #t)])
+    (check-case (string-append "pages go to the printer while the window goes on, and the document ends with the last (#559), as " (if pictures? "pictures" "a document"))
+      (define file (build-path test-temp-dir (if pictures? "pictures.pdf" "printed.pdf")))
+      (define drawn '())
+      (define-values (said steps)
+        (print-into file #:pictures? pictures?
+                    (lambda (steps)
+                      (for/list ([n 3])
+                        (print-page (if (= n 1) 842 595) (if (= n 1) 595 842) (lambda (g) (set! drawn (cons (steps) drawn)) (fill-rect! g "navy" 100 100 200 (* 100 (add1 n)))))))))
+      (check-true said)
+      (check-equal? (length (remove-duplicates drawn)) 3 "each page in a turn of its own")
+      (check-regexp-match #rx#"^%PDF" (file->bytes file))))
+  (check-case "a page that raises as it is drawn gives the document up, and the next one prints (#557)"
+    (define (print-with draw made?)
+      (define-values (said _steps)
+        (print-into (build-path test-temp-dir (if made? "after.pdf" "given-up.pdf")) #:made? made?
+                    (lambda (_) (list (print-page 595 842 (lambda (g) (fill-rect! g "navy" 100 100 200 100))) (print-page 595 842 draw)))))
+      said)
+    (check-exn #rx"no such figure" (lambda () (print-with (lambda (_g) (error "no such figure")) #f)) "the program hears what its drawing raised")
+    (check-false last-said)
+    (check-true (print-with void #t)))
+  (check-case "printed text is text (#557), with its paper's side as the settings say"
+    (define file (build-path test-temp-dir "text.pdf"))
+    (define words '("Findable office, ä, €" "Second line in Georgia" "bold and italic"))
+    (define-values (said _steps)
+      (print-into file #:landscape? #t
+                  (lambda (_)
+                    (list (print-page 842 595 (lambda (g)
+                                                (for ([w words] [n 3] [family '("Segoe UI" "Georgia" "Cambria")])
+                                                  (draw-text-layout! g (lay-out-text (list (styled-run w (font #:family family #:size 24 #:weight (if (= n 2) 'bold 'normal) #:slant (if (= n 2) 'italic 'normal)) "black"))) 72 (+ 72 (* 50 n))))))))))
+    (check-true said)
+    (define reader (or (find-executable-path "pdftotext.exe") (let ([p (string->path "C:\\Program Files\\Git\\mingw64\\bin\\pdftotext.exe")]) (and (file-exists? p) p))))
+    ;; to look at, with the logs of a run on GitHub
+    (define logs (let ([w (getenv "GITHUB_WORKSPACE")]) (and w (build-path w "logs"))))
+    (when (and logs (directory-exists? logs)) (copy-file file (build-path logs "printed-text.pdf") #t))
+    (cond
+      [(not reader) (missing! "printing: nothing here reads a PDF's text")]
+      [else
+       (define read (with-output-to-string (lambda () (system* reader "-enc" "UTF-8" "-layout" (path->string file) "-"))))
+       (for ([w words]) (check-true (string-contains? read w) (format "~s is not in ~s" w read)))])))
 
 (check-case "the title bar is dark with a dark theme, and light again with a light one (#575)"
   (define w2 (open-window (column (button "Dark")) #:title "Dark" #:width 200 #:height 100 #:theme dark-theme))
@@ -621,6 +673,120 @@
   (define person2 (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDCANCEL 0))))
   (check-false (wait-for-answer (lambda (done) (choose-file w 'folder done))))
   (thread-wait person2))
+
+;; ---- files that another program only promises (#577) ------------------------------------------------------
+
+;; A data object as Outlook's is: a list of names, and the content of each as a stream, a storage or memory.
+(define (promising names contents)
+  (define-values (com-class com-type com-make guid) (values (from "com-object.rkt" 'com-class) (from "com-object.rkt" 'com-type) (from "com-object.rkt" 'com-make) (from "com.rkt" 'guid)))
+  (define ole32 (ffi-lib "ole32")) (define kernel32 (ffi-lib "kernel32")) (define shell32 (ffi-lib "shell32"))
+  (define (format-named s) ((get-ffi-obj "RegisterClipboardFormatW" user32 (_fun _pointer -> _uint32)) (let ([b (bytes-append (string->bytes/utf-16 s) (bytes 0 0))]) (define p (malloc (bytes-length b) 'raw)) (memcpy p b (bytes-length b)) p)))
+  (define-values (list-format contents-format) (values (format-named "FileGroupDescriptorW") (format-named "FileContents")))
+  (define (global-of bs)
+    (define h ((get-ffi-obj "GlobalAlloc" kernel32 (_fun _uint32 _size -> _pointer)) 0 (bytes-length bs)))      ; fixed: its handle is its address
+    (memcpy h bs (bytes-length bs)) h)
+  (define (stream-of bs) ((get-ffi-obj "SHCreateMemStream" (ffi-lib "shlwapi") (_fun _bytes _uint32 -> _pointer)) bs (bytes-length bs)))
+  (define (storage)
+    (define out (malloc 8 'raw))
+    ((get-ffi-obj "StgCreateDocfile" ole32 (_fun _pointer _uint32 _uint32 _pointer -> _int32)) #f #x4001012 0 out)
+    (begin0 (ptr-ref out _pointer) (free out)))
+  (define group
+    (apply bytes-append (integer->integer-bytes (length names) 4 #f #f)
+           (for/list ([n names])
+             (define d (make-bytes 592 0))
+             (bytes-copy! d 72 (string->bytes/utf-16 n))
+             d)))
+  (define E_NOTIMPL (- #x80004001 #x100000000)) (define DV_E_FORMATETC (- #x80040064 #x100000000))
+  (define (get _self wanted medium)
+    (define format (ptr-ref wanted _uint16))
+    (define (give! kind v) (memset medium 0 24) (ptr-set! medium _uint32 kind) (ptr-set! medium _pointer 1 v) 0)
+    (cond [(= format list-format) (give! 1 (global-of group))]
+          [(= format contents-format)
+           (define c (list-ref contents (ptr-ref wanted _int32 5)))
+           (case (car c) [(memory) (give! 1 (global-of (cadr c)))] [(stream) (give! 4 (stream-of (cadr c)))] [(storage) (give! 8 (storage))])]
+          [else DV_E_FORMATETC]))
+  (define (formats _self _direction out)
+    (define fs (malloc 64 'raw)) (memset fs 0 64)
+    (for ([f (list list-format contents-format)] [media '(1 13)] [i 2])
+      (define at (ptr-add fs (* 32 i)))
+      (ptr-set! at _uint16 f) (ptr-set! at _uint32 4 1) (ptr-set! at _int32 5 -1) (ptr-set! at _uint32 6 media))
+    (begin0 ((get-ffi-obj "SHCreateStdEnumFmtEtc" shell32 (_fun _uint32 _pointer _pointer -> _int32)) 2 fs out) (free fs)))
+  (define (no . _) E_NOTIMPL)
+  (com-make (com-class (guid "0000010E-0000-0000-C000-000000000046")
+                       get (com-type _pointer _pointer) no (com-type _pointer _pointer)
+                       (lambda (_self wanted) (if (memv (ptr-ref wanted _uint16) (list list-format contents-format)) 0 DV_E_FORMATETC)) (com-type _pointer)
+                       no (com-type _pointer _pointer) no (com-type _pointer _pointer _int32)
+                       formats (com-type _uint32 _pointer)
+                       no (com-type _pointer _uint32 _pointer _pointer) no (com-type _uint32) no (com-type _pointer))
+            'promises))
+
+(check-case "files that a drag only promises are written when they are dropped, and none outside the folder (#577)"
+  (define folder (make-temporary-directory))
+  (define forms #f)
+  (define got 'none)
+  (define box
+    (text "attachments" #:height 60
+          #:drop (drop-target #:over (lambda (e) (set! forms (drag-data-forms (drop-event-data e))) (and (memq 'files forms) 'copy))
+                              #:on-drop (lambda (e action)
+                                          (request-drag-data (drop-event-data e) '(files) #:folder folder (lambda (form files) (set! got (cons form files))))))))
+  (define w2 (open-window (column #:align 'stretch box) #:title "Rally promised" #:x 40 #:y 40 #:width 200 #:height 60 #:theme light-theme #:menu-bar? #f))
+  (settle)
+  (define hwnd (hwnd-of (native-window-handle w2)))
+  (define target ((get-ffi-obj "GetPropA" user32 (_fun _pointer _bytes -> _pointer)) hwnd #"OleDropTargetInterface\0"))
+  (check-true (cpointer? target) "the window takes drags")
+  (define big (make-bytes 200000 7))
+  (define object (promising '("note ü.txt" "photos\\one.jpg" "..\\evil.txt" "mail.msg")
+                            `((memory #"hello") (stream ,big) (memory #"evil") (storage))))
+  (define com-call (from "com-object.rkt" 'com-call))
+  (define place (call-with-values (lambda () (on-screen-at hwnd 60 30)) (lambda (x y) (bitwise-ior x (arithmetic-shift y 32)))))
+  (define effect (malloc 4 'raw))
+  (define ((tell index . types) . arguments) (ptr-set! effect _uint32 1) (list (apply (apply com-call index types) target (append arguments (list effect))) (ptr-ref effect _uint32)))
+  ;; as OLE tells it: from a message that the host dispatches, so that the program has its turns meanwhile and can answer
+  (define told #f)
+  (define timer 77)
+  (define (tell-all _hwnd _message _id _time)
+    ((get-ffi-obj "KillTimer" user32 (_fun _pointer _uintptr -> _int)) hwnd timer)
+    (set! told (list ((tell 3 _pointer _uint32 _int64 _pointer) object 1 place)
+                     ((tell 4 _uint32 _int64 _pointer) 1 place)
+                     ((tell 6 _pointer _uint32 _int64 _pointer) object 0 place))))
+  (define kept #f)
+  ((get-ffi-obj "SetTimer" user32 (_fun _pointer _uintptr _uint32 (_fun #:keep (lambda (callback) (set! kept callback)) #:atomic? #t _pointer _uint32 _uintptr _uint32 -> _void) -> _uintptr)) hwnd timer 10 tell-all)
+  (for ([_ 500] #:break told) (run-host-step! #:timeout 0.02))
+  (void/reference-sink kept)
+  (check-equal? (and told (cdr told)) '((0 1) (0 1)) "a copy, while it is over the window and when it is dropped")
+  (check-equal? forms '(files))
+  (for ([_ 500] #:break (pair? got)) (run-host-step! #:timeout 0.02))
+  (check-equal? (and (pair? got) (car got)) 'files)
+  (check-equal? (sort (for/list ([f (cdr got)]) (let-values ([(_d n _?) (split-path f)]) (path->string n))) string<?) '("mail.msg" "note ü.txt" "photos"))
+  (check-equal? (file->bytes (build-path folder "note ü.txt")) #"hello")
+  (check-equal? (file->bytes (build-path folder "photos" "one.jpg")) big)
+  (check-equal? (subbytes (file->bytes (build-path folder "mail.msg")) 0 4) (bytes #xD0 #xCF #x11 #xE0) "a message is a compound file")
+  (check-false (file-exists? (build-path folder 'up "evil.txt")))
+  (free effect)
+  ((from "com-object.rkt" 'com-give-back!) object)
+  (window-close! w2)
+  (settle)
+  (delete-directory/files folder))
+
+;; ---- staying awake ----------------------------------------------------------------------------------------
+
+(check-case "the display, or the computer alone, is kept awake for a reason that powercfg lists, until it may sleep (#494)"
+  ;; it answers an administrator only
+  (define (requests) (with-output-to-string (lambda () (parameterize ([current-error-port (current-output-port)]) (system* (find-executable-path "powercfg.exe") "/requests")))))
+  (define (held? section reason) (regexp-match? (pregexp (string-append "(?s:" section ":(?:(?!\r?\n\r?\n).)*" reason ")")) (requests)))
+  (define show (keep-awake! #:reason "Rally checks slides"))
+  (define export (keep-awake! #:reason "Rally checks export" #:display? #f))
+  (check-true (awake? show)) (check-true (awake? export))
+  (cond
+    [(not (regexp-match? #rx"DISPLAY:" (requests))) (missing! "staying awake: powercfg lists no requests for this person")]
+    [else
+     (check-true (held? "DISPLAY" "Rally checks slides") (requests))
+     (check-false (held? "DISPLAY" "Rally checks export"))
+     (check-true (held? "SYSTEM" "Rally checks export"))])
+  (let-sleep! show)
+  (check-false (regexp-match? #rx"Rally checks slides" (requests)))
+  (let-sleep! export)
+  (check-false (regexp-match? #rx"Rally checks export" (requests))))
 
 ;; ---- accessibility: UI Automation, asked from another process ----------------------------------------
 

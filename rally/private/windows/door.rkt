@@ -12,7 +12,8 @@
 ;;       ask the person. name: what the client calls itself, cleaned for showing. (answer 'act), (answer 'ask), (answer 'read) or (answer 'refuse)
 ;;       lets it in or not, once, from any thread; the client waits for it. The answer holds for that client: the reply to its hello has a
 ;;       pass, with which it comes again without a question until the door closes. A no is kept by the name. After
-;;       `most-refusals` refusals the door asks no more, and refuses. With #f any client with the token comes in.
+;;       `most-refusals` refusals the door asks no more, and refuses; so it does when `most-left` clients in a row went before the person had answered.
+;;       Between two questions there are `pause-ms`, so that a press meant for one does not answer the next. With #f any client with the token comes in.
 ;;       One that takes three arguments is also given a signal, #f until the client has gone with no answer: then the question is to be taken away (rally #650)
 ;;       #:operations: requests of the program's own (door-operations.rkt's door-operation, rally #649). #:without: the names of Rally's that
 ;;       this door does not have, for any client
@@ -89,6 +90,8 @@
 (define most-waiting 64)
 (define most-hello-bytes 65536)
 (define most-refusals 3)
+(define most-left 10)
+(define pause-ms 500)
 (define stalled-seconds (make-parameter 30))    ; as it is when a connection comes in; for tests
 
 ;; visitors: the clients that are in -> (cons name ended), ended a semaphore that is posted once it has gone. The token is never printed.
@@ -124,7 +127,7 @@
     (path->complete-path
      (build-path directory (format "~a-~a-~a.json" (file-name-of name) (getpid) doors-opened))))
   (define d (door name file port token (make-served (if (procedure? windows) windows (lambda () windows)) act? (hash-has-key? table "act")) table cust
-                  (make-hasheq) (signal '()) (and ask (asker ask (make-hash) (make-hash) (make-semaphore 1) (box 0) (box void))) (make-semaphore 1) #f #f))
+                  (make-hasheq) (signal '()) (and ask (asker ask (make-hash) (make-hash) (make-semaphore 1) (box 0) (box 0) (box -inf.0) (box void))) (make-semaphore 1) #f #f))
   (with-handlers ([exn:fail? (lambda (e) (custodian-shutdown-all cust) (raise e))])
     (write-door-file! file (hasheq 'rally-door door-version 'name name 'pid (getpid) 'port port 'token token)))
   ;; the file goes when the program exits, however it was left
@@ -162,15 +165,16 @@
 ;; ---- asking the person ----------------------------------------------------------------------------
 
 ;; passes: what a client that was let in was given -> its admission. no: the names that were refused. turn: one question at a time.
-;; refused: how many times it was no. withdraw!: a box with what takes the question that is open now away.
-(struct asker (proc passes no turn refused withdraw!))
+;; refused: how many times it was no. left: how many clients went without an answer since the last one. over: when the last question went
+;; away, in ms. withdraw!: a box with what takes the question that is open now away.
+(struct asker (proc passes no turn refused left over withdraw!))
 ;; may: 'act, 'ask, 'read or 'refuse. name: what the person was asked about. pass: what it may come again with, or #f. question: held while
 ;; the client, by whichever of its connections, has a question open
 (struct admission (may name pass question))
 (define (refused name) (admission 'refuse name #f #f))
 
 ;; -> an admission. pass: what the client says it was given, or #f. gone: ready once the client has gone. On the client's thread, which waits. One
-;; that goes meanwhile is let in to nothing, and that counts as no refusal.
+;; that goes meanwhile is let in to nothing.
 (define (may-come-in a name pass gone)
   (define went (refused name))
   (define (known)
@@ -185,7 +189,8 @@
         (lambda ()
           (cond
             [(known)]
-            [(>= (unbox (asker-refused a)) most-refusals) (refused name)]
+            [(or (>= (unbox (asker-refused a)) most-refusals) (>= (unbox (asker-left a)) most-left)) (refused name)]
+            [(eq? (sync/timeout (max 0 (/ (- (+ (unbox (asker-over a)) pause-ms) (current-inexact-monotonic-milliseconds)) 1000)) gone) gone) went]
             [else
              (define said (make-channel))
              ;; the first answer counts; one that nobody waits for any more is let go with the door
@@ -204,6 +209,8 @@
              (define v (if told? (sync said gone) (channel-get said)))
              (define withdraw! (unbox (asker-withdraw! a)))
              (set-box! (asker-withdraw! a) void)
+             (set-box! (asker-over a) (current-inexact-monotonic-milliseconds))
+             (set-box! (asker-left a) (if (eq? v gone) (add1 (unbox (asker-left a))) 0))
              (cond
                [(eq? v gone) (withdraw!) went]
                [(eq? v 'refuse)
@@ -215,16 +222,25 @@
                 (hash-set! (asker-passes a) (admission-pass in) in)
                 in])])))))
 
-;; What a client says it is called, for a question to the person: on one line, short, and nothing that turns the writing round or cannot be seen
+;; What a client says it is called, for a question to the person: on one line, short, and nothing that turns the writing round, cannot be seen, or
+;; ends the quotation marks that a question puts it in
 (define (client-name v)
   (define s (if (string? v) v ""))
   (define plain (list->string (for/list ([c (in-string s 0 (min 400 (string-length s)))]
-                                         #:unless (and (not (char-whitespace? c)) (memq (char-general-category c) '(cc cf cs co cn))))
-                                (if (char-whitespace? c) #\space c))))
+                                         #:unless (or (unseen? c) (and (not (char-whitespace? c)) (memq (char-general-category c) '(cc cf cs co cn)))))
+                                (cond [(char-whitespace? c) #\space] [(quotation-mark? c) #\'] [else c]))))
   (define trimmed (string-normalize-spaces plain))
   (cond [(string=? trimmed "") "a program that gives no name"]
         [(> (string-length trimmed) 60) (string-append (substring trimmed 0 59) "\u2026")]
         [else trimmed]))
+
+;; Letters and marks that show nothing (Unicode's Default_Ignorable_Code_Point, those that are no controls), and the empty Braille cell
+(define (unseen? c)
+  (define n (char->integer c))
+  (or (memv n '(#x34F #x115F #x1160 #x17B4 #x17B5 #x2800 #x3164 #xFFA0))
+      (<= #x180B n #x180F) (<= #xFE00 n #xFE0F) (<= #xE0000 n #xE0FFF)))
+(define (quotation-mark? c)
+  (or (memq (char-general-category c) '(pi pf)) (memv c (string->list "\"\u201A\u201E\u2033\u275D\u275E\u300C\u300D\u300E\u300F\u301D\u301E\u301F\uFF02"))))
 
 ;; ---- connections ----------------------------------------------------------------------------------
 
@@ -281,9 +297,9 @@
 
 ;; take-place!: called once the client has shown the token; -> whether there was a place for it
 ;; What thunk gives. Meanwhile gone, a semaphore, is posted when the other side ends what it sends: the client's thread is in the thunk and reads
-;; nothing then. What came before the end is left there to be read, and past so much of it this looks no further.
-(define looked-through (* 1024 1024))
-(define (while-listening in gone thunk)
+;; nothing then. What came before the end is left there to be read. One that sends more than that ahead is let go, since its end could not be seen.
+(define most-ahead most-line-bytes)
+(define (while-listening in gone let-go! thunk)
   (define done (make-semaphore 0))
   (define listener
     (thread
@@ -291,10 +307,11 @@
        (define buffer (make-bytes 4096))
        (with-handlers ([exn:fail? (lambda (_) (semaphore-post gone))])
          (let loop ([skip 0])
-           (when (< skip looked-through)
-             (define n (sync (wrap-evt (semaphore-peek-evt done) (lambda (_) #f)) (peek-bytes-avail!-evt buffer skip #f in)))
-             (cond [(eof-object? n) (semaphore-post gone)]
-                   [n (loop (+ skip n))])))))))
+           (define n (sync (wrap-evt (semaphore-peek-evt done) (lambda (_) #f)) (peek-bytes-avail!-evt buffer skip #f in)))
+           (cond [(eof-object? n) (semaphore-post gone)]
+                 [(not n) (void)]
+                 [(> (+ skip n) most-ahead) (semaphore-post gone) (let-go!)]
+                 [else (loop (+ skip n))]))))))
   ;; it has let go of the port before the next read
   (dynamic-wind void thunk (lambda () (semaphore-post done) (thread-wait listener))))
 
@@ -303,11 +320,18 @@
   (define gone (semaphore-peek-evt ended))
   (define in? #f)
   (define mouth (make-mouth out))
-  (define (say h) (unless (mouth-say mouth h) (custodian-shutdown-all cust)))
+  (define (let-go!) (custodian-shutdown-all cust))
+  (define (say h) (unless (mouth-say mouth h) (let-go!)))
   (define v #f)
+  (define (leave!)
+    (when (and v (hash-ref (door-visitors d) v #f))
+      (hash-remove! (door-visitors d) v)
+      (tell-clients! d)
+      (visitor-leave! v)))
   ;; the other side went, or was closed for saying nothing: the connection ends. A line that cannot be read is
   ;; answered, where there is still someone to answer, and ends it too
-  (with-handlers ([exn:fail? (lambda (e)
+  (define (converse)
+   (with-handlers ([exn:fail? (lambda (e)
                                (with-handlers ([exn:fail? void])
                                  (when in?
                                    (say (failure (json-null) "bad-request" (exn-message e))))))])
@@ -315,7 +339,7 @@
     (unless (eof-object? hello)
       (define-values (reply let-in)
         (greet d hello (lambda () (set! in? (take-place!)) in?)
-               (lambda (ask) (while-listening in ended (lambda () (ask gone))))))      ; the person may take longer than hello-seconds
+               (lambda (ask) (while-listening in ended let-go! (lambda () (ask gone))))))      ; the person may take longer than hello-seconds
       (when let-in
         (set! v (visit (door-served d) (lambda (key event) (mouth-note mouth key event)) 
                         #:may (admission-may let-in) #:gone gone #:name (admission-name let-in) #:question (admission-question let-in)))
@@ -326,12 +350,10 @@
         (let loop ()
           (define m (read-message in))
           (unless (eof-object? m)
-            (say (while-listening in ended (lambda () (answer v m (door-table d)))))
-            (loop))))))
-  (when (and v (hash-ref (door-visitors d) v #f))
-    (hash-remove! (door-visitors d) v)
-    (tell-clients! d)
-    (visitor-leave! v)))
+            (say (while-listening in ended let-go! (lambda () (answer v m (door-table d)))))
+            (loop)))))))
+  ;; however it ends
+  (dynamic-wind void converse leave!))
 
 ;; -> the reply, and the admission of a client that is let in, or #f. take-place!: called once it has shown the token. listening: calls what
 ;; it is given with an event that is ready once the client has gone

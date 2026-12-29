@@ -24,6 +24,11 @@
      (define now (property el 'sorted))
      (set-heading! el (if (and now (memv (car now) (titled-columns el))) (car now) (car (titled-columns el))))
      #t]
+    ;; tiles: Left and Right go through the items, from line to line; Up and Down stay in the column
+    [(and (tiled? el) (memq k '(left right up down)) (or (null? mods) (and (many? el) (equal? mods '(shift)))))
+     (define to (tile-beside k sel n (across el) enabled?))
+     (when to (go! to))
+     #t]
     ;; several rows: Shift with a key that moves chooses from the anchor; the shortcut modifier with A, all; Space
     ;; adds or takes away the current row
     [(and (many? el) (equal? mods '(shift))
@@ -56,3 +61,16 @@
     [(and (eqv? k #\space) (eq? role 'menu)) (activate! el sel) #t]
     [else (type-ahead-behavior el e #:count n #:current sel #:select! go! #:enabled? enabled?
                                #:label (lambda (i) (source-label (src el) (source-row-item (rows-ref rs i)))))]))
+
+;; The tile that an arrow leads to from sel, of n in lines of `beside`; #f for none. Down to a last line that is shorter goes to its last tile.
+(define (tile-beside k sel n beside enabled?)
+  (define (seek i step) (and (< -1 i n) (if (enabled? i) i (seek (+ i step) step))))
+  (cond
+    [(not sel) (seek 0 1)]
+    [else
+     (case k
+       [(left) (seek (sub1 sel) -1)]
+       [(right) (seek (add1 sel) 1)]
+       [(up) (seek (- sel beside) (- beside))]
+       [else (or (seek (+ sel beside) beside)
+                 (and (< (quotient sel beside) (quotient (sub1 n) beside)) (>= (+ sel beside) n) (seek (sub1 n) -1)))])]))

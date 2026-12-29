@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.43 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.47 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -78,7 +78,7 @@ idiomatic-Racket rules applied to Rally, plus the rules the redesign set for its
    - those that pass on to native code: the hosts and their driver (`host/`), the windows and printing (`windows/window.rkt`, `print.rkt`), so that no call reaches a window that has
      closed, the drawing backend, pictures and materials
      (`drawing/`), and the services (`tree/clipboard.rkt`, `drag.rkt`, `print-service.rkt`, `service.rkt`, `settings.rkt`, `app-progress.rkt`,
-     `global-keys.rkt`, `backdrop.rkt`);
+     `keep-awake.rkt`, `global-keys.rkt`, `backdrop.rkt`);
    - those that read what comes from outside the program: the door (`base/door-*.rkt`, `base/mcp.rkt`, `base/one-copy.rkt`, `windows/door*.rkt`),
      the picture worker, and `description/`. `mechanisms/cell-look.rkt` makes a described cell's style with the constructors of `checked`,
      since their contracts say what a style is.
@@ -584,8 +584,8 @@ skipped when clean: style, layout, damage (at most six rectangles), then the acc
 mark things dirty, so no observer sees a half-updated tree. What a layout finds must happen and may run application
 code, as when the dock moves the focus, waits until layout is done (`element-after-layout!`, #185): a change made to
 an element while it is being laid out would be lost with its flags. The root also finds the pointer's shape (`root-cursor`, #64): the element under the pointer says it, by its
-`#:cursor` or its type's, or its nearest container that does, and what is pressed keeps its own; the driver hands
-each change to the backend. The root also owns focus (Tab order, roving groups,
+`#:cursor` or its type's, or its nearest container that does, and what is pressed keeps its own; `'none` hides it, but not
+under an open menu, which the pointer is needed for (#493); the driver hands each change to the backend. The root also owns focus (Tab order, roving groups,
 focus return, and whether it shows its ring: `'focus-visible` while the person uses the keyboard, not after a press, #269), pointer capture, the overlay layer for popups, menus and tooltips, context menus, key hooks (a
 drawn menu bar's shortcuts run before focus), time (`root-tick!`, deadlines) and the caret rectangle for input
 methods. An element that leaves the tree loses the focus, the hover and the pointer capture once the frame's layout
@@ -606,12 +606,14 @@ one, which the next move corrects. GDK takes the answer whenever it comes, and i
 so `window-answer-drag!` comes for a drop too. What is dragged is a `clip`, the clipboard's value with its forms, and a
 value that stays in the process. A target knows the forms at once (`drag-data-forms`), has the text and the files at hand, and
 asks for the rest as of the clipboard (`request-drag-data`), since the data may come later: files that Mail or Photos only
-promised are written once they are dropped (#293). Over a window of the same process the drag is the original one, value and all. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
+promised are written once they are dropped (#293). On Windows Outlook and others promise them as a list of names (`FILEGROUPDESCRIPTORW`)
+with the content of each by its number, as a stream, a storage or memory (`host/win32/promised.rkt`, #577); a name is made safe before a
+file has it, and no path among them leads out of the folder. Over a window of the same process the drag is the original one, value and all. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
 
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes with ends, corners and dashes of their own, paths, images, clips, a clip of a path, translation, a turn and a scale, text). They draw
 nothing: each is kept as an operation of a display list, plain data. One value, a `drawing-backend`
 (`drawing/drawing-backend.rkt`), does everything a rasteriser does: it shapes text, lays a list on a frame, reads and writes
-pictures, and writes a PDF. `drawing/current-backend.rkt` has the one in use, Skia's (`drawing/skia/`), which turns a list into numbers for a library of
+pictures, and writes a PDF or an XPS document. `drawing/current-backend.rkt` has the one in use, Skia's (`drawing/skia/`), which turns a list into numbers for a library of
 Rally's own (`native/rally-skia`), which draws on the processor or on the Mac's GPU. Without the
 library nothing can be drawn, and requiring Rally raises an error that says so. It is opened when it is first asked for, so
 `rally/private/description/describe`, and a module that compiles with it, need none (#428). Each element has a display list (#134): the root runs an element's painter on a
@@ -900,7 +902,7 @@ requires only modules before it; `pointer.rkt`, `paint.rkt` and `semantics.rkt` 
 struct with what is the person's (the place, an edit), which `#:keeps` hands to an element made in its place, and a mutable struct with
 the rest, made when it is first asked for. A menu, a tab list and a list box are list views with another role. What differs in where their rows
 are is in `list/measured.rkt`, and all kinds draw their rows in `list/paint.rkt`. The text view's geometry is in three: `column.rkt`
-has the column of text, `sheets.rkt` the pages and the place of the view among them, and `geometry.rkt` where rows stand in either; `edges.rkt` has headers and footers. `rally-tests/view-contract.rkt` is one set of checks that
+has the column of text, `sheets.rkt` the pages and the place of the view among them, and `geometry.rkt` where rows stand in either; `edges.rkt` has headers, footers and the foot of a page, and `margin.rkt` edits one in its place. `rally-tests/view-contract.rkt` is one set of checks that
 the list, the tree, the grid and the text view all pass.
 
 | Primitive | Module | What it owns |
@@ -917,8 +919,9 @@ the list, the tree, the grid and the text view all pass.
 | `reveal` | `elements/reveal.rkt` | content that opens and closes, and slides (section 6, "Motion") |
 | `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
-| `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`elements/row-viewport.rkt`): selection, keys, type-ahead |
+| `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`elements/row-viewport.rkt`), or its items as tiles: selection, keys, type-ahead |
 | `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`elements/row-viewport.rkt`), styled and merged cells, scroll bars |
+| `diagram` | `elements/diagram.rkt` | a program's things laid out as a graph (#642): choosing and moving a part, zoom |
 | `signal-view`, `keyed-view` | `elements/signal-view.rkt` | structure that follows a signal (section 5) |
 | `menu-strip`, `menu-bar-frame` | `elements/menu-strip.rkt` | the drawn menu bar on hosts other than Cocoa |
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
@@ -965,6 +968,11 @@ There is no total height, by choice, so the scroll bar (#312) goes by rows, as t
 the point a fraction f of the way through the rows is f of the way down the view, which is exact at both ends and needs
 only the rows in view. The bar is drawn in the margin of the rows, so it takes no room and lays nothing out again. A row of its own height, the separator, is one more case of it, so lists with separators scroll too.
 
+Tiles (#640) are the list and no element of their own: `#:tile-size` puts several items in a line, and the viewport is given the lines. Everything else in the list goes by the item, so
+selection, changes of the data, drags and the accessibility tree needed no second version, and a list can turn into tiles and back. How many are in a line is found by the layout, `across` in the list's state,
+as only it knows the width to come. The place kept is an item, not a line, so that another width shows the same one. All tiles have one size: with heights of their own the
+line of an item would not be known without those before it.
+
 Choosing several rows (#218): `#:selection 'many` adds a set of keys (`#:selected-keys`, `#:on-select-keys`)
 beside `#:selected`, which stays the current row's key in both modes, so nothing written for one row changes.
 The set is by key, so it needs no upkeep as rows move; a range is read from the rows between the anchor and the
@@ -1006,6 +1014,11 @@ what works on a selection takes `selected-range`, which has grown until it cuts 
 merged cells the active one may be at no corner. An edit stays one range and one text, for one step of an application's undo, and `grid-source-edit-cells` says which
 cells take the text, so that no value is left under a merged cell. Where a row far out of view begins, which only a merged range or a drop's mark asks, is
 exact for 200 rows beyond the view and reckoned in usual rows past that.
+
+What a program draws in a cell (#639) is a `cell-drawing`, which the source gives beside the style and not in it: a style is data that is sent, kept and
+compared, and a drawing is a procedure. So a described grid has none. The painter records it on a surface of its own, through the invoker and as its owner, and lays it
+between the cell's ground and its text, clipped to the cell; one that fails is left out whole and the text shows. The text stays the cell's in every other use:
+`shown-text-at` is the text as drawn, which heights, fitted columns and running text ask, and `grid-view-text-at` the text itself.
 
 A table's columns (#107) are moved by the same drag: `#:on-column-move` is all an application gives, and where `#:drag-cells` has no
 drag for the columns the grid has its own, which only it takes. The grid's widths and selection follow the columns, being the grid's.
@@ -1179,10 +1192,12 @@ no element knows of paper. A page ends where nothing small is cut: a paragraph's
 what is higher than a page is cut through. What is outside a page is left out of its list, so the text of a PDF is in it once. An element with `#:page-break-before?` starts a page (#637). `page-setup-dialog` is where a person chooses the paper and the margins.
 
 - `print-pages!` (`windows/print.rkt`) shows the system's dialog over a window, through the host service of `tree/print-service.rkt`. macOS and GTK get the pages as
-  a PDF (PDFKit's print operation, `GtkPrintDialog` from GTK 4.14) and draw the preview and the paper themselves. Windows prints no PDF, so after `PrintDlgW` each
-  page goes to the printer as a picture of at most 300 dots to the inch.
+  a PDF (PDFKit's print operation, `GtkPrintDialog` from GTK 4.14) and draw the preview and the paper themselves. Windows prints no PDF. What it
+  prints is XPS, so after `PrintDlgW` the pages go as such a document, whose text is text (#557): `native/rally-skia/src/xps.rs` writes it from the display lists a page at a time, so that no more than a page is held, and
+  `host/win32/xps-print.rkt` sends it with the person's settings as a print ticket. Microsoft calls that call (`StartXpsPrintJob`) unsupported, though every Windows since 7 has it; where it does not
+  start, each page goes as a picture of at most 300 dots to the inch.
 - On Windows a page is drawn on the interface thread, one a turn, and sent on an OS thread of its own; a program that ends meanwhile sends the rest from a plumber's flush.
-- The dialog starts with the paper of the first page. For other paper `#:for-paper` lays the pages out again (#558): on Windows the printer tells the paper once the document has begun, and on GTK the dialog is
+- The dialog starts with the paper of the first page. For other paper `#:for-paper` lays the pages out again (#558): on Windows the printer tells the paper once the person has chosen it, and on GTK the dialog is
   asked for its print setup first and prints without showing again. PDFKit's panel shows a finished document and offers no paper. Without `#:for-paper` the pages are made smaller.
 
 **The application** (#344, `windows/application.rkt`). `run-application` takes one procedure, called with the files to open: at the start, perhaps with none, and
@@ -1208,13 +1223,17 @@ on without a window until `quit-application!` or the person's Quit.
   the person may choose other keys; it binds a session's shortcuts once, so a change opens a new session.
 - A key that types text is refused: it would be taken from every program.
 - Notifications (`mechanisms/notifications.rkt`): a click or a button comes back as one procedure with a choice, whatever the system. macOS: UNUserNotificationCenter,
-  which raises in a process without a bundle identifier, so a program started by `racket` has none. Linux: `org.freedesktop.Notifications`, and not GNotification,
-  which wants a GApplication. Windows: what an icon of the notification area says, which needs no installed shortcut as a toast does, but shows no buttons.
+  which raises in a process without a bundle identifier, so a program started by `racket` has none. Linux: `org.freedesktop.Notifications`, or in a sandbox
+  (Flatpak, Snap) the Notification portal, which needs no permission of its own there (#570); each stands in where the other is missing. Not
+  GNotification, which wants a GApplication. Windows: what an icon of the notification area says, which needs no installed shortcut as a toast does, but shows no buttons.
 - The tray icon (`mechanisms/tray.rkt`): its menu is a menu bar's data, and follows the signals in it. macOS: NSStatusItem, with an NSMenu updated in place as the bar's
   are. Windows: the notification area's icon, which notifications share (`host/win32/notify-icon.rkt`). Linux: a StatusNotifierItem and a `com.canonical.dbusmenu`,
   two objects on the session bus; GNOME shows it only with an extension, which `host-offers?` finds out.
 - Progress on the icon (`tree/app-progress.rkt`) is the program's and not a window's, as macOS and Linux have it. macOS: a view in the Dock tile. Windows:
   ITaskbarList3, for each open window. Linux: the signal of Unity's launcher, which KDE and Ubuntu's dock hear.
+- Staying awake (`tree/keep-awake.rkt`, #494) is a value that is held, and ends with its custodian. macOS: an activity of NSProcessInfo's. Windows: a power
+  request, one for each hold, where `SetThreadExecutionState` would have one for the thread. Linux: the Inhibit portal, or `org.freedesktop.ScreenSaver` and
+  `org.freedesktop.PowerManagement`; GTK's own way wants a GtkApplication.
 
 **Settings** (#347, `settings.rkt`) are signals that `keep-settings!` ties to a file. Until a program calls it, nothing is read or written, so a test
 that requires a module with settings touches no file.
@@ -1483,6 +1502,29 @@ Rackmac's `PRESENTATIONS.md` has both for Rackmac, whose type check is given to 
   `command-run-on` runs a command with nobody choosing, and checks what the menu would have. An owner's code may not open such a dialog: it would look like a question of the program's.
 - **Dragging and copying need nothing new**: `drag-data #:value` stays in the program, and `as-own` carries a reference.
 
+### Diagrams (#642)
+
+A diagram shows a program's things as parts, and lines between those that are joined. What it stands for, such as an org chart, the parts of a contract or
+a workflow, is the program's; Rally has no kinds of diagram.
+
+What others do: CLIM's `format-graph-from-roots` takes the roots, a procedure that gives a thing's successors and one that draws a thing. It draws once, and
+nobody can move anything. CAPI's `graph-pane` takes the same two, keeps a pane that shows choice and lets a person move nodes, and calls
+`graph-pane-update-moved-objects` afterwards. React Flow leaves finding places to the program, and tells a screen reader of parts but not of how they hang together.
+
+- **The program gives things and what each leads to** (`mechanisms/diagram-source.rkt`): `(diagram-source things joined #:label #:key ...)`. The parts are the things given and all that is reached from them, so the roots alone will do,
+  and so will the whole list. `joined` gives things, or `diagram-link`s where a line has a label or is dashed. A key that comes twice is one part (CLIM's `merge-duplicates`).
+- **Finding places is a function of sizes and lines** (`mechanisms/diagram-layout.rkt`), with no element in it: layers along the way the diagram flows, few crossings, each part near the middle of what it is joined to. The same
+  graph gives the same places, on every system. Lines that run in a circle are turned round for this and drawn as they are. Graphs that are not joined stand beside each other.
+- **A part that a person moved stays where it was put.** `#:places` has the places of those parts only, a hash from a key to `(cons x y)`, and `#:on-move` is given the new hash: data to be written and read, as a dock's layout is.
+  The others stand where they are found, whatever was moved, so moving one part moves no other. An empty hash puts all back. Undo is the program's, whose data this is.
+- **One element that draws its parts** (`elements/diagram.rkt`), as the list and the grid do, and draws only those in sight. Its nodes say what a part stands for (`#:presents`), so menus, commands, asking by pointing
+  and scripts work on a part with nothing more (#647). Joining two parts by hand is such a command, one that needs another part. A part is a label with a line under it, an icon, a shape and a color. Controls inside a part, and a
+  program's own drawing of one, can come later without a change to this.
+- **The keys go by where parts are**: an arrow chooses the nearest part that way, and Shift with an arrow moves the chosen part. Return is `#:on-activate`.
+- **A screen reader hears what joins a part** after its name: what it leads to and what leads to it, with the lines' labels.
+- **`#:zoom`** is a number, or `'fit` to show all of it, never larger than its own size. On paper `'fit` makes a diagram as wide as the page (`paginate`).
+- **Not in it**: opening and closing what is under a part (the program's `joined` gives nothing for a closed one), choosing several parts, and layouts that follow no direction.
+
 ### C1. Actions (#121, as amended)
 
 ```racket
@@ -1583,8 +1625,11 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 | `paint-kit/text-flow.rkt` | draws those rows, their boxes and a table's cells (#600) |
 | `block-index.rkt` | the blocks of a text with their heights, as a balanced tree; a value, so an edit gives another and shares what it left alone (#467) |
 | `flow-heights.rkt` | that index for a flow, and what of it holds for the next flow |
+| `text-flow/beside.rkt` | what stands beside the text and takes room from its rows, from piece to piece (#537) |
+| `text-floats.rkt` | what stands beside, over or under a text, and where each is among placed rows (#537) |
 | `placed-text.rkt` | rows of a flow at places on a surface, and the questions about points there (#468) |
 | `page-layout.rkt` | a page's paper and margins, and where the pages of a flow start (#436) |
+| `page-foot.rkt` | how much of what is tied to a page's lines fits at its foot, and what goes on at the next (#520); numbers only |
 | `text-editing.rkt` | the editing core (#469): one view's state (selection, preedit), the commands as pure functions, the keymap value and what is composed. The text view, the text field and a grid's cell editor all edit by it |
 | `text-geometry.rkt` | what the core asks of a text that is laid out: a struct property, which a `text-flow` has, and `line-geometry` for one line |
 | `text-view-state.rkt` | the same for the text view, with where it is scrolled to, and completions |
@@ -1812,8 +1857,8 @@ sheets, and `paginate-text-soon` a few milliseconds at a time while the host's l
   `elements/text/` goes on in the text's own units: what comes from outside is divided by the zoom at the edge (`unzoomed`), and what goes out multiplied (`zoomed-rect`). The scroll
   bar and elements in the text keep their size of letters; the elements get that much more room. A line of a table or a box is a whole number of pixels as it is seen.
 - **Headers and footers** are the setup's, a function of the page's number and the count that gives a string, centred, a rich text, an editor state, which is shown as its own extensions
-  decorate it, or a `page-line` of up to three of those, at the left, in the middle and at the right (#521). They are shown and printed, and not
-  edited in the page: a program edits them in a view of their own. Another function with the same paper and margins moves no page.
+  decorate it, or a `page-line` of up to three of those, at the left, in the middle and at the right (#521). They are shown and printed, and
+  edited in the page when they are answered as a `margin-text`. Another function with the same paper and margins moves no page.
 - **A page break** is Command-Return, or Control-Enter. The same key at the start of the page takes it out: there is no character to delete, and Backspace joins two
   paragraphs as it always does. In an empty paragraph it makes another page, since that is a blank page wanted.
 - **A break inside a paragraph** (#611) is the one that is in the text: a character with the property `'page-break`, since it belongs to a place between two letters. Its line is
@@ -1838,12 +1883,49 @@ sheets, and `paginate-text-soon` a few milliseconds at a time while the host's l
 - **A header higher than its margin** (#629) takes the room from its own page, when the setup says how far from the paper's edge it stands. Without that distance it is in the
   middle of the margin and cut, as before. How high it is has to be known before the number of pages is, so it is asked with a count of a thousand more than the page's number, on the screen and on
   paper alike: another count can then not move a line. A header takes three quarters of the room at the most.
+- **The foot of a page** (#520). A character with the property `'foot` ties a name to its place, as `'page-break` is a character's. What stands at the foot for a name is the setup's to answer (`#:foot`), as
+  what a section's name means is. What a footnote is, its number and its order are the program's; Rally keeps the room, and moves the text with its line.
+  - *How much fits* (`mechanisms/page-foot.rkt`) is numbers only. A line's name is on a page when the first row of its text finds room there; what is left goes on first at the next foot. The foot takes three quarters of the room at
+    the most and leaves the page's first row, so every page moves on in the text or in what is left of its foot, and the pages end. A page past the text's end is a mark whose skip is `'over`.
+  - *An edit* costs what it did. A page keeps what its foot holds and what goes on from it, so a page holds again when its stretch of text, what came over to it and the heights at its foot are the same. The setup's functions
+    are not watched: another answer is another setup, and only the pages whose foot differs are worked out again.
+- **Texts edited in a margin** (#622, `elements/text/margin.rkt`). A `margin-text` is a document with its callbacks. It is edited in a text view, a child that lies exactly over what was drawn, on one sheet without margins,
+  so keys, input methods, undo and a screen reader are those there are, and nothing moves when it opens. The document stays the program's: an edit goes to its `#:on-change`, and the next setup answers with the new one on
+  every page. The child does not scroll; the page view brings its caret into sight, and moves it to the page that has the caret when the text goes on over two. It closes when its text or its page is gone.
+  It ends with a line break that stays, or a place at the very end would have no paragraph to keep its attributes.
 - **The space between two paragraphs** is what both ask for, or with `#:paragraph-space 'larger` the larger of the two (#531). That is the view's to say and not the text's.
 - **Printing** (`paginate-text`) is the same view on a surface of one sheet, page by page, in a light theme and without a caret or a selection. The rows are whole
   pixels high on every surface, so a page ends at the same line on the screen and on paper.
 
-Not there, each a piece of its own: footnotes (#520), editing a header in its place (#622), and two pages side by side (#521).
+Not there: two pages side by side (#521).
 Breaking lines and pages exactly where another word processor does is not promised.
+
+### C2b. Pictures and boxes beside or over the text (#537)
+
+A picture or an element stands at a place of its own, and the text goes round it, or stops above it and goes on below, or runs under or over it. `#:floating` of a text view says what stands
+there for a name, a `floating` value, and the character property `'floating` ties the name to a place in the text, as `'foot` does (#520). What a file format means by an anchor is the program's.
+
+- **It belongs to a character.** So it moves, is copied, deleted and undone with the text, and nothing about it is kept beside the document. An object replacement character (U+FFFC) that has the property takes no
+  room in its line, as a page break takes none; any other character that has it shows as it is. A press on a picture selects its character, so that Delete takes it away.
+- **Where it stands** is said across (`#:x`, a number or a side, from the text's left edge or the paper's) and down (`#:y`, from its paragraph's first line, from its own line, from the page's text or from the
+  paper). In a view without pages there is no paper: what goes by it goes by the paragraph.
+- **What the text does** is `#:stands`. `'over` and `'under` take no room and change no line. `'beside` makes the rows next to it shorter, `'between` leaves no row next to it. Rows stand on one side of a box, the
+  wider one, and where less than an inch would be left they go on below it.
+- **What takes room goes by its paragraph alone.** Its height from the page would make the lines go by where the page starts, and the page by its lines, round and round. By the paragraph all follows from the
+  text before it. For the same reason a page is ended above the paragraph that has the box when the rest of the page is too low for it, as for a picture in a line, so that no row stands beside a
+  box that is on another page. A box higher than a page's text is taken to be as high as that.
+- **How the rows are laid out** (`text-flow/beside.rkt`). The library that shapes text lays out a paragraph at one width. But a long line is laid out in pieces already, each starting where a row starts, so a
+  line beside a box is cut into pieces too, where the room changes. What reaches from above into a piece is part of what the piece is made from: a list of boxes, each with how far below the piece's top it begins and
+  ends. One piece passes what is left of them to the next. Text that has no box near it asks nothing and passes nothing.
+- **Finding what reaches a place** starts at the paragraph of a box that nothing from above reaches. To know that a box ends before the next one's paragraph, the text between them is laid out as it is without
+  boxes, no further than the box is high: rows beside a box only ever take more height, so that is a limit. So a place asks about the boxes just before it, and not about all of the text before.
+- **Heights** (`flow-heights.rkt`). A measured block keeps the boxes that reached it, and is joined to the next one while a box goes on into that, as a table's rows are under a merged cell. After an edit the blocks
+  after it are gone through for as long as another box reaches them than did.
+- **A table, a page that the person started and the end of the text come below a box**: the row before them gets the room. In a table's cell a box takes no room.
+- **Drawn** under the letters or over them, and cut at the paper's edge. An element is a child of the view like one in a line, always over the text, and is not cut there. What a screen reader is told is the
+  same as for a picture in a line. In headers, footers and texts at the foot pictures stand the same way; elements do not show there, as before.
+
+Not there: rows on both sides of one box, text along a picture's outline, moving a box with the pointer, and rows that go by a box's place on the page.
 
 ### C2. Undo by source (#203)
 
@@ -2077,8 +2159,8 @@ They are in section 3's table.
 
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
-  A program requires one or more of twenty-three modules, never a file by path: `rally` (an application), and beside it what not every one needs, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/records` (a record declared once, which loads nothing that draws), `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners` (#472); `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
-  and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/objects` (names on the screen linked to what they stand for: #647), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
+  A program requires one or more of twenty-seven modules, never a file by path: `rally` (an application), and beside it what not every one needs, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/records` (a record declared once, which loads nothing that draws), `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners` (#472); `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
+  and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/objects` (names on the screen linked to what they stand for: #647), `rally/diagram` (things and what joins them, as a graph: #642), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
   of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door`, `rally/door-client` and `rally/door-mcp` (a door as a model's tools). They are written by a tool, as re-exports (but `rally/live` and `rally/door-mcp`, programs),
   from a table; Rally's own modules go on requiring each other by path.
   The table is `rally-tools/surface.rktd` (#29): every public name, under the module of Rally's own that exports it, with the public modules
@@ -2192,6 +2274,8 @@ Change first what is expensive to change later.
 | 0.41 | Pages that differ (#621, #629), richer tables (#515, #500, #623, #540, #628), and richer drawing and text (#491, #492, #519), with a native set | Additions |
 | 0.42 | `rally` narrower: the grid, the dock, documents, printing, forms, the clipboard and drags, services of the system and views from other code in public modules of their own (#472). What goes: a text's overview, two groups of menu entries, eight names that show how a text is stored, four controls of the kit (#635). A time picker by locale (#636), a page break as a property (#637), the guide from `racket/gui` (#638). The owner of `inputs` (#645), saved names without an ending (#646), the sandbox's licence texts (#648). Less memory for windows in use (#651), with a native set | Yes, once: a `require` more for most programs, which a tool adds |
 | 0.43 | what a window shows linked to the thing it stands for, `rally/objects` (#647), and commands declared once: in the menu, on a key, on a click and in the palette (#653), with one thing standing in for another (#654) and a line that says what a click does (#655) | Nothing |
+| 0.44 | Room at the foot of a page (#520) and texts edited in its margin (#622), small gaps (#582, #588, #625, #518, #650, #581, #482, #571, #584, #566, #586, #517), and office work: real text in Windows printing (#557), promised files (#577), notifications in a Flatpak (#570), shows (#493, #494), with a native set | Additions |
+| 0.47 | Three releases of the plan as one: pictures and boxes beside text (#537), a program's drawing in a grid's cell (#639), tiles (#640); a record declared once, with its forms and dialogs (#595); diagrams (#642); a value as a tree (#594), the prompt in a window (#474), errors that a person can recover from (#656), and a program's own requests at its door (#649) | Additions; `door-tools`, which is private, takes other arguments |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
@@ -2348,7 +2432,7 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
 
 - **The person is asked** (#441). With `#:ask` the program asks about each client, by the name that it gives. The name proves nothing, since any program of the
   person's can read the token and say any name; the question is there so that nothing comes in unnoticed. So the answer is never kept by the name: a client that was let in gets
-  a pass in the reply to its hello, 256 random bits, and comes in again with it as what it was, until the door closes. `door-connect` keeps it in the process, for that door's token and that name, so all connections of one process are one client. Only a refusal is kept by the name, which spares the person a question. What a client may do is the visitor's, so one reads while another acts. After three refusals nobody
+  a pass in the reply to its hello, 256 random bits, and comes in again with it as what it was, until the door closes. `door-connect` keeps it in the process, for that door's token and that name, so all connections of one process are one client. The door asks no more after three refusals, or after ten clients in a row that went before the answer, and pauses half a second between two questions. Only a refusal is kept by the name, which spares the person a question. What a client may do is the visitor's, so one reads while another acts. After three refusals nobody
   is asked again. `door-read-only` marks what a client may read and not use, in the element's semantics, so the tree offers no action there; an action looks at the elements themselves. An overlay counts as in the element it was opened for, and an editing command that a client runs, from whatever menu or button, is held back at `root-perform!` when it would act on a marked part (#526).
 - **Tools for a model** (#441). `rally/door-mcp` is a server of the Model Context Protocol over standard input and output (`base/mcp.rkt`, written here since Racket has none, in both ways of beginning that
   hosts use; `base/door-tools.rkt` has the tools). It is a client like any other and loads nothing that draws. For a program that is being written it starts `rally/live` with a door in a
@@ -2359,8 +2443,9 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
   JSON schema. It loads no window, so the program and the server that a model's host starts read the same module. `door-operation` (`rally/door`) adds the procedure. The rules it keeps:
   - *The door refuses, not the list of tools.* What `#:without` names is not in the door's table, for any client. Without `act` a tree names no actions.
   - *Three levels:* read, ask, act, each with those before it. A request that asks is put to the person and waits. A client has one question open at a time, by the semaphore of its admission, which its connections share; a door
-    that asks nobody who comes in has one for all. Such a request runs under the custodian that opened the door, so that it outlives the door by the moment that it needs to take its question away.
-  - *The input is checked at the door* against the declaration, which takes only the words that the door checks.
+    that asks nobody who comes in has one for all. Such a request, and each that runs on a thread of its own, runs under the custodian that opened the door, so that it outlives the door by the moment that
+    it needs to take its question away or to come to an end.
+  - *The input is checked at the door* against the declaration, which takes only the words that the door checks. For a record it takes what a person could type in the form.
   - *Tools are what is installed.* `serve-door` gets them from its caller, and never from a running program. What they give is marked as data.
   - A program's own requests go round what Rally keeps from a client (passwords, `door-read-only`). The manual says so, since Rally cannot know what they give.
 - **A Flatpak's door** cannot be reached from outside: its files and its network are its own. Left out, and the manual says so.

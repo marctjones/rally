@@ -17,6 +17,7 @@
 ;;   (heights-know! h f from to)      lays that out, by f: the flow of h, or one like it (flow-afresh)
 ;;   (heights-down! h f pos y)        -> the row that is y, from 0, below the top of the block at pos, a block's start, and how far below its own
 ;;                                    top that is, once all between is laid out; #f and what is left of y when the text ends before
+;;   (heights-apart h f a b)          how far below the top of row a, of f as there, the top of row b is, once all between is known
 ;;   (flow-heights-change h)          for those that came by flow-heights-next, the change set they came by, else #f
 ;;
 ;; What is known is what laying the whole text out afresh would give, with one exception. A source of decorations that is a procedure
@@ -40,6 +41,7 @@
   [heights-known-in? (-> flow-heights? exact-nonnegative-integer? exact-nonnegative-integer? boolean?)]
   [heights-know! (-> flow-heights? text-flow? exact-nonnegative-integer? exact-nonnegative-integer? any)]
   [heights-down! (-> flow-heights? text-flow? exact-nonnegative-integer? (>=/c 0) (values (or/c #f flow-row?) (>=/c 0)))]
+  [heights-apart (-> flow-heights? text-flow? flow-row? flow-row? real?)]
   [flow-heights-change (-> flow-heights? (or/c #f changes?))]
   ;; for tests
   [flow-heights-index (-> flow-heights? any/c)]
@@ -60,7 +62,7 @@
 (define (lines-before t pos) (if (> pos (rope-length t)) (rope-line-count t) (sub1 (rope-offset->line t pos))))
 (define (measure b t age)
   (measured (- (flow-block-end b) (flow-block-start b)) (- (lines-before t (flow-block-end b)) (lines-before t (flow-block-start b)))
-            (flow-block-rows b) (inexact->exact (flow-block-height b)) (flow-block-joined? b) (flow-block-shape b) (flow-block-sized b) (flow-block-boxed? b) age))
+            (flow-block-rows b) (inexact->exact (flow-block-height b)) (flow-block-joined? b) (flow-block-shape b) (flow-block-sized b) (flow-block-boxed? b) (flow-block-reached b) age))
 ;; The block that starts at pos, when it is known.
 (define (known-at h pos)
   (define-values (p before) (index-at (flow-heights-index h) pos))
@@ -123,6 +125,13 @@
           (define-values (_p before) (index-find (flow-heights-index h) (lambda (s) (> (- (sums-height s) start) y))))
           (flow-block-row f (sums-chars before) (- y (- (sums-height before) start)))])])))
 
+(define (heights-apart h f a b)
+  (define (top r)
+    (define-values (start y) (flow-row-in-block f r))
+    (define-values (_p before) (index-at (flow-heights-index h) start))
+    (+ (sums-height before) y))
+  (- (top b) (top a)))
+
 ;; What an edit changed is mostly in view, and laid out for that already. More than a few paragraphs wait for heights-measure!.
 (define at-once 5000)
 (define (settle! h)
@@ -179,13 +188,13 @@
   (define age (if (and (flow-measures-as? old f) (same-procedures? old f)) (flow-heights-age h) (add1 (flow-heights-age h))))
   (define-values (index places) (text-changed (flow-heights-index h) (changes-ranges c)))
   (define-values (index* places*)
-    (for/fold ([ix index] [places places]) ([span (in-list (append (said-otherwise old f c) (sized-otherwise index f) (flow-widths-otherwise old f c)))])
+    (for/fold ([ix index] [places places]) ([span (in-list (append (said-otherwise old f c) (sized-otherwise index f) (flow-widths-otherwise old f c) (flow-floats-otherwise old f c)))])
       (define end (sub1 (places-in f)))
       (define-values (from to) (touched ix (min (car span) end) (min (cdr span) end)))
       (values (index-splice ix from to (list (gap (- to from)))) (cons from places))))
   (define places-now (remove-duplicates places*))
   (define carried (for/list ([p (in-list (flow-heights-changed h))]) (changes-map-pos c (min p (rope-length old-text)))))
-  (flow-heights f (for/fold ([ix index*]) ([p (in-list places-now)]) (tables-checked ix f p)) age
+  (flow-heights f (for/fold ([ix index*]) ([p (in-list places-now)]) (reached-checked (tables-checked ix f p) f p)) age
                   (let ([all (remove-duplicates (append places-now carried))]) (if (> (length all) 50) (take all 50) all))
                 c))
 
@@ -270,6 +279,21 @@
   (for/list ([at+block (in-list (index-sized ix))]
              #:when (for/or ([v+size (in-list (measured-sized (cdr at+block)))]) (not (equal? (cdr v+size) (flow-view-size f (car v+size))))))
     (cons (car at+block) (car at+block))))
+
+;; The blocks after the gap at pos go into it for as long as something else that stands beside the text reaches them than did, or no longer does (rally #537), each with those joined
+;; to it: where a line is cut for its room to change goes by what is above.
+(define (reached-checked ix f pos)
+  (define-values (p before) (index-at ix pos))
+  (define from (sums-chars before))
+  (define to (+ from (if (gap? p) (gap-chars p) 0)))
+  (define-values (next _next-before) (if (and (gap? p) (< to (places-in f))) (index-at ix to) (values #f #f)))
+  (define (outdated? next)
+    (and (measured? next) (or (pair? (measured-reached next)) (text-flow-floats f)) (not (equal? (measured-reached next) (flow-reached f to)))))
+  (cond
+    [(and next (outdated? next))
+     (define end (block-after ix to))
+     (reached-checked (index-splice ix from end (list (gap (- end from)))) f pos)]
+    [else ix]))
 
 ;; A table's rows depend on more than their own text: on where the columns are, on being the last, and through merged cells on one
 ;; another. The gap at pos made as wide as that takes, in the text as it is now.

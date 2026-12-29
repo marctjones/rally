@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.47 goes on with both. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -17,31 +17,19 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.43
+## After 0.47
 
-Two lines of work take turns, one release each. A release gets its number when it is next.
+A release gets its number when it is next.
 
-**What is shown, linked to the object behind it.** 0.43 is the first of this line, with commands declared once. What follows it is agreed, and the order is the one in which each builds on the last. It can still change.
+**What is shown, linked to the object behind it.** 0.43 is the first of this line, with commands declared once, and 0.47 has forms, diagrams and looking inside. What follows is agreed, and the order is the one in which each builds on the last. It can still change.
 
-1. **Forms and dialogs from one declaration:** a form made from the declaration of a struct (#595), and a dialog that asks for what a command still needs.
-2. **A running program that its developer can look into and script:** a value shown as a tree (#594), the prompt in a window (#474), and errors that a person can recover from, by trying again, going on or
-   looking inside (#656). **A program's own requests at its door, and its own tools for a model** (#649) come with it, since they read the same declarations. The door itself refuses what is left out, and a client
-   can be let in to ask the person without a right to act. **Stepping back** through what a program did, and seeing why each part changed (#643), builds on it. A live code change can be undone there like an edit.
-3. **A small trial of a designer** in the manner of Visual Basic (#657): a list of every control with its properties and events, a design mode in which a click selects, and the way from a control to its code. The
+1. **Stepping back** through what a program did, and seeing why each part changed (#643). A live code change can be undone there like an edit.
+2. **A small trial of a designer** in the manner of Visual Basic (#657): a list of every control with its properties and events, a design mode in which a click selects, and the way from a control to its code. The
    designer itself is an application and no part of Rally. Marc decides after the trial.
 
-With no place in the order yet: **extensions that run in the system's sandbox** and send their view as data, **errors that name whose code was at fault**, and **diagrams**, linked objects laid out as a graph with
-parts that a person can move (#642), a release of its own. Last comes **a small trial of a language for interfaces** (#597), after which Marc decides whether it goes on.
+With no place in the order yet: **extensions that run in the system's sandbox** and send their view as data, and **errors that name whose code was at fault**. Last comes **a small trial of a language for interfaces** (#597), after which Marc decides whether it goes on.
 
-**What programs with documents need,** in this order:
-
-1. **Small gaps:** a text view as high as its text (#582), size, weight and slant in the font picker (#588), a completion that runs something (#625), spelling checked without suggestions (#518), a door that notices when a client has gone and tools for a model without `act` (#650), and hooks that programs now work around (#581, #571, #584, #566, #586, #517, #482).
-2. **The foot of a page and texts in its margin:** room kept at the foot of a page for something tied to a line on it (#520), and a text in the margin edited in its place (#622). What a footnote is, and which header belongs to which section, is the program's.
-3. **Office work, mostly on Windows and Linux:** printing with real text on Windows (#557), files that another program only promises (#577), notifications from inside a Flatpak (#570), and on every system the pointer hidden and the display kept awake (#493, #494).
-4. **Pictures and boxes beside or over text** (#537).
-5. **A program's own drawing in a grid's cell** (#639), **then a scrolling view of tiles** (#640).
-
-The first three are built at the same time since 2026-12-29, each on a branch of its own.
+**What programs with documents need** is done as far as it was agreed, in 0.44 and 0.47.
 
 Links that open a program, as `name://`, come with the packaging tool when one of these releases has room (#641).
 
@@ -316,6 +304,27 @@ milestone [Rally 0.43](https://github.com/marctjones/rally/milestone/71).
 - A command is declared once, and is in the menu, on its key, on a click, in the palette and on the things it works on (#653).
 - Where a command asks for one thing, a person may point at another that leads to it (#654).
 - A line says what a click or a key will do on what is under the pointer, and a screen reader hears the same (#655).
+
+## 0.44: what programs with documents need (released)
+
+Three releases of the plan, built at the same time and shipped as one. It breaks nothing, and the native libraries are new, set 17. The issues are on the
+milestone [Rally 0.44](https://github.com/marctjones/rally/milestone/64).
+
+- **The foot of a page and texts in its margin:** room kept at the foot of a page for something tied to a line on it (#520), and a text in the margin edited in its place (#622). What a footnote is, and which header belongs to which section, is the program's.
+- **Small gaps:** a text view as high as its text (#582), size, weight and slant in the font picker (#588), a completion that runs something (#625), spelling checked without suggestions (#518), a door that notices when a client has gone and tools for a model without `act` (#650), and hooks that programs worked around (#581, #571, #584, #566, #586, #517, #482).
+- **Office work, mostly on Windows and Linux:** printing with real text on Windows (#557), files that another program only promises (#577), notifications from inside a Flatpak (#570), and on every system the pointer hidden and the display kept awake (#493, #494).
+
+## 0.47: pictures beside text, forms, diagrams, looking inside (released)
+
+Three releases of the plan, 0.45 to 0.47, built at the same time and shipped as one. It breaks almost nothing, and the native libraries are those of 0.44. The issues are on the
+milestone [Rally 0.47](https://github.com/marctjones/rally/milestone/68).
+
+- **Pictures and boxes beside text**, that a text goes round, stops at, or runs over or under, on the screen and in print (#537).
+- **A program's own drawing in a grid's cell** (#639), and **a list shown as tiles** (#640).
+- **Forms and dialogs from one declaration** of a record, and a dialog that asks for what a command still needs (#595).
+- **Diagrams:** linked things laid out as a graph, with parts that a person can move (#642).
+- **A running program that its developer can look into and script:** a value shown as a tree (#594), the prompt in a window (#474), and errors that a person can recover from (#656).
+- **A program's own requests at its door, and its own tools for a model** (#649). A client can be let in to ask the person without a right to act.
 
 ## In no release
 

@@ -12,7 +12,7 @@
 ;;       on-progress, between two pieces of the work, how much is done, from 0 to 1. (stop) before then ends it, and on-pages is not called.
 ;;   current-print-answer        for tests: what the headless host's dialog answers, title pages -> boolean; it cancels by default
 (require racket/contract/base "../tree/service.rkt" "../tree/print-service.rkt" "window.rkt" "../drawing/print-page.rkt"
-         "pages.rkt" "../base/text-lib.rkt" "../drawing/font.rkt" "../drawing/theme.rkt" "../theme/default.rkt" "../mechanisms/page-layout.rkt" "../tree/text-decoration.rkt"
+         "pages.rkt" "../base/text-lib.rkt" "../drawing/font.rkt" "../drawing/theme.rkt" "../theme/default.rkt" "../mechanisms/page-layout.rkt" "../tree/text-decoration.rkt" "../tree/floating.rkt"
          (only-in "../host/native/driver.rkt" native-window-handle))
 (provide
  current-print-answer
@@ -22,7 +22,7 @@
                      boolean?)]
   [paginate-text-soon (->* (editor-state? page-setup? (-> (listof print-page?) any))
                            (#:on-progress (-> (real-in 0 1) any) #:font (or/c #f font?) #:line-spacing (>=/c 1) #:paragraph-space (or/c 'both 'larger)
-                            #:decorations (or/c decoration-source/c (listof decoration-source/c)) #:theme theme?)
+                            #:decorations (or/c decoration-source/c (listof decoration-source/c)) #:floating (or/c #f (-> any/c (or/c #f floating?))) #:theme theme?)
                            (-> void?))]))
 
 (define (print-pages! window pages #:for-paper [for-paper #f] #:title [title ""] #:then [then void])
@@ -35,7 +35,7 @@
 ;; A few milliseconds of the work at a time, between which the host's loop paints and hears input (rally #630).
 (define piece 6)   ; ms; the loop gives what is queued 8 of each turn
 (define (paginate-text-soon document setup on-pages #:on-progress [on-progress void] #:font [font #f] #:line-spacing [spacing 1.25]
-                            #:paragraph-space [space 'both] #:decorations [decorations '()] #:theme [theme light-theme])
+                            #:paragraph-space [space 'both] #:decorations [decorations '()] #:floating [floating #f] #:theme [theme light-theme])
   (define paging #f)     ; (cons go! close!), from the first piece on
   (define over? #f)
   (define (stop!)
@@ -45,7 +45,7 @@
   (define (work!)
     (define end (+ (current-inexact-milliseconds) piece))
     (unless paging
-      (set! paging (call-with-values (lambda () (text-paging document setup font spacing space decorations theme)) cons)))
+      (set! paging (call-with-values (lambda () (text-paging document setup font spacing space decorations theme #:floating floating)) cons)))
     ((car paging) (lambda () (>= (current-inexact-milliseconds) end))))
   (define (next!)
     (unless over?

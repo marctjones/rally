@@ -5,7 +5,7 @@
                      ;; the public modules, in this order: a name that several give is linked by the last, which
                      ;; is the one its entry declares first
                      rally rally/grid rally/dock rally/documents rally/print rally/forms (except-in rally/records invalid invalid? invalid-message parse-with) rally/transfer rally/system rally/owners
-                     rally/dev rally/prompt rally/editor rally/text rally/draw rally/objects rally/pictures rally/element rally/test rally/description rally/door rally/door-tools rally/door-client rally/door-mcp
+                     rally/dev rally/prompt rally/editor rally/text rally/draw rally/objects rally/diagram rally/pictures rally/element rally/test rally/description rally/door rally/door-tools rally/door-client rally/door-mcp
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! inter-files)
@@ -70,6 +70,8 @@
 @(drag-ev '(require rally/test rally/private/tree/drag rally/private/tree/signal rally/private/mechanisms/layout rally/private/elements/text rally/private/elements/button rally/private/host/headless (only-in rally/private/entry/with-menus make-headless make-root)))
 @(define objects-ev (make-base-eval))
 @(objects-ev '(require rally/objects rally rally/test (only-in rally/draw fill-rect! rect rect-x rect-y)))
+@(define diagram-ev (make-base-eval))
+@(diagram-ev '(require rally/diagram rally rally/test (only-in rally/draw rect-x rect-y)))
 @(define live-ev (make-base-eval))
 @(live-ev '(require racket/file rally/private/runtime/reload rally/private/tree/signal rally/private/runtime/root rally/element rally/private/elements/text rally/private/host/headless rally/private/theme/default (only-in rally/private/entry/with-menus make-headless make-root)))
 @; A logger of its own: the example of a callback that raises logs an error, which would otherwise print while the package installs.
@@ -84,13 +86,14 @@
 Rally draws a retained tree of elements, in windows of its own on macOS, Linux and Windows. An application builds its interface once, from functions; the
 interface changes because the @tech{signals} it reads change. Rally requires nothing of Rackmac.
 
-A program requires one or more of twenty-two modules, and never a file of Rally's by path. @racketmodname[rally] is for every application. What
+A program requires one or more of twenty-three modules, and never a file of Rally's by path. @racketmodname[rally] is for every application. What
 not every one needs has a module of its own: @racketmodname[rally/grid] for grids of cells and tables, @racketmodname[rally/dock] for panes that can be moved,
 @racketmodname[rally/documents] for files that are opened and saved, @racketmodname[rally/print] for paper, @racketmodname[rally/forms] for a form over a record,
 @racketmodname[rally/transfer] for the clipboard in several forms and for drag and drop, @racketmodname[rally/system] for notifications, the tray and keys that work
 everywhere, and @racketmodname[rally/owners] for a program that runs other people's code in its windows. Beside these there are
 @racketmodname[rally/editor] for one that edits text, @racketmodname[rally/text] for one that works on texts without a window, @racketmodname[rally/draw] for what a canvas paints,
-@racketmodname[rally/objects] for one whose names on the screen stay linked to what they stand for, @racketmodname[rally/pictures] for one that shows pictures made by strangers,
+@racketmodname[rally/objects] for one whose names on the screen stay linked to what they stand for,
+@racketmodname[rally/diagram] for things and what joins them, laid out as a graph, @racketmodname[rally/pictures] for one that shows pictures made by strangers,
 @racketmodname[rally/dev] while a program is being written, @racketmodname[rally/element] to make a new kind of element, @racketmodname[rally/test] for tests,
 @racketmodname[rally/description] for an interface sent as data, @racketmodname[rally/describe] for a place that only makes one, and @racketmodname[rally/door] with
 @racketmodname[rally/door-client] for a script or a model that reads the windows and acts in them; @racketmodname[rally/door-mcp]
@@ -1140,6 +1143,18 @@ below it. A scroll bar shows at the end edge of a list or tree when not all rows
 It counts rows, not pixels, so it holds still while heights become known. With @racket['content] a wheel step, a key or @racket[list-view-scroll-to!] moves the list when it is next laid out,
 which is before the next frame.
 
+With @racket[#:tile-size], a pair of a width and a height, a list shows its items as tiles, as pictures and files often are (rally #640). As many are
+beside each other as there is room for, and they share the width of the list, so a tile may be wider than was asked but no narrower, unless the list is. A tile shows the
+source's icon, and under it the label and the detail, or the element that @racket[#:row] gives, in the tile's size less 6 pixels on each side. Everything else is as in a list of rows: only the
+tiles in sight are made, and the selection, drags and drops, type-ahead and Copy go by the item. Left and Right go to the tile before and after, on from one line to the next, and Up and
+Down stay in the column. A drop is before or after a tile at its sides, and on it in the middle. When the width changes, the tile that was first in view stays in view. Given a signal, the list
+changes between rows and tiles, and keeps its selection and its place. A tree, a menu, a list with @racket[#:columns] or @racket[#:row-height], and a source with separators have no tiles.
+
+@racketblock[
+(list-view #:source (list-source pictures #:label picture-name)
+           #:tile-size (cons 140 120)
+           #:row (lambda (p selected?) (column (canvas (draw-small p) #:grow 1) (text (picture-name p)))))]
+
 A list with no rows shows @racket[#:empty]. While its items say that more may come (@racket[items-arriving]), it shows
 @racket[#:empty-while-arriving] instead where that is given, and assistive technology hears that it is @racket['busy].
 
@@ -1253,7 +1268,8 @@ row was in a branch that closes, the branch is selected.}
               @defproc[(list-view-visible-rows [l list-view?]) exact-nonnegative-integer?]
               @defproc[(list-view-row-rect [l list-view?] [i exact-nonnegative-integer?]) rect?])]{Scrolls until a row shows whole; and the first
 row in view, how many fit whole, and where row @racket[i] is in the view's coordinates. A list scrolls by pixels, so the first
-row in view may show in part: it then starts above the view.}
+row in view may show in part: it then starts above the view. Of tiles
+the first is the first in its line, and those that fit are the tiles of whole lines.}
 @defproc[(list-view-row-at [l list-view?] [x real?] [y real?]) (or/c #f exact-nonnegative-integer?)]{The index of the row at a
 point of the view, or @racket[#f] where there is none: for an application that handles a drag over the list itself.}
 @(ev '(require rally/private/tree/drag (only-in racket/list index-of)))
@@ -1593,7 +1609,7 @@ that @racket[over] and @racket[on-drop] hear is where its first cell would go.
 
 @subsection[#:tag "grid-cells"]{Styles, heights and merged cells}
 @declare-exporting[rally/grid]
-@margin-note{May still change before the first stable release: @racket[cell-line], @racket[cell-line?], @racket[cell-line-width], @racket[cell-line-color], @racket[cell-line-kind], @racket[cell-border], @racket[cell-border?], @racket[cell-border-top], @racket[cell-border-right], @racket[cell-border-bottom], @racket[cell-border-left], @racket[cell-style-overflow?], @racket[cell-style-border], @racket[cell-style-indent], @racket[cell-style-whole?], @racket[cell-style-mark], @racket[cell-mark], @racket[cell-mark?], @racket[cell-mark-text], @racket[cell-mark-color].}
+@margin-note{May still change before the first stable release: @racket[cell-line], @racket[cell-line?], @racket[cell-line-width], @racket[cell-line-color], @racket[cell-line-kind], @racket[cell-border], @racket[cell-border?], @racket[cell-border-top], @racket[cell-border-right], @racket[cell-border-bottom], @racket[cell-border-left], @racket[cell-style-overflow?], @racket[cell-style-border], @racket[cell-style-indent], @racket[cell-style-whole?], @racket[cell-style-mark], @racket[cell-mark], @racket[cell-mark?], @racket[cell-mark-text], @racket[cell-mark-color], @racket[cell-drawing], @racket[cell-drawing?], @racket[cell-drawing-draw], @racket[cell-drawing-text?], @racket[grid-source-cell-drawing].}
 
 A spreadsheet's cells may differ in how they look, its rows in height, and several cells may be one (rally #105). Each of the
 three is given by itself, and a grid that uses none is drawn as before.
@@ -1617,6 +1633,24 @@ as another number, so with @racket[#:whole?] a text that does not fit in one lin
 its column is wide enough. What is copied, edited and told to a screen reader is the text itself. With @racket[#:mark] a cell has a small triangle in its
 upper corner at the end of the row, as one with a comment has. The mark's text is shown when the pointer rests on the cell, and a
 screen reader says it after the cell's own.
+
+@bold{Drawings.} A source's @racket[#:cell-drawing] gives a @racket[cell-drawing] for a cell that the program draws in, such as a bar behind a
+number or a small chart, and @racket[#f] for the others (rally #639). Its procedure is called as a @racket[canvas]'s is: with the surface, the cell's
+width and height and its look, whose @racket['foreground] is the ink that the text has there, also in a selected cell. It draws in the cell's own
+coordinates over the cell's ground and under its text, and what goes past the cell's edge is cut off. A merged cell's drawing has all of its range. It is called when the
+grid is drawn again, for each such cell in view, so it should do little and read what was worked out before.
+
+Give the cell a text that says what the drawing shows. The text is what is copied, edited and told to a screen reader. With
+@racket[#:text? #f] it isn't drawn, and it makes no row higher and no column wider. A text of a neighbour doesn't run over a cell with a drawing.
+If the procedure fails, nothing of its drawing is left and the text shows.
+
+@racketblock[
+(define (bar part)                       (code:comment "part: 0 to 1")
+  (cell-drawing (lambda (g w h look)
+                  (fill-rect! g (theme-color (current-theme) 'match) 2 2 (* part (- w 5)) (- h 5)))))
+(grid-source #:rows (lambda () (vector-length parts)) #:columns (lambda () 1)
+             #:cell (lambda (r c) (format "~a%" (round (* 100 (vector-ref parts r)))))
+             #:cell-drawing (lambda (r c) (bar (vector-ref parts r))))]
 
 @bold{Heights.} A grid's @racket[#:row-height] is a number for every row, @racket['content], or a procedure that is given a row
 and gives a number, @racket['content] or @racket[#f] for a usual row. A @racket['content] row is as high as the highest text of
@@ -1680,6 +1714,11 @@ booleans and colours, so an application can store it, and two that say the same 
               @defproc[(cell-style-indent [s cell-style?]) (and/c rational? (>=/c 0))]
               @defproc[(cell-style-whole? [s cell-style?]) boolean?]
               @defproc[(cell-style-mark [s cell-style?]) (or/c #f cell-mark?)])]{What it was made of.}
+@defproc[(cell-drawing [draw (-> gfx? real? real? hash? any)] [#:text? text? boolean? #t]) cell-drawing?]{What a program draws in a cell.
+@racket[draw] is given the surface, the cell's width and height, and its look. @racket[text?] is whether the cell's text is drawn over it.}
+@defproc[(cell-drawing? [v any/c]) boolean?]{}
+@deftogether[(@defproc[(cell-drawing-draw [d cell-drawing?]) (-> gfx? real? real? hash? any)]
+              @defproc[(cell-drawing-text? [d cell-drawing?]) boolean?])]{What it was made of.}
 @defproc[(cell-mark [text string?] [#:color color (or/c #f symbol? color/c) #f]) cell-mark?]{A mark in a cell's corner, with what it says. @racket[color]
 of @racket[#f] is the theme's @racket['accent].}
 @defproc[(cell-mark? [v any/c]) boolean?]{}
@@ -1703,6 +1742,7 @@ of @racket[#f] is the theme's @racket['text]. The width of a double line is that
               @defproc[(cell-border-bottom [b cell-border?]) (or/c #f cell-line?)]
               @defproc[(cell-border-left [b cell-border?]) (or/c #f cell-line?)])]{What it was made of.}
 @defproc[(grid-source-cell-style [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) (or/c #f cell-style?)]{}
+@defproc[(grid-source-cell-drawing [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) (or/c #f cell-drawing?)]{}
 @defproc[(grid-source-loading? [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) boolean?]{Whether the cell's text is still to come.}
 @defproc[(grid-source-merges? [s grid-source?]) boolean?]{Whether it has a @racket[#:merges].}
 @defproc[(grid-source-merges [s grid-source?] [range grid-range?]) (listof grid-range?)]{What the source's @racket[#:merges] gives.}
@@ -1739,6 +1779,7 @@ follows its record, are a @racket[list-view]'s with @racket[#:columns].
                       [#:editable? editable? (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #t)]
                       [#:presents presents (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #f)]
                       [#:cell-style cell-style (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? (or/c #f cell-style?))) #f]
+                      [#:cell-drawing cell-drawing (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? (or/c #f cell-drawing?))) #f]
                       [#:merges merges (or/c #f (-> grid-range? (listof grid-range?))) #f]
                       [#:loading? loading? (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c)) #f]
                       [#:revision revision (or/c #f signal?) #f])
@@ -1746,7 +1787,7 @@ follows its record, are a @racket[list-view]'s with @racket[#:columns].
 @racket['row-header] (shaded) or @racket['section] (a band). @racket[revision] is @racket[#f] for data
 that never changes. An edit of a cell starts from the text it shows, or from what @racket[cell-edit-text] gives: a date shown long and typed
 short, a number shown rounded and edited in full. The bar of a @racket[data-grid] shows that text too. What an edit puts in the cell is the
-program's to read. What @racket[cell-style] and @racket[merges] say is in @secref["grid-cells"].
+program's to read. What @racket[cell-style], @racket[cell-drawing] and @racket[merges] say is in @secref["grid-cells"].
 @racket[loading?] says that a cell's text is still to come, which assistive technology is told; what is shown meanwhile is what @racket[cell] gives.
 @examples[#:eval ev
 (define sales (make-hash '(((0 . 0) . "12"))))
@@ -1769,6 +1810,7 @@ program's to read. What @racket[cell-style] and @racket[merges] say is in @secre
                             [#:editable? editable? (-> any/c exact-nonnegative-integer? any/c) (const #t)]
                             [#:presents presents (-> any/c exact-nonnegative-integer? any/c) (const #f)]
                             [#:cell-style cell-style (or/c #f (-> any/c exact-nonnegative-integer? (or/c #f cell-style?))) #f]
+                            [#:cell-drawing cell-drawing (or/c #f (-> any/c exact-nonnegative-integer? (or/c #f cell-drawing?))) #f]
                             [#:merges merges (or/c #f (-> grid-range? (listof grid-range?))) #f])
          grid-source?]{A source whose rows are @racket[items]: a @racket[mutable-items], an
 @racket[items-filter], an @racket[items-sort] or any other. Its revision is the items', so a grid over it
@@ -2767,7 +2809,7 @@ program's own targets, and never leaves the program.}
               @defproc[(drag-data-value [d drag-data?]) any/c])]{The parts that are at hand. The files are complete paths.}
 @defproc[(drag-data-forms [d drag-data?]) (listof clip-form/c)]{Every form of what is dragged, which is known at once, so
 @racket[#:over] decides by them. A drag of files that are not written yet has @racket['files] here and none in
-@racket[drag-data-files]: an attachment out of Mail, or a picture out of Photos.}
+@racket[drag-data-files]: an attachment out of Mail or Outlook, or a picture out of Photos.}
 @defproc[(request-drag-data [d drag-data?] [wanted (listof clip-form/c)] [on-answer (-> (or/c #f clip-form/c) any/c any)]
                             [#:folder folder (or/c #f (and/c path-string? complete-path?)) #f]) any]{Asks for the first of
 @racket[wanted] that can be had, as @racket[request-clipboard] does. @racket[on-answer] is called once, at once or later on
@@ -3245,7 +3287,8 @@ meanwhile. @racket[gutter] lists the columns at the left, each a name and a widt
 is called with the column and the line, counted from 1, when one is clicked. @racket[scroll-marks] lists positions whose
 lines are marked on the bar (rally #549). @racket[measure] is the widest a row may be,
 in digits; the text is centred then. @racket[lines] is the height it asks for, in lines of its font. Without @racket[wrap?] the view scrolls sideways. With
-@racket[pages] the text is on sheets of paper, and @racket[on-pages] is told how many (@secref["text-pages"]). Where a paragraph has
+@racket[pages] the text is on sheets of paper, and @racket[on-pages] is told how many (@secref["text-pages"]). With
+@racket[floating] pictures and boxes stand beside, over or under the text (@secref["text-floating"]). Where a paragraph has
 @racket['space-after] and the next one @racket['space-before], both are left free; with @racket[paragraph-space] @racket['larger] the larger of them is, as in Word and on
 web pages. A table's end is a line break, so a text that ends with a table has an empty line below it, where a person can go on writing. Without
 @racket[line-after-table?] that line does not show, and the caret stays in the table: for a view that is only a table. A finger that moves over text scrolls it where there is more than the view
@@ -3365,6 +3408,7 @@ characters they were at, and so they do when that edit is undone.}
 @include-subsection["text-completion.scrbl"]
 @include-subsection["text-selections.scrbl"]
 @include-subsection["text-pages.scrbl"]
+@include-subsection["text-floating.scrbl"]
 
 @subsection[#:tag "text-decorations"]{Decorating a text}
 @declare-exporting[rally/editor]
@@ -4247,6 +4291,65 @@ them without a person, such as a request at a door (@secref["door-own"]). Raises
               @defproc[(need? [v any/c]) boolean?] @defproc[(conversion? [v any/c]) boolean?])]{A command, its parts, and what it is made of.}
 @constructor-entry[(rally/private/elements/hint-line hint-line) () element?]{One line of text that says what a click and the keys will do on what is under the pointer, or on what the keyboard is on once that was used, from the declared commands. Where there are none it is empty, and keeps its height. It takes the
 keywords of every element. Give it a width, or room to grow, so that what it says fits. An @tech{owner}'s code can't make one.}
+
+@section[#:tag "module-rally-diagram"]{Diagrams: @racketidfont{rally/diagram}}
+@defmodule[rally/diagram]
+Everything here may still change.
+
+A diagram shows a program's things as parts, and a line from each to what it leads to: who reports to whom, the parts of an agreement, the steps of some work. What it stands for is the program's.
+The diagram finds places for the parts, and a person chooses one, opens its menu and moves it.
+
+@bold{What it shows} is a @racket[diagram-source]: the things, and a procedure that gives what each leads to. The first thing alone will do when all others are reached from it. A thing that is reached twice is one part, by its
+@racket[#:key]. Lines may run in a circle. Give another source, or a signal of one, when the things have changed.
+
+@bold{Places.} The parts stand in layers the way that @racket[#:flow] says, and the same things always get the same places. A part that a person moves stays where it was put, and moves no other. @racket[#:places] has the places of those parts only,
+a hash from a key to the middle of the part, as @racket[(cons x y)] in the diagram's own units, and @racket[#:on-move] gets the new hash. It is data, to be written and read. An empty hash puts all parts back. Undo is the program's, which has the old hash.
+
+@bold{Parts are linked to their things} (@secref["module-rally-objects"]). So @racket[#:object-menu], @racket[#:commands] and @racket[ask-for-object!] work on them with nothing more. To let a person join two parts, declare a command that
+takes two things: it is in the menu of the first, and the person points at the second.
+
+@bold{Keys.} An arrow chooses the nearest part that way, Home and End the first and the last, and a letter the next one whose label starts with it. Shift with an arrow moves the chosen part. Return is @racket[#:on-activate], as a double click is. The
+shortcut key with @litchar{+}, @litchar{-} and @litchar{0} zooms, as a pinch and the wheel with that key do. Escape puts a part that is being dragged back.
+
+@bold{How large.} The diagram finds the places in its first frame and again for another source, and the window waits meanwhile. 200 parts take about 20 ms. 1,000 take from under a tenth
+to a fifth of a second, and 3,000 from a quarter of a second to two, the most where many lines cross. Moving a part doesn't lay out again: a frame of it takes 4 to 13 ms.
+
+@bold{A screen reader} hears a part's label, its detail, and what it leads to and what leads to it, with the labels of the lines.
+
+@bold{On paper}, a diagram with @racket[#:zoom 'fit] is as wide as the page: give it to @racket[paginate].
+
+@examples[#:eval diagram-ev #:label "The gallery's page \"Diagrams\" shows three. One of four people, of whom one is moved by a key:"
+(define reports (hash "Ada" '("Ben" "Clara") "Clara" '("Dev")))
+(define people (diagram-source '("Ada") (lambda (name) (hash-ref reports name '()))))
+(define d (diagram #:source people #:name "Who reports to whom"
+                   #:on-move (lambda (places) (printf "moved: ~s\n" (hash-keys places)))))
+(define h (make-headless d #:width 400 #:height 300))
+(headless-frame! h)
+(diagram-select! d "Clara")
+(root-focus! (headless-root h) d)
+(headless-key! h 'right #:mods '(shift))
+(property d 'selected)]
+
+@constructor-entry[(rally/private/elements/diagram diagram) () element?]{Shows the things of @racket[#:source]. @racket[#:zoom] is a number, or @racket['fit] for as large as shows all of it and never larger than its own size; @racket[#:on-zoom] hears
+what the person zooms to. @racket[#:lines] are curves, or @racket['square] with right angles, as in a chart of an organization. With @racket[#:movable? #f] nobody moves a part. With a @racket[#:drag] of the program's own, the pointer drags what that gives, and only the keys move a part.
+@racket[#:selected] is a part's key, and @racket[#:empty] is what it says when it has no parts. A finger scrolls the diagram and doesn't move a part.
+
+Its style has the parts @racket['part], with the ground, border and text of a part, @racket['hover] and @racket['selected], whose border it has then, @racket['detail], @racket['line], whose border is the line's ink and whose foreground is its label's, and @racket['scroll-bar].}
+@defproc[(diagram-source [things list?] [joined (-> any/c list?)]
+                         [#:label label (-> any/c string?) ~a] [#:key key (-> any/c any/c) values]
+                         [#:detail detail (-> any/c (or/c #f string?)) (lambda (_) #f)]
+                         [#:icon icon (-> any/c (or/c #f icon-name?)) (lambda (_) #f)]
+                         [#:shape shape (-> any/c (or/c 'box 'round 'ellipse 'diamond)) (lambda (_) 'box)]
+                         [#:color color (-> any/c (or/c #f color/c)) (lambda (_) #f)]
+                         [#:presents presents (-> any/c any/c) values])
+         diagram-source?]{The parts are @racket[things] and all that is reached from them. @racket[joined] gives what a thing leads to: a list of things, or of @racket[diagram-link]s. A thing on a part of
+some @racket[color] is written in black or white, whichever can be read. @racket[presents] is what a part stands for, for menus and commands.}
+@defproc[(diagram-link [thing any/c] [#:label label (or/c #f string?) #f] [#:dashed? dashed? boolean? #f] [#:arrow? arrow? boolean? #t]) diagram-link?]{A line to @racket[thing] that says something, is dashed, or has no arrow.}
+@deftogether[(@defproc[(diagram-source? [v any/c]) boolean?] @defproc[(diagram-link? [v any/c]) boolean?] @defproc[(diagram? [v any/c]) boolean?])]{}
+@defproc[(diagram-select! [d diagram?] [key any/c]) boolean?]{Chooses the part with that key, as a click does, and brings it into view. The result says whether there is one.}
+@defproc[(diagram-part-rect [d diagram?] [key any/c]) (or/c #f rect?)]{Where that part is, in the element's coordinates, also when it is out of view.}
+@defthing[diagram-type element-type?]{The diagram's element type, as @secref["module-rally-element"] uses them.}
+@defidform[diagram-style-names]{The names of the diagram's style, for a theme's @racket[element-style].}
 
 @section[#:tag "module-rally-pictures"]{Pictures from strangers: @racketidfont{rally/pictures}}
 @defmodule[rally/pictures]
@@ -5380,10 +5483,14 @@ without room for the ring, so that boxes, labels and headings in a column share 
 @subsection{The pointer's shape}
 @declare-exporting[rally/element]
 
-@defthing[cursor/c flat-contract? #:value (or/c 'default 'text 'pointer 'col-resize 'row-resize 'crosshair 'grab 'grabbing 'not-allowed)]{
+@defthing[cursor/c flat-contract? #:value (or/c 'default 'text 'pointer 'col-resize 'row-resize 'crosshair 'grab 'grabbing 'not-allowed 'none)]{
 The shapes, by their CSS names: the arrow, the I-beam, the hand over a link, the two for dragging an edge sideways or up
 and down, a cross, an open and a closed hand, and one for what cannot be done. Each system shows its own picture for
-it. An element's @racket[#:cursor] takes one.}
+it. An element's @racket[#:cursor] takes one.
+
+@racket['none] shows no pointer, as over a film or a full-screen show. The pointer is back as soon as it leaves the element or
+the window, and while a menu or a modal window is open above the element. A program that hides a pointer at rest
+changes the element's @racket[#:cursor] once nothing has moved for a while.}
 
 @subsection{Events}
 @declare-exporting[rally/test rally/element]
@@ -6571,13 +6678,15 @@ its decorations and a width, and answers where things are. It lays out only the 
                          [#:view-size view-size (-> inline-view? (values (>=/c 0) (>=/c 0))) (lambda (v) (values 16 16))]
                          [#:properties properties property-set? empty-property-set] [#:zoom zoom (>/c 0) 1]
                          [#:larger-space? larger-space? any/c #f]
-                         [#:line-after-table? line-after-table? any/c #t])
+                         [#:line-after-table? line-after-table? any/c #t]
+                         [#:floats floats any/c #f])
          text-flow?]{A text to be shown, wrapped to
 @racket[width] or not at all. A vector says how wide it is from each position on, the first one 0 and each the start of a paragraph. The paragraph attributes and the tables in @racket[properties] are laid out. @racket[zoom] multiplies the widths
 of a table's columns and what a paragraph's box leaves free round its letters; the font, the spaces and the indents come larger in @racket[font] and from
 @racket[paragraph-source]. @racket[view-size] says how wide and high an element shown in it is. Flows made one after another with the same @racket[cache] lay out only what changed. With
 @racket[larger-space?] the larger of the spaces that two paragraphs ask for between them is there, and otherwise both. Without
-@racket[line-after-table?] the empty line after a table that ends the text has no height, and the caret has no place in it.}
+@racket[line-after-table?] the empty line after a table that ends the text has no height, and the caret has no place in it.
+@racket[floats] are what stands beside the text, as @racket[make-floats] gives them.}
 @deftogether[(@defproc[(text-flow? [v any/c]) boolean?] @defproc[(text-flow-text [flow text-flow?]) rope?]
               @defproc[(make-flow-cache) flow-cache?] @defproc[(flow-cache? [v any/c]) boolean?])]{A flow's text, and
 the store it shares with the next ones.}
@@ -6634,7 +6743,7 @@ top left corner. A cell merged over several rows is in each of them.}
               @defproc[(flow-block-after [flow text-flow?] [block flow-block?]) (or/c #f flow-block?)]
               @defstruct*[flow-block ([start exact-nonnegative-integer?] [end exact-positive-integer?] [rows exact-positive-integer?] [height (>=/c 0)]
                                       [joined? boolean?] [shape (or/c #f flow-shape?)] [sized (listof (cons/c inline-view? size?))]
-                                      [boxed? boolean?])]
+                                      [boxed? boolean?] [reached list?])]
               @defproc[(flow-row-in-block [flow text-flow?] [row flow-row?]) (values exact-nonnegative-integer? (>=/c 0))]
               @defproc[(flow-block-row [flow text-flow?] [start exact-nonnegative-integer?] [y (>=/c 0)]) (values flow-row? (>=/c 0))])]{A
 flow is laid out a block at a time: a line, a piece of a very long line, or a table's row. These give the block with a position and the one
@@ -6693,6 +6802,17 @@ document, such as an item's number, and where it is, from the row's left end and
               @defproc[(flow-row-room-above [row flow-line?]) (>=/c 0)]
               @defproc[(flow-row-box-below [row flow-line?]) (>=/c 0)])]{Whether the row's paragraph has borders or a background
 (@racket[draw-flow-box!] draws them), how much of the space before the row is above the box, and how far the box goes on below the row's letters.}
+@deftogether[(@defstruct*[float ([at exact-nonnegative-integer?] [from exact-nonnegative-integer?] [name any/c] [what floating?] [x real?] [y real?] [w (>=/c 0)] [h (>=/c 0)])]
+              @defproc[(make-floats [all (listof float?)] [#:most most (or/c #f (>/c 0)) #f] [#:starts-page? starts-page? (or/c #f (-> exact-nonnegative-integer? any/c)) #f] [#:key key any/c #f]) any/c]
+              @defproc[(text-flow-floats [flow text-flow?]) any/c]
+              @defproc[(floats-all [floats any/c]) (listof float?)])]{What stands beside, over or under a text (@racket[floating]) in a flow of it: the place of its character, where that one's paragraph starts, its name, and
+how far right of the text's edge and below the paragraph's or the line's top it is, with its size. @racket[most] is how high a page is, @racket[starts-page?] whether a page is started at a paragraph, and
+@racket[key] what these two go by, compared with @racket[equal?].}
+@deftogether[(@defproc[(flow-row-clear-top [row flow-line?]) real?] @defproc[(flow-row-beside? [row flow-line?]) boolean?]
+              @defproc[(flow-reached [flow text-flow?] [start exact-nonnegative-integer?]) list?]
+              @defproc[(flow-floats-otherwise [a text-flow?] [b text-flow?] [c changes?]) (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))])]{How far below a row's top its line would be if
+nothing stood beside it; whether something does that belongs to a row above; what reaches from above into the block that starts at a place, which is @racket[flow-block-reached] of one that was laid out;
+and where in the text of @racket[b] something else takes room than in @racket[a].}
 
 @subsection{Drawing a text in rows}
 @defmodule[rally/private/paint-kit/text-flow]

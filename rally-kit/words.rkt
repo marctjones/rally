@@ -79,9 +79,9 @@
    (string-append "A program says that this is its name; that is not checked. Allow lets it read all the text in the windows of ~a, except passwords~a. "
                   "~a If you did not just start such a program, refuse it.")
    'let-in-detail-read
-   (string-append "A program says that this is its name; that is not checked. Read Only lets it read all the text in the windows of ~a, except passwords. "
+   (string-append "A program says that this is its name; that is not checked. Read Only lets it read all the text in the windows of ~a, except passwords~a. "
                   "If you did not just start such a program, refuse it.")
-   'and-press ", and do there what you can do" 'and-do ", and do what this program offers it without asking you" 'and-ask ", and put questions to you, one at a time"
+   'and-give ", and what else this program gives out, also of what no window shows" 'and-press ", and do in the windows what you can do" 'and-do ", and do what this program offers it without asking you" 'and-ask ", and put questions to you, one at a time"
    'ask-lets "Read and Ask lets it read, and put questions to you, one at a time." 'read-lets "Read Only lets it read." 'read-and-ask "Read and Ask"
    'allow "Allow" 'read-only "Read Only" 'refuse "Refuse"
    'programs-may "Other programs may ask to use ~a" 'programs-in "Connected to ~a: ~a" 'stop "Stop"

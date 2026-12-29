@@ -54,4 +54,5 @@
            (+ (list-pad-of el)
               (if (zero? (vector-length ex)) 0 (let ([e (vector-ref ex (sub1 (vector-length ex)))]) (+ (car e) (cdr e))))
               (list-pad-of el)))]
+    [(tiled? el) (let ([tile (tile-size-of el)]) (size (+ (* 4 (car tile)) (* 2 (inset-of el))) (+ (* 3 (cdr tile)) (* 2 (list-pad-of el)))))]
     [else (size 200 (+ (* 8 (row-h el)) (* 2 (list-pad-of el))))]))

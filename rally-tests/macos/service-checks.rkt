@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the Cocoa host does beside its windows: queued work and timers, the clipboard, the desktop's appearance, the file
 ;; panels and alerts. What cocoa.rkt says holds for this.
-(require rackunit ffi/unsafe ffi/unsafe/objc
+(require rackunit racket/port racket/system ffi/unsafe ffi/unsafe/objc (only-in "../../rally/private/tree/keep-awake.rkt" keep-awake! let-sleep!)
          "../../rally/private/tree/element-author.rkt" "../../rally/private/mechanisms/layout.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/drawing/system-look.rkt" (only-in "../../rally/private/drawing/theme.rkt" theme-axis)
          "../../rally/private/elements/text.rkt" "../../rally/private/elements/text-field.rkt" "../../rally/private/theme/default.rkt" "../../rally/private/windows/window.rkt"
          (only-in "../../rally/private/host/native/driver.rkt" native-window-ask-choice!)
@@ -113,3 +113,17 @@
   (step-until (lambda () (not (eq? got 'none))) 30000)
   (check-equal? got 1)
   (check-false (alone) "it is gone once answered"))
+
+(test-case "the display, or the Mac alone, is kept awake for a reason that pmset lists, until it may sleep (#494)"
+  (define (held reason) (regexp-match* (string-append "Prevent[A-Za-z]*Sleep named: \"" reason) (with-output-to-string (lambda () (system* "/usr/bin/pmset" "-g" "assertions")))))
+  (define show (keep-awake! #:reason "Rally checks slides"))
+  (define export (keep-awake! #:reason "Rally checks export" #:display? #f))
+  (check-regexp-match #rx"Display" (apply string-append (held "Rally checks slides")))
+  (define for-export (apply string-append (held "Rally checks export")))
+  (check-regexp-match #rx"System" for-export)
+  (check-false (regexp-match? #rx"Display" for-export))
+  (let-sleep! show)
+  (check-equal? (held "Rally checks slides") '())
+  (check-not-equal? (held "Rally checks export") '())
+  (let-sleep! export)
+  (check-equal? (held "Rally checks export") '()))

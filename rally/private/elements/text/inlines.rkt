@@ -2,7 +2,7 @@
 ;; The elements in the text, and the view's layout, which is theirs and the text's.
 (require racket/list racket/math "../../base/text-lib.rkt" "../../mechanisms/flow-heights.rkt" "../../mechanisms/page-layout.rkt" "../../mechanisms/text-view-state.rkt" "document.rkt" "sheets.rkt" "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt" "../../mechanisms/input.rkt"
          "../../drawing/text-layout.rkt" "../../tree/text-decoration.rkt" "../../paint-kit/base.rkt" "../../paint-kit/scroll-bar.rkt"
-         "../../mechanisms/accessibility.rkt" "../../drawing/look.rkt" "state.rkt" "geometry.rkt" "bar.rkt" "change.rkt" "scroll.rkt" "column.rkt")
+         "../../mechanisms/accessibility.rkt" "../../drawing/look.rkt" "state.rkt" "geometry.rkt" "bar.rkt" "change.rkt" "scroll.rkt" "column.rkt" "floats.rkt" "margin.rkt")
 (provide natural-size lay-out as-high-as-text?)
 
 (define inlines-kept 500)
@@ -15,7 +15,8 @@
   #:repaint-boundary? #t)
 ;; The elements among them, each key once: the first is the one shown.
 (define (spots el)
-  (remove-duplicates (filter (lambda (s) (inline-view? (flow-shown-content s))) (placement-shown (placed-in-band el)))
+;; with those that stand beside the text, over all others
+  (remove-duplicates (filter (lambda (s) (inline-view? (flow-shown-content s))) (append (placement-shown (placed-in-band el)) (map float-spot (floats-shown el))))
                      #:key (lambda (s) (view-key (flow-shown-content s)))))
 ;; Makes, lays out and places the elements of the rows in view. One that turns out another size than the rows were laid
 ;; out with moves the rows, and so may bring others into view: it goes round until none does.
@@ -56,7 +57,9 @@
           (when (text-state-revealed? (state el)) (reveal! el))   ; it was scrolled to by sizes that were guesses
           (again (add1 n))]
          [else
-          (define left (- tx 2))
+          ;; what stands beside the text may be outside its column
+          (define free? (and (property el 'floating) (text-flow-floats (flow-of el)) #t))
+          (define left (if free? 0 (- tx 2)))
           ;; on sheets that are drawn larger the element has that much more room, and its own letters stay as large as they are
           (unless (= z 1)
             (for ([e (in-list kids)] [s (in-list now)])
@@ -64,7 +67,7 @@
               (define-values (w h) (values (* z (size-w at)) (* z (size-h at))))
               (layout-child! e (constraints w w h h))))
           ;; no further than where a press is on the scroll bar
-          (layout-child! layer (constraints 0 (max 0 (min (* z (+ tw 4 (pad-x el))) (- (* z (view-width el)) (if (bar-left? el) 0 scroll-bar-reach) (* z left)))) 0 (* z (full-height el))))
+          (layout-child! layer (constraints 0 (max 0 (min (if free? +inf.0 (* z (+ tw 4 (pad-x el)))) (- (* z (view-width el)) (if (bar-left? el) 0 scroll-bar-reach) (* z left)))) 0 (* z (full-height el))))
           (place-child! layer (* z left) 0)
           (for ([s (in-list now)] [e (in-list kids)])
             (define at (flow-shown-bounds s))
@@ -101,7 +104,7 @@
 (define (lay-out el c)
   (watch-document! el)
   (define (lay-at! s) (set-text-state-laying! (state el) s))
-  (define (settle!) (settle-scroll! el) (settle-zoom! el) (lay-inlines! el))
+  (define (settle!) (settle-scroll! el) (settle-zoom! el) (settle-margin! el) (lay-inlines! el) (lay-margin! el))
   (define wide (size-w (constraints-clamp c (size 200 0))))
   (define (as-high) (constraints-clamp c (size wide (text-height el))))
   (dynamic-wind

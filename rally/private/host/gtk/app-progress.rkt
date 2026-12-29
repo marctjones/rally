@@ -4,7 +4,7 @@
 ;; nothing for work with no end in sight, which then shows no bar.
 ;;
 ;;   gtk-app-progress    the service the backend lists (tree/app-progress.rkt)
-(require "ffi.rkt" "dbus.rkt" "../../tree/app-progress.rkt" (only-in "../../tree/service.rkt" program-id))
+(require "dbus.rkt" "../../tree/app-progress.rkt" (only-in "../../tree/service.rkt" program-id))
 (provide gtk-app-progress)
 
 (define (show! value)
@@ -14,14 +14,6 @@
                  (format "(~a, @a{sv} {'progress': <double ~a>, 'progress-visible': <~a>})" (gv-string (format "application://~a.desktop" id))
                          (if (real? value) (real->double-flonum value) 0.0) (if (real? value) "true" "false")))))
 
-(define (offered?)
-  (define reply
-    (and (program-id)
-         (bus-ask "org.freedesktop.DBus" "/org/freedesktop/DBus" "org.freedesktop.DBus" "NameHasOwner" "('com.canonical.Unity',)")))
-  (and reply
-       (let ([v (gv-child reply 0)])
-         (begin0 (g_variant_get_boolean v)
-                 (g_variant_unref v)
-                 (g_variant_unref reply)))))
+(define (offered?) (and (program-id) (bus-has? "com.canonical.Unity")))
 
 (define gtk-app-progress (make-app-progress show! offered?))

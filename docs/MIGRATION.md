@@ -1,3 +1,23 @@
+# From 0.44 to 0.47
+
+0.45 and 0.46 were never released by themselves. Nothing changes for a program that does none of these:
+
+- **A program with names of its own like the new ones:** `rally/editor` now has `floating` and the names that begin with `floating-` (#537); `rally/grid` has `cell-drawing`, the names that begin with it, and `grid-source-cell-drawing` (#639);
+  `rally/forms` has `define-record`, `ask-for-record!`, `record-need` and the other names of `rally/records` but `invalid` and its like (#595); `rally/element` has `make-failure-log`, `call-retryable` and the names that begin with `failure-` (#656); `rally/door` has
+  `door-operation` and the names that begin with `door-operation-` or `door-caller` (#649); and `rally/objects` has `command-run-on`. A definition in the program's own module wins over a required one; another module's needs an `except-in`.
+- **A text whose program already used a character property called `'floating`** for something else must give it another name.
+- **An `#:ask` of `open-door` or an `operation`** that is written out may now be answered with `'ask` too.
+- **A program that uses `rally/private/base/door-tools`:** `#:act? #f` is `#:without '("act")`.
+
+# From 0.43 to 0.44
+
+Nothing changes for a program that does none of these:
+
+- **Code that reads what others made:** `completion-text` may give a procedure (#625), and `line-look-wrap-prefix` a `wrap-under` (#571).
+- **A program with names of its own like the new ones:** `rally/transfer` now has `clipboard`, `clipboard-read`, `clipboard-write` and `clipboard-forms` (#517). A definition in the program's own module wins over a
+  required one; another module's needs an `except-in`.
+- **A program that required `rally/private/tree/clipboard`** for these four takes them from `rally/transfer`.
+
 # From 0.41.1 to 0.42
 
 This release breaks programs once, so that `rally` can grow without getting in anybody's way. Most programs only add modules to a `require`.

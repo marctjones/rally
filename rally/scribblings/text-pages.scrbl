@@ -32,6 +32,8 @@ as anywhere else. With @racket[#f] it is one column again; the caret and what Un
                      [#:header-distance header-distance (or/c #f (and/c rational? (>=/c 0))) #f]
                      [#:footer-distance footer-distance (or/c #f (and/c rational? (>=/c 0))) #f]
                      [#:first-number first-number (or/c #f exact-nonnegative-integer?) #f]
+                     [#:foot foot (or/c #f (-> any/c (or/c #f string? rich-text? editor-state? margin-text?))) #f]
+                     [#:foot-separator foot-separator (or/c #f (-> boolean? (or/c #f string? rich-text? editor-state?))) #f]
                      [#:sections sections (hash/c any/c page-setup? #:immutable #t) (hash)])
          page-setup?]{Paper, in points, 72 to the inch. @racket['default] is the size that the print system starts with; a pair is a
 width and a height. @racket[margins] is one number for all sides, or the top, right, bottom and left one.
@@ -41,10 +43,10 @@ made for 96 pixels to the inch, as those of a word processor and a web page are:
 lines on each page.
 
 @racket[header] and @racket[footer] are given the number of a page, from 1, and how many there are, and one that takes three arguments is given a
-@racket[page-info] too. They answer a string, a rich text, an editor state, a @racket[page-line], or @racket[#f] for nothing. A string that they answer is centered in the
+@racket[page-info] too. They answer a string, a rich text, an editor state, a @racket[margin-text], which can be edited in the page, a @racket[page-line], or @racket[#f] for nothing. A string that they answer is centered in the
 upper or the lower margin, and a rich text stands there as its own attributes say. An editor state is shown with what its own extensions decorate it with, as a
 @racket[decoration-provider] does with fonts, colors and pictures; elements in it are not shown. Give the same state again for a page that says the same, so that it
-is laid out once. A @racket[page-line] has a part at the left, in the middle and at the right. They are not edited in the page. While the pages are being worked out the
+is laid out once. A @racket[page-line] has a part at the left, in the middle and at the right. While the pages are being worked out the
 count is an estimate, or what it was before the last edit.
 
 Without a distance they are in the middle of the margin, and what is higher than the margin is cut. With @racket[header-distance] the header starts that
@@ -54,7 +56,9 @@ pages is known, with a count of a thousand more than the page's number, so what 
 
 @racket[first-number] is the number of the first page. @racket[#f] is 1, or in a section one more than the page before has.
 
-@racket[sections] says how the parts of a document differ, as below. All of them have the same @racket[scale], and none has sections of its own.}
+@racket[foot] and @racket[foot-separator] say what stands at the foot of the pages, as below.
+
+@racket[sections] says how the parts of a document differ, as below. All of them have the same @racket[scale], and none has sections, a foot or a separator of its own.}
 
 @bold{Sections.} A section starts with a paragraph that has the attribute @racket['section], a name, and goes on to the next paragraph that has one. It starts a page. The
 @racket[#:sections] of the view's setup have a @racket[page-setup] for each name: its paper, margins, header, footer and numbers. What is before the first section goes by the view's
@@ -77,6 +81,64 @@ below one another, and a page that lies on its side is printed so.
 (headless-frame! plan-window)
 (headless-picture plan-window)
 (page-info-section (text-view-page-info plan-view 2))]
+
+@bold{The foot of a page.} Something can stand at the foot of the page that a place in the text is on, and go with it to another page: a footnote, a source, a translation. The
+place is a character with the property @racket['foot], a name, which may be any value, and the setup's @racket[#:foot] answers what stands there for that name: a string, a rich text, an
+editor state, a @racket[margin-text], or @racket[#f] for nothing. The room that it needs is taken from the page's text. What such a text is, how it is numbered and what happens to it
+when its character is deleted is the program's.
+
+They stand in the order of their characters, and a name that is on a page more than once stands there once. What does not fit goes on at the foot of the next page, before what belongs there; pages past the text's end hold what is
+still left. The foot takes three quarters of the room at the most, and leaves the first row of the page's text. A line whose character does not find room for the first row of its text goes to the next page
+with it. @racket[foot-separator] answers what stands between the page's text and the foot, on each page that has one. It is given whether the foot starts with what goes on from the page before.
+
+Both are asked again and again while pages are worked out, so they answer the same for the same arguments. To show another text, give the view another setup.
+In a view without pages nothing of it shows.
+
+@examples[#:eval ev #:label "A note, with its number shown in the place of its character:"
+(define mark (string #\uFFFC))
+(define noted-text (string-append "The library is closed on Friday" mark ".\nIt opens again on Monday at nine."))
+(define noted-document
+  (let* ([document (text-document noted-text #:extensions (list (rich-text-extension)))]
+         [change (rich-text-change (changes-empty (string-length noted-text)) (list (property-step 31 32 'foot 'friday)))])
+    (apply-transaction document (rich-text-transaction document change #f))))
+(define note (text-document "For the inventory.\n"))
+(define noted-view
+  (text-view noted-document
+             #:decorations (decoration-set (list (replace-range 31 32 "¹")))
+             #:pages (page-setup #:paper '(260 . 190) #:margins 34
+                                 #:foot (lambda (name)
+                                          (and (eq? name 'friday)
+                                               (margin-text note #:name "Note 1"
+                                                            #:decorations (decoration-set (list (line-decoration 0 #:prefix "¹ ")))))))))
+(define noted-window (make-headless noted-view #:width 320 #:height 230 #:theme light-theme))
+(headless-picture noted-window)]
+
+@bold{Texts that are edited in a margin.} A header, a footer or a text at the foot that is answered as a @racket[margin-text] is edited where it stands. A double click on a header or a footer opens it, and a click on a
+text at the foot; a program opens it with @racket[text-view-edit-margin!]. Escape, or a press on the document's own text, goes back to that. While it is open it is a text view of its own, inside the page, so a
+program's commands for a text view work in it. A header that is the same on many pages is edited on one, and shows the edit on all.
+
+@defproc[(margin-text [document editor-state?]
+                      [#:on-change on-change (or/c #f (-> editor-state? transaction? any)) #f]
+                      [#:on-selection on-selection (or/c #f (-> number? number? any)) #f]
+                      [#:decorations decorations (or/c decoration-set? procedure? (listof (or/c decoration-set? procedure?))) '()]
+                      [#:name name (or/c #f string?) #f])
+         margin-text?]{A text in a margin or at the foot of a page that can be edited there. The @racket[document] ends with a line break, which closes its last line and always stays: the caret does not go behind it, and an edit that takes it away is refused.
+
+@racket[on-change] is called as that of a @racket[text-view] is, with the new document and the transaction. The program stores it, and gives the view a setup that answers with it. Without @racket[on-change]
+the text can be selected and copied, but not changed. @racket[decorations] are shown as well as those that the document's extensions provide; a note's number is one. Give the same document and the same decorations
+again for a text that looks the same, so that it is laid out once. @racket[name] is what a screen reader calls it while it is edited. A @racket[page-line] cannot have one as a part.}
+@deftogether[(@defproc[(margin-text? [v any/c]) boolean?]
+              @defproc[(margin-text-document [text margin-text?]) editor-state?]
+              @defproc[(margin-text-on-change [text margin-text?]) (or/c #f procedure?)]
+              @defproc[(margin-text-on-selection [text margin-text?]) (or/c #f procedure?)]
+              @defproc[(margin-text-decorations [text margin-text?]) (or/c decoration-set? procedure? (listof (or/c decoration-set? procedure?)))]
+              @defproc[(margin-text-name [text margin-text?]) (or/c #f string?)])]{Whether @racket[v] is one, and its parts.}
+@defproc[(text-view-edit-margin! [view text-view?] [side (or/c 'header 'footer 'foot)] [where any/c]) (or/c #f text-view?)]{Opens a text for editing, with the caret at its end, and answers the text view that edits it. For
+@racket['header] and @racket['footer] @racket[where] is the page, from 1, and for @racket['foot] it is the name. It is @racket[#f] when there is no @racket[margin-text] there, or the view has no pages or was not laid out yet.}
+@defproc[(text-view-margin-view [view text-view?]) (or/c #f text-view?)]{The text view that edits a text in a margin or at the foot now, or @racket[#f]. The view's @racket[#:on-margin] is called with it when
+one is opened, and with @racket[#f] when it is closed.}
+@defproc[(text-view-close-margin! [view text-view?]) any]{Closes it. The focus goes back to @racket[view] when it was in there.}
+
 @defproc[(page-line [#:left left (or/c #f string? rich-text? editor-state?) #f]
                     [#:middle middle (or/c #f string? rich-text? editor-state?) #f]
                     [#:right right (or/c #f string? rich-text? editor-state?) #f]) page-line?]{What stands side by side in a header or a footer, on the left, in the
@@ -96,6 +158,8 @@ share what is left.}
               @defproc[(page-setup-header-distance [setup page-setup?]) (or/c #f (and/c rational? (>=/c 0)))]
               @defproc[(page-setup-footer-distance [setup page-setup?]) (or/c #f (and/c rational? (>=/c 0)))]
               @defproc[(page-setup-first-number [setup page-setup?]) (or/c #f exact-nonnegative-integer?)]
+              @defproc[(page-setup-foot [setup page-setup?]) (or/c #f procedure?)]
+              @defproc[(page-setup-foot-separator [setup page-setup?]) (or/c #f procedure?)]
               @defproc[(page-setup-sections [setup page-setup?]) (hash/c any/c page-setup? #:immutable #t)])]{Its parts, the size, the margins and the distances in points.}
 @deftogether[(@defproc[(page-info? [v any/c]) boolean?]
               @defproc[(page-info-number [info page-info?]) exact-nonnegative-integer?]
@@ -144,9 +208,10 @@ fewer.}
                         [#:line-spacing line-spacing (>=/c 1) 1.25]
                         [#:paragraph-space paragraph-space (or/c 'both 'larger) 'both]
                         [#:decorations decorations (or/c decoration-source/c (listof decoration-source/c)) '()]
+                        [#:floating floating (or/c #f (-> any/c (or/c #f floating?))) #f]
                         [#:theme theme theme? light-theme])
          (listof print-page?)]{The pages of a document, for @racket[print-pages!] and @racket[pages->pdf]. They are those that a text view shows with the same setup, font, line
-spacing, paragraph space and decorations.}
+spacing, paragraph space, decorations and @racket[floating] (@secref["text-floating"]).}
 @examples[#:eval ev
 (length (paginate-text (text-view-document memo) setup))]
 

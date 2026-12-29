@@ -8,6 +8,8 @@
 ;;   (bus-ask name path interface method arguments) -> reply or #f    waits, one second at most; the caller's to free
 ;;   (bus-listen! name path interface signal on-signal) -> id     (on-signal arguments); path #f: any
 ;;   (bus-ignore! id)
+;;   (bus-has? name) -> whether somebody owns the name now; one second at most
+;;   (portal-has? interface) -> whether the desktop's portal, at portal and portal-path, has this interface; asked for once
 ;;   (bus-own-name) -> string                    this connection's name on the bus
 ;;   (bus-serve! path xml interface on-call property) -> id    an object others call, as the interface of this name in the introspection
 ;;       xml; (on-call method arguments) -> the reply, a tuple's text, or #f for an empty one; (property name) -> its text
@@ -20,7 +22,7 @@
 ;;   (gv-count v)                                how many children
 ;;   (gv-texts v)                                the texts of an array of strings
 (require ffi/unsafe "ffi.rkt" "../native/callback.rkt")
-(provide session-bus bus-call! bus-ask bus-listen! bus-ignore! bus-own-name bus-serve! bus-unserve! bus-signal! gv-string gv-child gv-lookup gv-text gv-texts gv-count)
+(provide session-bus bus-call! bus-ask bus-has? portal portal-path portal-has? bus-listen! bus-ignore! bus-own-name bus-serve! bus-unserve! bus-signal! gv-string gv-child gv-lookup gv-text gv-texts gv-count)
 
 (define G_BUS_TYPE_SESSION 2)
 (define-gio g_dbus_connection_call
@@ -98,6 +100,24 @@
   (when e (g_error_free e))
   (when v (g_variant_unref v))
   reply)
+
+(define (bus-has? name)
+  (define reply (bus-ask "org.freedesktop.DBus" "/org/freedesktop/DBus" "org.freedesktop.DBus" "NameHasOwner" (format "(~a,)" (gv-string name))))
+  (and reply
+       (let ([v (gv-child reply 0)])
+         (begin0 (g_variant_get_boolean v)
+                 (g_variant_unref v)
+                 (g_variant_unref reply)))))
+
+(define portal "org.freedesktop.portal.Desktop")
+(define portal-path "/org/freedesktop/portal/desktop")
+(define portals (make-hash))   ; interface -> whether it is there
+(define (portal-has? interface)
+  (hash-ref! portals interface
+             (lambda ()
+               (define reply (bus-ask portal portal-path "org.freedesktop.DBus.Properties" "Get" (format "('~a', 'version')" interface)))
+               (when reply (g_variant_unref reply))
+               (and reply #t))))
 
 (define signal-type (callback-type (_fun #:atomic? #t _pointer _string _string _string _string _pointer _pointer -> _void) (void)))
 (define listeners (make-hasheqv))   ; id -> its callback, kept for the process: a signal on its way may still call it

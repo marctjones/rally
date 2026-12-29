@@ -13,13 +13,14 @@
 ((facades
   (rally "rally/main.rkt" "an application: signals, actions, layout, controls and views, menus, data, windows, themes")
   (rally/grid "rally/grid.rkt" "a program with a grid: cells, their styles and borders, selection, and tables of data")
+  (rally/diagram "rally/diagram.rkt" "a program that shows things and what joins them: parts laid out as a graph, which a person can move")
   (rally/dock "rally/dock.rkt" "a program whose panes can be moved, split and hidden")
   (rally/documents "rally/documents.rkt" "a program that opens, saves and recovers files, one or several in a window")
   (rally/print "rally/print.rkt" "a program that prints, or writes PDF")
   (rally/forms "rally/forms.rkt" "a form of several fields, checked and reset together")
   (rally/records "rally/records.rkt" "what a record holds, declared once: its struct, its checks, and what a form or a request asks for; it loads nothing that draws")
   (rally/transfer "rally/transfer.rkt" "what goes between programs: the clipboard and drags")
-  (rally/system "rally/system.rkt" "the system around a program: notifications, the tray, global keys, progress, its look")
+  (rally/system "rally/system.rkt" "the system around a program: notifications, the tray, global keys, progress, staying awake, its look")
   (rally/owners "rally/owners.rkt" "a program that shows views from code it did not write: owners, limits, and what stalls")
   (rally/editor "rally/editor.rkt" "an application that edits text: the text view, its styles, decorations and keys, and the text model")
   (rally/text "rally/text.rkt" "a program that works on texts and has no window: the text model, rich text, changes, and undo for any kind of data")
@@ -311,6 +312,12 @@
     grid-view-selected-range grid-view-selection grid-view-set-draft! grid-view-style-names grid-view-top grid-view-visible-rows grid-view?)
    ((rally/grid rally/element may-change)
     grid-view-type))
+  ("rally/private/mechanisms/diagram-source.rkt"   ; diagrams (#642): new
+   ((rally/diagram may-change)
+    diagram-link diagram-link? diagram-source diagram-source?))
+  ("rally/private/elements/diagram.rkt"
+   ((rally/diagram may-change)
+    diagram diagram-part-rect diagram-select! diagram-style-names diagram-type diagram?))
   ("rally/private/elements/image.rkt"
    ((rally settled)
     canvas canvas? image image?)
@@ -395,7 +402,7 @@
     text-view-state-of text-view-style-names text-view?)
    ((rally/editor may-change)
     text-view-completion-list text-view-completions text-view-position-at text-view-position-rect text-view-range-rects text-view-refusal
-    text-view-page-at text-view-page-count text-view-page-info text-view-scroll-to-page! text-view-set-selection! text-view-styles)
+    text-view-close-margin! text-view-edit-margin! text-view-margin-view text-view-page-at text-view-page-count text-view-page-info text-view-scroll-to-page! text-view-set-selection! text-view-styles)
    ((rally/editor rally/element may-change)
     text-view-type))
   ("rally/private/tree/changes.rkt"   ; the rest is the inspector's (#643)
@@ -478,6 +485,7 @@
    ((rally/grid may-change)
     cell-border cell-border-bottom cell-border-left cell-border-right cell-border-top cell-border? cell-line cell-line-color
     cell-line-kind cell-line-width cell-line? cell-style-border cell-style-overflow?
+    cell-drawing cell-drawing-draw cell-drawing-text? cell-drawing? grid-source-cell-drawing
     cell-mark cell-mark-color cell-mark-text cell-mark? cell-style-indent cell-style-mark cell-style-whole?))
   ("rally/private/mechanisms/input.rkt"
    ((rally/element rally/test settled)
@@ -620,6 +628,11 @@
     remove-global-key! set-global-key!)
    ((rally/test may-change)
     headless-global-key!))
+  ("rally/private/tree/keep-awake.rkt"   ; the display or the computer kept awake (#494): new
+   ((rally/system may-change)
+    awake? keep-awake! let-sleep!)
+   ((rally/test may-change)
+    headless-kept-awake))
   ("rally/private/tree/invoker.rkt"
    ((rally/element rally/test settled)
     current-invoker direct-invoker guarded-invoker invoke-callback invoker/c)
@@ -670,6 +683,9 @@
     styled styled-priority styled-style styled? virtual-text)
    ((rally/editor may-change)
     wrap-under wrap-under-count wrap-under? line-look-background line-look-borders line-look-indent-end line-look-indent-start line-look-line-spacing line-look-prefix-style line-look-tab-stops paragraph-source styled-text-source))
+  ("rally/private/tree/floating.rkt"   ; pictures and boxes beside, over or under a text (#537): new
+   ((rally/editor may-change)
+    floating floating-apart floating-content floating-stands floating-x floating-x-from floating-y floating-y-from floating?))
   ("rally/private/tree/text-span.rkt"   ; several styles and links in one label (#345): new
    ((rally may-change)
     text-content-string text-content/c text-link text-span text-span-action text-span-style text-span-text text-span?))
@@ -699,9 +715,10 @@
     door-clients door-close! door-file door-port door-version door? open-door))
   ("rally/private/mechanisms/page-layout.rkt"   ; the paper of a text in pages (#436): new
    ((rally/editor may-change)
+    margin-text margin-text-decorations margin-text-document margin-text-name margin-text-on-change margin-text-on-selection margin-text?
     page-info-number page-info-section page-info-section-count page-info-section-page page-info-setup page-info-sheet page-info?
     page-line page-line-left page-line-middle page-line-right page-line?
-    page-setup page-setup-first-number page-setup-footer page-setup-footer-distance page-setup-header page-setup-header-distance page-setup-height page-setup-margins
+    page-setup page-setup-first-number page-setup-foot page-setup-foot-separator page-setup-footer page-setup-footer-distance page-setup-header page-setup-header-distance page-setup-height page-setup-margins
     page-setup-scale page-setup-sections page-setup-width page-setup?))
   ("rally/private/windows/pages.rkt"
    ((rally/print may-change)

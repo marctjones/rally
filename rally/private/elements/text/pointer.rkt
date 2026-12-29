@@ -2,7 +2,7 @@
 ;; What the pointer does, and the text view's other events.
 (require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/input.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
          "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" units-selected) "../../runtime/element-services.rkt" "../../paint-kit/scroll-bar.rkt"
-         "state.rkt" "document.rkt" "geometry.rkt" "bar.rkt" "column.rkt" "completions.rkt" "change.rkt" "scroll.rkt" "drag.rkt" "keys.rkt")
+         "state.rkt" "document.rkt" "geometry.rkt" "floats.rkt" "bar.rkt" "column.rkt" "completions.rkt" "change.rkt" "scroll.rkt" "drag.rkt" "keys.rkt" "margin.rkt")
 (provide on-event cursor)
 
 (define hold-step scroll-hold-step)   ; ms between the steps of a selection held past the edge, as a held bar's
@@ -17,6 +17,17 @@
           (values (rope-line->offset t line) (min (if cell (cdr cell) (rope-length t)) (add1 (rope-line-end t line))))]))
 
 (define (on-pointer-down el e)
+  (cond
+    [(and (eq? (pointer-event-button e) 'left) (not (on-bar? el (event-x e))) (press-margin! el (unzoomed el (event-x e)) (unzoomed el (event-y e)) (pointer-event-clicks e)))
+     (claim-press! el)]
+    [else (unless (on-bar? el (event-x e)) (close-margin! el))
+          (cond [(picture-pressed el e) => (lambda (at) (claim-press! el) (text-view-select! el at (add1 at)))]
+                [else (press-text! el e)])]))
+;; Where the character is that has the picture beside the text that a press is on: that is selected, so that Delete takes the picture away. A press with a key is for the text.
+(define (picture-pressed el e)
+  (and (not (on-bar? el (event-x e))) (not (or (mod? e 'shift) (mod? e 'alt)))
+       (picture-at el (unzoomed el (event-x e)) (unzoomed el (event-y e)))))
+(define (press-text! el e)
   (define drags? (and (eq? (pointer-event-button e) 'left) (= (pointer-event-clicks e) 1) (not (mod? e 'shift))
                       (drags-at? el (event-x e) (event-y e))))
   (set-text-state-pressed-on! (state el) drags?)
@@ -129,7 +140,7 @@
   (define on? (and (element-enabled? el)
                    (not (and (memq (event-type e) '(key-down compose commit copy cut paste select-all undo redo)) (focus-inside? el)))))
   (case (event-type e)
-    [(key-down) (and on? (on-key el e))]
+    [(key-down) (cond [(and (text-view-margin-view el) (eq? (key-event-key e) 'escape) (focus-inside? el)) (close-margin! el) #t] [else (and on? (on-key el e))])]
     [(compose commit) (and on? (on-text el e))]
     [(copy cut paste select-all undo redo) (and on? (on-edit el (event-type e)))]
     [(pointer-down) (when on? (on-pointer-down el e)) on?]
@@ -156,5 +167,5 @@
 
 (define (cursor el x y)
   (cond [(text-state-drag (state el)) 'text]            ; a selection being dragged, wherever it has got to
-        [(or (scroll-bar-dragged el) (on-bar? el x) (gutter-column el x) (drags-at? el x y)) 'default]
+        [(or (scroll-bar-dragged el) (on-bar? el x) (gutter-column el x) (drags-at? el x y) (picture-at el (unzoomed el x) (unzoomed el y))) 'default]
         [else 'text]))

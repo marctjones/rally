@@ -3,7 +3,7 @@
 ;; has them, its lines, and what a laid out part of it is made of, a block with its rows. Nothing is laid out here but a line of a string.
 (require "../../drawing/font.rkt" "../../drawing/color.rkt" "../../base/text-lib.rkt" "../../drawing/text-layout.rkt" "../../drawing/text-style.rkt" "../../drawing/theme.rkt" "../text-geometry.rkt")
 (provide (struct-out text-flow) flow-width-at low-of high-of (struct-out flow-cache) make-flow-cache cache-ref! cache-for! style-of flow-color font-of ink-of
-         flow-style-font flow-style-ink (struct-out block) (struct-out piece) (struct-out frame) frame-pad (struct-out spot)
+         flow-style-font flow-style-ink (struct-out block) (struct-out piece) (struct-out float) (struct-out floats) (struct-out taken) base-height (struct-out frame) frame-pad (struct-out spot)
          (struct-out seg) (struct-out paint) (struct-out flow-row) (struct-out text-row) (struct-out table-row) (struct-out row-look)
          no-look line-of line-start-of line-end-of lay-plain right-to-left? fill-color)
 
@@ -15,10 +15,11 @@
 ;; larger-space?: whether between two paragraphs there is the larger of the space after the one and before the other, and not both (rally #531).
 ;; line-after-table?: whether the empty line that is behind the break of a table with which the text ends shows. Where it doesn't, no caret can
 ;; stand there, and the table's last row is the last one (rally #583).
+;; floats: what stands beside the text, over it or under it (floats, below), or #f where there is nothing; and in the flow of a cell
 ;; geometry: what the editing commands ask (text-geometry.rkt), which is worked out by modules above this one.
 ;; width: of the rows, or #f where they are as long as their lines. Or a vector of (cons start width), the first at 0, for a text whose sections have
 ;; paper of different widths (rally #621): each is so wide from the paragraph that starts there on.
-(struct text-flow (text theme font ink width sources spacing cache view-size pieces ranges line base properties tables range zoom unlettered larger-space? line-after-table? geometry)
+(struct text-flow (text theme font ink width sources spacing cache view-size pieces ranges line base properties tables range zoom unlettered larger-space? line-after-table? floats geometry)
   #:property prop:text-geometry (lambda (f) (text-flow-geometry f)))
 (define (flow-width-at f pos)
   (define w (text-flow-width f))
@@ -29,6 +30,19 @@
         [else w]))
 (define (low-of f) (if (text-flow-range f) (car (text-flow-range f)) 0))
 (define (high-of f) (if (text-flow-range f) (cdr (text-flow-range f)) (rope-length (text-flow-text f))))
+;; how high a line of the text's own font is
+(define (base-height f) (layout-line-height (text-flow-base f)))
+;; ---- beside the text --------------------------------------------------------------------------------
+
+;; What stands at a place of its own because of the character at `at` (rally #537): what, a floating (tree/floating.rkt), under its name; from: where the paragraph starts. x: from the left edge of
+;; the text to its own. y: from its paragraph's first line down, or its own line's; 0 where it stands by the page. w, h: how large it is.
+(struct float (at from name what x y w h))
+;; all: every one, as a list in the order of the text; wraps: those that take room, as a vector. The rest is beside.rkt's: reach: how far below its paragraph the furthest of them goes, most, starts-page?
+;; and key: as make-floats has them. memo: a piece's start -> what reaches into it; plain: a box of the flow without them.
+(struct floats (all wraps reach most starts-page? key memo plain))
+;; What such a one takes of a piece's rows: from top to bottom, from the piece's own top, all across from left to right, from the left edge of the text
+(struct taken (top bottom left right) #:transparent)
+
 ;; ---- the cache --------------------------------------------------------------------------------------
 
 ;; Layouts by what was laid out, kept from one flow to the next: an edit makes a new flow, and nearly every piece of
@@ -73,7 +87,8 @@
 ;; prefix-style: of a prefix that is a string. tabs: those that something fills the way of to their stop, each (vector at leader style), at a place
 ;; in the shown string.
 ;; box: the paragraph's borders and background (frame), or #f. neighbour?: whether its space above goes by what the paragraph before it says
-(struct piece block (first? layout segs paints look shift prefix wrap-prefix prefix-x spots prefix-style tabs box neighbour?))
+;; reached: what reached into it from above, as a list of taken; taken: that and what its own paragraph's boxes take; leaves: what goes on into the next piece, as from its top
+(struct piece block (first? layout segs paints look shift prefix wrap-prefix prefix-x spots prefix-style tabs box neighbour? reached taken leaves))
 ;; left, right: its sides, from where rows without an indent start; right is #f when there is no width. lines: (list top right bottom left), each #f or
 ;; (cons width ink). ground: a colour or #f. above?, below?: the paragraph before, or after, is in the same box
 (struct frame (left right lines ground above? below?))
@@ -87,8 +102,9 @@
 ;; height: all of it, with the space before and after the line in it. above: from its top to that of its letters' line.
 ;; aligned: how far its line's alignment moves it, to the left when negative
 (struct flow-row (piece index start end) #:transparent)
-;; pad-above, pad-below: what of the space before and after is the box's, inside it
-(struct text-row flow-row (line full-height above aligned space-before space-after pad-above pad-below) #:transparent)
+;; pad-above, pad-below: what of the space before and after is the box's, inside it. cleared: what of the space before is there since the line goes below something that stands
+;; beside the text; held?: whether that is its own paragraph's, and so on every page that the line is on. cleared-below: what of the space after is left for the rest of such a one
+(struct text-row flow-row (line full-height above aligned space-before space-after pad-above pad-below cleared held? cleared-below) #:transparent)
 ;; known-height: #f until it is asked for, which lays out the cells of the row
 (struct table-row flow-row (layout [known-height #:mutable]))
 (struct row-look (style gutter) #:transparent)

@@ -2,7 +2,7 @@
 ;; A piece of a line laid out in its rows: how far it reaches, the margins, the prefixes and the box that its line's looks ask for, and its
 ;; tabs, spacing and alignment.
 (require racket/list "../../base/text-lib.rkt" "../../drawing/text-layout.rkt" "../../drawing/text-style.rkt"
-         "../../tree/text-decoration.rkt" racket/lazy-require "flow.rkt" "tables.rkt" "shown.rkt")
+         "../../tree/text-decoration.rkt" racket/lazy-require "flow.rkt" "tables.rkt" "shown.rkt" "beside.rkt")
 (provide walk-start piece-at prefix-width)
 
 (lazy-require ["../tab-stops.rkt" (tabs-set)])      ; few texts have any
@@ -99,11 +99,12 @@
 ;; others. first-room, wrap-room: how much room each takes. indent-start, indent-end: with what the box takes of them. from-right?: whether the indent and
 ;; the prefixes are at the right, the side the line starts on, which without a width is the left for every line.
 ;; full-width: of the text there, or #f. width: of the rows, or #f. shift, prefix-x: as a piece has them.
+;; narrowed: how wide the text is taken to be where something stands beside it
 (struct margins (prefix wrap-prefix prefix-style first-room wrap-room indent-start indent-end from-right? full-width width shift prefix-x))
-(define (margins-of f start looks line-style said direction first?)
+(define (margins-of f start looks line-style said direction first? [narrowed #f])
   (define prefix (first-said looks line-look-prefix)) (define wrap-prefix (first-said looks line-look-wrap-prefix))
   (define prefix-style (or (for/first ([l (in-list looks)] #:unless (memv (line-look-prefix l) '(0 ""))) (line-look-prefix-style l)) 'dim))
-  (define full-width (flow-width-at f start))
+  (define full-width (or narrowed (flow-width-at f start)))
   (define (inset side) (if said (box-inset f said side) 0))
   (define indent-start (+ (first-said looks line-look-indent-start) (inset 'start)))
   (define indent-end (+ (first-said looks line-look-indent-end) (inset 'end)))
@@ -175,29 +176,34 @@
      (if (> p start) (values (sub1 (length lines)) p) (values (length lines) end))]
     [else (values (length lines) end)]))
 
-;; Row i of a piece, which is a line of its layout. to: where in the text the piece's last row ends. said: of its box
-(define (make-row f p i lines to looks said align width)
-  (define ln (list-ref lines i))
-  (define kept (vector-length (block-rows p)))
-  (define (text-at line) (let-values ([(at _side) (shown->text (piece-segs p) (block-start p) (layout-line-from line) 'after)]) at))
+;; How high line ln of a layout is as a row, without the space around it.
+(define (line-high f spots looks ln)
   (define base (text-flow-base f))
-  (define box? (for/or ([s (in-list (piece-spots p))]) (and (spot-box? s) (<= (layout-line-from ln) (spot-at s)) (< (spot-at s) (layout-line-to ln)))))
+  (define box? (for/or ([s (in-list spots)]) (and (spot-box? s) (<= (layout-line-from ln) (spot-at s)) (< (spot-at s) (layout-line-to ln)))))
   (define h (max (layout-line-height ln) (if box? (layout-line-height base) 0)))
   (define spacing (or (for/or ([l (in-list looks)]) (line-look-line-spacing l)) (text-flow-spacing f)))
   ;; the spacing is of the text: a tall image is not given a share of its own height
-  (define full (ceiling (+ h (* (sub1 spacing) (if box? (layout-line-height base) h)))))
-  (define-values (top? bottom?) (values (and (piece-first? p) (= i 0)) (and (not (block-joined? p)) (= i (sub1 kept)))))
-  (define (pad side there?) (if (and said there?) (ceiling (box-inset f said side)) 0))
-  (define pad-above (pad 'top (and top? (not (and said (frame-above? (piece-box p)))))))
-  (define pad-below (pad 'bottom (and bottom? (not (and said (frame-below? (piece-box p)))))))
+  (values (ceiling (+ h (* (sub1 spacing) (if box? (layout-line-height base) h)))) h))
+(define (row-high f spots looks ln) (let-values ([(full _h) (line-high f spots looks ln)]) full))
+
+;; Row i of a piece, which is a line of its layout. to: where in the text the piece's last row ends. said: of its box. over: the space above the first row, of which
+;; pad-above is the box's. cleared: how much further down that starts, below something that stands beside the text; held?: whether that is its own paragraph's
+(define (make-row f p i lines to looks said align width over pad-above cleared held?)
+  (define ln (list-ref lines i))
+  (define kept (vector-length (block-rows p)))
+  (define (text-at line) (let-values ([(at _side) (shown->text (piece-segs p) (block-start p) (layout-line-from line) 'after)]) at))
+  (define-values (full h) (line-high f (piece-spots p) looks ln))
+  (define-values (top? bottom?) (values (= i 0) (and (not (block-joined? p)) (= i (sub1 kept)))))
+  (define pad-below (if (and said bottom? (not (frame-below? (piece-box p)))) (ceiling (box-inset f said 'bottom)) 0))
+  (define before (if top? (+ over cleared) 0))
   ;; in whole pixels, as the rows' heights are
-  (define (space get) (ceiling (first-said looks get)))
-  (define before (+ pad-above (if top? (max 0 (- (space line-look-space-before) (if (piece-neighbour? p) (space-after-line f (sub1 (block-start p))) 0))) 0)))
-  (define after (+ pad-below (if bottom? (space line-look-space-after) 0)))
+  (define after (+ pad-below (if bottom? (ceiling (first-said looks line-look-space-after)) 0)))
   (text-row p i (if (= i 0) (block-start p) (text-at ln)) (if (= i (sub1 kept)) to (text-at (list-ref lines (add1 i))))
             ln (+ before full after) (+ before (floor (/ (- full h) 2))) (aligned-by align (text-layout-rtl? (piece-layout p)) ln width)
-            before after pad-above pad-below))
+            before after (if top? pad-above 0) pad-below (if top? cleared 0) (and top? held?) 0))
 
+;; A piece's text laid out in rows of one width, x further right than the text's own edge. lines: those of the layout; tabs: as a piece has them.
+(struct laid (m x layout lines segs paints spots tabs))
 (define (make-piece f start)
   (define-values (end complete?) (piece-reach f start))
   (define first? (or (= start 0) (= start (line-start-of f start))))
@@ -206,26 +212,91 @@
   (define look (merged-look f looks))
   (define said (box-said f looks))
   (define direction (line-direction f start))
-  (define m (margins-of f start looks (row-look-style look) said direction first?))
-  (define width (margins-width m))
   (define align (or (for/first ([l (in-list looks)] #:unless (eq? (line-look-align l) 'start)) (line-look-align l)) 'start))
   (define stops (tab-stops-of looks))
-  (define-values (segs unset-runs paints spots tab-marks) (shown f start end decorations (row-look-style look) width #:set-tabs? (and (pair? stops) direction)))
-  (define-values (runs stretched? leaders)
-    (if (null? tab-marks) (values unset-runs #t '()) (with-tabs f unset-runs tab-marks stops direction m)))
-  (define layout (lay-runs f runs direction m (and width stretched? (eq? align 'justify))))
-  (define lines (text-layout-lines layout))
-  (define-values (kept next) (rows-kept f segs start end complete? width lines))
-  (define joined? (and next (not (and complete? (after-break (text-flow-text f) end) #t))))
-  (define p (piece start end next joined? (make-vector kept #f) first? layout segs paints look (margins-shift m)
-                   (margins-prefix m) (margins-wrap-prefix m) (margins-prefix-x m) spots (margins-prefix-style m)
-                   (for/list ([t (in-list tab-marks)] [leader (in-list leaders)] #:when leader) (vector (car t) leader (cdr t)))
-                   (and said (frame-of f said looks m
-                                       (and first? (> start (low-of f)) (in-box? f said (sub1 start)))
-                                       (and next (not joined?) (in-box? f said next))))
-                   (above-counts? f start first? looks)))
-  (for ([i (in-range kept)]) (vector-set! (block-rows p) i (make-row f p i lines (if complete? end next) looks said align width)))
-  p)
+  (define (margins [narrowed #f]) (margins-of f start looks (row-look-style look) said direction first? narrowed))
+  (define (lay m x)
+    (define width (margins-width m))
+    (define-values (segs unset-runs paints spots tab-marks) (shown f start end decorations (row-look-style look) width #:set-tabs? (and (pair? stops) direction)))
+    (define-values (runs stretched? leaders)
+      (if (null? tab-marks) (values unset-runs #t '()) (with-tabs f unset-runs tab-marks stops direction m)))
+    (define layout (lay-runs f runs direction m (and width stretched? (eq? align 'justify))))
+    (laid m x layout (text-layout-lines layout) segs paints spots
+          (for/list ([t (in-list tab-marks)] [leader (in-list leaders)] #:when leader) (vector (car t) leader (cdr t)))))
+  (define above? (and said first? (> start (low-of f)) (in-box? f said (sub1 start))))
+  (define neighbour? (above-counts? f start first? looks))
+  (define pad-above (if (and said first? (not above?)) (ceiling (box-inset f said 'top)) 0))
+  (define over
+    (+ pad-above (if first? (max 0 (- (ceiling (first-said looks line-look-space-before)) (if neighbour? (space-after-line f (sub1 start)) 0))) 0)))
+  (define beside? (and (text-flow-floats f) #t))
+  (define reached (if beside? (taken-into f start piece-at walk-start) '()))
+  (define own (if (and beside? first?) (taken-by-own f start over) '()))
+  (define those (append reached own))
+  (define-values (l cleared most) (if (null? those) (values (lay (margins) 0) 0 #f) (lay-beside f looks those over (margins) margins lay)))
+  (define-values (m lines) (values (laid-m l) (laid-lines l)))
+  (define width (margins-width m))
+  (define-values (kept0 next0) (rows-kept f (laid-segs l) start end complete? width lines))
+  ;; where the room changes, the line goes on in another piece
+  (define cut (and most (< most kept0) (cut-before (laid-segs l) start lines most kept0)))
+  (define-values (kept next) (if cut (values (car cut) (cdr cut)) (values kept0 next0)))
+  (define joined? (and next (or cut (not (and complete? (after-break (text-flow-text f) end)))) #t))
+  (define (piece-with rows leaves)
+    (piece start end next joined? rows first? (laid-layout l) (laid-segs l) (laid-paints l) look (+ (laid-x l) (margins-shift m))
+           (margins-prefix m) (margins-wrap-prefix m) (+ (laid-x l) (margins-prefix-x m)) (laid-spots l) (margins-prefix-style m) (laid-tabs l)
+           (and said (moved-frame (frame-of f said looks m above? (and next (not joined?) (in-box? f said next))) (laid-x l)))
+           neighbour? reached those leaves))
+  (define rows (make-vector kept #f))
+  (define (fill! p)
+    (for ([i (in-range kept)])
+      (vector-set! rows i (make-row f p i lines (if (and complete? (not cut)) end next) looks said align width over pad-above cleared (pair? own))))
+    p)
+  (define p (fill! (piece-with rows '())))
+  (define left (if (null? those) '() (taken-after those (inexact->exact (for/sum ([r (in-vector rows)]) (text-row-full-height r))))))
+  (cond
+    [(null? left) p]
+    ;; what comes below it stands no longer beside anything: the row before has the room
+    [(or (not next) (table-over f next) (let ([starts-page? (floats-starts-page? (text-flow-floats f))]) (and starts-page? (starts-page? next))))
+     (define last-row (vector-ref rows (sub1 kept)))
+     (define more (for/fold ([more 0]) ([t (in-list left)]) (max more (taken-bottom t))))
+     (vector-set! rows (sub1 kept) (struct-copy text-row last-row [full-height (+ (text-row-full-height last-row) more)] [space-after (+ (text-row-space-after last-row) more)] [cleared-below more]))
+     p]
+    [else (fill! (piece-with rows left))]))
+
+;; How many rows are above the first change of the room, from the `most`-th on, that leave some of the text for the next piece, and where that starts; or #f for all of them.
+(define (cut-before segs start lines most kept)
+  (for/or ([i (in-range most kept)])
+    (define-values (p _side) (shown->text segs start (layout-line-from (list-ref lines i)) 'after))
+    (and (> p start) (cons i p))))
+
+;; Laid out beside what those take: the first row as high up as there is room for it. over: the space above it. usual: the margins of a row with nothing beside it.
+;; -> laid, how much further down the first row starts, and how many of the rows have as much room as that one, or #f for all.
+(define (lay-beside f looks those over usual margins lay)
+  (define whole (margins-full-width usual))
+  (define-values (at-left at-right)
+    (if (margins-from-right? usual) (values (margins-indent-end usual) (margins-indent-start usual)) (values (margins-indent-start usual) (margins-indent-end usual))))
+  (define-values (from to) (values at-left (max (add1 at-left) (- whole at-right))))
+  (define (room y high) (free-beside those y high from to))
+  (define plain (cons from to))
+  (let loop ([cleared 0] [high (max 1 (ceiling (* (text-flow-spacing f) (base-height f))))])
+    (define y (+ over cleared))
+    (define free (room y high))
+    (cond
+      [(not free) (loop (- (taken-end those y high) over) high)]
+      [else
+       (define x (- (car free) from))
+       (define l (if (equal? free plain) (lay usual 0) (lay (margins (- whole x (- to (cdr free)))) x)))
+       (define heights (for/list ([ln (in-list (laid-lines l))]) (row-high f (laid-spots l) looks ln)))
+       (cond
+         [(and (> (car heights) high) (not (equal? (room y (car heights)) free))) (loop cleared (car heights))]
+         [else
+          (values l cleared
+                  (let count ([i 1] [y (+ y (car heights))] [more (cdr heights)])
+                    (cond [(null? more) #f]
+                          [(equal? (room y (car more)) free) (count (add1 i) (+ y (car more)) (cdr more))]
+                          [else i])))])])))
+(define (moved-frame b x)
+  (if (= x 0) b (struct-copy frame b [left (+ x (frame-left b))] [right (and (frame-right b) (+ x (frame-right b)))])))
+
 ;; ---- a paragraph's box ------------------------------------------------------------------------------
 ;; What the looks of a line say of its borders and its background is (list borders background indent-start indent-end), or #f for neither.
 ;; Lines one after another of which the same is said are in one box: no border and no pad is between them, and the space there is the box's.

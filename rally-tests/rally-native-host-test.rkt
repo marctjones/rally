@@ -247,6 +247,27 @@
   (check-equal? (send! 'pointer-leave 0 0) 'default)
   (native-window-close! nw))
 
+(test-case "an element hides the pointer over it, and not under an open menu (#493)"
+  (define-values (b ctl) (make-test-backend))
+  (define film (canvas (lambda (g w h look) (void)) #:width 200 #:height 150 #:cursor 'none))
+  (define other (canvas (lambda (g w h look) (void)) #:width 200 #:height 50))
+  (define nw (open-native-window b (column film other) #:width 200 #:height 200 #:theme light-theme))
+  (define r (native-window-root nw))
+  (root-set-menus! r menus)
+  (define h (car (ctl 'windows)))
+  (define (send! type x y [button 'left])
+    (ctl 'post! (make-host-pointer h type x y #:button (and (not (eq? type 'pointer-move)) button))) (drain! b) (ctl 'cursor h))
+  (drain! b)
+  (check-equal? (for/list ([y '(20 170 20)]) (send! 'pointer-move 20 y)) '(none default none))
+  (root-open-overlay! r (menu (list (menu-item "Stop" void))) #:anchor (rect 20 20 0 0) #:placement 'pointer)
+  (drain! b)
+  (check-equal? (send! 'pointer-move 190 140) 'default "a menu is open")
+  (root-dismiss-overlays! r) (drain! b)
+  (check-equal? (ctl 'cursor h) 'none "at rest, when the menu has closed")
+  (set-property! film 'cursor #f) (drain! b)
+  (check-equal? (ctl 'cursor h) 'default)
+  (native-window-close! nw))
+
 (test-case "a signal posted from another thread is set on the host's thread, in one transaction"
   (define-values (b ctl) (make-test-backend))
   (define s (signal "one"))

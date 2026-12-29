@@ -7,9 +7,10 @@
  (only-in "../rally-text/rich-text.rkt" delete-table delete-table-column delete-table-row insert-page-break insert-paragraph-above-table insert-table insert-table-column insert-table-row keep-tables-whole merge-table-cells paragraph-attribute? paragraph-keys paste-table-cells property-step property-step-from property-step-key property-step-put? property-step-to property-step-value property-step? rich-text rich-text-change rich-text-change-steps rich-text-change-text rich-text-change? rich-text-extension rich-text-properties rich-text-rope rich-text-slice rich-text-transaction rich-text? set-paragraph-attributes split-table-cell state-merged-cells state-rich-text styled-text->string table-cells-text table-text text-list-marker text-paragraph-attributes text-paragraph-break text-paragraph-ends text-paragraph-from text-paragraph-properties text-paragraph-to text-paragraph? text-paragraphs text-table-at text-table-break text-table-cell-at text-table-cell-break text-table-cell-column text-table-cell-column-span text-table-cell-from text-table-cell-properties text-table-cell-ref text-table-cell-row text-table-cell-row-span text-table-cell-to text-table-cell? text-table-cells-between text-table-column-count text-table-column-widths text-table-from text-table-properties text-table-row-break text-table-row-cells text-table-row-from text-table-row-index text-table-row-properties text-table-row-to text-table-row? text-table-rows text-table-to text-table?)
  (only-in (submod "private/drawing/text-style.rkt" checked) merge-text-styles plain-text-style text-style text-style-background text-style-color text-style-family text-style-font text-style-size text-style-slant text-style-strike text-style-underline text-style-underline-color text-style-weight text-style?)
  (only-in "private/elements/text-view.rkt" text-view text-view-style-names text-view-type)
- (only-in (submod "private/elements/text-view.rkt" checked) text-document text-view-completion-list text-view-completions text-view-dispatch! text-view-document text-view-page-at text-view-page-count text-view-page-info text-view-position-at text-view-position-rect text-view-range-rects text-view-refusal text-view-run! text-view-scroll-to! text-view-scroll-to-page! text-view-select! text-view-selection text-view-set-selection! text-view-state-of text-view-styles text-view?)
- (only-in (submod "private/mechanisms/page-layout.rkt" checked) page-info-number page-info-section page-info-section-count page-info-section-page page-info-setup page-info-sheet page-info? page-line page-line-left page-line-middle page-line-right page-line? page-setup page-setup-first-number page-setup-footer page-setup-footer-distance page-setup-header page-setup-header-distance page-setup-height page-setup-margins page-setup-scale page-setup-sections page-setup-width page-setup?)
+ (only-in (submod "private/elements/text-view.rkt" checked) text-document text-view-close-margin! text-view-completion-list text-view-completions text-view-dispatch! text-view-document text-view-edit-margin! text-view-margin-view text-view-page-at text-view-page-count text-view-page-info text-view-position-at text-view-position-rect text-view-range-rects text-view-refusal text-view-run! text-view-scroll-to! text-view-scroll-to-page! text-view-select! text-view-selection text-view-set-selection! text-view-state-of text-view-styles text-view?)
+ (only-in (submod "private/mechanisms/page-layout.rkt" checked) margin-text margin-text-decorations margin-text-document margin-text-name margin-text-on-change margin-text-on-selection margin-text? page-info-number page-info-section page-info-section-count page-info-section-page page-info-setup page-info-sheet page-info? page-line page-line-left page-line-middle page-line-right page-line? page-setup page-setup-first-number page-setup-foot page-setup-foot-separator page-setup-footer page-setup-footer-distance page-setup-header page-setup-header-distance page-setup-height page-setup-margins page-setup-scale page-setup-sections page-setup-width page-setup?)
  (only-in (submod "private/mechanisms/text-view-state.rkt" checked) at-each-caret completion completion-label completion-text completion? completions completions-choices completions-from completions? initial-text-view-state key->command preedit preedit-length preedit-start preedit-text preedit? styled-text->clip text-commands text-keymap/c text-view-state-affinity text-view-state-anchor text-view-state-caret text-view-state-goal-x text-view-state-offset text-view-state-others text-view-state-preedit text-view-state-scroll-x text-view-state-selection text-view-state-switched text-view-state-top text-view-state? view-context-document view-context-extend? view-context-flow view-context-page view-context-state view-context-styled? view-context-styles view-context-time view-context-typed view-context? view-drop view-map view-move view-paste view-ranges view-replace view-reveal view-rows view-scroll view-scroll-fraction view-scroll-to-fraction view-selection-from view-selection-to word-completions word-range)
+ (only-in (submod "private/tree/floating.rkt" checked) floating floating-apart floating-content floating-stands floating-x floating-x-from floating-y floating-y-from floating?)
  (only-in (submod "private/tree/text-decoration.rkt" checked) decoration-source/c gutter-mark gutter-mark-column gutter-mark-style gutter-mark-text gutter-mark? hide-range inline-image inline-image-description inline-image-height inline-image-picture inline-image-width inline-image? inline-view inline-view-inputs inline-view? line-decoration line-look line-look-align line-look-background line-look-borders line-look-gutter line-look-indent-end line-look-indent-start line-look-line-spacing line-look-prefix line-look-prefix-style line-look-space-after line-look-space-before line-look-style line-look-tab-stops line-look-wrap-prefix line-look? line-number-source paragraph-source replace-range search-source shown-as shown-as-content shown-as-style shown-as? style-range styled styled-priority styled-style styled-text-source styled? virtual-text wrap-under wrap-under-count wrap-under?)
  (only-in (submod "private/windows/pages.rkt" checked) paginate-text)
  "private/base/gone.rkt")
@@ -107,6 +108,15 @@
  ent-to
  ent-value
  ent?
+ floating
+ floating-apart
+ floating-content
+ floating-stands
+ floating-x
+ floating-x-from
+ floating-y
+ floating-y-from
+ floating?
  gen:change
  grapheme-floor
  grapheme-next
@@ -200,6 +210,13 @@
  make-history
  make-selection
  make-transaction
+ margin-text
+ margin-text-decorations
+ margin-text-document
+ margin-text-name
+ margin-text-on-change
+ margin-text-on-selection
+ margin-text?
  marker
  marker-map
  marker-pos
@@ -232,6 +249,8 @@
  page-line?
  page-setup
  page-setup-first-number
+ page-setup-foot
+ page-setup-foot-separator
  page-setup-footer
  page-setup-footer-distance
  page-setup-header
@@ -462,10 +481,13 @@
  text-table-to
  text-table?
  text-view
+ text-view-close-margin!
  text-view-completion-list
  text-view-completions
  text-view-dispatch!
  text-view-document
+ text-view-edit-margin!
+ text-view-margin-view
  text-view-page-at
  text-view-page-count
  text-view-page-info

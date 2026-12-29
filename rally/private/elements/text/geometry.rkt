@@ -3,7 +3,7 @@
 ;; paper in view (sheets.rkt). Whatever is asked of a place, by the pointer, the painter, a program or assistive technology, is asked of that placement.
 (require racket/math "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
          "../../base/geom.rkt" "../../runtime/element-services.rkt" "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-composition document->shown shown->document) "state.rkt" "document.rkt" "column.rkt" "sheets.rkt")
-(provide (all-from-out "column.rkt") column-left-at placed placed-in-sight placed-in-band placed-near position-at range-bounds scrolled revealed max-scroll-x sideways?
+(provide (all-from-out "column.rkt") column-left-at placed placed-between placed-in-sight placed-in-band band placed-near position-at range-bounds scrolled revealed max-scroll-x sideways?
          text-view-position-rect text-view-range-rects text-view-position-at)
 
 ;; ---- the rows in view -------------------------------------------------------------------------------
@@ -20,8 +20,11 @@
   (placed-in-band el))
 ;; The same by the band as it is, for the layout, before which nobody can say what will be in sight.
 (define (placed-in-band el)
-  (define band (text-state-band (state el)))
-  (if band (placed-between el (unzoomed el (car band)) (unzoomed el (cdr band))) (placed el)))
+  (if (text-state-band (state el)) (let-values ([(from to) (band el)]) (placed-between el from to)) (placed el)))
+;; -> from where to where that is
+(define (band el)
+  (define held (text-state-band (state el)))
+  (if held (values (unzoomed el (car held)) (unzoomed el (cdr held))) (values 0 (full-height el))))
 ;; What of the view that is, (cons from to), or #f for all of it. It stays while all that is in sight is in it.
 (define (band-of el)
   (define high (rect-h (element-bounds el)))
@@ -29,17 +32,17 @@
   (define least 200)
   (define more (max least (/ (- to from) 2)))
   (define held (text-state-band (state el)))
-  (define band
+  (define now
     (cond [(<= high (+ (- to from) (* 2 least))) #f]
           [(and held (in-band? held from to) (<= (- (cdr held) (car held)) (* 2 (+ (- to from) more more)))) held]
           [else (cons (max 0 (- from more)) (min high (+ to more)))]))
-  (set-text-state-band! (state el) band)
-  (element-watch-sight! el (and band (lambda ()
+  (set-text-state-band! (state el) now)
+  (element-watch-sight! el (and now (lambda ()
                                        (define-values (from to) (sight-of el))
-                                       (unless (in-band? band from to)
+                                       (unless (in-band? now from to)
                                          (band-of el)
                                          (invalidate! el '(measure paint accessibility))))))   ; the elements in the text are laid out by it
-  band)
+  now)
 (define (in-band? band from to) (or (>= from to) (<= (car band) from to (cdr band))))
 (define (sight-of el) (let ([s (element-sight el)]) (values (rect-y s) (+ (rect-y s) (rect-h s)))))
 (define (placed-by-scroll el from to)

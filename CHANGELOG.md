@@ -5,6 +5,23 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.47, beta (29 December 2026)
+
+**Pictures that a text goes round, forms from one declaration, diagrams, and a running program that its developer can look into.** Three steps of the roadmap, 0.45 to 0.47, came out as one. It adds names and breaks
+almost nothing. The native libraries are those of 0.44, set 17.
+
+Documents, grids and lists:
+
+- A picture or an element can stand at a place of its own while the text goes round it, stops above it and goes on below, or runs over or under it (#537). The character property `'floating` names it, and a text view's `#:floating` answers with a
+  `floating` of `rally/editor`. It stands by its paragraph, its line, or the text or the paper of its page. In print it stands the same way: `paginate-text` and `paginate-text-soon` take `#:floating` too, and so do headers, footers and
+  texts at the foot. The gallery's page "Pictures beside text" shows it.
+- A grid's cell can draw what the program wants in it, such as a bar, a small chart or a colour scale behind or in place of the text (#639): `#:cell-drawing` of a grid's source, which answers with a `cell-drawing` of `rally/grid`. What is
+  copied and read aloud is still the cell's text. The gallery's page "Drawings in cells" shows it.
+- A list shows its items as tiles (#640): `#:tile-size` of `list-view`, a width and a height, or a signal that changes between rows and tiles. Selection, drag and drop, type-ahead and Copy work as in rows, and only the tiles in sight are
+  made. The gallery's page "Tiles" shows it.
+
+Forms and dialogs:
+
 - `rally/records`: a record is declared once with `define-record`, which gives its struct, its checks, and the label, default and help that a person reads. The constructor refuses a value that is not right and
   names the part. `hash->record` makes one from a hash, or says what is wrong. The module loads nothing that draws (#595).
 - `record-form` takes such a declaration in place of a list of fields, and shows a part's help below its control. It no longer reports a declared part's wrong value, whichever control it came from (#595).
@@ -13,6 +30,104 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - The inspector's new page "Changes" lists what a program did, step by step: what was called, each signal's value before and after, and the elements that followed. Back and Forward show an earlier state and return
   to the later one; nothing is lost by going back. The page "Why" says for an element which changes reached it. `rally/live` records from the start, and `record-changes!` in `rally/dev` does so for another program (#643).
 - A live code change can be undone and done again, with `undo-code-change!`, `redo-code-change!` and `code-changes` in `rally/dev`, or in the inspector. The files stay as they are (#643).
+
+Diagrams:
+
+- Diagrams, in the new module `rally/diagram`: a program gives its things and what each leads to, and `diagram` lays them out as a graph, with lines between them, labels on the lines, four shapes and colors. A person
+  chooses a part by pointer or by keys, opens its menu, and moves it; where it was put is data for the program to keep. Parts are linked to their things, so commands work on them and one can be joined to another
+  by pointing. It zooms, prints, and tells a screen reader what joins a part to others. The gallery's page "Diagrams" has three (#642).
+
+For a program that is being written:
+
+- `value-view` of `rally-kit` shows any Racket value as a tree that opens part by part: lists, hashes, structs with their fields' names, and the program's own signals and elements (#594).
+- `prompt-window` of `rally-kit` is a window beside the program with a place for Racket expressions, which run in the program while it runs, and shows each result as such a tree. `racket -l- rally-kit/prompt-window app.rkt` starts a program with one.
+  `rally/prompt` is the same without a window (#474).
+- When code of the program fails in a callback, `make-failure-log` keeps the failure and the program goes on. `failure-bar` of `rally-kit` tells the person, who can try again, leave it, or look inside: `look-inside` shows what failed, and the inspector
+  opens on the element it came from (#656). `open-inspector` takes `#:at` for that, and `run-live` takes `#:loaded`.
+- The gallery's page "Looking inside" shows the three.
+
+For scripts and assistants:
+
+- A program can offer requests of its own at its door, with `#:operations` of `open-door` and `door-operation`: each has a name, a description, and inputs that are checked before its code runs, given as a JSON schema or as a declared record.
+  `#:without` leaves out requests of Rally's (#649).
+- There is a third thing a person can allow a client, between reading and acting: to ask. Such a request puts its question to the person, and hears when the client has gone. `make-door-control` of `rally-kit` offers it.
+- `serve-door` gives a model the program's own tools, with `#:tools` from `rally/door-tools`, and can have a name, a version and instructions of the program's (#649). `command-run-on` runs a declared command for such a request.
+- The door's question to the person was made more robust (#649).
+
+Not there: text on both sides of one box, text along a picture's outline, moving a box with the pointer, and room for a box in a table's cell; in diagrams, closing a branch and choosing several parts.
+
+**For a program that uses Rally's private modules**, as Rackmac does with the door: `door-tools` in `base/door-tools.rkt` takes `#:own` and `#:without` in place of `#:act?`; the capability of an `operation` may be `'ask` too, and `visit` takes keywords.
+`open-door/table` and `base/mcp.rkt` keep their form. What they were needed for is now public, in `rally/door`, `rally/door-tools` and `rally/door-mcp`.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.47"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.47"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. A program written for 0.44 needs no change, unless it has names of its own like the new ones ([docs/MIGRATION.md](docs/MIGRATION.md)).
+
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- ROUND
+- **Pictures** of the gallery's new pages, light and dark.
+- SPEED
+
+Not tried: a printed page with pictures beside its text on paper; a screen reader with a real person on tiles, drawings or a diagram; an assistant other than the tests with a program's own tools; and all that 0.44 and 0.12 list as not tried.
+
+## 0.44, beta (29 December 2026)
+
+**What programs with documents need: notes at the foot of a page, headers edited in their place, many small gaps closed, and printing with real text on Windows.** Three releases of the roadmap came out as one. It adds
+names and breaks nothing. The native libraries are new: set 17.
+
+Pages:
+
+- A text can stand at the foot of the page that a place in the document is on, and goes with that place to another page (#520). The property `'foot` on a character names it, and `page-setup` says with `#:foot`
+  what stands there and with `#:foot-separator` what is above it. What does not fit goes on at the foot of the next page. What a footnote is, and its number, is the program's.
+- A header, a footer or a text at the foot is edited where it stands, when the setup answers with a `margin-text` (#622): a double click on a header or a footer, a click at the foot, and Escape to go back.
+  `text-view-edit-margin!`, `text-view-margin-view`, `text-view-close-margin!` and the view's `#:on-margin` are for the program. The gallery's page "Notes on pages" has both.
+- Corrected: when a row that heads a table changed its height, later pages kept the old room for it; and in rare cases a page stayed empty, before a cell that two rows share and before a paragraph that is kept together.
+
+Small gaps:
+
+- `#:lines 'all` makes a text view as high as its text, and higher or lower as the text changes, up to its `#:max-height` (#582).
+- `font-picker` of `rally-kit` chooses a size, a weight and a slant as well, when its value is a font (#588).
+- A `completion` can run a procedure in place of putting text in, for a choice that asks something first (#625).
+- `check-spelling` takes `#:suggestions? #f`, for a text that is only marked. On Linux 200 lines with mistakes took 11 ms in place of 617 (#518).
+- The door notices when a client has gone while its request runs, and gives the request up. An `#:ask` that takes a third argument hears it too, and can take its question away. And `rally/door-mcp` can serve a model without the tool `act`, with `--read-only` or
+  `#:act? #f` (#650).
+- `document-stamp` says what a document's file was when it was opened or saved (#581). `document-moved!` tells a document that its file has another name now, and `document-set-close!` takes `#:ask? #f` (#482).
+- `wrap-under` lets the further rows of a line start under a place in it, such as the first word of a list's item (#571).
+- `element-text-range` says where in a text an element shown in it stands (#584), and `inputs-with-key` is public (#566).
+- `pixels->picture` takes under half the time: 43 ms in place of 98 for 2048 by 2048 pixels on a cloud machine. With `#:stored?` it takes pixels in the form that a picture keeps, at once when the bytes are immutable (#586).
+- `clipboard` of `rally/transfer` makes a clipboard of the program's own, such as one that sees each clip that is copied in the program (#517).
+- The gallery's page "Text: notes" shows a note that grows, lists as they are typed, choices that act, and what was copied.
+
+On macOS:
+
+- Corrected: macOS could end a program that checked spelling, formatted by the person's locale or moved a file to the trash while another of its threads ran, with "Invalid or prematurely-freed autorelease
+  pool" or a fault in memory (#664). Versions up to 0.43 have the fault. 0.41.2, which stands beside the main line, is 0.41.1 with only this correction.
+
+On Windows and Linux:
+
+- Windows prints text as text (#557): pages go to the printer as an XPS document, in the text's own fonts, so a PDF printed with "Microsoft Print to PDF" can be searched. They went as pictures of
+  300 dots to the inch. A page is made and sent at a time. A font whose licence keeps it out of documents goes as outlines, and blurred shadows, letters in colours and
+  shapes that are see-through together as pictures. Where Windows takes no such document, pages go as pictures, as before. The native libraries are new: set 17.
+- On Windows a drop takes files that another program only promises, such as an attachment out of Outlook (#577). `drag-data-files` gives them as files, as it does on macOS.
+- Notifications work from inside a Flatpak, through the desktop's portal and with no permission of their own (#570).
+- `#:cursor 'none` hides the pointer over an element, for a film or a full-screen show. It is back outside the element, and under an open menu or modal window (#493).
+- `keep-awake!` and `let-sleep!` in `rally/system` keep the display on, or with `#:display? #f` only the computer awake, while a program shows slides or works for long (#494). It answers `#f` on a
+  desktop that has no way to do it. `(host-offers? 'keep-awake)` says so beforehand, and `headless-kept-awake` in `rally/test` tells a test what is held. The gallery's page "A show" has both.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.44"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.44"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. A program written for 0.43 needs no change, unless it reads completions or line decorations that others made ([docs/MIGRATION.md](docs/MIGRATION.md)).
+
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on. All of it passed.
+- **The native libraries** of set 17, built and loaded on macOS (Apple silicon and Intel), Windows and Linux (both on x86-64 and ARM).
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.43.
+- **Pictures** of the gallery's pages with notes, a show and the font picker, light and dark.
+- **Speed and memory** beside 0.43 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.9 MB more at rest, and typing takes as long. With 375 notes on 300 pages a key takes 3.3 ms in place of 2.4.
+
+Not tried: a screen reader or an input method in a text at the edge of a page; a mail or an attachment dropped from Outlook itself, a page on paper from a Windows printer, a notification from a real Flatpak, and a display that stays on past its own timer; and all that 0.12 lists as not tried.
 
 ## 0.43, beta (29 December 2026)
 

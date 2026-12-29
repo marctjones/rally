@@ -44,7 +44,7 @@
   (when bg (if (> radius 0) (fill-rounded-rect! g bg 0 0 w h radius) (fill-rect! g bg 0 0 w h)))
   (define shown (shown-rects el))
   (define sel (selected-index el))
-  (define (rows!) (paint-rows el g w h looks shown sel))
+  (define (rows!) (if (tiled? el) (paint-tiles el g h looks shown sel) (paint-rows el g w h looks shown sel)))
   ;; a first row that shows in part is cut at the headings (the list's own bounds cut the last)
   (define hh (header-h el))
   (define top (rows-top el))
@@ -200,6 +200,51 @@
     (when detail
       (define-values (sw sh) (text-size detail font))
       (draw-label! g detail (x-of (- w inset sw) sw) (+ ry (floor (/ (- rh sh) 2))) font (if (and on? (not sel?)) quiet-ink ink)))))
+
+;; Tiles (#:tile-size): the ground of one that is chosen or under the pointer, with a line round a chosen one in the colour of the
+;; selection's mark, and what it says in the middle: the icon, and under it the label and the detail. With #:row its element says it.
+(define tile-gap 2)       ; a tile's ground from the edges of its box
+(define tile-icon 32)
+(define (paint-tiles el g h looks shown sel)
+  (define rs (list-view-rows el)) (define s (src el))
+  (define look (hash-ref looks 'look))
+  (define radius (look-ref look 'radius 0))
+  (define mark (look-ref (hash-ref looks 'indicator) 'background (look-ref look 'foreground)))
+  (define hover (list-state-hover (state el)))
+  (for ([one (in-list shown)])
+    (define-values (i box) (values (car one) (cdr one)))
+    (define r (rows-ref rs i)) (define it (source-row-item r))
+    (define-values (x y tw th) (values (+ (rect-x box) tile-gap) (+ (rect-y box) tile-gap) (- (rect-w box) (* 2 tile-gap)) (- (rect-h box) (* 2 tile-gap))))
+    (define on? (source-enabled? s it))
+    (define sel? (selected-row? el i (source-row-key r) sel))
+    (define hov? (and on? (eqv? i hover)))
+    (define rl (hash-ref looks (cond [(not on?) 'disabled] [(and sel? (property el 'row)) 'selected-view]
+                                     [(and sel? hov?) 'selected-hover] [sel? 'selected] [hov? 'hover] [else 'look])))
+    (define round (look-ref rl 'radius radius))
+    (when (or (not on?) sel? hov?) (draw-look! g x y tw th rl (fill-ground round)))
+    (define ring? (and (eqv? i sel) (focused? el)))
+    (when (and sel? (not ring?)) (stroke-rounded-rect! g mark 1 (+ x 0.5) (+ y 0.5) (- tw 1) (- th 1) round))
+    (unless (property el 'row)
+      (define row-ink (look-ref rl 'foreground (look-ref look 'foreground)))
+      (define dim? (and on? (source-dimmed? s it)))
+      (define ink (if dim? (look-ref (hash-ref looks 'disabled) 'foreground row-ink) row-ink))
+      (define quiet-ink (if (and on? (not sel?)) (look-ref (hash-ref looks 'detail) 'foreground ink) ink))
+      (paint-tile el g it x y tw th (look-ref rl 'font (look-ref look 'font)) ink quiet-ink))
+    (when ring? (draw-ring! g el (+ x 1) (+ y 1) (- tw 2) (- th 2) (hash-set look 'radius round)))))
+(define (paint-tile el g it x y w h font ink quiet-ink)
+  (define s (src el))
+  (define ic (let ([ic (icon-of s it)]) (and ic (icon-name? ic) ic)))
+  (define room (max 0 (- w (* 2 gap))))
+  (define lines (for/list ([t (in-list (list (source-label s it) (source-detail s it)))] [c (in-list (list ink quiet-ink))] #:when t) (cons (fit-text t room font) c)))
+  (define-values (_w line) (text-size "Mg" font))
+  (define high (+ (if ic (+ tile-icon gap) 0) (* line (length lines))))
+  (call-with-clip g x y w h
+    (lambda ()
+      (define top (+ y (max gap (floor (/ (- h high) 2)))))
+      (when ic (draw-icon! g ic (+ x (floor (/ (- w tile-icon) 2))) top tile-icon ink #:direction (property el 'direction)))
+      (for ([l (in-list lines)] [k (in-naturals)])
+        (define-values (tw th) (text-size (car l) font))
+        (draw-label! g (car l) (+ x (floor (/ (- w tw) 2))) (+ top (if ic (+ tile-icon gap) 0) (floor (* k line))) font (cdr l))))))
 
 ;; ---- headings, and an empty list --------------------------------------------------------------------
 

@@ -60,6 +60,7 @@ changes nothing.
                              [#:line-spacing line-spacing (>=/c 1) 1.25]
                              [#:paragraph-space paragraph-space (or/c 'both 'larger) 'both]
                              [#:decorations decorations (or/c decoration-source/c (listof decoration-source/c)) '()]
+                             [#:floating floating (or/c #f (-> any/c (or/c #f floating?))) #f]
                              [#:theme theme theme? light-theme])
          (-> void?)]{The pages of a document, as @racket[paginate-text] gives them, made a few milliseconds at a time at the turns of the host's loop, between which windows are drawn and hear the person.
 It returns at once. @racket[on-pages] is called with the pages once all are made, and before that @racket[on-progress] now and then with how much is done, from 0
@@ -86,7 +87,9 @@ width and height in points, as it lies, and gives the pages to print, as with @r
 @racket[for-paper], pages larger than the paper are made smaller. On macOS the dialog offers no other paper: a program's own page setup does (@racket[page-setup-dialog]).
 
 The program goes on while pages are sent to the printer. When it ends before all are, it sends the rest first. On
-Windows a page goes to the printer as a picture, at most 300 dots to the inch.}
+Windows the text goes to the printer as text, in its own fonts, so a PDF printed there can be searched. A font whose licence keeps it out of
+documents goes as outlines, and blurred shadows, letters in colours and
+shapes that are see-through together go as pictures. Should Windows take no such document, each page goes as a picture.}
 
 @defproc[(pages->pdf [pages (and/c (listof print-page?) pair?)] [#:title title string? ""]) bytes?]{The bytes of a PDF with these
 pages, whose text can be searched and copied.}

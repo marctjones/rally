@@ -1,13 +1,18 @@
 #lang racket/base
 ;; The Windows backend's print dialog (layer 3; rally #283): comdlg32's PrintDlgW, on an OS thread of its own as the other dialogs
-;; are (dialogs.rkt). Windows prints no PDF by itself, so each page goes to the printer as a picture, as fine as the printer
-;; is up to most-dpi, once the person has answered.
+;; are (dialogs.rkt). Once the person has answered, the pages go to the printer as an XPS document, whose text is text (xps-print.rkt, #557).
+;; Where Windows does not take one, each page goes as a picture, as fine as the printer is up to most-dpi.
 ;;
 ;;   (win32-print-service show-dialog! owner)     backend.rkt's: (show-dialog! dialog answer->event); owner: window -> its HWND or #f
-(require ffi/unsafe "ffi.rkt" "dialogs.rkt" "../../tree/print-service.rkt" "../../drawing/print-page.rkt"
-         (only-in "../../drawing/gfx.rkt" render-picture fill-rect!) (only-in "../../drawing/color.rkt" rgba) (submod "../../drawing/picture.rkt" stored)
+;;   (printer dc name output mode title)          what the person chose, for the host's checks: the device context, the printer's name, the
+;;                                                file it prints to or #f, its DEVMODEW as bytes or #f, and the document's name
+;;   (print-to! printer pages show-dialog! done #:pictures? #f)   prints, and lets go of the device context; for the checks too
+(require ffi/unsafe ffi/unsafe/define "ffi.rkt" "dialogs.rkt" "../../tree/print-service.rkt" "../../drawing/print-page.rkt" "xps-print.rkt"
+         (only-in "../../drawing/gfx.rkt" render-picture fill-rect! call-with-transform call-with-translation) (only-in "../../drawing/color.rkt" rgba) (submod "../../drawing/picture.rkt" stored)
          (only-in "../native/backend.rkt" host-call))
-(provide win32-print-service print-to!)   ; print-to! for the host's checks
+(provide win32-print-service (struct-out printer) print-to!)
+
+(struct printer (dc name output mode title))
 
 (define most-dpi 300)
 
@@ -20,7 +25,12 @@
 (define-cstruct _DOCINFOW ([cbSize _int] [lpszDocName _pointer] [lpszOutput _pointer] [lpszDatatype _pointer] [fwType _DWORD])
   #:malloc-mode 'raw)
 (define-comdlg32 PrintDlgW (_wfun #:blocking? #t _PRINTDLGW-pointer -> _BOOL))
+(define winspool (and (eq? (system-type 'os) 'windows) (ffi-lib "winspool.drv" #:fail (lambda () #f))))
+(define-ffi-definer define-winspool winspool #:default-make-fail make-not-available)
+(define-winspool OpenPrinterW (_wfun #:blocking? #t _pointer _pointer _pointer -> _BOOL))
+(define-winspool ClosePrinter (_wfun #:blocking? #t _pointer -> _BOOL))
 ;; a printer that is a file asks here where to put it
+(define-winspool StartDocDlgW (_wfun #:blocking? #t _pointer _DOCINFOW-pointer -> _intptr))
 (define-gdi32 StartDocW (_wfun #:blocking? #t _HDC _DOCINFOW-pointer -> _int))
 (define-gdi32 StartPage (_wfun #:blocking? #t _HDC -> _int))
 (define-gdi32 EndPage (_wfun #:blocking? #t _HDC -> _int))
@@ -40,12 +50,12 @@
   (and hwnd
        (let-values ([(name landscape?) (page-paper (car pages))])
          (show-dialog! (print-dialog hwnd title (length pages) name landscape?)
-                       ;; answer: the printer's device context, with the document begun, and the first and last page; or #f
+                       ;; answer: the printer, and the first and last page; or #f
                        (lambda (answer)
                          (host-call
                           (lambda ()
                             (cond [answer
-                                   (define-values (w h) (paper-points (car answer)))
+                                   (define-values (w h) (paper-points (printer-dc (car answer))))
                                    (print-to! (car answer) (pages-asked (pages-on pages for-paper w h) answer) show-dialog! done)]
                                   [else (done #f)])))))
          #t)))
@@ -61,6 +71,7 @@
     (make-PRINTDLGW (ctype-sizeof _PRINTDLGW) #f #f #f #f PD_RETURNDEFAULT 1 most 1 most 1 #f 0 #f #f #f #f #f #f))
   (define name (wide-string title))
   (define job (make-DOCINFOW (ctype-sizeof _DOCINFOW) name #f #f 0))
+  (define handle (malloc 8 'raw))
   (make-dialog
    (lambda ()
      ;; the default printer's settings first, without a dialog, to say in them what paper the pages are for
@@ -68,19 +79,53 @@
      (set-PRINTDLGW-hwndOwner! asked hwnd)
      (set-PRINTDLGW-Flags! asked (bitwise-ior PD_RETURNDC PD_NOSELECTION PD_USEDEVMODECOPIESANDCOLLATE))
      (cond [(zero? (PrintDlgW asked)) (CommDlgExtendedError)]
-           [else (positive? (StartDocW (PRINTDLGW-hDC asked) job))]))
-   ;; result: a number, comdlg32's error or 0 for cancelled; or whether the document has begun
+           [else (ask-output (PRINTDLGW-hDevNames asked) job handle)]))
+   ;; result: a number, comdlg32's error or 0 for cancelled; or what ask-output found
    (lambda (result)
-     (for ([h (in-list (list (PRINTDLGW-hDevMode asked) (PRINTDLGW-hDevNames asked)))] #:when h) (GlobalFree h))
      (define dc (PRINTDLGW-hDC asked))
-     (cond [(eq? result #t)
-            (if (zero? (bitwise-and (PRINTDLGW-Flags asked) PD_PAGENUMS))
-                (list dc 1 +inf.0)
-                (list dc (PRINTDLGW-nFromPage asked) (PRINTDLGW-nToPage asked)))]
-           [else (when (and (number? result) (positive? result)) (log-warning "rally win32: print dialog failed: CommDlgExtendedError ~a" result))
-                 (when dc (DeleteDC dc))
-                 #f]))
-   (list name asked job)))
+     (define-values (names mode) (values (PRINTDLGW-hDevNames asked) (PRINTDLGW-hDevMode asked)))
+     (define chosen
+       (cond [(and (pair? result) dc names)
+              (define-values (first last)
+                (if (zero? (bitwise-and (PRINTDLGW-Flags asked) PD_PAGENUMS)) (values 1 +inf.0) (values (PRINTDLGW-nFromPage asked) (PRINTDLGW-nToPage asked))))
+              (list (printer dc (device-name names) (and (cdr result) (wide-at (cast (cdr result) _intptr _pointer))) (and mode (mode-bytes mode)) title) first last)]
+             [else (when (and (number? result) (positive? result)) (log-warning "rally win32: print dialog failed: CommDlgExtendedError ~a" result))
+                   (when dc (DeleteDC dc))
+                   #f]))
+     (for ([h (in-list (list mode names))] #:when h) (GlobalFree h))
+     chosen)
+   (list name asked job handle)))
+
+;; On the dialog's thread. -> (cons 'output address), the address of the name of the file that the person chose for a printer that is
+;; one, #f for any other printer; or #f when they chose none. What Windows made for the name is not freed: nothing says how.
+(define (ask-output names job handle)
+  (define p (GlobalLock names))
+  (define output (ptr-add p (* 2 (ptr-ref p _uint16 2))))
+  ;; Print to file is a mark in the dialog, and then the port is this
+  (when (for/and ([c (in-list FILE-PORT)] [i (in-naturals)]) (= c (ptr-ref output _uint16 i))) (set-DOCINFOW-lpszOutput! job output))
+  (define chosen
+    (if (zero? (OpenPrinterW (ptr-add p (* 2 (ptr-ref p _uint16 1))) handle #f)) 0
+        (begin0 (StartDocDlgW (ptr-ref handle _pointer) job)
+                (ClosePrinter (ptr-ref handle _pointer)))))
+  (GlobalUnlock names)
+  (cond [(or (= chosen SP_APPABORT) (= chosen SP_USERABORT)) #f]
+        [(<= SP_LAST chosen 0) (cons 'output #f)]
+        [else (cons 'output chosen)]))
+(define FILE-PORT (map char->integer (string->list "FILE:\0")))
+(define SP_APPABORT -2) (define SP_USERABORT -3) (define SP_LAST -5)
+
+(define (wide-at p) (wide->string p (let loop ([n 0]) (if (zero? (ptr-ref p _uint16 n)) n (loop (add1 n))))))
+;; DEVNAMES: where in it the names of the driver, the printer and the port are, in units
+(define (device-name names)
+  (define p (GlobalLock names))
+  (begin0 (wide-at (ptr-add p (* 2 (ptr-ref p _uint16 1)))) (GlobalUnlock names)))
+;; DEVMODEW: its own size, and that of what the driver adds
+(define (mode-bytes handle)
+  (define p (GlobalLock handle))
+  (define bs (make-bytes (min (GlobalSize handle) (+ (ptr-ref p _uint16 'abs 68) (ptr-ref p _uint16 'abs 70)))))
+  (memcpy bs p (bytes-length bs))
+  (GlobalUnlock handle)
+  bs)
 
 ;; Says the paper in a DEVMODEW, whose fields are at these places in wingdi.h. Paper Windows has no code for stays the printer's.
 (define (set-paper! handle paper landscape?)
@@ -93,51 +138,106 @@
     (GlobalUnlock handle)
     (void)))
 
-;; Prints the pages in the document that has begun on dc, and lets go of dc; then done hears whether all of them went. A page is
-;; drawn on the interface thread, and goes to the printer on an OS thread of its own while the windows go on (#559). A program
-;; that ends meanwhile sends the rest first.
-(define (print-to! dc pages show-dialog! done)
-  (define left pages)
+;; Prints the pages and lets go of the device context; then done hears whether all of them went. A page is drawn on the interface
+;; thread, in a turn of its own, and what goes to the printer goes on an OS thread while the windows go on (#559). A program that ends
+;; meanwhile sends the rest first. next-step is what comes after a step with this result: foreign calls to make and memory to free after
+;; them, or whether all is printed.
+(define (print-to! p pages show-dialog! done #:pictures? [pictures? #f])
+  (define dc (printer-dc p))
+  (define next-step (if (or pictures? (not (xps-prints?))) (picture-steps p pages) (xps-steps p pages)))
   (define over? #f)
-  (define ended? #f)           ; whether what was sent last is the document's end
-  (define sent 'none)          ; what the page or the end that was sent last came to, 'none while it is on its way
-  ;; -> foreign calls to make, and memory to free after them
-  (define (next-calls)
-    (cond [(null? left) (values (lambda () (positive? (EndDoc dc))) '())]
-          [else (define page (car left))
-                (set! left (cdr left))
-                (page-calls dc page)]))
+  (define sent 'none)          ; what the last step came to, 'none while it is on its way
   (define (finish! printed?)
     (set! over? #t)
     (plumber-flush-handle-remove! at-exit)
     (unless printed? (AbortDoc dc))
     (DeleteDC dc))
-  (define (send!)
-    (set! ended? (null? left))
+  (define (step! result)
     ;; the program's own drawing may fail
-    (define-values (calls memory) (with-handlers ([exn:fail? (lambda (e) (finish! #f) (done #f) (raise e))]) (next-calls)))
-    (set! sent 'none)
-    (show-dialog! (make-dialog (lambda () (let ([ok? (calls)]) (set! sent ok?) ok?)) values memory)
-                  (lambda (ok?)
-                    (host-call (lambda ()
-                                 (cond [over? (void)]
-                                       [(and ok? (not ended?)) (send!)]
-                                       [else (finish! ok?) (done ok?)]))))))
+    (define-values (calls memory) (with-handlers ([exn:fail? (lambda (e) (finish! #f) (done #f) (raise e))]) (next-step result)))
+    (cond
+      [(procedure? calls)
+       (set! sent 'none)
+       (show-dialog! (make-dialog (lambda () (let ([r (calls)]) (set! sent r) r)) values memory)
+                     (lambda (result) (host-call (lambda () (unless over? (step! result))))))]
+      [else (finish! calls) (done calls)]))
   (define at-exit
     (plumber-add-flush! (current-plumber)
                         (lambda (_handle)
                           (let wait () (when (eq? sent 'none) (sleep 0.01) (wait)))
                           (finish!
-                           (let loop ([ok? sent])
-                             (cond [(not ok?) #f]
-                                   [ended? #t]
-                                   [else (set! ended? (null? left))
-                                         (define-values (calls memory) (next-calls))
-                                         (define went? (calls))
-                                         (for-each free memory)
-                                         (loop went?)]))))))
-  (SetStretchBltMode dc HALFTONE)
-  (send!))
+                           (let loop ([result sent])
+                             (define-values (calls memory) (next-step result))
+                             (cond [(procedure? calls)
+                                    (define r (calls))
+                                    (for-each free memory)
+                                    (loop r)]
+                                   [else calls]))))))
+  (step! 'first))
+
+;; As a document, a page at a time: what a page's pictures take is let go of before the next one is drawn.
+(define (xps-steps p pages)
+  (define-values (w h) (paper-points (printer-dc p)))
+  (define-values (start send end) (xps-job (printer-name p) (printer-title p) (printer-output p) (printer-mode p)))
+  (define-values (page! end!) (start-xps))
+  (define left pages)
+  (define stage 'pages)        ; then 'last once the document's end was sent, and 'over once the job was ended
+  (define wrong #f)            ; what a page raised as it was drawn, which the program hears once the job is given up
+  (define pictures #f)         ; the steps that send pictures, when Windows takes no document
+  (define (over! whole?)
+    (when (eq? stage 'pages) (end! ""))      ; the document is given up
+    (set! stage 'over)
+    (end whole?))
+  (define (next-page!)
+    (define bs (with-handlers ([exn:fail? (lambda (e) (set! wrong e) #f)]) (page! (on-paper (car left) w h))))
+    (set! left (cdr left))
+    (if bs (send bs) (over! #f)))
+  (lambda (result)
+    (cond
+      [pictures (pictures result)]
+      [(eq? result 'first) (start)]
+      [(eq? result 'not-started)
+       (end! "")
+       (log-warning "rally win32: Windows took no XPS document for ~a, so the pages go as pictures" (printer-name p))
+       (set! pictures (picture-steps p pages))
+       (pictures 'first)]
+      [(eq? stage 'over) (when wrong (raise wrong)) (values (eq? result 'printed) '())]
+      [(eq? result 'failed) (over! #f)]
+      [(eq? stage 'last) (over! #t)]
+      [(pair? left) (next-page!)]
+      [else (define bs (end! (printer-title p)))
+            (set! stage 'last)
+            (send bs)])))
+
+(define (picture-steps p pages)
+  (define dc (printer-dc p))
+  (define left pages)
+  (define ended? #f)           ; whether the last step was the document's end
+  (lambda (result)
+    (cond
+      [(eq? result 'first)
+       (define name (wide-string (printer-title p)))
+       (define output (and (printer-output p) (wide-string (printer-output p))))
+       (define job (make-DOCINFOW (ctype-sizeof _DOCINFOW) name output #f 0))
+       (SetStretchBltMode dc HALFTONE)
+       (values (lambda () (positive? (StartDocW dc job))) (filter values (list name output job)))]
+      [(not result) (values #f '())]
+      [ended? (values #t '())]
+      [(null? left) (set! ended? #t) (values (lambda () (positive? (EndDoc dc))) '())]
+      [else (define page (car left))
+            (set! left (cdr left))
+            (page-calls dc page)])))
+
+;; A page for paper of w by h points: in its middle, smaller when the paper is. The paper lies as the first page does, and a page that lies
+;; otherwise is turned.
+(define (on-paper page0 w h)
+  (define page (page-turned page0 w h))
+  (define-values (page-w page-h) (values (print-page-width page) (print-page-height page)))
+  ;; a printer's paper may be a hair smaller than its name says
+  (define fit (min 1 (/ (+ w 1) page-w) (/ (+ h 1) page-h)))
+  (print-page w h (lambda (g)
+                    (call-with-translation g (/ (- w (* page-w fit)) 2) (/ (- h (* page-h fit)) 2)
+                                           (lambda () (call-with-transform g 0 0 #:scale fit (lambda () ((print-page-draw page) g))))))))
 
 ;; In the middle of the paper, smaller when the paper is. The paper lies as the first page does, and one that lies otherwise is turned.
 (define (page-calls dc page0)
