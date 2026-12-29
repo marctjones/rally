@@ -1,3 +1,11 @@
+# From 0.55 to 0.56
+
+Nothing changes for a program that does none of these:
+
+- **A program that shows web pages** with the new `rally/web-page` needs WebKitGTK on Linux (`libwebkit2gtk-4.1-0` on Ubuntu). A `.deb` of `raco rally-bundle` asks for it by itself (#673).
+- **A program with names of its own like the new ones:** `rally/draw` has `call-with-mask`, `path-rule`, `gradient-spread`, `gradient-units`, `linear-gradient-to`, `radial-gradient-focus` and `radial-gradient-rotation` (#658). A definition in the program's own module wins over a required one; another module's needs an `except-in`.
+- **A program that builds the native libraries itself** builds `native/rally-skia` again, since an older one is refused, and `native/rally-webpage` if it shows web pages.
+
 # From 0.54 to 0.55
 
 **Every program looks different** (#684): filled buttons and choices without an outline, rounder corners, cool greys and an indigo. There is no switch back to the old look. Then:

@@ -11,11 +11,11 @@
          view-replace view-paste view-drop view-page-break view-context-styles document-slice command-refusal styled-text->clip text-commands key->command)
 
 (struct preedit (text start length) #:transparent)
-(struct text-view-state (top offset scroll-x selection affinity goal-x others preedit switched corners) #:transparent)
+(struct text-view-state (top offset part scroll-x selection affinity goal-x others preedit switched corners) #:transparent)
 ;; flow: the geometry, which for a program is a text view's text-flow
 (struct view-context (document state flow page extend? time styled? typed))
 (define no-others (hasheqv))
-(define initial-text-view-state (text-view-state 0 0 0 (selection-cursor 0) 'after #f no-others #f '() #f))
+(define initial-text-view-state (text-view-state 0 0 #f 0 (selection-cursor 0) 'after #f no-others #f '() #f))
 
 (define (main-range s) (selection-main (text-view-state-selection s)))
 (define (text-view-state-anchor s) (sel-range-anchor (main-range s)))

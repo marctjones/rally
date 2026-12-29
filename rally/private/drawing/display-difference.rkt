@@ -30,6 +30,9 @@
       [((vector 'opacity a x y w h in-p) (vector 'opacity a x y w h in-q))
        (define inner (rect-intersect clip (rect (+ x dx) (+ y dy) w h)))
        (if (rect-empty? inner) '() (compare in-p in-q dx dy inner))]
+      [((vector 'mask by x y w h m in-p) (vector 'mask by x y w h n in-q)) #:when (same-list? m n)
+       (define inner (rect-intersect clip (rect (+ x dx) (+ y dy) w h)))
+       (if (rect-empty? inner) '() (compare in-p in-q dx dy inner))]
       [((vector 'translate x y in-p) (vector 'translate x y in-q)) (compare in-p in-q (+ dx x) (+ dy y) clip)]
       ;; a scale alone: compared in its own places, and put where it draws them
       [((vector 'transform x y 0 (? positive? sx) (? positive? sy) in-p) (vector 'transform x y 0 sx sy in-q))
@@ -45,7 +48,7 @@
      (for/list ([op (in-list ops)])
        (match op
          [(vector 'clip x y w h _) (inside (rect x y w h) 0 dx dy clip)]
-         [(vector 'opacity _ x y w h _) (inside (rect x y w h) 1 dx dy clip)]
+         [(or (vector 'opacity _ x y w h _) (vector 'mask _ x y w h _ _)) (inside (rect x y w h) 1 dx dy clip)]
          [(vector 'shadow shadows x y w h _)
           (define-values (l t r b) (shadow-reach shadows))
           (inside (rect (- x l) (- y t) (+ l w r) (+ t h b)) 1 dx dy clip)]
@@ -81,6 +84,7 @@
     [(_ _) #:when (eq? p q) #t]
     [((vector 'clip x y w h a) (vector 'clip x y w h b)) (same-list? a b)]
     [((vector 'opacity o x y w h a) (vector 'opacity o x y w h b)) (same-list? a b)]
+    [((vector 'mask by x y w h m a) (vector 'mask by x y w h n b)) (and (same-list? m n) (same-list? a b))]
     [((vector 'translate x y a) (vector 'translate x y b)) (same-list? a b)]
     [((vector 'transform x y r sx sy a) (vector 'transform x y r sx sy b)) (same-list? a b)]
     [(_ _) (equal? p q)]))

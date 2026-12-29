@@ -75,6 +75,13 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## 0.56 beside 0.55, 29 December 2026
+
+On one cloud machine, headless, two rounds of five runs in turn: 346.3 MB allocated until the first frame, 0.25 more; 133.4 MB held by Racket at rest, 0.14 more, for the new fills and the pages side by side; 509 module files in both. A program without
+`rally/web-page` loads nothing of it. Typing in five kinds of text, twice in turn: the differences are smaller than those between two runs of the same version.
+
+A window with a small page takes 279 MB beside the program on Linux, WebKitGTK's own processes included.
+
 ## 0.55 beside 0.54, 29 December 2026
 
 On one cloud machine, headless, two rounds of five runs in turn: 345.8 MB allocated until the first frame, 2.3 more; 133.2 MB held by Racket at rest, 0.3 more; 509 module files, 2 more. The first frame took 0.70 and 0.71 s, and 0.67 and 0.70 with 0.54.

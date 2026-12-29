@@ -6,7 +6,7 @@
 ;;   (words-count ws)          how many it holds; (words-data ws) the f64vector they are at the start of
 ;;   (put-clear! ws r)         makes a rectangle transparent
 ;;   (put-list! ws ops)        draws a list. The words name shaped text and pictures by ids that are good while ops is held
-(require "../../base/contract.rkt" racket/flonum racket/list ffi/vector
+(require "../../base/contract.rkt" racket/flonum racket/list (only-in racket/math pi) ffi/vector
          "../color.rkt" "../effect.rkt" "../../base/geom.rkt" "../paint.rkt" "../path.rkt" "../picture.rkt" (submod "../picture.rkt" stored)
          "../shaped-text.rkt" "library.rkt" "kept.rkt" "text.rkt" (only-in ffi/unsafe void/reference-sink))
 (provide (contract-out
@@ -90,18 +90,24 @@
              ;; no need of a picture of its own
              [(= (at 1) 1) (put! ws 10 0 0) (put-group! ws (at 6))]
              [else (put! ws 11 (at 1) (at 2) (at 3) (at 4) (at 5)) (put-group! ws (at 6))])]
+      [(mask)
+       (put! ws 23 (if (eq? (at 1) 'lightness) 1 0) (at 2) (at 3) (at 4) (at 5))
+       (put-counted! ws (at 6))
+       (put-group! ws (at 7))]
       [(layer)
        (define keeper (at 1))
        (put! ws 17 (if keeper (layer-id keeper) 0) (at 2) (at 5) (at 6) (at 7) (at 8))
        (for ([v (in-vector (or (at 4) #(1 0 0 1 0 0)))]) (put-word! ws v))
        (put! ws (length (at 3)))
        (for ([f (in-list (at 3))]) (put-filter! ws f))
-       ;; how many words its content takes, known once they are there
-       (define count-at (words-count ws))
-       (put! ws 0)
-       (put-list! ws (at 9))
-       (f64vector-set! (words-data ws) count-at (->fl (- (words-count ws) count-at 1)))]
+       (put-counted! ws (at 9))]
       [else (raise-argument-error 'put-list! "a display-list operation" op)])))
+;; how many words a list takes, known once they are there, and those
+(define (put-counted! ws ops)
+  (define count-at (words-count ws))
+  (put! ws 0)
+  (put-list! ws ops)
+  (f64vector-set! (words-data ws) count-at (->fl (- (words-count ws) count-at 1))))
 (define (put-filter! ws f)
   (cond [(blur-filter? f) (put! ws 1 (blur-filter-sigma f))]
         [(saturate-filter? f) (put! ws 2 (saturate-filter-amount f))]
@@ -121,7 +127,15 @@
 
 ;; A paint, over the box of the shape it fills.
 (define (put-paint! ws paint x y w h)
+  ;; a point as the gradient says it, on the surface
+  (define (place p) (if (eq? (gradient-units paint) 'surface) (values (car p) (cdr p)) (values (+ x (* w (car p))) (+ y (* h (cdr p))))))
+  (define (spread) (case (gradient-spread paint) [(pad) 0] [(repeat) 1] [else 2]))
   (cond
+    [(and (linear-gradient? paint) (linear-gradient-to paint))
+     (define-values (x0 y0) (place (linear-gradient-from paint)))
+     (define-values (x1 y1) (place (linear-gradient-to paint)))
+     (put! ws 3 x0 y0 x1 y1 (spread))
+     (put-stops! ws paint)]
     [(linear-gradient? paint)
      (define from (linear-gradient-from paint))
      (define-values (x0 dx)
@@ -130,13 +144,34 @@
        (case from [(top top-left top-right) (values y h)] [(bottom bottom-left bottom-right) (values (+ y h) (- h))] [else (values y 0)]))
      (define across (sqrt (+ (* dx dx) (* dy dy))))
      (define part (if (and (linear-gradient-length paint) (> across 0)) (/ (linear-gradient-length paint) across) 1))
-     (put! ws 1 x0 y0 (+ x0 (* part dx)) (+ y0 (* part dy)))
+     (define goes-on? (not (eq? (gradient-spread paint) 'pad)))
+     (put! ws (if goes-on? 3 1) x0 y0 (+ x0 (* part dx)) (+ y0 (* part dy)))
+     (when goes-on? (put! ws (spread)))
      (put-stops! ws paint)]
     [(radial-gradient? paint)
-     (define center (radial-gradient-center paint))
-     (put! ws 2 (+ x (* w (car center))) (+ y (* h (cdr center))) (* (max w h) (radial-gradient-radius paint)))
+     (define radius (radial-gradient-radius paint))
+     (define focus (radial-gradient-focus paint))
+     (define-values (cx cy) (place (radial-gradient-center paint)))
+     (define-values (rx ry)
+       (cond [(eq? (gradient-units paint) 'surface) (if (pair? radius) (values (car radius) (cdr radius)) (values radius radius))]
+             [(pair? radius) (values (* w (car radius)) (* h (cdr radius)))]
+             [else (values (* (max w h) radius) (* (max w h) radius))]))
+     (cond
+       [(or focus (pair? radius) (not (eq? (gradient-spread paint) 'pad)))
+        (define turn (radial-gradient-rotation paint))
+        (define-values (fx fy) (if (and focus (> rx 0) (> ry 0)) (let-values ([(x y) (place focus)]) (in-circle (- x cx) (- y cy) rx ry turn)) (values 0 0)))
+        (put! ws 4 cx cy rx ry turn fx fy (spread))]
+       [else (put! ws 2 cx cy rx)])
      (put-stops! ws paint)]
     [else (put! ws 0 (color-word paint))]))
+;; A place dx, dy from an oval's middle as one in a circle of radius 1. One outside is moved to just inside its edge, as browsers do: at the edge
+;; and past it there are places that none of the rings goes through.
+(define (in-circle dx dy rx ry degrees)
+  (define a (* degrees (/ pi 180)))
+  (define fx (/ (+ (* (cos a) dx) (* (sin a) dy)) rx))
+  (define fy (/ (- (* (cos a) dy) (* (sin a) dx)) ry))
+  (define far (/ (sqrt (+ (* fx fx) (* fy fy))) 0.99))
+  (if (> far 1) (values (/ fx far) (/ fy far)) (values fx fy)))
 (define (put-stops! ws gradient)
   (define stops (gradient-stops gradient))
   (put! ws (length stops))
@@ -149,14 +184,14 @@
 ;; A path's words, and the box round its points. Kept while the path is.
 (struct outline (words x y w h))
 (define outlines (make-weak-hasheq))
-(define (outline-of path) (hash-ref! outlines path (lambda () (make-outline (path-steps path)))))
-(define (make-outline steps)
+(define (outline-of path) (hash-ref! outlines path (lambda () (make-outline (path-steps path) (path-rule path)))))
+(define (make-outline steps rule)
   (define ends (for/list ([s (in-list steps)] #:unless (eq? (car s) 'close)) (cdr s)))
   (define-values (xs ys)
     (for*/fold ([xs '()] [ys '()]) ([ns (in-list ends)] [i (in-range 0 (length ns) 2)]) (values (cons (list-ref ns i) xs) (cons (list-ref ns (add1 i)) ys))))
   (define (span vs) (if (null? vs) (values 0 0) (values (apply min vs) (- (apply max vs) (apply min vs)))))
   (define-values (x w) (span xs)) (define-values (y h) (span ys))
-  (outline (append* (for/list ([s (in-list steps)]) (cons (case (car s) [(move) 0] [(line) 1] [(curve) 2] [else 3]) (cdr s)))) x y w h))
+  (outline (append* (if (eq? rule 'evenodd) '(4) '()) (for/list ([s (in-list steps)]) (cons (case (car s) [(move) 0] [(line) 1] [(curve) 2] [else 3]) (cdr s)))) x y w h))
 (define (put-path! ws paint o dx dy)
   (put! ws 6)
   (put-paint! ws paint (+ dx (outline-x o)) (+ dy (outline-y o)) (outline-w o) (outline-h o))
