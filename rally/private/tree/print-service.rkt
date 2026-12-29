@@ -57,7 +57,8 @@
 (define (pdf-file-soon pages title post! on-progress then)
   (define in-settings (host-callback (lambda (thunk) (thunk))))
   (define file (make-temporary-file "rally-print-~a.pdf"))
-  (file-or-directory-permissions file #o600)       ; others on this computer can read the folder it is in
+  ;; others on this computer can read the folder it is in, but not on Windows, where each person has their own
+  (unless (eq? (system-type) 'windows) (file-or-directory-permissions file #o600))
   (define out (open-output-file file #:exists 'truncate))
   (define (delete!) (close-output-port out) (delete-directory/files file #:must-exist? #f))
   ;; a program that ends before the file is whole leaves nothing of it
