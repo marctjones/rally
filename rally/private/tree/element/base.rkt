@@ -106,6 +106,8 @@
          [live #f #:inherits accessibility #:contract live/c]
          [presents #f accessibility]
          ;; what the element shows of the program's own things, for a text or a canvas: (el) -> a list of object-marks (tree/semantics.rkt)
+         ;; (value) -> the entries that come first in the context menu of such a thing, shown by the element or one in it, or #f
+         [object-menu #f #:undescribed #:contract (or/c #f (takes/c (-> any/c (or/c #f list?))))]
          [objects #f accessibility #:undescribed #:contract (or/c #f (takes/c (-> element? list?)))]
          ;; control: the element style that styles the element, when not its type's (a button
          ;; that is a button is styled by 'button); look-from: draw with the parent's look, all of it

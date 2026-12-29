@@ -43,7 +43,7 @@
     text-table-row-from text-table-row-index text-table-row-properties text-table-row-to text-table-row? text-table-rows text-table-to text-table?))
   ("rally/private/windows/objects.rkt"   ; what is shown, linked to its thing (#647): new
    ((rally/objects may-change)
-    allow-asking-for! ask-for-object! asking-for-object? focused-object set-object-menu! shown-object-at shown-object-bounds shown-object-name shown-object-value shown-object? shown-objects))
+    allow-asking-for! ask-for-object! asking-for-object? focused-object shown-object-at shown-object-bounds shown-object-name shown-object-value shown-object? shown-objects))
   ("rally/live.rkt"
    ((rally/dev may-change)
     run-live))

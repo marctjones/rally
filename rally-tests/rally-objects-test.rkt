@@ -12,7 +12,7 @@
 (define lease (job "Lease"))
 
 ;; A grid of names, a note that names two people, a drawing with one, and a label with one
-(define (desk #:people [people (signal (list ada ben clara))] #:note-objects [note-objects values] #:extra [extra '()])
+(define (desk #:people [people (signal (list ada ben clara))] #:note-objects [note-objects values] #:extra [extra '()] #:menu [menu #f])
   (define (at r) (list-ref (signal-peek people) r))
   (define grid
     (grid-view #:key 'grid #:name "People" #:height 120
@@ -27,7 +27,7 @@
   (define drawing
     (canvas (lambda (g w h look) (fill-rect! g "#336699" 10 10 80 20)) #:key 'drawing #:name "Drawing" #:height 50
             #:objects (lambda (el) (list (object-mark clara "Clara" (rect 10 10 80 20))))))
-  (values (apply column grid note drawing (text "Ada, in charge" #:key 'label #:presents ada) extra) people))
+  (values (apply column #:object-menu menu grid note drawing (text "Ada, in charge" #:key 'label #:presents ada) extra) people))
 (define (show view #:w [w 400] #:h [h 420])
   (define hl (make-headless view #:width w #:height h #:theme light-theme)) (headless-frame! hl) hl)
 (define (desk-shown) (define-values (view people) (desk)) (show view))
@@ -91,24 +91,20 @@
 
 (define (person-menu v) (and (person? v) (list (action 'write "Write a letter" #:run void))))
 (test-case "the menu is the thing's, and the element's own entries stand under it"
-  (define-values (view people) (desk #:extra (list (text "Ben again" #:presents ben #:context-menu (list (action 'own "Own" #:run void))))))
-  (define hl (show view)) (define r (headless-root hl))
-  (set-object-menu! r person-menu)
+  (define-values (view people) (desk #:extra (list (text "Ben again" #:presents ben #:context-menu (list (action 'own "Own" #:run void)))) #:menu person-menu))
+  (define hl (show view))
   (for ([v (list ada ben clara)])
     (for ([s (places hl v)]) (right-click! hl s) (check-equal? (first (names hl 'menu-item)) "Write a letter") (headless-key! hl 'escape)))
   (right-click! hl (last (places hl ben)))
   (check-equal? (names hl 'menu-item) '("Write a letter" "Own"))
   (headless-key! hl 'escape)
   (right-click! hl (first (places hl lease)))
-  (check-false (member "Write a letter" (names hl 'menu-item)))
-  (headless-key! hl 'escape)
-  (set-object-menu! r #f)
-  (right-click! hl (first (places hl clara)))
   (check-false (member "Write a letter" (names hl 'menu-item))))
 
 (test-case "the keyboard's menu is that of the cell it is on"
-  (define hl (desk-shown)) (define r (headless-root hl))
-  (define asked #f) (set-object-menu! r (lambda (v) (set! asked v) (person-menu v)))
+  (define asked #f)
+  (define-values (view people) (desk #:menu (lambda (v) (set! asked v) (person-menu v))))
+  (define hl (show view)) (define r (headless-root hl))
   (click! hl (first (places hl ben)))
   (check-eq? (shown-object-value (focused-object r)) ben)
   (headless-key! hl 'f10 #:mods '(shift))
@@ -165,12 +161,18 @@
   (set! said '()) (signal-set! people (list (person "Dora" 1))) (headless-frame! hl)
   (check-not-false (member "Dora" said)))
 
+(test-case "the question is where it covers fewer of the things"
+  (define (banner-at view) (define hl (show view #:h 200)) (ask! hl person?)
+    (rect-y (accessibility-node-bounds (findf (lambda (n) (equal? (accessibility-node-name n) "Cancel")) (named hl 'button)))))
+  (check-true (> (banner-at (column (text "Ada, up here in a long line across the window" #:presents ada))) 100))
+  (check-true (< (banner-at (column (text "Nobody") )) 100)))
+
 ;; ---- an owner's code -----------------------------------------------------------------------------------
 
 (test-case "an owner's code sees nothing of the window, and may ask only what the program lets it"
   (define hl (desk-shown)) (define r (headless-root hl)) (define o (make-owner "Notes add-on")) (define seen '())
   (define-syntax-rule (refused e) (check-exn #rx"Notes add-on" (lambda () (call-as-owner o (lambda () e)))))
-  (refused (shown-objects r)) (refused (shown-object-at r 10 10)) (refused (focused-object r)) (refused (set-object-menu! r person-menu)) (refused (allow-asking-for! o person?))
+  (refused (shown-objects r)) (refused (shown-object-at r 10 10)) (refused (focused-object r)) (refused (allow-asking-for! o person?))
   (refused (ask! hl (lambda (v) (set! seen (cons v seen)) #f)))
   (refused (ask! hl person?))
   (check-equal? seen '())
@@ -180,10 +182,17 @@
   (call-as-owner o (lambda () (ask-for-object! r person? #:prompt "Whose?" #:on-answer (lambda (v) (set! got v) (set! by (current-owner))))))
   (headless-frame! hl) (click! hl (first (places hl ben)))
   (check-eq? got ben) (check-eq? by o))
+(test-case "an owner's own menu is for what its view shows, and runs as it"
+  (define o (make-owner "Notes add-on")) (define told '())
+  (define (its v) (set! told (cons (cons v (current-owner)) told)) (list (action 'its "Its own" #:run void)))
+  (define-values (view people) (desk #:menu person-menu #:extra (list (owned-view o (lambda () (column #:object-menu its (text "Ben, by the add-on" #:presents ben)))))))
+  (define hl (show view))
+  (right-click! hl (first (places hl ben))) (check-equal? told '()) (headless-key! hl 'escape)
+  (right-click! hl (last (places hl ben))) (check-equal? (first (names hl 'menu-item)) "Its own") (check-equal? told (list (cons ben o))))
 (test-case "over an owner's view the menu is the program's"
-  (define o (make-owner "Notes add-on"))
-  (define-values (view people) (desk #:extra (list (owned-view o (lambda () (text "Ben, by the add-on" #:presents ben))))))
-  (define hl (show view)) (define by 'nobody)
-  (set-object-menu! (headless-root hl) (lambda (v) (set! by (current-owner)) (person-menu v)))
+  (define o (make-owner "Notes add-on")) (define by 'nobody)
+  (define-values (view people) (desk #:extra (list (owned-view o (lambda () (text "Ben, by the add-on" #:presents ben))))
+                                    #:menu (lambda (v) (set! by (current-owner)) (person-menu v))))
+  (define hl (show view))
   (right-click! hl (last (places hl ben)))
   (check-equal? (first (names hl 'menu-item)) "Write a letter") (check-false by))

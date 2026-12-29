@@ -48,7 +48,6 @@
               [accessibility-tree #:mutable]    ; the kept tree (kept-tree.rkt), or #f
               [accessibility-marks #:mutable]   ; what changed since the kept tree was last read, or #f without one
               [scrolling #:mutable]    ; what fingers scroll: where they began and up from it, or '()
-              [object-menu #:mutable]   ; what gives the entries for a thing that is shown (shown-objects.rkt), or #f
               [contents-watch #:mutable]   ; a box that is set when anything in the window's own tree changes, or #f: nobody asks
               sights))                 ; element -> what to ask in each frame once its layout is done (element-watch-sight!)
 

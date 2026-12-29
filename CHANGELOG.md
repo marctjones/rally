@@ -5,6 +5,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- `rally/objects`: the name of something a program works on stays linked to it wherever it shows. `#:objects` says what a text or a canvas shows, `#:object-menu` gives a right click
+  what can be done with the thing under the pointer, and `ask-for-object!` lights up every one that fits, so that a person points at one. An extension may ask only for what the program
+  lets it, and gets only what was chosen. The gallery's page "Linked names" shows it (#647).
+
 ## 0.40, beta (29 December 2026)
 
 One addition, for programs that show views made by other code.

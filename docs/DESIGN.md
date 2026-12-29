@@ -1446,6 +1446,26 @@ Each element type may give one hook:
 These four points are what Rackmac's presentation spec (`PRESENTATIONS.md`) needs from Rally. Rackmac fills
 `presents` with its own presented value and `text` with a thunk over its `present-text`.
 
+### What is shown, linked to its object (#647)
+
+Rally's half of what CLIM calls presentations. The program's half is its types, its commands and how it finds a thing again;
+Rackmac's `PRESENTATIONS.md` has both for Rackmac, whose type check is given to Rally as a predicate.
+
+- **Rally carries a value and asks a predicate.** It has no types of its own, so there is one system of them, the program's. A contract
+  can test a value but can't say what one kind is a kind of, nor what parts it has.
+- **One thin layer, read from what is there.** `presents` is in the accessibility tree already. `#:objects` adds what a text and a
+  canvas show, as `object-mark`s, and `runtime/root/objects.rkt` finds things by reading that tree when something asks. No table of
+  things on screen is kept, so nothing is held for a window in which nobody asks.
+- **A text's marks are not nodes** for a screen reader, which hears the names in the text itself. A canvas's are.
+- **`#:object-menu` is looked up outwards** from the element that shows the thing, as `#:context-menu` is.
+- **Asking** (`controls/ask-object.rkt`, `elements/object-question.rkt`) is a modal overlay with a hole for each candidate. It looks again only
+  in a frame after something in the window's own tree changed (`watch-contents!`): not when the pointer moves, and it leaves the flag that the
+  accessibility session reads alone. The ring round the current one is an element of its own, so that moving it repaints one place.
+- **Owners** (section 5) may not list or look. They may ask, with a predicate the program allowed that owner (`allow-asking-for!`): one of their own
+  would be called with every value in sight. The person's choice is what grants the value.
+- **Staleness is the program's.** The value is that of the frame it was drawn in; the program looks it up again before it acts.
+- **Dragging and copying need nothing new**: `drag-data #:value` stays in the program, and `as-own` carries a reference.
+
 ### C1. Actions (#121, as amended)
 
 ```racket

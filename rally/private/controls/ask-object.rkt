@@ -11,11 +11,9 @@
 ;;
 ;; Code under an owner gets what the person chose and nothing else. A test of its own would be handed every value in sight, so it
 ;; may ask only with one that the program let it.
-(require "../base/contract.rkt" racket/list "../base/geom.rkt" "../base/words.rkt" "../tree/element.rkt" "../tree/owner.rkt" "../tree/action.rkt" "../tree/semantics.rkt"
-         "../tree/look-properties.rkt" "../mechanisms/accessibility.rkt" "../mechanisms/input.rkt" (only-in "../mechanisms/layout.rkt" row layout-child! place-child!)
-         "../drawing/gfx.rkt" "../drawing/path.rkt" (only-in "../drawing/color.rkt" color-with-alpha) (only-in "../drawing/theme.rkt" theme-color) "../paint-kit/base.rkt"
-         "../runtime/root.rkt" "../runtime/behavior.rkt" "../runtime/shown-objects.rkt" (only-in "../runtime/element-services.rkt" element-theme element-root-of)
-         (only-in "../runtime/root/route.rkt" find-in route! claims?) (only-in "simple.rkt" button text))
+(require "../base/contract.rkt" racket/list "../base/geom.rkt" "../base/words.rkt" "../tree/element.rkt" "../tree/owner.rkt" "../tree/action.rkt"
+         (only-in "../mechanisms/layout.rkt" row) "../drawing/gfx.rkt" (only-in "../drawing/theme.rkt" theme-color) "../runtime/root.rkt" "../runtime/shown-objects.rkt"
+         (only-in "../runtime/element-services.rkt" element-theme) "../elements/object-question.rkt" (only-in "simple.rkt" button text))
 (define accepts/c (procedure-arity-includes/c 1))    ; no wrapper: a test is known by eq?
 (provide
  (contract-out
@@ -27,84 +25,6 @@
 (define (allow-asking-for! o accepts?)
   (check-program 'allow-asking-for!)
   (hash-update! allowed o (lambda (tests) (if (memq accepts? tests) tests (cons accepts? tests))) '()))
-
-(define (box-of s) (let ([b (shown-object-bounds s)]) (rect (- (rect-x b) 2) (- (rect-y b) 1) (+ (rect-w b) 4) (+ (rect-h b) 2))))
-(define (mark-at el x y)
-  (for/last ([s (in-list (property el 'marks))] [i (in-naturals)] #:when (rect-contains? (shown-object-bounds s) x y)) i))
-
-;; The ring round the one that a press or Return takes: an element of its own, so that moving it paints none of the others again
-(define-element ring
-  #:paint (lambda (el g w h)
-            (when (positive? w)
-              (define accent (theme-color (element-theme el) 'accent))
-              (fill-rounded-rect! g (color-with-alpha accent 0.25) 1 1 (- w 2) (- h 2) 4)
-              (stroke-rounded-rect! g accent 3 1.5 1.5 (- w 3) (- h 3) 4)))
-  #:hit (lambda (el x y) #f)
-  #:exclude-children? #t)
-
-(define-element object-question
-  #:properties (append look-properties
-                 (properties [marks '() paint accessibility #:incomparable] [on #f measure accessibility]
-                             [choose void #:incomparable] [cancel void #:incomparable]))
-  #:layout (lambda (el c)      ; over the whole window, the question at the top in the middle
-             (define r (element-root-of el))
-             (define w (root-width r))
-             (define-values (light banner) (apply values (element-children el)))
-             (define s (layout-child! banner (constraints 0 w 0 (root-height r))))
-             (place-child! banner (/ (- w (size-w s)) 2) 8)
-             (define on (property el 'on))
-             (define b (if on (box-of (list-ref (property el 'marks) on)) (rect 0 0 0 0)))
-             (layout-child! light (tight (rect-w b) (rect-h b)))
-             (place-child! light (rect-x b) (rect-y b))
-             (size w (root-height r)))
-  #:paint (lambda (el g w h)
-            (define boxes (map box-of (property el 'marks)))
-            (define t (element-theme el))
-            ;; each thing's place is a hole in what makes the rest dim: its outline goes round the other way
-            (fill-path! g (theme-color t 'smoke)
-                        (path (append `((move 0 0) (line ,w 0) (line ,w ,h) (line 0 ,h) (close))
-                                      (append* (for/list ([b (in-list boxes)])
-                                                 `((move ,(rect-x b) ,(rect-y b)) (line ,(rect-x b) ,(rect-bottom b))
-                                                   (line ,(rect-right b) ,(rect-bottom b)) (line ,(rect-right b) ,(rect-y b)) (close))))))
-                        0 0)
-            (for ([b (in-list boxes)])
-              (stroke-rounded-rect! g (theme-color t 'accent) 1.5 (rect-x b) (rect-y b) (rect-w b) (rect-h b) 4)))
-  #:cursor (lambda (el x y) (if (mark-at el x y) 'pointer 'default))
-  #:focusable? #t
-  #:on-event (lambda (el e) (question-event el e))
-  #:semantics (lambda (el) (semantics #:role 'list-box))
-  #:rows (lambda (el)
-           (define marks (property el 'marks))
-           (for/list ([s (in-list marks)] [i (in-naturals)])
-             (vnode i 'list-box-option (shown-object-name s) #:bounds (shown-object-bounds s) #:position (add1 i) #:set-size (length marks)
-                    #:states (if (eqv? i (property el 'on)) '(selected) '())
-                    #:actions (hasheq 'press (lambda (_) ((property el 'choose) i))))))
-  #:active-row (lambda (el) (property el 'on)))
-
-(define (question-event el e)
-  (define marks (property el 'marks)) (define n (length marks)) (define on (property el 'on))
-  (define (go! i) (set-property! el 'on i))
-  (define (step by) (when (positive? n) (go! (if on (modulo (+ on by) n) (if (positive? by) 0 (sub1 n))))) #t)
-  (cond
-    [(wheel-event? e)          ; the window under it scrolls
-     (define r (element-root-of el))
-     (define under (find-in r (root-element r) (event-x e) (event-y e) claims?))
-     (when under (route! r under e))
-     #t]
-    [(pointer-event? e)
-     (case (event-type e)
-       [(pointer-move) (define i (mark-at el (event-x e) (event-y e))) (when (and i (not (eqv? i on))) (go! i))]     ; over none of them, the last one stays
-       [(click) (define i (mark-at el (event-x e) (event-y e))) (when i ((property el 'choose) i))]
-       [else (void)])
-     #t]
-    [(and (key-event? e) (eq? (key-event-type e) 'key-down))
-     (case (key-event-key e)
-       [(down right) (step 1)]
-       [(up left) (step -1)]
-       [(return enter #\return) (when on ((property el 'choose) on)) #t]
-       [(escape) ((property el 'cancel)) #t]
-       [else (type-ahead-behavior el e #:count n #:current on #:select! go! #:label (lambda (i) (shown-object-name (list-ref marks i))))])]
-    [else #f]))
 
 (define questions (make-weak-hasheq))        ; root -> what ends the question that is asked there
 (define (asking-for-object? r) (and (hash-ref questions r #f) #t))

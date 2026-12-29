@@ -13,7 +13,6 @@
   [shown-objects (->* (place/c) (accepts/c) (listof shown-object?))]
   [shown-object-at (->* (place/c real? real?) (accepts/c) (or/c #f shown-object?))]
   [focused-object (->* (place/c) (accepts/c) (or/c #f shown-object?))]
-  [set-object-menu! (-> place/c (or/c #f (-> any/c (or/c #f list?))) void?)]
   [ask-for-object! (->* (place/c accepts/c #:prompt string? #:on-answer (-> any/c any)) (#:more (or/c #f action?)) void?)]
   [asking-for-object? (-> place/c boolean?)]))
 
@@ -26,7 +25,6 @@
 (define (shown-objects p [accepts? any-object]) (r:shown-objects (root-of 'shown-objects p) accepts?))
 (define (shown-object-at p x y [accepts? any-object]) (r:shown-object-at (root-of 'shown-object-at p) x y accepts?))
 (define (focused-object p [accepts? any-object]) (r:focused-object (root-of 'focused-object p) accepts?))
-(define (set-object-menu! p entries-for) (r:set-object-menu! (root-of 'set-object-menu! p) entries-for))
 (define (ask-for-object! p accepts? #:prompt prompt #:on-answer on-answer #:more [more #f])
   (r:ask-for-object! (root-of 'ask-for-object! p) accepts? #:prompt prompt #:on-answer on-answer #:more more))
 (define (asking-for-object? p) (r:asking-for-object? (root-of 'asking-for-object? p)))
