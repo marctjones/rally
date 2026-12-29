@@ -6350,6 +6350,11 @@ flow was made with.}
                                       [to exact-nonnegative-integer?] [bounds rect?])])]{What a row shows that is not in
 the text, in its order: the range it stands for, empty for virtual content, and its place from the row's top and the
 text's left edge. @racket[draw-flow-row!] draws the strings and the images.}
+@deftogether[(@defproc[(flow-width-at [flow text-flow?] [pos exact-nonnegative-integer?]) (or/c #f (>=/c 0))]
+              @defproc[(flow-widths-otherwise [a text-flow?] [b text-flow?] [c changes?])
+                       (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))])]{For a text whose sections have paper of
+different widths: how wide the rows at @racket[pos] may be, or @racket[#f] where they are as long as their lines; and where in the text of @racket[b] the
+rows are of another width than in @racket[a], as pairs of a start and an end. @racket[c] is what changed between the two texts.}
 @deftogether[(@defproc[(flow-caret-x [flow text-flow?] [row flow-row?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]) real?]
               @defproc[(flow-x-at [flow text-flow?] [pos exact-nonnegative-integer?] [affinity affinity/c 'after]) real?]
               @defproc[(flow-hit [flow text-flow?] [row flow-row?] [x real?]) (values exact-nonnegative-integer? affinity/c)]
