@@ -101,6 +101,7 @@ content is and how it is read and written.
                    [#:ready? ready? (-> any/c) (lambda () #t)]
                    [#:file-name file-name string? "Untitled"]
                    [#:filters filters (listof (list/c string? (listof string?))) '()]
+                   [#:add-ending? add-ending? (or/c boolean? (-> string? any/c)) #t]
                    [#:window window (-> (or/c #f window?)) (lambda () #f)]
                    [#:recovery recovery (or/c #f string?) #f]
                    [#:autosave? autosave? boolean? #f]
@@ -118,7 +119,7 @@ needed for a computed signal. It gets what @racket[read] or @racket[new] returne
 
 There is something to save while @racket[(same? saved now)] is false. @racket[ready?] is asked before the person saves: with
 @racket[#f], which says that something typed is not right yet, nothing is saved. @racket[file-name] is what the dialog
-for saving proposes, and @racket[filters] is @racket[choose-file]'s. Questions are asked over @racket[window]'s window, which
+for saving proposes, and @racket[filters] and @racket[add-ending?] are @racket[choose-file]'s. Questions are asked over @racket[window]'s window, which
 @racket[open-document-window] sets.
 
 With @racket[recovery], the name of the application, a copy of unsaved work is kept in its folder, @racket[after]

@@ -567,6 +567,15 @@
   (check-equal? (and saved (let-values ([(_folder file _d?) (split-path (car saved))]) (path->string file))) "report.markdown")
   (delete-directory/files dir))
 
+(check-case "a save dialog leaves the name as it was typed when the program decides on endings (#646)"
+  (define dir (make-temporary-directory))
+  (define person (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDOK 0))))
+  (define saved (wait-for-answer (lambda (done) (choose-file w 'save done #:directory dir #:name "Makefile" #:filters '(("Text" ("*.txt")))
+                                                             #:add-ending? (lambda (typed) (not (equal? typed "Makefile")))))))
+  (thread-wait person)
+  (check-equal? (and saved (let-values ([(_folder file _d?) (split-path (car saved))]) (path->string file))) "Makefile")
+  (delete-directory/files dir))
+
 (check-case "pages go to the printer while the window goes on, and the document ends with the last (#559)"
   (define gdi32 (ffi-lib "gdi32"))
   (define (wide s) (let* ([b (bytes-append (string->bytes/utf-16 s) (bytes 0 0))] [p (malloc (bytes-length b) 'raw)]) (memcpy p b (bytes-length b)) p))

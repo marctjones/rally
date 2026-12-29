@@ -94,7 +94,7 @@
 ;;   (call-after ms thunk) -> cancel   once, after ms milliseconds; (cancel) before then stops it
 ;;   (request-clipboard-text on-text)  (set-clipboard-text! s)      plain text; on-text gets the string or #f
 ;;                                     once it has come, from the host's loop or at once
-;;   (choose-file w mode on-done #:title #:directory #:name #:filters #:multiple?)
+;;   (choose-file w mode on-done #:title #:directory #:name #:filters #:multiple? #:add-ending?)
 ;;       the OS's open (mode 'open), save ('save) or choose-a-folder ('folder) dialog, attached to
 ;;       window w where the OS can;
 ;;       it does not block: (on-done paths) runs later, paths a list of paths or #f if
@@ -183,7 +183,8 @@
   [set-clipboard-text! (-> string? void?)]
   [choose-file (->* ((or/c #f open/c) (or/c 'open 'save 'folder) (-> paths/c any))
                     (#:title (or/c #f string?) #:directory (or/c #f path-string?)
-                     #:name (or/c #f string?) #:filters filters/c #:multiple? boolean?)
+                     #:name (or/c #f string?) #:filters filters/c #:multiple? boolean?
+                     #:add-ending? (or/c boolean? (-> string? any/c)))
                     void?)]
   [system-appearance (-> system-look?)]
   [ask-choice (->* ((or/c #f open/c) string? (and/c (listof string?) pair? (lambda (l) (<= (length l) 3)))
@@ -484,12 +485,14 @@
   (set-clipboard! (clip (as-text s)))
   (void))
 (define/any-thread (choose-file w mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
-                     #:filters [filters '()] #:multiple? [multiple? #f])
+                     #:filters [filters '()] #:multiple? [multiple? #f] #:add-ending? [add-ending? #t])
   (define d (and dir (if (path? dir) (path->string dir) dir)))
   ;; a host answers with strings (native/backend.rkt)
   (define (answered chosen)
     (define paths (and chosen (map string->path chosen)))
-    (define named (and paths (eq? mode 'save) (with-ending (car paths) name filters)))
+    (define named (and paths (eq? mode 'save)
+                       (if (procedure? add-ending?) (add-ending? (path->string (let-values ([(_folder file _directory?) (split-path (car paths))]) file))) add-ending?)
+                       (with-ending (car paths) name filters)))
     (cond [(not named) (on-done paths)]
           [(or (file-exists? named) (directory-exists? named)) (ask-to-replace named)]
           [else (on-done (list named))]))
@@ -500,8 +503,9 @@
                 (lambda (answer)
                   (if (eqv? answer 0)
                       (on-done (list p))
-                      (choose-file w mode on-done #:title title #:directory folder #:name (path->string file) #:filters filters)))))
-  (native-window-choose-file! (dialog-owner w) mode answered #:title title #:directory d #:name name #:filters filters #:multiple? multiple?))
+                      (choose-file w mode on-done #:title title #:directory folder #:name (path->string file) #:filters filters #:add-ending? add-ending?)))))
+  (native-window-choose-file! (dialog-owner w) mode answered #:title title #:directory d #:name name #:filters filters #:multiple? multiple?
+                              #:add-ending? (eq? add-ending? #t)))
 ;; What a dialog is over: w, or for #f the oldest open window; with no window open it stands alone.
 (define (dialog-owner w)
   (define open (open-windows (backend)))

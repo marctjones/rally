@@ -38,6 +38,15 @@
   (document-save! d)
   (check-equal? (file->string (file "one.txt")) "c"))
 
+(test-case "a document's program decides which names need no ending (#646)"
+  (define text (signal "all:"))
+  (define d (document text #:read file->string #:write write-text #:filters '(("Text" ("*.txt")))
+                      #:add-ending? (lambda (typed) (not (equal? typed "Makefile")))))
+  (choosing (file "Makefile") (document-save! d))
+  (check-equal? (signal-ref (document-title d)) "Makefile")
+  (choosing (file "plain") (document-save-as! d))
+  (check-equal? (signal-ref (document-title d)) "plain.txt"))
+
 (test-case "closing a window asks, and a save that fails keeps it open"
   (define fail? #t)
   (define-values (text d) (make #:write (lambda (s path) (when fail? (error "the disk is full")) (write-text s path))))

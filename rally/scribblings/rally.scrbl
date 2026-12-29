@@ -2464,7 +2464,8 @@ the @racket['headless] host and @racket['own] on the others. It is looked at onc
                       [#:directory directory (or/c #f path-string?) #f]
                       [#:name name (or/c #f string?) #f]
                       [#:filters filters (listof (list/c string? (listof string?))) '()]
-                      [#:multiple? multiple? boolean? #f])
+                      [#:multiple? multiple? boolean? #f]
+                      [#:add-ending? add-ending? (or/c boolean? (-> string? any/c)) #t])
          void?]{
 Shows the system's dialog for files to open, a file to save or a folder, over @racket[window], or over the oldest
 window for @racket[#f]. With no window open it stands alone. It returns at once. @racket[on-done] later gets the paths chosen, or @racket[#f] when the person
@@ -2472,7 +2473,9 @@ cancels. @racket[directory] and @racket[name] are where the dialog starts. Each 
 in @racket['(("Markdown" ("*.md" "*.markdown")))].
 
 A file to save gets an ending when the person types a name without one: that of @racket[name], or else the first that the filters have. If a file of that name is there
-already, the person is asked before the path is given. A program for files without an ending offers a @racket[name] without one, and no filters.}
+already, the person is asked before the path is given. @racket[add-ending?] decides otherwise: @racket[#f] leaves every name as it was typed, and a
+procedure is given the name and answers whether it gets an ending, as @racket[(lambda (typed) (not (member typed '("Makefile" "README"))))] for an
+editor of plain text. With either, the ending on Windows does not follow the filter that the person picks in the dialog.}
 @defproc[(ask-choice [window (or/c #f window?)] [message string?] [buttons (listof string?)]
                      [on-done (-> (or/c #f exact-nonnegative-integer?) any)]
                      [#:title title (or/c #f string?) #f]
@@ -6730,12 +6733,14 @@ This module also provides @racket[current-event-wrapper], which @racketmodname[r
                                                    [#:directory directory (or/c #f path-string?) #f]
                                                    [#:name name (or/c #f string?) #f]
                                                    [#:filters filters (listof (list/c string? (listof string?))) '()]
-                                                   [#:multiple? multiple? boolean? #f]) void?]
+                                                   [#:multiple? multiple? boolean? #f]
+                                                   [#:add-ending? add-ending? boolean? #t]) void?]
               @defproc[(native-window-ask-choice! [w (or/c native-window? backend?)] [message string?] [buttons (listof string?)]
                                                   [on-done (-> (or/c #f exact-nonnegative-integer?) any)]
                                                   [#:title title (or/c #f string?) #f] [#:detail detail (or/c #f string?) #f]
                                                   [#:default default (or/c #f exact-nonnegative-integer?) #f]) void?])]{The system's dialogs, over a window,
-or over none when a backend is given. @racket[on-done] gets the answer, or @racket[#f] when there is none.}
+or over none when a backend is given. @racket[on-done] gets the answer, or @racket[#f] when there is none.
+@racket[add-ending?] is whether the system's own dialog may add an ending to a name that has none.}
 @defproc[(native-host-services [b backend?] [start? boolean?]) list?]{The backend's services, once its window system has started;
 before that there are none. With @racket[start?] it is started first.}
 @defproc[(native-host-callback [proc procedure?]) procedure?]{A procedure that calls @racket[proc] as an event of the program's, in

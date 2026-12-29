@@ -8,6 +8,11 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - An element made from `inputs` belongs to the owner whose code made the inputs, and no longer to whoever shows it (#645). What an extension put in another
   view's text, such as a field or a button, ran as that view's owner, or as the program where the program's own text showed it. So the paste check was told the
   wrong owner, and closing the extension did not end its callbacks. `same-inputs?` and `update-element!` tell the inputs of two owners apart.
+- `choose-file` and `document` take `#:add-ending?`, which decides whether a name typed without an ending gets one (#646). Since 0.36 every such name did, so an
+  editor of plain text could not save a `Makefile`. `#f` leaves names as they are typed, and a procedure is asked about each. Without it nothing changes.
+- `raco rally-bundle` and `write-program-notices!` add the licence texts of the sandbox's program also when it is carried under its own name, `rally_sandbox` or
+  `rally_sandbox.exe`, as one built by cargo in Rally's folder is; they were left out. A library copied from an installed package under a name without its number has the
+  texts of that package, so putting a program together no longer needs Rust for it (#648).
 
 ## 0.40, beta (29 December 2026)
 

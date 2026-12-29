@@ -42,7 +42,7 @@
           (post! (host-file-chosen gw token (and (pair? paths) paths)))))
       async-type))
 
-(define (choose-file! gw mode title dir name filters multiple? token)
+(define (choose-file! gw mode title dir name filters multiple? _add-ending? token)
   (call-as-atomic
    (lambda ()
      (define d (gtk_file_dialog_new))

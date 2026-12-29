@@ -11,8 +11,9 @@
                 (lambda (i) (queue-event! (host-choice-made w token i)))))
 
 ;; Open and save panels, as a sheet on the window: the paths come back as a host-file-chosen event.
-(define (choose-file! w mode title directory name filters multiple? token)
+(define (choose-file! w mode title directory name filters multiple? add-ending? token)
   (unless w (promote-to-gui!))
   (begin-file-panel! (and w (not (window-closed? w)) (window-ns-window w))
-                     mode title directory name filters multiple?
+                     ;; a save panel that is told the types of its files gives a name without an ending that of the first
+                     mode title directory name (if (and (eq? mode 'save) (not add-ending?)) '() filters) multiple?
                      (lambda (paths) (queue-event! (host-file-chosen w token paths)))))

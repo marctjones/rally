@@ -41,8 +41,8 @@
 ;;   (native-clipboard b)               the system's clipboard (clipboard.rkt), whose later answers come on the host's thread
 ;;   (native-set-clipboard-text! b s)   sets the system clipboard, plain text
 ;;   (native-request-clipboard-text b on-text)   (on-text text-or-#f), once it has come
-;;   (native-window-choose-file! w mode on-done #:title #:directory #:name #:filters #:multiple?)
-;;       an open ('open) or save ('save) dialog over w; on-done gets a list of path strings, or #f
+;;   (native-window-choose-file! w mode on-done #:title #:directory #:name #:filters #:multiple? #:add-ending?)
+;;       an open ('open) or save ('save) dialog over w; #:add-ending? #f keeps the system from adding an ending to a name; on-done gets a list of path strings, or #f
 ;;       when cancelled, on the host's thread. For w a backend, the dialog stands alone, over no window
 ;;   (native-window-ask-choice! w message buttons on-done #:title #:detail #:default)
 ;;       the OS's alert over w (1 to 3 buttons); on-done gets the chosen button's index, or #f when
@@ -139,5 +139,5 @@
                                     (-> (or/c #f (listof string?)) any))
                                    (#:title (or/c #f string?) #:directory (or/c #f path-string?)
                                     #:name (or/c #f string?) #:filters (listof (list/c string? (listof string?)))
-                                    #:multiple? boolean?)
+                                    #:multiple? boolean? #:add-ending? boolean?)
                                    void?)]))

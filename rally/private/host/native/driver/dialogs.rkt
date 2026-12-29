@@ -18,12 +18,12 @@
   (cond [(native-window? w) (values (native-window-backend w) (native-window-handle w))]
         [else (ensure-started! w) (values w #f)]))
 (define (native-window-choose-file! w mode on-done #:title [title #f] #:directory [dir #f] #:name [name #f]
-                                    #:filters [filters '()] #:multiple? [multiple? #f])
+                                    #:filters [filters '()] #:multiple? [multiple? #f] #:add-ending? [add-ending? #t])
   (define token (gensym 'choose))
   (define-values (b handle) (dialog-owner w))
   (await-answer! token on-done)
   ((backend-choose-file! b) handle mode title (and dir (path->string (path->complete-path dir))) name filters
-                            (and multiple? (eq? mode 'open)) token)
+                            (and multiple? (eq? mode 'open)) add-ending? token)
   (void))
 
 (define (native-window-ask-choice! w message buttons on-done #:title [title #f] #:detail [detail #f]

@@ -82,9 +82,10 @@
 ;;                                       first, by the names of frame-kind (drawing/drawing-backend.rkt)
 ;;   (start!)  (event-evt) -> evt  (pump!) -> (listof host-event)
 ;;   the clipboard is a service: a clipboard.rkt clipboard in services (rally #43, #61)
-;;   (choose-file! h mode title directory name filters multiple? token)
+;;   (choose-file! h mode title directory name filters multiple? add-ending? token)
 ;;       an open or save dialog that does not block: mode 'open or 'save; title, directory, name
 ;;       strings or #f; filters (listof (list label (listof glob))), e.g. '(("Markdown" ("*.md")));
+;;       add-ending? #f: a system whose dialog adds an ending to a name without one leaves the name as it was typed;
 ;;       when it closes the backend posts (host-file-chosen window token paths), paths a list of
 ;;       path strings, or #f when cancelled
 ;;   (ask-choice! h message detail buttons default title token)     h #f, here and in choose-file!: over no window
@@ -340,7 +341,7 @@
      [window-attach-accessibility! (-> any/c (-> any) (or/c #f (-> accessibility-update? any)))]
      [appearance (-> system-look?)]
      [choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
-                       (listof (list/c string? (listof string?))) boolean? any/c any)]
+                       (listof (list/c string? (listof string?))) boolean? boolean? any/c any)]
      [ask-choice! (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)
                       (or/c #f string?) any/c any)]
      [screens (-> (listof host-screen?))]
@@ -370,7 +371,7 @@
          #:window-attach-accessibility! (-> any/c (-> any) (or/c #f (-> accessibility-update? any)))
          #:appearance (-> system-look?)
          #:choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
-                            (listof (list/c string? (listof string?))) boolean? any/c any)
+                            (listof (list/c string? (listof string?))) boolean? boolean? any/c any)
          #:ask-choice! (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)
                            (or/c #f string?) any/c any)
          #:screens (-> (listof host-screen?))
