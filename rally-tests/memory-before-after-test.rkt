@@ -6,7 +6,7 @@
 (module config info (define timeout 1500))
 (module+ test
   (module config info (define timeout 1500))
-  (define tree (build-path (make-temporary-directory) "b"))
+  (define tree (if (eq? (system-type) 'windows) (string->path "C:/b") (build-path (make-temporary-directory) "b")))   ; short, for cargo
   (define (run dir name . args)
     (define exe (find-executable-path (if (eq? (system-type) 'windows) (string-append name ".exe") name)))
     (parameterize ([current-directory dir]) (check-true (apply system* exe args) (format "~a ~a" name args))))
