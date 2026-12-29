@@ -71,14 +71,22 @@
 (define (near . parts) (simplify-path (apply build-path here parts)))
 (define start-file (and here (near 'up "description" "extension-start.rkt")))
 ;; -> what starts an extension: the program, its arguments before the extension's module, and what it has to read; or three times #f.
-;; From source that is the Racket that runs this, and in a packaged program its own executable once more, which finds the same modules (base/own-program.rkt, #668).
+;; It is a Racket in any case: from source the one that runs this, in a packaged program the one that its bundle has for extensions, with the
+;; program's own modules (base/own-program.rkt, #668). Of the program's files it may read the collections and Rally.
 (define (extension-starter)
   (define-values (own own-folder) (own-program))
+  (define bundled (and own (extension-racket own-folder)))
   (define racket (and (not own) start-file (file-exists? start-file) (find-exe)))
   (define-values (rally text) (if here (values (near 'up 'up) (near 'up 'up 'up "rally-text")) (values #f #f)))
+  (define arguments (if here (list* "-U" "-u" (map path->string (list start-file rally text))) '()))
   (cond
-    [(and own here) (values own (list* extension-argument (map path->string (list start-file rally text))) (list own-folder))]
-    [racket (values racket (list* "-U" "-u" (map path->string (list start-file rally text))) (list* rally text (racket-folders racket)))]
+    [(and bundled here (file-exists? bundled))
+     (define collections (car (current-library-collection-paths)))     ; as rally-bundle/start-files.rkt set it
+     ;; -G: its settings too are where its modules are, and there are none. Otherwise it looks where the Racket that made the bundle had them, which
+     ;; may exist on this machine and is not to be read
+     (values bundled (list* "-X" (path->string collections) "-G" (path->string collections) arguments)
+             (list (extension-racket-folder own-folder) collections rally text))]
+    [racket (values racket arguments (list* rally text (racket-folders racket)))]
     [else (values #f #f #f)]))
 (define (extension-problem)
   (define-values (command _arguments _read) (extension-starter))

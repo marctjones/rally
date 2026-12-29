@@ -91,12 +91,14 @@
   (for* ([folder '("rally-kit/" "rally-racket-draw/")] [m (in-list (in folder))] [r (in-list (required-by m))])
     (check-true (or (string-prefix? r folder) (and (member r public) (not (equal? r "rally/test.rkt")))) (format "~a requires ~a" m r))))
 
-;; start.rkt, which goes into the application, shares with Rally how the application starts itself again (#445). What a link of a program's own may be is one rule for both (#641)
+;; start.rkt, which goes into the application, shares with Rally how the application starts itself again (#445), and build.rkt with it where
+;; the Racket for extensions is in the application (#668). What a link of a program's own may be is one rule for both (#641)
 (define shared-with-start #rx"^rally/(startup|private/(base/own-program|drawing/picture-worker-program))[.]rkt$")
 (test-case "rally-bundle/ requires itself and the services only"
   (for* ([m (in-list (in "rally-bundle/"))] [r (in-list (required-by m))]
          #:unless (or (equal? r "rally/private/base/links.rkt")
-                      (and (equal? (format "~a" m) "rally-bundle/start.rkt") (regexp-match? shared-with-start r))))
+                      (and (equal? (format "~a" m) "rally-bundle/start.rkt") (regexp-match? shared-with-start r))
+                      (and (equal? (format "~a" m) "rally-bundle/build.rkt") (equal? (format "~a" r) "rally/private/base/own-program.rkt"))))
     (check-regexp-match #rx"^(rally-bundle|rally/platform)/[^/]+$" r (format "~a requires ~a" m r))))
 
 ;; Controls are functions over the primitives (elements/): none defines an element class.

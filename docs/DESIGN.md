@@ -1445,10 +1445,10 @@ Rally can't know. The extension's code runs with the person's Racket, so a fault
 
 **Costs.** A program without extensions loads none of this. Each extension is a Racket of its own: see `docs/BENCHMARKS.md`. Several in one process would share that, and could then harm each other, so there is no such switch.
 
-**In a packaged application (#668).** An application of `raco rally-bundle` whose description says `(extensions #t)` carries a second Racket, with no module in it, and a folder of compiled collections beside it
-(`rally-bundle/extension-modules.rkt`): `racket/base`, a few libraries of Racket's, `rally/extension-program` and `rally/describe`, with everything that those need, also while an extension compiles. The extension is started there with the same
-arguments as from source. Starting the application itself once more, as pictures do, was tried and left: `raco exe` puts all modules into the executable, which reads them at each start, so that every extension took 110 MB more. It would
-also have made a signed application one that runs any file given to it, with whatever the person had allowed the application. The sandbox lets the extension read this folder and its own, and no other file of the application.
+**In a packaged application (#668).** An application of `raco rally-bundle` whose description says `(extensions #t)` carries a second Racket, with no module in it. It reads the application's own modules, which are files (#652), and
+the bundle adds what an extension may require: `racket/base`, a few libraries of Racket's, `rally/extension-program` and `rally/describe`, with everything that those need, also while an extension compiles. The extension is started there with the same
+arguments as from source. Starting the application itself once more, as pictures do, was tried twice and left. It would make a signed application one that runs any file given to it, with whatever the person had allowed the application.
+The sandbox lets the extension read its own folder, this Racket, the collections and Rally. So it can read the compiled modules of packages that the application uses, and not the application's own files.
 The rule that the description has to say so is the one of doors: nobody should ship this unnoticed. `rally/extensions` gives the names of operations too, so that a program with extensions needs no `rally/door`, and carries no door.
 
 **Left out.** Finding, installing and updating extensions,
@@ -2319,7 +2319,18 @@ They are in section 3's table.
 `rally-bundle/` is a command beside Rally, `raco rally-bundle description.rktd`, that nothing in Rally requires. The
 description is data: program, name, identifier, version, icons, file types, what a Flatpak may do, and fields for a `.deb`. On each system it makes
 that system's application, as `raco exe` and `raco distribute` do, and then a file to install it from. It calls what `raco exe` calls
-(`compiler/embed`), because only so can `start.rkt` start the program and tell in a box what fails before there is a window (#398):
+(`compiler/embed`), because only so can `start.rkt` start the program and tell in a box what fails before there is a window (#398).
+
+**Its modules are files beside the executable (#652).** `raco exe` packs all modules into the executable. Racket then reads all of them at the start, also those that the program needs late or never, and keeps a wrapper around each:
+a small window took about 60 MB more than from source, and opened later. So the executable holds one module, `start-files.rkt`, which says where the others are. `module-files.rkt` finds them and copies them, compiled:
+
+- It follows what each module requires, for any phase, and asks each for what it names at run time: `define-runtime-path`, `lazy-require`, and what the macros of a module need when they run in the program.
+- Modules of collections go to `collects/`, and others to a folder for each group that names its members by relative paths, so that those paths still hold. Native libraries go to `libraries/`.
+- A module that names another by a complete path has that path of the computer it was made on. `start-files.rkt` turns those into the places in the application.
+- Nothing of a Racket on the person's computer is read: the collections, their links and the settings are the application's.
+- Packing everything into one file by `raco demod` was tried before and left: it took six minutes, and the program did not start.
+
+What each system adds:
 
 - **Links** (#641): `CFBundleURLTypes` on macOS, `x-scheme-handler/` in the desktop file on Linux, and the registry on Windows. Windows puts the link into a command line, where a quotation mark in it starts new arguments. So
   the command there has `--rally-link` before the link, and `start.rkt` gives the program the one argument after it and drops the rest.
