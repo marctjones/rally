@@ -859,6 +859,10 @@ read each time. So a small change in a window of thousands costs little, but scr
 the window, and it goes with its last reader. A type whose semantics follow something that is neither its own, below it nor a relation invalidates its element with
 `accessibility`. `rally-tests/rally-kept-tree-test.rkt` compares the kept tree with one made anew after each kind of change.
 
+**What a screen reader says** (#13) is tried with real ones: `rally-tests/screen-readers` has two windows, the keys to press in them, and a script each for Orca, VoiceOver and NVDA that keeps what is said. The workflow "screen readers" runs them
+on GitHub's machines, by hand only. It shows what no test of the tree can: VoiceOver takes an attribute that an element answers at all for one that it has, so an element refuses those that aren't its own (`isAccessibilitySelectorAllowed:`); it
+asks while the program waits for events, so `queue-event!` ends that wait; and AccessKit counts places from 0 and takes a set's size from what holds it (`accesskit-sets.rkt`).
+
 **The words** (`base/accessibility-words.rkt`, #462). Roles, states and actions are three closed lists, and semantics are held to them. One policy
 (`base/accessibility-policy.rkt`) says, for each state and action, whether a bridge tells it and why it is passed over. Cocoa and AccessKit stay two
 bridges: each spells that policy in its OS (`host/cocoa/ax-words.rkt`, `host/native/accesskit-words.rkt`), with its own role names. A test fails for a
