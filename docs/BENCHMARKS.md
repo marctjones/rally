@@ -89,7 +89,7 @@ On cloud machines, 0.52 and 0.54 in turn. What was made faster or smaller:
 | thirty photographs of 1500 x 1000 drawn in a small program, MB | 513 | 311 |
 | a text of 10 MB open, after the program was left alone, MB | 306 | 250 |
 
-The 71 to 81 ms of the diagram are the frame in which its places arrive, and 45 to 65 of them are Racket's collector. The rows above were measured before 0.52 was taken in, beside 0.51, whose code for them is the same.
+The 71 to 81 ms of the diagram are the frame in which its places arrive, and 45 to 65 of them are Racket's collector. The rows above were measured beside 0.51, before 0.52 was taken in; nothing in 0.52 was meant to change them.
 
 What was not meant to change: 343.2 MB allocated until the first frame, 0.7 more; 132.8 MB held by Racket at rest, 0.2 more; 506 module files, 2 more. A key and its frame, median ms, the least and the most of the runs in turn, on an uneven machine: `program` of ten runs,
 `rich-cell` and `long-line` of four, the others of one, with 60 keys each:
