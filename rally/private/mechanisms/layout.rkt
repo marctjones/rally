@@ -181,9 +181,12 @@
   (unless asking
     (define s (element-size el))
     (define b (place-rect x y (size-w s) (size-h s) (property el 'scale)))
-    (unless (equal? b (element-bounds el))
-      ;; a move damages where it was and where it is; what it draws is the same, so its painter does not run
+    (define was (element-bounds el))
+    (unless (equal? b was)
+      ;; a move damages where it was and where it is; what it draws is the same, so its painter does not run. But where it moves by
+      ;; part of a pixel, its box may be one wider or higher, which its painter goes by (rally #688)
       (damage! el)
+      (unless (and (= (rect-w b) (rect-w was)) (= (rect-h b) (rect-h was))) (invalidate! el '(paint)))
       (set-element-bounds! el b)
       (damage! el)
       (invalidate! el '(accessibility)))))

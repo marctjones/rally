@@ -18,7 +18,6 @@
 (define left-out
   '("rally-display-list-test.rkt"   ; counts painter runs
     "rally-boundary-test.rkt"       ; counts painter runs
-    "rally-scrolled-layout-test.rkt"   ; its random layouts have texts that move by part of a pixel (#688)
     "rally-layering-test.rkt"       ; reads sources, draws nothing
     "rally-packaging-test.rkt"      ; packages a program, draws nothing here
     "rally-bundle-prompts-test.rkt" "rally-bundle-refusals-test.rkt" "rally-door-mcp-program-test.rkt" "rally-bundled-pictures-test.rkt"   ; the same

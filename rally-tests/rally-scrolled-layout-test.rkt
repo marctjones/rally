@@ -2,8 +2,8 @@
 ;; What a change in a scrolled list costs, and that the layout it leaves is the one that everything laid out anew would have (rally #686)
 (void (putenv "RALLY_HOST" "headless"))
 (require rackunit racket/list
-         "../rally/private/base/geom.rkt" "../rally/private/tree/element.rkt" "../rally/private/tree/signal.rkt" "../rally/private/mechanisms/layout.rkt"
-         "../rally/private/elements/text.rkt" "../rally/private/elements/scroll-area.rkt" "../rally/private/elements/signal-view.rkt"
+         "../rally/private/base/geom.rkt" (only-in "../rally/private/drawing/picture.rkt" picture-pixels) "../rally/private/tree/element.rkt" "../rally/private/tree/signal.rkt" "../rally/private/mechanisms/layout.rkt"
+         "../rally/private/elements/text.rkt" "../rally/private/elements/scroll-area.rkt" (only-in "../rally/private/paint-kit/scroll-bar.rkt" scroll-thumb) "../rally/private/elements/signal-view.rkt"
          "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt" "../rally/private/language/live.rkt")
 
 (define (shown el [w 200] [h 100]) (make-headless el #:width w #:height h #:theme light-theme))
@@ -77,10 +77,16 @@
       [(scroll) (scroll-area (column kids) #:width 120 #:height (+ 20 (* 10 (car o))))]))
   (hash-set! made node el)
   el)
+(define (pixels hl) (call-with-values (lambda () (picture-pixels (headless-picture hl))) list))
+;; Whether no box is narrower than what it holds, by standing on half a pixel: what is past it may stay when it moves (#688)
+(define (whole? el)
+  (define-values (b s) (values (element-bounds el) (element-size el)))
+  (and (>= (rect-w b) (size-w s)) (>= (rect-h b) (size-h s)) (andmap whole? (element-children el))))
 (define (places el) (cons (element-bounds el) (map places (element-children el))))
 (define (nodes-in node) (cons node (append-map nodes-in (vector-ref node 2))))
 
 (test-case "after any changes everything stands where it would if it were all laid out anew"
+  (define compared 0)
   (for ([seed (in-range 150)])
     (random-seed seed)
     (define top (vector 'column (list 2 0 0) (for/list ([_ 5]) (random-node 3))))
@@ -89,6 +95,7 @@
     (headless-frame! hl)
     (define all (list->vector (nodes-in top)))
     (define-values (w h) (values 200 100))
+    (define half? #f)
     (for ([step 8])
       (for ([_ (add1 (random 2))])
         (define node (vector-ref all (random (vector-length all))))
@@ -101,8 +108,13 @@
       (when (zero? (random 3)) (set! w (+ 60 (random 300))) (set! h (+ 30 (random 700))) (headless-resize! hl w h))
       (headless-frame! hl)
       (define anew (scroll-area (build! top (make-hasheq))))
-      (headless-frame! (shown anew w h))
-      (check-equal? (places (element-root (hash-ref made top))) (places anew) (format "seed ~a, step ~a" seed step)))))
+      (define hl-anew (shown anew w h))
+      (headless-frame! hl-anew)
+      ;; and shows it: what was painted again was enough
+      (set! half? (or half? (not (whole? anew))))
+      (when (and (= step 7) (not half?)) (set! compared (add1 compared)) (check-true (equal? (pixels hl) (pixels hl-anew)) (format "seed ~a: pixels" seed)))
+      (check-equal? (places (element-root (hash-ref made top))) (places anew) (format "seed ~a, step ~a" seed step))))
+  (check-true (> compared 15) (format "~a compared" compared)))
 
 ;; ---- each ---------------------------------------------------------------------------------------------
 
@@ -145,3 +157,9 @@
   (signal-set! s (list (item 0 "d") (item 1 "e") (item 2 "f")))
   (headless-frame! hl)
   (check-equal? (texts) '("d" "e" "f")))
+
+(test-case "the thumb of a very low view stays inside it, and can still be moved"
+  (for ([track '(8 20 24 26 200)])
+    (define thumb (scroll-thumb track track 1000 1))
+    (check-true (< (cdr thumb) track))
+    (check-= (+ (car thumb) (cdr thumb)) track 1e-9)))
