@@ -139,6 +139,8 @@ Measured on a cloud machine with Linux, 2026-12-29, medians.
 | Memory after that | 128.0 MB | 128.8 MB | 162.7 MB |
 | The packaged program | 110 MB | 111 MB | 123 MB |
 
+- `rally/startup` runs before the rest of a program is read (#681): the language gives each module the submodule `configure-runtime` that requires it, unless the module has its own. Medians of 15 starts in turn, on an uneven machine on
+  which everything took longer than in the table: the loan in `#lang rally` 0.68 s, and 0.82 without it; in Rhombus's notation 0.83 and 0.94. A packaged program has it too.
 - A row that never changes takes 10 µs to make and 6 µs in plain Rally; one that follows state 28 µs and 37. Changing 300 rows takes about 60 ms in both.
 - The table of expenses with 20,000 rows: an edit 36 ms (plain 53), a sort 34 (57), five letters in the filter 394 (302).
 - A program that doesn't use the language loads none of it.

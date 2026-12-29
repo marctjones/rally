@@ -1,5 +1,5 @@
 #lang racket/base
-;; The gallery's page of rally-kit's pickers: a colour (rally #240), a date (rally #239), a time (rally #589), a font (rally #588), an accent and a page of settings (rally #362).
+;; The gallery's page of rally-kit's pickers: a colour (rally #240), a date (rally #239), a time (rally #589), a font (rally #588), a theme, an accent and a page of settings (rally #362).
 (require racket/contract/base racket/list racket/string
          "example.rkt" "example-tabs.rkt" "page.rkt" "../../rally/main.rkt" "../../rally/system.rkt" "../../rally/element.rkt" "../../rally-kit/main.rkt" "../controls/accent-picker.rkt" (only-in "../../rally/editor.rkt" text-style)
          (only-in "../../rally/test.rkt" element-theme headless-click! headless-frame! headless-key! headless-root root-overlays shortcut-mod)
@@ -46,6 +46,17 @@
            (theme-preview theme #:key 'preview #:width 260)
            (text (signal-map (lambda (hex) (or hex "The usual one")) accent) #:key 'accent))))
 
+;; a program's windows take the theme in the same way: #:follow-appearance (lambda (look) ...), where the signal is read
+(define kinds
+  (example
+   (define chosen (signal 'paper))   ; (setting 'theme 'rally) keeps it from one run to the next
+   (define look (make-system-look))
+   (define theme (signal-map (lambda (id) (system-theme look #:family (find-theme-family id))) chosen #:equal? eq?))
+   (column #:gap 10 #:align 'start
+           (theme-picker #:key 'themes #:value chosen #:width 460 #:on-change (lambda (id) (signal-set! chosen id)))
+           (theme-preview theme #:key 'preview #:width 260)
+           (text (signal-map (lambda (id) (theme-family-name (find-theme-family id))) chosen) #:key 'theme))))
+
 (define kept
   (example
    ;; an application calls (keep-settings! "Its name") once, and these are found again
@@ -88,11 +99,12 @@
         (list 'times "Time picker" "The hour and the minute, written as the person's locale writes a time." times)
         (list 'fonts "Font picker" "The families this program can draw, found by typing, with the size, the weight and the slant." fonts)
         (list 'files "Picker" "A file among 100,000, found by typing while they arrive, and then how to open it. Backspace in the empty field goes back." files)
+        (list 'themes "Theme picker" "The themes that come with Rally, each light and dark, with a preview in the one chosen." kinds)
         (list 'accents "Accent picker" "An example to copy: rally-demo/controls/accent-picker.rkt. The colour of a program's main buttons, with a preview in a theme of its own." accents)
         (list 'kept "Settings" "Signals that are kept on disk, on a page of their own." kept)))
 
 (define pickers-page
-  (page 'kit-pickers "Kit: pickers" #:icon 'edit #:about "A colour picker, a date picker, a time picker, a font picker, a picker of files, an accent picker and a page of settings, from rally-kit, with their code."
+  (page 'kit-pickers "Kit: pickers" #:icon 'edit #:about "A colour picker, a date picker, a time picker, a font picker, a picker of files, a theme picker, an accent picker and a page of settings, from rally-kit, with their code."
         #:view (lambda () (example-tabs entries))
         #:exercise example-exercise
         #:checks
@@ -128,6 +140,14 @@
                   (headless-frame! hl)
                   (expect "chosen" (said x 'accent) "#107C10")
                   (expect "in the preview" (equal? (accent-now) before) #f)))
+         (check "a theme is chosen by the pointer and by keys, and the preview has it"
+                (lambda (hl el)
+                  (define x (show-example! hl el entries 'themes))
+                  (define (family-now) (theme-axis (element-theme (part x 'preview)) 'family))
+                  (click! hl (findf (lambda (e) (and (button? e) (equal? (property e 'name) "Harbor"))) (element-descendants (part x 'themes))))
+                  (headless-frame! hl)
+                  (expect "chosen" (said x 'theme) "Harbor") (expect "in the preview" (family-now) 'harbor)
+                  (headless-key! hl 'right) (headless-frame! hl) (expect "by a key" (family-now) 'graphite)))
          (check "a day is chosen by the pointer and by keys"
                 (lambda (hl el)
                   (define x (show-example! hl el entries 'dates))

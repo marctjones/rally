@@ -18,7 +18,8 @@
 ;;   accessibility-update: nodes (flat accessibility-nodes whose children are ids and whose actions are
 ;;   names, as kept-tree.rkt has them), removed (ids), focus (an id or #f),
 ;;   root (the window node's id), announcements (what live nodes' changes say: (cons 'polite text)
-;;   or (cons 'assertive text), for a platform that speaks them itself), live (id -> the node as it was
+;;   or (cons 'assertive text), for a platform that speaks them itself; and (cons 'left text), what is wrong with the field that the
+;;   focus just left, for one whose screen reader doesn't say it by itself), live (id -> the node as it was
 ;;   built, or #f: its whole text and its text-bounds can be read from it, for a platform that is asked
 ;;   for more than the update says; good until the next update, and the newest tree's even when no
 ;;   update was sent for it).
@@ -35,7 +36,7 @@
   [window-node (-> root? accessibility-node?)]
   [struct accessibility-update
     ([nodes (listof accessibility-node?)] [removed (listof id/c)] [focus (or/c #f id/c)] [root id/c]
-     [announcements (listof (cons/c (or/c 'polite 'assertive) string?))]
+     [announcements (listof (cons/c (or/c 'polite 'assertive 'left) string?))]
      [live (-> id/c (or/c #f accessibility-node?))])]))
 
 (struct accessibility-update (nodes removed focus root announcements live) #:transparent)
@@ -64,6 +65,7 @@
                              (lambda (id) (kept-node tree id)))))
     ;; What the live nodes behind a modal dialog said last, by id: they leave the tree while it is open, and are no news when it closes.
     (define behind (make-hasheqv))
+    (define at (kept-focus tree)) (define wrong-then (mistake-of (and at (kept-flat tree at))))   ; where the focus is, and what was wrong there as it came
     (define (follow changed removed focus old)
       (define modal? (root-modal r))
       (when modal?
@@ -74,7 +76,13 @@
                     [a (in-value (announcement before n))] #:when a)
           a))
       (unless modal? (hash-clear! behind))
-      (send! changed removed focus news))
+      (define wrong (and at (not (equal? at focus)) (mistake-of (kept-flat tree at))))
+      ;; a form's live text may say the same
+      (define left (if (and wrong (not (equal? wrong wrong-then)) (not (member wrong (map cdr news)))) (list (cons 'left wrong)) '()))
+      (unless (equal? at focus)
+        (set! at focus)
+        (set! wrong-then (mistake-of (and at (kept-flat tree at)))))
+      (send! changed removed focus (append news left)))
     (set-accessibility-session-stop!! s (kept-watch! tree follow))
     ;; the first update is the tree as it stands: nothing in it has just happened
     (send! (kept-flats tree) '() (kept-focus tree) '())))
@@ -85,6 +93,10 @@
   ((accessibility-session-stop! s))
   (forget-window-tree! r))
 
+;; What is wrong with what a node holds, or #f.
+(define (mistake-of n)
+  (define said (and n (memq 'invalid (accessibility-node-states n)) (assq 'description (accessibility-node-extras n))))
+  (and said (cdr said)))
 ;; What a live node says: its value or its name.
 (define (says n)
   (define v (accessibility-node-value n))

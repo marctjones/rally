@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.54 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.55 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -144,7 +144,7 @@ The native libraries are packages of their own, which `rally` depends on:
 
 `rally-tools/native-packages.rkt` makes them, for Linux and Windows from any system and for macOS on a Mac. Each puts its
 library among Racket's own as it is installed (`copy-foreign-libs`), where `host/native/accesskit.rkt`, `drawing/skia/library.rkt` and
-`rally/platform/search` find it by name, and `rally/platform/private/sandbox.rkt` its program, after one that was built in the source folder. They are published with
+`rally/platform/search` find it by name, and `rally/platform/private/sandbox.rkt` its program, after one that was built in the source folder (`rally/platform/private/built-file.rkt`, which a packaged program uses only for a file it carries). They are published with
 a release, and `rally` depends on them by address (#338, #90). `rally/platform/private/native-set.rktd` has the set's number, its release
 and the interface numbers of Skia's and AccessKit's libraries, for the loaders, the tool and the workflows; a test compares `info.rkt` with it (#460).
 
@@ -439,8 +439,7 @@ or the theme, with no private fallback: a list's row takes `list-row-pad`, the l
 A drawn menu bar whose look has no size takes the theme's menu-bar height, title height and title padding, so a theme with no rules still opens a window.
 The first is the selected row: in the list with the focus it is `row-selection`, the solid accent on macOS and
 the paler `selection` elsewhere; in any other list it is `selection` everywhere. The menu bar's measures were such a touch already.
-Windows has two more (Marc, 2026-12-24): what is above the window (menus, lists in popups, dialogs) has corners of 8 (`radius-overlay`), twice a
-control's, and the focus ring is near black with a white line inside it, or the other way round in a dark scheme (`focus-ring`,
+Windows has one more (Marc, 2026-12-24): the focus ring is near black with a white line inside it, or the other way round in a dark scheme (`focus-ring`,
 `focus-ring-inner`), so that it shows on any ground. macOS has two of its own (#437): a compact control is 28 high, Apple's default, and the
 focus ring is 3 wide and touches the control (`focus-width`, `focus-gap`), as AppKit's does, which was measured on macOS 26. AppKit's is the accent at
 half its strength, about 2.3 to 1 on a light window; Rally's is the accent at the strength that shows at 3 to 1 or better, with any accent (Marc, 2026-12-25). Elsewhere, in high contrast and in a theme that names neither, the ring is the accent's, in one
@@ -450,8 +449,10 @@ keeps a disabled accent ground (`accent-disabled`). A check box, a switch and a 
 a little padding between the ring and the text (#438).
 
 **What tells one thing from another** (#420). What is selected has a ground of its own, never the one that is under the pointer. A standard
-button has an outline that shows on the window; a quiet one has no box, and is in the accent, so that it is not taken for a label. A
-tab's mark is as wide as the tab, on a line (`strip-line`) that can be seen. A `list-view` with `#:row` draws a selected row on `selection-ground`, the part
+button has a fill that shows on the window and on the surface; a quiet one has no box, and is in the accent, so that it is not taken for a label. What is
+switched on, as a toolbar's button, is tinted (`selection`, with `accent-on-selection` on it), and only a window's main button is filled with the accent. The chosen
+tab lies on the window as a card (`surface`), with a mark as wide as the tab. In high contrast, where all grounds are one colour, lines do what fills do elsewhere
+(`high-contrast-rules` in `theme/controls.rkt`, and the effect `control-line`). A `list-view` with `#:row` draws a selected row on `selection-ground`, the part
 `selected-view`, because the elements in the row keep their own colours.
 
 **Themes and element styles** (`theme.rkt`, `style.rkt`, `theme/`): a theme is an immutable value of colour
@@ -460,10 +461,20 @@ order) and one element style per element type. An element style is an ordered li
 states, part and style class only, and the last match wins. A style or a class that an application gives and the theme has
 no rules for is logged once for each theme, with the names there are (#321); it is no error, since a frame is being drawn and
 a theme set later may never have heard of an extension's style. `resolve-look` is pure and memoised, so elements in
-one state share one map. Lookup never walks to another element type. The default theme is Fluent-inspired, with
+one state share one map. Lookup never walks to another element type. The default theme has a look of its own, round and with filled
+controls (chosen by Marc, 2026-12-29), over the structure of Fluent, with
 tokens imported from a pinned Avalonia release by `rally-tools/import-fluent-tokens.rkt` and icons by
 `rally-tools/import-fluent-icons.rkt`; licences are in `THIRD-PARTY-NOTICES.md`. Rules are written with `element-style` or
 `define-element-style`; `style-rule` builds one at run time.
+
+**Families** (`theme/families.rkt`). A theme with another face is data over the same mechanism: a `theme-family` has three or four colours for
+light and as many for dark (`window`, `surface`, `text`, and an `accent` of its own if it wants one), and where it wants them, metrics, effects and
+rules. `fluent-theme` and `system-theme` take one as `#:family`; what they do otherwise stays the same: density, the system's touches, the type ramp,
+motion. `theme/colors.rkt` works out the other roles from the few, and moves a text or an outline that could not be read until it can, so a
+family is legible whoever wrote it. A role that a family names itself wins, and is its author's to check. Rally's usual look is a family as the others are, `rally-family`. All that come with Rally have an accent of their own; one without has the person's, and `system-theme`'s `#:accent` wins over both.
+High contrast leaves the family out as a whole, since a person who asks for it has asked for its colours. The axis `family` holds the id, which is what a
+program keeps in its settings; `rally-kit/theme-picker.rkt` chooses one. The contrast matrix in `rally-theme-test.rkt` covers each family that comes with Rally.
+Corners are metrics (`radius-sm`, `-md`, `-lg`, `-overlay`), and `radius-mark` is a check box's, at most 5, so that it never looks like a radio button.
 
 **What a style may name** (#357). A type declares its parts, and the states and properties of its own that a style may use, with
 `define-element`'s `#:style-names`; a control that has an element style of its own (`'checkbox`) does with `define-style-names`. Either
@@ -1480,7 +1491,7 @@ their folders' format and where answers are kept are the application's. Things o
 - Racket's collector works differently in a program with windows (`base/start-collector.rkt`, `base/memory.rkt`, #431, #450, #681; Chez Scheme's own parameters). While a
   program starts nearly all it allocates stays in use, and Racket's collector copies it again and again: a third of the time until the first window of a small program, and nearly half
   in Rackmac, with 1,300 modules. So until then only what is new is collected, every 32 MB, and nothing is copied twice. `rally/startup` has that begin before a program's modules
-  are read, which no module of Rally's can do by itself, since Racket reads all before it runs any. To collect nothing for long is worse than Racket's own way: its table of hash codes for `eq?`
+  are read, which no module of Rally's can do by itself, since Racket reads all before it runs any. A process has one start, however many places and namespaces load Rally: the first instance's handler serves all (#685). To collect nothing for long is worse than Racket's own way: its table of hash codes for `eq?`
   grows by one step at each collection, and a start of 4 s took 21. A second after the first window opened, once nobody has typed or used the pointer for a second, the driver
   collects everything and has Racket keep a quarter of what is in use as empty memory, where it kept as much again. What is left at rest is live: of
   about 150 MB in Racket (Linux, 2026-12-28), 55 are Racket itself, 23 the libraries that Rally uses, and the rest is spread over some 180 modules of Rally's with no large one. A program that
@@ -2419,6 +2430,7 @@ Change first what is expensive to change later.
 | 0.52 | Heard with real screen readers (#13), tables and text to LibreOffice and back (#433); links that open a packaged program (#641) and signing in through the browser (#672), with a native set | Additions |
 | 0.53 | A language for windows, `#lang rally`, also in Rhombus's notation; a field's problem and leaving it (#597) | A string that Rally gives is immutable; `focus!` on a container goes to its first control |
 | 0.54 | Large data stays smooth: typing on Linux (#677), grids (#644), diagrams (#665), trees (#449), pictures (#675) and memory (#676); no treelist of Racket's (#680); a faster start, `rally/startup` (#681); six icons | `diagram-part-rect` is `#f` until a part has its place |
+| 0.55 | A default look of Rally's own, six more themes and `theme-family` (#684); what screen readers still missed (#679), and typed text that stays through a reload (#659) | Every program looks different; the person's accent only when a program asks for it |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

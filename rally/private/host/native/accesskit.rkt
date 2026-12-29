@@ -31,7 +31,7 @@
 ;;
 ;; The window node: the root's node becomes AccessKit's window; its bounds are in surface
 ;; coordinates (points), which AccessKit takes as the window's client coordinates.
-(require (for-syntax racket/base "../../../platform/private/native-set.rkt") "../../../platform/private/native-set.rkt" racket/contract/base racket/list racket/match racket/string racket/runtime-path json
+(require (for-syntax racket/base "../../../platform/private/native-set.rkt") "../../../platform/private/native-set.rkt" "../../../platform/private/built-file.rkt" racket/contract/base racket/list racket/match racket/string racket/runtime-path json
          (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/port
          "../../base/geom.rkt" "../../tree/semantics.rkt" "../../mechanisms/accessibility.rkt" "../../runtime/accessibility-bridge.rkt" "accesskit-text.rkt" "accesskit-words.rkt" "accesskit-sets.rkt")
 (provide
@@ -49,28 +49,20 @@
   [role->accesskit (-> symbol? string?)]))
 
 ;; ---- the library ------------------------------------------------------------------------------------
-;; The library cargo builds, as a runtime path, so raco exe and raco distribute carry it. They copy every
-;; path listed while packaging, and fail on one that is not there, so it is listed then only when it has
-;; been built (it never is for the Cocoa host, which does not use it; rally #169). A running program always
-;; names it: it cannot tell from here where the packaged copy went, and the name is what finds that.
+;; The library cargo builds (it never is for the Cocoa host, which does not use it; rally #169); raco exe and raco distribute carry it.
 ;; The second is what a package for this platform installs among Racket's libraries (rally #338), under the name of its set
 ;; (rally/platform/private/native-set.rktd). What was built here comes first, so that whoever changes the library runs the changed one.
-(define-runtime-path-list lib-files #:runtime?-id running?
-  (let ([file (string-append "../../../../native/rally-accesskit/target/release/"
-                             ;; cargo names a Windows DLL without the lib prefix
-                             (if (eq? (system-type 'os) 'windows) "" "lib") "rally_accesskit"
-                             (bytes->string/utf-8 (system-type 'so-suffix)))])
-    (define (built?)
-      (define here (variable-reference->module-source (#%variable-reference)))
-      ;; a symbol while this module itself is compiled, when nothing is packaged
-      (and (path? here)
-           (let-values ([(folder name dir?) (split-path here)]) (file-exists? (build-path folder file)))))
-    (if (or running? (built?)) (list file) '())))
+(define-built-file built-lib
+  (string-append "../../../../native/rally-accesskit/target/release/"
+                 ;; cargo names a Windows DLL without the lib prefix
+                 (if (eq? (system-type 'os) 'windows) "" "lib") "rally_accesskit"
+                 (bytes->string/utf-8 (system-type 'so-suffix))))
+(module+ built (provide (rename-out [built-lib built])))   ; for rally-tests/rally-carried-files-test.rkt
 (define-runtime-path installed-lib
   (list 'so (string-append (if (eq? (system-type 'os) 'windows) "" "lib") "rally_accesskit-" (native-set set))))
 (define lib
   (let ([given (getenv "RALLY_ACCESSKIT_LIB")])
-    (for/or ([l (in-list (if given (list given) (filter complete-path? (list (car lib-files) installed-lib))))])
+    (for/or ([l (in-list (if given (list given) (filter (lambda (p) (and p (complete-path? p))) (list built-lib installed-lib))))])
       (ffi-lib l #:fail (lambda () #f)))))
 (define (fn name type) (and lib (get-ffi-obj name lib type (lambda () #f))))
 (define ak-new (fn "rally_ak_new" (_fun _string _string f:-> _pointer)))
@@ -202,7 +194,7 @@
 
 (define (update->json u [full? #f] #:window-name [window-name #f] #:announcer [slot 0] #:texts [texts (make-texts)] #:sets [sets (make-sets)] #:whole? [whole? #t])
   (define root (accessibility-update-root u))
-  (define said (accessibility-update-announcements u))
+  (define said (announced u))
   (hasheq 'nodes (append
                   (append*
                    (for/list ([n (in-list (sets-update! sets u))])
@@ -225,6 +217,8 @@
 ;; AccessKit's adapters announce a live node only when its name changes, so a changed value would be
 ;; silent (#168). The window has two nodes of its own for it; each announcement goes to the other one,
 ;; so the same words said twice are two announcements. No node of Rally's tree is marked live.
+;; Orca says by itself what is wrong with a field that was left (#679).
+(define (announced u) (if value-children? (filter-not (lambda (a) (eq? (car a) 'left)) (accessibility-update-announcements u)) (accessibility-update-announcements u)))
 (define announcer-ids (list (- first-piece-id 2) (- first-piece-id 1)))
 (define (with-children node ids)
   (define json (cadr node))
@@ -284,7 +278,7 @@
       (hash-set! told (accessibility-node-id n) n)
       (when (accessibility-node-content n) (hash-set! text-nodes (accessibility-node-id n) n)))
     (define js (update->json u first? #:window-name (window-name) #:announcer slot #:texts texts #:sets sets #:whole? (not (zero? (ak-active p)))))
-    (when (pair? (accessibility-update-announcements u)) (set! slot (- 1 slot)))
+    (when (pair? (announced u)) (set! slot (- 1 slot)))
     (set! first? #f)
     (define status (ak-update p (jsexpr->string (if (hash-ref js 'tree #f) js (hash-remove js 'tree)) #:null 'null)))
     (unless (zero? status) (log-error "rally: AccessKit refused a tree update (~a); assistive technology sees the last one" status)))

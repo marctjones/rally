@@ -2,13 +2,13 @@
 ;; The C interface of the SQLite that rally/platform builds and loads by path (rally #49): one SQLite,
 ;; with FTS5, on every OS, never the system's. This module finds the library, loads it once per path,
 ;; checks that it has FTS5, and binds the few functions search.rkt uses, as a struct of procedures.
-(require (for-syntax racket/base "native-set.rkt") "native-set.rkt" (rename-in racket/contract/base [-> c->]) racket/runtime-path ffi/unsafe)
+(require (for-syntax racket/base "native-set.rkt") "native-set.rkt" "built-file.rkt" (rename-in racket/contract/base [-> c->]) racket/runtime-path ffi/unsafe)
 (provide
  (struct-out sqlite-api)
  (contract-out
   [current-sqlite-library (parameter/c (or/c #f path-string?))]
   [sqlite-library-file-name (->* () ((or/c 'unix 'macosx 'windows)) string?)]
-  [native-sqlite-directory (c-> path?)]
+  [native-sqlite-directory (c-> (or/c #f path?))]
   [find-sqlite-library (c-> path?)]
   [load-sqlite-api (c-> sqlite-api?)])
  SQLITE_OK SQLITE_BUSY SQLITE_INTERRUPT SQLITE_ROW SQLITE_DONE
@@ -16,14 +16,9 @@
  SQLITE_OPEN_READONLY SQLITE_OPEN_READWRITE SQLITE_OPEN_CREATE SQLITE_OPEN_URI
  SQLITE_TRANSIENT)
 
-;; raco distribute copies every path that is listed while it packages, and fails on one that is not there, so the folder is
-;; listed then only when build-sqlite has made it. A running program always names it.
-(define-runtime-path-list native-roots #:runtime?-id running?
-  (let ([here (variable-reference->module-source (#%variable-reference))])   ; a symbol while this module is compiled
-    (define (built?)
-      (and (path? here)
-           (let-values ([(folder name dir?) (split-path here)]) (directory-exists? (build-path folder 'up "native")))))
-    (if (or running? (built?)) (list "../native") '())))
+;; Rally's own folder native/, where build-sqlite puts one for each platform; #f in a packaged program that has none of them
+(define-built-file native-root "../native")
+(module+ built (provide (rename-out [native-root built])))   ; for rally-tests/rally-carried-files-test.rkt
 ;; The one that a package for this platform installs (rally #90), under the name of its set (native-set.rktd):
 ;; its path among Racket's libraries, else only its name. raco exe and raco distribute carry it.
 (define-runtime-path installed
@@ -40,26 +35,27 @@
     [else "libsqlite3-rally.so"]))
 
 (define (native-sqlite-directory)
-  (simplify-path (build-path (car native-roots) (system-library-subpath #f))))
+  (and native-root (simplify-path (build-path native-root (system-library-subpath #f)))))
 
 (define (find-sqlite-library)
   (define given (current-sqlite-library))
   (define env (getenv "RALLY_SQLITE_LIB"))
-  (define bundled (build-path (native-sqlite-directory) (sqlite-library-file-name)))
+  (define folder (native-sqlite-directory))
+  (define bundled (and folder (build-path folder (sqlite-library-file-name))))
   (define candidate
     (cond
       [given (path->complete-path given)]
       [(and env (not (string=? env ""))) (path->complete-path env)]
-      [(and (not (file-exists? bundled)) (absolute-path? installed)) installed]
+      [(and (not (and bundled (file-exists? bundled))) (absolute-path? installed)) installed]
       [else bundled]))
-  (unless (file-exists? candidate)
+  (unless (and candidate (file-exists? candidate))
     (raise (exn:fail:unsupported
             (format (string-append
-                     "rally/platform/search: no SQLite library at ~a, and none installed\n"
+                     "rally/platform/search: no SQLite library~a, and none installed\n"
                      "  Build the bundled SQLite (with FTS5) with:\n"
                      "    racket -l- rally/platform/tools/build-sqlite\n"
                      "  or point RALLY_SQLITE_LIB or current-sqlite-library at one.")
-                    candidate)
+                    (if candidate (format " at ~a" candidate) " goes with this program"))
             (current-continuation-marks))))
   candidate)
 

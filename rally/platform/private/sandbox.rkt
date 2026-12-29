@@ -6,7 +6,7 @@
 ;;   program that starts another; browsers and Apple's own services are held by the same part of the system.
 ;;
 ;; The options say what the worker may open; the caller starts the result as it starts any program.
-(require (for-syntax racket/base "native-set.rkt") "native-set.rkt" racket/contract/base racket/runtime-path racket/port racket/string)
+(require (for-syntax racket/base "native-set.rkt") "native-set.rkt" "built-file.rkt" racket/contract/base racket/runtime-path racket/port racket/string)
 (provide
  (contract-out
   ;; #f, or why there is no program rally_sandbox that can hold a worker here
@@ -22,20 +22,17 @@
 ;; ---- rally_sandbox ---------------------------------------------------------------------------
 
 ;; Where cargo builds it comes first, as with Rally's libraries, so that whoever changes it runs the changed one. RALLY_SANDBOX names another.
-(define-runtime-path-list built #:runtime?-id running?
-  (let ([file (string-append "../../../native/rally-sandbox/target/release/rally_sandbox" (if (eq? (system-type 'os) 'windows) ".exe" ""))])
-    (define (there?)
-      (define here (variable-reference->module-source (#%variable-reference)))
-      (and (path? here) (let-values ([(folder name dir?) (split-path here)]) (file-exists? (build-path folder file)))))
-    (if (or running? (there?)) (list file) '())))
+(define-built-file built
+  (string-append "../../../native/rally-sandbox/target/release/rally_sandbox" (if (eq? (system-type 'os) 'windows) ".exe" "")))
+(module+ built (provide (rename-out [built built])))   ; for rally-tests/rally-carried-files-test.rkt
 ;; Installed by a package, under the name of its set and with a library's ending: raco pkg and raco exe put libraries where a
 ;; program finds them, and have no such place for a program.
 (define-runtime-path installed (list 'so (string-append (if (eq? (system-type 'os) 'windows) "" "lib") "rally_sandbox-" (native-set set))))
 
 (define (helper)
   (define given (getenv "RALLY_SANDBOX"))
-  (for/first ([p (in-list (if given (list (string->path given)) (append built (list installed))))]
-              #:when (and (complete-path? p) (file-exists? p)))
+  (for/first ([p (in-list (if given (list (string->path given)) (list built installed)))]
+              #:when (and p (complete-path? p) (file-exists? p)))
     p))
 
 (define checked #f)      ; a box of what it said: the system does not change under a running program

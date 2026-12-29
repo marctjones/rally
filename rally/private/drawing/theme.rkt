@@ -97,7 +97,9 @@
 ;; Metrics a control's layout reads from its theme, with rally's own values.
 (define default-metrics
   (hasheq 'radius-sm 3         ; inputs: fields, pop-ups
+          'radius-mark 3       ; a check box
           'radius-md 4         ; buttons
+          'radius-lg 8         ; cards and what holds other things
           'radius-overlay 4    ; what is above the window: menus, lists in popups, dialogs
           'list-row-pad 4      ; above and below a list row's text
           'list-pad 4          ; above a list's first row and below its last

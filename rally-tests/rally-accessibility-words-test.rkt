@@ -62,6 +62,14 @@
   (check-pred tabs? strip)
   (check-equal? (names (text "plain")) '(text) "an element that is no control: its type"))
 
+(test-case "macOS: how far work has come is said in steps, and its end always (#679)"
+  (check-true (progress-said? '(0 . -inf.0) 25 0))
+  (check-false (progress-said? '(0 . -inf.0) 5 0) "too little")
+  (check-false (progress-said? '(25 . 1000.0) 50 3000.0) "too soon")
+  (check-true (progress-said? '(25 . 1000.0) 50 6000.0))
+  (check-true (progress-said? '(95 . 1000.0) 100 1100.0) "the end")
+  (check-false (progress-said? '(100 . 1000.0) 100 9000.0) "once"))
+
 (test-case "macOS: a dialog's title is said when the focus comes into it, and only then (#13)"
   (define (node id role name) (accessibility-node id role name #f '() (rect 0 0 1 1) '() '() '() (hash) #f #f #f #f #f #f))
   (define nodes (for/hasheqv ([n (list (node 1 'window "W") (node 2 'button "Open") (node 3 'dialog "New folder") (node 4 'text-input "Name")

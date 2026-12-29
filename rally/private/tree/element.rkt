@@ -62,7 +62,8 @@
 ;;                                      as syntax, to name-style-names, which the module provides beside name. Also
 ;;                                      #:from other: all that the element style `other` may name
 ;;     #:keeps (key ...)    what of the person's own, kept in element-data under these keys (a caret, how far it is
-;;                          scrolled), goes along when a view is made again from changed code (carry-state!)
+;;                          scrolled), goes along when a view is made again from changed code (carry-state!). A procedure
+;;                          among them is called with the old element and the new one after that
 ;;
 ;; define-element also registers the type under its name and the module that defines it, replacing
 ;; an earlier definition: element-types lists them. While a program is being developed

@@ -115,7 +115,7 @@
                  (if e
                      (column #:gap 8 #:align 'stretch
                              (door-read-only
-                              (row #:gap 8 #:padding 6 #:align 'center #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 6)
+                              (row #:gap 8 #:padding 6 #:align 'center #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 'radius-md)
                                    (text (kit-word 'extension-from (offer-name o)) #:style-class 'secondary)
                                    (text (said-of c o) #:grow 1 #:wrap? #t #:live 'polite #:foreground 'caution)
                                    (button (kit-word 'stop) #:key 'stop #:action (lambda () (stop! c o)))))

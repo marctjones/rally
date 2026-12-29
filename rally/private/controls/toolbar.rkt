@@ -42,7 +42,8 @@
       (when line (fill-rect! g line x (if (eq? (property el 'style-class) 'status) y (+ y h -1)) w 1)))))
 
 (define-control toolbar toolbar-panel-type
-  (properties [orientation 'horizontal #:contract (or/c 'horizontal 'vertical)])
+  (properties [orientation 'horizontal #:contract (or/c 'horizontal 'vertical)]
+              [style-class #f #:contract (or/c #f symbol?)])
   (lambda (opts pass . kids)
     ;; it roves along its own axis, whichever the caller chose
     (define axis (hash-ref opts '#:orientation 'horizontal))
@@ -55,7 +56,7 @@
                (cons (toolbar-separator #:orientation (if (eq? axis 'horizontal) 'vertical 'horizontal)) 'separator)]
               [else (cons k #f)])))
     (define el
-      (apply pass toolbar-panel #:orientation axis #:roving axis #:gap (if (eq? (hash-ref opts '#:style-class #f) 'status) 12 4) #:padding 4 #:align 'center
+      (apply pass toolbar-panel #:orientation axis #:roving axis #:gap (if (eq? (hash-ref opts '#:style-class) 'status) 12 4) #:style-class (hash-ref opts '#:style-class) #:padding 4 #:align 'center
              #:style 'toolbar #:role 'toolbar #:backdrop draw-band (map car made)))
     (define leaving (for/hasheq ([p (in-list made)] #:when (cdr p)) (values (car p) (cdr p))))
     (when (for/or ([item (in-hash-values leaving)]) (not (eq? item 'separator)))
@@ -104,7 +105,7 @@
              (define c (look-ref look 'border #f))
              (when c
                (if v?
-                   (fill-rect! g c (floor (/ w 2)) 4 1 (max 0 (- h 8)))
-                   (fill-rect! g c 4 (floor (/ h 2)) (max 0 (- w 8)) 1))))
+                   (fill-rect! g c (floor (/ w 2)) 0 1 h)
+                   (fill-rect! g c 0 (floor (/ h 2)) w 1))))
            #:width (if v? 9 16) #:height (if v? 16 9)
            #:style 'toolbar-separator #:role 'separator))

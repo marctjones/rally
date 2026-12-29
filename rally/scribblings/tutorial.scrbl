@@ -460,8 +460,7 @@ window follows it, as it follows the desktop:
 (define (theme-for look)
   (case (signal-ref wanted)
     [(system) (system-theme look)]
-    [else (fluent-theme #:scheme (signal-ref wanted)
-                        #:accent (system-look-accent look))]))
+    [else (fluent-theme #:scheme (signal-ref wanted))]))
 
 (define (open-with-switch el)
   (open-window (column #:padding 12 #:gap 8
