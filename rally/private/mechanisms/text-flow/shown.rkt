@@ -125,14 +125,12 @@
     (add-letters! w (showing-mark w) plain-text-style)
     (add-segment! w 'virtual pos pos a)))
 
-;; The object replacement characters by which something stands at a place of its own (rally #537) take no room either.
+;; The object replacement characters by which something stands at a place of its own (rally #537) take no room either, whether anything does stand there now or not.
 (define (without-anchors f start s)
-  (define fl (text-flow-floats f))
-  (cond
-    [(not (and fl (for/or ([c (in-string s)]) (char=? c #\uFFFC)))) s]
-    [else
-     (define those (for/hasheqv ([a (in-list (floats-all fl))]) (values (float-at a) #t)))
-     (list->string (for/list ([c (in-string s)] [p (in-naturals start)]) (if (and (char=? c #\uFFFC) (hash-ref those p #f)) #\u200B c)))]))
+  (define (anchor? p) (hash-has-key? (property-set-at (text-flow-properties f) p) 'floating))
+  (if (for/or ([c (in-string s)]) (char=? c #\uFFFC))
+      (list->string (for/list ([c (in-string s)] [p (in-naturals start)]) (if (and (char=? c #\uFFFC) (anchor? p)) #\u200B c)))
+      s))
 
 ;; The strings, images and elements shown beside the text's own characters in [start, end], in the order they are shown.
 (define (extras-in decorations start end)

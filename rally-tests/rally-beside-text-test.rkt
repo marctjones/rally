@@ -77,7 +77,9 @@
 (test-case "an anchor takes no room, and a box in a fold or without an answer is not there"
   (define f (floated (anchored (string-append "ab" anchor "cd")) (hash 0 (box 10 10 #:stands 'over))))
   (check-= (flow-row-width (car (rows f))) (flow-row-width (car (rows (flow-of (doc "abcd") '())))) 0.01)
-  (check-equal? (boxes-placed (floated (anchored (string-append anchor "a")) (hash))) '())
+  (define unsaid (floated (anchored (string-append anchor "a")) (hash)))
+  (check-equal? (boxes-placed unsaid) '())
+  (check-= (flow-row-width (car (rows unsaid))) (flow-row-width (car (rows (flow-of (doc "a") '())))) 0.01)
   (define s (string-append "one\n" anchor "two\nthree"))
   (check-equal? (length (boxes-placed (floated (anchored s) (hash 0 (box 10 10)) #:sources (list (decoration-set (list (hide-range 3 9))))))) 0))
 (test-case "a page goes on to the paragraph of a box that it has no room for, and a box as high as the page is on one"
