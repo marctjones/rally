@@ -1,0 +1,176 @@
+# The language for interfaces
+
+Status: released in 0.53 (#597). Tested on Linux, macOS and Windows in both notations. It is new, so its names may still change. It is ordinary Racket underneath: a program in it and one in plain
+Racket with `rally` make the same elements and can require each other. Rally itself is not written in it.
+
+It has two notations over one core, `#lang rally` in s-expressions and `#lang rally/rhombus` in Rhombus's. The same program in both:
+
+```racket
+#lang rally
+;; What a loan costs each month
+(state amount "10000")
+(state years 5)
+(state fixed? #t)
+(derived sum (string->number (string-trim amount)))
+(define (monthly sum years rate)
+  (define r (/ rate 1200.0))
+  (/ (* sum r) (- 1 (expt (+ 1 r) (* -12 years)))))
+
+(window "Loan" #:width 360 #:height 260
+  (column #:padding 12 #:gap 8
+    (text-field amount #:name "Amount")
+    (text (format "Years: ~a" (inexact->exact (round years))))
+    (slider #:value years #:min 1 #:max 30 #:step 1 #:name "Years")
+    (checkbox "Fixed rate" #:checked? fixed?)
+    (text (if sum
+              (format "~a a month" (round (monthly sum years (if fixed? 5 4))))
+              "Type a number"))
+    (button "Clear" #:enabled? (not (string=? amount "")) #:action (lambda () (set! amount "")))))
+```
+
+```
+#lang rally/rhombus
+// What a loan costs each month: the program of loan.rkt in Rhombus's notation
+
+state amount = "10000"
+state years = 5
+state fixed = #true
+derived sum = String.maybe_to_number(amount.trim())
+
+fun monthly(sum, years, rate):
+  let r = rate / 1200.0
+  sum * r / (1 - (1 + r) ** (-12 * years))
+
+window "Loan":
+  ~width: 360
+  ~height: 260
+  column:
+    ~padding: 12
+    ~gap: 8
+    text_field(amount, ~name: "Amount")
+    text("Years: " +& math.exact(math.round(years)))
+    slider(~value: years, ~min: 1, ~max: 30, ~step: 1, ~name: "Years")
+    checkbox("Fixed rate", ~checked: fixed)
+    text(if sum | math.round(monthly(sum, years, if fixed | 5 | 4)) +& " a month" | "Type a number")
+    button("Clear", ~enabled: amount != "", ~action: fun (): amount := "")
+```
+
+## 1. What it is for
+
+A program in plain Rally says twice what it means: `amount` is a signal, so a text about it is `(signal-map (lambda (a) ...) amount)`, and a field that shows it
+needs an `#:on-change` that writes it back. In the language a program keeps **state** and describes what is shown **as a function of it**. The rest is done for it:
+
+- An argument of a control follows the state that it reads.
+- A control that is given a state writes to it.
+- What can be known to be wrong is said when the program is compiled, at its place in the file.
+- The structure is fixed enough for a visual designer to read and to change (section 7).
+
+## 2. The forms
+
+| `#lang rally` | `#lang rally/rhombus` | |
+|---|---|---|
+| `(state name value)` | `state name = value` | what the program keeps. Its name is its value, and `(set! name v)` or `name := v` changes it |
+| `(state name #:from signal)` | `state name ~from signal` | the same over a signal from elsewhere, as one of `setting` |
+| `(derived name value)` | `derived name = value` | what follows from state. Setting it is an error |
+| `(window "Title" option ... definition ... element)` | `window "Title":` and a block | the program's window, which opens when the file is run. Another module opens it with `(open-main-window)` |
+| `(window (name parameter ...) "Title" ...)` | `window name(parameter, ...):` | a window that `(name argument ...)` opens, as often as wanted. A file may have any number |
+| `(part (name parameter ...) definition ... element)` | `part name(parameter, ...):` | a component. Its parameters follow what it is given, and one that is given a state can set it |
+| `(each ([x items]) #:key key element)` | `each (x in items, ~key: key):` | an element for each item, which keeps its state while its key is there |
+| `(snapshot value)` | `snapshot(value)` | the value of now, on purpose |
+| `(signal-of value)` | `signal_of(value)` | a signal of it, for a procedure of plain Rally that takes one |
+| `(in-background work #:done f #:failed g)` | `in_background(...)` | slow work in a thread of its own; it returns what stops it |
+
+State, derived values and definitions stand at the top of a module, where every window shares them, or in a window or a part, where each has its own. A window's
+options are `open-window`'s, and `#:document`, `#:menus`, `#:focus` and `#:on-open`; they can name what its body defines. `if`, `cond`, `case`, `when` and `unless`
+choose between elements, and `for/list` makes several.
+
+An event is a procedure, as in Rally: `#:action (lambda () (set! n (add1 n)))`. There is no other notation for it, so that it is plain when something happens.
+
+## 3. How following works
+
+The language has its own application. `base/option-names.rkt` marks the call of every constructor, a program's own too, and for such a call each argument that is
+not plainly constant becomes a computed signal of its expression. When that read no signal, the control gets the value itself, so what can't change costs one call.
+What an expression reads is noticed while it runs, not looked for in its text, so it doesn't matter how many functions it goes through. (The trial looked for names, and text made
+by a function went stale.)
+
+- **A branch.** What stands in `(when problem (text problem))` is made when the branch is chosen and stays while it is. It must not hear of the change that ends the
+  branch, for it has no right value then; each signal made in a branch asks first whether that still stands. The same holds for elements made in a loop.
+- **What a person did stays.** When an element is made again, its scrolling, selection and focus go over to the one in its place.
+- **Several elements** from one expression in a row or a column stand as the container's own children do, with its gap.
+- **A definition that reads state once** is an error, since `(define total (sum prices))` would go stale without a word. The message offers `derived` and `snapshot`.
+  It comes when the program is compiled where the name is in sight, and otherwise when the definition runs.
+- **State can't be set by what is being shown or derived.** That is an error when it runs.
+
+## 4. Mixing
+
+Files mix freely; one file has one notation. A module of the language provides its state, parts and windows as any names. From plain Racket a state's name is its value, and
+`signal-of` gives its signal. A part is a procedure there. `rally-demo/rhombus/mixed.rkt` has a window in s-expressions, parts in Rhombus with a part in s-expressions in them, and state that goes both ways.
+
+Rhombus has lists of its own. The language makes Racket's of them where a control or a procedure of Rally's takes them. A procedure of plain Racket gets what the
+program gives it, so there a list is written `PairList[...]`.
+
+In Rhombus's notation a name has `_` for `-` and no `!`, a predicate begins with `is_`, and an option leaves its `?` out: `~enabled`. Rally's other modules are there
+under such names as `rally/rhombus/grid`.
+
+## 5. What is checked, and when
+
+| Before the program runs | When it runs, with the file and line |
+|---|---|
+| an option that a control, a part or a window hasn't, with the one that was meant | a value that an option doesn't take |
+| setting a derived value; a field that shows one and has no `#:on-change` | setting a part's parameter that was given no state |
+| a control that a screen reader could not name | setting state while something is being shown |
+| a definition that reads state once, in sight | the same through a function |
+| an event given what is done at once, `#:action (set! n 2)` | |
+| a text or a number where an element belongs | |
+| an `each` without a key; two windows that open by themselves; a window without an element | |
+
+An option's value is not checked earlier, though a contract is there for each: that would load Rally into the compiler. In Rhombus's notation misspelt options are said in its own spelling, and
+the other messages still show Racket's.
+
+## 6. What it costs
+
+Measured on a cloud machine with Linux, 2026-12-29, medians.
+
+| | plain Rally | `#lang rally` | `#lang rally/rhombus` |
+|---|---|---|---|
+| The loan: from nothing to an open window | 0.67 s | 0.67 s | 0.84 s |
+| Memory after that | 128.0 MB | 128.8 MB | 162.7 MB |
+| The packaged program | 110 MB | 111 MB | 123 MB |
+
+- A row that never changes takes 10 µs to make and 6 µs in plain Rally; one that follows state 28 µs and 37. Changing 300 rows takes about 60 ms in both.
+- The table of expenses with 20,000 rows: an edit 36 ms (plain 53), a sort 34 (57), five letters in the filter 394 (302).
+- A program that doesn't use the language loads none of it.
+- Rhombus is a package of its own, `raco pkg install rhombus-lib`, which Rally doesn't depend on. It is compiled when it is installed: over six minutes of processor time.
+  Without it, `#lang rally/rhombus` says what to install.
+
+## 7. A visual designer
+
+`rally-tools/language-source.rkt` is a proof for #657. It reads the controls of a file in either notation, with their options and children and their places in the text, and
+changes the text: an option set, added or taken out, a control added, moved or removed. Only that part of the text changes. The test sets each option of every program in
+`rally-demo/language` and `rally-demo/rhombus` to what it was and compares the text, and counts the comments after each removal. It finds a control by its place in the text, so what is
+made in a loop is one control, as in the designer's trial. It doesn't yet write a new `state` for a new field.
+
+## 8. What the programs showed
+
+Written in the language, with the tests that the plain versions pass: notes, a table of expenses, and a registration with a slow server (whose dark switch is simpler than the plain one's); also a settings window.
+Words in the program: notes 323 (plain 382), expenses 969 (1,550), registration 830 (1,153).
+
+What was missing, and is there now:
+
+- What stands in a branch heard of the change that ended it. The registration found it (section 3).
+- Slow work: a thread, a custodian and `call-soon` in every program that has it. Now `in-background`.
+- A field had no way to be told what is wrong with it, nor to say that it was left. `text-field` has `#:problem` and `#:on-leave`, for plain programs too.
+- `focus!` on a row with a field in it gave the row the focus. It goes to the field now.
+- What Rally's fields gave was a string that can change, which Rhombus's `String` refuses.
+
+What still takes plain Racket:
+
+- `document` and `grid-source` want signals: `(signal-of note)`, `#:revision (signal-of ...)`.
+- A table's cells, sorting and steps back are procedures, as in plain Rally. Undo for state is not there.
+- Tabs are made again when a label reads state.
+
+## 9. What stays out
+
+- Rally's own insides, and drawing.
+- Exact Python syntax.
+- Two-way binding other than a control and the state it is given.

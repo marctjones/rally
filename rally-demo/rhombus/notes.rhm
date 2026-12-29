@@ -1,0 +1,53 @@
+#lang rally/rhombus
+// Notes: the program of notes.rkt in Rhombus's notation
+import:
+  rally/rhombus/documents open
+  rally/rhombus/editor open
+  lib("racket/file.rkt") as file
+export: notes
+
+fun words_text(s :: String):
+  let n = s.split().length()
+  if n == 1 | "1 word" | n +& " words"
+fun write_note(s, path):
+  write_file(path, fun (out): Port.Output.print(out, s))
+
+// path: a file to begin with, or #false. tell: given the document, for a test
+window notes(path = #false, ~tell: tell = fun (d): #void):
+  ~width: 640
+  ~height: 480
+  ~document: doc
+  ~focus: area
+  ~menus: menu_bar(bar_menu("&File", document_menu(doc)),
+                   bar_menu("&Edit", edit_menu(), menu_separator, find, next, previous))
+  ~on_open: fun ():
+              tell(doc)
+              when path | document_open(doc, path)
+  state note = ""
+  state sought = ""
+  def doc:
+    document(signal_of(note), ~read: file.#{file->string}, ~write: write_note, ~file_name: "Note.txt",
+             ~filters: [["Texts", ["txt", "md"]]], ~recovery: "Notes")
+
+  derived search = text_search(sought)
+  derived found = if sought == "" | #false | search_count(search, string_to_rope(note))
+  derived seeking = found && #true
+  fun go(search_from):
+    def values(anchor, caret) = text_view_selection(area)
+    def match = search_from(search, editor_state_text(text_view_document(area)), math.min(anchor, caret), math.max(anchor, caret))
+    when match | text_view_select(area, match.first, match.rest)
+  fun go_next(): go(fun (s, text, from, to): search_next(s, text, to))
+  fun go_previous(): go(fun (s, text, from, to): search_previous(s, text, from))
+  def find = action(#'find, "&Find", ~keys: [[#'meta, Char"f"]], ~run: fun (): focus(search_field, this_window))
+  def next = action(#'find_next, "Find &Next", ~keys: [[#'meta, Char"g"]], ~enabled: seeking, ~run: go_next)
+  def previous = action(#'find_previous, "Find &Previous", ~keys: [[#'meta, #'shift, Char"g"]], ~enabled: seeking, ~run: go_previous)
+
+  def search_field = text_field(sought, ~grow: 1, ~name: "Search", ~placeholder: "Search", ~on_enter: fun (_): go_next())
+  def area = text_area(note, ~grow: 1, ~name: "Note", ~decorations: search_source(search))
+  column(~padding: 8, ~gap: 8):
+    row(~gap: 8, ~align: #'center):
+      search_field
+      text(cond | !found: "" | found == 0: "Not found" | ~else: found +& " found")
+      button("Next", ~action: go_next, ~enabled: seeking)
+    area
+    text(words_text(note))

@@ -1,0 +1,4 @@
+#lang racket/base
+;; rally/dock with its names as Rhombus writes them (names.rkt, rally #597)
+(require rally/dock (only-in "names.rkt" provide-renamed))
+(provide-renamed rally/dock #t)
