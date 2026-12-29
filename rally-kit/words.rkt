@@ -57,6 +57,9 @@
    'value-unprintable "cannot be printed" 'value-range "~a to ~a" 'value-signal "a signal that holds ~a"
    'value-list "list of ~a" 'value-vector "vector of ~a" 'value-mutable-vector "mutable vector of ~a" 'value-hash "hash of ~a" 'value-mutable-hash "mutable hash of ~a"
    'value-set "set of ~a" 'value-string "~a characters" 'value-procedure "takes ~a" 'value-contract "contract ~a"
+   ;; the developer's prompt, and what failed, each in a window
+   'prompt-of "Prompt: ~a" 'prompt-says "Expressions are evaluated in ~a. ,help says what else there is." 'evaluating "At work" 'clear "Clear"
+   'inside "Inside: ~a" 'raised "raised" 'in-element "in" 'called-for "called for" 'part-of "part"
    ;; a door for other programs: its switch and the question before it, the question about one that comes, and the sign
    'let-programs "Let other programs use ~a" 'let-programs-ask "Let other programs use ~a?" 'turn-on "Turn On"
    'let-programs-detail

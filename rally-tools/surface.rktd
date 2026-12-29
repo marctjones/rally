@@ -29,6 +29,7 @@
   (rally/description "rally/description.rkt" "an interface sent as data, and the views that show it")
   (rally/describe "rally/describe.rkt" "a place or a module that only describes a view: rally/description's constructors, loaded without an element or the drawing library")
   (rally/dev "rally/dev.rkt" "a program that is being written: its code changed while it runs, and the inspector")
+  (rally/prompt "rally/prompt.rkt" "a place to type in beside a program that is being written: expressions evaluated in it while it runs")
   (rally/door "rally/door.rkt" "a program that lets scripts and models read its windows and act in them")
   (rally/pictures "rally/pictures.rkt" "a program that shows pictures made by strangers: a program of their own decodes them, in the system's sandbox")
   (rally/door-client "rally/door-client.rkt" "a script outside the program: it finds a door, reads the windows and acts in them"))
@@ -64,6 +65,9 @@
   ("rally/private/elements/hint-line.rkt"   ; #655: new
    ((rally/objects may-change)
     hint-line))
+  ("rally/private/entry/prompt.rkt"   ; the prompt for another place than the terminal (#474): new
+   ((rally/prompt may-change)
+    make-prompt prompt-enter! prompt-own-window! prompt-whole? prompt-windows prompt?))
   ("rally/live.rkt"
    ((rally/dev may-change)
     run-live))
