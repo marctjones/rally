@@ -26,7 +26,7 @@
   (check-not-exn (lambda () (read-app-description (build-path dir "my-notes" "my-notes.rktd")))))
 
 (test-case "a name that would not do, and a folder that is there, are refused and left alone"
-  (for ([name '("My-Notes" "my notes" "2nd" "a--b" "notes-")])
+  (for ([name '("My-Tasks" "my tasks" "2nd" "a--b" "notes-")])
     (check-exn #rx"small letters" (lambda () (make-program! (build-path dir name))))
     (check-false (directory-exists? (build-path dir name))))
   (define before (file->string (build-path dir "my-notes" "my-notes.rkt")))
