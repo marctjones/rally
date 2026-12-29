@@ -62,9 +62,11 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 
 What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
 
-- ROUND
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on. A first run of the affected tests on Windows had one failure, in a test of a diagram that expected the height of another system's
+  letters. The test is corrected, and nothing else changed after the rounds on macOS and Linux.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.44.
 - **Pictures** of the gallery's new pages, light and dark.
-- SPEED
+- **Speed and memory** beside 0.44 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.7 MB more at rest, most of it for pictures beside text, and typing takes as long. With 150 pictures that the text goes round in 1,500 paragraphs, a key takes 1.5 to 1.8 times as long as without them.
 
 Not tried: a printed page with pictures beside its text on paper; a screen reader with a real person on tiles, drawings or a diagram; an assistant other than the tests with a program's own tools; and all that 0.44 and 0.12 list as not tried.
 

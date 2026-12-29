@@ -75,6 +75,25 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## 0.47 beside 0.44, 29 December 2026
+
+All of 0.47 on one cloud machine, headless, three runs of three starts each in turn: 340.6 MB allocated until the first frame, 2.3 more; 132.2 MB held by Racket at rest, 0.7 more; and 499 module files, 6 more. Most of it is pictures beside
+text. The first frame took 0.64 to 0.79 s, and 0.66 to 0.92 with 0.44: the machine was uneven.
+
+A key and its frame (`rally-tools/editor-bench.rkt`, 100 keys, two runs in turn), median ms. Only the note was slower in both runs, by 0.1 and 1.3 ms, and one version differs as much from itself:
+
+| | 0.44 | 0.47 |
+| --- | --- | --- |
+| note | 2.7, 2.6 | 2.8, 3.9 |
+| program | 7.8, 7.8 | 10.5, 7.6 |
+| large | 7.5, 10.0 | 7.6, 7.7 |
+| long-line | 4.2, 6.2 | 4.3, 4.4 |
+| split | 8.9, 12.0 | 8.9, 9.6 |
+| decorated | 9.5, 12.9 | 9.7, 9.9 |
+| rich | 2.8, 3.1 | 2.7, 3.4 |
+| rich-cell | 9.7, 5.2 | 5.3, 6.7 |
+| rich-marked | 4.6, 4.7 | 3.0, 3.0 |
+
 ## Diagrams, 29 December 2026
 
 A `diagram` in a window of 1200 x 800, headless on a cloud machine, medians, the lowest and the highest of three runs. The parts are a tree. "Whole" is a zoom of `'fit`,
