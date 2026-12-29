@@ -58,7 +58,7 @@
 
 @; What a program and code that it did not write require.
 @(define owner-ev (make-base-eval))
-@(owner-ev '(require rally rally/element (only-in rally/test make-headless headless-root headless-key!)))
+@(owner-ev '(require rally rally/editor rally/element (only-in rally/test make-headless headless-root headless-key! memory-clipboard)))
 
 @; rally/test's names are plain words: find, click!.
 @(define test-ev (make-base-eval))
@@ -2751,10 +2751,12 @@ its own, and give @racket[#f] or leave out the rest.}
 @item{Everything else that takes a @tech{root} raises, unless the whole root is the owner's own, as in a test it runs.}
 @item{What sets something for the whole program raises: @racket[set-theme-source!], @racket[current-invoker],
 @racket[current-watchdog-limit], @racket[current-watchdog-action], @racket[set-menu-bar!], @racket[set-app-name!], @racket[set-tray!],
-@racket[set-global-key!], @racket[quit-application!], @racket[open-door], @racket[open-inspector] and @racket[rally-reload!].}]
+@racket[set-global-key!], @racket[set-paste-check!], @racket[quit-application!], @racket[open-door], @racket[open-inspector] and
+@racket[rally-reload!].}]
 
 Rally's controls work in such a view as anywhere: a @racket[choice] opens its list, and a @racket[dialog] covers the window. The clipboard,
-files, notifications and windows of its own are open to an owner's code too.
+files, notifications and windows of its own are open to an owner's code too. The program can decide which pastes an element takes, with
+@racket[set-paste-check!].
 
 @subsubsection[#:style 'unnumbered]{Owners, from @racketmodname[rally] and @racketmodname[rally/element]}
 @declare-exporting[rally/element rally]
@@ -2773,6 +2775,37 @@ goes on is ended after at most twice as long: @racket[current-watchdog-action].}
 code, and its view stays as it was last. Take the view out of the window, or put another in its place.}
 @defproc[(call-as-owner [o owner?] [thunk (-> any)]) any]{Runs @racket[thunk] as the owner's code. @racket[owned-view] does so for a view;
 use this to start what has none.}
+@defproc[(set-paste-check! [check (or/c #f (-> element? (or/c 'person 'program) any/c))]) void?]{Sets what is asked before an element
+takes a paste: a text field, a text view, or the editor of a grid's cell. When @racket[check] gives @racket[#f], or raises, nothing is
+pasted and the clipboard is not read. There is one check for the whole program, and an owner's code cannot set it. With @racket[#f], as at
+first, every paste is done.
+
+@racket[check] gets the element, whose @racket[element-owner] says whose it is, and who asked. That is @racket['person] for
+
+@itemlist[
+@item{the system's key for Paste, or for Paste as Plain Text, whatever the element's keymap has for it;}
+@item{an entry of a menu, or a button, that is called Paste as Rally calls it, and whose action is Paste. A button or a menu strip that has
+an owner does not count, whatever it is called.}]
+
+It holds for one paste, into the element that hears of the key or the choice. Every other paste is @racket['program]: one that
+@racket[text-view-run!], another key or another button does, one that code does while the person pastes somewhere else, one that a client of
+a @tech{door} has done, and one from input that an owner's code makes up. A command that is chosen in a command palette is one too.
+
+What reads the clipboard itself, such as @racket[request-clipboard-text], is not asked about. A program that keeps an owner's code from the
+clipboard has to withhold those procedures as well. An owner's code can also focus its own field, and the person's next paste goes there.}
+
+@examples[#:label "An add-on's elements take only what the person pastes:" #:eval owner-ev
+(define album (call-as-owner notes (lambda () (text-view (make-editor-state "")))))
+(set-paste-check! (lambda (el who) (or (eq? who 'person) (not (element-owner el)))))
+(define (album-after paste!)
+  (parameterize ([current-clipboard (memory-clipboard "a stamp")]) (paste!))
+  (editor-state-string (text-view-document album)))
+(album-after (lambda () (call-as-owner notes (lambda () (text-view-run! album 'paste)))))
+(define window (make-headless album #:width 200 #:height 100))
+(root-focus! (headless-root window) album)
+(album-after (lambda () (headless-key! window #\v #:mods '(meta))))
+(eval:error (call-as-owner notes (lambda () (set-paste-check! #f))))
+(set-paste-check! #f)]
 @defproc[(current-owner) (or/c #f owner?)]{Whose code is running: @racket[#f] for the program's own.}
 
 @subsection[#:tag "live"]{Changing a running program: @racketidfont{rally/dev}}

@@ -389,6 +389,9 @@
   ("rally/private/host/native/watchdog.rkt"   ; a report of a stuck interface thread (#368): new
    ((rally may-change)
     current-watchdog-action current-watchdog-limit end-stalled-call! report-stall stall-invocation stall-ms stall-overdue? stall-thread stall?))
+  ("rally/private/tree/paste-check.rkt"   ; whether an element may take a paste (#503): new
+   ((rally rally/element may-change)
+    set-paste-check!))
   ("rally/private/mechanisms/accessibility.rkt"
    ((rally/element rally/test settled)
     accessibility-element accessibility-focus-id accessibility-node accessibility-node-action-names accessibility-node-actions

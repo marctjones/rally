@@ -1,3 +1,7 @@
+# From 0.38 to 0.39
+
+No public name went, and none changed. `set-paste-check!` is new, and a program that does not call it has nothing to do (#503).
+
 # From 0.37 to 0.38
 
 No public name went, and none changed. Things to look at:

@@ -1,8 +1,8 @@
 #lang racket/base
-;; The gallery's page of views from other code: four add-ons in one window, each under an owner of its own. One works, one fails when it
-;; is used, one takes too long and is ended, and one cannot make its view. The program hears of each by name, and goes on.
+;; The gallery's page of views from other code: five add-ons in one window, each under an owner of its own. One works, one fails when it
+;; is used, one takes too long and is ended, one pastes unasked and is refused, and one cannot make its view. The program hears of each by name, and goes on.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt")
+         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" (only-in "../../rally/test.rkt" headless-root))
 (provide (contract-out [add-on-pages (listof page?)]
                        [add-on-invoker invoker/c]))
 
@@ -36,14 +36,29 @@
     (signal-set! said "done"))
   (row #:align 'center #:gap 6 (button "Add it all up" #:key 'hang #:action work!) (text said #:style-class 'secondary)))
 
+;; It takes what the person pastes. Its button would take what is on the clipboard unasked; the program does not let it.
+(define (stamps)
+  (define album (text-field "" #:key 'album #:name "Album" #:placeholder "Paste here" #:grow 1))
+  (row #:align 'center #:gap 6
+       album
+       (button "Take the clipboard" #:key 'take #:focus-on-press? #f
+               #:action (lambda () (focus! album) (fire! album (make-edit-event 'paste))))))
+
 (define (map-view) (error 'map-view "the map is missing"))
 
-(define add-ons (list (cons "Notes" notes) (cons "Weather" weather) (cons "Sums" sums) (cons "Map" map-view)))
+(define add-ons (list (cons "Notes" notes) (cons "Weather" weather) (cons "Sums" sums) (cons "Stamps" stamps) (cons "Map" map-view)))
 
 ;; ---- the program --------------------------------------------------------------------------------------
 
 ;; What the program was told of its add-ons, newest first.
 (define told (signal '()))
+
+;; What an add-on's element may paste is what the person pastes into it. The program's own may paste as they like.
+(define (add-on-pastes el who)
+  (define o (element-owner el))
+  (define may? (or (not o) (eq? who 'person)))
+  (unless may? (signal-update! told (lambda (l) (cons (format "~a, paste: not asked for, and refused" (owner-name o)) l))))
+  may?)
 
 ;; The program's invoker: what an owner's code raises goes on the page's list, and everything else to the log as ever.
 (define (add-on-invoker thunk default i)
@@ -68,6 +83,7 @@
   (section name (if (owned-view-made? view) view (text "This add-on has no view to show." #:style-class 'secondary))))
 
 (define (view)
+  (set-paste-check! add-on-pastes)
   (define owners '())
   (define running? (signal #t))
   (define (start) (apply column #:gap 14 (for/list ([a (in-list add-ons)]) (add-on-view (car a) (cdr a) (lambda (o) (set! owners (cons o owners)))))))
@@ -95,7 +111,7 @@
 
 (define add-ons-page
   (page 'add-ons "Views from other code" #:icon 'apps-list
-        #:about "Four add-ons, each with an owner. What one does wrong is told with its name, and the window goes on."
+        #:about "Five add-ons, each with an owner. What one does wrong is told with its name, and the window goes on."
         #:view (lambda () (as-program (view)))
         #:checks
         (list
@@ -109,6 +125,14 @@
                   (expect "at first" (signal-peek told) '("Map, make-view: map-view: the map is missing"))
                   (as-program (click! hl (part el 'fail)))
                   (expect "then" (first (signal-peek told)) "Weather, action: weather: no forecast for today")))
+         (check "a paste that nobody asked for is refused, and the person's is done"
+                (lambda (hl el)
+                  (parameterize ([current-clipboard (memory-clipboard "a stamp")])
+                    (as-program (click! hl (part el 'take)))
+                    (expect "taken" (text-field-value (part el 'album)) "")
+                    (expect "told" (first (signal-peek told)) "Stamps, paste: not asked for, and refused")
+                    (as-program (focus-on! hl (part el 'album)) (press! (headless-root hl) #\v #:mods '(meta))))
+                  (expect "pasted" (text-field-value (part el 'album)) "a stamp")))
          (check "none that is stopped runs any more, and started again each does"
                 (lambda (hl el)
                   (define (use!) (as-program (click! hl (part el 'fail))))

@@ -178,6 +178,7 @@
   (refused rx o (rally-reload!))
   (refused rx o (current-invoker direct-invoker))
   (refused rx o (current-watchdog-limit #f))
+  (refused rx o (set-paste-check! (lambda (el who) #t)))
   (refused rx o (set-tray! #f))
   (refused rx o (set-global-key! '(meta #\k) (action 'k "K" #:run void))))
 

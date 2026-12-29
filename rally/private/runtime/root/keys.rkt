@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The keyboard: where a key goes, and how Tab and the arrows move the focus.
 (require racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt"
-         (only-in "../../tree/keys.rkt" current-unshifted-key) "state.rkt" "scene.rkt" "route.rkt" "overlays.rkt" "drag.rkt" "commands.rkt")
+         (only-in "../../tree/keys.rkt" current-unshifted-key default-text-keymap keymap-lookup) (only-in "../../tree/paste-check.rkt" call-as-input call-as-paste) "state.rkt" "scene.rkt" "route.rkt" "overlays.rkt" "drag.rkt" "commands.rkt")
 (provide focus-order root-key! root-text-input! root-caret-rect)
 
 ;; A roving group's focusable descendants, and the one Tab stops at: the last focused, or the first; in a group with the
@@ -75,8 +75,13 @@
 ;; unshifted: what the key types without Shift, which a shortcut written with Shift and a sign is heard by (keys.rkt)
 (define (root-key! r type key #:mods [mods '()] #:unshifted [unshifted #f])
   (parameterize ([current-unshifted-key unshifted])
-    (dispatch-key! r type key mods)))
-(define (dispatch-key! r type key mods)
+    (define paste? (and (eq? type 'key-down) (paste-key? key mods)))
+    (call-as-input (and paste? 'paste-key) (lambda () (dispatch-key! r type key mods paste?)))))
+;; Whether the key is the system's for Paste, whatever a keymap of the program's or of an element's has for it.
+(define (paste-key? key mods)
+  (define-values (command _extend?) (keymap-lookup (default-text-keymap) key mods))
+  (and (memq command '(paste paste-plain)) #t))
+(define (dispatch-key! r type key mods paste?)
   (define e (make-key-event type key #:mods mods))
   (define f (let ([f (root-focused r)]) (and f (element-focusable? f) f)))
   (when (eq? type 'key-down)
@@ -90,7 +95,7 @@
                     (and (for/or ([h (in-list (root-key-hooks r))]) (and (h type key mods) #t))
                          ;; a shortcut: no element got it
                          (let ([w (root-watcher r)]) (when w ((perform #:default void #:owner #f (window-watcher-on-event w) e #f) #t)) #t))
-                    (route! r (or keeper target) e)))
+                    (let ([go! (lambda () (route! r (or keeper target) e))]) (if paste? (call-as-paste go!) (go!)))))
   (cond
     [taken #t]
     [(and (eq? type 'key-down) (eq? key 'escape) (findf (of-kind? 'menu 'suggestions) (root-overlays r)))

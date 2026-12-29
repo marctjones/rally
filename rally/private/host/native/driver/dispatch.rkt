@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What the driver does with each event of a backend's (backend.rkt lists them).
-(require "../../../tree/action.rkt" "../../../tree/signal.rkt" "../../../runtime/root.rkt" "../../../runtime/accessibility-bridge.rkt"
+(require "../../../tree/action.rkt" "../../../tree/signal.rkt" (only-in "../../../tree/paste-check.rkt" call-as-input) "../../../runtime/root.rkt" "../../../runtime/accessibility-bridge.rkt"
          "../backend.rkt" "window.rkt" "frames.rkt" "drags.rkt" "opening.rkt" "dialogs.rkt")
 (provide dispatch! input? event-window)
 
@@ -16,7 +16,7 @@
     [(host-menu? e)
      (define a (host-menu-id e))
      (define nw (window-of b (host-menu-window e)))
-     (when (procedure? a) (if nw (root-perform! (native-window-root nw) a) (perform a)))]
+     (when (procedure? a) (call-as-input #f (lambda () (if nw (root-perform! (native-window-root nw) a) (perform a)))))]
     ;; the look the windows already have is no change, whoever says so
     [(host-appearance? e)
      (unless (equal? (host-appearance-look e) (signal-peek (look-signal b)))
@@ -80,7 +80,7 @@
           (define a (host-accessibility-action-action e))
           (when s
             (for/or ([act (in-list (if (memq a '(press click)) '(press toggle select) (list a)))])
-              (accessibility-action! s (host-accessibility-action-id e) act (host-accessibility-action-arg e))))]))]))
+              (call-as-input #f (lambda () (accessibility-action! s (host-accessibility-action-id e) act (host-accessibility-action-arg e))))))]))]))
 
 ;; What a window that waits for a modal one does not hear: input, and the person's wish to close it. A press, a key and a
 ;; wish to have the window at all are answered with the modal one.

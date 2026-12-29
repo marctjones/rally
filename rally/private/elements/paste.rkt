@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A paste for an element that edits text. It does not wait for the clipboard: a system may give its
-;; text only later (rally #61).
-(require "../base/contract.rkt" "../tree/element.rkt" "../mechanisms/input.rkt" (only-in "../tree/clipboard.rkt" request-clipboard clip-form/c) "../base/text-lib.rkt")
+;; text only later (rally #61). Nor does it ask for that where the program's check says no (tree/paste-check.rkt).
+(require "../base/contract.rkt" "../tree/element.rkt" "../mechanisms/input.rkt" (only-in "../tree/clipboard.rkt" request-clipboard clip-form/c) (only-in "../tree/paste-check.rkt" may-paste?) "../base/text-lib.rkt")
 ;; (paste-clipboard! el insert!) calls (insert! text) with the clipboard's text, at once or once the
 ;; system answers, unless it has none or el has left its tree by then. insert! edits what is there when
 ;; the answer comes, which may be after later keys.
@@ -21,9 +21,10 @@
   (paste! el (lambda (on-text) (request-styled request-clipboard on-text #:rich? rich?)) insert!))
 (define (paste! el ask insert!)
   (define root (element-root el))
-  (ask (lambda (text)
-         (when (and text (not (equal? text "")) (eq? (element-root el) root))
-           (insert! text))))
+  (when (may-paste? el)
+    (ask (lambda (text)
+           (when (and text (not (equal? text "")) (eq? (element-root el) root))
+             (insert! text)))))
   (void))
 
 (define (request-styled ask on-text #:rich? [rich? #f])

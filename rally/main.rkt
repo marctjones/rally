@@ -97,6 +97,7 @@
  (only-in (submod "private/tree/keys.rkt" checked) current-key-os default-text-keymap key-spec/c)
  (only-in "private/tree/owner.rkt" current-owner)
  (only-in (submod "private/tree/owner.rkt" checked) call-as-owner close-owner! make-owner owner-closed? owner-custodian owner-limit owner-name owner?)
+ (only-in (submod "private/tree/paste-check.rkt" checked) set-paste-check!)
  (only-in "private/tree/service.rkt" host-offers?)
  (only-in "private/tree/settings.rkt" keep-settings! setting)
  (only-in "private/tree/signal.rkt" signal-drop with-transaction)
@@ -652,6 +653,7 @@
  set-clipboard-text!
  set-global-key!
  set-menu-bar!
+ set-paste-check!
  set-property!
  set-text-field-value!
  set-theme-source!

@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-28, the 0.38 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.39 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -403,6 +403,14 @@ limit for one call. This is protection against mistakes and none against an atta
 - The watchdog has two limits: the turn's, for which it calls `current-watchdog-action`, at first a report; and each owner's, over which
   the call is ended too. It looks as often as the shortest limit, so a call ends after between one and two limits. Reading the clock at
   each call would cost every callback.
+
+- **Pastes** (`tree/paste-check.rkt`, #503). Every paste into an element goes through `paste!` (`elements/paste.rkt`), which asks the
+  program's check first, with the element and who asked. That is one value for the program and no parameter, since a window or a timer keeps the
+  settings it was opened or given with. The person is never told from the program by what code says of itself: where input comes in
+  (`root-key!`, `root-pointer!`, a host's menu, assistive technology) it is marked as input, unless an owner's code is behind the call,
+  also through the program's code (`owner-behind`). The system's key for Paste, or a chosen action that is Paste and is called so, then
+  marks the one element that hears of it, for one paste. A button of an owner's takes the mark off, and so does a turn of the loop
+  inside a callback. The door marks nothing, so its pastes are the program's.
 
 Left to a program that needs it: which of the clipboard, files and notifications an owner's code may use (section 12).
 
@@ -2127,6 +2135,7 @@ Change first what is expensive to change later.
 | 0.36 | Faults of one system: file endings (#620), titles (#585), taskbar progress (#569) and printing (#559) on Windows; a second copy (#580), hidden dialogs (#560) and the keychain (#114) on macOS; the tray icon (#568) and the locale (#95) on Linux; title bars (#575) and chosen paper (#558) on all | Nothing |
 | 0.37 | Smaller faults in controls: a cell editor's drag (#548), several selections told (#563), underlined letters (#555), targets for a finger (#554), a focus ring's box (#576), the line under a table (#583), state for each window (#490), tests of theme parts (#556) | Nothing |
 | 0.38 | Four faults: what a worker started goes on without it on Windows (#626), a long document's pages hold the window (#630), a tall menu on Linux closes at once (#631), and fixed columns push a list's names out (#632) | Nothing; on Windows a worker's programs end with it |
+| 0.39, written and not released | A program decides which pastes an element takes (#503 in part) | Addition |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

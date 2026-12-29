@@ -25,7 +25,7 @@
           [close-owner! (-> owner? void?)]
           [check-program (-> symbol? void?)])
          ;; without a contract: they are on the way of every call. The public one takes an owner only (call-as-owner)
-         current-owner run-as
+         current-owner owner-behind run-as
          (contract-out [call-as-owner (-> owner? (-> any) any)]))
 
 (struct owner (name custodian limit)
@@ -50,13 +50,15 @@
 
 (define now (make-parameter #f))
 (define (current-owner) (now))
+;; Whether an owner's code set off what runs now, also where that is the program's code by now.
+(define owner-behind (make-parameter #f))
 ;; The program's custodian, while an owner's code runs: the program's code that such code sets off runs under it.
 (define program-custodian (make-parameter #f))
 ;; o: an owner, or #f for the program
 (define (run-as o thunk)
   (cond
     [(eq? o (now)) (thunk)]
-    [o (parameterize ([now o] [program-custodian (or (program-custodian) (current-custodian))] [current-custodian (owner-custodian o)])
+    [o (parameterize ([now o] [owner-behind #t] [program-custodian (or (program-custodian) (current-custodian))] [current-custodian (owner-custodian o)])
          (thunk))]
     [else (parameterize ([now #f] [current-custodian (program-custodian)] [program-custodian #f]) (thunk))]))
 (define (call-as-owner o thunk) (run-as o thunk))

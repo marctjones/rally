@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What a menu, a shortcut or a right press does at an element: editing commands, and context menus.
-(require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" (only-in "../../mechanisms/accessibility.rkt" held-from-door?) "../menu-service.rkt" "state.rkt" "route.rkt" "overlays.rkt")
+(require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" (only-in "../../mechanisms/accessibility.rkt" held-from-door?) (only-in "../../tree/paste-check.rkt" chosen-paste? call-as-paste call-as-hearing) "../menu-service.rkt" "state.rkt" "route.rkt" "overlays.rkt")
 (provide root-perform! root-edits root-menus* context-menu!)
 
 ;; Runs what a menu item holds. An action that is a standard editing command goes first to the element with the
@@ -9,8 +9,10 @@
 (define (root-perform! r f #:from [from #f])
   (define edit (and (action? f) (action-edit f)))
   (define el (or (still-in r from) (root-focused r)))
-  (unless (and edit el (or (held-from-door? el) (route! r el (make-edit-event edit))))
-    (perform f)))
+  (define (go!)
+    (unless (and edit el (or (held-from-door? el) (route! r el (make-edit-event edit))))
+      (if el (call-as-hearing el (lambda () (perform f))) (perform f))))
+  (if (chosen-paste? f) (call-as-paste go!) (go!)))
 
 ;; The editing commands that elements take now, as root-perform! offers them, each with whether there is anything
 ;; for it to do: the nearest element that takes one answers for it.

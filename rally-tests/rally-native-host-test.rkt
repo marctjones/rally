@@ -7,7 +7,7 @@
          "../rally/private/tree/action.rkt" "../rally/private/tree/signal.rkt" "../rally/private/base/geom.rkt" "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/runtime/accessibility-bridge.rkt"
          "../rally/private/controls/simple.rkt" "../rally/private/controls/menu.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt"
          "../rally/private/elements/image.rkt" "../rally/private/elements/split-pane.rkt"
-         (only-in "../rally/private/mechanisms/input.rkt" shortcut-mod) (only-in "../rally/private/tree/clipboard.rkt" clipboard current-clipboard memory-clipboard) (only-in "../rally-text/state.rkt" editor-state-string)
+         (only-in "../rally/private/mechanisms/input.rkt" shortcut-mod) (only-in "../rally/private/tree/clipboard.rkt" clipboard current-clipboard memory-clipboard) (only-in "../rally/private/tree/paste-check.rkt" set-paste-check!) (only-in "../rally-text/state.rkt" editor-state-string)
          "../rally/private/theme/default.rkt" "../rally/private/drawing/system-look.rkt" (only-in "../rally/private/drawing/theme.rkt" theme-metric theme-axis)
          "../rally/private/host/native/backend.rkt" "../rally/private/host/native/driver.rkt" "../rally/private/host/native/placement.rkt" "../rally/private/host/native/test-backend.rkt" (only-in "../rally/private/host/native/driver/work.rkt" wake-for-posted!) (only-in "../rally/private/host/native/watchdog.rkt" current-watchdog-limit)
          (submod "../rally/private/host/native/watchdog.rkt" clock) "threads.rkt")
@@ -189,6 +189,35 @@
   (ctl 'post! (host-menu h undo))
   (drain! b)
   (check-equal? ran '(undo)))
+
+(test-case "a paste is the person's by the host's key, menu and assistive technology, and nobody's in a turn inside a callback (#503)"
+  (define-values (b ctl) (make-test-backend))
+  (define field (text-field ""))
+  (define who '())
+  (define paste (action 'paste "&Paste" #:edit 'paste))
+  (define by-hand (button "Paste" #:focus-on-press? #f #:action paste))
+  (define nw (open-native-window b (column field by-hand) #:title "Test" #:width 300 #:height 200 #:theme light-theme))
+  (define h (native-window-handle nw))
+  (define r (native-window-root nw))
+  (drain! b)
+  (define (asked . events)
+    (set! who '())
+    (root-focus! r field)
+    (for ([e events]) (ctl 'post! e))
+    (set-paste-check! (lambda (el w) (set! who (cons w who)) #f))
+    (drain! b)
+    (set-paste-check! #f)
+    (reverse who))
+  (define key (host-key h 'key-down #\v (list (shortcut-mod)) #f))
+  (check-equal? (asked key) '(person))
+  (check-equal? (asked (host-menu h paste)) '(person))
+  (check-equal? (asked (host-menu h (action 'paste "Yes" #:edit 'paste))) '(program))
+  (check-equal? (asked (host-accessibility-action h (element-id by-hand) 'press #f)) '(person))
+  ;; a callback of the person's click that turns the loop: what runs in there was not chosen by anybody
+  (define (inside!) (native-host-queue! b (lambda () (root-perform! r paste))) (native-host-step! b #:timeout 0))
+  (check-equal? (asked (host-menu h (action 'wait "Wait" #:run inside!))) '(program))
+  (native-host-queue! b (lambda () (root-perform! r paste)))
+  (check-equal? (asked) '(program)))
 
 (test-case "the pointer has the shape of what it is over (#64)"
   (define-values (b ctl) (make-test-backend))

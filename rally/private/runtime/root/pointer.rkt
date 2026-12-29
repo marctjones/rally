@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The pointer's events as a host gives them, the system's gestures, and the pointer's shape.
-(require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" "../../mechanisms/touch.rkt" "state.rkt"
+(require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" (only-in "../../tree/paste-check.rkt" call-as-input) "../../mechanisms/input.rkt" "../../mechanisms/touch.rkt" "state.rkt"
          "route.rkt" "drag.rkt" "press.rkt" "fingers.rkt")
 (provide root-cursor root-pointer! root-gesture!)
 
@@ -31,7 +31,7 @@
                 (make-pointer-event type #:x x #:y y #:button button #:clicks clicks #:mods mods
                                     #:device device #:id id #:pressure pressure)))
   (define watched? (let ([w (root-watcher r)]) (and w (perform #:default #f #:owner #f (window-watcher-on-pointer w) type x y))))
-  (unless watched? (pointer-in! r type x y button mods e))
+  (unless watched? (call-as-input #f (lambda () (pointer-in! r type x y button mods e))))
   (void))
 (define (pointer-in! r type x y button mods e)
   (if (finger? e) (finger-in! r type x y mods e) (mouse-in! r type x y button mods e)))

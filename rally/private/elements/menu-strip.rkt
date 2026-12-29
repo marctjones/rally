@@ -27,7 +27,7 @@
 ;; Element style 'menu-strip: the band's 'background and 'border (its bottom line), parts 'hover
 ;; and 'open for a title's highlight. Its control-height is the bar's height; the part 'title says how high a title is
 ;; and, as its padding-x, how far its text is from its sides. What is left of the bar goes around each title.
-(require "../base/contract.rkt" racket/list racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/action.rkt"
+(require "../base/contract.rkt" racket/list racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/action.rkt" (only-in "../tree/paste-check.rkt" call-as-pressed)
          "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../mechanisms/accessibility.rkt" "../mechanisms/menu-bar.rkt" (only-in "../base/words.rkt" word)
          (only-in "../drawing/look.rkt" text-size draw-label! draw-label-mark!)
          (only-in "../drawing/theme.rkt" current-theme theme-metric) "../paint-kit/base.rkt"
@@ -248,7 +248,7 @@
          [(shortcut-command el key mods)
           => (lambda (c)
                (when (or (data el 'open) (data el 'active)) (close-menu! el) (leave! el))
-               (root-perform! (element-root-of el) (menu-command*-action c))
+               (call-as-pressed el (lambda () (root-perform! (element-root-of el) (menu-command*-action c))))
                #t)]
          [else #f])])))
 

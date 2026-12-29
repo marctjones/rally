@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Which element is at a point, and who hears an event.
 (require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt"
-         (only-in "../../tree/keys.rkt" key-lookup) "../../drawing/effect.rkt" "state.rkt" "scene.rkt")
+         (only-in "../../tree/keys.rkt" key-lookup) (only-in "../../tree/paste-check.rkt" call-as-hearing) "../../drawing/effect.rkt" "state.rkt" "scene.rkt")
 (provide root-hit claims? root-find find-in route! keeper-of)
 
 ;; The deepest visible element at (x, y) whose type claims the point; later children are on top.
@@ -74,7 +74,7 @@
     (define b (element-bounds target))
     (or (let ([action (binding-for target e)])
           (and action (begin (perform #:element target #:name 'keys action) target)))
-        (and (call-hook target event on-event element-type-on-event #f e*) target)
+        (and (call-as-hearing target (lambda () (call-hook target event on-event element-type-on-event #f e*))) target)
         (and parent (or (not within?) (element-within-reach? parent)) (up parent (- ox (rect-x b)) (- oy (rect-y b)))))))
 (define (keeper-of el key mods)
   (for/fold ([keeper #f]) ([e (in-list (cons el (element-ancestors el)))])

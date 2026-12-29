@@ -21,7 +21,7 @@
 ;; from it unless #:focus-on-press? is #f, as in a toolbar.
 ;; Semantics: the role given (default 'button), its content merged into it, so its text names it;
 ;; actions 'press, or 'toggle for a toggle.
-(require "../base/contract.rkt" racket/list racket/math "../base/geom.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/action.rkt" "../mechanisms/layout.rkt"
+(require "../base/contract.rkt" racket/list racket/math "../base/geom.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/action.rkt" (only-in "../tree/paste-check.rkt" call-as-pressed) "../mechanisms/layout.rkt"
          "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../runtime/behavior.rkt"
          "../paint-kit/base.rkt" "../tree/signal.rkt" (only-in "../mechanisms/menu-bar.rkt" menu-label-text) (only-in "../drawing/look.rkt" box-top) "text.rkt")
 (provide (rename-out [make-button button]) button-type button-style-names
@@ -91,7 +91,7 @@
   (when (property el 'toggle?) (toggle! el))
   (define a (property el 'action))
   (define r (and (action? a) (action-edit a) (element-root-of el)))
-  (if r (root-perform! r a) (run-callback! el 'action)))
+  (if r (call-as-pressed el (lambda () (root-perform! r a))) (run-callback! el 'action)))
 
 ;; Return presses a button but not a toggle (a checkbox), so that it still reaches the dialog's default action, as on
 ;; every desktop system.
