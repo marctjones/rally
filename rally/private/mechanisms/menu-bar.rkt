@@ -246,7 +246,7 @@
 (define os-mods key-mods-on)
 
 ;; the keys that have a word (words.rkt), and those a Mac shows as a sign
-(define worded-keys '(enter escape tab backspace delete insert home end page-up page-down left right up down space))
+(define worded-keys '(enter escape tab backspace delete insert home end page-up page-down left right up down space click double-click))
 (define mac-key-names
   (hasheq 'enter "↩" 'escape "⎋" 'tab "⇥" 'backspace "⌫" 'delete "⌦" 'home "↖" 'end "↘"
           'page-up "⇞" 'page-down "⇟" 'left "←" 'right "→" 'up "↑" 'down "↓"))

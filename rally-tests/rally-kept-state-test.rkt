@@ -68,6 +68,7 @@
           'page-break (lambda (f) (f))
           'switch (lambda (f) (f "a"))
           'ring (lambda (f) (f))
+          'hint-line (lambda (f) (f))
           'object-question (lambda (f) (f #:marks (list (shown-object 'ada "Ada" (rect 10 60 40 16)) (shown-object 'ben "Ben" (rect 80 90 40 16)))
                                           ((hash-ref constructors 'ring)) (text "Which one?")))
           'toolbar (lambda (f) (f (button "a") 'separator (checkbox "b")))
@@ -162,7 +163,7 @@
           changed?))
 
 ;; Those that show nothing of what is done to them. A sample that does not belong here has to be one that can be used.
-(define inert '(button canvas dock-tab icon icon-button image popup progress ring stepper text))
+(define inert '(button canvas dock-tab hint-line icon icon-button image popup progress ring stepper text))
 (for ([name (in-list (sort (hash-keys constructors) symbol<?))]
       #:when (hash-ref samples name #f)
       [sample (in-list (samples-of name))])

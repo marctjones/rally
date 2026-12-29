@@ -1467,6 +1467,14 @@ Rackmac's `PRESENTATIONS.md` has both for Rackmac, whose type check is given to 
 - **Owners** (section 5) may not list or look. They may ask, with a predicate the program allowed that owner (`allow-asking-for!`): one of their own
   would be called with every value in sight. The person's choice is what grants the value.
 - **Staleness is the program's.** The value is that of the frame it was drawn in; the program looks it up again before it acts.
+- **A command is declared once** (#653): `command` says what it takes, as `need`s, each a predicate with a prompt. `#:commands`, on any element, has a list of them. `runtime/root/offers.rkt` reads it where a menu, a key or a click
+  asks, and nothing is kept. The struct (`tree/command.rkt`) has a procedure that starts it, given by `controls/commands.rkt`, so the root needs nothing of the layer that asks questions. The commands of all elements around a thing
+  count, the nearest first, while of `#:object-menu` only the nearest does. A key alone is only taken for a thing that has the focus; a shortcut asks.
+- **A click for a command** is taken before the element hears it, and only the click: the press went to the element before. It needs the pointer to be where it was pressed, so that selecting a text that has a name in it runs nothing.
+- **One thing for another** (#654): a `conversion` belongs to the program. It is part of a `need` and not of the window, so a command says from what it can be reached. Rally tries it when it looks for what lights up and again when
+  one is chosen, since the thing may lead elsewhere by then. Several results are the person's to choose from. An owner's code is refused `conversion`, and may use one that `allow-asking-for!` names.
+- **What a click will do** (#655) is one string, made by `mechanisms/command-hints.rkt`: `hint-line` shows it, and the accessibility node of what has the focus has it as its description. The line looks once a frame, after the pointer
+  moved or something changed; a window without one does nothing for it.
 - **Dragging and copying need nothing new**: `drag-data #:value` stays in the program, and `as-own` carries a reference.
 
 ### C1. Actions (#121, as amended)

@@ -8,10 +8,12 @@
 ;;   (shown-object-at r x y accepts?)    the innermost one at a point of the window, or #f
 ;;   (focused-object r accepts?)         the one that the keyboard is on, or #f
 ;;   (watch-contents! r) -> changed?     whether anything in the window's own tree changed since (changed?) was last asked. (unwatch-contents! r)
+;;   (follow-hints! el say)             el, which is laid out, is told by (say hint) what a click and the keys do on what is under the pointer or
+;;                                       has the focus, a string or #f, in a frame after that may have changed
 ;;
 ;; They are the program's. Code that runs under an owner is refused, as it would see what others show.
 (require "../base/contract.rkt" racket/list "../base/geom.rkt" "../tree/element.rkt" "../tree/owner.rkt" "../mechanisms/accessibility.rkt"
-         "root.rkt" (only-in "root/state.rkt" set-root-contents-watch!) "root/objects.rkt")
+         "root.rkt" (only-in "root/state.rkt" set-root-contents-watch! root-stale-hints root-pointer root-keyboard?) "element-services.rkt" "../mechanisms/command-hints.rkt" "root/objects.rkt" "root/object-at.rkt")
 (define accepts/c (procedure-arity-includes/c 1))    ; no wrapper: allow-asking-for! knows a test by eq?
 (provide
  (contract-out
@@ -20,7 +22,8 @@
   [shown-object-at (-> root? real? real? accepts/c (or/c #f shown-object?))]
   [focused-object (-> root? accepts/c (or/c #f shown-object?))]
   [watch-contents! (-> root? (-> boolean?))]
-  [unwatch-contents! (-> root? void?)]))
+  [unwatch-contents! (-> root? void?)]
+  [follow-hints! (-> element? (-> (or/c #f string?) any) void?)]))
 
 (define (shown-objects r accepts?)
   (check-program 'shown-objects)
@@ -42,3 +45,32 @@
   (set-root-contents-watch! r changed)
   (lambda () (begin0 (unbox changed) (set-box! changed #f))))
 (define (unwatch-contents! r) (set-root-contents-watch! r #f))
+
+(define (follow-hints! el say)
+  (define r (element-root-of el))
+  (define stale (and r (root-stale-hints r)))
+  ;; once for a window: it is laid out again whenever the line changes
+  (when (and r (not (hash-has-key? stale el)))
+    (define last-point (root-pointer r))
+    (define last-on #f)
+    (define by-pointer? #t)
+    (hash-set! stale el #t)
+    (element-watch-sight! el (lambda ()
+                               (when (hash-ref stale el #f)
+                                 (define point (root-pointer r))
+                                 (define on (run-as #f (lambda () (at-focus r))))
+                                 ;; what the person used last says which counts: the pointer, once it moves, or the keyboard
+                                 (cond [(not (equal? point last-point)) (set! by-pointer? #t)]
+                                       [(and (root-keyboard? r) (not (and on last-on (eq? (car on) (car last-on)) (eq? (cdr on) (cdr last-on))))) (set! by-pointer? #f)])
+                                 (set! last-point point)
+                                 (set! last-on on)
+                                 (say (run-as #f (lambda () (or (and by-pointer? (hint-at r point)) (and on (command-hints (car on) (cdr on)))))))
+                                 (hash-set! stale el #f))))))
+;; (element . thing) for the thing that the keyboard is on, or #f
+(define (at-focus r)
+  (define el (root-focused r))
+  (define s (and el (object-focused el values)))
+  (and s (cons el (shown-object-value s))))
+(define (hint-at r point)
+  (define found (and point (object-at r (car point) (cdr point) values)))
+  (and found (command-hints (cdr found) (shown-object-value (car found)))))

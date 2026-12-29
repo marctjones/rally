@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What a menu, a shortcut or a right press does at an element: editing commands, and context menus.
-(require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" (only-in "../../mechanisms/accessibility.rkt" held-from-door?) (only-in "../../tree/paste-check.rkt" chosen-paste? call-as-paste call-as-hearing) (only-in "../../mechanisms/menu-bar.rkt" menu-separator) "../menu-service.rkt" "state.rkt" "route.rkt" "objects.rkt" "overlays.rkt")
+(require "../../base/geom.rkt" "../../tree/element.rkt" "../../tree/action.rkt" "../../mechanisms/input.rkt" (only-in "../../mechanisms/accessibility.rkt" held-from-door?) (only-in "../../tree/paste-check.rkt" chosen-paste? call-as-paste call-as-hearing) (only-in "../../mechanisms/menu-bar.rkt" menu-separator) "../menu-service.rkt" "state.rkt" "route.rkt" "objects.rkt" "object-at.rkt" "offers.rkt" "overlays.rkt")
 (provide root-perform! root-edits root-menus* context-menu!)
 
 ;; Runs what a menu item holds. An action that is a standard editing command goes first to the element with the
@@ -34,15 +34,23 @@
 (define (root-menus* r)
   (or (root-menus r) (error 'root-menus "the root has no menus: (root-set-menus! r menus), with controls/menu.rkt's menus")))
 
-;; What is offered for the thing that is shown at (x, y), or that the keyboard is on in el: a non-empty list, or #f. The nearest
-;; #:object-menu gives it, from the element that shows the thing outwards, which over an extension's view may be the program's.
+;; What is offered for the thing that is shown at (x, y), or that the keyboard is on in el: a non-empty list, or #f. The commands that
+;; apply to it, and then what the nearest #:object-menu gives, both from the element that shows the thing outwards, which over an
+;; extension's view may be the program's.
 (define (object-entries r el x y key?)
-  (define with-menu (lambda (el) (findf (lambda (a) (and (property a 'object-menu) (element-enabled? a))) (cons el (element-ancestors el)))))
-  (define found (cond [key? (and (with-menu el) (let ([s (object-focused el values)]) (and s (cons s el))))]
+  (define (menu-from el) (findf (lambda (a) (and (property a 'object-menu) (element-enabled? a))) (cons el (element-ancestors el))))
+  (define (any-from? el) (or (menu-from el) (pair? (commands-around el))))
+  (define found (cond [key? (and (any-from? el) (let ([s (object-focused el values)]) (and s (cons s el))))]
                       [else (object-at r x y values)]))
-  (define a (and found (with-menu (cdr found))))
-  (define entries (and a (perform #:default #f #:element a #:name 'object-menu (property a 'object-menu) (shown-object-value (car found)))))
-  (and (pair? entries) entries))
+  (cond
+    [found
+     (define thing (shown-object-value (car found)))
+     (define declared (thing-actions r (cdr found) thing))
+     (define a (menu-from (cdr found)))
+     (define given (and a (perform #:default #f #:element a #:name 'object-menu (property a 'object-menu) thing)))
+     (define entries (if (pair? given) (append declared given) declared))
+     (and (pair? entries) entries)]
+    [else #f]))
 ;; The list of entries that the nearest #:context-menu gives, to stand under those; one that makes a menu of its own gives none.
 (define (own-entries el)
   (define a (findf (lambda (a) (and (property a 'context-menu) (element-enabled? a))) (cons el (element-ancestors el))))

@@ -72,6 +72,9 @@
    ;; keys, as a menu shows them
    'control "Ctrl" 'alt "Alt" 'shift "Shift"
    'enter "Enter" 'escape "Esc" 'tab "Tab" 'backspace "Backspace" 'delete "Del" 'insert "Ins" 'space "Space"
+   'click "Click" 'double-click "Double-click" 'right-click "Right-click"
+   ;; what a click or a key does on the thing it is on, and what stands between two of them (mechanisms/command-hints.rkt)
+   'does "~a: ~a" 'does-between "   " 'menu "Menu"
    'home "Home" 'end "End" 'page-up "PgUp" 'page-down "PgDn" 'left "Left" 'right "Right" 'up "Up" 'down "Down"))
 
 (define (places text) (length (regexp-match* #rx"~a" text)))

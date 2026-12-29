@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What a press, a move, a release and the wheel do, whichever pointer they come from.
-(require "../../tree/element.rkt" "../../mechanisms/input.rkt" "../../mechanisms/touch.rkt" "state.rkt" "route.rkt" "contacts.rkt" "overlays.rkt"
-         "commands.rkt" (only-in "scene.rkt" point-within) "../../base/geom.rkt")
+(require "../../tree/element.rkt" (only-in "../../tree/action.rkt" perform) "../../mechanisms/input.rkt" "../../mechanisms/touch.rkt" "state.rkt" "route.rkt" "contacts.rkt" "overlays.rkt"
+         "commands.rkt" "objects.rkt" "object-at.rkt" "offers.rkt" (only-in "scene.rkt" point-within) "../../base/geom.rkt")
 (provide tooltip-delay finger? route-pointer! focus-pressed! scroll-target!)
 
 (define tooltip-delay 500)
@@ -33,18 +33,29 @@
        (when (eq? button 'right) (context-menu! r target x y e)))]
     [(pointer-up)
      (define cap (captured-by r id))
+     (define down (contact-with r id))
      (drop-contact! r id)
      (when (and cap (not (held? r cap))) (remove-state! cap 'pressed))
      (route! r (or (still-in r cap) target (root-element r)) e)
      ;; a click: the left button released over the element it was pressed on
      (when (and cap target (eq? button 'left) (or (eq? target cap) (memq cap (element-ancestors target))) (element-enabled? cap))
-       (route! r cap (struct-copy pointer-event e [type 'click])))
+       (define click (struct-copy pointer-event e [type 'click]))
+       (define run (command-for-click r cap down x y click))
+       (if run (perform #:element cap #:name 'click run) (route! r cap click)))
      ;; what was pressed heard the moves outside it too, after it was told that the pointer left
      (when (and (still-in r cap) (not (let ([h (root-hover r)]) (and h (memq cap (cons h (element-ancestors h)))))))
        (tell-left! r cap))]
     [(wheel) (dismiss-suggestions! r target)
              (define to (scroll-target! r target (wheel-event-phase e)))
              (when to (route! r to e))]))
+;; The declared command that a click runs on the thing it is on, which then hears no click itself; or #f. Not after the pointer went
+;; elsewhere meanwhile, as when a text was selected.
+(define (command-for-click r cap down x y click)
+  (define from (contact-event down))
+  (and (pair? (commands-around cap))
+       (< (+ (abs (- x (event-x from))) (abs (- y (event-y from)))) 4)
+       (let ([found (object-at r x y values)])
+         (and found (press-offer r (cdr found) (shown-object-value (car found)) click)))))
 ;; The element at (x, y) that an open menu lets the pointer's moves through to, where it shows, or #f. None from behind a
 ;; modal overlay.
 (define (passed-through r x y)

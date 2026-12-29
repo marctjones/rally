@@ -1,7 +1,8 @@
 #lang racket/base
-;; The program's things in a tree, read from its accessibility nodes: ../shown-objects.rkt has what is said of them.
-(require racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/accessibility.rkt" "route.rkt")
-(provide (struct-out shown-object) gather object-at object-focused)
+;; The program's things in a tree, read from its accessibility nodes: ../shown-objects.rkt has what is said of them, and object-at.rkt
+;; which one is at a point.
+(require racket/list "../../base/geom.rkt" "../../tree/element.rkt" "../../mechanisms/accessibility.rkt")
+(provide (struct-out shown-object) gather own-node object-focused)
 
 ;; bounds: in the window's coordinates
 (struct shown-object (value name bounds) #:transparent)
@@ -20,13 +21,6 @@
 ;; An element's node with its rows, and without its children
 (define (own-node el) (parameterize ([all-objects? #t]) (node-of el #:below (lambda (_) '()))))
 
-;; (cons shown-object element) for the innermost one at a point of the window that accepts? takes, with the element that shows it; or #f
-(define (object-at r x y accepts?)
-  ;; a label takes no press, but one that shows a thing counts here
-  (let up ([el (root-find r x y (lambda (el lx ly) (or (property el 'presents) (property el 'objects) (claims? el lx ly))))])
-    (and el
-         (let ([here (filter (lambda (s) (rect-contains? (shown-object-bounds s) x y)) (gather (list (own-node el)) accepts?))])
-           (if (pair? here) (cons (last here) el) (up (element-parent el)))))))
 ;; The one that the keyboard is on in el, which has the focus: the selected row or cell, or el's own
 (define (object-focused el accepts?)
   (define n (own-node el))

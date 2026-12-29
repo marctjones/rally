@@ -6,7 +6,7 @@
 (provide (struct-out root) (struct-out window-watcher) root-made-hook set-root-made-hook! (struct-out frame-work) add-damage-now!
   (struct-out popup-host) popup-margins/c overlay-kind/c (struct-out overlay) of-kind? roots all-roots root-theme* root-set-theme! root-renew-theme!
   root-theme-changed! damage-everything! element-theme add-damage! effect-due! nothing rect-with grown root-add-frame-hook! root-remove-frame-hook!
-  root-add-key-hook! root-remove-key-hook! mark-accessibility! root-accessibility-changed! settle! element-after-layout! put-off! in-frame element-frame-time
+  root-add-key-hook! root-remove-key-hook! mark-accessibility! stale-hints! root-accessibility-changed! settle! element-after-layout! put-off! in-frame element-frame-time
   element-may-move? element-animate! everywhere popup-box element-keep-keys! fire! fire-within! still-in root-hovered root-element-overlay root-modal overlay-of
   menus within? root-overlays* element-wake! element-root-of element-root-of?)
 
@@ -49,7 +49,8 @@
               [accessibility-marks #:mutable]   ; what changed since the kept tree was last read, or #f without one
               [scrolling #:mutable]    ; what fingers scroll: where they began and up from it, or '()
               [contents-watch #:mutable]   ; a box that is set when anything in the window's own tree changes, or #f: nobody asks
-              sights))                 ; element -> what to ask in each frame once its layout is done (element-watch-sight!)
+              sights                   ; element -> what to ask in each frame once its layout is done (element-watch-sight!)
+              stale-hints))            ; an element that says what is under the pointer or has the focus -> whether that may have changed
 
 ;; For a tool that looks at a window while it is used (inspector.rkt). Each procedure runs through the invoker, and none may
 ;; change the tree while it runs.
@@ -148,11 +149,17 @@
 (define (root-remove-frame-hook! r h) (set-root-frame-hooks! r (remq h (root-frame-hooks r))))
 (define (root-add-key-hook! r h) (set-root-key-hooks! r (cons h (root-key-hooks r))))
 (define (root-remove-key-hook! r h) (set-root-key-hooks! r (remq h (root-key-hooks r))))
+;; Something that a line of hints (elements/hint-line.rkt) reads may have changed. -> whether there is one
+(define (stale-hints! r)
+  (define h (root-stale-hints r))
+  (and (positive? (hash-count h))
+       (begin (for ([el (in-list (hash-keys h))]) (hash-set! h el #t)) #t)))
 ;; What the kept tree is to read again is marked: an element, and with 'subtree all in it. Its keys are held weakly, so that one
 ;; that nobody reads for a while holds nothing.
 (define (mark-accessibility! r el [what 'self])
   (define watch (root-contents-watch r))
   (when (and watch (eq? (element-root el) (root-element r))) (set-box! watch #t))
+  (stale-hints! r)
   (define marks (root-accessibility-marks r))
   (when marks
     (unless (eq? (hash-ref marks el #f) 'subtree) (hash-set! marks el what))))

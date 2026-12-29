@@ -5,6 +5,7 @@
          "page.rkt" "../../rally/main.rkt"
          (only-in "../../rally/transfer.rkt" as-own as-text clip drag drag-data drag-data-value drop-event-data drop-target request-clipboard set-clipboard!)
          (only-in "../../rally/grid.rkt" grid-source grid-view)
+         (only-in "../../rally-kit/command-palette.rkt" command-palette)
          "../../rally/objects.rkt" "../../rally/draw.rkt" "../../rally/element.rkt"
          (only-in "../../rally/editor.rkt" text-document text-view text-view-document text-view-range-rects)
          (only-in "../../rally/text.rkt" editor-state-properties make-transaction property-set->list set-property-effect state-dispatch effect)
@@ -26,7 +27,7 @@
 
 (define (linked-view)
   (define now (signal matters))
-  (define heard (signal "Right-click a name, wherever it is."))
+  (define heard (signal "Right-click a name, or double-click a lawyer."))
   (define (say! f . args) (signal-set! heard (apply format f args)))
   (define (current m) (findf (lambda (x) (= (matter-id x) (matter-id m))) (signal-peek now)))
   (define (hand-over! m l)
@@ -93,18 +94,23 @@
                                         (define l (and f (lawyer-of (string->number (bytes->string/utf-8 v #\?)))))
                                         (if l (say! "Pasted: ~a, number ~a." (lawyer-name l) (lawyer-id l)) (say! "Copy a lawyer first."))))))
                  (text heard #:key 'heard #:live 'polite))))
-  (define (menu-of v)
-    (cond
-      [(matter? v)
-       (list (action 'hand-over "Hand over…"
-                     #:run (lambda ()
-                             (ask-for-object! table lawyer? #:prompt (format "Hand over ~a to" (matter-title v))
-                                              #:on-answer (lambda (l) (if l (hand-over! v l) (say! "Nothing changed.")))))))]
-      [(lawyer? v)
-       (list (action 'copy-lawyer "Copy lawyer" #:run (lambda () (set-clipboard! (copied v)) (say! "Copied: ~a." (lawyer-name v)))))]
-      [else #f]))
+  ;; each command is declared once: it is in the menu of a thing, on its key or its click there, in the palette and in the line above the table
+  (define commands
+    (list (command 'hand-over "Hand over…" #:keys '((meta shift #\h))
+                   #:takes (list (need matter? "Hand over which matter?")
+                                 (need lawyer? (lambda (m) (format "Hand over ~a to" (matter-title m)))
+                                       ;; a matter leads to who has it
+                                       #:conversions (list (conversion (lambda (l) (format "~a, who has it" (lawyer-name l))) matter? (lambda (m) (lawyer-of (matter-lawyer (or (current m) m))))))))
+                   #:run hand-over!)
+          (command 'copy-lawyer "Copy lawyer" #:takes (list (need lawyer? "Copy which lawyer?")) #:press 'double-click
+                   #:run (lambda (l) (set-clipboard! (copied l)) (say! "Copied: ~a." (lawyer-name l))))))
+  (define finding? (signal #f))
   (signal-observe! now (lambda (_) (for ([el (in-list (list note drawing))]) (invalidate! el '(paint accessibility)))))
-  (column #:gap 12 #:padding 4 #:grow 1 #:object-menu menu-of note drawing box table))      ; the table last: Tab goes through its cells
+  (column #:gap 12 #:padding 4 #:grow 1 #:commands commands
+          note drawing box
+          (row #:gap 12 #:align 'center (hint-line #:key 'line #:grow 1) (button "Find a command…" #:key 'find #:action (lambda () (signal-set! finding? #t))))
+          table         ; after them: Tab goes through its cells
+          (command-palette (for/list ([c (in-list commands)]) (command-action c table)) #:open? finding? #:on-dismiss (lambda () (signal-set! finding? #f)))))
 
 (define (place el name [n 0])
   (define s (list-ref (filter (lambda (s) (equal? (shown-object-name s) name)) (shown-objects el)) n))
@@ -119,7 +125,7 @@
 
 (define linked-page
   (page 'linked "Linked names" #:icon 'link
-        #:about "The same lawyers and matters in a table, a note and a drawing. Right-click one, or hand a matter over and point at a lawyer."
+        #:about "The same lawyers and matters in a table, a note and a drawing. Right-click one, or hand a matter over and point at a lawyer. The line above the table says what a click or a key will do."
         #:view linked-view
         #:exercise (exercise "Ask, and go from one to the next"
                              (lambda (el r)
@@ -137,7 +143,16 @@
                 (lambda (hl el)
                   (menu-at! hl el "Lease renewal" 0 "Hand over…")
                   (headless-key! hl 'escape)
-                  (expect "said" (said el 'heard) "Nothing changed.")))
+                  (expect "it asks no more" (asking-for-object? el) #f)
+                  (expect "said" (said el 'heard) "Right-click a name, or double-click a lawyer.")))
+         (check "a matter leads to its lawyer, and the line says what a double-click does"
+                (lambda (hl el)
+                  (menu-at! hl el "License audit" 0 "Hand over…")
+                  (press-at! hl el "Supply contract" 0)
+                  (expect "said" (said el 'heard) "License audit is now with Ben Okafor.")
+                  (define-values (x y) (place el "Ada Birch" 0))
+                  (headless-move! hl x y) (headless-frame! hl) (headless-frame! hl)
+                  (expect "the line" (property (car (element-children (part el 'line))) 'text) "Double-click: Copy lawyer   Right-click: Menu")))
          (check "a matter is dragged as itself"
                 (lambda (hl el)
                   (define-values (x y) (place el "Data request" 0))

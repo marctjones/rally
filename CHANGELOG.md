@@ -8,6 +8,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - `rally/objects`: the name of something a program works on stays linked to it wherever it shows. `#:objects` says what a text or a canvas shows, `#:object-menu` gives a right click
   what can be done with the thing under the pointer, and `ask-for-object!` lights up every one that fits, so that a person points at one. An extension may ask only for what the program
   lets it, and gets only what was chosen. The gallery's page "Linked names" shows it (#647).
+- A command is declared once, with `command`: what it is called, what it takes and what it does. `#:commands`, on any element, puts it in the menu of the things it works on, on its keys and on a click;
+  `command-action` makes the action for a menu bar or a palette. What it still needs, the person points at (#653).
+- Where a command asks for one thing, the person may point at another that leads to it, such as an invoice for its client: `conversion` (#654).
+- `hint-line` says what a click and the keys will do on what is under the pointer or has the focus. A screen reader hears the same after the name of what has the focus (#655).
 - **`rally` is smaller: 330 names moved to eight modules** (#472): `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners`.
   This breaks programs once. [docs/MIGRATION.md](docs/MIGRATION.md) says what is where, and `rally-tools/split-requires.rkt` changes a program's requires.
 - What went, for it was no part of a toolkit or did not do what it said (#635): `#:overview?` of a text view, which read every line at each drawing; the link and heading entries in the menu of a
