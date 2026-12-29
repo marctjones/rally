@@ -268,7 +268,8 @@ impl<'a> AdapterChangeHandler<'a> {
 
     fn emit_selection_changed(&mut self) {
         for id in self.selection_changed.iter() {
-            if self.removed_nodes.contains(id) {
+            // Rally: a list that has only now come, or come back when a dialog closes, has not changed what is chosen (rally #13)
+            if self.removed_nodes.contains(id) || self.added_nodes.contains(id) {
                 continue;
             }
             self.adapter

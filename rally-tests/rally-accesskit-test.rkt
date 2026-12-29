@@ -5,7 +5,7 @@
 (require rackunit racket/list
          "../rally/private/tree/element-author.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/accessibility.rkt" "../rally/private/runtime/accessibility-bridge.rkt"
          "../rally/private/elements/text.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/list-view.rkt" "../rally/private/elements/progress.rkt" "../rally/private/mechanisms/item-source.rkt"
-         "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt" "../rally/private/host/native/accesskit.rkt" "../rally/private/host/native/accesskit-text.rkt")
+         "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt" "../rally/private/host/native/accesskit.rkt" "../rally/private/host/native/accesskit-text.rkt" "../rally/private/host/native/accesskit-sets.rkt" "../rally/private/controls/tree.rkt")
 
 (define (json-of tree #:texts [texts (make-texts)] #:whole? [whole? #t])
   (define hl (make-headless tree #:theme light-theme))
@@ -151,3 +151,32 @@
   (define field (text-field "" #:name "Password" #:described-by '(h)))
   (define nodes (json-of (column hint field)))
   (check-equal? (prop (node nodes (element-id field)) 'description) "At least eight characters"))
+
+(test-case "rows count from 0 and what holds them says how many they are; a tree's stand under each other, by level (#13)"
+  (define kids (hash "Animals" '("Cat" "Dog") "Cat" '("Tabby")))
+  (define fruit (list-view (list-source '("Apple" "Pear" "Plum"))))
+  (define kinds (tree '("Animals" "Plants") (lambda (x) (hash-ref kids x '()))))
+  (list-view-expand! kinds "Animals" #t)
+  (define hl (make-headless (column fruit kinds) #:theme light-theme))
+  (define sets (make-sets))
+  (define sent #f)
+  (define s (attach-accessibility! (headless-root hl) (lambda (u) (set! sent (hash-ref (update->json u #f #:sets sets) 'nodes)))))
+  (define all (make-hasheqv))
+  (define (take!) (for ([n (in-list sent)]) (hash-set! all (car n) (cadr n))))
+  (define (named name) (for/first ([n (in-hash-values all)] #:when (equal? (prop n 'label) name)) n))
+  (define (names n) (for/list ([k (in-list (prop n 'children))]) (prop (hash-ref all k) 'label)))
+  (take!)
+  (check-equal? (prop (hash-ref all (element-id fruit)) 'sizeOfSet) 3)
+  (check-equal? (prop (named "Pear") 'positionInSet) 1)
+  (check-false (prop (named "Pear") 'sizeOfSet))
+  (define top (hash-ref all (element-id kinds)))
+  (check-equal? (names top) '("Animals" "Plants"))
+  (check-equal? (prop top 'sizeOfSet) 2)
+  (check-equal? (names (named "Animals")) '("Cat" "Dog"))
+  (check-equal? (list (prop (named "Animals") 'level) (prop (named "Dog") 'level) (prop (named "Dog") 'positionInSet)) '(0 1 1))
+  ;; a branch that opens later has its row, though only the tree's list of rows changed
+  (list-view-expand! kinds "Cat" #t) (headless-frame! hl) (take!)
+  (check-equal? (names (named "Cat")) '("Tabby"))
+  (list-view-expand! kinds "Animals" #f) (headless-frame! hl) (take!)
+  (check-equal? (names (named "Animals")) '())
+  (detach-accessibility! s))

@@ -33,7 +33,7 @@
 ;; coordinates (points), which AccessKit takes as the window's client coordinates.
 (require (for-syntax racket/base "../../../platform/private/native-set.rkt") "../../../platform/private/native-set.rkt" racket/contract/base racket/list racket/match racket/string racket/runtime-path json
          (rename-in ffi/unsafe [-> f:->]) ffi/unsafe/port
-         "../../base/geom.rkt" "../../tree/semantics.rkt" "../../mechanisms/accessibility.rkt" "../../runtime/accessibility-bridge.rkt" "accesskit-text.rkt" "accesskit-words.rkt")
+         "../../base/geom.rkt" "../../tree/semantics.rkt" "../../mechanisms/accessibility.rkt" "../../runtime/accessibility-bridge.rkt" "accesskit-text.rkt" "accesskit-words.rkt" "accesskit-sets.rkt")
 (provide
  (contract-out
   [accesskit-available? (-> (or/c #t string?))]
@@ -44,7 +44,7 @@
   [accesskit-close! (-> any/c void?)]
   [accesskit-set-window-focused! (-> any/c boolean? void?)]
   [update->json (->* (accessibility-update?)
-                     (boolean? #:window-name (or/c #f string?) #:announcer (integer-in 0 1) #:texts texts? #:whole? any/c) jsexpr?)]
+                     (boolean? #:window-name (or/c #f string?) #:announcer (integer-in 0 1) #:texts texts? #:sets sets? #:whole? any/c) jsexpr?)]
   [action-argument (-> jsexpr? texts? any/c)]
   [role->accesskit (-> symbol? string?)]))
 
@@ -126,7 +126,7 @@
               [to (in-value (hash-ref relations rel #f))] #:when (and to (pair? ids)))
     (cons (car to) (if (null? (cdr to)) ids (car ids)))))
 
-(define (node->json n window? [window-name #f] [pieces '()])
+(define (node->json n window? window-name pieces children set-size)
   (define states (accessibility-node-states n))
   (define b (accessibility-node-bounds n))
   (define extras (accessibility-node-extras n))
@@ -138,10 +138,11 @@
   (define name (or (accessibility-node-name n) (and window? window-name)))
   (define text-label? (and (not window?) (eq? (accessibility-node-role n) 'label)))
   (define props
-    (for/fold ([h (hasheq 'children (append (accessibility-node-children n) (map piece-id pieces)))])
+    (for/fold ([h (hasheq 'children (append children (map piece-id pieces)))])
               ([kv (in-list
                     (list* (cons 'label (and (not text-label?) name))
-                          (cons 'value (cond [(string? v) v] [(assq 'value-text extras) => cdr] [else (and text-label? name)]))
+                          ;; a cell's name is what is in it, and is not said twice
+                          (cons 'value (cond [(and (string? v) (not (and (equal? v name) (memq (accessibility-node-role n) '(cell column-header row-header))))) v] [(assq 'value-text extras) => cdr] [else (and text-label? name)]))
                           (cons 'numericValue (if (real? v) (exact->inexact v) (number-extra 'number)))
                           (cons 'minNumericValue (number-extra 'min)) (cons 'maxNumericValue (number-extra 'max)) (cons 'numericValueStep (number-extra 'step))
                           (cons 'orientation (cond [(not (real? v)) #f] [(memq 'vertical states) "vertical"] [(memq 'horizontal states) "horizontal"] [else #f]))
@@ -156,9 +157,10 @@
                           (cons 'expanded (cond [(memq 'expanded states) #t] [(memq 'collapsed states) 'false] [else #f]))
                           (cons 'invalid (and (memq 'invalid states) "true"))
                           (cons 'description (extra 'description))
-                          (cons 'level (extra 'level))
-                          (cons 'positionInSet (extra 'position))
-                          (cons 'sizeOfSet (extra 'set-size))
+                          ;; both are counted from 0, and how many there are is what holds the rows asked (accesskit-sets.rkt)
+                          (cons 'level (let ([l (extra 'level)]) (and l (max 0 (sub1 l)))))
+                          (cons 'positionInSet (let ([p (extra 'position)]) (and p (max 0 (sub1 p)))))
+                          (cons 'sizeOfSet set-size)
                           (cons 'keyboardShortcut (extra 'shortcut))
                           (cons 'rowCount (and table? (extra 'row-count)))
                           (cons 'columnCount (extra 'column-count))
@@ -198,18 +200,18 @@
                                           (accessibility-node-actions n)))
                 'flags (flag-bits states) 'properties props*)))
 
-(define (update->json u [full? #f] #:window-name [window-name #f] #:announcer [slot 0] #:texts [texts (make-texts)] #:whole? [whole? #t])
+(define (update->json u [full? #f] #:window-name [window-name #f] #:announcer [slot 0] #:texts [texts (make-texts)] #:sets [sets (make-sets)] #:whole? [whole? #t])
   (define root (accessibility-update-root u))
   (define said (accessibility-update-announcements u))
   (hasheq 'nodes (append
                   (append*
-                   (for/list ([n (in-list (accessibility-update-nodes u))])
+                   (for/list ([n (in-list (sets-update! sets u))])
                      (define window? (= (accessibility-node-id n) root))
                      (define-values (pieces changed)
                        (if (accessibility-node-content n)
                            (take-text! texts n ((accessibility-update-live u) (accessibility-node-id n)) whole?)
                            (values '() '())))
-                     (define json (node->json n window? window-name pieces))
+                     (define json (node->json n window? window-name pieces (sets-children sets n) (sets-size sets n)))
                      (define chosen (and value-children? (value-child n)))
                      (append (list (cond [window? (with-children json announcer-ids)] [chosen (with-children json (list (car chosen)))] [else json]))
                              (if chosen (list chosen) '())
@@ -268,6 +270,7 @@
   (define a (ak p))
   (define first? #t)
   (define texts (make-texts))
+  (define sets (make-sets))
   (define last-update #f)
   (define told (make-hasheqv))     ; id -> the node as last sent, so that an action finds what it can do
   (define text-nodes (make-hasheqv))   ; id -> the node, as it came last, of each that has a text
@@ -280,7 +283,7 @@
     (for ([n (in-list (accessibility-update-nodes u))])
       (hash-set! told (accessibility-node-id n) n)
       (when (accessibility-node-content n) (hash-set! text-nodes (accessibility-node-id n) n)))
-    (define js (update->json u first? #:window-name (window-name) #:announcer slot #:texts texts #:whole? (not (zero? (ak-active p)))))
+    (define js (update->json u first? #:window-name (window-name) #:announcer slot #:texts texts #:sets sets #:whole? (not (zero? (ak-active p)))))
     (when (pair? (accessibility-update-announcements u)) (set! slot (- 1 slot)))
     (set! first? #f)
     (define status (ak-update p (jsexpr->string (if (hash-ref js 'tree #f) js (hash-remove js 'tree)) #:null 'null)))
