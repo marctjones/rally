@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What stands at the foot of a page because of a place on it (page-layout.rkt and page-foot.rkt, rally #520): the room it takes, what goes on at the next page's
 ;; foot, and that after any edits the pages are those of the text laid out afresh. In a view it is rally-margin-text-test.rkt's.
-(require rackunit racket/list racket/string "random-text.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/base/rich-text.rkt" "../rally/private/mechanisms/text-flow.rkt"
+(require rackunit racket/list racket/string "random-text.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/base/rich-text.rkt" "../rally/private/mechanisms/text-flow.rkt" "../rally/private/mechanisms/text-floats.rkt" "../rally/private/tree/floating.rkt" (only-in "../rally/private/tree/text-decoration.rkt" inline-image) "../rally/private/drawing/picture.rkt" (only-in "../rally/private/drawing/gfx.rkt" fill-rect! render-picture)
          "../rally/private/mechanisms/flow-heights.rkt" "../rally/private/mechanisms/page-layout.rkt" "../rally/private/mechanisms/page-foot.rkt" "../rally/private/mechanisms/placed-text.rkt" "../rally/private/tree/text-decoration.rkt")
 
 (define (never) #f)
@@ -79,21 +79,31 @@
 (define (feet p) (for/list ([n (paged-count p)]) (call-with-values (lambda () (paged-foot p n)) (lambda (pieces high on?) (list (foot-on p n) (exact->inexact high) on?)))))
 (define (marks p) (for/list ([n (paged-count p)]) (call-with-values (lambda () (paged-mark p n)) list)))
 (define (rounded v) (cond [(pair? v) (cons (rounded (car v)) (rounded (cdr v)))] [(real? v) (/ (round (* 100 v)) 100.0)] [else v]))
+;; Boxes of some sizes beside the rows, by the name that a character has
+(define dot (render-picture 10 10 (lambda (g) (fill-rect! g "red" 0 0 10 10))))
+(define (floats-of d)
+  (define-values (t properties) (values (rich-text-rope d) (rich-text-properties d)))
+  (make-floats (floats-in t properties (lambda (i) (floating (inline-image dot #:width (+ 20 (* 30 i)) #:height (+ 5 (* 9 i))) #:stands (if (= i 2) 'between 'beside) #:x (if (even? i) 'left 'right) #:apart i))
+                          (lambda (_v) (values 0 0)) (lambda (_at) (values 300 0 300)))
+               #:most 150 #:starts-page? (page-starts t properties (vector-immutable (section 0 #f (page-setup)))) #:key 150))
 (test-case "after any edits of the text, its places and the texts at the foot, the pages are those of the text laid out afresh"
   (random-seed 520)
   (for ([run 60])
+    ;; in every other text pictures stand beside the rows too (rally #537)
+    (define (boxed d) (if (odd? run) (let ([at (random (rope-length (rich-text-rope d)))]) (put-property d at (add1 at) 'floating (random 6))) d))
+    (define (flow d) (flow-of d '() #:floats (and (odd? run) (floats-of d))))
     (define (some-size) (if (= 0 (random 8)) #f (add1 (random (if (= 0 (random 5)) 9 3)))))
     (define (named d) (define n (rope-length (rich-text-rope d))) (define at (random n)) (put-property d at (add1 at) 'foot (if (= 0 (random 4)) #f (random 12))))
-    (define d0 (for/fold ([d (doc (string-append* "x" (for/list ([_ 20]) (some-text))))]) ([_ 6]) (named d)))
-    (define h0 (make-flow-heights (flow-of d0 '())))
+    (define d0 (for/fold ([d (doc (string-append* "x" (for/list ([_ 20]) (some-text))))]) ([_ 6]) (boxed (named d))))
+    (define h0 (make-flow-heights (flow d0)))
     (define sizes0 (for/hash ([i 12]) (values i (some-size))))
     (define foot0 (foot-of sizes0 #:lead 1/2))
-    (for/fold ([d d0] [h h0] [sizes sizes0] [foot foot0] [p (all-pages h0 (flow-of d0 '()) (plan-of 150 foot0))] #:result (void)) ([step 12])
+    (for/fold ([d d0] [h h0] [sizes sizes0] [foot foot0] [p (all-pages h0 (flow d0) (plan-of 150 foot0))] #:result (void)) ([step 12])
       (define kind (random 4))
-      (define-values (d* c) (case kind [(0) (values (named d) #f)] [(1) (values d #f)] [else (random-edit d)]))
+      (define-values (d* c) (case kind [(0) (values (boxed (named d)) #f)] [(1) (values d #f)] [else (random-edit d)]))
       (define sizes* (if (= kind 1) (hash-set sizes (random 12) (some-size)) sizes))
       (define foot* (if (eq? sizes sizes*) foot (foot-of sizes* #:lead 1/2)))
-      (define f (flow-of d* '()))
+      (define f (flow d*))
       (define h* (if c (flow-heights-next h f c) (flow-heights-next h f)))
       (define p* (paged-next p h* (plan-of 150 foot*)))
       (define (say what) (format "run ~a, step ~a: ~a, ~s ~s ~s" run step what (rope->string (rich-text-rope d*)) (property-set->list (rich-text-properties d*)) sizes*))

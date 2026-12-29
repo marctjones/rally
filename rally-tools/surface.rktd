@@ -638,6 +638,9 @@
     styled styled-priority styled-style styled? virtual-text)
    ((rally/editor may-change)
     wrap-under wrap-under-count wrap-under? line-look-background line-look-borders line-look-indent-end line-look-indent-start line-look-line-spacing line-look-prefix-style line-look-tab-stops paragraph-source styled-text-source))
+  ("rally/private/tree/floating.rkt"   ; pictures and boxes beside, over or under a text (#537): new
+   ((rally/editor may-change)
+    floating floating-apart floating-content floating-stands floating-x floating-x-from floating-y floating-y-from floating?))
   ("rally/private/tree/text-span.rkt"   ; several styles and links in one label (#345): new
    ((rally may-change)
     text-content-string text-content/c text-link text-span text-span-action text-span-style text-span-text text-span?))

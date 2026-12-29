@@ -10,7 +10,7 @@
 ;; The sheets of one document may be of several kinds (rally #621). Which page a place on the desk is on follows from the pages before it.
 (require racket/list racket/math "../../base/text-lib.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/flow-heights.rkt"
          "../../mechanisms/placed-text.rkt" "../../mechanisms/page-layout.rkt" "../../mechanisms/page-foot.rkt" "../../mechanisms/text-view-state.rkt" "../../tree/element.rkt" "../../runtime/element-services.rkt" "state.rkt" "document.rkt" "column.rkt" "edge-lines.rkt")
-(provide heights-of pages-of page-there? sheet-top desk-top desk-height state-at-desk state-at-page page-of sheets-in-view rows-on-sheets rows-again-on-sheets sheet-near sheet-setup-at line-on-desk revealed-on-sheet)
+(provide heights-of pages-of page-there? sheet-top desk-top desk-height state-at-desk state-at-page page-of sheets-in-view rows-of-sheet rows-on-sheets rows-again-on-sheets sheet-near sheet-setup-at line-on-desk revealed-on-sheet)
 
 ;; How high all of the text of f is (flow-heights.rkt). They go from flow to flow with what an edit left alone, so they are known soon
 ;; after a text opens, and stay so.
@@ -36,7 +36,7 @@
   (define on (paper el))
   (define sections (sections-of el (text-flow-text f) (text-flow-properties f)))
   (define high? (for/or ([s (in-vector sections)]) (define on (section-setup s)) (or (page-setup-header-distance on) (page-setup-footer-distance on))))
-  (define key (and high? (list on (font el) (element-theme el) (property el 'line-spacing) (property el 'paragraph-space))))
+  (define key (and high? (list on (font el) (element-theme el) (property el 'line-spacing) (property el 'paragraph-space) (property el 'floating))))
   (define foot (foot-plan-of el))
   (define held (text-state-plan (state el)))
   (cond
@@ -44,7 +44,7 @@
     [else
      (define (high side setup number count info)
        (define-values (_x width) (sheet-column el setup))
-       (parts-height (edge-parts el (page-says (if (eq? side 'header) (page-setup-header setup) (page-setup-footer setup)) number count info) width)))
+       (parts-height (edge-parts el (page-says (if (eq? side 'header) (page-setup-header setup) (page-setup-footer setup)) number count info) width setup)))
      (define plan (page-plan sections (and high? high) key foot))
      (set-text-state-plan! (state el) plan)
      plan]))
@@ -54,7 +54,7 @@
   (define on (paper el))
   (define said (page-setup-foot on))
   (define held (text-state-foot (state el)))
-  (define key (list on (font el) (element-theme el) (property el 'line-spacing) (property el 'paragraph-space)))
+  (define key (list on (font el) (element-theme el) (property el 'line-spacing) (property el 'paragraph-space) (property el 'floating)))
   (cond
     [(not said) #f]
     [(and held (equal? (car held) key)) (cadr held)]
@@ -69,7 +69,7 @@
          [(not v) (hash-remove! measured name) #f]
          [(and was (= (vector-ref was 1) width) (equal? (vector-ref was 0) shown)) (vector-ref was 2)]
          [else
-          (define rows (foot-rows el v width))
+          (define rows (foot-rows el v width setup))
           (define-values (bottoms _all) (for/fold ([out '()] [y 0]) ([r (in-list rows)]) (define end (+ y (flow-row-height r))) (values (cons end out) end)))
           (define t (foot-text (for/vector ([r (in-list rows)]) (flow-row-start r)) (list->vector (reverse bottoms))))
           (hash-set! measured name (vector shown width t))
@@ -78,7 +78,7 @@
        (define between (page-setup-foot-separator on))
        (define v (and between (between goes-on?)))
        (define-values (_x width) (sheet-column el setup))
-       (if v (for/sum ([r (in-list (foot-rows el v width))]) (flow-row-height r)) 0))
+       (if v (for/sum ([r (in-list (foot-rows el v width setup))]) (flow-row-height r)) 0))
      (define plan (foot-plan measure lead))
      (set-text-state-foot! (state el) (cons key (cons plan measured)))
      plan]))

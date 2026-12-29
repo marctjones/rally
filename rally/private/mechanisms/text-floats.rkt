@@ -47,8 +47,20 @@
                  ;; nor where a fold has it: the caret has no place there
                  #:unless (let ([u (flow-hidden-range f at at)]) (and u (< (car u) at (cdr u))))
                  [l (in-value (placement-line-of p (flow-place-at f at 'after)))] #:when (and l (placed-line-in-sight? l)))
-       (standing a (rect (+ left (float-x a)) (down a l page) (float-w a) (float-h a))))]))
+       (standing a (rect (across a l left) (down a l page) (float-w a) (float-h a))))]))
 (define (row-last r) (if (flow-line? r) (flow-row-end r) (text-table-to (flow-row-table r))))
+;; In a table's cell a place across from the text is one from the cell's own.
+(define (across a l left)
+  (define what (float-what a))
+  (define cell (flow-place-cell (placed-line-place l)))
+  (define of-row (placed-line-row l))
+  (define b (and cell (eq? (floating-x-from what) 'text) (for/first ([c (in-list (flow-row-cells (placed-row-row of-row)))] #:when (eq? (flow-cell-cell c) cell)) (flow-cell-bounds c))))
+  (cond
+    [b
+     (define from (placed-line-x l))
+     (define room (- (rect-w b) (* 2 (- from (placed-row-x of-row) (rect-x b)))))
+     (+ from (case (floating-x what) [(left) 0] [(center) (/ (- room (float-w a)) 2)] [(right) (- room (float-w a))] [else (floating-x what)]))]
+    [else (+ left (float-x a))]))
 (define (down a l page)
   (define what (float-what a))
   (define y (floating-y what))

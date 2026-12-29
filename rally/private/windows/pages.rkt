@@ -9,9 +9,9 @@
 ;;                    in points, the wider first for a page on its side
 ;;       #:margins    in points, on every side; #:header and #:footer go in the middle of the upper and lower one:
 ;;                    (n count -> element or #f), for page n, from 1, of count
-;;   (paginate-text document (page-setup) #:font #f #:line-spacing 1.25 #:paragraph-space 'both #:decorations '() #:theme light-theme)
+;;   (paginate-text document (page-setup) #:font #f #:line-spacing 1.25 #:paragraph-space 'both #:decorations '() #:floating #f #:theme light-theme)
 ;;       -> (listof print-page?), a document of a text view on the pages that the view has with the same #:pages, #:font, #:line-spacing,
-;;       #:paragraph-space and #:decorations (rally #436).
+;;       #:paragraph-space, #:decorations and #:floating (rally #436, #537).
 ;;       print.rkt has the same without holding the interface thread, paginate-text-soon, by text-paging
 ;;   Pages are immutable values: (append (paginate a) (paginate b)) starts b on a page of its own.
 ;;
@@ -20,7 +20,7 @@
          "../drawing/print-page.rkt" "../base/platform-lib.rkt" "../runtime/root.rkt" (submod "../runtime/root.rkt" printing) "../drawing/theme.rkt" "../drawing/path.rkt" "../drawing/picture.rkt"
          "../drawing/gfx.rkt" (submod "../drawing/gfx.rkt" recording) "../tree/element-author.rkt" "../base/geom.rkt" "../drawing/current-backend.rkt"
          "../drawing/drawing-backend.rkt" "../drawing/shaped-text.rkt" "../theme/default.rkt"
-         "../base/text-lib.rkt" "../drawing/font.rkt" "../mechanisms/page-layout.rkt" "../tree/text-decoration.rkt" "../elements/text-view.rkt" (only-in "../elements/text/state.rkt" make-printed!)
+         "../base/text-lib.rkt" "../drawing/font.rkt" "../mechanisms/page-layout.rkt" "../tree/text-decoration.rkt" "../tree/floating.rkt" "../elements/text-view.rkt" (only-in "../elements/text/state.rkt" make-printed!)
          "../elements/dialog.rkt" "../controls/choice.rkt" "../controls/number-field.rkt" "../controls/simple.rkt"
          "../tree/action.rkt" "../tree/signal.rkt" "../mechanisms/layout.rkt" "../base/words.rkt" racket/list)
 
@@ -33,9 +33,9 @@
                  (listof print-page?))]
   [paginate-text (->* (editor-state? page-setup?)
                       (#:font (or/c #f font?) #:line-spacing (>=/c 1) #:paragraph-space (or/c 'both 'larger)
-                       #:decorations (or/c decoration-source/c (listof decoration-source/c)) #:theme theme?)
+                       #:decorations (or/c decoration-source/c (listof decoration-source/c)) #:floating (or/c #f (-> any/c (or/c #f floating?))) #:theme theme?)
                       (listof print-page?))]
-  [text-paging (-> editor-state? page-setup? (or/c #f font?) (>=/c 1) (or/c 'both 'larger) (or/c decoration-source/c (listof decoration-source/c)) theme?
+  [text-paging (->* (editor-state? page-setup? (or/c #f font?) (>=/c 1) (or/c 'both 'larger) (or/c decoration-source/c (listof decoration-source/c)) theme?) (#:floating (or/c #f (-> any/c (or/c #f floating?))))
                    (values (-> (-> any/c) (values (or/c #f (listof print-page?)) (real-in 0 1))) (-> any)))]
   [page-setup-dialog (->* () (#:open? (or/c boolean? signal?) #:on-dismiss (or/c #f (-> any))
                               #:paper paper/c #:margins (and/c rational? (>=/c 0))
@@ -72,16 +72,16 @@
 
 ;; By a text view on a surface of one sheet, scrolled from page to page.
 (define (paginate-text document setup #:font [font #f] #:line-spacing [spacing 1.25] #:paragraph-space [space 'both]
-                       #:decorations [decorations '()] #:theme [theme light-theme])
-  (define-values (go! close!) (text-paging document setup font spacing space decorations theme))
+                       #:decorations [decorations '()] #:floating [floating #f] #:theme [theme light-theme])
+  (define-values (go! close!) (text-paging document setup font spacing space decorations theme #:floating floating))
   (dynamic-wind void (lambda () (let-values ([(pages _done) (go! (lambda () #f))]) pages)) close!))
 
 ;; -> (go! done?), which works until done? says so, at least a page, and gives the pages or #f, and how much is done, from 0 to 1;
 ;;    and (close!), for when nobody asks for more
-(define (text-paging document setup font spacing space decorations theme)
+(define (text-paging document setup font spacing space decorations theme #:floating [floating #f])
   (define-values (w h) (values (sheet-width setup) (sheet-height setup)))
   (define small (/ 1 (page-setup-scale setup)))   ; the sheets are laid out in the view's pixels, and drawn as large as the paper is
-  (define view (text-view document #:pages (page-setup-as-sheet setup) #:line-spacing spacing #:paragraph-space space #:decorations decorations #:read-only? #t))
+  (define view (text-view document #:pages (page-setup-as-sheet setup) #:line-spacing spacing #:paragraph-space space #:decorations decorations #:floating floating #:read-only? #t))
   (make-printed! view)
   (when font (set-property! view 'font font))
   (define r (make-root view #:width w #:height (exact-ceiling h) #:scale print-scale #:theme theme #:clock #f))

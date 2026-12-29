@@ -2,7 +2,7 @@
 ;; The gallery's page of a document in pages (rally #436): a report of a few pages, to type in, with a table that goes over a page's end, under its
 ;; heading row again and with lines of its own (#521, #532), a header in parts with a picture, and sheets drawn larger or smaller. And one of a report whose parts
 ;; have pages of their own: a letterhead that only the first page makes room for (#629), an annex on its side, and numbers that start again (#621). And one with notes at
-;; the foot of its pages and a header, which are edited there (#520, #622).
+;; the foot of its pages and a header, which are edited there (#520, #622). And one with pictures and a button beside, over and under its text (#537).
 (require racket/contract/base racket/list racket/string
          "page.rkt" "../../rally/main.rkt" "../../rally/print.rkt" "../../rally/draw.rkt" "../../rally/editor.rkt" "../../rally/element.rkt"
          (only-in "../../rally/test.rkt" headless-frame! headless-key! headless-root root-overlays shortcut-mod))
@@ -353,4 +353,80 @@
                     (define said ((page-setup-header (property v 'pages)) page 2))
                     (expect "the header" (editor-state-string (margin-text-document said)) "Minutes of the reading room, May\n")))))))
 
-(define paper-pages (list pages-page sections-page notes-page))
+;; ---- pictures and boxes beside the text (rally #537) ------------------------------------------------------
+
+;; Each stands for a character in the text with a name; what the name stands for is the program's to say, and so is how it changes.
+(define harbour
+  (render-picture 300 200 #:scale 2
+    (lambda (g)
+      (fill-rect! g "#cfe3ea" 0 0 300 200) (fill-rounded-rect! g "#f4d58d" 215 25 44 44 22)
+      (fill-rect! g "#4f8a93" 0 130 300 70)
+      (for ([x '(30 62 94 140)] [high '(70 95 60 82)] [ink '("#8d5b4c" "#b5735c" "#73493d" "#a2674f")]) (fill-rect! g ink x (- 134 high) 30 high) (fill-rect! g "#f3e9dc" (+ x 9) (- 148 high) 12 12))
+      (for ([y '(146 160 176)] [x '(20 120 200)]) (fill-rect! g "#7fb0b7" x y 70 2)))))
+(define draft-mark (render-picture 280 90 #:scale 2 (lambda (g) (draw-text! g 280 90 "DRAFT" (hash 'font (font #:size 76 #:weight 'bold) 'foreground (color-with-alpha "#b86a6a" 0.25)) #:align 'center))))
+(define story-lines (append '("The harbour library") (for/list ([i 9]) (paragraph (+ i 2)))))
+(define (new-story)
+  ;; the names by the paragraph that has them, at its start
+  (define names (hash 0 '(sign draft) 1 '(harbour) 3 '(hours) 6 '(wide)))
+  (define text (string-append* (for/list ([l story-lines] [i (in-naturals)]) (string-append (make-string (length (hash-ref names i '())) mark) l "\n"))))
+  (define places (map car (regexp-match-positions* (string mark) text)))
+  (define d (text-document text #:extensions (list (rich-text-extension))))
+  (define n (string-length text))
+  (define (written d change) (apply-transaction d (rich-text-transaction d change #f #:annotations (list (cons add-to-history-annotation #f)))))
+  (define d1 (written d (rich-text-change (changes-empty n) (cons (property-step 0 (caar (regexp-match-positions "\n" text)) 'heading 2) (for/list ([at places] [name (append* (map cdr (sort (hash->list names) < #:key car)))]) (property-step at (add1 at) 'floating name))))))
+  (written d1 (set-paragraph-attributes (state-rich-text d1) 0 n (hash 'space-after 8))))
+(define standings '(beside between over under))
+(define (story-view)
+  (define document (signal (new-story) #:equal? eq?))
+  (define stands (signal 0))
+  (define side (signal 1))
+  (define in-pages? (signal #t))
+  (define opened (signal 0))
+  (define hours
+    (inline-view (inputs button-type #:key 'hours (inputs text-type "Opening hours") #:action (lambda () (signal-update! opened add1)))))
+  ;; the sign and the mark have their places on paper, so without pages they are not there
+  (define (stands-there stands side in-pages?)
+    (define harbour-now (floating (inline-image harbour #:width 150 #:height 100 #:description "The harbour") #:stands (list-ref standings stands) #:x (list-ref '(left right) side) #:y 3 #:apart 10))
+    (define others
+      (hash 'sign (floating (inline-image sign #:width 24 #:height 24 #:description "The library's sign") #:stands 'over #:x-from 'page #:x 20 #:y-from 'page #:y 20)
+            'draft (floating (inline-image draft-mark #:description "Draft") #:stands 'under #:x 'center #:y 'center #:y-from 'page)
+            'hours (floating hours #:x 'left #:y 3)
+            'wide (floating (inline-image harbour #:width 210 #:height 60 #:description "The harbour, wide") #:stands 'between #:x 'center #:y 0)))
+    (lambda (name) (cond [(eq? name 'harbour) harbour-now] [(and (not in-pages?) (memq name '(sign draft))) #f] [else (hash-ref others name #f)])))
+  (define view
+    (text-view document #:key 'view #:name "Story" #:grow 1 #:styled? #t #:on-change (lambda (d _tr) (signal-set! document d)) #:paragraph-space 'larger
+               #:pages (signal-map (lambda (on?) (and on? (page-setup #:paper 'a5 #:margins 54))) in-pages?)
+               #:floating (signal-map stands-there stands side in-pages?)))
+  (column #:gap 8 #:grow 1
+          (wrap-row #:gap 8 #:align 'center
+               (choice '("Beside the text" "Between the lines" "Over the text" "Under the text") #:key 'stands #:name "The harbour stands" #:selection stands #:on-change (lambda (i) (signal-set! stands i)))
+               (choice '("At the left" "At the right") #:key 'side #:name "Side" #:selection side #:on-change (lambda (i) (signal-set! side i)))
+               (checkbox "Pages" #:key 'pages #:checked? in-pages? #:on-change (lambda (on?) (signal-set! in-pages? on?)))
+               (text (signal-map (lambda (n) (if (= n 0) "" (format "Opening hours pressed ~a times" n))) opened) #:key 'opened #:style-class 'secondary))
+          view))
+(define story-page
+  (page 'page-pictures "Pictures beside text" #:icon 'document
+        #:about "Pictures and a button that stand at places of their own. The text goes round the harbour, or stops above it, or runs under or over it. A click on a picture selects it, and Delete takes it away. The mark behind the text and the sign in the corner keep their places on the sheet."
+        #:view story-view
+        #:checks
+        (list
+         (check "the text goes round the harbour, and is as wide as ever where that is over it"
+                (lambda (hl el)
+                  (define v (part el 'view))
+                  (define from (+ 1 (caar (regexp-match-positions (regexp-quote (list-ref story-lines 1)) (editor-state-string (text-view-document v))))))
+                  (define (right) (for/fold ([x 0]) ([at (in-range from (+ from 120))]) (define r (text-view-position-rect v at)) (if r (max x (rect-x r)) x)))
+                  (define beside (right))
+                  (set-property! v 'floating (let ([says (property v 'floating)]) (lambda (name) (and (not (eq? name 'harbour)) (says name))))) (headless-frame! hl)
+                  (expect "wider without it" (> (right) (+ beside 100)) #t)))
+         (check "Delete takes a selected picture away, and Undo brings it back"
+                (lambda (hl el)
+                  (define v (part el 'view))
+                  (define before (editor-state-string (text-view-document v)))
+                  (define at (sub1 (caar (regexp-match-positions (regexp-quote (list-ref story-lines 1)) before))))
+                  (focus-on! hl v) (text-view-select! v at (add1 at)) (headless-frame! hl)
+                  (headless-key! hl 'backspace) (headless-frame! hl)
+                  (expect "gone" (string-length (editor-state-string (text-view-document v))) (sub1 (string-length before)))
+                  (headless-key! hl #\z #:mods (list (shortcut-mod))) (headless-frame! hl)
+                  (expect "back" (editor-state-string (text-view-document v)) before))))))
+
+(define paper-pages (list pages-page sections-page notes-page story-page))

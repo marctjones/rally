@@ -6,12 +6,13 @@
 ;;
 ;; The view here says what of the text shows, since a text at the foot may go on over several pages: the part with the caret does, on its page. The child never scrolls by itself
 ;; (margin-view?, state.rkt).
-(require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
+(require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../tree/element.rkt" "../../tree/floating.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/layout.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
          "../../mechanisms/text-view-state.rkt" "../../mechanisms/page-layout.rkt" "../../runtime/element-services.rkt" "state.rkt" "document.rkt" "column.rkt" "edge-lines.rkt" "sheets.rkt" "edges.rkt" "change.rkt")
 (provide edit-margin! close-margin! text-view-margin-view settle-margin! lay-margin! margin-edited? press-margin!)
 
 ;; side, where: 'header or 'footer and the page, from 1; or 'foot and the name. view: the child. said: the margin-text as it was last given. show?: whether its caret is to be brought in sight
-(struct open-margin (side where view [said #:mutable] [show? #:mutable]))
+;; floating: what the child is told for #:floating, with what it was made of, or #f
+(struct open-margin (side where view [said #:mutable] [show? #:mutable] [floating #:mutable]))
 (define (text-view-margin-view el) (let ([m (text-state-margin (state el))]) (and m (open-margin-view m))))
 ;; Whether an edge is what is edited, which its view draws
 (define (margin-edited? el e)
@@ -41,7 +42,7 @@
          [else
           (when m (take-away! el m))
           (define view (make-view el v))
-          (set-text-state-margin! (state el) (open-margin side where view v #t))
+          (set-text-state-margin! (state el) (open-margin side where view v #t #f))
           (append-child! el view)
           (run-callback! el 'on-margin view)
           view]))
@@ -148,6 +149,21 @@
        (define-values (top bottom) (values (- (placed-row-y row) pad) (+ (placed-row-y row) (flow-row-height (placed-row-row row)) pad)))
        (define by (cond [(< top 0) top] [(> bottom (full-height el)) (min top (- bottom (full-height el)))] [else 0]))
        (unless (= by 0) (keep-view! el (state-at-desk el (view el) (+ (desk-top el) by))))])))
+;; The child's paper is as wide as the text, so what goes by the page across is told as a place beside the text (rally #537). The view here draws it (floats.rkt), and in the child the
+;; rows make room for it.
+(define (floating-in m say on)
+  (define-values (before paper) (beside-text on))
+  (define key (list say before paper))
+  (define (told name)
+    (define v (say name))
+    (define c (and v (floating-content v)))
+    (cond
+      [(and v (eq? (floating-x-from v) 'page) (inline-image? c))
+       (define x (floating-x v)) (define over (- paper (inline-image-width c)))
+       (floating c #:stands (floating-stands v) #:x (- (case x [(left) 0] [(center) (/ over 2)] [(right) over] [else x]) before) #:y (floating-y v) #:y-from (floating-y-from v) #:apart (floating-apart v))]
+      [else v]))
+  (unless (and (open-margin-floating m) (equal? key (car (open-margin-floating m)))) (set-open-margin-floating! m (cons key (and say told))))
+  (cdr (open-margin-floating m)))
 ;; Lays the child over its text.
 (define (lay-margin! el)
   (define m (text-state-margin (state el)))
@@ -162,7 +178,7 @@
        (define rows (placement-rows (edge-placement e)))
        (define y (placed-row-y (car rows)))
        (define end (min (placed-row-bottom (last rows)) (+ (placed-row-y (last rows)) (flow-row-height (placed-row-row (last rows))))))
-       (define high (for/sum ([r (in-list (foot-rows el (edge-said e) tw))]) (flow-row-height r)))
+       (define high (for/sum ([r (in-list (foot-rows el (edge-said e) tw on))]) (flow-row-height r)))
        (define (say! name v) (unless (equal? v (property inner name)) (set-property! inner name v)))
        ;; the child starts at a whole pixel, and its text where it stands without the child
        (define-values (x0 y0) (values (floor (* z (- tx beside))) (floor (* z y))))
@@ -170,6 +186,7 @@
        (say! 'pages (sheet-for tw high (page-setup-scale on) left top))
        (say! 'decorations (margin-text-decorations (edge-said e)))
        (say! 'name (margin-text-name (edge-said e)))
+       (say! 'floating (floating-in m (property el 'floating) on))
        (for ([name (in-list '(font foreground))]) (say! name (property el name)))
        (for ([name (in-list '(zoom line-spacing paragraph-space))]) (say! name (property el name)))
        ;; half a pixel more than the sheet, whose place is a whole number of them

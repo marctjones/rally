@@ -18,6 +18,8 @@
 ;;                       pixel. #f, the default: one column as wide as the view
 ;;       #:on-pages      (lambda (count) ...) once it is known how many pages there are, and when that changes
 ;;       #:on-margin     (lambda (view) ...) when a text in a margin or at a page's foot is opened, with the text view that edits it, and with #f when that is closed (rally #622)
+;;       #:floating      a name -> a floating (tree/floating.rkt), or #f: a picture or an element that stands beside, over or under the text for a character with the property 'floating, a name
+;;                       (rally #537). Give another procedure when one of its answers is another. A press on such a picture selects its character
 ;;       #:lines         how many lines of its font it asks room for, where its height is not given; #f: 100 pixels; 'all: as high as its text is,
 ;;                       at the width it gets, and higher or lower as the text changes. #:max-height stops that, and the rest is scrolled to (rally #582)
 ;;       #:zoom          how many times as large the text is shown: its font, and the indents, spaces, tab stops, borders and column widths that a
@@ -103,9 +105,9 @@
 ;; edit. Whole cells are copied as a table and pasted cell by cell; with #:styled?, so are those of other programs.
 ;;
 ;; This module has the element, its properties and its public names. The rest is in text/, a module for each part, each of which requires only
-;; those before it: state, document, column, edge-lines, sheets, geometry, edges, bar, completions, change, scroll, inlines, drag, keys, pointer, paint, semantics; margin, before inlines. The rows in view
+;; those before it: state, document, column, edge-lines, sheets, geometry, edges, floats, bar, completions, change, scroll, inlines, drag, keys, pointer, paint, semantics; margin, before inlines. The rows in view
 ;; are a placement (mechanisms/placed-text.rkt), made by the scroll in geometry.rkt; whatever is drawn, hit or told of is asked of that.
-(require "../base/contract.rkt" "../base/geom.rkt" "../base/text-lib.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/text-decoration.rkt"
+(require "../base/contract.rkt" "../base/geom.rkt" "../base/text-lib.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/floating.rkt" "../tree/text-decoration.rkt"
          "../mechanisms/text-view-state.rkt" "../mechanisms/page-layout.rkt" (only-in "../mechanisms/text-flow.rkt" flow-afresh) "../drawing/look.rkt" "../drawing/text-layout.rkt" "../paint-kit/base.rkt"
          "text/state.rkt" (only-in "text/document.rkt" text-document) (prefix-in as: (only-in "text/document.rkt" text-view-document text-view-state-of text-view-selection))
          (only-in "text/geometry.rkt" boxed? text-view-position-rect text-view-range-rects text-view-position-at)
@@ -205,6 +207,7 @@
                             [scroll-marks '() paint #:contract (listof exact-nonnegative-integer?)]
                             [wrap? #t arrange paint #:contract boolean?] [lines #f measure #:contract (or/c #f 'all exact-positive-integer?)] [measure #f arrange paint #:contract (or/c #f (>/c 0))]
                             [pages #f #:undescribed arrange paint accessibility #:contract (or/c #f page-setup?)]
+                            [floating #f #:undescribed arrange paint accessibility #:contract (or/c #f (takes/c (-> any/c (or/c #f floating?))))]
                             [zoom 1 #:undescribed arrange paint accessibility #:contract (and/c rational? (>/c 0))]
                             [line-spacing 1.25 arrange paint #:contract (>=/c 1)] [paragraph-space 'both #:undescribed arrange paint accessibility #:contract (or/c 'both 'larger)]
                             [line-after-table? #t #:undescribed arrange paint accessibility #:contract boolean?] [read-only? #f accessibility #:contract boolean?] [styled? #f #:contract boolean?]

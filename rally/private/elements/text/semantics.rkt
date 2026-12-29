@@ -2,7 +2,7 @@
 ;; What a text view tells assistive technology.
 (require racket/list racket/string "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" (only-in "../../base/words.rkt" word) "../../tree/element.rkt" "../../tree/semantics.rkt"
          "../../tree/text-decoration.rkt" "../../mechanisms/accessibility.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
-         "../../mechanisms/text-view-state.rkt" "state.rkt" "document.rkt" "geometry.rkt" "edges.rkt" "completions.rkt" "change.rkt" "margin.rkt")
+         "../../mechanisms/text-view-state.rkt" "state.rkt" "document.rkt" "geometry.rkt" "edges.rkt" "floats.rkt" "completions.rkt" "change.rkt" "margin.rkt")
 (provide shown-nodes text-view-semantics)
 
 ;; Three things make up the text as assistive technology has it. The runs, caret and selection are of the document. What
@@ -27,7 +27,7 @@
      (vnode (list 'line-prefix (flow-row-start r)) 'label (string-trim prefix)
             #:bounds (zoomed-rect el (rect-translate (flow-row-prefix-bounds (placement-flow (placed-in-sight el)) r) (placed-line-x l) (placed-line-y l)))
             #:text-range (cons (flow-row-start r) (flow-row-start r))))
-   (for*/list ([s (in-list (placement-shown (placed-in-sight el)))]
+   (for*/list ([s (in-list (append (placement-shown (placed-in-sight el)) (map float-spot (floats-shown el))))]
                [c (in-value (flow-shown-content s))]
                [name (in-value (cond [(string? c) (string-trim c)] [(inline-image? c) (inline-image-description c)] [else ""]))]
                #:unless (equal? name ""))
