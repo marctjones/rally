@@ -48,6 +48,17 @@
       (check-equal? (found "Das ist ein schöner Tag und wir gehn in den Garten.") '("gehn"))
       (check-equal? (found "The cat sat on the mat. Das Wetter ist heute sehr schön und wir gehn hinaus. The dog servd tea.") '("gehn" "servd")))))
 
+;; Before, macOS ended the program: each check held an autorelease pool open while the other's opened and closed
+(test-case "two threads check at the same time (#664)"
+  (define text "The gardn opens at nine, and the tea is servd until four.")
+  (define end (+ (current-inexact-monotonic-milliseconds) 1000))
+  (define (check-on) (let loop ([all '()]) (if (< (current-inexact-monotonic-milliseconds) end) (loop (cons (spans (check-spelling text #:language "en-US")) all)) all)))
+  (define results (make-vector 2 '()))
+  (for-each thread-wait (for/list ([i 2]) (thread (lambda () (vector-set! results i (check-on))))))
+  (for ([all (in-vector results)])
+    (check-true (pair? all))
+    (check-equal? (remove-duplicates all) '(((4 . 9) (41 . 46))))))
+
 (test-case "a repeated word is told on every system, as a kind of its own (#98)"
   (define found (check-spelling "I saw the the cat" #:language "en-US"))
   (check-equal? (spans found) '((10 . 13)))
