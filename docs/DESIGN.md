@@ -1105,7 +1105,7 @@ the default is the native host of the OS. Only the chosen host's modules are ins
 - The loop: `wait-for-windows`, `run-host-step!`, `call-soon`, `call-now`, `call-after` (returns a cancel thunk),
   `current-event-wrapper` (an application wraps every event, timer and tick: Rackmac runs them as commands).
 - Foreign resources (#465): what C gives is let go of in one place, by whoever asked for it, also when something raises. What a Racket value holds goes by a
-  will or a finalizer, and a picture tells the collector its weight, so that pictures do not pile up between collections. Nothing C keeps after a call returns is in memory that the collector moves. `rally-tools/foreign-calls.rkt` lists every foreign function, message and callback, for a review.
+  will or a finalizer, and a picture tells the collector its weight, so that pictures do not pile up between collections. The pixels of a large one are with Skia alone once it has been drawn, and are read back for who asks (#675). Nothing C keeps after a call returns is in memory that the collector moves. `rally-tools/foreign-calls.rkt` lists every foreign function, message and callback, for a review.
 - Events wait in `native/event-queue.rkt`, one for all three systems (#465).
 - What another program gives has a limit that is looked at before anything is copied (`native/clip-parts.rkt`, #440): `current-text-limit`, `current-picture-limit`.
 - The clipboard (`clipboard.rkt`, #43): what is copied is a `clip`, one immutable value with the same content in several forms
@@ -1463,6 +1463,9 @@ their folders' format and where answers are kept are the application's. Things o
   collects everything and has Racket keep a quarter of what is in use as empty memory, where it kept as much again. What is left at rest is live: of
   about 150 MB in Racket (Linux, 2026-12-28), 55 are Racket itself, 23 the libraries that Rally uses, and the rest is spread over some 180 modules of Rally's with no large one. A program that
   turns the loop itself gets no such collection. For a moment, while it is made, the process holds about 100 MB more than before.
+  The driver does it again when half as much has been allocated since as is in use, 64 MB at least, and the program has been left alone for a second, or for
+  twenty times as long as the last collection took where that is more; never while a file is read or an animation runs (#676). Racket would wait until twice as much is
+  in use. A document that is closed allocates nothing, so what it held goes with the next such collection.
 - On Linux GTK shows the finished picture of a window with Cairo (`GSK_RENDERER=cairo`, unless the variable is set). OpenGL does no more here, takes 59 MB when it draws in
   software, and is no faster (#612).
 - `rally-tests/rally-manual-test.rkt` resolves both manuals together and fails when one names a binding of Rally's that
