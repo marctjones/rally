@@ -419,6 +419,8 @@ gets that procedure applied to the new state.}
               @defproc[(editor-state-string [s editor-state?]) string?])]{
 The parts of a state: its text, its selection and its text properties, and the length and string of
 its text.}
+@defproc[(editor-state-extensions [s editor-state?]) list?]{The extensions that @racket[s] has, as @racket[state-reconfigure] takes
+them.}
 @defproc[(state-reconfigure [s editor-state?] [extensions list?]) editor-state?]{
 @racket[s] with another set of extensions. A field that stays keeps its value, a new one starts from
 its initial value, and a removed one is gone. This is how unloading an extension removes it.}
