@@ -21,11 +21,12 @@ The numbers only go on with the count. Releases that are ready at the same time 
 
 A release gets its number when it is next. One that is ready does not wait for one that is not.
 
-Three releases are left of the six that Marc chose on 2026-12-29.
+Two releases are left of the six that Marc chose on 2026-12-29, one of them changed after a trial, and he has added a table since.
 
-1. **Packed into one file** (#652), which makes a program at rest smaller. It stops after a trial if it does not hold.
-2. **Large data stays smooth:** a typed letter that waits less for its frame on Linux (#677), one changed value in a grid (#644), a large diagram's layout (#665), a tree of 100,000 rows (#449), pictures kept once and not twice (#675), and memory handed back after a large file (#676).
-3. **A web page in a window of its own** (#673), shown by the system's own web view, and not inside a Rally window.
+1. **Large data stays smooth:** a typed letter that waits less for its frame on Linux (#677), one changed value in a grid (#644), a large diagram's layout (#665), a tree of 100,000 rows (#449), pictures kept once and not twice (#675), and memory handed back after a large file (#676). It is built and will be 0.54, with a crash when items are moved in a long list (#680) and six icons for the toolbar of a text editor.
+2. **Code files beside a packaged program** (#652), read when they are needed, which should make a program at rest about 50 MB smaller. Packing it into one file was tried and does not hold. A trial on each system comes first.
+3. **A table of records that a person sorts and edits** (#678), in one element: sorting by a press on a heading, checks on what is typed, a choice from a list in a cell, and a selection that stays on its row.
+4. **A web page in a window of its own** (#673), shown by the system's own web view, and not inside a Rally window.
 
 A small correction goes into whichever is next: a test that fails in its long form (#659).
 

@@ -75,6 +75,33 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## 0.54 beside 0.52, 29 December 2026
+
+On cloud machines, 0.52 and 0.54 in turn. What was made faster or smaller:
+
+| | 0.52 | 0.54 |
+| --- | --- | --- |
+| a letter typed into a still window on Linux, from the key to the pixels, ms (`rally-tools/key-to-screen.rkt`) | 24 | 9 |
+| one new value among 2,400 cells of a grid, ms | 17.3 | 5.9 |
+| a grid scrolled down by a row, ms | 22.1 | 14.7 |
+| a branch of 99 rows opened or closed among 100,000, ms, the median | 25.5 | 3.1 |
+| a diagram of 3,000 parts, the longest that it holds the window, ms | 440 to 780 | 71 to 81 |
+| thirty photographs of 1500 x 1000 drawn in a small program, MB | 513 | 311 |
+| a text of 10 MB open, after the program was left alone, MB | 306 | 250 |
+
+The 71 to 81 ms of the diagram are the frame in which its places arrive, and 45 to 65 of them are Racket's collector. The rows above were measured before 0.52 was taken in, beside 0.51, whose code for them is the same.
+
+What was not meant to change: 343.2 MB allocated until the first frame, 0.7 more; 132.8 MB held by Racket at rest, 0.2 more; 506 module files, 2 more. A key and its frame, median ms, the least and the most of the runs in turn, on an uneven machine: `program` of ten runs,
+`rich-cell` and `long-line` of four, the others of one, with 60 keys each:
+
+| | 0.52 | 0.54 |
+| --- | --- | --- |
+| note | 3.9 | 2.7 |
+| program | 7.4 to 10.7 | 7.4 to 11.1 |
+| rich-cell | 5.3 to 6.0 | 5.3 to 9.9 |
+| long-line | 3.7 to 4.8 | 3.8 to 5.9 |
+| rich | 3.0 | 2.8 |
+
 ## 0.52 beside 0.51, 29 December 2026
 
 On one cloud machine, headless, in turn: 342.7 MB allocated until the first frame, 0.2 more; 132.6 MB held by Racket at rest with both; and 504 module files, 1 more, which tells a program's own links from files. The first frame took 0.91 to 1.07 s, and 1.09 to 1.14 with 0.51.
