@@ -642,7 +642,7 @@
     document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? open-document-set-window))
   ("rally/private/windows/documents.rkt"   ; New, Open, Save, copies of unsaved work (#347): new
    ((rally/documents may-change)
-    document document-action document-check! document-close! document-kept document-leave! document-menu document-new! document-not-kept
+    document document-action document-check! document-close! document-kept document-leave! document-menu document-moved! document-new! document-not-kept
     document-open! document-path document-recover! document-save! document-save-as! document-stamp document-title document-unsaved document? leave-documents!
     offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!))
   ("rally/private/windows/door.rkt"

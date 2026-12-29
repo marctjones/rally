@@ -40,6 +40,8 @@ the custodian it was taken under is shut down.}
 writes the copy there; the last copy stays until this one is whole and on the disk. @racket[extension] is the file's, such as
 @racket[#".txt"], or @racket[#""]. @racket[path] is the document's own file, or @racket[#f] when it has none. @racket[stamp] is anything that
 @racket[write] writes and @racket[read] reads again, such as the time and size of that file when it was opened.}
+@defproc[(slot-moved! [slot slot?] [#:path path (or/c #f path?)] [#:stamp stamp any/c]) void?]{The copy in the slot, where there is one, is from
+now on one of the file at @racket[path], which had another name before. It stays where it is.}
 @defproc[(slot-delete! [slot slot?]) void?]{Deletes the copy and gives up the slot: the work is saved, or given up.}
 @defproc[(slot-release! [slot slot?]) void?]{Gives up the slot and leaves the copy for another to find.}
 
