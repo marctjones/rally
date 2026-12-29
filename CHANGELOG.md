@@ -11,7 +11,8 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - A grid paints only the rows that changed: one new value among 2,400 cells takes 6 ms in place of 17, and scrolling down by a row 15 in place of 22 (#644).
 - A `diagram` of more than 500 parts and lines no longer holds the window while places are found for it, which took from 0.2 to several seconds for 3,000 parts. The diagram before it stays until the new one is ready, and `diagram-part-rect` gives #f for a part that has no place yet (#665).
 - Opening or closing a branch of a large tree changes only its own rows: 3 ms among 100,000 open rows in place of 25 (#449).
-- `mutable-items` and trees no longer rest on Racket's treelist, which in Racket 9.3 can give back a broken list after many changes in the middle, and end the program (#680). `mutable-items-treelist` still gives one, made when it is asked for.
+- `items-move!` could end a program with "invalid memory reference" in a `mutable-items` of more than 1,024 items from which some had been taken out before: 30 of 300 random tries in 0.52 (#680). The fault is in Racket's own treelist, 9.3 and 9.4,
+  so `mutable-items` and trees no longer rest on it. `mutable-items-treelist` still gives one, made when it is asked for.
 - Six new icons for the toolbar of a text editor: `text-font`, `text-font-size`, `text-color`, `highlight`, `text-number-list` and `text-line-spacing`. `text-number-list` and `text-bullet-list` have their numbers and dots at the right in a
   right-to-left window. All icons now come from Microsoft's npm package, with outlines rounded to a hundredth of a unit.
 

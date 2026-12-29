@@ -959,7 +959,7 @@ while it is in a root, which asks for a frame, and the frame asks what changed, 
 were. So no change is lost or seen half-made, a source keeps no view alive, and a source filled from another thread
 has only to post to the signal. Methods have fallbacks, so more can be added (a count not yet known and cancelling,
 #153). `mutable-items` is the one Rally provides, with a log of its last changes. It holds a `base/chunked.rkt`, vectors of at
-most 512 one after another, and not Racket's treelist, whose `take` and `drop` can give back a broken one (#680). `items-filter`, `items-sort` and
+most 512 one after another, and not Racket's treelist, whose `drop` can give back a broken one (#680). `items-filter`, `items-sort` and
 `items-map` (#255) are items made from other items: each keeps what it needs to read a row in O(1) (the kept
 positions, the order and the keys), translates its source's changes into its own when asked (an insert the filter
 drops is no change, a changed sort key is a move), and takes its predicate or order as a signal, so a search field

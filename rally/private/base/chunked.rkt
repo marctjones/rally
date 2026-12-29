@@ -9,9 +9,9 @@
 ;; Vectors of at most `most` one after another, and where each starts. A change copies the one or two it falls in and the two short vectors
 ;; that hold them: about 10 us in 100,000.
 ;;
-;; Not Racket's treelist, whose take and drop can give a broken one (Racket 9.3; rally #680): where a node with sizes is under one without, they
-;; take the whole position from the sizes, and not what is left of it there. What reads the result then reads past the end of a vector, in unsafe
-;; code. A branch of 99 rows closed and opened at one place after another comes to that in some 50 rounds.
+;; Not Racket's treelist, whose drop can give a broken one (Racket 9.3 and 9.4; rally #680): where a node with sizes is under one without, it
+;; takes the whole position from the sizes, and not what is left of it there. What reads the result then reads past the end of a vector, in
+;; unsafe code. One stretch taken out of 1,200 items is enough to come to that.
 (require racket/fixnum racket/vector)
 (provide chunked? list->chunked vector->chunked chunked->list chunked-count chunked-ref chunked-set chunked-slice chunked-splice)
 

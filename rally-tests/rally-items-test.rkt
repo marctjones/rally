@@ -571,3 +571,19 @@
           (check-equal? (length followed) (rows-count rs))
           (for ([was (in-list followed)] [is (in-list (all rs))] #:when was) (check-equal? was is))])
        (all rs)))))
+
+(test-case "items move after others were taken out of a long list (#680)"
+  ;; with Racket's treelist the items moved could not be read
+  (define r (make-pseudo-random-generator))
+  (parameterize ([current-pseudo-random-generator r]) (random-seed 3))
+  (for ([k 60])
+    (define n (+ 1100 (random 2000 r)))
+    (define m (mutable-items (for/list ([i n]) i)))
+    (define at (random (- n 60) r))
+    (items-remove! m at 40)
+    (define left (for/list ([i n] #:unless (<= at i (+ at 39))) i))
+    (define from (random (- n 45) r)) (define to (random (- n 45) r))
+    (items-move! m from to 3)
+    (define moved (take (drop left from) 3))
+    (define others (append (take left from) (drop left (+ from 3))))
+    (check-equal? (for/list ([i (items-count m)]) (items-ref m i)) (append (take others to) moved (drop others to)))))
