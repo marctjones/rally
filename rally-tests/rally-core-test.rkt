@@ -128,7 +128,7 @@
 (test-case "a look resolves roles to the element's theme's colours; locals win"
   (define b (button "OK"))
   (define hl (make-headless (column b) #:theme light-theme))
-  (check-equal? (hex (hash-ref (element-look b) 'background)) "#FBFBFB")
+  (check-equal? (hex (hash-ref (element-look b) 'background)) (hex (theme-color light-theme 'control)))
   (check-equal? (hash-ref (element-look b) 'radius) (theme-metric light-theme 'radius-md))
   (set-property! b 'background 'error)
   (headless-frame! hl)
@@ -136,7 +136,7 @@
   (set-property! b 'theme dark-theme)
   (clear-property! b 'background)
   (headless-frame! hl)
-  (check-equal? (hex (hash-ref (element-look b) 'background)) "#2D2D2D"))
+  (check-equal? (hex (hash-ref (element-look b) 'background)) (hex (theme-color dark-theme 'control))))
 
 (test-case "input: hover, press, click, keyboard activation, focus and Tab"
   (define clicks 0)
@@ -151,7 +151,7 @@
   (define-values (ox oy) (center ok))
   (headless-move! hl ox oy)
   (check-true (has-state? ok 'hover))
-  (check-equal? (hex (hash-ref (element-look ok) 'background)) "#F6F6F6" "the hover rule applied")
+  (check-equal? (hex (hash-ref (element-look ok) 'background)) (hex (theme-color light-theme 'control-hover)) "the hover rule applied")
   (headless-down! hl ox oy)
   (check-true (has-state? ok 'pressed))
   (check-eq? (root-focused r) ok "a press focuses")

@@ -435,8 +435,7 @@ or the theme, with no private fallback: a list's row takes `list-row-pad`, the l
 A drawn menu bar whose look has no size takes the theme's menu-bar height, title height and title padding, so a theme with no rules still opens a window.
 The first is the selected row: in the list with the focus it is `row-selection`, the solid accent on macOS and
 the paler `selection` elsewhere; in any other list it is `selection` everywhere. The menu bar's measures were such a touch already.
-Windows has two more (Marc, 2026-12-24): what is above the window (menus, lists in popups, dialogs) has corners of 8 (`radius-overlay`), twice a
-control's, and the focus ring is near black with a white line inside it, or the other way round in a dark scheme (`focus-ring`,
+Windows has one more (Marc, 2026-12-24): the focus ring is near black with a white line inside it, or the other way round in a dark scheme (`focus-ring`,
 `focus-ring-inner`), so that it shows on any ground. macOS has two of its own (#437): a compact control is 28 high, Apple's default, and the
 focus ring is 3 wide and touches the control (`focus-width`, `focus-gap`), as AppKit's does, which was measured on macOS 26. AppKit's is the accent at
 half its strength, about 2.3 to 1 on a light window; Rally's is the accent at the strength that shows at 3 to 1 or better, with any accent (Marc, 2026-12-25). Elsewhere, in high contrast and in a theme that names neither, the ring is the accent's, in one
@@ -446,8 +445,10 @@ keeps a disabled accent ground (`accent-disabled`). A check box, a switch and a 
 a little padding between the ring and the text (#438).
 
 **What tells one thing from another** (#420). What is selected has a ground of its own, never the one that is under the pointer. A standard
-button has an outline that shows on the window; a quiet one has no box, and is in the accent, so that it is not taken for a label. A
-tab's mark is as wide as the tab, on a line (`strip-line`) that can be seen. A `list-view` with `#:row` draws a selected row on `selection-ground`, the part
+button has a fill that shows on the window and on the surface; a quiet one has no box, and is in the accent, so that it is not taken for a label. What is
+switched on, as a toolbar's button, is tinted (`selection`, with `accent-on-selection` on it), and only a window's main button is filled with the accent. The chosen
+tab lies on the window as a card (`surface`), with a mark as wide as the tab. In high contrast, where all grounds are one colour, lines do what fills do elsewhere
+(`high-contrast-rules` in `theme/controls.rkt`, and the effect `control-line`). A `list-view` with `#:row` draws a selected row on `selection-ground`, the part
 `selected-view`, because the elements in the row keep their own colours.
 
 **Themes and element styles** (`theme.rkt`, `style.rkt`, `theme/`): a theme is an immutable value of colour
@@ -456,7 +457,8 @@ order) and one element style per element type. An element style is an ordered li
 states, part and style class only, and the last match wins. A style or a class that an application gives and the theme has
 no rules for is logged once for each theme, with the names there are (#321); it is no error, since a frame is being drawn and
 a theme set later may never have heard of an extension's style. `resolve-look` is pure and memoised, so elements in
-one state share one map. Lookup never walks to another element type. The default theme is Fluent-inspired, with
+one state share one map. Lookup never walks to another element type. The default theme has a look of its own, round and with filled
+controls (chosen by Marc, 2026-12-29), over the structure of Fluent, with
 tokens imported from a pinned Avalonia release by `rally-tools/import-fluent-tokens.rkt` and icons by
 `rally-tools/import-fluent-icons.rkt`; licences are in `THIRD-PARTY-NOTICES.md`. Rules are written with `element-style` or
 `define-element-style`; `style-rule` builds one at run time.
@@ -465,7 +467,7 @@ tokens imported from a pinned Avalonia release by `rally-tools/import-fluent-tok
 light and as many for dark (`window`, `surface`, `text`, and an `accent` of its own if it wants one), and where it wants them, metrics, effects and
 rules. `fluent-theme` and `system-theme` take one as `#:family`; what they do otherwise stays the same: density, the system's touches, the type ramp,
 motion. `theme/colors.rkt` works out the other roles from the few, and moves a text or an outline that could not be read until it can, so a
-family is legible whoever wrote it. A role that a family names itself wins, and is its author's to check. A family without an accent has the person's.
+family is legible whoever wrote it. A role that a family names itself wins, and is its author's to check. Rally's usual look is a family as the others are, `rally-family`. All that come with Rally have an accent of their own; one without has the person's, and `system-theme`'s `#:accent` wins over both.
 High contrast leaves the family out as a whole, since a person who asks for it has asked for its colours. The axis `family` holds the id, which is what a
 program keeps in its settings; `rally-kit/theme-picker.rkt` chooses one. The contrast matrix in `rally-theme-test.rkt` covers each family that comes with Rally.
 Corners are metrics (`radius-sm`, `-md`, `-lg`, `-overlay`), and `radius-mark` is a check box's, at most 5, so that it never looks like a radio button.

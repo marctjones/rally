@@ -25,7 +25,7 @@
          (only-in "../elements/button.rkt" button-style-names)
          (only-in "../controls/icon-button.rkt" icon-button-style-names)
          (only-in "../controls/toolbar.rkt" toolbar-style-names))
-(provide default-control-themes)
+(provide default-control-themes high-contrast-rules)
 
 ;; ---- texts and pictures ----------------------------------------------------------------------------------
 
@@ -50,8 +50,8 @@
 (define button-theme
   (element-style #:for button
                  [background 'control border 'control-line foreground 'text radius 'radius-md padding-x 14]
-                 [#:states (hover) background 'control-hover border 'stroke-strong]
-                 [#:states (pressed) background 'subtle-pressed border 'stroke-strong foreground 'text-2]
+                 [#:states (hover) background 'control-hover]
+                 [#:states (pressed) background 'subtle-pressed foreground 'text-2]
                  [#:class accent background 'accent border 'accent foreground 'on-accent]
                  [#:class accent #:states (hover) background 'accent-hover border 'accent-hover]
                  [#:class accent #:states (pressed) background 'accent-pressed border 'accent-pressed]
@@ -66,7 +66,7 @@
                  [#:class subtle #:states (checked) background 'selection border 'accent foreground 'on-selection]
                  [#:class subtle #:states (checked hover) background 'selection border 'accent foreground 'on-selection]
                  [#:class subtle #:states (checked pressed) background 'selection border 'accent foreground 'on-selection]
-                 [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled]
+                 [#:states (disabled) background 'control-disabled border 'control-line foreground 'text-disabled]
                  [#:class subtle #:states (disabled) background #f border #f]
                  [#:class accent #:states (disabled) background 'accent-disabled border 'accent-disabled foreground 'on-accent-disabled]))
 
@@ -75,9 +75,10 @@
                  [background #f border #f foreground 'text radius 'radius-md padding-x 4]
                  [#:states (hover) background 'subtle-hover]
                  [#:states (pressed) background 'subtle-pressed foreground 'text-2]
-                 [#:states (checked) background 'accent foreground 'on-accent]
-                 [#:states (checked hover) background 'accent-hover]
-                 [#:states (checked pressed) background 'accent-pressed foreground 'on-accent]
+                 ;; on, it is tinted: quieter than a window's main button, which is filled
+                 [#:states (checked) background 'selection foreground 'accent-on-selection]
+                 [#:states (checked hover) background 'selection foreground 'accent-on-selection]
+                 [#:states (checked pressed) background 'subtle-pressed foreground 'text]
                  [#:class accent background 'accent border 'accent foreground 'on-accent]
                  [#:states (disabled) background #f foreground 'text-disabled]))
 
@@ -123,7 +124,7 @@
 
 (define toolbar-theme
   (element-style #:for toolbar
-                 [#:class status #:part band background 'surface border 'divider]))
+                 [#:class status #:part band background 'window border 'divider]))
 
 (define toolbar-separator-theme
   (element-style [border 'divider foreground #f]))   ; decorative: WCAG asks no contrast of it
@@ -132,7 +133,7 @@
 
 (define slider-theme
   (element-style #:for slider
-                 [#:part track background 'stroke-strong]
+                 [#:part track background 'strip-line]
                  [#:part fill background 'accent]
                  [#:part thumb background 'surface border 'stroke-strong foreground 'accent control-height 'mark-size]
                  [#:part thumb #:states (hover) foreground 'accent-hover]
@@ -143,14 +144,14 @@
 
 (define progress-theme
   (element-style #:for progress
-                 [#:part track background 'control border 'stroke-strong]
+                 [#:part track background 'strip-line]
                  [#:part fill background 'accent
                   transition (list (transition 'motion-fast #:of '(value)) (transition 'motion-loop #:of '(busy) #:easing 'linear))]
                  [#:part fill #:states (disabled) background 'text-disabled]))
 
 (define stepper-theme
   (element-style #:for stepper
-                 [background 'control border 'stroke radius 'radius-sm]
+                 [background 'control border 'control-line radius 'radius-sm]
                  [#:part half background #f foreground 'text]
                  [#:part over background 'control-hover foreground 'text]
                  [#:part held background 'control-pressed foreground 'text-2]
@@ -188,9 +189,9 @@
 
 (define choice-theme
   (element-style [background 'control border 'control-line foreground 'text radius 'radius-sm padding-x 10]
-                 [#:states (hover) background 'control-hover border 'stroke-strong]
-                 [#:states (pressed) background 'subtle-pressed border 'stroke-strong]
-                 [#:states (disabled) background 'control-disabled border 'stroke foreground 'text-disabled]))
+                 [#:states (hover) background 'control-hover]
+                 [#:states (pressed) background 'subtle-pressed]
+                 [#:states (disabled) background 'control-disabled foreground 'text-disabled]))
 
 ;; a list in a popup (a choice's): a surface with a border
 (define popup-list-theme
@@ -208,7 +209,7 @@
 (define menu-theme
   (element-style #:for menu
                  [background 'surface border 'stroke foreground 'text radius 'radius-overlay padding-x 'list-inset shadow 'shadow-flyout]
-                 [#:part selected background 'row-hover foreground 'text radius 'radius-md]   ; on the surface, as a list's row is
+                 [#:part selected background 'row-hover foreground 'text radius 'radius-sm]   ; on the surface, as a list's row is
                  [#:part detail foreground 'text-2]
                  [#:part disabled foreground 'text-disabled]))
 
@@ -246,11 +247,12 @@
 
 (define tab-list-theme
   (element-style #:for tab-list
-                 [background #f border 'strip-line foreground 'text-2 radius 'radius-md]
+                 [background #f border #f foreground 'text-2 radius 'radius-md]
                  [#:states (disabled) foreground 'text-disabled]
                  [#:part hover background 'subtle-hover foreground 'text]
-                 [#:part selected foreground 'text font 'body-strong]
-                 [#:part selected-hover background 'subtle-hover foreground 'text font 'body-strong]
+                 ;; the chosen one lies on the window as a card
+                 [#:part selected background 'surface foreground 'text font 'body-strong]
+                 [#:part selected-hover background 'surface foreground 'text font 'body-strong]
                  [#:part indicator background 'accent transition (transition 'motion-fast #:of '(place))]
                  [#:part disabled foreground 'text-disabled]))
 
@@ -305,15 +307,14 @@
 
 ;; the dock: a strip's tabs are drawn as tabs' are, with a bar and a mark for a drop
 (define dock-strip-theme
-  (element-style [border 'strip-line]))
+  (element-style [border #f]))
 
 (define dock-tab-theme
   (element-style #:for dock-tab
                  [foreground 'text-2 radius 'radius-md]
                  [#:states (disabled) foreground 'text-disabled]
                  [#:part hover background 'subtle-hover foreground 'text radius 'radius-md]
-                 [#:part selected foreground 'text font 'body-strong radius 'radius-md]
-                 [#:part selected #:states (hover) background 'subtle-hover]
+                 [#:part selected background 'surface foreground 'text font 'body-strong radius 'radius-md]
                  [#:part close-hover background 'subtle-pressed foreground 'text]
                  [#:part indicator background 'accent]))
 
@@ -379,3 +380,10 @@
    'dialog dialog-theme
    'dialog-layer dialog-layer-theme
    'tooltip tooltip-theme))
+
+;; What high contrast adds. Its grounds are all one colour, so what is told by a fill in light and dark is told there by a line. A button's outline is the effect control-line, which only high contrast has.
+(define high-contrast-rules
+  (hasheq
+   'progress (element-style #:for progress [#:part track background 'control border 'stroke-strong])
+   'dock-strip (element-style [border 'strip-line])
+   'tab-list (element-style #:for tab-list [border 'strip-line])))

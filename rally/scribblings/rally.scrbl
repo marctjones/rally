@@ -474,10 +474,12 @@ and the controls that hold it, so many times as large. @racket[desktop] is whose
 desktop the program runs on. With
 @racket[reduced-motion?] nothing in it takes time, for a person who asked for less motion; with @racket[reduced-transparency?]
 every material shows its fallback.}
-@defproc[(system-theme [look system-look?] [#:family family theme-family? rally-family] [#:density density (or/c 'compact 'normal 'touch) 'compact]) theme?]{That theme as
+@defproc[(system-theme [look system-look?] [#:family family theme-family? rally-family] [#:accent accent (or/c #f color/c) #f]
+                       [#:density density (or/c 'compact 'normal 'touch) 'compact]) theme?]{That theme as
 the desktop asks for it, which a window has when the program gives it none. High contrast has colours of its own and wins
-over the accent and over the @racket[family]. A family with an accent of its own keeps that. The accent is made darker, or lighter in a dark scheme, until text on it can be read, whatever colour the
-person chose. A program that changes only a part of the theme starts from this one:
+over the accent and over the @racket[family]. The accent is @racket[accent], or else the family's own, which Rally's usual look and all of @racket[theme-families]
+have, or else the one the person chose in the system. It is made darker, or lighter in a dark scheme, until text on it can be read. A program that
+is to have the person's accent gives it: @racket[(system-theme look #:accent (system-look-accent look))]. A program that changes only a part of the theme starts from this one:
 @racket[(open-window view #:follow-appearance (lambda (look) (theme-refine (system-theme look) 'button _rules)))].}
 @defthing[theme-families (listof theme-family?)]{The themes that come with Rally, to choose from: @racket[rally-family], and Paper, Forest,
 Harbor, Graphite, Berry and Classic, each light and dark. @racketmodname[rally-kit/main] has a @tt{theme-picker} that shows them.}
@@ -509,12 +511,12 @@ default accent, compact, for this system.}
 @racket[make-theme] as @racket[#:controls].}
 @defthing[semantic-roles (listof symbol?)]{The colours that each of these themes has. A selected row is on @racket['row-selection], with
 its text in @racket['on-row-selection], in the list with the focus, and on @racket['selection] in any other. On macOS
-the first is the accent; elsewhere the two are alike. @racket['focus-ring] is the focus ring's colour, and @racket['focus-ring-inner] that of
+the first is the accent; elsewhere the two are alike. @racket['accent-on-selection] is the text of what is switched on, as a toolbar's button, on @racket['selection]. @racket['focus-ring] is the focus ring's colour, and @racket['focus-ring-inner] that of
 the line inside it, which only Windows shows. @racket['typing-ring] is that of a text and of a grid's active cell: the accent, and on macOS the focus ring's.
 A theme from @racket[make-theme] that names none of them has its accent and no line.}
-@defthing[effect-names (listof symbol?)]{The effects that each has: @racket['control-line], the outline of a button;
+@defthing[effect-names (listof symbol?)]{The effects that each has: @racket['control-line], the outline of a button, which shows in high contrast and in the family Classic;
 @racket['shadow-card], for what lies on the window; and @racket['shadow-flyout], for what is above it, which menus and lists in
-popups throw. In high contrast the outline is plain and there are no shadows. To turn a menu's off in another theme:
+popups throw. In high contrast there are no shadows. To turn a menu's off in another theme:
 @racketblock[(theme-refine light-theme 'menu (element-style [shadow #f]))]}
 @deftogether[(@defthing[type-sizes (hash/c symbol? real?)]
               @defthing[motion-durations (hash/c symbol? real?)])]{The sizes of its fonts by type role, in pixels, and how long
@@ -524,7 +526,7 @@ its movements take, in milliseconds.}
 (theme-metric light-theme 'control-height)
 (theme-axis dark-theme 'scheme)
 (theme-axis (system-theme (make-system-look #:scheme 'dark #:high-contrast? #t)) 'scheme)
-(color->hex (theme-color (system-theme (make-system-look #:accent "#FFC600")) 'accent))]
+(color->hex (theme-color (system-theme (make-system-look) #:accent "#FFC600") 'accent))]
 
 @subsection{What the desktop asks for}
 @declare-exporting[rally/system]

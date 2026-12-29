@@ -52,7 +52,7 @@
   (check-equal? (first (accessibility-tree* b)) 'toggle-button)
   (check-not-false (memq 'checked (fourth (accessibility-tree* b))) "checked reads as checked (AccessKit: toggled)")
   (headless-move! hl 90 55)   ; away, so the checked look is not the hover one
-  (check-equal? (color->hex (look-ref (element-look b) 'background)) (color->hex (theme-color light-theme 'accent))))
+  (check-equal? (color->hex (look-ref (element-look b) 'background)) (color->hex (theme-color light-theme 'selection))))
 
 (test-case "icon button with text: wider, the icon before the text"
   (define a (icon-button 'add #:text "New"))

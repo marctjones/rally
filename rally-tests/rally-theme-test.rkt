@@ -22,7 +22,7 @@
     (cons (format "~a ~a" (theme-family-id f) scheme) (fluent-theme #:scheme scheme #:family f))))
 (define followed
   (append of-families (for*/list ([scheme '(light dark)] [accent (in-list accents)])
-    (cons (format "~a with ~a" scheme accent) (system-theme (make-system-look #:scheme scheme #:accent accent))))))
+    (cons (format "~a with ~a" scheme accent) (system-theme (make-system-look #:scheme scheme) #:accent accent)))))
 
 (test-case "colours: parsing, compositing, shades and WCAG contrast"
   (check-equal? (color->hex (parse-color "#336699")) "#336699")
@@ -42,9 +42,8 @@
   (for* ([p (in-list schemes)] [role (in-list (append semantic-roles (hash-keys (hash-ref fluent-palette 'light))))])
     (check-not-false (hash-ref (theme-colors (cdr p)) role #f) (format "~a has ~a" (car p) role))))
 
-(test-case "the accent ramp: the default's fixed shades, and Avalonia's steps for any other"
-  (check-equal? (color->hex (theme-color light-theme 'accent)) (hash-ref fluent-default-accent-shades 'dark1)
-                "light: the accent fill is the default accent's first dark shade")
+(test-case "the accent: Rally's own as it is, and Avalonia's steps for one that is given"
+  (check-equal? (color->hex (theme-color light-theme 'accent)) (hash-ref (theme-family-colors rally-family 'light) 'accent))
   ;; the steps were derived from the default accent's shades, so applied to it they land within a
   ;; rounding step of them
   (define computed (fluent-theme #:accent "#0078D8"))
@@ -138,7 +137,8 @@
 
 (test-case "high contrast has flat lines and no shadows"
   (for* ([t (in-list (list high-contrast-theme (fluent-theme #:scheme 'high-contrast-light)))] [(name v) (in-hash (theme-effects t))]) (check-true (or (null? v) (rgba? v)) (format "~a" name)))
-  (check-true (gradient? (theme-value light-theme 'control-line))))
+  (check-equal? (rgba-alpha (theme-value light-theme 'control-line)) 0.0 "elsewhere a button is told by its fill")
+  (check-true (gradient? (theme-value (fluent-theme #:family (find-theme-family 'classic)) 'control-line)) "but where a family has edges"))
 
 ;; ---- the theme switch ---------------------------------------------------------------------------------
 
@@ -201,7 +201,7 @@
     (make-headless b #:theme t)
     (check-equal? (hash-ref (element-look b) 'control-height) h)))
 
-(test-case "the system axis is data: button order, the primary modifier, corner radii, scrollbars"
+(test-case "the system axis is data: button order, the primary modifier, scrollbars"
   (define mac (fluent-theme #:os 'macos)) (define win (fluent-theme #:os 'windows)) (define gnome (fluent-theme #:os 'linux))
   (check-equal? (theme-axis mac 'dialog-buttons) '(cancel ok))
   (check-equal? (theme-axis win 'dialog-buttons) '(ok cancel))
@@ -210,14 +210,11 @@
   (check-equal? (theme-axis win 'primary-modifier) 'ctrl)
   (check-true (theme-axis mac 'overlay-scrollbars?))
   (check-false (theme-axis win 'overlay-scrollbars?))
-  (check-true (> (theme-metric mac 'radius-md) (theme-metric win 'radius-md)))
   (check-equal? (theme-axis high-contrast-theme 'scheme) 'high-contrast))
 
-(test-case "Windows has rounder menus and dialogs than controls, and a focus ring of two lines that show on any ground"
+(test-case "menus and dialogs are rounder than controls, and Windows has a focus ring of two lines that show on any ground"
   (define (corners os) (map (lambda (m) (theme-metric (fluent-theme #:os os) m)) '(radius-md radius-overlay)))
-  (check-equal? (corners 'windows) '(4 8))
-  (check-equal? (corners 'linux) '(4 4))
-  (check-equal? (corners 'macos) '(6 6))
+  (for ([os (in-list '(windows linux macos))]) (check-equal? (corners os) '(8 12) (format "~a" os)))
   (define (ring t) (map (lambda (role) (theme-color t role)) '(focus-ring focus-ring-inner)))
   (for ([scheme (in-list '(light dark))])
     (define t (fluent-theme #:os 'windows #:scheme scheme))
@@ -285,8 +282,9 @@
   (check-equal? (for/list ([s '(light dark)]) (theme-axis (system-theme (make-system-look #:scheme s #:high-contrast? #t #:accent "#FFC600")) 'scheme))
                 '(high-contrast-light high-contrast))
   (check-equal? (hex (theme-color (system-theme (make-system-look #:high-contrast? #t #:accent "#FFC600")) 'window)) "#FFFFFF")
-  ;; an accent that can be read as it is stays the one Avalonia's ramp makes of it
-  (check-equal? (hex (theme-color (system-theme (make-system-look #:accent "#0078D4")) 'accent))
+  (check-equal? (hex (theme-color (system-theme (make-system-look #:accent "#0078D4")) 'accent)) (hex (theme-color light-theme 'accent)) "Rally's own accent, and not the person's")
+  ;; the program's wins over both; one that can be read as it is stays the one Avalonia's ramp makes of it
+  (check-equal? (hex (theme-color (system-theme (make-system-look #:accent "#FFC600") #:accent "#0078D4") 'accent))
                 (hex (theme-color (fluent-theme #:accent "#0078D4") 'accent)))
   (define large (system-theme (make-system-look #:font-face "Inter" #:text-scale 3/2 #:reduced-motion? #t) #:density 'normal))
   (check-equal? (car (font-families (theme-font large))) "Inter")

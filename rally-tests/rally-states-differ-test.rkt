@@ -132,7 +132,7 @@
    ;; other accents, a grey one among them (#421)
    (for*/list ([scheme (in-list '(light dark))]
                [accent (in-list '("#8C8C8C" "#FFC600" "#FF5257" "#62BA46" "#A550A7"))])
-     (cons (format "~a with ~a" scheme accent) (system-theme (make-system-look #:scheme scheme #:accent accent))))
+     (cons (format "~a with ~a" scheme accent) (system-theme (make-system-look #:scheme scheme) #:accent accent)))
    (for*/list ([f (in-list (remq rally-family theme-families))] [scheme (in-list '(light dark))])
      (cons (format "~a, ~a" (theme-family-name f) scheme) (fluent-theme #:scheme scheme #:family f)))))
 

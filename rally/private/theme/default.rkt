@@ -5,11 +5,12 @@
 ;;
 ;;   (fluent-theme #:scheme 'light #:accent #f #:density 'compact #:os <this system>
 ;;                 #:reduced-motion? #f #:reduced-transparency? #f #:font-face #f #:text-scale 1 #:family rally-family)
-;;       scheme: light, dark, high-contrast or high-contrast-light; accent: the system's accent colour, or #f for the
-;;       default; density: compact (24 px controls, 28 on macOS), normal (32) or touch (40); font-face: #f for
+;;       scheme: light, dark, high-contrast or high-contrast-light; accent: a colour, or #f for the family's
+;;       own; density: compact (24 px controls, 28 on macOS), normal (32) or touch (40); font-face: #f for
 ;;       Inter (bundled, fonts.rkt) or the system font where Inter cannot be registered;
 ;;       text-scale: all text, and the controls that hold it, so many times as large; family: its colours and shapes (families.rkt)
-;;   (system-theme look #:density 'compact #:family rally-family)   that theme as the desktop asks for it (system-look.rkt)
+;;   (system-theme look #:density 'compact #:family rally-family #:accent #f)
+;;                                                that theme as the desktop asks for it (system-look.rkt)
 ;;   light-theme  dark-theme  high-contrast-theme     the default accent, compact, this system
 ;;   default-control-themes                           type name -> rules
 ;;   semantic-roles                                   the role names every theme defines
@@ -26,14 +27,12 @@
 ;; ---- effects --------------------------------------------------------------------------------------------
 
 ;; What an element style names where one colour is not enough (docs/DESIGN.md §6 "Paints, shadows and opacity"): the
-;; outline of a button, a little stronger along the edge away from the light, and two shadows, for what lies on the window
-;; and for what is above it. High contrast has a plain outline, and nothing throws a shadow.
+;; outline of a button, and two shadows, for what lies on the window and for what is above it. A button is told by its fill and has
+;; no outline, but in high contrast, where it is plain and nothing throws a shadow. A family may have one (Classic's edges).
 (define (effects-of scheme)
-  (define (token name) (color-token scheme name))
   (if (memq scheme '(high-contrast high-contrast-light))
       (hasheq 'control-line 'stroke 'shadow-card '() 'shadow-flyout '())
-      (hasheq 'control-line (linear-gradient #:from (if (eq? scheme 'light) 'bottom 'top) #:length 3
-                                             (list (cons 0 (token 'control-strong-stroke-color-default)) (cons 1 (token 'control-strong-stroke-color-disabled))))
+      (hasheq 'control-line "#00000000"
               'shadow-card (list (shadow #:y 2 #:blur 4) (shadow #:blur 2))
               'shadow-flyout (list (shadow #:y 8 #:blur 16) (shadow #:blur 2)))))
 (define effect-names (hash-keys (effects-of 'high-contrast)))
@@ -90,6 +89,7 @@
   ;; high contrast is one look, in every family
   (define own (and (memq scheme '(light dark)) family))
   (define seeds (and own (theme-family-colors own scheme)))
+  (define added (if own (theme-family-rules own) high-contrast-rules))
   (define ramp (type-ramp (or face (ensure-inter!)) text-scale))
   ;; Apple's default control is 28 points; compact elsewhere is 24, which is still in Apple's range (#437)
   (define compact-height (if (and (eq? os 'macos) (eq? density 'compact)) 28 (hash-ref (hash-ref density-metrics density) 'control-height)))
@@ -99,10 +99,8 @@
    #:font (hash-ref ramp 'body)
    #:bold-font (hash-ref ramp 'body-strong)
    #:type ramp
-   #:controls (if own
-                  (for/fold ([h default-control-themes]) ([(type rules) (in-hash (theme-family-rules own))])
-                    (hash-update h type (lambda (rs) (append rs rules)) '()))
-                  default-control-themes)
+   #:controls (for/fold ([h default-control-themes]) ([(type rules) (in-hash added)])
+                (hash-update h type (lambda (rs) (append rs rules)) '()))
    #:effects (hash-union (effects-of scheme) (if own (theme-family-effects own) (hasheq)))
    #:metrics (hash-union (hash-union density-set (ring-metrics os scheme) shape)
                                      ;; a check box is square enough to be told from a radio button, however round the rest is
@@ -116,12 +114,12 @@
    #:colors (scheme-colors scheme accent os seeds)))
 
 ;; The theme the desktop asks for, with an accent that can be read.
-(define (system-theme look #:density [density 'compact] #:family [family rally-family])
+(define (system-theme look #:density [density 'compact] #:family [family rally-family] #:accent [chosen #f])
   (define scheme (system-look-scheme look))
   (define contrast? (system-look-high-contrast? look))
-  ;; a family with an accent of its own keeps it: the person chose the colours, and that is one of them
+  ;; the program's, or else the family's own, or else the person's
   (define seeds (theme-family-colors family scheme))
-  (define accent (and (not contrast?) (not (and seeds (hash-ref seeds 'accent #f))) (system-look-accent look)))
+  (define accent (and (not contrast?) (or chosen (and (not (hash-ref seeds 'accent #f)) (system-look-accent look)))))
   (fluent-theme #:scheme (cond [(not contrast?) scheme] [(eq? scheme 'light) 'high-contrast-light] [else 'high-contrast])
                 #:family family #:accent (and accent (legible-accent scheme accent seeds))
                 #:density density #:reduced-motion? (system-look-reduced-motion? look)
