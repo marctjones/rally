@@ -202,7 +202,7 @@
 
 (define (update->json u [full? #f] #:window-name [window-name #f] #:announcer [slot 0] #:texts [texts (make-texts)] #:sets [sets (make-sets)] #:whole? [whole? #t])
   (define root (accessibility-update-root u))
-  (define said (accessibility-update-announcements u))
+  (define said (announced u))
   (hasheq 'nodes (append
                   (append*
                    (for/list ([n (in-list (sets-update! sets u))])
@@ -225,6 +225,8 @@
 ;; AccessKit's adapters announce a live node only when its name changes, so a changed value would be
 ;; silent (#168). The window has two nodes of its own for it; each announcement goes to the other one,
 ;; so the same words said twice are two announcements. No node of Rally's tree is marked live.
+;; Orca says by itself what is wrong with a field that was left (#679).
+(define (announced u) (if value-children? (filter-not (lambda (a) (eq? (car a) 'left)) (accessibility-update-announcements u)) (accessibility-update-announcements u)))
 (define announcer-ids (list (- first-piece-id 2) (- first-piece-id 1)))
 (define (with-children node ids)
   (define json (cadr node))
@@ -284,7 +286,7 @@
       (hash-set! told (accessibility-node-id n) n)
       (when (accessibility-node-content n) (hash-set! text-nodes (accessibility-node-id n) n)))
     (define js (update->json u first? #:window-name (window-name) #:announcer slot #:texts texts #:sets sets #:whole? (not (zero? (ak-active p)))))
-    (when (pair? (accessibility-update-announcements u)) (set! slot (- 1 slot)))
+    (when (pair? (announced u)) (set! slot (- 1 slot)))
     (set! first? #f)
     (define status (ak-update p (jsexpr->string (if (hash-ref js 'tree #f) js (hash-remove js 'tree)) #:null 'null)))
     (unless (zero? status) (log-error "rally: AccessKit refused a tree update (~a); assistive technology sees the last one" status)))

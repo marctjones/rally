@@ -7443,7 +7443,7 @@ each frame only what changed.
 window that no screen reader asks costs nothing. Called again, it does nothing.}
 @defstruct*[accessibility-update ([nodes (listof accessibility-node?)] [removed (listof exact-positive-integer?)]
                                   [focus (or/c #f exact-positive-integer?)] [root exact-positive-integer?]
-                                  [announcements (listof (cons/c (or/c 'polite 'assertive) string?))]
+                                  [announcements (listof (cons/c (or/c 'polite 'assertive 'left) string?))]
                                   [live (-> exact-positive-integer? (or/c #f accessibility-node?))]) #:transparent]{The nodes that
 are new or changed, whose children are ids here; the ids of those that are gone; the ids of the node with the focus and of the
 window; and what to say aloud, for a system that is told so. @racket[live] gives a node as it was built, for one that asks for more

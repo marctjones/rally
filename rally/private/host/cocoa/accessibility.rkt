@@ -76,10 +76,10 @@
 
 ;; nodes: id -> accessibility-node (children as ids); parents: id -> parent id; proxies: id -> proxy; live: the last
 ;; update's; texts: id -> (cons live-node ax-text), what clients asked about
-(struct bridge (view on-action nodes parents proxies [root-id #:mutable] [focus-id #:mutable] [live #:mutable] texts [start! #:mutable]))
+(struct bridge (view on-action nodes parents proxies [root-id #:mutable] [focus-id #:mutable] [live #:mutable] texts progress [start! #:mutable]))
 
 (define (make-ax-bridge view on-action start!)
-  (bridge view on-action (make-hasheqv) (make-hasheqv) (make-hasheqv) #f #f (lambda (id) #f) (make-hasheqv) start!))
+  (bridge view on-action (make-hasheqv) (make-hasheqv) (make-hasheqv) #f #f (lambda (id) #f) (make-hasheqv) (make-hasheqv) start!))
 (define (asked! b)
   (define start! (bridge-start! b))
   (when start!
@@ -140,11 +140,13 @@
     (hash-remove! nodes id)
     (hash-remove! (bridge-parents b) id)
     (hash-remove! (bridge-texts b) id)
+    (hash-remove! (bridge-progress b) id)
     (define p (hash-ref (bridge-proxies b) id #f))
     (when p (set-ivar! p bridge #f) (hash-remove! (bridge-proxies b) id) (release p)))
   (set-bridge-root-id! b (accessibility-update-root u))
   (define focus-changed? (not (equal? (accessibility-update-focus u) (bridge-focus-id b))))
   (define entered (and focus-changed? (dialog-entered nodes (bridge-parents b) (bridge-focus-id b) (accessibility-update-focus u))))
+  (define was-focused (let ([id (bridge-focus-id b)]) (and id (ax-node b id) id)))
   (set-bridge-focus-id! b (accessibility-update-focus u))
   (unless first?
     (with-autorelease
@@ -165,7 +167,25 @@
         (NSAccessibilityPostNotification (ax-proxy b (bridge-focus-id b)) NSAccessibilityFocusedUIElementChangedNotification))
       (when entered   ; VoiceOver drops what is announced while it goes to the new focus
         (tellv (ax-proxy b entered) performSelector: #:type _SEL (selector sayTitle:) withObject: #f afterDelay: #:type _double 0.6))
-      (for ([a (in-list (accessibility-update-announcements u))]) (announce! (bridge-view b) (car a) (cdr a))))))
+      (for ([a (in-list (accessibility-update-announcements u))])
+        (if (eq? (car a) 'left)
+            (when was-focused (tellv (ax-proxy b was-focused) performSelector: #:type _SEL (selector sayLater:) withObject: (ns-string (cdr a)) afterDelay: #:type _double 0.6))
+            (announce! (bridge-view b) (car a) (cdr a))))
+      (say-progress! b u))))
+;; VoiceOver says a progress bar's value only while it is on the bar.
+(define (say-progress! b u)
+  (define now (current-inexact-milliseconds))
+  (for ([n (in-list (accessibility-update-nodes u))] #:when (eq? (accessibility-node-role n) 'progress))
+    (define id (accessibility-node-id n)) (define percent (accessibility-node-value n))
+    (define before (hash-ref (bridge-progress b) id #f))
+    (cond
+      [(not (real? percent)) (hash-remove! (bridge-progress b) id)]
+      [(or (not before) (< percent (car before))) (hash-set! (bridge-progress b) id (cons percent -inf.0))]
+      [(progress-said? before percent now)
+       (hash-set! (bridge-progress b) id (cons percent now))
+       (when (tell #:type _BOOL (tell (bridge-view b) window) isKeyWindow)
+         (define words (cond [(assq 'value-text (accessibility-node-extras n)) => cdr] [else (format "~a" percent)]))
+         (announce! (bridge-view b) 'polite (if (accessibility-node-name n) (string-append (accessibility-node-name n) ", " words) words)))])))
 
 ;; The proxy for a node id, made the first time it is asked for.
 (define (ax-proxy b id)
@@ -347,6 +367,9 @@
       (when (or on? back?) (choose-id! b (accessibility-node-id r) on?)))))
 (define-callback-class RallyAXElement NSAccessibilityElement
   [bridge node-id]
+  ;; of a field that was left, once the new focus was read: what is wrong with it
+  [-a _void (sayLater: [_id text])
+      (guarded (void) (let ([b (get-ivar self bridge)]) (when b (announce! (bridge-view b) 'polite (ns->string text)))))]
   ;; of a dialog, a moment after the focus came into it: its title, when the focus is still there
   [-a _void (sayTitle: [_id nothing])
       (guarded (void)

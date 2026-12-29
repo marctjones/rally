@@ -7,7 +7,8 @@
          "../rally/private/elements/text.rkt" "../rally/private/elements/image.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/text-field.rkt"
          "../rally/private/elements/list-view.rkt" "../rally/private/elements/grid-view.rkt" "../rally/private/elements/popup.rkt" "../rally/private/elements/scroll-area.rkt"
          "../rally/private/elements/signal-view.rkt" "../rally/private/elements/split-pane.rkt" "../rally/private/elements/menu-strip.rkt" "../rally/private/elements/dock.rkt" "../rally/private/mechanisms/tooltip.rkt"
-         "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt")
+         "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt" "../rally/private/elements/text-view.rkt"
+         (only-in "../rally/text.rkt" apply-transaction rich-text-extension insert-table table-text state-rich-text rich-text-transaction))
 
 (define (nodes-with el #:role [role #f] #:name [name #f])
   (let loop ([ns (list (accessibility-root el))])
@@ -91,6 +92,37 @@
   (now! status "Created")
   (now! asking? #f)
   (check-equal? said '("Saved" "Created")))
+
+(test-case "what is wrong with a field is told as the focus leaves it, once, and not when a live text says it (#679)"
+  (define (wrong s) (if (regexp-match? #rx"@" s) #f "An address has an @"))
+  (define field (text-field "" #:name "Address" #:validate wrong)) (define next (button "Next"))
+  (define hl (show (column field next)))
+  (define said '())
+  (attach-accessibility! (headless-root hl) (lambda (u) (set! said (append said (accessibility-update-announcements u)))))
+  (define (go! el) (root-focus! (headless-root hl) el) (headless-frame! hl))
+  (go! field)
+  (headless-key! hl #\a) (headless-frame! hl)
+  (go! next)
+  (check-equal? said '((left . "An address has an @")))
+  (go! field)
+  (go! next)
+  (check-equal? (length said) 1 "it was said as the person came back"))
+
+(test-case "a caret that comes into a table in a text says which, and then its cell (#679)"
+  (define d0 (text-document "Dear Ada\nYours" #:extensions (list (rich-text-extension))))
+  (define-values (change _place) (insert-table (state-rich-text d0) 9 (table-text '(("a" "bb") ("c" "d")))))
+  (define view (text-view (apply-transaction d0 (rich-text-transaction d0 change #f)) #:name "Letter"))
+  (define hl (show (column view (button "Next"))))
+  (define said '())
+  (attach-accessibility! (headless-root hl) (lambda (u) (set! said (append said (map cdr (accessibility-update-announcements u))))))
+  (root-focus! (headless-root hl) view) (headless-frame! hl)
+  (check-equal? said '())
+  (define (key! k) (set! said '()) (headless-key! hl k) (headless-frame! hl) said)
+  (check-equal? (key! 'down) '("Table, 2 \u00D7 2" "Row 1, column 1"))
+  (check-equal? (key! 'tab) '("Row 1, column 2"))
+  (check-equal? (key! 'left) '() "to the start of what Tab chose")
+  (check-equal? (key! 'left) '("Row 1, column 1") "the end of the cell before")
+  (check-equal? (key! 'down) '("Row 2, column 1")))
 
 (test-case "a field's text runs, caret and selection, and setting them"
   (define field (text-field "Ada Lovelace" #:name "Name"))

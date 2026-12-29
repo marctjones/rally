@@ -8,7 +8,7 @@
 ;;   (dialog-entered nodes parents from to)   the id of the dialog that the focus came into, or #f
 ;;   ax-passed-over         the states and actions that it is not, each with why
 (require "../../base/accessibility-policy.rkt" "../../mechanisms/accessibility.rkt")
-(provide dialog-entered ax-roles ax-role-of ax-subrole-of ax-states ax-actions ax-passed-over)
+(provide dialog-entered progress-said? ax-roles ax-role-of ax-subrole-of ax-states ax-actions ax-passed-over)
 
 (define ax-roles
   (hasheq 'window "AXGroup"               ; the view stands for it, and the system has the window itself
@@ -28,6 +28,12 @@
 (define ax-states (policy-told-states 'cocoa))
 (define ax-actions (policy-told-actions 'cocoa))
 (define ax-passed-over (policy-passed-over 'cocoa))
+
+;; Whether VoiceOver is to be told how far work has come: at its end, and else after a step of a tenth or more, five seconds apart. before: what
+;; was said last or was there first, (cons percent when), when: in milliseconds. (rally #679)
+(define (progress-said? before percent now)
+  (define last (car before))
+  (and (> percent last) (or (>= percent 100) (and (>= (- percent last) 10) (>= (- now (cdr before)) 5000)))))
 
 ;; The id of the dialog that the focus came into, when it has a title, or #f. VoiceOver says a title only of a window, and a dialog of Rally's is a
 ;; part of one. nodes: id -> node; parents: id -> the id of what it is in; from, to: where the focus was and is, or #f.
