@@ -74,7 +74,8 @@
    ;; a calendar; the names of months and days are here until rally/platform/locale has them (#348)
    'calendar "Calendar" 'days "Days" 'previous-month "Previous month" 'next-month "Next month" 'choose-date "Choose a date"
    ;; a font picker and a time picker
-   'fonts "Fonts" 'find-font "Find a font" 'sample "Sample"
+   'fonts "Fonts" 'find-font "Find a font" 'sample "Sample" 'font-size "Size" 'font-weight "Weight" 'italic "Italic"
+   'light "Light" 'regular "Regular" 'medium "Medium" 'semibold "Semibold" 'bold "Bold" 'heavy "Heavy"
    'time "Time" 'hour "Hour" 'minute "Minute" 'choose-time "Choose a time"
    'month-year "~a ~a"
    'january "January" 'february "February" 'march "March" 'april "April" 'may "May" 'june "June" 'july "July"
