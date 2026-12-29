@@ -1,0 +1,36 @@
+#lang racket/base
+;; A trial (rally #652), in no release: a program packaged as now and with only what running it needs, opened in a real window on this system.
+(require "temp.rkt" rackunit racket/file racket/match racket/runtime-path racket/system "../rally-bundle/description.rkt" "../rally-bundle/linux.rkt" "../rally-bundle/macos.rkt" "../rally-bundle/windows.rkt")
+(define-runtime-path program "trim-probe-app.rkt")
+(module config info (define timeout 1200))
+(module+ test
+  (module config info (define timeout 1200))
+  (define a (datum->app `((program ,(path->string (simplify-path program))) (name "Trim probe") (identifier "org.example.rally-trim-probe") (version "1.0")) (current-directory)))
+  (define (megabytes path) (quotient (for/sum ([f (in-directory path)] #:when (and (file-exists? f) (not (link-exists? f)))) (file-size f)) 1000000))
+  (define (make! way)
+    (define trimmed? (not (equal? way "whole")))
+    (define folder (build-path test-temp-dir way))
+    (make-directory* folder)
+    (if trimmed? (putenv "RALLY_BUNDLE_TRIM" way) (environment-variables-set! (current-environment-variables) #"RALLY_BUNDLE_TRIM" #f))
+    (define began (current-inexact-milliseconds))
+    (define-values (made executable)
+      (case (system-type 'os)
+        [(macosx) (let ([m (make-mac-application a folder)]) (values m (build-path m "Contents" "MacOS" "Trim probe")))]
+        [(windows) (let ([m (make-windows-application a folder)]) (values m (build-path m "Trim probe.exe")))]
+        [else (let ([m (make-linux-application a folder)]) (values m (build-path m "bin" "org.example.rally-trim-probe")))]))
+    (printf "~a: packaged in ~a s, ~a MB\n" way (quotient (round (inexact->exact (- (current-inexact-milliseconds) began))) 1000) (megabytes made))
+    executable)
+  (define (run executable)
+    (define result (path->string (make-temporary-file "result~a" #:base-dir test-temp-dir)))
+    (delete-file result)
+    (define said (open-output-string))
+    (parameterize ([current-output-port said] [current-error-port said] [current-input-port (open-input-string "")])
+      (system* executable result (number->string (current-inexact-milliseconds))))
+    (or (and (file-exists? result) (file->value result)) (get-output-string said)))
+  (define whole (make! "whole")) (define trimmed (make! "lazy"))
+  (define answers (for/list ([_ 3]) (cons (run whole) (run trimmed))))
+  (for ([pair answers]) (printf "whole:   ~s\nlazy:    ~s\n" (car pair) (cdr pair)))
+  (flush-output)
+  (define (what-it-did r) (if (list? r) (filter (lambda (c) (not (memq (car c) '(shown at-rest)))) r) r))
+  (test-case "the program that reads its code when it is needed does what the whole one does"
+    (for ([pair answers]) (check-true (list? (cdr pair)) (format "~a" (cdr pair))) (check-equal? (what-it-did (cdr pair)) (what-it-did (car pair))))))

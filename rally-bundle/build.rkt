@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the three systems' builders share: a program made as raco exe makes one, put in a folder together with all it needs
 ;; (the steps of raco distribute), and running the system's own tools.
-(require compiler/distribute compiler/embed racket/contract/base racket/file racket/list racket/match racket/path racket/port racket/runtime-path racket/system syntax/modcode syntax/modresolve "description.rkt" "extension-modules.rkt" "trim.rkt")
+(require compiler/distribute compiler/embed racket/contract/base racket/file racket/list racket/match racket/path racket/runtime-path racket/system syntax/modcode syntax/modresolve "description.rkt" "extension-modules.rkt" "unwrap.rkt")
 (provide
  (contract-out
   [assemble-program! (->* (app? string? path-string? path-string?) (#:gui? boolean? #:icon-flag (or/c #f string?) #:icon (or/c #f path?)) void?)]
@@ -65,39 +65,25 @@
     (when kind (hash-set! prompts kind file))
     #f)                             ; what it is asked for: whether to pack the module's source, which is never so
   (define (code expression) (parameterize ([current-namespace (make-base-namespace)]) (compile expression)))
-  (define names (make-base-namespace))
-  (define by-collection? (rally-by-collection? program))
-  (define modules `((#%mzc: (file ,(path->string program)) (main configure-runtime))
-                    (#%rally-bundle: ,(if by-collection? '(lib "rally-bundle/start.rkt") `(file ,(path->string start))))))
-  (define (embed!)
-    (create-embedding-executable
-     built
-     #:mred? gui?
-     #:expand-namespace names
-     #:modules modules
-     #:configure-via-first-module? #t
-     #:early-literal-expressions
-     (list (code `(when (module-declared? '',configure) (dynamic-require '',configure #f))))
-     #:literal-expression
-     (code `((dynamic-require '',(embedded '#%rally-bundle: start) 'start-program)
-             ,(app-name a)
-             (lambda ()
-               (namespace-require '',main)
-               (when (module-declared? '',main-submodule) (dynamic-require '',main-submodule #f)))))
-     #:cmdline '("-U" "--")
-     #:src-filter note-prompt!
-     #:aux (append icons '((config-dir . "etc")))))
-  (cond
-    [(getenv "RALLY_BUNDLE_TRIM")
-     ;; a first packing, into nothing, finds the modules and leaves them declared in `names`, whole, where the second asks them for their paths
-     (define files (make-hash))
-     (parameterize ([current-output-port (open-output-nowhere)])
-       (write-module-bundle #:modules modules #:expand-namespace names #:src-filter (lambda (f) (hash-set! files (simplify-path f) #t) #f)))
-     (call-with-temporary-folder
-      (lambda (roots)
-        (trim-files! (hash-keys files) roots #:by-path (and (not by-collection?) (let ([root (explode-path (simplify-path (build-path rally 'up)))]) (lambda (file) (list-prefix? root (explode-path file))))))
-        (parameterize ([current-compiled-file-roots (cons roots (current-compiled-file-roots))]) (embed!))))]
-    [else (embed!)])
+  (create-embedding-executable
+   built
+   #:mred? gui?
+   #:expand-namespace (make-base-namespace)
+   #:modules `((#%mzc: (file ,(path->string program)) (main configure-runtime))
+               (#%rally-bundle: ,(if (rally-by-collection? program) '(lib "rally-bundle/start.rkt") `(file ,(path->string start)))))
+   #:configure-via-first-module? #t
+   #:early-literal-expressions
+   (list (code `(when (module-declared? '',configure) (dynamic-require '',configure #f))))
+   #:literal-expression
+   (code `((dynamic-require '',(embedded '#%rally-bundle: start) 'start-program)
+           ,(app-name a)
+           (lambda ()
+             (namespace-require '',main)
+             (when (module-declared? '',main-submodule) (dynamic-require '',main-submodule #f)))))
+   #:cmdline '("-U" "--")
+   #:src-filter note-prompt!
+   #:aux (append icons '((config-dir . "etc"))))
+  (unless (getenv "RALLY_BUNDLE_AS_BEFORE") (unwrap-lone-modules! built))   ; the variable is for the trial's comparison
   (define for-development (hash-ref prompts 'development #f))
   (when for-development
     (raise-user-error 'rally-bundle

@@ -8,8 +8,8 @@
 ;; It asks the system itself and nothing of Rally, whose own start may be what fails.
 ;;
 ;; The application also starts itself to decode pictures apart (rally/pictures, #445). It is then that program and nothing else.
-(require racket/runtime-path (rename-in ffi/unsafe [-> f:->]) "../rally/private/base/own-program.rkt")
-(provide start-program)   ; -> string? (-> any) any: plain, since a packaged program finds it by its name and has no macros
+(require racket/contract/base racket/runtime-path (rename-in ffi/unsafe [-> f:->]) "../rally/private/base/own-program.rkt")
+(provide (contract-out [start-program (-> string? (-> any) any)]))
 
 ;; loaded only by the program that decodes pictures
 (define-runtime-module-path-index picture-worker "../rally/private/drawing/picture-worker-program.rkt")
