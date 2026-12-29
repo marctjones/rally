@@ -6,7 +6,7 @@ dir=$(mktemp -d /tmp/keys.XXXXXX); text=$dir/text.txt
 yes 'The tenant shall keep the premises in good repair and order now.' | head -n 6000 > $text
 if [ $app = rackmac-md ]; then text=$dir/note.md; yes $'The quick **brown** fox jumps over the [lazy](dog.md) dog, and then types.\n' | head -n 2600 > $text; fi
 export RALLY_MARKS=$out/$name.marks
-case $variant in gpu) ;; cpu) export RALLY_GPU=off ;; both) export RALLY_TRY=scheduled,flush ;; *) export RALLY_TRY=$variant ;; esac
+case $variant in gpu) ;; cpu) export RALLY_GPU=off ;; both) export RALLY_TRY=scheduled,flush ;; parts) export RALLY_TRY=menus,decor ;; *) export RALLY_TRY=$variant ;; esac
 real=$HOME
 case $app in
   notepad) HOME=$dir PLTADDONDIR=$REAL_ADDON PLTSTDERR="error info@rally" racket "$here/../../rally-demo/apps/notepad.rkt" $text > $out/$name.log 2>&1 & pid=$! ;;

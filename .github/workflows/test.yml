@@ -49,8 +49,7 @@ jobs:
             for run in $(echo $RUNS | tr ' ' '\n' | sort -R); do rally-tools/mac-keys/one.sh $PWD/logs/round$r ${run%-*} ${run##*-} $KEYS || echo "$run failed"; done
           done 2>&1 | tee logs/rounds.txt
           python3 rally-tools/mac-keys/sum.py logs/round* | tee logs/sum.txt
-          for a in notepad-gpu rackmac-gpu; do echo "TRACE $a"; python3 rally-tools/mac-keys/traces.py logs/round1/$a.marks 12; done
-          for a in notepad-gpu rackmac-gpu textedit-gpu; do sips -Z 900 -s format jpeg -s formatOptions 40 logs/round1/$a.png --out /tmp/$a.jpg > /dev/null; echo "JPG $a"; base64 -b 0 -i /tmp/$a.jpg; done
+          for a in rackmac-gpu; do echo "TRACE $a"; python3 rally-tools/mac-keys/traces.py logs/round1/$a.marks 12; done
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with: { name: 'keys-${{ matrix.machine }}', path: logs }

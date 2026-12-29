@@ -6,7 +6,7 @@
 (define marking? (and file #t))
 (define tries (regexp-split #rx"," (or (getenv "RALLY_TRY") "")))
 (define (try? name) (and (member name tries) #t))
-(define clock (and file (get-ffi-obj "CACurrentMediaTime" (ffi-lib "/System/Library/Frameworks/QuartzCore.framework/QuartzCore") (_fun -> _double))))
+(define clock (and file (if (eq? (system-type 'os) 'macosx) (get-ffi-obj "CACurrentMediaTime" (ffi-lib "/System/Library/Frameworks/QuartzCore.framework/QuartzCore") (_fun -> _double)) (lambda () (/ (current-inexact-monotonic-milliseconds) 1000.0)))))
 (define kept '())
 (define (mark! name . more) (when file (start-atomic) (set! kept (cons (list* name (clock) more) kept)) (end-atomic)))
 (when file
