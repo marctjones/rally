@@ -13,7 +13,7 @@
 ;;   (kept-focus k)             the id of the node with the focus, or #f
 ;;   (kept-watch! k proc) -> a thunk that ends it     (proc changed removed focus old) after each reading that found a change:
 ;;                              the flat nodes that are new or differ, sorted by id; the ids that went; the focus; and
-;;                              (old id), a changed node as it was, or #f
+;;                              (old id), a changed or removed node as it was, or #f
 ;;   (read-changes! r)          brings it up to date if anything changed since: for a frame hook of whoever watches. With no tree
 ;;                              kept it only takes the root's note of a change, which would ask for frames for ever
 ;;   (forget-window-tree! r)    lets go of it, unless somebody watches it
