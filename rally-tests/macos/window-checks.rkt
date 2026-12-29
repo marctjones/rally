@@ -20,6 +20,32 @@
     (get-argb-pixels bm x y 1 1 px #:unscaled? #t)
     (check-equal? (presented-argb h x y) (bytes->list px) (format "pixel ~a" p))))
 
+;; the bytes that macOS counts as the process's, in its own words "footprint"
+(define footprint
+  (let ([rusage (get-ffi-obj "proc_pid_rusage" #f (_fun _int _int _pointer -> _int))] [pid ((get-ffi-obj "getpid" #f (_fun -> _int)))])
+    (lambda () (define p (malloc 'atomic-interior 256)) (rusage pid 0 p) (ptr-ref p _uint64 9))))      ; rusage_info_v0's ri_phys_footprint, after a uuid of 16 bytes
+(test-case "a window that nobody can see keeps one of its three copies of the picture, and shows what is now in it when it is back (#430)"
+  (define w2 (open-window (tree (button "Two") (text-field "x")) #:title "Rally unseen" #:width 900 #:height 600 #:theme light-theme))
+  (define h2 (native-window-handle w2)) (define win2 (nswin-of h2))
+  (define (seen?) (bitwise-bit-set? (tell #:type _NSUInteger win2 occlusionState) 1))
+  (define (until ok?) (for/or ([_ (in-range 40)]) (settle 3) (ok?)))
+  (define (corner) (define s (tell #:type _double win2 backingScaleFactor)) (presented-argb h2 (exact-round (* s 800)) (exact-round (* s 500))))
+  (define (rested) (for ([_ 3]) (collect-garbage) (settle 5)) (footprint))
+  (check-not-false (until seen?))
+  (settle 10)
+  (define light (corner))
+  (define before (rested))
+  (tellv win2 orderOut: #f)
+  (check-not-false (until (lambda () (not (seen?)))))
+  (settle 5)
+  (define after (rested))
+  (printf "cocoa host: a window of 900 x 600 points gives back ~a MB when it is not seen\n" (/ (round (/ (- before after) 1e5)) 10))
+  (root-set-theme! (window-root w2) dark-theme) (settle 5)
+  (check-equal? (corner) light "nothing is painted meanwhile")
+  (tellv win2 orderFrontRegardless)
+  (check-not-false (until (lambda () (not (equal? (corner) light)))) "then all of it")
+  (window-close! w2) (settle))
+
 (test-case "frames keep to the display's refresh while they are asked for, and the display link stops when they are not (#74)"
   (define b (from "backend.rkt" 'cocoa-backend))
   (define refresh-of (from "backend.rkt" 'window-refresh))

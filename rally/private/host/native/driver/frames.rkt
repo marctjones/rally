@@ -4,7 +4,7 @@
 (require racket/list racket/match "../../../base/geom.rkt" "../../../tree/element.rkt" "../../../runtime/root.rkt" (only-in "../../../runtime/root/effects.rkt" dark-theme?)
          (only-in "../../../mechanisms/accessibility.rkt" element-semantics) (only-in "../../../tree/semantics.rkt" semantics-states)
          "../../../drawing/current-backend.rkt" "../../../drawing/drawing-backend.rkt" "../backend.rkt" "../placement.rkt" "work.rkt" "window.rkt")
-(provide nowhere popup-host-of new-frame render! update-cursor! update-secure-input! end-secure-input! native-window-render! native-window-frame-times)
+(provide nowhere popup-host-of new-frame render! note-seen! update-cursor! update-secure-input! end-secure-input! native-window-render! native-window-frame-times)
 
 (define nowhere -1e9)   ; not just outside the window, where a popup may be
 
@@ -66,6 +66,14 @@
                          (lambda (f rects) (root-paint-popup! r el f (for/list ([c (in-list rects)]) (rect-translate c x y))))
                          (lambda (f rects) ((popup-surfaces-present! (backend-popups backend)) (shown-handle p) f rects))))))
 
+;; A window that nobody can see, minimized or covered, keeps no pixels of its own: they are 15 MB for 2400 x 1600 (#430). Its tree goes on, with
+;; all but the painting, and all of it is painted when it can be seen again.
+(define (note-seen! nw seen?)
+  (set-native-window-unseen?! nw (not seen?))
+  (if seen?
+      (request! nw)
+      (set-native-window-frame! nw #f)))
+
 ;; One frame: style, layout, paint the damage, present it.
 (define (render! nw)
   (set-native-window-pending?! nw #f)
@@ -76,8 +84,11 @@
     (define-values (w ht) ((backend-window-size b) h))
     (define s ((backend-window-scale b) h))
     (root-resize! r (points w) (points ht) s)
-    (ensure-frame! nw (points w) (points ht) s)
-    (define damage (root-frame! r))
+    ;; the frame is new where the size is, for which the root repaints all, and where the window can be seen again
+    (define again? (not (or (native-window-frame nw) (native-window-unseen? nw))))
+    (unless (native-window-unseen? nw) (ensure-frame! nw (points w) (points ht) s))
+    (define changed (root-frame! r))
+    (define damage (cond [(native-window-unseen? nw) '()] [again? (list (rect 0 0 (points w) (points ht)))] [else changed]))
     (tell-tone! nw)
     (set-native-window-damage! nw damage)
     (set-native-window-frames! nw (add1 (native-window-frames nw)))

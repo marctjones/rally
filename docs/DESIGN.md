@@ -674,6 +674,9 @@ first frame for a window decides whether the process uses the GPU, and the log s
 without a Metal device, or when Skia cannot use the one there is. A GPU that is lost is not tried again. Pictures, PDF, the
 headless host and a frame larger than 16,384 pixels a side are always drawn on the processor.
 
+**A window that nobody can see** (#430) is minimized, covered or in another space. AppKit says so (`windowDidChangeOcclusionState:`), and the host tells the driver by `host-seen`. The driver lets the frame go, and the host the surface that isn't shown.
+The surface on the layer stays, so that Mission Control and the first moment after the return show the window as it was. The tree has its frames as before, without the painting, and is painted whole once the window is seen. The other hosts don't send this.
+
 **Planned** (13.3): a few kept layers.
 
 **Text layout** (`text-layout.rkt`, #149). A paragraph is laid out into lines of grapheme clusters, each with its
