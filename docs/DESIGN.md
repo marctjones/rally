@@ -1667,6 +1667,15 @@ nobody can move anything. CAPI's `graph-pane` takes the same two, keeps a pane t
   key as written and a key as pressed into one chord, for `#:keys`, the menu bar and described views alike (#163).
   What the keys do in a text is one table per system there (`default-text-keymap`, #40), which the text field, the
   grid's cell editor and the text view share. `current-key-os` is the one place that says whose conventions hold.
+- Keys in sequence and key profiles (#691). A sequence is `'(sequence key key ...)` wherever a shortcut goes. The root holds what was pressed so far
+  (`keys-held`), with a sign at the window's foot, and nothing else has a state for it: whoever knows a sequence that goes on calls `await-more-keys!`
+  and takes the key, and a lookup of the next one reads the keys before it from `current-keys-before`. A later key is an event of its own type,
+  `'key-sequence`, so an element that has never heard of sequences can't type it or take it for a shortcut. `tree/key-profile.rkt` has the profile in use, one signal for the
+  program: the text's keymap, shortcuts by a command's id (`action-keys-now`), and keys that stand for others, which the root translates for elements but not for
+  shortcuts. An owner's commands get none by their id, and an owner can't set a profile, because it says which key is the person's Paste (`paste-check.rkt`).
+  What an Emacs key leaves for the next one, a mark or a cut that goes on, is the field `doing` of a view's state; earlier cuts are in `cut-history.rkt`,
+  only while the profile in use has keys for them. A Mac's own menu bar can't hear a sequence, so `windows/window.rkt` does, as with a command's further shortcuts; and
+  Option with a key goes past the input method only where the profile uses it (`host/cocoa/text-input.rkt`), or dead keys would swallow it.
 - A submenu (#79) is data too: `(submenu label item ...)`, to any depth, an item wherever an action is one. In a drawn menu its row shows a menu of its own, an overlay beside the row, while it is
   highlighted; Right, Return or a click goes in, Left or Escape comes out one level, and a command at any depth
   closes the chain, each menu telling its opener. The macOS menu bar keeps a nested `NSMenu` per submenu and

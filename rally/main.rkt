@@ -70,9 +70,10 @@
  (only-in (submod "private/runtime/root.rkt" checked) element-root-of root?)
  (only-in "private/theme/default.rkt" dark-theme default-control-themes effect-names fluent-theme high-contrast-theme light-theme motion-durations semantic-roles system-theme type-sizes)
  (only-in (submod "private/theme/families.rkt" checked) find-theme-family rally-family theme-families theme-family theme-family-id theme-family-name theme-family?)
- (only-in (submod "private/tree/action.rkt" checked) action action-checked? action-edit action-enabled? action-icon action-id action-keys action-title action-with action? edit/c shortcut/c)
+ (only-in (submod "private/tree/action.rkt" checked) action action-checked? action-edit action-enabled? action-icon action-id action-keys action-keys-now action-title action-with action? edit/c shortcut/c)
  (only-in (submod "private/tree/element-author.rkt" checked) append-child! element-children element? inputs insert-child! invalidate! property remove-child! set-children! set-property! while-attached!)
- (only-in (submod "private/tree/keys.rkt" checked) current-key-os default-text-keymap key-spec/c)
+ (only-in (submod "private/tree/key-profile.rkt" checked) current-key-profile default-text-keymap emacs-key-profile find-key-profile key-profile key-profile-id key-profile-name key-profile? key-profiles set-key-profile! system-key-profile)
+ (only-in (submod "private/tree/keys.rkt" checked) current-key-os key-spec/c)
  (only-in "private/tree/settings.rkt" keep-settings! setting)
  (only-in "private/tree/signal.rkt" signal-drop with-transaction)
  (only-in (submod "private/tree/signal.rkt" checked) call-with-transaction computed signal signal-map signal-observe! signal-observe-weakly! signal-peek signal-post! signal-ref signal-set! signal-update! signal? writable-signal?)
@@ -89,6 +90,7 @@
  action-icon
  action-id
  action-keys
+ action-keys-now
  action-title
  action-with
  action?
@@ -136,6 +138,7 @@
  current-application
  current-format-locale
  current-key-os
+ current-key-profile
  current-theme
  current-words
  dark-theme
@@ -159,8 +162,10 @@
  element-children
  element-root-of
  element?
+ emacs-key-profile
  english-words
  fetch-while-attached!
+ find-key-profile
  find-theme-family
  first-day-of-week
  fluent-theme
@@ -227,6 +232,11 @@
  items-touch!
  items?
  keep-settings!
+ key-profile
+ key-profile-id
+ key-profile-name
+ key-profile?
+ key-profiles
  key-spec/c
  keyed-view
  light-theme
@@ -321,6 +331,7 @@
  set-app-name!
  set-children!
  set-clipboard-text!
+ set-key-profile!
  set-menu-bar!
  set-property!
  set-text-field-value!
@@ -368,6 +379,7 @@
  switch-style-names
  switch?
  system-appearance
+ system-key-profile
  system-theme
  tab
  tab-icon

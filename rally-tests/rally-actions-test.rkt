@@ -5,7 +5,7 @@
          "../rally/private/tree/element-author.rkt" (except-in "../rally/private/tree/action.rkt" action) (only-in (submod "../rally/private/tree/action.rkt" checked) action) "../rally/private/tree/signal.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/menu-bar.rkt"
          "../rally/private/mechanisms/accessibility.rkt" "../rally/private/base/geom.rkt" (only-in "../rally/private/tree/clipboard.rkt" current-clipboard memory-clipboard request-clipboard)
          "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/elements/grid-view.rkt" "../rally/private/mechanisms/grid-source.rkt"
-         (only-in "../rally-text/state.rkt" editor-state-string) (only-in "../rally/private/tree/keys.rkt" default-text-keymap)
+         (only-in "../rally-text/state.rkt" editor-state-string) (only-in "../rally/private/tree/key-profile.rkt" default-text-keymap)
          "../rally/private/elements/button.rkt" "../rally/private/elements/menu-strip.rkt" "../rally/private/controls/toolbar.rkt" "../rally/private/controls/menu.rkt"
          "../rally/private/controls/icon-button.rkt" "../rally/private/theme/default.rkt" (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless))
 

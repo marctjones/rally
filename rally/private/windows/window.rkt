@@ -123,7 +123,7 @@
                   host-capabilities-native-menu-bar? host-focus host-key host-text host-screen host-screen? host-screen-x host-screen-y
                   host-screen-w host-screen-h host-screen-scale host-screen-work) (only-in "../drawing/picture.rkt" picture?)
          (only-in "../host/native/save-name.rkt" with-ending) (only-in "../base/words.rkt" word)
-         "../host/native/placement.rkt" "../base/renamed.rkt" (only-in "../tree/keys.rkt" key/c current-key-os)
+         "../host/native/placement.rkt" "../base/renamed.rkt" (only-in "../tree/keys.rkt" key/c current-key-os more-keys? await-more-keys!)
          (only-in "../base/host-os.rkt" current-host-os)
          (only-in "../controls/menu.rkt" menus)
          (only-in "../elements/menu-strip.rkt" menu-bar-frame menu-bar-frame-set-bar! menu-bar-frame-content
@@ -383,7 +383,7 @@
   (unless (draws-menu-bar?)
     (define r (native-window-root w))
     (root-add-frame-hook! r (lambda (r) (note-edits! w)))
-    (root-add-key-hook! r (lambda (type key mods) (and (eq? type 'key-down) (run-hidden-shortcut! r key mods)))))
+    (root-add-key-hook! r (lambda (type key mods) (and (memq type '(key-down key-sequence)) (run-hidden-shortcut! r key mods)))))
   (define behind (host-service backdrop-service?))
   (when behind
     (root-set-backdrops! (native-window-root w) (backdrop-service-names behind)
@@ -430,7 +430,9 @@
 ;; before the focused element, as the shown one is (#296).
 (define (run-hidden-shortcut! r key mods)
   (define c (and current-bar (menu-bar-command-for current-bar key mods #:hidden? #t)))
-  (and c (begin (root-perform! r (menu-command*-action c)) #t)))
+  (cond [(not c) #f]
+        [(more-keys? c) (await-more-keys!) #t]
+        [else (root-perform! r (menu-command*-action c)) #t]))
 
 ;; A bar that is the application's shows what the editing commands can do in the window at the front (root-edits).
 ;; Looked at after each of its frames, which every change of focus or selection asks for, and shown at the loop's

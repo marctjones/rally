@@ -211,7 +211,7 @@
        [else (property-accepts? p x)])]))
 (define one-row-roles '(menu tab-list list-box))
 (define key-spec? (flat-contract-predicate key-spec/c))
-(define shortcut? (flat-contract-predicate shortcut/c))
+(define shortcut? (flat-contract-predicate shortcut/c))   ; an action's, which may be keys in sequence
 ;; A size that is not finite would have no box to draw: only a maximum may be infinite.
 (define (finite? p x)
   (or (not (flonum? x)) (< -inf.0 x +inf.0)

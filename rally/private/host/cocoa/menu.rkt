@@ -10,6 +10,7 @@
 ;; equivalents do not run.
 ;; A chosen command's action is handed to on-action (the backend queues it for the driver). Its
 ;; shortcut is the item's key equivalent, which AppKit matches before the key reaches the window; it has room for one, so windows/window.rkt hears a command's others.
+;; A sequence of keys can't be a key equivalent: a command that has nothing else shows it behind its title.
 ;;
 ;;   (set-menu-bar! mb on-action)    on-action: (thunk -> any), called in atomic mode
 ;;   (set-application-commands! settings about on-command)    the application's own menu begins with those of them that are commands
@@ -158,6 +159,10 @@
                 (for/sum ([m (in-list (shortcut-mods s))]) (hash-ref mask-bits m 0))))
       (values "" 0)))
 
+(define (command-title c)
+  (define label (menu-label-text (menu-command*-label c)))   ; macOS has no mnemonics
+  (define keys (menu-command-shortcut c))
+  (if (and keys (not (menu-command-single-key c))) (string-append label " [" (shortcut->string keys #:os 'macosx) "]") label))
 (define (command-item? it) (not (tell #:type _BOOL it isSeparatorItem)))
 ;; what a position holds now, and what it is to hold
 (define (item-kind it)
@@ -170,9 +175,9 @@
   (define a (menu-command*-action c))
   (define grey? (and (action? a) (action-edit a) (not (menu-command*-enabled? c))))
   (if grey? (hash-set! grey tag #t) (hash-remove! grey tag))
-  (define label (menu-label-text (menu-command*-label c)))   ; macOS has no mnemonics
+  (define label (command-title c))
   (unless (equal? (tell #:type _NSString it title) label) (tellv it setTitle: #:type _NSString label))
-  (define-values (key mask) (key-equivalent (menu-command-shortcut c)))
+  (define-values (key mask) (key-equivalent (menu-command-single-key c)))
   (unless (equal? (tell #:type _NSString it keyEquivalent) key) (tellv it setKeyEquivalent: #:type _NSString key))
   (unless (= (tell #:type _NSUInteger it keyEquivalentModifierMask) mask)
     (tellv it setKeyEquivalentModifierMask: #:type _NSUInteger mask))
@@ -214,7 +219,7 @@
      (tellv it autorelease)
      it]
     [else
-     (define it (tell (tell NSMenuItem alloc) initWithTitle: #:type _NSString (menu-label-text (menu-command*-label c))
+     (define it (tell (tell NSMenuItem alloc) initWithTitle: #:type _NSString (command-title c)
                       action: #:type _SEL (selector rallyMenuAction:) keyEquivalent: #:type _NSString ""))
      (tellv it setTarget: target)
      (update-command! it c (next-tag!) off?)

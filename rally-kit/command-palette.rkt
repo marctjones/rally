@@ -31,7 +31,7 @@
             (picker-step offered #:title (kit-word 'commands) #:prompt (kit-word 'find-command) #:empty (kit-word 'no-commands)
                          #:key car #:label (lambda (c) (menu-label-text (action-title (cdr c))))
                          #:icon (lambda (c) (action-icon (cdr c)))
-                         #:detail (lambda (c) (let ([keys (action-keys (cdr c))]) (and (pair? keys) (shortcut->string (car keys)))))
+                         #:detail (lambda (c) (let ([keys (action-keys-now (cdr c))]) (and (pair? keys) (shortcut->string (car keys)))))
                          #:rank (let ([rank (hash-ref opts '#:rank)]) (lambda (typed c) (rank typed (cdr c))))
                          #:on-choose (lambda (c)
                                        (define r (element-root-of el))

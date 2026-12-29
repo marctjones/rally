@@ -138,7 +138,7 @@
     (define keys
       (computed (lambda ()
                   (define of-row
-                    (for*/hash ([act (in-list (signal-ref actions))] #:when (action-offered? act) [k (in-list (action-keys act))])
+                    (for*/hash ([act (in-list (signal-ref actions))] #:when (action-offered? act) [k (in-list (action-keys-now act))])
                       (values k (lambda () (run! act)))))
                   (if (and (pair? (signal-ref earlier)) (string=? (signal-ref typed) "")) (hash-set of-row 'backspace back!) of-row))
                 #:equal? eq?))
@@ -186,7 +186,7 @@
 ;; What can be done with the row, with its key: "Copy path  Ctrl+Shift+C".
 (define (action-button act run!)
   (define title (menu-label-text (action-title act)))
-  (define shortcuts (action-keys act))
+  (define shortcuts (action-keys-now act))
   (button #:style-class 'subtle #:enabled? (action-offered? act) #:action (lambda () (run! act)) #:name title
           (text title)
           (text (if (pair? shortcuts) (shortcut->string (first shortcuts)) "") #:style-class 'secondary)))

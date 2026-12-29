@@ -22,7 +22,7 @@
          (all-from-out "data-changes.rkt" "markers.rkt"
                        "history.rkt" "multi.rkt" "graphemes.rkt" "search.rkt" "exchange.rkt")
          (except-out (all-from-out "state.rkt")   ; for rich-text.rkt
-                     state-document transaction-document-change document-change-effects transaction-with-changes
+                     transaction-with-annotation state-document transaction-document-change document-change-effects transaction-with-changes
                      property-effect? transaction-moves-history? state-field-named)
          (except-out (all-from-out "styled-text.rkt") styled-text-lines)   ; the writers' own
          change-places

@@ -2,7 +2,7 @@
 ;; Lists of properties, the ones that every element has, and an element type made of a list and hooks over those.
 (require (only-in "../../base/site.rkt" placed) racket/contract/base (for-syntax racket/base "../../base/option-names.rkt") "../property.rkt" "../../base/geom.rkt" "../../base/cursor.rkt"
          (only-in "../drag.rkt" drag? drop-target?) (only-in "../../drawing/theme.rkt" theme?) (only-in "../../drawing/effect.rkt" filter-value?)
-         (only-in "../../drawing/paint.rkt" shadow?) (only-in "../keys.rkt" key-spec/c) (only-in "../command.rkt" command?) "../semantics.rkt" (only-in "../../base/accessibility-words.rkt" roles)
+         (only-in "../../drawing/paint.rkt" shadow?) (only-in "../keys.rkt" shortcut/c) (only-in "../command.rkt" command?) "../semantics.rkt" (only-in "../../base/accessibility-words.rkt" roles)
          "type.rkt" "node.rkt")
 (provide properties define-properties (for-syntax option-names) size/c base-properties inherited-names context-names base-type make-element-type)
 
@@ -87,7 +87,7 @@
          ;; keys: key bindings in this subtree, a hash from a key (a char or a symbol, or a list of
          ;; modifiers ending in one: '(shift tab), keys.rkt) to an action (or a plain thunk). A key the focused
          ;; element does not use goes up its ancestors, and the nearest binding that is enabled runs.
-         [keys (hash) #:contract (hash/c key-spec/c (takes/c (-> any)) #:flat? #t)]
+         [keys (hash) #:contract (hash/c shortcut/c (takes/c (-> any)) #:flat? #t)]
          ;; a string shown after the pointer rests on the element; the element's context menu: a list
          ;; of actions and separators, or a thunk that gives such a list, a menu element or #f. The procedure
          ;; may take the element, so that one serves many

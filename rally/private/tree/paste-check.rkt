@@ -4,6 +4,8 @@
 ;;
 ;;   (set-paste-check! f)       f: (element who) -> whether it may, who 'person or 'program; or #f, and everything may, as at first
 ;;   (may-paste? el)            asks it, for the paste that el is about to do
+;;   (may-paste-heard?)         the same for a paste by a text command that knows no element, as of an earlier cut (cut-history.rkt): the
+;;                              element is the one that hears the person's key for it. Where a check is set and there is none, it may not
 ;;
 ;; It is the person where the person did what everybody knows as Paste, and the paste is into the element that heard of it: the
 ;; system's key for it, or an entry or a button that is called Paste. Everything else is the program, which other code cannot
@@ -21,6 +23,7 @@
 (provide (contract-out
           [set-paste-check! (-> (or/c #f (-> element? (or/c 'person 'program) any/c)) void?)]
           [may-paste? (-> element? boolean?)]
+          [may-paste-heard? (-> boolean?)]
           [call-as-input (-> (or/c 'paste-key #f) (-> any) any)]
           [call-as-no-input (-> (-> any) any)]
           [call-as-pressed (-> element? (-> any) any)]
@@ -67,3 +70,5 @@
   (define who (if (eq? hearing el) 'person 'program))
   (when (eq? who 'person) (set! hearing #f) (set! routing? #f))   ; one paste for one key or choice
   (or (not check) (and (perform #:default #f #:name 'paste-check #:owner #f check el who) #t)))
+(define (may-paste-heard?)
+  (cond [(not check) #t] [hearing (may-paste? hearing)] [else #f]))

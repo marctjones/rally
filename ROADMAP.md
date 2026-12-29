@@ -27,6 +27,8 @@ A release gets its number when it is next. One that is ready does not wait for o
 3. **A table of records that a person sorts and edits** (#678), in one element: sorting by a press on a heading, checks on what is typed, a choice from a list in a cell, and a selection that stays on its row.
 4. **Pages and drawing:** what SVG pictures need of the drawing layer, with new native libraries (#658), pages side by side, and a jump at a table's row that is higher than a page (#521).
 
+5. **Key profiles** (#691): one switch from the system's shortcuts to those of Emacs, keys in sequence such as Ctrl-X Ctrl-S among them. The system's stay the default, and a program can add profiles of its own.
+
 Beside the releases, without a number yet:
 
 - **A small trial of a designer** in the manner of Visual Basic (#657): a list of every control with its properties and events, a design mode in which a click selects, and the way from a control to its code. The

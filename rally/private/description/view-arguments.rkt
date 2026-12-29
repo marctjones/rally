@@ -86,7 +86,7 @@
   (define (bindings)
     (for/fold ([h (for/hash ([(k id) (in-hash keys)]) (values k (lambda () ((making-report m) id (chosen)))))])
               ([a (in-list (hash-ref args 'context-menu '()))])
-      (for/fold ([h h]) ([k (in-list (action-keys a))]) (hash-set h k a))))
+      (for/fold ([h h]) ([k (in-list (action-keys-now a))]) (hash-set h k a))))
   (if (and (hash-empty? keys) (andmap (lambda (a) (null? (action-data-keys a))) actions))
       args
       (hash-set args 'keys (made-from m '(keys actions) 'keys bindings))))

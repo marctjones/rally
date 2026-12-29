@@ -39,6 +39,8 @@
    'not-a-color "Six digits from 0 to 9 and A to F"
    ;; a theme picker
    'themes "Themes"
+   ;; a key profile picker, and the profile of the computer's own keys
+   'key-profiles "Shortcuts" 'system-keys "System"
    ;; a progress ring and a shortcut recorder
    'percent "~a%" 'busy "Busy" 'press-keys "Press the keys" 'no-shortcut "No shortcut"
    ;; a loading outline, and a notice's button

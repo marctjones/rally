@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Bold, italic and pasting as plain text in a text view whose text may be styled (rally #343), on the headless host.
-(require rackunit "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/tree/clipboard.rkt" "../rally/private/tree/keys.rkt"
+(require rackunit "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/elements/text-view.rkt" "../rally/private/tree/clipboard.rkt" "../rally/private/tree/keys.rkt" (only-in "../rally/private/tree/key-profile.rkt" default-text-keymap)
          "../rally/private/runtime/root.rkt" "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt")
 
 (define (show el)

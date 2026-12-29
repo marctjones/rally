@@ -261,11 +261,12 @@
     [(and (eq? (key-event-key e) 'enter) (not (shortcut? e)) (not (mod? e 'control)) (not (mod? e 'meta)))
      (let ([s (open-suggestions el)]) (when s (root-dismiss-overlay! (element-root-of el) s)))
      (submit! el)]
-    [else
-     (define st (state el))
-     (define-values (r side)
-       (field-key st e #:affinity (affinity-of el) #:layout (lambda () (lay (shown-text el (field-text st)) (font el))) #:obscured? (property el 'obscured?)))
-     (take! el r side)]))
+    [else (edit-by-key! el e)]))
+(define (edit-by-key! el e)
+  (define st (state el))
+  (define-values (r side)
+    (field-key st e #:affinity (affinity-of el) #:layout (lambda () (lay (shown-text el (field-text st)) (font el))) #:obscured? (property el 'obscured?)))
+  (take! el r side))
 ;; What Return does, and the action 'submit of a field with #:on-enter. With none, a right value leaves the key to what the
 ;; field is in: a dialog's default button (rally #215).
 (define (submit! el)
@@ -312,6 +313,7 @@
 (define (on-event el e)
   (case (event-type e)
     [(key-down) (and (element-enabled? el) (on-key el e))]
+    [(key-sequence) (and (element-enabled? el) (edit-by-key! el e))]
     [(compose commit) (and (element-enabled? el) (on-text el e))]
     [(copy cut paste select-all undo redo) (and (element-enabled? el) (on-edit el e))]
     [(pointer-down)

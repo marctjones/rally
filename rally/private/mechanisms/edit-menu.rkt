@@ -12,7 +12,7 @@
 ;; Each entry is an action with an #:edit, so the element with the focus does it, or the one a context menu opens at, and
 ;; it shows whether that element has something for it to do now. #:run is given a command that no element with the focus
 ;; takes, as when it is on a button that was clicked; without it the command is then not enabled.
-(require "../base/contract.rkt" racket/list "../tree/action.rkt" "../tree/keys.rkt" "../base/words.rkt" (only-in "menu-bar.rkt" menu-separator))
+(require "../base/contract.rkt" racket/list "../tree/action.rkt" (only-in "../tree/keys.rkt" current-key-os system-text-keymap) "../base/words.rkt" (only-in "menu-bar.rkt" menu-separator))
 (provide (contract-out
           [edit-commands (listof edit/c)]
           [edit-menu (->* () (#:commands (listof edit/c) #:keymap (and/c hash? immutable?) #:run (or/c #f (-> edit/c any))) (listof (or/c action? 'separator)))]))
@@ -20,7 +20,7 @@
 (define groups '((undo redo) (cut copy paste) (select-all)))
 (define edit-commands (append* groups))
 
-;; The key a menu shows for a command: the usual one where the keymap has it, else any that does it. Redo has two usual
+;; The system's own key for a command, which an action has; what a menu shows is the key profile's to say (action-keys-now): the usual one where the keymap has it, else any that does it. Redo has two usual
 ;; keys outside macOS, and Windows shows the second.
 (define usual-keys
   (hasheq 'undo '((meta #\z)) 'redo '((meta shift #\z) (meta #\y)) 'cut '((meta #\x)) 'copy '((meta #\c)) 'paste '((meta #\v)) 'select-all '((meta #\a))))
@@ -30,7 +30,7 @@
                       (sort (for/list ([(k c) (in-hash keymap)] #:when (eq? c command)) k) string<? #:key (lambda (k) (format "~s" k)))))
   (findf (lambda (k) (eq? (hash-ref keymap k #f) command)) all))
 
-(define (edit-menu #:commands [commands edit-commands] #:keymap [keymap (default-text-keymap)] #:run [run #f])
+(define (edit-menu #:commands [commands edit-commands] #:keymap [keymap (system-text-keymap)] #:run [run #f])
   (define shown
     (for*/list ([g (in-list groups)] [these (in-value (filter (lambda (c) (memq c commands)) g))] #:unless (null? these))
       (for/list ([c (in-list these)])
