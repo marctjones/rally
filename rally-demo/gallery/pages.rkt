@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The gallery's page of a document in pages (rally #436): a report of a few pages, to type in, with a table that goes over a page's end, under its
-;; heading row again and with lines of its own (#521, #532), a header in parts with a picture, and sheets drawn larger or smaller. And one of a report whose parts
+;; heading row again and with lines of its own (#521, #532), a header in parts with a picture, and sheets drawn larger or smaller, one below another or side by side. And one of a report whose parts
 ;; have pages of their own: a letterhead that only the first page makes room for (#629), an annex on its side, and numbers that start again (#621). And one with notes at
 ;; the foot of its pages and a header, which are edited there (#520, #622). And one with pictures and a button beside, over and under its text (#537).
 (require racket/contract/base racket/list racket/string
@@ -39,6 +39,7 @@
 
 (define papers '(a5 a4 letter))
 (define zooms '(1/2 1 3/2 2))
+(define across '(1 2 fit))
 (define (setup-of paper)
   (page-setup #:paper paper #:margins (if (eq? paper 'a5) 54 72)
               #:header (lambda (page _count) (and (> page 1) (page-line #:left name-with-sign #:right "Report of the year")))
@@ -49,6 +50,7 @@
   (define in-pages? (signal #t))
   (define paper (signal 0))
   (define zoom (signal 1))
+  (define beside (signal 0))
   (define count (signal #f))
   (define setup? (signal #f))
   (define margin (signal 54))
@@ -70,6 +72,7 @@
     (text-view document #:key 'view #:name "Report" #:grow 1 #:styled? #t #:on-change (lambda (d _tr) (signal-set! document d))
                #:pages (signal-map (lambda (on? p) (and on? (setup-of (list-ref papers p)))) in-pages? paper)
                #:paragraph-space 'larger #:zoom (signal-map (lambda (i) (list-ref zooms i)) zoom)
+               #:pages-across (signal-map (lambda (i) (list-ref across i)) beside)
                #:on-pages (lambda (n) (signal-set! count n))))
   ;; the text behind the caret goes on at the top of the next page, in the same paragraph
   (define (break-here!)
@@ -87,6 +90,7 @@
                (checkbox "Pages" #:key 'pages #:checked? in-pages? #:on-change (lambda (on?) (signal-set! in-pages? on?)))
                (choice '("A5" "A4" "Letter") #:key 'paper #:name "Paper" #:selection paper #:on-change (lambda (p) (signal-set! paper p)))
                (choice '("50%" "100%" "150%" "200%") #:key 'zoom #:name "Zoom" #:selection zoom #:on-change (lambda (z) (signal-set! zoom z)))
+               (choice '("One page across" "Two pages" "As many as fit") #:key 'across #:name "Pages side by side" #:selection beside #:on-change (lambda (i) (signal-set! beside i)))
                (button "Page break" #:key 'break #:enabled? in-pages? #:action (lambda () (text-view-run! view 'page-break)))
                (button "Break here" #:key 'break-here #:enabled? in-pages? #:action break-here!)
                (button "Previous page" #:key 'previous #:enabled? in-pages? #:action (lambda () (go! -1)))
@@ -112,7 +116,7 @@
   at)
 (define pages-page
   (page 'pages "Pages" #:icon 'document
-        #:about "A report on sheets of paper, edited there. Command-Return or Control-Enter starts a new page at the caret, and at the start of a page takes that out again. Break here goes on with the same paragraph on the next page. The table's heading stands again on each page it goes on to. Zoom draws the sheets larger or smaller, with the same lines on them. Page Setup chooses the paper and the margins. Make a PDF writes the pages one at a time, while the window goes on. A page break in a tree starts a new page when that tree is paginated."
+        #:about "A report on sheets of paper, edited there. Command-Return or Control-Enter starts a new page at the caret, and at the start of a page takes that out again. Break here goes on with the same paragraph on the next page. The table's heading stands again on each page it goes on to. Zoom draws the sheets larger or smaller, with the same lines on them, and they stand one below another, two side by side or as many as the window has room for. Page Setup chooses the paper and the margins. Make a PDF writes the pages one at a time, while the window goes on. A page break in a tree starts a new page when that tree is paginated."
         #:view pages-view
         #:checks
         (list
@@ -150,6 +154,19 @@
                   (define (seen) (list (text-view-page-at v at) (text-view-page-count v)))
                   (define before (seen))
                   (for ([z '(1/2 2)]) (set-property! v 'zoom z) (headless-frame! hl) (expect "the pages" (seen) before))))
+         (check "two pages side by side, and as many as fit"
+                (lambda (hl el)
+                  (define v (part el 'view))
+                  (define at (go-to! hl el "The rooms"))
+                  (define count (text-view-page-count v))
+                  (define page (text-view-page-at v at))
+                  (define next (for/first ([pos (in-naturals)] #:when (= 2 (text-view-page-at v pos))) pos))
+                  (set-property! v 'zoom 1/2)
+                  (for ([n '(2 fit)])
+                    (set-property! v 'pages-across n) (text-view-scroll-to-page! v 1) (headless-frame! hl)
+                    (define-values (one two) (values (text-view-position-rect v 0) (text-view-position-rect v next)))
+                    (expect "beside the first" (and one two (> (rect-x two) (rect-right one))) #t)
+                    (expect "on the same pages" (list (text-view-page-at v at) (text-view-page-count v)) (list page count)))))
          (check "other paper, and none"
                 (lambda (hl el)
                   (define v (part el 'view))

@@ -127,23 +127,24 @@
                                   (fill-rounded-rect! g (hash-ref look 'foreground) 30 15 60 40 6))
                                 #:key 'group #:width 90 #:height 55 #:opacity part)
                         (button "A button" #:key 'faint #:opacity part)))
-          (section "A path stroked, a clip of that path, and a turn"
-                   (canvas (lambda (g w h look)
-                             (define ink (hash-ref look 'foreground))
-                             (define diamond (path '((move 22 4) (line 40 22) (line 22 40) (line 4 22) (close))))
-                             (gfx-set-smoothing! g 'smoothed)
-                             (call-with-transform g 22 22
-                               (lambda ()
-                                 (fill-rect! g ink 10 10 24 24)
-                                 (stroke-path! g ink 2 diamond 0 0)
-                                 (call-with-clip-path g diamond 0 0
-                                   (lambda () (fill-rect! g ink 0 18 44 8))))
-                               #:rotate 20))
-                           #:key 'turned #:width 50 #:height 50))
-          (section "One star by either rule, and what shows through a mask"
-                   (row #:gap 28 #:padding 8 #:align 'center
-                        (star 'nonzero) (star 'evenodd)
-                        (canvas faded-lines #:key 'masked #:width 220 #:height 60)))))
+          (row #:gap 28
+               (section "A stroke, a clip and a turn"
+                        (canvas (lambda (g w h look)
+                                  (define ink (hash-ref look 'foreground))
+                                  (define diamond (path '((move 22 4) (line 40 22) (line 22 40) (line 4 22) (close))))
+                                  (gfx-set-smoothing! g 'smoothed)
+                                  (call-with-transform g 22 22
+                                    (lambda ()
+                                      (fill-rect! g ink 10 10 24 24)
+                                      (stroke-path! g ink 2 diamond 0 0)
+                                      (call-with-clip-path g diamond 0 0
+                                        (lambda () (fill-rect! g ink 0 18 44 8))))
+                                    #:rotate 20))
+                                #:key 'turned #:width 50 #:height 50))
+               (section "One star by either rule, and what shows through a mask"
+                        (row #:gap 28 #:align 'center
+                             (star 'nonzero) (star 'evenodd)
+                             (canvas faded-lines #:key 'masked #:width 220 #:height 60))))))
 
 ;; Five lines from corner to corner, that go round the middle twice.
 (define star-steps

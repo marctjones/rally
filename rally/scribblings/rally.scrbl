@@ -3871,6 +3871,7 @@ What is between two of these values is @racket[interpolate]'s to say, and a @tec
 
 @subsection{The drawing surface}
 @declare-exporting[rally/draw]
+@margin-note{May still change before the first stable release: @racket[call-with-mask].}
 
 Every call names its colour and its line's width, so none depends on what an earlier one left behind. A colour is a
 @racket[color/c]; a theme's role becomes one with @racket[theme-color]. A shape takes a @tech{paint}, which may be a
@@ -3965,6 +3966,7 @@ many device pixels each is.}
 
 @subsection{Paths}
 @declare-exporting[rally/draw]
+@margin-note{May still change before the first stable release: @racket[path-rule].}
 
 @defproc[(path [steps list?] [#:rule rule (or/c 'nonzero 'evenodd) 'nonzero]) drawing-path?]{A @deftech{path}: an outline to fill, as a value. Each step is a list:
 @itemlist[
