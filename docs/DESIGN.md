@@ -921,6 +921,7 @@ the list, the tree, the grid and the text view all pass.
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
 | `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`elements/row-viewport.rkt`), or its items as tiles: selection, keys, type-ahead |
 | `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`elements/row-viewport.rkt`), styled and merged cells, scroll bars |
+| `diagram` | `elements/diagram.rkt` | a program's things laid out as a graph (#642): choosing and moving a part, zoom |
 | `signal-view`, `keyed-view` | `elements/signal-view.rkt` | structure that follows a signal (section 5) |
 | `menu-strip`, `menu-bar-frame` | `elements/menu-strip.rkt` | the drawn menu bar on hosts other than Cocoa |
 | `dock`, `dock-tab` | `elements/dock.rkt` | panes in splits, tab groups and side panels, from a layout value (section 11, C2) |
@@ -1500,6 +1501,29 @@ Rackmac's `PRESENTATIONS.md` has both for Rackmac, whose type check is given to 
 - **A command's need is a thing or a record**: `asked-need` carries the procedure that asks, so `controls/commands.rkt` does not load the form's controls for a program that has none. A command that begins with a record works on nothing that is shown.
   `command-run-on` runs a command with nobody choosing, and checks what the menu would have. An owner's code may not open such a dialog: it would look like a question of the program's.
 - **Dragging and copying need nothing new**: `drag-data #:value` stays in the program, and `as-own` carries a reference.
+
+### Diagrams (#642)
+
+A diagram shows a program's things as parts, and lines between those that are joined. What it stands for, such as an org chart, the parts of a contract or
+a workflow, is the program's; Rally has no kinds of diagram.
+
+What others do: CLIM's `format-graph-from-roots` takes the roots, a procedure that gives a thing's successors and one that draws a thing. It draws once, and
+nobody can move anything. CAPI's `graph-pane` takes the same two, keeps a pane that shows choice and lets a person move nodes, and calls
+`graph-pane-update-moved-objects` afterwards. React Flow leaves finding places to the program, and tells a screen reader of parts but not of how they hang together.
+
+- **The program gives things and what each leads to** (`mechanisms/diagram-source.rkt`): `(diagram-source things joined #:label #:key ...)`. The parts are the things given and all that is reached from them, so the roots alone will do,
+  and so will the whole list. `joined` gives things, or `diagram-link`s where a line has a label or is dashed. A key that comes twice is one part (CLIM's `merge-duplicates`).
+- **Finding places is a function of sizes and lines** (`mechanisms/diagram-layout.rkt`), with no element in it: layers along the way the diagram flows, few crossings, each part near the middle of what it is joined to. The same
+  graph gives the same places, on every system. Lines that run in a circle are turned round for this and drawn as they are. Graphs that are not joined stand beside each other.
+- **A part that a person moved stays where it was put.** `#:places` has the places of those parts only, a hash from a key to `(cons x y)`, and `#:on-move` is given the new hash: data to be written and read, as a dock's layout is.
+  The others stand where they are found, whatever was moved, so moving one part moves no other. An empty hash puts all back. Undo is the program's, whose data this is.
+- **One element that draws its parts** (`elements/diagram.rkt`), as the list and the grid do, and draws only those in sight. Its nodes say what a part stands for (`#:presents`), so menus, commands, asking by pointing
+  and scripts work on a part with nothing more (#647). Joining two parts by hand is such a command, one that needs another part. A part is a label with a line under it, an icon, a shape and a color. Controls inside a part, and a
+  program's own drawing of one, can come later without a change to this.
+- **The keys go by where parts are**: an arrow chooses the nearest part that way, and Shift with an arrow moves the chosen part. Return is `#:on-activate`.
+- **A screen reader hears what joins a part** after its name: what it leads to and what leads to it, with the lines' labels.
+- **`#:zoom`** is a number, or `'fit` to show all of it, never larger than its own size. On paper `'fit` makes a diagram as wide as the page (`paginate`).
+- **Not in it**: opening and closing what is under a part (the program's `joined` gives nothing for a closed one), choosing several parts, and layouts that follow no direction.
 
 ### C1. Actions (#121, as amended)
 
@@ -2135,8 +2159,8 @@ They are in section 3's table.
 
 - **What is promised.** Only the settled parts: they stay the same until the next major version. The newest parts, views
   as data and undo queues, are in the release and marked "may still change".
-  A program requires one or more of twenty-three modules, never a file by path: `rally` (an application), and beside it what not every one needs, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/records` (a record declared once, which loads nothing that draws), `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners` (#472); `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
-  and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/objects` (names on the screen linked to what they stand for: #647), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
+  A program requires one or more of twenty-seven modules, never a file by path: `rally` (an application), and beside it what not every one needs, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/records` (a record declared once, which loads nothing that draws), `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners` (#472); `rally/dev` (live reload and the inspector, for a program that is being written: #464), `rally/live` (runs that program and shows each change as it is saved), `rally/text` (the text model for a program with no window), `rally/editor` (the text view
+  and the text model, whose rope is `rope-...` there), `rally/draw` (what a canvas paints), `rally/objects` (names on the screen linked to what they stand for: #647), `rally/diagram` (things and what joins them, as a graph: #642), `rally/pictures` (pictures from strangers, decoded apart), `rally/element` (a new kind
   of element), `rally/test`, `rally/description` (an interface as data), `rally/describe` (its constructors alone, which load nothing that draws), `rally/door`, `rally/door-client` and `rally/door-mcp` (a door as a model's tools). They are written by a tool, as re-exports (but `rally/live` and `rally/door-mcp`, programs),
   from a table; Rally's own modules go on requiring each other by path.
   The table is `rally-tools/surface.rktd` (#29): every public name, under the module of Rally's own that exports it, with the public modules

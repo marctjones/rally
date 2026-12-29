@@ -10,6 +10,9 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - `record-form` takes such a declaration in place of a list of fields, and shows a part's help below its control. It no longer reports a declared part's wrong value, whichever control it came from (#595).
 - `ask-for-record!` asks for a record in a dialog, and `record-need` makes that something a command takes: the person points at what is on the screen, and fills in the rest (#595).
 - A `number-field` may be empty: its value is `#f` until a number is typed.
+- **Diagrams**, in the new module `rally/diagram`: a program gives its things and what each leads to, and `diagram` lays them out as a graph, with lines between them, labels on the lines, four shapes and colors. A person
+  chooses a part by pointer or by keys, opens its menu, and moves it; where it was put is data for the program to keep. Parts are linked to their things, so commands work on them and one can be joined to another
+  by pointing. It zooms, prints, and tells a screen reader what joins a part to others. The gallery's page "Diagrams" has three (#642).
 
 ## 0.45, beta (29 December 2026)
 

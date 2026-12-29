@@ -70,6 +70,7 @@
 ;; The constructors of the manual that have no figures here, and why.
 (define left-out
   (hasheq 'dock-tab "it is measured in the dock"
+          'diagram "what it takes goes by its parts, and docs/BENCHMARKS.md has that for 200 to 3,000"
           'task-view "it is a signal-view, and what it takes besides is the work it is given"
           'hint-line "it is one text, and what it takes besides is finding the thing it speaks of, which docs/BENCHMARKS.md has"
           'owned-view "what it shows is made by other code, and what it adds is one element that clips"

@@ -8,7 +8,7 @@
 (require rackunit "pixels.rkt" racket/class racket/list racket/match racket/runtime-path racket/string
          "../rally/private/tree/element-author.rkt" (only-in "../rally/private/tree/element.rkt" carry-state!) "../rally/private/tree/owner.rkt" "../rally/private/tree/signal.rkt" "../rally/private/tree/invoker.rkt" "../rally/private/runtime/root.rkt" "../rally/private/mechanisms/layout.rkt" "../rally/private/mechanisms/item-source.rkt" "../rally/private/mechanisms/grid-source.rkt" "../rally/private/mechanisms/dock-layout.rkt" "../rally/private/description/describe.rkt"
          (except-in "../rally/private/host/headless.rkt" make-headless) (only-in "../rally/private/entry/with-menus.rkt" make-headless) "../rally/private/entry/test-kit.rkt" "../rally/private/controls/record-form.rkt" "../rally/private/controls/tabs.rkt" "../rally/private/controls/simple.rkt" "../rally/private/elements/button.rkt" "../rally/private/elements/text.rkt" "../rally/private/elements/text-field.rkt" "../rally/private/elements/text-view.rkt")
-(require (only-in "../rally/private/runtime/root/objects.rkt" shown-object) (only-in "../rally/private/base/geom.rkt" rect))
+(require (only-in "../rally/private/mechanisms/diagram-source.rkt" diagram-source) (only-in "../rally/private/runtime/root/objects.rkt" shown-object) (only-in "../rally/private/base/geom.rkt" rect))
 (define-runtime-path here "../rally/private")
 ;; RALLY_LONG_TESTS=1: many random uses of each sample, about a minute; for a control that is new or has new state.
 (define long? (and (getenv "RALLY_LONG_TESTS") #t))
@@ -46,6 +46,7 @@
           'list-view (list (lambda (f) (f #:source (list-source names)))
                            (lambda (f) (f #:source (list-source names) #:selection 'many))
                            (lambda (f) (f #:source (list-source names) #:row (lambda (item selected?) (text-field item)))))
+          'diagram (lambda (f) (f #:source (diagram-source (list (car names)) (lambda (n) (let ([rest (member n names)]) (if (pair? (cdr rest)) (list (cadr rest)) '()))))))
           'grid-view (lambda (f) (f #:source (hash-ref sources 'grid)))
           'signal-view (lambda (f) (f (signal "a") text-field))
           'keyed-view (lambda (f) (f (signal '("a" "b")) text-field #:key values))

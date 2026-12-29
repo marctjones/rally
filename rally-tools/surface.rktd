@@ -13,6 +13,7 @@
 ((facades
   (rally "rally/main.rkt" "an application: signals, actions, layout, controls and views, menus, data, windows, themes")
   (rally/grid "rally/grid.rkt" "a program with a grid: cells, their styles and borders, selection, and tables of data")
+  (rally/diagram "rally/diagram.rkt" "a program that shows things and what joins them: parts laid out as a graph, which a person can move")
   (rally/dock "rally/dock.rkt" "a program whose panes can be moved, split and hidden")
   (rally/documents "rally/documents.rkt" "a program that opens, saves and recovers files, one or several in a window")
   (rally/print "rally/print.rkt" "a program that prints, or writes PDF")
@@ -311,6 +312,14 @@
     grid-view-selected-range grid-view-selection grid-view-set-draft! grid-view-style-names grid-view-top grid-view-visible-rows grid-view?)
    ((rally/grid rally/element may-change)
     grid-view-type))
+  ("rally/private/mechanisms/diagram-source.rkt"   ; diagrams (#642): new
+   ((rally/diagram may-change)
+    diagram-link diagram-link? diagram-source diagram-source?))
+  ("rally/private/elements/diagram.rkt"
+   ((rally/diagram may-change)
+    diagram diagram-part-rect diagram-select! diagram-style-names diagram?)
+   ((rally/diagram rally/element may-change)
+    diagram-type))
   ("rally/private/elements/image.rkt"
    ((rally settled)
     canvas canvas? image image?)
