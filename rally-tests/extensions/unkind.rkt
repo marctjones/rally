@@ -23,3 +23,4 @@
                 [(questions) (for ([_ 20]) (thread (lambda () (with-handlers ([exn:fail:refused? (lambda (e) (eprintf "~a\n" (exn:fail:refused-code e)))]) (ask-application "slow")))))]
                 [else (void)]))
     #:on-event (lambda (_view _e) (case way [(hang) (forever)] [else (button! "Heard")])))])
+(module test racket/base)      ; `raco test` of the folder has nothing to run here

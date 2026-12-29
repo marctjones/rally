@@ -20,7 +20,7 @@
     [(press) (set! n (add1 n)) (show!)]
     [(ask) (say! (hash-ref (ask-application "title" (hasheq 'number 7)) 'title))]
     [(act) (say! (with-handlers ([exn:fail:refused? exn:fail:refused-code]) (ask-application "erase")))]
-    [(escape) (say! (string-append (try (call-with-input-file "/etc/passwd" read-line)) " " (try (tcp-listen 0)) " " (try (call-with-output-file "/tmp/rally-extension-was-here" void))))]
+    [(escape) (say! (string-append (try (call-with-input-file (vector-ref (current-command-line-arguments) 0) read-line)) " " (try (tcp-listen 0)) " " (try (call-with-output-file "/tmp/rally-extension-was-here" void))))]
     [(fail) (error "this one fails")]
     [(named) (say! (format "Hello ~a" (view-event-value e)))]))
 (run-extension #:start (lambda ()
@@ -29,3 +29,4 @@
                          (say! (format "~a ~a" (extension-requests) (extension-views))))
                #:on-event heard
                #:on-command (lambda (id data) (say! (format "~a ~a" id data))))
+(module test racket/base)      ; `raco test` of the folder has nothing to run here

@@ -64,7 +64,8 @@
       (check-equal? erased 1)))
 
   (test-case "it reaches no file, no network and no folder to write in"
-    (with-extension (e w "counter.rkt")
+    (define other (make-temporary-file))                     ; a file of the person's, which the extension was not given
+    (with-extension (e w "counter.rkt" #:arguments (list (path->string other)))
       (soon w (shows? w "Escape"))
       (press-in w "Escape")
       (soon w (shows? w "refused refused refused"))

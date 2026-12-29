@@ -3,7 +3,7 @@
 ;; round what one shows. What the system's alerts are answered is set here; the host turns on this thread.
 (void (putenv "RALLY_HOST" "headless"))
 (require rackunit racket/list racket/runtime-path "../rally/main.rkt" "../rally/test.rkt" "../rally/door.rkt" "../rally/door-tools.rkt" "../rally/extensions.rkt" "../rally-kit/extension-control.rkt"
-         (only-in "../rally/objects.rkt" command-run-on shown-object-value shown-objects) (only-in "../rally/element.rkt" element-descendants) (only-in "../rally-demo/gallery/page.rkt" page-view) "../rally-demo/gallery/extensions.rkt")
+         (only-in "../rally/objects.rkt" command-run-on shown-object-name shown-object-value shown-objects) (only-in "../rally/element.rkt" element-descendants) (only-in "../rally-demo/gallery/page.rkt" page-view) "../rally-demo/gallery/extensions.rkt")
 (define-runtime-path folder "extensions")
 (define asked '())
 (define answers '())
@@ -83,7 +83,7 @@
     (define (press s) (click! (find w #:role 'button #:name s)))
     (click! (find w #:role 'switch #:name "Letters"))
     (then (there? "Read My Files"))
-    (define ben (second (map shown-object-value (shown-objects w))))
+    (define ben (for/first ([o (in-list (shown-objects w))] #:when (equal? (shown-object-name o) "Ben Okafor")) (shown-object-value o)))
     (define draft (for/or ([e (in-list (element-descendants (root-element (window-root w))))]) (and (pair? (property e 'commands)) (first (property e 'commands)))))
     (command-run-on draft w (list ben))
     (then (there? "Dear Ben Okafor, thank you for your visit."))
