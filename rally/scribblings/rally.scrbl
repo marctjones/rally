@@ -1585,8 +1585,7 @@ that @racket[over] and @racket[on-drop] hear is where its first cell would go.
 
 @subsection[#:tag "grid-cells"]{Styles, heights and merged cells}
 @declare-exporting[rally]
-@margin-note{May still change before the first stable release: @racket[cell-line], @racket[cell-line?], @racket[cell-line-width], @racket[cell-line-color], @racket[cell-line-kind], @racket[cell-border], @racket[cell-border?], @racket[cell-border-top], @racket[cell-border-right], @racket[cell-border-bottom], @racket[cell-border-left], @racket[cell-style-overflow?], @racket[cell-style-border],
-@racket[cell-style-indent], @racket[cell-style-whole?], @racket[cell-style-mark], @racket[cell-mark], @racket[cell-mark?], @racket[cell-mark-text], @racket[cell-mark-color].}
+@margin-note{May still change before the first stable release: @racket[cell-line], @racket[cell-line?], @racket[cell-line-width], @racket[cell-line-color], @racket[cell-line-kind], @racket[cell-border], @racket[cell-border?], @racket[cell-border-top], @racket[cell-border-right], @racket[cell-border-bottom], @racket[cell-border-left], @racket[cell-style-overflow?], @racket[cell-style-border], @racket[cell-style-indent], @racket[cell-style-whole?], @racket[cell-style-mark], @racket[cell-mark], @racket[cell-mark?], @racket[cell-mark-text], @racket[cell-mark-color].}
 
 A spreadsheet's cells may differ in how they look, its rows in height, and several cells may be one (rally #105). Each of the
 three is given by itself, and a grid that uses none is drawn as before.
