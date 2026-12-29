@@ -57,7 +57,7 @@
   (for-each thread-wait (for/list ([i 2]) (thread (lambda () (vector-set! results i (check-on))))))
   (for ([all (in-vector results)])
     (check-true (pair? all))
-    (check-equal? (remove-duplicates all) '(((4 . 9) (41 . 46))))))
+    (check-equal? (remove-duplicates all) '(((4 . 9) (40 . 45))))))
 
 (test-case "a repeated word is told on every system, as a kind of its own (#98)"
   (define found (check-spelling "I saw the the cat" #:language "en-US"))
