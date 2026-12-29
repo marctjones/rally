@@ -687,6 +687,8 @@ paints all of it again in memory and goes on there.
 
 On macOS the kind is `metal` (#374). Skia draws on a texture, and `host/cocoa/present.rkt` has the GPU copy the damage into the
 memory of the IOSurface that Core Animation shows, so nothing is read back and the rest of the presenter is the same for both kinds.
+The interface thread waits until that copy is scheduled, not until it is done (#432): from then on the system holds back whoever reads the surface.
+So a copy that failed is known at the next one, and the driver goes over to memory then.
 The backend and the host share a device and a command queue (`drawing/metal.rkt`), which keeps the copy after the drawing. The
 first frame for a window decides whether the process uses the GPU, and the log says which (#375): it does not with `RALLY_GPU=off`,
 without a Metal device, or when Skia cannot use the one there is. A GPU that is lost is not tried again. Pictures, PDF, the
