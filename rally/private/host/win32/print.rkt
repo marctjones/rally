@@ -139,11 +139,12 @@
   (SetStretchBltMode dc HALFTONE)
   (send!))
 
-;; In the middle of the paper, smaller when the paper is.
-(define (page-calls dc page)
+;; In the middle of the paper, smaller when the paper is. The paper lies as the first page does, and one that lies otherwise is turned.
+(define (page-calls dc page0)
   (define (cap n) (GetDeviceCaps dc n))
   (define-values (dots-x dots-y) (values (/ (cap HORZ-DPI) 72) (/ (cap VERT-DPI) 72)))
   (define-values (paper-w paper-h) (values (cap PHYSICALWIDTH) (cap PHYSICALHEIGHT)))
+  (define page (page-turned page0 paper-w paper-h))
   ;; whole points, so that the picture is as large as what is drawn
   (define (whole v) (inexact->exact (ceiling v)))
   (define-values (w h) (values (whole (print-page-width page)) (whole (print-page-height page))))

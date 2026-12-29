@@ -84,7 +84,7 @@
 (define (drag-rectangle! el corner x y)
   (define f (flow-of el)) (define s (view el))
   (define-values (pos side x0) (apply values corner))
-  (define x1 (- x (text-left el)))
+  (define x1 (- x (column-left-at el y)))
   (define-values (near at) (placed-near el y))
   (define r0 (flow-row-at f pos side)) (define r1 (placed-row-row (placement-row-at near at)))
   (define up? (< (flow-row-start r1) (flow-row-start r0)))

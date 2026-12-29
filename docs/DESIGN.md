@@ -1787,11 +1787,21 @@ sheets, and `paginate-text-soon` a few milliseconds at a time while the host's l
   the table's. Where a page ends in a table, a line closes it.
 - **The line below a table.** The break that ends a table begins one more line, which a person needs to write on below it. A view that is only a table leaves it out with `#:line-after-table? #f` (#583): the flow then
   ends with the table's last row, and no caret stands behind it. That is the view's to say too.
+- **Sections** (#621). What is in the text is only that a section starts and its name, `'section` on a paragraph's break, which stays where the paragraph starts as a page break does. What the name
+  means is the view's `page-setup`: `#:sections` has a setup for each, so the same text can be shown with other paper, and a view without pages needs nothing of it. A section always
+  starts a page. A table is in one section, or its columns would have two widths.
+  - *The flow* has a width for each stretch of the text (`flow-width-at`) and not one. Another width measures again only what lies in the stretches where it differs.
+  - *The pages* go by a plan: the sections, and how high headers are. Each page keeps where it stands: its section, its number, how far down the desk it is and how much room it has. What
+    ends a page is as before, its mark, the text after it and its room, so an edit in one section leaves the pages of the others.
+  - *The desk* is as wide as the widest sheet, with the others in the middle. Where a sheet starts is the sum of those before it, so the sheet at a place is looked up and not divided out.
+- **A header higher than its margin** (#629) takes the room from its own page, when the setup says how far from the paper's edge it stands. Without that distance it is in the
+  middle of the margin and cut, as before. How high it is has to be known before the number of pages is, so it is asked with a count of a thousand more than the page's number, on the screen and on
+  paper alike: another count can then not move a line. A header takes three quarters of the room at the most.
 - **The space between two paragraphs** is what both ask for, or with `#:paragraph-space 'larger` the larger of the two (#531). That is the view's to say and not the text's.
 - **Printing** (`paginate-text`) is the same view on a surface of one sheet, page by page, in a light theme and without a caret or a selection. The rows are whole
   pixels high on every surface, so a page ends at the same line on the screen and on paper.
 
-Not there, each a piece of its own: footnotes (#520), editing a header in its place (#622), sections with paper, margins or numbering of their own (#621), and two pages side by side.
+Not there, each a piece of its own: footnotes (#520), editing a header in its place (#622), and two pages side by side (#521).
 Breaking lines and pages exactly where another word processor does is not promised.
 
 ### C2. Undo by source (#203)

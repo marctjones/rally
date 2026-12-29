@@ -11,7 +11,7 @@
 (require "changes.rkt")
 (provide (struct-out ent) rangeset? empty-rangeset rangeset-insert rangeset-insert* rangeset->list
          rangeset-count rangeset-overlapping rangeset-map rangeset-filter rangeset-max-depth
-         list->rangeset sorted-list->rangeset rangeset-remove-starting rangeset-at rangeset-differences)
+         list->rangeset sorted-list->rangeset rangeset-remove-starting rangeset-at rangeset-differences rangeset-with)
 
 (struct ent (from to value) #:transparent)
 ;; ent is in this node's frame: its real positions add this node's delta and every ancestor's.
@@ -129,6 +129,16 @@
       [else
        (define d* (+ d (rnode-delta t)))
        (walk (rnode-left t) d* (cons (shift-ent (rnode-ent t) d*) (walk (rnode-right t) d* acc)))])))
+
+;; The ranges whose value passes, in order. It looks at each, and makes nothing of the others.
+(define (rangeset-with s keep?)
+  (let walk ([t (rangeset-root s)] [d 0] [acc '()])
+    (cond
+      [(not t) acc]
+      [else
+       (define d* (+ d (rnode-delta t)))
+       (define after (walk (rnode-right t) d* acc))
+       (walk (rnode-left t) d* (if (keep? (ent-value (rnode-ent t))) (cons (shift-ent (rnode-ent t) d*) after) after))])))
 
 ;; The ranges that meet from..to: start at or before to and end at or after from. Inclusive at both
 ;; ends, so a caller decides about ranges that only touch (and empty ranges, widgets, at an edge).
