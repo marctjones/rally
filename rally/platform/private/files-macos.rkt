@@ -8,7 +8,7 @@
 ;;   out into an OS async channel, which a Racket thread reads. The stream is stopped from an OS
 ;;   thread, because stopping waits for a callback in flight, which needs Racket's thread free.
 (require racket/list
-         ffi/unsafe ffi/unsafe/objc ffi/unsafe/nsstring ffi/unsafe/nsalloc ffi/unsafe/os-thread ffi/unsafe/os-async-channel
+         ffi/unsafe ffi/unsafe/objc ffi/unsafe/nsstring ffi/unsafe/os-thread ffi/unsafe/os-async-channel
          "../files.rkt" "spawn.rkt")
 (provide macos-files-backend)
 
@@ -30,24 +30,25 @@
 ;; ---- trash ----------------------------------------------------------------------------------
 
 (define foundation (ffi-lib "/System/Library/Frameworks/Foundation.framework/Foundation" #:fail (lambda () #f)))
-(import-class NSFileManager NSURL)
+(import-class NSFileManager NSURL NSAutoreleasePool)
 
 (define (trash-item! p)
-  (define problem      ; a string, or #f
-    (with-autorelease  ; atomic: see spelling-macos.rkt
-      (define url (tell NSURL fileURLWithPath: #:type _NSString (path->string p)))
-      (define err (malloc _pointer 'raw))
-      (ptr-set! err _pointer #f)
-      (define ok? (tell #:type _BOOL (tell NSFileManager defaultManager)
-                        trashItemAtURL: #:type _id url resultingItemURL: #:type _pointer #f
-                        error: #:type _pointer err))
-      (define e (ptr-ref err _pointer))
-      (free err)
-      (cond [ok? #f]
-            [e (tell #:type _NSString (cast e _pointer _id) localizedDescription)]
-            [else "unknown error"])))
-  (when problem
-    (raise (exn:fail:filesystem (format "trash!: ~a\n  path: ~a" problem p) (current-continuation-marks)))))
+  (define pool (tell (tell NSAutoreleasePool alloc) init))
+  (dynamic-wind
+   void
+   (lambda ()
+     (define url (tell NSURL fileURLWithPath: #:type _NSString (path->string p)))
+     (define err (malloc _pointer 'raw))
+     (ptr-set! err _pointer #f)
+     (define ok? (tell #:type _BOOL (tell NSFileManager defaultManager)
+                       trashItemAtURL: #:type _id url resultingItemURL: #:type _pointer #f
+                       error: #:type _pointer err))
+     (define e (ptr-ref err _pointer))
+     (free err)
+     (unless ok?
+       (define why (if e (tell #:type _NSString (cast e _pointer _id) localizedDescription) "unknown error"))
+       (raise (exn:fail:filesystem (format "trash!: ~a\n  path: ~a" why p) (current-continuation-marks)))))
+   (lambda () (tell pool drain))))
 
 ;; ---- cloud placeholders ---------------------------------------------------------------------
 
