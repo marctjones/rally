@@ -10,6 +10,7 @@
 ;;       in place of the text of these two, (inline-image picture) or (inline-view (inputs text-field-type #:key 'name))
 ;;   (line-decoration pos #:prefix #:wrap-prefix #:gutter #:style #:align #:space-before #:space-after
 ;;                        #:indent-start #:indent-end #:line-spacing #:tab-stops #:borders #:background #:prefix-style)   for the line that holds pos; of a line longer than a piece of text-flow.rkt, all of it has the look only when pos is its start
+;;       #:wrap-prefix (wrap-under 4): the line's other rows start under its fifth character
 ;;   (gutter-mark 'numbers "12")                    what a line shows in one column of the gutter
 ;;
 ;;   (styled-text-source properties)      shows a property set's bold, italic, links and so on (rally-text's styled-text.rkt)
@@ -26,6 +27,7 @@
 (define content/c (or/c shown/c (lambda (v) (or (inline-image? v) (inline-view? v)))))
 (define style/c (or/c symbol? text-style?))
 (define position/c exact-nonnegative-integer?)
+(define wrap-prefix/c (or/c shown/c (>=/c 0) (lambda (v) (wrap-under? v))))
 (define align/c (or/c 'start 'center 'end 'justify))
 (define width/c (and/c rational? (>/c 0)))
 (define tab-stop/c (list/c width/c (or/c 'start 'center 'end 'decimal) (or/c #f 'dots 'line)))
@@ -45,7 +47,8 @@
   [inline-image-description (-> inline-image? (or/c #f string?))]
   [struct inline-view ([inputs (and/c inputs? inputs-key)])]
   [struct shown-as ([content content/c] [style (or/c #f style/c)])]
-  [struct line-look ([prefix (or/c shown/c (>=/c 0))] [wrap-prefix (or/c shown/c (>=/c 0))] [gutter (listof gutter-mark?)]
+  [struct wrap-under ([count position/c])]
+  [struct line-look ([prefix (or/c shown/c (>=/c 0))] [wrap-prefix wrap-prefix/c] [gutter (listof gutter-mark?)]
                      [style (or/c #f style/c)] [align align/c] [space-before (>=/c 0)] [space-after (>=/c 0)]
                      [indent-start (>=/c 0)] [indent-end (>=/c 0)] [line-spacing spacing/c] [tab-stops (listof tab-stop/c)] [borders borders/c]
                      [background background/c] [prefix-style style/c])]
@@ -58,7 +61,7 @@
   [hide-range (-> position/c position/c decoration?)]
   [replace-range (->* (position/c position/c content/c) (#:style (or/c #f style/c)) decoration?)]
   [virtual-text (->* (position/c content/c) (#:style (or/c #f style/c) #:joins (or/c 'before 'after)) decoration?)]
-  [line-decoration (->* (position/c) (#:prefix (or/c shown/c (>=/c 0)) #:wrap-prefix (or/c shown/c (>=/c 0))
+  [line-decoration (->* (position/c) (#:prefix (or/c shown/c (>=/c 0)) #:wrap-prefix wrap-prefix/c
                                       #:gutter (listof gutter-mark?) #:style (or/c #f style/c)
                                       #:align align/c #:space-before (>=/c 0) #:space-after (>=/c 0)
                                       #:indent-start (>=/c 0) #:indent-end (>=/c 0) #:line-spacing spacing/c #:tab-stops (listof tab-stop/c)
@@ -97,6 +100,9 @@
 ;; indents are in one box. prefix-style: that of a prefix that is a string.
 (struct line-look (prefix wrap-prefix gutter style align space-before space-after indent-start indent-end line-spacing tab-stops borders background prefix-style)
   #:transparent)
+;; A place in the line, count characters from its start, that its rows after the first start under: where the first word of a list item is, after marks
+;; that are part of the text (rally #571). It is measured as the characters before it are shown.
+(struct wrap-under (count) #:transparent)
 (struct gutter-mark (column text style) #:transparent #:constructor-name mark-of #:omit-define-syntaxes)
 (define (gutter-mark column text #:style [style #f]) (mark-of column text style))
 

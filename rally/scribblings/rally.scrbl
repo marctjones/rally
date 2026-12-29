@@ -3306,7 +3306,7 @@ away, it is kept with its state, up to some hundreds of them. Keys go to it whil
 (headless-paint-all! letter-window)
 (headless-picture letter-window)]}
 @defproc[(line-decoration [pos exact-nonnegative-integer?] [#:prefix prefix (or/c string? (>=/c 0)) 0]
-                          [#:wrap-prefix wrap-prefix (or/c string? (>=/c 0)) 0] [#:gutter gutter (listof gutter-mark?) '()]
+                          [#:wrap-prefix wrap-prefix (or/c string? (>=/c 0) wrap-under?) 0] [#:gutter gutter (listof gutter-mark?) '()]
                           [#:style style (or/c #f symbol? text-style?) #f]
                           [#:align align (or/c 'start 'center 'end 'justify) 'start]
                           [#:space-before space-before (>=/c 0) 0] [#:space-after space-after (>=/c 0) 0]
@@ -3326,7 +3326,8 @@ inside it stays at its start. In Chinese and Japanese the characters move apart.
 
 @racket[indent-start] is left free beside all rows of the line at the side it is read from, with the prefixes inside it, and
 @racket[indent-end] at the other side. Where @racket[prefix] is a text and @racket[wrap-prefix] a width, the first row's text
-starts no sooner than the others', so a list's bullet can hang out.
+starts no sooner than the others', so a list's bullet can hang out. Where the marks of a list are part of the text, as in Markdown,
+@racket[wrap-prefix] is a @racket[wrap-under], and the other rows start under the item's first word.
 
 @racket[space-before] is left free above the line's first row and @racket[space-after] below its last, each rounded up to a
 whole pixel. The space between two lines is the sum of theirs. A click in it is a click in the line it belongs to.}
@@ -3338,6 +3339,16 @@ whole pixel. The space between two lines is the sum of theirs. A click in it is 
                                   (line-decoration 40 #:align 'end #:space-before 8)))))
 (define notice-window (make-headless notice #:width 300 #:height 90 #:theme light-theme))
 (headless-picture notice-window)]
+@defstruct*[wrap-under ([count exact-nonnegative-integer?])]{A place in a line, for @racket[line-decoration]'s @racket[#:wrap-prefix]:
+@racket[count] characters after the line's start. The rows after the first start there: after the prefix, and as far in as those characters
+are wide as they are shown, with their styles, what stands in the place of some of them, and the line's tabs. In a narrow view that is no more than half of the width.}
+@margin-note{May still change before the first stable release: @racket[wrap-under].}
+@examples[#:eval ev #:label "The rows of an item start under its first word:"
+(define item
+  (text-view (text-document "10. Bring the tent, the stove and enough water for two days.")
+             #:decorations (decoration-set (list (line-decoration 0 #:wrap-prefix (wrap-under 4))))))
+(define item-window (make-headless item #:width 220 #:height 80 #:theme light-theme))
+(headless-picture item-window)]
 @racket[line-spacing] is how many times the height that its letters need each row has, in place of the view's. @racket[tab-stops] are as the attribute
 @racket['tab-stops] of a paragraph has them in the manual of @racketmodname[rally-text/main], under rich text. @racket[borders] is a list for the top, the end,
 the bottom and the start, each @racket[#f], a width or a width with a color, and @racket[background] fills the box in them; lines next to each
@@ -3368,7 +3379,7 @@ returns a list of decorations. The procedure is asked about the lines that are l
 procedure, what it said of a line that did not change is taken to hold for the scroll bar; one that would say something else gives the view another procedure.}
 @deftogether[(@defstruct*[styled ([style (or/c symbol? text-style?)] [priority real?])]
               @defstruct*[shown-as ([content (or/c string? inline-image? inline-view?)] [style (or/c #f symbol? text-style?)])]
-              @defstruct*[line-look ([prefix (or/c string? (>=/c 0))] [wrap-prefix (or/c string? (>=/c 0))]
+              @defstruct*[line-look ([prefix (or/c string? (>=/c 0))] [wrap-prefix (or/c string? (>=/c 0) wrap-under?)]
                                      [gutter (listof gutter-mark?)] [style (or/c #f symbol? text-style?)]
                                      [align (or/c 'start 'center 'end 'justify)] [space-before (>=/c 0)] [space-after (>=/c 0)]
                                      [indent-start (>=/c 0)] [indent-end (>=/c 0)]

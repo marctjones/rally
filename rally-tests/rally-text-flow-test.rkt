@@ -101,6 +101,35 @@
   (check-equal? (for/list ([r rs]) (round (flow-caret-x f r (flow-row-start r)))) (cons 0.0 (for/list ([r (cdr rs)]) 24.0)))
   (check-true (for/and ([r rs]) (<= (flow-row-width r) 205))))
 
+(test-case "further rows start under a place in the line, as wide as what is shown before it (#571)"
+  (define words (string-join (for/list ([i 60]) "word") " "))
+  (define (starts-of s count #:width [width 300] . more)
+    (define f (apply flow s #:width width (line-decoration 0 #:wrap-prefix (wrap-under count)) more))
+    (define rs (rows f))
+    (check-true (> (length rs) 2))
+    (define under (flow-caret-x f (car rs) count 'after))
+    (for ([r (cdr rs)])
+      (check-= (flow-caret-x f r (flow-row-start r)) under 0.6)
+      (check-true (<= (flow-row-width r) (+ width 5))))
+    under)
+  (define plain (starts-of (string-append "10. " words) 4))
+  (check-true (> plain (starts-of (string-append "1. " words) 3)))
+  (check-true (> (starts-of (string-append "10. " words) 4 (style-range 0 3 'strong)) plain) "bold marks are wider")
+  (check-true (> (starts-of (string-append "10. " words) 4 (replace-range 0 3 "[...........]")) plain) "what stands for them is what counts")
+  (define hinted (flow (string-append "10. " words) #:width 300 (line-decoration 0 #:wrap-prefix (wrap-under 4)) (virtual-text 4 "hint" #:joins 'after)))
+  (check-= (flow-caret-x hinted (cadr (rows hinted)) (flow-row-start (cadr (rows hinted)))) plain 0.6 "a hint before the first word is no mark")
+  (starts-of (string-append "-\t" words) 2 (line-decoration 0 #:tab-stops '((40 start #f))))
+  (starts-of (string-append "\u2022 " words) 2 (line-decoration 0 #:prefix "> " #:indent-start 10))
+  (check-equal? (starts-of words 0) (starts-of words 0 (line-decoration 0)))
+  (define long (string-append "10. " (string-join (for/list ([i 400]) "word") " ")))
+  (starts-of long 4)      ; in every piece of a long line
+  (define narrow (flow (string-append (make-string 40 #\-) " " words) #:width 100 (line-decoration 0 #:wrap-prefix (wrap-under 41))))
+  (check-true (<= (flow-caret-x narrow (last (rows narrow)) (flow-row-start (last (rows narrow)))) 51) "half of the width is left for the words")
+  ;; from the right
+  (define rtl (flow (string-append "\u05D0. " (string-join (for/list ([i 60]) "\u05E9\u05DC\u05D5\u05DD") " ")) #:width 300 (line-decoration 0 #:wrap-prefix (wrap-under 3))))
+  (define rs (rows rtl))
+  (check-= (flow-caret-x rtl (cadr rs) (flow-row-start (cadr rs))) (flow-caret-x rtl (car rs) 3 'after) 0.6))
+
 ;; what the letters of a row cover, from the row's left: the least x and the greatest
 (define (extent f r)
   (define spans (flow-spans f r (flow-row-start r) (flow-row-end r)))
@@ -300,7 +329,7 @@
                 (define-values (a b) (range))
                 (case (random 5)
                   [(0) (and (< a b) (hide-range a b))] [(1) (and (< a b) (replace-range a b "[...]"))] [(2) (virtual-text a "hint" #:joins (if (zero? (random 2)) 'before 'after))]
-                  [(3) (and (< a b) (style-range a b 'heading #:priority (random 3)))] [else (line-decoration a #:prefix "> " #:wrap-prefix 12 #:align (list-ref '(start center end justify) (random 4))
+                  [(3) (and (< a b) (style-range a b 'heading #:priority (random 3)))] [else (line-decoration a #:prefix "> " #:wrap-prefix (if (even? a) 12 (wrap-under 3)) #:align (list-ref '(start center end justify) (random 4))
                                              #:space-before (random 9) #:space-after (random 9))]))))
     (define f (apply flow s ds #:width (list-ref '(#f 60 200) (random 3))))
     (define rs (rows f))

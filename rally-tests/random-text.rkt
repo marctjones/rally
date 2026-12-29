@@ -67,4 +67,4 @@
                [(0) (and (< a b) (hide-range a b))] [(1) (and (< a b) (replace-range a b "[...]"))] [(2) (virtual-text a "a hint")]
                [(3) (and (< a b) (style-range a b (list-ref '(heading link) (random 2))))]
                [(4) (virtual-text a (inline-view (inputs button-type #:key (random 3) (inputs text-type "ok"))))]
-               [else (line-decoration a #:prefix "> " #:wrap-prefix 12 #:space-before (random 3) #:gutter (list (gutter-mark 'numbers "1")))])))))
+               [else (line-decoration a #:prefix "> " #:wrap-prefix (if (= 0 (modulo a 3)) (wrap-under (modulo a 7)) 12) #:space-before (random 3) #:gutter (list (gutter-mark 'numbers "1")))])))))
