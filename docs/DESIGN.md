@@ -2355,6 +2355,14 @@ nothing else of Rally. The manual's chapter (`rally/scribblings/door.scrbl`) has
   folder of its own, off the screen unless the person wants to see it (Marc, 2026-12-25), and the door has two operations more, `inspect` and `picture` (`windows/door-development.rkt`), which `raco rally-bundle` never packs.
   Whether a model may evaluate code in the running program is not decided, so there is no tool for it. Every result says that what a window shows is data.
   `rally-tools/door-mcp-program.rkt` makes a program of it for people without Racket, and `rally-tools/claude-plugin/` is a plugin for Claude Code.
+- **A program's own requests** (#649). `base/door-own.rkt` (public as `rally/door-tools`) says what a request is, as data: a name, a kind, a description, and inputs as a record's declaration (`rally/records`) or a
+  JSON schema. It loads no window, so the program and the server that a model's host starts read the same module. `door-operation` (`rally/door`) adds the procedure. The rules it keeps:
+  - *The door refuses, not the list of tools.* What `#:without` names is not in the door's table, for any client. Without `act` a tree names no actions.
+  - *Three levels:* read, ask, act, each with those before it. A request that asks is put to the person and waits. A client has one question open at a time, by the semaphore of its admission, which its connections share; a door
+    that asks nobody who comes in has one for all. Such a request runs under the custodian that opened the door, so that it outlives the door by the moment that it needs to take its question away.
+  - *The input is checked at the door* against the declaration, which takes only the words that the door checks.
+  - *Tools are what is installed.* `serve-door` gets them from its caller, and never from a running program. What they give is marked as data.
+  - A program's own requests go round what Rally keeps from a client (passwords, `door-read-only`). The manual says so, since Rally cannot know what they give.
 - **A Flatpak's door** cannot be reached from outside: its files and its network are its own. Left out, and the manual says so.
 
 Not built: saying in an event what changed, and keys and the pointer (only actions).
@@ -2363,11 +2371,16 @@ Not built: saying in an event what changed, and keys and the pointer (only actio
 
 Two prompts, for two people, which share nothing but the console's look.
 
-**The developer's** (`entry/prompt.rkt`, `rally/live --prompt`) is Racket: expressions are evaluated in the program's own module, on the interface thread, at one of its turns. It is in the terminal; a window of its own is #474.
+**The developer's** (`entry/prompt.rkt`, `rally/live --prompt`) is Racket: expressions are evaluated in the program's own module, on the interface thread, at one of its turns. It is in the terminal, or in a window beside the program's (`rally-kit/prompt-window`, #474), which has the same engine through `rally/prompt`.
 
 - The program runs on a thread of its own and the main thread hears Control-C, which ends the evaluation (the invoker's `end-call!`) and never the program.
 - The namespace is asked for at each expression, so a reload is seen. Elements that are shown get numbers, held for the last 200.
 - `raco rally-bundle` refuses a program that would carry it.
+- The program's structs are made under an inspector of their own (`run-live`), so a tool that was loaded before it shows what opaque ones hold: `,value`, and `rally-kit/value-view` (#594), which reads only what is open.
+- In a window, an evaluation that takes longer than ten seconds is ended, since nobody can press a button in a window that stands still.
+
+**What failed** (#656) is kept by an invoker of its own (`tree/failures.rkt`): the windows go on with the default at once, as ever, and `rally-kit/failure-bar` lets the person try again, skip, or look inside. Only what its author wrapped
+in `call-retryable` runs again, since what it did before it failed was done; an element's layout and drawing always can.
 
 **The user's** (`rally-kit/scripting.rkt`) is not Racket. `rally-kit/private/script.rkt` reads and interprets a small language that looks like it.
 

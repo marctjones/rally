@@ -24,7 +24,7 @@
   (define trees 0)
   (define (look v names power)
     (set! trees (add1 trees))
-    (transcript-add! talk (inline-view (inputs stack-type #:key (string->symbol (format "value-~a" trees)) #:width 560 #:height 220
+    (transcript-add! talk (inline-view (inputs stack-type #:key (string->symbol (format "value-~a" trees)) #:width 560 #:height 150
                                                (value-view v #:fields names #:inspector power #:grow 1))))
     (transcript-add! talk "\n"))
   (define p (make-prompt file #:out (transcript-output talk) #:look look #:limit (* 1000 seconds)))
