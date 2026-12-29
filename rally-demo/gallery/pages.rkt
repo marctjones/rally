@@ -326,7 +326,7 @@
           view))
 (define (typed hl v s) (for ([c s]) (headless-key! hl c)) (headless-frame! hl) v)
 (define notes-page
-  (page 'notes "Notes on pages" #:icon 'document
+  (page 'page-notes "Notes on pages" #:icon 'document
         #:about "Notes at the foot of the page that has their number, which goes with the line when it moves to another page. A click on a note edits it there, and a double click on the header edits that, on all pages at once. Escape goes back to the text. A note that does not fit goes on at the foot of the next page."
         #:view notes-view
         #:checks
