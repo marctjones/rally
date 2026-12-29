@@ -434,8 +434,8 @@ jobs:
         run: |
           {
             files=$(git ls-files 'rally-tests/rally-language*-test.rkt')
-            raco make -j 4 $files rally/rhombus/*.rhm rally-demo/rhombus/*
-            RALLY_HOST=headless raco test -j 4 --timeout 300 $files
+            racket -l- raco make -j 4 $files rally/rhombus/*.rhm rally-demo/rhombus/*
+            RALLY_HOST=headless racket -l- raco test -j 4 --timeout 300 $files   # not raco.exe, which takes at most 1,024 characters
           } 2>&1 | tee logs/rhombus.txt
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}

@@ -1,6 +1,6 @@
 # The language for interfaces
 
-Status: on a branch, in no release (#597). Tested on Linux and macOS in both notations, not yet on Windows. It is new, so its names may still change. It is ordinary Racket underneath: a program in it and one in plain
+Status: released in 0.53 (#597). Tested on Linux, macOS and Windows in both notations. It is new, so its names may still change. It is ordinary Racket underneath: a program in it and one in plain
 Racket with `rally` make the same elements and can require each other. Rally itself is not written in it.
 
 It has two notations over one core, `#lang rally` in s-expressions and `#lang rally/rhombus` in Rhombus's. The same program in both:
