@@ -16,13 +16,14 @@
   (for/fold ([h 0]) ([p (in-list parts)]) (max h (+ (- lowest (part-baseline p)) (part-height p)))))
 ;; What a header or a footer said, v, in its parts
 (define (edge-parts el v width)
-  (if v (laid-out-parts el (if (page-line? v) v (page-line #:middle v)) (page-line? v) width) '()))
+  (cond [(not v) '()]
+        [(page-line? v) (laid-out-parts el (list (cons 'left (page-line-left v)) (cons 'middle (page-line-middle v)) (cons 'right (page-line-right v))) #t width)]
+        [else (laid-out-parts el (list (cons 'middle v)) #f width)]))
 ;; The parts of a page-line are as wide as the text while they leave each other room. Else they wrap: one that needs less than its
 ;; share has what it needs, and the others what is left. One that is no page-line
 ;; has the whole width, and says itself where it stands.
-(define (laid-out-parts el line apart? width)
-  (define said (filter (lambda (name+v) (and (cdr name+v) (not (equal? (cdr name+v) ""))))
-                       (list (cons 'left (page-line-left line)) (cons 'middle (page-line-middle line)) (cons 'right (page-line-right line)))))
+(define (laid-out-parts el parts apart? width)
+  (define said (filter (lambda (name+v) (and (cdr name+v) (not (equal? (cdr name+v) "")))) parts))
   (define (lay wide-of)     ; wide-of: a part's name -> how wide it may be
     (for/list ([name+v (in-list said)])
       (define f (edge-flow el (cdr name+v) (max 1 (wide-of (car name+v))) (not apart?)))
