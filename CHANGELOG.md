@@ -9,6 +9,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - A large picture that has been drawn is in memory once, and not twice: thirty photographs of 1500 x 1000 take 311 MB in a small program, where they took 513 (#675). `picture-pixels` and what else reads its pixels has them read back, which takes some 4 ms for each million.
 - What a large file leaves behind is given back to the system once the program has been left alone, and not only after its first window: 250 MB in place of 306 with a text of 10 MB open (#676). On Linux that takes in what C libraries have let go of.
 - A grid paints only the rows that changed: one new value among 2,400 cells takes 6 ms in place of 17, and scrolling down by a row 15 in place of 22 (#644).
+- A `diagram` of more than 500 parts and lines no longer holds the window while places are found for it, which took from 0.2 to several seconds for 3,000 parts. The diagram before it stays until the new one is ready, and `diagram-part-rect` gives #f for a part that has no place yet (#665).
 
 ## 0.51, beta (29 December 2026)
 

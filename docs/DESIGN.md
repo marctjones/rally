@@ -1609,6 +1609,10 @@ nobody can move anything. CAPI's `graph-pane` takes the same two, keeps a pane t
   and so will the whole list. `joined` gives things, or `diagram-link`s where a line has a label or is dashed. A key that comes twice is one part (CLIM's `merge-duplicates`).
 - **Finding places is a function of sizes and lines** (`mechanisms/diagram-layout.rkt`), with no element in it: layers along the way the diagram flows, few crossings, each part near the middle of what it is joined to. The same
   graph gives the same places, on every system. Lines that run in a circle are turned round for this and drawn as they are. Graphs that are not joined stand beside each other.
+- **The window doesn't wait for a large one** (#665). Up to 500 parts and lines the places are found in the layout. Over that the texts are measured a few at a time, 8 ms between two
+  turns of the window's loop, as only its thread may ask Skia, and the places are found on another core (`base/parallel-work.rkt`). The graph before it stays meanwhile, or nothing at first, and the element says that it is
+  busy. A source that comes while another is being arranged waits for that one, which is shown first: dropped, a source that changes all the time would never be seen. A small one is shown at once. A part chosen by the
+  program meanwhile is brought into view when it has a place. On paper, and where there is no clock, all of it is done at once.
 - **A part that a person moved stays where it was put.** `#:places` has the places of those parts only, a hash from a key to `(cons x y)`, and `#:on-move` is given the new hash: data to be written and read, as a dock's layout is.
   The others stand where they are found, whatever was moved, so moving one part moves no other. An empty hash puts all back. Undo is the program's, whose data this is.
 - **One element that draws its parts** (`elements/diagram.rkt`), as the list and the grid do, and draws only those in sight. Its nodes say what a part stands for (`#:presents`), so menus, commands, asking by pointing

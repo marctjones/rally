@@ -4355,8 +4355,8 @@ takes two things: it is in the menu of the first, and the person points at the s
 @bold{Keys.} An arrow chooses the nearest part that way, Home and End the first and the last, and a letter the next one whose label starts with it. Shift with an arrow moves the chosen part. Return is @racket[#:on-activate], as a double click is. The
 shortcut key with @litchar{+}, @litchar{-} and @litchar{0} zooms, as a pinch and the wheel with that key do. Escape puts a part that is being dragged back.
 
-@bold{How large.} The diagram finds the places in its first frame and again for another source, and the window waits meanwhile. 200 parts take about 20 ms. 1,000 take from under a tenth
-to a fifth of a second, and 3,000 from a quarter of a second to two, the most where many lines cross. Moving a part doesn't lay out again: a frame of it takes 4 to 13 ms.
+@bold{How large.} Up to 500 parts and lines the places are found within a frame, which takes about 20 ms for 200 parts. For more the window goes on while they are found, for 3,000 parts from a quarter of a second to several, the most
+where many lines cross. The diagram before it stays meanwhile, or an empty ground at first. Moving a part doesn't lay out again: a frame of it takes 4 to 13 ms.
 
 @bold{A screen reader} hears a part's label, its detail, and what it leads to and what leads to it, with the labels of the lines.
 
@@ -4390,8 +4390,8 @@ Its style has the parts @racket['part], with the ground, border and text of a pa
 some @racket[color] is written in black or white, whichever can be read. @racket[presents] is what a part stands for, for menus and commands.}
 @defproc[(diagram-link [thing any/c] [#:label label (or/c #f string?) #f] [#:dashed? dashed? boolean? #f] [#:arrow? arrow? boolean? #t]) diagram-link?]{A line to @racket[thing] that says something, is dashed, or has no arrow.}
 @deftogether[(@defproc[(diagram-source? [v any/c]) boolean?] @defproc[(diagram-link? [v any/c]) boolean?] @defproc[(diagram? [v any/c]) boolean?])]{}
-@defproc[(diagram-select! [d diagram?] [key any/c]) boolean?]{Chooses the part with that key, as a click does, and brings it into view. The result says whether there is one.}
-@defproc[(diagram-part-rect [d diagram?] [key any/c]) (or/c #f rect?)]{Where that part is, in the element's coordinates, also when it is out of view.}
+@defproc[(diagram-select! [d diagram?] [key any/c]) boolean?]{Chooses the part with that key, as a click does, and brings it into view. The result says whether there is one. A part of a large diagram that has no place yet comes into view when it has one.}
+@defproc[(diagram-part-rect [d diagram?] [key any/c]) (or/c #f rect?)]{Where that part is, in the element's coordinates, also when it is out of view. For a part that isn't there, or has no place yet, it is @racket[#f].}
 @defthing[diagram-type element-type?]{The diagram's element type, as @secref["module-rally-element"] uses them.}
 @defidform[diagram-style-names]{The names of the diagram's style, for a theme's @racket[element-style].}
 
