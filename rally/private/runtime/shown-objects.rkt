@@ -9,11 +9,14 @@
 ;;   (ask-for-object! r accepts? #:prompt s #:on-answer proc)   everything else goes dim and the person picks one, by the
 ;;                                       pointer, the arrows or a screen reader; (proc value), or (proc #f) after Escape.
 ;;
-;; Code that runs under an owner is given nothing by the first four. It may ask: the person's choice is what it gets.
+;;   (allow-asking! accepts?)            lets extensions ask with this predicate
+;;
+;; Code that runs under an owner is given nothing by the first four. It may ask, with a predicate of the program's: the person's
+;; choice is what it gets.
 (require "../base/contract.rkt" racket/list "../base/geom.rkt" "../tree/element.rkt" "../tree/owner.rkt" "../mechanisms/accessibility.rkt"
          "../mechanisms/input.rkt" "../drawing/gfx.rkt" "../drawing/path.rkt" "../paint-kit/base.rkt"
-         "../tree/look-properties.rkt" "../tree/semantics.rkt" "root.rkt" (only-in "../drawing/theme.rkt" theme-color) (only-in "element-services.rkt" element-theme) (only-in "../mechanisms/layout.rkt" row layout-child! place-child!) (only-in "../controls/simple.rkt" button text))
-(provide shown-objects shown-object-at shown-object-focused set-object-menu! ask-for-object! asking? (struct-out shown) current-pick)
+         "../tree/look-properties.rkt" "../tree/semantics.rkt" "root.rkt" (only-in "root/route.rkt" root-find claims?) (only-in "../drawing/theme.rkt" theme-color) (only-in "element-services.rkt" element-theme) (only-in "../mechanisms/layout.rkt" row layout-child! place-child!) (only-in "../controls/simple.rkt" button text))
+(provide shown-objects shown-object-at shown-object-focused set-object-menu! ask-for-object! allow-asking! asking? (struct-out shown) current-pick)
 
 (struct shown (value name bounds node) #:transparent)
 
@@ -41,7 +44,8 @@
 
 (define (shown-object-at r x y accepts?)
   (check-program 'shown-object-at)
-  (let up ([el (root-hit r x y)])
+  ; a label takes no press, but one that shows a value counts here
+  (let up ([el (root-find r x y (lambda (el lx ly) (or (property el 'presents) (claims? el lx ly))))])
     (and el
          (or (let ([at (filter (lambda (s) (inside? s x y)) (gather (own-nodes el) accepts?))]) (and (pair? at) (last at)))
              (of-node (node-of el #:below (lambda (_) '())) accepts?)
@@ -59,8 +63,15 @@
   (check-program 'set-object-menu!)
   (hash-set! (element-data (root-element r)) 'object-menu
              (lambda (r el x y key?)
-               (define s (if key? (shown-object-focused r values) (shown-object-at r x y values)))
-               (and s (entries-for (shown-value s))))))
+               ;; the press may be on an extension's view: the menu is the program's all the same
+               (run-as #f
+                 (lambda ()
+                   (define s (if key? (shown-object-focused r values) (shown-object-at r x y values)))
+                   (and s (entries-for (shown-value s))))))))
+
+;; An extension's own predicate would be handed every value in view, so it may ask only with one that the program let out.
+(define askable (make-weak-hasheq))      ; predicate -> #t
+(define (allow-asking! accepts?) (check-program 'allow-asking!) (hash-set! askable accepts? #t))
 
 ;; ---- asking ---------------------------------------------------------------------------------------
 
@@ -135,6 +146,8 @@
 (define (ask-for-object! r accepts? #:prompt prompt #:on-answer on-answer)
   ;; who asks is told only what was chosen; looking for candidates is Rally's own work
   (define asker-of (current-owner))
+  (when (and asker-of (not (hash-ref askable accepts? #f)))
+    (raise-arguments-error 'ask-for-object! "an extension may ask only for a kind of value that the program lets it ask for" "extension" (owner-name asker-of)))
   (define (look) (run-as #f (lambda () (shown-objects r (lambda (v) (accepts? v))))))
   (define marks (look))
   (define (finish! v)

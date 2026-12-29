@@ -63,7 +63,7 @@
   (define-values (o h r) (open)) (define e (make-owner "Notes add-on"))
   (check-exn #rx"Notes add-on" (lambda () (call-as-owner e (lambda () (shown-objects r values)))))
   (check-exn #rx"Notes add-on" (lambda () (call-as-owner e (lambda () (shown-object-at r 100 80 values)))))
-  (define got '()) (call-as-owner e (lambda () (ask-for-object! r client? #:prompt "Which client?" #:on-answer (lambda (v) (set! got (cons (cons v (current-owner)) got))))))
+  (define got '()) (allow-asking! client?) (call-as-owner e (lambda () (ask-for-object! r client? #:prompt "Which client?" #:on-answer (lambda (v) (set! got (cons (cons v (current-owner)) got))))))
   (headless-frame! h) (define-values (x y) (middle (first (places r "Harbor Foods")))) (headless-click! h x y)
   (check-equal? got (list (cons (by o "Harbor Foods") e))))
 (test-case "an error names the extension that caused it"
@@ -74,3 +74,15 @@
   (define-values (o h r) (open))
   (define said (format "~s" (accessibility-tree* (office-view o))))
   (check-regexp-match #rx"Harbor Foods" said) (check-false (regexp-match? #rx"Retainer|Hourly" said)))
+
+(test-case "an extension can't look at what is shown through a test of its own"
+  (define-values (o h r) (open)) (define e (make-owner "Notes add-on")) (define seen '())
+  (check-exn #rx"Notes add-on" (lambda () (call-as-owner e (lambda () (ask-for-object! r (lambda (v) (set! seen (cons v seen)) #f) #:prompt "?" #:on-answer void)))))
+  (check-equal? seen '()) (check-false (asking? r)))
+(test-case "in an extension's own view the menu is the program's, and what it shows can be pointed at"
+  (define o (make-office)) (define e (make-owner "Notes add-on")) (define ben (by o "Ben Okafor"))
+  (define h (make-headless (column (owned-view e (lambda () (text "Ben, by the add-on" #:presents ben))) (office-view o)) #:width 620 #:height 700 #:theme light-theme))
+  (define r (headless-root h)) (office-attach! o r) (headless-frame! h)
+  (right! h (first (places r "Ben, by the add-on")))
+  (check-not-false (member "Change details" (titles (nodes h)))) (headless-key! h 'escape)
+  (check-equal? (length (filter (lambda (s) (eq? (shown-value s) ben)) (shown-objects r values))) 5))
