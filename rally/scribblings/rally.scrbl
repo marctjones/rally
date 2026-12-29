@@ -2690,7 +2690,7 @@ program's own targets, and never leaves the program.}
               @defproc[(drag-data-value [d drag-data?]) any/c])]{The parts that are at hand. The files are complete paths.}
 @defproc[(drag-data-forms [d drag-data?]) (listof clip-form/c)]{Every form of what is dragged, which is known at once, so
 @racket[#:over] decides by them. A drag of files that are not written yet has @racket['files] here and none in
-@racket[drag-data-files]: an attachment out of Mail, or a picture out of Photos.}
+@racket[drag-data-files]: an attachment out of Mail or Outlook, or a picture out of Photos.}
 @defproc[(request-drag-data [d drag-data?] [wanted (listof clip-form/c)] [on-answer (-> (or/c #f clip-form/c) any/c any)]
                             [#:folder folder (or/c #f (and/c path-string? complete-path?)) #f]) any]{Asks for the first of
 @racket[wanted] that can be had, as @racket[request-clipboard] does. @racket[on-answer] is called once, at once or later on

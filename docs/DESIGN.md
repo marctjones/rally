@@ -606,7 +606,9 @@ one, which the next move corrects. GDK takes the answer whenever it comes, and i
 so `window-answer-drag!` comes for a drop too. What is dragged is a `clip`, the clipboard's value with its forms, and a
 value that stays in the process. A target knows the forms at once (`drag-data-forms`), has the text and the files at hand, and
 asks for the rest as of the clipboard (`request-drag-data`), since the data may come later: files that Mail or Photos only
-promised are written once they are dropped (#293). Over a window of the same process the drag is the original one, value and all. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
+promised are written once they are dropped (#293). On Windows Outlook and others promise them as a list of names (`FILEGROUPDESCRIPTORW`)
+with the content of each by its number, as a stream, a storage or memory (`host/win32/promised.rkt`, #577); a name is made safe before a
+file has it, and no path among them leads out of the folder. Over a window of the same process the drag is the original one, value and all. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
 
 **Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes with ends, corners and dashes of their own, paths, images, clips, a clip of a path, translation, a turn and a scale, text). They draw
 nothing: each is kept as an operation of a display list, plain data. One value, a `drawing-backend`
@@ -1216,12 +1218,12 @@ on without a window until `quit-application!` or the person's Quit.
   two objects on the session bus; GNOME shows it only with an extension, which `host-offers?` finds out.
 - Progress on the icon (`tree/app-progress.rkt`) is the program's and not a window's, as macOS and Linux have it. macOS: a view in the Dock tile. Windows:
   ITaskbarList3, for each open window. Linux: the signal of Unity's launcher, which KDE and Ubuntu's dock hear.
-
-**Settings** (#347, `settings.rkt`) are signals that `keep-settings!` ties to a file. Until a program calls it, nothing is read or written, so a test
-that requires a module with settings touches no file.
 - Staying awake (`tree/keep-awake.rkt`, #494) is a value that is held, and ends with its custodian. macOS: an activity of NSProcessInfo's. Windows: a power
   request, one for each hold, where `SetThreadExecutionState` would have one for the thread. Linux: the Inhibit portal, or `org.freedesktop.ScreenSaver` and
   `org.freedesktop.PowerManagement`; GTK's own way wants a GtkApplication.
+
+**Settings** (#347, `settings.rkt`) are signals that `keep-settings!` ties to a file. Until a program calls it, nothing is read or written, so a test
+that requires a module with settings touches no file.
 
 **One interface thread** (#365). `base/interface-thread.rkt` names it. There is none until a window opens or a loop turns; until then a
 program builds what it likes on any thread. From then on what changes what shows checks it and raises on another thread, naming

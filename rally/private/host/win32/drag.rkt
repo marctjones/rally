@@ -13,7 +13,7 @@
 ;; Our own drags need no COM object of ours: the shell makes the data object, which holds whatever format it is given, and the drop
 ;; source. A window's IDropTarget is one of ours. The picture beside the pointer is the shell's too: over our windows it shows when
 ;; we tell the shell's helper what our target is told.
-(require ffi/unsafe ffi/unsafe/atomic "ffi.rkt" (only-in "com.rkt" guid) "com-object.rkt" "clip.rkt" (only-in "surface.rkt" make-dib)
+(require (only-in racket/file make-temporary-directory) ffi/unsafe ffi/unsafe/atomic "ffi.rkt" "promised.rkt" (only-in "com.rkt" guid) "com-object.rkt" "clip.rkt" (only-in "surface.rkt" make-dib)
          "../native/turns.rkt" (only-in "../native/backend.rkt" host-drag-over host-drag-leave host-drop) "../../tree/drag.rkt"
          (submod "../../drawing/picture.rkt" stored))
 (provide start-drags! make-target target-closes! answer-drag! begin-drag! run-drag!)
@@ -142,14 +142,28 @@
 
 (define (arriving t object)
   (define from (object-source object))
-  (define forms (held-forms from))
-  (define (now form) (and (memq form forms) (let ([raw (raw-form form from)]) (and raw (decoded form raw)))))
+  (define held (held-forms from))
+  (define promised? (promised-files? ((source-formats from))))
+  (define forms (if (and promised? (not (memq 'files held))) (append held '(files)) held))
+  (define (now form) (and (memq form held) (let ([raw (raw-form form from)]) (and raw (decoded form raw)))))
+  (define (there?) (and (target-over t) (ptr-equal? object (target-over t))))
+  ;; Has the source give what it promised (#577). That can take longer than the drop may, so the object is kept until it is done.
+  (define (promised-paths folder)
+    (define files (call-as-atomic (lambda () (if (there?) (begin (com-keep! object) (promised-in (source-ref from))) #f))))
+    (and files
+         (let ([paths (dynamic-wind
+                       void
+                       (lambda () (write-promised! object files (or folder (make-temporary-directory "rally-drop-~a"))))
+                       (lambda () (call-as-atomic (lambda () (com-give-back! object)))))])
+           (and (pair? paths) paths))))
   ;; what is asked for in the target's #:on-drop, on another thread that has its turn meanwhile
   (define (read wanted folder on-answer)
     (define-values (form value)
       (for/fold ([form #f] [value #f]) ([w (in-list wanted)] #:break form)
-        (define raw (call-as-atomic (lambda () (and (target-over t) (ptr-equal? object (target-over t)) (raw-form w from)))))
-        (define v (and raw (decoded w raw)))
+        (define v
+          (cond [(and promised? (eq? w 'files)) (promised-paths folder)]
+                [else (define raw (call-as-atomic (lambda () (and (there?) (raw-form w from)))))
+                      (and raw (decoded w raw))]))
         (if v (values w v) (values #f #f))))
     (on-answer form value))
   (and (pair? forms) (arriving-drag-data #:text (now 'text) #:files (or (now 'files) '()) #:forms forms #:read read)))
