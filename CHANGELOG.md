@@ -5,6 +5,12 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- Drawing: `stroke-path!` and `stroke-line!` take `#:dash`, `#:dash-offset` and `#:cap`, and `stroke-path!` also `#:join` and `#:miter-limit`: dashes, dots, and round, square or cut
+  ends and corners, the same on the screen, in pictures and in PDFs (#491). The gallery's new page "Lines and lettering" shows them.
+- Text in a drawing: a `styled-run` can be struck (`#:strike?`), raised or lowered (`#:baseline`), and underlined with a wave (`#:underline 'wavy`) in a colour of its own (`#:underline-ink`) (#492).
+- `text-style` has `#:underline-color`. The style `error` is now a red wave under a word that keeps its colour, and no longer red letters, so a link or a heading with a mistake
+  in it stays what it is (#519). A label and a grid's cell show a wave as a wave; it was a straight line there.
+
 ## 0.40, beta (not released yet)
 
 - `set-paste-check!`: a program that shows views made by other code decides which pastes an element takes. The check gets the element, and whether

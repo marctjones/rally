@@ -608,7 +608,7 @@ value that stays in the process. A target knows the forms at once (`drag-data-fo
 asks for the rest as of the clipboard (`request-drag-data`), since the data may come later: files that Mail or Photos only
 promised are written once they are dropped (#293). Over a window of the same process the drag is the original one, value and all. The dock's tabs are dragged this way; where a pane would go stays the dock's geometry.
 
-**Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes, paths, images, clips, a clip of a path, translation, a turn and a scale, text). They draw
+**Drawing** (`gfx.rkt`): about 25 stateless calls (fills, strokes with ends, corners and dashes of their own, paths, images, clips, a clip of a path, translation, a turn and a scale, text). They draw
 nothing: each is kept as an operation of a display list, plain data. One value, a `drawing-backend`
 (`drawing/drawing-backend.rkt`), does everything a rasteriser does: it shapes text, lays a list on a frame, reads and writes
 pictures, and writes a PDF. `drawing/current-backend.rkt` has the one in use, Skia's (`drawing/skia/`), which turns a list into numbers for a library of
