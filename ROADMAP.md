@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -17,25 +17,17 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## The release after 0.42: point at the real thing
-
-The name of something a program works on is linked to it wherever it shows: in a grid, a list, a text or a drawing. A right-click offers what can be done with it, a command
-can ask for one by lighting up every one in sight, and it can be dragged and copied as itself. It gets a public module of its own, `rally/objects` (#647). Marc agreed to it
-on 2026-12-29.
-
-## After 0.42
+## After 0.43
 
 Two lines of work take turns, one release each. A release gets its number when it is next.
 
-**What is shown, linked to the object behind it.** The release above is the first of this line. What follows it is agreed, and the order is the one in which each builds on the last. It can still change.
+**What is shown, linked to the object behind it.** 0.43 is the first of this line, with commands declared once. What follows it is agreed, and the order is the one in which each builds on the last. It can still change.
 
-1. **Commands from one declaration:** a command is declared once, and is in the menu, on its key, in the palette and on the things it works on (#653). Where it asks for one object, a person may point at another
-   that leads to it (#654). A line says what a click or a key will do on what is under the pointer, for screen readers too (#655).
-2. **Forms and dialogs from one declaration:** a form made from the declaration of a struct (#595), and a dialog that asks for what a command still needs.
-3. **A running program that its developer can look into and script:** a value shown as a tree (#594), the prompt in a window (#474), and errors that a person can recover from, by trying again, going on or
+1. **Forms and dialogs from one declaration:** a form made from the declaration of a struct (#595), and a dialog that asks for what a command still needs.
+2. **A running program that its developer can look into and script:** a value shown as a tree (#594), the prompt in a window (#474), and errors that a person can recover from, by trying again, going on or
    looking inside (#656). **A program's own requests at its door, and its own tools for a model** (#649) come with it, since they read the same declarations. The door itself refuses what is left out, and a client
    can be let in to ask the person without a right to act. **Stepping back** through what a program did, and seeing why each part changed (#643), builds on it. A live code change can be undone there like an edit.
-4. **A small trial of a designer** in the manner of Visual Basic (#657): a list of every control with its properties and events, a design mode in which a click selects, and the way from a control to its code. The
+3. **A small trial of a designer** in the manner of Visual Basic (#657): a list of every control with its properties and events, a design mode in which a click selects, and the way from a control to its code. The
    designer itself is an application and no part of Rally. Marc decides after the trial.
 
 With no place in the order yet: **extensions that run in the system's sandbox** and send their view as data, **errors that name whose code was at fault**, and **diagrams**, linked objects laid out as a graph with
@@ -314,6 +306,16 @@ milestone [Rally 0.42](https://github.com/marctjones/rally/milestone/63).
 - Three faults: an element made from `inputs` belongs to the owner that made them, and not to whoever shows it (#645); a program can say that a saved name,
   such as `Makefile`, is right without an ending (#646); and the licence texts that a packaged program carries include the sandbox's under its own name (#648).
 - A window in use takes less memory, 562 to 365 MB on Linux after 250 screens of a grid, and on Linux GTK loads no OpenGL (#651).
+
+## 0.43: point at the real thing (released)
+
+The name of something a program works on is linked to it wherever it shows: in a grid, a list, a text or a drawing. It adds and breaks nothing, and the native libraries are those of 0.42. The issues are on the
+milestone [Rally 0.43](https://github.com/marctjones/rally/milestone/71).
+
+- A right-click offers what can be done with a thing, a command can ask for one by lighting up every one in sight, and it can be dragged and copied as itself. The module is `rally/objects` (#647).
+- A command is declared once, and is in the menu, on its key, on a click, in the palette and on the things it works on (#653).
+- Where a command asks for one thing, a person may point at another that leads to it (#654).
+- A line says what a click or a key will do on what is under the pointer, and a screen reader hears the same (#655).
 
 ## In no release
 
