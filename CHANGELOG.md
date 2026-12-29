@@ -36,6 +36,17 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.42"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application, with the licence texts it carries. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
+- The **native libraries** that are published: built and loaded on macOS, Linux and Windows, on both kinds of processor each.
+- **Installing** into an empty folder and **updating** from 0.41.1, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind.
+- **`split-requires.rkt`** on a copy of Rackmac's source: it changed 90 files, and all 269 that use Rally compiled. Rackmac's tests were not run.
+- **Speed and memory** beside 0.41.1 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 7 MB less at rest, and typing takes no longer.
+
+Not tried: installing and updating on Windows; typing speed in real windows; OpenGL left out on a desktop with a graphics card; and all that 0.12 lists as not tried.
+
 ## 0.41.1, beta (29 December 2026)
 
 **A security correction for programs with a door that asks the person** (`open-door` with `#:ask`, and `rally-kit/door-control`). Versions 0.25 to 0.41 have the fault, and updating is advised.

@@ -34,7 +34,7 @@ Two lines of work take turns, one release each. A release gets its number when i
 2. **Forms and dialogs from one declaration:** a form made from the declaration of a struct (#595), and a dialog that asks for what a command still needs.
 3. **A running program that its developer can look into and script:** a value shown as a tree (#594), the prompt in a window (#474), and errors that a person can recover from, by trying again, going on or
    looking inside (#656). **A program's own requests at its door, and its own tools for a model** (#649) come with it, since they read the same declarations. The door itself refuses what is left out, and a client
-   can be let in to ask the person without a right to act. **Stepping back** through what a program did, and seeing why each part changed (#643), builds on it.
+   can be let in to ask the person without a right to act. **Stepping back** through what a program did, and seeing why each part changed (#643), builds on it. A live code change can be undone there like an edit.
 4. **A small trial of a designer** in the manner of Visual Basic (#657): a list of every control with its properties and events, a design mode in which a click selects, and the way from a control to its code. The
    designer itself is an application and no part of Rally. Marc decides after the trial.
 
@@ -43,11 +43,13 @@ parts that a person can move (#642), a release of its own. Last comes **a small 
 
 **What programs with documents need,** in this order:
 
-1. **Small gaps:** a text view as high as its text (#582), size, weight and slant in the font picker (#588), a completion that runs something (#625), spelling checked without suggestions (#518), the pointer hidden and the display kept awake (#493, #494), a door that notices when a client has gone and tools for a model without `act` (#650), and hooks that programs now work around (#581, #571, #584, #566, #586, #517, #482).
+1. **Small gaps:** a text view as high as its text (#582), size, weight and slant in the font picker (#588), a completion that runs something (#625), spelling checked without suggestions (#518), a door that notices when a client has gone and tools for a model without `act` (#650), and hooks that programs now work around (#581, #571, #584, #566, #586, #517, #482).
 2. **The foot of a page and texts in its margin:** room kept at the foot of a page for something tied to a line on it (#520), and a text in the margin edited in its place (#622). What a footnote is, and which header belongs to which section, is the program's.
-3. **Office work on Windows and Linux:** printing with real text on Windows (#557), files that another program only promises (#577), and notifications from inside a Flatpak (#570).
+3. **Office work, mostly on Windows and Linux:** printing with real text on Windows (#557), files that another program only promises (#577), notifications from inside a Flatpak (#570), and on every system the pointer hidden and the display kept awake (#493, #494).
 4. **Pictures and boxes beside or over text** (#537).
 5. **A program's own drawing in a grid's cell** (#639), **then a scrolling view of tiles** (#640).
+
+The first three are built at the same time since 2026-12-29, each on a branch of its own.
 
 Links that open a program, as `name://`, come with the packaging tool when one of these releases has room (#641).
 
