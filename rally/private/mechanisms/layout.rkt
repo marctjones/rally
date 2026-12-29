@@ -5,6 +5,8 @@
 ;; natural size before constraints (auto grid tracks, a leaf's own size).
 ;;
 ;;   (layout-child! el constraints) -> size     cached while el is clean and constraints is the same
+;;   (size-under el constraints) -> size or #f   the size that layout-child! would answer, with nothing laid out or moved
+;;                                     for it; #f: that can't be told, lay it out (what is asked costs as little as a layout that is cached)
 ;;   (place-child! el x y)             x, y in the parent's coordinates; edges rounded, not sizes
 ;;   (relayout! el) -> boolean         a relayout boundary laid out again in place (root/frame.rkt)
 ;;   (intrinsic-size el) -> size       cached until el's size may have changed
@@ -24,6 +26,7 @@
 (provide row column stack stack-type wrap-row wrap-row-type grid grid-type auto
          (contract-out
           [layout-child! (-> element? constraints? size?)]
+          [size-under (-> element? constraints? (or/c #f size?))]
           [layouts-run (-> exact-nonnegative-integer?)]
           ;; pairs of an element and a list of elements, which the contract does not go through: a frame asks for each element
           ;; that moves, and there may be as many past the edge (rally #448)
@@ -60,8 +63,9 @@
 
 (define (layout-child! el c)
   (cond
+    [asking (answer-size el c)]
     [(not (element-visible? el)) (set-element-size! el (size 0 0)) (set-element-boundary?! el #f) (size 0 0)]
-    [(and (not (flag? el 'measure)) (equal? (element-last-c el) c)) (element-size el)]
+    [(laid-out-under? el c) (element-size el)]
     [else
      (unbroken
       (define c* (own-constraints el c))
@@ -82,11 +86,49 @@
       (if (and (equal? s (element-size el)) (not (element-type-damage-differences? (element-type el))))
           (mark-repaint! el)
           (invalidate! el '(paint)))
+      (define last-c (element-last-c el))
+      (when (and last-c (not (flag? el 'measure)) (not (equal? last-c c))) (set-element-other-size! el (cons last-c (element-size el))))
       (set-element-size! el s)
       (note-overflow! el s)
       (set-element-last-c! el c)
       (clear-flag! el 'measure)
+      (clear-flag! el 'asked)
       s)]))
+(define (laid-out-under? el c)
+  (and (not (flag? el 'measure)) (not (flag? el 'asked)) (equal? (element-last-c el) c)))
+
+;; ---- a size that is only asked for ------------------------------------------------------------------
+;;
+;; A scroll area has to know whether its content would be too tall without a bar beside it, and then lays it out with one. To
+;; lay it out for the question too gave each row of a long list two widths in turn: all were laid out twice, and damaged,
+;; whatever had changed in one of them (rally #ISSUE). So each element keeps the size it had under the constraints before
+;; these (other-size), and the question goes only into what has changed since. The hooks that it runs may write in their own
+;; element's data, so those elements are marked 'asked and are laid out in any case when their turn comes.
+
+;; While a size is asked for: what ends the question without an answer, else #f
+(define asking #f)
+(define (size-under el c)
+  (if asking
+      (layout-child! el c)
+      (let/ec return
+        (dynamic-wind (lambda () (set! asking (lambda () (return #f))))
+                      (lambda () (layout-child! el c))
+                      (lambda () (set! asking #f))))))
+(define (answer-size el c)
+  (define other (element-other-size el))
+  (cond
+    [(not (element-visible? el)) (size 0 0)]
+    [(laid-out-under? el c) (element-size el)]
+    [(and other (equal? (car other) c)) (cdr other)]
+    ;; a program's own hook may read more of its children than the size it is given
+    [(element-guarded? el) (asking)]
+    [else
+     (define c* (own-constraints el c))
+     (mark-asked! el)
+     (set! layouts (add1 layouts))
+     (define s (constraints-clamp c* (call-hook el layout layout element-type-layout (asking) #:check size? c*)))
+     (set-element-other-size! el (cons c s))
+     s]))
 
 ;; What el's own layout makes of c. One that fails leaves el and its children as they were: each has the constraints and
 ;; the place that it had last, and el its size.
@@ -136,14 +178,15 @@
   (and c (equal? (layout-child! el c) before)))
 
 (define (place-child! el x y)
-  (define s (element-size el))
-  (define b (place-rect x y (size-w s) (size-h s) (property el 'scale)))
-  (unless (equal? b (element-bounds el))
-    ;; a move damages where it was and where it is; what it draws is the same, so its painter does not run
-    (damage! el)
-    (set-element-bounds! el b)
-    (damage! el)
-    (invalidate! el '(accessibility))))
+  (unless asking
+    (define s (element-size el))
+    (define b (place-rect x y (size-w s) (size-h s) (property el 'scale)))
+    (unless (equal? b (element-bounds el))
+      ;; a move damages where it was and where it is; what it draws is the same, so its painter does not run
+      (damage! el)
+      (set-element-bounds! el b)
+      (damage! el)
+      (invalidate! el '(accessibility)))))
 
 (define (intrinsic-size el)
   (cond
@@ -237,35 +280,31 @@
   (define (cross-of s) (if v? (size-w s) (size-h s)))
   (define gaps (* gap (max 0 (sub1 (length kids)))))
   (define growing (filter (lambda (k) (> (property k 'grow) 0)) kids))
+  (define sizes (make-hasheq))     ; child -> what it was laid out to
+  (define (lay! k c) (hash-set! sizes k (layout-child! k c)))
+  (define (sum-of ks) (for/sum ([k (in-list ks)]) (main-of (hash-ref sizes k))))
   ;; in a row of a given width, the children that can go narrower than natural are sized after the rest
   (define narrowable
     (if (and (not v?) (< main-max +inf.0))
         (for/list ([k (in-list kids)] #:unless (memq k growing) #:when (min-content-width k)) k)
         '()))
   ;; first the other children that do not grow, at their natural main size
-  (define rigid
-    (for/hasheq ([k (in-list kids)] #:unless (or (memq k growing) (memq k narrowable)))
-      (values k (layout-child! k (child-c k 0 +inf.0)))))
-  (define fixed
-    (cond
-      [(null? narrowable) rigid]
-      [else
-       (define room (- main-max gaps (for/sum ([s (in-hash-values rigid)]) (main-of s))
-                       (for/sum ([k (in-list growing)]) (or (min-content-width k) 0))))
-       (define naturals (for/list ([k (in-list narrowable)]) (size-w (intrinsic-size k))))
-       (define widths (shrink naturals (map min-content-width narrowable) (max 0 room)))
-       (for/fold ([h rigid]) ([k (in-list narrowable)] [n (in-list naturals)] [w (in-list widths)])
-         (hash-set h k (layout-child! k (if (= w n) (child-c k 0 +inf.0) (child-c k w w)))))]))
-  (define used (+ gaps (for/sum ([s (in-hash-values fixed)]) (main-of s))))
+  (define rigid (for/list ([k (in-list kids)] #:unless (or (memq k growing) (memq k narrowable))) k))
+  (for ([k (in-list rigid)]) (lay! k (child-c k 0 +inf.0)))
+  (unless (null? narrowable)
+    (define room (- main-max gaps (sum-of rigid) (for/sum ([k (in-list growing)]) (or (min-content-width k) 0))))
+    (define naturals (for/list ([k (in-list narrowable)]) (size-w (intrinsic-size k))))
+    (define widths (shrink naturals (map min-content-width narrowable) (max 0 room)))
+    (for ([k (in-list narrowable)] [n (in-list naturals)] [w (in-list widths)])
+      (lay! k (if (= w n) (child-c k 0 +inf.0) (child-c k w w)))))
+  (define used (+ gaps (sum-of rigid) (sum-of narrowable)))
   ;; then the growing ones share what is left, by weight (natural size when nothing bounds the stack)
   (define total-weight (for/sum ([k (in-list growing)]) (property k 'grow)))
   (define left (if (< main-max +inf.0) (max 0 (- main-max used)) #f))
-  (define sizes
-    (for/fold ([h fixed]) ([k (in-list growing)])
-      (hash-set h k (if left
-                        (let ([m (* left (/ (property k 'grow) total-weight))]) (layout-child! k (child-c k m m)))
-                        (layout-child! k (child-c k 0 +inf.0))))))
-  (define main-total (+ gaps (for/sum ([k (in-list kids)]) (main-of (hash-ref sizes k)))))
+  (for ([k (in-list growing)])
+    (define m (and left (* left (/ (property k 'grow) total-weight))))
+    (lay! k (if m (child-c k m m) (child-c k 0 +inf.0))))
+  (define main-total (+ gaps (sum-of kids)))
   (define cross-total (for/fold ([m (if (< cross-max +inf.0) (if (constraints-tight? c) cross-max 0) 0)]) ([k (in-list kids)])
                         (max m (cross-of (hash-ref sizes k)))))
   (define cross-size (if (and (< cross-max +inf.0) (for/or ([k (in-list kids)]) (eq? (a-of k) 'stretch))) cross-max cross-total))

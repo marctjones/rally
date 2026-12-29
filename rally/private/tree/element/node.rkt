@@ -29,6 +29,8 @@
                  [locals #:mutable] [style-map #:mutable]
                  [states #:mutable] [flags #:mutable]
                  [size #:mutable] [bounds #:mutable] [last-c #:mutable] [intrinsic #:mutable]
+                 ;; #f, or (cons constraints size): what it takes under other constraints than last-c (layout.rkt)
+                 [other-size #:mutable]
                  ;; data*: #f until something is kept of the element (element-data)
                  ;; host: at the top of a tree that shows somewhere, what holds it (tree-host), else #f. owner: whose code made it (owner.rkt)
                  [host #:mutable] owner [data* #:mutable]
@@ -120,7 +122,7 @@
 (define (new-element c key)
   (set! next-id (add1 next-id))
   (element next-id c key #f '() '() (hasheq) (hasheq) (seteq*) all-kinds
-           no-size no-bounds #f #f #f (current-owner) #f #f #f #f '() (site-now)))
+           no-size no-bounds #f #f #f #f (current-owner) #f #f #f #f '() (site-now)))
 ;; Of an element that Rally made later, where what it is in was made
 (define (element-made-site el) (and el (or (element-site el) (element-made-site (element-parent el)))))
 (define (element-made-at el) (let ([s (element-made-site el)]) (and s (site->srcloc s))))

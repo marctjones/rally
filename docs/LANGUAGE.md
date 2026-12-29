@@ -97,6 +97,8 @@ by a function went stale.)
   branch, for it has no right value then; each signal made in a branch asks first whether that still stands. The same holds for elements made in a loop.
 - **What a person did stays.** When an element is made again, its scrolling, selection and focus go over to the one in its place.
 - **Several elements** from one expression in a row or a column stand as the container's own children do, with its gap.
+- **The items of an `each`** are in one table by their keys, which follows the list: after a change inside one item only that one is put in again. Each row picks its item out of it, and
+  what a row shows runs again only when its own item is another (#686).
 - **A definition that reads state once** is an error, since `(define total (sum prices))` would go stale without a word. The message offers `derived` and `snapshot`.
   It comes when the program is compiled where the name is in sight, and otherwise when the definition runs.
 - **State can't be set by what is being shown or derived.** That is an error when it runs.

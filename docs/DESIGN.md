@@ -424,7 +424,10 @@ size, and calls `place-child!`; edges, not sizes, are rounded to device pixels. 
 bounded width. An element that can be narrower than its natural width says how narrow (`#:min-content`,
 `min-content-width`), and what would hand out more room than it has takes width back from those: a row whose
 children do not fit, a grid's auto columns, and a scroll area that goes both ways (#217). A wrapping label has a
-minimum, and so does `wrap-row`, a row that goes on in a new line when a child does not fit (#216). Panels: `row` and `column` (one element type, `stack`, with gaps
+minimum, and so does `wrap-row`, a row that goes on in a new line when a child does not fit (#216). `size-under` asks what
+`layout-child!` would answer and lays out and moves nothing for it: a scroll area that has a bar asks whether its content would fit
+without, and lays it out once, beside the bar. An element keeps the size it had under the constraints before these, so in a list where one row changed the question
+goes into that row alone (#686). Where a program's own hook would have to run for it, there is no answer, and the content is laid out both ways. Panels: `row` and `column` (one element type, `stack`, with gaps
 and `grow`; start and end, so `'rtl` reverses a row), `wrap-row` and `grid` (pixel, auto and fractional tracks).
 
 **One look, with touches of each system** (decided by Marc 2026-12-23). Rally has one look, its own, on macOS, Windows and Linux, and

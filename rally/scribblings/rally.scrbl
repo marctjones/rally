@@ -28,7 +28,7 @@
                      (only-in rally/private/drawing/system-look usual-text-size unit-rgb->hex)
                      (only-in rally/private/mechanisms/menu-bar menu-bar-with-application menu-command menu-command-shortcut menu-bar-command-for shortcut-key shortcut-mods menu-label-mnemonic-index bar-items-commands bar-items-flat menu-bar-commands action->command menu-command-ready? menu-bar-ready menu-command-check menu-bar* menu-bar*? menu-bar*-menus bar-menu* bar-menu*? bar-menu*-label bar-menu*-items menu-command* menu-command*? menu-command*-label menu-command*-action menu-command*-shortcuts menu-command*-enabled? menu-command*-checked? menu-command*-checkable? menu-command*-icon submenu* submenu*? submenu*-label submenu*-items submenu*-enabled? menu-label-mnemonic assign-mnemonics)
                      (only-in rally/private/windows/window all-windows front-window set-application-actions! current-host current-event-wrapper set-event-wrapper! root-window-title)
-                     (only-in rally/private/mechanisms/layout overflowing-elements natural-size layouts-run)
+                     (only-in rally/private/mechanisms/layout overflowing-elements natural-size layouts-run size-under)
                      (only-in rally/private/tree/drag arriving-drag-data drag-data-clip)
                      (only-in rally/private/tree/clipboard set-system-clipboard!)
                      (only-in rally/private/drawing/paint resolve-roles shadow-reach pen cap/c join/c dash/c)
@@ -7586,6 +7586,9 @@ and 1.}
 counts what a frame does.}
 @defproc[(natural-size [el element?]) size?]{@racket[intrinsic-size] as if @racket[el] were visible: for a container that hides
 a child it has no room for, and has to know when there is room again.}
+@defproc[(size-under [el element?] [constraints constraints?]) (or/c #f size?)]{The size that @racket[layout-child!] would answer, with
+nothing laid out or moved for it: for a container that has to know how its content would fit in another room than it is to have. @racket[#f]
+when only a layout can tell, since a program's own type has to be asked.}
 @defproc[(overflowing-elements [el (or/c #f element?) #f]) list?]{The elements of every tree that have children past
 their edge, each in a pair with the list of those children: with @racket[el], only it and what is in it. One whose type always cuts its children off is not among them.}
 

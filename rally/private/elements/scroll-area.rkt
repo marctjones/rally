@@ -99,15 +99,18 @@
     [else
      ;; The content is laid out in the whole area first, and again in what a bar leaves where it turns out
      ;; to need one; a bar along the bottom may in turn call for the one down the side.
-     (define (lay! down?)
+     ;; With a bar there before, there most likely is one again: then whether it is needed is only asked, so that
+     ;; what did not change in the content stays laid out for the width it has.
+     (define (lay! down? [layout! layout-child!])
        (define vw (max 0 (- w (if down? gutter 0))))
        ;; the view's width; where the area scrolls sideways, the content's own width if that is more.
        ;; Always a width, never "as wide as you like": content that stretches would have no end.
        (define cw (if wide? (max vw (or (min-content-width kid) (size-w (intrinsic-size kid)))) vw))
-       (layout-child! kid (constraints cw cw 0 +inf.0)))
+       (layout! kid (constraints cw cw 0 +inf.0)))
      (define (too-tall? s across?) (and (< h +inf.0) (> (size-h s) (- h (if across? gutter 0)))))
      (define (too-wide? s down?) (and wide? (> (size-w s) (- w (if down? gutter 0)))))
-     (define s0 (lay! #f))
+     (define asked (and (hash-ref (data el) 'bar? #f) (lay! #f size-under)))
+     (define s0 (if (and asked (too-tall? asked #f)) asked (lay! #f)))
      (define down0 (too-tall? s0 #f))
      (define s1 (if down0 (lay! #t) s0))
      (define across (too-wide? s1 down0))
