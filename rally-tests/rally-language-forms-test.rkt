@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Each form of the language (rally/language, docs/LANGUAGE.md; rally #597), and what is said of a mistake before the program runs
 (void (putenv "RALLY_HOST" "headless"))
-(require (only-in "../rally/element.rkt" element-bounds) (only-in "../rally/draw.rkt" rect-x rect-y) "temp.rkt" rackunit racket/string syntax/macro-testing "../rally/main.rkt" "../rally/test.rkt" (only-in "../rally/private/windows/window.rkt" root-window-title))
+(require (only-in "../rally/element.rkt" element-bounds) (only-in "../rally/draw.rkt" rect-x rect-y) "temp.rkt" "language-start.rkt" rackunit racket/port racket/runtime-path racket/string syntax/macro-testing "../rally/main.rkt" "../rally/test.rkt" (only-in "../rally/private/windows/window.rkt" root-window-title))
 (define (says? w s) (pair? (find-all w #:name s)))
 (define (press! w name) (click! (find w #:role 'button #:name name)))
 (define-syntax-rule (in-a-window (w open) body ...) (let ([w open]) body ... (window-close! w)))
@@ -183,3 +183,11 @@
   (check-equal? (places) '((0 0) (30 0)))
   (click! (find w #:role 'button #:name "More"))
   (check-equal? (places) '((0 0) (30 0) (60 0))))
+
+(define-runtime-path loan "../rally-demo/language/loan.rkt")
+(module starts-by-itself "../rally/language.rkt"
+  (module configure-runtime racket/base (display "mine"))
+  (window "Own" (text "Hello")))
+(test-case "a program has rally/startup before the rest is read, unless it says itself what comes first"
+  (check-true (starts-with-startup? loan))
+  (check-equal? (with-output-to-string (lambda () (dynamic-require (module-path-index-join '(submod "." starts-by-itself configure-runtime) (variable-reference->module-path-index (#%variable-reference))) #f))) "mine"))

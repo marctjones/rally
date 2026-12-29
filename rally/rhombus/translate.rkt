@@ -4,7 +4,7 @@
 ;; blocks and branches.
 (require rhombus/syntax racket/list syntax/parse (only-in "../private/base/nearest-name.rkt" nearest-name)
          (for-template rally/language rhombus/parse (only-in "../private/language/syntax.rkt" plain-value as-is checked-define checked-in-module known-options-of option-of window-options)))
-(provide constructor-call state-definition derived-definition value-definition window-definition part-definition each-call snapshot-call signal-call set-state is-state is-maker maker-call)
+(provide constructor-call state-definition derived-definition value-definition window-definition part-definition each-call snapshot-call signal-call module-body set-state is-state is-maker maker-call)
 
 (define (terms tail) (define g (extract-group tail)) (if g (cdr (syntax->list g)) '()))
 (define (wrong what name g) (raise-syntax-error (syntax-e name) (format "~a is wanted" what) g))
@@ -104,6 +104,20 @@
     [(x:id (op =) v ...+) (s-exp->defn-group #`(derived x #,(block-expression (syntax->list #'(v ...)))))]
     [(x:id (block v)) (s-exp->defn-group #`(derived x #,(expression #'v)))]
     [_ (raise-syntax-error 'derived "derived name = value is wanted" (extract-group tail))]))
+;; What a module's block holds, and what Racket runs before it reads the rest of the program: Rhombus's own settings, and rally/startup, so that the window
+;; comes sooner. A program that has a configure_runtime of its own keeps it
+(define (module-body tail)
+  (define groups
+    (syntax-parse (terms tail)
+      #:datum-literals (block)
+      [((block g ...)) (syntax->list #'(g ...))]))
+  (define (configures? g)
+    (syntax-parse g
+      #:datum-literals (group module configure_runtime)
+      [(group module (~optional _:keyword) configure_runtime . _) #t]
+      [_ #f]))
+  (define added #'(group (parsed #:rhombus/decl (module configure_runtime '#%kernel (#%require rally/startup rhombus/runtime-config)))))
+  #`(block #,@(if (ormap configures? groups) '() (list added)) #,@groups))
 (define (is-state left) (define x (the-name left)) (and x (state-name? x)))
 (define (state-name? id) (set!-transformer? (syntax-local-value id (lambda () #f))))
 (define (set-state left right)

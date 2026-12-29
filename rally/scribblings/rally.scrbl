@@ -4025,6 +4025,8 @@ the collector work as above from the moment it runs, and it is small, so let it 
 (require rally)
 }|
 
+A program in @seclink["language"]{the language} has it without saying so.
+
 A program whose code is all in its @racketid[main] submodule can require it in the module around that, which requires nothing else then. On one Linux machine a small window came
 so after 436 ms, and without it after 519 (2026-12-29).
 
