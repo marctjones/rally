@@ -38,6 +38,7 @@
 (define-appkit NSAccessibilityLayoutChangedNotification _id)
 (define-appkit NSAccessibilityTitleChangedNotification _id)
 (define-appkit NSAccessibilityRowExpandedNotification _id)
+(define-appkit NSAccessibilitySelectedRowsChangedNotification _id)
 (define-appkit NSAccessibilityRowCollapsedNotification _id)
 (define-appkit NSAccessibilityPostNotificationWithUserInfo (_fun _id _id _id -> _void))
 (define-appkit NSAccessibilityAnnouncementRequestedNotification _id)
@@ -112,6 +113,11 @@
                 [o (in-value (hash-ref nodes (accessibility-node-id n) #f))]
                 [open? (in-value (has? n 'expanded))] #:when (and o (if open? (has? o 'collapsed) (and (has? n 'collapsed) (has? o 'expanded)))))
       (cons (accessibility-node-id n) open?)))
+  ;; the rows that were chosen or are no more, and the ones that came into view so
+  (define rechosen
+    (for*/list ([n (in-list (accessibility-update-nodes u))] #:when (memq (accessibility-node-role n) '(list-item tree-item list-box-option))
+                [o (in-value (hash-ref nodes (accessibility-node-id n) #f))] #:unless (eq? (has? o 'selected) (has? n 'selected)))
+      (accessibility-node-id n)))
   ;; what happened to the texts: (list id changed? moved?)
   (define texts
     (for*/list ([n (in-list (accessibility-update-nodes u))]
@@ -151,6 +157,9 @@
         (when (and (second t) (not (assv (first t) (filter (lambda (c) (and c (cdr c))) old-values))))
           (NSAccessibilityPostNotification p NSAccessibilityValueChangedNotification))
         (when (or (second t) (third t)) (NSAccessibilityPostNotification p NSAccessibilitySelectedTextChangedNotification)))
+      ;; without it VoiceOver takes the choice in a table back to the row that it last knew of (#13)
+      (for ([id (in-list (remove-duplicates (filter values (map (lambda (id) (hash-ref (bridge-parents b) id #f)) rechosen))))])
+        (NSAccessibilityPostNotification (ax-proxy b id) NSAccessibilitySelectedRowsChangedNotification))
       (when structure? (NSAccessibilityPostNotification (bridge-view b) NSAccessibilityLayoutChangedNotification))
       (when (and focus-changed? (bridge-focus-id b) (ax-node b (bridge-focus-id b)))
         (NSAccessibilityPostNotification (ax-proxy b (bridge-focus-id b)) NSAccessibilityFocusedUIElementChangedNotification))
