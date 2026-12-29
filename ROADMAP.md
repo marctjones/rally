@@ -48,6 +48,7 @@ Two lines of work take turns, one release each. A release gets its number when i
 **What is shown, linked to the object behind it.** The release above is the first of this line. What may follow it are ideas so far, in no order, and Marc chooses among them:
 
 - **A running program that its developer can look into and script:** a value shown as a tree (#594), and the prompt in a window (#474). **Stepping back** through what a program did, and seeing why each part changed (#643), builds on it.
+  Beside it, and agreed: **a program's own requests at its door, and its own tools for a model** (#649). The door itself refuses what is left out, and a client can be let in to ask the person without a right to act.
 - **Extensions that run in the system's sandbox** and send their view as data.
 - **A form made from the declaration of a struct** (#595), and dialogs that ask for what a command needs.
 - **Errors that name whose code was at fault.**
@@ -56,7 +57,7 @@ Two lines of work take turns, one release each. A release gets its number when i
 
 **What programs with documents need,** in this order:
 
-1. **Small gaps:** a text view as high as its text (#582), size, weight and slant in the font picker (#588), a completion that runs something (#625), spelling checked without suggestions (#518), the pointer hidden and the display kept awake (#493, #494), and hooks that programs now work around (#581, #571, #584, #566, #586, #517, #482).
+1. **Small gaps:** a text view as high as its text (#582), size, weight and slant in the font picker (#588), a completion that runs something (#625), spelling checked without suggestions (#518), the pointer hidden and the display kept awake (#493, #494), a door that notices when a client has gone and tools for a model without `act` (#650), and hooks that programs now work around (#581, #571, #584, #566, #586, #517, #482).
 2. **The foot of a page and texts in its margin:** room kept at the foot of a page for something tied to a line on it (#520), and a text in the margin edited in its place (#622). What a footnote is, and which header belongs to which section, is the program's.
 3. **Office work on Windows and Linux:** printing with real text on Windows (#557), files that another program only promises (#577), and notifications from inside a Flatpak (#570).
 4. **Pictures and boxes beside or over text** (#537).
