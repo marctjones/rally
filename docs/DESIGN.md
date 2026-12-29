@@ -1400,7 +1400,13 @@ Rally can't know. The extension's code runs with the person's Racket, so a fault
 
 **Costs.** A program without extensions loads none of this. Each extension is a Racket of its own: see `docs/BENCHMARKS.md`. Several in one process would share that, and could then harm each other, so there is no such switch.
 
-**Left out.** An application of `raco rally-bundle` has no Racket to start an extension with (as with pictures, `extension-problem` says so); packing what an extension needs is a step of its own. Finding, installing and updating extensions,
+**In a packaged application (#668).** An application of `raco rally-bundle` whose description says `(extensions #t)` carries a second Racket, with no module in it, and a folder of compiled collections beside it
+(`rally-bundle/extension-modules.rkt`): `racket/base`, a few libraries of Racket's, `rally/extension-program` and `rally/describe`, with everything that those need, also while an extension compiles. The extension is started there with the same
+arguments as from source. Starting the application itself once more, as pictures do, was tried and left: `raco exe` puts all modules into the executable, which reads them at each start, so that every extension took 110 MB more. It would
+also have made a signed application one that runs any file given to it, with whatever the person had allowed the application. The sandbox lets the extension read this folder and its own, and no other file of the application.
+The rule that the description has to say so is the one of doors: nobody should ship this unnoticed. `rally/extensions` gives the names of operations too, so that a program with extensions needs no `rally/door`, and carries no door.
+
+**Left out.** Finding, installing and updating extensions,
 their folders' format and where answers are kept are the application's. Things of the application shown in an extension's view, still linked, wait for a program that needs it.
 
 ### Pictures decoded apart (#445, built)

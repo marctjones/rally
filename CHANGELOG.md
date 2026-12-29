@@ -7,8 +7,11 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 - Extensions that nobody vouches for (#503). `rally/extensions` runs each in a program of its own in the system's sandbox: it has no files, no network and no other program. It shows views as data, adds commands to the menus of the
   application's linked things, and asks for what the application offers, with the requests that a door has (`door-operation`). One that hangs, floods or crashes holds up no window. `rally/extension-program` is the extension's side, and
-  `rally-kit/extension-control` the person's: a switch that asks first, and a frame that says whose view it is. Each extension takes about 130 MB. A program made by `raco rally-bundle` can't start one yet. The gallery's page "Extensions
+  `rally-kit/extension-control` the person's: a switch that asks first, and a frame that says whose view it is. On Linux each extension takes about 130 MB of memory, and half a second
+  to a second to start. Its memory is limited, its use of the processor isn't. The gallery's page "Extensions
   apart" shows it.
+- An application made by `raco rally-bundle` can start extensions when its description says `(extensions #t)` (#668). It then carries a small Racket for them: 75 MB more on disk with Linux, 25 MB in a download. The operations' names, such as
+  `door-operation`, are in `rally/extensions` as well as in `rally/door`, so that such a program needs no door.
 
 ## 0.47, beta (29 December 2026)
 

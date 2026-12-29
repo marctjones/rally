@@ -58,8 +58,15 @@ The application starts it, places its view, and gives its commands to the elemen
  @item{@bold{What it was told it can keep}, and show again. It can't send it anywhere, as long as no operation does that for it.}
  @item{@bold{The sandbox is the system's}, and what holds for @racket[launch-sandboxed-worker] holds here: names and sizes of files can be seen, and a fault in the system's sandbox is a way out.}]
 
-An extension is a Racket of its own. On Linux it takes about 130 MB and half a second to a second to start.
-A program made by @exec{raco rally-bundle} has no Racket to start one with, and @racket[extension-problem] says so.
+@bold{What each one costs.} An extension is a Racket of its own. On Linux it takes about 130 MB of memory and half a second to a second to start. Its memory is limited, by @racket[#:memory-limit]. Its use of the processor
+is not: one that computes without a pause keeps a core busy until it is stopped.
+
+@subsection[#:tag "extension-modules"]{In a packaged application}
+
+An application made by @exec{raco rally-bundle} starts extensions too, when its description says @tt{(extensions #t)}. There is no Racket on the person's computer to count on, so an extension finds only what the application brings
+for it: @racketmodname[racket/base], @racketidfont{racket/list}, @racketidfont{racket/string}, @racketidfont{racket/math}, @racketidfont{racket/match}, @racketidfont{racket/format}, @racketidfont{racket/set},
+@racketidfont{racket/date}, @racketidfont{json}, @racketmodname[rally/extension-program] and @racketidfont{rally/describe}. Anything else it has to bring as files of its own, beside its module. An extension may be source, or compiled by the
+same version of Racket. Source takes longer to start.
 
 @section{The application's side}
 @defmodule[rally/extensions]

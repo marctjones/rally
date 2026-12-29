@@ -715,7 +715,7 @@
     document-open! document-path document-recover! document-save! document-save-as! document-stamp document-title document-unsaved document? leave-documents!
     offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!))
   ("rally/private/windows/door-operations.rkt"
-   ((rally/door may-change)
+   ((rally/door rally/extensions may-change)
     door-operation door-operation? door-operation-tool door-caller? door-caller-name door-caller-gone))
   ("rally/private/windows/door.rkt"
    ((rally/door may-change)

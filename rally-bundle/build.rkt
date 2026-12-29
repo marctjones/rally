@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What the three systems' builders share: a program made as raco exe makes one, put in a folder together with all it needs
 ;; (the steps of raco distribute), and running the system's own tools.
-(require compiler/distribute compiler/embed racket/contract/base racket/file racket/path racket/runtime-path racket/system "description.rkt")
+(require compiler/distribute compiler/embed racket/contract/base racket/file racket/path racket/runtime-path racket/system "description.rkt" "extension-modules.rkt")
 (provide
  (contract-out
   [assemble-program! (->* (app? string? path-string? path-string?) (#:gui? boolean? #:icon-flag (or/c #f string?) #:icon (or/c #f path?)) void?)]
@@ -14,7 +14,8 @@
   (define built (build-path work file-name))
   (make-executable! a built gui? (if icon (list (cons (string->symbol (substring icon-flag 2)) icon)) '()))
   (assemble-distribution folder (list built))
-  (void))
+  ;; where own-program will look: inside a bundle for macOS, and in the folder itself elsewhere
+  (when (app-extensions? a) (write-extension-racket! (if (path-has-extension? file-name #".app") (build-path folder file-name "Contents") (path->complete-path folder)))))
 
 ;; What raco exe does, but that start.rkt goes along and starts the program, to tell the person what fails.
 (define-runtime-path start "start.rkt")
@@ -59,15 +60,17 @@
                         "the program ~a (~a), and its description does not say so. If it should, add (~a #t) to the description; if not, something in the program requires it"
                         what file kind)))
   (require-said! 'scripting (app-scripting? a) "has a scripting prompt")
-  (require-said! 'door (app-door? a) "can open a door, by which other programs read its windows and act in them"))
+  (require-said! 'door (app-door? a) "can open a door, by which other programs read its windows and act in them")
+  (require-said! 'extensions (app-extensions? a) "can start extensions, which are programs by others"))
 
-;; What a module lets somebody do in the program when it is on their computer: 'development, 'scripting, 'door, or #f. A program carries the first
-;; never, and the others only when its author says so (rally #443, #527). Rally's folder may have any name.
+;; What a module lets somebody do in the program when it is on their computer: 'development, 'scripting, 'door, 'extensions, or #f. A program carries the first
+;; never, and the others only when its author says so (rally #443, #527, #668). Rally's folder may have any name.
 (define (prompt-of file)
   (define path (regexp-replace* #rx"\\\\" (format "~a" file) "/"))
   (cond [(regexp-match? #rx"/rally/private/(entry/prompt|windows/door-development)[.]rkt$" path) 'development]
         [(regexp-match? #rx"/rally-kit/scripting[.]rkt$" path) 'scripting]
         [(regexp-match? #rx"/rally/private/windows/door[.]rkt$" path) 'door]
+        [(regexp-match? #rx"/rally/private/windows/extension[.]rkt$" path) 'extensions]
         [else #f]))
 
 (define (run program . args)

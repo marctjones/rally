@@ -18,7 +18,7 @@
 ;; error port, and one looks whether it answers and when it ends. What it says is believed only as far as it is checked here:
 ;; extension-wire.rkt has the size of a message and what can be in one, view-kinds.rkt what a view can be, and `forbidden` what an extension's may not.
 (require racket/contract/base racket/list racket/path racket/string compiler/find-exe file/sha1 json
-         "../base/words.rkt" "../base/worker-lib.rkt" "../description/extension-wire.rkt"
+         "../base/words.rkt" "../base/worker-lib.rkt" "../base/own-program.rkt" "../description/extension-wire.rkt"
          "../tree/view-values.rkt" "../tree/signal.rkt" "../tree/owner.rkt" "../tree/keys.rkt" "../tree/element-author.rkt" (only-in "../tree/element.rkt" element?)
          "../elements/signal-view.rkt" "../paint-kit/base.rkt" (only-in "../drawing/icon.rkt" icon-name?)
          "../description/view-kinds.rkt" "../description/view-queue.rkt" "../description/description-view.rkt"
@@ -62,9 +62,28 @@
 (define here (let ([source (variable-reference->module-source (#%variable-reference))]) (and (path? source) (path-only source))))
 (define (near . parts) (simplify-path (apply build-path here parts)))
 (define start-file (and here (near 'up "description" "extension-start.rkt")))
+;; -> what starts an extension: the program, its arguments before the extension's module, and what it has to read; or three times #f.
+;; It is a Racket in any case: from source the one that runs this, in a packaged program the one that its bundle has for extensions, with
+;; their modules and nothing of the program's (base/own-program.rkt, #668).
+(define (extension-starter)
+  (define racket (and start-file (file-exists? start-file) (find-exe)))
+  (define-values (_own own-folder) (if racket (values #f #f) (own-program)))
+  (define-values (bundled collections) (if own-folder (extension-racket own-folder) (values #f #f)))
+  (define (arguments start rally text) (list* "-U" "-u" (map path->string (list start rally text))))
+  (cond
+    [racket
+     (define-values (rally text) (values (near 'up 'up) (near 'up 'up 'up "rally-text")))
+     (values racket (arguments start-file rally text) (list* rally text (racket-folders racket)))]
+    [(and bundled (file-exists? bundled))
+     (define rally (build-path collections "rally"))
+     (define start (build-path rally "private" "description" "extension-start.rkt"))
+     (values bundled (list* "-X" (path->string collections) (arguments start rally (build-path collections "rally-text"))) (list (path-only collections)))]
+    [else (values #f #f #f)]))
 (define (extension-problem)
-  (cond [(not (and start-file (file-exists? start-file) (find-exe))) "a packaged program has no Racket to start an extension with"]
-        [else (sandbox-problem)]))
+  (define-values (command _arguments _read) (extension-starter))
+  (if command
+      (sandbox-problem)
+      "a packaged program has no Racket to start an extension with: make it with raco rally-bundle"))
 
 (define (start-extension file #:name name #:operations [operations '()] #:may [may 'act] #:views [views '(main)] #:kinds [kinds '()] #:read [read '()]
                          #:arguments [arguments '()] #:memory-limit [mb 500] #:patience [patience 10])
@@ -82,12 +101,11 @@
                (for/hasheq ([v (in-list views)]) (values v (make-surface)))
                (for/hasheq ([k (in-list kinds)]) (values (shared-kind-name k) k))
                patience (make-custodian) gone (make-semaphore 1) #f #f 0 (hasheqv) 0 #f #f 0))
-  (define racket (find-exe))
-  (define-values (rally text) (values (near 'up 'up) (near 'up 'up 'up "rally-text")))
+  (define-values (command before its-files) (extension-starter))
   (parameterize ([current-custodian (extension-custodian e)] [current-subprocess-custodian-mode 'kill])
     (define w
-      (launch-sandboxed-worker racket (list* "-U" (path->string start-file) (path->string rally) (path->string text) (path->string module) arguments)
-                               #:read (append (list (path-only module) rally text) (racket-folders racket) read) #:memory-limit mb))
+      (launch-sandboxed-worker command (append before (list (path->string module)) arguments)
+                               #:read (cons (path-only module) (append its-files read)) #:memory-limit mb))
     (set-extension-worker! e w)
     (set-extension-writer! e (thread (lambda () (write-all e (worker-stdin w)))))
     (void (thread (lambda () (hear-errors e (worker-stderr w))))

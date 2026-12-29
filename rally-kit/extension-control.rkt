@@ -14,7 +14,7 @@
 ;; key is to be the digest of the extension's files, so that one that was changed is asked about again. Those that are in #:allowed start at once.
 ;;
 ;; The alerts are the system's, and the switches and the frame's button are the person's alone: a door's client can't use them.
-(require racket/contract/base racket/string "../rally/main.rkt" "../rally/element.rkt" "../rally/door.rkt" "../rally/door-tools.rkt" "../rally/extensions.rkt"
+(require racket/contract/base racket/string "../rally/main.rkt" "../rally/element.rkt" "../rally/door-tools.rkt" "../rally/extensions.rkt"
          "words.rkt" "private/parts.rkt" "private/asked-switch.rkt")
 (define allowed/c (and/c hash? immutable? (hash/c string? (or/c 'read 'ask 'act))))
 (provide

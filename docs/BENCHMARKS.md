@@ -764,3 +764,6 @@ What the kept tree holds: 210 MB in the process at the end, against 207 MB in 0.
 | Memory of the extension's process | 131 to 133 MB |
 
 Racket by itself takes 62 MB of that. The rest is `rally/describe` with Racket's contracts, about 45 MB of it in use and the remainder empty heap. An application that starts no extension loads none of this. macOS and Windows weren't measured.
+
+In an application made by `raco rally-bundle` (#668) a compiled extension takes 127 MB and one that is source 176 MB, since it is compiled in the process; from source it is 137 and 146 MB. The bundle grows by 76 MB on disk, of which 50 MB are
+Racket's runtime and 26 MB the modules, and by 25 MB when compressed.

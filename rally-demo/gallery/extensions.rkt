@@ -2,7 +2,7 @@
 ;; The gallery's page of an extension that nobody vouches for (rally #503): extension-letters.rkt, which runs in a program of its own that the
 ;; system holds. It adds a command to each client here, shows a view of its own, and may ask for a note to be added.
 (require racket/contract/base racket/file racket/runtime-path
-         "page.rkt" "kit-programs.rkt" "../../rally/main.rkt" "../../rally/element.rkt" "../../rally/objects.rkt" "../../rally/door.rkt" "../../rally/door-tools.rkt" "../../rally/extensions.rkt"
+         "page.rkt" "kit-programs.rkt" "../../rally/main.rkt" "../../rally/element.rkt" "../../rally/objects.rkt" "../../rally/door-tools.rkt" "../../rally/extensions.rkt"
          "../../rally-kit/extension-control.rkt")
 (provide (contract-out [extension-pages (listof page?)]))
 
