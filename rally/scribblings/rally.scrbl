@@ -3926,7 +3926,7 @@ In a text, keep a number or a name that finds the thing as a text property, and 
 
 @bold{The menu.} @racket[#:object-menu], on any element, is a procedure of a thing that gives a list of actions, or @racket[#f]. A right click, or the keyboard's key for a
 menu, on a thing in the element shows them first in the context menu, with the entries of the element's own @racket[#:context-menu] under them. The nearest one counts, so one on
-the window's content serves all of it.
+the window's content serves all of it. The procedure only says what can be done: it may be called at any time, also when no menu opens, so it is quick and changes nothing.
 
 @bold{Dragging and copying.} Both have what they need already. A @racket[drag-data] takes the thing as its @racket[#:value]; @racket[shown-object-at] says which one was pressed in a
 canvas. A @racket[clip] takes the name as text, and what finds the thing again as a form of the program's own (@racket[as-own]).
