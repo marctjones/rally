@@ -1,0 +1,12 @@
+[package]
+name = "rally-webpage"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+wry = { version = "0.58", default-features = false, features = ["os-webview", "x11"] }
+tao = { version = "0.38", default-features = false, features = ["rwh_06", "x11"] }
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true
