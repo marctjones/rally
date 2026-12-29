@@ -33,6 +33,11 @@ Small gaps:
 - `clipboard` of `rally/transfer` makes a clipboard of the program's own, such as one that sees each clip that is copied in the program (#517).
 - The gallery's page "Text: notes" shows a note that grows, lists as they are typed, choices that act, and what was copied.
 
+On macOS:
+
+- Corrected: macOS could end a program that checked spelling, formatted by the person's locale or moved a file to the trash while another of its threads ran, with "Invalid or prematurely-freed autorelease
+  pool" or a fault in memory (#664). Versions up to 0.43 have the fault. 0.41.2, which stands beside the main line, is 0.41.1 with only this correction.
+
 On Windows and Linux:
 
 - Windows prints text as text (#557): pages go to the printer as an XPS document, in the text's own fonts, so a PDF printed with "Microsoft Print to PDF" can be searched. They went as pictures of
