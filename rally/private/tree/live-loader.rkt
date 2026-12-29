@@ -11,6 +11,9 @@
 ;;   (live-files)            the files it has loaded
 ;;   (reload-files!)         loads again what has changed since, and what requires it
 ;;       -> (values changed loaded problem): the files that changed and those loaded again, and what was raised, or #f
+;;       A save brings every file to what is on the disk, also those whose change was undone.
+;;   (undo-code!)  (redo-code!)   runs the code from before the last save that changed anything, and on back; -> as reload-files!. The disk is not touched
+;;   (code-steps)            -> how many saves can be undone and done again, and the files that run as they are not on the disk
 ;;   (live-uses files)       those files and all the live ones that they require, directly or not
 ;;   (call-with-view-state table view)   runs a view whose own signals stay in table, a mutable hash, for its next run
 ;;   (view-state-table)      the table of the view being run, or #f
@@ -28,14 +31,16 @@
 ;; A door or a prompt may load a part of Rally while the program is loaded, so what loads here holds the lock of base/late.rkt. The
 ;; bodies of the application's own modules run without it when they are first loaded: one may show a window and wait until it is closed.
 (require racket/list racket/file file/sha1 syntax/modcode syntax/kerncase
-         "../base/late.rkt" "signal.rkt" (for-template '#%kernel "signal.rkt"))
-(provide live-loader load-program! live-files reload-files! live-uses call-with-view-state view-state-table call-sites)      ; loaded late, so plain names (base/late.rkt)
+         "../base/late.rkt" "signal.rkt" (submod "signal.rkt" tools) (for-template '#%kernel "signal.rkt"))
+(provide live-loader load-program! live-files reload-files! undo-code! redo-code! code-steps live-uses call-with-view-state view-state-table call-sites)      ; loaded late, so plain names (base/late.rkt)
 
-;; digest: of the source it was loaded from. imports: the path of each module it requires.
-(struct live (digest imports namespace load))
+;; digest: of the file on the disk when it was looked at last. source: the bytes that run, which are others after an undo. imports: the path of
+;; each module it requires.
+(struct live (digest source imports namespace load))
 (define files (make-hash))   ; path -> live
 (define (live-files) (hash-keys files))
-(define (digest-of path) (and (file-exists? path) (sha1-bytes (file->bytes path))))
+(define (bytes-of path) (and (file-exists? path) (file->bytes path)))
+(define (digest-of path) (cond [(bytes-of path) => sha1-bytes] [else #f]))
 (define (clean path) (simplify-path (path->complete-path path)))
 
 (define (live-loader dirs)
@@ -51,7 +56,7 @@
       [(not (ours? path)) (parameterize ([compile-enforce-module-constants #t]) (others path name))]
       ;; asked for a submodule alone, if it is compiled so: it is not, and comes with its module
       [(and (pair? name) (not (car name))) (void)]
-      [(file-exists? path) (declare! (clean path) load)]
+      [(file-exists? path) (declare! (clean path) load (bytes-of path))]
       [else (others path name)]))
   load)
 
@@ -87,14 +92,20 @@
      (define base-name (if (module-path-index? base) (import-name base from) from))
      (resolved-module-path-name (module-path-index-resolve (module-path-index-join name (make-resolved-module-path base-name))))]))
 
-(define (declare! path load)
+;; digest: the disk's, when that is not what source is
+(define (declare! path load source #:digest [digest (sha1-bytes source)])
   (define again? (hash-has-key? files path))
-  (define digest (digest-of path))
   (define code
     (get-module-code path #:choose (lambda (source zo so) 'src)
+                     ;; what was read above: the file may be another by now, or its change undone
+                     #:source-reader (lambda (name file)
+                                       (let skip () (unless (eof-object? (read-bytes 65536 file)) (skip)))     ; it wants the file read to its end
+                                       (define in (open-input-bytes source))
+                                       (port-count-lines! in)
+                                       (read-syntax name in))
                      #:compile (lambda (stx)
                                  (parameterize ([compile-enforce-module-constants #f])
-                                   (compile (mark-calls (expand stx) path))))))
+                                   (compile (mark-calls (expand stx) path source))))))
   (define kept (if again? (without-main code) code))
   (define (imports-of c)
     (append (for*/list ([phase (in-list (module-compiled-imports c))] [i (in-list (cdr phase))]
@@ -104,7 +115,7 @@
   (parameterize ([current-module-declare-name (make-resolved-module-path path)]
                  [current-module-declare-source path])
     (eval kept))
-  (hash-set! files path (live digest (remove-duplicates (imports-of code)) (current-namespace) load)))
+  (hash-set! files path (live digest source (remove-duplicates (imports-of code)) (current-namespace) load)))
 
 (define (without-main code)
   (define (keep cs)
@@ -123,11 +134,44 @@
   (and (path? file) (not (equal? file from)) (clean file)))
 
 ;; The bodies run again with the lock held: they ran before, so none of them waits
+;; what each save changed, the newest first: path -> (cons source-before source-after)
+(define undos '())
+(define redos '())
+(define (code-steps)
+  (values (length undos) (length redos)
+          (sort (for/list ([(path l) (in-hash files)] #:unless (equal? (live-digest l) (sha1-bytes (live-source l)))) path) path<?)))
+
 (define (reload-files!) (while-loading reload-changed!))
 (define (reload-changed!)
+  (define now (for*/hash ([path (in-list (live-files))] [bytes (in-value (bytes-of path))] #:when bytes) (values path bytes)))
+  (define saved? (for/or ([(path bytes) (in-hash now)]) (not (equal? (sha1-bytes bytes) (live-digest (hash-ref files path))))))
+  (cond
+    [saved?
+     (define-values (changed loaded problem step) (load-again! (lambda (path) (hash-ref now path #f)) sha1-bytes))
+     (unless (hash-empty? step) (set! undos (cons step undos)) (set! redos '()))
+     (values changed loaded problem)]
+    [else (values '() '() #f)]))
+(define (undo-code!)
+  (while-loading (lambda () (go-over! undos car (lambda (step) (set! undos (cdr undos)) (set! redos (cons step redos)))))))
+(define (redo-code!)
+  (while-loading (lambda () (go-over! redos cdr (lambda (step) (set! redos (cdr redos)) (set! undos (cons step undos)))))))
+(define (go-over! steps side done!)
+  (cond
+    [(null? steps) (values '() '() #f)]
+    [else
+     (define step (car steps))
+     (define-values (changed loaded problem _)
+       (load-again! (lambda (path) (cond [(hash-ref step path #f) => side] [else #f])) (lambda (_bytes) #f)))
+     (unless problem (done! step))
+     (values changed loaded problem)]))
+
+;; Loads again each file for which source-of has other bytes than those that run, and all that require one. digest-for: bytes -> the disk's digest, or #f
+;; to keep the one known. -> the files that changed, those loaded again, what was raised or #f, and a step for undos
+(define (load-again! source-of digest-for)
   (define seen (make-hash))   ; path -> whether it was loaded again
   (define changed '())
   (define loaded '())
+  (define step (hash))
   (define (visit! path)
     (hash-ref seen path
               (lambda ()
@@ -136,12 +180,13 @@
                 (define follow?
                   (for/fold ([follow? #f]) ([i (in-list (if was (live-imports was) '()))])
                     (or (visit! i) follow?)))
-                (define now (and was (digest-of path)))
-                (define changed? (and now (not (equal? now (live-digest was)))))
+                (define source (and was (or (source-of path) (live-source was))))
+                (define changed? (and source (not (equal? source (live-source was)))))
                 (when changed? (set! changed (cons path changed)))
-                (when (and now (or changed? follow?))
+                (when (and source (or changed? follow?))
                   (parameterize ([current-namespace (live-namespace was)] [current-load/use-compiled (live-load was)])
-                    (declare! path (live-load was)))
+                    (declare! path (live-load was) source #:digest (or (digest-for source) (live-digest was))))
+                  (when changed? (set! step (hash-set step path (cons (live-source was) source))))
                   (set! loaded (cons path loaded))
                   (hash-set! seen path #t))
                 (hash-ref seen path))))
@@ -149,7 +194,7 @@
     (with-handlers ([exn:fail? values])
       (for-each visit! (sort (hash-keys files) path<?))
       #f))
-  (values (reverse changed) (reverse loaded) problem))
+  (values (reverse changed) (reverse loaded) problem step))
 
 (define (live-uses paths)
   (define seen (make-hash))
@@ -181,6 +226,7 @@
     [(and before (equal? (car before) text)) (cdr before)]
     [else
      (define v (make))
+     (when (signal? v) (name-signal! v name))
      (if (or once? (writable-signal? v)) (hash-set! made key (cons text v)) (hash-remove! made key))
      v]))
 
@@ -194,14 +240,15 @@
 
 ;; What (define name (signal ...)) inside a procedure gives: in a view, the signal of the run before, as above.
 (define (kept-local path name text make)
+  (define (named) (let ([v (make)]) (when (signal? v) (name-signal! v name)) v))
   (define r (current-run))
   (cond
     [r
      (define definition (list path name text))
      (define n (hash-ref (view-run-counts r) definition 0))
      (hash-set! (view-run-counts r) definition (add1 n))
-     (hash-ref! (view-run-table r) (cons n definition) make)]
-    [else (make)]))
+     (hash-ref! (view-run-table r) (cons n definition) named)]
+    [else (named)]))
 
 ;; ---- where a call is written ------------------------------------------------------------------------
 
@@ -213,7 +260,7 @@
 ;; The fully expanded module with each call at run time in a mark of its place in the file, and what stays (above) asked for
 ;; there. A call in tail position replaces its caller's mark, as it does the caller. The procedures of this module are
 ;; in the code as values: it is run, and never written.
-(define (mark-calls stx path)
+(define (mark-calls stx path source-bytes)
   (define (rebuild old new) (datum->syntax old new old old))
   (define (all ss) (map walk (syntax->list ss)))
   (define (clauses cs)
@@ -267,7 +314,7 @@
             [else #f])))
   (define in-procedure? (make-parameter #f))
   (define (within-procedure thunk) (parameterize ([in-procedure? #t]) (thunk)))
-  (define source (file->string path))
+  (define source (bytes->string/utf-8 source-bytes #\?))
   ;; a definition as it is written, or, for one that a macro made, as it is expanded
   (define (text-of s)
     (define at (and (equal? (syntax-source s) path) (syntax-position s)))

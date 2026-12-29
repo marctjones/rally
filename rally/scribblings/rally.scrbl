@@ -3057,6 +3057,12 @@ to date. Call it on the interface thread. The windows show the change at their n
 reload did: the files loaded, the names of the element types replaced, the ids of the @racket[reloadable]s made again, and
 the exceptions raised on the way. Each of those has gone to the @tech{invoker} as well.}
 
+@deftogether[(@defproc[(undo-code-change!) reloaded?] @defproc[(redo-code-change!) reloaded?])]{Runs the code from before the last save that changed any, as an editor's undo
+does with a text, and so on back; and forward again. One undo takes back all files that were loaded together. The files stay as they are, so what runs is then not what is in them, and the next save
+of any of them brings back what all of them say. What the program holds stays, as at a reload. With nothing to undo it does nothing.}
+@defproc[(code-changes) (values exact-nonnegative-integer? exact-nonnegative-integer? (listof path?))]{How many times the code can be undone, how many times done again, and the files that
+run with other code than they have on the disk.}
+
 @defproc[(element-sources [el element?]) (listof srcloc?)]{Where @racket[el] was made: the calls in the program's code that were
 going on then, the innermost first. A button's is the call of @racket[button], and then the call of the view that it is in.
 Empty for an element that code outside of @racket[live-require]'s directories made, and in a program that is not being developed.}
@@ -3095,7 +3101,7 @@ included, with @racket[arguments] as its command line, and calls @racket[rally-r
 
 @subsection[#:tag "inspector"]{Looking inside a window}
 @declare-exporting[rally/dev]
-@margin-note{May still change before the first stable release: @racket[open-inspector], @racket[current-source-opener].}
+@margin-note{May still change before the first stable release: @racket[open-inspector], @racket[record-changes!], @racket[current-source-opener].}
 
 The inspector is a second window that shows what a window of your program is made of. In a program run with
 @exec{rally/live}, press Command-Option-I on macOS, or Ctrl-Alt-I elsewhere, in the window you want to look at. The same keys close it.
@@ -3108,14 +3114,30 @@ does not get that click. Your window shows an outline round it, and the pages on
 @item{@italic{Layout}: where it is, and what size it was allowed;}
 @item{@italic{Accessibility}: what a screen reader gets;}
 @item{@italic{Source}: the lines of code that made it, the innermost call first. Return or a double click opens one;}
+@item{@italic{Why}: each time that a change of a signal reached it, with the property, the signal's values before and after, and what set it;}
+@item{@italic{Changes}: what the program did, step by step (below);}
 @item{@italic{Events}: the latest events of the window, and which element took each;}
 @item{@italic{Frames}: the time each of the latest frames took, how many elements were laid out and painted, and how much of the window was drawn.}]
+
+@bold{Stepping back.} @italic{Changes} lists the last 200 steps: each call of your code that changed a signal, such as a button's action or a timer, with the values before and after. The list below shows
+the elements that followed it; Return goes to one. @italic{Back} and @italic{Forward} give the signals the values they had a step earlier or later, and Return on a step the values after it. The window
+shows that state, and works. What you do next goes on from there, and the steps you went back over stay in the list, so you can return to them.
+
+Only signals go back. A file that was saved and a message that was sent stay so, and an observer of yours is called as for any change: one that saves a file saves it again. So does what an element
+keeps for itself stay, such as a scroll position or a text that no signal holds. A value that can be changed in place, such as a mutable hash, is marked, since it may not be what it was. A signal is
+shown under the name of its definition, or the one that @racket[#:name] gives it.
+
+After a save has changed the running code, @italic{Undo code change} below the list runs the code from before it (@racket[undo-code-change!]).
+
+The record begins with the program in one run with @exec{rally/live}, and otherwise when @italic{Record} is turned on, or by @racket[record-changes!].
 
 To open a line in your editor, set the environment variable @envvar{RALLY_EDITOR} to its command, with @litchar{~a} for the
 file and then for the line, such as @litchar{code -g ~a:~a}. Without it the file and line go to the clipboard.
 
 @defproc[(open-inspector [w (or/c window? root?)] [#:at el (or/c #f element?) #f]) void?]{Opens the inspector for @racket[w], a window that @racket[open-window] gave or its root, or closes the one that is open, for a
 menu command, say. With @racket[#:at] it opens with that element of the window chosen, and one that is open stays. Where elements were made is known only in a program run with @exec{rally/live}.}
+@defproc[(record-changes! [on? any/c] [#:most most exact-positive-integer? 200]) void?]{Begins the record of changes that the inspector shows, of the last @racket[most] steps, or ends it and lets go of all in it. The record
+holds the signals that changed, with their values, and so keeps them from being collected. A program without one pays nothing for it.}
 @defparam[current-source-opener open (-> srcloc? (or/c #f string?))]{What opens a line of code. It gives a line to show in the
 inspector, or @racket[#f].}
 

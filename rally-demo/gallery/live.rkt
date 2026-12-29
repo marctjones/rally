@@ -60,7 +60,11 @@ END
                        [(null? (reloaded-files r)) "This is the program that is running."]
                        [else "Loaded. What you typed and counted is still there."])))
   (define (put-back!) (signal-set! document (text-document program)) (save!))
-  (while-attached!
+  (define (code! step!)
+    (step!)
+    (define-values (back forward files) (code-changes))
+    (signal-set! said (if (null? files) "What runs is what was saved last." "What runs is not what was saved last.")))
+  (define all
    (column #:grow 1 #:gap 8
      (row #:grow 1 #:gap 16
           (text-view document #:key 'program #:name "Program" #:grow 1 #:font (text-style-font (theme-font light-theme) (text-style #:family 'code))
@@ -69,7 +73,12 @@ END
      (row #:gap 8 #:align 'center
           (button "Save" #:key 'save #:style-class 'accent #:action save!)
           (button "Put back" #:key 'back #:action put-back!)
-          (text said #:key 'said #:live 'polite #:grow 1)))
+          (button "Undo save" #:key 'undo #:action (lambda () (code! undo-code-change!)))
+          (button "Redo save" #:key 'redo #:action (lambda () (code! redo-code-change!)))
+          (button "Look at its steps" #:key 'steps #:tooltip "The inspector, with what the program did: go back through it on the page Changes"
+                  #:action (lambda () (record-changes! #t) (open-inspector (element-root-of running) #:at running)))
+          (text said #:key 'said #:live 'polite #:grow 1))))
+  (while-attached! all
    (lambda () (lambda () (delete-directory/files dir #:must-exist? #f)))))
 
 ;; Puts text in place of from in the program, and saves.
@@ -82,7 +91,7 @@ END
   (click! hl (part el 'save)))
 
 (define live
-  (page 'live "Live reload" #:icon 'arrow-redo #:about "Edit a program while it runs, and keep what you typed in it."
+  (page 'live "Live reload" #:icon 'arrow-redo #:about "Edit a program while it runs, keep what you typed in it, and go back through its code and its steps."
         #:view live-view
         #:checks
         (list
@@ -94,6 +103,16 @@ END
                   (expect "the title" (said el 'title) "Come in!")
                   (expect "the name" (text-field-text (part el 'name)) "Ada")
                   (expect "the count" (said el 'waves) "Waved 2 times")))
+         (check "a save is undone and done again, and what was typed stays"
+                (lambda (hl el)
+                  (focus-on! hl (part el 'name)) (type! hl "Ada")
+                  (change! hl el "Who is there?" "Come in!")
+                  (click! hl (part el 'undo))
+                  (expect "the title before" (said el 'title) "Who is there?")
+                  (expect "the name" (text-field-text (part el 'name)) "Ada")
+                  (expect "says so" (said el 'said) "What runs is not what was saved last.")
+                  (click! hl (part el 'redo))
+                  (expect "the title" (said el 'title) "Come in!")))
          (check "a function that is changed is the one that runs next"
                 (lambda (hl el)
                   (change! hl el "add1" "sub1")

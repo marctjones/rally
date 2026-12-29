@@ -398,6 +398,9 @@
     text-view-page-at text-view-page-count text-view-page-info text-view-scroll-to-page! text-view-set-selection! text-view-styles)
    ((rally/editor rally/element may-change)
     text-view-type))
+  ("rally/private/tree/changes.rkt"   ; the rest is the inspector's (#643)
+   ((rally/dev may-change)
+    record-changes!))
   ("rally/private/entry/inspector.rkt"
    ((rally/dev may-change)
     current-source-opener open-inspector))
@@ -560,8 +563,8 @@
     motion-phase motion-value moving-look))
   ("rally/private/runtime/reload.rkt"
    ((rally/dev may-change)
-    current-live-redefinition? define-once element-sources live-require rally-reload! reloadable reloaded reloaded-files reloaded-problems
-    reloaded-types reloaded-views reloaded? view-state))
+    code-changes current-live-redefinition? define-once element-sources live-require rally-reload! redo-code-change! reloadable reloaded reloaded-files reloaded-problems
+    reloaded-types reloaded-views reloaded? undo-code-change! view-state))
   ("rally/private/runtime/root.rkt"
    ((rally rally/element rally/test settled)
     element-root-of root?)
