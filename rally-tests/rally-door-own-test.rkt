@@ -3,7 +3,7 @@
 ;; to the person is asked and taken away. The host turns on this thread.
 (void (putenv "RALLY_HOST" "headless"))
 (require "temp.rkt" rackunit racket/file racket/list racket/string racket/tcp json
-         "../rally/main.rkt" "../rally/test.rkt" "../rally/door.rkt" "../rally/door-tools.rkt" "../rally/records.rkt" (only-in "../rally/objects.rkt" command command-run-on need) "../rally/door-client.rkt" "../rally/door-mcp.rkt" "../rally-kit/door-control.rkt")
+         "../rally/main.rkt" "../rally/test.rkt" "../rally/door.rkt" "../rally/door-tools.rkt" "../rally/records.rkt" (only-in "../rally/objects.rkt" command command-run-on need) "../rally/door-client.rkt" "../rally/door-mcp.rkt" "../rally-kit/door-control.rkt" "../rally-kit/private/door-powers.rkt")
 
 (define dir (make-temporary-file "rally-doors-~a" 'directory))
 (define (inputs required . fields) (hasheq 'type "object" 'properties (apply hasheq fields) 'required required))
@@ -142,6 +142,52 @@
   (check-equal? said '("it ended without an answer" "it ended without an answer" "no such letter" "offer gave something that JSON cannot say" "yes"))
   (door-close! d))
 
+(test-case "a request that raises what is no failure of the program's is answered, and its client stays, and is gone when it goes"
+  (define ops (for/list ([kind '(read act read)] [name '("one" "two" "three")] [thread '(interface session session)])
+                (door-operation (door-tool name kind #:description "") (lambda (_i _c) (raise 'secret)) #:thread thread)))
+  (define d (open-door (list window) #:name "Letters" #:directory dir #:operations ops))
+  (define c (outside (door-connect "Letters" #:directory dir #:as "Tester")))
+  (for ([name '("one" "two" "three")])
+    (check-equal? (with-handlers ([exn:fail:door? exn-message]) (outside (call c name))) "it ended without an answer"))
+  (check-equal? (signal-peek (door-clients d)) '("Tester"))
+  (door-disconnect! c)
+  (until (lambda () (null? (signal-peek (door-clients d)))))
+  (door-close! d))
+
+(test-case "what runs on a thread of its own hears that the door was closed, and comes to its end"
+  (for ([kind '(read act ask)])
+    (define at 'not-begun)
+    (define d (open-door (list window) #:name "Letters" #:directory dir
+                         #:operations (list (door-operation (door-tool "long" kind #:description "") #:thread 'session
+                                                            (lambda (_i caller) (set! at 'waits) (sync (door-caller-gone caller)) (set! at 'done) "")))))
+    (define c (outside (door-connect "Letters" #:directory dir)))
+    (define-values (_get _t) (start-outside (lambda () (call c "long"))))
+    (until (lambda () (eq? at 'waits)))
+    (door-close! d)
+    (until (lambda () (eq? at 'done)))
+    (check-equal? at 'done (format "~a" kind))))
+
+(test-case "an object has what its schema names and no more, and a schema's words say its type"
+  (define t (door-tool "x" 'read #:description "" #:inputs (hasheq 'type "object" 'properties (hasheq 'any (hasheq 'title "Any") 'none (hasheq 'type "object") 's (hasheq 'maxLength 3) 'n (hasheq 'minimum 1) 'l (hasheq 'maxItems 1)))))
+  (define bare (door-tool "y" 'read #:description "" #:inputs (hasheq 'type "object" 'additionalProperties #f)))
+  (define d (open-door (list window) #:name "Letters" #:directory dir #:operations (list (door-operation t (lambda (_i _c) "")) (door-operation bare (lambda (_i _c) "")))))
+  (define c (outside (door-connect "Letters" #:directory dir)))
+  (for ([bad (list (list 'none (hasheq 'a 1)) '(s 99999) '(s "long") '(n "1") '(l "a") '(more 1))]) (check-equal? (code-of (apply call c "x" bad)) "bad-request" (format "~s" bad)))
+  (check-equal? (code-of (call c "y" 'a 1)) "bad-request")
+  (check-equal? (code-of (call c "x" 'any (hasheq 'a 1) 'none (hasheq) 's "abc" 'n 2 'l '(1))) 'done)
+  (check-equal? (code-of (call c "y")) 'done)
+  (door-close! d))
+
+(define-record typed [line "Line" (text-value) #:default ""] [lines "Lines" (text-value #:lines 3) #:default ""] [amount "Amount" (number-value #:decimals 2) #:default 0])
+(test-case "a record's inputs are what a person could type in its form"
+  (define got '())
+  (define d (open-door (list window) #:name "Letters" #:directory dir #:operations (list (door-operation (door-tool "write" 'act #:description "" #:inputs typed-record) (lambda (r _) (set! got r) "")))))
+  (define c (outside (door-connect "Letters" #:directory dir)))
+  (for ([bad '((line "a\nb") (line "a\u2028b") (amount 1.234) (amount 1e-9))]) (check-equal? (code-of (apply call c "write" bad)) "bad-request" (format "~s" bad)))
+  (for ([good '((lines "a\nb") (amount 1.23) (amount 0.1) (amount 1e12) (amount 3))]) (check-equal? (code-of (apply call c "write" good)) 'done (format "~s" good)))
+  (check-equal? got (typed "" "" 3))
+  (door-close! d))
+
 (define-record request [text "Text" (text-value #:validate (lambda (s) (and (string=? s "") "It says something")))] [tone "Tone" (choice-value (list 1 2) #:label (lambda (n) (if (= n 1) "plain" "warm"))) #:default 1]
   [copies "Copies" (number-value #:min 1 #:max 9) #:default 1 #:help "How many"] [signed? "Signed" (boolean-value)])
 (test-case "inputs declared as a record: the client gets a schema, and the program the record"
@@ -235,5 +281,12 @@
   (check-equal? (tried operations '() 0) '(("Allow" "Read and Ask" "Refuse") done done))
   (check-equal? (tried (take operations 2) '("act") 0) '(("Allow" "Read Only" "Refuse") "unknown-op" done))
   (check-equal? (tried (take operations 1) '() 1) '(("Allow" "Read Only" "Refuse") "unknown-op" done)))
+
+(test-case "the question says that a program's own requests give out more than its windows show"
+  (define (said kinds without)
+    (door-power-words (for/list ([o operations] #:when (memq (door-tool-kind (door-operation-tool o)) kinds)) o) without))
+  (check-regexp-match #rx"no window shows" (said '(read) '("act")))
+  (check-regexp-match #rx"no window shows.*do in the windows" (said '(read) '()))
+  (check-false (regexp-match? #rx"no window shows" (said '(ask act) '()))))
 
 (window-close! window)

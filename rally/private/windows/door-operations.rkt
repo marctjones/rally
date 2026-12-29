@@ -101,7 +101,9 @@
 (define (answer v m [table door-operations])
   (define id (hash-ref m 'id (json-null)))
   (with-handlers ([exn:door? (lambda (e) (failure id (exn:door-code e) (exn-message e)))]
-                  [exn:fail? (lambda (e) (failure id "failed" (exn-message e)))])
+                  [exn:fail? (lambda (e) (failure id "failed" (exn-message e)))]
+                  ;; what else the program raised is its own; a break is for who runs this
+                  [(lambda (e) (not (exn:break? e))) (lambda (_) (failure id "failed" "it ended without an answer"))])
     (define o (or (hash-ref table (hash-ref m 'op #f) #f)
                   (refuse "unknown-op" "there is no such request; there are: ~a" (string-join (sort (hash-keys table) string<?) ", "))))
     (unless (allowed? (visitor-may v) o)
@@ -125,13 +127,15 @@
     (define said (run input (door-caller (visitor-name v) (visitor-gone v))))
     (unless (jsexpr? said) (refuse "failed" "~a gave something that JSON cannot say" (door-tool-name tool)))
     (hasheq 'result said))
+  ;; not on the client's thread, which ends with the door: what runs must hear of that, take its question away or come to an end of its own
+  (define (called-apart v m [input (checked m)])
+    (outlasting (served-outside (visitor-served v)) (lambda () (called v m input))))
   (define (asked v m)
     (define input (checked m))
     (define question (visitor-question v))
     (unless (semaphore-try-wait? question) (refuse "busy" "the person has not answered what you asked before"))
-    ;; not on the client's thread, which ends with the door: a question must hear of that, and be taken away
-    (dynamic-wind void (lambda () (outlasting (served-outside (visitor-served v)) (lambda () (called v m input)))) (lambda () (semaphore-post question))))
-  (own tool (operation (door-tool-kind tool) thread (if (eq? (door-tool-kind tool) 'ask) asked called))))
+    (dynamic-wind void (lambda () (called-apart v m input)) (lambda () (semaphore-post question))))
+  (own tool (operation (door-tool-kind tool) thread (cond [(eq? (door-tool-kind tool) 'ask) asked] [(eq? thread 'session) called-apart] [else called]))))
 
 ;; What thunk gives, on a thread that the door's end does not stop
 (define (outlasting custodian thunk)

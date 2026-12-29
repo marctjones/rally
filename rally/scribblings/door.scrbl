@@ -107,7 +107,8 @@ doors, @racket[(door-directory)].
 name for itself, cut short and made fit to show, and a procedure to call once with the answer, from any thread and at any time: the client waits. The answer
 holds for that client until the door closes, and a refusal for its name too. After three refusals the door asks no more, and refuses whoever is new.
 A client may go before the person has answered. An @racket[ask] that takes a third argument gets a @racket[signal] that is @racket[#f] until then, and @racket[#t] once the client has gone or the
-door is closed: take the question away. That counts as no refusal, and the next client is asked about. With an @racket[ask] of two arguments the next client waits until the old question is
+door is closed: take the question away. The next client is asked about, after half a second, so that a press meant for one question does not answer the next. When ten
+clients in a row went without an answer, the door asks no more, as after three refusals. With an @racket[ask] of two arguments the next client waits until the old question is
 answered (rally #650). Without @racket[ask] any client with the token comes in.
 With @racket[act?] as @racket[#f] the answer @racket['act] lets a client read and ask, no more.
 
@@ -182,7 +183,8 @@ for that and still do nothing by itself, and has one question open at a time, by
 also ask, and one that may ask may also read.
 
 @racket[inputs] is best a record's declaration (@racketmodname[rally/records]), the one that a form of the program shows: then the door makes the record, with all that the declaration checks, and the
-operation gets it. A choice is said by its label, and a part with a default may be left out. What a record cannot say, such as a list, is a JSON schema, and the operation gets a hash.
+operation gets it. A choice is said by its label, and a part with a default may be left out. As in the form, a text of one line has no line break, and a number no more decimals than it
+is declared with. What a record cannot say, such as a list, is a JSON schema, and the operation gets a hash.
 
 @racketblock[
 (define-record offer [text "Text" (text-value)] [tone "Tone" (choice-value '(plain warm)) #:default 'plain])
@@ -196,7 +198,7 @@ operation gets it. A choice is said by its label, and a part with a default may 
 @defproc[(door-tool-schema [tool door-tool?]) hash?]{Its inputs as a JSON schema, as a model's host gets them.}
 @defthing[door-inputs/c flat-contract?]{A JSON schema of an object, as a hash. The door checks each request against it, so it takes only the words that the door knows: @tt{type}, @tt{enum}, @tt{minimum},
 @tt{maximum}, @tt{minLength}, @tt{maxLength}, @tt{minItems}, @tt{maxItems}, @tt{items}, @tt{properties}, @tt{required}, and to say more @tt{title}, @tt{description} and @tt{default}. What
-@tt{properties} does not name is refused.}
+@tt{properties} does not name is refused, and so is everything in an object without @tt{properties}. A schema without a @tt{type} has the one that its other words speak of.}
 
 @subsection{What the program does for them}
 @declare-exporting[rally/door]
@@ -206,7 +208,7 @@ These are in @racketmodname[rally/door].
 
 @defproc[(door-operation [tool door-tool?] [run (-> any/c door-caller? any)] [#:thread thread (or/c 'interface 'session) 'interface]) door-operation?]{A
 request with what it does. @racket[run] gets the input, a hash or a record, which has the form that @racket[tool] says, and who asked. It gives a string or another value that JSON can say. The message of an
-@racket[exn:fail] that it raises is told to the client. It runs on the interface thread, or with @racket['session] on the client's, where it may take long and must leave elements alone. To run a declared command from it, find the things and call
+@racket[exn:fail] that it raises is told to the client. It runs on the interface thread, or with @racket['session] on a thread of its own, where it may take long and must leave elements alone; that thread goes on when the door is closed, until @racket[run] is done. To run a declared command from it, find the things and call
 @racket[command-run-on]. One that asks
 always runs on a thread of its own.}
 @deftogether[(@defproc[(door-operation? [v any/c]) boolean?]
@@ -221,10 +223,11 @@ client has gone or cancelled, or the door was closed: take the question away the
 @itemlist[
  @item{let a request read what its description says and no more, and keep secrets out of results and error messages;}
  @item{make what changes something an @racket['ask], and show the person exactly what will happen, in the program's own words;}
- @item{treat a client's texts as written by a stranger, also where you show them;}
+ @item{treat a client's texts as written by a stranger, also where you show them: a text can be as long as a line of the format, 4 MB, and can hold characters that turn the writing round, so
+       cut it and set it apart from your own words;}
  @item{leave out @racket["act"] with @racket[#:without] when your requests are enough. A client that can press buttons can press yours, so a question to the person belongs in the system's
        alert (@racket[ask-choice]) or in a part marked @racket[door-read-only];}
- @item{a client may ask again as soon as it was answered. Count, if that would be a nuisance; closing the door ends it.}]
+ @item{a client may ask again as soon as it was answered, or when it went and came back. Count, if that would be a nuisance; closing the door ends it.}]
 
 @section[#:tag "module-rally-door-client"]{A script's side: @racketidfont{rally/door-client}}
 @defmodule[rally/door-client]
@@ -423,6 +426,7 @@ may be 4 MiB at most.
  @item{The first request must be the hello. With a wrong token, or another request first, the door answers
        @litchar{refused} and closes; after a first line that is not a JSON object it closes and answers nothing. With a version it does not speak it answers @litchar{version}, with the ones
        it speaks in @litchar{"versions"}, and closes.}
+ @item{A client may send requests ahead of the replies, 4 MB at most: one that sends more while a request runs is let go.}
  @item{@litchar{"client"} is what the client calls itself, and may be left out. The reply to a hello may take as long as a person takes to answer.}
  @item{@litchar{"pass"} is in the reply of a door that asks the person. With it in a later hello the same client comes in again without a question, as what it was let in to be. It may be left out, and one that
        this door did not give is as none. Tell it to nobody. @racket[door-connect] keeps it for the process.}

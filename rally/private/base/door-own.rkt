@@ -12,7 +12,7 @@
 ;;                    word is refused here rather than believed
 ;;   (door-tool-schema t)       the inputs as a JSON schema, for the client
 ;;   (door-tool-input t v)      what the program is given for the input v, or a wrong-input that says what is wrong
-(require racket/contract/base racket/list racket/string "record.rkt" (only-in "invalid.rkt" invalid? invalid-message))
+(require racket/contract/base racket/list racket/string "record.rkt" (only-in "invalid.rkt" invalid invalid? invalid-message))
 (provide
  built-in-requests built-in-tools
  (contract-out
@@ -80,12 +80,16 @@
   (flat-named-contract 'a-JSON-schema-of-an-object-in-the-words-that-a-door-checks
                        (lambda (v) (and (schema? v) (equal? (hash-ref v 'type #f) "object")))))
 
+;; What a schema without a type speaks of, by its words, or #f
+(define (implied-type schema)
+  (for/or ([about (in-list '(("string" minLength maxLength) ("number" minimum maximum) ("array" minItems maxItems items) ("object" properties required additionalProperties)))])
+    (and (ormap (lambda (word) (hash-has-key? schema word)) (cdr about)) (car about))))
 (define (input-fault schema v [at "the input"])
   (define (say what . more) (string-append at ": expected " (apply format what more)))
   (define (within lowest highest n what)
     (cond [(and lowest (< n lowest)) (say "at least ~a~a" lowest what)] [(and highest (> n highest)) (say "at most ~a~a" highest what)] [else #f]))
   (define (word k) (hash-ref schema k #f))
-  (or (let ([type (word 'type)])
+  (or (let ([type (or (word 'type) (implied-type schema))])
         (and type
              (not (case type
                     [("string") (string? v)] [("integer") (exact-integer? v)] [("number") (rational? v)] [("boolean") (boolean? v)]
@@ -100,8 +104,9 @@
              (let ([items (word 'items)])
                (and items (for/or ([e (in-list v)] [i (in-naturals 1)]) (input-fault items e (format "item ~a of ~a" i at))))))]
         [(hash? v)
-         (define fields (hash-ref schema 'properties #f))
-         (and fields
+         ;; one that says nothing of its type may be anything; an object has what is named, and no more
+         (define fields (hash-ref schema 'properties (hasheq)))
+         (and (or (word 'type) (implied-type schema))
               (or (for/or ([name (in-list (hash-ref schema 'required '()))])
                     (and (not (hash-has-key? v (string->symbol name))) (format "~a is missing in ~a" name at)))
                   (for/or ([k (in-list (sort (hash-keys v) symbol<?))])
@@ -129,10 +134,20 @@
           ;; what starts as something that is right may be left out
           'required (for/list ([p (in-list parts)] #:unless (or (record-part-default p) (boolean-kind? (record-part-kind p)))) (symbol->string (record-part-key p)))))
 
+;; What is wrong with what nobody could type in the part's field, or #f: a text of one line has no line break, and a number no more decimals than it is
+;; shown with. The record itself takes both, since a program may have worked them out
+(define (untypable k said)
+  (cond [(text-kind? k) (and (= (text-kind-lines k) 1) (regexp-match? #px"[\n\r\v\f\u85\u2028\u2029]" said) "expected a text on one line")]
+        [(number-kind? k)
+         (define decimals (number-kind-decimals k))
+         (and (inexact? said) (not (= said (string->number (real->decimal-string said decimals) 10 'read 'decimal-as-inexact)))
+              (format "expected at most ~a decimals" decimals))]
+        [else #f]))
 (define (hash->input d v)
   (define (value-of p said)
     (define k (record-part-kind p))
     (cond [(choice-kind? k) (list-ref (choice-kind-options k) (index-of (choice-labels k) said))]
+          [(untypable k said) => invalid]
           [(and (text-kind? k) (text-kind-parse k)) ((text-kind-parse k) said)]
           [else said]))
   (define given
