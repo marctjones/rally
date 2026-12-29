@@ -1328,7 +1328,9 @@ wide as the display. A menu that fits its window stays in it even where the wind
 **Frame pacing.** `host/native/frame-clock.rkt` decides when a window that asked for a frame gets it: the first after a pause at
 once, the next at the display's tick, or after 100 ms when the display does not tick. On Windows an OS thread waits for the compositor
 (`DwmFlush`) and posts the tick as a message. On macOS each window has a clock, and a display link of its view, which follows the
-display the window is on and is paused while no frame is wanted (macOS 14 and later; before, the clock goes by time) (#74).
+display the window is on and is paused while no frame is wanted (macOS 14 and later; before, the clock goes by time) (#74). GTK has a
+frame clock of its own, which rests too: a window without a frame for 16 ms gets one at once, and GTK shows it at once; one in motion gets
+its frame at GTK's tick (`host/gtk/gwin.rkt`). Waiting for the tick first put what was drawn into the turn after it (#677).
 
 **Dialogs on Windows** are calls that return when the person has answered, so each runs on an OS thread of its own, which makes
 only foreign calls and posts a message at its end (`host/win32/dialogs.rkt`). Its COM calls, for the folder dialog, go through

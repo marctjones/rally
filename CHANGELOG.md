@@ -5,7 +5,7 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-Nothing yet.
+- Linux: a letter typed into a window that was still is on the screen sooner, after about 9 ms in place of 24 in the demo notepad with 390 KB of text (#677).
 
 ## 0.51, beta (29 December 2026)
 

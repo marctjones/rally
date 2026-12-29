@@ -13,6 +13,7 @@
          (only-in xml read-xml) racket/logging
          (only-in racket/os getpid) compiler/find-exe "../../rally/private/tree/drag.rkt"
          "../../rally/private/host/native/driver.rkt" "../../rally/private/host/native/placement.rkt" "../../rally/private/host/native/accesskit.rkt" "../../rally/private/host/gtk/backend.rkt"
+         "../../rally/private/host/native/backend.rkt" (only-in "../../rally/private/host/gtk/gwin.rkt" gwin-tick-id set-gwin-framed-at!)
          "../../rally/private/mechanisms/accessibility.rkt" "../../rally/private/tree/semantics.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/mechanisms/input.rkt" "../../rally/private/tree/element-author.rkt" "../../rally/private/base/geom.rkt" "../../rally/private/mechanisms/layout.rkt"
          "../host-contract.rkt" "../missing.rkt" "../../rally/private/controls/simple.rkt" "../../rally/private/controls/menu.rkt" "../../rally/private/elements/scroll-area.rkt" "../../rally/private/elements/text-field.rkt" "../../rally/private/theme/default.rkt" "../../rally/private/drawing/system-look.rkt"
          "../../rally/private/elements/text-view.rkt" (only-in "../../rally-text/state.rkt" editor-state-string)
@@ -80,6 +81,28 @@
      (check-equal? (cdr (window-with '("GSK_RENDERER" . "gl"))) '("gl" #f #f))
      (check-equal? (cdr (window-with '("GDK_DEBUG" . "frames") '("GDK_DISABLE" . "vulkan"))) '("cairo" "frames" "vulkan")))
    (check-host-contract gtk-backend #:clipboard? #t #:maximizes? (not x11?))
+   ;; here, while no other window is open: it takes every event there is
+   (test-case "a window that has been still gets its frame at once, and one in motion at the frame clock's tick (#677)"
+     (define h ((backend-open-window gtk-backend) (make-window-options "Still" 100 80)))
+     (define (events) (filter (lambda (e) (and (host-frame? e) (eq? (host-frame-window e) h))) ((backend-pump! gtk-backend))))
+     (define (frame-comes?)
+       (for/or ([_ (in-range 200)])
+         (sync/timeout 0.02 ((backend-event-evt gtk-backend)))
+         (pair? (events))))
+     (define (ask!) ((backend-window-request-frame! gtk-backend) h))
+     (define (waits?) (and (gwin-tick-id h) #t))
+     (ask!)
+     (check-true (waits?) "the first frame: GTK tells the size before it")
+     (check-true (frame-comes?))
+     (set-gwin-framed-at! h (- (current-inexact-monotonic-milliseconds) 100))   ; as if nothing had moved for a while
+     (ask!)
+     (check-false (waits?))
+     (check-equal? (length (events)) 1)
+     (set-gwin-framed-at! h (+ (current-inexact-monotonic-milliseconds) 1000))   ; and as if it had just been drawn, however slow the machine
+     (ask!) (ask!)
+     (check-true (waits?))
+     (check-true (frame-comes?))
+     ((backend-window-close! gtk-backend) h))
    (when xdotool?
      (test-case "with no window open, an alert and a file dialog stand alone and answer (#75)"
        ;; there is no window manager and no other window: the new dialog has the keyboard
