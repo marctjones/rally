@@ -235,7 +235,8 @@
                  window-set-edited! window-set-file! window-set-dark! window-resize!
                  window-set-secure-input!
                  services
-                 capabilities))
+                 capabilities)
+  #:constructor-name unchecked-backend)
 (define (make-backend #:name name #:frame-kinds frame-kinds #:start! start! #:event-evt event-evt #:pump! pump!
                       #:open-window open-window #:window-present! window-present! #:window-size window-size
                       #:window-scale window-scale #:window-set-title! window-set-title! #:window-close! window-close!
@@ -250,7 +251,7 @@
                       #:window-set-dark! window-set-dark!
                       #:window-resize! window-resize! #:window-set-secure-input! window-set-secure-input!
                       #:services services #:capabilities capabilities)
-  (backend name frame-kinds start! event-evt pump!
+  (unchecked-backend name frame-kinds start! event-evt pump!
            open-window window-present! window-size window-scale window-set-title! window-close!
            window-request-frame! window-set-input-rect! window-set-input-enabled!
            window-set-menu-bar! window-attach-accessibility!
@@ -263,7 +264,10 @@
            window-set-secure-input! services capabilities))
 (define (backend-service b pred) (find-host-service (backend-services b) pred))
 
+;; make-backend is the only way to make one, and it puts the contracts on what the backend holds. So every call through a field is checked, and the fields need no
+;; contracts of their own, which said the same again and took 0.8 MB.
 (provide
+ (except-out (struct-out backend) unchecked-backend)
  (contract-out
   [make-host-pointer (->* (any/c (or/c 'pointer-down 'pointer-up 'pointer-move 'pointer-leave) real? real?)
                           (#:button (or/c #f 'left 'middle 'right) #:clicks exact-nonnegative-integer? #:mods mods/c
@@ -321,43 +325,6 @@
   [struct host-capabilities
     ([os host-os/c] [key-os (or/c 'macosx 'windows 'unix)] [native-menu-bar? boolean?])]
   [make-host-capabilities (->* (#:os host-os/c) (#:native-menu-bar? boolean?) host-capabilities?)]
-  [struct backend
-    ([name symbol?]
-     [frame-kinds (listof symbol?)]
-     [start! (-> any)]
-     [event-evt (-> evt?)]
-     [pump! (-> (listof host-event?))]
-     [open-window (-> window-options? any/c)]
-     [window-present! (-> any/c frame? (listof rect?) any)]
-     [window-size (-> any/c (values point/c point/c))]
-     [window-scale (-> any/c scale/c)]
-     [window-set-title! (-> any/c string? any)]
-     [window-close! (-> any/c any)]
-     [window-request-frame! (-> any/c any)]
-     [window-set-input-rect! (-> any/c (or/c #f rect?) any)]
-     [window-set-input-enabled! (-> any/c boolean? any)]
-     [window-set-menu-bar! (-> any/c (or/c #f menu-bar*?) any)]
-     [window-attach-accessibility! (-> any/c (-> any) (or/c #f (-> accessibility-update? any)))]
-     [appearance (-> system-look?)]
-     [choose-file! (-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
-                       (listof (list/c string? (listof string?))) boolean? any/c any)]
-     [ask-choice! (-> any/c string? (or/c #f string?) (listof string?) (or/c #f exact-nonnegative-integer?)
-                      (or/c #f string?) any/c any)]
-     [screens (-> (listof host-screen?))]
-     [window-set-fullscreen! (-> any/c (or/c #f exact-nonnegative-integer?) any)]
-     [window-set-cursor! (-> any/c cursor/c any)]
-     [window-placement (-> any/c placement?)]
-     [window-to-front! (-> any/c any)]
-     [window-begin-drag! (-> any/c drag-data? (non-empty-listof drop-action/c) (or/c #f picture?) boolean?)]
-     [window-answer-drag! (-> any/c (or/c #f drop-action/c) any)]
-     [popups (or/c #f popup-surfaces?)]
-     [window-set-edited! (or/c #f (-> any/c boolean? any))]
-     [window-set-file! (or/c #f (-> any/c (or/c #f string?) any))]
-     [window-set-dark! (-> any/c boolean? any)]
-     [window-resize! (-> any/c extent/c extent/c any)]
-     [window-set-secure-input! (or/c #f (-> any/c boolean? any))]
-     [services (listof host-service?)]
-     [capabilities host-capabilities?])]
   [make-backend
    (->* (#:name symbol? #:frame-kinds (listof symbol?) #:start! (-> any) #:event-evt (-> evt?)
          #:pump! (-> (listof host-event?)) #:open-window (-> window-options? any/c)
