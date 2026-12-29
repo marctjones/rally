@@ -1,10 +1,9 @@
 # A real screen reader reads a small Rally window, and what it says is kept (rally #13): Orca on Linux, VoiceOver on macOS, NVDA on Windows.
-# rally-tests/screen-readers has the window, the keys and what starts each. Never starts on a push to develop or main, only by hand:
+# rally-tests/screen-readers has the window, the keys and what starts each. Only by hand:
 #   gh api -X POST repos/marctjones/rally/actions/workflows/screen-readers.yml/dispatches -f ref=BRANCH -f 'inputs[system]=all'
-# or, before this file is on the default branch, by a push to a branch whose name ends in -try-orca, -try-voiceover or -try-nvda.
 # The transcripts are in the artifacts `heard-SYSTEM`. It uses no action of others than those that set Racket up.
 name: screen readers
-run-name: "screen readers, ${{ inputs.system || github.ref_name }}"
+run-name: "screen readers, ${{ inputs.system }}"
 
 on:
   workflow_dispatch:
@@ -13,8 +12,6 @@ on:
         type: choice
         options: [all, macos, linux, windows]
         default: all
-  push:
-    branches: ['**-try-orca', '**-try-voiceover', '**-try-nvda']
 
 permissions:
   contents: read
@@ -29,7 +26,7 @@ defaults:
 
 jobs:
   linux:
-    if: ${{ inputs.system == 'all' || inputs.system == 'linux' || endsWith(github.ref_name, '-try-orca') }}
+    if: ${{ inputs.system == 'all' || inputs.system == 'linux' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -45,7 +42,7 @@ jobs:
         with: { name: heard-linux, path: heard }
 
   macos:
-    if: ${{ inputs.system == 'all' || inputs.system == 'macos' || endsWith(github.ref_name, '-try-voiceover') }}
+    if: ${{ inputs.system == 'all' || inputs.system == 'macos' }}
     runs-on: macos-latest
     timeout-minutes: 30
     env:
@@ -64,7 +61,7 @@ jobs:
         with: { name: heard-macos, path: heard }
 
   windows:
-    if: ${{ inputs.system == 'all' || inputs.system == 'windows' || endsWith(github.ref_name, '-try-nvda') }}
+    if: ${{ inputs.system == 'all' || inputs.system == 'windows' }}
     runs-on: windows-latest
     timeout-minutes: 40
     env:
