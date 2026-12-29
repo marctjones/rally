@@ -5,6 +5,12 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- `rally/records`: a record is declared once with `define-record`, which gives its struct, its checks, and the label, default and help that a person reads. The constructor refuses a value that is not right and
+  names the part. `hash->record` makes one from a hash, or says what is wrong. The module loads nothing that draws (#595).
+- `record-form` takes such a declaration in place of a list of fields, and shows a part's help below its control. It no longer reports a declared part's wrong value, whichever control it came from (#595).
+- `ask-for-record!` asks for a record in a dialog, and `record-need` makes that something a command takes: the person points at what is on the screen, and fills in the rest (#595).
+- A `number-field` may be empty: its value is `#f` until a number is typed.
+
 ## 0.45, beta (29 December 2026)
 
 **Pictures that a text goes round, the program's own drawing in a grid's cells, and lists shown as tiles.** Three steps of the roadmap, shipped as one. It adds names and breaks nothing. The native libraries are

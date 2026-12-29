@@ -4,8 +4,8 @@
                      (only-in ffi/unsafe ctype? cpointer? cast _fun _int _fpointer)
                      ;; the public modules, in this order: a name that several give is linked by the last, which
                      ;; is the one its entry declares first
-                     rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners
-                     rally/dev rally/editor rally/text rally/draw rally/objects rally/pictures rally/element rally/test rally/description rally/door rally/door-client rally/door-mcp
+                     rally rally/grid rally/dock rally/documents rally/print rally/forms (except-in rally/records invalid invalid? invalid-message parse-with) rally/transfer rally/system rally/owners
+                     rally/dev rally/prompt rally/editor rally/text rally/draw rally/objects rally/pictures rally/element rally/test rally/description rally/door rally/door-tools rally/door-client rally/door-mcp
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! inter-files)
@@ -59,7 +59,7 @@
 
 @; What a program and code that it did not write require.
 @(define owner-ev (make-base-eval))
-@(owner-ev '(require rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/element (only-in rally/test make-headless headless-root headless-key! memory-clipboard)))
+@(owner-ev '(require rally rally/grid rally/dock rally/documents rally/print rally/forms (except-in rally/records invalid invalid? invalid-message parse-with) rally/transfer rally/system rally/owners rally/editor rally/element (only-in rally/test make-headless headless-root headless-key! memory-clipboard)))
 
 @; rally/test's names are plain words: find, click!.
 @(define test-ev (make-base-eval))
@@ -2057,12 +2057,12 @@ gives the later columns, as a list with columns does (rally #587).}
 @subsection{Number fields}
 @declare-exporting[rally]
 
-@constructor-entry[(rally/private/controls/number-field number-field) ([value (or/c rational? signal?)])
+@constructor-entry[(rally/private/controls/number-field number-field) ([value (or/c #f rational? signal?)])
                    element?]{A @racket[text-field] for a number from @racket[#:min] to @racket[#:max], with a
 @racket[stepper]. Up and Down go by @racket[#:step], and Page Up and Page Down by ten of them, and stop at the ends of the
 range. It is given every keyword of @racket[text-field], and @racket[#:on-change] gets only numbers in the range. They are
 exact whole numbers, or with @racket[#:decimals] above 0, inexact numbers of at most so many decimals. @racket[#:validate]
-is asked about a number that is in the range.}
+is asked about a number that is in the range. A value of @racket[#f] is an empty field, in which nothing has been typed yet.}
 @defproc[(number-field? [v any/c]) boolean?]{}
 @defproc[(number-field-text-field [f number-field?]) text-field?]{The field, for its text, its problem and the focus.}
 @deftogether[(@defproc[(number->text [n rational?] [decimals exact-nonnegative-integer? 0]) string?]
@@ -2145,10 +2145,11 @@ nothing to undo.}
 @margin-note{Everything here may still change before the first stable release.}
 
 A settings dialog is a list of fields over one immutable value. Each field is a label and a control for a part of the record.
-@constructor-entry[(rally/private/controls/record-form record-form) ([fields (listof form-field?)] [record any/c])
+A record declared with @racket[define-record] has its fields already.
+@constructor-entry[(rally/private/controls/record-form record-form) ([fields (or/c record-declaration? (listof form-field?))] [record any/c])
                    element?]{Two columns, labels and controls. It shows @racket[record], or a signal of one, and gives
 @racket[#:on-change] the whole new record that a change makes. Given a signal, the caller stores it. What is wrong with a field
-shows below it, when @racket[text-field] says so.}
+shows below it, when @racket[text-field] says so. Until then a declared field's help stands there, which a screen reader says of the control.}
 @defform[(record-field struct-id field-id label-expr maybe-entry) #:grammar ([maybe-entry (code:line) entry-expr])]{A
 @racket[form-field] for a field of a struct, changed with @racket[struct-copy]. Its key is @racket['field-id].}
 @defproc[(form-field [label string?] [get (-> any/c any/c)] [set (-> any/c any/c any/c)] [entry form-entry? (text-entry)]
@@ -2196,6 +2197,80 @@ Unlike @racket[record-form-check!] it shows nothing, so a title or a question on
 (headless-key! h #\x)
 (signal-ref (record-form-pending form))
 (record-form-check! form)]
+
+@subsection[#:tag "records"]{Records, declared once}
+@declare-exporting[rally/records rally/forms]
+@defmodule[rally/records #:no-declare]
+@margin-note{Everything here may still change before the first stable release.}
+
+One declaration says what a record holds, and gives its struct, its checks and what a person reads of each part. A form shows it, a dialog
+asks for one, and a script reads it: this module loads nothing that draws. @racketmodname[rally/forms] gives the same names.
+
+@defform[(define-record id [part-id label-expr kind-expr option ...] ...+)
+         #:grammar ([option (code:line #:default expr) (code:line #:help expr) (code:line #:entry expr)])]{Defines an immutable, transparent
+struct @racket[id] with these parts, and its declaration as @racket[id]@racketidfont{-record}. The struct's constructor raises for a value
+that is not right, and names the part, so any @racket[id] there is is right. @racket[#:default] is evaluated each time a new record is begun.
+@racket[#:help] is a string that a form shows below the control. @racket[#:entry] is a @racket[form-entry] in place of the
+control that the kind has.}
+@deftogether[(@defproc[(text-value [#:lines lines exact-positive-integer? 1] [#:placeholder placeholder string? ""]
+                                   [#:format format (-> any/c string?)] [#:parse parse (-> string? any/c)]
+                                   [#:validate validate (-> any/c (or/c #f string?))]) value-kind?]
+              @defproc[(number-value [#:min min real? -inf.0] [#:max max real? +inf.0] [#:step step (and/c rational? positive?) 1]
+                                     [#:decimals decimals exact-nonnegative-integer? 0]) value-kind?]
+              @defproc[(boolean-value) value-kind?]
+              @defproc[(choice-value [options (non-empty-listof any/c)] [#:label label (-> any/c string?) (lambda (v) (format "~a" v))]) value-kind?])]{What
+a part may be. A text is a string, or a value of the program's own that @racket[format] writes and @racket[parse] reads;
+@racket[parse] gives an @racket[invalid] for a text that is no value. @racket[validate] says what is wrong with a value. A number with no decimals is an exact
+integer. A choice is one of @racket[options], compared with @racket[equal?].}
+@defproc[(value-kind? [v any/c]) boolean?]{}
+@defproc[(record-declaration? [v any/c]) boolean?]{}
+@defproc[(record-declaration-name [d record-declaration?]) symbol?]{}
+@defproc[(hash->record [d record-declaration?] [parts (hash/c symbol? any/c)]) any/c]{The record with these parts, the others by their
+defaults, or a @racket[record-problems].}
+@defproc[(record->hash [d record-declaration?] [record any/c]) (hash/c symbol? any/c)]{}
+@defstruct*[record-problems ([each (listof (cons/c symbol? string?))])]{What is wrong with a hash that was to be a record: a part, and why in words.}
+
+@examples[#:eval ev
+(require rally/records)
+(define-record site
+  [name "Name" (text-value #:validate (lambda (s) (and (string=? s "") "A site has a name")))]
+  [port "Port" (number-value #:min 1 #:max 65535) #:default 80 #:help "80 for most"]
+  [secure? "Encrypt" (boolean-value)])
+(site "main" 80 #f)
+(eval:error (site "main" 0 #f))
+(hash->record site-record (hasheq 'name "mail" 'port 25))
+(hash->record site-record (hasheq 'port 0))]
+
+@subsection{Asking for a record}
+@declare-exporting[rally/forms]
+@margin-note{Everything here may still change before the first stable release.}
+
+@defproc[(ask-for-record! [place (or/c window? root? element?)] [declaration record-declaration?] [#:title title string?]
+                          [#:on-answer on-answer (-> any/c any)]
+                          [#:start start (or/c #f (hash/c symbol? any/c) any/c) #f] [#:done done string? "OK"]
+                          [#:check check (or/c #f (-> any/c (or/c #f string?))) #f]) void?]{Opens a dialog over the window with a control for
+each part, and returns. @racket[on-answer] gets the record once the person has filled it in, or @racket[#f] after Cancel or Escape.
+It begins with @racket[start], a record or a hash of the parts that are known, and the defaults. A number, a choice, or a text that
+@racket[""] is no value of, is empty until it is filled in. The button @racket[done] says what is missing or wrong, and closes the dialog when
+nothing is. @racket[check] looks at the whole record, for what no part shows alone. An extension's code may not ask this way.}
+@defproc[(record-need [declaration record-declaration?] [title (or/c string? procedure?)] [#:done done string? "OK"]
+                      [#:check check (or/c #f (-> any/c (or/c #f string?))) #f]) need?]{For a @racket[command]'s @racket[#:takes]: what the person
+fills in with such a dialog, where a @racket[need] is something to point at. @racket[title] is a string, or a procedure of the things that the command has by then.}
+
+@examples[#:eval ev
+(require rally/objects rally/forms)
+(define sites (signal '()))
+(define new-site
+  (command 'new-site "New site…" #:keys '((meta #\n))
+           #:takes (list (record-need site-record "New site" #:done "Add"))
+           #:run (lambda (s) (signal-update! sites (lambda (all) (cons s all))))))
+(define place (column #:commands (list new-site) (button "Sites")))
+(define asked (make-headless place #:width 480 #:height 360 #:theme light-theme))
+((command-action new-site (headless-root asked)))
+(headless-frame! asked)
+(for ([c "main"]) (headless-key! asked c))
+(headless-key! asked 'enter)
+(signal-ref sites)]
 
 @subsection{Data grids}
 @declare-exporting[rally/grid]
@@ -2947,15 +3022,35 @@ $1 button “Add”
 @item{@litchar{,windows}, @litchar{,tree} and @litchar{,find} show what the windows hold, and number each element: @litchar{$1} is that element from then on, in any expression. A
 result that is an element gets a number too. @litchar{,pick} waits until you click one in the window.}
 @item{@litchar{,props} and @litchar{,source} say where an element's properties came from and which lines made it.}
+@item{@litchar{,value} @italic{expression} shows a value as a tree in a window's prompt, and prints it here. Structs of the program show what they hold, also those that are opaque.}
 @item{@litchar{,errors} shows what went wrong in callbacks, and @litchar{,reload} loads changed files now.}
 @item{@litchar{,in} @italic{file} moves the prompt into another module of the program.}
 @item{Expressions run on the interface thread, so they may touch elements, and the windows wait for them. @litchar{,bg} @italic{expression} runs on a thread of its own.
 Control-C ends an evaluation, never the program; @litchar{,stop} ends a callback of the program that does not come back.}
 @item{@litchar{,help} lists them all, and @litchar{,quit} ends the program.}]
 
+@racketidfont{rally-kit/prompt-window} has the same prompt in a window beside yours.
+
 @exec{rally/live} has these options for tools as well: @DFlag{door} @italic{name} opens a door (@secref["door"]) under that name, which also tells where an element was made and sends pictures of
 the windows; @DFlag{door-directory} @italic{folder} says where its file goes; @DFlag{hidden} keeps the windows off the screen; and @DFlag{ends-with-input} ends the program when its standard input does.
 @secref["door-mcp"] has the tools that use them.
+
+@subsection[#:tag "module-rally-prompt"]{A prompt of your own: @racketidfont{rally/prompt}}
+@defmodule[rally/prompt]
+@margin-note{Everything here may still change before the first stable release.}
+
+What the prompt is made of, for another place to type in (rally #474). A program that requires this module is refused by @exec{raco rally-bundle}.
+
+@defproc[(make-prompt [file path-string?] [#:out out output-port? (current-output-port)]
+                      [#:look look (or/c #f (-> any/c (-> any/c (or/c #f (listof symbol?))) inspector? any)) #f]
+                      [#:limit limit (or/c #f (and/c real? positive?)) #f]) prompt?]{A prompt in the module in @racket[file], which @exec{rally/live} loaded. It writes to @racket[out]; a picture as itself
+where that port takes values (@racket[write-special]). @racket[look] is what @litchar{,value} calls, with the value, a procedure that gives the names of a struct's fields, and an inspector that opens the program's structs.
+An evaluation that holds up the windows for more than @racket[limit] milliseconds is ended.}
+@defproc[(prompt? [v any/c]) boolean?]{Whether @racket[v] is a prompt.}
+@defproc[(prompt-enter! [prompt prompt?] [text string?]) void?]{Does what was typed, and returns when it is done. Call it on a thread that is not the interface's.}
+@defproc[(prompt-whole? [prompt prompt?] [text string?]) boolean?]{Whether every expression in @racket[text] is closed, so that Return should enter it.}
+@defproc[(prompt-windows [prompt prompt?]) (listof window?)]{The program's windows, without the prompt's own.}
+@defproc[(prompt-own-window! [prompt prompt?] [window window?]) void?]{Says which window it is typed in: @litchar{,windows} and the other commands leave it out.}
 
 @subsection{Views and state that can be reloaded}
 @declare-exporting[rally/dev]
@@ -3031,10 +3126,11 @@ Empty for an element that code outside of @racket[live-require]'s directories ma
 @margin-note{May still change before the first stable release: @racket[run-live].}
 
 @defproc[(run-live [path path-string?] [#:under dirs (listof path-string?) (list (code:comment "path's directory"))]
-                   [#:arguments arguments (listof string?) '()]) any]{
+                   [#:arguments arguments (listof string?) '()]
+                   [#:loaded loaded (-> any) void]) any]{
 What @exec{racket -l- rally/live} does: runs the application in the file @racket[path], its @racketid[main] submodule
 included, with @racket[arguments] as its command line, and calls @racket[rally-reload!] each time a file is saved.
-Returns when the @racketid[main] submodule does.}
+@racket[loaded] is called when the module is there, before its @racketid[main] submodule runs. Returns when the @racketid[main] submodule does.}
 
 @subsection[#:tag "inspector"]{Looking inside a window}
 @declare-exporting[rally/dev]
@@ -3057,8 +3153,8 @@ does not get that click. Your window shows an outline round it, and the pages on
 To open a line in your editor, set the environment variable @envvar{RALLY_EDITOR} to its command, with @litchar{~a} for the
 file and then for the line, such as @litchar{code -g ~a:~a}. Without it the file and line go to the clipboard.
 
-@defproc[(open-inspector [w (or/c window? root?)]) void?]{Opens the inspector for @racket[w], a window that @racket[open-window] gave or its root, or closes the one that is open, for a
-menu command, say. Where elements were made is known only in a program run with @exec{rally/live}.}
+@defproc[(open-inspector [w (or/c window? root?)] [#:at el (or/c #f element?) #f]) void?]{Opens the inspector for @racket[w], a window that @racket[open-window] gave or its root, or closes the one that is open, for a
+menu command, say. With @racket[#:at] it opens with that element of the window chosen, and one that is open stays. Where elements were made is known only in a program run with @exec{rally/live}.}
 @defparam[current-source-opener open (-> srcloc? (or/c #f string?))]{What opens a line of code. It gives a line to show in the
 inspector, or @racket[#f].}
 
@@ -4164,6 +4260,8 @@ a row is still selected. A double click is preceded by a click, so give one thin
 @racket["its client"], or is a procedure of what it led to that says so. The program makes them; an @tech{owner}'s code is refused, as its procedures would be handed what is in sight.}
 @defproc[(command-action [command command?] [place (or/c window? root? element?)]) action?]{An action that runs @racket[command] on the thing that the keyboard is on in the window, and asks for one where there is none that fits. One that an @tech{owner}'s code makes
 always asks, since that code could run it with nobody choosing.}
+@defproc[(command-run-on [command command?] [place (or/c window? root? element?)] [things list?]) any]{Runs @racket[command] in the window on @racket[things], one for each that it takes, for code that found
+them without a person, such as a request at a door (@secref["door-own"]). Raises when the command is not enabled, or does not take one of them. No conversion is used, for that is a person's choice.}
 @deftogether[(@defproc[(command? [v any/c]) boolean?] @defproc[(command-id [c command?]) symbol?] @defproc[(command-title [c command?]) string?]
               @defproc[(need? [v any/c]) boolean?] @defproc[(conversion? [v any/c]) boolean?])]{A command, its parts, and what it is made of.}
 @constructor-entry[(rally/private/elements/hint-line hint-line) () element?]{One line of text that says what a click and the keys will do on what is under the pointer, or on what the keyboard is on once that was used, from the declared commands. Where there are none it is empty, and keeps its height. It takes the
@@ -4275,6 +4373,24 @@ signal's observer.}
 hooks of an element type (@racket[define-element]) that is not Rally's, or whose element has an @tech{owner}. When one raises, Rally goes on
 with what it had: the last layout, the last painting, no name for a screen reader, an event that nobody took.}
 @defproc[(invocation->string [i invocation?]) string?]{For a report, such as @racket["on-change of text-field, owner Notes"].}
+
+@subsubsection{Failures that a person can do something about}
+@declare-exporting[rally/element]
+@margin-note{Everything here may still change before the first stable release.}
+
+An invoker that keeps what failed, so that it can be shown and run again (rally #656). @racketidfont{rally-kit/failure-bar} shows it.
+
+@defproc[(make-failure-log [#:otherwise otherwise invoker/c guarded-invoker]) failure-log?]{Keeps failures. What @racket[otherwise] does with one is done as well: the windows go on at once, with the call's default.}
+@defproc[(failure-log? [v any/c]) boolean?]{Whether @racket[v] is one.}
+@defproc[(failure-log-invoker [log failure-log?]) invoker/c]{For @racket[current-invoker].}
+@defproc[(failure-log-failures [log failure-log?]) signal?]{A signal of the failures that nobody has dealt with, the oldest first. A hook that fails in each frame is one failure.}
+@defproc[(call-retryable [thunk (-> any)]) any]{Runs @racket[thunk], and says that it may be run again from its start if something in it raises. What it did before that was done, so only its author can say so.}
+@defproc[(failure? [v any/c]) boolean?]{Whether @racket[v] is a failure.}
+@defproc[(failure-raised [failure failure?]) any/c]{What was raised: an exception, or another value.}
+@defproc[(failure-invocation [failure failure?]) invocation?]{Whose code was called, and for what.}
+@defproc[(failure-retryable? [failure failure?]) boolean?]{Whether it can be run again: what @racket[call-retryable] ran, or an element's own layout or drawing. Not once its owner is closed.}
+@defproc[(failure-retry! [log failure-log?] [failure failure?]) void?]{Runs it again. If it fails again, that is a new failure.}
+@defproc[(failure-skip! [log failure-log?] [failure failure?]) void?]{Leaves it. An element's hook that was skipped is not offered again.}
 
 @subsection{Elements and their properties}
 @declare-exporting[rally/element rally]

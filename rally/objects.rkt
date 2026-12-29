@@ -9,7 +9,7 @@
  (only-in "private/elements/hint-line.rkt" hint-line)
  (only-in (submod "private/runtime/shown-objects.rkt" checked) shown-object-bounds shown-object-name shown-object-value shown-object?)
  (only-in (submod "private/tree/semantics.rkt" checked) object-mark object-mark-bounds object-mark-name object-mark-value object-mark?)
- (only-in (submod "private/windows/objects.rkt" checked) ask-for-object! asking-for-object? command-action focused-object shown-object-at shown-objects))
+ (only-in (submod "private/windows/objects.rkt" checked) ask-for-object! asking-for-object? command-action command-run-on focused-object shown-object-at shown-objects))
 (provide
  allow-asking-for!
  ask-for-object!
@@ -17,6 +17,7 @@
  command
  command-action
  command-id
+ command-run-on
  command-title
  command?
  conversion

@@ -8,15 +8,22 @@
 ;;                                                          NAME the only one there is. Read, act and wait: no pictures. With --read-only
 ;;                                                          in front of NAME there is no tool to act
 ;;
+;; A program that has requests of its own (rally/door's door-operation, rally #649) ships a server of its own: a module that calls serve-door with
+;; the same declarations (rally/door-tools). A model's host asks for the list before the program runs, so it is what is installed that says
+;; what there is, and never the running program.
+;;
 ;; It loads nothing of Rally's drawing or windows. base/door-tools.rkt has the tools, base/mcp.rkt the protocol.
-(require (for-syntax racket/base setup/getinfo) racket/contract/base "private/base/door-tools.rkt" "private/base/mcp.rkt" (only-in "private/base/door-link.rkt" door-directory))
+(require (for-syntax racket/base setup/getinfo) racket/contract/base "private/base/door-own.rkt" "private/base/door-tools.rkt" "private/base/mcp.rkt" (only-in "private/base/door-link.rkt" door-directory))
 (provide
  (contract-out
-  [serve-door (->* () ((or/c #f string?) #:directory path-string? #:act? boolean? #:in input-port? #:out output-port?) void?)]
+  [serve-door (->* () ((or/c #f string?) #:directory path-string? #:act? boolean? #:tools (listof door-tool?) #:without (listof (apply or/c built-in-tools))
+                    #:server string? #:version string? #:instructions (or/c #f string?) #:in input-port? #:out output-port?) void?)]
   [serve-program (->* (path-string?) (#:arguments (listof string?) #:in input-port? #:out output-port?) void?)]))
 
-(define (serve-door [name #f] #:directory [directory (door-directory)] #:act? [act? #t] #:in [in (current-input-port)] #:out [out (current-output-port)])
-  (serve (running-program name #:directory directory) in out #:act? act?))
+(define (serve-door [name #f] #:directory [directory (door-directory)] #:act? [act? #t] #:tools [own '()] #:without [without '()]
+                    #:server [server "rally"] #:version [version (rally-version)] #:instructions [instructions #f] #:in [in (current-input-port)] #:out [out (current-output-port)])
+  (serve (running-program name #:directory directory) in out #:own own #:without (if act? without (cons "act" without))
+         #:server server #:version version #:instructions instructions))
 (define (serve-program file #:arguments [arguments '()] #:in [in (current-input-port)] #:out [out (current-output-port)])
   (serve (developed-program file #:arguments arguments) in out))
 
@@ -25,10 +32,12 @@
   (define here (let-values ([(folder _name _dir?) (split-path (syntax-source stx))]) folder))
   (datum->syntax stx ((get-info/full (build-path here 'up)) 'version)))
 
-(define (serve s in out #:act? [act? #t])
+(define (serve s in out #:own [own '()] #:without [without '()] #:server [server "rally"] #:version [version (rally-version)] #:instructions [instructions #f])
+  (define of-rally (source-instructions s #:act? (not (member "act" without))))
   (dynamic-wind
    void
-   (lambda () (serve-mcp (door-tools s #:act? act?) #:name "rally" #:version (rally-version) #:instructions (source-instructions s #:act? act?) #:in in #:out out))
+   (lambda () (serve-mcp (door-tools s #:own own #:without without) #:name server #:version version
+                        #:instructions (if instructions (string-append instructions "\n\n" of-rally) of-rally) #:in in #:out out))
    (lambda () (source-close! s))))
 
 (module+ main

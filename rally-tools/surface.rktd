@@ -17,6 +17,7 @@
   (rally/documents "rally/documents.rkt" "a program that opens, saves and recovers files, one or several in a window")
   (rally/print "rally/print.rkt" "a program that prints, or writes PDF")
   (rally/forms "rally/forms.rkt" "a form of several fields, checked and reset together")
+  (rally/records "rally/records.rkt" "what a record holds, declared once: its struct, its checks, and what a form or a request asks for; it loads nothing that draws")
   (rally/transfer "rally/transfer.rkt" "what goes between programs: the clipboard and drags")
   (rally/system "rally/system.rkt" "the system around a program: notifications, the tray, global keys, progress, staying awake, its look")
   (rally/owners "rally/owners.rkt" "a program that shows views from code it did not write: owners, limits, and what stalls")
@@ -29,8 +30,10 @@
   (rally/description "rally/description.rkt" "an interface sent as data, and the views that show it")
   (rally/describe "rally/describe.rkt" "a place or a module that only describes a view: rally/description's constructors, loaded without an element or the drawing library")
   (rally/dev "rally/dev.rkt" "a program that is being written: its code changed while it runs, and the inspector")
+  (rally/prompt "rally/prompt.rkt" "a place to type in beside a program that is being written: expressions evaluated in it while it runs")
   (rally/door "rally/door.rkt" "a program that lets scripts and models read its windows and act in them")
   (rally/pictures "rally/pictures.rkt" "a program that shows pictures made by strangers: a program of their own decodes them, in the system's sandbox")
+  (rally/door-tools "rally/door-tools.rkt" "what a program says of its own requests at its door, for the program and for a model's tools; it loads no window")
   (rally/door-client "rally/door-client.rkt" "a script outside the program: it finds a door, reads the windows and acts in them"))
 
  (names
@@ -51,7 +54,7 @@
     text-table-row-from text-table-row-index text-table-row-properties text-table-row-to text-table-row? text-table-rows text-table-to text-table?))
   ("rally/private/windows/objects.rkt"   ; what is shown, linked to its thing (#647): new
    ((rally/objects may-change)
-    ask-for-object! asking-for-object? command-action focused-object shown-object-at shown-objects))
+    ask-for-object! asking-for-object? command-action command-run-on focused-object shown-object-at shown-objects))
   ("rally/private/controls/ask-object.rkt"   ; #647: new
    ((rally/objects may-change)
     allow-asking-for!))
@@ -64,12 +67,18 @@
   ("rally/private/elements/hint-line.rkt"   ; #655: new
    ((rally/objects may-change)
     hint-line))
+  ("rally/private/entry/prompt.rkt"   ; the prompt for another place than the terminal (#474): new
+   ((rally/prompt may-change)
+    make-prompt prompt-enter! prompt-own-window! prompt-whole? prompt-windows prompt?))
   ("rally/live.rkt"
    ((rally/dev may-change)
     run-live))
   ("rally/private/base/cursor.rkt"
    ((rally/element settled)
     cursor/c))
+  ("rally/private/base/door-own.rkt"
+   ((rally/door-tools may-change)
+    door-inputs/c door-tool door-tool-description door-tool-inputs door-tool-kind door-tool-name door-tool-schema door-tool-title door-tool?))
   ("rally/private/base/door-link.rkt"
    ((rally/door-client may-change)
     door-act! door-address-file door-address-name door-address-pid door-address-port door-address? door-addresses door-connect door-connection?
@@ -146,6 +155,19 @@
   ("rally/private/controls/number-field.rkt"
    ((rally settled)
     number->text number-field number-field-text-field number-field? step-number text->number))
+  ("rally/private/base/invalid.rkt"
+   ((rally rally/records settled)
+    invalid invalid-message invalid? parse-with))
+  ("rally/private/base/record.rkt"   ; #595: new
+   ((rally/records rally/forms may-change)
+    boolean-value choice-value define-record hash->record number-value record->hash record-declaration-name record-declaration? record-problems record-problems-each
+    record-problems? text-value value-kind?))
+  ("rally/private/controls/ask-record.rkt"   ; #595: new
+   ((rally/forms may-change)
+    record-need))
+  ("rally/private/windows/records.rkt"   ; #595: new
+   ((rally/forms may-change)
+    ask-for-record!))
   ("rally/private/controls/record-form.rkt"
    ((rally/forms may-change)
     check-entry choice-entry form-entry form-entry-label form-entry-make form-entry? form-field form-field? number-entry record-field record-form
@@ -363,7 +385,7 @@
     stepper-type))
   ("rally/private/elements/text-field.rkt"
    ((rally settled)
-    invalid invalid-message invalid? parse-with set-text-field-value! text-field text-field-check! text-field-enter-value! text-field-pending?
+    set-text-field-value! text-field text-field-check! text-field-enter-value! text-field-pending?
     text-field-problem text-field-reset! text-field-select-all! text-field-style-names text-field-text text-field-value text-field?)
    ((rally rally/element may-change)
     text-field-type))
@@ -606,6 +628,9 @@
     current-invoker direct-invoker guarded-invoker invoke-callback invoker/c)
    ((rally/owners rally/element rally/test may-change)   ; whose code the invoker calls (#461): new
     invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation?))
+  ("rally/private/tree/failures.rkt"   ; what failed, and running it again (#656): new
+   ((rally/element may-change)
+    call-retryable failure-invocation failure-raised failure-retry! failure-retryable? failure-skip! failure? failure-log-failures failure-log-invoker failure-log? make-failure-log))
   ("rally/private/tree/keys.rkt"
    ((rally settled)
     current-key-os default-text-keymap key-spec/c)
@@ -672,6 +697,9 @@
     document document-action document-check! document-close! document-kept document-leave! document-menu document-moved! document-new! document-not-kept
     document-open! document-path document-recover! document-save! document-save-as! document-stamp document-title document-unsaved document? leave-documents!
     offer-recovery! open-document-window recoveries recovery-discard! recovery-path recovery-time recovery? write-file!))
+  ("rally/private/windows/door-operations.rkt"
+   ((rally/door may-change)
+    door-operation door-operation? door-operation-tool door-caller? door-caller-name door-caller-gone))
   ("rally/private/windows/door.rkt"
    ((rally/door may-change)
     door-clients door-close! door-file door-port door-version door? open-door))

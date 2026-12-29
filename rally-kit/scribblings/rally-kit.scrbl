@@ -246,6 +246,7 @@ between them.}
 
 @include-section["console.scrbl"]
 @include-section["programs.scrbl"]
+@include-section["looking.scrbl"]
 
 @section{Pages}
 @declare-exporting[rally-kit/main]

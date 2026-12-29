@@ -2,7 +2,8 @@
 ;; The inspector (layer 9; docs/DESIGN.md §11, rally #15): a second window that shows what a window of the program is made
 ;; of, and why it looks as it does. For developers.
 ;;
-;;   (open-inspector w)                  opens it for that window, or closes the one there is; a root will do too
+;;   (open-inspector w)                  opens it for that window, or closes the one there is; a root will do too. #:at el: with that element of the
+;;                                       window chosen, and then the one there is stays
 ;;   (inspect-on-key!)                   Mod-Alt-I does so in each window opened from now on; rally/live turns it on
 ;;   (make-window-inspector root)        without a window of its own, for a test: window-inspector-view is what it shows
 ;;   (window-inspector-choose! i el)     shows el, as a click on it in the tree does
@@ -18,7 +19,7 @@
          (only-in "../tree/owner.rkt" check-program))
 (provide
  (contract-out
-  [open-inspector (-> (or/c window? root?) void?)]
+  [open-inspector (->* ((or/c window? root?)) (#:at (or/c #f element?)) void?)]
   [inspect-on-key! (-> void?)]
   [make-window-inspector (->* (root?) (#:later (-> (-> any) any) #:on-close (-> any)) window-inspector?)]
   [window-inspector? (-> any/c boolean?)]
@@ -232,13 +233,14 @@
 
 ;; ---- its window -------------------------------------------------------------------------------------
 
-(define open-ones (make-weak-hasheq))   ; the root looked at -> a thunk that closes its inspector
-(define (open-inspector of)
+(define open-ones (make-weak-hasheq))   ; the root looked at -> its inspector and a thunk that closes it
+(define (open-inspector of #:at [el #f])
   (check-program 'open-inspector)
   (define r (if (root? of) of (window-root of)))
-  (define close! (hash-ref open-ones r #f))
+  (define there (hash-ref open-ones r #f))
   (cond
-    [close! (close!)]
+    [(and there el) (window-inspector-choose! (car there) el)]
+    [there ((cdr there))]
     [else
      ;; it goes with the window it looks at, which may be the program's last
      (define i (make-window-inspector r #:later (lambda (thunk) (call-after refresh-ms thunk)) #:on-close (lambda () (call-soon close-it!))))
@@ -247,7 +249,8 @@
      ;; on-close is for a person's closing it, not for window-close!
      (define (let-go!) (hash-remove! open-ones r) (window-inspector-close! i))
      (define (close-it!) (let-go!) (unless (window-closed? w) (window-close! w)))
-     (hash-set! open-ones r close-it!)])
+     (hash-set! open-ones r (cons i close-it!))
+     (when el (window-inspector-choose! i el))])
   (void))
 
 (define inspector-key (hash '(meta alt #\i) #t))

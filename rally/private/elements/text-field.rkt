@@ -40,13 +40,14 @@
 ;; the selection and underlined, with the caret at its selected part, until it is committed (inserted
 ;; as one edit) or emptied. The painter keeps the caret's rectangle under 'caret-rect in the
 ;; element's data, where the host finds it for the candidate window (root.rkt's root-caret-rect).
-(require "../base/contract.rkt" racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/signal.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "paste.rkt" "text-drag.rkt" "../tree/drag.rkt"
+(require "../base/contract.rkt" "../base/invalid.rkt" racket/math "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt" "../tree/semantics.rkt" "../tree/signal.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "paste.rkt" "text-drag.rkt" "../tree/drag.rkt"
          "../mechanisms/line-editing.rkt"
          (only-in "../mechanisms/text-editing.rkt" view-compose initial-text-view-state text-view-state-preedit)
          "line-input.rkt" "../drawing/text-layout.rkt"
          (only-in "../mechanisms/edit-menu.rkt" edit-menu edit-commands) (only-in "../drawing/look.rkt" box-pad-x box-top)
          "../paint-kit/base.rkt")
-(provide (rename-out [make-text-field text-field]) text-field-type text-field-style-names text-field?
+(provide invalid invalid? invalid-message parse-with    ; base/invalid.rkt has them
+         (rename-out [make-text-field text-field]) text-field-type text-field-style-names text-field?
          (contract-out [text-field-value (-> text-field? any/c)]
                        [text-field-text (-> text-field? string?)]
                        [set-text-field-value! (-> text-field? any/c any)]
@@ -55,8 +56,6 @@
                        [text-field-problem (-> text-field? (or/c #f string?))]
                        [text-field-pending? (-> text-field? signal?)]
                        [text-field-check! (-> text-field? (or/c #f string?))]
-                       [struct invalid ([message string?])]
-                       [parse-with (-> (-> string? any/c) string? (-> string? any/c))]
                        [text-field-select-all! (-> text-field? any)]))
 
 (define min-box-width 120)
@@ -69,11 +68,6 @@
 (define (shown-text el s) (if (property el 'obscured?) (make-string (string-length s) #\u2022) (line-break-symbols s)))
 
 ;; ---- the element ----------------------------------------------------------------------------------
-
-;; What #:parse answers for a text that is no value, and why.
-(struct invalid (message) #:transparent)
-;; A #:parse from a procedure that answers #f for a text it cannot read, as string->number does.
-(define ((parse-with proc message) s) (or (proc s) (invalid message)))
 
 ;; A value's text.
 (define (text-of el v)
