@@ -73,7 +73,7 @@
   (define opened (look-inside (first (signal-peek (failure-log-failures log)))))
   (wait-until opened (lambda () (pair? (find-all opened #:role 'tree-item))) #:what "the value")
   (act! (first (find-all opened #:role 'tree-item)) 'expand)
-  (check-not-false (find opened #:role 'tree-item #:name #rx"called for.*action of button"))
+  (check-equal? (length (find-all opened #:role 'tree-item #:name #rx"^'.called for.: .action of button")) 1)
   (window-close! opened)
   (window-close! shown))
 (current-inspector inspector-before)
