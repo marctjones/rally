@@ -62,7 +62,9 @@
 
 (test-case "arrows go to the nearest part that way, Shift moves the chosen one, Return activates it"
   (define heard '())
-  (with-diagram (d hl '#:source (source) '#:on-select (lambda (t) (set! heard (cons t heard))) '#:on-activate (lambda (t) (set! heard (cons (list t) heard))))
+  ;; at places of its own: those found go by the width of the letters, which is another on other machines
+  (define places (hash 'root '(200 . 30) 'a '(100 . 130) 'b '(260 . 130) 'c '(60 . 230) 'd '(200 . 230)))
+  (with-diagram (d hl '#:source (source) '#:places places '#:on-select (lambda (t) (set! heard (cons t heard))) '#:on-activate (lambda (t) (set! heard (cons (list t) heard))))
     (root-focus! (headless-root hl) d)
     (for ([k '(down down left right down up)]) (headless-key! hl k) (headless-frame! hl))
     (check-equal? (reverse heard) '(root b a b d b))
