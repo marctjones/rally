@@ -1591,7 +1591,7 @@ that @racket[over] and @racket[on-drop] hear is where its first cell would go.
 
 @subsection[#:tag "grid-cells"]{Styles, heights and merged cells}
 @declare-exporting[rally/grid]
-@margin-note{May still change before the first stable release: @racket[cell-line], @racket[cell-line?], @racket[cell-line-width], @racket[cell-line-color], @racket[cell-line-kind], @racket[cell-border], @racket[cell-border?], @racket[cell-border-top], @racket[cell-border-right], @racket[cell-border-bottom], @racket[cell-border-left], @racket[cell-style-overflow?], @racket[cell-style-border], @racket[cell-style-indent], @racket[cell-style-whole?], @racket[cell-style-mark], @racket[cell-mark], @racket[cell-mark?], @racket[cell-mark-text], @racket[cell-mark-color].}
+@margin-note{May still change before the first stable release: @racket[cell-line], @racket[cell-line?], @racket[cell-line-width], @racket[cell-line-color], @racket[cell-line-kind], @racket[cell-border], @racket[cell-border?], @racket[cell-border-top], @racket[cell-border-right], @racket[cell-border-bottom], @racket[cell-border-left], @racket[cell-style-overflow?], @racket[cell-style-border], @racket[cell-style-indent], @racket[cell-style-whole?], @racket[cell-style-mark], @racket[cell-mark], @racket[cell-mark?], @racket[cell-mark-text], @racket[cell-mark-color], @racket[cell-drawing], @racket[cell-drawing?], @racket[cell-drawing-draw], @racket[cell-drawing-text?], @racket[grid-source-cell-drawing].}
 
 A spreadsheet's cells may differ in how they look, its rows in height, and several cells may be one (rally #105). Each of the
 three is given by itself, and a grid that uses none is drawn as before.
@@ -1615,6 +1615,24 @@ as another number, so with @racket[#:whole?] a text that does not fit in one lin
 its column is wide enough. What is copied, edited and told to a screen reader is the text itself. With @racket[#:mark] a cell has a small triangle in its
 upper corner at the end of the row, as one with a comment has. The mark's text is shown when the pointer rests on the cell, and a
 screen reader says it after the cell's own.
+
+@bold{Drawings.} A source's @racket[#:cell-drawing] gives a @racket[cell-drawing] for a cell that the program draws in, such as a bar behind a
+number or a small chart, and @racket[#f] for the others (rally #639). Its procedure is called as a @racket[canvas]'s is: with the surface, the cell's
+width and height and its look, whose @racket['foreground] is the ink that the text has there, also in a selected cell. It draws in the cell's own
+coordinates over the cell's ground and under its text, and what goes past the cell's edge is cut off. A merged cell's drawing has all of its range. It is called when the
+grid is drawn again, for each such cell in view, so it should do little and read what was worked out before.
+
+Give the cell a text that says what the drawing shows. The text is what is copied, edited and told to a screen reader. With
+@racket[#:text? #f] it isn't drawn, and it makes no row higher and no column wider. A text of a neighbour doesn't run over a cell with a drawing.
+If the procedure fails, nothing of its drawing is left and the text shows.
+
+@racketblock[
+(define (bar part)                       (code:comment "part: 0 to 1")
+  (cell-drawing (lambda (g w h look)
+                  (fill-rect! g (theme-color (current-theme) 'match) 2 2 (* part (- w 5)) (- h 5)))))
+(grid-source #:rows (lambda () (vector-length parts)) #:columns (lambda () 1)
+             #:cell (lambda (r c) (format "~a%" (round (* 100 (vector-ref parts r)))))
+             #:cell-drawing (lambda (r c) (bar (vector-ref parts r))))]
 
 @bold{Heights.} A grid's @racket[#:row-height] is a number for every row, @racket['content], or a procedure that is given a row
 and gives a number, @racket['content] or @racket[#f] for a usual row. A @racket['content] row is as high as the highest text of
@@ -1678,6 +1696,11 @@ booleans and colours, so an application can store it, and two that say the same 
               @defproc[(cell-style-indent [s cell-style?]) (and/c rational? (>=/c 0))]
               @defproc[(cell-style-whole? [s cell-style?]) boolean?]
               @defproc[(cell-style-mark [s cell-style?]) (or/c #f cell-mark?)])]{What it was made of.}
+@defproc[(cell-drawing [draw (-> gfx? real? real? hash? any)] [#:text? text? boolean? #t]) cell-drawing?]{What a program draws in a cell.
+@racket[draw] is given the surface, the cell's width and height, and its look. @racket[text?] is whether the cell's text is drawn over it.}
+@defproc[(cell-drawing? [v any/c]) boolean?]{}
+@deftogether[(@defproc[(cell-drawing-draw [d cell-drawing?]) (-> gfx? real? real? hash? any)]
+              @defproc[(cell-drawing-text? [d cell-drawing?]) boolean?])]{What it was made of.}
 @defproc[(cell-mark [text string?] [#:color color (or/c #f symbol? color/c) #f]) cell-mark?]{A mark in a cell's corner, with what it says. @racket[color]
 of @racket[#f] is the theme's @racket['accent].}
 @defproc[(cell-mark? [v any/c]) boolean?]{}
@@ -1701,6 +1724,7 @@ of @racket[#f] is the theme's @racket['text]. The width of a double line is that
               @defproc[(cell-border-bottom [b cell-border?]) (or/c #f cell-line?)]
               @defproc[(cell-border-left [b cell-border?]) (or/c #f cell-line?)])]{What it was made of.}
 @defproc[(grid-source-cell-style [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) (or/c #f cell-style?)]{}
+@defproc[(grid-source-cell-drawing [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) (or/c #f cell-drawing?)]{}
 @defproc[(grid-source-loading? [s grid-source?] [row exact-nonnegative-integer?] [column exact-nonnegative-integer?]) boolean?]{Whether the cell's text is still to come.}
 @defproc[(grid-source-merges? [s grid-source?]) boolean?]{Whether it has a @racket[#:merges].}
 @defproc[(grid-source-merges [s grid-source?] [range grid-range?]) (listof grid-range?)]{What the source's @racket[#:merges] gives.}
@@ -1737,6 +1761,7 @@ follows its record, are a @racket[list-view]'s with @racket[#:columns].
                       [#:editable? editable? (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #t)]
                       [#:presents presents (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c) (const #f)]
                       [#:cell-style cell-style (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? (or/c #f cell-style?))) #f]
+                      [#:cell-drawing cell-drawing (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? (or/c #f cell-drawing?))) #f]
                       [#:merges merges (or/c #f (-> grid-range? (listof grid-range?))) #f]
                       [#:loading? loading? (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? any/c)) #f]
                       [#:revision revision (or/c #f signal?) #f])
@@ -1744,7 +1769,7 @@ follows its record, are a @racket[list-view]'s with @racket[#:columns].
 @racket['row-header] (shaded) or @racket['section] (a band). @racket[revision] is @racket[#f] for data
 that never changes. An edit of a cell starts from the text it shows, or from what @racket[cell-edit-text] gives: a date shown long and typed
 short, a number shown rounded and edited in full. The bar of a @racket[data-grid] shows that text too. What an edit puts in the cell is the
-program's to read. What @racket[cell-style] and @racket[merges] say is in @secref["grid-cells"].
+program's to read. What @racket[cell-style], @racket[cell-drawing] and @racket[merges] say is in @secref["grid-cells"].
 @racket[loading?] says that a cell's text is still to come, which assistive technology is told; what is shown meanwhile is what @racket[cell] gives.
 @examples[#:eval ev
 (define sales (make-hash '(((0 . 0) . "12"))))
@@ -1767,6 +1792,7 @@ program's to read. What @racket[cell-style] and @racket[merges] say is in @secre
                             [#:editable? editable? (-> any/c exact-nonnegative-integer? any/c) (const #t)]
                             [#:presents presents (-> any/c exact-nonnegative-integer? any/c) (const #f)]
                             [#:cell-style cell-style (or/c #f (-> any/c exact-nonnegative-integer? (or/c #f cell-style?))) #f]
+                            [#:cell-drawing cell-drawing (or/c #f (-> any/c exact-nonnegative-integer? (or/c #f cell-drawing?))) #f]
                             [#:merges merges (or/c #f (-> grid-range? (listof grid-range?))) #f])
          grid-source?]{A source whose rows are @racket[items]: a @racket[mutable-items], an
 @racket[items-filter], an @racket[items-sort] or any other. Its revision is the items', so a grid over it

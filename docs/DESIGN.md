@@ -1007,6 +1007,11 @@ merged cells the active one may be at no corner. An edit stays one range and one
 cells take the text, so that no value is left under a merged cell. Where a row far out of view begins, which only a merged range or a drop's mark asks, is
 exact for 200 rows beyond the view and reckoned in usual rows past that.
 
+What a program draws in a cell (#639) is a `cell-drawing`, which the source gives beside the style and not in it: a style is data that is sent, kept and
+compared, and a drawing is a procedure. So a described grid has none. The painter records it on a surface of its own, through the invoker and as its owner, and lays it
+between the cell's ground and its text, clipped to the cell; one that fails is left out whole and the text shows. The text stays the cell's in every other use:
+`shown-text-at` is the text as drawn, which heights, fitted columns and running text ask, and `grid-view-text-at` the text itself.
+
 A table's columns (#107) are moved by the same drag: `#:on-column-move` is all an application gives, and where `#:drag-cells` has no
 drag for the columns the grid has its own, which only it takes. The grid's widths and selection follow the columns, being the grid's.
 `#:column-menu` gives a heading's menu. `#:on-row-add` puts a line under the last row for a new one: to the grid it is a row like the

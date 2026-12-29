@@ -32,7 +32,7 @@
   (define (cell-w r)
     (define st (style-at el r c))
     (define m (merge-shown-at el r c))
-    (define t (grid-view-text-at el r c))
+    (define t (shown-text-at el r c))
     (cond [(and m (< (grid-range-left m) (grid-range-right m))) 0]           ; over several columns: no one of them is for it
           [(not st) (w-of t (if (eq? (kind-at el r c) 'header) bold font))]
           [(wraps? st) (min (+ (indent-of st (align-at el r c)) (w-of t (cell-font el r c st))) (- (col-w el c) (* 2 pad) 2))]

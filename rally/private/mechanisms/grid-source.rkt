@@ -20,6 +20,7 @@
 ;;                #:editable? (row col -> boolean)
 ;;                #:presents (row col -> value)        the value a cell stands for, opaque to Rally; default #f
 ;;                #:cell-style (row col -> cell-style or #f)   how a cell looks besides its kind; default none
+;;                #:cell-drawing (row col -> cell-drawing or #f)   what a program draws in a cell; default none
 ;;                #:merges (range -> list of ranges)   the merged ranges that touch a range; default none. Two never overlap
 ;;                #:loading? (row col -> boolean)      a cell whose text is still to come: assistive technology is told so.
 ;;                                                     Its text is what #:cell gives meanwhile, as ""
@@ -38,6 +39,10 @@
 ;;       the theme's border-width; its colour, when it is #f, is the theme's text. Two neighbours that name their
 ;;       shared edge: the wider line shows, of two as wide a 'double one, and else the one above or to the left.
 ;;       A 'double line is two with as much between them, and its width is that of all three (rally #623).
+;;   (cell-drawing draw #:text? #t)   (draw g w h look) draws over the cell's ground and under its text, in its own coordinates and
+;;       clipped to the cell, as a canvas's does (rally #639). look's 'foreground is the ink that the text has there. With #:text? #f the
+;;       text is not drawn; it is still the cell's for copying, editing and assistive technology. It is apart from the style,
+;;       which stays data that can be sent and compared.
 ;;   A merged range is one cell (rally #105): its top left one, whose text, kind and style it has. What the source says of
 ;;   the others it covers is not shown.
 ;;   (grid-source-merged-at s row col)          the merged range that a cell is in, or #f
@@ -62,7 +67,7 @@
 ;;   (cell-edit range text)                    what an edit asks: put text in every cell of range
 ;;
 ;; Selections and edits are immutable data, so a view reports them and an application matches on them.
-(require "../base/contract.rkt" racket/function "../drawing/color.rkt" "items.rkt" "../drawing/text-style.rkt" (only-in "../tree/signal.rkt" signal?))
+(require "../base/contract.rkt" racket/function "../drawing/color.rkt" "items.rkt" "../drawing/text-style.rkt" (only-in "../drawing/gfx.rkt" gfx?) (only-in "../tree/signal.rkt" signal?))
 
 (define kind/c (or/c 'plain 'header 'row-header 'section))
 (define align/c (or/c 'start 'center 'end))
@@ -79,6 +84,7 @@
                      #:cell-kind (-> index/c index/c kind/c) #:align (-> index/c index/c align/c)
                      #:editable? (-> index/c index/c any/c) #:presents (-> index/c index/c any/c)
                      #:cell-style (or/c #f (-> index/c index/c (or/c #f cell-style?)))
+                     #:cell-drawing (or/c #f (-> index/c index/c (or/c #f cell-drawing?)))
                      #:merges (or/c #f (-> grid-range? (listof grid-range?)))
                      #:loading? (or/c #f (-> index/c index/c any/c))
                      #:revision (or/c #f signal?))
@@ -89,6 +95,7 @@
                            #:cell-kind (-> any/c index/c kind/c) #:align (-> any/c index/c align/c)
                            #:editable? (-> any/c index/c any/c) #:presents (-> any/c index/c any/c)
                            #:cell-style (or/c #f (-> any/c index/c (or/c #f cell-style?)))
+                           #:cell-drawing (or/c #f (-> any/c index/c (or/c #f cell-drawing?)))
                            #:merges (or/c #f (-> grid-range? (listof grid-range?))))
                           grid-source?)]
   [grid-source-revision (-> grid-source? (or/c #f signal?))]
@@ -105,6 +112,7 @@
   [grid-source-editable? (-> grid-source? index/c index/c boolean?)]
   [grid-source-presents (-> grid-source? index/c index/c any/c)]
   [grid-source-cell-style (-> grid-source? index/c index/c (or/c #f cell-style?))]
+  [grid-source-cell-drawing (-> grid-source? index/c index/c (or/c #f cell-drawing?))]
   [grid-source-loading? (-> grid-source? index/c index/c boolean?)]
   [grid-source-merges? (-> grid-source? boolean?)]
   [grid-source-merges (-> grid-source? grid-range? (listof grid-range?))]
@@ -126,6 +134,10 @@
   [cell-style-indent (-> cell-style? (and/c rational? (>=/c 0)))]
   [cell-style-whole? (-> cell-style? boolean?)]
   [cell-style-mark (-> cell-style? (or/c #f cell-mark?))]
+  [rename make-cell-drawing cell-drawing (->* ((-> gfx? real? real? hash? any)) (#:text? boolean?) cell-drawing?)]
+  [cell-drawing? (-> any/c boolean?)]
+  [cell-drawing-draw (-> cell-drawing? (-> gfx? real? real? hash? any))]
+  [cell-drawing-text? (-> cell-drawing? boolean?)]
   [rename make-cell-mark cell-mark (->* (string?) (#:color (or/c #f symbol? color/c)) cell-mark?)]
   [cell-mark? (-> any/c boolean?)]
   [cell-mark-text (-> cell-mark? string?)]
@@ -159,7 +171,7 @@
 
 ;; ---- sources --------------------------------------------------------------------------------------
 
-(struct grid-source (rows* columns* cell* column-label* row-label* kind* align* editable* presents* revision style* merges* loading* edit-text*)
+(struct grid-source (rows* columns* cell* column-label* row-label* kind* align* editable* presents* revision style* merges* loading* edit-text* drawing*)
   #:name grid-source-struct #:constructor-name grid-source*)
 
 ;; A, B, ... Z, AA, AB, ... as a spreadsheet names its columns.
@@ -173,8 +185,8 @@
                      #:row-label [row-label (lambda (r) (number->string (add1 r)))]
                      #:cell-kind [kind (const 'plain)] #:align [align (const 'start)]
                      #:editable? [editable? (const #t)] #:presents [presents (const #f)]
-                     #:cell-style [style #f] #:merges [merges #f] #:loading? [loading? #f] #:revision [revision #f])
-  (grid-source* rows columns cell column-label row-label kind align editable? presents revision style merges loading? edit-text))
+                     #:cell-style [style #f] #:cell-drawing [drawing #f] #:merges [merges #f] #:loading? [loading? #f] #:revision [revision #f])
+  (grid-source* rows columns cell column-label row-label kind align editable? presents revision style merges loading? edit-text drawing))
 
 ;; Rows that are items: what a list reads (items.rkt), under a grid. The selection stays at its indexes when the
 ;; items are sorted or filtered, as in any grid.
@@ -183,12 +195,13 @@
                            #:row-label [row-label (lambda (r) (number->string (add1 r)))]
                            #:cell-kind [kind (const 'plain)] #:align [align (const 'start)]
                            #:editable? [editable? (const #t)] #:presents [presents (const #f)]
-                           #:cell-style [style #f] #:merges [merges #f])
+                           #:cell-style [style #f] #:cell-drawing [drawing #f] #:merges [merges #f])
   (define ((of-item f) r c) (f (items-ref xs r) c))
   (grid-source #:rows (lambda () (items-count xs)) #:columns (if (procedure? columns) columns (lambda () columns))
                #:cell (of-item cell) #:cell-edit-text (and edit-text (of-item edit-text)) #:column-label column-label #:row-label row-label
                #:cell-kind (of-item kind) #:align (of-item align) #:editable? (of-item editable?)
-               #:presents (of-item presents) #:cell-style (and style (of-item style)) #:merges merges #:revision (items-revision xs)))
+               #:presents (of-item presents) #:cell-style (and style (of-item style)) #:cell-drawing (and drawing (of-item drawing))
+               #:merges merges #:revision (items-revision xs)))
 
 (define (grid-source-rows s) ((grid-source-rows* s)))
 (define (grid-source-columns s) ((grid-source-columns* s)))
@@ -200,8 +213,9 @@
 (define (grid-source-align s r c) ((grid-source-align* s) r c))
 (define (grid-source-editable? s r c) (and ((grid-source-editable* s) r c) #t))
 (define (grid-source-presents s r c) ((grid-source-presents* s) r c))
-;; Neither costs a source that does not have it more than the question whether it has.
+;; None costs a source that does not have it more than the question whether it has.
 (define (grid-source-cell-style s r c) (let ([f (grid-source-style* s)]) (and f (f r c))))
+(define (grid-source-cell-drawing s r c) (let ([f (grid-source-drawing* s)]) (and f (f r c))))
 ;; For the painter: a source with no styles has no overflow and no cell borders, so it need not be asked for either.
 (define (grid-source-styles? s) (and (grid-source-style* s) #t))
 (define (grid-source-loading? s r c) (let ([f (grid-source-loading* s)]) (and f (f r c) #t)))
@@ -251,6 +265,8 @@
 (define (make-cell-border #:top [top #f] #:right [right #f] #:bottom [bottom #f] #:left [left #f])
   (cell-border top right bottom left))
 
+(struct cell-drawing (draw text?))
+(define (make-cell-drawing draw #:text? [text? #t]) (cell-drawing draw text?))
 (struct cell-mark (text color) #:transparent)
 (define (make-cell-mark text #:color [color #f]) (cell-mark text color))
 
