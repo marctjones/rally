@@ -26,8 +26,6 @@ defaults write com.apple.VoiceOver4/default SCREnableAppleScript -bool true
 defaults write com.apple.VoiceOverTraining doNotShowSplashScreen -bool true
 sudo sh -c 'printf a >/private/var/db/Accessibility/.VoiceOverAppleScriptEnabled' && echo "scripts may control VoiceOver"
 
-racket "$here/window.rkt" & 
-sleep 8
 /System/Library/CoreServices/VoiceOver.app/Contents/MacOS/VoiceOverStarter &
 for _ in $(seq 30); do
   osascript -e 'tell application "VoiceOver" to return content of last phrase' 2>"$work/err.txt" && break
@@ -46,6 +44,9 @@ repeat
   end try
   delay 0.03
 end repeat' 2>"$work/heard.txt" &
+sleep 3
+racket "$here/window.rkt" &
+sleep 12
 osascript -e 'tell application "System Events" to set frontmost of (first process whose name contains "racket") to true'
 python3 "$here/read.py" voiceover "$work/heard.txt" "$here/steps.txt" "$out"
 # the same keys in an application of Apple's, to know what VoiceOver says of a text there

@@ -70,6 +70,8 @@
      (define more? (counting-more? c))
      (set-counting-more?! c line?)
      (cond
+       ;; LibreOffice puts headings in a list that shows and moves nothing (#433)
+       [(and (eq? marker 'none) (not more?) (not (hash-ref plain 'indent-start #f))) plain]
        [(or more? (eq? marker 'none)) (hash-set item 'list-marker 'none)]
        [(eq? marker 'bullet) shown]
        [else

@@ -37,6 +37,8 @@
 (define-appkit NSAccessibilitySelectedTextChangedNotification _id)
 (define-appkit NSAccessibilityLayoutChangedNotification _id)
 (define-appkit NSAccessibilityTitleChangedNotification _id)
+(define-appkit NSAccessibilityRowExpandedNotification _id)
+(define-appkit NSAccessibilityRowCollapsedNotification _id)
 (define-appkit NSAccessibilityPostNotificationWithUserInfo (_fun _id _id _id -> _void))
 (define-appkit NSAccessibilityAnnouncementRequestedNotification _id)
 (define-appkit NSAccessibilityAnnouncementKey _id)
@@ -104,6 +106,12 @@
       (and o (cons (accessibility-node-id n)
                    (not (and (equal? (accessibility-node-value o) (accessibility-node-value n))
                              (equal? (accessibility-node-states o) (accessibility-node-states n))))))))
+  ;; the branches that opened or closed: (cons id open?)
+  (define turned
+    (for*/list ([n (in-list (accessibility-update-nodes u))] #:when (eq? (accessibility-node-role n) 'tree-item)
+                [o (in-value (hash-ref nodes (accessibility-node-id n) #f))]
+                [open? (in-value (has? n 'expanded))] #:when (and o (if open? (has? o 'collapsed) (and (has? n 'collapsed) (has? o 'expanded)))))
+      (cons (accessibility-node-id n) open?)))
   ;; what happened to the texts: (list id changed? moved?)
   (define texts
     (for*/list ([n (in-list (accessibility-update-nodes u))]
@@ -135,6 +143,8 @@
     (with-autorelease
       (for ([c (in-list old-values)] #:when (and c (cdr c)))
         (NSAccessibilityPostNotification (ax-proxy b (car c)) NSAccessibilityValueChangedNotification))
+      (for ([t (in-list turned)])
+        (NSAccessibilityPostNotification (ax-proxy b (car t)) (if (cdr t) NSAccessibilityRowExpandedNotification NSAccessibilityRowCollapsedNotification)))
       (for ([t (in-list texts)])
         (define p (ax-proxy b (first t)))
         (when (and (second t) (not (assv (first t) (filter (lambda (c) (and c (cdr c))) old-values))))
@@ -413,13 +423,16 @@
       (guarded 0 (let ([n (node-of self)]) (or (extra-of n 'row-index) (sub1 (or (extra-of n 'position) 1)))))]
   ;; a tree's row, and what opens a menu: whether it is open
   [-a _BOOL (isAccessibilityExpanded) (guarded #f (has? (node-of self) 'expanded))]
+  [-a _BOOL (isAccessibilityDisclosed) (guarded #f (has? (node-of self) 'expanded))]
+  [-a _NSInteger (accessibilityDisclosureLevel) (guarded 0 (max 0 (sub1 (or (extra-of (node-of self) 'level) 1))))]
   ;; only what can be opened has that attribute: VoiceOver calls all that has it and is not open "collapsed", a plain button too (#13)
   [-a _BOOL (isAccessibilitySelectorAllowed: [_SEL sel])
       (guarded #t
         (define n (node-of self))
-        (if (ptr-equal? sel (selector isAccessibilityExpanded))
-            (or (has? n 'expanded) (has? n 'collapsed) (has? n 'has-popup))
-            (super-tell #:type _BOOL isAccessibilitySelectorAllowed: #:type _SEL sel)))]
+        (cond [(ptr-equal? sel (selector isAccessibilityExpanded)) (or (has? n 'expanded) (has? n 'collapsed) (has? n 'has-popup))]
+              [(ptr-equal? sel (selector isAccessibilityDisclosed)) (and (eq? (accessibility-node-role n) 'tree-item) (or (has? n 'expanded) (has? n 'collapsed)))]
+              [(ptr-equal? sel (selector accessibilityDisclosureLevel)) (eq? (accessibility-node-role n) 'tree-item)]
+              [else (super-tell #:type _BOOL isAccessibilitySelectorAllowed: #:type _SEL sel)]))]
   [-a _NSRect (accessibilityFrame)
       (guarded (make-NSRect (make-NSPoint 0.0 0.0) (make-NSSize 0.0 0.0))
         (define n (node-of self))

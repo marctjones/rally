@@ -5,7 +5,7 @@
 ;; widths. A role of the theme's is written as the color it stands for now. What a cell says nothing of is left out, so that it looks as the rest of the
 ;; page it is pasted into: the ink on a page is black where a dark window's is white. The exception is text on a fill that is the theme's,
 ;; which has the theme's ink, or it might not be readable there. The grid's own lines are not written, nor are marks.
-(require racket/list (only-in racket/math exact-round) "../../runtime/element-services.rkt" "../../mechanisms/grid-source.rkt"
+(require racket/list (only-in racket/string string-prefix?) (only-in racket/math exact-round) "../../runtime/element-services.rkt" "../../mechanisms/grid-source.rkt"
          "../../drawing/color.rkt" "../../drawing/text-style.rkt" (only-in "../../drawing/font.rkt" font-size font-families) "../../paint-kit/base.rkt"
          "table.rkt" "merges.rkt" "styled.rkt")
 (provide cells->html)
@@ -44,9 +44,23 @@
       (unless (= i 0) (write-char #\; out))
       (write-text one out))
     (write-string "\"" out))
+  ;; LibreOffice's spreadsheet goes by the older words for these and by none of CSS (#433)
+  (define (value-of property) (for/or ([one (in-list says)]) (and (string-prefix? one property) (substring one (string-length property)))))
+  (for ([property (in-list '("text-align:" "background-color:"))] [attribute (in-list '("align" "bgcolor"))])
+    (define v (value-of property))
+    (when v (fprintf out " ~a=\"~a\"" attribute v)))
   (write-string ">" out)
+  (define marks (if st (marks-of (cell-style-text st)) '()))
+  (for ([mark (in-list marks)]) (fprintf out "<~a>" mark))
   (write-text (grid-view-text-at el r c) out #:lines? #t)
+  (for ([mark (in-list (reverse marks))]) (fprintf out "</~a>" mark))
   (fprintf out "</~a>" tag))
+(define (marks-of text)
+  (define weight (text-style-weight text))
+  (append (if (or (eq? weight 'bold) (and (real? weight) (>= weight 600))) '("b") '())
+          (if (memq (text-style-slant text) '(italic oblique)) '("i") '())
+          (if (memq (text-style-underline text) '(line wavy)) '("u") '())
+          (if (eq? (text-style-strike text) 'line) '("s") '())))
 
 ;; Each a list of what it says, "property:value".
 (define (place-css align heads?)

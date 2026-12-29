@@ -11,7 +11,7 @@
 
 (define ax-roles
   (hasheq 'window "AXGroup"               ; the view stands for it, and the system has the window itself
-          'group "AXGroup" 'generic-container "AXGroup" 'form "AXGroup" 'dialog "AXGroup" 'tab-panel "AXGroup" 'separator "AXGroup"
+          'group "AXGroup" 'generic-container "AXGroup" 'form "AXGroup" 'dialog "AXSheet" 'tab-panel "AXGroup" 'separator "AXGroup"
           'tooltip "AXHelpTag" 'scroll-area "AXScrollArea" 'toolbar "AXToolbar" 'splitter "AXSplitter"
           'label "AXStaticText" 'link "AXLink" 'image "AXImage" 'progress "AXProgressIndicator" 'slider "AXSlider"
           'button "AXButton" 'toggle-button "AXCheckBox" 'checkbox "AXCheckBox" 'switch "AXCheckBox"
@@ -22,7 +22,7 @@
           'menu-bar "AXMenuBar" 'menu "AXMenu" 'menu-item "AXMenuItem" 'menu-item-checkbox "AXMenuItem"
           'grid "AXTable" 'row "AXRow" 'cell "AXCell" 'column-header "AXCell" 'row-header "AXCell"))
 (define (ax-role-of role) (hash-ref ax-roles role "AXGroup"))
-(define (ax-subrole-of role) (case role [(switch) "AXSwitch"] [(toggle-button) "AXToggle"] [(dialog) "AXApplicationDialog"] [else #f]))
+(define (ax-subrole-of role) (case role [(switch) "AXSwitch"] [(toggle-button) "AXToggle"] [(tree-item) "AXOutlineRow"] [else #f]))
 
 (define ax-states (policy-told-states 'cocoa))
 (define ax-actions (policy-told-actions 'cocoa))

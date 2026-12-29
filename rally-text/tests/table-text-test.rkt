@@ -354,3 +354,16 @@
   (check-equal? (says (changed d paste-table-cells (place d 1 0) (all copied)) 1 0) (hash 'cell-top 3 'cell-end 'none))
   (define lined (doc-of (table-text '(("a" "b") ("c" "d")) #:lines '(2 none) #:margins '(1 1 1 1) #:heading-rows 1)))
   (check-equal? (table-says (doc-of (table-cells-text lined (place lined 0 0) (place lined 1 0)))) (hash 'table-lines '(2 none) 'cell-margins '(1 1 1 1))))
+
+;; ---- LibreOffice, as it was copied from Writer 24.2 (#433) -------------------------------------------------------
+(test-case "LibreOffice's empty paragraph is one line, and its heading no item of a list"
+  (define page "<html><head><meta name=\"generator\" content=\"LibreOffice 24.2.7.2 (Linux)\"/></head><body><p>one</p>\n<p><br/>\n<br/>\n\n</p>\n<p>two</p></body></html>")
+  (check-equal? (styled-text-string (html page)) "one\n\ntwo")
+  (check-equal? (styled-text-string (html (string-replace page "LibreOffice" "Another"))) "one\n\n\ntwo" "two breaks are two lines elsewhere")
+  (define heading (string-append "{\\rtf1\\ansi{\\*\\listtable{\\list{\\listlevel\\levelnfc255\\leveljc0\\levelstartat1\\levelfollow2{\\leveltext \\'00;}{\\levelnumbers;}\\fi0\\li0}\\listid1}}"
+                                 "{\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}}\\pard\\ls1\\ilvl0\\outlinelevel0{A title}\\par\\pard text\\par}"))
+  (define got (styled-text-properties (rtf heading)))
+  (check-not-false (member '(0 7 heading 1) got))
+  (check-false (for/or ([p (in-list got)]) (eq? (third p) 'list-level))))
+(test-case "a heading in RTF has the style that word processors know one by"
+  (check-regexp-match #rx"{\\\\stylesheet.*{\\\\s2[^{}]* heading 2;}.*\\\\pard\\\\s2\\\\outlinelevel1" (styled-text->rtf (styled-text "Title\ntext" '((0 5 heading 2))))))
