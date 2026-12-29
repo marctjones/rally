@@ -4,7 +4,7 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.54, beta.** The API is not stable: names and behaviour may change from one version to the next.
+**Version 0.55, beta.** The API is not stable: names and behaviour may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 
@@ -17,7 +17,7 @@ to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 - **Text**: an editor with several selections, completions, folding and undo by author; rich text with tables, which are copied and pasted
   as HTML and RTF, and which can be edited and printed on pages of paper, with headers and footers that are edited on the page, notes at its foot, sections that have paper of their own, pictures and boxes that the text goes round, and a zoom; and the same text model for a program with no window.
 - **Names linked to things**: a client's name in a table, a text or a drawing stays linked to the client. A right-click offers what can be done with it, a command that needs one lets the person point at it, and each command is declared once.
-- **Looks**: a theme after Fluent, light, dark and high contrast, that follows some of each system's ways; effects, transitions and glass.
+- **Looks**: a look of Rally's own and six more themes, each light and dark, and high contrast; a theme of your own from a few colours. They follow some of each system's ways. Effects, transitions and glass.
 - **Applications**: documents with recovery after a crash, settings, printing and PDF, the clipboard, drags, notifications, a tray icon, and a display that stays on during a show.
   `raco rally-bundle` makes a disk image, a Windows installer, a Flatpak or a `.deb`.
 - **Extensions**: views from code that the program's author did not write, where a mistake costs that view and not the window. Code that nobody vouches for runs in a program of its own in the system's sandbox.
@@ -26,7 +26,7 @@ to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 - **Development**: changes shown as you save, which can be undone, an inspector that also shows what the program did step by step and goes back to an earlier state, a prompt inside the running program, and tests that need no window.
 - **AI assistants and scripts**: tools with which Claude Code runs, sees and uses a program that you write; and for the people who use it, a door that they can open to an assistant and a prompt for scripts, both off until they say yes.
 
-The colours of the theme come from Avalonia's Fluent 2 theme, the icons are a subset of Fluent UI System Icons, and Inter is bundled.
+The lesser colours of the themes, such as those of warnings, come from Avalonia's Fluent 2 theme, the icons are a subset of Fluent UI System Icons, and Inter is bundled.
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) has their licences.
 
 Before a release the tests run on all three systems, on Windows and Linux only on GitHub's machines, without a graphics card. The changelog says

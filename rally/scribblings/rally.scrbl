@@ -458,38 +458,66 @@ given none. @racket[source] is asked each time the theme is read; @racket[#f] ta
 
 @subsection{Rally's own themes}
 @declare-exporting[rally/test rally]
-@margin-note{May still change before the first stable release: @racket[effect-names].}
+@margin-note{May still change before the first stable release: @racket[effect-names], @racket[theme-family], @racket[theme-family?], @racket[theme-family-id], @racket[theme-family-name], @racket[rally-family], @racket[theme-families], @racket[find-theme-family].}
 
 @defproc[(fluent-theme [#:scheme scheme (or/c 'light 'dark 'high-contrast 'high-contrast-light) 'light]
                        [#:accent accent (or/c #f color/c) #f]
+                       [#:family family theme-family? rally-family]
                        [#:density density (or/c 'compact 'normal 'touch) 'compact]
                        [#:os os (or/c 'macos 'windows 'linux) (theme-axis default-theme 'os)]
                        [#:desktop desktop (or/c 'gnome 'kde) _this-desktop]
                        [#:reduced-motion? reduced-motion? boolean? #f]
                        [#:reduced-transparency? reduced-transparency? boolean? #f]
                        [#:font-face font-face (or/c #f string?) #f]
-                       [#:text-scale text-scale (>/c 0) 1]) theme?]{Rally's own theme. @racket[text-scale] makes all text,
+                       [#:text-scale text-scale (>/c 0) 1]) theme?]{Rally's own theme. @racket[family] gives it other
+colours and corners (@racket[theme-families]). @racket[text-scale] makes all text,
 and the controls that hold it, so many times as large. @racket[desktop] is whose menu bar it has on Linux; without it, that of the
 desktop the program runs on. With
 @racket[reduced-motion?] nothing in it takes time, for a person who asked for less motion; with @racket[reduced-transparency?]
 every material shows its fallback.}
-@defproc[(system-theme [look system-look?] [#:density density (or/c 'compact 'normal 'touch) 'compact]) theme?]{That theme as
+@defproc[(system-theme [look system-look?] [#:family family theme-family? rally-family] [#:accent accent (or/c #f color/c) #f]
+                       [#:density density (or/c 'compact 'normal 'touch) 'compact]) theme?]{That theme as
 the desktop asks for it, which a window has when the program gives it none. High contrast has colours of its own and wins
-over the accent. The accent is made darker, or lighter in a dark scheme, until text on it can be read, whatever colour the
-person chose. A program that changes only a part of the theme starts from this one:
+over the accent and over the @racket[family]. The accent is @racket[accent], or else the family's own, which Rally's usual look and all of @racket[theme-families]
+have, or else the one the person chose in the system. It is made darker, or lighter in a dark scheme, until text on it can be read. A program that
+is to have the person's accent gives it: @racket[(system-theme look #:accent (system-look-accent look))]. A program that changes only a part of the theme starts from this one:
 @racket[(open-window view #:follow-appearance (lambda (look) (theme-refine (system-theme look) 'button _rules)))].}
+@defthing[theme-families (listof theme-family?)]{The themes that come with Rally, to choose from: @racket[rally-family], and Paper, Forest,
+Harbor, Graphite, Berry and Classic, each light and dark. @racketmodname[rally-kit/main] has a @tt{theme-picker} that shows them.}
+@defthing[rally-family theme-family?]{The usual look.}
+@defproc[(find-theme-family [id any/c]) (or/c #f theme-family?)]{The one of @racket[theme-families] with this id, or @racket[#f]. What a
+program keeps among its settings is the id: @racket['paper], for one.}
+@defproc[(theme-family [id symbol?] [name string?]
+                       [#:light light (and/c hash? immutable?)] [#:dark dark (and/c hash? immutable?)]
+                       [#:metrics metrics (hash/c symbol? real?) (hasheq)]
+                       [#:effects effects (hash/c symbol? any/c) (hasheq)]
+                       [#:rules rules (hash/c symbol? (listof style-rule?)) (hasheq)]) theme-family?]{A theme of one's own, from a few colours for
+light and a few for dark. Each is a table from a role to a colour with @racket['window], @racket['surface] and @racket['text] at the least. With
+@racket['accent] it has that accent, and otherwise the one the person chose in the system. The other roles are worked out from these, and a text,
+an outline or an accent that could not be read is moved until it can. Any other role of
+@racket[semantic-roles] that is given is taken as it is. @racket[metrics] are mostly the corners: @racket['radius-sm], @racket['radius-md],
+@racket['radius-lg] and @racket['radius-overlay]. @racket[effects] and @racket[rules], by element type, go over the theme's own.
+@racketblock[
+(define sand
+  (theme-family 'sand "Sand"
+                #:light (hasheq 'window "#EFE6D8" 'surface "#FBF7EF" 'text "#33291E" 'accent "#8A5A1C")
+                #:dark (hasheq 'window "#221C15" 'surface "#2D261D" 'text "#EDE3D3" 'accent "#E0B070")))
+(open-window view #:follow-appearance (lambda (look) (system-theme look #:family sand)))]}
+@deftogether[(@defproc[(theme-family? [v any/c]) boolean?]
+              @defproc[(theme-family-id [f theme-family?]) symbol?]
+              @defproc[(theme-family-name [f theme-family?]) string?])]{Whether it is one, what it is known by, and what a person reads.}
 @deftogether[(@defthing[light-theme theme?] @defthing[dark-theme theme?] @defthing[high-contrast-theme theme?])]{It, with the
 default accent, compact, for this system.}
 @defthing[default-control-themes (hash/c symbol? (listof style-rule?))]{Its rules for each element type, by the type's name, to give
 @racket[make-theme] as @racket[#:controls].}
 @defthing[semantic-roles (listof symbol?)]{The colours that each of these themes has. A selected row is on @racket['row-selection], with
 its text in @racket['on-row-selection], in the list with the focus, and on @racket['selection] in any other. On macOS
-the first is the accent; elsewhere the two are alike. @racket['focus-ring] is the focus ring's colour, and @racket['focus-ring-inner] that of
+the first is the accent; elsewhere the two are alike. @racket['accent-on-selection] is the text of what is switched on, as a toolbar's button, on @racket['selection]. @racket['focus-ring] is the focus ring's colour, and @racket['focus-ring-inner] that of
 the line inside it, which only Windows shows. @racket['typing-ring] is that of a text and of a grid's active cell: the accent, and on macOS the focus ring's.
 A theme from @racket[make-theme] that names none of them has its accent and no line.}
-@defthing[effect-names (listof symbol?)]{The effects that each has: @racket['control-line], the outline of a button;
+@defthing[effect-names (listof symbol?)]{The effects that each has: @racket['control-line], the outline of a button, which shows in high contrast and in the family Classic;
 @racket['shadow-card], for what lies on the window; and @racket['shadow-flyout], for what is above it, which menus and lists in
-popups throw. In high contrast the outline is plain and there are no shadows. To turn a menu's off in another theme:
+popups throw. In high contrast there are no shadows. To turn a menu's off in another theme:
 @racketblock[(theme-refine light-theme 'menu (element-style [shadow #f]))]}
 @deftogether[(@defthing[type-sizes (hash/c symbol? real?)]
               @defthing[motion-durations (hash/c symbol? real?)])]{The sizes of its fonts by type role, in pixels, and how long
@@ -499,7 +527,7 @@ its movements take, in milliseconds.}
 (theme-metric light-theme 'control-height)
 (theme-axis dark-theme 'scheme)
 (theme-axis (system-theme (make-system-look #:scheme 'dark #:high-contrast? #t)) 'scheme)
-(color->hex (theme-color (system-theme (make-system-look #:accent "#FFC600")) 'accent))]
+(color->hex (theme-color (system-theme (make-system-look) #:accent "#FFC600") 'accent))]
 
 @subsection{What the desktop asks for}
 @declare-exporting[rally/system]
@@ -3053,6 +3081,8 @@ submodule is not run again, so your windows stay. Definitions run again and get 
 @itemlist[
 @item{a @racket[signal] keeps its value, whether it is defined in a module or in a view, until you edit its definition;}
 @item{what is defined with @racket[define-once], or kept with @racket[view-state], stays;}
+@item{what the person did to a control that no signal holds stays, such as where a list is scrolled to, or what was typed in a @racket[text-view] with a
+@racket[text-document] in the code, until you edit that text;}
 @item{a module's structure types stay the same types while their names and the number of their fields do. After you add or remove a field,
 start the application again.}]
 
@@ -3388,7 +3418,8 @@ above or below. A cell's @racket['fill] is a color or the name of one of the the
 Its rows may say how high they are, a cell where in it the words stand, and the table where it is. In a row that is exactly as high as it says, what does not fit
 is not seen, as the caret is not when it goes there. Where a table has
 no line, one who can edit the text sees a faint one, in the look of the part @racket[table-guide]; it is not in a read-only view or in a header or footer, and not printed. A table goes the way that the first letter in it is read: its first column
-is at the right when that is Hebrew or Arabic, and the arrow keys go to the cell that is seen on their side. A screen reader is told of rows and cells, and of a merged cell how many it covers. A document that cannot have merged cells says why in
+is at the right when that is Hebrew or Arabic, and the arrow keys go to the cell that is seen on their side. A screen reader is told of rows and cells, and of a merged cell how many it covers. As the caret comes into a
+table it hears how large the table is, and then the row and column of each cell that the caret goes to. A document that cannot have merged cells says why in
 @racket[rich-text-extension]: the command @racket['merge-cells] then does nothing, @racket[text-view-refusal] gives the
 reason, for a button to show, and a table is pasted with its cells apart. @margin-note{Tables are new, and the
 names of rich text may still change.}
@@ -4072,6 +4103,8 @@ the collector work as above from the moment it runs, and it is small, so let it 
   (require rally/startup))
 (require rally)
 }|
+
+A program in @seclink["language"]{the language} has it without saying so.
 
 A program whose code is all in its @racketid[main] submodule can require it in the module around that, which requires nothing else then. On one Linux machine a small window came
 so after 436 ms, and without it after 519 (2026-12-29).
@@ -7510,10 +7543,11 @@ each frame only what changed.
 window that no screen reader asks costs nothing. Called again, it does nothing.}
 @defstruct*[accessibility-update ([nodes (listof accessibility-node?)] [removed (listof exact-positive-integer?)]
                                   [focus (or/c #f exact-positive-integer?)] [root exact-positive-integer?]
-                                  [announcements (listof (cons/c (or/c 'polite 'assertive) string?))]
+                                  [announcements (listof (cons/c (or/c 'polite 'assertive 'left) string?))]
                                   [live (-> exact-positive-integer? (or/c #f accessibility-node?))]) #:transparent]{The nodes that
 are new or changed, whose children are ids here; the ids of those that are gone; the ids of the node with the focus and of the
-window; and what to say aloud, for a system that is told so. @racket[live] gives a node as it was built, for one that asks for more
+window; and what to say aloud, for a system that is told so: in turn, at once, or, with @racket['left], what is wrong with the field that the focus just
+left, for a screen reader that doesn't say it by itself. @racket[live] gives a node as it was built, for one that asks for more
 than an update has, such as where a character is. It is good until the next update.}
 @defproc[(window-node [r root?]) accessibility-node?]{The whole tree as it is now, open menus and other overlays included.}
 @defproc[(accessibility-session-node [s accessibility-session?] [id exact-positive-integer?]) (or/c #f accessibility-node?)]{The

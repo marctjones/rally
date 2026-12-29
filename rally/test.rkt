@@ -18,6 +18,7 @@
  (only-in "private/runtime/root.rkt" tooltip-delay)
  (only-in (submod "private/runtime/root.rkt" checked) element-after-layout! element-animate! element-frame-time element-keep-keys! element-root-of element-theme element-wake! overlay-kind/c popup-host popup-host-close! popup-host-place! popup-host-room popup-host? root-accessibility-changed! root-height root-scale root-width root?)
  (only-in "private/theme/default.rkt" dark-theme default-control-themes effect-names fluent-theme high-contrast-theme light-theme motion-durations semantic-roles system-theme type-sizes)
+ (only-in (submod "private/theme/families.rkt" checked) find-theme-family rally-family theme-families theme-family theme-family-id theme-family-name theme-family?)
  (only-in "private/tree/app-progress.rkt" headless-app-progress)
  (only-in "private/tree/clipboard.rkt" clipboard? current-clipboard memory-clipboard)
  (only-in "private/tree/global-keys.rkt" headless-global-key!)
@@ -101,6 +102,7 @@
  fault-owner
  find
  find-all
+ find-theme-family
  fire!
  fluent-theme
  focus-event
@@ -204,6 +206,7 @@
  popup-host?
  press!
  pressure/c
+ rally-family
  read-text
  role/c
  root->text
@@ -320,6 +323,11 @@
  text-run-start
  text-run-text
  text-run?
+ theme-families
+ theme-family
+ theme-family-id
+ theme-family-name
+ theme-family?
  tooltip-delay
  type!
  type-sizes

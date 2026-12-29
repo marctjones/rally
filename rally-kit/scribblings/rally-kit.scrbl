@@ -162,6 +162,18 @@ on disk:
 blue, and the hexadecimal value, all of one colour. @racket[#:value] is a colour or a signal of one, and @racket[#:on-change]
 gets @racket["#RRGGBB"]. @racket[#:colors] gives other swatches, each a name and a colour.}
 
+@constructor-entry[(rally-kit/theme-picker theme-picker) () element?]{A small picture of each theme, light and dark, with its
+name. @racket[#:value] is the id of a @racket[theme-family], or a signal of one, and @racket[#:on-change] gets the id chosen. @racket[#:families] is
+what there is to choose from, @racket[theme-families] unless it is given. A program that lets a person choose keeps the id, and reads it where its window's theme is made, so that open
+windows change at once:
+@racketblock[
+(define chosen (setting 'theme 'rally))
+(theme-picker #:value chosen #:on-change (lambda (id) (signal-set! chosen id)))
+(open-window view
+             #:follow-appearance
+             (lambda (look)
+               (system-theme look #:family (or (find-theme-family (signal-ref chosen)) rally-family))))]}
+
 @constructor-entry[(rally-kit/calendar date-picker) () element?]{A button that shows a date, and opens a
 @racket[calendar] to choose another. @racket[#:value] is a @racket[date], @racket[#f] for none yet, or a signal of either, and
 @racket[#:on-change] gets the date chosen.}

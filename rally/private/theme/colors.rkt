@@ -3,9 +3,9 @@
 ;; values for a scheme and an accent.
 ;;
 ;;   semantic-roles                       the role names every theme defines
-;;   (scheme-colors scheme accent os)     role -> colour: light, dark, high-contrast or high-contrast-light
-;;   (legible-accent scheme accent)       that accent, darker or lighter until text on it, and text of it, can be read
-;;   (color-token scheme name)            a palette token of a light or dark scheme, as Fluent writes it
+;;   (scheme-colors scheme accent os seeds)  role -> colour: light, dark, high-contrast or high-contrast-light
+;;   (legible-accent scheme accent seeds) that accent, darker or lighter until text on it, and text of it, can be read
+;;                                        seeds: a family's few colours for the scheme (families.rkt)
 ;;   (hash-union a b ...)                 the entries of all; a later one's stands
 ;;
 ;; Colours, three layers (design §10, "Tokens"):
@@ -20,7 +20,7 @@
 ;; High contrast is Rally's own: every token maps to one of eight system colours, modelled on
 ;; Windows' "High Contrast Black" and "High Contrast White", so a test can hold its text to 7:1.
 (require "../drawing/color.rkt" "../drawing/paint.rkt" "fluent-tokens.rkt")
-(provide semantic-roles scheme-colors legible-accent color-token hash-union)
+(provide semantic-roles scheme-colors legible-accent hash-union)
 
 ;; Rally's semantic roles: role -> the palette token it is, per scheme where they differ.
 (define semantic
@@ -54,7 +54,7 @@
     (strip-line      control-strong-stroke-color-disabled)
     (match           system-fill-color-caution-background)
     (smoke           smoke-fill-color-default)))
-(define semantic-roles (append (map car semantic) '(selection on-selection row-selection on-row-selection selection-ground row-hover focus-ring focus-ring-inner typing-ring shadow)))
+(define semantic-roles (append (map car semantic) '(selection on-selection accent-on-selection row-selection on-row-selection selection-ground row-hover focus-ring focus-ring-inner typing-ring shadow)))
 
 ;; The accent's seven shades: base, dark1..3, light1..3.
 (define (accent-shades accent)
@@ -72,12 +72,14 @@
 
 ;; Every palette token of a light or dark scheme, opaque, on the window's ground. The roles that no token is:
 ;;   selection, on-selection          what is selected in a text or a grid, and in a list that does not have the focus
+;;   accent-on-selection              what is on, on that ground: the accent's text, or on-selection where the accent can't be read there
 ;;   row-selection, on-row-selection  a selected row of the list with the focus: on macOS the accent, as AppKit draws it
 ;;   selection-ground                 a selected row that a view of #:row's is on, which keeps the colours it has
 ;;   subtle-pressed                   the fill under the pointer three times over: Fluent's own is fainter than that one
-(define (fluent-colors scheme accent)
-  (define pal (hash-ref fluent-palette scheme))
-  (define shades (accent-shades accent))
+(define (family-colors scheme accent seeds)
+  (define pal (seeded-palette (hash-ref fluent-palette scheme) scheme seeds))
+  (define own-accent (and (not accent) (hash-ref seeds 'accent #f)))
+  (define shades (if own-accent (own-accent-shades scheme own-accent) (accent-shades accent)))
   (define ground (parse-color (hash-ref pal 'solid-background-fill-color-base)))
   (define tokens
     (for/fold ([h (for/hasheq ([(k v) (in-hash pal)]) (values k (color-over (parse-color v) ground)))])
@@ -91,9 +93,12 @@
   ;; the ground of what is selected: text on it can be read, and it is told from the fill under the pointer, which a grey accent's
   ;; shade is close to in a light scheme (rally #421)
   (define selection
-    (shade-until (shade-until (color-over (hash-ref shades (if (eq? scheme 'light) 'light3 'dark2)) ground) away text-readable?)
+    (shade-until (shade-until (color-over (color-with-alpha (hash-ref tokens 'accent-fill-color-default) (if (eq? scheme 'light) 0.18 0.3))
+                                          (hash-ref tokens 'solid-background-fill-color-quarternary))
+                              away text-readable?)
                  back (lambda (c) (and (text-readable? c) (>= (color-distance c (hash-ref roles 'subtle-hover)) grounds-apart)))))
-  (for/fold ([h (hash-union tokens roles)])
+  (define all
+   (for/fold ([h (hash-union tokens roles)])
             ([(k v) (in-hash (hasheq 'selection selection
                                      'on-selection (hash-ref tokens 'text-fill-color-primary)
                                      'subtle-pressed (let ([hover (hash-ref pal 'subtle-fill-color-secondary)])
@@ -101,6 +106,62 @@
                                      'smoke (parse-color (hash-ref pal 'smoke-fill-color-default))
                                      'shadow (rgba 0 0 0 (if (eq? scheme 'light) 0.14 0.26))))])
     (hash-set h k v)))
+  (settled (for/fold ([h all]) ([(k v) (in-hash seeds)] #:unless (eq? k 'accent)) (hash-set h k (parse-color v))) scheme seeds))
+
+;; ---- a family's few colours ------------------------------------------------------------------------------
+
+;; Fluent's palette over other grounds: its translucent blacks (whites in a dark scheme) are the family's ink, a light scheme's
+;; translucent whites its surface, and its solid grounds lie between the family's own two.
+(define (seeded-palette pal scheme seeds)
+  (define (seed name) (parse-color (hash-ref seeds name)))
+  (define-values (window surface ink) (values (seed 'window) (seed 'surface) (seed 'text)))
+  (define light? (eq? scheme 'light))
+  (define (between part) (color-over (color-with-alpha surface part) window))
+  (define grounds
+    (hasheq 'solid-background-fill-color-base window 'solid-background-fill-color-quarternary surface
+            'solid-background-fill-color-tertiary (between 0.5) 'solid-background-fill-color-secondary (color-shade window -0.02)
+            'solid-background-fill-color-base-alt (color-shade window -0.08) 'solid-background-fill-color-transparent (color-with-alpha window 0)
+            'text-fill-color-primary ink))
+  (define (bare c) (color->hex (rgba (rgba-red c) (rgba-green c) (rgba-blue c))))
+  (for/hasheq ([(name v) (in-hash pal)])
+    (define c (parse-color v))
+    (define kept? (regexp-match? #rx"on-accent|on-image|^smoke|^focus|inverse" (symbol->string name)))
+    (values name
+            (cond [(hash-ref grounds name #f)]
+                  [(or kept? (= (rgba-alpha c) 1.0)) c]
+                  ;; a tinted ink is weaker than the black it stands in for: what is under the pointer has to show
+                  [(and light? (eq? name 'subtle-fill-color-secondary)) (color-with-alpha ink (* 1.4 (rgba-alpha c)))]
+                  [(equal? (bare c) (if light? "#000000" "#FFFFFF")) (color-with-alpha ink (rgba-alpha c))]
+                  [(equal? (bare c) (if light? "#FFFFFF" "#000000")) (color-with-alpha (if light? surface window) (rgba-alpha c))]
+                  [else c]))))
+
+;; An accent that is for this scheme alone: what the accent fills and writes with is that colour itself, and no shade of it.
+(define (own-accent-shades scheme accent)
+  (define a (parse-color accent))
+  (define (at dl) (color-shade a dl))
+  (if (eq? scheme 'light)
+      (hasheq 'base a 'dark1 a 'dark2 a 'dark3 (at -0.08) 'light1 (at 0.1) 'light2 (at 0.2) 'light3 (at 0.35))
+      (hasheq 'base a 'light1 a 'light2 a 'light3 (at 0.06) 'dark1 (at -0.1) 'dark2 (at -0.2) 'dark3 (at -0.35))))
+
+;; Colours that a family gave, or that came of them, moved until what they write can be read (4.5 to 1), and an outline that says
+;; where a control is can be seen (3 to 1). So a family is legible whatever its few colours are.
+(define (settled h0 scheme seeds)
+  ;; lines lie on the surface as often as on the window, and in a dark scheme the surface is the lighter of the two
+  ;; and a button, which has no outline, is told by its fill, on the window and on the surface
+  (define (mixed h ground parts)
+    (for/fold ([h h]) ([(role part) (in-hash parts)] #:unless (hash-has-key? seeds role))
+      (hash-set h role (color-over (color-with-alpha (hash-ref h 'text) part) (hash-ref h ground)))))
+  (define h
+    (if (eq? scheme 'light)
+        (mixed h0 'window (hasheq 'control 0.08 'control-hover 0.13 'control-pressed 0.16))
+        (mixed (mixed h0 'surface (hasheq 'stroke 0.13 'divider 0.10)) 'window (hasheq 'control 0.13 'control-hover 0.18 'control-pressed 0.10))))
+  (define away (if (eq? scheme 'light) -0.02 0.02))
+  (define (at-least h role ratio grounds)
+    (define on (for/list ([g (in-list grounds)]) (hash-ref h g)))
+    (hash-set h role (shade-until (hash-ref h role) away (lambda (c) (for/and ([g (in-list on)]) (>= (contrast-ratio c g) ratio))))))
+  (define grounds '(window surface control control-hover control-pressed subtle-hover subtle-pressed))
+  (for/fold ([h h]) ([one (in-list `((text-2 4.5) (stroke-strong 3.05) (error 4.5) (caution 4.5) (success 4.5)))])
+    (at-least h (car one) (cadr one) (if (eq? (car one) 'text-2) grounds '(window surface)))))
 ;; colours with the roles of a selected row, which each system has its own way with. Secondary text too can be read on
 ;; the ground that a row's elements are on.
 (define (with-row-selection h scheme os)
@@ -108,7 +169,9 @@
   ;; subtle-hover is flattened onto the window. A list's ground is surface, and in a dark scheme the two are nearly the same.
   (define surface (hash-ref h 'surface))
   (define hover (hash-ref h 'subtle-hover))
-  (hash-set* h 'row-selection (hash-ref h ground) 'on-row-selection (hash-ref h ink)
+  (define tinted (shade-until (hash-ref h 'accent-text) (if (eq? scheme 'light) -0.02 0.02) (lambda (c) (readable? c (hash-ref h 'selection)))))
+  (hash-set* h 'accent-on-selection (if (readable? tinted (hash-ref h 'selection)) tinted (hash-ref h 'on-selection))
+             'row-selection (hash-ref h ground) 'on-row-selection (hash-ref h ink)
              'selection-ground (shade-until (hash-ref h 'selection) (if (eq? scheme 'light) 0.02 -0.02)
                                             (lambda (c) (readable? (hash-ref h 'text-2) c)))
              'row-hover (if (>= (color-distance hover surface) 4)
@@ -192,7 +255,7 @@
                 (hash-set h k (parse-color (hc-token hc k)))))
   (define roles (for/hasheq ([r (in-list semantic)]) (values (car r) (hash-ref all (cadr r)))))
   (hash-union (hash-union all roles)
-              (hasheq 'selection (of 'highlight) 'on-selection (of 'highlight-text)
+              (hasheq 'selection (of 'highlight) 'on-selection (of 'highlight-text) 'accent-on-selection (of 'highlight-text)
                       'row-selection (of 'highlight) 'on-row-selection (of 'highlight-text) 'selection-ground (of 'pressed)
                       'control-hover (of 'hover) 'control-pressed (of 'pressed)
                       'subtle-hover (of 'hover) 'subtle-pressed (of 'pressed) 'row-hover (of 'hover)
@@ -201,21 +264,24 @@
                       'shadow (rgba 0 0 0 0.0))))
 
 ;; The colours of a scheme on a system.
-(define (scheme-colors scheme accent os)
+(define (scheme-colors scheme accent os seeds)
   (case scheme
     [(high-contrast) (high-contrast-colors hc-black)]
     [(high-contrast-light) (high-contrast-colors hc-white)]
-    [else (with-focus-ring (with-row-selection (fluent-colors scheme accent) scheme os) os)]))
+    [else
+     (define given (and (not accent) (hash-ref seeds 'accent #f)))
+     (define own (if given (hash-set seeds 'accent (legible scheme given (lambda (c) (family-colors scheme #f (hash-set seeds 'accent c))))) seeds))
+     (with-focus-ring (with-row-selection (family-colors scheme accent own) scheme os) os)]))
 
 ;; An accent is any colour, yellow for one: it is taken darker (lighter in a dark scheme) until text on it, and text of it,
 ;; can be read.
-(define (legible-accent scheme accent)
+(define (legible-accent scheme accent seeds) (legible scheme accent (lambda (c) (family-colors scheme c seeds))))
+;; roles-of: the colours that a theme with this accent has
+(define (legible scheme accent roles-of)
   (define (legible? c)
-    (define roles (fluent-colors scheme c))
+    (define roles (roles-of c))
     (for/and ([pair (in-list '((on-accent accent) (on-accent accent-hover) (on-accent accent-pressed)
                                (accent-text surface) (accent-text window)
                                (accent surface) (accent subtle-pressed) (accent-hover surface) (accent-pressed surface)))])
       (readable? (hash-ref roles (car pair)) (hash-ref roles (cadr pair)))))
   (shade-until accent (if (eq? scheme 'light) -0.02 0.02) legible?))
-
-(define (color-token scheme name) (hash-ref (hash-ref fluent-palette scheme) name))

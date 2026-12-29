@@ -3,7 +3,7 @@
 ;; here and now, off screen, and compared with each other, never with a stored picture: a theme may change its colours as
 ;; long as its states stay apart.
 (require rackunit racket/list racket/math "pixels.rkt"
-         "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/picture.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/mechanisms/style.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt"
+         "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/picture.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/mechanisms/style.rkt" "../rally/private/theme/default.rkt" "../rally/private/theme/families.rkt" "../rally/private/host/headless.rkt"
          (only-in "../rally/main.rkt" checkbox choice icon-button button row text tab tabs tree list-source list-view column) "../rally/grid.rkt" "../rally/system.rkt" "../rally/editor.rkt")
 
 ;; ---- how different two pictures are ------------------------------------------------------------------
@@ -54,6 +54,8 @@
 (define ((over x y) hl) (headless-move! hl x y))
 (define ((held x y) hl) (headless-move! hl x y) (headless-down! hl x y))
 (define ((clicked x y) hl) (headless-move! hl x y) (headless-down! hl x y) (headless-up! hl x y) (headless-move! hl 225 115))
+(define (opened hl) (headless-key! hl 'tab) (headless-key! hl #\space) (headless-frame! hl))
+(define (opened-below hl) (opened hl) (headless-key! hl 'down))
 (define (tabbed hl) (headless-key! hl 'tab))
 
 (define names '("Documents" "Pictures" "Projects"))
@@ -61,6 +63,7 @@
 (define ((a-tree selected)) (tree names (lambda (_) '()) #:leaf? (lambda (_) #t) #:selected selected #:name "Folders" #:grow 1))
 (define (strip) (tabs (for/list ([n (in-list '("Library" "Outline"))]) (tab n (lambda () (text ""))))))
 (define ((a-button class [enabled? #t])) (row (button "Open file" #:style-class class #:enabled? enabled?)))
+(define ((a-toggle class on?)) (row (button "Open file" #:style-class class #:toggle? #t #:checked? on?)))
 (define ((an-icon [enabled? #t])) (row (icon-button 'save #:name "Save" #:enabled? enabled?)))
 (define ((a-choice [enabled? #t])) (row (choice names #:selection 0 #:enabled? enabled? #:name "Folder")))
 (define ((a-box checked?)) (checkbox "Wrap lines" #:checked? checked?))
@@ -104,6 +107,9 @@
     (list "icon button: disabled" (shown (an-icon #f)) (shown (an-icon)) at-a-glance)
     (list "choice: pointer over" (shown (a-choice) (over 30 20)) (shown (a-choice)) under-the-pointer)
     (list "choice: disabled" (shown (a-choice #f)) (shown (a-choice)) at-a-glance)
+    (list "toggle button: on" (shown (a-toggle #f #t)) (shown (a-toggle #f #f)) at-a-glance)
+    (list "quiet toggle button: on" (shown (a-toggle 'subtle #t)) (shown (a-toggle 'subtle #f)) at-a-glance)
+    (list "an open choice: another row marked" (shown (a-choice) opened-below) (shown (a-choice) opened) under-the-pointer pixels-of-a-ground)
     (list "check box: checked" (shown (a-box #t)) (shown (a-box #f)) at-a-glance)
     (list "grid: a selected cell" (shown (a-grid (cell-selection 1 1))) (shown (a-grid #f)) at-a-glance)
     (list "grid: selected cells" (shown (a-grid (grid-selection 0 0 1 1))) (shown (a-grid (cell-selection 0 0))) at-a-glance pixels-of-a-ground)
@@ -126,7 +132,14 @@
    ;; other accents, a grey one among them (#421)
    (for*/list ([scheme (in-list '(light dark))]
                [accent (in-list '("#8C8C8C" "#FFC600" "#FF5257" "#62BA46" "#A550A7"))])
-     (cons (format "~a with ~a" scheme accent) (system-theme (make-system-look #:scheme scheme #:accent accent))))))
+     (cons (format "~a with ~a" scheme accent) (system-theme (make-system-look #:scheme scheme) #:accent accent)))
+   (for*/list ([f (in-list (remq rally-family theme-families))] [scheme (in-list '(light dark))])
+     (cons (format "~a, ~a" (theme-family-name f) scheme) (fluent-theme #:scheme scheme #:family f)))))
+
+(test-case "a tab strip has no scroll bar at its end"
+  (define-values (w h pixels) (picture-pixels ((shown strip) light-theme)))
+  ;; down the last pixels of the strip, above its line
+  (check-equal? (length (remove-duplicates (for*/list ([x (in-range (- w 34) (- w 18))] [y (in-range 20 50)]) (define at (* 4 (+ x (* w y)))) (subbytes pixels at (+ at 3))))) 1))
 
 ;; every pair of a theme that is too alike, with how far apart it is, so that a failure names them all
 (for ([t (in-list themes)])

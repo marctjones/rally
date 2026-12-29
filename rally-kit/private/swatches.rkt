@@ -9,8 +9,10 @@
 (define (hex-of c) (color->hex (parse-color c)))
 
 (define ((draw-swatch color) g w h look)
+  (gfx-set-smoothing! g 'smoothed)
   (fill-rounded-rect! g color 0 0 w h 4)
-  (stroke-rounded-rect! g (look-ref look 'border) 1 0.5 0.5 (- w 1) (- h 1) 4))
+  (stroke-rounded-rect! g (look-ref look 'border) 1 0.5 0.5 (- w 1) (- h 1) 4)
+  (gfx-set-smoothing! g 'aligned))
 
 ;; A radio group of colours. Each entry is a name, the value it stands for and the colour to show; chosen is the value that is.
 (define (swatches entries chosen choose!)

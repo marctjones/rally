@@ -154,8 +154,8 @@
     (define el
       (pass popup #:open? open? #:on-dismiss close! #:anchor anchor
             (column #:role 'dialog #:name (signal-map step-title now) #:width width #:padding 8 #:gap 6
-                    #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 8)
-                    #:shadow (shadow #:y 8 #:blur 16) #:shadow-radius 8
+                    #:backdrop (ground #:fill 'surface #:line 'stroke #:radius 'radius-lg)
+                    #:shadow (shadow #:y 8 #:blur 16) #:shadow-radius 'radius-lg
                     (row #:gap 4 #:align 'center #:visible? later?
                          (icon-button 'arrow-left #:name (kit-word 'step-back) #:action back!)
                          (text (signal-map step-title now) #:style-class 'subtitle #:live 'polite))

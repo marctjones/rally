@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The document that a text view shows: as the program gives it, and as edits left it.
 (require (only-in racket/list flatten) "../../tree/element.rkt" "../../base/text-lib.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-view-state.rkt" "state.rkt")
-(provide text-document text-view-document text-view-state-of text-view-selection change-between (struct-out dragged) moved! map-sources sources same-text?)
+(provide text-document text-view-document text-view-state-of text-view-selection carry-edits! change-between (struct-out dragged) moved! map-sources sources same-text?)
 
 (define (text-document [text ""] #:extensions [extensions '()])
   ;; a history among the extensions, with queues or a limit of its own, takes the place of the usual one
@@ -34,6 +34,18 @@
      (define a (editor-state-text held)) (define b (editor-state-text given))
      (unless (eq? a b) (moved! el (changes-between a b)))
      given]))
+;; For an element made in another's place (carry-state!). A program that says (text-view (text-document "...")) makes a new document each
+;; time, equal to none. When it holds what the old one held before the person's edits, the edits stay, with their undo, and the extensions
+;; are the new document's.
+(define (carry-edits! old new)
+  (define first-given (hash-ref (element-datum old 'touched (hasheq)) 'document #f))
+  (define given (property new 'document))
+  (when (and first-given (not (eq? first-given given)) (same-document? first-given given))
+    (define edited (state-reconfigure (property old 'document) (editor-state-extensions given)))
+    (set-uncontrolled! new 'document edited)
+    (when (eq? (property new 'document) edited) (keep-document! new edited))))
+(define (same-document? a b)
+  (and (same-text? (editor-state-text a) (editor-state-text b)) (equal? (editor-state-properties a) (editor-state-properties b))))
 ;; The property's transaction when it leads from held to given, else #f. 'taken, in the element's data, is the last one
 ;; that did: it is used once.
 (define (change-between el held given)
