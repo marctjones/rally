@@ -5,7 +5,7 @@
 (require (for-label (only-in "../rally-bundle/command.rkt") (only-in "../rally-demo/apps/notepad.rkt")))   ; compiled before
 (void (thread (lambda () (sleep 270) (printf "NO END AFTER 270 s\n") (flush-output) (exit 1))))
 (define (file-name-from p) (let-values ([(b n d) (split-path p)]) n))
-(define (at what) (printf "[~a s] ~a\n" (quotient (current-process-milliseconds 'process) 1000) what) (flush-output))
+(define (at what) (printf "[~a s] ~a\n" (current-seconds) what) (flush-output))
 (require racket/file racket/port racket/string racket/system net/url file/unzip racket/list ffi/unsafe)
 (when (eq? (system-type 'os) 'windows)
   (define repo (simplify-path (build-path (collection-path "rally") 'up)))
