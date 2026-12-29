@@ -2,7 +2,7 @@
 ;; The gallery's page of what lets other programs and scripts use an application (rally #441, #443): rally-kit's door-control and scripting.
 ;; The door that a person opens there is a real one, to the gallery's own window: `racket -l- rally/door-mcp Gallery` gives it to a model.
 (require racket/contract/base racket/list
-         "example.rkt" "example-tabs.rkt" "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally-kit/door-control.rkt" "../../rally-kit/scripting.rkt" "../../rally-kit/console.rkt"
+         "example.rkt" "example-tabs.rkt" "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally/door.rkt" "../../rally/door-tools.rkt" "../../rally-kit/door-control.rkt" "../../rally-kit/scripting.rkt" "../../rally-kit/console.rkt"
          (only-in "../../rally/editor.rkt" editor-state-string text-view? text-view-document) (only-in "../../rally/test.rkt" headless-frame! headless-key!))
 (provide (contract-out [kit-program-pages (listof page?)] [gallery-windows (box/c (listof window?))]))
 
@@ -24,9 +24,26 @@
 
 (define door
   (example
-   (define outside (make-door-control "Gallery" (lambda () (unbox gallery-windows))))
+   (define motto (signal "Slow is smooth."))
+   ;; a request of the application's own: a program may offer a text, and the person says yes or no
+   (define offer
+     (door-operation
+      (door-tool "offer_motto" 'ask #:description "Offers the person a new motto for this page, and waits for the answer."
+                 #:inputs (hasheq 'type "object" 'required '("text") 'properties (hasheq 'text (hasheq 'type "string" 'maxLength 80))))
+      (lambda (input caller)
+        (define answered (make-channel))
+        (define new (hash-ref input 'text))
+        (define gone? #f)
+        (call-soon
+         (lambda ()
+           (ask-choice #f (format "Use “~a” as the motto?" new) '("Use It" "Leave It") #:default 1
+                       (lambda (n) (when (and (eqv? n 0) (not gone?)) (signal-set! motto new))
+                                   (thread (lambda () (channel-put answered (if (eqv? n 0) "It is used." "The person said no."))))))))
+        (sync answered (wrap-evt (door-caller-gone caller) (lambda (_) (set! gone? #t) "Nobody waits for it."))))))
+   (define outside (make-door-control "Gallery" (lambda () (unbox gallery-windows)) #:operations (list offer)))
    (column #:gap 10 #:align 'stretch
            (door-sign outside)
+           (text (signal-map (lambda (m) (string-append "Motto: " m)) motto))
            (door-switch outside))))
 
 (define entries

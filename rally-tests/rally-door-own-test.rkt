@@ -133,6 +133,15 @@
     (end c)
     (until (lambda () (= taken (add1 before))))))
 
+(test-case "a request that ends badly leaves its client free to ask again, and what is no failure of the program's is not told"
+  (define ways (list (lambda () (kill-thread (current-thread))) (lambda () (raise 'secret)) (lambda () (error "no such letter")) (lambda () (list 'secret)) (lambda () "yes")))
+  (define d (open-door (list window) #:name "Letters" #:directory dir
+                       #:operations (list (door-operation offer (lambda (_i _c) (define way (car ways)) (set! ways (cdr ways)) (way))))))
+  (define c (outside (door-connect "Letters" #:directory dir)))
+  (define said (for/list ([_ 5]) (with-handlers ([exn:fail:door? exn-message]) (outside (call c "offer" 'text "a")))))
+  (check-equal? said '("it ended without an answer" "it ended without an answer" "no such letter" "offer gave something that JSON cannot say" "yes"))
+  (door-close! d))
+
 ;; ---- the tools ------------------------------------------------------------------------------------
 
 (define-syntax-rule (with-server (say hear tell) (option ...) e ...)

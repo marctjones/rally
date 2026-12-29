@@ -5,7 +5,7 @@
                      ;; the public modules, in this order: a name that several give is linked by the last, which
                      ;; is the one its entry declares first
                      rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners
-                     rally/dev rally/editor rally/text rally/draw rally/objects rally/pictures rally/element rally/test rally/description rally/door rally/door-client rally/door-mcp
+                     rally/dev rally/prompt rally/editor rally/text rally/draw rally/objects rally/pictures rally/element rally/test rally/description rally/door rally/door-client rally/door-mcp
                      ;; what is not public, name by name, so that a public name is linked by its public module
                      (only-in rally/private/tree/property property-spec property-spec? property-spec-name property-spec-default property-spec-inherits? property-spec-affects property-spec-contract property-spec-comparable? property-spec-required? property-spec-default-source property-spec-described event-form event-form? event-form-value event-form-of make-property-spec property-accepts? property-same? property-spec-affects-layout?)
                      (only-in rally/private/drawing/fonts ensure-inter! inter-files)
@@ -2908,15 +2908,35 @@ $1 button “Add”
 @item{@litchar{,windows}, @litchar{,tree} and @litchar{,find} show what the windows hold, and number each element: @litchar{$1} is that element from then on, in any expression. A
 result that is an element gets a number too. @litchar{,pick} waits until you click one in the window.}
 @item{@litchar{,props} and @litchar{,source} say where an element's properties came from and which lines made it.}
+@item{@litchar{,value} @italic{expression} shows a value as a tree in a window's prompt, and prints it here. Structs of the program show what they hold, also those that are opaque.}
 @item{@litchar{,errors} shows what went wrong in callbacks, and @litchar{,reload} loads changed files now.}
 @item{@litchar{,in} @italic{file} moves the prompt into another module of the program.}
 @item{Expressions run on the interface thread, so they may touch elements, and the windows wait for them. @litchar{,bg} @italic{expression} runs on a thread of its own.
 Control-C ends an evaluation, never the program; @litchar{,stop} ends a callback of the program that does not come back.}
 @item{@litchar{,help} lists them all, and @litchar{,quit} ends the program.}]
 
+@racketidfont{rally-kit/prompt-window} has the same prompt in a window beside yours.
+
 @exec{rally/live} has these options for tools as well: @DFlag{door} @italic{name} opens a door (@secref["door"]) under that name, which also tells where an element was made and sends pictures of
 the windows; @DFlag{door-directory} @italic{folder} says where its file goes; @DFlag{hidden} keeps the windows off the screen; and @DFlag{ends-with-input} ends the program when its standard input does.
 @secref["door-mcp"] has the tools that use them.
+
+@subsection[#:tag "module-rally-prompt"]{A prompt of your own: @racketidfont{rally/prompt}}
+@defmodule[rally/prompt]
+@margin-note{Everything here may still change before the first stable release.}
+
+What the prompt is made of, for another place to type in (rally #474). A program that requires this module is refused by @exec{raco rally-bundle}.
+
+@defproc[(make-prompt [file path-string?] [#:out out output-port? (current-output-port)]
+                      [#:look look (or/c #f (-> any/c (-> any/c (or/c #f (listof symbol?))) inspector? any)) #f]
+                      [#:limit limit (or/c #f (and/c real? positive?)) #f]) prompt?]{A prompt in the module in @racket[file], which @exec{rally/live} loaded. It writes to @racket[out]; a picture as itself
+where that port takes values (@racket[write-special]). @racket[look] is what @litchar{,value} calls, with the value, a procedure that gives the names of a struct's fields, and an inspector that opens the program's structs.
+An evaluation that holds up the windows for more than @racket[limit] milliseconds is ended.}
+@defproc[(prompt? [v any/c]) boolean?]{Whether @racket[v] is a prompt.}
+@defproc[(prompt-enter! [prompt prompt?] [text string?]) void?]{Does what was typed, and returns when it is done. Call it on a thread that is not the interface's.}
+@defproc[(prompt-whole? [prompt prompt?] [text string?]) boolean?]{Whether every expression in @racket[text] is closed, so that Return should enter it.}
+@defproc[(prompt-windows [prompt prompt?]) (listof window?)]{The program's windows, without the prompt's own.}
+@defproc[(prompt-own-window! [prompt prompt?] [window window?]) void?]{Says which window it is typed in: @litchar{,windows} and the other commands leave it out.}
 
 @subsection{Views and state that can be reloaded}
 @declare-exporting[rally/dev]
@@ -2992,10 +3012,11 @@ Empty for an element that code outside of @racket[live-require]'s directories ma
 @margin-note{May still change before the first stable release: @racket[run-live].}
 
 @defproc[(run-live [path path-string?] [#:under dirs (listof path-string?) (list (code:comment "path's directory"))]
-                   [#:arguments arguments (listof string?) '()]) any]{
+                   [#:arguments arguments (listof string?) '()]
+                   [#:loaded loaded (-> any) void]) any]{
 What @exec{racket -l- rally/live} does: runs the application in the file @racket[path], its @racketid[main] submodule
 included, with @racket[arguments] as its command line, and calls @racket[rally-reload!] each time a file is saved.
-Returns when the @racketid[main] submodule does.}
+@racket[loaded] is called when the module is there, before its @racketid[main] submodule runs. Returns when the @racketid[main] submodule does.}
 
 @subsection[#:tag "inspector"]{Looking inside a window}
 @declare-exporting[rally/dev]
@@ -3018,8 +3039,8 @@ does not get that click. Your window shows an outline round it, and the pages on
 To open a line in your editor, set the environment variable @envvar{RALLY_EDITOR} to its command, with @litchar{~a} for the
 file and then for the line, such as @litchar{code -g ~a:~a}. Without it the file and line go to the clipboard.
 
-@defproc[(open-inspector [w (or/c window? root?)]) void?]{Opens the inspector for @racket[w], a window that @racket[open-window] gave or its root, or closes the one that is open, for a
-menu command, say. Where elements were made is known only in a program run with @exec{rally/live}.}
+@defproc[(open-inspector [w (or/c window? root?)] [#:at el (or/c #f element?) #f]) void?]{Opens the inspector for @racket[w], a window that @racket[open-window] gave or its root, or closes the one that is open, for a
+menu command, say. With @racket[#:at] it opens with that element of the window chosen, and one that is open stays. Where elements were made is known only in a program run with @exec{rally/live}.}
 @defparam[current-source-opener open (-> srcloc? (or/c #f string?))]{What opens a line of code. It gives a line to show in the
 inspector, or @racket[#f].}
 
@@ -4234,6 +4255,23 @@ signal's observer.}
 hooks of an element type (@racket[define-element]) that is not Rally's, or whose element has an @tech{owner}. When one raises, Rally goes on
 with what it had: the last layout, the last painting, no name for a screen reader, an event that nobody took.}
 @defproc[(invocation->string [i invocation?]) string?]{For a report, such as @racket["on-change of text-field, owner Notes"].}
+
+@subsubsection{Failures that a person can do something about}
+@declare-exporting[rally/element]
+
+An invoker that keeps what failed, so that it can be shown and run again (rally #656). @racketidfont{rally-kit/failure-bar} shows it.
+
+@defproc[(make-failure-log [#:otherwise otherwise invoker/c guarded-invoker]) failure-log?]{Keeps failures. What @racket[otherwise] does with one is done as well: the windows go on at once, with the call's default.}
+@defproc[(failure-log? [v any/c]) boolean?]{Whether @racket[v] is one.}
+@defproc[(failure-log-invoker [log failure-log?]) invoker/c]{For @racket[current-invoker].}
+@defproc[(failure-log-failures [log failure-log?]) signal?]{A signal of the failures that nobody has dealt with, the oldest first. A hook that fails in each frame is one failure.}
+@defproc[(call-retryable [thunk (-> any)]) any]{Runs @racket[thunk], and says that it may be run again from its start if something in it raises. What it did before that was done, so only its author can say so.}
+@defproc[(failure? [v any/c]) boolean?]{Whether @racket[v] is a failure.}
+@defproc[(failure-raised [failure failure?]) any/c]{What was raised: an exception, or another value.}
+@defproc[(failure-invocation [failure failure?]) invocation?]{Whose code was called, and for what.}
+@defproc[(failure-retryable? [failure failure?]) boolean?]{Whether it can be run again: what @racket[call-retryable] ran, or an element's own layout or drawing. Not once its owner is closed.}
+@defproc[(failure-retry! [log failure-log?] [failure failure?]) void?]{Runs it again. If it fails again, that is a new failure.}
+@defproc[(failure-skip! [log failure-log?] [failure failure?]) void?]{Leaves it. An element's hook that was skipped is not offered again.}
 
 @subsection{Elements and their properties}
 @declare-exporting[rally/element rally]

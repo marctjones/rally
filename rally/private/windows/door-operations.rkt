@@ -131,14 +131,14 @@
     (define question (visitor-question v))
     (unless (semaphore-try-wait? question) (refuse "busy" "the person has not answered what you asked before"))
     ;; not on the client's thread, which ends with the door: a question must hear of that, and be taken away
-    (outlasting (served-outside (visitor-served v)) (lambda () (dynamic-wind void (lambda () (called v m)) (lambda () (semaphore-post question))))))
+    (dynamic-wind void (lambda () (outlasting (served-outside (visitor-served v)) (lambda () (called v m)))) (lambda () (semaphore-post question))))
   (own tool (operation (door-tool-kind tool) thread (if (eq? (door-tool-kind tool) 'ask) asked called))))
 
 ;; What thunk gives, on a thread that the door's end does not stop
 (define (outlasting custodian thunk)
   (define said #f)
   (sync (parameterize ([current-custodian custodian])
-          (thread (lambda () (set! said (with-handlers ([exn:fail? values]) (box (thunk))))))))
+          (thread (lambda () (set! said (with-handlers ([exn:fail? values] [(lambda (_) #t) void]) (box (thunk))))))))
   (cond [(box? said) (unbox said)] [(exn? said) (raise said)] [else (refuse "failed" "it ended without an answer")]))
 
 (define (operations-with own without)
