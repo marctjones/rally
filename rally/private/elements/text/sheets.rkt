@@ -61,17 +61,18 @@
     [else
      (define measured (if (and held (equal? (cdr key) (cdar held))) (cddr held) (make-hash)))     ; name -> #(said width foot-text)
      (define (measure name setup)
-       (define v (let ([v (said name)]) (if (margin-text? v) (margin-text-document v) v)))
+       (define v (said name))
+       (define shown (if (margin-text? v) (cons (margin-text-document v) (margin-text-decorations v)) v))
        (define-values (_x width) (sheet-column el setup))
        (define was (hash-ref measured name #f))
        (cond
          [(not v) (hash-remove! measured name) #f]
-         [(and was (= (vector-ref was 1) width) (equal? (vector-ref was 0) v)) (vector-ref was 2)]
+         [(and was (= (vector-ref was 1) width) (equal? (vector-ref was 0) shown)) (vector-ref was 2)]
          [else
           (define rows (foot-rows el v width))
           (define-values (bottoms _all) (for/fold ([out '()] [y 0]) ([r (in-list rows)]) (define end (+ y (flow-row-height r))) (values (cons end out) end)))
           (define t (foot-text (for/vector ([r (in-list rows)]) (flow-row-start r)) (list->vector (reverse bottoms))))
-          (hash-set! measured name (vector v width t))
+          (hash-set! measured name (vector shown width t))
           t]))
      (define (lead goes-on? setup)
        (define between (page-setup-foot-separator on))

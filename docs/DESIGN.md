@@ -900,7 +900,7 @@ requires only modules before it; `pointer.rkt`, `paint.rkt` and `semantics.rkt` 
 struct with what is the person's (the place, an edit), which `#:keeps` hands to an element made in its place, and a mutable struct with
 the rest, made when it is first asked for. A menu, a tab list and a list box are list views with another role. What differs in where their rows
 are is in `list/measured.rkt`, and all kinds draw their rows in `list/paint.rkt`. The text view's geometry is in three: `column.rkt`
-has the column of text, `sheets.rkt` the pages and the place of the view among them, and `geometry.rkt` where rows stand in either; `edges.rkt` has headers and footers. `rally-tests/view-contract.rkt` is one set of checks that
+has the column of text, `sheets.rkt` the pages and the place of the view among them, and `geometry.rkt` where rows stand in either; `edges.rkt` has headers, footers and the foot of a page, and `margin.rkt` edits one in its place. `rally-tests/view-contract.rkt` is one set of checks that
 the list, the tree, the grid and the text view all pass.
 
 | Primitive | Module | What it owns |
@@ -1552,6 +1552,7 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 | `flow-heights.rkt` | that index for a flow, and what of it holds for the next flow |
 | `placed-text.rkt` | rows of a flow at places on a surface, and the questions about points there (#468) |
 | `page-layout.rkt` | a page's paper and margins, and where the pages of a flow start (#436) |
+| `page-foot.rkt` | how much of what is tied to a page's lines fits at its foot, and what goes on at the next (#520); numbers only |
 | `text-editing.rkt` | the editing core (#469): one view's state (selection, preedit), the commands as pure functions, the keymap value and what is composed. The text view, the text field and a grid's cell editor all edit by it |
 | `text-geometry.rkt` | what the core asks of a text that is laid out: a struct property, which a `text-flow` has, and `line-geometry` for one line |
 | `text-view-state.rkt` | the same for the text view, with where it is scrolled to, and completions |
@@ -1779,8 +1780,8 @@ sheets, and `paginate-text-soon` a few milliseconds at a time while the host's l
   `elements/text/` goes on in the text's own units: what comes from outside is divided by the zoom at the edge (`unzoomed`), and what goes out multiplied (`zoomed-rect`). The scroll
   bar and elements in the text keep their size of letters; the elements get that much more room. A line of a table or a box is a whole number of pixels as it is seen.
 - **Headers and footers** are the setup's, a function of the page's number and the count that gives a string, centred, a rich text, an editor state, which is shown as its own extensions
-  decorate it, or a `page-line` of up to three of those, at the left, in the middle and at the right (#521). They are shown and printed, and not
-  edited in the page: a program edits them in a view of their own. Another function with the same paper and margins moves no page.
+  decorate it, or a `page-line` of up to three of those, at the left, in the middle and at the right (#521). They are shown and printed, and
+  edited in the page when they are answered as a `margin-text`. Another function with the same paper and margins moves no page.
 - **A page break** is Command-Return, or Control-Enter. The same key at the start of the page takes it out: there is no character to delete, and Backspace joins two
   paragraphs as it always does. In an empty paragraph it makes another page, since that is a blank page wanted.
 - **A break inside a paragraph** (#611) is the one that is in the text: a character with the property `'page-break`, since it belongs to a place between two letters. Its line is
@@ -1805,11 +1806,21 @@ sheets, and `paginate-text-soon` a few milliseconds at a time while the host's l
 - **A header higher than its margin** (#629) takes the room from its own page, when the setup says how far from the paper's edge it stands. Without that distance it is in the
   middle of the margin and cut, as before. How high it is has to be known before the number of pages is, so it is asked with a count of a thousand more than the page's number, on the screen and on
   paper alike: another count can then not move a line. A header takes three quarters of the room at the most.
+- **The foot of a page** (#520). A character with the property `'foot` ties a name to its place, as `'page-break` is a character's. What stands at the foot for a name is the setup's to answer (`#:foot`), as
+  what a section's name means is. What a footnote is, its number and its order are the program's; Rally keeps the room, and moves the text with its line.
+  - *How much fits* (`mechanisms/page-foot.rkt`) is numbers only. A line's name is on a page when the first row of its text finds room there; what is left goes on first at the next foot. The foot takes three quarters of the room at
+    the most and leaves the page's first row, so every page moves on in the text or in what is left of its foot, and the pages end. A page past the text's end is a mark whose skip is `'over`.
+  - *An edit* costs what it did. A page keeps what its foot holds and what goes on from it, so a page holds again when its stretch of text, what came over to it and the heights at its foot are the same. The setup's functions
+    are not watched: another answer is another setup, and only the pages whose foot differs are worked out again.
+- **Texts edited in a margin** (#622, `elements/text/margin.rkt`). A `margin-text` is a document with its callbacks. It is edited in a text view, a child that lies exactly over what was drawn, on one sheet without margins,
+  so keys, input methods, undo and a screen reader are those there are, and nothing moves when it opens. The document stays the program's: an edit goes to its `#:on-change`, and the next setup answers with the new one on
+  every page. The child does not scroll; the page view brings its caret into sight, and moves it to the page that has the caret when the text goes on over two. It closes when its text or its page is gone.
+  It ends with a line break that stays, or a place at the very end would have no paragraph to keep its attributes.
 - **The space between two paragraphs** is what both ask for, or with `#:paragraph-space 'larger` the larger of the two (#531). That is the view's to say and not the text's.
 - **Printing** (`paginate-text`) is the same view on a surface of one sheet, page by page, in a light theme and without a caret or a selection. The rows are whole
   pixels high on every surface, so a page ends at the same line on the screen and on paper.
 
-Not there, each a piece of its own: footnotes (#520), editing a header in its place (#622), and two pages side by side (#521).
+Not there: two pages side by side (#521).
 Breaking lines and pages exactly where another word processor does is not promised.
 
 ### C2. Undo by source (#203)

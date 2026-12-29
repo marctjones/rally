@@ -67,16 +67,17 @@
 ;; v laid out: an editor state with what its own providers decorate it with, as in a view of its own. centred?: whether a string is
 (define (edge-flow el v0 width centred?)
   (define v (if (margin-text? v0) (margin-text-document v0) v0))
+  (define decorations (if (margin-text? v0) (let ([d (margin-text-decorations v0)]) (if (list? d) d (list d))) '()))
   (define d (if (and (string? v) centred?) (rich-text (string->rope (string-append v "\n")) (property-set-put empty-property-set (string-length v) (add1 (string-length v)) 'align 'center)) (if (string? v) (rich-text (string->rope v) empty-property-set) v)))
   (define ink (look-ref (element-look el) 'foreground))
-  (define key (list v width centred? (font el) ink (element-theme el) (property el 'line-spacing) (property el 'paragraph-space)))
+  (define key (list v decorations width centred? (font el) ink (element-theme el) (property el 'line-spacing) (property el 'paragraph-space)))
   (define kept (or (text-state-edges (state el)) (let ([h (make-hash)]) (set-text-state-edges! (state el) h) h)))
   (or (hash-ref kept key #f)
       (let* ([shown? (editor-state? d)]
              [p (if shown? (editor-state-properties d) (rich-text-properties d))]
              [own (if shown? (map cdr (state-decorations d)) '())]
              [f (make-text-flow (if shown? (editor-state-text d) (rich-text-rope d)) #:theme (element-theme el) #:font (font el) #:ink ink #:width (real->double-flonum width)
-                                #:spacing (property el 'line-spacing) #:sources (append own (list (styled-text-source p) (paragraph-source p))) #:properties p
+                                #:spacing (property el 'line-spacing) #:sources (append own decorations (list (styled-text-source p) (paragraph-source p))) #:properties p
                                 #:larger-space? (eq? (property el 'paragraph-space) 'larger))])
         (when (>= (hash-count kept) kept-most) (hash-clear! kept))
         (hash-set! kept key f)

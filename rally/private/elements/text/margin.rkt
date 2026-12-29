@@ -168,6 +168,8 @@
        (define-values (x0 y0) (values (floor (* z (- tx beside))) (floor (* z y))))
        (define-values (left top) (values (- tx (/ x0 z)) (- y (/ y0 z))))
        (say! 'pages (sheet-for tw high (page-setup-scale on) left top))
+       (say! 'decorations (margin-text-decorations (edge-said e)))
+       (say! 'name (margin-text-name (edge-said e)))
        (for ([name (in-list '(font foreground))]) (say! name (property el name)))
        (for ([name (in-list '(zoom line-spacing paragraph-space))]) (say! name (property el name)))
        ;; half a pixel more than the sheet, whose place is a whole number of them

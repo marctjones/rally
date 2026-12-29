@@ -19,8 +19,9 @@
 ;;                    centred; #f for nothing. What does not fit goes on at the foot of the next page. The program says what the names are. It is asked with the same
 ;;                    name whenever pages are worked out, so a setup that answers otherwise is another setup. All sections go by the text's own
 ;;       #:foot-separator   (goes-on? -> what stands between the text and those): goes-on? is #t where the first of them goes on from the page before
-;;   (margin-text state #:on-change #f #:on-selection #f)   what a header, a footer or a foot may answer besides: a document that a person edits in its place (rally #622; elements/text/
-;;                    margin.rkt). It ends with a line break, which closes its last line and stays
+;;   (margin-text state #:on-change #f #:on-selection #f #:decorations '() #:name #f)   what a header, a footer or a foot may answer besides: a document that a person edits in its place (rally #622; elements/text/
+;;                    margin.rkt). It ends with a line break, which closes its last line and stays. decorations: as those of a text view; the same ones for
+;;                    a text that looks the same, for what they are is compared with equal?. name: for assistive technology, while it is edited
 ;;   (page-info number sheet section section-page section-count setup)   a page: the number it has, which it is of all, from 1, the name of its section, or #f,
 ;;                    which it is of the section's and how many those are, and the page-setup that it goes by
 ;;   (page-line #:left #f #:middle #f #:right #f)     what stands at the left, in the middle and at the right of a margin, each as above (rally #521)
@@ -63,13 +64,13 @@
 ;; The texts at a page's foot take their room from the text above (rally #520). A line that has a name is on a page only when the text for the name starts there too, and those before it are whole; else the
 ;; page ends above that line. They take three quarters of the room at the most, and leave the page's first row whole, unless the text ends before. What is left goes on at the foot of the next page, first. So where a page ends goes also by what
 ;; the page before left, and by how high the texts are for the names in the stretch that was looked at.
-(require "../base/contract.rkt" racket/list "text-flow.rkt" "flow-heights.rkt" "placed-text.rkt" "page-foot.rkt" "../base/text-lib.rkt" "../base/rich-text.rkt"
+(require "../base/contract.rkt" racket/list "text-flow.rkt" "flow-heights.rkt" "placed-text.rkt" "page-foot.rkt" "../tree/text-decoration.rkt" "../base/text-lib.rkt" "../base/rich-text.rkt"
          (only-in "../base/platform-lib.rkt" default-paper-size paper-size-by-name paper-size-width paper-size-height))
 (define points/c (and/c rational? positive?))
 (define margin/c (and/c rational? (>=/c 0)))
 (struct page-line (left middle right) #:transparent)
 (define said/c (or/c #f string? rich-text? editor-state?))
-(struct margin-text (document on-change on-selection))
+(struct margin-text (document on-change on-selection decorations name))
 (define margin-said/c (or/c said/c margin-text?))
 (struct page-setup (width height margins scale header footer header-distance footer-distance first-number sections sheet? foot foot-separator) #:transparent)
 (struct page-info (number sheet section section-page section-count setup) #:transparent)
@@ -109,10 +110,13 @@
   [page-setup-foot (-> page-setup? foot/c)]
   [page-setup-foot-separator (-> page-setup? foot-separator/c)]
   [margin-text? (-> any/c boolean?)]
-  [rename new-margin-text margin-text (->* ((and/c editor-state? closed?)) (#:on-change (or/c #f (-> editor-state? transaction? any)) #:on-selection (or/c #f (-> number/c number/c any))) margin-text?)]
+  [rename new-margin-text margin-text (->* ((and/c editor-state? closed?)) (#:on-change (or/c #f (-> editor-state? transaction? any)) #:on-selection (or/c #f (-> number/c number/c any))
+                                                                                   #:decorations (or/c decoration-source/c (listof decoration-source/c)) #:name (or/c #f string?)) margin-text?)]
   [margin-text-document (-> margin-text? editor-state?)]
   [margin-text-on-change (-> margin-text? (or/c #f procedure?))]
   [margin-text-on-selection (-> margin-text? (or/c #f procedure?))]
+  [margin-text-decorations (-> margin-text? (or/c decoration-source/c (listof decoration-source/c)))]
+  [margin-text-name (-> margin-text? (or/c #f string?))]
   [page-info? (-> any/c boolean?)]
   [page-info-number (-> page-info? number/c)]
   [page-info-sheet (-> page-info? count/c)]
@@ -170,7 +174,8 @@
   (page-setup w h all scale header footer header-distance footer-distance first-number sections #f foot foot-separator))
 ;; Whether a text ends with a line break
 (define (closed? d) (let ([t (editor-state-text d)]) (and (> (rope-length t) 0) (eqv? (rope-char-ref t (sub1 (rope-length t))) #\newline))))
-(define (new-margin-text document #:on-change [on-change #f] #:on-selection [on-selection #f]) (margin-text document on-change on-selection))
+(define (new-margin-text document #:on-change [on-change #f] #:on-selection [on-selection #f] #:decorations [decorations '()] #:name [name #f])
+  (margin-text document on-change on-selection decorations name))
 (define (page-setup-as-sheet s) (struct-copy page-setup s [sheet? #t]))
 (define (sheet-width s) (* (page-setup-scale s) (page-setup-width s)))
 (define (sheet-height s) (* (page-setup-scale s) (page-setup-height s)))
