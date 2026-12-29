@@ -175,12 +175,16 @@ A model's host starts a program that you ship beside the application, and which 
             #:server "letters" #:version "1.0")]
 
 @defproc[(door-tool [name string?] [kind (or/c 'read 'ask 'act)] [#:description description string?] [#:title title (or/c #f string?) #f]
-                    [#:inputs inputs (or/c door-inputs/c record-declaration?) (hasheq 'type "object" 'properties (hasheq))]) door-tool?]{Says what a request is. @racket[name] has letters, digits,
+                    [#:inputs inputs (or/c door-inputs/c record-declaration?) (hasheq 'type "object" 'properties (hasheq))]
+                    [#:needs needs (or/c 'read 'ask 'act) kind]) door-tool?]{Says what a request is. @racket[name] has letters, digits,
 @litchar{_} and @litchar{-}, 64 at the most, and is none of Rally's own. @racket[description] is for the model: what it does and when to use it. Without @racket[title] the name is one.
 
 @racket[kind] decides who may ask for it. One that @racket['read]s changes nothing. One that @racket['ask]s puts something to the person and waits for the answer: a client can be let in
 for that and still do nothing by itself, and has one question open at a time, by however many connections. One that @racket['act]s changes something without a question. A client that may act may
 also ask, and one that may ask may also read.
+
+@racket[needs] keeps a request for clients that were let in for more than its kind: one that only gives something, but what not every reader should have, is a
+@racket['read] that needs @racket['ask]. It stays a request that changes nothing, for a model too, and a client may have several running. It is never less than the kind.
 
 @racket[inputs] is best a record's declaration (@racketmodname[rally/records]), the one that a form of the program shows: then the door makes the record, with all that the declaration checks, and the
 operation gets it. A choice is said by its label, and a part with a default may be left out. As in the form, a text of one line has no line break, and a number no more decimals than it
@@ -194,6 +198,7 @@ is declared with. What a record cannot say, such as a list, is a JSON schema, an
               @defproc[(door-tool-title [tool door-tool?]) string?]
               @defproc[(door-tool-description [tool door-tool?]) string?]
               @defproc[(door-tool-kind [tool door-tool?]) (or/c 'read 'ask 'act)]
+              @defproc[(door-tool-needs [tool door-tool?]) (or/c 'read 'ask 'act)]
               @defproc[(door-tool-inputs [tool door-tool?]) (or/c hash? record-declaration?)])]{What was said of it.}
 @defproc[(door-tool-schema [tool door-tool?]) hash?]{Its inputs as a JSON schema, as a model's host gets them.}
 @defthing[door-inputs/c flat-contract?]{A JSON schema of an object, as a hash. The door checks each request against it, so it takes only the words that the door knows: @tt{type}, @tt{enum}, @tt{minimum},
@@ -216,7 +221,8 @@ always runs on a thread of its own.}
 @deftogether[(@defproc[(door-caller? [v any/c]) boolean?]
               @defproc[(door-caller-name [caller door-caller?]) string?]
               @defproc[(door-caller-gone [caller door-caller?]) evt?])]{Who asked. The name is what the client calls itself: show it, and let it decide nothing. The event is ready once the
-client has gone or cancelled, or the door was closed: take the question away then, and do nothing on an answer that comes later.}
+client has gone or cancelled, or the door was closed: take the question away then, and do nothing on an answer that comes later. @racket[ask-choice] does both with the event as its
+@racket[#:until].}
 
 @bold{What you take on.} Rally keeps passwords and what is in @racket[door-read-only] from a client. Your own requests go round that: they give and do what your code says. So
 

@@ -229,7 +229,13 @@
 (define appkit-evt (appkit-ready))
 
 ;; Racket's scheduler, with no thread to run, waits here for an AppKit event or its own wakeup.
-(define (sleep-until-event) (with-autorelease (next-event #t #f)) (void))
+(define waiting? #f)   ; changed in atomic mode only, as the scheduler sleeps in it
+(define (sleep-until-event)
+  (set! waiting? #t)
+  (with-autorelease (next-event #t #f))
+  (set! waiting? #f))
+;; Ends that wait, when AppKit called Rally from within it and no event follows: VoiceOver's questions and wishes come so.
+(define (wake-if-waiting!) (when waiting? (post-dummy-event)))
 
 ;; A timer on the main run loop, in the common modes, so it fires in the loops AppKit runs to track the
 ;; mouse too. It is set only while an event is being sent: an idle program does not wake for it.
@@ -322,7 +328,9 @@
 ;; ---- the queue of host events ----------------------------------------------------------------------
 
 (define queued (make-event-queue))
-(define (queue-event! e) (event-post! queued e))
+(define (queue-event! e)
+  (event-post! queued e)
+  (wake-if-waiting!))
 (define (event-evt) (event-queue-evt queued))
 (define (pump!) (event-take! queued))
 

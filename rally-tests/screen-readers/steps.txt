@@ -1,0 +1,38 @@
+# what is done, then the keys, with tabs between
+To the button	Tab
+The button is pressed	space
+To the text field	Tab
+A letter back	Left
+Typed	x
+To the check box	Tab
+Checked	space
+To the slider	Tab
+Louder	Right
+To the choice	Tab
+It opens	space
+One down	Down
+Chosen	Return
+To the list	Tab
+Next row	Down
+To the tree	Tab
+Next	Down
+Branch opens	Right
+First child	Down
+To the text	Tab
+To the top of it	ctrl+Home
+Second line	Down
+Into the table	Down
+Next cell	Down
+On	Down
+To the next cell	Tab
+Out of the table	Down	Down
+To the last button	Tab
+The dialog opens	space
+Typed	a
+To its buttons	Tab
+To the next	Tab
+Created	Return
+To the grid	Tab
+Below the merged cell	Down
+A column on	Right
+A row down	Down

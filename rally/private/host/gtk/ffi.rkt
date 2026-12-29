@@ -190,6 +190,8 @@
 (define-gtk gtk_alert_dialog_set_default_button (_fun _pointer _int -> _void))
 (define-gtk gtk_alert_dialog_set_cancel_button (_fun _pointer _int -> _void))
 (define-gtk gtk_alert_dialog_set_modal (_fun _pointer _bool -> _void))
+(define-gio g_cancellable_new (_fun -> _pointer))
+(define-gio g_cancellable_cancel (_fun _pointer -> _void))
 (define-gtk gtk_alert_dialog_choose (_fun _pointer _pointer _pointer _fpointer _intptr -> _void))
 (define-gtk gtk_alert_dialog_choose_finish (_fun _pointer _pointer (_ptr io _pointer atomic-interior) -> _int))
 (define-gtk gtk_file_filter_new (_fun -> _pointer))

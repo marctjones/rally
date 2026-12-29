@@ -68,19 +68,21 @@
 ;; GNOME's alerts have no title, so `title` is not shown. No cancel button is set: Escape or closing
 ;; the alert dismisses it, choose_finish fails with GTK_DIALOG_ERROR_DISMISSED and returns -1, and the
 ;; driver gets #f, as backend.rkt's contract says.
-(define alerts (make-hasheqv))   ; n -> (list gw token dialog)
+(define alerts (make-hasheqv))   ; n -> (list gw token dialog cancellable)
 (define alert-count 0)
 (define alert-done
   (cb (lambda (src res n)
         (define a (hash-ref alerts n #f))
         (hash-remove! alerts n)
         (when a
-          (define-values (gw token dialog) (apply values a))
+          (define-values (gw token dialog cancellable) (apply values a))
           (define i (guarded -1 (gtk_alert_dialog_choose_finish src res #f)))
           (g_object_unref dialog)
+          (g_object_unref cancellable)
           (post! (host-choice-made gw token (and (>= i 0) i)))))
       async-type))
 
+;; -> a thunk that takes it away, on the interface thread: a cancelled alert ends as a dismissed one does
 (define (ask-choice! gw message detail buttons default title token)
   (call-as-atomic
    (lambda ()
@@ -90,5 +92,10 @@
      (when default (gtk_alert_dialog_set_default_button d default))
      (gtk_alert_dialog_set_modal d #t)
      (set! alert-count (add1 alert-count))
-     (hash-set! alerts alert-count (list gw token d))
-     (gtk_alert_dialog_choose d (and gw (not (gwin-closed? gw)) (gwin-window gw)) #f alert-done alert-count))))
+     (define n alert-count)
+     (define cancellable (g_cancellable_new))
+     (hash-set! alerts n (list gw token d cancellable))
+     (gtk_alert_dialog_choose d (and gw (not (gwin-closed? gw)) (gwin-window gw)) cancellable alert-done n)
+     (lambda ()
+       (call-as-atomic
+        (lambda () (when (hash-ref alerts n #f) (g_cancellable_cancel cancellable))))))))

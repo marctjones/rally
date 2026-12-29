@@ -12,6 +12,8 @@
 ;;   (open-dialog! d closed!)    shows d over hwnd (#f: over no window) and returns at once. closed! is
 ;;       called on another OS thread when the person has closed it, so it may only make foreign calls
 ;;   (dialog-answer! d)          after closed!, on Racket's OS thread, once: the answer; frees d's memory
+;;   (dismiss-dialog! d)         on Racket's OS thread: has d's window, if it shows by now, close as by its close box. Nobody
+;;       hears whether it did, so it is called until closed! was
 ;;   (make-dialog show! read owned)   another dialog: show! runs on its OS thread and makes foreign calls only; read makes
 ;;       the answer of what it returned; owned is raw memory, freed after
 ;;   (task-dialog-available?) -> boolean
@@ -38,16 +40,19 @@
                               (or/c #f exact-nonnegative-integer?) (or/c #f string?) dialog?)]
           [open-dialog! (c:-> dialog? procedure? void?)]   ; flat: a wrapper would run on the OS thread
           [dialog-answer! (c:-> dialog? any/c)]
+          [dismiss-dialog! (c:-> dialog? any)]
           [task-dialog-available? (c:-> boolean?)]))
 
 ;; show!: on the dialog's OS thread, foreign calls only, gives a raw result; read: of that result, the
-;; answer; owned: raw memory to free after; closed: an OS semaphore, posted once result is set
-(struct dialog (show! read owned closed [result #:mutable]) #:authentic)
-(define (make-dialog show! read owned) (dialog show! read owned (make-os-semaphore) #f))
+;; answer; owned: raw memory to free after; closed: an OS semaphore, posted once result is set; thread: Windows' number for
+;; that OS thread, once it runs
+(struct dialog (show! read owned closed [result #:mutable] [thread #:mutable]) #:authentic)
+(define (make-dialog show! read owned) (dialog show! read owned (make-os-semaphore) #f #f))
 
 (define (open-dialog! d closed!)
   (call-in-os-thread
    (lambda ()
+     (set-dialog-thread! d (GetCurrentThreadId))
      ;; a thread starts with the process's awareness, which racket.exe's manifest may have chosen
      (SetThreadDpiAwarenessContext DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
      (define com (CoInitializeEx #f COINIT_APARTMENTTHREADED))   ; the file dialogs are the shell's
@@ -238,15 +243,19 @@
 (define first-thread #f)     ; Windows' number for the first alert's OS thread, once it runs
 (define set-up? #f)
 (define dialog-class (and (eq? (system-type) 'windows) (wide-string "#32770")))
+;; The dialog's window that a thread shows, or #f. Foreign calls only: an alert's OS thread asks too
+(define (shown-dialog thread)
+  (define (shows? window) (and (eqv? (GetWindowThreadProcessId window #f) thread) (not (zero? (IsWindowVisible window)))))
+  (let next ([after #f])
+    (define window (FindWindowExW #f after dialog-class #f))
+    (and window (if (shows? window) window (next window)))))
+(define (dismiss-dialog! d)
+  (define window (and (dialog-thread d) (shown-dialog (dialog-thread d))))
+  (when window (PostMessageW window WM_CLOSE 0 0)))
 (define (wait-for-first-alert)
-  (define (shows? window) (and (eqv? (GetWindowThreadProcessId window #f) first-thread) (not (zero? (IsWindowVisible window)))))
-  (define (first-shows?)
-    (let next ([after #f])
-      (define window (FindWindowExW #f after dialog-class #f))
-      (and window (or (shows? window) (next window)))))
   (let wait ()
     (cond [set-up? (void)]
-          [(and first-thread (first-shows?)) (set! set-up? #t)]
+          [(and first-thread (shown-dialog first-thread)) (set! set-up? #t)]
           [else (Sleep 10) (wait)])))
 
 (define (labelled-alert td hwnd message detail buttons default title)

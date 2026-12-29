@@ -634,7 +634,8 @@
   (set! dialog-count n)
   (hash-set! dialogs n (cons d event))
   (define window message-window)
-  (open-dialog! d (lambda () (PostMessageW window WM_RALLY_DIALOG n 0))))
+  (open-dialog! d (lambda () (PostMessageW window WM_RALLY_DIALOG n 0)))
+  n)
 (define (dialog-closed! n)
   (define d (hash-ref dialogs n #f))      ; #f when the message is not one of ours
   (when d
@@ -645,9 +646,17 @@
 (define (choose-file! w mode title dir name filters multiple? add-ending? token)
   (show-dialog! (file-dialog (owner w) mode title dir name filters multiple? add-ending?)
                 (lambda (paths) (host-file-chosen w token paths))))
+;; -> a thunk that takes it away. Its window comes when its OS thread has made it, so it may take a few tries
 (define (ask-choice! w message detail buttons default title token)
-  (show-dialog! (alert-dialog (owner w) message detail buttons default title)
-                (lambda (i) (host-choice-made w token i))))
+  (define d (alert-dialog (owner w) message detail buttons default title))
+  (define n (show-dialog! d (lambda (i) (host-choice-made w token i))))
+  (lambda ()
+    (thread (lambda ()
+              (let again ()
+                (when (hash-has-key? dialogs n)
+                  (dismiss-dialog! d)
+                  (sleep 0.05)
+                  (again)))))))
 (define (win32-task-dialog-available?) (task-dialog-available?))
 
 ;; ---- what Windows says of looks ------------------------------------------------------------------------------------

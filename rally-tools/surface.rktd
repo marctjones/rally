@@ -21,6 +21,7 @@
   (rally/records "rally/records.rkt" "what a record holds, declared once: its struct, its checks, and what a form or a request asks for; it loads nothing that draws")
   (rally/transfer "rally/transfer.rkt" "what goes between programs: the clipboard and drags")
   (rally/system "rally/system.rkt" "the system around a program: notifications, the tray, global keys, progress, staying awake, its look")
+  (rally/sign-in "rally/sign-in.rkt" "a program whose person signs in at a service on the web, through their own browser")
   (rally/owners "rally/owners.rkt" "a program that shows views from code it did not write: owners, limits, and what stalls")
   (rally/editor "rally/editor.rkt" "an application that edits text: the text view, its styles, decorations and keys, and the text model")
   (rally/text "rally/text.rkt" "a program that works on texts and has no window: the text model, rich text, changes, and undo for any kind of data")
@@ -81,7 +82,7 @@
     cursor/c))
   ("rally/private/base/door-own.rkt"
    ((rally/door-tools may-change)
-    door-inputs/c door-tool door-tool-description door-tool-inputs door-tool-kind door-tool-name door-tool-schema door-tool-title door-tool?))
+    door-inputs/c door-tool door-tool-description door-tool-inputs door-tool-kind door-tool-name door-tool-needs door-tool-schema door-tool-title door-tool?))
   ("rally/private/base/door-link.rkt"
    ((rally/door-client may-change)
     door-act! door-address-file door-address-name door-address-pid door-address-port door-address? door-addresses door-connect door-connection?
@@ -711,6 +712,10 @@
     recent-files-menu run-application)
    ((rally/test may-change)
     headless-open-files!))
+  ("rally/private/windows/sign-in.rkt"   ; signing in through the browser (#672): new
+   ((rally/sign-in may-change)
+    sign-in-address sign-in-answer-code sign-in-answer-redirect sign-in-answer-verifier sign-in-answer? sign-in-cancel! sign-in-failure-message
+    sign-in-failure-why sign-in-failure? sign-in-form sign-in? start-sign-in))
   ("rally/private/windows/document-set.rkt"   ; several documents in one window (#392): new
    ((rally/documents may-change)
     document-set document-set-action document-set-close! document-set-front document-set-ids document-set-leave! document-set-menu document-set-new!

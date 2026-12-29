@@ -2659,11 +2659,17 @@ editor of plain text. With either, the ending on Windows does not follow the fil
                      [on-done (-> (or/c #f exact-nonnegative-integer?) any)]
                      [#:title title (or/c #f string?) #f]
                      [#:detail detail (or/c #f string?) #f]
-                     [#:default default (or/c #f exact-nonnegative-integer?) #f])
+                     [#:default default (or/c #f exact-nonnegative-integer?) #f]
+                     [#:until until (or/c #f signal? evt?) #f])
          void?]{
 Asks a question in the system's alert, over a window as @racket[choose-file] is, with one to three @racket[buttons], the one that says yes first. It returns at
 once. @racket[on-done] later gets the index of the button pressed, or @racket[#f] when the alert is dismissed.
-@racket[default] is the index of the button that Return presses. Before the first window is open, ask with
+@racket[default] is the index of the button that Return presses.
+
+@racket[until] is for a question whose reason can go before anybody answers, such as a program that asked for something and has ended. Once the signal
+is true, or the event is ready, the alert is taken away and @racket[on-done] gets @racket[#f].
+
+Before the first window is open, ask with
 @racket[wait-for-answer]: @racket[wait-for-windows] returns when no window is open, whether or not an alert is.}
 
 @defproc[(request-clipboard-text [on-text (-> (or/c #f string?) any)]) void?]{Asks for the plain text on the clipboard,
@@ -5970,8 +5976,9 @@ window. @racket[unshifted] is what it types without Shift.}
 @defproc[(headless-activate! [window window?] [on? boolean?]) void?]{The keyboard starts or stops going to the window.}
 @defproc[(headless-control) procedure?]{The test host's control, for what the functions above do not cover. The comment
 at the top of @filepath{host/native/test-backend.rkt} lists the messages it takes.}
-@defparam[current-choice-answer answer (-> string? (listof string?) (or/c #f exact-nonnegative-integer?))]{How the
-headless host answers @racket[ask-choice]: from the message and the buttons. At first every alert is dismissed.}
+@defparam[current-choice-answer answer (-> string? (listof string?) (or/c #f exact-nonnegative-integer? 'waiting))]{How the
+headless host answers @racket[ask-choice]: from the message and the buttons. At first every alert is dismissed. With @racket['waiting] nobody answers, and
+the alert stands until its @racket[#:until] ends it.}
 @defparam[current-file-choice answer (-> symbol? any/c any/c any/c any/c any/c (or/c #f (listof path-string?)))]{How the
 headless host answers @racket[choose-file]: from the mode, title, directory, name, filters and whether several files
 may be chosen. It may answer with strings; the program gets paths. At first every dialog is cancelled.
@@ -7015,7 +7022,7 @@ that takes each later update, or @racket[#f] when the system has no bridge.}
 @item{@racket[choose-file!] and @racket[ask-choice!] open a dialog over a window, or over none for @racket[#f], and return at
 once. The answer is a @racket[host-file-chosen] or a @racket[host-choice-made] event with the token they were given last. The
 first takes a mode, a title, a folder, a file name, filters and whether several files may be chosen; the second a message, a
-detail, the buttons' labels, the index of the default one and a title.}
+detail, the buttons' labels, the index of the default one and a title, and gives a procedure that takes the alert away.}
 @item{@racket[screens] gives the displays, the main one first, and @racket[window-set-fullscreen!] fills the one with that index,
 or leaves full screen for @racket[#f].}
 @item{@racket[window-set-cursor!] gives the pointer its shape over the window's content. It is called only when the shape
@@ -7295,8 +7302,9 @@ This module also provides @racket[current-event-wrapper], which @racketmodname[r
               @defproc[(native-window-ask-choice! [w (or/c native-window? backend?)] [message string?] [buttons (listof string?)]
                                                   [on-done (-> (or/c #f exact-nonnegative-integer?) any)]
                                                   [#:title title (or/c #f string?) #f] [#:detail detail (or/c #f string?) #f]
-                                                  [#:default default (or/c #f exact-nonnegative-integer?) #f]) void?])]{The system's dialogs, over a window,
-or over none when a backend is given. @racket[on-done] gets the answer, or @racket[#f] when there is none.
+                                                  [#:default default (or/c #f exact-nonnegative-integer?) #f]) (-> any)])]{The system's dialogs, over a window,
+or over none when a backend is given. @racket[on-done] gets the answer, or @racket[#f] when there is none. The second gives a procedure that takes the alert
+away, if nobody has answered it yet.
 @racket[add-ending?] is whether the system's own dialog may add an ending to a name that has none.}
 @defproc[(native-host-services [b backend?] [start? boolean?]) list?]{The backend's services, once its window system has started;
 before that there are none. With @racket[start?] it is started first.}
@@ -7481,13 +7489,15 @@ posts @racket[wake-message] to the window instead.}
 @deftogether[(@defproc[(update->json [u accessibility-update?] [full? boolean? #f] [#:window-name window-name (or/c #f string?) #f]
                                     [#:announcer slot (integer-in 0 1) 0]
                                     [#:texts texts texts? (make-texts)]
-                                    [#:whole? whole? any/c #t])
+                                    [#:whole? whole? any/c #t]
+                                    [#:sets sets sets? (make-sets)])
                        jsexpr?]
               @defproc[(role->accesskit [role symbol?]) string?]
               @defproc[(action-argument [request jsexpr?] [texts texts?]) any/c])]{The translation, for tests: an
 update as AccessKit's; a role's name there, which is @racket["unknown"] for a role it has none for; and the argument in a request.
 What was sent of each text is remembered in @racket[texts], from @filepath{host/native/accesskit-text.rkt}, so that a place in one means the
-same later. @racket[whole?] is whether somebody listens: then a text is sent beyond the rows in view.
+same later. @racket[sets], from @filepath{host/native/accesskit-sets.rkt}, remembers in the same way how many there are of each row's kind,
+and which rows of a tree are in which. @racket[whole?] is whether somebody listens: then a text is sent beyond the rows in view.
 
 What live nodes say is told one way on every system: not by marking them live, since AccessKit's
 adapters announce only a changed name, but through two nodes of the window's own, of which @racket[slot] says which

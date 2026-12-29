@@ -6,9 +6,9 @@
 ;;
 ;; The state is a handful of signals, made in open-notepad. What can be worked out from them, such as the title and
 ;; whether there is something to save, is computed, never stored. The views show signals, and the actions change them.
-(require racket/contract/base racket/date racket/file racket/list racket/math racket/string
+(require racket/contract/base racket/date racket/file racket/list racket/math racket/string (only-in net/uri-codec uri-decode)
          "../../rally/main.rkt" "../../rally/print.rkt" "../../rally/documents.rkt" "../../rally/editor.rkt")
-(provide (contract-out [open-notepad (->* () ((or/c #f path-string?) #:keep (or/c #f string?) #:recover (or/c #f recovery?)) any/c)]))
+(provide (contract-out [open-notepad (->* () ((or/c #f path-string?) #:text string? #:keep (or/c #f string?) #:recover (or/c #f recovery?)) any/c)]))
 
 ;; ---- files ------------------------------------------------------------------------------------------
 
@@ -41,10 +41,10 @@
 
 (define zooms '(50 75 90 100 110 125 150 175 200 250 300 400))
 
-;; Opens a window on the file at path, on the copy recovered of one, or on an empty text, and returns it. Copies of
+;; Opens a window on the file at path, on the copy recovered of one, or on a new text, and returns it. Copies of
 ;; unsaved text are kept for the application called keep, if any.
-(define (open-notepad [path #f] #:keep [keep #f] #:recover [recovered #f])
-  (define edited (signal (text-document)))
+(define (open-notepad [path #f] #:text [text-to-start ""] #:keep [keep #f] #:recover [recovered #f])
+  (define edited (signal (text-document text-to-start)))
   (define as (signal plain))
   (define selection (signal '(0 . 0)))
   (define wrap? (signal #t))
@@ -193,5 +193,8 @@
     (when first?
       (set! first? #f)
       (offer-recovery! name (lambda (r) (open-notepad #:keep name #:recover r)))))
+  ;; rally-notepad:Buy%20milk is a new note that says so. Anybody can have written it, so it is only shown: nothing is saved, and no file is read
+  (define (open-link link)
+    (open-notepad #:text (uri-decode (substring link (string-length "rally-notepad:"))) #:keep name))
   (keep-settings! name)
-  (void (run-application open #:id "org.rally.notepad" #:name name #:files paths)))
+  (void (run-application open #:id "org.rally.notepad" #:name name #:files paths #:link-schemes '("rally-notepad") #:on-link open-link)))

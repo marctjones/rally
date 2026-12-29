@@ -75,6 +75,21 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## 0.52 beside 0.51, 29 December 2026
+
+On one cloud machine, headless, in turn: 342.7 MB allocated until the first frame, 0.2 more; 132.6 MB held by Racket at rest with both; and 504 module files, 1 more, which tells a program's own links from files. The first frame took 0.91 to 1.07 s, and 1.09 to 1.14 with 0.51.
+A program that signs nobody in doesn't load `rally/sign-in`.
+
+A key and its frame (`rally-tools/editor-bench.rkt`), median ms, the least and the most of the runs in turn, on an uneven machine: `long-line` and `rich-cell` of eight runs with 100 keys, the others of three with 60:
+
+| | 0.51 | 0.52 |
+| --- | --- | --- |
+| note | 4.8 to 7.0 | 4.0 to 5.7 |
+| program | 11.1 to 13.0 | 10.5 to 14.8 |
+| rich-cell | 8.2 to 14.7 | 8.0 to 12.2 |
+| long-line | 5.9 to 9.3 | 6.0 to 9.0 |
+| rich | 5.0 to 6.5 | 4.1 to 4.9 |
+
 ## 0.51 beside 0.50, 29 December 2026
 
 On one cloud machine, headless, in turn: 342.3 MB allocated until the first frame, 0.4 more; 132.6 MB held by Racket at rest, 0.1 more; and 503 module files, 1 more, which finds the nearest name for an error. The first frame took 0.61 to 0.72 s, and 0.59 to 0.74 with 0.50.

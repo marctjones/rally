@@ -17,7 +17,7 @@
          (only-in "../../rally/private/host/native/driver.rkt" native-window-handle native-window-frame-times open-windows))
 
 (define here (let-values ([(d n _) (split-path (variable-reference->module-source (#%variable-reference)))]) d))
-(require (only-in "../../rally/private/tree/keep-awake.rkt" awake? keep-awake! let-sleep!) (only-in "../../rally/private/tree/semantics.rkt" semantics) (only-in "../../rally/private/tree/service.rkt" program-id program-name set-program!)
+(require (only-in "../../rally/private/tree/signal.rkt" signal signal-set!) (only-in "../../rally/private/tree/keep-awake.rkt" awake? keep-awake! let-sleep!) (only-in "../../rally/private/tree/semantics.rkt" semantics) (only-in "../../rally/private/tree/service.rkt" program-id program-name set-program!)
          (only-in "../../rally/private/host/native/driver.rkt" native-window-root) (only-in "../../rally/private/drawing/print-page.rkt" print-page) (only-in "../../rally/private/drawing/gfx.rkt" fill-rect!) (only-in "../../rally/private/drawing/text-layout.rkt" draw-text-layout! lay-out-text styled-run) (only-in "../../rally/private/drawing/font.rkt" font))
 (define win32 (build-path here 'up 'up "rally" "private" "host" "win32"))
 (define (from file name) (dynamic-require (build-path win32 file) name))
@@ -540,6 +540,22 @@
 (check-case "Escape (IDCANCEL) dismisses an alert: #f"
   (define person (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDCANCEL 0))))
   (check-false (wait-for-answer (lambda (done) (ask-choice w "Really?" '("OK") done))))
+  (thread-wait person))
+
+(check-case "an alert goes when what it asked about has, with its window or before that is there (#669)"
+  (define over (hwnd-of (native-window-handle w)))
+  (for ([wait? '(#t #f)])
+    (define got 'none)
+    (define over? (signal #f))
+    (ask-choice w "Let it in?" '("Yes" "No") (lambda (i) (set! got i)) #:until over?)
+    (when wait? (check-not-false (for/or ([_ 250]) (run-host-step! #:timeout 0.02) (popup-of over))))
+    (check-eq? got 'none)
+    (signal-set! over? #t)
+    (check-false got)
+    (for ([_ (if wait? 250 25)] #:break (and wait? (not (popup-of over)))) (run-host-step! #:timeout 0.02))
+    (check-false (popup-of over)))
+  (define person (answer-dialog-with! (lambda (dlg) (PostMessageW dlg TDM_CLICK_BUTTON 100 0))))
+  (check-equal? (wait-for-answer (lambda (done) (ask-choice w "Next?" '("Yes" "No") done))) 0)
   (thread-wait person))
 
 (check-case "an open dialog cancelled answers #f; a save dialog answers the folder and name given"

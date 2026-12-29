@@ -10,7 +10,8 @@
 ;;   (begin-alert! ns-window message detail buttons default done)
 ;;       NSAlert as a sheet on ns-window, or in a window of its own when it is #f: buttons 1 to 3 labels, the
 ;;       first rightmost; default the index of the button Return presses (or #f for none); done is
-;;       called once with the chosen index (or #f, which a sheet ended without a button gives)
+;;       called once with the chosen index (or #f, which a sheet ended without a button gives). -> a thunk that ends an alert
+;;       which is still open, without a button
 ;;   (use-stand-in-panel! show!)   file panels are show!'s from now on: it takes file-panel.rkt's panel-request, the
 ;;       window and done. For checks: AppKit has another process make the real ones, full of the person's own files,
 ;;       and RALLY_HIDDEN is not known to hide them (#309)
@@ -79,13 +80,17 @@
       (cond
         [(eqv? i default) (tellv b setKeyEquivalent: #:type _NSString "\r")]
         [(equal? (tell #:type _NSString b keyEquivalent) "\r") (tellv b setKeyEquivalent: #:type _NSString "")]))
+    (define open? #t)
     (define (finished response)
       (define i (- response NSAlertFirstButtonReturn))
+      (set! open? #f)
       (tellv alert autorelease)
       (done (and (<= 0 i) (< i (length buttons)) i)))
     (cond
       [ns-window
-       (show-panel! alert (tell alert window) ns-window (completion-block finished))]
+       (define sheet (tell alert window))
+       (show-panel! alert sheet ns-window (completion-block finished))
+       (lambda () (when open? (with-autorelease (tellv ns-window endSheet: sheet returnCode: #:type _NSInteger 0))))]
       [else
        ;; No window to attach a sheet to: the alert's own window is shown as any window is, so the host's loop
        ;; goes on, where runModal would run AppKit's until the answer (#75). Its buttons answer to us.
@@ -103,7 +108,10 @@
          (tellv b setAction: #:type _SEL (selector answered:)))
        (tellv alert layout)
        (tellv ns-window center)
-       (show! ns-window)])))
+       (show! ns-window)
+       (lambda ()
+         (define answer (hash-ref standing answerer #f))
+         (when answer (with-autorelease (answer 0))))])))
 
 ;; The alerts standing in windows of their own: the target of the buttons -> what a response does.
 (define standing (make-hash))
