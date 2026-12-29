@@ -39,6 +39,7 @@ jobs:
       - run: sudo apt-get install -y orca openbox
       - run: raco make rally-tests/screen-readers/window.rkt && mkdir -p heard
       - run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" rally-tests/screen-readers/orca.sh heard/orca.txt
+      - run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" rally-tests/screen-readers/orca.sh heard/orca-more.txt more
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with: { name: heard-linux, path: heard }
@@ -55,6 +56,8 @@ jobs:
         with: { compile: none }
       - run: raco make rally-tests/screen-readers/window.rkt && mkdir -p heard
       - run: rally-tests/screen-readers/voiceover.sh heard/voiceover.txt
+        timeout-minutes: 12
+      - run: rally-tests/screen-readers/voiceover.sh heard/voiceover-more.txt more
         timeout-minutes: 12
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -73,6 +76,9 @@ jobs:
         with: { compile: none }
       - run: raco make rally-tests/screen-readers/window.rkt && mkdir -p heard
       - run: rally-tests/screen-readers/nvda.ps1 heard/nvda.txt
+        shell: pwsh
+        timeout-minutes: 12
+      - run: rally-tests/screen-readers/nvda.ps1 heard/nvda-more.txt more
         shell: pwsh
         timeout-minutes: 12
       - uses: actions/upload-artifact@v7

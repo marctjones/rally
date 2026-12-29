@@ -1,6 +1,6 @@
-# NVDA reads Rally's window (rally #13), on a machine whose desktop nobody uses:   rally-tests/screen-readers/nvda.ps1 OUT
+# NVDA reads Rally's window (rally #13), on a machine whose desktop nobody uses:   rally-tests/screen-readers/nvda.ps1 OUT [more]
 # A portable copy of NV Access's own release, checked by its hash, that makes no sound and changes nothing of the system.
-param([string]$out)
+param([string]$out, [string]$more)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This takes the keyboard and the desktop, so it runs on GitHub''s machines only.' }
 $here = $PSScriptRoot
@@ -32,7 +32,7 @@ New-Item -ItemType Directory -Force "$portable\userConfig" | Out-Null
 $log = Join-Path $work 'heard.log'
 Start-Process "$portable\nvda.exe" -ArgumentList '-l', '12', '-f', $log
 foreach ($i in 1..60) { if ((Test-Path $log) -and (Select-String -Quiet 'NVDA initialized' $log)) { break }; Start-Sleep 1 }
-$racket = Start-Process racket -ArgumentList "`"$here\window.rkt`"" -PassThru -NoNewWindow
+$racket = Start-Process racket -ArgumentList "`"$here\window.rkt`" $more" -PassThru -NoNewWindow
 Start-Sleep 12
 # a program that is started in the background may not take the front by itself: a key first lets this one give it
 Add-Type @'
@@ -50,7 +50,7 @@ if ([Front]::GetForegroundWindow() -ne $window) {
   "to the front: $([Front]::SetForegroundWindow($window))"
 }
 "window $window, in front $([Front]::GetForegroundWindow())"
-python "$here\read.py" nvda $log "$here\steps.txt" $out
+python "$here\read.py" nvda $log "$here\steps$(if ($more) { '-more' }).txt" $out
 Copy-Item $log "$out.log"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $all = [System.Windows.Forms.SystemInformation]::VirtualScreen

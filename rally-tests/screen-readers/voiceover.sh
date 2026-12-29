@@ -1,11 +1,11 @@
 #!/bin/bash
-# VoiceOver reads Rally's window (rally #13):   rally-tests/screen-readers/voiceover.sh OUT
+# VoiceOver reads Rally's window (rally #13):   rally-tests/screen-readers/voiceover.sh OUT [more]
 # Only for a machine that is thrown away, such as GitHub's: it lets scripts control VoiceOver and the keyboard in macOS's privacy
 # database, and it refuses to run anywhere else. The settings are those that Guidepup's setup (MIT, github.com/guidepup/setup) found.
 set -u
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "This changes macOS's privacy settings, so it runs on GitHub's machines only."; exit 1; }
 here=$(cd "$(dirname "$0")" && pwd)
-out=$1
+out=$1; more=${2:-}
 work=$(mktemp -d); trap 'kill $(jobs -p) 2>/dev/null' EXIT
 sw_vers; csrutil status
 
@@ -45,16 +45,10 @@ repeat
   delay 0.03
 end repeat' 2>"$work/heard.txt" &
 sleep 3
-racket "$here/window.rkt" &
+racket "$here/window.rkt" $more &
 sleep 12
 osascript -e 'tell application "System Events" to set frontmost of (first process whose name contains "racket") to true'
-python3 "$here/read.py" voiceover "$work/heard.txt" "$here/steps.txt" "$out"
-# the same keys in an application of Apple's, to know what VoiceOver says of a text there
-printf 'Dear Ada,\nhere are the prices.\nYours, Grace\n' >"$work/letter.txt"
-open -a TextEdit "$work/letter.txt"; sleep 6
-printf 'A letter on\tRight\nSecond line\tDown\nA letter back\tLeft\nTyped\tx\nThird line\tDown\nTo the top\tctrl+Home\nA letter chosen\tshift+Right\n' >"$work/steps.txt"
-echo "== TextEdit"
-python3 "$here/read.py" voiceover "$work/heard.txt" "$work/steps.txt" "$out.textedit"
+python3 "$here/read.py" voiceover "$work/heard.txt" "$here/steps${more:+-more}.txt" "$out"
 screencapture -x "$out.png" || true
 cp "$work/heard.txt" "$out.heard"
 pkill -f VoiceOver.app/Contents/MacOS/VoiceOver
