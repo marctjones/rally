@@ -35,7 +35,7 @@
 (define (cell-node el r c)
   (define row (list-ref (filter (lambda (n) (eq? (accessibility-node-role n) 'row)) (nodes el)) (add1 r)))
   (list-ref (accessibility-node-children row) (add1 c)))
-(define (problem-node el) (for/first ([n (in-list (nodes el))] #:when (eq? (accessibility-node-role n) 'text)) n))
+(define (problem-node el) (for/first ([n (in-list (nodes el))] #:when (eq? (accessibility-node-role n) 'label)) n))
 
 (test-case "a heading sorts, the same one turns the order, and the program's list stays"
   (define list-now (signal tasks))
