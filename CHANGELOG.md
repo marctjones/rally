@@ -5,11 +5,13 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
-## 0.40, beta (not released yet)
+## 0.40, beta (29 December 2026)
+
+One addition, for programs that show views made by other code.
 
 - `set-paste-check!`: a program that shows views made by other code decides which pastes an element takes. The check gets the element, and whether
   the person asked, by the system's key or an entry called Paste, or code did. A paste that it refuses does not read the clipboard. Without a check
-  every paste is done, as before (#503). The gallery's page "Views from other code" shows it.
+  every paste is done, as before (#634, the second point of #503). The gallery's page "Views from other code" shows it.
   It asks only about pastes into elements: code that calls `request-clipboard-text` and the like reads the clipboard as before. Like owners, it guards
   against mistakes and does not stop an attacker.
 
@@ -22,9 +24,10 @@ What was run on this version's code; the commits after it changed only text and 
 - On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
   pictures of the demos; the checks in real windows; a bundled application, with the licence texts it carries. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
   On Windows the checks in real windows hung once, for they waited only ten seconds for the first file dialog, and passed when run again. They wait a minute now, and passed with that too (#523).
+- **Installing** into an empty folder and **updating** from 0.39, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind.
 - **Speed and memory** beside 0.38 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.1 MB more at rest.
 
-Not tried: installing and updating; a paste by a person in a real window; and all that 0.39 lists as not tried.
+Not tried: a paste by a person in a real window; and all that 0.39 lists as not tried.
 
 ## 0.39, beta (29 December 2026)
 

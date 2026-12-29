@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.39. What comes next is not chosen: the new features below are proposals, and Marc Jones chooses among them.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. What comes next is not chosen: the new features below are proposals, and Marc chooses among them.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -262,6 +262,12 @@ Three faults that Rackmac met, and one of a demo. The issues are on the mileston
 One fault that 0.38 brought. The issue is on the milestone [Rally 0.39](https://github.com/marctjones/rally/milestone/61). The native libraries stayed the same.
 
 - On Windows a worker that ended well is no longer now and then reported with exit code 1 (#633).
+
+## 0.40: which pastes an element takes (released)
+
+Rackmac asked for it, for its extensions. The issue is on the milestone [Rally 0.40](https://github.com/marctjones/rally/milestone/62). The native libraries stayed the same.
+
+- A program that shows views made by other code decides which pastes an element takes, and is told whether the person asked for each (#634).
 
 ## In no release
 

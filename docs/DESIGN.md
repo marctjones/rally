@@ -2137,7 +2137,7 @@ Change first what is expensive to change later.
 | 0.37 | Smaller faults in controls: a cell editor's drag (#548), several selections told (#563), underlined letters (#555), targets for a finger (#554), a focus ring's box (#576), the line under a table (#583), state for each window (#490), tests of theme parts (#556) | Nothing |
 | 0.38 | Four faults: what a worker started goes on without it on Windows (#626), a long document's pages hold the window (#630), a tall menu on Linux closes at once (#631), and fixed columns push a list's names out (#632) | Nothing; on Windows a worker's programs end with it |
 | 0.39 | One fault of 0.38: on Windows a worker's exit code could be replaced with 1 (#633) | Nothing |
-| 0.40, written and not released | A program decides which pastes an element takes (#503 in part) | Addition |
+| 0.40 | A program decides which pastes an element takes (#634, from #503) | Addition |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
