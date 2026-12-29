@@ -5,6 +5,11 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+- An application made by `raco rally-bundle` has its modules as compiled files in its folder, and no longer packed into its executable. On Linux a small one shows its first frame after about 0.55 s in place of 1.0, and takes 186 MB at rest in place of 248 (#652).
+  A module that is required late, by `lazy-require` or `define-runtime-module-path-index`, is read when it is needed.
+- What `(extensions #t)` adds to an application is about 55 MB on disk in place of 75, and 10 MB in a download in place of 25. An extension can now read the compiled modules of the packages that the application uses (#652).
+- macOS: a window that is minimized, covered or in another space gives back two of its three copies of what it shows, and is not painted until it can be seen (#430).
+
 ## 0.54, beta (29 December 2026)
 
 **Large texts, tables, diagrams and pictures stay smooth, and programs start sooner.** It also corrects a crash.
