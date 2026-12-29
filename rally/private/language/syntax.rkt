@@ -5,21 +5,23 @@
 ;;   (derived name value)                              what follows from state. It can't be set
 ;;   (window "Title" option ... body ... element)      the program's window: racket opens it, and another module with (open-main-window)
 ;;                                                     A title that changes is given as #:title in place of the string
-;;   (window (name parameter ...) "Title" option ... body ... element)     a window that (name argument ...) opens
+;;   (window (name parameter ...) "Title" option ... body ... element)     a window that (name argument ...) opens. Its parameters are plain values
 ;;   (part (name parameter ...) body ... element)      a piece of a window. Its parameters follow what is given for them
 ;;   (each ([name items]) #:key key option ... body ... element)           an element for each item, kept while its key is there
 ;;   (once value)                                      the value of now, on purpose
 ;;   (signal-of value)                                 a signal of it, for a procedure of plain Racket that wants one
 ;;   this-window                                       in a window's body: the window
 ;;
+;; A window's options are open-window's, and  #:document d (rally/documents)  #:menus (menu-bar ...)  #:focus element  #:on-open procedure
+;;
 ;; An argument of a constructor follows the state that it reads, directly or through any function: #%app, which is the language's own, puts
 ;; it in a procedure (follow, live.rkt). base/option-names.rkt marks the call of a constructor for it, so that every constructor there
 ;; is, of Rally's or of a program's own, is followed without a list. What is plainly the same always, is given as it is.
-(require (for-syntax racket/base racket/list syntax/parse "../base/option-names.rkt") racket/stxparam
+(require (for-syntax racket/base racket/list syntax/parse "../base/option-names.rkt") racket/stxparam racket/runtime-path (only-in "../base/late.rkt" load-late)
          "live.rkt" "../tree/signal.rkt" (only-in "../runtime/reload.rkt" reloadable)
-         (only-in "../../main.rkt" open-window wait-for-windows text-field text-area number-field combo-box text button checkbox switch radio-group choice icon image icon-button) (prefix-in r: (only-in "../../main.rkt" action action-with items-filter items-sort open-window)))
+         (only-in "../../main.rkt" open-window focus! set-menu-bar! items-count items-ref items->list items-revision wait-for-windows text-field text-area number-field combo-box text button checkbox switch radio-group choice icon image icon-button) (prefix-in r: (only-in "../../main.rkt" action action-with items-filter items-sort open-window)))
 (provide state derived window part each once signal-of this-window
-         (rename-out [app #%app] [module-begin #%module-begin] [action* action] [action-with* action-with] [items-filter* items-filter] [items-sort* items-sort]
+         (rename-out [read-items-count items-count] [read-items-ref items-ref] [read-items->list items->list] [app #%app] [module-begin #%module-begin] [action* action] [action-with* action-with] [items-filter* items-filter] [items-sort* items-sort]
                      [open-window* open-window]))
 
 (begin-for-syntax
@@ -166,6 +168,12 @@
 (define-syntax items-sort* (following #'r:items-sort '(0)))
 (define-syntax open-window* (following #'r:open-window '(#:title #:edited? #:file)))
 
+;; What is read of items follows them, as a state's name does
+(define (read-revision! xs) (define r (items-revision xs)) (when r (live-ref r)) (void))
+(define (read-items-count xs) (read-revision! xs) (items-count xs))
+(define (read-items-ref xs i) (read-revision! xs) (items-ref xs i))
+(define (read-items->list xs) (read-revision! xs) (items->list xs))
+
 ;; ---- definitions ------------------------------------------------------------------------------------
 
 (define-syntax (state stx)
@@ -205,8 +213,8 @@
 
 (define-syntax-parameter this-window
   (lambda (stx) (raise-syntax-error #f "it is known only in the body of a window" stx)))
-(define (the-window b)
-  (or (unbox b) (raise-arguments-error 'this-window "the window is not open yet; read it in a procedure that runs later")))
+(define (the-window now)
+  (or now (raise-arguments-error 'this-window "the window is not open yet; read it in a procedure that runs later")))
 
 (begin-for-syntax
   (define-splicing-syntax-class option (pattern (~seq k:keyword v:expr)))
@@ -217,7 +225,7 @@
              #:with variable (car (generate-temporaries #'(name)))
              #:attr keyword (and (attribute k) (string->symbol (keyword->string (syntax-e #'k))))
              #:with (formal ...) #`(#,@(if (attribute k) (list #'k) '()) #,(if (attribute default) #'[variable default] #'variable))))
-  (define window-options '(title edited? file width height theme follow-appearance can-close? on-close on-activate menu-bar? x y screen placement min-width min-height resizable? owner modal? icon)))
+  (define window-options '(title edited? file width height theme follow-appearance can-close? on-close on-activate menu-bar? x y screen placement min-width min-height resizable? owner modal? icon document focus menus on-open)))
 
 ;; Its forms, then its element, which follows state as an argument does
 (define-syntax (body stx)
@@ -250,24 +258,52 @@
   (syntax-parse stx
     [(_ (name:id p:parameter ...) (~optional title:string) o:option ... form:expr ...+)
      (quasisyntax/loc stx
-       (begin (define (view w p.variable ...) (in-window w (with-parameters ([p.name p.variable] ...) (body form ...))))
-              (define (name p.formal ... ...)
-                (with-parameters ([p.name p.variable] ...)
-                  (opened (w) (reloadable 'name (view w p.variable ...)) (~? (~@ #:title title)) #,@(follow-all (syntax->list #'((~@ o.k o.v) ...)) window-kind))))))]
+       (begin (define (view w p.name ...) (let () (window-body w ((~? (~@ #:title title)) (~@ o.k o.v) ...) form ...)))
+              (define (name p.formal ... ...) (opened (w) (reloadable 'name (view w p.variable ...))))))]
     [(_ (~optional title:string) o:option ... form:expr ...+)
      #:with open (datum->syntax stx 'open-main-window)
      (quasisyntax/loc stx
-       (begin (define (view w) (in-window w (body form ...)))
-              (define (open) (opened (w) (reloadable 'main (view w)) (~? (~@ #:title title)) #,@(follow-all (syntax->list #'((~@ o.k o.v) ...)) window-kind)))
+       (begin (define (view w) (window-body w ((~? (~@ #:title title)) (~@ o.k o.v) ...) form ...))
+              (define (open) (opened (w) (reloadable 'main (view w))))
               (provide open)))]))
-(define-for-syntax (window-kind k) (and (memq k '(#:title #:edited? #:file)) 'value))
-(define-syntax-rule (in-window w e) (syntax-parameterize ([this-window (lambda (stx) (syntax-case stx () [x (identifier? #'x) #'(the-window w)]))]) e))
-(define-syntax-rule (opened (w) content option ...)
+;; The options are inside the body, so that they can name its definitions. The window is not open yet when they are evaluated: they are kept in w
+(define-syntax (window-body stx)
+  (syntax-parse stx
+    [(_ w (option ...) form ...)
+     (define forms (syntax->list #'(form ...)))
+     (define options (syntax->list #'(option ...)))
+     (define (given k) (after-keyword options k))
+     (define plain (let loop ([os options]) (cond [(null? os) '()] [(memq (syntax-e (car os)) '(#:document #:focus #:menus #:on-open)) (loop (cddr os))] [else (list* (car os) (cadr os) (loop (cddr os)))])))
+     #`(in-window (window-now w)
+         (let ()
+           #,@(checked-body (drop-right forms 1))
+           (define element (child #,(last forms)))
+           (set-opening-how! w (lambda (content)
+                                 #,(if (given '#:menus) #`(set-menu-bar! #,(given '#:menus)) #'(void))
+                                 #,(let ([options (follow-all plain (lambda (k) (and (memq k '(#:title #:edited? #:file)) 'value)))])
+                                     (if (given '#:document)
+                                         #`((document-window) #,@options #,(given '#:document) content)
+                                         #`(open-window #,@options content)))))
+           (set-opening-then! w (lambda (now)
+                                  #,(if (given '#:focus) #`(focus! #,(given '#:focus) now) #'(void))
+                                  #,(if (given '#:on-open) #`(#,(given '#:on-open)) #'(void))))
+           element))]))
+;; window: once it is open. how: what opens it with its content. then: what follows
+(struct opening ([window #:mutable] [how #:mutable] [then #:mutable]))
+(define (window-now w) (opening-window w))
+(define-syntax-rule (in-window now e) (syntax-parameterize ([this-window (lambda (stx) (syntax-case stx () [x (identifier? #'x) #'(the-window now)]))]) e))
+(define-syntax-rule (opened (w) content)
   (without-reading (lambda ()
-    (define w (box #f))
-    (define opened-window (in-window w (open-window content option ...)))
-    (set-box! w opened-window)
-    opened-window)))
+    (define w (opening #f #f #f))
+    (define made content)
+    (define now ((opening-how w) made))
+    (set-opening-window! w now)
+    ((opening-then w) now)
+    now)))
+;; loaded only for a window with a document, whose program has loaded it
+(define-runtime-module-path-index documents "../windows/documents.rkt")
+(module compiled-too racket/base (require (for-label (only-in "../windows/documents.rkt"))))
+(define (document-window) (load-late documents 'open-document-window))
 
 (define-syntax (each stx)
   (syntax-parse stx
