@@ -161,7 +161,12 @@
               (lambda (fraction) (scroll-area-scroll-to! el (offset el) (* fraction (max-offset-x el))))
               (lambda (way) (scroll-area-scroll-to! el (offset el) (+ (offset-x el) (* way (page-of (view-w el))))))))
 
+;; An area with less room than its bar shows only what fits of it: nothing outside its box is painted again with it.
 (define (scroll-paint el g w h)
+  (if (< (min w h) gutter)
+      (call-with-clip g 0 0 w h (lambda () (draw-bars! el g w h)))
+      (draw-bars! el g w h)))
+(define (draw-bars! el g w h)
   (define look (element-look el))
   (define ink (or (look-ref look 'border) (look-ref look 'foreground)))
   (define down ((scroll-bar-place (bar-down el))))

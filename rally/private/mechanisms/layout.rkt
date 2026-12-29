@@ -76,8 +76,11 @@
       (set-element-boundary?! el (cond [(not tight?) 'measured]
                                        [(eq? (element-boundary? el) 'measured) 'measured]
                                        [else #t]))
-      (for ([k (in-list (element-children el))])
-        (when (eq? (element-boundary? k) 'measured) (set-element-boundary?! k #f)))
+      ;; one that is now held tight at what was measured passes that on: what it holds was measured in that same layout, and the tight
+      ;; sizes it gives them come from their content too
+      (unless (and tight? (eq? (element-boundary? el) 'measured))
+        (for ([k (in-list (element-children el))])
+          (when (eq? (element-boundary? k) 'measured) (set-element-boundary?! k #f))))
       (set! layouts (add1 layouts))
       (define s (constraints-clamp c* (own-size el c*)))
       ;; its painter may draw what its layout decided (a scroll bar's thumb): it runs again when the

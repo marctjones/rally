@@ -78,15 +78,10 @@
   (hash-set! made node el)
   el)
 (define (pixels hl) (call-with-values (lambda () (picture-pixels (headless-picture hl))) list))
-;; Whether no box is narrower than what it holds, by standing on half a pixel: what is past it may stay when it moves (#688)
-(define (whole? el)
-  (define-values (b s) (values (element-bounds el) (element-size el)))
-  (and (>= (rect-w b) (size-w s)) (>= (rect-h b) (size-h s)) (andmap whole? (element-children el))))
 (define (places el) (cons (element-bounds el) (map places (element-children el))))
 (define (nodes-in node) (cons node (append-map nodes-in (vector-ref node 2))))
 
 (test-case "after any changes everything stands where it would if it were all laid out anew"
-  (define compared 0)
   (for ([seed (in-range 150)])
     (random-seed seed)
     (define top (vector 'column (list 2 0 0) (for/list ([_ 5]) (random-node 3))))
@@ -95,7 +90,6 @@
     (headless-frame! hl)
     (define all (list->vector (nodes-in top)))
     (define-values (w h) (values 200 100))
-    (define half? #f)
     (for ([step 8])
       (for ([_ (add1 (random 2))])
         (define node (vector-ref all (random (vector-length all))))
@@ -111,10 +105,8 @@
       (define hl-anew (shown anew w h))
       (headless-frame! hl-anew)
       ;; and shows it: what was painted again was enough
-      (set! half? (or half? (not (whole? anew))))
-      (when (and (= step 7) (not half?)) (set! compared (add1 compared)) (check-true (equal? (pixels hl) (pixels hl-anew)) (format "seed ~a: pixels" seed)))
-      (check-equal? (places (element-root (hash-ref made top))) (places anew) (format "seed ~a, step ~a" seed step))))
-  (check-true (> compared 15) (format "~a compared" compared)))
+      (when (= step 7) (check-true (equal? (pixels hl) (pixels hl-anew)) (format "seed ~a: pixels" seed)))
+      (check-equal? (places (element-root (hash-ref made top))) (places anew) (format "seed ~a, step ~a" seed step)))))
 
 ;; ---- each ---------------------------------------------------------------------------------------------
 

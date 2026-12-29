@@ -116,8 +116,9 @@
               (if (or (not best) (< cost (car best))) (list cost a b) best)))
           (shrink (cons (rect-union (cadr best) (caddr best)) (remq (cadr best) (remq (caddr best) acc))))))))
 
-;; v rounded to the nearest device pixel at `scale`, in logical units.
-(define (round-edge v scale) (/ (exact-round (* v scale)) scale))
+;; v rounded to the nearest device pixel at `scale`, in logical units. A half always goes up: rounded to the even number, a box of
+;; 59 pixels at 25.5 got 58, too few for what it draws (rally #688).
+(define (round-edge v scale) (/ (exact-floor (+ (* v scale) 1/2)) scale))
 ;; The rectangle at (x, y) of w by h with each edge rounded, so that two neighbours sharing an edge
 ;; share it exactly at any scale.
 (define (place-rect x y w h scale)
