@@ -33,6 +33,9 @@
   (check-equal? asked '("tried"))
   (check-regexp-match #rx"^Done" (call "act" (quote node) go 'action "press"))
   (check-equal? presses 1)
+  ;; `wait` has a connection of its own, for the same client
+  (check-regexp-match #rx"“Go”" (call "wait" 'name "Go" 'seconds 5))
+  (check-equal? asked '("tried"))
   (close-output-port in)
   (check-not-false (sync/timeout 20 process))
   (door-close! door))

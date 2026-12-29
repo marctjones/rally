@@ -1,4 +1,4 @@
-# From 0.41 to 0.42
+# From 0.41.1 to 0.42
 
 This release breaks programs once, so that `rally` can grow without getting in anybody's way. Most programs only add modules to a `require`.
 
@@ -31,6 +31,11 @@ leaves to a person. A name that `rally/element`, `rally/test` or `rally/editor` 
 
 **Things to look at:** `time-picker` of `rally-kit` asks for an hour from 1 to 12 and for AM or PM where the person's locale writes a time so (#636). An element made from `inputs` belongs to
 the owner whose code made the inputs, and not to whoever shows it (#645).
+
+# From 0.41 to 0.41.1
+
+Nothing changes for a program, nor for a client made with `rally/door-client` or `rally/door-mcp`. A client that you wrote yourself, for a door that asks the person, takes `"pass"` from the reply to its hello
+and sends it in its next hello. Without it the person is asked again.
 
 # From 0.40 to 0.41
 
