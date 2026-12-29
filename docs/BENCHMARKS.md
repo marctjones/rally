@@ -75,6 +75,31 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## Pictures beside text, drawings in cells and tiles, 29 December 2026
+
+0.45 beside 0.44 on one cloud machine, headless, three runs of five starts each in turn: 340.2 MB allocated until the first frame, 1.9 more; 132.1 MB held by Racket at rest, 0.6 more; and 497 module files, 4 more, which are those for
+pictures beside text. The first frame took 0.86 to 0.91 s, and 0.86 to 0.89 with 0.44.
+
+A key and its frame (`rally-tools/editor-bench.rkt`, 100 keys, two runs in turn), median ms. The machine was slower and less even than for the table below; the first run of 0.44 was slow throughout:
+
+| | 0.44 | 0.45 |
+| --- | --- | --- |
+| note | 5.5, 3.8 | 3.9, 3.5 |
+| program | 10.2, 9.1 | 10.2, 9.3 |
+| large | 11.0, 9.5 | 10.0, 9.3 |
+| long-line | 10.0, 5.5 | 6.0, 5.5 |
+| split | 13.3, 11.1 | 12.0, 11.1 |
+| decorated | 13.1, 11.7 | 11.9, 11.8 |
+| rich | 4.2, 3.7 | 3.7, 3.6 |
+| rich-cell | 8.4, 7.0 | 8.0, 7.6 |
+| rich-marked | 4.8, 4.1 | 4.4, 4.3 |
+
+A text of 1,500 paragraphs on pages of A5 without a picture: 3.8 and 5.6 ms a key with 0.44, and 4.0 and 3.9 with 0.45; in a quieter hour
+the last states before both gave 3.4 to 3.6. With 150 pictures that the text goes round it was 5.4 ms then and 6.9 now: the rows beside a picture are measured with the room they have.
+
+A list of 10,000 items in a window of 1000x700, the whole process: 279 MB with 0.44 and 282 with 0.45, and after 200 screens 310 and 314. As tiles of 110x90, 63 to a screen, 282 and after 200 screens 328 MB. A new screen takes 5 ms in rows and
+11 in tiles.
+
 ## Notes at a page's foot, small gaps and office work, 29 December 2026
 
 0.44 beside 0.43 on one cloud machine, headless, three runs of five starts each in turn: 338.0 MB allocated until the first frame, 2.5 more; 131.4 MB held by Racket at rest, 0.9 more; and 493 module files, 3 more, two of

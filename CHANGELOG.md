@@ -5,6 +5,33 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 
 ## Unreleased
 
+## 0.45, beta (29 December 2026)
+
+**Pictures that a text goes round, the program's own drawing in a grid's cells, and lists shown as tiles.** Three steps of the roadmap, shipped as one. It adds names and breaks nothing. The native libraries are
+those of 0.44, set 17.
+
+- A picture or an element can stand at a place of its own while the text goes round it, stops above it and goes on below, or runs over or under it (#537). The character property `'floating` names it, and a text view's `#:floating` answers with a
+  `floating` of `rally/editor`. It stands by its paragraph, its line, or the text or the paper of its page. In print it stands the same way: `paginate-text` and `paginate-text-soon` take `#:floating` too, and so do headers, footers and
+  texts at the foot. The gallery's page "Pictures beside text" shows it.
+- A grid's cell can draw what the program wants in it, such as a bar, a small chart or a colour scale behind or in place of the text (#639): `#:cell-drawing` of a grid's source, which answers with a `cell-drawing` of `rally/grid`. What is
+  copied and read aloud is still the cell's text. The gallery's page "Drawings in cells" shows it.
+- A list shows its items as tiles (#640): `#:tile-size` of `list-view`, a width and a height, or a signal that changes between rows and tiles. Selection, drag and drop, type-ahead and Copy work as in rows, and only the tiles in sight are
+  made. The gallery's page "Tiles" shows it.
+
+Not there: text on both sides of one box, text along a picture's outline, moving a box with the pointer, and room for a box in a table's cell.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.45"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.45"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. A program written for 0.44 needs no change, unless it has names of its own like the new ones ([docs/MIGRATION.md](docs/MIGRATION.md)).
+
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- ROUND
+- **Pictures** of the three pages of the gallery, light and dark.
+- **Speed and memory** beside 0.44 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.6 MB more at rest, and typing takes as long. In 1,500 paragraphs on pages with 150 pictures that the text goes round, a key takes 1.5 to 1.8 times as long as without them.
+
+Not tried: a printed page with such pictures on paper; a screen reader with a real person on tiles or drawings; and all that 0.44 and 0.12 list as not tried.
+
 ## 0.44, beta (29 December 2026)
 
 **What programs with documents need: notes at the foot of a page, headers edited in their place, many small gaps closed, and printing with real text on Windows.** Three releases of the roadmap came out as one. It adds

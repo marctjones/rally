@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, and 0.44 is what programs with documents need. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. 0.42 makes `rally` smaller. 0.43 links what a window shows to the things it stands for, 0.44 is what programs with documents need, and 0.45 goes on with that. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -17,9 +17,9 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## After 0.44
+## After 0.45
 
-Two lines of work take turns, one release each. A release gets its number when it is next.
+A release gets its number when it is next.
 
 **What is shown, linked to the object behind it.** 0.43 is the first of this line, with commands declared once. What follows it is agreed, and the order is the one in which each builds on the last. It can still change.
 
@@ -33,10 +33,7 @@ Two lines of work take turns, one release each. A release gets its number when i
 With no place in the order yet: **extensions that run in the system's sandbox** and send their view as data, **errors that name whose code was at fault**, and **diagrams**, linked objects laid out as a graph with
 parts that a person can move (#642), a release of its own. Last comes **a small trial of a language for interfaces** (#597), after which Marc decides whether it goes on.
 
-**What programs with documents need,** in this order:
-
-1. **Pictures and boxes beside or over text** (#537).
-2. **A program's own drawing in a grid's cell** (#639), **then a scrolling view of tiles** (#640).
+**What programs with documents need** is done as far as it was agreed, in 0.44 and 0.45.
 
 Links that open a program, as `name://`, come with the packaging tool when one of these releases has room (#641).
 
@@ -320,6 +317,15 @@ milestone [Rally 0.44](https://github.com/marctjones/rally/milestone/64).
 - **The foot of a page and texts in its margin:** room kept at the foot of a page for something tied to a line on it (#520), and a text in the margin edited in its place (#622). What a footnote is, and which header belongs to which section, is the program's.
 - **Small gaps:** a text view as high as its text (#582), size, weight and slant in the font picker (#588), a completion that runs something (#625), spelling checked without suggestions (#518), a door that notices when a client has gone and tools for a model without `act` (#650), and hooks that programs worked around (#581, #571, #584, #566, #586, #517, #482).
 - **Office work, mostly on Windows and Linux:** printing with real text on Windows (#557), files that another program only promises (#577), notifications from inside a Flatpak (#570), and on every system the pointer hidden and the display kept awake (#493, #494).
+
+## 0.45: pictures beside text, drawings in cells, tiles (released)
+
+It adds and breaks nothing, and the native libraries are those of 0.44. The issues are on the
+milestone [Rally 0.45](https://github.com/marctjones/rally/milestone/68).
+
+- Pictures and boxes that a text goes round, stops at, or runs over or under, on the screen and in print (#537).
+- A program's own drawing in a grid's cell (#639).
+- A list shown as tiles (#640).
 
 ## In no release
 

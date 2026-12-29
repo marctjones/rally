@@ -1,3 +1,9 @@
+# From 0.44 to 0.45
+
+Nothing changes but for a program with names of its own like the new ones: `rally/editor` now has `floating` and the names that begin with `floating-` (#537), and `rally/grid` has `cell-drawing`, the names that begin with it, and
+`grid-source-cell-drawing` (#639). A definition in the program's own module wins over a required one; another module's needs an `except-in`. A text whose program already used a character property called `'floating` for something else
+must give it another name.
+
 # From 0.43 to 0.44
 
 Nothing changes for a program that does none of these:
