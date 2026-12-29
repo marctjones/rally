@@ -32,15 +32,21 @@ Three additions, chosen by Marc on 2026-12-29, in one release with a new native 
 - The grid, the dock, documents, printing, forms, the clipboard and drags, services of the system, and views from other code get public modules of their own, and leave `rally` (#472).
 - What goes: the overview beside a text, the link and heading entries in the menu of a styled text, eight names that check or show how Rally stores a text, and four controls of `rally-kit` that become examples in the gallery (#635).
 - What changes: a time picker asks for the hour as the person writes it, a page break is a property of the element that starts the page, and the guide for people who come from `racket/gui` is put right (#636, #637, #638).
-- One fault: an element made from `inputs` belongs to the owner that made them, and not to whoever shows it (#645).
+- Three faults: an element made from `inputs` belongs to the owner that made them, and not to whoever shows it (#645); a program can say that a saved name,
+  such as `Makefile`, is right without an ending (#646); and the licence texts that a packaged program carries include the sandbox's under its own name (#648).
+
+## The release after 0.42: point at the real thing
+
+The name of something a program works on is linked to it wherever it shows: in a grid, a list, a text or a drawing. A right-click offers what can be done with it, a command
+can ask for one by lighting up every one in sight, and it can be dragged and copied as itself. It gets a public module of its own, `rally/objects` (#647). Marc agreed to it
+on 2026-12-29.
 
 ## After 0.42
 
 Two lines of work take turns, one release each. A release gets its number when it is next.
 
-**What is shown, linked to the object behind it.** The first release after 0.42 comes from this line. Its releases follow from a trial that is being made now, and Marc chooses them when he has seen it. The ideas that Racket makes possible:
+**What is shown, linked to the object behind it.** The release above is the first of this line. What may follow it are ideas so far, in no order, and Marc chooses among them:
 
-- **The link itself,** so that a menu or a command knows which object is under the pointer.
 - **A running program that its developer can look into and script:** a value shown as a tree (#594), and the prompt in a window (#474). **Stepping back** through what a program did, and seeing why each part changed (#643), builds on it.
 - **Extensions that run in the system's sandbox** and send their view as data.
 - **A form made from the declaration of a struct** (#595), and dialogs that ask for what a command needs.
