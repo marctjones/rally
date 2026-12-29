@@ -154,7 +154,8 @@
       (when structure? (NSAccessibilityPostNotification (bridge-view b) NSAccessibilityLayoutChangedNotification))
       (when (and focus-changed? (bridge-focus-id b) (ax-node b (bridge-focus-id b)))
         (NSAccessibilityPostNotification (ax-proxy b (bridge-focus-id b)) NSAccessibilityFocusedUIElementChangedNotification))
-      (when entered (announce! (bridge-view b) 'polite entered))
+      (when entered   ; VoiceOver drops what is announced while it goes to the new focus
+        (tellv (ax-proxy b entered) performSelector: #:type _SEL (selector sayTitle:) withObject: #f afterDelay: #:type _double 0.6))
       (for ([a (in-list (accessibility-update-announcements u))]) (announce! (bridge-view b) (car a) (cdr a))))))
 
 ;; The proxy for a node id, made the first time it is asked for.
@@ -334,6 +335,12 @@
       (choose-id! b (accessibility-node-id r) (and (member (accessibility-node-id r) want) #t)))))
 (define-callback-class RallyAXElement NSAccessibilityElement
   [bridge node-id]
+  ;; of a dialog, a moment after the focus came into it: its title, when the focus is still there
+  [-a _void (sayTitle: [_id nothing])
+      (guarded (void)
+        (define b (get-ivar self bridge)) (define n (node-of self))
+        (when (and n (eqv? (accessibility-node-id n) (dialog-entered (bridge-nodes b) (bridge-parents b) #f (bridge-focus-id b))))
+          (announce! (bridge-view b) 'polite (accessibility-node-name n))))]
   [-a _NSString (accessibilityRole)
       ;; a list with headings over its columns is a table: in a list VoiceOver counts the headings as rows
       (guarded "AXGroup" (let ([n (node-of self)] [b (get-ivar self bridge)])

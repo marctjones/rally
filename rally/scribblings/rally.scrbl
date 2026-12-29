@@ -7454,13 +7454,15 @@ posts @racket[wake-message] to the window instead.}
 @deftogether[(@defproc[(update->json [u accessibility-update?] [full? boolean? #f] [#:window-name window-name (or/c #f string?) #f]
                                     [#:announcer slot (integer-in 0 1) 0]
                                     [#:texts texts texts? (make-texts)]
-                                    [#:whole? whole? any/c #t])
+                                    [#:whole? whole? any/c #t]
+                                    [#:sets sets sets? (make-sets)])
                        jsexpr?]
               @defproc[(role->accesskit [role symbol?]) string?]
               @defproc[(action-argument [request jsexpr?] [texts texts?]) any/c])]{The translation, for tests: an
 update as AccessKit's; a role's name there, which is @racket["unknown"] for a role it has none for; and the argument in a request.
 What was sent of each text is remembered in @racket[texts], from @filepath{host/native/accesskit-text.rkt}, so that a place in one means the
-same later. @racket[whole?] is whether somebody listens: then a text is sent beyond the rows in view.
+same later. @racket[sets], from @filepath{host/native/accesskit-sets.rkt}, remembers in the same way how many there are of each row's kind,
+and which rows of a tree are in which. @racket[whole?] is whether somebody listens: then a text is sent beyond the rows in view.
 
 What live nodes say is told one way on every system: not by marking them live, since AccessKit's
 adapters announce only a changed name, but through two nodes of the window's own, of which @racket[slot] says which

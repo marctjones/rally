@@ -5,7 +5,7 @@
 ;;
 ;;   (ax-role-of role)      the AX role          (ax-subrole-of role)   what the role alone does not say, or #f
 ;;   ax-states  ax-actions  the states and the actions that a client is told of or can ask for
-;;   (dialog-entered nodes parents from to)   the title to say when the focus came into a dialog, or #f
+;;   (dialog-entered nodes parents from to)   the id of the dialog that the focus came into, or #f
 ;;   ax-passed-over         the states and actions that it is not, each with why
 (require "../../base/accessibility-policy.rkt" "../../mechanisms/accessibility.rkt")
 (provide dialog-entered ax-roles ax-role-of ax-subrole-of ax-states ax-actions ax-passed-over)
@@ -29,7 +29,7 @@
 (define ax-actions (policy-told-actions 'cocoa))
 (define ax-passed-over (policy-passed-over 'cocoa))
 
-;; The title of the dialog that the focus came into, or #f. VoiceOver says a title only of a window, and a dialog of Rally's is a
+;; The id of the dialog that the focus came into, when it has a title, or #f. VoiceOver says a title only of a window, and a dialog of Rally's is a
 ;; part of one. nodes: id -> node; parents: id -> the id of what it is in; from, to: where the focus was and is, or #f.
 (define (dialog-entered nodes parents from to)
   (define (dialog-around id)
@@ -39,4 +39,5 @@
   (define d (dialog-around to))
   (define title (and d (accessibility-node-name d)))
   (define before (and d (dialog-around from)))
-  (and title (not (equal? title "")) (not (and before (eqv? (accessibility-node-id before) (accessibility-node-id d)))) title))
+  (and title (not (equal? title "")) (not (and before (eqv? (accessibility-node-id before) (accessibility-node-id d))))
+       (accessibility-node-id d)))

@@ -57,7 +57,8 @@
     (combo-box part '("Bell" "Saddle" "Wheel") #:name "Part" #:on-change (lambda (v) (signal-set! part v)))
     (tabs (list (tab "Letters" (text "Two letters")) (tab "Orders" (button "New order"))) #:selected tab-at #:on-change (lambda (i) (signal-set! tab-at i)) #:height 80)
     (list-view (list-source '(("Ada" . "London") ("Grace" . "New York")) #:label car #:cells (lambda (p) (list (cdr p))))
-               #:name "People" #:columns '(("Name" 120) ("Town" 120)) #:height 90)
+               #:name "People" #:columns '(("Name" 120) ("Town" 120)) #:height 90
+               #:on-select (lambda (p) (eprintf "chosen: ~s\n" p)))
     (toolbar (submenu "More" (action 'more-print "Print" #:run void) (action 'more-share "Share" #:run void)))
     (progress #:name "Copied" #:value done)
     (button "Copy on" #:action (lambda () (signal-set! done 3/4)))
