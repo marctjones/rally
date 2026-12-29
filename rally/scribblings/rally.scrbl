@@ -3127,7 +3127,8 @@ meanwhile. @racket[gutter] lists the columns at the left, each a name and a widt
 is called with the column and the line, counted from 1, when one is clicked. @racket[scroll-marks] lists positions whose
 lines are marked on the bar (rally #549). @racket[measure] is the widest a row may be,
 in digits; the text is centred then. @racket[lines] is the height it asks for, in lines of its font. Without @racket[wrap?] the view scrolls sideways. With
-@racket[pages] the text is on sheets of paper, and @racket[on-pages] is told how many (@secref["text-pages"]). Where a paragraph has
+@racket[pages] the text is on sheets of paper, and @racket[on-pages] is told how many (@secref["text-pages"]). With
+@racket[floating] pictures and boxes stand beside, over or under the text (@secref["text-floating"]). Where a paragraph has
 @racket['space-after] and the next one @racket['space-before], both are left free; with @racket[paragraph-space] @racket['larger] the larger of them is, as in Word and on
 web pages. A table's end is a line break, so a text that ends with a table has an empty line below it, where a person can go on writing. Without
 @racket[line-after-table?] that line does not show, and the caret stays in the table: for a view that is only a table. A finger that moves over text scrolls it where there is more than the view
@@ -3247,6 +3248,7 @@ characters they were at, and so they do when that edit is undone.}
 @include-subsection["text-completion.scrbl"]
 @include-subsection["text-selections.scrbl"]
 @include-subsection["text-pages.scrbl"]
+@include-subsection["text-floating.scrbl"]
 
 @subsection[#:tag "text-decorations"]{Decorating a text}
 @declare-exporting[rally/editor]

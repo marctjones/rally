@@ -1586,6 +1586,8 @@ several characters, and #149 has given every text in Rally a layout that can. `t
 | `paint-kit/text-flow.rkt` | draws those rows, their boxes and a table's cells (#600) |
 | `block-index.rkt` | the blocks of a text with their heights, as a balanced tree; a value, so an edit gives another and shares what it left alone (#467) |
 | `flow-heights.rkt` | that index for a flow, and what of it holds for the next flow |
+| `text-flow/beside.rkt` | what stands beside the text and takes room from its rows, from piece to piece (#537) |
+| `text-floats.rkt` | what stands beside, over or under a text, and where each is among placed rows (#537) |
 | `placed-text.rkt` | rows of a flow at places on a surface, and the questions about points there (#468) |
 | `page-layout.rkt` | a page's paper and margins, and where the pages of a flow start (#436) |
 | `page-foot.rkt` | how much of what is tied to a page's lines fits at its foot, and what goes on at the next (#520); numbers only |

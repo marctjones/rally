@@ -60,6 +60,7 @@ changes nothing.
                              [#:line-spacing line-spacing (>=/c 1) 1.25]
                              [#:paragraph-space paragraph-space (or/c 'both 'larger) 'both]
                              [#:decorations decorations (or/c decoration-source/c (listof decoration-source/c)) '()]
+                             [#:floating floating (or/c #f (-> any/c (or/c #f floating?))) #f]
                              [#:theme theme theme? light-theme])
          (-> void?)]{The pages of a document, as @racket[paginate-text] gives them, made a few milliseconds at a time at the turns of the host's loop, between which windows are drawn and hear the person.
 It returns at once. @racket[on-pages] is called with the pages once all are made, and before that @racket[on-progress] now and then with how much is done, from 0
