@@ -155,9 +155,13 @@
   (define f (flow-of el)) (define p (pages-of el f))
   (define Y (desk-top el))
   (define end (if (page-setup-sheet? (paper el)) (sub1 to) to))   ; the surface of one sheet may be a part of a point higher than it
-  (let loop ([n (sheet-at el p f (max 0 (+ Y from)))])
-    (define y (and (page-there? p f n) (exact-round (- (sheet-top el p n) Y))))
-    (if (and y (< y end)) (cons (cons n y) (loop (add1 n))) '())))
+  (define first-one (sheet-at el p f (max 0 (+ Y from))))
+  ;; where a sheet starts follows from the one before it, so none is worked out that does not show
+  (let loop ([n first-one] [top (sheet-top el p first-one)])
+    (define y (exact-round (- top Y)))
+    (if (and (< y end) (page-there? p f n))
+        (cons (cons n y) (loop (add1 n) (+ top (sheet-height (paged-page-setup p n)) (sheet-gap el))))
+        '())))
 ;; What sheet n shows, y below the view's top
 (define (rows-of-sheet el n y)
   (define f (flow-of el)) (define p (pages-of el f))
