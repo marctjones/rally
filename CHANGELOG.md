@@ -49,7 +49,7 @@ For scripts and assistants:
   `#:without` leaves out requests of Rally's (#649).
 - There is a third thing a person can allow a client, between reading and acting: to ask. Such a request puts its question to the person, and hears when the client has gone. `make-door-control` of `rally-kit` offers it.
 - `serve-door` gives a model the program's own tools, with `#:tools` from `rally/door-tools`, and can have a name, a version and instructions of the program's (#649). `command-run-on` runs a declared command for such a request.
-- The door's question to the person was made more robust, and so was what it does with a client that goes.
+- The door's question to the person was made more robust (#649).
 
 Not there: text on both sides of one box, text along a picture's outline, moving a box with the pointer, and room for a box in a table's cell; in diagrams, closing a branch and choosing several parts.
 
