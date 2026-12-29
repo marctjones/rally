@@ -68,8 +68,9 @@
   (unless (eq? recording? (and on? #t))
     (set! recording? (and on? #t))
     (if on? (set-change-hooks! in-one-step note-signal note-element) (set-change-hooks! #f #f #f))
-    (clear-changes!)))
-(define (clear-changes!) (set! steps '()) (tell!))
+    (clear-changes!))
+  (void))
+(define (clear-changes!) (set! steps '()) (tell!) (void))
 
 ;; ---- what is not the program's ----------------------------------------------------------------------
 
