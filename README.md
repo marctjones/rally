@@ -4,7 +4,7 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.55, beta.** The API is not stable: names and behaviour may change from one version to the next.
+**Version 0.56, beta.** The API is not stable: names and behaviour may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 
@@ -35,7 +35,7 @@ for each version what was not tried.
 ## Install
 
 Rally needs Racket 9.0 or later. On Linux it also needs GTK 4.10 or later, which a current GNOME desktop has; elsewhere
-install the package `libgtk-4-1` (Debian and Ubuntu, from Ubuntu 24.04 and Debian 13) or `gtk4` (Fedora and Arch). macOS and
+install the package `libgtk-4-1` (Debian and Ubuntu, from Ubuntu 24.04 and Debian 13) or `gtk4` (Fedora and Arch). A program that shows web pages (`rally/web-page`) needs WebKitGTK there too, `libwebkit2gtk-4.1-0` on Debian and Ubuntu. macOS and
 Windows need nothing more.
 
 ```sh
@@ -78,7 +78,7 @@ for each.
 passwords and keeping copies of unsaved work, are in `rally/platform/files`, `rally/platform/search` and others. `rally/platform/processes`
 starts a program that the system holds to the files it is given, for work on files from strangers.
 
-Installing Rally also brings the libraries that Rally loads, built for your computer: Skia, which draws, and on Linux and Windows
+Installing Rally also brings the libraries that Rally loads, built for your computer: Skia, which draws, a small program that shows web pages with the system's web view, and on Linux and Windows
 AccessKit, for screen readers, and a small program that holds a worker in the system's sandbox. Nothing is compiled but Racket code. On Linux Skia needs glibc 2.35 or later (Ubuntu 22.04,
 Debian 12). `raco pkg remove --auto rally` removes Rally and them.
 

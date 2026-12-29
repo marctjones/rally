@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.55 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.56 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -2455,6 +2455,7 @@ Change first what is expensive to change later.
 | 0.53 | A language for windows, `#lang rally`, also in Rhombus's notation; a field's problem and leaving it (#597) | A string that Rally gives is immutable; `focus!` on a container goes to its first control |
 | 0.54 | Large data stays smooth: typing on Linux (#677), grids (#644), diagrams (#665), trees (#449), pictures (#675) and memory (#676); no treelist of Racket's (#680); a faster start, `rally/startup` (#681); six icons | `diagram-part-rect` is `#f` until a part has its place |
 | 0.55 | A default look of Rally's own, six more themes and `theme-family` (#684); what screen readers still missed (#679), and typed text that stays through a reload (#659) | Every program looks different; the person's accent only when a program asks for it |
+| 0.56 | A web page in a window of its own, `rally/web-page` (#673); the evenodd rule, freer gradients and masks (#658); pages side by side (#521); native set 20 | A web page on Linux needs WebKitGTK |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of
