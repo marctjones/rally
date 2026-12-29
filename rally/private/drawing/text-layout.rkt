@@ -205,8 +205,16 @@
   (cond
     [(= n 0) (values (layout-line-from ln) 'after)]
     [else
-     (define c (or (for/first ([c (in-vector cs)] #:when (< x (+ (cluster-x c) (cluster-w c)))) c) (vector-ref cs (sub1 n))))
-     (side-of c (if (< x (+ (cluster-x c) (/ (cluster-w c) 2))) 'left 'right))]))
+     (define i (or (for/first ([c (in-vector cs)] [i (in-naturals)] #:when (< x (+ (cluster-x c) (cluster-w c)))) i) (sub1 n)))
+     (define c (vector-ref cs i))
+     (define side (if (< x (+ (cluster-x c) (/ (cluster-w c) 2))) 'left 'right))
+     ;; Letters of two runs may overlap by a little, with a joiner of no width in between. A caret's place that is nearer than the
+     ;; letter's own side is the one meant then (rally #662); in all other lines there is none
+     (define (away place) (abs (- x (place-x ln place))))
+     (define nearer
+       (for/fold ([best (if (eq? side 'left) i (add1 i))]) ([place (in-range n)]) (if (< (away place) (- (away best) 0.01)) place best)))
+     (cond [(= nearer (if (eq? side 'left) i (add1 i))) (side-of c side)]
+           [else (side-of (vector-ref cs nearer) 'left)])]))
 
 ;; The line's clusters, from the left, but for those at its start that end at from or before. In a line whose clusters
 ;; are in the text's order they are found by halving: a row with many styles asks once for each.
