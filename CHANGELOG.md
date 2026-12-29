@@ -28,6 +28,16 @@ The native libraries are those of 0.52, set 19. [docs/MIGRATION.md](docs/MIGRATI
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.54"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.54"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
 
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed.
+  Two tests failed, one on macOS and one on Linux, that chose a completion in a list for the first of two typed letters, when the second one's list was slow to come. They now wait for the right one, and both systems ran again in full.
+- **Real windows on Linux**, under X11, Weston and Sway: before 0.53 and the faster start were taken in, not after.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.53.
+- **Speed and memory** beside 0.53 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): nothing measurably slower, and 0.2 MB more at rest.
+
+Not tried: how much sooner programs start on Windows, and how long a typed letter takes to the screen on macOS and Windows. Then all that 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
+
 ## 0.53, beta (29 December 2026)
 
 **A shorter way to write a window: the Rally language, in Racket's notation or in Rhombus's** (#597). It is an addition; a program that doesn't use it loads none of it. One change can break an older program, and it stands first.
