@@ -2,7 +2,10 @@
 ;; What is shown, linked to the thing it stands for (rally #647; docs/DESIGN.md section 11), through the public modules, as a program
 ;; and an extension of it would use it: found in a grid, a list, a text, a canvas and a label; the menu by the thing; a question that
 ;; is answered by pointing; and what an owner's code is told.
-(require rackunit racket/list racket/string rally rally/objects (except-in rally/element text-run) (only-in rally/draw fill-rect!) (only-in rally/editor text-view text-view-document text-view-range-rects text-view-dispatch! text-document)
+(require rackunit racket/list racket/string rally
+         (only-in rally/owners call-as-owner current-owner make-owner owned-view)
+         (only-in rally/grid grid-source grid-view)
+         rally/objects (except-in rally/element text-run) (only-in rally/draw fill-rect!) (only-in rally/editor text-view text-view-document text-view-range-rects text-view-dispatch! text-document)
          (only-in rally/text make-transaction changes-single editor-state-length)
          (except-in rally/test text-run) (only-in "../rally/private/runtime/accessibility-bridge.rkt" attach-accessibility! accessibility-update-nodes))
 

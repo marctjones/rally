@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's page of rally-kit's history controls (rally #206, #362): a letter that a person and a program both edit.
 (require racket/contract/base racket/list
-         "example.rkt" "example-tabs.rkt" "page.rkt" "../../rally/main.rkt" "../../rally/editor.rkt" "../../rally/element.rkt" "../../rally-kit/main.rkt"
+         "example.rkt" "example-tabs.rkt" "page.rkt" "../../rally/main.rkt" "../../rally/editor.rkt" "../../rally/element.rkt" "../../rally-kit/main.rkt" "../controls/history-slider.rkt"
          (only-in "../../rally/test.rkt" headless-frame! headless-key!))
 (provide (contract-out [kit-history-pages (listof page?)]))
 
@@ -57,7 +57,7 @@
 
 (define entries
   (list (list 'changes-list "History list" "Choose a change: the text shows what Undo would take away, and the button counts the changes that go." changes-list)
-        (list 'then-and-now "History slider" "Drag back through the changes: the letter as it was then, what was done to it, and who did it." then-and-now)))
+        (list 'then-and-now "History slider" "An example to copy: rally-demo/controls/history-slider.rkt. Drag back through the changes: the letter as it was then, what was done to it, and who did it." then-and-now)))
 (define (show! hl el id) (show-example! hl el entries id))
 (define (string-in x) (editor-state-string (text-view-document (part x 'letter))))
 

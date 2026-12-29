@@ -2,7 +2,7 @@
 ;; The gallery's page of views from other code: five add-ons in one window, each under an owner of its own. One works, one fails when it
 ;; is used, one takes too long and is ended, one pastes unasked and is refused, and one cannot make its view. The program hears of each by name, and goes on.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" (only-in "../../rally/test.rkt" headless-root))
+         "page.rkt" "../../rally/element.rkt" "../../rally/main.rkt" "../../rally/transfer.rkt" "../../rally/owners.rkt" (only-in "../../rally/test.rkt" headless-root))
 (provide (contract-out [add-on-pages (listof page?)]
                        [add-on-invoker invoker/c]))
 

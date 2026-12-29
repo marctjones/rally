@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's page of documents: several texts in tabs, with what a document set keeps of each (rally #392).
 (require racket/contract/base racket/list
-         "page.rkt" "../../rally/main.rkt" "../../rally/element.rkt" (only-in "../../rally/test.rkt" headless-frame! headless-key! root-focus!))
+         "page.rkt" "../../rally/main.rkt" "../../rally/documents.rkt" "../../rally/dock.rkt" "../../rally/element.rkt" (only-in "../../rally/test.rkt" headless-frame! headless-key! root-focus!))
 (provide (contract-out [document-pages (listof page?)]))
 
 ;; No copies of unsaved work are kept here (#:recovery), so a page that goes away with its window leaves nothing behind.

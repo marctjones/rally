@@ -11,7 +11,7 @@
 ;; A check runs on a new copy of the page in an off-screen window, so the app can run them while the page is in use.
 ;; It fails by raising, as expect does. An error in one of the page's own callbacks fails it too.
 (require racket/contract/base racket/list racket/math
-         "../../rally/element.rkt" "../../rally/test.rkt" "../../rally/main.rkt" "../../rally/draw.rkt" (only-in "../../rally/private/controls/menu.rkt" menu-activate! menu-entries menu-item? menu-item-label))
+         "../../rally/element.rkt" "../../rally/test.rkt" "../../rally/main.rkt" "../../rally/transfer.rkt" "../../rally/draw.rkt" (only-in "../../rally/private/controls/menu.rkt" menu-activate! menu-entries menu-item? menu-item-label))
 (provide
  (contract-out
   [page? (-> any/c boolean?)]

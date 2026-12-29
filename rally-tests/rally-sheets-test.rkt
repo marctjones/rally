@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A text view on sheets of paper (rally #436): where its text is, what scrolls it, what a key and a press do there, its headers and footers, and the
 ;; same pages printed. What a page may hold is rally-page-layout-test.rkt's.
-(require rackunit racket/list racket/match racket/string "random-text.rkt" (only-in "pixels.rkt" get-argb-pixels) "../rally/private/base/text-lib.rkt" "../rally/private/base/rich-text.rkt" "../rally/private/base/geom.rkt"
+(require rackunit racket/list racket/match racket/string "random-text.rkt" (only-in "pixels.rkt" get-argb-pixels) (only-in "../rally/private/drawing/theme.rkt" theme-refine) (only-in "../rally/private/mechanisms/style.rkt" element-style) "../rally/private/base/text-lib.rkt" "../rally/private/base/rich-text.rkt" "../rally/private/base/geom.rkt"
          "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/print-page.rkt" "../rally/private/drawing/shaped-text.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/elements/text-view.rkt" "../rally/private/host/headless.rkt" "../rally/private/mechanisms/page-layout.rkt"
          "../rally/private/mechanisms/accessibility.rkt" "../rally/private/tree/semantics.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/runtime/root.rkt" "../rally/private/theme/default.rkt" "../rally/private/tree/element-author.rkt"
          "../rally/private/windows/pages.rkt" (only-in "../rally/private/drawing/picture.rkt" picture-pixels) "../rally/private/tree/text-decoration.rkt" (only-in "../rally/private/elements/text/geometry.rkt" placed) (only-in "../rally/private/elements/text/bar.rkt" bar-place) "../rally/private/mechanisms/placed-text.rkt" (only-in "../rally/private/mechanisms/text-flow.rkt" flow-row-start))
@@ -364,6 +364,28 @@
   (define small (page-setup #:paper '(300 . 400) #:margins 50 #:footer (lambda (n count) (page-line #:right (format "~a/~a" n count)))))
   (check-equal? (last (texts-of (last (paginate-text (rich lines) small)))) (let ([n (length pages)]) (format "~a/~a" n n)))
   (check-equal? (page-line-left (page-line #:left "a")) "a") (check-false (page-line-right (page-line #:left "a"))))
+
+;; where a table has no lines, those who edit see faint ones, in a color of the style's own
+(test-case "the faint lines of a table without any are where its text is edited: not in a header, a view to read or on paper (#628)"
+  (define (with-table heading-rows)
+    (define st (table-text (for/list ([i 40]) (list (format "row ~a" i) "b")) #:lines '(none none) #:heading-rows heading-rows))
+    (define-values (change _sel) (insert-table (rich-text (string->rope "") empty-property-set) 0 st))
+    (let-values ([(d _back) (change-apply change (rich-text (string->rope "") empty-property-set))]) d))
+  (define theme (theme-refine light-theme 'text-view (element-style #:for text-view [#:part table-guide border "#ff00ff"])))
+  (define (guides el)
+    (define hl (make-headless el #:width width #:height 900 #:theme theme))
+    (headless-frame! hl) (rest! hl)
+    (define px (make-bytes (* 4 width 900)))
+    (get-argb-pixels (headless-picture hl) 0 0 width 900 px)
+    (for/sum ([i (in-range 0 (bytes-length px) 4)]) (if (and (> (bytes-ref px (+ i 1)) 240) (< (bytes-ref px (+ i 2)) 20) (> (bytes-ref px (+ i 3)) 240)) 1 0)))
+  (define d (with-table 1))
+  (define in-table (rich (rope->string (rich-text-rope d)) (rich-text-properties d)))
+  (check-true (> (guides (text-view in-table #:pages paper)) 1000))
+  (check-equal? (guides (text-view in-table #:pages paper #:read-only? #t)) 0)
+  (check-equal? (guides (text-view (rich "text") #:pages (page-setup #:paper '(300 . 400) #:margins 50 #:header (lambda (n count) (rich-text (string->rope "a\nb\n\n\n")
+                                     (rich-text-properties (let-values ([(change _s) (insert-table (rich-text (string->rope "") empty-property-set) 0 (table-text '(("a" "b")) #:lines '(none none)))])
+                                                             (let-values ([(d _b) (change-apply change (rich-text (string->rope "") empty-property-set))]) d))))))))
+                0))
 
 (test-case "a page break in a paragraph: the caret goes over it both ways, a row ends at it in a view without pages, and it is printed as it is shown (#611)"
   (define text "one\ntwo\fthree and more\nfour\f")

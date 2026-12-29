@@ -10,16 +10,12 @@
  (only-in (submod "private/controls/choice.rkt" checked) choice-open? choice-selection choice?)
  (only-in "private/controls/combo-box.rkt" combo-box)
  (only-in (submod "private/controls/combo-box.rkt" checked) combo-box-open? combo-box-text-field combo-box? has-the-words?)
- (only-in "private/controls/data-grid.rkt" data-grid)
- (only-in (submod "private/controls/data-grid.rkt" checked) data-grid-cell-bar data-grid-view data-grid?)
  (only-in "private/controls/icon-button.rkt" icon icon-button icon-button-style-names)
  (only-in (submod "private/controls/icon-button.rkt" checked) icon-button?)
  (only-in "private/controls/menu.rkt" menu-separator menu-style-names)
  (only-in (submod "private/controls/menu.rkt" checked) menu menu-set-entries! menu?)
  (only-in "private/controls/number-field.rkt" number-field)
  (only-in (submod "private/controls/number-field.rkt" checked) number->text number-field-text-field number-field? step-number text->number)
- (only-in "private/controls/record-form.rkt" record-field record-form)
- (only-in (submod "private/controls/record-form.rkt" checked) check-entry choice-entry form-entry form-entry-label form-entry-make form-entry? form-field form-field? number-entry record-form-check! record-form-control record-form-pending record-form-reset! record-form? text-area-entry text-entry)
  (only-in "private/controls/simple.rkt" button checkbox checkbox-style-names radio-button-style-names radio-group switch switch-style-names text text-type)
  (only-in (submod "private/controls/simple.rkt" checked) checkbox? radio-group-selection radio-group? switch?)
  (only-in "private/controls/tabs.rkt" tabs)
@@ -32,25 +28,16 @@
  (only-in "private/controls/tree.rkt" tree)
  (only-in (submod "private/controls/tree.rkt" checked) tree?)
  (only-in (submod "private/drawing/motion.rkt" checked) cubic-bezier cubic-bezier? easing/c spring transition transition?)
- (only-in (submod "private/drawing/print-page.rkt" checked) pages->pdf print-page print-page-draw print-page-height print-page-width print-page?)
- (only-in (submod "private/drawing/system-look.rkt" checked) make-system-look system-look system-look-accent system-look-font-face system-look-high-contrast? system-look-reduced-motion? system-look-reduced-transparency? system-look-scheme system-look-text-scale system-look?)
  (only-in (submod "private/drawing/theme.rkt" checked) call-with-theme current-theme default-axes default-metrics default-text-styles default-theme make-theme theme-axes theme-axis theme-bold-font theme-color theme-colors theme-effects theme-font theme-metric theme-metrics theme-refine theme-set-control theme-text-style theme-type theme/c theme?)
  (only-in "private/elements/button.rkt" button-style-names button-type)
  (only-in (submod "private/elements/button.rkt" checked) button-text button?)
  (only-in "private/elements/dialog.rkt" dialog dialog-layer-style-names)
  (only-in (submod "private/elements/dialog.rkt" checked) dialog-shown? dialog?)
- (only-in "private/elements/dock.rkt" dock dock-tab dock-tab-style-names dock-tab-type dock-type)
- (only-in (submod "private/elements/dock.rkt" checked) dock-dividers dock-drag dock-focus-pane! dock-pane-element dock-tab-element dock-tab? dock?)
- (only-in "private/elements/grid-view.rkt" grid-place/c grid-view grid-view-style-names grid-view-type)
- (only-in (submod "private/elements/grid-view.rkt" checked) grid-drop grid-drop? grid-view-active-cell grid-view-begin-edit! grid-view-cancel-edit! grid-view-cell-rect grid-view-column-width grid-view-commit! grid-view-draft grid-view-editing? grid-view-left grid-view-scroll-to! grid-view-select! grid-view-selected-range grid-view-selection grid-view-set-draft! grid-view-top grid-view-visible-rows grid-view?)
  (only-in "private/elements/image.rkt" canvas canvas-type image image-type)
  (only-in (submod "private/elements/image.rkt" checked) canvas? image?)
  (only-in "private/elements/list-view.rkt" column/c list-view list-view-style-names list-view-type list-view? popup-list-style-names tab-list-style-names)
  (only-in (submod "private/elements/list-view.rkt" checked) list-view-expand! list-view-row-at list-view-row-rect list-view-rows list-view-scroll-to! list-view-select! list-view-top list-view-visible-rows row-drop row-drop?)
  (only-in "private/elements/menu-strip.rkt" menu-strip-style-names)
- (only-in "private/elements/owned-view.rkt" owned-view owned-view-type)
- (only-in (submod "private/elements/owned-view.rkt" checked) owned-view-made? owned-view?)
- (only-in "private/elements/page-break.rkt" page-break page-break?)
  (only-in "private/elements/popup.rkt" popup popup-type)
  (only-in (submod "private/elements/popup.rkt" checked) popup-content popup-shown? popup?)
  (only-in "private/elements/progress.rkt" progress progress-style-names progress-type)
@@ -71,47 +58,27 @@
  (only-in (submod "private/elements/text-field.rkt" checked) invalid invalid-message invalid? parse-with set-text-field-value! text-field-check! text-field-enter-value! text-field-pending? text-field-problem text-field-reset! text-field-select-all! text-field-text text-field-value)
  (only-in (submod "private/elements/text.rkt" checked) text?)
  (only-in (submod "private/entry/reach.rkt" checked) root-focused set-theme-source!)
- (only-in "private/host/native/watchdog.rkt" current-watchdog-action current-watchdog-limit end-stalled-call! report-stall stall-invocation stall-ms stall-overdue? stall-thread stall?)
  (only-in (submod "private/mechanisms/arriving.rkt" checked) arriving-items arriving-items-state arriving-items? fetch-while-attached! items-fetch! items-fetch-stop!)
- (only-in (submod "private/mechanisms/dock-layout.rkt" checked) dock-apply dock-close-edit dock-close-edit-pane dock-close-edit? dock-edit? dock-find dock-first-group dock-insert dock-layout dock-layout-center dock-layout-sides dock-layout? dock-move-tab-edit dock-move-tab-edit-index dock-move-tab-edit-pane dock-move-tab-edit-path dock-move-tab-edit? dock-node-at dock-node? dock-panes dock-path/c dock-resize-edit dock-resize-edit-path dock-resize-edit-weights dock-resize-edit? dock-resize-side-edit dock-resize-side-edit-side dock-resize-side-edit-size dock-resize-side-edit? dock-select-edit dock-select-edit-pane dock-select-edit? dock-selected? dock-set-side-open dock-side dock-side-content dock-side-of dock-side-open? dock-side-side dock-side-size dock-side? dock-split dock-split-axis dock-split-children dock-split-edit dock-split-edit-edge dock-split-edit-pane dock-split-edit-path dock-split-edit? dock-split-weights dock-split? dock-tabs dock-tabs-panes dock-tabs-selected dock-tabs?)
  (only-in (submod "private/mechanisms/edit-menu.rkt" checked) edit-commands edit-menu)
- (only-in "private/mechanisms/grid-source.rkt" cell-edit cell-edit-range cell-edit-text cell-edit? grid-range grid-range-bottom grid-range-left grid-range-right grid-range-top grid-range? grid-selection grid-selection-column grid-selection-end-column grid-selection-end-row grid-selection-row grid-selection?)
- (only-in (submod "private/mechanisms/grid-source.rkt" checked) cell-border cell-border-bottom cell-border-left cell-border-right cell-border-top cell-border? cell-line cell-line-color cell-line-kind cell-line-width cell-line? cell-selection cell-style cell-style-border cell-style-fill cell-style-overflow? cell-style-text cell-style-vertical-align cell-style-wrap? cell-style? column-letters grid-range-cells grid-range-contains? grid-range-count grid-selection-clamp grid-selection-contains? grid-selection-range grid-selection-single? grid-source grid-source-align grid-source-cell grid-source-cell-edit-text grid-source-cell-kind grid-source-cell-style grid-source-column-label grid-source-columns grid-source-edit-cells grid-source-editable? grid-source-loading? grid-source-merged-at grid-source-merges grid-source-merges? grid-source-presents grid-source-revision grid-source-row-label grid-source-rows grid-source-whole-range grid-source? items-grid-source vector-grid-source)
  (only-in (submod "private/mechanisms/item-source.rkt" checked) item-source? list-source rows? tree-source)
  (only-in "private/mechanisms/items.rkt" gen:items)
  (only-in (submod "private/mechanisms/items.rkt" checked) items->list items-append! items-arriving items-change items-change-at items-change-count items-change-kind items-change-to items-change? items-changes-since items-count items-filter items-index-after items-insert! items-map items-move! items-ref items-remove! items-reset! items-revision items-set! items-sort items-touch! items? mutable-items mutable-items-treelist mutable-items?)
  (only-in "private/mechanisms/layout.rkt" auto column grid grid-type row stack stack-type wrap-row wrap-row-type)
  (only-in (submod "private/mechanisms/layout.rkt" checked) column? fr fr-weight fr? grid? px row? stack? wrap-row?)
  (only-in (submod "private/mechanisms/menu-bar.rkt" checked) bar-menu menu-bar menu-entry? menu-separator? shortcut->string submenu)
- (only-in (submod "private/mechanisms/notifications.rkt" checked) notification notification-action notification-actions notification-body notification-id notification-title notification? notify! withdraw-notification!)
- (only-in (submod "private/mechanisms/tray.rkt" checked) set-tray! tray tray?)
  (only-in (submod "private/runtime/root.rkt" checked) element-root-of root?)
  (only-in "private/theme/default.rkt" dark-theme default-control-themes effect-names fluent-theme high-contrast-theme light-theme motion-durations semantic-roles system-theme type-sizes)
  (only-in (submod "private/tree/action.rkt" checked) action action-checked? action-edit action-enabled? action-icon action-id action-keys action-title action-with action? edit/c shortcut/c)
- (only-in "private/tree/app-progress.rkt" set-app-progress!)
- (only-in "private/tree/clipboard.rkt" as-files as-html as-own as-picture as-rtf as-text clip clip-first clip-form/c clip-forms clip-ref clip? clipboard? current-clipboard current-text-limit memory-clipboard request-clipboard request-clipboard-forms set-clipboard!)
- (only-in "private/tree/drag.rkt" drag drag-data drag-data-files drag-data-forms drag-data-text drag-data-value drag-data? drag? drop-action/c drop-event drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y drop-event? drop-target drop-target? request-drag-data)
  (only-in (submod "private/tree/element-author.rkt" checked) append-child! element-children element? inputs insert-child! invalidate! property remove-child! set-children! set-property! while-attached!)
- (only-in "private/tree/global-keys.rkt" remove-global-key! set-global-key!)
- (only-in (submod "private/tree/invoker.rkt" checked) invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation?)
  (only-in (submod "private/tree/keys.rkt" checked) current-key-os default-text-keymap key-spec/c)
- (only-in "private/tree/owner.rkt" current-owner)
- (only-in (submod "private/tree/owner.rkt" checked) call-as-owner close-owner! make-owner owner-closed? owner-custodian owner-limit owner-name owner?)
- (only-in (submod "private/tree/paste-check.rkt" checked) set-paste-check!)
- (only-in "private/tree/service.rkt" host-offers?)
  (only-in "private/tree/settings.rkt" keep-settings! setting)
  (only-in "private/tree/signal.rkt" signal-drop with-transaction)
  (only-in (submod "private/tree/signal.rkt" checked) call-with-transaction computed signal signal-map signal-observe! signal-observe-weakly! signal-peek signal-post! signal-ref signal-set! signal-update! signal? writable-signal?)
  (only-in (submod "private/tree/subscribe.rkt" checked) subscribe!)
  (only-in (submod "private/tree/text-span.rkt" checked) text-content-string text-content/c text-link text-span text-span-action text-span-style text-span-text text-span?)
  (only-in (submod "private/windows/application.rkt" checked) application-id application-name application? current-application forget-recent-files! note-recent-file! quit-application! recent-files recent-files-menu run-application)
- (only-in "private/windows/document-set.rkt" open-document-set-window)
- (only-in (submod "private/windows/document-set.rkt" checked) document-set document-set-action document-set-close! document-set-front document-set-ids document-set-leave! document-set-menu document-set-new! document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set?)
- (only-in "private/windows/documents.rkt" open-document-window recoveries recovery-discard! recovery-path recovery-time recovery?)
- (only-in (submod "private/windows/documents.rkt" checked) document document-action document-check! document-close! document-kept document-leave! document-menu document-new! document-not-kept document-open! document-path document-recover! document-save! document-save-as! document-title document-unsaved document? leave-documents! offer-recovery! write-file!)
- (only-in (submod "private/windows/pages.rkt" checked) page-setup-dialog paginate)
- (only-in "private/windows/print.rkt" paginate-text-soon print-pages!)
- (only-in "private/windows/window.rkt" ask-choice call-after call-now call-soon choose-file datum->placement focus! host-screen host-screen-h host-screen-scale host-screen-w host-screen-work host-screen-x host-screen-y host-screen? open-window placement placement->datum placement-height placement-screen placement-state placement-width placement-x placement-y placement? request-clipboard-text screens set-app-name! set-clipboard-text! set-menu-bar! set-window-title! system-appearance wait-for-windows window-active? window-close! window-closed? window-content window-height window-placement window-request-close! window-resize! window-root window-set-fullscreen! window-to-front! window-width window?))
+ (only-in "private/windows/window.rkt" ask-choice call-after call-now call-soon choose-file datum->placement focus! host-screen host-screen-h host-screen-scale host-screen-w host-screen-work host-screen-x host-screen-y host-screen? open-window placement placement->datum placement-height placement-screen placement-state placement-width placement-x placement-y placement? request-clipboard-text screens set-app-name! set-clipboard-text! set-menu-bar! set-window-title! system-appearance wait-for-windows window-active? window-close! window-closed? window-content window-height window-placement window-request-close! window-resize! window-root window-set-fullscreen! window-to-front! window-width window?)
+ "private/base/gone.rkt")
 (provide
  action
  action-checked?
@@ -130,12 +97,6 @@
  arriving-items
  arriving-items-state
  arriving-items?
- as-files
- as-html
- as-own
- as-picture
- as-rtf
- as-text
  ask-choice
  auto
  bar-menu
@@ -145,7 +106,6 @@
  button-type
  button?
  call-after
- call-as-owner
  call-now
  call-soon
  call-with-theme
@@ -153,50 +113,15 @@
  canvas
  canvas-type
  canvas?
- cell-border
- cell-border-bottom
- cell-border-left
- cell-border-right
- cell-border-top
- cell-border?
- cell-edit
- cell-edit-range
- cell-edit-text
- cell-edit?
- cell-line
- cell-line-color
- cell-line-kind
- cell-line-width
- cell-line?
- cell-selection
- cell-style
- cell-style-border
- cell-style-fill
- cell-style-overflow?
- cell-style-text
- cell-style-vertical-align
- cell-style-wrap?
- cell-style?
- check-entry
  checkbox
  checkbox-style-names
  checkbox?
  choice
- choice-entry
  choice-open?
  choice-selection
  choice?
  choose-file
- clip
- clip-first
- clip-form/c
- clip-forms
- clip-ref
- clip?
- clipboard?
- close-owner!
  column
- column-letters
  column/c
  column?
  combo-box
@@ -207,20 +132,11 @@
  cubic-bezier
  cubic-bezier?
  current-application
- current-clipboard
  current-format-locale
  current-key-os
- current-owner
- current-text-limit
  current-theme
- current-watchdog-action
- current-watchdog-limit
  current-words
  dark-theme
- data-grid
- data-grid-cell-bar
- data-grid-view
- data-grid?
  date-style?
  datum->placement
  default-axes
@@ -233,122 +149,6 @@
  dialog-layer-style-names
  dialog-shown?
  dialog?
- dock
- dock-apply
- dock-close-edit
- dock-close-edit-pane
- dock-close-edit?
- dock-dividers
- dock-drag
- dock-edit?
- dock-find
- dock-first-group
- dock-focus-pane!
- dock-insert
- dock-layout
- dock-layout-center
- dock-layout-sides
- dock-layout?
- dock-move-tab-edit
- dock-move-tab-edit-index
- dock-move-tab-edit-pane
- dock-move-tab-edit-path
- dock-move-tab-edit?
- dock-node-at
- dock-node?
- dock-pane-element
- dock-panes
- dock-path/c
- dock-resize-edit
- dock-resize-edit-path
- dock-resize-edit-weights
- dock-resize-edit?
- dock-resize-side-edit
- dock-resize-side-edit-side
- dock-resize-side-edit-size
- dock-resize-side-edit?
- dock-select-edit
- dock-select-edit-pane
- dock-select-edit?
- dock-selected?
- dock-set-side-open
- dock-side
- dock-side-content
- dock-side-of
- dock-side-open?
- dock-side-side
- dock-side-size
- dock-side?
- dock-split
- dock-split-axis
- dock-split-children
- dock-split-edit
- dock-split-edit-edge
- dock-split-edit-pane
- dock-split-edit-path
- dock-split-edit?
- dock-split-weights
- dock-split?
- dock-tab
- dock-tab-element
- dock-tab-style-names
- dock-tab-type
- dock-tab?
- dock-tabs
- dock-tabs-panes
- dock-tabs-selected
- dock-tabs?
- dock-type
- dock?
- document
- document-action
- document-check!
- document-close!
- document-kept
- document-leave!
- document-menu
- document-new!
- document-not-kept
- document-open!
- document-path
- document-recover!
- document-save!
- document-save-as!
- document-set
- document-set-action
- document-set-close!
- document-set-front
- document-set-ids
- document-set-leave!
- document-set-menu
- document-set-new!
- document-set-open!
- document-set-recover!
- document-set-ref
- document-set-tab-title
- document-set?
- document-title
- document-unsaved
- document?
- drag
- drag-data
- drag-data-files
- drag-data-forms
- drag-data-text
- drag-data-value
- drag-data?
- drag?
- drop-action/c
- drop-event
- drop-event-action
- drop-event-actions
- drop-event-data
- drop-event-mods
- drop-event-x
- drop-event-y
- drop-event?
- drop-target
- drop-target?
  easing/c
  edit-commands
  edit-menu
@@ -357,19 +157,12 @@
  element-children
  element-root-of
  element?
- end-stalled-call!
  english-words
  fetch-while-attached!
  first-day-of-week
  fluent-theme
  focus!
  forget-recent-files!
- form-entry
- form-entry-label
- form-entry-make
- form-entry?
- form-field
- form-field?
  format-date
  format-number
  format-time
@@ -378,73 +171,10 @@
  fr?
  gen:items
  grid
- grid-drop
- grid-drop?
- grid-place/c
- grid-range
- grid-range-bottom
- grid-range-cells
- grid-range-contains?
- grid-range-count
- grid-range-left
- grid-range-right
- grid-range-top
- grid-range?
- grid-selection
- grid-selection-clamp
- grid-selection-column
- grid-selection-contains?
- grid-selection-end-column
- grid-selection-end-row
- grid-selection-range
- grid-selection-row
- grid-selection-single?
- grid-selection?
- grid-source
- grid-source-align
- grid-source-cell
- grid-source-cell-edit-text
- grid-source-cell-kind
- grid-source-cell-style
- grid-source-column-label
- grid-source-columns
- grid-source-edit-cells
- grid-source-editable?
- grid-source-loading?
- grid-source-merged-at
- grid-source-merges
- grid-source-merges?
- grid-source-presents
- grid-source-revision
- grid-source-row-label
- grid-source-rows
- grid-source-whole-range
- grid-source?
  grid-type
- grid-view
- grid-view-active-cell
- grid-view-begin-edit!
- grid-view-cancel-edit!
- grid-view-cell-rect
- grid-view-column-width
- grid-view-commit!
- grid-view-draft
- grid-view-editing?
- grid-view-left
- grid-view-scroll-to!
- grid-view-select!
- grid-view-selected-range
- grid-view-selection
- grid-view-set-draft!
- grid-view-style-names
- grid-view-top
- grid-view-type
- grid-view-visible-rows
- grid-view?
  grid?
  has-the-words?
  high-contrast-theme
- host-offers?
  host-screen
  host-screen-h
  host-screen-scale
@@ -466,13 +196,6 @@
  invalid-message
  invalid?
  invalidate!
- invocation->string
- invocation-element
- invocation-kind
- invocation-kind/c
- invocation-name
- invocation-owner
- invocation?
  item-source?
  items->list
  items-append!
@@ -488,7 +211,6 @@
  items-fetch!
  items-fetch-stop!
  items-filter
- items-grid-source
  items-index-after
  items-insert!
  items-map
@@ -504,7 +226,6 @@
  keep-settings!
  key-spec/c
  keyed-view
- leave-documents!
  light-theme
  list-source
  list-view
@@ -520,10 +241,7 @@
  list-view-visible-rows
  list-view?
  locale-tag?
- make-owner
- make-system-look
  make-theme
- memory-clipboard
  menu
  menu-bar
  menu-entry?
@@ -538,38 +256,11 @@
  mutable-items-treelist
  mutable-items?
  note-recent-file!
- notification
- notification-action
- notification-actions
- notification-body
- notification-id
- notification-title
- notification?
- notify!
  number->text
- number-entry
  number-field
  number-field-text-field
  number-field?
- offer-recovery!
- open-document-set-window
- open-document-window
  open-window
- owned-view
- owned-view-made?
- owned-view-type
- owned-view?
- owner-closed?
- owner-custodian
- owner-limit
- owner-name
- owner?
- page-break
- page-break?
- page-setup-dialog
- pages->pdf
- paginate
- paginate-text-soon
  parse-number
  parse-with
  placement
@@ -588,12 +279,6 @@
  popup-shown?
  popup-type
  popup?
- print-page
- print-page-draw
- print-page-height
- print-page-width
- print-page?
- print-pages!
  progress
  progress-style-names
  progress-type
@@ -607,25 +292,8 @@
  radio-group?
  recent-files
  recent-files-menu
- record-field
- record-form
- record-form-check!
- record-form-control
- record-form-pending
- record-form-reset!
- record-form?
- recoveries
- recovery-discard!
- recovery-path
- recovery-time
- recovery?
  remove-child!
- remove-global-key!
- report-stall
- request-clipboard
- request-clipboard-forms
  request-clipboard-text
- request-drag-data
  reveal
  reveal-type
  reveal?
@@ -647,17 +315,12 @@
  scroll-area?
  semantic-roles
  set-app-name!
- set-app-progress!
  set-children!
- set-clipboard!
  set-clipboard-text!
- set-global-key!
  set-menu-bar!
- set-paste-check!
  set-property!
  set-text-field-value!
  set-theme-source!
- set-tray!
  set-window-title!
  setting
  shortcut->string
@@ -690,11 +353,6 @@
  stack
  stack-type
  stack?
- stall-invocation
- stall-ms
- stall-overdue?
- stall-thread
- stall?
  step-number
  stepper
  stepper-style-names
@@ -706,15 +364,6 @@
  switch-style-names
  switch?
  system-appearance
- system-look
- system-look-accent
- system-look-font-face
- system-look-high-contrast?
- system-look-reduced-motion?
- system-look-reduced-transparency?
- system-look-scheme
- system-look-text-scale
- system-look?
  system-theme
  tab
  tab-icon
@@ -731,11 +380,9 @@
  text
  text->number
  text-area
- text-area-entry
  text-area-text
  text-content-string
  text-content/c
- text-entry
  text-field
  text-field-check!
  text-field-enter-value!
@@ -777,13 +424,10 @@
  toolbar?
  transition
  transition?
- tray
- tray?
  tree
  tree-source
  tree?
  type-sizes
- vector-grid-source
  wait-for-windows
  while-attached!
  window-active?
@@ -800,10 +444,12 @@
  window-width
  window?
  with-transaction
- withdraw-notification!
  words/c
  wrap-row
  wrap-row-type
  wrap-row?
- writable-signal?
- write-file!)
+ writable-signal?)
+;; no longer here: using one is an error that says what to write instead
+(provide-gone
+ [page-break "#:page-break-before? #t, on the element that starts the page"]
+ [page-break? "(property element 'page-break-before?), of rally/element"])

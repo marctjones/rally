@@ -5,7 +5,7 @@
          "../../rally/private/tree/element-author.rkt" "../../rally/private/mechanisms/layout.rkt" "../../rally/private/runtime/root.rkt" "../../rally/private/drawing/system-look.rkt" (only-in "../../rally/private/drawing/theme.rkt" theme-axis)
          "../../rally/private/elements/text.rkt" "../../rally/private/elements/text-field.rkt" "../../rally/private/theme/default.rkt" "../../rally/private/windows/window.rkt"
          (only-in "../../rally/private/host/native/driver.rkt" native-window-ask-choice!)
-         "first-window.rkt")
+         (only-in "../../rally/private/host/cocoa/file-panel.rkt" panel-request-types) "first-window.rkt")
 
 (test-case "call-soon and call-after run on the driver's thread; a cancelled timer never runs"
   (define log '())
@@ -54,10 +54,10 @@
   (window-close! w2))
 
 (test-case "a file panel is asked for over the window, and its answer comes back (what is asked: rally-tests/rally-file-panel-test.rkt)"
-  (define (choose mode answer)
+  (define (choose mode answer #:add-ending? [add-ending? #t])
     (define got 'none)
     (answer-panels! (list answer))
-    (choose-file w mode (lambda (paths) (set! got paths)) #:name "new.md" #:filters '(("Markdown" ("*.md"))))
+    (choose-file w mode (lambda (paths) (set! got paths)) #:name "new.md" #:filters '(("Markdown" ("*.md"))) #:add-ending? add-ending?)
     (check-eq? got 'none "the answer is the loop's to give")
     (settle)
     got)
@@ -65,7 +65,11 @@
   (check-equal? (cadr (car panels-asked)) nswin)
   (check-false (choose 'open #f) "cancelled")
   (check-equal? (choose 'save '("/notes/new.md")) (list (string->path "/notes/new.md")))
-  (check-equal? (length panels-asked) 3))
+  (check-equal? (length panels-asked) 3)
+  ;; a save panel that knows the types would add an ending itself (#646)
+  (check-equal? (choose 'save '("/notes/Makefile") #:add-ending? #f) (list (string->path "/notes/Makefile")))
+  (check-equal? (panel-request-types (car (car panels-asked))) '())
+  (check-equal? (panel-request-types (car (cadr panels-asked))) '("md")))
 
 (test-case "an alert is a sheet on the window; wait-for-answer gets the button chosen"
   (let look ()

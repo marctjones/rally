@@ -2,7 +2,7 @@
 ;; The gallery's page of a spreadsheet's cells (rally #105): a plan of 100,000 rows with a style for a cell, rows as high as
 ;; their text or as they were dragged, and cells merged into one.
 (require racket/contract/base racket/list racket/set
-         "page.rkt" "../../rally/main.rkt" "../../rally/editor.rkt" "../../rally/element.rkt"
+         "page.rkt" "../../rally/main.rkt" "../../rally/transfer.rkt" "../../rally/grid.rkt" "../../rally/editor.rkt" "../../rally/element.rkt"
          (only-in "../../rally/test.rkt" headless-frame! headless-key! shortcut-mod))
 (provide (contract-out [cell-pages (listof page?)]))
 
@@ -18,7 +18,8 @@
                '(2 . 0) "Upstairs" '(2 . 1) "Ada" '(2 . 2) "Pack the books first: they are heavy, and nobody will miss them for a week." '(2 . 3) "120"
                '(3 . 1) "Grace" '(3 . 2) "The lamps go in the car." '(3 . 3) "0" '(3 . 4) "yes"
                '(4 . 0) "Downstairs" '(4 . 1) "Alan" '(4 . 2) "Ask whether the piano can stay until March, when the new floor is in." '(4 . 3) "480"
-               '(5 . 1) "A title that does not fit its column runs over the empty cells beside it" '(5 . 3) "600")
+               '(5 . 1) "A title that does not fit its column runs over the empty cells beside it" '(5 . 3) "600"
+               '(6 . 0) "Van" '(6 . 3) "1250000" '(7 . 0) "Small" '(7 . 3) "90" '(8 . 0) "Large" '(8 . 3) "160")
          (hash '(4 . 3) 'match)
          (set '(4 . 3))
          (hash)
@@ -32,8 +33,15 @@
                                #:border (cell-border #:bottom heading-line)))
 (define heading-style (cell-style #:text (text-style #:weight 'bold) #:fill 'subtle-hover
                                  #:border (cell-border #:bottom heading-line)))
+;; What was said of some cells: each has a mark, and the words are its tooltip.
+(define comments (hash '(3 . 1) "Comment: Grace drives" '(4 . 3) "Comment: the piano alone is 300"))
 (define total-box (cell-border #:top box-line #:right box-line #:bottom box-line #:left box-line))
 (define (total-style border) (cell-style #:text (text-style #:weight 'bold) #:fill 'match #:border border))
+;; What is under a heading of its own stands further in; numbers are there whole or not at all.
+(define step-style (cell-style #:indent 14))
+(define number-style (cell-style #:whole? #t #:vertical-align 'top))
+(define total-line (cell-border #:bottom (cell-line #:kind 'double)))
+(define total-style-below (cell-style #:whole? #t #:vertical-align 'top #:border total-line))
 (define plain-text (text-style))
 (define bold-text (text-style #:weight 'bold))
 ;; One style for each column of an ordinary cell: the notes wrap, and the first column stands at the center.
@@ -52,7 +60,11 @@
      (define border (hash-ref (sheet-borders s) at #f))
      (define bold? (set-member? (sheet-bold s) at))
      (define fill (hash-ref (sheet-fills s) at #f))
+     (define comment (hash-ref comments at #f))
      (cond
+       [comment (cell-style #:text (if bold? bold-text plain-text) #:fill fill #:border border #:vertical-align 'top #:whole? (= c 3) #:mark (cell-mark comment))]
+       [(and (not bold?) (not fill) (not border) (<= 7 r 8) (= c 0)) step-style]
+       [(and (not bold?) (not fill) (not border) (= c 3)) (if (= r 8) total-style-below number-style)]
        [(and (not bold?) (not fill) (not border) (not (and (= r 5) (= c 1)))) (vector-ref plain-by-column c)]
        [(and (not bold?) (not fill) (not border)) overflow-style]
        [else (cell-style #:text (if bold? bold-text plain-text) #:fill fill #:border border
@@ -141,7 +153,7 @@
 
 (define cells-page
   (page 'cells "Spreadsheet cells" #:icon 'document
-        #:about "A plan with cells in colours and weights, rows as high as their text, and cells merged into one, over 100,000 rows. The headings and what is to be done stay in place while the rest scrolls. A heading's style draws a line under it; a total has a box; a long title that does not wrap runs over the empty cells beside it."
+        #:about "A plan with cells in colours and weights, rows as high as their text, and cells merged into one, over 100,000 rows. The headings and what is to be done stay in place while the rest scrolls. A heading's style draws a line under it; a total has a box; a long title that does not wrap runs over the empty cells beside it. A corner's mark says that a cell has a comment, which shows when the pointer rests on it. Costs that have no room show as ###, and Copy takes the cells to a word processor or a spreadsheet with their looks."
         #:view cells-view
         #:exercise (exercise "scroll" (lambda (el root) (lambda (i) (wheel! root (the-grid el) (if (< (modulo i 60) 30) 1 -1)))))
         #:checks
@@ -203,7 +215,18 @@
                   (headless-key! hl 'right)
                   (expect "the cell beside it" (active el) '(5 . 2))
                   (type! hl "x") (headless-key! hl 'enter)
-                  (expect "takes a text of its own" (at el 5 2) "x"))))
+                  (expect "takes a text of its own" (at el 5 2) "x")))
+         (check "cells are copied with their looks"
+                (lambda (hl el)
+                  (select-cells! hl el '(0 0) 1 4)
+                  (headless-key! hl #\c #:mods (list (shortcut-mod)))
+                  (define got #f)
+                  (request-clipboard '(html) (lambda (form value) (set! got value)))
+                  (expect "a table with the merged title" (and got (regexp-match? #rx"<table.*colspan=\"5\"" got)) #t)))
+         (check "a cell with a comment says so"
+                (lambda (hl el)
+                  (define mark (cell-style-mark (grid-source-cell-style (grid-view-source el) 4 3)))
+                  (expect "its words" (cell-mark-text mark) "Comment: the piano alone is 300"))))
         #:gaps '()))
 
 (define cell-pages (list cells-page))

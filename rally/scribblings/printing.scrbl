@@ -1,9 +1,10 @@
 #lang scribble/manual
 @; Pages, PDF and the print dialog (rally #283). Included by rally.scrbl.
-@(require "constructor-entry.rkt" (for-label racket/base racket/contract/base rally rally/editor rally/draw rally/element rally/test))
+@(require "constructor-entry.rkt" (for-label racket/base racket/contract/base rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test))
 
 @title[#:tag "printing"]{Printing}
-@declare-exporting[rally]
+@declare-exporting[rally/print]
+@defmodule[rally/print #:no-declare]
 @margin-note{Everything here may still change before the first stable release.}
 
 A tree of elements becomes pages of paper with @racket[paginate], and the system's own print dialog takes them:
@@ -38,10 +39,12 @@ there are, and what they answer goes in the middle of the upper and the lower ma
 @racket[view] may be in no window, now; afterwards it may go in one. Pages are immutable values, so
 @racket[(append (paginate a) (paginate b))] starts @racket[b] on a new page.
 
-A @racket[page-break] in the tree starts a new page at that place (rally #561).}
+An element with @racket[#:page-break-before? #t] is the first on its page, wherever it is in the tree. In a window the property
+changes nothing.
 
-@constructor-entry[(rally/private/elements/page-break page-break) () element?]{A mark that @racket[paginate] starts a new page at. It draws a thin rule across its width.}
-@defproc[(page-break? [v any/c]) boolean?]{Whether @racket[v] is one.}
+@racketblock[
+(paginate (column (text "The year")
+                  (column #:page-break-before? #t (text "The rooms") (text "Three of them"))))]}
 
 @defproc[(page-setup-dialog [#:open? open? (or/c boolean? signal?) #f]
                             [#:on-dismiss on-dismiss (or/c #f (-> any)) #f]

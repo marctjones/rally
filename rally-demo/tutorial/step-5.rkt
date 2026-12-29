@@ -4,7 +4,7 @@
          racket/list
          racket/port
          racket/string
-         "../../rally/main.rkt")
+         "../../rally/main.rkt" "../../rally/documents.rkt")
 (provide open-tasks)
 
 (struct task (id title done?) #:transparent)

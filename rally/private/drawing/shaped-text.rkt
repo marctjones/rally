@@ -3,23 +3,35 @@
 ;; docs/DESIGN.md §6 "Text layout"): the runs that go in, the lines and clusters that come out, and the shaped text a
 ;; display list holds. Immutable data; a program gets the first three from text-layout.rkt.
 ;;
-;;   (styled-run text font ink #:underline? #f)   a piece of the paragraph
+;;   (styled-run text font ink #:underline #f #:underline-ink #f #:strike? #f #:baseline 'normal)   a piece of the paragraph
+;;   (run-with-text run text font)                the same run with other text, in that font
+;;   (styled-run-place run)                       how large its font is drawn, and how far above the baseline
 ;;   (make-box-run font ink width ascent descent) room for something else
 ;;   (make-layout-line from to x top width height baseline clusters), (cluster from to x w rtl?)
 ;;   (shaped-text runs width direction indent justify? engine handle)
 (require "../base/contract.rkt" racket/promise "color.rkt" "font.rkt")
 (define paragraph/c (flat-named-contract 'text-without-line-breaks
                                          (lambda (s) (and (string? s) (not (for/or ([c (in-string s)]) (memv c '(#\newline #\return #\u2028 #\u2029))))))))
+(define underline/c (or/c #f 'line 'wavy))
+(define baseline/c (or/c 'normal 'raised 'lowered rational?))
 (provide
  (struct-out cluster)   ; checks its fields itself: a paragraph has one for each character
  struct:layout-line
  (contract-out
-  [rename make-styled-run styled-run (->* (paragraph/c font? color/c) (#:underline? boolean?) styled-run?)]
+  [rename make-styled-run styled-run (->* (paragraph/c font? color/c)
+                                               (#:underline? boolean? #:underline underline/c #:underline-ink (or/c #f color/c) #:strike? boolean? #:baseline baseline/c)
+                                               styled-run?)]
   [styled-run? (-> any/c boolean?)]
   [styled-run-text (-> styled-run? paragraph/c)]
   [styled-run-font (-> styled-run? font?)]
   [styled-run-ink (-> styled-run? (or/c #f color/c))]
+  [styled-run-underline (-> styled-run? underline/c)]
   [styled-run-underline? (-> styled-run? boolean?)]
+  [styled-run-underline-ink (-> styled-run? (or/c #f color/c))]
+  [styled-run-strike? (-> styled-run? boolean?)]
+  [styled-run-baseline (-> styled-run? baseline/c)]
+  [styled-run-place (-> styled-run? (values real? real?))]
+  [run-with-text (-> styled-run? paragraph/c font? styled-run?)]
   [run-in-ink (-> styled-run? (or/c #f color/c) styled-run?)]
   [box-run? (-> any/c boolean?)]
   [make-box-run (->i ([font font?] [ink color/c] [width (>=/c 0)] [ascent real?] [descent (ascent) (>=/c (- ascent))]) [r box-run?])]
@@ -41,12 +53,28 @@
   [shaped-text-source (-> shaped-text? list?)]))
 
 ;; ink: a color, or #f in the runs a backend is given that share one: each drawing names it.
-(struct styled-run (text font ink underline?) #:transparent)
-(define (make-styled-run text font ink #:underline? [underline? #f]) (styled-run text font ink underline?))
+;; underline: #f, 'line or 'wavy, in underline-ink or, when that is #f, in the run's own. baseline: 'normal, 'raised or 'lowered, which
+;; are smaller too, or how far above the baseline the run stands, in units.
+(struct styled-run (text font ink underline underline-ink strike? baseline) #:transparent)
+(define (make-styled-run text font ink #:underline? [underline? #f] #:underline [underline (and underline? 'line)] #:underline-ink [underline-ink #f]
+                         #:strike? [strike? #f] #:baseline [baseline 'normal])
+  (styled-run text font ink underline underline-ink strike? baseline))
+(define (styled-run-underline? r) (and (styled-run-underline r) #t))
+;; A raised run reaches no higher than the text beside it in most fonts, so that it makes no line higher; a lowered one reaches a little lower.
+(define small 5/8)
+(define raise 3/10) (define lower 3/20)     ; of the size of the text beside it
+(define (styled-run-place r)
+  (define size (font-size (styled-run-font r)))
+  (case (styled-run-baseline r)
+    [(normal) (values size 0)]
+    [(raised) (values (* small size) (* raise size))]
+    [(lowered) (values (* small size) (- (* lower size)))]
+    [else (values size (styled-run-baseline r))]))
+(define (run-with-text r text font) (struct-copy styled-run r [text text] [font font]))
 ;; A run that is room for something else, an image or an element: one character, U+FFFC, that takes this much place and
 ;; draws nothing. Its font and ink are those of the text around it.
 (struct box-run styled-run (width ascent descent) #:transparent)
-(define (make-box-run font ink width ascent descent) (box-run "\uFFFC" font ink #f width ascent descent))
+(define (make-box-run font ink width ascent descent) (box-run "\uFFFC" font ink #f #f #f 'normal width ascent descent))
 (define (run-in-ink r ink)
   (if (box-run? r)
       (make-box-run (styled-run-font r) ink (box-run-width r) (box-run-ascent r) (box-run-descent r))

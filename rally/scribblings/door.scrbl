@@ -1,7 +1,7 @@
 #lang scribble/manual
 @; The door for scripts and models (rally #366): the application's side, the client's, the format, and what a client
 @; can and cannot do. Nothing here is evaluated: opening a door listens on the machine that makes the manual.
-@(require (for-label racket/base racket/contract/base json rally rally/editor rally/draw rally/element rally/test rally/door rally/door-client rally/door-mcp rally/dev))
+@(require (for-label racket/base racket/contract/base json rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test rally/door rally/door-client rally/door-mcp rally/dev))
 
 @title[#:tag "door"]{A door for scripts and models}
 
@@ -39,7 +39,8 @@ expect to be refused there, and sends its token only to a door it means to trust
 
 @bold{A person can be asked first.} With @racket[#:ask] the program asks the person about each client that comes, by the name that
 the client gives, and lets it in to act, to read, or not at all. The name proves nothing: any program of the same person can say any
-name. So the question keeps out a client that the person did not expect, and does not tell a true one from one that pretends.
+name. So the question keeps out a client that the person did not expect, and does not tell a true one from one that pretends. The answer is for that client alone: another
+that says the same name is asked about too.
 @racketidfont{rally-kit/door-control} has the switch, the question and a sign that shows while the door is open, for an application that people use.
 
 @bold{What a client with the token can do.}
@@ -98,9 +99,9 @@ come and go. The procedure runs on the interface thread. A closed window in the 
 read and run no action. The door's file is written in @racket[directory]: by default the folder of this person's
 doors, @racket[(door-directory)].
 
-@racket[ask] is called on the interface thread when a client comes that has not been asked about since the door opened. It gets the client's
+@racket[ask] is called on the interface thread when a client comes, unless it was let in before and shows the pass it got then. It gets the client's
 name for itself, cut short and made fit to show, and a procedure to call once with the answer, from any thread and at any time: the client waits. The answer
-holds for that name until the door closes. After three refusals the door asks no more, and refuses whoever is new. Without @racket[ask] any client with the token comes in.
+holds for that client until the door closes, and a refusal for its name too. After three refusals the door asks no more, and refuses whoever is new. Without @racket[ask] any client with the token comes in.
 With @racket[act?] as @racket[#f] the answer @racket['act] lets a client read, no more.
 
 The door closes with @racket[door-close!], and when the custodian that was current here is shut down. Its file is
@@ -161,7 +162,8 @@ that this person's programs have open, read from the files in @racket[directory]
 Connects to a door and says its token: the door at an address, the one door whose program gave the name @racket[to],
 or with @racket[#f] the only door there is. None, or more than one, raises @racket[exn:fail:door] with the code
 @racket["no-door"], and so does a file whose program is gone. @racket[name] is what this client calls itself, for a program that asks
-the person: then this waits for the answer, and a refusal raises with the code @racket["refused"].}
+the person: then this waits for the answer, and a refusal raises with the code @racket["refused"]. All connections that
+one process makes to a door under one name are one client, of which the person is asked once: the process keeps the pass that the door gave it, and tells nobody else.}
 @defproc[(door-connection? [v any/c]) boolean?]{Whether @racket[v] is a connection to a door.}
 @defproc[(door-disconnect! [connection door-connection?]) void?]{Closes the connection.}
 
@@ -293,7 +295,7 @@ may be 4 MiB at most.
 
 @tabular[#:sep @hspace[2] #:style 'boxed
  (list (list @bold{Request} @bold{Reply})
-       (list @litchar|{{"op":"hello","version":1,"token":T,"client":S}}|
+       (list @litchar|{{"op":"hello","version":1,"token":T,"client":S,"pass":P}}|
              @litchar|{{"ok":true,"version":1,"application":NAME,"can":["read","act"],"operations":[S]}}|)
        (list @litchar|{{"op":"windows"}}|
              @litchar|{{"ok":true,"windows":[{"window":N,"title":S,"active":B,"width":W,"height":H}]}}|)
@@ -310,8 +312,10 @@ may be 4 MiB at most.
  @item{The first request must be the hello. With a wrong token, or another request first, the door answers
        @litchar{refused} and closes; after a first line that is not a JSON object it closes and answers nothing. With a version it does not speak it answers @litchar{version}, with the ones
        it speaks in @litchar{"versions"}, and closes.}
- @item{@litchar{"client"} is what the client calls itself, and may be left out. The reply to a hello may take as long as a person takes to answer.
-       @litchar{"can"} is @litchar{["read"]} for a client that may not act, and @litchar{refused} is what one gets that was not let in.}
+ @item{@litchar{"client"} is what the client calls itself, and may be left out. The reply to a hello may take as long as a person takes to answer.}
+ @item{@litchar{"pass"} is in the reply of a door that asks the person. With it in a later hello the same client comes in again without a question, as what it was let in to be. It may be left out, and one that
+       this door did not give is as none. Tell it to nobody. @racket[door-connect] keeps it for the process.}
+ @item{@litchar{"can"} is @litchar{["read"]} for a client that may not act, and @litchar{refused} is what one gets that was not let in.}
  @item{@litchar{NODE} is @litchar|{{"id":ID,"role":S,"control":S,"name":S,"value":V,"states":[S],"actions":[S],"bounds":[X,Y,W,H],"extras":{},"children":[NODE]}}|.
        A name or value that is not there is @litchar{null}. A tree request may name a @litchar{"node"}, and then the
        root of the reply is that node.}

@@ -56,7 +56,7 @@
 ;; The run of the cell at x, or #f when its text stays in it.
 (define (run-of el r c x b editing)
   (define st (style-at el r c))
-  (define text (if (and st (cell-style-overflow? st) (not (cell-style-wrap? st)) (not (eqv? c editing)) (not (merge-of (beside-merges b) r c)))
+  (define text (if (and st (runs-over? st) (not (eqv? c editing)) (not (merge-of (beside-merges b) r c)))
                    (display-text (grid-view-text-at el r c))
                    ""))
   (cond
@@ -65,9 +65,10 @@
      (define cw (col-w el c))
      (define font (cell-font el r c st))
      (define align (align-at el r c))
+     (define indent (indent-of st align))
      (define (fits? room) (< (- (text-width text room font) room) 1))
      (cond
-       [(fits? (- cw (* 2 pad))) #f]
+       [(fits? (- cw (* 2 pad) indent)) #f]
        [else
         ;; where the text may go, from left to right
         (define left
@@ -80,11 +81,11 @@
               (+ x cw)
               (let* ([k (next-full el r c 1 b)] [k (if (and editing (< c editing k)) editing k)])
                 (+ x (- (columns-before el k) (columns-before el c))))))
-        (define room (- right left (* 2 pad)))
-        (define w (+ (min room (text-width text room font)) (* 2 pad)))
+        (define room (- right left (* 2 pad) indent))
+        (define w (+ (min room (text-width text room font)) (* 2 pad) indent))
         (cond
           [(= (- right left) cw) #f]
           [else
            ;; in the middle of its cell, as far as that leaves it between what is on either side
            (define at (case align [(start) x] [(end) (- right w)] [else (max left (min (- right w) (+ x (/ (- cw w) 2))))]))
-           (run c at w (if (eq? align 'end) 'end 'start))])])]))
+           (run c at w align)])])]))

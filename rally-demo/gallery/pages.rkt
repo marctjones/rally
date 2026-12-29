@@ -1,8 +1,9 @@
 #lang racket/base
 ;; The gallery's page of a document in pages (rally #436): a report of a few pages, to type in, with a table that goes over a page's end, under its
-;; heading row again and with lines of its own (#521, #532), a header in parts with a picture, and sheets drawn larger or smaller.
+;; heading row again and with lines of its own (#521, #532), a header in parts with a picture, and sheets drawn larger or smaller. And one of a report whose parts
+;; have pages of their own: a letterhead that only the first page makes room for (#629), an annex on its side, and numbers that start again (#621).
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../rally/main.rkt" "../../rally/draw.rkt" "../../rally/editor.rkt" "../../rally/element.rkt"
+         "page.rkt" "../../rally/main.rkt" "../../rally/print.rkt" "../../rally/draw.rkt" "../../rally/editor.rkt" "../../rally/element.rkt"
          (only-in "../../rally/test.rkt" headless-frame! headless-key! headless-root root-overlays shortcut-mod))
 (provide (contract-out [paper-pages (listof page?)]))
 
@@ -168,8 +169,95 @@
                                e))
                   (click! hl ok)
                   (headless-frame! hl)
-                  (expect "two pages" (length (paginate (column (text "Above the break") (page-break) (text "Below the break"))
+                  (expect "two pages" (length (paginate (column (text "Above the break") (text "Below the break" #:page-break-before? #t))
                                                        #:paper 'a5 #:margins 40))
                           2))))))
 
-(define paper-pages (list pages-page))
+
+;; ---- parts with pages of their own ------------------------------------------------------------------
+
+(define letter-lines (append (list "Dear members," "Here is the report of the year, with the figures in an annex.") (for/list ([i 12]) (paragraph i)) (list "The figures" "All months of two years, on paper that lies on its side." "A closing word") (for/list ([i 6]) (paragraph (+ 3 i)))))
+(define (line-start title) (let loop ([l letter-lines] [at 0]) (if (equal? (car l) title) at (loop (cdr l) (+ at 1 (string-length (car l)))))))
+(define (new-letter)
+  (define text (string-append (string-join letter-lines "\n") "\n"))
+  (define n (string-length text))
+  (define d0 (text-document text #:extensions (list (rich-text-extension))))
+  (define (written d change) (define tr (rich-text-transaction d change #f #:annotations (list (cons add-to-history-annotation #f)))) (if tr (apply-transaction d tr) d))
+  (define (at title) (values (line-start title) (+ (line-start title) (string-length title))))
+  (define-values (a a-end) (at "The figures")) (define-values (b b-end) (at "A closing word"))
+  (define d1 (written d0 (rich-text-change (changes-empty n) (list (property-step a a-end 'heading 2) (property-step b b-end 'heading 2)
+                                                                   (property-step a-end (add1 a-end) 'section 'annex) (property-step b-end (add1 b-end) 'section 'closing)))))
+  (define d2 (written d1 (set-paragraph-attributes (state-rich-text d1) 0 n (hash 'space-after 8))))
+  (define-values (change _selection) (insert-table (state-rich-text d2) b (table-text (map (lambda (r) (append r '("Open as planned"))) (take rows 13)) #:column-widths '(70 72 #f #f) #:heading-rows 1)))
+  (written d2 change))
+(define letterhead
+  (let* ([s "The library\n12 Harbour Street\nOpen from nine to five\n"] [n (string-length s)])
+    (make-editor-state s #:extensions (list (decoration-provider 'letterhead (lambda (_state) (decoration-set (list (style-range 0 11 (text-style #:weight 'bold #:size 3/2)) (style-range 12 n 'dim)))))))))
+(define (letter-setup sideways? high?)
+  (define (foot n count info) (page-line #:left (case (page-info-section info) [(annex) "Annex"] [(closing) "Closing"] [else "Report"])
+                                         #:right (format "~a (~a of ~a here, ~a in all)" n (page-info-section-page info) (page-info-section-count info) count)))
+  (page-setup #:paper 'a5 #:margins 54 #:header (lambda (n _count info) (cond [(and high? (= 1 (page-info-sheet info))) letterhead] [(= 1 (page-info-sheet info)) #f] [else "Report of the year"]))
+              #:header-distance 24 #:footer foot
+              #:sections (hash 'annex (page-setup #:paper (if sideways? '(595 . 420) 'a5) #:margins 40 #:header (lambda (_n _count) "Annex: the figures") #:footer foot #:first-number 1)
+                               'closing (page-setup #:paper 'a5 #:margins 54 #:footer foot #:first-number 1))))
+(define (sections-view)
+  (define document (signal (new-letter) #:equal? eq?))
+  (define sideways? (signal #t))
+  (define high? (signal #t))
+  (define view
+    (text-view document #:key 'view #:name "Report with an annex" #:grow 1 #:styled? #t #:on-change (lambda (d _tr) (signal-set! document d))
+               #:pages (signal-map letter-setup sideways? high?) #:paragraph-space 'larger))
+  (define (go! title) (text-view-scroll-to-page! view (or (text-view-page-at view (caar (regexp-match-positions (regexp-quote title) (editor-state-string (text-view-document view))))) 1)))
+  ;; the paragraph at the caret starts the annex, or no longer does
+  (define (toggle!)
+    (define-values (_from at) (text-view-selection view))
+    (define d (text-view-document view))
+    (define has? (hash-ref (text-paragraph-attributes (car (text-paragraphs (state-rich-text d) at at))) 'section #f))
+    (define tr (rich-text-transaction d (set-paragraph-attributes (state-rich-text d) at at (hash 'section (and (not has?) 'annex)))))
+    (when tr (text-view-dispatch! view tr)))
+  (column #:gap 8 #:grow 1
+          (wrap-row #:gap 8 #:align 'center
+               (checkbox "Annex on its side" #:key 'sideways #:checked? sideways? #:on-change (lambda (on?) (signal-set! sideways? on?)))
+               (checkbox "Letterhead" #:key 'high #:checked? high? #:on-change (lambda (on?) (signal-set! high? on?)))
+               (button "Start annex here" #:key 'here #:action toggle!)
+               (button "First page" #:key 'first #:action (lambda () (text-view-scroll-to-page! view 1)))
+               (button "Annex" #:key 'annex #:action (lambda () (go! "The figures")))
+               (button "Closing" #:key 'closing #:action (lambda () (go! "A closing word"))))
+          view))
+(define sections-page
+  (page 'sections "Pages that differ" #:icon 'document
+        #:about "A report in three parts. The letterhead is higher than the margin, and moves the text of the first page and of no other. The annex lies on its side, with a header and page numbers of its own, and the closing word starts at 1 again. Start annex here makes the paragraph at the caret begin such a part, or takes that back."
+        #:view sections-view
+        #:checks
+        (list
+         (check "the annex starts a page on wide paper, and the closing one that stands"
+                (lambda (hl el)
+                  (define v (part el 'view))
+                  (define (info title) (text-view-page-info v (text-view-page-at v (go-to! hl el title))))
+                  (define (wide? i) (> (page-setup-width (page-info-setup i)) (page-setup-height (page-info-setup i))))
+                  (define-values (annex closing) (values (info "The figures") (info "A closing word")))
+                  (expect "the annex" (list (page-info-section annex) (page-info-number annex) (wide? annex)) '(annex 1 #t))
+                  (expect "the closing" (list (page-info-section closing) (page-info-number closing) (wide? closing)) '(closing 1 #f))
+                  (click! hl (part el 'sideways)) (headless-frame! hl)
+                  (expect "stands" (wide? (info "The figures")) #f)))
+         (check "the letterhead moves the text of the first page alone"
+                (lambda (hl el)
+                  (define v (part el 'view))
+                  (define (top page) (text-view-scroll-to-page! v page) (headless-frame! hl) 
+                    ;; the first letter in view, for a page may go on with a paragraph of the page before
+                    (rect-y (for/or ([at (in-range (text-view-state-top (text-view-state-of v)) (string-length (editor-state-string (text-view-document v))))]) (text-view-position-rect v at))))
+                  (define-values (first-with second-with) (values (top 1) (top 2)))
+                  (click! hl (part el 'high)) (headless-frame! hl)
+                  (expect "the first" (> first-with (+ 20 (top 1))) #t)
+                  (expect "the second" (< (abs (- second-with (top 2))) 2) #t)))
+         (check "a paragraph starts the annex, and Undo takes that back"
+                (lambda (hl el)
+                  (define v (part el 'view))
+                  (define (seen) (map (lambda (n) (let ([i (text-view-page-info v n)]) (and i (page-info-section i)))) '(1 2 3 4)))
+                  (define before (seen))
+                  (go-to! hl el "Dear members,") (click! hl (part el 'here)) (headless-frame! hl)
+                  (expect "all of it" (car (seen)) 'annex)
+                  (focus-on! hl v) (headless-key! hl #\z #:mods (list (shortcut-mod)))
+                  (expect "back" (seen) before))))))
+
+(define paper-pages (list pages-page sections-page))

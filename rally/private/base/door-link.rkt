@@ -9,7 +9,9 @@
 ;;                                      -pid, -port and -file. A program that was killed may have left its file
 ;;   (door-connect [to] #:directory dir #:as name)   to: an address, the name a program gave its door, or #f for the only one
 ;;                                      there is. #:as: what this client calls itself, for a program that asks the person whether to
-;;                                      let it in; the call then waits for the answer. Raises exn:fail:door (code no-door, or what the door answered)
+;;                                      let it in; the call then waits for the answer. Raises exn:fail:door (code no-door, or what the door answered).
+;;                                      A door that asks gives a pass to whom the person let in. This process keeps it, for that door and that name, and
+;;                                      shows it when it connects again, so that all its connections are one client. Nothing else gets it
 ;;   (door-disconnect! c)
 ;;   (door-windows c)                   a hash for each window: 'window (its number) 'title 'active 'width 'height
 ;;   (door-tree c window)               the window's root node, a hash: 'id 'role 'name 'value 'states 'actions 'bounds
@@ -45,6 +47,7 @@
   [door-directory (-> path?)]
   [door-addresses (->* () (#:directory path-string?) (listof door-address?))]
   [door-connect (->* () ((or/c #f string? door-address?) #:directory path-string? #:as (or/c #f string?)) door-connection?)]
+  [current-passes (parameter/c box?)]      ; for tests, in which another client is another table
   [door-connection? (-> any/c boolean?)]
   [door-disconnect! (-> door-connection? void?)]
   [door-request (->* (door-connection? string?) ((and/c hash? immutable?)) hash?)]
@@ -87,6 +90,35 @@
     (close-input-port in) (close-output-port out)
     #t))
 
+;; What the doors gave this process: (list token port name) -> its place. A token is one door's alone. The port is in it because a door's file
+;; can be written anew by others, and what listens at another port is not the door that gave the pass.
+;; One connection says hello at a time, so that those made at once lead to one question. holder: a box of the turn that is under way, or
+;; #f. A turn also ends when its thread does, as one that is killed while a person has not answered: nobody waits for that.
+(struct place (holder [pass #:mutable]))
+(struct turn (thread over))
+(define current-passes (make-parameter (box (hash))))
+(define (place-of address name)
+  (define passes (current-passes))
+  (define key (list (door-address-token address) (door-address-port address) name))
+  (let again ()
+    (define now (unbox passes))
+    (or (hash-ref now key #f)
+        (let ([new (place (box #f) #f)])
+          (if (box-cas! passes now (hash-set now key new)) new (again))))))
+(define (call-in-turn p thunk)
+  (define mine (turn (current-thread) (make-semaphore 0)))
+  (define (take!)
+    (define now (unbox (place-holder p)))
+    (cond [(and now (not (thread-dead? (turn-thread now))))
+           (sync/enable-break (thread-dead-evt (turn-thread now)) (semaphore-peek-evt (turn-over now)))
+           (when (sync/timeout 0 (semaphore-peek-evt (turn-over now))) (box-cas! (place-holder p) now #f))
+           (take!)]
+          [(box-cas! (place-holder p) now mine) (void)]
+          [else (take!)]))
+  (dynamic-wind void
+                (lambda () (take!) (thunk))
+                (lambda () (box-cas! (place-holder p) mine #f) (semaphore-post (turn-over mine)))))
+
 (define (door-connect [to #f] #:directory [directory (door-directory)] #:as [name #f])
   (define address
     (cond
@@ -103,6 +135,11 @@
                     [(null? (cdr live)) (car live)]
                     [else (fail "no-door" "several programs have a door open: ~a; name one, or give its address"
                                 (map door-address-name live))])])]))
+  (define mine (place-of address name))
+  ;; the turn comes before the connection: a door closes one that says nothing for some seconds, and a person may take longer to answer
+  (call-in-turn mine (lambda () (say-hello address name mine))))
+
+(define (say-hello address name mine)
   (define-values (in out)
     (with-handlers ([exn:fail:network?
                      (lambda (e) (fail "no-door" "the program of ~a is gone; its file is still there: ~a"
@@ -110,8 +147,11 @@
       (tcp-connect "127.0.0.1" (door-address-port address))))
   (define c (door-connection in out 1 '()))
   (with-handlers ([exn:fail? (lambda (e) (door-disconnect! c) (raise e))])
-    (let ([hello (hasheq 'version door-version 'token (door-address-token address))])
-      (door-request c "hello" (if name (hash-set hello 'client name) hello))))
+    (define hello (hasheq 'version door-version 'token (door-address-token address)))
+    (define named (if name (hash-set hello 'client name) hello))
+    (define pass (place-pass mine))
+    (define given (hash-ref (door-request c "hello" (if pass (hash-set named 'pass pass) named)) 'pass #f))
+    (when (string? given) (set-place-pass! mine given)))
   c)
 
 (define (door-disconnect! c)

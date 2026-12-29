@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What an element is made from, as a value, and an element brought up to date with a new one (docs/DESIGN.md §6, "Skipping unchanged subtrees"; rally #146).
-(require racket/list "../property.rkt" "../signal.rkt" "../constructor.rkt"
+(require racket/list "../property.rkt" "../signal.rkt" "../constructor.rkt" "../owner.rkt"
          "type.rkt" "node.rkt" "reading.rkt" "attached.rkt" "writing.rkt" "children.rkt")
 (provide (struct-out inputs) make-inputs checked-inputs inputs-type-now inputs-with-key same-inputs? element-inputs inputs->element
          update-element! update-arguments!)
@@ -12,7 +12,8 @@
 ;; the new inputs to the element made from the old ones. The type's property table says which
 ;; arguments changed; only those are set, and an element and subtree whose inputs are the same are
 ;; not touched at all (docs/DESIGN.md §6, "Skipping unchanged subtrees"; rally #146).
-(struct inputs (type key arguments children))
+;; owner: whose code made it, or #f for the program's. The element is that owner's too, whoever shows it and whenever it is made.
+(struct inputs (type key arguments children owner))
 
 ;; (inputs type #:prop value ... child ...): takes what type's constructor takes, and checks as much,
 ;; but makes nothing. A child is inputs or an element, #f is dropped and a list taken apart.
@@ -39,7 +40,7 @@
     (check-argument (element-type-name c) (type-property c name) v))
   (define twice (check-duplicates (filter values (map child-key kids))))
   (when twice (raise-arguments-error (element-type-name c) "two children have one key" "key" twice))
-  (inputs c key given kids))
+  (inputs c key given kids (current-owner)))
 
 ;; The same inputs under another key: a keyed view's items name their elements.
 (define (inputs-type-now i) (latest (inputs-type i)))
@@ -47,9 +48,10 @@
 
 (define (child-key k) (if (inputs? k) (inputs-key k) (element-key k)))
 
-;; Whether b asks for what a did. An argument the table marks #:incomparable never is the same.
+;; Whether b asks for what a did, for the same owner. An argument the table marks #:incomparable never is the same.
 (define (same-inputs? a b)
   (and (eq? (inputs-type-now a) (inputs-type-now b))
+       (eq? (inputs-owner a) (inputs-owner b))
        (equal? (inputs-key a) (inputs-key b))
        (same-arguments? (inputs-type-now a) (inputs-arguments a) (inputs-arguments b))
        (let loop ([as (inputs-children a)] [bs (inputs-children b)])
@@ -68,6 +70,8 @@
 (define (element-inputs el) (element-datum el 'inputs #f))
 
 (define (inputs->element i [within #f])
+  (run-as (inputs-owner i) (lambda () (inputs->owned-element i within))))
+(define (inputs->owned-element i within)
   (define el (make-element (inputs-type-now i) #:key (inputs-key i)))
   (for ([(name v) (in-hash (inputs-arguments i))])
     (if (signal? v) (bind-property! el name v) (set-local! el name v)))
@@ -77,13 +81,14 @@
   el)
 
 ;; The element for i, given the one made from earlier inputs: el itself, with what changed set, when
-;; its type and key are i's; else a new one, for the caller to put in el's place. An element among the
+;; its type, key and owner are i's; else a new one, for the caller to put in el's place. An element among the
 ;; children may stand elsewhere in the new inputs than in the old: it moves. within: the element whose
 ;; update this is part of.
 (define (update-element! el i [within el])
   (define old (element-inputs el))
   (cond
-    [(not (and old (eq? (inputs-type-now old) (inputs-type-now i)) (equal? (inputs-key old) (inputs-key i)))) (inputs->element i within)]
+    [(not (and old (eq? (inputs-type-now old) (inputs-type-now i)) (equal? (inputs-key old) (inputs-key i))
+               (eq? (inputs-owner old) (inputs-owner i)))) (inputs->element i within)]
     [(same-inputs? old i) el]
     [else
      (update-arguments! el (inputs-arguments old) (inputs-arguments i))

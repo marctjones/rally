@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's page of rally-kit's pages: a sidebar, a pager, wizard steps and focus mode (rally #235, #236, #237, #362).
 (require racket/contract/base racket/list racket/string
-         "example.rkt" "example-tabs.rkt" "page.rkt" "../../rally/main.rkt" "../../rally/element.rkt" "../../rally-kit/main.rkt"
+         "example.rkt" "example-tabs.rkt" "page.rkt" "../../rally/main.rkt" "../../rally/dock.rkt" "../../rally/element.rkt" "../../rally-kit/main.rkt" "../controls/focus-mode.rkt"
          (only-in "../../rally/test.rkt" headless-click! headless-frame! headless-key! headless-root))
 (provide (contract-out [kit-pages-pages (listof page?)]))
 
@@ -54,7 +54,7 @@
   (list (list 'sections "Navigation sidebar" "Choosing a section shows its page, and each page keeps its state." sidebar)
         (list 'turning "Pager" "The buttons, the dots and Page Up and Page Down go to the same pages." turning)
         (list 'steps "Wizard steps" "Next waits until the step is complete, and Back keeps what was entered." steps)
-        (list 'focusing "Focus mode" "One pane alone, or the others dimmed. Leaving it brings all back as it was." focusing)))
+        (list 'focusing "Focus mode" "An example to copy: rally-demo/controls/focus-mode.rkt. One pane alone, or the others dimmed. Leaving it brings all back as it was." focusing)))
 
 (define (show! hl el id) (show-example! hl el entries id))
 

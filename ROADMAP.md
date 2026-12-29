@@ -1,6 +1,6 @@
 # Roadmap
 
-The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. What comes next is not chosen: the new features below are proposals, and Marc chooses among them.
+The faults that were known after 0.32 are corrected, in 0.33 to 0.39, and 0.40 is one addition that Marc Jones agreed to. 0.41 has three additions: pages, tables and drawing. Marc chose the order after it on 2026-12-29, from a review of what belongs in a toolkit.
 No release has a date. Rally is a beta and no 1.0 is planned, so a release can
 break a program written for the one before; [docs/MIGRATION.md](docs/MIGRATION.md) says what changes. What is released
 is in [CHANGELOG.md](CHANGELOG.md).
@@ -17,15 +17,49 @@ The numbers only go on with the count. Releases that are ready at the same time 
 4. **Each public name breaks once.** The paths change once, in 0.14. The invoker changes once, for both of its features.
 5. **What two releases read is built before the first of them.**
 
-## Proposed
+## 0.42: narrower modules, and what goes
 
-Features, none of them chosen, and without a number:
+`rally` has 694 names, and Rally 2,065. This release makes `rally` smaller before new features add to it. It breaks programs once: most of them add a module to a `require`, and a tool does that for them.
 
-- **Pages:** sections with paper of their own (#621), and headers and footers edited in their place (#622): each a release of its own. Footnotes (#520) come after sections.
-- **Grid cells:** an indent, and a mark in place of a number that does not fit (#515), a mark for a comment (#500), a double line (#623), and copying with styles, borders and merged cells (#540): one release.
-- **Drawing and text:** line ends, joins and dashes (#491), struck, raised and lowered text (#492), and an underline with a colour of its own (#519): one release, with a native set.
-- **Full screen:** no pointer (#493), a display kept awake (#494), and several displays in tests (#495): one release.
-- **Smaller:** the size, weight and slant in the font picker (#588).
+- The grid, the dock, documents, printing, forms, the clipboard and drags, services of the system, and views from other code get public modules of their own, and leave `rally` (#472).
+- What goes: the overview beside a text, the link and heading entries in the menu of a styled text, eight names that check or show how Rally stores a text, and four controls of `rally-kit` that become examples in the gallery (#635).
+- What changes: a time picker asks for the hour as the person writes it, a page break is a property of the element that starts the page, and the guide for people who come from `racket/gui` is put right (#636, #637, #638).
+- Three faults: an element made from `inputs` belongs to the owner that made them, and not to whoever shows it (#645); a program can say that a saved name,
+  such as `Makefile`, is right without an ending (#646); and the licence texts that a packaged program carries include the sandbox's under its own name (#648).
+
+## The release after 0.42: point at the real thing
+
+The name of something a program works on is linked to it wherever it shows: in a grid, a list, a text or a drawing. A right-click offers what can be done with it, a command
+can ask for one by lighting up every one in sight, and it can be dragged and copied as itself. It gets a public module of its own, `rally/objects` (#647). Marc agreed to it
+on 2026-12-29.
+
+## After 0.42
+
+Two lines of work take turns, one release each. A release gets its number when it is next.
+
+**What is shown, linked to the object behind it.** The release above is the first of this line. What follows it is agreed, and the order is the one in which each builds on the last. It can still change.
+
+1. **Commands from one declaration:** a command is declared once, and is in the menu, on its key, in the palette and on the things it works on (#653). Where it asks for one object, a person may point at another
+   that leads to it (#654). A line says what a click or a key will do on what is under the pointer, for screen readers too (#655).
+2. **Forms and dialogs from one declaration:** a form made from the declaration of a struct (#595), and a dialog that asks for what a command still needs.
+3. **A running program that its developer can look into and script:** a value shown as a tree (#594), the prompt in a window (#474), and errors that a person can recover from, by trying again, going on or
+   looking inside (#656). **A program's own requests at its door, and its own tools for a model** (#649) come with it, since they read the same declarations. The door itself refuses what is left out, and a client
+   can be let in to ask the person without a right to act. **Stepping back** through what a program did, and seeing why each part changed (#643), builds on it.
+4. **A small trial of a designer** in the manner of Visual Basic (#657): a list of every control with its properties and events, a design mode in which a click selects, and the way from a control to its code. The
+   designer itself is an application and no part of Rally. Marc decides after the trial.
+
+With no place in the order yet: **extensions that run in the system's sandbox** and send their view as data, **errors that name whose code was at fault**, and **diagrams**, linked objects laid out as a graph with
+parts that a person can move (#642), a release of its own. Last comes **a small trial of a language for interfaces** (#597), after which Marc decides whether it goes on.
+
+**What programs with documents need,** in this order:
+
+1. **Small gaps:** a text view as high as its text (#582), size, weight and slant in the font picker (#588), a completion that runs something (#625), spelling checked without suggestions (#518), the pointer hidden and the display kept awake (#493, #494), a door that notices when a client has gone and tools for a model without `act` (#650), and hooks that programs now work around (#581, #571, #584, #566, #586, #517, #482).
+2. **The foot of a page and texts in its margin:** room kept at the foot of a page for something tied to a line on it (#520), and a text in the margin edited in its place (#622). What a footnote is, and which header belongs to which section, is the program's.
+3. **Office work on Windows and Linux:** printing with real text on Windows (#557), files that another program only promises (#577), and notifications from inside a Flatpak (#570).
+4. **Pictures and boxes beside or over text** (#537).
+5. **A program's own drawing in a grid's cell** (#639), **then a scrolling view of tiles** (#640).
+
+Links that open a program, as `name://`, come with the packaging tool when one of these releases has room (#641).
 
 ## 0.12: dependable (released)
 
@@ -269,13 +303,25 @@ Rackmac asked for it, for its extensions. The issue is on the milestone [Rally 0
 
 - A program that shows views made by other code decides which pastes an element takes, and is told whether the person asked for each (#634).
 
+## 0.41: pages, tables and drawing (released)
+
+Three additions, chosen by Marc on 2026-12-29, in one release with a new set of native libraries, 15. The issues are on the milestone [Rally 0.41](https://github.com/marctjones/rally/milestone/70).
+
+- **Pages that differ:** sections with paper, headers and page numbers of their own (#621), and a high header moves only its own page (#629).
+- **Tables:** in a grid an indent, and `###` in place of a number that does not fit (#515), a mark in a cell (#500), a double line (#623), and copying with looks, borders and merged cells (#540); and row heights, alignment, margins and more kinds of line for tables in a text (#628).
+- **Drawing and text:** line ends, joins and dashes (#491), struck, raised and lowered text (#492), and an underline with a colour of its own (#519).
+
 ## In no release
 
+- **Found, not placed:** one changed value of a grid paints every cell in sight (#644).
 - **Measured, and left out for now:** the graphics memory of windows nobody can see (#430), opening a branch of a tree
   with 100,000 rows (#449), not waiting for the GPU after each frame (#432).
-- **Not planned:** live reloading as a library for code with no view (#417), freezing the public names (#388) and what
-  comes before it (#472), the prompt in a window (#474), a listing in Racket's package catalog (#389).
-- **Needs a person or a real machine:** 0.11's new parts seen in a window, on Windows 11 and with a word processor (#433).
+- **Not planned:** freezing the public names (#388), a listing in Racket's package catalog (#389).
+- **Not Rally's:** editing Racket code (#593) and showing what Check Syntax says (#592) belong to an editor; Rally has the marks, completions and overlays that one needs.
+- **Will not be made:** live reloading as a library for code with no view (#417), a public name for the key of a decoration source (#535), Scribble documents in a window (#596), and lists, grids and texts that spring back at their ends (#552).
+- **Waits for a program that needs it:** shortcuts of two keys in a row (#573), and a style for each level of heading (#572).
+- **Waits:** several fingers and pens, for which devices are needed (#553, #383); several selections for screen readers on Windows and Linux (#563); colour codes in the console (#564); icons in Linux tray menus (#567); a view of the system, such as a web page, in a window (#550).
+- **Needs a person or a real machine:** real screen readers (#13), and 0.11's new parts seen in a window, on Windows 11 and with a word processor (#433).
 - **Left as they are for now:** a view lost when its author lets go of a place channel, which nobody has reproduced (#422), and slow work on threads that wait for a correction in Racket (#396).
 - Everything else that is open is in the milestone [Rally: later](https://github.com/marctjones/rally/milestone/26),
   without an order.

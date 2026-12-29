@@ -17,28 +17,15 @@
 ;; What a text that the person may style has besides, after a line. Rally's own keymap has no key for some of them, and they are
 ;; offered all the same; a keymap of the program's says which it wants (#497, #551).
 (define style-commands
-  '(paste-plain bold italic underline strike code link heading-1 heading-2 heading-3 heading-4 heading-5 heading-6))
+  '(paste-plain bold italic underline strike code))
 (define (style-menu el keymap commands)
   (define on (text-view-styles el))
-  (define heading (selection-heading el))
   (define items
     (for/list ([c (in-list commands)])
       (action c (word c) #:keys (or (for/first ([(k v) (in-hash keymap)] #:when (eq? v c)) (list k)) '())
-              #:checked? (cond [(eq? c 'paste-plain) 'none]
-                               [(heading-level c) (eqv? heading (heading-level c))]
-                               [(eq? c 'link) (and (memq 'link on) #t)]
-                               [else (and (memq c on) #t)])
+              #:checked? (if (eq? c 'paste-plain) 'none (and (memq c on) #t))
               #:run (lambda () (text-view-run! el c)))))
   (if (null? items) '() (cons menu-separator items)))
-(define (heading-level c)
-  (case c
-    [(heading-1) 1] [(heading-2) 2] [(heading-3) 3] [(heading-4) 4] [(heading-5) 5] [(heading-6) 6]
-    [else #f]))
-;; The heading of the first character of the selection, or of the caret's line, or #f.
-(define (selection-heading el)
-  (define d (text-view-document el))
-  (define-values (from _to) (text-view-selection el))
-  (hash-ref (property-set-at (editor-state-properties d) (min from (editor-state-length d))) 'heading #f))
 (define (keymap-of el) (or (property el 'keymap) (default-text-keymap)))
 (define (on-key el e)
   (define key (key-event-key e)) (define mods (key-event-mods e))

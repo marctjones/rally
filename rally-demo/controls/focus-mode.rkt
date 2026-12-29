@@ -10,7 +10,9 @@
 ;; The application keeps the whole layout all the time, so what leaving focus mode brings back is as it was.
 ;;
 ;;   (dimmed #:dimmed? away? pane ...)   a column that is grey and faint while it holds, for panes that stay in view
-(require racket/contract/base "../rally/main.rkt" "../rally/draw.rkt" "../rally/element.rkt")
+;;
+;; Made of Rally's public names alone (rally #635): a program that wants it copies this file.
+(require racket/contract/base "../../rally/main.rkt" "../../rally/dock.rkt" "../../rally/draw.rkt" "../../rally/element.rkt")
 (provide dimmed
          (contract-out
           [dock-solo (-> dock-layout? (not/c #f) dock-layout?)]

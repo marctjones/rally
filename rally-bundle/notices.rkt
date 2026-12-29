@@ -3,7 +3,8 @@
 ;; (rally #508). rally-tools/native-packages.rkt puts the same ones into the packages that bring those libraries built.
 ;;
 ;;   (write-program-notices! program folder)    finds Rally's libraries in the finished program, a folder, and writes the texts for them.
-;;       A library that a package installed has its texts in that package. For one built here cargo is asked what is in it
+;;       A library that a package installed has its texts in that package, also under a name without the number of its set.
+;;       For one built here cargo is asked what is in it
 ;;   (write-library-notices! 'skia folder)      those of one library of native/ alone, for a program put together in another way
 ;;
 ;; What else the program brings, such as another package's library or a picture, is its author's to add.
@@ -109,24 +110,45 @@
 
 ;; ---- a whole program --------------------------------------------------------------------------------------
 
-;; -> which of Rally's libraries the file is, by its name, with the number of the set when a package brought it; or #f
-(define (native-library file)
-  (define m (regexp-match #rx"^(?:lib)?(rally_skia|rally_accesskit|rally_sandbox|sqlite3-rally)(?:-([0-9]+))?[.](?:so|dylib|dll)$"
+(define library-names '(("rally_skia" . skia) ("rally_accesskit" . accesskit) ("rally_sandbox" . sandbox) ("sqlite3-rally" . sqlite)))
+;; -> which of Rally's libraries the file is, by its name, with the number of its set, or #f without one; or #f
+;; The sandbox is a program, which a package brings under a library's name and cargo builds under a program's
+(define (named-library file)
+  (define m (regexp-match #rx"^(?:lib)?(rally_skia|rally_accesskit|rally_sandbox|sqlite3-rally)(?:-([0-9]+))?([.](?:so|dylib|dll|exe))?$"
                           (path->string (file-name-from-path file))))
-  (and m (cons (cdr (assoc (cadr m) '(("rally_skia" . skia) ("rally_accesskit" . accesskit) ("rally_sandbox" . sandbox) ("sqlite3-rally" . sqlite))))
-               (caddr m))))
+  (define which (and m (cdr (assoc (cadr m) library-names))))
+  (and which (or (eq? which 'sandbox) (not (member (cadddr m) '(#f ".exe"))))
+       (cons which (caddr m))))
+;; A copy of a package's library under a name without the number is that package's
+(define (native-library file)
+  (define named (named-library file))
+  (if (and named (not (cdr named)))
+      (cons (car named) (installed-set (car named) file))
+      named))
+
+;; The folders of the installed packages that bring this library, with the number of each one's set
+(define (library-packages which)
+  (define name (regexp (format "^rally-~a-.*-([0-9]+)$" (if (eq? which 'sqlite) "platform-sqlite" which))))
+  (for*/list ([scope (in-list '(user installation))]
+              [package (in-list (parameterize ([current-pkg-scope scope]) (installed-pkg-names)))]
+              [m (in-value (regexp-match name package))]
+              #:when m
+              [d (in-value (parameterize ([current-pkg-scope scope]) (pkg-directory package)))]
+              #:when (and d (directory-exists? (build-path d "licenses"))))
+    (cons (cadr m) d)))
+;; -> the number of the set whose package has this very file, or #f
+(define (installed-set which file)
+  (for*/first ([p (in-list (library-packages which))]
+               [f (in-list (directory-list (cdr p) #:build? #t))]
+               #:when (and (file-exists? f) (equal? (named-library f) (cons which (car p))) (same-content? f file)))
+    (car p)))
+(define (same-content? a b)
+  (and (= (file-size a) (file-size b))
+       (call-with-input-file a (lambda (in-a) (call-with-input-file b (lambda (in-b) (equal? (sha256-bytes in-a) (sha256-bytes in-b))))))))
 
 ;; The folder of texts in the package that brought the library of that set
 (define (package-notices which set)
-  (define name
-    (regexp (format "^rally-~a-.*-~a$" (if (eq? which 'sqlite) "platform-sqlite" which) set)))
-  (define folder
-    (for*/first ([scope (in-list '(user installation))]
-                 [package (in-list (parameterize ([current-pkg-scope scope]) (installed-pkg-names)))]
-                 #:when (regexp-match? name package)
-                 [d (in-value (parameterize ([current-pkg-scope scope]) (pkg-directory package)))]
-                 #:when (and d (directory-exists? (build-path d "licenses"))))
-      (build-path d "licenses")))
+  (define folder (for/first ([p (in-list (library-packages which))] #:when (equal? (car p) set)) (build-path (cdr p) "licenses")))
   (or folder (fail "the program carries Rally's ~a library, set ~a, and the package that has its licence texts is not installed" which set)))
 
 (define (write-program-notices! program folder)

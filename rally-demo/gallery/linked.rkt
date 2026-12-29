@@ -2,7 +2,10 @@
 ;; The gallery's page of names that stay linked to what they stand for (rally #647): the same lawyers and matters in a table, a note
 ;; and a drawing. A right press offers what can be done with one, a command asks for one by pointing, and one is dragged and copied as itself.
 (require racket/contract/base racket/list racket/match
-         "page.rkt" "../../rally/main.rkt" "../../rally/objects.rkt" "../../rally/draw.rkt" "../../rally/element.rkt"
+         "page.rkt" "../../rally/main.rkt"
+         (only-in "../../rally/transfer.rkt" as-own as-text clip drag drag-data drag-data-value drop-event-data drop-target request-clipboard set-clipboard!)
+         (only-in "../../rally/grid.rkt" grid-source grid-view)
+         "../../rally/objects.rkt" "../../rally/draw.rkt" "../../rally/element.rkt"
          (only-in "../../rally/editor.rkt" text-document text-view text-view-document text-view-range-rects)
          (only-in "../../rally/text.rkt" editor-state-properties make-transaction property-set->list set-property-effect state-dispatch effect)
          (only-in "../../rally/test.rkt" headless-down! headless-frame! headless-key! headless-move! headless-right-click! headless-root headless-up! root-overlays)

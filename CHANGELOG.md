@@ -8,6 +8,87 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - `rally/objects`: the name of something a program works on stays linked to it wherever it shows. `#:objects` says what a text or a canvas shows, `#:object-menu` gives a right click
   what can be done with the thing under the pointer, and `ask-for-object!` lights up every one that fits, so that a person points at one. An extension may ask only for what the program
   lets it, and gets only what was chosen. The gallery's page "Linked names" shows it (#647).
+- **`rally` is smaller: 330 names moved to eight modules** (#472): `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/forms`, `rally/transfer`, `rally/system` and `rally/owners`.
+  This breaks programs once. [docs/MIGRATION.md](docs/MIGRATION.md) says what is where, and `rally-tools/split-requires.rkt` changes a program's requires.
+- What went, for it was no part of a toolkit or did not do what it said (#635): `#:overview?` of a text view, which read every line at each drawing; the link and heading entries in the menu of a
+  styled text, with their commands; and eight names that check or show how Rally stores a text, which are in `rally-text/main`. `star-rating`, focus mode, `accent-picker` and
+  `history-slider` of `rally-kit` are examples now, in `rally-demo/controls`, each a file to copy.
+- An element with `#:page-break-before? #t` is the first on its page in `paginate`. The element `page-break`, which also drew a line in the window, is gone (#637).
+- `time-picker` of `rally-kit` asks for the hour as the person's locale writes it: 0 to 23, or 1 to 12 with a choice of AM and PM in the locale's words (#636).
+- The guide for programs that come from `racket/gui` said that the tray, notifications and printing were missing. Rally has all three, and the guide now says how each is reached (#638).
+- An element made from `inputs` belongs to the owner whose code made the inputs, and no longer to whoever shows it (#645). What an extension put in another
+  view's text, such as a field or a button, ran as that view's owner, or as the program where the program's own text showed it. So the paste check was told the
+  wrong owner, and closing the extension did not end its callbacks. `same-inputs?` and `update-element!` tell the inputs of two owners apart.
+- `choose-file` and `document` take `#:add-ending?`, which decides whether a name typed without an ending gets one (#646). Since 0.36 every such name did, so an
+  editor of plain text could not save a `Makefile`. `#f` leaves names as they are typed, and a procedure is asked about each. Without it nothing changes.
+- `raco rally-bundle` and `write-program-notices!` add the licence texts of the sandbox's program also when it is carried under its own name, `rally_sandbox` or
+  `rally_sandbox.exe`, as one built by cargo in Rally's folder is; they were left out. A library copied from an installed package under a name without its number has the
+  texts of that package, so putting a program together no longer needs Rust for it (#648).
+
+## 0.41.1, beta (29 December 2026)
+
+**A security correction for programs with a door that asks the person** (`open-door` with `#:ask`, and `rally-kit/door-control`). Versions 0.25 to 0.41 have the fault, and updating is advised.
+A program that opens no door, or one without `#:ask`, is not affected. Nothing else differs from 0.41, and the native libraries are the same, set 15.
+
+- The person's answer was not tied firmly enough to the client it was given to. Now the door gives a client that is let in a pass, with which it comes again without a question, and any other client is asked
+  about. A client still needs the door's token, which only programs of the same person can read.
+- All connections that one process makes to a door under one name are one client, and lead to one question, also when they are made at the same time.
+
+What to do: update. A program that connects with `rally/door-client` or `rally/door-mcp` changes nothing. A client that you wrote yourself takes `"pass"` from the reply to its hello and sends it in its next
+hello; without it the person is asked again. The manual's section on the door says how.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.41.1"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.41.1"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs:
+
+- On **macOS**, **Linux** and **Windows**: the full round that every release has. On Linux also with contracts between Rally's own modules (`RALLY_CHECKS=on`).
+- **Installing** into an empty folder and **updating** from 0.40, on macOS and on Linux.
+
+Not tried: an update from 0.41, which came out at the same time; an assistant's client other than Rally's own. Speed and memory were not measured again.
+
+## 0.41, beta (29 December 2026)
+
+Three additions: pages of one document that differ, tables closer to those of a word processor and a workbook, and more in lines and lettering. The native libraries are new: set 15.
+No public name went. The style `error` looks different; [docs/MIGRATION.md](docs/MIGRATION.md) says what to look at.
+
+- Pages that differ. A paragraph with the attribute `'section` starts a section, and `page-setup`'s `#:sections` gives each one paper, margins, a header, a footer and page numbers of its own, so
+  an annex can lie on its side in the middle of a letter. `text-view-page-info` says what a page is, and a header or a footer that takes three arguments is given the same (#621).
+  Windows prints a page that lies on its side turned, where the others stand; before, it made it smaller.
+- A header or a footer higher than its margin moves the text of its own page and of no other, with `page-setup`'s `#:header-distance` and `#:footer-distance` (#629). Without them it is cut, as before.
+  The gallery's page "Pages that differ" shows both.
+- Grid cells have an indent, `#:indent` of `cell-style`, and with `#:whole?` a text that does not fit is shown as `###` and not in part, so that a number that is cut off
+  does not read as another (#515).
+- A grid's cell can have a mark in its corner, `cell-mark`, as one with a comment has. What it says is shown when the pointer rests on the cell, and a screen reader says it (#500).
+- `cell-line` has the kind `'double` (#623).
+- Cells copied from a grid are on the clipboard as an HTML table too, with their looks and merged cells, for word processors and spreadsheets. More than
+  20,000 cells are copied as text only (#540).
+- Tables in a text (#628): a row may say how high it is, at least or exactly (`'row-height`); a cell where its words stand (`'vertical-align`) and margins of its own; the table how far in it
+  starts, or that it stands in the middle or at the end (`'table-indent`, `'table-align`); and its lines may be double, dashed or dotted. They are read from HTML and RTF and written to both.
+  `table-text` takes `#:row-heights`, `#:indent` and `#:align`. The gallery's page "Tables in text" shows them.
+- The faint lines that show where the cells of a table without lines are have a style of their own, the part `table-guide` of a `text-view`, in place of a share of `table-line`. They are no
+  longer drawn in headers and footers (#628).
+- Drawing: `stroke-path!` and `stroke-line!` take `#:dash`, `#:dash-offset` and `#:cap`, and `stroke-path!` also `#:join` and `#:miter-limit`: dashes, dots, and round, square or cut
+  ends and corners, the same on the screen, in pictures and in PDFs (#491). The gallery's new page "Lines and lettering" shows them.
+- Text in a drawing: a `styled-run` can be struck (`#:strike?`), raised or lowered (`#:baseline`), and underlined with a wave (`#:underline 'wavy`) in a colour of its own (`#:underline-ink`) (#492).
+- `text-style` has `#:underline-color`. The style `error` is now a red wave under a word that keeps its colour, and no longer red letters, so a link or a heading with a mistake
+  in it stays what it is (#519). A label and a grid's cell show a wave as a wave; it was a straight line there.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.41"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.41"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are new, set 15 (release `rally-native-0.41`).
+
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application, with the licence texts it carries. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
+- The **native libraries** that are published: built and loaded on macOS, Linux and Windows, on both kinds of processor each.
+- **Installing** into an empty folder and **updating** from 0.40, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind.
+- **Page breaks**: four documents of 1,158 pages in all, with one kind of page, break where they did in 0.40, before and after typing.
+- **Speed and memory** beside 0.40 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): 0.7 MB more at rest, and a key in a long document on pages takes 1 to 4% longer.
+
+Not tried: a page on its side out of a real printer, on any system; pasting a grid's cells or a table into a word processor or a spreadsheet by a person; installing and updating on Windows; typing speed in real windows; and all that 0.12 lists as not tried.
 
 ## 0.40, beta (29 December 2026)
 

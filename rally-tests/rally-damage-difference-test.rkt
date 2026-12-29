@@ -2,7 +2,7 @@
 ;; Damage by difference (docs/DESIGN.md §6 "Drawing", rally #183): an element that asks for it is repainted where what
 ;; it draws differs from what it drew last, and the window then shows what painting all of it would.
 (require rackunit "pixels.rkt" racket/class racket/list racket/string
-         "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/drawing/display-difference.rkt" "../rally/private/tree/element.rkt"
+         "../rally/private/base/geom.rkt" "../rally/private/drawing/gfx.rkt" (submod "../rally/private/drawing/gfx.rkt" recording) "../rally/private/drawing/display-difference.rkt" (only-in "../rally/private/drawing/paint.rkt" pen) "../rally/private/tree/element.rkt"
          "../rally/private/mechanisms/layout.rkt" "../rally/private/runtime/root.rkt" "../rally/private/base/text-lib.rkt" "../rally/private/mechanisms/text-view-state.rkt" "../rally/private/tree/text-decoration.rkt" "../rally/private/drawing/text-style.rkt" "../rally/private/elements/button.rkt" (only-in "../rally/private/elements/text.rkt" text-type)
          "../rally/private/elements/text-view.rkt" "../rally/private/host/headless.rkt" "../rally/private/theme/default.rkt" "../rally/private/drawing/theme.rkt"
          "../rally/private/drawing/text-layout.rkt")
@@ -65,11 +65,13 @@
   (define (random-ops depth)
     (for/list ([_ (in-range (+ 1 (pick 5)))])
       (define (at) (- (pick 60) 5)) (define (extent) (+ 1 (pick 30))) (define color (vector-ref colors (pick 4)))
-      (case (if (= depth 0) (pick 3) (pick 5))
+      (case (if (= depth 0) (pick 4) (pick 6))
         [(0) (vector 'fill-rect color (at) (at) (extent) (extent))]
         [(1) (vector 'stroke-rect color (+ 1 (pick 3)) (at) (at) (extent) (extent))]
         [(2) (vector 'stroke-line color (+ 1 (pick 3)) (at) (at) (at) (at))]
-        [(3) (vector 'clip (at) (at) (extent) (extent) (random-ops (sub1 depth)))]
+        [(3) (vector 'stroke-line color (+ 1 (pick 3)) (at) (at) (at) (at)
+                     (pen (vector-ref #(butt round square) (pick 3)) 'miter 4 (and (< 0 (pick 3)) (list (pick 5) (+ 1 (pick 4)))) (pick 9)))]
+        [(4) (vector 'clip (at) (at) (extent) (extent) (random-ops (sub1 depth)))]
         [else (vector 'translate (pick 9) (pick 9) (random-ops (sub1 depth)))])))
   (define (changed ops)
     (append* (for/list ([op (in-list ops)])

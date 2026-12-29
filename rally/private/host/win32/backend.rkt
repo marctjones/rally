@@ -642,8 +642,8 @@
     ;; whatever goes wrong in reading the answer, the program hears one: it may be waiting
     (post! ((cdr d) (guarded #f (dialog-answer! (car d)))))))
 (define (owner w) (and w (not (wwin-closed? w)) (wwin-hwnd w)))
-(define (choose-file! w mode title dir name filters multiple? token)
-  (show-dialog! (file-dialog (owner w) mode title dir name filters multiple?)
+(define (choose-file! w mode title dir name filters multiple? add-ending? token)
+  (show-dialog! (file-dialog (owner w) mode title dir name filters multiple? add-ending?)
                 (lambda (paths) (host-file-chosen w token paths))))
 (define (ask-choice! w message detail buttons default title token)
   (show-dialog! (alert-dialog (owner w) message detail buttons default title)

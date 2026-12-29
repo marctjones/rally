@@ -34,7 +34,7 @@
     (paragraph-block? block))
   (write-string "}" out)
   (get-output-string out))
-(define (line-colors cell) (for/list ([l (in-list (or (cell-block-lines cell) '()))] #:when (pair? l)) (cdr l)))
+(define (line-colors cell) (for/list ([l (in-list (or (cell-block-lines cell) '()))] #:when (pair? l)) (cadr l)))
 (define (table-paragraphs t)
   (for*/list ([row (in-list (table-block-rows t))] [cell (in-list row)] #:when (cell-block? cell) [p (in-list (cell-block-paragraphs cell))]) p))
 (define border-words '((border-top . "\\brdrt") (border-end . "\\brdrr") (border-bottom . "\\brdrb") (border-start . "\\brdrl")))
@@ -140,16 +140,21 @@
 
 (define (write-table block fills put-paragraph out)
   (define widths (let ([even (/ 600 (length (table-block-widths block)))]) (for/list ([w (in-list (table-block-widths block))]) (max 1 (in-twips (or w even))))))
-  (define margins (table-block-margins block))
-  (for ([row (in-list (table-block-rows block))] [i (in-naturals)])
+  ;; the margins of the first cell that says any are said of the rows, and those of a cell with others beside it
+  (define margins (for*/or ([row (in-list (table-block-rows block))] [cell (in-list row)]) (and (cell-block? cell) (cell-block-margins cell))))
+  (define start (in-twips (length-value (table-block-indent block))))
+  (for ([row (in-list (table-block-rows block))] [height (in-list (table-block-heights block))] [i (in-naturals)])
     (write-string "\\trowd" out)
+    (case (table-block-align block) [(center) (write-string "\\trqc" out)] [(end) (write-string "\\trqr" out)] [else (void)])
+    (when height (fprintf out "\\trrh~a" (if (pair? height) (- (in-twips (length-value (cadr height)))) (in-twips (length-value height)))))
+    (unless (= start 0) (fprintf out "\\trleft~a" start))
     (when (< i (table-block-heading-rows block)) (write-string "\\trhdr" out))
     (cond [margins
            (fprintf out "\\trgaph~a" (quotient (+ (in-twips (cadr margins)) (in-twips (cadddr margins))) 2))
            (for ([m (in-list margins)] [side (in-string "trbl")]) (fprintf out "\\trpadd~a~a\\trpaddf~a3" side (in-twips (length-value m)) side))]
           [else (write-string "\\trgaph100" out)])
     (when (from-right? block) (write-string "\\rtlrow" out))
-    (for/fold ([left 0] #:result (void)) ([cell (in-list row)] [width (in-list widths)] [c (in-naturals)])
+    (for/fold ([left start] #:result (void)) ([cell (in-list row)] [width (in-list widths)] [c (in-naturals)])
       ;; the cell on its right is covered in this row: a merged cell starts here, or goes on from above
       (define-values (below? right?) (if (covered-block? cell) (values (covered-block-below? cell) (covered-block-right? cell)) (values #f #f)))
       (define wide? (and (not right?) (< (add1 c) (length row)) (let ([next (list-ref row (add1 c))]) (and (covered-block? next) (covered-block-right? next)))))
@@ -159,12 +164,20 @@
       (define lines (if (covered-block? cell) (covered-block-lines cell) (cell-block-lines cell)))
       (if lines
           (for ([l (in-list lines)] [side (in-string "trbl")] #:when l)
-            (define color (and (pair? l) (hash-ref fills (solid-color (cdr l)) #f)))
+            (define color (and (pair? l) (hash-ref fills (solid-color (cadr l)) #f)))
+            ;; of a double line the width is that of each of the two
             (fprintf out "\\clbrdr~a~a" side
-                     (if (pair? l) (format "\\brdrs\\brdrw~a~a" (min 255 (max 1 (in-twips (car l)))) (if color (format "\\brdrcf~a" color) "")) "\\brdrnone")))
+                     (if (pair? l) (format "~a\\brdrw~a~a" (case (caddr l) [(double) "\\brdrdb"] [(dashed) "\\brdrdash"] [(dotted) "\\brdrdot"] [else "\\brdrs"])
+                                           (min 255 (max 1 (in-twips (if (eq? (caddr l) 'double) (/ (car l) 3) (car l))))) (if color (format "\\brdrcf~a" color) "")) "\\brdrnone")))
           (for ([side (in-string "tlbr")]) (fprintf out "\\clbrdr~a\\brdrs\\brdrw10" side)))
       (define fill (and (cell-block? cell) (solid-color (cell-block-fill cell))))
       (when fill (fprintf out "\\clcbpat~a" (hash-ref fills fill)))
+      (when (cell-block? cell)
+        (case (cell-block-place cell) [(center) (write-string "\\clvertalc" out)] [(bottom) (write-string "\\clvertalb" out)] [else (void)])
+        (define own (cell-block-margins cell))
+        ;; the letters of the top and the left have changed places, as in Word (body.rkt)
+        (when (and own (not (equal? own margins)))
+          (for ([m (in-list own)] [side (in-string "lrbt")]) (fprintf out "\\clpad~a~a\\clpadf~a3" side (in-twips (length-value m)) side))))
       (fprintf out "\\cellx~a" (+ left width))
       (+ left width))
     (write-string "\n" out)

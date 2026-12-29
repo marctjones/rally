@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's page of rally-kit's pickers: a colour (rally #240), a date (rally #239), a time (rally #589), a font (rally #588), an accent and a page of settings (rally #362).
 (require racket/contract/base racket/list racket/string
-         "example.rkt" "example-tabs.rkt" "page.rkt" "../../rally/main.rkt" "../../rally/element.rkt" "../../rally-kit/main.rkt" (only-in "../../rally/editor.rkt" text-style)
+         "example.rkt" "example-tabs.rkt" "page.rkt" "../../rally/main.rkt" "../../rally/system.rkt" "../../rally/element.rkt" "../../rally-kit/main.rkt" "../controls/accent-picker.rkt" (only-in "../../rally/editor.rkt" text-style)
          (only-in "../../rally/test.rkt" element-theme headless-click! headless-frame! headless-key! headless-root root-overlays shortcut-mod)
          (only-in "../../rally/draw.rkt" font-names))
 (provide (contract-out [kit-picker-pages (listof page?)]))
@@ -86,7 +86,7 @@
         (list 'times "Time picker" "The hour and the minute, written as the person's locale writes a time." times)
         (list 'fonts "Font picker" "The families this program can draw, found by typing, with a sample of the one chosen." fonts)
         (list 'files "Picker" "A file among 100,000, found by typing while they arrive, and then how to open it. Backspace in the empty field goes back." files)
-        (list 'accents "Accent picker" "The colour of a program's main buttons, with a preview in a theme of its own." accents)
+        (list 'accents "Accent picker" "An example to copy: rally-demo/controls/accent-picker.rkt. The colour of a program's main buttons, with a preview in a theme of its own." accents)
         (list 'kept "Settings" "Signals that are kept on disk, on a page of their own." kept)))
 
 (define pickers-page
@@ -140,7 +140,9 @@
                   (define hour (car fields))
                   (focus-on! hl (number-field-text-field hour)) (headless-key! hl #\a #:mods (list (shortcut-mod))) (type! hl "9")
                   (headless-key! hl 'enter) (headless-frame! hl)
-                  (expect "the hour" (said x 'at) "Hour 9, minute 30")))
+                  ;; 14:30 is in the second half of the day, which the hour keeps where the locale counts to 12
+                  (define halves? (ormap (lambda (e) (and (button? e) (eq? (property e 'role) 'radio-button))) (element-descendants (part x 'when))))
+                  (expect "the hour" (said x 'at) (if halves? "Hour 21, minute 30" "Hour 9, minute 30"))))
          (check "a font is found by typing and chosen"
                 (lambda (hl el)
                   (define x (show-example! hl el entries 'fonts))

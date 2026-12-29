@@ -19,6 +19,8 @@
    sizes         ; a number that goes up when an element in the text turns out to have another size
    heights       ; how high all of the text is (sheets.rkt)
    ;; on sheets of paper (sheets.rkt, edges.rkt)
+   sections      ; #(text properties setup sections), where the sections start (column.rkt)
+   plan          ; what the pages go by, and what that was made of (sheets.rkt)
    pages         ; where each page starts, of the heights' flow
    desk          ; #(pages top offset Y), where the view was last scrolled to
    counted       ; how many pages there are said to be: while they are being worked out, what it was
@@ -47,7 +49,7 @@
 (define (state el)
   (define data (element-data el))
   (or (hash-ref data 'text #f)
-      (let ([st (text-state #f #f #f #f #f #f 0 #f #f #f #f #f #f #f #f #f #f 0 #f #f #f #f #f #f #f #f #f #f)])
+      (let ([st (text-state #f #f #f #f #f #f 0 #f #f #f #f #f #f #f #f #f #f #f #f 0 #f #f #f #f #f #f #f #f #f #f)])
         (hash-set! data 'text st)
         st)))
 

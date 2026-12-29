@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's page of undo by source: one text that a person and a program both edit, each with an Undo and a Redo.
 (require racket/contract/base racket/list racket/string
-         "page.rkt" "../../rally/element.rkt" "../../rally/editor.rkt" "../../rally/main.rkt" (only-in "../../rally/test.rkt" headless-key! root-focus! shortcut-mod))
+         "page.rkt" "../../rally/element.rkt" "../../rally/editor.rkt" "../../rally/main.rkt" "../../rally/grid.rkt" (only-in "../../rally/test.rkt" headless-key! root-focus! shortcut-mod))
 (provide (contract-out [undo-pages (listof page?)]))
 
 (define sample "Dear Ada,\n\nWe recieve your letter, and teh parcel came to the right adress.\nPlease write when teh next one is sent.\n")

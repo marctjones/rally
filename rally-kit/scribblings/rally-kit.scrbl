@@ -128,10 +128,6 @@ chosen one, where the arrows choose. @racket[#:selection] is the index of the ch
 (segmented '("Day" "Week" "Month") #:name "Show" #:selection shown
            #:on-change (lambda (i) (signal-set! shown i)))]}
 
-@constructor-entry[(rally-kit/star-rating star-rating) () element?]{How many stars of @racket[#:most]. It too is a radio
-group, whose choices a screen reader calls ``1 of 5'', ``2 of 5'' and so on. @racket[0] is no star yet, which a person cannot
-choose. With @racket[#:read-only?] it is a picture with that name.}
-
 @constructor-entry[(rally-kit/check-list check-list) ([items (or/c list? items? signal?)])
                    element?]{Items of which any number are checked, in one stop for Tab: the arrows move, and Space, Return or a
 click checks and unchecks. @racket[#:checked] is an immutable set of the items checked, or a signal of one, and
@@ -177,29 +173,11 @@ click chooses. The week starts where the person's settings say, and a screen rea
 sample of the one chosen. @racket[#:value] is a family name or a signal of one, and @racket[#:on-change] gets the name
 (rally #588).}
 
-@constructor-entry[(rally-kit/time-picker time-picker) () element?]{The hour and the minute, shown as the person's locale writes
-a time. @racket[#:value] is a @racket[date], @racket[#f] for none yet, or a signal of either, and @racket[#:on-change] gets the
-date with that hour and minute (rally #589).}
+@constructor-entry[(rally-kit/time-picker time-picker) () element?]{The hour and the minute, as the person's locale writes a
+time: hours from 0 to 23, or from 1 to 12 with a choice of AM and PM in the locale's words. @racket[#:value] is a @racket[date], @racket[#f] for none yet, or a signal of either, and @racket[#:on-change] gets the
+date with that hour and minute.}
 @defproc[(day [year exact-integer?] [month (integer-in 1 12)] [day (integer-in 1 31)]) date?]{A date, as the two take and give
 them. Of a @racket[date] made in another way only the year, the month and the day count.}
-
-@constructor-entry[(rally-kit/accent-picker accent-picker) () element?]{Swatches for the colour that a program's main
-buttons, marks and selections have. The first stands for the usual one: @racket[#:value] is @racket[#f] for that, or a colour, or
-a signal of either, and @racket[#:on-change] gets @racket[#f] or @racket["#RRGGBB"]. @racket[#:usual] is the colour the first
-swatch shows, and @racket[#:colors] gives others than the kit's eight, each a name and a colour.}
-@defproc[(accented-theme [look system-look?] [accent (or/c #f color/c)]
-                         [#:density density (or/c 'compact 'normal 'touch) 'compact]) theme?]{The @racket[system-theme] of
-@racket[look], with this accent in place of the desktop's. The accent is taken darker or lighter until text on it can be read, and a
-theme of high contrast has none.}
-@constructor-entry[(rally-kit/accent-picker theme-preview) ([theme (or/c theme? signal?)] [child (or/c #f element?)] ...)
-                   element?]{A few controls in a theme of their own, whatever the window's, or what it is given. With a signal of a
-theme it changes as the theme does.
-
-@racketblock[
-(define accent (setting 'accent #f #:contract (or/c #f string?)))
-(define theme (signal-map (lambda (c) (accented-theme look c)) accent #:equal? eq?))
-(column (accent-picker #:value accent #:on-change (lambda (c) (signal-set! accent c)))
-        (theme-preview theme))]}
 
 @constructor-entry[(rally-kit/shortcut-recorder shortcut-recorder) () element?]{A button that takes the next keys
 pressed as a shortcut. @racket[#:value] is a key spec, as @racket[#:keys] takes, or @racket[#f], and @racket[#:on-change] gets
@@ -292,28 +270,6 @@ was entered, and Back and Next put the focus in the step they show. @racket[#:se
               @defproc[(wizard-step? [v any/c]) boolean?])]{One step of a @racket[wizard]: its title, what makes its page, and
 whether what it asks for has been given.}
 
-@section{Focus mode}
-@declare-exporting[rally-kit/main]
-
-One pane of a @racket[dock], with the others out of the way or dimmed. The application keeps the whole layout, and what
-leaving focus mode brings back is as it was:
-
-@racketblock[
-(define alone (signal #f))   (code:comment "the pane to be alone with, or #f")
-(dock #:layout (signal-map (lambda (l id) (if id (dock-solo l id) l)) layout alone)
-      #:on-edit (lambda (e)
-                  (define change (if (signal-peek alone) dock-solo-apply dock-apply))
-                  (signal-update! layout (lambda (l) (change l e))))
-      #:pane pane-of)]
-
-@defproc[(dock-solo [layout dock-layout?] [pane (not/c #f)]) dock-layout?]{The layout with this pane alone. The others are in
-a side panel that is closed, so the dock keeps them with their scroll and their caret. A layout that does not have the pane is
-given back as it is.}
-@defproc[(dock-solo-apply [layout dock-layout?] [edit dock-edit?]) dock-layout?]{The whole layout after an edit that was made
-while one pane of it is alone: closing the pane counts, and moving or splitting changes nothing.}
-@constructor-entry[(rally-kit/focus-mode dimmed) ([child (or/c #f element?)] ...) element?]{A column that is faint and
-nearly grey while @racket[#:dimmed?] holds, for what stays in view beside the pane that is worked in. It can still be used.}
-
 @section{History}
 @declare-exporting[rally-kit/main]
 
@@ -350,26 +306,6 @@ counts the changes that would go, and is not enabled once the step is undone.}
 change; a line stands where it would only put text back.}
 @defproc[(mark-places [places (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]) (-> gfx? procedure? any)]{An
 @racket[#:overlay] that marks these places, as @racket[change-places] gives them.}
-
-@constructor-entry[(rally-kit/history-slider history-slider) ([current (or/c editor-state? (cons/c history? any/c) signal?)])
-                   element?]{A slider back through the changes, from the start at its left end to the present at its right, with who
-made the change it is at and what it was. A recorded undo is a change like another here.
-
-@racket[#:on-show] is called with the @racket[history-moment] to show, or @racket[#f] for the present. Its @racket[history-moment-value] is an
-earlier editor state, or an earlier value for other data, and is to look at: the slider changes nothing. While the past is shown
-others may go on editing. The slider then stays at its change, unless an undo takes that away, which brings back the present.
-@racket[#:who] and @racket[#:when] are as for @racket[history-list].
-
-@racketblock[
-(define then (signal #f))
-(column (history-slider document #:on-show (lambda (m) (signal-set! then m)))
-        (text-view (signal-map (lambda (d m) (if m (history-moment-value m) d)) document then)
-                   #:read-only? (signal-map history-moment? then)
-                   #:overlay (signal-map (lambda (m)
-                                           (and m (history-moment-back m)
-                                                (mark-places (change-places (history-moment-back m)))))
-                                         then)
-                   #:on-change (lambda (d tr) (signal-set! document d))))]}
 
 @section{The kit's words}
 @declare-exporting[rally-kit/main]

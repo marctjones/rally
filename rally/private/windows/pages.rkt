@@ -4,7 +4,7 @@
 ;;   (paginate view #:paper 'default #:margins 54 #:theme light-theme #:header #f #:footer #f) -> (listof print-page?)
 ;;       lays view out as wide as the paper is between its margins, as high as it gets, and cuts what it draws into pages.
 ;;       A page ends above a line of text, a picture, or a small shape such as a button that would not fit whole, and
-;;       within one only where it is higher than a page. A unit of the tree is a point, 72 to the inch.
+;;       within one only where it is higher than a page. An element with #:page-break-before? is the first on its page. A unit of the tree is a point, 72 to the inch.
 ;;       #:paper      'default, the size the print system starts with; 'a4, 'letter and so on; or (cons width height)
 ;;                    in points, the wider first for a page on its side
 ;;       #:margins    in points, on every side; #:header and #:footer go in the middle of the upper and lower one:
@@ -21,7 +21,7 @@
          "../drawing/gfx.rkt" (submod "../drawing/gfx.rkt" recording) "../tree/element-author.rkt" "../base/geom.rkt" "../drawing/current-backend.rkt"
          "../drawing/drawing-backend.rkt" "../drawing/shaped-text.rkt" "../theme/default.rkt"
          "../base/text-lib.rkt" "../drawing/font.rkt" "../mechanisms/page-layout.rkt" "../tree/text-decoration.rkt" "../elements/text-view.rkt" (only-in "../elements/text/state.rkt" make-printed!)
-         "../elements/page-break.rkt" "../elements/dialog.rkt" "../controls/choice.rkt" "../controls/number-field.rkt" "../controls/simple.rkt"
+         "../elements/dialog.rkt" "../controls/choice.rkt" "../controls/number-field.rkt" "../controls/simple.rkt"
          "../tree/action.rkt" "../tree/signal.rkt" "../mechanisms/layout.rkt" "../base/words.rkt" racket/list)
 
 (define points/c (and/c rational? positive?))
@@ -90,12 +90,16 @@
   (define drawn '())     ; the last page first
   (define laying 2/5)    ; of the whole time, about
   (define (draw-page n)
+    ;; the surface is as large as the page: those of a section may be of another size
+    (define on (text-view-page-setup view n))
+    (define-values (w h) (values (sheet-width on) (exact-ceiling (sheet-height on))))
+    (unless (and (= w (root-width r)) (= h (root-height r))) (root-resize! r w h) (void (root-frame! r)))
     (text-view-scroll-to-page! view n)
     (void (root-frame! r))
     (define g (make-gfx (root-width r) (root-height r) print-scale))
     (root-draw-tree! r g)
     (define ops (recorded g))
-    (print-page (page-setup-width setup) (page-setup-height setup)
+    (print-page (page-setup-width on) (page-setup-height on)
                 (lambda (g)
                   (if (= small 1) (draw-list! g ops 0 0) (call-with-transform g 0 0 #:scale small (lambda () (draw-list! g ops 0 0)))))))
   (define (go! done?)
@@ -121,7 +125,7 @@
 
 ;; Places go by quarters of a point, finer than a screen's.
 (define print-scale 4)
-;; What el draws at this width, how high it is then, and where a page-break starts a page.
+;; What el draws at this width, how high it is then, and where the elements with #:page-break-before? are.
 (define (tree-drawing el width theme)
   (define r (make-root el #:width width #:height 1 #:scale print-scale #:theme theme #:clock #f))
   (dynamic-wind
@@ -134,7 +138,7 @@
      (root-draw-tree! r g)
      (define tree (root-element r))
      (define breaks
-       (for/list ([e (in-list (cons tree (element-descendants tree)))] #:when (page-break? e))
+       (for/list ([e (in-list (cons tree (element-descendants tree)))] #:when (property e 'page-break-before?))
          (rect-y (element-absolute-bounds e))))
      (values (recorded g) (root-height r) (sort breaks <)))
    (lambda () (root-close! r))))
@@ -177,11 +181,11 @@
     [(vector 'fill-rect _ _ y _ h) (cons y (+ y h))]
     [(vector 'fill-rounded-rect _ _ y _ h _) (cons y (+ y h))]
     [(vector (or 'stroke-rect 'stroke-rounded-rect) _ width _ y _ h _ ...) (cons (- y (/ width 2)) (+ y h (/ width 2)))]
-    [(vector 'stroke-line _ width _ y0 _ y1) (cons (- (min y0 y1) (/ width 2)) (+ (max y0 y1) (/ width 2)))]
+    [(vector 'stroke-line _ width _ y0 _ y1 _ ...) (cons (- (min y0 y1) (/ width 2)) (+ (max y0 y1) (/ width 2)))]
     [(vector 'fill-path _ outline _ dy)
      (define ys (append-map (match-lambda [(list 'close) '()] [(list _ xys ...) (every-other (cdr xys))]) (path-steps outline)))
      (and (pair? ys) (cons (+ dy (apply min ys)) (+ dy (apply max ys))))]
-    [(vector 'stroke-path _ width outline _ dy)
+    [(vector 'stroke-path _ width outline _ dy _ ...)
      (define ys (append-map (match-lambda [(list 'close) '()] [(list _ xys ...) (every-other (cdr xys))]) (path-steps outline)))
      (and (pair? ys) (cons (+ dy (apply min ys) (- (/ width 2))) (+ dy (apply max ys) (/ width 2))))]
     [(vector 'clip-path outline _ dy inner)

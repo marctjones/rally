@@ -82,6 +82,8 @@
          [grid-column 0 measure #:contract exact-nonnegative-integer?]
          [row-span 1 measure #:contract exact-positive-integer?]
          [column-span 1 measure #:contract exact-positive-integer?]
+         ;; on paper: the element is the first on a page (paginate, rally #637). It changes nothing in a window
+         [page-break-before? #f #:contract boolean?]
          ;; keys: key bindings in this subtree, a hash from a key (a char or a symbol, or a list of
          ;; modifiers ending in one: '(shift tab), keys.rkt) to an action (or a plain thunk). A key the focused
          ;; element does not use goes up its ancestors, and the nearest binding that is enabled runs.

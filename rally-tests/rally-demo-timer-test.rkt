@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The timer (rally-demo/apps/timer.rkt) on the headless host: a notification's button runs its action after the window was closed.
 (void (putenv "RALLY_HOST" "headless"))
-(require rackunit "../rally-demo/apps/timer.rkt" "../rally/main.rkt" (only-in "../rally/test.rkt" headless-notifications headless-click-notification! headless-app-progress))
+(require rackunit "../rally-demo/apps/timer.rkt" "../rally/main.rkt" "../rally/system.rkt" (only-in "../rally/test.rkt" headless-notifications headless-click-notification! headless-app-progress))
 
 (test-case "the time ends with no window, and the notification's button starts it again"
   (run-application

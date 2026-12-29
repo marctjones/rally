@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The licence texts that a packaged program carries (rally #508): of every crate in a library that was built here, of the package that brought
 ;; one built, and of Rally and Racket. What cargo says is asked only where this machine has cargo.
-(require "temp.rkt" rackunit racket/file racket/list racket/runtime-path racket/string "../rally-bundle/notices.rkt"
+(require "temp.rkt" rackunit pkg/lib racket/file racket/list racket/runtime-path racket/string "../rally-bundle/notices.rkt"
          (submod "../rally-bundle/notices.rkt" checks) "../rally-bundle/build.rkt" "../rally-bundle/description.rkt")
 (define-runtime-path main "../rally/main.rkt")
 (define dir (make-temporary-file "rally-notices-~a" 'directory))
@@ -42,7 +42,7 @@
   (assemble-program! a (if windows? "tried.exe" "tried") work made #:gui? #f)
   (define carried
     (remove-duplicates
-     (for*/list ([f (in-directory made)] [m (in-value (regexp-match #rx"rally_(skia|accesskit|sandbox)(-[0-9]+)?[.](so|dll|dylib)$" (path->string f)))] #:when m) (cadr m))))
+     (for*/list ([f (in-directory made)] [m (in-value (regexp-match #rx"rally_(skia|accesskit|sandbox)(-[0-9]+)?([.](so|dll|dylib|exe))?$" (path->string f)))] #:when m) (cadr m))))
   (check-not-false (member "skia" carried) "the program carries the library that draws")
   (define folder (build-path dir "licenses"))
   (write-program-notices! made folder)
@@ -62,3 +62,28 @@
     (check-true (> (length (names (build-path folder library))) 2) library))
   (check-true (file-exists? (build-path folder "skia" "skia" "LICENSE.skia")))
   (check-regexp-match #rx"skia  +the library that draws" (file->string (build-path folder "README.txt"))))
+
+(test-case "a copy of an installed library is known by its content, and the sandbox's program by its own name"
+  (define installed   ; library, the package's file and its texts
+    (for*/list ([scope (in-list '(user installation))]
+                [package (in-list (parameterize ([current-pkg-scope scope]) (installed-pkg-names)))]
+                [m (in-value (regexp-match #rx"^rally-(skia|accesskit|sandbox)-.*-[0-9]+$" package))] #:when m
+                [folder (in-value (parameterize ([current-pkg-scope scope]) (pkg-directory package)))] #:when folder
+                [f (in-list (directory-list folder #:build? #t))] #:when (regexp-match? #rx"-[0-9]+[.](so|dylib|dll)$" (path->string f)))
+      (list (cadr m) f (build-path folder "licenses"))))
+  (define program (build-path dir "copied"))
+  (make-directory program)
+  (for ([i (in-list installed)])
+    (define-values (_folder file _directory?) (split-path (cadr i)))
+    (copy-file (cadr i) (build-path program (if (equal? (car i) "sandbox")
+                                                (if windows? "rally_sandbox.exe" "rally_sandbox")
+                                                (regexp-replace #rx"-[0-9]+[.]" (path->string file) ".")))
+               #t))
+  (define folder (build-path dir "copied-licenses"))
+  ;; without cargo: the texts are the packages'
+  (define path (getenv "PATH"))
+  (dynamic-wind (lambda () (putenv "PATH" ""))
+                (lambda () (write-program-notices! program folder))
+                (lambda () (putenv "PATH" path)))
+  (for ([i (in-list installed)])
+    (check-equal? (sort (names (build-path folder (car i))) string<?) (sort (names (caddr i)) string<?) (car i))))

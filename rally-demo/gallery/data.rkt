@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's pages of data: lists, trees and the data grid. Each shows far more rows than fit, since only those in
 ;; view are made.
-(require racket/contract/base racket/list racket/string racket/set "../../rally/main.rkt" "../../rally/element.rkt" (only-in "../../rally/test.rkt" headless-click! headless-down! headless-frame! headless-key! headless-move! headless-resize! headless-right-click! headless-root headless-up! root-focus! root-focused)
+(require racket/contract/base racket/list racket/string racket/set "../../rally/main.rkt" "../../rally/transfer.rkt" "../../rally/grid.rkt" "../../rally/element.rkt" (only-in "../../rally/test.rkt" headless-click! headless-down! headless-frame! headless-key! headless-move! headless-resize! headless-right-click! headless-root headless-up! root-focus! root-focused)
          "page.rkt" "../../rally/element.rkt")
 (provide (contract-out [data-pages (listof page?)]))
 

@@ -24,13 +24,7 @@
   (cond [drags? (void)]
         [(and (eq? (pointer-event-button e) 'left) (on-bar? el (event-x e)))
          (scroll-bar-press! el (bar-of el) (event-y e))]
-        [(and (eq? (pointer-event-button e) 'left) (on-overview? el (event-x e)))
-         (set-view! el #:reveal? #f (scroll-to-fraction el (/ (event-y e) (max 1 (bar-track el)))))]
         [else (text-down! el e)]))
-(define (on-overview? el x)
-  (and (overview-shown? el)
-       (<= (overview-left el) x)
-       (< x (+ (overview-left el) overview-width))))
 (define (text-down! el e)
   (define x (unzoomed el (event-x e))) (define y (unzoomed el (event-y e)))
   (define-values (p side) (position-at el x y))
@@ -84,7 +78,7 @@
 (define (drag-rectangle! el corner x y)
   (define f (flow-of el)) (define s (view el))
   (define-values (pos side x0) (apply values corner))
-  (define x1 (- x (text-left el)))
+  (define x1 (- x (column-left-at el y)))
   (define-values (near at) (placed-near el y))
   (define r0 (flow-row-at f pos side)) (define r1 (placed-row-row (placement-row-at near at)))
   (define up? (< (flow-row-start r1) (flow-row-start r0)))

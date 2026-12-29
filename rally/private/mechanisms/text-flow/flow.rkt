@@ -2,7 +2,7 @@
 ;; A text to lay out and what is kept of its layout (rally #600): the flow itself and the cache of what was laid out, the styles as it
 ;; has them, its lines, and what a laid out part of it is made of, a block with its rows. Nothing is laid out here but a line of a string.
 (require "../../drawing/font.rkt" "../../drawing/color.rkt" "../../base/text-lib.rkt" "../../drawing/text-layout.rkt" "../../drawing/text-style.rkt" "../../drawing/theme.rkt" "../text-geometry.rkt")
-(provide (struct-out text-flow) low-of high-of (struct-out flow-cache) make-flow-cache cache-ref! cache-for! style-of flow-color font-of ink-of
+(provide (struct-out text-flow) flow-width-at low-of high-of (struct-out flow-cache) make-flow-cache cache-ref! cache-for! style-of flow-color font-of ink-of
          flow-style-font flow-style-ink (struct-out block) (struct-out piece) (struct-out frame) frame-pad (struct-out spot)
          (struct-out seg) (struct-out paint) (struct-out flow-row) (struct-out text-row) (struct-out table-row) (struct-out row-look)
          no-look line-of line-start-of line-end-of lay-plain right-to-left? fill-color)
@@ -16,8 +16,17 @@
 ;; line-after-table?: whether the empty line that is behind the break of a table with which the text ends shows. Where it doesn't, no caret can
 ;; stand there, and the table's last row is the last one (rally #583).
 ;; geometry: what the editing commands ask (text-geometry.rkt), which is worked out by modules above this one.
+;; width: of the rows, or #f where they are as long as their lines. Or a vector of (cons start width), the first at 0, for a text whose sections have
+;; paper of different widths (rally #621): each is so wide from the paragraph that starts there on.
 (struct text-flow (text theme font ink width sources spacing cache view-size pieces ranges line base properties tables range zoom unlettered larger-space? line-after-table? geometry)
   #:property prop:text-geometry (lambda (f) (text-flow-geometry f)))
+(define (flow-width-at f pos)
+  (define w (text-flow-width f))
+  (cond [(vector? w)
+         (let find ([lo 0] [hi (sub1 (vector-length w))])      ; the last one that starts no later
+           (cond [(= lo hi) (cdr (vector-ref w lo))]
+                 [else (define mid (quotient (+ lo hi 1) 2)) (if (<= (car (vector-ref w mid)) pos) (find mid hi) (find lo (sub1 mid)))]))]
+        [else w]))
 (define (low-of f) (if (text-flow-range f) (car (text-flow-range f)) 0))
 (define (high-of f) (if (text-flow-range f) (cdr (text-flow-range f)) (rope-length (text-flow-text f))))
 ;; ---- the cache --------------------------------------------------------------------------------------

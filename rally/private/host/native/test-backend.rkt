@@ -146,7 +146,7 @@
                                       (start!)
                                       (and a11y? (lambda (u) (set-twin-updates! t (keep-recent (cons u (twin-updates t)))))))
      #:appearance (lambda () look)
-     #:choose-file! (lambda (t mode title dir name filters multiple? token)
+     #:choose-file! (lambda (t mode title dir name filters multiple? _add-ending? token)
                       (post! (lambda ()
                                (define paths ((current-file-choice) mode title dir name filters multiple?))
                                (host-file-chosen t token (and paths (map (lambda (p) (if (path? p) (path->string p) p)) paths))))))

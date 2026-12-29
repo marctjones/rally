@@ -18,7 +18,7 @@
          (except-out (all-from-out "change.rkt") prop:completed change-completed prop:named-as change-named-as)
          (except-out (all-from-out "rope.rkt") rope-for-each-chunk     ; it hands out a text's own bytes
                      rope-slice rope-put)
-         (except-out (all-from-out "properties.rkt" "decorations.rkt") property-set-differences decoration-set-differences)     ; for a text's layout
+         (except-out (all-from-out "properties.rkt" "decorations.rkt") property-set-differences property-set-of-key decoration-set-differences)     ; for a text's layout
          (all-from-out "data-changes.rkt" "markers.rkt"
                        "history.rkt" "multi.rkt" "graphemes.rkt" "search.rkt" "exchange.rkt")
          (except-out (all-from-out "state.rkt")   ; for rich-text.rkt

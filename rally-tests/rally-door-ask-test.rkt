@@ -3,7 +3,7 @@
 ;; and what a client may only read (door-read-only). The host turns on this thread.
 (void (putenv "RALLY_HOST" "headless"))
 (require "temp.rkt" rackunit racket/file racket/list racket/string
-         "../rally/main.rkt" "../rally/test.rkt" "../rally/door.rkt" "../rally/door-client.rkt")
+         "../rally/main.rkt" "../rally/test.rkt" "../rally/door.rkt" "../rally/door-client.rkt" (only-in "../rally/private/base/door-link.rkt" current-passes) json racket/tcp)
 
 (define dir (make-temporary-file "rally-doors-~a" 'directory))
 (define presses 0)
@@ -14,6 +14,7 @@
                             #:title "Asks" #:width 300 #:height 200))
 (for ([_ 5]) (run-host-step!))
 
+(define (turn-until* done?) (unless (done?) (run-host-step!) (sleep 0.005) (turn-until* done?)))
 (define (turn-until thunk) (let loop ([n 0]) (define v (thunk)) (cond [v v] [(> n 20000) (error "nothing came")] [else (run-host-step!) (sleep 0.0005) (loop (add1 n))])))
 ;; What thunk gives on another thread, a raise as its exception; the host turns meanwhile
 (define (start-outside thunk)
@@ -31,7 +32,7 @@
   (let ([d (open-door (list window) #:name "Asks" #:directory dir #:ask ask)]) e ... (door-close! d) (set! asked '())))
 (define (connect name) (door-connect "Asks" #:directory dir #:as name))
 
-(test-case "the person is asked once for each name, and the answer says what the client may"
+(test-case "the person is asked about each client, and the answer says what the client may"
   (with-asking-door d
     (define coming (start-outside (lambda () (connect "Claude Code"))))
     (define q (next-question))
@@ -43,10 +44,6 @@
     (turn-until (lambda () (equal? (signal-peek (door-clients d)) '("Claude Code"))))
     (outside (door-act! c 1 (door-find c 1 #:name "Go") 'press))
     (check-equal? presses 1)
-    ;; the same name is not asked about again
-    (define again (outside (connect "Claude Code")))
-    (check-equal? asked '())
-    (check-equal? (signal-peek (door-clients d)) '("Claude Code"))
     (define reading (start-outside (lambda () (connect "Reader"))))
     ((cdr (next-question)) 'read)
     (define r (reading))
@@ -55,8 +52,106 @@
     (check-equal? (refused? (lambda () (outside (door-act! r 1 go 'press)))) "not-allowed")
     (check-equal? presses 1)
     (turn-until (lambda () (equal? (signal-peek (door-clients d)) '("Claude Code" "Reader"))))
-    (for-each door-disconnect! (list c again r))
+    (for-each door-disconnect! (list c r))
     (turn-until (lambda () (null? (signal-peek (door-clients d)))))))
+
+(test-case "the answer to a door's question is for one client"
+  ;; another process has a table of its own
+  (define (elsewhere) (box (hash)))
+  (define (actions c) (hash-ref (outside (door-find c 1 #:name "Go")) 'actions))
+  (with-asking-door d
+    (define coming (start-outside (lambda () (connect "Helper"))))
+    ((cdr (next-question)) 'act)
+    (define c (coming))
+    (define second-client (elsewhere))
+    (define other (parameterize ([current-passes second-client]) (start-outside (lambda () (connect "Helper")))))
+    (define q (next-question))
+    (check-equal? (car q) "Helper")
+    ((cdr q) 'read)
+    (define r (other))
+    (check-equal? (actions r) '())
+    ;; each comes again without a question, as what it was let in to be
+    (define again (outside (connect "Helper")))
+    (define reading (parameterize ([current-passes second-client]) (outside (connect "Helper"))))
+    (check-equal? asked '())
+    (check-not-equal? (actions again) '())
+    (check-equal? (actions reading) '())
+    ;; under another name it is asked about, and what this door did not give counts for nothing
+    (define renamed (start-outside (lambda () (refused? (lambda () (connect "Other"))))))
+    (check-equal? (car (next-question)) "Other")
+    (void renamed)
+    (for-each door-disconnect! (list c r again reading))))
+
+(test-case "connections that one client makes at once lead to one question"
+  (with-asking-door d
+    (define coming (for/list ([_ 3]) (start-outside (lambda () (connect "Many")))))
+    (define q (next-question))
+    (for ([_ 200]) (run-host-step!))
+    (check-equal? asked '())
+    ((cdr q) 'act)
+    (define cs (for/list ([c (in-list coming)]) (c)))
+    (check-equal? asked '())
+    (for-each door-disconnect! cs)))
+
+;; a door closes a connection that says nothing for five seconds
+(test-case "connections made at once wait together for a person who takes a while"
+  (with-asking-door d
+    (define coming (for/list ([_ 2]) (start-outside (lambda () (connect "Patient")))))
+    (define q (next-question))
+    (define until (+ 6000 (current-inexact-milliseconds)))
+    (turn-until* (lambda () (> (current-inexact-milliseconds) until)))
+    ((cdr q) 'act)
+    (define cs (for/list ([c (in-list coming)]) (c)))
+    (check-equal? asked '())
+    (for-each door-disconnect! cs)))
+
+(test-case "a connection that was given up while the person had not answered holds no other back"
+  (with-asking-door d
+    (define given-up (thread (lambda () (connect "Hasty"))))
+    (define q (next-question))
+    (kill-thread given-up)
+    (define coming (start-outside (lambda () (connect "Hasty"))))
+    ((cdr q) 'read)     ; the door asks one question at a time, and that one is still on screen
+    ((cdr (next-question)) 'act)
+    (door-disconnect! (coming))))
+
+(test-case "what listens at another port gets no pass, also when a file says the door's token"
+  (with-asking-door d
+    (define coming (start-outside (lambda () (connect "Careful"))))
+    ((cdr (next-question)) 'act)
+    (define c (coming))
+    (define elsewhere (make-temporary-file "rally-doors-~a" 'directory))
+    (define listener (tcp-listen 0 4 #t "127.0.0.1"))
+    (define-values (_here port _there _at) (tcp-addresses listener #t))
+    (define said (call-with-input-file (door-file d) read-json))
+    (define-values (_base name _dir?) (split-path (door-file d)))
+    (call-with-output-file (build-path elsewhere name) (lambda (out) (write-json (hash-set said 'port port) out)))
+    (define heard (start-outside (lambda () (define-values (in out) (tcp-accept listener)) (begin0 (read-json in) (close-input-port in) (close-output-port out)))))
+    (define trying (start-outside (lambda () (refused? (lambda () (door-connect #f #:directory elsewhere #:as "Careful"))))))
+    (define hello (heard))
+    (check-equal? (hash-ref hello 'client) "Careful")
+    (check-false (hash-ref hello 'pass #f))
+    (check-not-false (trying))
+    (tcp-close listener)
+    (door-disconnect! c)))
+
+(test-case "a pass of another door, or a made up one, is as none"
+  (with-asking-door d
+    (define file (door-file d))
+    (define token (hash-ref (call-with-input-file file read-json) 'token))
+    (define (hello . more)
+      (define-values (in out) (tcp-connect "127.0.0.1" (door-port d)))
+      (write-json (apply hasheq 'id 1 'op "hello" 'version 1 'token token 'client "Raw" more) out) (newline out) (flush-output out)
+      (begin0 (read-json in) (close-input-port in) (close-output-port out)))
+    (for ([pass (list (make-string 64 #\0) 7 '())])
+      (define coming (start-outside (lambda () (hello 'pass pass))))
+      ((cdr (next-question)) 'read)
+      (define said (coming))
+      (check-true (hash-ref said 'ok))
+      (check-equal? (string-length (hash-ref said 'pass)) 64)
+      (define again (outside (hello 'pass (hash-ref said 'pass))))
+      (check-equal? (hash-ref again 'can) '("read"))
+      (check-equal? asked '()))))
 
 (test-case "a refused client stays refused, and after three the door asks no more"
   (with-asking-door d
@@ -77,9 +172,7 @@
       (define q (next-question))
       (check-equal? (car q) shown)
       ((cdr q) 'read)
-      (check-false (coming))
-      ;; the next empty name is the same as the one before
-      (when (equal? said "") (set! asked (list (cons shown (lambda (_) (void)))))))))
+      (check-false (coming)))))
 
 (test-case "one that has no token is not asked about, and an ask that raises refuses"
   (define d (open-door (list window) #:name "Raises" #:directory dir #:ask (lambda (_name _answer) (error "oops"))))

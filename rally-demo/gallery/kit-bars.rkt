@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The gallery's page of rally-kit's small bars: one of a few, stars, a message and a path (rally #230, #231, #232, #238).
 (require racket/contract/base racket/list
-         "example.rkt" "example-tabs.rkt" "page.rkt" "../../rally/main.rkt" "../../rally/element.rkt" "../../rally-kit/main.rkt"
+         "example.rkt" "example-tabs.rkt" "page.rkt" "../../rally/main.rkt" "../../rally/element.rkt" "../../rally-kit/main.rkt" "../controls/star-rating.rkt"
          (only-in "../../rally/test.rkt" element-semantics headless-frame! headless-key! headless-root root-overlays semantics-name semantics-role))
 (provide (contract-out [kit-bar-pages (listof page?)]))
 
@@ -46,7 +46,7 @@
 
 (define entries
   (list (list 'segments "Segmented control" "One of a few choices, all of them shown. The arrows choose." segments)
-        (list 'stars "Star rating" "The arrows change it, and a screen reader says, for example, 3 of 5." stars)
+        (list 'stars "Star rating" "An example to copy: rally-demo/controls/star-rating.rkt. The arrows change it, and a screen reader says, for example, 3 of 5." stars)
         (list 'messages "Info bar" "It comes and goes without taking the focus, and a screen reader says it." messages)
         (list 'folders "Breadcrumb" "The way to the place shown. The places left out are in a menu." folders)))
 (define (show! hl el id) (show-example! hl el entries id))

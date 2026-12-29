@@ -3,7 +3,7 @@
 @; examples run when the manual is made, and a table for those who know another toolkit.
 @(require scribble/example "program.rkt"
           (for-label racket/base racket/contract/base racket/list racket/string racket/file racket/port rackunit
-                     rally rally/editor rally/draw rally/element rally/test rally/description))
+                     rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test rally/description))
 
 @; Its own evaluator and environment: the programs open windows, on the host that has no screen.
 @(define tut (make-base-eval))

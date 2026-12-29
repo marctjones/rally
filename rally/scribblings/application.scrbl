@@ -1,9 +1,9 @@
 #lang scribble/manual
-@(require (for-label racket/base racket/contract/base rally rally/editor rally/draw rally/element rally/test))
+@(require (for-label racket/base racket/contract/base rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test))
 
 @title[#:tag "application-files" #:style 'toc]{Applications, documents and settings}
 
-What a program does as a whole, whatever its windows show. All of it is in @racketmodname[rally].
+What a program does as a whole, whatever its windows show. Documents are in @racketmodname[rally/documents], and the rest is in @racketmodname[rally].
 
 @local-table-of-contents[]
 
@@ -75,7 +75,8 @@ which calls @racket[open] with the chosen one. Nothing shows while there are non
 application files and links.}
 
 @section[#:tag "documents"]{Documents}
-@declare-exporting[rally]
+@declare-exporting[rally/documents]
+@defmodule[rally/documents #:no-declare]
 @margin-note{Everything here may still change before the first stable release.}
 
 What a program that edits files does with them: New, Open, Save and Save As, asking before changes are lost, keeping a copy
@@ -101,6 +102,7 @@ content is and how it is read and written.
                    [#:ready? ready? (-> any/c) (lambda () #t)]
                    [#:file-name file-name string? "Untitled"]
                    [#:filters filters (listof (list/c string? (listof string?))) '()]
+                   [#:add-ending? add-ending? (or/c boolean? (-> string? any/c)) #t]
                    [#:window window (-> (or/c #f window?)) (lambda () #f)]
                    [#:recovery recovery (or/c #f string?) #f]
                    [#:autosave? autosave? boolean? #f]
@@ -118,7 +120,7 @@ needed for a computed signal. It gets what @racket[read] or @racket[new] returne
 
 There is something to save while @racket[(same? saved now)] is false. @racket[ready?] is asked before the person saves: with
 @racket[#f], which says that something typed is not right yet, nothing is saved. @racket[file-name] is what the dialog
-for saving proposes, and @racket[filters] is @racket[choose-file]'s. Questions are asked over @racket[window]'s window, which
+for saving proposes, and @racket[filters] and @racket[add-ending?] are @racket[choose-file]'s. Questions are asked over @racket[window]'s window, which
 @racket[open-document-window] sets.
 
 With @racket[recovery], the name of the application, a copy of unsaved work is kept in its folder, @racket[after]

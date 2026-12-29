@@ -1,9 +1,10 @@
 #lang scribble/manual
 @; Included by rally.scrbl
-@(require (for-label racket/base racket/contract/base rally rally/editor rally/draw rally/element rally/test))
+@(require (for-label racket/base racket/contract/base rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test))
 
 @title[#:tag "clipboard"]{The clipboard}
-@declare-exporting[rally]
+@declare-exporting[rally/transfer]
+@defmodule[rally/transfer #:no-declare]
 @margin-note{Everything here may still change before the first stable release.}
 
 What is copied is a @deftech{clip}: one value that holds the same content in several forms. A program that pastes asks
@@ -69,7 +70,7 @@ program says how much there is, and all of it would go into this one's memory. A
 character. What is left out is logged as a warning.}
 
 @section{Which clipboard is in use}
-@declare-exporting[rally/test rally]
+@declare-exporting[rally/test rally/transfer]
 @margin-note{Everything here may still change before the first stable release.}
 
 @defproc[(memory-clipboard [content (or/c #f string? clip?) #f]) clipboard?]{A clipboard that keeps its clip in memory

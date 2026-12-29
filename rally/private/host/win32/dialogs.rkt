@@ -4,7 +4,7 @@
 ;; IFileOpenDialog, since comdlg32 has none; rally #250) and alerts (comctl32 6's TaskDialogIndirect, which
 ;; takes the buttons' own labels).
 ;;
-;;   (file-dialog hwnd mode title directory name filters multiple?) -> dialog
+;;   (file-dialog hwnd mode title directory name filters multiple? add-ending?) -> dialog
 ;;       its answer: (listof path-string), or #f when cancelled. To choose a folder ('folder), name and
 ;;       filters mean nothing
 ;;   (alert-dialog hwnd message detail buttons default title) -> dialog
@@ -33,7 +33,7 @@
           [dialog? (c:-> any/c boolean?)]
           [make-dialog (c:-> procedure? (c:-> any/c any/c) (listof any/c) dialog?)]   ; print.rkt's; show! is flat, as below
           [file-dialog (c:-> any/c (or/c 'open 'save 'folder) (or/c #f string?) (or/c #f string?) (or/c #f string?)
-                             (listof (list/c string? (listof string?))) boolean? dialog?)]
+                             (listof (list/c string? (listof string?))) boolean? boolean? dialog?)]
           [alert-dialog (c:-> any/c string? (or/c #f string?) (and/c (listof string?) pair?)
                               (or/c #f exact-nonnegative-integer?) (or/c #f string?) dialog?)]
           [open-dialog! (c:-> dialog? procedure? void?)]   ; flat: a wrapper would run on the OS thread
@@ -80,12 +80,12 @@
   (values s (+ i (string-utf-16-length s) 1)))
 (define (string-utf-16-length s) (for/sum ([c (in-string s)]) (if (> (char->integer c) #xFFFF) 2 1)))
 
-(define (file-dialog hwnd mode title dir name filters multiple?)
+(define (file-dialog hwnd mode title dir name filters multiple? add-ending?)
   (if (eq? mode 'folder)
       (folder-dialog hwnd title dir multiple?)
-      (open-or-save-dialog hwnd mode title dir name filters multiple?)))
+      (open-or-save-dialog hwnd mode title dir name filters multiple? add-ending?)))
 
-(define (open-or-save-dialog hwnd mode title dir name filters multiple?)
+(define (open-or-save-dialog hwnd mode title dir name filters multiple? add-ending?)
   (define file (malloc (* 2 max-units) 'raw))
   (memset file 0 (* 2 max-units))
   (when name
@@ -105,7 +105,7 @@
                                      (if (eq? mode 'save) OFN_OVERWRITEPROMPT OFN_FILEMUSTEXIST)
                                      (if multiple? OFN_ALLOWMULTISELECT 0))
                         0 0
-                        (and ending (own! (wide-string ending)))
+                        (and ending add-ending? (own! (wide-string ending)))
                         0 #f #f #f 0 0))
   (define show (if (eq? mode 'save) GetSaveFileNameW GetOpenFileNameW))
   ;; result: #t, or the thread's own error code, 0 for cancelled

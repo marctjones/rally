@@ -4,7 +4,7 @@
 ;; long as its states stay apart.
 (require rackunit racket/list racket/math "pixels.rkt"
          "../rally/private/drawing/gfx.rkt" "../rally/private/drawing/picture.rkt" "../rally/private/drawing/theme.rkt" "../rally/private/mechanisms/style.rkt" "../rally/private/theme/default.rkt" "../rally/private/host/headless.rkt"
-         (only-in "../rally/main.rkt" make-system-look grid-selection cell-selection grid-source data-grid checkbox choice icon-button button row text tab tabs tree list-source list-view column) "../rally/editor.rkt")
+         (only-in "../rally/main.rkt" checkbox choice icon-button button row text tab tabs tree list-source list-view column) "../rally/grid.rkt" "../rally/system.rkt" "../rally/editor.rkt")
 
 ;; ---- how different two pictures are ------------------------------------------------------------------
 

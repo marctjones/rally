@@ -2,7 +2,7 @@
 ;; Several documents in one window (windows/document-set.rkt, #392) on the headless host: a file is open once, what is asked before
 ;; changes are lost, and what comes back after a crash. One document alone is in rally-documents-test.rkt.
 (void (putenv "RALLY_HOST" "headless"))
-(require "temp.rkt" rackunit racket/file racket/list "../rally/main.rkt"
+(require "temp.rkt" rackunit racket/file racket/list "../rally/main.rkt" "../rally/documents.rkt"
          (only-in "../rally/test.rkt" current-choice-answer current-file-choice current-paths-backend headless-close-box! make-test-paths-backend run-host-step!))
 
 (define dir (make-temporary-file "rally-document-set-~a" 'directory))

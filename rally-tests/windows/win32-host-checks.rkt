@@ -567,6 +567,15 @@
   (check-equal? (and saved (let-values ([(_folder file _d?) (split-path (car saved))]) (path->string file))) "report.markdown")
   (delete-directory/files dir))
 
+(check-case "a save dialog leaves the name as it was typed when the program decides on endings (#646)"
+  (define dir (make-temporary-directory))
+  (define person (answer-dialog-with! (lambda (dlg) (PostMessageW dlg WM_COMMAND IDOK 0))))
+  (define saved (wait-for-answer (lambda (done) (choose-file w 'save done #:directory dir #:name "Makefile" #:filters '(("Text" ("*.txt")))
+                                                             #:add-ending? (lambda (typed) (not (equal? typed "Makefile")))))))
+  (thread-wait person)
+  (check-equal? (and saved (let-values ([(_folder file _d?) (split-path (car saved))]) (path->string file))) "Makefile")
+  (delete-directory/files dir))
+
 (check-case "pages go to the printer while the window goes on, and the document ends with the last (#559)"
   (define gdi32 (ffi-lib "gdi32"))
   (define (wide s) (let* ([b (bytes-append (string->bytes/utf-16 s) (bytes 0 0))] [p (malloc (bytes-length b) 'raw)]) (memcpy p b (bytes-length b)) p))
@@ -581,7 +590,7 @@
      (define said 'none)
      (define drawn '())
      (define steps 0)
-     (define pages (for/list ([n 3]) (print-page 595 842 (lambda (g) (set! drawn (cons steps drawn)) (fill-rect! g "navy" 100 100 200 (* 100 (add1 n)))))))
+     (define pages (for/list ([n 3]) (print-page (if (= n 1) 842 595) (if (= n 1) 595 842) (lambda (g) (set! drawn (cons steps drawn)) (fill-rect! g "navy" 100 100 200 (* 100 (add1 n)))))))
      ((from "print.rkt" 'print-to!) dc pages (from "backend.rkt" 'win32-show-dialog!) (lambda (printed?) (set! said printed?)))
      (check-eq? said 'none "it is not over when print-to! is")
      (for ([_ 1500] #:break (not (eq? said 'none))) (set! steps (add1 steps)) (run-host-step! #:timeout 0.02))
