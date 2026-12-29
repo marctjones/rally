@@ -162,7 +162,7 @@
           changed?))
 
 ;; Those that show nothing of what is done to them. A sample that does not belong here has to be one that can be used.
-(define inert '(button canvas dock-tab icon icon-button image popup progress stepper text))
+(define inert '(button canvas dock-tab icon icon-button image popup progress ring stepper text))
 (for ([name (in-list (sort (hash-keys constructors) symbol<?))]
       #:when (hash-ref samples name #f)
       [sample (in-list (samples-of name))])
@@ -176,9 +176,10 @@
       (when loss (fail (format "~s" loss)))
       (when long? (check-equal? changed? (not (memq name inert)) "whether what is done to the sample shows")))))
 
-;; The pointer passing over it and leaving changes nothing: no row, tab or button half stays lit.
+;; The pointer passing over it and leaving changes nothing: no row, tab or button half stays lit. Not so in the question of a linked
+;; name (#647): the last thing pointed at keeps the ring, since Return takes it.
 (for ([name (in-list (sort (hash-keys constructors) symbol<?))]
-      #:when (hash-ref samples name #f)
+      #:when (hash-ref samples name #f) #:unless (eq? name 'object-question)
       [sample (in-list (samples-of name))])
   (test-case (format "~a looks as before when the pointer has left" name)
     (define hl (show (column #:align 'stretch (sample (hash-ref constructors name)))))

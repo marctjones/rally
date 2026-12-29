@@ -68,7 +68,7 @@
 
 (define (question-event el e)
   (define marks (property el 'marks)) (define n (length marks)) (define on (property el 'on))
-  (define (go! i) (set-property! el 'on i))
+  (define (go! i) (set-uncontrolled! el 'on i))
   (define (step by) (when (positive? n) (go! (if on (modulo (+ on by) n) (if (positive? by) 0 (sub1 n))))) #t)
   (cond
     [(wheel-event? e)          ; the window under it scrolls; were it part of that content, the wheel would come back to it without end
