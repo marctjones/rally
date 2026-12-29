@@ -11,6 +11,7 @@
                (button/data "Ask" #:key 'ask #:action 'ask)
                (button/data "Act" #:key 'act #:action 'act)
                (button/data "Escape" #:key 'escape #:action 'escape)
+               (button/data "Connect" #:key 'connect #:action 'connect)
                (button/data "Fail" #:key 'fail #:action 'fail)
                (field/data "" #:label "Name" #:key 'name #:on-change 'named))))
 (define (say! s) (set! said s) (show!))
@@ -24,7 +25,8 @@
     [(press) (set! n (add1 n)) (show!)]
     [(ask) (say! (hash-ref (ask-application "title" (hasheq 'number 7)) 'title))]
     [(act) (say! (with-handlers ([exn:fail:refused? exn:fail:refused-code]) (ask-application "erase")))]
-    [(escape) (say! (string-append (try (call-with-input-file (vector-ref (current-command-line-arguments) 0) read-line)) " " (connection (string->number (vector-ref (current-command-line-arguments) 1))) " " (try (call-with-output-file "/tmp/rally-extension-was-here" void))))]
+    [(escape) (say! (string-append (try (call-with-input-file (vector-ref (current-command-line-arguments) 0) read-line)) " " (try (call-with-output-file "/tmp/rally-extension-was-here" void))))]
+    [(connect) (say! (format "connection ~a" (connection (string->number (vector-ref (current-command-line-arguments) 1)))))]
     [(fail) (error "this one fails")]
     [(named) (say! (format "Hello ~a" (view-event-value e)))]))
 (run-extension #:start (lambda ()

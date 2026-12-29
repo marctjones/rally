@@ -6,7 +6,7 @@
 @title[#:tag "extensions"]{Extensions that nobody vouches for}
 
 A program can run code that a stranger wrote, and show what it shows, without trusting it. Each such @deftech{extension} is a program of its own that the
-system holds from its first instruction, as @racket[launch-sandboxed-worker] does: it opens no file but its own and those of Racket, has no network and starts no other program. It
+system holds from its first instruction, as @racket[launch-sandboxed-worker] does: it opens no file but its own and those of Racket, has no network and starts no other program (one that tries the network gets an error, and with Linux may end soon after). It
 sends views as data (@racketmodname[rally/describe]), and the application draws them. All else it has to ask for, and it gets what the application offers and the person allowed.
 
 For code that you trust and that is only to keep to its place, an owner (@racketmodname[rally/owners]) is lighter: it runs in the program itself.

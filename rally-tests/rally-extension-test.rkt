@@ -70,7 +70,11 @@
     (with-extension (e w "counter.rkt" #:arguments (list (path->string other) (number->string port)))
       (soon w (shows? w "Escape"))
       (press-in w "Escape")
-      (soon w (shows? w "refused refused refused"))
+      (soon w (shows? w "refused refused"))
+      ;; Where the system refuses the socket itself, as on Linux, Racket 9.3 fails with "invalid memory reference" and the extension's process ends
+      ;; a moment later ("attempt to deschedule the current thread in atomic mode"). So either answer will do.
+      (press-in w "Connect")
+      (soon w (or (shows? w "connection refused") (eq? (state e) 'ended)))
       (check-false (tcp-accept-ready? listener))
       (check-false (file-exists? "/tmp/rally-extension-was-here")))
     (tcp-close listener))
