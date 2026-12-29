@@ -37,6 +37,9 @@
   (when (and (eq? (property el 'selection) 'many) (measured? el))
     (raise-arguments-error 'list-view "#:selection 'many is for a list or a tree (no menu, tab strip or list box)"
                            "role" (list-view-role el)))
+  (when (tiled? el)
+    (check-tiles el)
+    (set-list-state-across! (state el) (tiles-across el (size-w s))))
   (when (and (not (measured? el)) (viewport-glide-on! el (lambda () (viewport-of el)))) (light-again! el))
   (define make (property el 'row))
   (cond
@@ -55,6 +58,16 @@
     [(pair? (element-children el)) (set-list-state-row-views! (state el) #f) (set-children! el '())]
     [else (void)])
   s)
+
+;; What has no meaning for tiles is refused, as #:row with #:columns is.
+(define (check-tiles el)
+  (define (refuse why) (raise-arguments-error 'list-view why "tile size" (property el 'tile-size)))
+  (when (eq? (list-view-role el) 'tree) (refuse "#:tile-size is for a list, not a tree"))
+  (when (property el 'columns) (refuse "#:tile-size and #:columns are not for one list"))
+  (when (property el 'row-height) (refuse "#:tile-size says how high tiles are, so it takes no #:row-height"))
+  (when (source-has-separators? (src el)) (refuse "#:tile-size is for a source without separators")))
+
+(define tile-inset 6)     ; a tile's element from its edges, where the ground of a chosen one shows
 
 (define (place-row-views! el make w h)
   (define inset (inset-of el))
@@ -118,21 +131,31 @@
       (replace-children! el (append (element-children el) (list view))))
     (define width (width-of i))
     (max 1 (exact-ceiling (size-h (layout-child! view (constraints width width 0 +inf.0))))))
-  (define placed (if (content-height? el) (settle-content! el h content-height) (rows-shown el h)))
-  (define shown (filter-not (lambda (p) (sep? el (placed-row-index p))) placed))
+  (define shown     ; each (cons row box), the box its element's
+    (cond
+      [(tiled? el)
+       (for/list ([s (in-list (shown-rects el w h))])
+         (define b (cdr s))
+         (define (less size) (max 0 (- size (* 2 tile-inset))))
+         (cons (car s) (rect (+ (rect-x b) tile-inset) (+ (rect-y b) tile-inset) (less (rect-w b)) (less (rect-h b)))))]
+      [else
+       (for/list ([p (in-list (if (content-height? el) (settle-content! el h content-height) (rows-shown el h)))]
+                  #:unless (sep? el (placed-row-index p)))
+         (define i (placed-row-index p)) (define width (width-of i)) (define x (x-of i))
+         (cons i (rect (if rtl? (- w x width) x) (+ (rows-top el) (placed-row-y p)) width (placed-row-height p))))]))
   ;; the focus in a row that leaves the view, or whose new element has nothing in its place, comes to the list
   (define held? (and focused (not (eq? focused el)) (memq el (element-ancestors focused))))
-  (set-children! el (for/list ([p (in-list shown)]) (view-of (placed-row-index p))))
+  (set-children! el (for/list ([s (in-list shown)]) (view-of (car s))))
   (set-list-state-row-views! (state el)
-             (for/hash ([p (in-list shown)])
-               (define i (placed-row-index p))
+             (for/hash ([s (in-list shown)])
+               (define i (car s))
                (values (source-row-key (rows-ref rs i)) (entry! i))))
   (when (and held? (not (memq el (element-ancestors focused))))
     (root-focus! r (if (and heir (memq el (element-ancestors heir))) heir el)))
-  (for ([p (in-list shown)])
-    (define i (placed-row-index p)) (define width (width-of i)) (define x (x-of i))
-    (unless (content-height? el) (layout-child! (view-of i) (tight width (placed-row-height p))))
-    (place-child! (view-of i) (if rtl? (- w x width) x) (+ (rows-top el) (placed-row-y p)))))
+  (for ([s (in-list shown)])
+    (define-values (view box) (values (view-of (car s)) (cdr s)))
+    (unless (content-height? el) (layout-child! view (tight (rect-w box) (rect-h box))))
+    (place-child! view (rect-x box) (rect-y box))))
 
 ;; Has the view carry out what it waited for, with rows as high as measure says, and keeps the rows in view then. -> those rows
 (define (settle-content! el h measure)

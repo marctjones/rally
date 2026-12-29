@@ -113,9 +113,9 @@
                             [choices '() #:contract (listof choice-pair/c)]))
                 '())
    ;; only a table has headings to sort by
-   'list (kind list-view-type 'items #f (append drag-own list-own) '(columns sorted on-sort))
+   'list (kind list-view-type 'items #f (append drag-own list-own) '(columns sorted on-sort tile-size))
    'table (kind list-view-type 'items #f
-                (append drag-own list-own (properties [columns '("") #:contract columns/c])) '(expanded on-expand))
+                (append drag-own list-own (properties [columns '("") #:contract columns/c])) '(expanded on-expand tile-size))
    'form (kind grid-type #f #t drag-own '(columns rows))
    ;; a text of several lines
    'editor (kind text-view-type 'text #f editor-own '())

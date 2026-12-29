@@ -917,7 +917,7 @@ the list, the tree, the grid and the text view all pass.
 | `reveal` | `elements/reveal.rkt` | content that opens and closes, and slides (section 6, "Motion") |
 | `popup` | `elements/popup.rkt` | an anchored overlay with placement, dismissal and focus return |
 | `button` | `elements/button.rkt` | any content; hover, pressed, focused; activation by click, Space or Enter |
-| `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`elements/row-viewport.rkt`): selection, keys, type-ahead |
+| `list-view` | `elements/list-view.rkt` | a virtualised list or tree over an item source, its rows of one height or each its own (`elements/row-viewport.rkt`), or its items as tiles: selection, keys, type-ahead |
 | `grid-view` | `elements/grid-view.rkt` | a virtualised grid over a grid source: active cell, ranges, editing, rows of different heights (`elements/row-viewport.rkt`), styled and merged cells, scroll bars |
 | `signal-view`, `keyed-view` | `elements/signal-view.rkt` | structure that follows a signal (section 5) |
 | `menu-strip`, `menu-bar-frame` | `elements/menu-strip.rkt` | the drawn menu bar on hosts other than Cocoa |
@@ -964,6 +964,11 @@ list keeps a usual row's height of what was in view, a grid a whole row, since i
 There is no total height, by choice, so the scroll bar (#312) goes by rows, as the text view's goes by its text:
 the point a fraction f of the way through the rows is f of the way down the view, which is exact at both ends and needs
 only the rows in view. The bar is drawn in the margin of the rows, so it takes no room and lays nothing out again. A row of its own height, the separator, is one more case of it, so lists with separators scroll too.
+
+Tiles (#640) are the list and no element of their own: `#:tile-size` puts several items in a line, and the viewport is given the lines. Everything else in the list goes by the item, so
+selection, changes of the data, drags and the accessibility tree needed no second version, and a list can turn into tiles and back. How many are in a line is found by the layout, `across` in the list's state,
+as only it knows the width to come. The place kept is an item, not a line, so that another width shows the same one. All tiles have one size: with heights of their own the
+line of an item would not be known without those before it.
 
 Choosing several rows (#218): `#:selection 'many` adds a set of keys (`#:selected-keys`, `#:on-select-keys`)
 beside `#:selected`, which stays the current row's key in both modes, so nothing written for one row changes.

@@ -1138,6 +1138,18 @@ below it. A scroll bar shows at the end edge of a list or tree when not all rows
 It counts rows, not pixels, so it holds still while heights become known. With @racket['content] a wheel step, a key or @racket[list-view-scroll-to!] moves the list when it is next laid out,
 which is before the next frame.
 
+With @racket[#:tile-size], a pair of a width and a height, a list shows its items as tiles, as pictures and files often are (rally #640). As many are
+beside each other as there is room for, and they share the width of the list, so a tile may be wider than was asked but no narrower, unless the list is. A tile shows the
+source's icon, and under it the label and the detail, or the element that @racket[#:row] gives, in the tile's size less 6 pixels on each side. Everything else is as in a list of rows: only the
+tiles in sight are made, and the selection, drags and drops, type-ahead and Copy go by the item. Left and Right go to the tile before and after, on from one line to the next, and Up and
+Down stay in the column. A drop is before or after a tile at its sides, and on it in the middle. When the width changes, the tile that was first in view stays in view. Given a signal, the list
+changes between rows and tiles, and keeps its selection and its place. A tree, a menu, a list with @racket[#:columns] or @racket[#:row-height], and a source with separators have no tiles.
+
+@racketblock[
+(list-view #:source (list-source pictures #:label picture-name)
+           #:tile-size (cons 140 120)
+           #:row (lambda (p selected?) (column (canvas (draw-small p) #:grow 1) (text (picture-name p)))))]
+
 A list with no rows shows @racket[#:empty]. While its items say that more may come (@racket[items-arriving]), it shows
 @racket[#:empty-while-arriving] instead where that is given, and assistive technology hears that it is @racket['busy].
 
@@ -1251,7 +1263,8 @@ row was in a branch that closes, the branch is selected.}
               @defproc[(list-view-visible-rows [l list-view?]) exact-nonnegative-integer?]
               @defproc[(list-view-row-rect [l list-view?] [i exact-nonnegative-integer?]) rect?])]{Scrolls until a row shows whole; and the first
 row in view, how many fit whole, and where row @racket[i] is in the view's coordinates. A list scrolls by pixels, so the first
-row in view may show in part: it then starts above the view.}
+row in view may show in part: it then starts above the view. Of tiles
+the first is the first in its line, and those that fit are the tiles of whole lines.}
 @defproc[(list-view-row-at [l list-view?] [x real?] [y real?]) (or/c #f exact-nonnegative-integer?)]{The index of the row at a
 point of the view, or @racket[#f] where there is none: for an application that handles a drag over the list itself.}
 @(ev '(require rally/private/tree/drag (only-in racket/list index-of)))
