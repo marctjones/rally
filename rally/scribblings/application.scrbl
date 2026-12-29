@@ -298,11 +298,11 @@ can't be shown no browser gets it: the state is @racket['failed], and the progra
 
 @subsection{What a page can reach}
 
-A page gets no way into your program, no file of the person's, and neither their place, camera, microphone nor clipboard. It keeps nothing: the next window knows no cookies of the last, so a person signs in each time. For signing in at a
+A page gets no way into your program, no file but one that the person picks for it, and neither their place, camera, microphone nor clipboard. On Linux and macOS it can't print. It keeps nothing: the next window knows no cookies of the last, so a person signs in each time. For signing in at a
 service use @secref["sign-in"], where people see their own browser.
 
-@bold{What you can't prevent} is what a page loads. @racket[sites] says where the window goes, not which pictures, scripts, frames and data a page there fetches from other servers, and what it tells them. That is as in any browser:
-show pages of people you trust, or a text of your own that names no other server. On Windows, a redirect to a site that is refused has been asked for by the time it is refused.
+@bold{What you can't prevent} is what a page loads. @racket[sites] says where the window goes, not which pictures, scripts, frames and data a page there fetches from other servers, those on the person's own computer and network included, and what it tells them. That is as in any browser. Nor can you prevent that a page is slow or takes much memory; closing the window ends it. So
+show pages of people you trust, or a text of your own that names no other server. On Windows, a redirect to a site that is refused has been asked for by the time it is refused. Frames follow @racket[sites] on macOS and Linux, and not on Windows: name the site of a frame that has to show.
 
 A page that breaks out of the web view through a fault in it is held by the web view's own sandbox. Rally never shows a page without that. If it broke out of that too, it could do what the person can do, but it would not be in your
 program, which takes only an address or a word from the window's program.

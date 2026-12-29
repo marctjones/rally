@@ -113,7 +113,7 @@
            (format "  apparmor_parser -r -T -W ~a || true" place)      ; a container may have no AppArmor to load it into
            "fi")
   (script! "prerm"
-           (format "if [ \"$1\" = remove ] && [ -e ~a ]; then" place)
+           (format "if [ \"$1\" = remove -o \"$1\" = upgrade ] && [ -e ~a ]; then" place)
            (format "  if ~a; then apparmor_parser -R ~a || true; fi" parser? place)
            (format "  rm -f ~a /etc/apparmor.d/cache*/*/~a" place name)
            "fi"))

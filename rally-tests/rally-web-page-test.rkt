@@ -97,6 +97,35 @@
 (page-test "or only the problem is told" (open-web-page "https://example.org/a" #:browser? #f) (p told say!)
   (say! "failed reason") (wait-state p 'failed)
   (check-equal? opened '()))
+;; Something else in the program's place, or the program led astray by a page
+(define told-of 0)
+(page-test "what the program says is not believed blindly, and keeps nobody waiting"
+           (open-web-page "https://docs.example.org/" #:on-refused (lambda (a) (check-regexp-match #rx"^https?://[^ ]+$" a) (set! told-of (add1 told-of))))
+           (p told say!)
+  (say! "open") (wait-state p 'open)
+  (for ([l (in-list '("refused javascript:alert(1)" "refused file:///etc/passwd" "refused https://a.org/ b" "refused" "" "OPEN" "browser https://a.org/" "go https://a.org/" "\0\1\2"))]) (say! l))
+  (define flood (thread (lambda () (for ([i 3000]) (say! (format "refused https://a.org/~a" i))))))
+  (define slowest
+    (for/fold ([slowest 0]) ([_ 50])
+      (define began (current-inexact-milliseconds))
+      (define turn (make-semaphore))
+      (call-soon (lambda () (semaphore-post turn)))
+      (semaphore-wait turn)
+      (max slowest (- (current-inexact-milliseconds) began))))
+  (thread-wait flood)
+  (wait-for "all of them" (lambda () (= told-of 3000)))
+  (check-true (< slowest 500) (format "~a ms" slowest))
+  (check-eq? (state p) 'open)
+  (check-equal? opened '())
+  (say! (make-string 200000 #\a))      ; a line without an end
+  (wait-state p 'failed)
+  (check-equal? opened '()))
+(page-test "why it failed is a short line" (open-web-page "https://docs.example.org/" #:browser? #f) (p told say!)
+  (say! (string-append "failed " "one\ttwo\e[31m " (make-string 5000 #\w)))
+  (wait-state p 'failed)
+  (check-regexp-match #px"^one two \\[31m w+…$" (web-page-problem p))
+  (check-true (< (string-length (web-page-problem p)) 310)))
+
 (test-case "a browser that doesn't open either is a failure"
   (browser #:works? #f)
   (with-stand-in (told say!) (open-web-page "https://example.org/a") (lambda (p) (say! "failed reason") (wait-state p 'failed) (check-regexp-match #rx"reason.*no browser" (web-page-problem p))))
@@ -233,4 +262,61 @@ PAGE
          (sleep 0.3)
          (check-equal? refused (list (at-stranger "/from-text")))
          (check-eq? (state p) 'open)))))      ; and the program ends with the page still open
+
+  ;; Every other way that a page has of leading a window elsewhere
+  (define ways
+    (format #<<PAGE
+<!doctype html><body>A page that tries more<script>
+const S = '~a', wait = ms => new Promise(r => setTimeout(r, ms)), say = (k, v) => fetch('/report?' + encodeURIComponent(k + '=' + v)).catch(() => 0);
+const put = (kind, more) => { const e = Object.assign(document.createElement(kind), more); document.body.append(e); return e };
+const asks = path => '<script>fetch("' + S + path + '", {mode: "no-cors"})<\/script>';
+(async () => {
+  for (const a of ['data:text/html,' + asks('/data'), URL.createObjectURL(new Blob([asks('/blob')], {type: 'text/html'})), 'about:config', 'view-source:' + S + '/source', 'ftp://127.0.0.1/',
+                   S.replace('//', '//' + location.host + '@') + '/user', S.replace('127.0.0.1', 'LOCALHOST') + '/case', S.replace('//', '\\\\') + '/slash'])
+    { try { location.href = a } catch (e) {} await wait(200) }
+  put('iframe', {srcdoc: '<script>top.location = "' + S + '/srcdoc"<\/script>'}); await wait(300);
+  put('form', {method: 'post', action: S + '/form'}).submit(); await wait(300);
+  put('a', {href: S + '/blank', target: '_blank', rel: 'noopener'}).click(); await wait(300);
+  put('meta', {httpEquiv: 'refresh', content: '0;url=' + S + '/meta'}); await wait(500);
+  await say('ended', location.pathname);
+})();
+</script>
+PAGE
+            (at-stranger "")))
+  (define special #f)
+  (define special-port (serve (lambda (path) (cond [(regexp-match #rx"^/report[?](.*)$" path) => (lambda (m) (set! reports (cons (percent->string (cadr m)) reports)) (values "200 OK" "ok"))]
+                                                   [else (values "200 OK\r\nContent-Type: text/html; charset=utf-8" special)]))))
+  (define special-address (format "http://127.0.0.1:~a/" special-port))
+  (test-case "nor by any other way"
+    (set! special ways)
+    (set!-values (reports refused asked-of-stranger) (values '() '() '()))
+    (with-page (lambda () (real (open-web-page special-address #:browser? #f #:on-refused (lambda (a) (set! refused (cons a refused))))))
+               (lambda (p)
+                 (when (shown? p)
+                   (wait-for (format "the page's end: ~s" reports) (lambda () (reported "ended")) #:seconds 30)
+                   (check-equal? (reported "ended") "/")
+                   (check-equal? asked-of-stranger '())
+                   (check-not-false (member (at-stranger "/form") refused) (format "~s" refused))))))
+
+  (for ([(what script) (in-hash (hash "never stops" "setTimeout(() => { while (true); }, 200)" "asks and asks" "setTimeout(() => { while (true) alert('x') }, 200)"
+                                      "prints and prints" "setInterval(() => window.print(), 100)"
+                                      "leaves and leaves" (format "let i = 0; setInterval(() => { for (let k = 0; k < 50; k++) location.href = '~a' + i++ }, 1)" (at-stranger "/f"))))])
+    (test-case (format "a page that ~a closes, and keeps nobody waiting" what)
+      (set! special (string-append "<!doctype html><body>x<script>" script "</script>"))
+      (set! refused '())
+      (define slowest 0)
+      (with-page (lambda () (real (open-web-page special-address #:browser? #f #:on-refused (lambda (a) (set! refused (cons a refused))))))
+                 (lambda (p)
+                   (when (shown? p)
+                     (for ([_ 100])
+                       (define began (current-inexact-milliseconds))
+                       (define turn (make-semaphore))
+                       (call-soon (lambda () (semaphore-post turn)))
+                       (semaphore-wait turn)
+                       (set! slowest (max slowest (- (current-inexact-milliseconds) began)))
+                       (sleep 0.02))
+                     (web-page-close! p)
+                     (wait-state p 'closed))))
+      (check-true (< slowest 500) (format "~a ms" slowest))
+      (check-true (< (length refused) 100))))
   (delete-file secret))

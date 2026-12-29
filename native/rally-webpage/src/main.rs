@@ -5,24 +5,49 @@
 //! `text HTML`, then `open`. After it: `go`, `title`, `front`, `close`. Out: `open`, `refused ADDRESS`, `closed`, and `failed WHY`, which without an `open`
 //! before it says that no page can be shown or held here. In a line `\n`, `\r` and `\\` are written so.
 #![cfg_attr(windows, windows_subsystem = "windows")]
+#[cfg(target_os = "linux")]
+mod apart;
 mod sites;
 use std::cell::{Cell, RefCell};
 use std::io::{BufRead, Write};
+use std::sync::{mpsc::{sync_channel, SyncSender}, Mutex};
+use std::time::Instant;
 use tao::{dpi::LogicalSize, event::{Event, WindowEvent}, event_loop::{ControlFlow, EventLoopBuilder}, window::WindowBuilder};
 use wry::{NewWindowResponse, PermissionResponse, WebContext, WebViewBuilder};
 
+/// The two ends of what is said between Rally and this program
+#[cfg(target_os = "linux")]
+use apart::{input, output};
+#[cfg(not(target_os = "linux"))]
+fn input() -> std::io::BufReader<std::io::Stdin> { std::io::BufReader::new(std::io::stdin()) }
+#[cfg(not(target_os = "linux"))]
+fn output() -> std::io::Stdout { std::io::stdout() }
+
 fn say(word: &str, rest: &str) {
-    let mut out = std::io::stdout().lock();
-    let _ = writeln!(out, "{} {}", word, rest.replace(['\n', '\r'], " "));
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _held = ONE_AT_A_TIME.lock();
+    let mut out = output();
+    let _ = out.write_all(format!("{} {}\n", word, rest.replace(['\n', '\r'], " ")).as_bytes());
     let _ = out.flush();
 }
 fn end(word: &str, why: &str) -> ! {
     say(word, why);
     std::process::exit(if word == "closed" { 0 } else { 3 })
 }
-/// What a page tries can come as often and be as long as it likes
+/// What a page tries can come as often and be as long as it likes. Some of it is told, by a thread of its own: Rally may not be reading, and the window
+/// waits for nobody.
 fn refused(address: &str) {
-    if address.len() <= 4000 { say("refused", address) }
+    static LATELY: Mutex<Option<(Instant, u32, SyncSender<String>)>> = Mutex::new(None);
+    if address.len() > 4000 { return }
+    let Ok(mut lately) = LATELY.lock() else { return };
+    let (since, count, teller) = lately.get_or_insert_with(|| {
+        let (teller, told) = sync_channel::<String>(20);
+        std::thread::spawn(move || for address in told { say("refused", &address) });
+        (Instant::now(), 0, teller)
+    });
+    if since.elapsed().as_secs() >= 1 { (*since, *count) = (Instant::now(), 0) }
+    *count += 1;
+    if *count <= 10 { let _ = teller.try_send(address.into()); }
 }
 fn plain(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
@@ -39,9 +64,9 @@ fn word_and_rest(line: &str) -> (&str, &str) { line.split_once(' ').unwrap_or((l
 
 #[derive(Default)]
 struct Asked { sites: Vec<String>, title: String, size: (f64, f64), data: Option<String>, go: Option<String>, text: Option<String> }
-fn read_asked() -> Option<Asked> {
+fn read_asked(lines: &mut impl Iterator<Item = std::io::Result<String>>) -> Option<Asked> {
     let mut a = Asked { size: (900.0, 700.0), ..Default::default() };
-    for line in std::io::stdin().lock().lines() {
+    for line in lines.by_ref() {
         let line = line.ok()?;
         let (word, rest) = word_and_rest(&line);
         match word {
@@ -81,7 +106,10 @@ fn not_held() -> Option<String> {
 
 fn main() {
     std::panic::set_hook(Box::new(|p| end("failed", &p.to_string())));
-    let asked = match read_asked() { Some(a) => a, None => return };
+    #[cfg(target_os = "linux")]
+    apart::set_apart();
+    let mut lines = input().lines();
+    let asked = match read_asked(&mut lines) { Some(a) => a, None => return };
     #[cfg(target_os = "linux")]
     {
         // before the first process of WebKitGTK's; wry has no way to ask for it
@@ -104,7 +132,7 @@ fn main() {
     let proxy = events.create_proxy();
     let gone = events.create_proxy();
     std::thread::spawn(move || {
-        for line in std::io::stdin().lock().lines() {
+        for line in lines {
             match line { Ok(l) => if proxy.send_event(l).is_err() { return }, Err(_) => break }
         }
         let _ = proxy.send_event("close".into());      // the program is gone
@@ -120,7 +148,8 @@ fn main() {
     let own: RefCell<Option<String>> = RefCell::new(None);
     let may_go = move |to: &str| {
         let page = to.split('#').next().unwrap_or("");
-        if is_text && own.borrow().is_none() && (page.starts_with("about:") || page.starts_with("data:text/html")) { *own.borrow_mut() = Some(page.into()) }
+        // only Windows makes up a data: address, and asks about it before the page is there to ask for one itself
+        if is_text && own.borrow().is_none() && (page == "about:blank" || cfg!(windows) && page.starts_with("data:text/html")) { *own.borrow_mut() = Some(page.into()) }
         if own.borrow().as_deref() == Some(page) { return true }
         // what a frame without an address shows, which this is asked about too on some systems
         page == "about:blank" || page == "about:srcdoc" || sites::origin(to).is_some_and(|o| sites.contains(&o))
@@ -151,6 +180,8 @@ fn main() {
         use wry::WebViewExtUnix;
         let view = web.webview();
         if !view.context().is_some_and(|c| c.is_sandbox_enabled()) { end("failed", "the web view does not hold its pages") }
+        // a page could open the system's dialog again and again, and nothing else is heard meanwhile; on macOS a page can't print either
+        view.connect_print(|_, _| true);
         view.connect_web_process_terminated(|_, why| end("failed", &format!("the page's process ended: {:?}", why)));
     }
     say("open", "");

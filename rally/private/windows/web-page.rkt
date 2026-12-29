@@ -114,6 +114,7 @@
           (define last-words (box ""))
           (define listener (thread (lambda () (keep-last err last-words))))
           (hear p out (lambda () (sync/timeout 2 listener) (unbox last-words)) (lambda () closing?) stop! state! fail! cannot! on-refused)
+          (when process (unless (sync/timeout 5 process) (stop!)))      ; it said that it was over
           (kill-thread writer)
           (close-output-port in) (close-input-port out)
           (when process (subprocess-wait process))
@@ -139,7 +140,7 @@
        (on-interface-thread (lambda () (cond [(closing?) (state! 'closed)] [open? (fail! why)] [else (cannot! why)])))]
       [(equal? word "open") (kill-thread patience) (on-interface-thread (lambda () (state! 'open))) (loop #t)]
       [(equal? word "closed") (on-interface-thread (lambda () (state! 'closed)))]
-      [(equal? word "failed") (on-interface-thread (lambda () (if open? (fail! rest) (cannot! rest))))]
+      [(equal? word "failed") (on-interface-thread (lambda () (if open? (fail! (short rest)) (cannot! (short rest)))))]
       [else
        (when (and (equal? word "refused") (web-address? rest)) (on-interface-thread (lambda () (invoke-callback on-refused rest #:name 'on-refused))))
        (loop open?)]))
@@ -156,9 +157,20 @@
 ;; The web view's libraries write a good deal; the last line tells why the program didn't start
 (define (keep-last err last-words)
   (with-handlers ([exn:fail? void])
-    (for ([l (in-lines (reencode-input-port err "UTF-8" #"?"))] #:unless (string=? (string-trim l) ""))
-      (log-debug "rally: a web page's program: ~a" l)
-      (set-box! last-words (if (> (string-length l) 500) (substring l 0 500) l)))))
+    (let loop ()
+      (define m (regexp-match #rx#"^[^\n]*" err 0 2000))      ; at most so many bytes of a line at a time
+      (define l (short (bytes->string/utf-8 (car m) #\?)))
+      (unless (string=? l "")
+        (log-debug "rally: a web page's program: ~a" l)
+        (set-box! last-words l))
+      (define next (peek-byte err))
+      (unless (eof-object? next)
+        (when (eqv? next 10) (read-byte err))
+        (loop)))))
+;; For a log and for a person to read
+(define (short s)
+  (define line (string-normalize-spaces (regexp-replace* #px"\\p{C}" s " ")))
+  (if (> (string-length line) 300) (string-append (substring line 0 300) "…") line))
 ;; Windows lets a folder go once the browser's processes are gone, a moment after ours
 (define (remove-soon folder)
   (let loop ([n 20])
