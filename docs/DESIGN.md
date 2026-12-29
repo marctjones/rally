@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.52 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.53 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -203,7 +203,8 @@ layer lives at `rally/private/<folder>/<file>`, as `rally/private/runtime/root.r
 | `windows/` | the host facade, what a program does with files and printers, a tree as pages of paper, and the door for scripts |
 | `entry/` | the test kit, the inspector, the prompt of a program that is being written, and what `rally` gives of drawing and looks |
 
-Above them are the public modules, `rally/*.rkt`, which nothing in `rally/private/` requires.
+Above them are the public modules, `rally/*.rkt`, which nothing in `rally/private/` requires but `rally/private/language/`: the language for interfaces
+(`#lang rally`, and `rally/rhombus/` for Rhombus's notation; `docs/LANGUAGE.md`, #597) is made of `rally/main.rkt`, and nothing of Rally's requires it.
 
 A menu is a control, but the root opens context menus, and a grid, a dock and a drawn menu bar open menus of their own. They ask the root for
 its **menu service** (`root-menus`, `runtime/menu-service.rkt`, #457), a struct of procedures that whoever makes the root gives it (`root-set-menus!`). `open-window`,
@@ -2413,6 +2414,7 @@ Change first what is expensive to change later.
 | 0.50 | Extensions in programs of their own, in the system's sandbox (#503), also from a packaged application (#668) | Additions |
 | 0.51 | Learned from the manual alone: `raco rally-new`, a corrected manual and clearer errors (#674) | Additions |
 | 0.52 | Heard with real screen readers (#13), tables and text to LibreOffice and back (#433); links that open a packaged program (#641) and signing in through the browser (#672), with a native set | Additions |
+| 0.53 | A language for windows, `#lang rally`, also in Rhombus's notation; a field's problem and leaving it (#597) | A string that Rally gives is immutable; `focus!` on a container goes to its first control |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

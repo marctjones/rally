@@ -10,6 +10,36 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
   nothing for it. The gallery's page "A web page" shows both. This needs the new native libraries, which now have a file for it on macOS too.
 - A `.deb` of a program that shows web pages asks for WebKitGTK, and brings the rule without which Ubuntu 24.04 and later let no page be held.
 
+## 0.53, beta (29 December 2026)
+
+**A shorter way to write a window: the Rally language, in Racket's notation or in Rhombus's** (#597). It is an addition; a program that doesn't use it loads none of it. One change can break an older program, and it stands first.
+
+- **Text that Rally gives a program can no longer be changed in place.** `rope->string`, and so what a field's `#:on-change` and `#:on-enter` are given, is an immutable string. `string-set!`, `string-fill!` and `string-copy!` into it now fail;
+  use `string-copy` first.
+- **`#lang rally`**: a program keeps `state` and describes its window as a function of it. A control follows what it reads, and one that is given a state writes to it. `derived`, `part`, `each`, `snapshot`, `signal-of` and `in-background` are its
+  other forms. A misspelt option, a control without a name for a screen reader and other mistakes are shown before the program runs. It mixes with plain Racket file by file. The manual has a chapter on it, "The language", with a small
+  application in three steps, the gallery has a page, and `rally-demo/language` has more programs.
+- **`#lang rally/rhombus`**: the same language in Rhombus's notation, for those who would rather write without parentheses. It needs `raco pkg install rhombus-lib`, which nothing else of Rally's does. A program in it starts about 0.2 s later,
+  uses about 34 MB more and is 13 MB larger when it is bundled. Files in both notations go together in one program.
+- `text-field` has `#:problem`, a text that says what is wrong with what was entered, and `#:on-leave`, called when the field loses the focus.
+- `focus!` on a container, such as a row with a label and a field, gives the focus to the first control in it that takes it. It gave it to the container.
+- Corrected: four links in the manual's chapter on doors led nowhere in some builds.
+
+The language is new, so its names may still change. The native libraries are those of 0.52, set 19. [docs/MIGRATION.md](docs/MIGRATION.md) has what a program may have to change.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.53"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.53"`. From 0.13 or earlier with
+`rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number.
+
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed.
+  On Windows one test failed that times how much an extension slows a window. It measured a very short time once; it now measures it nine times, and Windows ran again in full.
+- **The language in Rhombus's notation** also on macOS and Windows, in runs of their own while it was built. The round has it on Linux only.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.52.
+- **Speed and memory** beside 0.52 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): nothing measurably slower or larger.
+
+Not tried: the language by a person who has never seen it, and a designer that edits files in it (#657). Then all that 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
+
 ## 0.52, beta (29 December 2026)
 
 **What real screen readers say has been heard and corrected, and a packaged program can be opened by a link and sign a person in through their own browser.** Two releases of the plan that were ready together.

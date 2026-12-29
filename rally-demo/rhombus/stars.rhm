@@ -1,0 +1,24 @@
+#lang rally/rhombus
+// Parts and state in Rhombus's notation, for a window in s-expressions (mixed.rkt)
+import: "headed.rkt" open
+export: stars stars_row votes votes_panel
+
+state votes = [3, 5, 4]
+derived average = (for values(sum = 0) (v in votes): sum + v) / votes.length()
+
+fun repeated(s, n):
+  for values(all = "") (_ in 0..n): all ++ s
+
+part stars(count, ~of: most = 5):
+  text(repeated("★", count) ++ repeated("☆", most - count), ~name: count +& " of " +& most)
+
+part stars_row(label, value):
+  row(~gap: 8):
+    text(label)
+    stars(value)
+    button("More", ~name: "More for " +& label, ~enabled: value < 5, ~action: fun (): value := value + 1)
+
+part votes_panel():
+  headed("Votes", ~note: "On average " +& average):
+    row(~gap: 6):
+      each (v in votes, ~key: v, ~gap: 2): text("Vote " +& v)

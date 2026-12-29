@@ -1,3 +1,10 @@
+# From 0.52 to 0.53
+
+Nothing changes for a program that does none of these:
+
+- **A program that changes a string that Rally gave it:** what `rope->string` and a field's `#:on-change` and `#:on-enter` give is immutable. Take a copy with `string-copy` before `string-set!` and the like (#597).
+- **A program that calls `focus!` on a container with a control in it** to give the container itself the focus: the first control in it gets it now (#597).
+
 # From 0.51 to 0.52
 
 Nothing changes for a program that does none of these:
