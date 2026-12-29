@@ -651,6 +651,19 @@
        (define read (with-output-to-string (lambda () (system* reader "-enc" "UTF-8" "-layout" (path->string file) "-"))))
        (for ([w words]) (check-true (string-contains? read w) (format "~s is not in ~s" w read)))])))
 
+;; TEMPORARY: gallery pages as Windows prints them, in the log
+(when pdf-printer?
+  (let ()
+    (define demo (build-path here 'up 'up "rally-demo"))
+    (define (demo-of f name) (dynamic-require (build-path demo f) name))
+    (define paginate (dynamic-require (build-path here 'up 'up "rally" "private" "windows" "pages.rkt") 'paginate))
+    (define pages (for/list ([p (demo-of "gallery.rkt" 'gallery-pages)] #:when (memq ((demo-of (build-path "gallery" "page.rkt") 'page-id) p) '(controls effects strokes rich-text)))
+                    (car (paginate (((demo-of (build-path "gallery" "page.rkt") 'page-view) p)) #:paper 'a4))))
+    (define file (build-path test-temp-dir "gallery.pdf"))
+    (define-values (said _s) (print-into file (lambda (_) pages)))
+    (eprintf "PDF-BEGIN ~a\n~a\nPDF-END\n" said ((dynamic-require 'net/base64 'base64-encode) (file->bytes file)))
+    (eprintf "PDF2-BEGIN\n~a\nPDF2-END\n" ((dynamic-require 'net/base64 'base64-encode) (file->bytes (build-path test-temp-dir "text.pdf"))))))
+
 (check-case "the title bar is dark with a dark theme, and light again with a light one (#575)"
   (define w2 (open-window (column (button "Dark")) #:title "Dark" #:width 200 #:height 100 #:theme dark-theme))
   (settle)
