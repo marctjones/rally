@@ -26,12 +26,24 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
   apart" shows it.
 - An application made by `raco rally-bundle` can start extensions when its description says `(extensions #t)` (#668). It then carries a small Racket for them: 75 MB more on disk with Linux, 25 MB in a download. The operations' names, such as
   `door-operation`, are in `rally/extensions` as well as in `rally/door`, so that such a program needs no door.
+- `raco rally-bundle` packages a program that requires Rally by its plain name, as in `(require rally)`; it had stopped with an error, in 0.49 too (#668).
+- Text in which many styles overlap is put together faster.
 - A view that an extension shows has at most 1,000 parts and 50,000 letters outside of its rows and editors, and its questions have to follow something that the person did. The manual's section on extensions has all limits.
 
 To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.50"`. To go to it from 0.14 or later: `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.50"`. From 0.13 or earlier with
 `rally-platform` installed, use the command in [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. A program written for 0.49 needs no change.
 
-@@RUN@@
+What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on. On macOS one thing failed: an extension of a packaged program did not start where Racket is installed as well. That is one line, corrected
+  after the round, and the tests of packaged extensions passed on all three systems with it.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.49.
+- **A packaged program with an extension**, by hand on Linux with neither Racket nor Rally to be found.
+- **Pictures** of the gallery's new page, light and dark.
+- **Speed and memory** beside 0.49 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): the same for a program without extensions.
+
+Not tried: an extension used by a person or with a screen reader; what an extension costs on macOS and Windows; and all that 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried. An extension on Linux that opens a network
+connection, which the system refuses, ends by itself, since Racket 9.3 fails at it.
 
 ## 0.49, beta (29 December 2026)
 
