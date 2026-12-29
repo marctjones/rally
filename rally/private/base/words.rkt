@@ -31,7 +31,7 @@
    ;; the application menu on macOS, of an application's name
    'hide "Hide ~a" 'quit "Quit ~a"
    ;; what only a screen reader says
-   'menu-bar "Menu bar" 'cell-contents "Cell contents" 'show-choices "Show the choices" 'selections "~a selections" 'table "Table" 'merged-cell "Merged cell, ~a \u00D7 ~a" 'percent "~a%"
+   'menu-bar "Menu bar" 'cell-contents "Cell contents" 'show-choices "Show the choices" 'selections "~a selections" 'table "Table" 'leads-to "To ~a" 'comes-from "From ~a" 'and-more "~a more" 'merged-cell "Merged cell, ~a \u00D7 ~a" 'percent "~a%"
    ;; a dialog's
    'choose-from "~a to choose from" 'nothing-to-choose "Nothing here to choose"
    'cancel "Cancel" 'ok "OK" 'page-setup "Page Setup" 'paper "Paper" 'margins "Margins"

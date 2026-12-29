@@ -11,6 +11,7 @@
  (only-in (submod "private/drawing/motion.rkt" checked) cubic-bezier cubic-bezier-x1 cubic-bezier-x2 cubic-bezier-y1 cubic-bezier-y2 cubic-bezier? ease easing/c interpolate mixable? prop:interpolate spring transition transition-duration transition-easing transition-for transition-of transition-value/c transition?)
  (only-in (submod "private/drawing/theme.rkt" checked) call-with-theme current-theme default-axes default-metrics default-text-styles default-theme has-theme-source? make-theme theme-axes theme-axis theme-bold-font theme-color theme-colors theme-control-rules theme-effects theme-font theme-metric theme-metrics theme-refine theme-set-control theme-style-names theme-text-style theme-type theme-value theme/c theme?)
  (only-in "private/elements/button.rkt" button-type)
+ (only-in "private/elements/diagram.rkt" diagram-type)
  (only-in "private/elements/dock.rkt" dock-tab-type dock-type)
  (only-in "private/elements/grid-view.rkt" grid-view-type)
  (only-in "private/elements/image.rkt" canvas-type image-type)
@@ -145,6 +146,7 @@
  define-properties
  define-style-names
  device/c
+ diagram-type
  direct-invoker
  dock-tab-type
  dock-type
