@@ -7,6 +7,9 @@
 ;;              #:selection (cell-selection 0 0) #:frozen-rows 1 #:column-widths (hash 0 160)
 ;;              #:on-select (lambda (sel) ...)            a grid-selection
 ;;              #:on-edit (lambda (edit) ...)             a cell-edit: put its text in its range
+;;              #:check-edit (lambda (row col text) ...)  what is wrong with a text before it is an edit, in words, or #f. The editor stays
+;;                                                        open with the text and shows the words; Escape gives up
+;;              #:choices (lambda (row col) ...)          the texts one of which the cell may be, or #f: editing it opens them as a menu
 ;;              #:on-clear (lambda (range) ...)           Delete: empty the cells of a grid-range
 ;;              #:on-column-resize (lambda (col width) ...)
 ;;              (grid-view-selected-range gv)    the cells selected, grown so that they cut no merged cell
@@ -19,6 +22,8 @@
 ;;              #:on-key (lambda (key-event) ...)         a key the grid does not use; #t if it was used
 ;;              #:drag-cells (lambda (what range) ...)    what the selection drags; #:drop-cells a grid-drop (below)
 ;;              #:on-column-move (lambda (first last before) ...)   selected columns were dragged by a heading; #f refuses
+;;              #:sorted (cons 2 'ascending)  #:on-sort (lambda (col direction) ...)   as list-view's (sorting.rkt): a press on a heading
+;;                                                        asks for the rows in its order, and selects nothing. With Shift it selects the column
 ;;              #:column-menu (lambda (col) ...)          a heading's menu: a list of actions, a menu or #f
 ;;              #:on-row-add (lambda (col text) ...)      text for a new row, typed in the line after the last
 ;;              )
@@ -40,6 +45,7 @@
 ;;   Mod-A                       every cell;  Delete, Backspace: on-clear with the selection
 ;;   Return                      edit the active cell, keeping its text
 ;;   typing                      edit the active cell, replacing its text (an input method's too)
+;;   Up from the first row       with #:on-sort: to the headings. Left, Right; Return and Space sort; Down and Escape go back
 ;; and while a cell is being edited, in an editor drawn over the cell:
 ;;   Return, Shift-Return        commit and move down or up;  Tab, Shift-Tab: commit, move right, left
 ;;   Mod-Return                  commit the text to every selected cell
@@ -99,7 +105,7 @@
           [grid-view-draft (-> grid-view? (or/c #f string?))]
           [grid-view-begin-edit! (->* (grid-view?) ((or/c #f string?)) boolean?)]
           [grid-view-set-draft! (-> grid-view? string? boolean?)]
-          [grid-view-commit! (->* (grid-view?) (#:all? boolean?) void?)]
+          [grid-view-commit! (->* (grid-view?) (#:all? boolean?) boolean?)]
           [grid-view-cancel-edit! (-> grid-view? void?)]
           [grid-view-scroll-to! (-> grid-view? index/c index/c void?)]
           [grid-view-top (-> grid-view? index/c)]
@@ -130,9 +136,14 @@
                               [on-select #f #:event ((lambda (el s) (list (grid-selection-row s) (grid-selection-column s) (grid-selection-end-row s) (grid-selection-end-column s))) selection)
                                          #:contract (or/c #f (takes/c (-> grid-selection? any)))]
                               [on-edit #f #:event #t #:contract (or/c #f (takes/c (-> cell-edit? any)))]
+                              [check-edit #f #:contract (or/c #f (takes/c (-> index/c index/c string? (or/c #f string?))))]
+                              [choices #f #:contract (or/c #f (takes/c (-> index/c index/c (or/c #f (listof string?)))))]
                               [on-clear #f #:contract (or/c #f (takes/c (-> grid-range? any)))]
                               [on-column-resize #f #:event ((lambda (el column width) (cons column width)) column-widths) #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? (>/c 0) any)))]
                               [on-column-move #f #:contract (or/c #f (takes/c (-> index/c index/c index/c any/c)))]
+                              [sorted #f paint accessibility #:contract (or/c #f (cons/c index/c (or/c 'ascending 'descending)))]
+                              [on-sort #f accessibility #:event (lambda (el column direction) (cons column direction))    ; as #:sorted takes it
+                                       #:contract (or/c #f (takes/c (-> index/c (or/c 'ascending 'descending) any)))]
                               [column-menu #f accessibility #:contract (or/c #f (takes/c (-> index/c (or/c #f list? element?))))]
                               [on-row-add #f measure paint accessibility #:contract (or/c #f (takes/c (-> index/c string? any)))]
                               [on-scroll #f #:contract (or/c #f (takes/c (-> (or/c #f grid-range?) any)))]

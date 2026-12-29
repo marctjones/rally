@@ -8,7 +8,10 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - An application made by `raco rally-bundle` has its modules as compiled files in its folder, and no longer packed into its executable. On Linux a small one shows its first frame after about 0.55 s in place of 1.0, and takes 186 MB at rest in place of 248 (#652).
   A module that is required late, by `lazy-require` or `define-runtime-module-path-index`, is read when it is needed.
 - What `(extensions #t)` adds to an application is about 55 MB on disk in place of 75, and 10 MB in a download in place of 25. An extension can now read the compiled modules of the packages that the application uses (#652).
-- macOS: a window that is minimized, covered or in another space gives back two of its three copies of what it shows, and is not painted until it can be seen (#430).
+- macOS: a window that is minimized, covered or in another space keeps only the copy of what it shows that is on the screen, and is not painted until it can be seen (#430). On GitHub's Mac that gave back 2.4 MB for a window of 1500 x 900.
+- New in `rally/grid`: `record-table`, a table of records that a person sorts and edits. It takes a `define-record` declaration and a list of records, or a signal of one. A press on a heading sorts, a text that is no right value stays in its cell with what is
+  wrong, a choice is picked from a menu, and `#:on-change` is told the record before and after (#678).
+- `grid-view` and `data-grid` have `#:sorted` and `#:on-sort`, as `list-view` has them; `#:check-edit`, which says what is wrong with a typed text before it is an edit; and `#:choices`, for a cell that takes one of some texts. Without them nothing changes. `grid-view-commit!` now answers whether the edit is over (#678).
 
 ## 0.54, beta (29 December 2026)
 

@@ -158,6 +158,9 @@
   ("rally/private/controls/data-grid.rkt"
    ((rally/grid settled)
     data-grid data-grid-cell-bar data-grid-view data-grid?))
+  ("rally/private/controls/record-table.rkt"   ; #678: new
+   ((rally/grid may-change)
+    record-table record-table-current record-table-records record-table-select! record-table?))
   ("rally/private/controls/icon-button.rkt"
    ((rally settled)
     icon icon-button icon-button-style-names icon-button?))

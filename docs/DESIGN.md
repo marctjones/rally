@@ -679,6 +679,10 @@ The surface on the layer stays, so that Mission Control and the first moment aft
 
 **Planned** (13.3): a few kept layers.
 
+**A table that sorts and is edited** (#678) is three hooks of `grid-view` and a control over them. `#:sorted` and `#:on-sort` are `list-view`'s (`elements/sorting.rkt` has what the two share). `#:check-edit` is asked before an edit is told;
+a wrong text stays as the draft, with what is wrong, through a press elsewhere and a loss of the focus. `#:choices` opens a menu in place of the editor. `controls/record-table.rkt` puts `base/record.rkt`'s declaration under them, one way as `record-form` does.
+Its order is a list of keys: an edit never moves its row, since a person who types down a column would lose the next cell; a heading orders the rows anew, and so do records that come or go.
+
 **Text layout** (`text-layout.rkt`, #149). A paragraph is laid out into lines of grapheme clusters, each with its
 place, width and direction, as immutable data. The caret, a click, a selection's rectangles and a step of the arrow
 keys are pure functions over that data, so they are right in any script and agree with one another.

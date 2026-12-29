@@ -5,6 +5,8 @@
 (require
  (only-in "private/controls/data-grid.rkt" data-grid)
  (only-in (submod "private/controls/data-grid.rkt" checked) data-grid-cell-bar data-grid-view data-grid?)
+ (only-in "private/controls/record-table.rkt" record-table)
+ (only-in (submod "private/controls/record-table.rkt" checked) record-table-current record-table-records record-table-select! record-table?)
  (only-in "private/elements/grid-view.rkt" grid-place/c grid-view grid-view-style-names grid-view-type)
  (only-in (submod "private/elements/grid-view.rkt" checked) grid-drop grid-drop? grid-view-active-cell grid-view-begin-edit! grid-view-cancel-edit! grid-view-cell-rect grid-view-column-width grid-view-commit! grid-view-draft grid-view-editing? grid-view-left grid-view-scroll-to! grid-view-select! grid-view-selected-range grid-view-selection grid-view-set-draft! grid-view-top grid-view-visible-rows grid-view?)
  (only-in "private/mechanisms/grid-source.rkt" cell-edit cell-edit-range cell-edit-text cell-edit? grid-range grid-range-bottom grid-range-left grid-range-right grid-range-top grid-range? grid-selection grid-selection-column grid-selection-end-column grid-selection-end-row grid-selection-row grid-selection?)
@@ -114,4 +116,9 @@
  grid-view-visible-rows
  grid-view?
  items-grid-source
+ record-table
+ record-table-current
+ record-table-records
+ record-table-select!
+ record-table?
  vector-grid-source)
