@@ -197,9 +197,7 @@
 
 ;; The bytes of a PDF whose pages are w x h points, 72 to the inch, each drawn by one procedure; a unit is a point.
 (define (write-pdf w h #:title [title ""] . draws)
-  ((drawing-backend-write-pdf (current-drawing-backend))
-   (for/list ([draw (in-list draws)]) (pdf-page w h (list-of w h 1 draw)))
-   title))
+  (pdf-bytes (current-drawing-backend) title (for/list ([draw (in-list draws)]) (lambda () (pdf-page w h (list-of w h 1 draw))))))
 
 ;; ---- for Rally's own modules --------------------------------------------------------------------
 ;; The root, the hosts, text-layout.rkt and runtime/display-list.rkt, never an application.

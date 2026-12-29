@@ -52,15 +52,20 @@
   (define count (signal #f))
   (define setup? (signal #f))
   (define margin (signal 54))
-  ;; the pages for the printer, made while the window goes on: #f, how much is done, or how many there are
-  (define printed (signal #f))
+  ;; the pages for the printer, or a PDF of them, made while the window goes on: how far that is
+  (define printed (signal ""))
   (define stop! void)
-  (define (prepare!)
+  (define ((so-far doing) done) (signal-set! printed (format "~a ~a%" doing (inexact->exact (round (* 100 done))))))
+  (define (prepare! on-pages)
     (stop!)
-    (signal-set! printed 0.0)
     (set! stop! (paginate-text-soon (signal-peek document) (setup-of (list-ref papers (signal-peek paper))) #:paragraph-space 'larger
-                                    #:on-progress (lambda (done) (signal-set! printed (exact->inexact done)))
-                                    (lambda (pages) (signal-set! printed (length pages))))))
+                                    #:on-progress (so-far "Preparing") on-pages)))
+  (define (count-pages! pages) (signal-set! printed (format "~a pages to print" (length pages))))
+  ;; a page is drawn and written at a time; a program would give it the port of a file
+  (define (write-pdf! pages)
+    (define out (open-output-bytes))
+    (set! stop! (pages->pdf-soon pages out #:title "Report" #:on-progress (so-far "Writing")
+                                 (lambda () (signal-set! printed (format "A PDF of ~a pages, ~a KB" (length pages) (quotient (file-position out) 1024)))))))
   (define view
     (text-view document #:key 'view #:name "Report" #:grow 1 #:styled? #t #:on-change (lambda (d _tr) (signal-set! document d))
                #:pages (signal-map (lambda (on? p) (and on? (setup-of (list-ref papers p)))) in-pages? paper)
@@ -86,9 +91,9 @@
                (button "Break here" #:key 'break-here #:enabled? in-pages? #:action break-here!)
                (button "Previous page" #:key 'previous #:enabled? in-pages? #:action (lambda () (go! -1)))
                (button "Next page" #:key 'next #:enabled? in-pages? #:action (lambda () (go! 1)))
-               (button "Prepare to print" #:key 'prepare #:action prepare!)
-               (text (signal-map (lambda (p) (cond [(not p) ""] [(exact? p) (format "~a pages to print" p)] [else (format "Preparing ~a%" (inexact->exact (round (* 100 p))))])) printed)
-                     #:key 'printed #:style-class 'secondary)
+               (button "Prepare to print" #:key 'prepare #:action (lambda () (prepare! count-pages!)))
+               (button "Make a PDF" #:key 'make-pdf #:action (lambda () (prepare! write-pdf!)))
+               (text printed #:key 'printed #:style-class 'secondary)
                (button "Page Setup" #:key 'setup #:action (lambda () (signal-set! setup? #t)))
                (text (signal-map (lambda (on? n) (if (and on? n) (format "~a pages" n) "")) in-pages? count) #:key 'count #:style-class 'secondary))
           view
@@ -107,7 +112,7 @@
   at)
 (define pages-page
   (page 'pages "Pages" #:icon 'document
-        #:about "A report on sheets of paper, edited there. Command-Return or Control-Enter starts a new page at the caret, and at the start of a page takes that out again. Break here goes on with the same paragraph on the next page. The table's heading stands again on each page it goes on to. Zoom draws the sheets larger or smaller, with the same lines on them. Page Setup chooses the paper and the margins. A page break in a tree starts a new page when that tree is paginated."
+        #:about "A report on sheets of paper, edited there. Command-Return or Control-Enter starts a new page at the caret, and at the start of a page takes that out again. Break here goes on with the same paragraph on the next page. The table's heading stands again on each page it goes on to. Zoom draws the sheets larger or smaller, with the same lines on them. Page Setup chooses the paper and the margins. Make a PDF writes the pages one at a time, while the window goes on. A page break in a tree starts a new page when that tree is paginated."
         #:view pages-view
         #:checks
         (list

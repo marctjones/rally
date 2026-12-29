@@ -316,6 +316,15 @@
   (define at (/ (flow-caret-x wrapped r 15) (to-x 0 2)))
   (check-= at (round at) 0.01))
 
+(test-case "a click finds the caret where letters of two runs overlap (#662)"
+  (define s "\u200D👨\r\u200D\t\tس\r👨\t\u200D👨 a")
+  (define f (flow s #:width 200 (style-range 7 14 'heading) (line-decoration 0 #:wrap-prefix 12)))
+  (for* ([p (add1 (string-length s))] [side '(after before)])
+    (define r (flow-row-at f p side))
+    (define x (flow-caret-x f r p side))
+    (define-values (q q-side) (flow-hit f r x))
+    (check-= (flow-caret-x f r q q-side) x 0.01 (format "~a, ~a" p side))))
+
 (test-case "any text, any decorations: rows cover the text in order both ways, and a click finds the caret"
   (random-seed 149)
   (define alphabet (vector #\a #\b #\space #\space #\newline #\tab #\u05E9 #\u0633 #\u0301 #\U0001F468 #\u200D #\日 #\return))

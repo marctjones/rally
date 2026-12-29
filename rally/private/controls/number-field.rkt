@@ -13,7 +13,7 @@
 ;; Its value may be #f, which shows no text: nothing has been typed yet. It is no number, so #:on-change never gets it.
 ;;
 ;; A number is written and read as the person's system writes one (rally #348): 2,5 in Germany, and 2.5 is refused there.
-(require "../base/contract.rkt" racket/list "../tree/element.rkt" (only-in "../base/range.rkt" decimal) "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../tree/signal.rkt" "../elements/text-field.rkt" (only-in "../base/platform-lib.rkt" format-number parse-number) (only-in "../base/words.rkt" word)
+(require (only-in "../base/site.rkt" placed) "../base/contract.rkt" racket/list "../tree/element.rkt" (only-in "../base/range.rkt" decimal) "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../tree/signal.rkt" "../elements/text-field.rkt" (only-in "../base/platform-lib.rkt" format-number parse-number) (only-in "../base/words.rkt" word)
          "../elements/stepper.rkt" "../paint-kit/base.rkt")
 (provide number-field
          (contract-out [number-field? (-> any/c boolean?)]
@@ -79,7 +79,7 @@
                       (apply signal-map cons (for/list ([v (in-list low+high)]) (if (signal? v) v (signal v))))
                       (apply cons low+high)))
     (unless (<= (now '#:min) (now '#:max))
-      (raise-arguments-error 'number-field "#:min is over #:max" "min" (now '#:min) "max" (now '#:max)))
+      (placed (raise-arguments-error 'number-field "#:min is over #:max" "min" (now '#:min) "max" (now '#:max))))
     (define (step! by)
       (text-field-enter-value! field (step-number (or (text-field-value field) (nearest-zero (now '#:min) (now '#:max))) by #:step (now '#:step) #:decimals (now '#:decimals)
                                                   #:min (now '#:min) #:max (now '#:max))))

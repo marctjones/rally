@@ -75,6 +75,35 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## 0.49 beside 0.48, 29 December 2026
+
+Measured on stepping back (#643), which is most of 0.48, without and with 0.49's change, on one cloud machine, headless, in turn: 341.7 MB allocated until the first frame, 0.7 more; 132.4 MB held by Racket at rest, 0.2 more; and 502 module files, 2 more. An element takes 48 bytes more, for the
+place where it was made: 511 bytes for a button with nothing set. Making 100,000 buttons took 238 to 268 ms, and 244 to 272 without. The first frame took 0.61 and 0.66 s, and 0.60 and 0.67 without.
+
+A key in a table's cell (`rally-tools/editor-bench.rkt --only rich-cell`, 100 keys, three runs in turn) took 10.2, 5.5 and 5.9 ms, and 11.4, 5.6 and 5.4 without: the machine was uneven, and the change can't be seen in it.
+
+## 0.48 beside 0.47, 29 December 2026
+
+On one cloud machine, headless, three runs of five starts each in turn: 341.3 MB allocated until the first frame, 0.5 more; 132.3 MB held by Racket at rest, 0.2 more; and 500 module files, one more, which is the test whether anything records
+what the program does. The first frame took 0.75 to 0.87 s, and 0.75 to 0.80 with 0.47.
+
+A key and its frame (`rally-tools/editor-bench.rkt`, 100 keys, two runs in turn), median ms. The machine was uneven. The long line, the marked text and the large file ran five times more in turn, as two of them looked slower: the median of the five
+was 5.2 and 5.5 for the long line, 3.9 and 3.9 for the marked text, and 9.3 and 9.2 for the large file.
+
+| | 0.47 | 0.48 |
+| --- | --- | --- |
+| note | 3.3, 7.2 | 3.2, 3.2 |
+| program | 9.1, 16.5 | 9.0, 8.8 |
+| large | 13.2, 7.5 | 9.1, 9.0 |
+| long-line | 5.1, 4.5 | 7.4, 5.5 |
+| split | 9.0, 16.2 | 10.9, 10.2 |
+| decorated | 11.8, 11.6 | 11.0, 10.1 |
+| rich | 3.6, 3.4 | 3.4, 3.4 |
+| rich-cell | 7.0, 6.6 | 6.7, 7.7 |
+| rich-marked | 3.9, 4.0 | 3.9, 5.1 |
+
+A signal's change costs what it did when nothing records: about 300 ns with nobody watching and 3.2 us when an element shows it. With a record on, as `rally/live` has it, typing was not measured.
+
 ## 0.47 beside 0.44, 29 December 2026
 
 All of 0.47 on one cloud machine, headless, three runs of three starts each in turn: 340.6 MB allocated until the first frame, 2.3 more; 132.2 MB held by Racket at rest, 0.7 more; and 499 module files, 6 more. Most of it is pictures beside

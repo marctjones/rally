@@ -10,7 +10,7 @@
 ;;   (check-replays part)   the suites of one part, 0 to 3, one after another in this process: rally-replay-check-1-test.rkt to
 ;;       -4-test.rkt have a part each, so that they can run beside each other
 (require racket/contract/base rackunit racket/runtime-path racket/path racket/port racket/list
-         "../rally/private/runtime/display-list.rkt" "../rally/private/tree/element.rkt")
+         "../rally/private/runtime/display-list.rkt" "../rally/private/tree/element.rkt" (only-in "../rally/private/windows/window.rkt" all-windows window-close!))
 (provide (contract-out [check-replays (-> (integer-in 0 3) any)]))
 (define-runtime-path here ".")
 (define parts 4)
@@ -70,6 +70,8 @@
               (dynamic-require f #f)
               (when (module-declared? `(submod ,f test) #t) (dynamic-require `(submod ,f test) #f))))))))
     (set! total (+ total compared))
+    ;; a window that a suite leaves open would be one of the next suite's program, and that does not end then
+    (for ([w (in-list (all-windows))]) (unjudged (lambda () (window-close! w))))
     (define first-stale (and (pair? stale) (car stale)))
     (check-equal? (and first-stale
                        (cons (length stale) (cons (element-type-name (element-type (car first-stale)))

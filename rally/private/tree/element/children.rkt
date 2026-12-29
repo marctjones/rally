@@ -1,13 +1,13 @@
 #lang racket/base
 ;; An element's children put in, taken out and replaced.
-(require racket/list "../invoker.rkt" "node.rkt" "reading.rkt" "marks.rkt" "attached.rkt" "carrying.rkt")
+(require (only-in "../../base/site.rkt" placed) racket/list "../invoker.rkt" "../change-hooks.rkt" "node.rkt" "reading.rkt" "marks.rkt" "attached.rkt" "carrying.rkt")
 (provide check-free! insert-child! append-child! add-child! remove-child! set-children! replace-children!)
 
 ;; An element is in one container, and goes into another once it is taken out of the first: taken
 ;; silently, it would vanish from a tree whose code still counts on it (rally #63). who: what is
 ;; asked to hold it.
 (define (check-free! who child [container #f])
-  (define (refuse why . fields) (apply raise-arguments-error who why "element" child fields))
+  (define (refuse why . fields) (placed (apply raise-arguments-error who why "element" child fields)))
   (define into (if container (list "new container" container) '()))
   (cond
     [(element-parent child)
@@ -81,5 +81,6 @@
       (for ([c (in-list arriving)]) (check-free! 'set-children! c parent))
       (for ([c (in-list old)] #:unless (hash-ref staying c #f)) (orphan! c))
       (set-element-children! parent children)
+      (note-element! parent 'children)
       (for ([c (in-list arriving)]) (adopt! parent c))
       (invalidate! parent '(measure accessibility)))))

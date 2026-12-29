@@ -1,7 +1,7 @@
 # Rally's design
 
 This is Rally's design as built, and the changes the core redesign of 2026-12-21 makes to it. It replaces the
-design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.47 line; when the code and
+design artifacts that lived outside the repository. It describes rally `develop` as of 2026-12-29, the 0.49 line; when the code and
 this document differ, one of them has a bug, and the fix is filed as an issue.
 
 Where it comes from:
@@ -708,6 +708,17 @@ keys are pure functions over that data, so they are right in any script and agre
 - Text that is over its box by less than a pixel is drawn whole: a box is placed on whole device pixels, which at a
   scale of 1.5 can take a third of a pixel from the width its text asked for.
 
+### Whose fault an error was (#667)
+
+An error is of use when it says where, and whose. Both are kept cheaply enough to be there in every program, and not only in one that is loaded for development.
+
+- **Where.** A constructor is a macro already, to check its options (`base/option-names.rkt`), so it marks the call with the module and the line (`base/site.rkt`), and nothing is looked up until an error wants it. Rally's own calls are not
+  marked: the nearest mark is then the program's, also for a control made of ten elements. `make-element` keeps the mark, 8 bytes and a pair; an element without one answers with that of what it is in.
+- **Whose** (`fault-owner`, `tree/invoker.rkt`) is not whose code was called. Three rules, in this order: a contract between the program and an owner says it (`tree/owned-value.rkt`, whose two parties are the owner itself and `program`); a value that a
+  control refuses is the fault of who set the signal, which the invocation knows, since observers run in the setter's call; anything else is the fault of the code that ran.
+- **What it cannot tell.** What another thread posted has lost its owner and counts as the program's. A procedure that the program gave an owner without such a contract, and that raises, counts as the owner's. An ordinary contract's
+  blame names a module, and Rally does not know which modules are an owner's.
+
 ### Motion
 
 Built (#32). A style says which properties take time, as data (`motion.rkt`): `transition (transition 'motion-fast #:of
@@ -1196,6 +1207,9 @@ what is higher than a page is cut through. What is outside a page is left out of
   prints is XPS, so after `PrintDlgW` the pages go as such a document, whose text is text (#557): `native/rally-skia/src/xps.rs` writes it from the display lists a page at a time, so that no more than a page is held, and
   `host/win32/xps-print.rkt` sends it with the person's settings as a print ticket. Microsoft calls that call (`StartXpsPrintJob`) unsupported, though every Windows since 7 has it; where it does not
   start, each page goes as a picture of at most 300 dots to the inch.
+- The PDF is written a page at a time too (#661, `native/rally-skia/src/pdf.rs`): Skia hands out a page's bytes with the page, its pictures among them, and holds none of them for
+  the next. `pages->pdf` does so in one call. `pages->pdf-soon`, and the macOS and GTK hosts through `pdf-file-soon`, do a page a turn, so the windows go on, and the dialog comes once the file is whole. 200 pages
+  with a picture of 1275 x 1650 each take 490 MB at most, as 10 do; before it was 1010 MB for 40.
 - On Windows a page is drawn on the interface thread, one a turn, and sent on an OS thread of its own; a program that ends meanwhile sends the rest from a plumber's flush.
 - The dialog starts with the paper of the first page. For other paper `#:for-paper` lays the pages out again (#558): on Windows the printer tells the paper once the person has chosen it, and on GTK the dialog is
   asked for its print setup first and prints without showing again. PDFKit's panel shows a finished document and offers no paper. Without `#:for-paper` the pages are made smaller.
@@ -2207,6 +2221,23 @@ call `open-inspector`.
   window. The outline is thus no element, and what is looked at stays as it is. Without a watcher each of these costs one test.
 - It reads again at most ten times a second, after a frame, and holds the chosen element weakly.
 
+### Stepping back (#643, built)
+
+What a program did, step by step, and the way back, for the person who writes it: the inspector's pages Changes and Why. After re-frame-10x and the Redux tools, but with nothing for the program to follow, since its signals are its state already.
+
+- **What is recorded** (`tree/changes.rkt`). A step is what one call of the program's code changed, or one transaction or change outside of any call, with all that observers changed because of it: each signal with its value
+  before and after, and the elements that followed. Signals and elements say so through `tree/change-hooks.rkt`, a test of a variable where something did change; without a record that is all it costs.
+- **Going back** gives the signals the values of an earlier step, in one transaction, and twice, as an observer of the program's may set one of them again. Observers run as for any change: Rally can't know which of them reach
+  outside, and one left out would leave the program half way. The manual says so.
+- **Nothing is lost.** Going is a step itself, and a change after it goes on from the state gone to. So the steps are a tree, as an undo's are, and every state in the record can be shown. A program whose clock ticks while its
+  past is looked at would otherwise lose what came after with the next tick.
+- **What can't be brought back** is marked: a value that can be changed in place is held as it is now. What an element keeps for itself is not recorded.
+- **What the inspector changes in itself** is not recorded: calls for its elements are left out, and what it does while the program's events pass is in `unrecorded`.
+- The record holds the signals and values of the last 200 steps, and elements weakly. `rally/live` begins it with the program.
+- **A live code change is undone** by the loader (`tree/live-loader.rkt`), which keeps the source that each save replaced and loads that again as a save would. The disk is not touched. The next save brings every file to what
+  the disk has, since code of two times in one program would be hard to follow.
+- Not in it: replaying events, and stepping through the door, which would let another program change a program's state.
+
 **Themes** follow a reload too: a root asks for its theme again, from the procedure it was given as its theme or from
 `set-root-theme-maker!`, which a window does for `#:follow-appearance`. When the new theme is `same-theme?` as the old one
 nothing is drawn. Rally's own default theme is loaded before live reload begins, so it is not reloaded.
@@ -2336,6 +2367,8 @@ Change first what is expensive to change later.
 | 0.43 | what a window shows linked to the thing it stands for, `rally/objects` (#647), and commands declared once: in the menu, on a key, on a click and in the palette (#653), with one thing standing in for another (#654) and a line that says what a click does (#655) | Nothing |
 | 0.44 | Room at the foot of a page (#520) and texts edited in its margin (#622), small gaps (#582, #588, #625, #518, #650, #581, #482, #571, #584, #566, #586, #517), and office work: real text in Windows printing (#557), promised files (#577), notifications in a Flatpak (#570), shows (#493, #494), with a native set | Additions |
 | 0.47 | Three releases of the plan as one: pictures and boxes beside text (#537), a program's drawing in a grid's cell (#639), tiles (#640); a record declared once, with its forms and dialogs (#595); diagrams (#642); a value as a tree (#594), the prompt in a window (#474), errors that a person can recover from (#656), and a program's own requests at its door (#649) | Additions; `door-tools`, which is private, takes other arguments |
+| 0.48 | Stepping back through what a program did, and a live code change undone (#643); a worker's memory limit without systemd (#660), PDFs written a page at a time (#661), the caret between overlapping runs (#662), tables that start before the text (#663), with a native set | Additions; an error in a page's drawing no longer comes out of `print-pages!` |
+| 0.49 | Errors that say where in the program their cause is and whose code was at fault (#667) | Longer texts of errors |
 
 0.2 to 0.6 are released as 0.6. 0.7 to 0.9 were decided by Marc on 2026-12-22, and 0.10 and 0.11 were added on 2026-12-23, 0.11 from what
 Rackmac asked for. On 2026-12-24, after a review of 0.11's architecture and its tests, Marc chose the order of 0.12 to 0.24: each release holds one kind of

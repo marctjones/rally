@@ -12,15 +12,15 @@
 (require racket/contract/base racket/string "../rally/main.rkt" "../rally/element.rkt" "../rally/owners.rkt" "words.rkt" "private/parts.rkt")
 (provide failure-bar failure-title
          make-failure-log failure-log? failure-log-invoker failure-log-failures call-retryable
-         failure? failure-raised failure-invocation failure-retryable? failure-retry! failure-skip!)
+         failure? failure-raised failure-invocation failure-fault failure-retryable? failure-retry! failure-skip!)
 
-;; What is said of one: whose part, and the first line of what was raised
+;; What is said of one: whose part was at fault, and the first line of what was raised
 (define (failure-title f)
   (define raised (failure-raised f))
   (define text (if (exn? raised) (exn-message raised) (with-handlers ([exn:fail? (lambda (_) (kit-word 'value-unprintable))]) (format "~.v" raised))))
   (define line (car (string-split (string-append text "\n") "\n" #:trim? #f)))
   (define short (if (> (string-length line) 200) (string-append (substring line 0 199) "…") line))
-  (define owner (invocation-owner (failure-invocation f)))
+  (define owner (failure-fault f))
   (if owner (kit-word 'part-failed (format "~a" (owner-name owner)) short) (kit-word 'failed short)))
 
 (define-control failure-bar stack-type #:without '(orientation gap padding align backdrop visible?)

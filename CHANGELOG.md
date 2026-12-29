@@ -13,6 +13,77 @@ behaviour may change from one version to the next, and [docs/MIGRATION.md](docs/
 - An application made by `raco rally-bundle` can start extensions when its description says `(extensions #t)` (#668). It then carries a small Racket for them: 75 MB more on disk with Linux, 25 MB in a download. The operations' names, such as
   `door-operation`, are in `rally/extensions` as well as in `rally/door`, so that such a program needs no door.
 
+## 0.49, beta (29 December 2026)
+
+**An error says where in the program its cause is, and whose code was at fault.** It adds four names and removes none. The native libraries are those of 0.48, set 18.
+
+- When a constructor refuses a value, the error says the line that called it: `called at: notes.rkt:14:2`. Every element remembers that line, so a later error about it says `made at`, and so do the report of a callback that
+  failed and `element-sources`, also in a program that is not loaded for development. A control that is called with a wrong number of arguments says so by its name.
+- The report of a failed call says at whose code the fault lies when that isn't the code that was called. A value that a control refuses, from a signal, is the fault of the code that set the signal. `fault-owner` and `failure-fault` give the
+  answer to a program, and the bar and `look-inside` of `rally-kit` show it.
+- `value-for-owner` and `value-from-owner` of `rally/owners` put a value between the program and an extension under a contract, and an error names the side that broke it.
+- What it can't tell: a value that another thread posted to a signal counts as the program's. And what a program's procedure raises while an extension calls it counts as the extension's, unless there is such a contract between them.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.49"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.49"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. A program written for 0.48 needs no change, unless it counts on what [docs/MIGRATION.md](docs/MIGRATION.md) lists.
+
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.47, since 0.48 was not out yet.
+- **Pictures** of the gallery's new example, light and dark.
+- **Speed and memory** beside 0.48 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): the start and typing take as long, with 0.7 MB more allocated until the first frame and 0.2 MB more at rest.
+
+Not tried: the update from 0.48; the new lines of a report read by a person in a large program or with a screen reader; and all that 0.48, 0.47, 0.44 and 0.12 list as not tried.
+
+## 0.48, beta (29 December 2026)
+
+**Step back through what a program did, and four corrections.** The inspector lists each step, says why an element changed, and shows an earlier state. A live code change can be undone. Long documents with pictures print without
+filling the memory. It adds names and breaks almost nothing. The native libraries are new, set 18.
+
+For a program that is being written:
+
+- The inspector's new page "Changes" lists what a program did, step by step: what was called, each signal's value before and after, and the elements that followed. Back and Forward show an earlier state and return
+  to the later one; nothing is lost by going back. The page "Why" says for an element which changes reached it. `rally/live` records from the start, and `record-changes!` in `rally/dev` does so for another program (#643).
+- A live code change can be undone and done again, with `undo-code-change!`, `redo-code-change!` and `code-changes` in `rally/dev`, or in the inspector. The files stay as they are (#643).
+
+Printing and PDF:
+
+- `pages->pdf-soon` of `rally/print` writes a PDF a page at a time while the windows go on, says how far it is and can be stopped. `print-pages!` makes its file that way on macOS and Linux, and the dialog comes when the file is whole. No more than
+  one page's pictures are held, with `pages->pdf` and `write-pdf` too: 200 pages with a picture of 1275 x 1650 each take 490 MB at most, as 10 do. When a page's drawing raises, `print-pages!` no longer raises it there: `then` is called with
+  `#f`, and the error is reported (#661). The gallery's page "Pages" makes a PDF so.
+- `print-pages!` has `#:on-progress`: how much of the pages is drawn, for a program to show, as on macOS and Linux the dialog comes only once all are (#661).
+
+Corrected:
+
+- On Linux without systemd `#:memory-limit` of a worker counts the memory in use and no longer what is only reserved, and `worker-memory-limited?` says when that is what ended it (#660).
+- A table that starts before the text (`'table-indent` below 0) is drawn whole (#663).
+- A click between letters of two runs that overlap finds the caret that shows there (#662).
+- A part of a diagram that is moved by the keys stays on its line. One of an odd height moved half a unit off at the first press (#642).
+
+**What 0.47 corrected in the door.** 0.47 said only that the door's question to the person was made more robust. These are the faults, which a second reading of the code found. Every client needed the door's token, and none got a right that the person had refused:
+
+- In 0.44, a client that kept saying hello and hanging up could make the question come back without end. The door now asks no more after ten in a row, and leaves half a second between two questions.
+- In 0.44, a client that had sent more than 1 MB ahead was not noticed when it left: its question stayed, and others waited behind it.
+- From 0.25 to 0.44, the name that a client gives itself could hold letters that nobody sees, and quotation marks, and so look like another's name or like words of the question.
+
+A program that opens a door and asks the person should go to 0.47 or later.
+
+To install this version: `raco pkg install --auto "https://github.com/marctjones/rally.git#v0.48"`. To go to it from 0.14 or later:
+`raco pkg update --auto "https://github.com/marctjones/rally.git#v0.48"`. From 0.13 or earlier with `rally-platform` installed, use the command in
+[docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. A program written for 0.47 needs no change, unless it counts on what [docs/MIGRATION.md](docs/MIGRATION.md) lists.
+
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on. An earlier run of the affected tests on Windows had one failure: the file for a PDF was to get Unix permissions, which Windows does not have. It is corrected.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.47.
+- **The native libraries** built and loaded on all six kinds of computer.
+- **Pictures** of the inspector's new pages and of the gallery's page "Pages".
+- **Speed and memory** beside 0.47 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): typing takes as long, with 0.5 MB more allocated until the first frame and 0.2 MB more at rest.
+
+Not tried: a long document printed through the system's own dialog on macOS or Linux; the inspector's two new pages by a person or with a screen reader; undoing a code change in a large program; and all that 0.47, 0.44 and 0.12 list as not tried.
+
 ## 0.47, beta (29 December 2026)
 
 **Pictures that a text goes round, forms from one declaration, diagrams, and a running program that its developer can look into.** Three steps of the roadmap, 0.45 to 0.47, came out as one. It adds names and breaks

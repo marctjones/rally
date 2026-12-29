@@ -14,7 +14,7 @@
 ;; at the soonest, and holds the elements it lists until then; the chosen one it holds weakly.
 (require "../base/contract.rkt" racket/list racket/string (only-in racket/format ~r)
          "../tree/element.rkt" "../runtime/inspection.rkt" "../base/geom.rkt" "../drawing/gfx.rkt" "../mechanisms/input.rkt" "../mechanisms/item-source.rkt" "../tree/keys.rkt" "../mechanisms/layout.rkt"
-         (only-in "../runtime/reload.rkt" element-sources) "../runtime/root.rkt" "../tree/signal.rkt" "../base/words.rkt" "../controls/simple.rkt" "../controls/tabs.rkt" "../controls/tree.rkt"
+         (only-in "../runtime/reload.rkt" element-sources undo-code-change! redo-code-change! code-changes) "../tree/changes.rkt" "../runtime/root.rkt" "../tree/signal.rkt" (only-in (submod "../tree/signal.rkt" tools) signal-sources) "../base/words.rkt" "../controls/simple.rkt" "../controls/tabs.rkt" "../controls/tree.rkt"
          "../elements/button.rkt" "../elements/list-view.rkt" "../elements/split-pane.rkt" "../elements/text.rkt" "../windows/window.rkt"
          (only-in "../tree/owner.rkt" check-program))
 (provide
@@ -31,21 +31,31 @@
 
 ;; chosen*: a weak box of an element, or #f. tick: goes up when what is shown may have changed. events, frames: the newest first.
 ;; pick: #f, 'on, or 'pressed until the button that chose is let go. outlined: the rectangle the outline was last drawn round.
-(struct window-inspector (root chosen* tick expanded events frames moves? status pick* [outlined #:mutable] [due? #:mutable] later [view #:auto #:mutable] [tree #:auto #:mutable]))
+;; step: the id of the chosen step of the record of changes (tree/changes.rkt), or #f.
+(struct window-inspector (root chosen* tick expanded events frames moves? status pick* step [outlined #:mutable] [due? #:mutable] later [view #:auto #:mutable] [tree #:auto #:mutable]))
 (struct happening (title target-title [outcome #:mutable]))
 (define events-kept 200)
 (define frames-kept 120)
 (define refresh-ms 100)
 
-(define (make-window-inspector r #:later [later (lambda (thunk) (thunk))] #:on-close [on-close void])
-  (define i (window-inspector r (signal #f #:equal? eq?) (signal 0) (signal (hash)) (signal '()) (signal '()) (signal #f) (signal "") (signal #f) #f #f later))
+(define (make-window-inspector r #:later [later (lambda (thunk) (thunk))] #:on-close [on-close void]) (unrecorded (make-one r later on-close)))
+(define (make-one r later on-close)
+  (define i (window-inspector r (signal #f #:equal? eq?) (signal 0) (signal (hash)) (signal '()) (signal '()) (signal #f) (signal "") (signal #f) (signal #f) #f #f later))
   (signal-set! (window-inspector-expanded i) (for/hash ([el (in-list (first-levels r 5))]) (values (element-id el) #t)))
   (set-window-inspector-view! i (whole-view i))
-  (root-watch! r (window-watcher (lambda (e target) (note-event! i e target)) (lambda (work) (note-frame! i work))
-                                 (lambda (type x y) (picking! i type x y)) (lambda (g) (paint-outline! i g))
-                                 (lambda () (signal-set! (window-inspector-chosen* i) #f) (refresh! i) (on-close))))
+  ;; the names in the tree are read from the elements, so a step that reached them is news before the window's next frame
+  (hash-set! views (window-inspector-view i) (signal-observe! changes-signal (lambda (_) (unrecorded (later-refresh! i)))))
+  (set-unrecorded-elements! in-an-inspector?)
+  (root-watch! r (window-watcher (lambda (e target) (unrecorded (note-event! i e target))) (lambda (work) (unrecorded (note-frame! i work)))
+                                 (lambda (type x y) (unrecorded (picking! i type x y))) (lambda (g) (paint-outline! i g))
+                                 (lambda () (unrecorded (signal-set! (window-inspector-chosen* i) #f) (refresh! i)) (on-close))))
   i)
+;; What an inspector changes in itself is not in the record that it shows. The view of each -> what ends its watch on the record
+(define views (make-weak-hasheq))
+(define (in-an-inspector? el) (and (element? el) (or (hash-ref views el #f) (ormap (lambda (a) (hash-ref views a #f)) (element-ancestors el)))))
+
 (define (window-inspector-close! i)
+  ((hash-ref views (window-inspector-view i) void))
   (outline! i #f)
   (root-watch! (window-inspector-root i) #f))
 
@@ -62,11 +72,11 @@
   (define el (and b (weak-box-value b)))
   (and el (in-window? i el) el))
 (define (window-inspector-choose! i el)
-  (with-transaction
+  (unrecorded (with-transaction
     (signal-update! (window-inspector-expanded i) (lambda (h) (for/fold ([h h]) ([a (in-list (element-ancestors el))]) (hash-set h (element-id a) #t))))
     (signal-set! (window-inspector-chosen* i) (make-weak-box el))
     (signal-set! (window-inspector-status i) "")
-    (refresh! i))
+    (refresh! i)))
   (when (window-inspector-tree i) (list-view-scroll-to! (window-inspector-tree i) (element-id el)))
   (outline! i el))
 
@@ -111,7 +121,7 @@
      (lambda (taker)
        (when taker
          (set-happening-outcome! h (if (element? taker) (word 'took (element-title taker)) (word 'shortcut)))
-         (later-refresh! i)))]))
+         (unrecorded (later-refresh! i))))]))
 
 (define (note-frame! i work)
   ;; the chosen element may have moved: the next frame draws the outline where it is
@@ -123,7 +133,7 @@
   (unless (window-inspector-due? i)
     (set-window-inspector-due?! i #t)
     ((window-inspector-later i) (lambda () (set-window-inspector-due?! i #f) (refresh! i)))))
-(define (refresh! i) (signal-update! (window-inspector-tick i) add1))
+(define (refresh! i) (unrecorded (signal-update! (window-inspector-tick i) add1)))
 
 ;; ---- the view ---------------------------------------------------------------------------------------
 
@@ -142,6 +152,8 @@
                                   (tab (word 'layout) (lambda () (fact-list i 'layout layout-facts)))
                                   (tab (word 'accessibility) (lambda () (fact-list i 'accessibility accessibility-facts)))
                                   (tab (word 'source) (lambda () (source-list i)))
+                                  (tab (word 'why) (lambda () (why-list i)))
+                                  (tab (word 'changes) (lambda () (changes-view i)))
                                   (tab (word 'events) (lambda () (event-list i)))
                                   (tab (word 'frames) (lambda () (frame-list i))))))))
 
@@ -162,8 +174,8 @@
   shown)
 
 ;; A list of what `items` gives, read again at each tick; of the chosen element, or in its place why there is none.
-(define (item-list name items #:key key #:label label #:detail [detail (lambda (x) #f)] #:on-activate [on-activate #f] #:empty empty)
-  (list-view #:key key #:name name #:grow 1 #:empty empty #:on-activate (and on-activate (lambda (p) (on-activate (cdr p))))
+(define (item-list name items #:key key #:label label #:detail [detail (lambda (x) #f)] #:on-activate [on-activate #f] #:empty empty #:grow [grow 1])
+  (list-view #:key key #:name name #:grow grow #:empty empty #:on-activate (and on-activate (lambda (p) (on-activate (cdr p))))
              #:source (signal-map (lambda (xs) (list-source (for/list ([x (in-list xs)] [n (in-naturals)]) (cons n x))
                                                             #:key car #:label (lambda (p) (label (cdr p))) #:detail (lambda (p) (detail (cdr p)))))
                                   items #:equal? eq?)))
@@ -201,6 +213,79 @@
              #:label (lambda (w) (word 'frame-line (~r (frame-work-ms w) #:precision '(= 1)) (number->string (frame-work-layouts w)) (number->string (frame-work-paints w))))
              #:detail (lambda (w) (word 'drawn (~r (min 100 (* 100 (/ (for/sum ([b (in-list (frame-work-damage w))]) (* (rect-w b) (rect-h b)))
                                                                     (max 1 (* (root-width r) (root-height r)))))) #:precision 0)))))
+
+;; ---- what the program did, step by step -------------------------------------------------------------
+
+;; Of a signal, the name of its definition or a number
+(define (signal-title s) (format "~a" (or (object-name s) 'signal)))
+(define (cut s most) (if (> (string-length s) most) (string-append (substring s 0 (sub1 most)) "\u2026") s))
+;; This module is loaded before a program that rally/live runs, so it sees into the program's structs
+(define tools-inspector (current-inspector))
+(define (short v) (cut (parameterize ([current-inspector tools-inspector]) (brief v)) 40))
+(define (step-title s)
+  (cond [(step-went-to s) => (lambda (id) (if (find-step id) (word 'went-to (number->string id)) (word 'went-to-start)))]
+        [(step-element s) => (lambda (el) (if (element? el) (word 'call-of (symbol->string (step-name s)) (element-title el)) (step-cause s)))]
+        [else (or (step-cause s) (word 'not-in-a-call))]))
+(define (find-step id) (findf (lambda (s) (= (step-id s) id)) (change-steps)))
+(define (change-line c) (word 'changed-to (signal-title (change-signal c)) (short (change-old c)) (short (change-new c))))
+
+(define (changes-view i)
+  (define chosen (window-inspector-step i))
+  (define steps (signal-map (lambda (_) (reverse (change-steps))) changes-signal #:equal? eq?))
+  (define can (lambda (f) (signal-map (lambda (_) (and (f) #t)) changes-signal)))
+  (define (choose! id) (unrecorded (signal-set! chosen id)))
+  (define (go! id) (when id (show-step! id) (choose! (shown-step))))
+  (column #:grow 1 #:gap 6 #:align 'stretch
+          (row #:gap 8 #:align 'center
+               (button (word 'step-back) #:key 'back #:enabled? (can step-before) #:action (lambda () (go! (step-before))))
+               (button (word 'step-forward) #:key 'forward #:enabled? (can step-after) #:action (lambda () (go! (step-after))))
+               (button (word 'last-step) #:key 'latest #:enabled? (can step-after) #:action (lambda () (go! (latest))))
+               (checkbox (word 'record) #:key 'record #:checked? (signal-map (lambda (_) (recording-changes?)) changes-signal) #:on-change (lambda (on?) (record-changes! on?)))
+               (button (word 'clear) #:key 'clear-changes #:action (lambda () (clear-changes!))))
+          (list-view #:key 'steps #:name (word 'changes) #:grow 3
+                     #:empty (signal-map (lambda (_) (word (if (recording-changes?) 'no-changes 'not-recorded))) changes-signal)
+                     #:source (signal-map (lambda (ss) (list-source ss #:key step-id #:label (lambda (s) (format "~a  ~a" (step-id s) (step-title s)))
+                                                                    #:detail (lambda (s)
+                                                                               (define line (cut (string-join (map change-line (step-changes s)) "; ") 48))      ; the step's own lines have it all
+                                                                               (if (eqv? (step-id s) (shown-step)) (string-append (word 'shown-now) ". " line) line))))
+                                          steps #:equal? eq?)
+                     #:selected chosen #:on-select (lambda (s) (choose! (and s (step-id s))))
+                     #:on-activate (lambda (s) (go! (step-id s))))
+          (item-list (word 'properties) (signal-map (lambda (id _) (let ([s (and id (find-step id))]) (if s (step-lines s) '()))) chosen changes-signal) #:key 'step
+                     #:empty (word 'choose-step) #:grow 2
+                     #:label car #:detail cadr
+                     #:on-activate (lambda (l) (define el (caddr l)) (when (and el (in-window? i el)) (window-inspector-choose! i el))))
+          (code-row i)))
+;; The newest step that began something, however often one went back since
+(define (latest) (for/last ([s (in-list (change-steps))] #:unless (step-went-to s)) (step-id s)))
+;; The signals of a step and the elements that followed, each (list label detail element-or-#f)
+(define (step-lines s)
+  (append (for/list ([c (in-list (step-changes s))])
+            (list (change-line c) (and (or (eq? #t (can-change-inside? (change-old c))) (eq? #t (can-change-inside? (change-new c)))) (word 'may-differ)) #f))
+          (for/list ([f (in-list (step-followers s))])
+            (list (element-title (car f)) (word 'followed (string-join (map symbol->string (cdr f)) ", ")) (car f)))))
+
+;; Why the chosen element is as it is: the steps that it followed, the newest first, with the signals behind each property
+(define (why-lines el)
+  (for*/list ([s (in-list (reverse (change-steps)))] [f (in-value (assq el (step-followers s)))] #:when f [name (in-list (cdr f))])
+    (define from (let ([b (and (not (eq? name 'children)) (element-binding el name))]) (if b (signal-sources b) '())))
+    (define lines (for/list ([c (in-list (step-changes s))] #:when (or (null? from) (memq (change-signal c) from))) (change-line c)))
+    (list (format "~a: ~a" name (string-join lines "; ")) (word 'by-step (number->string (step-id s)) (step-title s)) (step-id s))))
+(define (why-list i)
+  (item-list (word 'why) (signal-map (lambda (lines _) lines) (of-chosen i why-lines) changes-signal) #:key 'why
+             #:empty (signal-map (lambda (why _) (if (window-inspector-chosen i) (word 'no-reason) why)) (why-none i) (window-inspector-tick i))
+             #:label car #:detail cadr))
+
+;; Code that was loaded again while the program ran, undone and done again
+(define (code-row i)
+  (define now (signal-map (lambda (_) (call-with-values code-changes list)) (window-inspector-tick i)))
+  (define (after! r) (refresh! i))
+  (row #:gap 8 #:align 'center #:visible? (signal-map (lambda (n) (or (positive? (car n)) (positive? (cadr n)))) now)
+       (button (word 'undo-code) #:key 'undo-code #:enabled? (signal-map (lambda (n) (positive? (car n))) now) #:action (lambda () (after! (undo-code-change!))))
+       (button (word 'redo-code) #:key 'redo-code #:enabled? (signal-map (lambda (n) (positive? (cadr n))) now) #:action (lambda () (after! (redo-code-change!))))
+       (text (signal-map (lambda (n) (if (null? (caddr n)) (word 'code-as-saved) (word 'code-differs (string-join (map file-title (caddr n)) ", ")))) now)
+             #:key 'code #:live 'polite #:grow 1 #:style-class 'secondary)))
+(define (file-title p) (let-values ([(_base name _dir?) (split-path p)]) (path->string name)))
 
 ;; ---- opening a line of code -------------------------------------------------------------------------
 

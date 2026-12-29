@@ -33,7 +33,7 @@
 ;; Semantics: a 'tab-list of 'tabs, a 'tab-panel named by its tab, and 'splitters whose value is a size
 ;; in pixels, named by the tab of the pane they size. Why primitives and not a composition of split-pane and tabs: those own their position
 ;; and choice and nest their panes, so moving a pane would rebuild or reparent it.
-(require "../base/contract.rkt" racket/list racket/match racket/math racket/string "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt"
+(require (only-in "../base/site.rkt" placed) "../base/contract.rkt" racket/list racket/match racket/math racket/string "../base/geom.rkt" "../drawing/gfx.rkt" "../tree/element.rkt"
          "../tree/semantics.rkt" "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../mechanisms/input.rkt" "../runtime/behavior.rkt" (only-in "../tree/drag.rkt" drag drag-data drag-data-value drop-event-data drop-event-x drop-event-y [drop-target make-drop-target]) "../drawing/icon.rkt" "../mechanisms/dock-layout.rkt"
          "../mechanisms/dock-geometry.rkt" (only-in "../drawing/look.rkt" text-size) "../paint-kit/base.rkt"
          (only-in "../drawing/theme.rkt" theme-metric)
@@ -465,7 +465,7 @@
   (hash-ref! (data d 'tabs) pane
              (lambda ()
                (define t ((property d 'tab) pane))
-               (unless (dock-tab? t) (raise-result-error 'dock "a dock-tab from #:tab" t))
+               (unless (dock-tab? t) (element-error d (raise-result-error 'dock "a dock-tab from #:tab" t)))
                (data! t 'pane pane)
                t)))
 (define (pane-for d pane)
@@ -473,7 +473,7 @@
              (lambda ()
                (define given ((property d 'pane) pane))
                (define content (if (inputs? given) (inputs->element given) given))
-               (unless (element? content) (raise-result-error 'dock "an element or inputs from #:pane" content))
+               (unless (element? content) (element-error d (raise-result-error 'dock "an element or inputs from #:pane" content)))
                (define p (dock-pane content))
                (data! p 'tab (tab-for d pane))
                p)))
@@ -581,7 +581,7 @@
 (define-element dock
   #:properties (append look-properties
                        (properties [layout (dock-layout (dock-tabs '())) measure accessibility #:contract dock-layout?]
-                                   [pane (lambda (id) (raise-arguments-error 'dock "needs #:pane, what makes a pane's element"))
+                                   [pane (lambda (id) (placed (raise-arguments-error 'dock "needs #:pane, what makes a pane's element")))
                                          #:required #:contract (takes/c (-> any/c (or/c element? inputs?)))]
                                    [tab (lambda (id) (dock-tab (format "~a" id))) #:contract (takes/c (-> any/c dock-tab?))]
                                    [on-edit #f #:contract (or/c #f (takes/c (-> dock-edit? any)))]

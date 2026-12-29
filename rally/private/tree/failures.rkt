@@ -10,6 +10,7 @@
 ;;   (failure-retryable? f)                   whether there is something to run again: what call-retryable ran, or an element's own drawing or layout,
 ;;                                            which Rally runs again whenever it likes
 ;;   (failure-retry! r f)  (failure-skip! r f)   either deals with f. A second failure comes back as a new one
+;;   (failure-fault f)                        whose code was at fault, as far as anyone can tell: an owner, or #f for the program (fault-owner, invoker.rkt)
 ;;   failure-raised  failure-invocation       what was raised (an exception, or any other value), and whose code was called for what
 ;;
 ;; A hook that fails in each frame is one failure, and one that was skipped is not offered again for that element.
@@ -25,6 +26,7 @@
   [failure? (-> any/c boolean?)]
   [failure-raised (-> failure? any/c)]
   [failure-invocation (-> failure? invocation?)]
+  [failure-fault (-> failure? (or/c #f owner?))]
   [failure-retryable? (-> failure? boolean?)]
   [failure-retry! (-> failure-log? failure? void?)]
   [failure-skip! (-> failure-log? failure? void?)]))
@@ -86,6 +88,7 @@
   (signal-set! (failure-log-news r) (box #t))
   there?)
 
+(define (failure-fault f) (fault-owner (failure-raised f) (failure-invocation f)))
 (define (failure-owner f) (invocation-owner (failure-invocation f)))
 (define (failure-retryable? f)
   (and (failure-again f) (not (and (failure-owner f) (owner-closed? (failure-owner f)))) #t))

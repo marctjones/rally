@@ -161,7 +161,7 @@
        (lambda (i)
          (define h (asked (item i)))
          (unless (and (rational? h) (positive? h))
-           (raise-arguments-error 'list-view "#:row-height did not give a height, a number more than 0" "item" (item i) "it gave" h))
+           (element-error el (raise-arguments-error 'list-view "#:row-height did not give a height, a number more than 0" "item" (item i) "it gave" h)))
          h)]
       [(eq? asked 'content)      ; the rows in view; a guess for another, which only list-view-row-rect asks about
        (define placed (for/hasheqv ([p (in-list (list-state-placed (state el)))]) (values (placed-row-index p) (placed-row-height p))))

@@ -415,6 +415,9 @@
     text-view-close-margin! text-view-edit-margin! text-view-margin-view text-view-page-at text-view-page-count text-view-page-info text-view-scroll-to-page! text-view-set-selection! text-view-styles)
    ((rally/editor rally/element may-change)
     text-view-type))
+  ("rally/private/tree/changes.rkt"   ; the rest is the inspector's (#643)
+   ((rally/dev may-change)
+    record-changes!))
   ("rally/private/entry/inspector.rkt"
    ((rally/dev may-change)
     current-source-opener open-inspector))
@@ -578,8 +581,8 @@
     motion-phase motion-value moving-look))
   ("rally/private/runtime/reload.rkt"
    ((rally/dev may-change)
-    current-live-redefinition? define-once element-sources live-require rally-reload! reloadable reloaded reloaded-files reloaded-problems
-    reloaded-types reloaded-views reloaded? view-state))
+    code-changes current-live-redefinition? define-once element-sources live-require rally-reload! redo-code-change! reloadable reloaded reloaded-files reloaded-problems
+    reloaded-types reloaded-views reloaded? undo-code-change! view-state))
   ("rally/private/runtime/root.rkt"
    ((rally rally/element rally/test settled)
     element-root-of root?)
@@ -644,10 +647,10 @@
    ((rally/element rally/test settled)
     current-invoker direct-invoker guarded-invoker invoke-callback invoker/c)
    ((rally/owners rally/element rally/test may-change)   ; whose code the invoker calls (#461): new
-    invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation?))
+    fault-owner invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation?))
   ("rally/private/tree/failures.rkt"   ; what failed, and running it again (#656): new
    ((rally/element may-change)
-    call-retryable failure-invocation failure-raised failure-retry! failure-retryable? failure-skip! failure? failure-log-failures failure-log-invoker failure-log? make-failure-log))
+    call-retryable failure-fault failure-invocation failure-raised failure-retry! failure-retryable? failure-skip! failure? failure-log-failures failure-log-invoker failure-log? make-failure-log))
   ("rally/private/tree/keys.rkt"
    ((rally settled)
     current-key-os default-text-keymap key-spec/c)
@@ -656,6 +659,9 @@
   ("rally/private/tree/owner.rkt"   ; whose code runs (#461, #411): new
    ((rally/owners rally/element may-change)
     call-as-owner close-owner! current-owner make-owner owner-closed? owner-custodian owner-limit owner-name owner?))
+  ("rally/private/tree/owned-value.rkt"   ; what passes between the program and an owner's code (#667): new
+   ((rally/owners rally/element may-change)
+    value-for-owner value-from-owner))
   ("rally/private/tree/semantics.rkt"
    ((rally/objects may-change)     ; a thing that an element shows (#647): new
     object-mark object-mark-bounds object-mark-name object-mark-value object-mark?)
@@ -734,7 +740,7 @@
     paginate-text))
   ("rally/private/windows/print.rkt"   ; the print dialog, and pages (#283): new
    ((rally/print may-change)
-    paginate-text-soon print-pages!)
+    pages->pdf-soon paginate-text-soon print-pages!)
    ((rally/test may-change)
     current-print-answer))
   ("rally/private/windows/window.rkt"

@@ -7,7 +7,7 @@
 ;; the code (rally #34). The contract is not wrapped around it: a constructor checks each value itself, against the same
 ;; property contracts and blaming its caller, and one that a program makes with define-element does so with no
 ;; contract-out.
-(require "../base/contract.rkt" racket/contract/combinator racket/list "property.rkt" "signal.rkt")
+(require "../base/contract.rkt" racket/contract/combinator racket/list "../base/site.rkt" "property.rkt" "signal.rkt")
 (provide
  (contract-out
   [make-constructor (->* (symbol? procedure? (listof property-spec?)) (#:own (listof property-spec?) #:result flat-contract? #:rest (or/c flat-contract? (listof flat-contract?)))
@@ -16,6 +16,7 @@
   [constructor-properties (-> constructor? (listof property-spec?))]
   [constructor-own-properties (-> constructor? (listof property-spec?))]
   [property-keyword (-> property-spec? keyword?)])
+ refuse-argument  ; as raise-argument-error, and says where who was called
  check-argument)   ; for every keyword of every element made: (check-argument who property value)
 
 ;; properties: all it takes, by name; own: those a reader is told of with it, the others being common to many
@@ -52,4 +53,5 @@
 (define (check-argument who p v)
   (define v* (if (signal? v) (signal-ref v) v))
   (unless (property-accepts? p v*)
-    (raise-argument-error who (format "~a for #:~a" (contract-name (property-spec-contract p)) (property-spec-name p)) v*)))
+    (refuse-argument who (format "~a for #:~a" (contract-name (property-spec-contract p)) (property-spec-name p)) v*)))
+(define (refuse-argument who expected v) (placed (raise-argument-error who expected v)))

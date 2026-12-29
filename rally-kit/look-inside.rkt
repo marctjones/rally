@@ -13,7 +13,10 @@
   (define i (failure-invocation f))
   (define el (invocation-element i))
   (define owner (invocation-owner i))
-  (for/hash ([(name v) (in-hash (hash 'raised (failure-raised f) 'called-for (invocation->string i) 'in-element el 'part-of (and owner (owner-name owner))))] #:when v)
+  (define fault (failure-fault f))
+  (define made (and (element? el) (pair? (element-sources el)) (srcloc->string (car (element-sources el)))))
+  (for/hash ([(name v) (in-hash (hash 'raised (failure-raised f) 'called-for (invocation->string i) 'in-element el 'made-at made 'part-of (and owner (owner-name owner))
+                                   'at-fault (cond [fault (owner-name fault)] [owner (kit-word 'the-program)] [else #f])))] #:when v)
     (values (string->symbol (kit-word name)) v)))
 
 (define (look-inside f)

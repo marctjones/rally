@@ -28,7 +28,8 @@
 ;;                  first; then the list is laid over what the frame holds. When it returns, a frame of pixels can be
 ;;                  read. #f: what the frame was on is lost (a GPU's memory can be); make another, and paint all of it
 ;;   read-frame     frame -> its pixels, copied, as a picture; every kind can be read, though not always fast
-;;   write-pdf      pages, title -> the bytes of a PDF
+;;   start-pdf      title -> two procedures that write a PDF, a page at a time: page -> the next bytes of its file, and -> the last. Once a page
+;;                  is written nothing holds its pictures. The second is called once, also for a document that is given up
 ;;   start-xps      -> two procedures that write an XPS document, which is what Windows prints, a page at a time: page -> the next bytes of its
 ;;                  file, and title -> the last. The second is called once, also for a document that is given up
 ;;
@@ -54,17 +55,44 @@
      [make-frame (->* (count/c count/c scale/c boolean? (listof symbol?)) ((or/c #f frame?)) frame?)]
      [paint (-> frame? list? (listof rect?) boolean?)]
      [read-frame (-> frame? picture?)]
-     [write-pdf (-> (listof pdf-page?) string? bytes?)]
+     [start-pdf (-> string? (values (-> pdf-page? bytes?) (-> bytes?)))]
      [start-xps (-> (values (-> pdf-page? bytes?) (-> string? bytes?)))])]
   [struct frame ([backend drawing-backend?] [wide count/c] [high count/c] [scale scale/c] [transparent? boolean?]
                  [kind symbol?] [pointer cpointer?] [stride (or/c #f count/c)] [own any/c])]
   [struct pdf-page ([width (and/c real? positive?)] [height (and/c real? positive?)] [ops list?])]
+  [pdf-steps (-> drawing-backend? string? (listof (-> pdf-page?)) output-port? (values (-> (real-in 0 1)) (-> void?)))]
+  [pdf-bytes (-> drawing-backend? string? (listof (-> pdf-page?)) bytes?)]
   [pixel-frame->picture (-> (and/c frame? frame-stride) picture?)]))
 
-(struct drawing-backend (name features families add-font! shape read-picture write-picture make-frame paint read-frame write-pdf start-xps))
+(struct drawing-backend (name features families add-font! shape read-picture write-picture make-frame paint read-frame start-pdf start-xps))
 (struct frame (backend wide high scale transparent? kind pointer stride own))
 ;; width and height are in points, 72 to the inch, and a unit of the list is one point
 (struct pdf-page (width height ops))
+
+;; A PDF, written to a port a page at a time. pages: a procedure for each, called only when it is that page's turn. -> two procedures:
+;; the first writes the next page, or at last the file's end, and answers how much is done, 1 once the file is whole; the second lets go of
+;; the document, whether the file is whole or not, and may be called again.
+(define (pdf-steps backend title pages out)
+  (define count (add1 (length pages)))
+  (define-values (page! end!) ((drawing-backend-start-pdf backend) title))
+  (define left pages)
+  (define ended? #f)
+  (define (end-once!) (if ended? #"" (begin (set! ended? #t) (end!))))
+  (define (next!)
+    (cond [(pair? left)
+           (define page (car left))
+           (set! left (cdr left))
+           (write-bytes (page! (page)) out)
+           (/ (- count (length left) 1) count)]
+          [else (write-bytes (end-once!) out) 1]))
+  (values next! (lambda () (void (end-once!)))))
+
+;; All of it at once.
+(define (pdf-bytes backend title pages)
+  (define out (open-output-bytes))
+  (define-values (next! close!) (pdf-steps backend title pages out))
+  (dynamic-wind void (lambda () (let loop () (unless (= 1 (next!)) (loop)))) close!)
+  (get-output-bytes out #t))
 
 ;; read-frame for a frame of pixels.
 (define (pixel-frame->picture f)

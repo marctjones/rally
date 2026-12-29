@@ -2928,6 +2928,19 @@ goes on is ended after at most twice as long: @racket[current-watchdog-action].}
 code, and its view stays as it was last. Take the view out of the window, or put another in its place.}
 @defproc[(call-as-owner [o owner?] [thunk (-> any)]) any]{Runs @racket[thunk] as the owner's code. @racket[owned-view] does so for a view;
 use this to start what has none.}
+@deftogether[(@defproc[(value-for-owner [o owner?] [contract contract?] [v any/c] [#:name name any/c #f]) any]
+              @defproc[(value-from-owner [o owner?] [contract contract?] [v any/c] [#:name name any/c #f]) any])]{Gives @racket[v] under
+@racket[contract], between the program and the owner's code. With @racket[value-for-owner] the program gives it to the owner's code, and with
+@racket[value-from-owner] the owner's code gave it to the program. When either breaks the contract, then or in a later call, the error blames
+that one by name, and @racket[fault-owner] answers it. @racket[name] is what the error calls the value.}
+
+@examples[#:eval owner-ev
+(require racket/contract/base)
+(define mail (make-owner "Mail"))
+(define send! (value-for-owner mail (-> string? void?) (lambda (to) (printf "sent to ~a\n" to)) #:name 'send!))
+(send! "Ada")
+(eval:error (send! 7))]
+
 @defproc[(set-paste-check! [check (or/c #f (-> element? (or/c 'person 'program) any/c))]) void?]{Sets what is asked before an element
 takes a paste: a text field, a text view, or the editor of a grid's cell. When @racket[check] gives @racket[#f], or raises, nothing is
 pasted and the clipboard is not read. There is one check for the whole program, and an owner's code cannot set it. With @racket[#f], as at
@@ -3099,9 +3112,16 @@ to date. Call it on the interface thread. The windows show the change at their n
 reload did: the files loaded, the names of the element types replaced, the ids of the @racket[reloadable]s made again, and
 the exceptions raised on the way. Each of those has gone to the @tech{invoker} as well.}
 
+@deftogether[(@defproc[(undo-code-change!) reloaded?] @defproc[(redo-code-change!) reloaded?])]{Runs the code from before the last save that changed any, as an editor's undo
+does with a text, and so on back; and forward again. One undo takes back all files that were loaded together. The files stay as they are, so what runs is then not what is in them, and the next save
+of any of them brings back what all of them say. What the program holds stays, as at a reload. With nothing to undo it does nothing.}
+@defproc[(code-changes) (values exact-nonnegative-integer? exact-nonnegative-integer? (listof path?))]{How many times the code can be undone, how many times done again, and the files that
+run with other code than they have on the disk.}
+
 @defproc[(element-sources [el element?]) (listof srcloc?)]{Where @racket[el] was made: the calls in the program's code that were
 going on then, the innermost first. A button's is the call of @racket[button], and then the call of the view that it is in.
-Empty for an element that code outside of @racket[live-require]'s directories made, and in a program that is not being developed.}
+For an element that code outside of @racket[live-require]'s directories made, and in a program that is not being developed, it is at most one: the
+call of its constructor, or of the control that it is a part of. Errors say that place too, as @tt{called at} and @tt{made at}.}
 
 @examples[#:eval live-ev
 (define dir (make-temporary-file "live~a" 'directory))
@@ -3137,7 +3157,7 @@ included, with @racket[arguments] as its command line, and calls @racket[rally-r
 
 @subsection[#:tag "inspector"]{Looking inside a window}
 @declare-exporting[rally/dev]
-@margin-note{May still change before the first stable release: @racket[open-inspector], @racket[current-source-opener].}
+@margin-note{May still change before the first stable release: @racket[open-inspector], @racket[record-changes!], @racket[current-source-opener].}
 
 The inspector is a second window that shows what a window of your program is made of. In a program run with
 @exec{rally/live}, press Command-Option-I on macOS, or Ctrl-Alt-I elsewhere, in the window you want to look at. The same keys close it.
@@ -3150,14 +3170,30 @@ does not get that click. Your window shows an outline round it, and the pages on
 @item{@italic{Layout}: where it is, and what size it was allowed;}
 @item{@italic{Accessibility}: what a screen reader gets;}
 @item{@italic{Source}: the lines of code that made it, the innermost call first. Return or a double click opens one;}
+@item{@italic{Why}: each time that a change of a signal reached it, with the property, the signal's values before and after, and what set it;}
+@item{@italic{Changes}: what the program did, step by step (below);}
 @item{@italic{Events}: the latest events of the window, and which element took each;}
 @item{@italic{Frames}: the time each of the latest frames took, how many elements were laid out and painted, and how much of the window was drawn.}]
+
+@bold{Stepping back.} @italic{Changes} lists the last 200 steps: each call of your code that changed a signal, such as a button's action or a timer, with the values before and after. The list below shows
+the elements that followed it; Return goes to one. @italic{Back} and @italic{Forward} give the signals the values they had a step earlier or later, and Return on a step the values after it. The window
+shows that state, and works. What you do next goes on from there, and the steps you went back over stay in the list, so you can return to them.
+
+Only signals go back. A file that was saved and a message that was sent stay so, and an observer of yours is called as for any change: one that saves a file saves it again. So does what an element
+keeps for itself stay, such as a scroll position or a text that no signal holds. A value that can be changed in place, such as a mutable hash, is marked, since it may not be what it was. A signal is
+shown under the name of its definition, or the one that @racket[#:name] gives it.
+
+After a save has changed the running code, @italic{Undo code change} below the list runs the code from before it (@racket[undo-code-change!]).
+
+The record begins with the program in one run with @exec{rally/live}, and otherwise when @italic{Record} is turned on, or by @racket[record-changes!].
 
 To open a line in your editor, set the environment variable @envvar{RALLY_EDITOR} to its command, with @litchar{~a} for the
 file and then for the line, such as @litchar{code -g ~a:~a}. Without it the file and line go to the clipboard.
 
 @defproc[(open-inspector [w (or/c window? root?)] [#:at el (or/c #f element?) #f]) void?]{Opens the inspector for @racket[w], a window that @racket[open-window] gave or its root, or closes the one that is open, for a
 menu command, say. With @racket[#:at] it opens with that element of the window chosen, and one that is open stays. Where elements were made is known only in a program run with @exec{rally/live}.}
+@defproc[(record-changes! [on? any/c] [#:most most exact-positive-integer? 200]) void?]{Begins the record of changes that the inspector shows, of the last @racket[most] steps, or ends it and lets go of all in it. The record
+holds the signals that changed, with their values, and so keeps them from being collected. A program without one pays nothing for it.}
 @defparam[current-source-opener open (-> srcloc? (or/c #f string?))]{What opens a line of code. It gives a line to show in the
 inspector, or @racket[#f].}
 
@@ -4434,7 +4470,16 @@ signal's observer.}
 @defthing[invocation-kind/c flat-contract? #:value (or/c 'callback 'observer 'timer 'layout 'paint 'semantics 'event)]{The last four are
 hooks of an element type (@racket[define-element]) that is not Rally's, or whose element has an @tech{owner}. When one raises, Rally goes on
 with what it had: the last layout, the last painting, no name for a screen reader, an event that nobody took.}
-@defproc[(invocation->string [i invocation?]) string?]{For a report, such as @racket["on-change of text-field, owner Notes"].}
+@defproc[(invocation->string [i invocation?]) string?]{For a report, such as @racket["on-change of text-field at notes.rkt:14:2, owner Notes"]:
+what was called, where in the program the element was made, and whose code it is. A signal's observer is told by its procedure.}
+@defproc[(fault-owner [raised any/c] [i invocation?]) (or/c #f owner?)]{Whose code was at fault when @racket[raised] was raised in the call
+@racket[i], as far as that can be told: an owner, or @racket[#f] for the program itself. It can be another than @racket[invocation-owner],
+whose code was called:
+
+@itemlist[
+@item{A value that broke the contract of @racket[value-for-owner] or @racket[value-from-owner] is the fault of the side that broke it.}
+@item{A value that a control refuses, from a @tech{signal}, is the fault of the code that set the signal. What another thread posted counts as the program's.}
+@item{Anything else is the fault of the code that was called.}]}
 
 @subsubsection{Failures that a person can do something about}
 @declare-exporting[rally/element]
@@ -4450,6 +4495,7 @@ An invoker that keeps what failed, so that it can be shown and run again (rally 
 @defproc[(failure? [v any/c]) boolean?]{Whether @racket[v] is a failure.}
 @defproc[(failure-raised [failure failure?]) any/c]{What was raised: an exception, or another value.}
 @defproc[(failure-invocation [failure failure?]) invocation?]{Whose code was called, and for what.}
+@defproc[(failure-fault [failure failure?]) (or/c #f owner?)]{Whose code was at fault: @racket[fault-owner] of the two before.}
 @defproc[(failure-retryable? [failure failure?]) boolean?]{Whether it can be run again: what @racket[call-retryable] ran, or an element's own layout or drawing. Not once its owner is closed.}
 @defproc[(failure-retry! [log failure-log?] [failure failure?]) void?]{Runs it again. If it fails again, that is a new failure.}
 @defproc[(failure-skip! [log failure-log?] [failure failure?]) void?]{Leaves it. An element's hook that was skipped is not offered again.}
