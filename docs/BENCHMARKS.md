@@ -75,6 +75,23 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## Diagrams, 29 December 2026
+
+A `diagram` in a window of 1200 x 800, headless on a cloud machine, medians, the lowest and the highest of three runs. The parts are a tree. "Whole" is a zoom of `'fit`,
+with every part in sight.
+
+| ms | 200 parts | 1,000 | 3,000 |
+| --- | --- | --- | --- |
+| the first frame, with the places found | 26 to 27 | 88 to 104 | 260 to 576 |
+| another source | 14 to 16 | 66 to 86 | 218 to 419 |
+| a part dragged, a frame | 4.0 to 4.5 | 5.8 to 12 | 8.0 to 13 |
+| the same, whole | 5.5 to 5.9 | 18 to 37 | 37 to 41 |
+
+A graph with many crossing lines takes longer to find places for: 17 ms for 200 parts, 205 for 1,000 and 1,863 for 3,000. The window waits for it.
+
+A program without a diagram pays too, as the theme loads every control: beside 0.43, 338.5 MB allocated until the first frame, 3.1 more; 131.4 MB held by Racket at rest, 0.8 more; and
+494 module files, 4 more.
+
 ## Names linked to things, and declared commands, 29 December 2026
 
 0.43 beside 0.42 on one cloud machine, headless, three runs of five starts each: 335.4 MB allocated until the first frame, 1.2 more; 130.6 MB held by Racket at rest, 0.3 more; and 490 module files, 5 more.
