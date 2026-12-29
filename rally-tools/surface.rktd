@@ -565,7 +565,7 @@
     element-absolute-bounds element-binding element-bounds element-data element-descendants element-enabled? element-focusable? element-id
     element-inputs element-key element-size element-type element-type-has-rows? element-type-has-semantics? element-type-name
     element-type-properties element-type? element-visible? focus-in focus-in-element focus-in? has-state? inputs->element inputs-arguments
-    inputs-children inputs-key inputs-type inputs? properties property-source remove-state! run-callback! same-inputs? set-state!
+    inputs-children inputs-key inputs-with-key inputs-type inputs? properties property-source remove-state! run-callback! same-inputs? set-state!
     set-uncontrolled! takes/c update-element!)
    ((rally/element may-change)
     element-owner)

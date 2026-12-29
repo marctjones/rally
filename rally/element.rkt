@@ -55,7 +55,7 @@
  (only-in (submod "private/tree/action.rkt" checked) action-check-now action-enabled-now? action-offered? action-ready? edits/c perform)
  (only-in "private/tree/drag.rkt" drag drag-actions drag-data drag-data-files drag-data-forms drag-data-text drag-data-value drag-data? drag-dragged drag-on-end drag-preview drag-within-window? drag? drop-action/c drop-event drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y drop-event? drop-target drop-target-on-drop drop-target-on-leave drop-target-over drop-target? request-drag-data)
  (only-in "private/tree/element-author.rkt" define-element define-properties properties takes/c)
- (only-in (submod "private/tree/element-author.rkt" checked) add-state! append-child! claim-press! clear-property! constructor-own-properties constructor-properties constructor? element-absolute-bounds element-binding element-bounds element-children element-control element-data element-descendants element-enabled? element-focusable? element-id element-inputs element-key element-owner element-size element-type element-type-has-rows? element-type-has-semantics? element-type-name element-type-properties element-type? element-visible? element? focus-in focus-in-element focus-in? has-state? inputs inputs->element inputs-arguments inputs-children inputs-key inputs-type inputs? insert-child! invalidate! property property-source remove-child! remove-state! run-callback! same-inputs? set-children! set-property! set-state! set-uncontrolled! update-element! while-attached!)
+ (only-in (submod "private/tree/element-author.rkt" checked) add-state! append-child! claim-press! clear-property! constructor-own-properties constructor-properties constructor? element-absolute-bounds element-binding element-bounds element-children element-control element-data element-descendants element-enabled? element-focusable? element-id element-inputs element-key element-owner element-size element-type element-type-has-rows? element-type-has-semantics? element-type-name element-type-properties element-type? element-visible? element? focus-in focus-in-element focus-in? has-state? inputs inputs->element inputs-arguments inputs-children inputs-key inputs-type inputs-with-key inputs? insert-child! invalidate! property property-source remove-child! remove-state! run-callback! same-inputs? set-children! set-property! set-state! set-uncontrolled! update-element! while-attached!)
  (only-in (submod "private/tree/invoker.rkt" checked) current-invoker direct-invoker guarded-invoker invocation->string invocation-element invocation-kind invocation-kind/c invocation-name invocation-owner invocation? invoke-callback invoker/c)
  (only-in (submod "private/tree/keys.rkt" checked) key-chord key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign?)
  (only-in "private/tree/owner.rkt" current-owner)
@@ -276,6 +276,7 @@
  inputs-children
  inputs-key
  inputs-type
+ inputs-with-key
  inputs?
  insert-child!
  interpolate

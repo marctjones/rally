@@ -4480,6 +4480,9 @@ owner differs, or a constructor made @racket[el], the result is a new element fo
               @defproc[(inputs-children [i inputs?]) list?]
               @defproc[(element-inputs [el element?]) (or/c #f inputs?)])]{@racket[element-inputs] is what
 @racket[el] was last given, or @racket[#f] when a constructor made it.}
+@defproc[(inputs-with-key [i inputs?] [key any/c]) inputs?]{The same inputs under another key, for code that is given inputs and shows them in a place that
+needs one: a list that names each of its items, or a text that shows each as an @racket[inline-view].}
+@margin-note{May still change before the first stable release: @racket[inputs-with-key].}
 
 @examples[#:eval ev
 (define (person name age)
