@@ -15,9 +15,9 @@
 ;; Nothing of these is loaded without its option, nor by run-live.
 (require racket/contract/base racket/lazy-require racket/list racket/path racket/string "private/runtime/reload.rkt" "private/windows/window.rkt" "private/entry/inspector.rkt")
 (lazy-require ["private/tree/live-loader.rkt" (live-loader live-files load-program!)])      ; not at every start, as in reload.rkt
-(provide (contract-out [run-live (->* (path-string?) (#:under (listof path-string?) #:arguments (listof string?)) any)]))
+(provide (contract-out [run-live (->* (path-string?) (#:under (listof path-string?) #:arguments (listof string?) #:loaded (-> any)) any)]))
 
-(define (run-live path #:under [dirs (list (directory-of path))] #:arguments [arguments '()]) (run-it path dirs arguments void))
+(define (run-live path #:under [dirs (list (directory-of path))] #:arguments [arguments '()] #:loaded [loaded! void]) (run-it path dirs arguments loaded!))
 
 ;; loaded!: called when the module is there, before its main submodule runs
 (define (run-it path dirs arguments loaded!)
@@ -25,6 +25,9 @@
   (current-live-redefinition? #t)
   (inspect-on-key!)
   (current-command-line-arguments (list->vector arguments))
+  ;; the program's structs are made under an inspector of its own, so that a tool loaded before it can look into those that are opaque to it
+  ;; (entry/prompt.rkt, rally #594); to the program they are what they always were
+  (current-inspector (make-inspector))
   (current-load/use-compiled (live-loader dirs))   ; also for what the application requires later
   (define began (current-seconds))
   (define (run name) (when (module-declared? `(submod ,file ,name) #t) (load-program! `(submod ,file ,name))))

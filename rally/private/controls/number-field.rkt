@@ -10,6 +10,8 @@
 ;; checked as any field's is (elements/text-field.rkt), and stepping puts a new text in as if it were typed, so
 ;; undo takes it back.
 ;;
+;; Its value may be #f, which shows no text: nothing has been typed yet. It is no number, so #:on-change never gets it.
+;;
 ;; A number is written and read as the person's system writes one (rally #348): 2,5 in Germany, and 2.5 is refused there.
 (require "../base/contract.rkt" racket/list "../tree/element.rkt" (only-in "../base/range.rkt" decimal) "../mechanisms/layout.rkt" "../runtime/element-services.rkt" "../tree/signal.rkt" "../elements/text-field.rkt" (only-in "../base/platform-lib.rkt" format-number parse-number) (only-in "../base/words.rkt" word)
          "../elements/stepper.rkt" "../paint-kit/base.rkt")
@@ -52,6 +54,9 @@
                      [else to]))
   (rounded kept decimals))
 
+;; Where stepping starts in an empty field
+(define (nearest-zero low high) (cond [(> low 0) low] [(< high 0) high] [else 0]))
+
 ;; The ends of the range are written with the decimals they have, whatever the field takes.
 (define (range-problem n low high)
   (define (say name . ns) (apply word name (for/list ([n (in-list ns)]) (number->text n 15))))
@@ -76,7 +81,7 @@
     (unless (<= (now '#:min) (now '#:max))
       (raise-arguments-error 'number-field "#:min is over #:max" "min" (now '#:min) "max" (now '#:max)))
     (define (step! by)
-      (text-field-enter-value! field (step-number (text-field-value field) by #:step (now '#:step) #:decimals (now '#:decimals)
+      (text-field-enter-value! field (step-number (or (text-field-value field) (nearest-zero (now '#:min) (now '#:max))) by #:step (now '#:step) #:decimals (now '#:decimals)
                                                   #:min (now '#:min) #:max (now '#:max))))
     (define buttons
       (stepper #:on-step (lambda (by)
@@ -85,7 +90,7 @@
                            (step! by))))
     (define field
       (pass text-field value #:role 'spin-button #:grow 1 #:range range #:on-step step!
-            #:format (lambda (n) (number->text n (now '#:decimals)))
+            #:format (lambda (n) (if n (number->text n (now '#:decimals)) ""))
             #:parse (lambda (s) (text->number s (now '#:decimals)))
             #:validate (lambda (n)
                          (define validate (now '#:validate))
@@ -94,8 +99,8 @@
     (define (sync!)
       (define n (text-field-value field))
       (define r (property field 'range))
-      (set-property! buttons 'up? (< n (cdr r)))
-      (set-property! buttons 'down? (> n (car r))))
+      (set-property! buttons 'up? (or (not n) (< n (cdr r))))
+      (set-property! buttons 'down? (or (not n) (> n (car r)))))
     (watch-properties! field '(value range) sync!)
     (sync!)
     (define el (place row field buttons))

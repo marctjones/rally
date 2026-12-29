@@ -5,9 +5,9 @@ drawn with Skia (`native/rally-skia`). It needs nothing from Rackmac. It is a be
 but a public name changes only to fix a real problem, with a line in `docs/MIGRATION.md`.
 
 - Design: `docs/DESIGN.md`. Keep it in step with the code. The manual is `rally/scribblings/rally.scrbl`.
-- Public modules: `rally`, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/forms`, `rally/transfer`, `rally/system`, `rally/owners`,
-  `rally/editor`, `rally/text`, `rally/draw`, `rally/objects`, `rally/pictures`, `rally/element`, `rally/test`, `rally/description`,
-  `rally/describe`, `rally/dev`, `rally/live`, `rally/door`, `rally/door-client`, `rally/door-mcp`. Everything else of Rally's is in `rally/private/`, a folder for each layer.
+- Public modules: `rally`, `rally/grid`, `rally/dock`, `rally/documents`, `rally/print`, `rally/records`, `rally/forms`, `rally/transfer`, `rally/system`, `rally/owners`,
+  `rally/editor`, `rally/text`, `rally/draw`, `rally/objects`, `rally/diagram`, `rally/pictures`, `rally/element`, `rally/test`, `rally/description`,
+  `rally/describe`, `rally/dev`, `rally/live`, `rally/door`, `rally/door-tools`, `rally/door-client`, `rally/door-mcp`, `rally/prompt`. Everything else of Rally's is in `rally/private/`, a folder for each layer.
   The layers are in `docs/DESIGN.md` and `rally-tests/rally-layering-test.rkt`; a new module goes into the folder of its layer.
   A new public name goes into `rally-tools/surface.rktd`, and then `racket rally-tools/surface.rkt facades`.
 - `rally-text/` is the text model (racket/base only). `rally/platform/` has the OS services.

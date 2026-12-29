@@ -58,7 +58,7 @@
 ;; name that reaches a public module by a way that leaves its contract behind would be checked by nothing. The procedures that have none here
 ;; check their arguments themselves (an element's constructor, a struct's). A new one belongs under a contract, or the number goes up with it.
 (define without-contract
-  (hash 'main 31 'grid 23 'dock 12 'documents 5 'print 1 'forms 2 'transfer 9 'system 4 'owners 5 'editor 52 'element 116 'draw 50 'text 34 'pictures 1 'test 80 'description 16 'describe 16 'door 1 'dev 1))
+  (hash 'main 31 'grid 24 'dock 12 'documents 5 'print 1 'forms 5 'records 4 'transfer 9 'system 4 'owners 5 'editor 53 'element 118 'draw 50 'text 34 'pictures 1 'test 80 'description 16 'describe 16 'door 3 'door-tools 2 'prompt 1 'dev 1))
 (test-case "a public name keeps its contract"
   (define checked
     (for/sum ([(f most) (in-hash without-contract)])
@@ -71,4 +71,4 @@
       (define bare (for/list ([v (in-list values-of)] #:when (and (procedure? (cdr v)) (not (has-contract? (cdr v))))) (car v)))
       (check-true (<= (length bare) most) (format "rally/~a has ~a procedures without a contract, not ~a: ~s" f (length bare) most bare))
       (count (lambda (v) (has-contract? (cdr v))) values-of)))
-  (check-true (>= checked 2284) (format "only ~a public names have a contract" checked)))
+  (check-true (>= checked 2318) (format "only ~a public names have a contract" checked)))

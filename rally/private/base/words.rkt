@@ -31,7 +31,7 @@
    ;; the application menu on macOS, of an application's name
    'hide "Hide ~a" 'quit "Quit ~a"
    ;; what only a screen reader says
-   'menu-bar "Menu bar" 'cell-contents "Cell contents" 'show-choices "Show the choices" 'selections "~a selections" 'table "Table" 'merged-cell "Merged cell, ~a \u00D7 ~a" 'percent "~a%"
+   'menu-bar "Menu bar" 'cell-contents "Cell contents" 'show-choices "Show the choices" 'selections "~a selections" 'table "Table" 'leads-to "To ~a" 'comes-from "From ~a" 'and-more "~a more" 'merged-cell "Merged cell, ~a \u00D7 ~a" 'percent "~a%"
    ;; a dialog's
    'choose-from "~a to choose from" 'nothing-to-choose "Nothing here to choose"
    'cancel "Cancel" 'ok "OK" 'page-setup "Page Setup" 'paper "Paper" 'margins "Margins"
@@ -56,6 +56,8 @@
    ;; what is wrong in a number field
    'not-a-number "Enter a number" 'not-whole "Enter a whole number"
    'one-decimal "At most 1 decimal" 'too-many-decimals "At most ~a decimals"
+   ;; and in a record (record.rkt)
+   'choose-one "Choose one" 'fill-in "Fill this in" 'yes-or-no "Yes or no" 'not-a-text "Enter a text" 'not-right "This is not a right value" 'no-such-field "There is no such field"
    'from-to "From ~a to ~a" 'at-least "At least ~a" 'at-most "At most ~a"
    ;; the inspector (inspector.rkt)
    'inspector "Inspector" 'inspector-of "Inspector: ~a" 'pick "Pick" 'pick-tip "Choose an element by a click in the window"

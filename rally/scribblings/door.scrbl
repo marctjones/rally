@@ -1,7 +1,7 @@
 #lang scribble/manual
 @; The door for scripts and models (rally #366): the application's side, the client's, the format, and what a client
 @; can and cannot do. Nothing here is evaluated: opening a door listens on the machine that makes the manual.
-@(require (for-label racket/base racket/contract/base json rally rally/grid rally/dock rally/documents rally/print rally/forms rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test rally/door rally/door-client rally/door-mcp rally/dev))
+@(require (for-label racket/base racket/contract/base json rally rally/grid rally/dock rally/documents rally/print rally/forms (only-in rally/records define-record text-value choice-value record-declaration?) rally/transfer rally/system rally/owners rally/editor rally/draw rally/element rally/test rally/door rally/door-tools rally/door-client rally/door-mcp rally/dev))
 
 @title[#:tag "door"]{A door for scripts and models}
 
@@ -69,7 +69,7 @@ that says the same name is asked about too.
 
 A client can press whatever a person can. If the program has a control that shows a password, a client can press
 it, and the field is then an ordinary one whose text is read. A program that opens a door to such a window decides
-that with open eyes, or opens the door with @racket[#:act? #f], with which a client reads and can do nothing.
+that with open eyes, or opens the door with @racket[#:act? #f], with which a client reads and can do nothing by itself.
 
 @bold{What an application's window shows can be written by others}: a letter, a web page, a shared document. A model that reads it may take
 a sentence there for an instruction. The tools below tell the model that what is shown is data, which helps and is no guarantee. So
@@ -91,8 +91,10 @@ A program that lets scripts and models read its windows and act in them.
                     [#:act? act? boolean? #t]
                     [#:directory directory path-string? (door-directory)]
                     [#:ask ask (or/c #f
-                                     (-> string? (-> (or/c 'act 'read 'refuse) any) any)
-                                     (-> string? (-> (or/c 'act 'read 'refuse) any) signal? any)) #f])
+                                     (-> string? (-> (or/c 'act 'ask 'read 'refuse) any) any)
+                                     (-> string? (-> (or/c 'act 'ask 'read 'refuse) any) signal? any)) #f]
+                    [#:operations operations (listof door-operation?) '()]
+                    [#:without without (listof (or/c "windows" "tree" "text" "watch" "act")) '()])
          door?]{
 Opens a door to @racket[windows]: a list, or a procedure that gives the list as it is now, for a program whose windows
 come and go. The procedure runs on the interface thread. A closed window in the list is left out.
@@ -105,9 +107,12 @@ doors, @racket[(door-directory)].
 name for itself, cut short and made fit to show, and a procedure to call once with the answer, from any thread and at any time: the client waits. The answer
 holds for that client until the door closes, and a refusal for its name too. After three refusals the door asks no more, and refuses whoever is new.
 A client may go before the person has answered. An @racket[ask] that takes a third argument gets a @racket[signal] that is @racket[#f] until then, and @racket[#t] once the client has gone or the
-door is closed: take the question away. That counts as no refusal, and the next client is asked about. With an @racket[ask] of two arguments the next client waits until the old question is
+door is closed: take the question away. The next client is asked about, after half a second, so that a press meant for one question does not answer the next. When ten
+clients in a row went without an answer, the door asks no more, as after three refusals. With an @racket[ask] of two arguments the next client waits until the old question is
 answered (rally #650). Without @racket[ask] any client with the token comes in.
-With @racket[act?] as @racket[#f] the answer @racket['act] lets a client read, no more.
+With @racket[act?] as @racket[#f] the answer @racket['act] lets a client read and ask, no more.
+
+@racket[operations] are requests of the program's own, and @racket[without] names those of Rally's that this door does not have, for any client: @secref["door-own"].
 
 The door closes with @racket[door-close!], and when the custodian that was current here is shut down. Its file is
 removed when the door is closed and when the program exits. A program that is killed leaves its file; a client
@@ -129,6 +134,100 @@ An editing command is refused while it would act on such a part, whatever menu o
 @defproc[(door-port [door door?]) exact-positive-integer?]{The port it listens on, on @litchar{127.0.0.1}.}
 @defthing[door-version exact-positive-integer?]{The number of the format this Rally speaks: @racket[1]. It goes up
 when a client written for the old format would misread the new one.}
+
+@section[#:tag "door-own"]{Requests of the program's own: @racketidfont{rally/door-tools}}
+@defmodule[rally/door-tools]
+@margin-note{Everything here may still change before the first stable release.}
+
+A program can offer a client more than its windows: a document whole, or a change that the person is asked about (rally #649). It says what there is in a
+module of its own, as plain data. This module loads no window, so the same declarations serve the program and the tools that a model gets.
+
+@racketblock[
+(code:comment "letters-tools.rkt")
+(define read-letter
+  (door-tool "read_letter" 'read
+             #:description "Gives a letter whole. Use it when the person asks about one."
+             #:inputs (hasheq 'type "object" 'required '("number")
+                              'properties (hasheq 'number (hasheq 'type "integer" 'minimum 1)))))
+(define offer-text
+  (door-tool "offer_text" 'ask
+             #:description "Offers the person a new text for the letter, and waits for the answer."
+             #:inputs (hasheq 'type "object" 'required '("text")
+                              'properties (hasheq 'text (hasheq 'type "string")))))]
+
+The program says what each does, and opens its door with them:
+
+@racketblock[
+(open-door (list window) #:name "Letters" #:ask ask-person #:without '("act")
+           #:operations
+           (list (door-operation read-letter
+                                 (lambda (input caller) (letter-text (hash-ref input 'number))))
+                 (door-operation offer-text
+                                 (lambda (input caller)
+                                   (sync (show-offer! (hash-ref input 'text))
+                                         (wrap-evt (door-caller-gone caller)
+                                                   (lambda (_) (hide-offer!) "nobody waits")))))))]
+
+A model's host starts a program that you ship beside the application, and which has the same list:
+
+@racketblock[
+(serve-door "Letters" #:tools (list read-letter offer-text) #:without '("act")
+            #:server "letters" #:version "1.0")]
+
+@defproc[(door-tool [name string?] [kind (or/c 'read 'ask 'act)] [#:description description string?] [#:title title (or/c #f string?) #f]
+                    [#:inputs inputs (or/c door-inputs/c record-declaration?) (hasheq 'type "object" 'properties (hasheq))]) door-tool?]{Says what a request is. @racket[name] has letters, digits,
+@litchar{_} and @litchar{-}, 64 at the most, and is none of Rally's own. @racket[description] is for the model: what it does and when to use it. Without @racket[title] the name is one.
+
+@racket[kind] decides who may ask for it. One that @racket['read]s changes nothing. One that @racket['ask]s puts something to the person and waits for the answer: a client can be let in
+for that and still do nothing by itself, and has one question open at a time, by however many connections. One that @racket['act]s changes something without a question. A client that may act may
+also ask, and one that may ask may also read.
+
+@racket[inputs] is best a record's declaration (@racketmodname[rally/records]), the one that a form of the program shows: then the door makes the record, with all that the declaration checks, and the
+operation gets it. A choice is said by its label, and a part with a default may be left out. As in the form, a text of one line has no line break, and a number no more decimals than it
+is declared with. What a record cannot say, such as a list, is a JSON schema, and the operation gets a hash.
+
+@racketblock[
+(define-record offer [text "Text" (text-value)] [tone "Tone" (choice-value '(plain warm)) #:default 'plain])
+(define offer-text (door-tool "offer_text" 'ask #:description "Offers a text." #:inputs offer-record))]}
+@deftogether[(@defproc[(door-tool? [v any/c]) boolean?]
+              @defproc[(door-tool-name [tool door-tool?]) string?]
+              @defproc[(door-tool-title [tool door-tool?]) string?]
+              @defproc[(door-tool-description [tool door-tool?]) string?]
+              @defproc[(door-tool-kind [tool door-tool?]) (or/c 'read 'ask 'act)]
+              @defproc[(door-tool-inputs [tool door-tool?]) (or/c hash? record-declaration?)])]{What was said of it.}
+@defproc[(door-tool-schema [tool door-tool?]) hash?]{Its inputs as a JSON schema, as a model's host gets them.}
+@defthing[door-inputs/c flat-contract?]{A JSON schema of an object, as a hash. The door checks each request against it, so it takes only the words that the door knows: @tt{type}, @tt{enum}, @tt{minimum},
+@tt{maximum}, @tt{minLength}, @tt{maxLength}, @tt{minItems}, @tt{maxItems}, @tt{items}, @tt{properties}, @tt{required}, and to say more @tt{title}, @tt{description} and @tt{default}. What
+@tt{properties} does not name is refused, and so is everything in an object without @tt{properties}. A schema without a @tt{type} has the one that its other words speak of.}
+
+@subsection{What the program does for them}
+@declare-exporting[rally/door]
+@margin-note{Everything here may still change before the first stable release.}
+
+These are in @racketmodname[rally/door].
+
+@defproc[(door-operation [tool door-tool?] [run (-> any/c door-caller? any)] [#:thread thread (or/c 'interface 'session) 'interface]) door-operation?]{A
+request with what it does. @racket[run] gets the input, a hash or a record, which has the form that @racket[tool] says, and who asked. It gives a string or another value that JSON can say. The message of an
+@racket[exn:fail] that it raises is told to the client. It runs on the interface thread, or with @racket['session] on a thread of its own, where it may take long and must leave elements alone; that thread goes on when the door is closed, until @racket[run] is done. To run a declared command from it, find the things and call
+@racket[command-run-on]. One that asks
+always runs on a thread of its own.}
+@deftogether[(@defproc[(door-operation? [v any/c]) boolean?]
+              @defproc[(door-operation-tool [operation door-operation?]) door-tool?])]{Whether @racket[v] is one, and what was said of it.}
+@deftogether[(@defproc[(door-caller? [v any/c]) boolean?]
+              @defproc[(door-caller-name [caller door-caller?]) string?]
+              @defproc[(door-caller-gone [caller door-caller?]) evt?])]{Who asked. The name is what the client calls itself: show it, and let it decide nothing. The event is ready once the
+client has gone or cancelled, or the door was closed: take the question away then, and do nothing on an answer that comes later.}
+
+@bold{What you take on.} Rally keeps passwords and what is in @racket[door-read-only] from a client. Your own requests go round that: they give and do what your code says. So
+
+@itemlist[
+ @item{let a request read what its description says and no more, and keep secrets out of results and error messages;}
+ @item{make what changes something an @racket['ask], and show the person exactly what will happen, in the program's own words;}
+ @item{treat a client's texts as written by a stranger, also where you show them: a text can be as long as a line of the format, 4 MB, and can hold characters that turn the writing round, so
+       cut it and set it apart from your own words;}
+ @item{leave out @racket["act"] with @racket[#:without] when your requests are enough. A client that can press buttons can press yours, so a question to the person belongs in the system's
+       alert (@racket[ask-choice]) or in a part marked @racket[door-read-only];}
+ @item{a client may ask again as soon as it was answered, or when it went and came back. Count, if that would be a nuisance; closing the door ends it.}]
 
 @section[#:tag "module-rally-door-client"]{A script's side: @racketidfont{rally/door-client}}
 @defmodule[rally/door-client]
@@ -284,10 +383,16 @@ An application that was installed as a Flatpak cannot be reached so: it keeps it
 and its network is its own.
 
 @defproc[(serve-door [name (or/c #f string?) #f] [#:directory directory path-string? (door-directory)] [#:act? act? boolean? #t]
+                     [#:tools tools (listof door-tool?) '()] [#:without without (listof (or/c "windows" "tree" "text" "act" "wait")) '()]
+                     [#:server server string? "rally"] [#:version version string? "0.42"] [#:instructions instructions (or/c #f string?) #f]
                      [#:in in input-port? (current-input-port)] [#:out out output-port? (current-output-port)]) void?]{Serves
 the tools for the program whose door has @racket[name], or the only one there is, until @racket[in] ends. It connects at the first call of a tool, and again when the program was started anew. With
 @racket[#f] for @racket[act?] there is no tool @tt{act} in the list, for a program whose door lets a client only read (@racket[open-door]'s @racket[#:act?]). It protects nothing: the door is what
-refuses (rally #650).}
+refuses (rally #650).
+
+@racket[tools] are the program's own requests (@secref["door-own"]), which come first in the list. They are what is installed with this server: a running program or a document can add none. What they give
+is marked as data for the model, like all else. @racket[without] leaves out tools of Rally's. @racket[server], @racket[version] and @racket[instructions] are what the host is told of the
+server; Rally's own instructions come after yours.}
 @defproc[(serve-program [file path-string?] [#:arguments arguments (listof string?) '()]
                         [#:in in input-port? (current-input-port)] [#:out out output-port? (current-output-port)]) void?]{Serves
 the tools for the program in @racket[file] while it is being written. The program that they started ends with this.}
@@ -303,7 +408,7 @@ may be 4 MiB at most.
 @tabular[#:sep @hspace[2] #:style 'boxed
  (list (list @bold{Request} @bold{Reply})
        (list @litchar|{{"op":"hello","version":1,"token":T,"client":S,"pass":P}}|
-             @litchar|{{"ok":true,"version":1,"application":NAME,"can":["read","act"],"operations":[S]}}|)
+             @litchar|{{"ok":true,"version":1,"application":NAME,"can":["read","ask","act"],"operations":[S]}}|)
        (list @litchar|{{"op":"windows"}}|
              @litchar|{{"ok":true,"windows":[{"window":N,"title":S,"active":B,"width":W,"height":H}]}}|)
        (list @litchar|{{"op":"tree","window":N}}|
@@ -313,16 +418,19 @@ may be 4 MiB at most.
        (list @litchar|{{"op":"act","window":N,"node":ID,"action":S,"arg":V}}|
              @litchar|{{"ok":true}}|)
        (list @litchar|{{"op":"watch","window":N,"on":B}}|
-             @litchar|{{"ok":true}}|))]
+             @litchar|{{"ok":true}}|)
+       (list @litchar|{{"op":NAME,"input":{}}}|
+             @litchar|{{"ok":true,"result":V}}|))]
 
 @itemlist[
  @item{The first request must be the hello. With a wrong token, or another request first, the door answers
        @litchar{refused} and closes; after a first line that is not a JSON object it closes and answers nothing. With a version it does not speak it answers @litchar{version}, with the ones
        it speaks in @litchar{"versions"}, and closes.}
+ @item{A client may send requests ahead of the replies, 4 MB at most: one that sends more while a request runs is let go.}
  @item{@litchar{"client"} is what the client calls itself, and may be left out. The reply to a hello may take as long as a person takes to answer.}
  @item{@litchar{"pass"} is in the reply of a door that asks the person. With it in a later hello the same client comes in again without a question, as what it was let in to be. It may be left out, and one that
        this door did not give is as none. Tell it to nobody. @racket[door-connect] keeps it for the process.}
- @item{@litchar{"can"} is @litchar{["read"]} for a client that may not act, and @litchar{refused} is what one gets that was not let in.}
+ @item{@litchar{"can"} is @litchar{["read"]} for a client that may only read, with @litchar{"ask"} and @litchar{"act"} where it may and there is a request for it, and @litchar{refused} is what one gets that was not let in.}
  @item{@litchar{NODE} is @litchar|{{"id":ID,"role":S,"control":S,"name":S,"value":V,"states":[S],"actions":[S],"bounds":[X,Y,W,H],"extras":{},"children":[NODE]}}|.
        A name or value that is not there is @litchar{null}. A tree request may name a @litchar{"node"}, and then the
        root of the reply is that node.}
@@ -334,7 +442,7 @@ may be 4 MiB at most.
        list of two whole numbers, which the action gets as a pair.}
  @item{A failure is @litchar|{{"ok":false,"error":{"code":S,"message":S}}}|. The codes: @litchar{refused},
        @litchar{version}, @litchar{bad-request}, @litchar{unknown-op}, @litchar{no-such-window},
-       @litchar{no-such-node}, @litchar{no-such-action}, @litchar{not-allowed}, @litchar{too-large}, when the reply would be
+       @litchar{no-such-node}, @litchar{no-such-action}, @litchar{not-allowed}, @litchar{busy}, when the client has a question open already, @litchar{too-large}, when the reply would be
        longer than the 4 MB that a line may have, and @litchar{failed}, when the action itself raised. After a line that is not a JSON object the door answers @litchar{bad-request} and
        closes.}
  @item{After a @litchar{watch} request the door sends events too, between replies: @litchar|{{"event":"changed","window":N}}| and

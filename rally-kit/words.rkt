@@ -49,6 +49,17 @@
    'preview "Preview"
    ;; a console, and a picture in it
    'console "Console" 'picture "Picture"
+   ;; what is said when the program's code failed, in a part of it or not, and what a person can do
+   'failed "Something went wrong: ~a" 'part-failed "“~a” has a problem: ~a" 'try-again "Try Again" 'skip "Skip" 'look-inside "Look Inside"
+   ;; a value as a tree: itself, the parts that have no name of their own, and what sort of thing a row is
+   'value "Value" 'value-fails "Cannot be read" 'value-key "key" 'value-value "value" 'value-holds "holds" 'value-datum "datum" 'value-place "written at"
+   'value-nowhere "no known place" 'value-gone "gone" 'value-message "message" 'value-calls "calls" 'value-hidden "hidden fields" 'value-field "field ~a"
+   'value-unprintable "cannot be printed" 'value-range "~a to ~a" 'value-signal "a signal that holds ~a"
+   'value-list "list of ~a" 'value-vector "vector of ~a" 'value-mutable-vector "mutable vector of ~a" 'value-hash "hash of ~a" 'value-mutable-hash "mutable hash of ~a"
+   'value-set "set of ~a" 'value-string "~a characters" 'value-procedure "takes ~a" 'value-contract "contract ~a"
+   ;; the developer's prompt, and what failed, each in a window
+   'prompt-of "Prompt: ~a" 'prompt-says "Expressions are evaluated in ~a. ,help says what else there is." 'evaluating "At work" 'clear "Clear"
+   'inside "Inside: ~a" 'raised "raised" 'in-element "in" 'called-for "called for" 'part-of "part"
    ;; a door for other programs: its switch and the question before it, the question about one that comes, and the sign
    'let-programs "Let other programs use ~a" 'let-programs-ask "Let other programs use ~a?" 'turn-on "Turn On"
    'let-programs-detail
@@ -59,6 +70,19 @@
    'let-in-detail
    (string-append "A program says that this is its name; that is not checked. Allow lets it read all the text in the windows of ~a, except passwords, "
                   "and do there what you can do. Read Only lets it read. If you did not just start such a program, refuse it.")
+   ;; for a door that has requests of the program's own, or cannot press anything: ~a is the program, then what a client may do besides reading, then the second button
+   'let-programs-detail-with
+   (string-append "A program that you let in can read all the text in the windows of ~a, except passwords~a. "
+                  "If it is an AI assistant, what it reads may be sent to the company that runs it, and a text that it reads, such as a letter, "
+                  "could mislead it into asking for what you did not want. You are asked about each program that comes. This turns off when you quit.")
+   'let-in-detail-with
+   (string-append "A program says that this is its name; that is not checked. Allow lets it read all the text in the windows of ~a, except passwords~a. "
+                  "~a If you did not just start such a program, refuse it.")
+   'let-in-detail-read
+   (string-append "A program says that this is its name; that is not checked. Read Only lets it read all the text in the windows of ~a, except passwords~a. "
+                  "If you did not just start such a program, refuse it.")
+   'and-give ", and what else this program gives out, also of what no window shows" 'and-press ", and do in the windows what you can do" 'and-do ", and do what this program offers it without asking you" 'and-ask ", and put questions to you, one at a time"
+   'ask-lets "Read and Ask lets it read, and put questions to you, one at a time." 'read-lets "Read Only lets it read." 'read-and-ask "Read and Ask"
    'allow "Allow" 'read-only "Read Only" 'refuse "Refuse"
    'programs-may "Other programs may ask to use ~a" 'programs-in "Connected to ~a: ~a" 'stop "Stop"
    ;; a scripting prompt: its switch and the question before it, a script that was pasted, and what it says of a script

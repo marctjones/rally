@@ -1,10 +1,10 @@
 #lang racket/base
 ;; The text view's text column, with what is beside it, and the text laid out for it (text-flow.rkt).
 (require racket/math "../../base/geom.rkt" "../../base/text-lib.rkt" "../../tree/element.rkt" "../../mechanisms/layout.rkt" "../../drawing/look.rkt" "../../drawing/font.rkt" "../../drawing/text-layout.rkt"
-         "../../drawing/text-style.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/page-layout.rkt"
+         "../../drawing/text-style.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/text-floats.rkt" "../../mechanisms/page-layout.rkt"
          "../../mechanisms/text-view-state.rkt" (only-in "../../mechanisms/text-editing.rkt" view-composition composed-changes composed-end view-composed) "../../paint-kit/base.rkt" "../../runtime/element-services.rkt" "state.rkt" "document.rkt")
 (provide sheet-zoom unzoomed zoomed-rect pad boxed? pad-x column-gap bar-width font digit paper wraps? gutter-columns gutter-left gutter-column view-width full-height view-height bar-left? text-column
-         sheet-gap desk-width sheet-overflow sheet-lead sheet-left sheet-column sections-of text-left shown flow-of (struct-out inline) inlines view-key)
+         sheet-gap desk-width sheet-overflow sheet-lead sheet-left sheet-column sections-of text-left shown floats-of beside-text flow-of (struct-out inline) inlines view-key)
 
 (define pad 4)
 ;; A view with a border is a box to type in, with the box and the text at the same places as a text field's.
@@ -111,7 +111,7 @@
   ;; what is selected, where its ink is another than the text's
   (define inked (if (and (active? el) (not (equal? sel-ink (look-ref look 'foreground)))) (selected-spans s) '()))
   (define key (list (text-view-document el) (text-view-state-preedit s) (and (text-view-state-preedit s) (view-selection-from s)) (and (pair? inked) (cons sel-ink inked))
-                    (sources el) (or w on) (and (wraps? el) #t) (property el 'line-spacing) (property el 'paragraph-space) (property el 'line-after-table?) (font el) (zoom-of el) (look-ref look 'foreground) (element-theme el) (text-state-sizes (state el))))
+                    (sources el) (or w on) (and (wraps? el) #t) (property el 'line-spacing) (property el 'paragraph-space) (property el 'line-after-table?) (property el 'floating) (font el) (zoom-of el) (look-ref look 'foreground) (element-theme el) (text-state-sizes (state el))))
   (define memo (text-state-flow (state el)))
   (cond
     [(and memo (= (length key) (length (car memo))) (andmap same? key (car memo))) (values (cadr memo) (cddr memo))]
@@ -140,11 +140,34 @@
                        #:width (and (wraps? el) (or w (sections-width (sections-of el text properties)))) #:spacing (property el 'line-spacing)
                        #:sources (append (if c (map-sources all c) all) extra) #:properties properties #:zoom (zoom-of el)
                        #:larger-space? (eq? (property el 'paragraph-space) 'larger) #:line-after-table? (and (property el 'line-after-table?) #t)
-                       #:view-size (lambda (v) (known-size el v))
+                       #:floats (and (property el 'floating) (text-floats el text properties)) #:view-size (lambda (v) (known-size el v))
                        #:cache (or (text-state-cache (state el)) (let ([k (make-flow-cache)]) (set-text-state-cache! (state el) k) k))))
      (define drawn (and c (view-composed s c)))
      (set-text-state-flow! (state el) (cons key (cons f drawn)))
      (values f drawn)]))
+;; What stands beside the text (rally #537), as its flow takes it, or #f where nothing does. column: as floats-in has it; the rest as make-floats has it
+(define (floats-of el text properties column most starts-page? key)
+  (define say (property el 'floating))
+  (define all (if say (floats-in text properties say (lambda (v) (known-size el v)) column) '()))
+  (and (pair? all) (make-floats all #:most most #:starts-page? starts-page? #:key key)))
+(define (text-floats el text properties)
+  (define on (paper el))
+  (cond
+    [on
+     (define found (sections-of el text properties))
+     (define (setup-at at) (section-setup (for/last ([s (in-vector found)] #:when (<= (section-start s) at)) s)))
+     (define (column at)
+       (define setup (setup-at at))
+       (define-values (before wide) (beside-text setup))
+       (define right (cadr (sheet-margins setup)))
+       (values (- wide before right) before wide))
+     (define most (for/fold ([most +inf.0]) ([s (in-vector found)]) (define setup (section-setup s)) (define m (sheet-margins setup)) (min most (- (sheet-height setup) (car m) (caddr m)))))
+     (floats-of el text properties column most (page-starts text properties found) (cons on (for/list ([s (in-vector found)]) (section-name s))))]
+    [else
+     (define-values (_x room) (text-column el))
+     (floats-of el text properties (lambda (_at) (values room 0 room)) #f #f #f)]))
+;; -> how far the text is from the left edge of such paper, and how wide that is
+(define (beside-text setup) (values (cadddr (sheet-margins setup)) (sheet-width setup)))
 (define (sections-width sections)
   (define w (sections-widths sections))
   (if (vector? w) (for/vector ([s (in-vector w)]) (cons (car s) (real->double-flonum (cdr s)))) (real->double-flonum w)))

@@ -1,5 +1,5 @@
 #lang scribble/manual
-@(require (for-label racket/base racket/contract/base rally rally/door rally/element rally-kit/main rally-kit/door-control rally-kit/scripting))
+@(require (for-label racket/base racket/contract/base rally rally/door rally/door-tools rally/element rally-kit/main rally-kit/door-control rally-kit/scripting))
 
 @title{Other programs, and scripts}
 
@@ -18,11 +18,16 @@ The person's side of a door (@racketmodname[rally/door]). Put the switch in the 
   (open-window (column (door-sign outside) (notes-page) (door-switch outside))))]
 
 @defproc[(make-door-control [name string?] [windows (-> (listof window?))]
-                            [#:directory directory (or/c #f path-string?) #f]) door-control?]{A door that is closed, for the program
+                            [#:directory directory (or/c #f path-string?) #f]
+                            [#:operations operations (listof door-operation?) '()]
+                            [#:without without (listof string?) '()]) door-control?]{A door that is closed, for the program
 @racket[name] and the windows that @racket[windows] gives at the time. Whether it was open is not kept from one start of the application to the next.
 
 When it is open, the person is asked about each program that comes, by the name that it gives itself, which nobody checks: it may do what the person can, or
-only read, or is refused. The answer holds until the door is closed. After three refusals nobody is asked any more.}
+only read, or is refused. The answer holds until the door is closed. After three refusals nobody is asked any more.
+
+@racket[operations] and @racket[without] are those of @racket[open-door]: requests of the program's own, and those of Rally's that are left out. The questions then say what a program
+that is let in may do. Where it could act and could also only ask, the person chooses between these two, and cannot let it read alone: what it asks is answered each time anyway.}
 @defproc[(door-control? [v any/c]) boolean?]{Whether @racket[v] is one.}
 @defproc[(door-switch [control door-control?]) element?]{The switch: @italic{Let other programs use Notes}. Turned on, it asks first.}
 @defproc[(door-sign [control door-control?]) element?]{A bar that shows while the door is open. It says which programs are in, and has a button that lets go of them all and closes the door.

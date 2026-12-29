@@ -8,7 +8,7 @@
  (only-in "private/elements/grid-view.rkt" grid-place/c grid-view grid-view-style-names grid-view-type)
  (only-in (submod "private/elements/grid-view.rkt" checked) grid-drop grid-drop? grid-view-active-cell grid-view-begin-edit! grid-view-cancel-edit! grid-view-cell-rect grid-view-column-width grid-view-commit! grid-view-draft grid-view-editing? grid-view-left grid-view-scroll-to! grid-view-select! grid-view-selected-range grid-view-selection grid-view-set-draft! grid-view-top grid-view-visible-rows grid-view?)
  (only-in "private/mechanisms/grid-source.rkt" cell-edit cell-edit-range cell-edit-text cell-edit? grid-range grid-range-bottom grid-range-left grid-range-right grid-range-top grid-range? grid-selection grid-selection-column grid-selection-end-column grid-selection-end-row grid-selection-row grid-selection?)
- (only-in (submod "private/mechanisms/grid-source.rkt" checked) cell-border cell-border-bottom cell-border-left cell-border-right cell-border-top cell-border? cell-line cell-line-color cell-line-kind cell-line-width cell-line? cell-mark cell-mark-color cell-mark-text cell-mark? cell-selection cell-style cell-style-border cell-style-fill cell-style-indent cell-style-mark cell-style-overflow? cell-style-text cell-style-vertical-align cell-style-whole? cell-style-wrap? cell-style? column-letters grid-range-cells grid-range-contains? grid-range-count grid-selection-clamp grid-selection-contains? grid-selection-range grid-selection-single? grid-source grid-source-align grid-source-cell grid-source-cell-edit-text grid-source-cell-kind grid-source-cell-style grid-source-column-label grid-source-columns grid-source-edit-cells grid-source-editable? grid-source-loading? grid-source-merged-at grid-source-merges grid-source-merges? grid-source-presents grid-source-revision grid-source-row-label grid-source-rows grid-source-whole-range grid-source? items-grid-source vector-grid-source))
+ (only-in (submod "private/mechanisms/grid-source.rkt" checked) cell-border cell-border-bottom cell-border-left cell-border-right cell-border-top cell-border? cell-drawing cell-drawing-draw cell-drawing-text? cell-drawing? cell-line cell-line-color cell-line-kind cell-line-width cell-line? cell-mark cell-mark-color cell-mark-text cell-mark? cell-selection cell-style cell-style-border cell-style-fill cell-style-indent cell-style-mark cell-style-overflow? cell-style-text cell-style-vertical-align cell-style-whole? cell-style-wrap? cell-style? column-letters grid-range-cells grid-range-contains? grid-range-count grid-selection-clamp grid-selection-contains? grid-selection-range grid-selection-single? grid-source grid-source-align grid-source-cell grid-source-cell-drawing grid-source-cell-edit-text grid-source-cell-kind grid-source-cell-style grid-source-column-label grid-source-columns grid-source-edit-cells grid-source-editable? grid-source-loading? grid-source-merged-at grid-source-merges grid-source-merges? grid-source-presents grid-source-revision grid-source-row-label grid-source-rows grid-source-whole-range grid-source? items-grid-source vector-grid-source))
 (provide
  cell-border
  cell-border-bottom
@@ -16,6 +16,10 @@
  cell-border-right
  cell-border-top
  cell-border?
+ cell-drawing
+ cell-drawing-draw
+ cell-drawing-text?
+ cell-drawing?
  cell-edit
  cell-edit-range
  cell-edit-text
@@ -71,6 +75,7 @@
  grid-source
  grid-source-align
  grid-source-cell
+ grid-source-cell-drawing
  grid-source-cell-edit-text
  grid-source-cell-kind
  grid-source-cell-style

@@ -38,7 +38,7 @@
   ;; y, high: of the margin, as it is on this page. distance: from the paper's edge, or #f
   (define (made side say y high distance)
     (define v (and say (> high 0) (margin-said el side n)))
-    (define parts (edge-parts el v tw))
+    (define parts (edge-parts el v tw on))
     ;; one below another they stand in the middle of the margin, their first lines on one line
     (define lowest (parts-baseline parts))
     (define room (parts-height parts))
@@ -57,16 +57,16 @@
 (define (feet el p n tx tw end on)
   (define-values (pieces high goes-on?) (paged-foot p n))
   (define (at-foot part v rows y said from)
-    (define f (foot-flow el v tw))
+    (define f (foot-flow el v tw on))
     (define h (for/sum ([r (in-list rows)]) (flow-row-height r)))
     (edge 'foot part (add1 n) (placement f (one-below-another rows (map (lambda (_r) tx) rows) y y (+ y h))) (rect tx y tw h)
           (string-trim (rope-ref-string (text-flow-text f) (flow-row-start (car rows)) (flow-row-end (last rows)))) said from))
   (define foot (page-setup-foot (paper el))) (define separator (page-setup-foot-separator (paper el)))
   (define line (and separator (pair? pieces) (separator goes-on?)))
-  (define first-one (if line (list (at-foot 'separator line (foot-rows el line tw) (- end high) #f 0)) '()))
+  (define first-one (if line (list (at-foot 'separator line (foot-rows el line tw on) (- end high) #f 0)) '()))
   (for/fold ([out first-one] [y (if line (rect-bottom (edge-bounds (car first-one))) (- end high))] #:result (reverse out)) ([q (in-list pieces)])
     (define v (foot (foot-piece-name q)))
-    (define rows (if v (foot-rows el v tw) '()))
+    (define rows (if v (foot-rows el v tw on) '()))
     (cond
       [(> (min (length rows) (foot-piece-to q)) (foot-piece-from q))
        (define-values (before here) (split-at rows (foot-piece-from q)))

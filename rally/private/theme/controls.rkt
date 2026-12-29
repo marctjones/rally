@@ -18,6 +18,7 @@
          (only-in "../elements/dialog.rkt" dialog-layer-style-names)
          (only-in "../elements/dock.rkt" dock-tab-style-names)
          (only-in "../elements/grid-view.rkt" grid-view-style-names)
+         (only-in "../elements/diagram/style-names.rkt" diagram-style-names)   ; not the diagram: few programs have one
          (only-in "../elements/list-view.rkt" list-view-style-names popup-list-style-names tab-list-style-names)
          (only-in "../controls/simple.rkt" checkbox-style-names switch-style-names radio-button-style-names)
          (only-in "../controls/menu.rkt" menu-style-names)
@@ -244,6 +245,20 @@
                  [#:part indicator background 'accent transition (transition 'motion-fast #:of '(place))]
                  [#:part disabled foreground 'text-disabled]))
 
+;; a diagram: parts on the surface, lines between them
+(define diagram-theme
+  (element-style #:for diagram
+                 [background 'surface border 'stroke foreground 'text radius 'radius-sm]
+                 [#:states (disabled) foreground 'text-disabled]
+                 [#:part part background 'control border 'stroke-strong foreground 'text radius 'radius-md]
+                 [#:part part #:states (disabled) foreground 'text-disabled]
+                 [#:part hover border 'text-2]
+                 [#:part selected border 'text-2]
+                 [#:part selected #:states (focused) border 'accent]
+                 [#:part detail foreground 'text-2 font 'caption]
+                 [#:part line border 'stroke-strong foreground 'text-2]
+                 [#:part scroll-bar background 'stroke-strong]))
+
 ;; the data grid: cells on the surface, lines between them, letters and numbers in a band
 (define grid-view-theme
   (element-style #:for grid-view
@@ -339,6 +354,7 @@
    'popup-list popup-list-theme
    'menu menu-theme
    'menu-strip menu-strip-theme
+   'diagram diagram-theme
    'list-view list-view-theme
    'tabs tabs-theme
    'tab-list tab-list-theme

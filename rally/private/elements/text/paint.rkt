@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Draws a text view: its rows as they are placed, the selection and the carets in them, the gutter, and what a program draws over it.
 (require racket/list "../../base/geom.rkt" "../../base/text-lib.rkt" "../../base/rich-text.rkt" "../../drawing/gfx.rkt" "../../drawing/look.rkt" "../../drawing/color.rkt"
-         "../../drawing/text-style.rkt" "../../tree/element.rkt" "../../tree/text-decoration.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
-         "../../mechanisms/text-view-state.rkt" "../../paint-kit/base.rkt" "../../paint-kit/text-flow.rkt" "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt" "bar.rkt" "column.rkt" "margin.rkt")
+         "../../drawing/text-style.rkt" "../../tree/element.rkt" "../../tree/text-decoration.rkt" "../../tree/floating.rkt" "../../mechanisms/text-flow.rkt" "../../mechanisms/placed-text.rkt"
+         "../../mechanisms/text-view-state.rkt" "../../paint-kit/base.rkt" "../../paint-kit/text-flow.rkt" "state.rkt" "document.rkt" "geometry.rkt" "sheets.rkt" "edges.rkt" "floats.rkt" "bar.rkt" "column.rkt" "margin.rkt")
 (require (only-in "../../mechanisms/page-layout.rkt" sheet-width sheet-height page-setup-sheet? paged-page-setup))
 (provide paint paint-placement! paint-overlay)
 
@@ -24,8 +24,31 @@
              (define z (sheet-zoom el))
              (define (sheets) (paint-sheets el g p s (/ w z) (/ h z)))
              (if (= z 1) (sheets) (call-with-transform g 0 0 #:scale z sheets))]
-            [else (paint-placement! el g p s tx tw 0 w)])
+            [else (beside el g s w h (lambda () (paint-placement! el g p s tx tw 0 w)))])
       (paint-bar el g p w))))
+
+;; What stands under the text, what text draws, and what stands over the text or beside it. s: the state whose selection tints what is selected
+(define (beside el g s w h text)
+  (define all (floats-shown el))
+  (define edges (edge-floats-shown el))
+  (define tint (let ([sel (look-ref (element-look el 'selection) 'background)]) (and sel (color-with-alpha sel 0.5))))
+  (define ((painted s) one)
+    (define c (floating-content (float-what (shown-float-float one))))
+    (when (inline-image? c)
+      (define b (shown-float-bounds one))
+      (define (draw)
+        (draw-image! g (inline-image-picture c) (rect-x b) (rect-y b) #:size (cons (rect-w b) (rect-h b)))
+        (define at (float-at (shown-float-float one)))
+        (when (and tint s (for/or ([span (in-list (selected-spans s))]) (and (<= (car span) at) (< at (cdr span))))) (fill-rect! g tint (rect-x b) (rect-y b) (rect-w b) (rect-h b))))
+      (define on (or (shown-float-sheet one) (rect 0 0 w h)))
+      (call-with-clip g (rect-x on) (rect-y on) (rect-w on) (rect-h on) draw)))
+  (define-values (under over) (partition float-under? all))
+  (define-values (edges-under edges-over) (partition float-under? edges))
+  (for-each (painted #f) edges-under)
+  (for-each (painted s) under)
+  (text)
+  (for-each (painted #f) edges-over)
+  (for-each (painted s) over))
 
 ;; The sheets of paper in view, on their desk, and what is on them. A surface that is a sheet itself, as a printer's is, has its own ground.
 (define (paint-sheets el g p s w h)
@@ -40,7 +63,7 @@
   (define edges (filter (lambda (e) (not (margin-edited? el e))) (edges-in-view el)))
   ;; those on sheets that are as wide and stand below one another together, and so all in one, in most texts
   (define kinds (group-by (lambda (sheet) (define on (setup-of sheet)) (define-values (tx tw) (sheet-column el on)) (list (sheet-left el on) (sheet-width on) tx tw)) sheets))
-  (for ([kind (in-list kinds)])
+  (define (paint-kind kind)
     (define on (setup-of (car kind)))
     (define left (sheet-left el on))
     (define-values (tx tw) (sheet-column el on))
@@ -51,7 +74,8 @@
       (lambda ()
         (paint-placement! el g (placement f (on-these again)) #f tx tw tx tw)
         (paint-placement! el g (placement f (on-these (placement-rows p))) s tx tw tx tw)
-        (for ([e (in-list edges)] #:when (or (null? (cdr kinds)) (assv (sub1 (edge-page e)) kind))) (paint-placement! el g (edge-placement e) #f tx tw tx tw))))))
+        (for ([e (in-list edges)] #:when (or (null? (cdr kinds)) (assv (sub1 (edge-page e)) kind))) (paint-placement! el g (edge-placement e) #f tx tw tx tw)))))
+  (beside el g s w h (lambda () (for-each paint-kind kinds))))
 
 ;; Draws the rows of a placement (placed-text.rkt), in the view el's look, with the selection and the carets of state s, or none for #f. tx, tw: the text's
 ;; column, which cuts the letters; gx, gw: where the ground of a line is that has one.

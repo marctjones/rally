@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Dragging a row, and dropping before, on or after one (rally #247).
-(require racket/contract/base racket/math "../../base/geom.rkt" "../../drawing/gfx.rkt" (only-in "../../drawing/theme.rkt" theme-metric) "../../tree/element.rkt" "../../mechanisms/layout.rkt"
+(require racket/contract/base racket/math (only-in racket/list argmin) "../../base/geom.rkt" "../../drawing/gfx.rkt" (only-in "../../drawing/theme.rkt" theme-metric) "../../tree/element.rkt" "../../mechanisms/layout.rkt"
          "../../runtime/element-services.rkt" "../../mechanisms/item-source.rkt" "../../tree/drag.rkt"
          (only-in "../../tree/invoker.rkt" invoke-callback) "../../paint-kit/base.rkt" "state.rkt" "kind.rkt" "rows.rkt" "geometry.rkt" "scroll.rkt"
          "selection.rkt" "row-views.rkt")
@@ -50,7 +50,7 @@
 (define (drop-places el x y)
   (define rs (list-view-rows el))
   (define n (rows-count rs))
-  (define i (row-at el x y))
+  (define i (if (tiled? el) (tile-near el x y) (row-at el x y)))
   (define (depth j) (source-row-depth (rows-ref rs j)))
   (define (after j)
     (define below (and (< (add1 j) n) (depth (add1 j))))
@@ -69,12 +69,19 @@
     [(not i) (if (< y (rows-top el)) (list (place 0 'before) (place 0 'on)) (list (place (sub1 n) 'after) (place (sub1 n) 'on)))]
     [else
      (define rr (row-rect el i))
-     (define part (/ (- y (rect-y rr)) (max 1 (rect-h rr))))
+     (define along (if (tiled? el) (/ (- x (rect-x rr)) (max 1 (rect-w rr))) (/ (- y (rect-y rr)) (max 1 (rect-h rr)))))
+     (define part (if (and (tiled? el) (eq? (property el 'direction) 'rtl)) (- 1 along) along))      ; tiles are before and after each other in a line
      (for/list ([kind (in-list (cond [(< part 1/4) '(before on after)]
                                      [(> part 3/4) '(after on before)]
                                      [(< part 1/2) '(on before after)]
                                      [else '(on after before)]))])
        (place i kind))]))
+
+;; The tile in the line at y that x is on or beside; #f above the first line and below the last.
+(define (tile-near el x y)
+  (define line (filter (lambda (s) (< -1 (- y (rect-y (cdr s))) (rect-h (cdr s)))) (shown-rects el)))
+  (define (off s) (max 0 (- (rect-x (cdr s)) x) (- x (+ (rect-x (cdr s)) (rect-w (cdr s))))))
+  (and (pair? line) (car (argmin off line))))
 
 ;; Where a drop at e would go and how: (values (list row place mark-row) action), both #f when it is not taken.
 (define (drop-at el e)
@@ -136,6 +143,12 @@
 (define (mark-row el g w at color)
   (define rs (list-view-rows el))
   (cond
+    [(and (tiled? el) (< (car at) (rows-count rs)))
+     (define rr (row-rect el (car at)))
+     (define before? (eq? (eq? (cadr at) 'before) (not (eq? (property el 'direction) 'rtl))))    ; at the left side
+     (if (eq? (cadr at) 'on)
+         (stroke-rounded-rect! g color 2 (+ (rect-x rr) 1) (+ (rect-y rr) 1) (- (rect-w rr) 2) (- (rect-h rr) 2) 4)
+         (fill-rect! g color (- (+ (rect-x rr) (if before? 0 (rect-w rr))) 1) (+ (rect-y rr) 4) 2 (- (rect-h rr) 8)))]
     [(and (< (car at) (rows-count rs)) (< (caddr at) (rows-count rs)))
      (define rr (row-rect el (caddr at)))
      (define x0 (+ 4 (* indent (source-row-depth (rows-ref rs (car at))))))

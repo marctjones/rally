@@ -21,7 +21,7 @@
                        #:when (for/or ([k (in-list (command-keys c))]) (key-lookup (hash k #t) (key-event-key e) mods))
                        #:when (command-ready? c))
                 (cond
-                  [(null? (command-takes c)) (command-on c r '())]
+                  [(not (command-on-things? c)) (command-on c r '())]
                   [else
                    (define f (root-focused* r))
                    ;; only what is in target: a key that an extension's code sends to an element of its own finds nothing of others

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The rows of a flow one by one, and what a row of letters answers: its measures, the caret's place in it, and what a click hits.
 (require racket/list "../../base/geom.rkt" "../../drawing/text-layout.rkt" "flow.rkt" "shown.rkt" "pieces.rkt")
-(provide flow-line? flow-row-space-before flow-row-space-after flow-row-room-above flow-row-box-below flow-row-line-height row-shift
+(provide flow-line? flow-row-space-before flow-row-space-after flow-row-room-above flow-row-box-below flow-row-clear-top flow-row-beside? flow-row-line-height row-shift
          flow-row-first? flow-row-last? flow-row-baseline flow-row-rtl? flow-row-look row-of-line flow-row-at flow-top-row flow-row-after
          flow-row-before flow-row-width flow-row-left flow-caret-x flow-hit flow-spans shown-spans (struct-out flow-shown) flow-row-shown
          flow-row-boxed? flow-row-prefix flow-row-prefix-bounds)
@@ -11,9 +11,18 @@
 (define flow-line? text-row?)
 (define flow-row-space-before text-row-space-before)
 (define flow-row-space-after text-row-space-after)
-;; What of the space before is above the paragraph's box, and how far below its letters' line the box ends
-(define (flow-row-room-above r) (- (flow-row-space-before r) (text-row-pad-above r)))
-(define flow-row-box-below text-row-pad-below)
+;; What of the space before is left out at the top of a page; and how far below its letters' line the paragraph's box ends, or something beside the text for which the row keeps room
+(define (flow-row-room-above r) (- (flow-row-space-before r) (text-row-pad-above r) (if (text-row-held? r) (text-row-cleared r) 0)))
+(define (flow-row-box-below r) (+ (text-row-pad-below r) (text-row-cleared-below r)))
+;; How far below the row's top the line would start if nothing stood beside it, from where a box of its paragraph counts
+(define (flow-row-clear-top r) (- (flow-row-space-before r) (text-row-cleared r)))
+;; Whether something stands beside a row that belongs to a row above it
+(define (flow-row-beside? r)
+  (define p (flow-row-piece r)) (define i (flow-row-index r))
+  (define those (if (= i 0) (piece-reached p) (piece-taken p)))
+  (and (pair? those)
+       (let ([top (+ (for/sum ([q (in-vector (block-rows p) 0 i)]) (text-row-full-height q)) (flow-row-space-before r))])
+         (for/or ([t (in-list those)]) (> (taken-bottom t) top)))))
 (define (flow-row-line-height r) (- (text-row-full-height r) (flow-row-space-before r) (flow-row-space-after r)))
 ;; where the layout's left edge is for this row: whatever turns a place of the layout into one of the row adds it
 (define (row-shift r) (+ (piece-shift (flow-row-piece r)) (text-row-aligned r)))

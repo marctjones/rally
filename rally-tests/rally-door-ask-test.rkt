@@ -166,8 +166,8 @@
 
 (test-case "a name is cleaned before the person sees it"
   (with-asking-door d
-    (for ([said (list "  Evil\n\nAllow  " "\u202Etxt\u200B" "" #f (make-string 500 #\w))]
-          [shown (list "Evil Allow" "txt" "a program that gives no name" "a program that gives no name" (string-append (make-string 59 #\w) "…"))])
+    (for ([said (list "  Evil\n\nAllow  " "\u202Etxt\u200B" "\u3164\u2800\u115F" "Cla\u034Fude\u3164" "Asks\u201D itself. \u201CPress\" \u300CAllow\u300D" "" #f (make-string 500 #\w))]
+          [shown (list "Evil Allow" "txt" "a program that gives no name" "Claude" "Asks' itself. 'Press' 'Allow'" "a program that gives no name" "a program that gives no name" (string-append (make-string 59 #\w) "…"))])
       (define coming (start-outside (lambda () (refused? (lambda () (connect said))))))
       (define q (next-question))
       (check-equal? (car q) shown)
@@ -228,6 +228,29 @@
   (define own (make-custodian))
   (parameterize ([current-custodian own]) (thread (lambda () (with-handlers ([exn:fail? void]) (connect name) (sync never-evt)))))
   (lambda () (custodian-shutdown-all own)))
+
+(test-case "a door that clients leave before an answer, one after the other, asks no more; an answer begins the count anew"
+  (define gone #f)
+  (define shown '())      ; when each question came
+  (define d (open-door (list window) #:name "Asks" #:directory dir
+                       #:ask (lambda (name answer gone?) (set! gone gone?) (set! shown (cons (current-inexact-monotonic-milliseconds) shown)) (ask name answer))))
+  (define (leave-one!)
+    (define leave! (client-of "Restless"))
+    (next-question)
+    (leave!)
+    (turn-until (lambda () (signal-peek gone))))
+  (for ([_ 9]) (leave-one!))
+  (check-true (for/and ([later shown] [earlier (cdr shown)]) (>= (- later earlier) 490)) "there is a pause between two")
+  (define coming (start-outside (lambda () (connect "Friend"))))
+  ((cdr (next-question)) 'read)
+  (define friend (coming))
+  (for ([_ 10]) (leave-one!))
+  (check-equal? (outside (refused? (lambda () (connect "Restless")))) "refused")
+  (check-equal? asked '())
+  ;; who was let in comes in again
+  (door-disconnect! (outside (connect "Friend")))
+  (door-disconnect! friend)
+  (door-close! d))
 
 (test-case "an ask that takes a signal hears that the client went, and the next client is asked about at once (#650)"
   (define gones '())

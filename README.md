@@ -4,17 +4,17 @@ A widget toolkit for Racket, for desktop applications on macOS, Windows and Linu
 on macOS, Win32 on Windows, GTK 4 on Linux) and draws everything in them itself, with Skia. It does not use `racket/gui`. It is the GUI
 framework of the [Rackmac](https://github.com/marctjones/rackmac) editor, but requires nothing of it.
 
-**Version 0.44, beta.** The API is not stable: names and behaviour may change from one version to the next.
+**Version 0.47, beta.** The API is not stable: names and behaviour may change from one version to the next.
 [CHANGELOG.md](CHANGELOG.md) says what each version brought, and [docs/MIGRATION.md](docs/MIGRATION.md) what a program changes
 to follow. [ROADMAP.md](ROADMAP.md) has what comes next. No 1.0 is planned yet.
 
 ## What it has
 
 - **Interfaces**: a tree of elements with rows, columns, grids and docks, signals that keep views up to date, and element styles.
-- **Controls**: text fields, choices, tabs, trees, menus, dialogs, lists of 100,000 rows, and grids with frozen, merged and styled cells, cell borders, marks in a cell's corner, and text that runs over empty neighbours.
+- **Controls**: text fields, choices, tabs, trees, menus, dialogs, lists of 100,000 rows that can also be shown as tiles, and grids with frozen, merged and styled cells, cell borders, marks in a cell's corner, drawings in a cell, and text that runs over empty neighbours.
   `rally-kit` adds larger ones, such as a command palette, calendar, font picker, time picker, charts and wizard.
 - **Text**: an editor with several selections, completions, folding and undo by author; rich text with tables, which are copied and pasted
-  as HTML and RTF, and which can be edited and printed on pages of paper, with headers and footers that are edited on the page, notes at its foot, sections that have paper of their own, and a zoom; and the same text model for a program with no window.
+  as HTML and RTF, and which can be edited and printed on pages of paper, with headers and footers that are edited on the page, notes at its foot, sections that have paper of their own, pictures and boxes that the text goes round, and a zoom; and the same text model for a program with no window.
 - **Names linked to things**: a client's name in a table, a text or a drawing stays linked to the client. A right-click offers what can be done with it, a command that needs one lets the person point at it, and each command is declared once.
 - **Looks**: a theme after Fluent, light, dark and high contrast, that follows some of each system's ways; effects, transitions and glass.
 - **Applications**: documents with recovery after a crash, settings, printing and PDF, the clipboard, drags, notifications, a tray icon, and a display that stays on during a show.
@@ -51,12 +51,12 @@ That installs the `main` branch and builds the manual, which `raco docs rally` t
 ```
 
 `rally` is for an application. What not every one needs has a module of its own: `rally/grid` (grids of cells, tables of data), `rally/dock` (panes that can be moved),
-`rally/documents` (files that are opened, saved and recovered), `rally/print` (paper), `rally/forms` (a form over a record), `rally/transfer` (the clipboard in several forms, drag and drop),
-`rally/system` (notifications, the tray, keys that work everywhere) and `rally/owners` (other people's code in a program's windows). There are fourteen more modules for particular work: `rally/dev` (changing a program while it runs, and the inspector),
+`rally/documents` (files that are opened, saved and recovered), `rally/print` (paper), `rally/records` (a record declared once), `rally/forms` (a form over a record), `rally/transfer` (the clipboard in several forms, drag and drop),
+`rally/system` (notifications, the tray, keys that work everywhere) and `rally/owners` (other people's code in a program's windows). There are seventeen more modules for particular work: `rally/dev` (changing a program while it runs, and the inspector),
 `rally/live` (runs that program and shows each change as it is saved),
 `rally/editor` (editing text),
 `rally/text` (texts, changes and undo in a program with no window),
-`rally/draw` (what a canvas paints), `rally/objects` (names on the screen linked to what they stand for), `rally/pictures` (pictures from strangers, decoded in the system's sandbox), `rally/element` (a new kind of element), `rally/test` (tests without a window),
+`rally/draw` (what a canvas paints), `rally/objects` (names on the screen linked to what they stand for), `rally/diagram` (things and what joins them, laid out as a graph), `rally/pictures` (pictures from strangers, decoded in the system's sandbox), `rally/element` (a new kind of element), `rally/test` (tests without a window),
 `rally/description` (an interface sent as data) with `rally/describe` (its constructors alone), `rally/door` with `rally/door-client` (a script or a model in
 another process reads a program's windows and acts in them, when the program opens a door), and `rally/door-mcp` (the same as a model's tools). The manual has a section
 for each.

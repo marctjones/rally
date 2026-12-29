@@ -40,6 +40,24 @@
     (close-input-port in) (close-output-port out)
     (check-equal? (soon heard) 'gone)))
 
+;; in pieces: what the door reads no more is refused by the system
+(test-case "one that sends more than a line may have ahead of the reply is let go, and what waits hears of it"
+  (define-values (in out _send!) (client wait-for))
+  (soon begun)
+  (define sender
+    (thread (lambda () (with-handlers ([exn:fail? void]) (for ([_ (in-range 80)]) (write-bytes (make-bytes 65536 32) out) (flush-output out))))))
+  (check-equal? (soon heard) 'gone)
+  (soon sender)
+  (check-equal? (soon (thread-result (lambda () (with-handlers ([exn:fail? (lambda (_) 'closed)]) (if (eof-object? (read-json in)) 'closed 'open))))) 'closed)
+  (close-input-port in) (with-handlers ([exn:fail? void]) (close-output-port out)))
+
+(test-case "two million bytes ahead are looked through, and the end after them is heard"
+  (define-values (in out _send!) (client wait-for))
+  (soon begun)
+  (write-bytes (make-bytes 2000000 32) out)
+  (close-output-port out) (close-input-port in)
+  (check-equal? (soon heard) 'gone))
+
 (test-case "while the client stays it is answered, and what it sent meanwhile is answered after it, whole and in order"
   (define-values (in out send!) (client wait-for (hasheq 'id 2 'op "none")))
   (soon begun)

@@ -1,8 +1,9 @@
 #lang racket/base
 ;; The gallery's page of a spreadsheet's cells (rally #105): a plan of 100,000 rows with a style for a cell, rows as high as
 ;; their text or as they were dragged, and cells merged into one.
-(require racket/contract/base racket/list racket/set
+(require racket/contract/base racket/list racket/set racket/string
          "page.rkt" "../../rally/main.rkt" "../../rally/transfer.rkt" "../../rally/grid.rkt" "../../rally/editor.rkt" "../../rally/element.rkt"
+         (only-in "../../rally/draw.rkt" color-with-alpha fill-rounded-rect! gfx-set-smoothing! path stroke-path!)
          (only-in "../../rally/test.rkt" headless-frame! headless-key! shortcut-mod))
 (provide (contract-out [cell-pages (listof page?)]))
 
@@ -229,4 +230,80 @@
                   (expect "its words" (cell-mark-text mark) "Comment: the piano alone is 300"))))
         #:gaps '()))
 
-(define cell-pages (list cells-page))
+;; ---- what a program draws in a cell ------------------------------------------------------------------
+
+;; Projects: how much of each is done, its hours by week and what state it is in. The drawing says the same as the text.
+(struct project (name done hours state))
+(define names '#("Roof" "Windows" "Heating" "Floors" "Kitchen" "Garden" "Stairs" "Paint"))
+(define first-projects
+  (for/list ([i (in-range 2000)])
+    (project (format "~a ~a" (vector-ref names (modulo i 8)) (add1 (quotient i 8))) (modulo (* i 37) 101)
+             (for/list ([week (in-range 12)]) (+ 4 (modulo (* (+ i 3) (+ week 2) 7) 23)))
+             (vector-ref '#(on-time late waiting) (modulo (* i 5) 3)))))
+(define titles '#("Project" "Done" "Hours by week" "State"))
+(define (state-words state) (case state [(on-time) "On time"] [(late) "Late"] [else "Waiting"]))
+(define (project-text p c)
+  (case c
+    [(0) (project-name p)]
+    [(1) (format "~a%" (project-done p))]
+    [(2) (string-join (map number->string (project-hours p)) ", ")]
+    [else (state-words (project-state p))]))
+
+;; A round dot about x, y
+(define (fill-dot! g role x y r) (fill-rounded-rect! g (theme-color (current-theme) role) (- x r) (- y r) (* 2 r) (* 2 r) r))
+;; A bar behind the number, as long as the number says
+(define (bar done)
+  (cell-drawing (lambda (g w h look)
+                  (define long (* (- w 7) (/ done 100)))
+                  (when (> long 0) (fill-rounded-rect! g (color-with-alpha (theme-color (current-theme) 'accent) 0.25) 3 3 long (- h 7) 3)))))
+;; A line through the numbers, in the ink of a text; the numbers themselves are what is copied and read aloud
+(define (line-of numbers)
+  (define-values (low high) (values (apply min numbers) (apply max numbers)))
+  (cell-drawing #:text? #f
+                (lambda (g w h look)
+                  (define step (/ (- w 16) (sub1 (length numbers))))
+                  (define (y-of v) (- h 6 (* (- h 12) (/ (- v low) (max 1 (- high low))))))
+                  (define places (for/list ([v (in-list numbers)] [i (in-naturals)]) (list (+ 8 (* i step)) (y-of v))))
+                  (gfx-set-smoothing! g 'smoothed)
+                  (stroke-path! g (hash-ref look 'foreground) 1.5 (path (cons (cons 'move (first places)) (for/list ([at (in-list (rest places))]) (cons 'line at)))) 0 0
+                                #:cap 'round #:join 'round)
+                  (fill-dot! g 'accent (first (last places)) (second (last places)) 2.5))))
+;; A dot before the words, whose style leaves room for it
+(define (dot state)
+  (cell-drawing (lambda (g w h look)
+                  (gfx-set-smoothing! g 'smoothed)
+                  (fill-dot! g (case state [(on-time) 'success] [(late) 'error] [else 'text-2]) 12 (/ h 2) 4))))
+(define (project-drawing p c) (case c [(1) (bar (project-done p))] [(2) (line-of (project-hours p))] [(3) (dot (project-state p))] [else #f]))
+(define after-dot (cell-style #:indent 16))
+
+(define (drawings-view)
+  (define projects (mutable-items first-projects))
+  (define source
+    (items-grid-source projects #:columns 4 #:cell project-text #:column-label (lambda (c) (vector-ref titles c))
+                       #:align (lambda (p c) (if (= c 1) 'end 'start))
+                       #:cell-style (lambda (p c) (and (= c 3) after-dot))
+                       #:cell-drawing project-drawing))
+  (column #:gap 8 #:grow 1
+          (text "Each drawing says what the cell's text says. Copy takes the text, and a screen reader reads it." #:style-class 'secondary)
+          (grid-view #:key 'projects #:grow 1 #:name "Projects" #:source source #:row-height 28 #:column-widths (hash 0 130 1 110 2 220 3 110))))
+
+(define drawings-page
+  (page 'cell-drawings "Drawings in cells" #:icon 'document
+        #:about "A grid of 2,000 projects in which the program draws: a bar behind a number, a line through twelve numbers in place of their text, and a dot before a word. A drawing takes the ink that the cell's text has, also where it is selected."
+        #:view drawings-view
+        #:exercise (exercise "scroll" (lambda (el root) (lambda (i) (wheel! root (part el 'projects) (if (< (modulo i 60) 30) 1 -1)))))
+        #:checks
+        (list
+         (check "a cell with a drawing keeps its text"
+                (lambda (hl el)
+                  (define g (part el 'projects))
+                  (focus-on! hl g)
+                  (grid-view-select! g '(cell 0 2))
+                  (headless-frame! hl)
+                  (headless-key! hl #\c #:mods (list (shortcut-mod)))
+                  (define got #f)
+                  (request-clipboard '(text) (lambda (form value) (set! got value)))
+                  (expect "what is copied" got (string-join (map number->string (project-hours (first first-projects))) ", ")))))
+        #:gaps '()))
+
+(define cell-pages (list cells-page drawings-page))

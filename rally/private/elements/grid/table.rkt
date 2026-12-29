@@ -2,7 +2,7 @@
 ;; The table as the grid shows it: what the source says, the line for a new row after its last one, the headings, and how wide columns are.
 (require racket/math "../../tree/element.rkt" "../../mechanisms/grid-source.rkt" (only-in "../../tree/signal.rkt" signal-observe! signal-peek)
          (only-in "../../base/words.rkt" word) (only-in "../../drawing/look.rkt" text-size) "../../paint-kit/base.rkt" "state.rkt")
-(provide index/c pad pad-y src follow! data-rows nrows adds-rows? new-row? grid-view-text-at grid-view-edit-text-at kind-at align-at
+(provide index/c pad pad-y src follow! data-rows nrows adds-rows? new-row? grid-view-text-at shown-text-at drawing-at grid-view-edit-text-at kind-at align-at
   grid-view-row-label row-name grid-view-takes-text? ncols row-h headings? heading-h frozen frozen-columns data-now columns-before gutter-w grid-view-column-width
   col-w clamp-r clamp-c last-row)
 
@@ -39,6 +39,11 @@
 (define (new-row? el r) (and (adds-rows? el) (= r (data-rows el))))
 ;; What the source says of a row, and what is so of the line for a new one.
 (define (grid-view-text-at el r c) (if (new-row? el r) "" (grid-source-cell (src el) r c)))
+;; What the program draws in the cell, and the text that is drawn there: none where its drawing stands for it (rally #639).
+(define (drawing-at el r c) (and (not (new-row? el r)) (grid-source-cell-drawing (src el) r c)))
+(define (shown-text-at el r c)
+  (define d (drawing-at el r c))
+  (if (and d (not (cell-drawing-text? d))) "" (grid-view-text-at el r c)))
 ;; What an edit of the cell begins with.
 (define (grid-view-edit-text-at el r c) (if (new-row? el r) "" (grid-source-cell-edit-text (src el) r c)))
 (define (kind-at el r c) (if (new-row? el r) 'plain (grid-source-cell-kind (src el) r c)))

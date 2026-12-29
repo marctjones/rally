@@ -4,9 +4,9 @@
 ;; those in view (rows.rkt, geometry.rkt).
 (require racket/contract/base racket/math "../../tree/element.rkt" "../../mechanisms/item-source.rkt" "../../paint-kit/base.rkt"
          (only-in "../../drawing/look.rkt" text-size) (only-in "../../drawing/theme.rkt" theme-metric)
-         (only-in "../../runtime/element-services.rkt" element-theme) (only-in "state.rkt" state list-state-usual-height set-list-state-usual-height!))
+         (only-in "../../runtime/element-services.rkt" element-theme) (only-in "state.rkt" state list-state-across list-state-usual-height set-list-state-usual-height!))
 (provide indent chevron icon-size gap sep-h tab-pad src list-view-role horizontal? menu? row-h column/c columns aligned header-h inset-of
-  column-spans measured? content-height? shown-changed many? list-pad-of rows-top)
+  column-spans measured? content-height? tiled? tile-size-of across lines-of line-h tiles-across shown-changed many? list-pad-of rows-top)
 
 (define indent 16)
 (define chevron 12)
@@ -92,6 +92,17 @@
 ;; they are. A row that is 'content high is known by laying out its element, so there the layout does the walking:
 ;; what moves the list waits for it, and the rows in view are the ones it placed.
 (define (content-height? el) (and (eq? (property el 'row-height) 'content) (not (measured? el))))
+
+;; Tiles (rally #640): with #:tile-size, (cons width height), the rows are shown as tiles beside each other, as many as there is room for, and
+;; then in the next line. The lines are what scrolls, all of one height; everything else goes by the item, as in a list. The width is the
+;; least: the tiles of a line share its width. How many go across is found by the layout (tiles-across) and holds until the next one.
+(define (tiled? el) (and (property el 'tile-size) (not (measured? el))))
+(define (tile-size-of el) (property el 'tile-size))
+(define (tiles-across el w)
+  (max 1 (exact-floor (/ (- w (* 2 (inset-of el))) (car (tile-size-of el))))))
+(define (across el) (if (tiled? el) (list-state-across (state el)) 1))
+(define (lines-of el n) (ceiling (/ n (across el))))
+(define (line-h el) (if (tiled? el) (cdr (tile-size-of el)) (row-h el)))
 
 ;; What a change of the rows in view, or of which is selected, asks for: a list whose rows are elements
 ;; (#:row) has them made and placed by its layout.

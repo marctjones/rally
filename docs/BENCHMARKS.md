@@ -75,6 +75,67 @@ less without it, most of them 3 to 10. The start is the same, and Racket holds 3
 the same run. At rest 326 and 409 MB, against 319 and 368. Memory was read once each, and the form had 346 MB earlier that day, so the difference is not certain.
 In this run Rally used 4 to 10 ms of processor time a second in the 30 s from 5 s after its launch. In the 60 s run below it was under 0.2. Why was not looked into.
 
+## 0.47 beside 0.44, 29 December 2026
+
+All of 0.47 on one cloud machine, headless, three runs of three starts each in turn: 340.6 MB allocated until the first frame, 2.3 more; 132.2 MB held by Racket at rest, 0.7 more; and 499 module files, 6 more. Most of it is pictures beside
+text. The first frame took 0.64 to 0.79 s, and 0.66 to 0.92 with 0.44: the machine was uneven.
+
+A key and its frame (`rally-tools/editor-bench.rkt`, 100 keys, two runs in turn), median ms. Only the note was slower in both runs, by 0.1 and 1.3 ms, and one version differs as much from itself:
+
+| | 0.44 | 0.47 |
+| --- | --- | --- |
+| note | 2.7, 2.6 | 2.8, 3.9 |
+| program | 7.8, 7.8 | 10.5, 7.6 |
+| large | 7.5, 10.0 | 7.6, 7.7 |
+| long-line | 4.2, 6.2 | 4.3, 4.4 |
+| split | 8.9, 12.0 | 8.9, 9.6 |
+| decorated | 9.5, 12.9 | 9.7, 9.9 |
+| rich | 2.8, 3.1 | 2.7, 3.4 |
+| rich-cell | 9.7, 5.2 | 5.3, 6.7 |
+| rich-marked | 4.6, 4.7 | 3.0, 3.0 |
+
+## Diagrams, 29 December 2026
+
+A `diagram` in a window of 1200 x 800, headless on a cloud machine, medians, the lowest and the highest of three runs. The parts are a tree. "Whole" is a zoom of `'fit`,
+with every part in sight.
+
+| ms | 200 parts | 1,000 | 3,000 |
+| --- | --- | --- | --- |
+| the first frame, with the places found | 26 to 27 | 88 to 104 | 260 to 576 |
+| another source | 14 to 16 | 66 to 86 | 218 to 419 |
+| a part dragged, a frame | 4.0 to 4.5 | 5.8 to 12 | 8.0 to 13 |
+| the same, whole | 5.5 to 5.9 | 18 to 37 | 37 to 41 |
+
+A graph with many crossing lines takes longer to find places for: 17 ms for 200 parts, 205 for 1,000 and 1,863 for 3,000. The window waits for it.
+
+A program without a diagram doesn't load one: beside 0.43, 335.8 MB allocated until the first frame, 0.4 more; 130.6 MB held by Racket at rest, the same; and 491 module files,
+one more, which has the names for its style.
+
+## Pictures beside text, drawings in cells and tiles, 29 December 2026
+
+0.45, which came out as a part of 0.47, beside 0.44 on one cloud machine, headless, three runs of five starts each in turn: 340.2 MB allocated until the first frame, 1.9 more; 132.1 MB held by Racket at rest, 0.6 more; and 497 module files, 4 more, which are those for
+pictures beside text. The first frame took 0.86 to 0.91 s, and 0.86 to 0.89 with 0.44.
+
+A key and its frame (`rally-tools/editor-bench.rkt`, 100 keys, two runs in turn), median ms. The machine was slower and less even than for the table below; the first run of 0.44 was slow throughout:
+
+| | 0.44 | 0.45 |
+| --- | --- | --- |
+| note | 5.5, 3.8 | 3.9, 3.5 |
+| program | 10.2, 9.1 | 10.2, 9.3 |
+| large | 11.0, 9.5 | 10.0, 9.3 |
+| long-line | 10.0, 5.5 | 6.0, 5.5 |
+| split | 13.3, 11.1 | 12.0, 11.1 |
+| decorated | 13.1, 11.7 | 11.9, 11.8 |
+| rich | 4.2, 3.7 | 3.7, 3.6 |
+| rich-cell | 8.4, 7.0 | 8.0, 7.6 |
+| rich-marked | 4.8, 4.1 | 4.4, 4.3 |
+
+A text of 1,500 paragraphs on pages of A5 without a picture: 3.8 and 5.6 ms a key with 0.44, and 4.0 and 3.9 with 0.45; in a quieter hour
+the last states before both gave 3.4 to 3.6. With 150 pictures that the text goes round it was 5.4 ms then and 6.9 now: the rows beside a picture are measured with the room they have.
+
+A list of 10,000 items in a window of 1000x700, the whole process: 279 MB with 0.44 and 282 with 0.45, and after 200 screens 310 and 314. As tiles of 110x90, 63 to a screen, 282 and after 200 screens 328 MB. A new screen takes 5 ms in rows and
+11 in tiles.
+
 ## Notes at a page's foot, small gaps and office work, 29 December 2026
 
 0.44 beside 0.43 on one cloud machine, headless, three runs of five starts each in turn: 338.0 MB allocated until the first frame, 2.5 more; 131.4 MB held by Racket at rest, 0.9 more; and 493 module files, 3 more, two of

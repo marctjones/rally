@@ -1,6 +1,6 @@
 #lang racket/base
 ;; How a grid looks.
-(require racket/lazy-require racket/list "../../base/geom.rkt" "../../drawing/gfx.rkt" "../../drawing/path.rkt" "../../tree/element.rkt" "../../mechanisms/grid-source.rkt"
+(require racket/lazy-require racket/list "../../base/geom.rkt" "../../drawing/gfx.rkt" (submod "../../drawing/gfx.rkt" recording) "../../drawing/path.rkt" "../../tree/element.rkt" (only-in "../../tree/action.rkt" perform) "../../mechanisms/grid-source.rkt"
          "../../base/row-scroll.rkt" "../../paint-kit/scroll-bar.rkt" (only-in "../../base/words.rkt" word)
          (only-in "../../drawing/color.rkt" color-with-alpha rgba?) "../../drawing/text-style.rkt"
          (only-in "../../drawing/theme.rkt" theme-metrics) "../../runtime/element-services.rkt"
@@ -153,9 +153,12 @@
   (define in? (and range (grid-range-contains? range r c)))
   (define st (style-at el r c))
   (paint-cell-ground el g looks in? kl st x y cw rh)
+  (define d (drawing-at el r c))
+  (define drawn? (and d (paint-drawing el g d (hash-set (hash-ref looks 'look) 'foreground (cell-ink el looks in? kl st)) x y cw rh)))
   (define mark (and st (cell-style-mark st)))
   (when mark (mark! mark x y cw))
-  (unless (or (and e (= r (draft-row e)) (= c (draft-column e)))
+  (unless (or (and drawn? (not (cell-drawing-text? d)))
+              (and e (= r (draft-row e)) (= c (draft-column e)))
               (and (pair? runs) (for/or ([one (in-list runs)]) (= c (run-column one)))))
     (paint-cell-text el g looks r c x y cw rh (align-at el r c) in? kl st)
     ;; the line for a new row says what it is, until it is typed in
@@ -186,17 +189,26 @@
   (define bg (look-ref (hash-ref looks 'look) 'background))
   (when bg (fill-rect! g bg x y cw rh))
   (paint-cell-ground el g looks (and range (grid-range-contains? range r c)) (kind-look looks (kind-at el r c)) (style-at el r c) x y cw rh))
+;; What the program draws in a cell, in its box and no further, as one piece: one that fails leaves nothing. -> whether it was drawn
+(define (paint-drawing el g d look x y w h)
+  (define own (recording-gfx g))
+  (define done? (perform #:default #f #:element el #:kind 'paint #:name 'cell-drawing
+                         (lambda () ((cell-drawing-draw d) own w h look) #t)))
+  (when done? (call-with-clip g x y w h (lambda () (draw-list! g (recorded own) x y))))
+  done?)
+;; The ink of a cell's text.
+(define (cell-ink el looks in? kl st)
+  (define ink (ink-of looks))
+  (define fill (and st (cell-style-fill st)))
+  (define own (and st (or fill (not in?)) (text-style-color (cell-style-text st))))
+  (cond [own (cell-color el own)] [(and in? (not fill)) (look-ref (hash-ref looks 'selected) 'foreground ink)] [kl (look-ref kl 'foreground ink)] [else ink]))
 ;; The text of (r, c) in a box, which is its cell's or that of a run. in?: whether the cell is selected; kl: its kind's look, or #f; st: its style, or #f
 (define (paint-cell-text el g looks r c x y w h align in? kl st)
-  (define look (hash-ref looks 'look)) (define ink (ink-of looks))
-  (define fill (and st (cell-style-fill st)))
-  (define plain-ink
-    (cond [(and in? (not fill)) (look-ref (hash-ref looks 'selected) 'foreground ink)] [kl (look-ref kl 'foreground ink)] [else ink]))
-  (cond
-    [st
-     (define own (and (or fill (not in?)) (text-style-color (cell-style-text st))))
-     (draw-styled! el g (grid-view-text-at el r c) x y w h (cell-font el r c st) (if own (cell-color el own) plain-ink) align st)]
-    [else (paint-text g (grid-view-text-at el r c) x y w h (look-ref (or kl look) 'font (font-of looks)) plain-ink align)]))
+  (define ink (cell-ink el looks in? kl st))
+  (define t (grid-view-text-at el r c))
+  (if st
+      (draw-styled! el g t x y w h (cell-font el r c st) ink align st)
+      (paint-text g t x y w h (look-ref (or kl (hash-ref looks 'look)) 'font (font-of looks)) ink align)))
 (define (paint-run el g looks range one r y h)
   (define c (run-column one))
   (paint-cell-text el g looks r c (run-x one) y (run-w one) h (run-align one) (and range (grid-range-contains? range r c)) (kind-look looks (kind-at el r c)) (style-at el r c)))
