@@ -70,7 +70,7 @@
   (example
    (define chosen (signal (font #:family "Inter" #:size 16)))   ; a name in its place, "Inter", leaves out all but the family
    (define (in-words f)
-     (format "~a, ~a, ~a~a" (car (font-families f)) (font-size f) (font-weight f) (if (eq? (font-slant f) 'normal) "" ", italic")))
+     (format "~a, ~a, ~a~a" (car (font-families f)) (inexact->exact (font-size f)) (font-weight f) (if (eq? (font-slant f) 'normal) "" ", italic")))
    (column #:gap 10 #:align 'start
            (font-picker #:key 'fonts #:value chosen #:width 330 #:on-change (lambda (f) (signal-set! chosen f)))
            (text (signal-map in-words chosen) #:key 'font))))
@@ -86,7 +86,7 @@
   (list (list 'color "Color picker" "Swatches, sliders and the hexadecimal value show one colour." color)
         (list 'dates "Date picker" "The arrows go by day and week, and Page Up and Page Down by month." dates)
         (list 'times "Time picker" "The hour and the minute, written as the person's locale writes a time." times)
-        (list 'fonts "Font picker" "The families this program can draw, found by typing, and the size, the weight and the slant, with a sample of what is chosen." fonts)
+        (list 'fonts "Font picker" "The families this program can draw, found by typing, with the size, the weight and the slant." fonts)
         (list 'files "Picker" "A file among 100,000, found by typing while they arrive, and then how to open it. Backspace in the empty field goes back." files)
         (list 'accents "Accent picker" "An example to copy: rally-demo/controls/accent-picker.rkt. The colour of a program's main buttons, with a preview in a theme of its own." accents)
         (list 'kept "Settings" "Signals that are kept on disk, on a page of their own." kept)))
@@ -157,7 +157,7 @@
                   (define b (element-absolute-bounds list))
                   (headless-click! hl (+ (rect-x b) (rect-x r) 10) (+ (rect-y b) (rect-y r) 5))
                   (headless-frame! hl)
-                  (expect "chosen" (said x 'font) (string-append name ", 16.0, 400"))
+                  (expect "chosen" (said x 'font) (string-append name ", 16, 400"))
                   (click! hl (findf (lambda (e) (and (button? e) (eq? (property e 'role) 'checkbox))) (element-descendants (part x 'fonts)))) (headless-frame! hl)
                   (expect "slanted" (said x 'font) (string-append name ", 16.0, 400, italic"))))
          (example-code-check entries))))
