@@ -170,9 +170,9 @@
       (for ([a (in-list (accessibility-update-announcements u))])
         (if (eq? (car a) 'left)
             (when was-focused (tellv (ax-proxy b was-focused) performSelector: #:type _SEL (selector sayLater:) withObject: (ns-string (cdr a)) afterDelay: #:type _double 0.6))
-            (announce! (bridge-view b) (car a) (cdr a))))
-      (say-progress! b u))))
-;; VoiceOver says a progress bar's value only while it is on the bar.
+            (announce! (bridge-view b) (car a) (cdr a))))))
+  (say-progress! b u))
+;; VoiceOver says a progress bar's value only while it is on the bar. The first update, too, comes here: it has where each bar starts.
 (define (say-progress! b u)
   (define now (current-inexact-milliseconds))
   (for ([n (in-list (accessibility-update-nodes u))] #:when (eq? (accessibility-node-role n) 'progress))

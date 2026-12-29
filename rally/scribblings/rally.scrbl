@@ -3053,6 +3053,8 @@ submodule is not run again, so your windows stay. Definitions run again and get 
 @itemlist[
 @item{a @racket[signal] keeps its value, whether it is defined in a module or in a view, until you edit its definition;}
 @item{what is defined with @racket[define-once], or kept with @racket[view-state], stays;}
+@item{what the person did to a control that no signal holds stays, such as where a list is scrolled to, or what was typed in a @racket[text-view] with a
+@racket[text-document] in the code, until you edit that text;}
 @item{a module's structure types stay the same types while their names and the number of their fields do. After you add or remove a field,
 start the application again.}]
 
@@ -3388,7 +3390,8 @@ above or below. A cell's @racket['fill] is a color or the name of one of the the
 Its rows may say how high they are, a cell where in it the words stand, and the table where it is. In a row that is exactly as high as it says, what does not fit
 is not seen, as the caret is not when it goes there. Where a table has
 no line, one who can edit the text sees a faint one, in the look of the part @racket[table-guide]; it is not in a read-only view or in a header or footer, and not printed. A table goes the way that the first letter in it is read: its first column
-is at the right when that is Hebrew or Arabic, and the arrow keys go to the cell that is seen on their side. A screen reader is told of rows and cells, and of a merged cell how many it covers. A document that cannot have merged cells says why in
+is at the right when that is Hebrew or Arabic, and the arrow keys go to the cell that is seen on their side. A screen reader is told of rows and cells, and of a merged cell how many it covers. As the caret comes into a
+table it hears how large the table is, and then the row and column of each cell that the caret goes to. A document that cannot have merged cells says why in
 @racket[rich-text-extension]: the command @racket['merge-cells] then does nothing, @racket[text-view-refusal] gives the
 reason, for a button to show, and a table is pasted with its cells apart. @margin-note{Tables are new, and the
 names of rich text may still change.}
@@ -7446,7 +7449,8 @@ window that no screen reader asks costs nothing. Called again, it does nothing.}
                                   [announcements (listof (cons/c (or/c 'polite 'assertive 'left) string?))]
                                   [live (-> exact-positive-integer? (or/c #f accessibility-node?))]) #:transparent]{The nodes that
 are new or changed, whose children are ids here; the ids of those that are gone; the ids of the node with the focus and of the
-window; and what to say aloud, for a system that is told so. @racket[live] gives a node as it was built, for one that asks for more
+window; and what to say aloud, for a system that is told so: in turn, at once, or, with @racket['left], what is wrong with the field that the focus just
+left, for a screen reader that doesn't say it by itself. @racket[live] gives a node as it was built, for one that asks for more
 than an update has, such as where a character is. It is good until the next update.}
 @defproc[(window-node [r root?]) accessibility-node?]{The whole tree as it is now, open menus and other overlays included.}
 @defproc[(accessibility-session-node [s accessibility-session?] [id exact-positive-integer?]) (or/c #f accessibility-node?)]{The
