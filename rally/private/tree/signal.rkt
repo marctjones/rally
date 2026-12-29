@@ -65,7 +65,9 @@
   ;; for tests: how many observers and computed signals hang on s
   [signal-observer-count (-> signal? exact-nonnegative-integer?)])
  ;; for weak observers (element.rkt, view.rkt): an observer that returns it is removed
- signal-drop)
+ signal-drop
+ ;; for the language (private/language/live.rkt, rally #597), on the way of every constructor called in it
+ without-reading reads-nothing? being-read?)
 
 ;; version: a number that moves on when the value changes. observers: observer -> #t. dependents: computed signal -> #f,
 ;; or itself while it is held. The table's keys are weak and its values are not, so one that is its own value stays.
@@ -118,6 +120,12 @@
 (define (keep-reading thunk)
   (define t (reading))
   (lambda () (parameterize ([reading t]) (thunk))))
+
+;; Runs thunk so that what it reads is no dependency of a computed signal whose thunk calls this
+(define (without-reading thunk) (if (reading) (parameterize ([reading #f]) (thunk)) (thunk)))
+(define (being-read?) (and (reading) #t))
+;; Whether a computed signal read no signal when it last ran, and so will never have another value
+(define (reads-nothing? s) (null? (or (derived-reads s) '(#f))))
 
 (define (signal-ref s)
   (refresh! s)

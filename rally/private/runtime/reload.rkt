@@ -45,7 +45,7 @@
 (module compiled-too racket/base
   (require (for-label (only-in "../tree/live-loader.rkt"))))
 (provide
- reloadable define-once
+ reloadable define-once stand-for!      ; stand-for!: for another element that only holds one (private/language/live.rkt)
  (contract-out
   [live-require (->* (path-string?) (#:under (listof path-string?)) void?)]
   [rally-reload! (-> reloaded?)]
