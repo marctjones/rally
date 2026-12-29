@@ -23,6 +23,17 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 `raco pkg update --auto "https://github.com/marctjones/rally.git#v0.39"`. From 0.13 or earlier with `rally-platform` installed, use the command in
 [docs/MIGRATION.md](docs/MIGRATION.md) with this version's number. The native libraries are those of 0.36, set 14.
 
+What was run on this version's code; the commit after it changed only text. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
+
+- On **macOS**, **Linux** and **Windows** (x86_64): the test suite, on macOS with the budgets for start, memory and controls; the tests inside the sources, `rally/platform`'s, the manual's and the native libraries' own;
+  pictures of the demos; the checks in real windows; a bundled application, with the licence texts it carries. On Linux the suite once more on Rally compiled with contracts between its own modules (`RALLY_CHECKS=on`).
+- The correction on **Windows**: 6,000 workers that end with 7, half of them with a memory limit, and each was reported with 7. That ran on a commit with the same code for workers.
+- **Installing** into an empty folder and **updating** from 0.38, on macOS and on Linux, with the manual; then the gallery and the applications start, and removing Rally leaves nothing behind.
+
+Speed and memory were not measured again: the change is in one function that only Windows runs, once for each worker.
+
+Not tried: installing and updating on Windows, and all that 0.38 lists as not tried.
+
 ## 0.38, beta (28 December 2026)
 
 Four faults: what a worker starts, long documents for the printer, tall menus on Linux, and names pushed out by fixed columns.
