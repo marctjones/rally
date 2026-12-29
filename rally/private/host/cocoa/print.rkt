@@ -14,12 +14,12 @@
 (define kPDFPrintPageScaleDownToFit 2)
 (define NSPaperOrientationLandscape 1)
 
-(define ((print-pages! post! ns-window-of) window title pages _for-paper done)
+(define ((print-pages! post! ns-window-of) window title pages _for-paper on-progress done)
   (define PDFDocument (pdf-document))
   (define (later! thunk) (post! (host-call thunk)))
   (cond
     [(and (ns-window-of window) PDFDocument)
-     (pdf-file-soon pages title later!
+     (pdf-file-soon pages title later! on-progress
                     (lambda (file)
                       ;; the document reads its file as it is drawn
                       (define (over! printed?) (when file (delete-directory/files file #:must-exist? #f)) (done printed?))

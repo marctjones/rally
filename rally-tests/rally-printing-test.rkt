@@ -139,10 +139,12 @@
 
 (test-case "the file for the system's dialog is whole when it is given, and none is left of one that fails"
   (define (left-over) (filter (lambda (f) (regexp-match? #rx"^rally-print-" f)) (map path->string (directory-list test-temp-dir))))
+  (define told '())
   (define (made pages)
     (define got 'none)
+    (set! told '())
     (define raised (reported (lambda ()
-                               (pdf-file-soon pages "T" call-soon (lambda (f) (set! got f)))
+                               (pdf-file-soon pages "T" call-soon (lambda (d) (set! told (cons d told))) (lambda (f) (set! got f)))
                                (turn-until (lambda () (not (eq? got 'none)))) (for ([_ 5]) (run-host-step!)))))
     (values got raised))
   (define-values (file wrong) (made (noisy-pages 2 void)))
@@ -150,9 +152,11 @@
   (check-regexp-match #rx#"^%PDF.*%%EOF\n?$" (file->bytes file))
   (unless (eq? (system-type) 'windows) (check-equal? (file-or-directory-permissions file 'bits) #o600))
   (check-equal? (length (left-over)) 1)
+  (check-equal? (reverse told) '(1/3 2/3 1) "1 once the file is whole")
   (delete-file file)
   (define-values (none raised) (made (noisy-pages 2 (lambda (i) (when (= i 1) (error "no such scan"))))))
   (check-false none)
+  (check-equal? told '(1/3) "never 1")
   (check-regexp-match #rx"no such scan" raised)
   (check-equal? (left-over) '()))
 
@@ -171,8 +175,8 @@
 (test-case "the dialog's answer comes back"
   (define w (open-window (text "a window")))
   (define pages (paginate (paper 1)))
-  (define said '())
-  (define (ask) (check-true (print-pages! w pages #:title "Report" #:then (lambda (printed?) (set! said (cons printed? said))))))
+  (define-values (said told) (values '() '()))
+  (define (ask) (check-true (print-pages! w pages #:title "Report" #:on-progress (lambda (d) (set! told (cons d told))) #:then (lambda (printed?) (set! said (cons printed? said))))))
   (define (turns) (for ([_ 4]) (run-host-step!)))
   (turns)
   (ask) (turns)
@@ -180,6 +184,7 @@
   (parameterize ([current-print-answer (lambda (title pages) (set! asked (list title (length pages))) #t)]) (ask) (turns))
   (check-equal? said '(#t #f))
   (check-equal? asked '("Report" 1))
+  (check-equal? told '(1) "nothing is drawn for a person who cancels")
   (window-close! w)
   (check-exn exn:fail:contract? (lambda () (print-pages! w pages))))
 

@@ -76,7 +76,7 @@ to 1. The answer is a procedure that ends the work when it is called before then
 
 @defproc[(print-pages! [window window?] [pages (and/c (listof print-page?) pair?)]
                        [#:for-paper for-paper (or/c #f (-> real? real? (and/c (listof print-page?) pair?))) #f]
-                       [#:title title string? ""] [#:then then (-> boolean? any) void]) boolean?]{Shows the system's print dialog over
+                       [#:title title string? ""] [#:on-progress on-progress (-> (real-in 0 1) any) void] [#:then then (-> boolean? any) void]) boolean?]{Shows the system's print dialog over
 @racket[window] and returns at once: @racket[#t], or @racket[#f] when the system has no such dialog, and then nothing happens. The
 dialog of GTK needs GTK 4.14. When the person has decided, @racket[then] is called with whether the pages were printed or
 saved. @racket[title] is the name of the job in the printer's queue.
@@ -86,8 +86,21 @@ width and height in points, as it lies, and gives the pages to print, as with @r
 @racket[for-paper], pages larger than the paper are made smaller. On macOS the dialog offers no other paper: a program's own page setup does (@racket[page-setup-dialog]).
 
 The program goes on while the pages are drawn, one at a time, and no more than one page's pictures are held meanwhile. On macOS and
-Linux the pages first go to a file, and then the dialog shows, so with many pages it comes a while after @racket[print-pages!] returned. A
-page's drawing that raises ends the job: @racket[then] is called with @racket[#f].
+Linux the pages first go to a file, and then the dialog shows, so with many pages it comes a while after @racket[print-pages!] returned. With
+@racket[for-paper], the dialog of GTK shows before that. On Windows the dialog always comes first, and the pages are drawn once the person has decided.
+A page's drawing that raises ends the job: @racket[then] is called with @racket[#f].
+
+After each page @racket[on-progress] is called with how much of them is drawn, and with 1 once all are, which on macOS is just before the
+dialog shows. A program with many pages shows that, so that nobody takes the wait for a command that did nothing:
+
+@racketblock[
+(define done (signal #f))       (code:comment "#f while nothing is drawn")
+(define (print-scans!)
+  (signal-set! done 0)
+  (print-pages! window pages #:title "Scans"
+                #:on-progress (lambda (d) (signal-set! done (and (< d 1) d)))
+                #:then (lambda (printed?) (signal-set! done #f))))
+(text (signal-map (lambda (d) (if d (format "Preparing ~a%" (round (* 100 d))) "")) done))]
 
 On Windows, a program that ends before all pages are sent to the printer sends the rest first. There
  the text goes to the printer as text, in its own fonts, so a PDF printed there can be searched. A font whose licence keeps it out of

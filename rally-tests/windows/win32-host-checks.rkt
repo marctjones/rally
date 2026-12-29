@@ -593,6 +593,7 @@
   (memcpy bs p (bytes-length bs))
   ((get-ffi-obj "ClosePrinter" winspool (_fun _pointer -> _int)) h)
   bs)
+(define progress '())         ; what it told of how far it was, the last first
 (define last-said 'none)      ; what the last one that was printed came to, also when it raised
 ;; Prints pages into a file, a PDF. -> whether that went well, and how many turns the loop had meanwhile
 (define (print-into file pages #:landscape? [landscape? #f] #:pictures? [pictures? #f] #:made? [made? #t])
@@ -600,8 +601,10 @@
   (define dc ((get-ffi-obj "CreateDCW" (ffi-lib "gdi32") (_fun _pointer _pointer _pointer _bytes -> _pointer)) (wide "WINSPOOL") (wide PDF-PRINTER) #f mode))
   (define said 'none)
   (define steps 0)
+  (set! progress '())
   ((from "print.rkt" 'print-to!) ((from "print.rkt" 'printer) dc PDF-PRINTER (path->string file) mode "Rally checks") (pages (lambda () steps))
-                                 (from "backend.rkt" 'win32-show-dialog!) (lambda (printed?) (set! said printed?) (set! last-said printed?)) #:pictures? pictures?)
+                                 (from "backend.rkt" 'win32-show-dialog!) (lambda (printed?) (set! said printed?) (set! last-said printed?)) #:pictures? pictures?
+                                 #:on-progress (lambda (d) (set! progress (cons d progress))))
   (check-eq? said 'none "it is not over when print-to! is")
   (for ([_ 3000] #:break (not (eq? said 'none))) (set! steps (add1 steps)) (run-host-step! #:timeout 0.02))
   (when made? (check-true (for/or ([_ 100]) (or (and (file-exists? file) (positive? (file-size file))) (begin (sleep 0.1) #f)))))
@@ -620,6 +623,7 @@
                       (for/list ([n 3])
                         (print-page (if (= n 1) 842 595) (if (= n 1) 595 842) (lambda (g) (set! drawn (cons (steps) drawn)) (fill-rect! g "navy" 100 100 200 (* 100 (add1 n)))))))))
       (check-true said)
+      (check-equal? (reverse progress) '(1/3 2/3 1))
       (check-equal? (length (remove-duplicates drawn)) 3 "each page in a turn of its own")
       (check-regexp-match #rx#"^%PDF" (file->bytes file))))
   (check-case "a page that raises as it is drawn gives the document up, and the next one prints (#557)"

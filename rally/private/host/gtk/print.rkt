@@ -39,7 +39,7 @@
    (callback-type (_fun _pointer _pointer _intptr -> _void) (void))))
 (define (await! take!) (set! job-count (add1 job-count)) (hash-set! jobs job-count take!) job-count)
 
-(define ((print-pages! post! widget-of) window title pages for-paper done)
+(define ((print-pages! post! widget-of) window title pages for-paper on-progress done)
   (define widget (widget-of window))
   (define (new-dialog)
     (define dialog (gtk_print_dialog_new))
@@ -50,7 +50,7 @@
     dialog)
   ;; setup: a print setup that this lets go of, or #f: the dialog shows
   (define (print! dialog setup pages)
-    (pdf-file-soon pages title later!
+    (pdf-file-soon pages title later! on-progress
                    (lambda (file)
                      (cond [file (print-file! dialog setup file)]
                            [else (call-as-atomic (lambda () (when setup (gtk_print_setup_unref setup)) (g_object_unref dialog)))
