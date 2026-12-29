@@ -10,6 +10,13 @@ Nothing yet.
 ## 0.57, beta (29 December 2026)
 
 **A program made by `raco rally-bundle` starts sooner and takes less memory, and there is a table of records that people sort and edit.** Little can break; [docs/MIGRATION.md](docs/MIGRATION.md) has it.
+Please update: this version also closes a gap that earlier ones have, which the next paragraph describes.
+
+**A program could load a library from the folder it was started in. All versions before this one have the fault**, 0.1 to 0.56. Rally asks the system for libraries such as ICU, Enchant, libsecret and CUPS by name. Racket goes on, where the system has none of that name, to a file of that name in the
+current folder. So someone who could put a file into a folder, such as a shared or a downloaded one, could have their code run by whoever started a program made with Rally from there, in a terminal for example. On Linux this held from 0.6 on for ICU even where it is
+installed, as soon as a program wrote a number or a date, and for the check for a new release; for the others only where the system lacks them. On macOS, from reading the code and not from a trial, it held for ICU. On Windows we know of no such case, since the system's own folder comes
+first there. Rally now looks only where the system and Racket keep libraries, and a test holds that on all three systems. What to do: update Rally, and package programs you give to others again. `ffi-lib` is documented to do
+this, so a program that calls it itself with a bare name should check that too.
 
 - An application made by `raco rally-bundle` has its modules as compiled files in its folder, and no longer packed into its executable. On Linux a small one shows its first frame after about 0.55 s in place of 1.0, and takes 186 MB at rest in place of 248 (#652).
   A module that is required late, by `lazy-require` or `define-runtime-module-path-index`, is read when it is needed.
@@ -28,7 +35,8 @@ To install this version: `raco pkg install --auto "https://github.com/marctjones
 
 What was run on this version's code. All of it on machines in the cloud, the Mac's part on GitHub's Macs (Apple silicon):
 
-@@ROUND@@
+- **A full round** on macOS, Windows and Linux, on Linux also with all of Rally's internal checks on, and with Rhombus installed. All of it passed.
+- **The install trial** on macOS and Linux: installed as the README says, and updated from 0.56.
 - **Speed and memory** beside 0.56 on one Linux machine, in [docs/BENCHMARKS.md](docs/BENCHMARKS.md): nothing measurably slower, and 0.1 MB more at rest.
 
 Not tried: a packaged program on a person's own computer, on any system, and how much memory a hidden window gives back on a Mac that a person uses. Then all that 0.56, 0.55, 0.54, 0.53, 0.52, 0.51, 0.50, 0.49, 0.48, 0.47, 0.44 and 0.12 list as not tried.
