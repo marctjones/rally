@@ -20,7 +20,9 @@
           [(name from stx load?) (resolve (here name) from stx load?)]))))
   (define-values (start-from-files)
     (lambda (name main start complete)
-      (let-values ([(home _collects _dir?) (split-path (find-main-collects))])
+      (let-values ([(home _collects _dir?) (split-path (let-values ([(found) (find-main-collects)])
+                                                         (if found found (error 'rally-bundle "the program's modules are not where they were put: ~s, from ~s"
+                                                                                (find-system-path 'collects-dir) (find-system-path 'exec-file)))))])
         ;; nothing of a Racket that this computer may have
         (current-library-collection-paths (list (build-path home "collects")))
         (current-library-collection-links (list #f))

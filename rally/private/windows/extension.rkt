@@ -71,23 +71,14 @@
 (define (near . parts) (simplify-path (apply build-path here parts)))
 (define start-file (and here (near 'up "description" "extension-start.rkt")))
 ;; -> what starts an extension: the program, its arguments before the extension's module, and what it has to read; or three times #f.
-;; It is a Racket in any case: from source the one that runs this, in a packaged program the one that its bundle has for extensions, with
-;; their modules and nothing of the program's (base/own-program.rkt, #668).
+;; From source that is the Racket that runs this, and in a packaged program its own executable once more, which finds the same modules (base/own-program.rkt, #668).
 (define (extension-starter)
-  (define racket (and start-file (file-exists? start-file) (find-exe)))
-  (define-values (_own own-folder) (if racket (values #f #f) (own-program)))
-  (define-values (bundled collections) (if own-folder (extension-racket own-folder) (values #f #f)))
-  (define (arguments start rally text) (list* "-U" "-u" (map path->string (list start rally text))))
+  (define-values (own own-folder) (own-program))
+  (define racket (and (not own) start-file (file-exists? start-file) (find-exe)))
+  (define-values (rally text) (if here (values (near 'up 'up) (near 'up 'up 'up "rally-text")) (values #f #f)))
   (cond
-    [racket
-     (define-values (rally text) (values (near 'up 'up) (near 'up 'up 'up "rally-text")))
-     (values racket (arguments start-file rally text) (list* rally text (racket-folders racket)))]
-    [(and bundled (file-exists? bundled))
-     (define rally (build-path collections "rally"))
-     (define start (build-path rally "private" "description" "extension-start.rkt"))
-     ;; -G: its settings too are where its modules are, and there are none. Otherwise it looks where the Racket that made the bundle had them, which
-     ;; may exist on this machine and is not to be read
-     (values bundled (list* "-X" (path->string collections) "-G" (path->string collections) (arguments start rally (build-path collections "rally-text"))) (list (path-only collections)))]
+    [(and own here) (values own (list* extension-argument (map path->string (list start-file rally text))) (list own-folder))]
+    [racket (values racket (list* "-U" "-u" (map path->string (list start-file rally text))) (list* rally text (racket-folders racket)))]
     [else (values #f #f #f)]))
 (define (extension-problem)
   (define-values (command _arguments _read) (extension-starter))
