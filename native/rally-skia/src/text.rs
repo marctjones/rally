@@ -450,17 +450,17 @@ fn add_lines(lines: &mut Vec<Line>, part: &mut Part, start: usize, units: &Units
 fn cut(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style], justified: Option<&Justified>) -> Vec<Piece> {
     let mut out = Vec::new();
     let mut ends: Vec<usize> = Vec::new();     // where clusters start, and so where the ones before them end
-    // where a line of text that has raised runs has the baseline of the others, for the lines under all of them
-    let raises = styles.iter().any(|s| s.raised > 0.0 && s.flags & 1 != 0);
-    let mut level: HashMap<usize, f32> = HashMap::new();
+    // the lines under the text beside raised and lowered runs, which go on under those
+    let moved_runs = styles.iter().any(|s| s.raised != 0.0 && s.flags & 1 != 0);
+    let mut level: HashMap<usize, Under> = HashMap::new();
     for part in &mut *parts {
-        let from = part.from;
+        let (from, dy) = (part.from, part.y as f32);
         part.visit(|line, i| {
             let starts = &i.utf8_starts()[..i.count()];
             ends.extend(starts.iter().map(|b| from + *b as usize));
-            if !raises { return }
+            if !moved_runs { return }
             let Some(first) = starts.first().map(|b| from + *b as usize) else { return };
-            if styles.get(styles.partition_point(|s| s.bytes.end <= first)).is_some_and(|s| s.raised == 0.0) { level.insert(line, i.origin().y); }
+            if styles.get(styles.partition_point(|s| s.bytes.end <= first)).is_some_and(|s| s.raised == 0.0) { level.entry(line).or_insert(Under::of(i.font(), i.origin().y + dy)); }
         });
     }
     ends.push(text.len());
@@ -495,15 +495,14 @@ fn cut(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style], justifi
                     let (_, m) = i.font().metrics();
                     let size = i.font().size();
                     let bar = |middle: f32, thick: f32| Mark::Bar(Rect::new(left, middle - thick / 2.0, right, middle + thick / 2.0));
-                    let thick = m.underline_thickness().filter(|t| *t > 0.0).unwrap_or(size / 14.0);
+                    let own = Under::of(i.font(), o.y);
                     if flags & 1 != 0 {
-                        // under raised text the line stays with the rest of the line's; under lowered text it goes down with it
-                        let base = if raised > 0.0 { level.get(&line).map_or(o.y + raised, |y| y + at.y) } else { o.y };
-                        let middle = base + m.underline_position().filter(|p| *p > 0.0).unwrap_or(size / 9.0);
-                        let mark = if flags & 16 != 0 { wave(left, right, middle, size, thick) } else { bar(middle, thick) };
+                        // one that is lowered further than an index is has its own
+                        let u = if raised != 0.0 && -raised < 0.3 * size { level.get(&line).copied().unwrap_or(own) } else { own };
+                        let mark = if flags & 16 != 0 { wave(left, right, &u) } else { bar(u.middle, u.thick) };
                         out.push(Piece { line, ink: under.or(ink), mark });
                     }
-                    if flags & 4 != 0 { out.push(Piece { line, ink, mark: bar(o.y + m.strikeout_position().filter(|p| *p < 0.0).unwrap_or(-size * 0.3), thick) }) }
+                    if flags & 4 != 0 { out.push(Piece { line, ink, mark: bar(o.y + m.strikeout_position().filter(|p| *p < 0.0).unwrap_or(-size * 0.3), own.thick) }) }
                 }
                 from = to;
             }
@@ -512,9 +511,19 @@ fn cut(parts: &mut [Part], lines: &[Line], text: &str, styles: &[Style], justifi
     out
 }
 
+/// Where the line under text of a font goes, whose baseline is at y: its middle, how thick it is, and the font's size.
+#[derive(Clone, Copy)]
+struct Under { middle: f32, thick: f32, size: f32 }
+impl Under {
+    fn of(font: &skia_safe::Font, y: f32) -> Under {
+        let (size, (_, m)) = (font.size(), font.metrics());
+        Under { middle: y + m.underline_position().filter(|p| *p > 0.0).unwrap_or(size / 9.0),
+                thick: m.underline_thickness().filter(|t| *t > 0.0).unwrap_or(size / 14.0), size }
+    }
+}
 /// A wave under text from left to right. Its crests are at the same places in all of a paragraph, so that the waves of runs side by side
 /// are one.
-fn wave(left: f32, right: f32, middle: f32, size: f32, thick: f32) -> Mark {
+fn wave(left: f32, right: f32, &Under { middle, thick, size }: &Under) -> Mark {
     let (long, high) = (size * 0.3, size * 0.05);
     let step = long / 8.0;
     let at = |x: f32| Point::new(x, middle + high * (x / long * std::f32::consts::TAU).sin());

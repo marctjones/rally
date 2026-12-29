@@ -50,7 +50,11 @@
         (define base (+ line-y (- (layout-line-baseline ln) (layout-line-top ln))))
         (when ground (fill-rect! g (cell-color el ground) left line-y w (layout-line-height ln)))
         (draw-text-layout-line! g (text-layout-in-ink l ink) i (- left (layout-line-x ln)) line-y)
-        (when (memq (text-style-underline text) '(line wavy)) (fill-rect! g ink left (+ (floor base) 2) w 1))
+        (define line-ink (let ([own (text-style-underline-color text)]) (if own (cell-color el own) ink)))
+        (case (text-style-underline text)
+          [(line) (fill-rect! g line-ink left (+ (floor base) 2) w 1)]
+          [(wavy) (draw-wave! g line-ink left (+ (floor base) 2) w)]
+          [else (void)])
         (when (eq? (text-style-strike text) 'line) (fill-rect! g ink left (floor (- base (* 0.25 (layout-line-height ln)))) w 1)))
       (+ top (text-layout-height l)))
     (void))

@@ -4,7 +4,7 @@
 ;; drawn. This module is data and pure functions over it. Shaping, which needs a font engine, is the drawing backend's
 ;; work (drawing/drawing-backend.rkt): it gives the glyph clusters of each line and draws them, no more.
 ;;
-;;   (styled-run text font ink #:underline? #f)   a piece of the paragraph; ink is its colour
+;;   (styled-run text font ink)                 a piece of the paragraph; ink is its colour. shaped-text.rkt has what else it can say
 ;;   (lay-out-text runs #:width #:direction #:indent #:justify?)  -> text-layout
 ;;   (draw-text-layout! g layout x y)           its top left corner at x, y
 ;;   (draw-text-layout-line! g layout i x y)    line i alone, the top of it at y
@@ -27,7 +27,8 @@
 (provide
  affinity/c
  ;; what a paragraph is made of, and what its lines are (drawing/shaped-text.rkt)
- (struct-out cluster) styled-run styled-run? styled-run-text styled-run-font styled-run-ink styled-run-underline?
+ (struct-out cluster) styled-run styled-run? styled-run-text styled-run-font styled-run-ink styled-run-underline? styled-run-underline styled-run-underline-ink
+ styled-run-strike? styled-run-baseline
  box-run? make-box-run box-run-width box-run-ascent box-run-descent
  layout-line? layout-line-from layout-line-to layout-line-x layout-line-top layout-line-width layout-line-height
  layout-line-baseline layout-line-clusters
